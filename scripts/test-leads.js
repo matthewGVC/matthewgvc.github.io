@@ -102,11 +102,12 @@ check('lastLeadText and tableHead: dated, "No leads yet", "As of" on an old read
 const by2 = [{ label: 'Casa Avenida\'s website', n: 8 }, { label: 'Facebook forms for Casa Avenida', n: 4 }];
 const card = (o) => L.cardText(Object.assign({ mode: 'ok', readDay: READ, total: 12, byDoor: by2, placeCount: 2, lastDay: '2026-12-14', year: YEAR }, o));
 const CLOSE = ' Counts only the places we track, and not people added by hand or imported.';
-check('card: the people, the most-from clause, the last one, the closing line', card({}), '12 people came in on their own in the last 30 days, most from Casa Avenida\'s website. Last one on 14 Dec.' + CLOSE);
+check('card: the people, how many from each place, the last one, the closing line', card({}), '12 people came in on their own in the last 30 days: 8 from Casa Avenida\'s website and 4 from Facebook forms for Casa Avenida. Last one on 14 Dec.' + CLOSE);
+check('card: four places or more: only the biggest is named', card({ byDoor: by2.concat([{ label: 'C', n: 1 }, { label: 'D', n: 1 }]), total: 14, placeCount: 4 }).split('. ')[0], '14 people came in on their own in the last 30 days, most from Casa Avenida\'s website');
 check('card: nobody in 30 days', card({ total: 0, byDoor: [], lastDay: '2026-11-02' }), 'No one has come in on their own in the last 30 days. The last one was on 2 Nov.' + CLOSE);
 check('card: no lead ever', card({ total: 0, byDoor: [], lastDay: null }), 'No one has come in on their own yet.' + CLOSE);
 check('card: a stale read, three wordings, each dated', [card({ mode: 'stale', readDay: '2026-12-11' }), card({ mode: 'stale', readDay: '2026-12-11', total: 0, lastDay: '2026-11-02' }), card({ mode: 'stale', readDay: '2026-12-11', total: 0, lastDay: null })],
-  ['As of 11 Dec: 12 people came in on their own in the 30 days before, most from Casa Avenida\'s website. Last one on 14 Dec.' + CLOSE,
+  ['As of 11 Dec: 12 people came in on their own in the 30 days before: 8 from Casa Avenida\'s website and 4 from Facebook forms for Casa Avenida. Last one on 14 Dec.' + CLOSE,
     'As of 11 Dec: no one had come in on their own in the 30 days before. The last one was on 2 Nov.' + CLOSE, 'As of 11 Dec: no one had come in on their own yet.' + CLOSE]);
 check('card: "1 person"', card({ total: 1, byDoor: [{ label: 'X', n: 1 }], placeCount: 1 }).slice(0, 70), '1 person came in on their own in the last 30 days. Last one on 14 Dec.');
 check('mostFrom: one place: no clause; two places and exactly half: none; over half: most; all of it: all', [

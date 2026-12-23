@@ -576,7 +576,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   function withRow(row) {
     var dv = state.dev;
       return Promise.all([
-        rest('/changes?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&select=*&order=at.desc&limit=500'),
+        rest('/changes?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500'),
         kind === 'listing' ? rest('/pitches?won_property_id=eq.' + encodeURIComponent(row.id) + '&select=*') : Promise.resolve([]),
         kind === 'pitch' && row.won_property_id ? rest('/properties?id=eq.' + encodeURIComponent(row.won_property_id) + '&select=slug,label,core') : Promise.resolve([]),
         who(),
@@ -595,7 +595,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
         // a development's units as Elliman lists them, at its street (overhaul 7b)
         kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
-        dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
+        dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the place's other deals (a sale's rental, an earlier listing); unreadable means none

@@ -637,6 +637,24 @@ function part(n) {
       [link, fix, aside]);
     await t.ctx.close();
   }
+  /* a listing whose Asana task was deleted: the button links its new task, never opens the deleted one */
+  const goneRows = handRows({ asana_tasks: [{ gid: '1700', kind: 'listing', name: 'The new task', section: 'Active', ignored: false, property_id: null }] });
+  { const p = goneRows.properties.find(x => x.id === 'p1'); p.asana_gid = '99'; p.asana = Object.assign({}, p.asana, { gid: '99', gone: iso(NOW - 864e5) });
+    p.match = { list: [{ code: 'M2', key: 'M2', text: 'Asana task gone.', fixAt: 'Asana', who: [], values: { asanaGid: '99' } }], dismissed: {} }; }
+  t = await open(browser, { path: '/workspace/match/', rows: goneRows });
+  mp = t.page;
+  const goneLine = () => mp.$eval('.mline[data-key="M2"][data-id="p1"]', e => [[...e.querySelectorAll('.act > *:not(details)')].map(x => x.textContent), e.querySelectorAll('a.fix, a.asana').length, (e.querySelector('.st') || { textContent: '' }).textContent]);
+  check('gone task: Link its new task, and no link to the deleted one', await goneLine(), [['Link its new task'], 0, '']);
+  await mp.click('.mline[data-key="M2"][data-id="p1"] button[data-relink]');
+  await mp.click('dialog.gvc-mlink button:has-text("The new task")');
+  await mp.waitForFunction(() => !document.querySelector('dialog.gvc-mlink')).catch(() => {});
+  check('gone task: the listing takes the new task', [t.writes.some(w => /^PATCH properties/.test(w) && /1700/.test(w)), t.errors], [true, []]);
+  await t.ctx.close();
+  goneRows.properties.find(x => x.id === 'p1').asana_gid = '1700';
+  t = await open(browser, { path: '/workspace/match/', rows: goneRows });
+  mp = t.page;
+  check('gone task: once linked it waits for the sync, with nothing left to press', await goneLine(), [[], 0, 'Linked. This line goes at the next sync']);
+  await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: handRows(), refusePatch: true });
   mp = t.page;
   await mp.click('.mline[data-key="M2:de:9201"] button[data-link]').catch(() => {});
@@ -1928,7 +1946,7 @@ function part(n) {
 
     /* nothing dated: the empty line */
     tk = await open(browser, { rows: rowsFor({ dev_projects: [] }) });
-    check('Next two weeks, nothing dated: says so', [await text(tk.page, '#up'), await tk.page.$$eval('#up .ln', e => e.length)], ['Nothing dated.', 0]);
+    check('Next two weeks, nothing dated: says so', [await text(tk.page, '#up'), await tk.page.$$eval('#up .ln', e => e.length)], ['No listing dates or showings.', 0]);
     await tk.ctx.close();
 
     /* more than 4 lines: the rest sit behind a button */
@@ -1964,7 +1982,7 @@ function part(n) {
     check('Coming up, agent: the showings could not be read: a link to the Calendar, never a silent gap', [await tk.page.$$eval('#up > a.ln[href="calendar/"]', e => e.length), (await text(tk.page, '#up > a.ln[href="calendar/"]')).includes('Open the Calendar'), tk.errors], [1, true, []]);
     await tk.ctx.close();
     tk = await open(browser, { rows: rowsFor({ dev_projects: [] }), members: [KATIE] });
-    check('Next two weeks, agent with nothing of their own dated: the empty line', await text(tk.page, '#up'), 'Nothing dated.');
+    check('Next two weeks, agent with nothing of their own dated: the empty line', await text(tk.page, '#up'), 'No listing dates or showings.');
     await tk.ctx.close();
     tk = await open(browser, { rows: RK(), members: [{ name: 'GVC Team', initials: 'GT', role: 'shared' }] });
     check('shared sign-in: Next two weeks shows, with no calendar_events read and no Tasks', [await visible(tk.page, '#upCard'), tk.reads.filter(x => x === 'GET calendar_events').length, await visible(tk.page, '#tasks'), await visible(tk.page, '#waitBox')], [true, 0, false, false]);

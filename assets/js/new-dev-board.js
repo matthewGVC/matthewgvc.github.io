@@ -69,7 +69,7 @@
     if (j.stageIdx < 0) return '<div class="nd-line nd-none">Not tracked yet</div>';
     var segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
-      if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>';
+      if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
       if (p.key === 'build' && j.work) note += '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>';
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
       return '<li class="nd-seg ' + p.state + (cur ? ' cur' : '') + '"><i aria-hidden="true"></i><b>' + esc(p.name) + '</b><span class="sr">: ' + word + '</span>' + note + '</li>';
@@ -153,12 +153,11 @@
     // a completion date that has gone by (the Facts card's reading of "Q1 2026", "2027" and the like)
     function passed(c) { var F = global.GVC_JP && global.GVC_JP.devFacts, e = F && F.completionEnd(c); return !!e && e < W.today(); }
     var stall = null;
-    // alone: nothing of the line's stands before it, so a month by itself would read as the building's own date: only an old one is said, in full
-    var freshHtml = function (r, alone) {
+    // only a line gone quiet says so, in full: a month by itself read as the building's own date
+    var freshHtml = function (r) {
       if (stall) return '';   // the read itself has stopped: no line says how fresh it is
       var fr = PL.freshness(r, new Date());
-      if (alone && !fr.stale) return '';
-      return fr.text ? '<span class="nd-fresh' + (fr.stale ? ' stale' : '') + '" title="' + esc(fr.text) + '">' + esc(alone ? fr.text : fr.text.replace(/^(Updated|Not updated since) /, '')) + '</span>' : '';
+      return fr.stale ? '<span class="nd-fresh stale">' + esc(fr.text) + '</span>' : '';
     };
     /* the pipeline's own section word, as plain muted text ("Imminent"; the page says once whose word it is); nothing when it only repeats
        the group the line sits in (the section Pause under Paused, Active under way). A paused development whose line says Imminent keeps it: that disagreement is meant to show */
@@ -177,7 +176,7 @@
       var win = j.next ? '' : lines.map(function (r) { return PL.windowWords(r, today); }).filter(Boolean)[0] || '';
       if (ahead && (!win || win === 'Target passed')) win = ahead;
       var from = fromHtml(lead.section, group);
-      var parts = [from, win ? '<span class="nd-win">' + esc(win) + '</span>' : '', freshHtml(lead, !from && !win)].filter(Boolean);
+      var parts = [from, win ? '<span class="nd-win">' + esc(win) + '</span>' : '', freshHtml(lead)].filter(Boolean);
       return parts.length ? '<p class="nd-feed">' + parts.join('<span class="sr"> · </span>') + '</p>' : '';
     }
     /* a pipeline-only line: no lifeline, no job page (it has none), a lighter row */
@@ -280,7 +279,7 @@
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
-      var fed = !!live.length && (stall ? 'The words in grey are the pipeline list\'s own.' : 'The words in grey are the pipeline list\'s own, with the month each line was last updated.');
+      var fed = !!live.length && 'The words in grey are the pipeline list\'s own.';
       $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + (fed ? '<p class="nd-stall nd-fed">' + esc(fed) + '</p>' : '') + G.map(function (g) {
         var name = g.code ? MK.name(g.code) : 'No state yet', counts = PL.stateCounts(g);
         var head = oneState ? '' : '<div class="nd-sh"><h2>' + esc(name) + '</h2>' + (counts ? '<span class="nd-sc">' + esc(counts) + '</span>' : '') + '</div>';

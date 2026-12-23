@@ -64,12 +64,12 @@
       u.inCount = ago > COUNT_DAYS;
     });
     var ours = houses(rows).filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
-    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !!h.off; });
+    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; });
     return units.concat(ours).sort(sortUnits);
   }
 
-  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 not on Elliman." The homes that aren't are named
-     in the list below, so only those with no line there are counted here ("2 more not on Elliman."). */
+  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 has no listing yet." The homes that aren't are named
+     in the list below, so only those with no line there are counted here ("2 have no listing yet."). */
   function line(u, rows) {
     if (!u || !(u.total > 0)) return '';
     var parts = [];
@@ -77,8 +77,7 @@
     if (u.contract) parts.push(u.contract + ' in contract');
     parts.push((u.left != null ? u.left : Math.max(0, u.total - (u.sold || 0) - (u.contract || 0))) + ' left');
     var named = (rows || []).filter(function (r) { return r.inCount; }).length, rest = Math.max(0, (u.offElliman || 0) - named);
-    var more = (rows || []).some(function (r) { return r.off; }) ? ' more' : '';
-    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + more + ' not on Elliman.' : '');
+    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + (rest === 1 ? ' has' : ' have') + ' no listing yet.' : '');
   }
 
   function money(n) { return n ? '$' + Number(n).toLocaleString('en-US') : ''; }

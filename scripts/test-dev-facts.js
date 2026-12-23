@@ -56,7 +56,7 @@ async function open(browser, opts) {
     window.__reloads = 0;
     window.__row = o.row;
     GVC_JP.reload = () => { window.__reloads++; window.__row = Object.assign({}, window.__row, { version: window.__row.version + 1 }); return Promise.resolve(); };
-    window.__ctx = { row: o.row, canEdit: o.canEdit, slim: o.slim, loading: o.loading, W: GVC_WS, esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+    window.__ctx = { row: o.row, canEdit: o.canEdit, slim: o.slim, shared: o.shared, loading: o.loading, W: GVC_WS, esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
       currentRow: () => window.__row };
     const h = document.getElementById('devFactsHost');
     h.innerHTML = GVC_JP.devFacts.html(window.__ctx);
@@ -98,9 +98,12 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('house: completion passed, note shown', await o.page.evaluate(() => document.getElementById('dfStale').textContent), 'The completion date has passed, so these facts may be out of date.');
     await o.ctx.close();
 
-    /* ---------- slim: hidden ---------- */
+    /* ---------- an agent (slim) reads it; the shared sign-in has none ---------- */
     o = await open(browser, { row: ROW, canEdit: false, slim: true });
-    check('slim: no card', await o.page.evaluate(() => document.getElementById('devFactsHost').innerHTML), '');
+    check('an agent: the facts that are set, the website a link, no source lines, no edits, no status', await o.page.evaluate(() => { const c = document.getElementById('devFactsCard'); return [[...c.querySelectorAll('[data-fact]')].map(x => x.dataset.fact).filter(k => k === 'developer' || k === 'website'), c.querySelector('[data-fact="website"] a').href, c.querySelectorAll('small, button, .chip, .df-dil').length, /Not set/.test(c.textContent)]; }), [['developer', 'website'], 'https://www.example.com/', 0, false]);
+    await o.ctx.close();
+    o = await open(browser, { row: ROW, canEdit: false, slim: true, shared: true });
+    check('the shared sign-in: no card', await o.page.evaluate(() => document.getElementById('devFactsHost').innerHTML), '');
     await o.ctx.close();
 
     /* ---------- loading: skeleton ---------- */

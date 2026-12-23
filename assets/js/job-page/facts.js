@@ -201,7 +201,7 @@
     var col = function (names, max) {
       return names.filter(function (n) { return has(by[n]) && !used[n] && said(by[n], by, ctx.W); }).slice(0, max).map(function (n) {
         used[n] = true;
-        return line(SAY[n] || by[n].label, said(by[n], by, ctx.W), other(by[n], ctx));
+        return line(n === 'price' && /^(Sold|Rented)$/.test(ctx.row.stage || '') ? 'Asking price' : SAY[n] || by[n].label, said(by[n], by, ctx.W), other(by[n], ctx));
       });
     };
     var lead = ctx.factsLead || [], extra = ctx.factsExtra || [], plain = function (x) { return line(x[0], x[1]); };

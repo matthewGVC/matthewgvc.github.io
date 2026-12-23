@@ -49,7 +49,6 @@
 .st-grp.done .st-name,.st-grp.done .st-when{font:600 14px/1.35 var(--gvc-font-body);color:var(--gvc-muted)}
 .st-grp.done .st-when{flex:none;text-align:right}
 .st-grp.done .st-gl{color:var(--gvc-muted)}
-.st-more{margin:2px 0 0;font:600 14px/1.4 var(--gvc-font-body);color:var(--gvc-muted)}
 /* the foot's "Out of date." in the alert colour */
 .st-stale{color:var(--gvc-status-late-fg);font-weight:800}
 

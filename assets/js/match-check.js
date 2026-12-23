@@ -238,7 +238,7 @@
   function trim(n, dp) { return String(+n.toFixed(dp)); }
   function money(v) {
     var n = Number(v);
-    if (n >= 1e6) return '$' + trim(n / 1e6, 3) + 'M';
+    if (n >= 999950) return '$' + trim(n / 1e6, 3) + 'M';
     if (n >= 1e5) return '$' + trim(n / 1e3, 1) + 'K';
     return '$' + Math.round(n).toLocaleString('en-US');
   }
@@ -845,6 +845,7 @@
     };
     tasks.forEach(function (t) {
       var due = day(t.dueOn);
+      if (!t.completed && /\bif applicable\b/i.test(t.name || '')) return;   // a step that may not apply is never late (dev-build.js statusOf)
       if ((t.completed && !earlyGid[t.gid]) || !due || days(due, now) <= GRACE_OVERDUE) return;
       if (t.completed) {   // ticked ahead of its date (a batch day): not open, but worth a look
         add('M12', 'M12:' + t.gid, t.name + ' was ticked done in Asana before its due date (' + fmtDay(due, now) + '). If it really happened, nothing to do; if not, untick it.', { task: t.name, dueOn: due, ticked: true }, t.assignee);

@@ -259,7 +259,7 @@ A development's own street and town are `facts.address` and `facts.town`, its nu
 ### A job's page: the short version first
 `workspace/job/` says each thing once: a header (photo, price, size, who, and in one line what needs attention now), then cards. What a card leaves out is one click
 away in the same place (`JP.fold` in `assets/js/job-page/fold.js` remembers what is open while the page is; `ws-collapse.js` folds whole cards). A listing opens on its stages,
-Marketing and Facts; a development on its steps (late and next, `assets/js/job-page/build.js`), Units, Schedule by phase and Budget. Everything else is a shut card whose header says its one figure.
+Marketing and Facts; a development on its steps (late and next, `assets/js/job-page/build.js`), Units, Schedule by phase and Budget. An agent sees a development's set facts and its approved pieces, read-only. Everything else is a shut card whose header says its one figure.
 
 ### Making a job's pieces through the desktop helper
 Make or Update on a job page's Marketing card (one row a piece, with when it was made; a click opens the row in place, with its Open, Copy link and the rest; the owner alone sees Make) queues a row in `piece_requests` (migration 0017). Matt's desktop
@@ -328,7 +328,7 @@ the target window and listing dates, and when Asana last touched it. Money field
 notes are never kept: `helper/asana/allow.js` keeps six fields by their Asana gid and drops every other. Which development a line belongs to
 is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name), or, for a home whose own Asana task moved there, that listing's development, by the same gid; any other gid stays
 unlinked, never matched by guess.
-The New Dev board groups by state and draws the lines in life order, with the pipeline's section word and how fresh each line is
+The New Dev board groups by state and draws the lines in life order, with the pipeline's section word, and says when a line has gone stale
 (`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
 `assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
 
@@ -351,7 +351,7 @@ the home as For Rent, they say "The offer is on the rental" (or the contract), a
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
 (`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of
 the listings; its cached line is then set aside (section "Gone from Asana"). A task with "[Duplicate]" in its name, or one for a home `LINKS` in
-`assets/js/dev-pipeline.js` names with a lot, never makes a listing. A listing a person relinks to another task of the same home keeps its dates, agents
+`assets/js/dev-pipeline.js` names with a lot, never makes a listing. The Errors line for a deleted task has **Link its new task**. A listing a person relinks to another task of the same home keeps its dates, agents
 and checklist until the new task has its own. The app never moves a listing to another task by itself. `node scripts/test-asana-cleanup.js` checks it.
 
 ### The team roster

@@ -437,24 +437,33 @@
       var nOh = global.GVC_KIT.realFiles(pieces.openhouse, 'openhouse').filter(function (f) { return !f.archived; }).length || 1;
       file = esc([when(x.file), plural(nOh, 'PDF')].join(', ')); val = String(nOh);
     } else if (x.file || x.older) file = esc([x.file ? when(x.file) : 'No current file', olderWords(x.older)].filter(Boolean).join(', '));
+    var several = x.key === 'openhouse' ? global.GVC_KIT.realFiles(pieces.openhouse, 'openhouse').filter(function (f) { return !f.archived; }) : [];
     var levels = x.key === 'floorplan' && cur ? planLevels(pieces.floorplan) : [], lv = '';
     if (levels.length === 1) {   // one plan: Open is that plan (its branded render), not the newest file
       cur = current.floorplan = levels[0];
       file = esc([when(cur), olderWords(x.older)].filter(Boolean).join(', '));
       levels = []; val = '1';
     }
-    if (levels.length) {
+    // several current open house pieces: each has its own Open, named by the folder it is in
+    if (several.length > 1) {
+      levels = several.slice(0, 6).map(function (f) { var d = String(f.path || '').split('/').slice(0, -1).pop() || ''; return Object.assign({}, f, { label: /^open ?house/i.test(d) || !d ? 'Open house piece' : d }); });
+      levels.forEach(function (l, i) { var same = levels.filter(function (m) { return m.label === l.label; }); if (same.length > 1) l.nth = same.indexOf(l) + 1; });
+      levels.forEach(function (l) { if (l.nth) l.label += ' ' + l.nth; });
+    } else if (levels.length) {
       var nCur = levels.filter(function (l) { return !l.alternate; }).length, nAlt = levels.length - nCur;
       val = String(nCur || nAlt);
       // the row says how many plans there are
       file = [levels[0].version ? 'Version ' + levels[0].version : '', nAlt ? plural(nAlt, 'alternate') : '', olderWords(x.older)].filter(Boolean).join(', ');
+    }
+    if (levels.length) {
       levels.forEach(function (l, i) {
-        current['floorplan:' + i] = l;
+        var k = x.key + ':' + i;
+        current[k] = l;
         lv += '<div class="d" data-level style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px"><span>' + esc(l.label || 'Plan ' + (i + 1)) +
           (l.modified ? ' · ' + esc(dayOf(ctx, l.modified)) : '') + '</span>' +
-          (live ? '<button class="b sm ghost" type="button" data-open="floorplan:' + i + '">Open</button>'
+          (live ? '<button class="b sm ghost" type="button" data-open="' + k + '">Open</button>'
             : l.url && DRIVE_LINK.test(l.url) ? '<a class="b sm ghost" href="' + esc(l.url) + '" target="_blank" rel="noopener">Open</a>' : '') +
-          '<button class="b sm ghost" type="button" data-copy="floorplan:' + i + '" aria-label="Copy the ' + esc(l.label || 'Plan ' + (i + 1)) + '\'s Drive link">' + I('copy') + 'Copy link</button></div>';
+          '<button class="b sm ghost" type="button" data-copy="' + k + '" aria-label="Copy the ' + esc(l.label || 'Plan ' + (i + 1)) + '\'s Drive link">' + I('copy') + 'Copy link</button></div>';
       });
     }
     var acts = '';

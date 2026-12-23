@@ -923,7 +923,7 @@ function part(n) {
     check('new dev: the owner sees Turned down, with Restore', [(await said('permits')).includes('Turned down by Matt Bloomfield'), !!(await p.$('[data-restore="permits"]'))], [true, true]);
     check('new dev: the units come right after the steps, the facts and milestones at the foot', await p.evaluate(() => { const at = ['ovHost', 'unitsCard', 'schedHost', 'devCardHost'].map(i => document.getElementById(i)); return at.every((e, i) => !i || !!(at[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
     check('new dev: the Facts card shows the town and completion', [(await text(p, '#devFactsHost')).includes('Brielle'), (await text(p, '#devFactsHost')).includes('Q4 2027')], [true, true]);
-    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 not on Elliman', true);
+    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 have no listing yet', true);
     await p.click('[data-restore="permits"]');
     await settle(p);
     const rs = t.saves[0] || {};
@@ -999,14 +999,14 @@ function part(n) {
   check('build: the header names the development\'s phase, and the build step in its hover', [await text(p, 'h1 .pill'), /^Now: Construction/.test(await p.$eval('h1 .pill', e => e.title))], ['Design', true]);
   const bands = () => p.$$eval('.g-tog', e => e.map(b => b.querySelector('b').textContent + ': ' + b.querySelector('span').textContent + (b.getAttribute('aria-expanded') === 'true' ? ', open' : '')));
   const named = () => p.$$eval('.g-row', e => e.map(r => r.querySelector('.g-name').firstChild.textContent));
-  check('build: the schedule by phase: what is finished in one shut band, a phase with something late open', [await bands(), await named(), await text(p, '#schedCard .card-n')], [['Finished steps: 2 done', 'Site Work: 1 late, open'], ['Roofing', 'Stairs', 'Cleanup'], '2 of 5 done']);
+  check('build: the schedule by phase: what is finished in one shut band, a phase with something late open', [await bands(), await named(), await text(p, '#schedCard .card-n')], [['Site Work: 1 late, open', 'Finished steps: 2 done'], ['Roofing', 'Stairs', 'Cleanup'], '2 of 5 done']);
   await p.click('[data-phase="Site Work"]');
   check('build: a phase folds, and the keyboard stays on it', [await named(), await p.$eval('[data-phase="Site Work"]', b => b.getAttribute('aria-expanded')), await p.evaluate(() => document.activeElement.dataset.phase)], [['Cleanup'], 'false', 'Site Work']);
   await p.click('[data-phase="Site Work"]');
-  await p.click('.g-tog');
-  check('build: Finished steps opens in place', (await named()).length, 5);
-  await p.click('.g-tog');
-  check('build: a bar for each step ahead with a date, the late one marked, its day in the Due column', [await p.$$eval('.g-bar', e => e.length), await p.$$eval('.g-row.s-late', e => e.length), await p.$$eval('.g-row .g-due', e => e.length)], [2, 1, 3]);
+  await p.click('.g-tog >> nth=-1');
+  check('build: Finished steps opens in place, after what is open', (await named()).length, 5);
+  await p.click('.g-tog >> nth=-1');
+  check('build: a bar for each step with a date from this month on, the late one marked, its day in the Due column', [await p.$$eval('.g-bar', e => e.length), await p.$$eval('.g-row.s-late', e => e.length), await p.$$eval('.g-row .g-due', e => e.length)], [2, 1, 3]);
   await p.selectOption('#schedS', 'all');
   await p.selectOption('#schedSec', 'Construction');
   await p.selectOption('#schedS', 'late');
@@ -1274,6 +1274,14 @@ function part(n) {
     { name: '2 - Marketing Assets', url: 'https://drive.google.com/drive/folders/m1', count: 9, newest: '2026-11-05T12:00:00Z', files: [], events: [{ name: 'Gala 2026-12-07', url: 'https://drive.google.com/drive/folders/e1',
       pieces: [{ name: 'Trifold', modified: '2026-11-01T12:00:00Z', url: 'https://drive.google.com/file/d/t1/view' }, { name: 'Bad', modified: '2026-11-01T12:00:00Z', url: 'javascript:alert(1)' }] }] },
     { name: 'Site Plan', url: null, count: 1, newest: '2026-05-15T12:00:00Z', files: [] }] };
+  const RA = JSON.parse(JSON.stringify(RF)), at = (name, day, id) => ({ name, modified: day + 'T12:00:00Z', url: 'https://drive.google.com/file/d/' + id + '/view' });
+  RA.dev_projects[0].scan.groups.unshift({ name: '0 - Approved Assets', url: 'https://drive.google.com/drive/folders/ap', count: 9, newest: '2026-11-05T12:00:00Z',
+    files: [at('Render 9.png', '2026-11-05', 'r9')],
+    pieces: { brochure: at('Brochure 11x17.pdf', '2026-05-13', 'br2'), factsheet: at('Fact Sheet.pdf', '2026-05-13', 'fs'), finishes: { name: 'Finishes.pdf', modified: '2026-05-13T12:00:00Z', url: 'javascript:alert(1)' } } });;
+  t = await open(browser, { rows: RA, path: '/workspace/job/?dev=619-example-ave', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+  check('dev files, an agent: the approved pieces by kind, the newest of each, and no folder rows', [await t.page.$$eval('#devFilesCard [data-approved]', a => a.map(x => x.querySelector('b').textContent + ' | ' + x.href.replace(/[?&]authuser=[^&]*/, ''))), await t.page.$$eval('#devFilesCard [data-dev-folder]', e => e.length), /\.pdf/.test(await text(t.page, '#devFilesCard')), t.errors],
+    [['Brochure | https://drive.google.com/file/d/br2/view', 'Fact sheet | https://drive.google.com/file/d/fs/view'], 0, false, []]);
+  await t.ctx.close();
   t = await open(browser, { rows: RF, path: '/workspace/job/?dev=619-example-ave', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops' }] });
   check('dev files: each folder, its count and newest files; a teammate opens, never makes', [await text(t.page, '#devFilesCard h2'),
     await t.page.$$eval('#devFilesCard [data-dev-folder]', rs => rs.map(r => r.dataset.devFolder + ' | ' + r.querySelector('.d').textContent + ' | ' + r.querySelectorAll('a').length)),
@@ -1391,8 +1399,8 @@ function part(n) {
   const toh = await open(browser, { path: LISTING, drive: { openHouse: true } });
   await toh.page.waitForSelector('#kitCard [data-kit="openhouse"] [data-open]', { state: 'attached' });
   const ohRow = (await text(toh.page, '#kitCard [data-kit="openhouse"]')) || '';
-  check('kit: open house row: its two current PDFs, Open and Copy, no file name', [ohRow.includes('Open house'), ohRow.includes('2 PDFs'),
-    await toh.page.$$eval('#kitCard [data-kit="openhouse"] [data-copy]', e => e.length), /\.(pdf|png|html|md)/i.test(ohRow)], [true, true, 1, false]);
+  check('kit: open house row: its two current PDFs, each with its own Open and Copy, no file name', [ohRow.includes('Open house'), ohRow.includes('2 PDFs'),
+    await toh.page.$$eval('#kitCard [data-kit="openhouse"] [data-copy]', e => e.length), /\.(pdf|png|html|md)/i.test(ohRow)], [true, true, 2, false]);
   check('kit: the open house row comes after video', await toh.page.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit).slice(3, 5)), ['video', 'openhouse']);
   await toh.ctx.close();
 
@@ -3083,6 +3091,10 @@ function part(n) {
       // photos: none finished, but there are some
       t = await seen(OWNER, rowsFor(), LISTING, Object.assign({ drive: { stagedOnly: true } }, shut)); p = t.page;
       await p.waitForFunction(() => /None finished/.test((document.querySelector('#kitCard [data-kit="photos"]') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
+      check('photos: a set one folder down is found (Photos/Assets/Edited), one in Photos itself comes first, an archive is left out', await p.evaluate(() => {
+        const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), sets = (...c) => GVC_JP.photos.setsOf(d('', [d('Photos', c)])).map(s => s.path + ' ' + s.count);
+        return [sets(d('4 Virtual Staged', [f('1.jpg')]), d('Assets', [d('Edited', [f('1.jpg'), f('2.jpg')])])), sets(d('Assets', [d('Edited', [f('1.jpg')])]), d('2 Edits', [f('1.jpg'), f('2.jpg')])), sets(d('Archive', [d('Edited', [f('1.jpg')])]))];
+      }).then(x => x.map(y => y.slice().sort())), [['Photos/4 Virtual Staged 1', 'Photos/Assets/Edited 2'], ['Photos/2 Edits 2'], []]);
       const ph = '#kitCard [data-kit="photos"]'; await p.click(ph + ' > button');
       check('photos, only staged and raw: the row says none are finished and opens: the sets, the hero, what is missing, Watermark', [await text(p, ph + ' .ln-v'), await p.$$eval('#phBody .phs > *', e => e.map(x => x.textContent)), /Hero:/.test(await text(p, '#phPicks')), /Missing on Drive/.test(await text(p, '#phPicks')), await p.isVisible('#phWatermark')],
         ['None finished', ['Virtual Staged1', 'Raw1'], true, true, true]);
@@ -3178,9 +3190,9 @@ function part(n) {
       check('leads card, ' + name + ': ends with the closing line, no page errors', [got && got.endsWith(CLOSING), t.errors], [true, []]);
       await t.ctx.close();
     };
-    await wording('two places, most from one (days outside the 30 are not counted)', RL([WEB, FB], days('w', [2, 4], [10, 5], [40, 50]).concat(days('f', [3, 3]))),
-      '12 people ' + ok(', most from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING);
-    await wording('exactly half: no "most from"', RL([WEB, FB], days('w', [2, 6]).concat(days('f', [3, 6]))), '12 people ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('two places, how many from each (days outside the 30 are not counted)', RL([WEB, FB], days('w', [2, 4], [10, 5], [40, 50]).concat(days('f', [3, 3]))),
+      '12 people ' + ok(': 9 from Casa Avenida\'s website and 3 from Casa Avenida\'s Facebook form') + '. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('exactly half: each place said', RL([WEB, FB], days('w', [2, 6]).concat(days('f', [3, 6]))), '12 people ' + ok(': 6 from Casa Avenida\'s website and 6 from Casa Avenida\'s Facebook form') + '. Last one on ' + fd(1) + '. ' + CLOSING);
     await wording('all from one of two places', RL([WEB, FB], days('w', [2, 5])), '5 people ' + ok(', all from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING);
     await wording('one place: no "most from"', RL([WEB], days('w', [2, 7])), '7 people ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING);
     await wording('one person', RL([WEB], days('w', [2, 1])), '1 person ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING);
@@ -3188,7 +3200,7 @@ function part(n) {
     await wording('no lead ever', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: null, lead_days_ever: 0, usual_gap_days: null })], []), 'No one has come in on their own yet. ' + CLOSING);
     /* an older read (more than a day): the same three, "as of" and "in the 30 days before" */
     const OLD = Object.assign({}, ON, { read_at: iso(NOW - 3 * 864e5) });
-    await wording('an older read', RL([WEB, FB], days('w', [5, 4], [8, 5]).concat(days('f', [6, 3])), OLD), 'As of ' + fd(3) + ': 12 people came in on their own in the 30 days before, most from Casa Avenida\'s website. Last one on ' + fd(1) + '. ' + CLOSING);
+    await wording('an older read', RL([WEB, FB], days('w', [5, 4], [8, 5]).concat(days('f', [6, 3])), OLD), 'As of ' + fd(3) + ': 12 people came in on their own in the 30 days before: 9 from Casa Avenida\'s website and 3 from Casa Avenida\'s Facebook form. Last one on ' + fd(1) + '. ' + CLOSING);
     await wording('an older read, nobody in the 30 days', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: dAgo(60) })], days('w', [60, 2]), OLD), 'As of ' + fd(3) + ': no one had come in on their own in the 30 days before. The last one was on ' + fd(60) + '. ' + CLOSING);
     await wording('an older read, no lead ever', RL([place('w', 'Casa Avenida\'s website', { last_lead_day: null, lead_days_ever: 0 })], [], OLD), 'As of ' + fd(3) + ': no one had come in on their own yet. ' + CLOSING);
     await wording('admin reads the same words', RL([WEB], days('w', [2, 7])), '7 people ' + ok('') + '. Last one on ' + fd(1) + '. ' + CLOSING, ADMIN);
@@ -3208,7 +3220,7 @@ function part(n) {
     await t.ctx.close();
     for (const [name, who] of [['admin', ADMIN], ['marketing', MKT], ['ops manager', OPS]]) {
       t = await seen(who, R2()); p = t.page;
-      check('leads card, ' + name + ': the card, and no link into Follow Up Boss', [await card(p), await links(p), t.errors], ['12 people ' + ok(', most from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
+      check('leads card, ' + name + ': the card, and no link into Follow Up Boss', [await card(p), await links(p), t.errors], ['12 people ' + ok(': 9 from Casa Avenida\'s website and 3 from Casa Avenida\'s Facebook form') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
       await t.ctx.close();
     }
     t = await seen(SHARED, R2()); p = t.page;
@@ -3217,7 +3229,7 @@ function part(n) {
     {
       const RA = R2(); RA.properties.push({ id: 'ph1', slug: '619-unit-1', label: '619 Example Ave Unit 1', kind: 'sale', market: 'NJ', stage: 'Live', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '1', agentIds: ['katie-cook'] }, milestones: {}, match: { list: [], dismissed: {} } });
       t = await seen(AGENT, RA); p = t.page;
-      check('leads card, an agent on one of the development\'s listings sees it and no link', [await card(p), await links(p), t.errors], ['12 people ' + ok(', most from Casa Avenida\'s website') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
+      check('leads card, an agent on one of the development\'s listings sees it and no link', [await card(p), await links(p), t.errors], ['12 people ' + ok(': 9 from Casa Avenida\'s website and 3 from Casa Avenida\'s Facebook form') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
       await t.ctx.close();
       const RB = R2(); RB.properties.push({ id: 'ph2', slug: '619-unit-2', label: '619 Example Ave Unit 2', kind: 'sale', market: 'NJ', stage: 'Live', version: 1, dev_project_id: 'd1', core: { address: '619 Example Ave', unit: '2', agentIds: ['john-gasdaska'], suggestedAgentIds: ['katie-cook'] }, milestones: {}, match: { list: [], dismissed: {} } });
       t = await seen(AGENT, RB); p = t.page;
@@ -4524,7 +4536,7 @@ function part(n) {
     // the blank step: the form's names when its button opens the form, Asana's when it opens Asana
     const blank = (starts, ends) => 'Before ' + N + ' can go back to In Prep to List, fill in the day this exclusive started. ' + starts + ' is blank, so Asana would add a new checklist. If a new exclusive has been signed, change ' + ends + ' too.';
     const BLANK = blank('Its Exclusive Date in Asana', 'Exclusive Expires'), BLANK_FORM = blank('Exclusive starts', 'Exclusive ends');
-    const NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.', NOTE = 'Elliman\'s site is not changed by this.';
+    const NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card once it is back in In Prep.', NOTE = 'Elliman\'s site is not changed by this.';
     // p1, Active; o: { market, prop, asana, date (undefined: the field isn't there), sw (the switch rows; its market's own on and prep naming all three when left out), writes }
     const book = o => {
       o = o || {}; const R = rowsFor(), r = R.properties[0], market = o.market || 'NYC';
@@ -4708,7 +4720,7 @@ function part(n) {
     RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
     await go(RU2, '/workspace/job/?dev=le-reve');
     check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
-      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 more not on Elliman', []]);
+      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet', []]);
     await t.ctx.close();
 
     /* the schedule: late, next, the land, and a phone */

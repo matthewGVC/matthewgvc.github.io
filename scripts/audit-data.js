@@ -27,9 +27,18 @@ function drive(rel) { if (!rel) return null; const f = path.join(DRIVES, rel); i
   const copy = await make({ backup, port: +arg('port', 8144), cache: path.join(out, 'copy.bin') }), browser = await chromium.launch(), rows = [];
   const { ctx, page } = await copy.open(browser, 'matt', 'desk', '/workspace/', { links: true });
   await ctx.addInitScript(() => localStorage.setItem('gvc.collapse.all', 'open'));
+  // what the Overview says about each job, to hold against the job's own page
+  await copy.goto(page, '/workspace/'); await page.waitForTimeout(500);
+  const over = new Map(await page.$$eval('#jobs a.pj', els => els.map(e => [new URL(e.href).search, { date: (e.querySelector('.pj-d') || {}).textContent || '', meta: (e.querySelector('.pj-m') || {}).textContent || '' }])));
+  function twoPages(q, p, say) {
+    const o = over.get(q); if (!o) return;
+    const d = /\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.exec(o.date), n = /\d+ of \d+ steps/.exec(o.meta);
+    if (d && !new RegExp('\\b' + d[0] + '\\b').test(p.text)) say('a date on two pages: the Overview says "' + o.date + '", its own page has no ' + d[0]);
+    if (n && !p.text.includes(n[0])) say('steps on two pages: the Overview says ' + n[0]);
+  }
   async function see(at, slug) {
     await copy.goto(page, at);
-    const p = await page.evaluate(() => ({ text: (document.querySelector('main') || document.body).innerText.replace(/\n{2,}/g, '\n'), links: [...document.querySelectorAll('main a[href]')].map(a => [a.innerText.replace(/\s+/g, ' ').trim(), a.href]).filter(l => /asana|elliman|drive\.google|streeteasy/.test(l[1])) }));
+    const p = await page.evaluate(() => ({ photos: { row: ((document.querySelector('[data-kit="photos"] .ln-v') || {}).textContent || '').trim(), sets: [...document.querySelectorAll('#phBody .phs > *')].map(e => e.textContent.trim()) }, text: (document.querySelector('main') || document.body).innerText.replace(/\n{2,}/g, '\n'), links: [...document.querySelectorAll('main a[href]')].map(a => [a.innerText.replace(/\s+/g, ' ').trim(), a.href]).filter(l => /asana|elliman|drive\.google|streeteasy/.test(l[1])) }));
     fs.writeFileSync(path.join(out, 'pages', slug + '.txt'), p.text); return p;
   }
   for (const r of props) {
@@ -62,6 +71,10 @@ function drive(rel) { if (!rel) return null; const f = path.join(DRIVES, rel); i
     if (!r.drive_folder && open) say('no Drive folder'); if (dv && dv.missing) say('its Drive folder is not there: ' + r.drive_folder);
     const wrongDrive = { NYC: 'GVC - New York', NJ: 'GVC - New Jersey', FL: 'GVC - Florida' }[r.market]; if (r.drive_folder && wrongDrive && !r.drive_folder.startsWith(wrongDrive + '/')) say('its folder is on another market\'s drive: ' + r.drive_folder);
     if (r.drive_folder && digits(r.label) && !r.drive_folder.includes(digits(r.label))) say('the folder\'s name has another number: ' + r.drive_folder);
+    // Elliman stopped showing it: said on its page (after three days, as units.js and match-check.js count it, and a day's grace for when the backup was taken)
+    if (r.stage === 'Live' && d && d.last_seen && Date.now() - Date.parse(d.last_seen) > 4 * 864e5) say('last seen on Elliman ' + String(d.last_seen).slice(0, 10) + (/Not on Elliman since/i.test(p.text) ? ' (its page says so)' : ', and its page does not say so'));
+    if (p.photos.sets.length && /^\d+$/.test(p.photos.row) && !p.photos.sets.some(x => x.endsWith(p.photos.row))) say('photos: the row says ' + p.photos.row + ', the sets say ' + p.photos.sets.join(', '));
+    twoPages('?listing=' + r.slug, p, say);
     const wp = val(r, 'price'); if (open && wp && !p.text.includes(Number(wp).toLocaleString('en-US'))) say('the page does not show the stored price');
     if (/\b(undefined|NaN|null|\[object)\b/.test(p.text)) say('the page shows a code word: ' + /.{0,40}\b(undefined|NaN|null|\[object)\b.{0,30}/.exec(p.text)[0]);
     const lk = p.links; const el = lk.filter(l => /elliman\.com\/listing/.test(l[1]))[0]; if (r.de_listing_id && el && !el[1].includes(r.de_listing_id)) say('the page\'s Elliman link is another listing: ' + el[1]);
@@ -74,6 +87,7 @@ function drive(rel) { if (!rel) return null; const f = path.join(DRIVES, rel); i
     if (only && !v.label.includes(only)) continue;
     const p = await see('/workspace/job/?dev=' + v.slug, 'dev-' + v.slug), dv = drive(v.drive_folder), diff = [], say = s => diff.push(s);
     if (/No job called|couldn.t load/i.test(p.text)) say('the page does not open');
+    twoPages('?dev=' + v.slug, p, say);
     if (!v.drive_folder) say('no Drive folder'); if (dv && dv.missing) say('its Drive folder is not there: ' + v.drive_folder); if (!v.asana_project_gid) say('no Asana project');
     if (/\b(undefined|NaN|null|\[object)\b/.test(p.text)) say('the page shows a code word');
     rows.push({ kind: 'development', label: v.label, slug: v.slug, market: 'developments', stage: v.status, open: true, diff, errors: ((v.match || {}).list || []).map(m => m.code + ' ' + m.text), facts: v.facts, dates: Object.fromEntries(Object.entries(v.milestones || {}).map(([k, m]) => [k, (m.done ? 'done ' : 'due ') + (m.on || '?') + ' [' + (m.source || 'by hand') + ']'])), next: v.next_milestone && { name: v.next_milestone.name, dueOn: v.next_milestone.dueOn }, units: v.unit_count,

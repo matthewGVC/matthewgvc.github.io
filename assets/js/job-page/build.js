@@ -96,7 +96,7 @@
 
   function gantt(ctx, rows, today) {
     var esc = ctx.esc, W = ctx.W, open = rows.filter(function (t) { return !t.completed; }), last = open.map(function (t) { return t.dueOn || ''; }).sort().pop() || today;
-    // from the start of this month to the last day ahead; what began before sits at the left edge
+    // from the start of this month to the last day ahead; what began before starts at the left edge, and what was due before has no bar: its day and colour say it
     var t0 = Date.parse(today.slice(0, 8) + '01'), t1 = Math.max(Date.parse(last), Date.parse(today) + 28 * 864e5) + 3 * 864e5, span = t1 - t0;
     var pos = function (d) { return Math.max(0, Math.min(99, (Date.parse(d) - t0) / span * 100)); };
     // a long schedule names its quarters (or half-years), so no two month names ever touch
@@ -111,7 +111,7 @@
     var item = function (t) {
       var s = B.statusOf(t, today), a = t.startOn || t.dueOn, left = a ? pos(a) : 0, bar = '';
       // the bar's colour is the step's status; what is finished needs none
-      if (t.dueOn && s !== 'done') bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
+      if (t.dueOn && s !== 'done' && Date.parse(t.dueOn) >= t0) bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
       var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
       return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
         '</div><div class="g-due">' + esc(word) + '<span class="sr">, ' + esc(full) + '</span></div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div></div>';
@@ -130,8 +130,9 @@
       return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
     }).join('');
     return '<div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'step') + '">' +
-      (done.length ? band(FINISHED, 'Finished steps', done.length + ' done', 0, shutOf(FINISHED, true), done.map(item).join('')) : '') +
-      (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + ticks + '</div></div>' + body : '') + '</div>';
+      (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + (open.every(function (t) { return !t.dueOn || Date.parse(t.dueOn) < t0; }) ? '' : ticks) + '</div></div>' + body : '') +
+      // last, so an open step with no phase of its own never sits under the finished ones
+      (done.length ? band(FINISHED, 'Finished steps', done.length + ' done', 0, shutOf(FINISHED, true), done.map(item).join('')) : '') + '</div>';
   }
 
   function list(ctx, rows, today) {

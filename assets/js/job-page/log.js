@@ -33,7 +33,7 @@
       .replace(/\b(\d+[a-z]?(?:-[a-z0-9]+)*-[a-z]{2,}[a-z0-9-]*)\b/g, function (m) { return (names && names[m]) || (m.split('-').length > 2 && !/-old$/.test(m) ? placeOf(m) : m); })   // "6-month" and "2-family" are words, not places
       .replace(/\(?#?\b\d{7,}\b\)?/g, '')
       .replace(/\bthe helper\b/gi, 'the workspace').replace(/\bDE\b/g, 'Elliman')
-      .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[:\s]+$/, '').trim();
+      .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[:\s]+$/, '').replace(/^(\w[\w ]*) set to$/, '$1 changed').trim();   // what it was set to was only an id
   }
   var FROM = { DE: 'Elliman', Asana: 'Asana', folder: 'the South Street folder' };
   function by(c) {
@@ -48,7 +48,7 @@
     var W = ctx.W, esc = ctx.esc, names = {};
     [ctx.row].concat(ctx.deals || [], ctx.houses || [], ctx.dev ? [ctx.dev] : [], ctx.parent ? [ctx.parent] : []).forEach(function (r) { if (r && r.slug && r.label) names[r.slug] = r.label; });
     // a note is a change row with no field (save_job's note branch); the history is every other row
-    var shown = ctx.slim ? (ctx.changes || []).filter(function (c) { return !c.field && !c.building_id && c.note; }) : (ctx.changes || []);
+    var shown = ctx.slim ? (ctx.changes || []).filter(function (c) { return !c.field && !c.building_id && c.note; }) : (ctx.changes || []).filter(function (c) { return c.field !== 'milestone_hints'; });   // a count of suggestions is no change to the job
     var items = shown.map(function (c) {
       var cls = c.source === 'DE' ? 'de' : c.source === 'Matt' ? 'm' : '';
       // a note a person wrote is theirs, word for word; who asked for it is who they chose

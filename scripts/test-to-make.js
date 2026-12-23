@@ -101,7 +101,7 @@ check('check: a typed fact the sheet prints, one it does not, and the type', ['m
   ['check: Check the maintenance', 'safe: Facts match Elliman', 'check: Check the property type']);
 check('check: a dismissed line is out', factsOf((() => { const r = withMatch([m('M3', { asana: 1, de: 2 })]); r.match.dismissed = { M3: { values: { asana: 1, de: 2 } } }; return r; })()), 'safe: Facts match Elliman');
 check('check: a check that says nothing about a printed fact', factsOf(withMatch([m('M9', {}), m('M26', {})])), 'safe: Facts match Elliman');
-check('agents: only suggested; none', [factsOf(listing({ core: { agentIds: [], suggestedAgentIds: ['katie-cook'] } })), factsOf(listing({ core: { agentIds: [] } }))], ['check: Check the agents', 'missing: Missing an agent']);
+check('agents: only suggested; none', [factsOf(listing({ core: { agentIds: [], suggestedAgentIds: ['katie-cook'] } })), factsOf(listing({ core: { agentIds: [] } }))], ['check: Check the agents', 'missing: Missing an agent. Its facts match Elliman']);
 check('missing: said with what else is wrong', factsOf(listing({ vals: { baths: null, maintenance: null } })), 'missing: Missing baths, maintenance');
 check('missing: 0 beds is a studio', factsOf(listing({ vals: { beds: 0 } })), 'safe: Facts match Elliman');
 check('missing: no type, and a type that says nothing', [undefined, 'Residential'].map(propertyType => factsOf(listing({ core: { propertyType } }))), ['missing: Missing property type', 'missing: Missing property type']);

@@ -110,7 +110,7 @@
     return 'Before ' + n + ' can go back to In Prep to List, fill in the day this exclusive started. ' + (form ? 'Exclusive starts' : 'Its Exclusive Date in Asana') + ' is blank, so Asana would add a new checklist. If a new exclusive has been signed, change ' +
       (form ? 'Exclusive ends' : 'Exclusive Expires') + ' too.';
   }
-  var FRESH_NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card next.';
+  var FRESH_NEXT = 'If it will have new pieces, use Start a fresh folder on its Folder card once it is back in In Prep.';
   /* the stored reasons the page reads for itself (helper/asana-write.js STAGE_SAY; scripts/test-asana-write.js holds both ends to them) */
   var KEEP = 'the reason could not be saved. Try again';
   var MOVED = 'it has already been moved in Asana';             // a deal move whose stage has changed (STAGE_SAY.moved)

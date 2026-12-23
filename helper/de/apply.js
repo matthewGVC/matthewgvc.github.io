@@ -127,7 +127,7 @@ async function writeRows(o, run, out, now) {
       // a deal at this address that hasn't been tied to DE yet: a live one, else one off market
       // (never an old sold or archived one, a Pitch deal, our own purchase or an imported past deal: an old
       // sale of the unit must not take today's listing of it, stage 4)
-      const here = props.filter(x => !x.de_listing_id && x.kind === r.kind && x.side !== 'buy' && !(x.core && x.core.history) && (() => {
+      const here = props.filter(x => !x.de_listing_id && !(x.core && Array.isArray(x.core.notDe) && x.core.notDe.indexOf(r.id) !== -1) && x.kind === r.kind && x.side !== 'buy' && !(x.core && x.core.history) && (() => {
         const u = P.unitOf(x.core); return A.same(u.address, r.street) && A.unitKey(u.unit) === A.unitKey(r.unit);
       })());
       p = here.find(x => OPEN.indexOf(x.stage) !== -1) || here.find(x => x.stage === 'Off market');

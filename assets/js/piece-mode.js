@@ -355,6 +355,8 @@
     F.shown(core, r).forEach(function (x) { shown[x.name] = x; });
     var edits = {};
     RU.factEdits(A.state(), r).edits.forEach(function (e) { edits[e.field === 'halfBaths' ? 'baths' : e.field] = true; });
+    var off = {};
+    (RU.leftOut ? RU.leftOut(A.state(), r) : []).forEach(function (k) { off[SJ.fieldOf(k, r)] = true; });
     var LISTS = ['halfBaths', 'interiorFeatures', 'buildingFeatures', 'features', 'mapAddresses'];
     var fields = RU.FIELDS(r, A.state());
     var rows = fields.filter(function (n) { return LISTS.indexOf(n) === -1; }).map(function (n) {
@@ -370,6 +372,7 @@
         if (x.warn && o.source === x.warn.source) return;
         out += '<div class="jfo">' + esc(inWords(o.badge) + ' says ' + shownValue(n, o.value)) + '</div>';
       });
+      if (off[n]) out += '<div class="jfe" data-left-out="' + esc(n) + '">Left off this ' + esc(lower()) + '. Type it back in below to print it.</div>';
       if (edits[n] && M.canEdit) {
         out += '<div class="jfe">' + esc(A.editedWords || 'Changed here: yours, saves to the ' + NOUN) +
           '<label><input type="checkbox" data-typo="' + esc(n) + '"' + (M.noRebuild[n] ? ' checked' : '') + '> Only a typo: the made pieces stay up to date</label></div>';
@@ -642,6 +645,11 @@
     });
   }
   function savePiece() {
+    var U = global.GVC_UNSAVED, was = U && U.isDirty();
+    if (U) U.clear();   // from here on only what is typed after this counts as unsaved
+    return sendPiece().then(null, function (e) { if (was) U.touch(); throw e; });
+  }
+  function sendPiece() {
     return rpc('save_piece_of', {
       p_table: TABLE, p_id: M.row.id, p_tool: A.tool, p_version: M.doc ? M.doc.version : null,
       p_state: storable(), p_built_from: null, p_output: null, p_archived: null

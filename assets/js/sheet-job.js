@@ -2,7 +2,8 @@
    SHEET JOB — a job laid onto the Showsheet, and the sheet's edits laid
    back onto the job (workspace v2, Slice 4, spec §2 and §4).
 
-     GVC_SHEETJOB.fill(state, row, { previous })  → { state, redone }
+     GVC_SHEETJOB.fill(state, row, { previous, leftOut })  → { state, redone, kept }
+     GVC_SHEETJOB.leftOut(state, row)  → the fields left blank on the sheet while the job holds a figure (saved with the sheet)
        A new sheet state with the job's facts, agents, listing link and
        market on it. The building and residence sections are redone from
        the job's feature lists through the Showsheet's own reader rules
@@ -114,7 +115,7 @@
 
   function fill(state, row, ctx) {
     row = row || {};
-    var s = clone(state) || {}, core = row.core || {}, prev = (ctx && ctx.previous) || null, redone = [];
+    var s = clone(state) || {}, core = row.core || {}, prev = (ctx && ctx.previous) || null, redone = [], kept = [];
     var v = function (n) { return valueOf(row, n); };
     s.market = marketKey(row.market);
     s.kind = row.kind === 'rental' ? 'rental' : 'sale';
@@ -152,19 +153,44 @@
     // lists: through the reader rules, when new or changed since the last build
     var pf = (prev && prev.facts) || null;
     var bl = v('buildingFeatures'), il = v('interiorFeatures');
+    // a section worded by hand since then is kept (kept: said in the banner); one that still says what the old list made is redone
+    var L0 = function (x) { return Array.isArray(x) ? x : []; };
+    var bWas = pf ? L.buildingFrom(L0(pf.buildingFeatures)).building : null, rWas = pf ? L.residenceFrom(L0(pf.interiorFeatures)).residence : null;
     if (Array.isArray(bl) && bl.length && (!pf || JSON.stringify(pf.buildingFeatures || null) !== JSON.stringify(bl))) {
+      if (pf && byHand(s.building, bWas, ['stories', 'residences', 'service', 'policy', 'amenities'])) kept.push('building'); else {
       var b = L.buildingFrom(bl).building;
       ['builtYear', 'stories', 'residences', 'service', 'policy'].forEach(function (k) { if (k !== 'builtYear' || v('yearBuilt') === null) s.building[k] = b[k] || (k === 'builtYear' ? s.building[k] || '' : ''); });
       s.building.amenities = b.amenities || [];
       redone.push('building');
+      }
     }
     if (Array.isArray(il) && il.length && (!pf || JSON.stringify(pf.interiorFeatures || null) !== JSON.stringify(il))) {
+      if (pf && byHand(s.residence, rWas, ['exposures', 'outdoor', 'ceiling', 'climate', 'features'])) kept.push('residence'); else {
       var r = L.residenceFrom(il).residence;
       ['exposures', 'outdoor', 'ceiling', 'climate'].forEach(function (k) { s.residence[k] = r[k] || ''; });
       s.residence.features = r.features || [];
       redone.push('residence');
+      }
     }
-    return { state: s, redone: redone };
+    // figures left off this sheet by hand: the job still holds them
+    ((ctx && ctx.leftOut) || []).forEach(function (k) { if (EDITABLE(row).some(function (e) { return e[0] === k; })) setAt(s, k, ''); });
+    return { state: s, redone: redone, kept: kept };
+  }
+  /* does a section say something other than what the list before it made? An empty section is nobody's wording */
+  function byHand(now, was, keys) {
+    now = now || {}; was = was || {};
+    var t = function (v) { return Array.isArray(v) ? v.map(text).filter(Boolean).join('\n') : text(v).trim(); };
+    return keys.some(function (k) { return t(now[k]); }) && keys.some(function (k) { return t(now[k]) !== t(was[k]); });
+  }
+
+  function fieldOf(key, row) { return EDITABLE(row).filter(function (e) { return e[0] === key; }).map(function (e) { return e[1] || placeField(row); })[0] || null; }
+  /* the sheet's fields that are blank while the job holds a figure this sheet prints: left off by hand */
+  function leftOut(state, row) {
+    var shown = fill(clone(state || {}), row || {}, { previous: { facts: { buildingFeatures: null, interiorFeatures: null } } }).state;
+    var printed = FIELDS(row || {}, (state || {}).ownership);
+    return EDITABLE(row).filter(function (e) {
+      return printed.indexOf(e[1] || placeField(row)) !== -1 && !text(at(state || {}, e[0])).trim() && !!text(at(shown, e[0])).trim();
+    }).map(function (e) { return e[0]; });
   }
 
   /* ---------- sheet → job ---------- */
@@ -348,7 +374,7 @@
   }
 
   return { marketKey: marketKey, ownershipOf: ownershipOf, valueOf: valueOf, lockOf: lockOf, lockedKeys: lockedKeys, listingUrlOf: listingUrlOf, agentsOf: agentsOf,
-           FIELDS: FIELDS, fill: fill, factEdits: factEdits, applyEdits: applyEdits, builtFrom: builtFrom,
+           FIELDS: FIELDS, fill: fill, leftOut: leftOut, fieldOf: fieldOf, factEdits: factEdits, applyEdits: applyEdits, builtFrom: builtFrom,
            photosOf: photosOf, pickFloorplan: pickFloorplan, planFiles: planFiles, alternateFiles: alternateFiles, planPlace: planPlace, versionOf: versionOf,
            renderOfFile: renderOfFile, same: same };
 });

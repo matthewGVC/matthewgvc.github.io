@@ -24,7 +24,7 @@
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var MONEY = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly'];
-  var crops = {}, savedPlanFrom = null, fpSrc = null, ph = { front: null, back: null, tray: [] }, lastPlan = '';
+  var kept = [], crops = {}, savedPlanFrom = null, fpSrc = null, ph = { front: null, back: null, tray: [] }, lastPlan = '';
   window.GVC_SHEETMODE = PM;
   PM.floorplan = null;   // the plan the job gives { version, render, path, modified }
 
@@ -108,6 +108,7 @@
       FIELDS: function (row, state) { return SJ.FIELDS(row, (state || SH.state || {}).ownership); },
       value: function (row, n) { return SJ.valueOf(row, n); },
       factEdits: function (state, row) { return SJ.factEdits(state, row); },
+      leftOut: function (state, row) { return SJ.leftOut(state, row); },
       applyEdits: function (row, edits, opts) { return SJ.applyEdits(row, edits, opts); },
       builtFrom: function (state, row, ctx) { return SJ.builtFrom(state, row, ctx); },
       maxAgents: 99   // the sheet prints every confirmed agent; only the "not confirmed" note applies
@@ -125,6 +126,9 @@
       (redone || []).forEach(function (w) {
         lines.push((w === 'building' ? 'Building features' : 'Interior features') + ' changed on the job; ' + esc(section(w)) + ' was redone from it');
       });
+      kept.forEach(function (w) {
+        lines.push((w === 'building' ? 'Building features' : 'Interior features') + ' changed on the job; your own wording in ' + esc(section(w)) + ' was kept');
+      });
       return lines;
     },
     ready: function () { return !!SH; },
@@ -136,8 +140,11 @@
         (Array.isArray(saved.photos) ? saved.photos : []).forEach(function (p) { if (p && p.path) crops[p.path] = { fx: p.fx, fy: p.fy }; });
         ['photos', 'heroIndex', 'secondaryIndex', 'secondaryPhoto', 'floorplan', 'floorplan2', 'floorplanFrom'].forEach(function (k) { delete saved[k]; });
       }
+      var leftOut = saved && Array.isArray(saved.leftOut) ? saved.leftOut : [];
+      if (saved) delete saved.leftOut;
       SH.LIBRARY.setDoc(saved);
-      var f = SJ.fill(SH.state, row, { previous: prev });
+      var f = SJ.fill(SH.state, row, { previous: prev, leftOut: leftOut });
+      kept = f.kept;
       f.state.photos = []; f.state.heroIndex = 0; f.state.secondaryIndex = null;
       f.state.floorplan = null; f.state.floorplan2 = null;
       f.state.disclaimer = window.GVC_LEGAL.listing(f.state.market);
@@ -154,7 +161,7 @@
     },
     staleOpts: function (o) {
       var x = { fileFound: o.fileFound };
-      if (o.files) { x.files = o.files; x.editedPaths = o.editedPaths; x.floorplan = PM.floorplan; }
+      if (o.files) { x.files = o.files; x.editedPaths = o.editedPaths; x.floorplan = PM.floorplan; x.clock = o.clock; }   // whose dates they are: without it a sheet just made read as stale
       return x;
     },
     wants: function (d) {
@@ -208,6 +215,8 @@
       delete d.secondaryPhoto;
       d.floorplan = null; d.floorplan2 = null;
       d.floorplanFrom = planFrom();
+      var out = SJ.leftOut(SH.state, PM.row);
+      if (out.length) d.leftOut = out;   // figures the job holds that this sheet leaves off
       return d;
     },
     /* the sheet as it prints: the two photos and the plans inline, nothing else in the tray */

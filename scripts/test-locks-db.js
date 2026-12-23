@@ -95,6 +95,9 @@ const STUBS = `
   check('marketing: a dismissal and a Drive folder, as 0013 has it', await may('mkt', 'njLive'), ['match', 'drive_folder']);
   const EDIT = ['match', 'core', 'de_listing_id', 'asana_gid'];
   check('an ops manager, their market', await may('ops', 'njLive'), EDIT);
+  await db.query("update public.properties set de_stage = 'Sold', de_status = 'x' where id = '" + L.njLive + "'");
+  const untie = (w, extra) => as(w, "update public.properties set de_listing_id = null, de = null, de_status = null, de_stage = null" + (extra || '') + " where id = '" + L.njLive + "'");
+  check('unlink from Elliman: an ops manager may, with what Elliman said; nothing else rides along; an agent may not', [/^no: /.test(String(await untie('ops', ", stage = 'Sold'"))), await untie('agent') === 1, await untie('ops')], [true, false, 1]);
   check('an ops manager, another market', await may('ops', 'nyLive'), []);
   check('an admin, any market', await may('adm', 'nyLive'), ['match', 'core', 'drive_folder', 'de_listing_id', 'asana_gid']);
   check('the owner and the desktop app as before', [(await may('matthew', 'nyLive')).length, (await may('helper', 'nyLive')).length], [Object.keys(COLS).length, Object.keys(COLS).length]);

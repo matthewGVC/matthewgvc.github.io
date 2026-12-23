@@ -484,6 +484,16 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   seen.length = 0;
   await syncNow({ cfg, client: db7, fetch: logFetch(replayFetch(FIX, world())), now: new Date('2026-10-20T12:30:00Z') });
   check('syncNow: the next run asks only for changes since the last good run', seen.filter(u => /\/1\.0\/tasks\?/.test(u)).every(u => /modified_since=2026-10-20T12%3A00/.test(u)), true);
+  // a person links a listing to another task (only asana_gid changes): the next plain read asks for that one task, unchanged in Asana or not
+  const held = db7.T.properties.find(p => p.asana_gid && p.asana), task = held.asana_gid;
+  held.asana = Object.assign({}, held.asana, { gid: '1' });
+  seen.length = 0;
+  await syncNow({ cfg, client: db7, fetch: logFetch(replayFetch(FIX, world())), now: new Date('2026-10-20T12:40:00Z') });
+  check('relinked: that one task is read at once, and its snapshot is the new task\'s', [seen.filter(u => u.indexOf('/tasks/' + task + '?') !== -1).length, held.asana.gid === task || db7.T.properties.find(p => p.id === held.id).asana.gid === task], [1, true]);
+  seen.length = 0;
+  await syncNow({ cfg, client: db7, fetch: logFetch(replayFetch(FIX, world())), now: new Date('2026-10-20T12:45:00Z') });
+  check('relinked: once only', seen.filter(u => u.indexOf('/tasks/' + task + '?') !== -1).length, 0);
+  db7.T.sync_runs.length = 2;
   check('syncNow: two runs logged ok', db7.T.sync_runs.map(r => r.ok), [true, true]);
   const both = await Promise.all([1, 2].map(() => syncNow({ cfg, client: db7, fetch: replayFetch(FIX, world()), now: NOW })));
   check('syncNow: two at once run once', both[0] === both[1], true);

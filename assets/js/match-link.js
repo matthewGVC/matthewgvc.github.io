@@ -23,6 +23,7 @@
          A version conflict writes nothing more (err.conflict). Once the job is
          saved, a later failure says "Linked, but …" (err.linked): the job keeps
          the link and the next sync fills in the rest.
+     untie(api, row)             → Promise   the listing lets go of Elliman, and core.notDe keeps the sync from tying them again
      setAside(api, link)         → Promise   Not ours (DE) / Ignore (Asana):
          de_listings.ignored / asana_tasks.ignored = true; a changes row only
          when the row has an owner.
@@ -127,6 +128,44 @@
         var x = new Error('Another job is already linked to this ' + (de ? 'DE listing' : 'Asana task') + '. Reload the page to see it.');
         x.status = 409; throw x;
       }
+      throw e;
+    });
+  }
+
+  /* the listing lets go of its Elliman listing: what Elliman said goes with it, and core.notDe remembers the pair so the next
+     Elliman sync doesn't tie them again by the address (helper/de/apply.js). Linking it by hand again still works. */
+  function untie(api, row) {
+    if (!api.signedIn()) return Promise.reject(new Error(SIGN_IN));
+    var old = row.de_listing_id;
+    if (!old) return Promise.reject(new Error('This listing isn\'t linked to Elliman.'));
+    var core = Object.assign({}, row.core), not = (Array.isArray(core.notDe) ? core.notDe : []).filter(function (x) { return x !== old; });
+    core.notDe = not.concat([old]).slice(-10);
+    var F = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./job-facts.js') : global.GVC_FACTS;
+    var facts = core.facts || {};
+    Object.keys(facts).forEach(function (k) {
+      if (!facts[k] || !facts[k].bySource || facts[k].bySource.DE === undefined) return;
+      var shownDe = facts[k].source === 'DE';
+      facts = F.forget(facts, k, 'DE');
+      if (!shownDe) return;
+      if (facts[k]) core[k] = facts[k].value; else delete core[k];
+    });
+    if (core.facts) core.facts = facts;
+    if (core.listingUrl && String(core.listingUrl).indexOf(old) !== -1) delete core.listingUrl;
+    return api.call('/rest/v1/properties?id=eq.' + enc(row.id) + '&version=eq.' + enc(row.version), { method: 'PATCH', prefer: 'return=representation',
+      body: JSON.stringify({ de_listing_id: null, de: null, de_status: null, de_stage: null, core: core }) }).then(function (rows) {
+      if (!rows || !rows.length) { var e = new Error('Someone changed this job meanwhile. Reload the page and try again.'); e.conflict = true; throw e; }
+      var missed = [];
+      return api.call('/rest/v1/de_listings?de_listing_id=eq.' + enc(old) + '&property_id=eq.' + enc(row.id), { method: 'PATCH', body: JSON.stringify({ property_id: null }) })
+        .catch(function (e) { missed.push('the DE copy (' + e.message + ')'); })
+        .then(function () {
+          return api.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify({ property_id: row.id, field: 'de_listing_id', old_value: old, new_value: null, note: 'Unlinked from DE by hand', source: 'Matt' }) })
+            .catch(function (e) { missed.push('the change log (' + e.message + ')'); });
+        }).then(function () {
+          if (!missed.length) return rows[0];
+          var e = new Error('Unlinked, but ' + missed.join(' and ') + ' didn\'t save. There\'s nothing to redo.'); e.linked = true; throw e;
+        });
+    }, function (e) {
+      if (WORDS && WORDS.refused(e)) { var no = new Error(WORDS.REFUSED); no.status = e.status; throw no; }
       throw e;
     });
   }
@@ -264,14 +303,16 @@
           '<input class="inp" id="mjSearch" type="search" aria-label="Search" autocomplete="off" style="width:100%;margin-bottom:10px">' +
           '<div id="mjList" style="max-height:min(50vh,420px);overflow:auto"></div>' +
           '<p id="mjMsg" role="alert" style="min-height:1.2em;color:var(--danger);font-size:13px;margin:10px 0 0"></p>' +
-          '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="mjCancel">Cancel</button></div>';
+          '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px">' +
+          (de && row.de_listing_id ? '<button type="button" class="b" id="mjUntie" style="margin-right:auto">Unlink from Elliman</button>' : '') +
+          '<button type="button" class="b" id="mjCancel">Cancel</button></div>';
         d.querySelector('#mjTitle').textContent = (row[de ? 'de_listing_id' : 'asana_gid'] ? 'Relink ' : 'Link ') + (de ? 'DE' : 'Asana');
         d.querySelector('#mjWhat').textContent = 'Pick the ' + (de ? 'DE listing' : 'Asana task') + ' for ' + (o.name || 'this job') + '. The next sync fills the job in from it.';
         d.querySelector('#mjSearch').placeholder = de ? 'Search DE listings' : 'Search Asana tasks';
         var list = d.querySelector('#mjList'), msg = d.querySelector('#mjMsg'), search = d.querySelector('#mjSearch');
         var opener = doc.activeElement, saved = false, busy = false;
         var done = function (ok) { d.close(); d.remove(); if (opener && opener.focus && opener.isConnected) opener.focus(); resolve(ok); };
-        var lock = function (on) { d.querySelectorAll('#mjCancel, #mjSearch, button[data-i]').forEach(function (b) { b.disabled = on; }); };
+        var lock = function (on) { d.querySelectorAll('#mjCancel, #mjUntie, #mjSearch, button[data-i]').forEach(function (b) { b.disabled = on; }); };
         var draw = function () {
           var t = search.value.trim().toLowerCase(), shown = all.filter(function (c) { return !t || (c.title + ' ' + c.sub).toLowerCase().indexOf(t) !== -1; }).slice(0, 80);
           list.innerHTML = shown.length ? shown.map(function (c) {
@@ -279,16 +320,21 @@
               '<span>' + esc(c.title) + (c.current ? ' (linked now)' : c.same ? ' · same street' : '') + '</span><span class="soft" style="font-size:12px">' + esc(c.sub) + '</span></button>';
           }).join('') : '<p class="soft">' + (t ? 'Nothing has that in its name.' : 'Nothing to link.') + '</p>';
         };
-        list.addEventListener('click', function (e) {
-          var b = e.target.closest('button[data-i]'); if (!b || busy || saved) return;
-          var c = all[+b.dataset.i];
+        var save = function (go) {
+          if (busy || saved) return;
           busy = true; lock(true); msg.textContent = 'Saving…';
-          linkTo(P, row, c.link, { replace: true }).then(function () { done(true); }, function (err) {
+          go().then(function () { done(true); }, function (err) {
             msg.textContent = err.message;
             if (err.linked) { saved = true; var x = d.querySelector('#mjCancel'); x.textContent = 'Close'; x.disabled = false; return; }
-            busy = false; lock(false);
+            busy = false; lock(false); draw();
           });
+        };
+        list.addEventListener('click', function (e) {
+          var b = e.target.closest('button[data-i]');
+          if (b) save(function () { return linkTo(P, row, all[+b.dataset.i].link, { replace: true }); });
         });
+        var un = d.querySelector('#mjUntie');
+        if (un) un.addEventListener('click', function () { save(function () { return untie(P, row); }); });
         search.addEventListener('input', draw);
         d.querySelector('#mjCancel').addEventListener('click', function () { done(saved); });
         d.addEventListener('cancel', function (e) { e.preventDefault(); if (!busy || saved) done(saved); });
@@ -300,6 +346,6 @@
     });
   }
 
-  return { candidates: candidates, filter: filter, refusal: refusal, linkTo: linkTo, setAside: setAside, open: open, openForShowing: openForShowing, linkShowing: linkShowing,
+  return { candidates: candidates, filter: filter, refusal: refusal, linkTo: linkTo, untie: untie, setAside: setAside, open: open, openForShowing: openForShowing, linkShowing: linkShowing,
     jobCandidates: jobCandidates, openForJob: openForJob };
 });

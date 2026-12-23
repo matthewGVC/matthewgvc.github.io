@@ -43,6 +43,8 @@ begin
 
   if tg_table_name = 'properties' then
     if v_role in ('admin', 'ops') then v_may := array['core', 'label', 'match', 'drive_folder', 'folder_state', 'de_listing_id', 'asana_gid'];   -- (a folder link: guard_drive_folder says who)
+      -- "Unlink from Elliman": what Elliman said goes with the link, never anything else in its place
+      if new.de_listing_id is null and new.de is null and new.de_status is null and new.de_stage is null then v_may := v_may || array['de', 'de_status', 'de_stage']; end if;
     elsif v_role = 'marketing' then v_may := array['match', 'drive_folder', 'folder_state']; end if;
   elsif tg_table_name = 'dev_projects' then
     if v_role in ('admin', 'marketing') then v_may := array['match', 'drive_folder', 'folder_state'];

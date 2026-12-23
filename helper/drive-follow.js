@@ -59,7 +59,7 @@ async function followFolders(o) {
 
   const ids = new Set();
   for (const field of ['label', 'asana name']) {
-    const rows = await db.select('changes', { field }, 'property_id,at,field', { order: 'at.desc', limit: NEWER });
+    const rows = await db.select('changes', { field }, 'property_id,at,field', { order: 'at.desc', limit: NEWER, where: ['at=gt.' + since.toISOString()] });   // only the new ones: this runs each minute
     rows.forEach(r => { if (r && r.property_id && new Date(r.at) > since) ids.add(r.property_id); });
     // the newest 1000 all newer than since: older ones may be unread, so the caller must not move since forward
     if (rows.length >= NEWER && rows[rows.length - 1] && new Date(rows[rows.length - 1].at) > since) out.incomplete = true;

@@ -75,6 +75,7 @@ const DEV_MSG = 'Developments and their houses are made by hand.';
 const TASK_WAIT_MS = 30 * 60 * 1000;
 // how often a fresh folder's last steps are tried once the listing is on it, before the request ends as failed
 const FRESH_TRIES = 3;
+const RECLAIM_MS = 60 * 1000;
 const LOOKUPS = 6, LOOKUP_MS = 5000;
 const NOT_ON = 'The listing was not started: starting listings is not on for this market.';
 const NOT_APPEARED = 'The Asana task is made but the listing has not appeared. Ask Matt.';
@@ -721,7 +722,10 @@ function createMaker(o) {
   /* a request left 'working' for more than 10 minutes (a helper that stopped, or a lost status write) goes back to waiting;
      started_at is set when a request is claimed (0033). The folder, if it was made, is adopted on the retry. A listing whose task is
      made (step 'task') is never taken back: it may wait half an hour for its listing, and finishTasks decides its end. */
+  let reclaimed = 0;   // the look is every 15 seconds; this read is once a minute
   async function reclaim() {
+    if (Math.abs(now().getTime() - reclaimed) < RECLAIM_MS) return;
+    reclaimed = now().getTime();
     const cutoff = now().getTime() - STUCK_MS;
     const rows = await db.select('folder_requests', { status: 'working' }, '*');
     for (const r of rows) {

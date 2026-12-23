@@ -106,7 +106,27 @@ const saved = Object.assign(blank(), { building: Object.assign(blank().building,
 const l2 = S.fill(saved, lists, { previous: { facts: { buildingFeatures: ['Pre-war', 'Full-time doorman'], interiorFeatures: ['South exposure', 'Wood floors'] } } });
 check('same lists as last build: wording kept', [l2.state.building.service, l2.state.residence.features, l2.redone], ['My words', ['Mine'], []]);
 const l3 = S.fill(saved, lists, { previous: { facts: { buildingFeatures: ['Pre-war'], interiorFeatures: ['South exposure', 'Wood floors'] } } });
-check('building list changed: only that section redone', [l3.state.building.service, l3.state.residence.features, l3.redone], ['Full-time doorman', ['Mine'], ['building']]);
+check('building list changed: wording typed by hand is kept, and said', [l3.state.building.service, l3.redone, l3.kept], ['My words', [], ['building']]);
+{
+const madeBy = Object.assign(blank(), { building: Object.assign(blank().building, { amenities: ['Pre-war'] }), residence: Object.assign(blank().residence, { features: ['Mine'] }) });
+const l4 = S.fill(madeBy, lists, { previous: { facts: { buildingFeatures: ['Pre-war'], interiorFeatures: ['South exposure', 'Wood floors'] } } });
+check('building list changed, section still as the old list made it: only that section redone', [l4.state.building.service, l4.state.residence.features, l4.redone, l4.kept], ['Full-time doorman', ['Mine'], ['building'], []]);
+const l5 = S.fill(saved, lists, { previous: { facts: { buildingFeatures: null, interiorFeatures: null } } });
+check('a details doc brings lists for the first time: the saved wording stays (120 E75 - 1C)', [l5.state.building.service, l5.state.residence.features, l5.redone], ['My words', ['Mine'], []]);
+const first = S.fill(blank(), lists, { previous: { facts: { buildingFeatures: null, interiorFeatures: null } } });
+check('lists for the first time on an empty sheet: filled', first.redone, ['building', 'residence']);
+
+/* ---------- a figure left off the sheet ---------- */
+const lo = S.fill(blank(), coop, {}).state;
+check('nothing left off a sheet just filled', S.leftOut(lo, coop), []);
+lo.maintenance = ''; lo.flipTax = '';
+check('left off: only the figures the job holds and the sheet blanks', S.leftOut(lo, coop).sort(), ['flipTax', 'maintenance']);
+const back = S.fill(lo, coop, { leftOut: ['maintenance'] }).state;
+check('left off stays off when the sheet opens again; the rest comes back', [back.maintenance, !!back.flipTax], ['', true]);
+const by = job({ facts: { buildingFeatures: ['Built 1929', 'Full-time doorman', '12 stories'] } });
+check('an untouched sheet asks for no change, a year built in the list included', S.factEdits(S.fill(blank(), by, {}).state, by).edits, []);
+check('left off is no change to the job', S.factEdits(back, coop).edits, []);
+}
 check('no list on the job: saved section stays', S.fill(saved, job({}), {}).state.building.service, 'My words');
 
 /* ---------- photos and floorplan ---------- */

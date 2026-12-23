@@ -161,6 +161,14 @@ function syncNow(opts) {
   return running;
 }
 
+/* Listings a person has put another task behind since the last sync: the stored link names a task the snapshot isn't of. A plain
+   read asks only for tasks changed in Asana, so without this they would wait for the 03:00 full read. */
+const MAX_RELINKED = 20;
+async function relinked(client) {
+  const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid', { order: 'updated_at.desc' });   // the newest first: one that can't be read never holds up the rest
+  return rows.filter(r => r.asana_gid && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).slice(0, MAX_RELINKED);
+}
+
 async function syncOnce(o) {
   const cfg = o.cfg || require('./config.js').loadConfig();
   if (o.fixturesDir && !o.client) throw new Error('Refusing to write made-up Asana tasks (fixtures) into the real database.');
@@ -190,7 +198,7 @@ async function syncOnce(o) {
     const live = linked.length ? await client.select('dev_projects', null, 'asana_project_gid,status,archived_at') : [];
     const full = !!(o.full || o.plan || !last);
     // since is only for the modified_since query; a full read asks for (and details) every task
-    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live) });
+    run = await readRun({ asana, cfg, full, since: full ? null : last.started_at, lastOpen, looseNames: looseNeedles(linked), devProjects: devProjectsOf(live), also: full ? [] : await relinked(client) });
   }
   const res = await applyRun({ client, run, now, asana, home: o.home || cfg.home, plan: o.plan, asanaListings: cfg.asana && cfg.asana.listings, helperVersion: require('./package.json').version });
   if (res.asked && (res.asked.asked || res.asked.waiting)) console.log('asana: asked about ' + res.asked.asked + ' missing task' + (res.asked.asked === 1 ? '' : 's') + ', ' +

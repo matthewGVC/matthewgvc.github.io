@@ -133,6 +133,9 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   await applyRun({ client: db, report: report([{ id: '900002', folder: null }]), now: NOW, courtesy: gvc, rows: [row('900002')] });
   check('matched by address: DE id, DE stage, Asana stage kept', [db.T.properties[0].de_listing_id, db.T.properties[0].de_stage, db.T.properties[0].stage, db.T.properties[0].stage_source],
     ['900002', 'Live', 'Live', 'Asana']);
+  db = fakeDb({ properties: [{ id: 'a1', slug: 'a1', stage: 'Live', stage_source: 'Asana', asana_gid: '9000000000041', kind: 'sale', core: { address: '100 Example St', unit: '4A', notDe: ['900002'] } }] });
+  await applyRun({ client: db, report: report([{ id: '900002', folder: null }]), now: NOW, courtesy: gvc, rows: [row('900002')] });
+  check('unlinked by hand: the same pair is never tied again by the address', [db.T.properties[0].de_listing_id || null, db.T.properties[0].de_stage || null], [null, null]);
 
   /* ---------- places and deals: which deal at the address Elliman ties to ---------- */
   const at = (id, extra) => Object.assign({ id, slug: id, kind: 'sale', core: { address: '100 Example St', unit: '4A' } }, extra);

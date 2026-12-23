@@ -83,6 +83,7 @@ check('M1: values, fix at DE, since', m1[0] && [m1[0].values, m1[0].fixAt, m1[0]
 check('M1: who is the Point Person', m1[0] && m1[0].who, ['Ann Example']);
 m1 = has(M.check(job({ de_stage: 'In contract' }), ctx()), 'M1');
 check('M1: DE ahead of Asana fires at once, fix in Asana', m1[0] && [m1[0].text, m1[0].fixAt], ['DE says In contract; Asana still says Live.', 'Asana']);
+check('M1: a stage left from an Elliman link since undone is nobody\'s word', has(M.check(job({ de_stage: 'In contract', de_listing_id: null }), ctx()), 'M1').length, 0);
 check('M1: no DE stage → no M1', has(M.check(job({ de_stage: null, de_listing_id: null, de: null, stage: 'Prep',
   asana: { status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep' } }), ctx()), 'M1').length, 0);
 check('M1: Sold and Rented on DE agree with Sold in Asana', has(M.check(job({ stage: 'Sold', de_stage: 'Sold',
@@ -708,7 +709,7 @@ check('M30: the line goes to Matt, fixed in Asana, and links to its card', m30(n
 
 /* ---------- an imported past deal (core.history, stage 4) gets no line at all ---------- */
 {
-  const messy = { stage: 'Sold', de_stage: 'Live', de_listing_id: null, drive_folder: null, folder_state: 'unlinked', market: 'NYC',
+  const messy = { stage: 'Sold', de_stage: 'Live', de_listing_id: '900009', drive_folder: null, folder_state: 'unlinked', market: 'NYC',
     asana: { name: '444 Spruce - C609', section: 'Active', status: 'Active', stageFromStatus: 'Live', pointPerson: 'ZZ', gone: NOW,
       fields: { 'Listing Status': 'Active', 'ℹ️ Property Type': ['Residential'] } } };
   check('past deal: the same row without the mark has lines (control)', M.check(job(messy), ctx()).length > 0, true);

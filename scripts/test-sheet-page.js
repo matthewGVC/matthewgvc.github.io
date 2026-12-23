@@ -56,7 +56,7 @@ function rowsFor(over) {
 const FAKE_DRIVE = `(function () {
   var cfg = window.__FAKE_DRIVE || {};
   var PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), function (c) { return c.charCodeAt(0); });
-  function f(name, day) { return { name: name, kind: 'file', size: 1000, modified: '2026-10-' + day + 'T10:00:00.000Z' }; }
+  function f(name, day) { return cfg.clock ? { name: name, kind: 'file', size: 1000, modified: '2026-12-' + day + 'T10:00:00.000Z', clock: cfg.clock } : { name: name, kind: 'file', size: 1000, modified: '2026-10-' + day + 'T10:00:00.000Z' }; }
   function d(name, children) { return { name: name, kind: 'directory', children: children }; }
   var plans = cfg.pdfOnly ? [d('v2', [f('Plan v2.pdf', '09'), f('Plan v2.ai', '09')])]
     : cfg.plans === 'standard' ? [d('v2', [f('x v2.jpg', '09')]), d('Unbranded', [f('x v3.svg', '20'), f('x v3.png', '20')]),
@@ -545,8 +545,30 @@ function part(n) {
   p = t.page;
   check('rebuild: stale in the bar', (await text(p, '#jobBar')).includes('Stale: price, building features'), true);
   check('rebuild: banner lists the price', (await text(p, '#jobBanner')).includes('Price $4,750,000 → $4,500,000'), true);
-  check('rebuild: building redone, said so', [(await text(p, '#jobBanner')).includes('Building features changed on the job; The Building was redone from it'), (await st(p)).building.service], [true, 'Full-time doorman']);
+  check('rebuild: the building list changed: wording typed by hand is kept, said so', [(await text(p, '#jobBanner')).includes('Building features changed on the job; your own wording in The Building was kept'), (await st(p)).building.service], [true, 'My own service line']);
   check('rebuild: the sheet\'s own wording kept elsewhere', [(await st(p)).residence.features, (await st(p)).textScale.residence], [['Mine'], 120]);
+  await t.ctx.close();
+
+  // the same photos read through Google carry Google's dates: a sheet made from the desktop's dates is not stale for that (69 W9 - 12E)
+  const FRESH = JSON.parse(JSON.stringify(DOC));
+  Object.assign(FRESH.built_from.facts, { price: 4500000, buildingFeatures: ['Pre-war', 'Full-time doorman'] });
+  t = await open(browser, { documents: [FRESH], drive: { clock: 'google' } });
+  check('made from the desktop, read through Google: not stale', (await text(t.page, '#jobState')).indexOf('Stale'), -1);
+  await t.ctx.close();
+
+  // a figure left off the sheet: saved, still off when it opens again, and leaving the page asks nothing
+  t = await open(browser, { documents: [FRESH] });
+  p = t.page;
+  await p.$eval('[data-field="commonCharges"]', el => { for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; });
+  await p.fill('[data-field="commonCharges"]', '');
+  check('typing marks unsaved work', await p.evaluate(() => GVC_UNSAVED.isDirty()), true);
+  await p.evaluate(() => GVC_PIECEMODE.saveSheet());
+  check('left off: kept with the sheet, the job untouched, nothing unsaved', [t.pieces[0].p_state.leftOut, t.saves.length, await p.evaluate(() => GVC_UNSAVED.isDirty())], [['commonCharges'], 0, false]);
+  check('left off: the facts block says so', await p.$$eval('[data-left-out]', e => e.map(x => x.dataset.leftOut)), ['commonCharges']);
+  const LEFT = Object.assign({}, FRESH, { state: t.pieces[0].p_state });
+  await t.ctx.close();
+  t = await open(browser, { documents: [LEFT] });
+  check('left off: still off when it opens again', [(await st(t.page)).commonCharges, !!(await st(t.page)).taxesMonthly], ['', true]);
   await t.ctx.close();
 
   // the sheet's own fact save, then the request

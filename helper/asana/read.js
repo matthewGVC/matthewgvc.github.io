@@ -1,7 +1,7 @@
 /* ============================================================
    ASANA READ — one run's worth of Asana, read-only, through the allowlist.
 
-     await readRun({ asana, cfg, full, since, lastOpen?, looseNames?, devProjects?, only? })
+     await readRun({ asana, cfg, full, since, lastOpen?, looseNames?, devProjects?, also?, only? })
        asana       createAsana(...) (GET only)
        cfg         the helper config (cfg.asana: listings, devs, devPortfolios, loose, people)
        full        true: every listing task (catches deletions and moves);
@@ -118,24 +118,25 @@ async function readRun(o) {
     }
   }
 
+  const marketOf = {};
+  Object.keys(a.listings || {}).forEach(m => { marketOf[a.listings[m]] = m; });
+  // one task, or null when Asana no longer has it (deleted) or it failed to read (a warning:
+  // one bad task never holds up the rest, nor the feed)
+  const one = async gid => {
+    try { return (await asana.get('/tasks/' + encodeURIComponent(gid), { opt_fields: allow.TASK_FIELDS, limit: null }))[0] || null; }
+    catch (e) {
+      if (e && e.status === 404) return null;
+      if (stopFor(e)) throw e;
+      out.warnings.push('a task could not be read (' + gid + '): ' + e.message + '; it is read again by the next plain or full read');
+      return null;
+    }
+  };
+
   try {
     if (o.gids) {
       out.kind = 'events';
       out.full = false;
       out.totals = { events: true };
-      const marketOf = {};
-      Object.keys(a.listings || {}).forEach(m => { marketOf[a.listings[m]] = m; });
-      // one task, or null when Asana no longer has it (deleted) or it failed to read (a warning:
-      // one bad task never holds up the rest, nor the feed)
-      const one = async gid => {
-        try { return (await asana.get('/tasks/' + gid, { opt_fields: allow.TASK_FIELDS, limit: null }))[0] || null; }
-        catch (e) {
-          if (e && e.status === 404) return null;
-          if (stopFor(e)) throw e;
-          out.warnings.push('a task could not be read (' + gid + '): ' + e.message + '; it is read again by the next plain or full read');
-          return null;
-        }
-      };
       const seen = new Set();
       for (const gid of Object.keys(o.gids)) {
         let raw = await one(gid);
@@ -194,6 +195,15 @@ async function readRun(o) {
     }
     if (markets.length && markets.every(m => out.rowsRead[m] === undefined)) {   // not one listing project answered
       throw new StopRun('Asana couldn\'t be reached (' + firstError + '), so nothing was changed.');
+    }
+    /* a listing just linked to another task: that one task is read now, changed or not */
+    for (const gid of (o.also || []).filter(g => !seen.has(g))) {
+      const raw = await one(gid), m = raw && !(raw.parent && raw.parent.gid) && (raw.memberships || []).find(x => x && x.project && marketOf[x.project.gid]);
+      if (!m) continue;
+      seen.add(gid);
+      const t = Object.assign(allow.keepTask(raw, m.project.gid), { market: marketOf[m.project.gid] });
+      await detail(t, true);
+      out.listings.push(t);
     }
     out.partial = listingError;
     out.missing = full && !listingError ? allow.missingKept(out.listings) : null;

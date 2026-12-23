@@ -72,7 +72,8 @@ const UNCONFIRMED = ['tvfake'];
     id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, $2) returning id', [USERS[k], UNCONFIRMED.indexOf(k) === -1 ? new Date().toISOString() : null])).rows[0].id;
   }
 
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
+  // 0058 narrows what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js runs it, on top of every file here
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^0058_/.test(f)).sort();
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));

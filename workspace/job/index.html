@@ -512,6 +512,8 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   }
   function missing() {
     page('<div class="card empty" style="margin-top:20px"><b>No job called "' + esc(slug || '(none)') + '"</b>It may have been renamed or never existed. <a class="link" href="../">Back to the overview</a></div>');
+    // the database gives an agent only live listings in their own state (migration 0058), so one that is there but not theirs looks the same as none
+    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no live listing in your state at this address. Matt and the ops managers open the others.'); });
   }
 
   /* who may edit (D87): the roles that edit facts, agents, folders and notes are GVC_SEES's capabilities (who-sees.js); anyone else may add a note, except the read-only shared sign-in */

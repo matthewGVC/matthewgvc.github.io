@@ -663,8 +663,8 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   const writes = pols.filter(p => ['INSERT', 'UPDATE', 'DELETE', 'ALL'].includes(p.cmd));
   const memberWrites = writes.filter(p => /is_member\(\)/.test(p.q + p.w) || (p.tablename === 'showing_feedback'));
   check('audit: every write policy that admits any member also blocks the shared sign-in', memberWrites.filter(p => !/member_role\(\) <> 'shared'/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname), []);
-  check('audit: the write policies that admit any member are the expected ones (the review hardening split properties, pitches and dev_projects into insert and update, and closed the rest to the owner and the desktop helper)', memberWrites.map(p => p.tablename).sort(),
-    ['changes', 'dev_projects', 'dev_projects', 'objects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
+  check('audit: the write policies that admit any member are the expected ones (the review hardening split properties, pitches and dev_projects into insert and update, and closed the rest to the owner and the desktop helper; 0058 did the same for the photo files)', memberWrites.map(p => p.tablename).sort(),
+    ['changes', 'dev_projects', 'dev_projects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
   check('audit: dev_pipeline has write policies for the helper only, and none for any member', writes.filter(p => p.tablename === 'dev_pipeline').map(p => p.cmd + ': ' + (p.q + p.w).replace(/\s+/g, ' ')),
     ["INSERT: (member_role() = 'helper'::text)", "UPDATE: (member_role() = 'helper'::text)(member_role() = 'helper'::text)"]);
   check('audit: match_claims has one write policy, and it asks can_fix_error(owner_table, owner_id) to use and to check (0043; can_fix_errors() alone no longer guards a table)',

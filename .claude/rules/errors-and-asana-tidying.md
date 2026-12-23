@@ -1,0 +1,33 @@
+---
+paths:
+  - "workspace/match/**"
+  - "assets/js/match-*.js"
+  - "assets/js/asana-fix.js"
+  - "assets/js/errors-fix.js"
+  - "helper/zip-fill.js"
+  - "helper/asana/**"
+  - "helper/asana-sync.js"
+---
+
+## Zips in Asana
+One script fills a blank Zip in Asana, `helper/zip-fill.js`, run by hand and quietly (its header and `helper/README.md` have the steps; `node scripts/test-zip-fill.js`). The name fix and the
+backfill's plan never fill one. `exports\zip-fill-written.json` lists every zip ever sent, so one a person clears stays cleared: never delete it.
+An open listing whose Zip is still blank has the Errors line **No zip code** (M43), fixed there by the box in Fix it here or in Asana. The box starts with Elliman's zip, or
+blank when Elliman, a zip typed here and the home's other listings don't all say the same: the line then says what each has.
+
+## The Errors page
+`workspace/match/index.html` is one list: each listing on the left, and beside it a short sentence for what is wrong with one button that fixes it. Everything else about a line (its full
+sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its three-dots menu. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
+listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
+
+## When Asana is tidied
+Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
+(`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of
+the listings; its cached line is then set aside (section "Gone from Asana"). A task with "[Duplicate]" in its name, or one for a home `LINKS` in
+`assets/js/dev-pipeline.js` names with a lot, never makes a listing. The Errors line for a deleted task has **Link its new task**. A listing a person relinks to another task of the same home keeps its dates, agents
+and checklist until the new task has its own. The app never moves a listing to another task by itself. `node scripts/test-asana-cleanup.js` checks it.
+
+## Unlink from Elliman
+A listing tied to the wrong Elliman listing has **Unlink from Elliman** in the Relink Elliman picker (`untie` in `assets/js/match-link.js`). It clears what came from that
+listing and remembers the pair in `core.notDe`, so no sync ties the two again (`untied` in `helper/de/apply.js`, and `helper/dev-units.js`). A listing given another Asana task is read at the
+next half-hourly sync (`relinked` in `helper/asana-sync.js`, 20 at most).

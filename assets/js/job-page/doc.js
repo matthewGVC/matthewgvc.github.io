@@ -55,9 +55,11 @@
       }).then(function (out) {
         var L = global.GVC_LISTING, found = global.GVC_DOC.toFacts(L.read(L.blocksFromHtml(out.value || ''), own, { market: r.market, propertyType: F.typeOf(r) }));
         var core = JP.clone(r.core || {}), facts = core.facts || {}, changes = [];
+        var foundNames = Object.keys(found);
         var bad = global.GVC_DOC.addressCheck(found, core, r.label);
         if (bad) {
           delete found.address; delete found.unit;
+          foundNames = Object.keys(found);
           ['address', 'unit'].forEach(function (name) {
             var before = core[name] === undefined ? null : core[name];
             facts = F.forget(facts, name, 'doc');
@@ -66,6 +68,11 @@
             if (JSON.stringify(before) !== JSON.stringify(now)) changes.push({ field: name, old_value: before, new_value: now, note: 'The details doc names another address.' });
           });
         }
+        // the job already has its address: a doc that writes it another way never respells it
+        else ['address', 'unit'].forEach(function (name) {
+          var src = facts[name] && facts[name].source;
+          if (core[name] && src !== 'doc') delete found[name];
+        });
         Object.keys(found).forEach(function (name) {
           var before = core[name] === undefined ? null : core[name];
           var ro = F.READONLY.indexOf(name) !== -1;   // stage 5: the seven read-only facts never become a Matt value, and an Elliman or Asana value stays shown
@@ -79,9 +86,9 @@
           if (JSON.stringify(before) !== JSON.stringify(core[name])) changes.push({ field: name, old_value: before, new_value: core[name], note: 'From the details doc.' });
         });
         core.facts = facts;
-        var rec = { file: file.name, size: file.size == null ? null : file.size, modified: file.modified || null, readAt: new Date().toISOString(), found: Object.keys(found), mismatch: bad };
+        var rec = { file: file.name, size: file.size == null ? null : file.size, modified: file.modified || null, readAt: new Date().toISOString(), found: foundNames, mismatch: bad };
         return JP.save('properties', r, { core: core, details_doc: rec }, changes).then(function () {
-          var n = Object.keys(found).length;
+          var n = foundNames.length;
           return 'Read ' + file.name + ': ' + n + ' fact' + (n === 1 ? '' : 's') + ' found, ' + changes.length + ' shown from it' + (bad ? ', its address left out.' : '.');
         });
       });

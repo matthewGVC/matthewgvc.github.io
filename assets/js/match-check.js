@@ -481,7 +481,7 @@
     var f = (a && a.fields) || {};
     var aFacts = a ? MAP.factsOf({ fields: f }) : {};
     var msOn = function (k) { return ms[k] && !ms[k].planned ? ms[k].on : null; };
-    var deStage = job.de_stage || null;
+    var deStage = (job.de_listing_id && job.de_stage) || null;   // a stage left from a link since undone is nobody's word
     /* M19 is listed first */
     var same = sameListing(job, ctx.deListings, stage);
     same.forEach(function (m) { add('M19', m.key, m.text, m.values, 'Matt'); });

@@ -123,6 +123,8 @@ async function syncDevUnits(client, o) {
         p = props.find(x => rows.some(r => x.de_listing_id === r.u.d.de_listing_id)) ||
           props.find(x => x.dev_project_id === dev.id && (x.kind || 'sale') === kind && x.core && A.sameStreet(x.core.address, at.street) && A.unitKey(x.core.unit) === key) || null;
         if (p && p.asana_gid) continue;
+        // unlinked from this listing by hand: never tied again, nor made a second time
+        if (p && rows.some(r => ((p.core || {}).notDe || []).indexOf(r.u.d.de_listing_id) !== -1)) continue;
       }
       if (!p) {
         if (!dev) continue;

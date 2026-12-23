@@ -85,3 +85,11 @@ Add a dated line after each job. Newest last.
   clean two-version export beside it (Floor 1 and Floor 2, the alternate left out) and saved in `Floorplan\Unbranded\`.
 - **"Drive hasn't downloaded this yet" in the preview** is the browser's read only; the PDF had every picture.
 - The older files at the Showsheet folder's top, the Word details file too, went to `Archive\` when the new one was made.
+
+## 2026-12-23, four New York sheets (69 W9 12E, 120 E75 1C, 400 E59 3H, 225 E79 PHA)
+- **Leaving a figure off:** blank the field and Save; it stays off (fixed 2026-12-23). One that Elliman or Asana keeps can't be left off.
+- **Wording typed on the sheet stays** when the job's details document is read again (fixed 2026-12-23); the page says so when the job's list changed.
+- **"VIRTUALLY STAGED" gets cropped off** wide frames. Drag the photo on the sheet until the mark shows, then Save.
+- **Check the old wording against the plan.** 12E's sheet promised a sleeping alcove the plan doesn't have.
+- **Streets write themselves out in full** ("120 E75"); the job's address needs no change for it.
+- **Claude in Chrome works for this** when it is connected; Matt is signed in there.

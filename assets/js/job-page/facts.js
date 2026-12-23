@@ -89,7 +89,7 @@
     });
     // a deal with an Asana task takes its address and unit from the task, so nobody edits them here
     var locked = ctx.row.asana_gid && (f.name === 'address' || f.name === 'unit');
-    var link = ((ctx.row.asana || {}).permalink) || '';
+    var link = String((ctx.row.asana || {}).permalink || ''); if (!/^https:\/\/app\.asana\.com\//.test(link)) link = '';
     var inAsana = '<div class="fw hint" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
     if (locked) lines += inAsana;
     // stage 5: Elliman and Asana own these; where a new value starts is GVC_FACTS.homeOf

@@ -64,8 +64,8 @@ One email a person on Sundays at 18:00 New York time: an agent's own listings, a
 An admin gets the every-market email above. **Off until `team-emails.json` is in the helper's home**, made by hand on Matt's own word:
 `{"on":true,"people":"all"}`, or `"people":["Name"]` to start with a few, and `"not":["Name"]` to leave someone out; restart the helper after.
 Only people who have signed in at least once, on a team address, are emailed; never the owner, a site lead or someone with nothing to say.
-Each name is written to `team-emails-sent.json` before their send, so nobody is emailed twice in a week and a failed send isn't tried again; 25 a run at most.
-`node helper/weekly/preview.js [--from <backup folder>] [--at <time>] [--out <folder>]` writes everybody's email as a page and can't send.
+Each name is written to `team-emails-sent.json` before their send, so nobody is emailed twice in a week and a failed send isn't tried again; 25 a run at most, none after 21:00 New York, and an admin already in `weeklyTo` isn't sent a second copy.
+`node helper/weekly/preview.js [--from <backup folder>] [--at <time>] [--out <folder>]` writes a page for each person on its own list (`PEOPLE`; add a new teammate there), not an admin's, and can't send.
 `weekly/person.js` decides what is said (the Overview's own rules; never a price, a person's name or a note), `weekly/layout.js` how it looks,
 `weekly/team.js` who gets one. No Claude questions, no new tables. Tests: `node scripts/test-weekly-team.js`.
 

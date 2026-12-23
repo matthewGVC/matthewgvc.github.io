@@ -101,4 +101,4 @@ function due(now, last, opts) {
   return out;
 }
 
-module.exports = { due, TIMES, CALENDAR_EVERY_MS };
+module.exports = { teamWeeklySlot, due, TIMES, CALENDAR_EVERY_MS };

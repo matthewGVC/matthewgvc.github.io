@@ -11,7 +11,7 @@
                                         lead, the shared sign-in or the app's own account
      readRows(db, now)                → every table once, for everybody. Showings that can't be read are null, never "none"
      fromBackup(dir)                  → a db that answers from a backup folder (the preview and the tests)
-     sendTeam({ cfg, client, mail, now? }) → { ok, sent, quiet, failed }
+     sendTeam({ cfg, client, mail, now?, clock? }) → { ok, sent, quiet, failed }
 
    One email a person a week: the week and the name are written to team-emails-sent.json before each send, so a send that failed or
    can't be told from a sent one is not tried again. At most MOST a run. No address is ever logged.
@@ -20,6 +20,7 @@
 const fs = require('fs'), path = require('path');
 const { build, nyDay } = require('./person.js');
 const SHOW = require('../../assets/js/showings.js');
+const { teamWeeklySlot } = require('../schedule.js');
 
 const MOST = 25, TEAM = /^[^@\s,<>]+@gvcrealestateteam\.com$/i, ROLES = ['team', 'ops', 'marketing', 'admin'];
 const file = (home, n) => path.join(home || '', n);
@@ -84,9 +85,12 @@ function lastSent(home) { try { const s = readSent(home); return s.at ? new Date
 async function sendTeam(o) {
   const home = homeOf(o.cfg), set = setting(home), now = o.now || new Date();
   if (!set.on) return { ok: true, off: true, sent: 0, quiet: 0, failed: 0 };
+  const open = o.clock || (() => o.now || new Date()), late = { ok: false, sent: 0, quiet: 0, failed: 0, aborted: 'Too late for this Sunday\'s team emails' };
+  if (!teamWeeklySlot(open())) return late;   // jobs run one after another, so this one can start long after it was due
+  const has = [].concat(o.cfg.weeklyTo || []).join(',').toLowerCase().split(/[\s,;<>]+/);   // whoever already gets the every-market email
   const week = weekOf(now), was = readSent(home), sent = was.week === week ? was : { week, names: [] };
   const save = () => { const f = file(home, 'team-emails-sent.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(Object.assign(sent, { at: now.toISOString() }))); fs.renameSync(f + '.tmp', f); };
-  const people = recipients(await o.client.select('members'), set).filter(m => !sent.names.includes(m.name)).slice(0, MOST);
+  const people = recipients(await o.client.select('members'), set).filter(m => !sent.names.includes(m.name) && !(m.role === 'admin' && has.includes(m.email.toLowerCase()))).slice(0, MOST);
   const out = { ok: true, sent: 0, quiet: 0, failed: 0 };
   if (!people.length) { save(); return out; }
   const roster = o.roster || require('../roster.js').roster();
@@ -102,6 +106,7 @@ async function sendTeam(o) {
       } else mail = await build(rows, m, { now, roster });
     } catch (e) { out.failed++; continue; }   // one person's email that can't be built never stops the others
     if (!mail) { out.quiet++; continue; }
+    if (!teamWeeklySlot(open())) { out.ok = false; out.aborted = late.aborted + ' after ' + out.sent + ' went'; return out; }
     sent.names.push(m.name); save();
     try { await o.mail.send({ to: m.email, subject: mail.subject, html: mail.html }); out.sent++; } catch (e) { out.failed++; }
   }

@@ -72,7 +72,7 @@ async function build(rows, who, o) {
   const keep = j => j.side !== 'buy' && (!j.devProjectId || j.ownListing);
   const built = x => W.buildJobs(data, today, x).filter(S.inList).filter(j => !/^1 Test St\b/i.test(j.name || ''));   // the test listing is nobody's work
   const all = built(), mineDev = j => j.type === 'development' && S.isMine({ agentIds: W.devAgentIds(j.id, all) });
-  const theirs = j => agent ? S.isMine(j) || mineDev(j) : S.inState(j);
+  const theirs = j => agent ? S.isMine(j) : S.inState(j);   // a development of several homes isn't one agent's, as on the Overview
   const live = W.onceEach(all, all.filter(keep).filter(j => !j.closed && (j.type !== 'development' || W.isLiveDev(j)))).filter(theirs);
   const cu = W.comingUp(live, today, UP_DAYS), listing = j => j.type === 'listing' || j.type === 'rental';
   const sections = [], add = s => { if (s && ((s.rows && s.rows.length) || s.more)) sections.push(s); };
@@ -101,8 +101,8 @@ async function build(rows, who, o) {
     (rows.claims || []).forEach(c => { if (c && (c.claimed_at || c.fixed_at)) taken[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; });
     const open = j => (j.match || []).some(m => S.errorInScope(m, j) && !m.toMatt &&
       !taken[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
-    const n = all.filter(keep).filter(j => listing(j) && S.inState(j) && !j.closed && open(j)).length;
-    if (n) more = { text: many(n, 'listing') + ' to fix', href: url('match/') };
+    const n = all.filter(keep).filter(j => listing(j) && S.inState(j) && !j.closed && !lateOn[j.id] && open(j)).length;   // one named above as late isn't counted again
+    if (n) more = { text: many(n, cu.late.length ? 'more listing' : 'listing') + ' to fix', href: url('match/') };
   }
   const needs = need.filter(x => x.name).length;
   add({ key: 'need', title: 'Needs you', rows: need, more });
@@ -146,8 +146,8 @@ async function build(rows, who, o) {
   }
 
   if (!(live.length || soon.some(x => x.sort !== '9') || since.length || needs || making)) return null;   // nothing but a failed read isn't a reason to write to someone
-  const first = String(who.name).split(' ')[0];
-  const says = [making ? many(making, 'listing needs a piece', 'listings need a piece') : '', needs ? many(needs, 'thing needs you', 'things need you') : '', soon.length ? many(soon.length, 'date') + ' ahead' : ''].filter(Boolean);
+  const first = String(who.name).split(' ')[0], ahead = soon.filter(x => x.sort !== '9').length;   // '9': the line that says showings couldn't be read
+  const says = [making ? many(making, 'listing needs a piece', 'listings need a piece') : '', needs ? many(needs, 'thing needs you', 'things need you') : '', ahead ? many(ahead, 'date') + ' ahead' : ''].filter(Boolean);
   if (!says.length) says.push(since.length ? many(since.length, 'change') + ' this week' : many(live.length, 'job') + ' open');
   const subject = 'Your week' + (says.length ? ': ' + says.join(', ') : '');
   return { subject, sections, html: page({ subject, title: 'Your week, ' + first, day: new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' }).format(now).replace(',', ''),

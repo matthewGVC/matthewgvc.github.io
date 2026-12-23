@@ -54,15 +54,17 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('the subject says how much there is', ann.subject, 'Your week: 2 things need you, 2 dates ahead');
   check('a New York agent: no development, another\'s listing, the test listing or our own purchase', /Palm House|Cedar|Dune|Test St|Elm St/.test(ann.html), false);
   check('an agent: nothing about errors', /to fix|Errors/.test(ann.html), false);
-  const flo = await make(who('Flo Rida', 'team', ['FL']), { properties: rows().properties.concat(prop({ id: 'f1', slug: 'palm-1', label: 'Palm House - 1', market: 'FL', dev_project_id: 'd1', core: { agentIds: ['flo-fl'] } })) });
+  const f1 = prop({ id: 'f1', slug: 'palm-1', label: 'Palm House - 1', market: 'FL', dev_project_id: 'd1', core: { agentIds: ['flo-fl'] } }), withF1 = rows().properties.concat(f1), FLO = who('Flo Rida', 'team', ['FL']);
+  const flo = await make(FLO, { properties: withF1, devProjects: [Object.assign({}, rows().devProjects[0], { house_listing_id: 'f1' })] });
+  check('one unit in a building of many doesn\'t make the whole building an agent\'s own, as on the Overview', await make(FLO, { properties: withF1 }), null);
   check('a Florida agent on a development: its step, never the land or the company\'s', [/Permit issued/.test(flo.html), /LLC|bank account/.test(flo.html)], [true, false]);
   check('an agent with nothing gets no email', await make(NED, { properties: [] }), null);
   check('nor does one whose showings couldn\'t be read, with nothing else', await make(NED, { properties: [], events: null }), null);
 
   /* ---------- an ops manager ---------- */
   const olga = await make(OLGA), jim = await make(JIM);
-  check('an ops manager: how many listings to fix, linked', sec(olga, 'need').more, { text: '2 listings to fix', href: P.SITE + 'match/' });
-  check('a line somebody has claimed isn\'t counted', sec(await make(OLGA, { claims: [{ owner_table: 'properties', owner_id: 'n3', key: 'M3', claimed_at: NOW }] }), 'need').more, { text: '1 listing to fix', href: P.SITE + 'match/' });
+  check('an ops manager: how many listings to fix, linked', sec(olga, 'need').more, { text: '1 more listing to fix', href: P.SITE + 'match/' });
+  check('a line somebody has claimed isn\'t counted', sec(await make(OLGA, { claims: [{ owner_table: 'properties', owner_id: 'n3', key: 'M3', claimed_at: NOW }] }), 'need').more, null);
   check('an ops manager: every open listing of their state by stage', sec(olga, 'own').rows.map(r => [r.name, r.items.map(i => i.name)]), [['Active (2)', ['10 Apple St - 1A', '30 Cedar St - 3C']], ['In a deal (1)', ['20 Berry St - 2B']]]);
   check('New York\'s ops manager has no other state\'s listing or development', /Dune|Palm House/.test(olga.html), false);
   check('an ops manager for two states has both, and not New York', [names(jim, 'devs'), /40 Dune Rd/.test(jim.html), /Apple|Berry|Cedar/.test(jim.html)], [['Palm House'], true, false]);
@@ -83,6 +85,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const bad = await make(ANN, { properties: [prop({ id: 'h', slug: 'h', label: '<img src=x>"', core: { agentIds: ['ann-ny'] } })] });
   check('a name is never markup', [/<img/.test(bad.html), /&lt;img/.test(bad.html)], [false, true]);
   const blind = await make(ANN, { events: null });
+  check('a failed read is never counted as a date ahead', [/1 date ahead/.test(blind.subject), /2 dates/.test(blind.subject)], [true, false]);
   check('showings that couldn\'t be read are said, never "none"', [/Showings couldn&#39;t be checked/.test(blind.html), names(blind, 'soon')], [true, ['20 Berry St - 2B', 'Showings and open houses']]);
 
   /* ---------- the switch and the people ---------- */
@@ -128,6 +131,13 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const down = { select: async t => { if (t === 'properties') throw new Error('down'); return table[t] || []; } }; let fell = false;
   try { await T.sendTeam({ cfg: { home: h4 }, client: down, mail: m6, now: new Date(NOW), roster }); } catch (e) { fell = true; }
   check('a read that failed emails nobody and leaves the week open', [fell, m6.got.length, fs.readdirSync(h4)], [true, 0, ['team-emails.json']]);
+  const h5 = home(), m7 = box(); put(h5, 'team-emails.json', { on: true, people: 'all' });
+  await T.sendTeam({ cfg: { home: h5, weeklyTo: ['matt' + G, 'Jo' + G] }, client: boss, mail: m7, now: new Date(NOW), roster });
+  check('an admin already on the every-market email isn\'t sent it twice', m7.got.length, 0);
+  const h6 = home(), m8 = box(), m9 = box(); put(h6, 'team-emails.json', { on: true, people: 'all' });
+  const tooLate = await T.sendTeam({ cfg: { home: h6 }, client, mail: m8, now: new Date('2026-12-28T02:00:00Z'), roster });
+  let ticks = 0; const partly = await T.sendTeam({ cfg: { home: h6 }, client, mail: m9, now: new Date(NOW), roster, clock: () => new Date(++ticks > 2 ? '2026-12-28T02:00:00Z' : NOW) });
+  check('nothing goes at 21:00 or later, even when the run was due before', [tooLate.ok, m8.got.length, partly.ok, m9.got.length], [false, 0, false, 1]);
   put(h2, 'team-emails-sent.json', '{"week":'); const m4 = box(); let threw = false;
   try { await T.sendTeam({ cfg: { home: h2 }, client, mail: m4, now: new Date(NOW), roster }); } catch (e) { threw = true; }
   check('a damaged record of what was sent stops the run', [threw, m4.got.length], [true, 0]);

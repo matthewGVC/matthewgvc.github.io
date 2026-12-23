@@ -106,6 +106,11 @@
 
   var MONEY = ['maintenance', 'commonCharges', 'taxesMonthly'];
   function text(v) { return v === null || v === undefined ? '' : String(v); }
+  /* New York's street written out on the sheet (street-name.js); looked up when used, as the workspace pages don't load it */
+  function streetOut(address, market) {
+    var G = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./street-name.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_STREET;
+    return G ? G.out(address, MK.orDefault(market)) : address;
+  }
 
   function fill(state, row, ctx) {
     row = row || {};
@@ -116,7 +121,7 @@
     var own = ownershipOf(row);
     if (own) s.ownership = own;
     s.propertyType = F.typeWord(row);
-    s.address = text(core.address);
+    s.address = streetOut(text(core.address), row.market);
     s.unit = text(core.unit);
     s.neighborhood = text(v('neighborhood') || v('city') || '');
     var price = v(s.kind === 'rental' ? 'rent' : 'price');
@@ -142,7 +147,7 @@
     var url = listingUrlOf(row);
     if (url) s.listingUrl = url;
     var ag = agentsOf(row);
-    if (ag.ids.length) s.agentIds = ag.ids;
+    s.agentIds = ag.ids;   // none on the job is none on the sheet, whatever an older saved sheet held
 
     // lists: through the reader rules, when new or changed since the last build
     var pf = (prev && prev.facts) || null;

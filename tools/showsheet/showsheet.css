@@ -319,6 +319,7 @@ body.bleed .safe{display:block;}
 .fp-empty{flex:1;display:flex;align-items:center;justify-content:center;border:1px dashed rgba(0,39,58,.2);color:rgba(0,39,58,.4);font:300 9pt var(--body);font-style:italic;}
 /* agents band — square headshots, serif names, hairline dividers */
 .ag-band{margin-top:.15in;border-top:1pt solid var(--hairline);padding-top:.13in;display:flex;align-items:center;gap:.26in;flex:none;}
+.ag-band[hidden]{display:none;}
 .ag-cards{flex:1;display:grid;min-width:0;}
 .ag-band[data-n="1"] .ag-cards{grid-template-columns:1fr;}
 .ag-band[data-n="2"] .ag-cards{grid-template-columns:1fr 1fr;}

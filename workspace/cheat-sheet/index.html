@@ -95,6 +95,7 @@
 .cs-half > section > h3{font-size:20px;padding-top:10px;border-top:1px solid var(--gvc-line-strong);margin-bottom:8px}
 .cs-half[data-half="building"] > section:first-of-type > h3{border-top:0;padding-top:16px}
 .cs-secs dl{margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 32px}
+.cs-unk{margin:0;padding:10px 0;color:var(--gvc-text-2)}
 .cs-row{padding:10px 0;border-bottom:1px solid var(--gvc-line)}
 .cs-secs dt{font:800 11px/1.3 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);margin-bottom:3px}
 .cs-secs dd{margin:0;font:600 16px/1.4 var(--gvc-font-body);white-space:pre-line;overflow-wrap:anywhere}
@@ -254,10 +255,10 @@
   /* one section: its heading, the pied-a-terre line when it carries it, and its rows */
   function secHtml(s) {
     return '<section><h3>' + esc(s.title) + '</h3>' + (s.pied ? '<div class="cs-pied" id="csPied">' + esc(s.pied) + '</div>' : '') +
-      (s.rows.length ? '<dl>' + s.rows.map(function (r) { return '<div class="cs-row"><dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl>' : '') + '</section>';
+      (s.rows.length ? '<dl>' + s.rows.map(function (r) { return '<div class="cs-row"><dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl>' : s.none ? '<p class="cs-unk">' + esc(s.none) + '</p>' : '') + '</section>';
   }
   function sheet(job) {
-    var core = job.core || {}, pied = C.piedText(C.piedATerre(core, job)), secs = C.withPied(C.sections(job), pied);
+    var core = job.core || {}, pied = C.piedText(C.piedATerre(core, job)), secs = C.withRules(C.withPied(C.sections(job), pied), job);
     var place = [core.neighborhood, core.city && core.city !== core.neighborhood ? core.city : null].filter(Boolean).join(' · ');
     var team = agentsOf(core).map(function (a) { var ph = a.mobile || a.phone; return '<div><b>' + esc(a.name) + '</b> ' + (ph ? telLink(ph) : '') + '</div>'; }).join('');
     var chip = job.stage ? '<span class="chip ' + (/contract|accepted/i.test(job.stage) ? 'contract' : job.stage === 'Live' ? 'live' : /sold|rented/i.test(job.stage) ? 'sold' : 'pre') + '">' + esc(W.stageWord(job.stage, job.kind)) + '</span>' : '';
@@ -354,6 +355,11 @@
       if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
       state.job = job; $('csFind').classList.add('is-open');
       if (S.archived && C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
+      // for sale and for rent at once: its rent sits under the price; a failed read leaves it out
+      return (W.mayAlsoRent(job) ? P.call(W.alsoRentPath(job.id)).then(function (r) { job.alsoRent = W.alsoRent(job, r); }, function () {}) : Promise.resolve()).then(function () { return sellersThenDraw(job, token); });
+    }, function (e) { if (token === state.token) { $('csMain').removeAttribute('aria-busy'); failed(e, $('csMain')); } });
+  }
+  function sellersThenDraw(job, token) {
       var needs = !!S && S.can('readSellers');
       // the seller lines: every personal sign-in reads them, the shared password never does (nothing is fetched for it)
       return (needs ? rest('/deal_sellers?property_id=eq.' + encodeURIComponent(job.id) + '&select=sellers,attorney_name,attorney_firm,attorney_phone,attorney_email,version,updated_at')
@@ -362,7 +368,6 @@
         state.sellers = s;
         $('csMain').removeAttribute('aria-busy'); $('csMain').innerHTML = sheet(job); draw(); markHalf();
       });
-    }, function (e) { if (token === state.token) { $('csMain').removeAttribute('aria-busy'); failed(e, $('csMain')); } });
   }
 
   /* ---------- start ---------- */

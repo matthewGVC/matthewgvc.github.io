@@ -133,6 +133,15 @@ const NJ_RENT = Object.assign({}, NJ, { kind: 'rental', price: '$6,500', taxesMo
   const b3 = await bro(Object.assign({}, BRO, { state: 'FL', zip: '33000' }));
   check('brochure: Florida legal follows the state', b3.market, 'fl');
 
+  // a thin listing: no empty heading, dash, picture or page; the page numbers follow
+  const THIN = { address: '12 Sample Lane', city: 'Testville', state: 'NJ', price: '1850000', beds: '4', agents: ['john-gasdaska'], paper: 'letter', images: [], floorplans: [] };
+  const thin = await bro(THIN);
+  check('brochure: with no photos, words or plan it is cover, facts and closing', [thin.pages, await pages()], [3, 3]);
+  check('brochure: only the facts it has, and no empty heading or banner', await page.evaluate(() => [[...document.querySelectorAll('.info-lbl')].map(e => e.textContent), [...document.querySelectorAll('.info .stat .k')].map(e => e.textContent),
+    /\u2014/.test(document.querySelector('.info-mid').textContent), document.querySelector('.info-tr').getBoundingClientRect().height]), [['The Details'], ['Bedrooms'], false, 0]);
+  check('brochure: with nothing at all to say there is no facts page', (await bro({ address: '12 Sample Lane', agents: [], images: [], floorplans: [] })).pages, 2);
+  check('brochure: an empty gallery page never prints', (await bro(Object.assign({}, BRO, { gallery: [{ rows: [{ h: 1, cells: [{ id: 3 }] }] }, { rows: [] }], galPage: 1, images: BRO.images.map((im, i) => Object.assign({}, im, { role: i < 2 ? ['hero', 'info-top'][i] : 'gallery' })) }))).pages, 5);
+
   /* ---------- Slice 5: the Postcard drawn from a given state ---------- */
   const CARD = { kind: 'sale', address: '12 Sample Lane', unit: '', town: 'Testville', price: '1850000', agents: ['john-gasdaska'], bleed: 'bleed',
     photos: [{ url: DOT, name: 'a', x: 50, y: 50, w: 3000 }, { url: DOT, name: 'b', x: 50, y: 50, w: 3000 }] };
@@ -169,6 +178,14 @@ const NJ_RENT = Object.assign({}, NJ, { kind: 'rental', price: '$6,500', taxesMo
   check('seller: 12 printed pages', await pages(), 12);
   const d2 = await deck(Object.assign({}, DECK, { showProperty: false, market: 'fl' }));
   check('seller: no property page, an unknown market speaks New York', [d2.pages, d2.market], [11, 'nyc']);
+  // a thin listing in every market: the map, the sales, the property's empty headings and the missing prices are left out
+  for (const market of ['nj', 'nyc']) {
+    const t1 = await deck({ address: '12 Sample Lane', market, beds: '4', agents: ['john-gasdaska'], photos: [], comps: [], map: null });
+    check('seller, ' + market + ': no map page and no sales page; the numbers follow', [t1.pages, await pages(), await page.evaluate(() => [...document.querySelectorAll('.pg[data-key]')].map(p => p.dataset.key)), await page.evaluate(() => /10\s*\/\s*10|10 of 10|\b10\b/.test([...document.querySelectorAll('.pg')].pop().textContent))],
+      [10, 10, ['about', 'studio', 'property', 'strategy', 'plan', 'prep', 'reviews', 'videos', 'contact'], true]);
+    check('seller, ' + market + ': only the headings with something under them, and no blank price', await page.evaluate(() => [[...document.querySelectorAll('.pg[data-key="property"] .rh-t')].map(e => e.textContent), document.querySelectorAll('.bv').length, /\$ \u2014|three figures above/.test(document.querySelector('.pg[data-key="strategy"]').textContent)]), [['The Details'], 0, false]);
+  }
+  check('seller: no facts at all, no property page', (await deck({ address: '12 Sample Lane', market: 'nyc', photos: [], comps: [], map: null })).pages, 9);
   await deck(Object.assign({}, DECK, { photos: [{ id: 1, name: 'far', url: far + '/s.jpg', role: 'auto' }], map: { name: 'farmap', url: far + '/m.png' }, address: evil, videos: 'x', reviews: [1, 'a'] }));
   check('seller: inline pictures only, nothing fetched or run',
     [await page.evaluate(() => [window.__piece.state.photos.length, window.__piece.state.map, window.__piece.state.reviews]), probe.hits, await page.evaluate(() => window.__xss || 0)], [[0, null, ['a']], 0, 0]);

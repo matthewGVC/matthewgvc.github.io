@@ -429,6 +429,16 @@ check('LIVE is every other non-Pitch stage, in GVC_WS order', C.LIVE, ORDERED.fi
 check('every GVC_WS stage but Pitch is in one list, none in both', [ORDERED.every(s => C.LIVE.includes(s) !== C.CLOSED.includes(s)), C.LIVE.includes('Pitch') || C.CLOSED.includes('Pitch')], [true, false]);
 check('GVC_WS.STAGES is the eight stages in this order (so a new stage fails here)', W.STAGES, ORDERED);
 
+/* the audit's fixes of 2026-12-22: "Not known yet" once, and the rent of a home for sale and for rent at once */
+{
+  const J = { id: 'x', kind: 'sale', stage: 'Live', market: 'NYC', label: '1 Example Pl 2B', core: { address: '1 Example Pl', unit: '2B', price: 900000 } };
+  const secs = job => C.withRules(C.sections(job, {}), job), rules = s => s.filter(x => /rules/i.test(x.title || x.name || x.h || ''));
+  check('no board or building rules known: the section says so once', rules(secs(J)).map(s => [s.none, (s.rows || []).length]), [['Not known yet', 0]]);
+  check('one rule known: no such words', rules(secs(Object.assign({}, J, { core: Object.assign({ petPolicy: 'Cats only' }, J.core) }))).map(s => !!s.none), [false]);
+  const all = job => JSON.stringify(C.sections(job, {}));
+  check('for sale and for rent at once: the rent is a row', [all(Object.assign({}, J, { alsoRent: { rent: 4000, active: true } })).includes('$4,000 a month'), all(J).includes('a month')], [true, false]);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

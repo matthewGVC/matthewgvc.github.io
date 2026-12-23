@@ -6,9 +6,17 @@
      GVC_DEVBUILD.workItems(schedule)
          → the schedule's leaf rows (no row names them as parent): the work
            items and milestones the Gantt draws, in schedule order, each with
-           its section (a work item takes its top task's) and parentName
+           its section (a work item takes its top task's) and parentName. A row
+           with no name is left out: there is nothing to say about it
      GVC_DEVBUILD.statusOf(task, today)
          → 'done' | 'late' | 'soon' (due within SOON_DAYS) | 'open' | 'undated'
+           a step that may not apply ("… (if applicable)") is never late or soon
+     GVC_DEVBUILD.lateAndNext(items, today)
+         → { late, ahead, next }: the one answer to what is late and what is next,
+           for Build, At a glance, the Milestones card and the site lead's page.
+           late = past its target and not done, the oldest first; ahead = not done
+           and due today or later, the soonest first; next = ahead[0] or null.
+           What is behind is late and never next
      GVC_DEVBUILD.totals(budget, withUpgrades)
          → { lines, estimate, actual, remaining, planned, payments, missingReceipts }
            lines in scope (the base build, or with the "(Upgrade)" lines);
@@ -50,17 +58,32 @@
     var tasks = (schedule && schedule.tasks) || [], byGid = {}, parents = {};
     tasks.forEach(function (t) { byGid[t.gid] = t; if (t.parentGid) parents[t.parentGid] = true; });
     var top = function (t) { var n = 0; while (t.parentGid && byGid[t.parentGid] && n++ < 5) t = byGid[t.parentGid]; return t; };
-    return tasks.filter(function (t) { return !parents[t.gid]; }).map(function (t) {
+    return tasks.filter(function (t) { return !parents[t.gid] && String(t.name || '').trim(); }).map(function (t) {
       var up = byGid[t.parentGid];
       return Object.assign({}, t, { section: t.section || top(t).section || null, parentName: up ? up.name : null });
     });
   }
 
+  var optional = function (t) { return /\bif applicable\b/i.test(t.name || ''); };
+
   function statusOf(t, today) {
     if (t.completed) return 'done';
     if (!t.dueOn) return 'undated';
+    if (optional(t)) return 'open';
     if (t.dueOn < today) return 'late';
     return t.dueOn <= addDays(today, SOON_DAYS) ? 'soon' : 'open';
+  }
+
+  function lateAndNext(items, today) {
+    var late = [], ahead = [];
+    (items || []).forEach(function (t) {
+      var s = statusOf(t, today);
+      if (s === 'late') late.push(t);
+      else if ((s === 'soon' || s === 'open') && !optional(t)) ahead.push(t);
+    });
+    var byDue = function (a, b) { return a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0; };
+    ahead.sort(byDue);
+    return { late: late.sort(byDue), ahead: ahead, next: ahead[0] || null };
   }
 
   var sum = function (list, k) { return list.reduce(function (n, x) { return n + (Number(x[k]) || 0); }, 0); };
@@ -87,15 +110,13 @@
         return true;
       });
     }
-    var due = function (s) {
-      return items.filter(function (t) { return statusOf(t, today) === s; }).sort(function (a, b) { return a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0; });
-    };
+    var when = lateAndNext(items, today);
     return {
       over: over,
       noEstimate: lines.filter(function (l) { return l.estimate == null && l.actual > 0; }).map(function (l) { return { name: l.name, actual: l.actual }; }),
       unestimated: lines.filter(function (l) { return l.estimate == null && !(l.actual > 0); }).map(function (l) { return l.name; }),
-      late: due('late'),
-      soon: due('soon'),
+      late: when.late,
+      soon: when.ahead.filter(function (t) { return statusOf(t, today) === 'soon'; }),
       sheetDiff: sheetDiff,
       missingReceipts: base.missingReceipts
     };
@@ -117,6 +138,6 @@
     })).join('\r\n') + '\r\n';
   }
 
-  return { workItems: workItems, statusOf: statusOf, totals: totals, attention: attention, currentPhase: currentPhase, sectionLabel: sectionLabel,
+  return { workItems: workItems, statusOf: statusOf, lateAndNext: lateAndNext, totals: totals, attention: attention, currentPhase: currentPhase, sectionLabel: sectionLabel,
     csv: csv, SOON_DAYS: SOON_DAYS };
 });

@@ -60,20 +60,23 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
   // ---------- pure ----------
   const h = S.house(ONE, TODAY);
   check('late: 3, the least late first, the 30-day edge in, 31 days out', h.late.map(x => [x.name, x.daysLate]), [['Rough plumbing', 3], ['Footings poured', 16], ['Lath', 30]]);
-  check('older: 2 beyond 30 days plus the 31st (3), unticked', h.older, 3);
+  check('older: 2 beyond 30 days plus the 31st (3), unticked', [h.older.map(x => x.name), h.lateCount], [['Old punch item', 'Older two', 'Older three'], 6]);
+  const maybe = S.house({ slug: 's', label: 'l', tasks: [t('Drone video (if applicable)', { dueOn: off(-3) }), t('Site video (If Applicable)', { dueOn: off(3) }), t(' ', { dueOn: off(-3) }), t('Trim', { dueOn: off(9) })] }, TODAY);
+  check('a step that may not apply is never late and never next; a row with no name is left out', [maybe.lateCount, maybe.next.map(x => x.name), maybe.upcoming.name, maybe.undated], [0, ['Trim'], 'Trim', 0]);
+  check('a day in another year says its year', [S.lateWords('2025-12-10', TODAY), S.dayWord('2027-01-04', TODAY)], ['due 10 Dec 2025, 53 weeks late', 'Mon 4 Jan 2027']);
   check('undated: the unticked with no due date (parents never counted)', h.undated, 2);
   check('next: today to 14 days out in date order, 15 days out left off, a milestone marked', h.next.map(x => [x.name, x.milestone]), [['Today job', false], ['Insulation', true], ['Drywall', false]]);
   check('done: ticked in the last 7 days, newest first, at most 3, the rest counted; 8 days ago and no time left out', [h.done.map(x => x.name), h.doneMore], [['Done a', 'Done b', 'Done c'], 3]);
   check('a parent task is never in any bucket', [].concat(h.late, h.next, h.done).some(x => /phase|heading/i.test(x.name)), false);
   check('the next thing due, however far off', S.house(QUIET, TODAY).upcoming.name, 'Far off');
-  check('a house with nothing in any bucket', (q => [q.late.length, q.next.length, q.done.length, q.older, q.undated])(S.house(QUIET, TODAY)), [0, 0, 0, 0, 0]);
+  check('a house with nothing in any bucket', (q => [q.late.length, q.next.length, q.done.length, q.older.length, q.undated])(S.house(QUIET, TODAY)), [0, 0, 0, 0, 0]);
   check('a house with no tasks has no schedule', S.house(BARE1, TODAY).hasSchedule, false);
   check('New York day: 11 pm Dec 17 is the 17th, 8 pm UTC on the 17th too; 03:00 UTC on the 18th is still the 17th', [S.nyDay(Date.parse('2026-12-18T04:00:00Z')), S.nyDay(Date.parse('2026-12-18T05:30:00Z'))], ['2026-12-17', '2026-12-18']);
   const doneAt = iso => S.house({ slug: 's', label: 'l', tasks: [t('x', { completed: true, completedAt: iso })] }, TODAY).done.length;
   check('done is counted by the New York day of completedAt: 03:00 UTC on the 17th is the 16th (in); 03:00 UTC on the 10th is the 9th, 8 days back (out)', [doneAt('2026-12-17T03:00:00Z'), doneAt('2026-12-10T03:00:00Z'), doneAt('2026-12-10T12:00:00Z')], [1, 0, 1]);
 
   // a date that does not parse is no date and never throws; a bare completedAt date is that calendar day (not UTC midnight shifted back)
-  const odd = (over) => { try { const q = S.house({ slug: 's', label: 'l', tasks: [t('x', over)] }, TODAY); return [q.done.length, q.late.length, q.next.length, q.undated, q.older]; } catch (e) { return 'threw ' + e.message; } };
+  const odd = (over) => { try { const q = S.house({ slug: 's', label: 'l', tasks: [t('x', over)] }, TODAY); return [q.done.length, q.late.length, q.next.length, q.undated, q.older.length]; } catch (e) { return 'threw ' + e.message; } };
   check('an unparsable completedAt is not done and does not throw (also an empty one and a number)', [odd({ completed: true, completedAt: 'not a date' }), odd({ completed: true, completedAt: '2026-13-45' }), odd({ completed: true, completedAt: '' }), odd({ completed: true, completedAt: {} })], [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]);
   check('an unparsable dueOn is no date: counted as undated, never late or next, never a throw (a day not on the calendar too)', [odd({ dueOn: 'soon' }), odd({ dueOn: '2026-02-31' }), odd({ dueOn: '2026-13-01' }), odd({ dueOn: 'x', completed: true, completedAt: at(0) })], [[0, 0, 0, 1, 0], [0, 0, 0, 1, 0], [0, 0, 0, 1, 0], [1, 0, 0, 0, 0]]);
   check('nyDay of an invalid moment is null, not a throw', [S.nyDay(NaN), S.nyDay('garbage')], [null, null]);
@@ -82,7 +85,9 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
 
   const ONEOLD = { slug: 'o', label: '80 Test Lane', market: 'NJ', town: '', tasks: [t('Old', { dueOn: off(-40) }), t('Undated one', { dueOn: null }), t('Soon', { dueOn: off(1) })] };
   const foot = (devs, readAt, now) => (S.render({ read_at: readAt, developments: devs }, { today: TODAY, now: now === undefined ? NOW : now }).html.match(/<p class="st-foot">(.*?)<\/p>/) || [])[1];
-  check('the foot line wording: singular and plural', [foot([ONEOLD], null), foot([ONE], null)], ['1 older item is still not ticked off. 1 item has no date.', '3 older items are still not ticked off. 2 items have no date.']);
+  check('the foot line wording: singular and plural', [foot([ONEOLD], null), foot([ONE], null)], ['1 item has no date.', '2 items have no date.']);
+  const oldFold = devs => (S.render({ read_at: null, developments: devs }, { today: TODAY, now: NOW }).html.match(/<summary>(.*?)<\/summary>/) || [])[1];
+  check('the older ones fold under Late, singular and plural, and a house with only older ones is late', [oldFold([ONEOLD]), oldFold([ONE]), S.sentence(S.plan([ONEOLD], TODAY), TODAY)], ['1 older item', '3 older items', '1 thing is late at 80 Test Lane. Next: Soon at 80 Test Lane, tomorrow.']);
   const readLine = (readAt, now) => (S.render({ read_at: readAt, developments: [ONEOLD] }, { today: TODAY, now }).html.match(/<footer class="st-end"><p>(.*?)<\/p>/) || [])[1];
   check('the read line: inside 24 hours is plain; over 24 hours adds "Out of date." in the late colour class; exactly 24 hours is not over; no time says not read yet',
     [readLine('2026-12-16T15:30:00Z', NOW), readLine('2026-12-16T14:59:00Z', NOW), readLine('2026-12-16T15:00:00Z', NOW), readLine('2026-12-17T20:20:00Z', NOW), readLine(null, NOW)],
@@ -90,9 +95,9 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
 
   const P1 = S.plan([ONE, QUIET, BARE1, BARE2], TODAY);
   check('houses: a late one first, then by next due, the no-schedule ones apart', [P1.houses.map(x => x.label), P1.bare.map(x => x.label)], [['10 Test Lane', '20 Test Lane'], ['40 Test Lane', '50 Test Lane']]);
-  check('sentence, one house late', S.sentence(P1, TODAY), '3 things are late at 10 Test Lane. Next: Today job at 10 Test Lane, today.');
+  check('sentence, one house late', S.sentence(P1, TODAY), '6 things are late at 10 Test Lane. Next: Today job at 10 Test Lane, today.');
   const P2 = S.plan([QUIET, LATE2, ONE], TODAY);
-  check('sentence, several houses late', S.sentence(P2, TODAY), '4 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+  check('sentence, several houses late', S.sentence(P2, TODAY), '7 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
   check('order: both late houses before the quiet one, the one whose next date is sooner first', P2.houses.map(x => x.label), ['10 Test Lane', '30 Test Lane', '20 Test Lane']);
   const P3 = S.plan([QUIET, { slug: 'x', label: '60 Test Lane', market: 'NJ', tasks: [t('Frame', { dueOn: off(5) })] }], TODAY);
   check('sentence, nothing late', S.sentence(P3, TODAY), 'Nothing is late. Next: Frame at 60 Test Lane, ' + 'Tue 22 Dec' + '.');
@@ -151,14 +156,14 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     const out = await fixture(o);
     const s = await shape(o.page);
     check('one state (a site lead\'s): the title, and no state heading; another state\'s house is not drawn', [s.h1, s.states, s.houses], ['New Jersey builds', [], ['10 Test Lane', '30 Test Lane', '20 Test Lane']]);
-    check('the sentence on the page', s.lead, '4 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+    check('the sentence on the page', s.lead, '7 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
     check('no-schedule houses are one closing line', s.bare, ['No schedule yet: 40 Test Lane, 50 Test Lane']);
     check('the foot: when it was read, whose it is (a read inside the day is not marked out of date)', s.end, ['Schedule last read Thu 17 Dec, 3:20 pm', 'Kept by James. Something wrong? Tell him.']);
-    check('what the mount reports', [out.houses, out.bare, out.lateCount], [3, 2, 4]);
+    check('what the mount reports', [out.houses, out.bare, out.lateCount], [3, 2, 7]);
     const one = await o.page.evaluate(() => {
       const a = document.querySelector('.st-house[data-slug="test-one"]'), g = c => a.querySelector('.st-grp.' + c);
-      const rows = c => [...g(c).querySelectorAll('.st-row')].map(r => r.querySelector('.st-name').textContent.replace('Milestone: ', '') + ' | ' + r.querySelector('.st-when').textContent + ' | ' + ((r.querySelector('.st-sec') || {}).textContent || ''));
-      return { head: a.querySelector('.st-hh').textContent, late: rows('late'), next: rows('next'), done: rows('done'), more: (a.querySelector('.st-more') || {}).textContent, foot: a.querySelector('.st-foot').textContent,
+      const rows = c => [...g(c).querySelectorAll('.st-grp > .st-list > .st-row')].map(r => r.querySelector('.st-name').textContent.replace('Milestone: ', '') + ' | ' + r.querySelector('.st-when').textContent + ' | ' + ((r.querySelector('.st-sec') || {}).textContent || ''));
+      return { head: a.querySelector('.st-hh').textContent, old: [a.querySelector('.st-old summary').textContent, a.querySelector('.st-old').open, [...a.querySelectorAll('.st-old .st-row .st-name')].map(x => x.textContent)], late: rows('late'), next: rows('next'), done: rows('done'), more: (a.querySelector('.st-more') || {}).textContent, foot: a.querySelector('.st-foot').textContent,
         doneOneLine: [...g('done').querySelectorAll('.st-row')].map(r => { const n = r.querySelector('.st-name').getBoundingClientRect(), w = r.querySelector('.st-when').getBoundingClientRect(); return Math.abs((n.top + n.bottom) / 2 - (w.top + w.bottom) / 2) < 8 && w.left > n.left; }),
         doneSec: g('done').querySelectorAll('.st-sec').length, lateBorder: getComputedStyle(g('late')).borderLeftWidth, lateBorderCol: getComputedStyle(g('late')).borderLeftColor, glSize: getComputedStyle(g('late').querySelector('.st-gl')).fontSize,
         secStyle: (e => e && [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight])(a.querySelector('.st-sec')), doneStyle: [getComputedStyle(g('done').querySelector('.st-name')).fontSize, getComputedStyle(g('done').querySelector('.st-name')).fontWeight],
@@ -171,8 +176,9 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     check('next rows with their section; a milestone is marked and says so for a screen reader', [one.next, one.diamonds, one.msRow], [['Today job | Today | Framing', 'Insulation | Tue 22 Dec | Interior', 'Drywall | Thu 31 Dec | Framing'], 1, 'Milestone: Insulation']);
     check('done rows (3), the word Done dropped (the heading says it), the day right of the name, then "and 3 more"', [one.done, one.more], [['Done a | today | ', 'Done b | Wed 16 Dec | ', 'Done c | Tue 15 Dec | '], 'and 3 more']);
     check('done rows: the name and the day on one line, no section', [one.doneOneLine, one.doneSec], [[true, true, true], 0]);
-    check('the muted foot line: older and undated', one.foot, '3 older items are still not ticked off. 2 items have no date.');
-    check('group labels in order; Late carries its count', one.labels, ['Late \u00b7 3', 'Next two weeks', 'Done lately']);
+    check('the older late items fold under Late and open to their rows', one.old, ['3 older items', false, ['Old punch item', 'Older two', 'Older three']]);
+    check('the muted foot line: the undated', one.foot, '2 items have no date.');
+    check('group labels in order; Late carries its count', one.labels, ['Late \u00b7 6', 'Next two weeks', 'Done lately']);
     check('late block: a 6px left border in the alert ink, a 14px label; section labels 14px 600; done text 14px 600 beside next names at 19px', [one.lateBorder, one.lateBorderCol, one.glSize, one.secStyle, one.doneStyle, one.nextName], ['6px', 'rgb(107, 74, 18)', '14px', ['14px', '600'], ['14px', '600'], '19px']);
     check('next two weeks visibly outweighs done lately (a taller block)', one.nextH > one.doneH * 1.3, true);
     check('late uses the board\'s alert colours (the amber ground, brown ink)', [one.lateColour, one.lateBg], ['rgb(107, 74, 18)', 'rgb(255, 244, 229)']);
@@ -196,7 +202,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     check('several states: Builds, a heading per state in New Jersey-first order, its houses and its own no-schedule line under each', [m.h1, m.states, m.houses, m.bare],
       ['Builds', ['New Jersey', 'Florida'], ['10 Test Lane', 'Palm Test'], ['No schedule yet: 40 Test Lane']]);
     check('several states: a house sits under its own state', await o.page.evaluate(() => [...document.querySelectorAll('.st-state')].map(x => x.dataset.state + ':' + [...x.querySelectorAll('.st-hname')].map(y => y.textContent).join())), ['NJ:10 Test Lane', 'FL:Palm Test']);
-    check('several states: the sentence counts every house', m.lead, '4 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+    check('several states: the sentence counts every house', m.lead, '7 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
     await o.ctx.close();
 
     // nothing entered at all

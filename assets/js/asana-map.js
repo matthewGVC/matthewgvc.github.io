@@ -433,6 +433,8 @@
      milestone the patterns are in priority order: the first is the milestone
      task itself, the rest stand in when it's missing. Names are matched after
      norm() (lower case, emoji dropped), so "(M)" / "(A)" suffixes don't matter. */
+  // the step itself ("Groundbreaking (Construction Phase Begins)"), never what is bought or printed for the day ("Order hard hats for Groundbreaking", "Groundbreaking sign")
+  var GROUND = /^groundbreaking( [am]| complete| construction phase.*)?$/;
   var FAMILY_RULES = {
     FL: [
       ['agreement', [/receive completed advisory agreement/]],
@@ -442,7 +444,7 @@
       ['branding', [/branding guidelines approved/]],
       ['listingAgreement', [/listing agreement (finalized|signed)/]],
       ['websiteLive', [/^deploy website/, /^deploy landing page/]],
-      ['groundbreaking', [/groundbreaking/]],
+      ['groundbreaking', [GROUND]],
       ['launchEvent', [/^demo\s*\/?\s*launch event\b/, /^host launch event/]],
       ['showingAssets', [/print materials arrive/]],
       ['listedUnits', [/^list the units/]],
@@ -455,7 +457,7 @@
       ['permits', [/construction permit received/, /zoning approval/, /demo permit/]],
       ['renders', [/complete 3d renderings/]],
       ['finishes', [/loop in interior designer/]],
-      ['groundbreaking', [/groundbreaking/]],
+      ['groundbreaking', [GROUND]],
       ['tco', [/certificate of occupancy/, /^co\b/]],
       ['closedOut', [/final steps to close/]]
     ],
@@ -556,6 +558,13 @@
       var d = tickDate(t, batch, tz);
       if (d.early) early.push({ gid: t.gid, key: mapped[t.gid] || null, name: t.name, dueOn: dayOf(t.dueOn), tickedOn: d.ticked });
     });
+    // the ground was broken: its own step was ticked ahead of its day in a batch, that day has gone by, and the tick still stands. The schedule says done,
+    // so the milestone does too, on the day it was due (about: nobody wrote the real one down)
+    var g = rep.groundbreaking && rep.groundbreaking.task, gEarly = g && early.filter(function (e) { return e.gid === g.gid && e.dueOn < now; })[0];
+    if (gEarly) {
+      early.splice(early.indexOf(gEarly), 1);
+      hint('groundbreaking', gEarly.dueOn, true, 'passed', 'Asana: ' + pname + ', ' + g.name, g.gid);
+    }
     Object.keys(rep).forEach(function (key) {
       var t = rep[key].task;
       if (!t.completed || !t.completedAt) return;

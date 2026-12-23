@@ -277,17 +277,25 @@ check('batch days found', M.batchDays(all, 'America/New_York'), ['2026-05-27']);
 check('family FL', H.family, 'FL');
 check('batch tick after due → due date', hint('agreement'), [{ key: 'agreement', date: '2026-03-13', approx: false, rule: 'batch',
   source: 'Asana: 🚧 Example Tower, Receive Completed Advisory Agreement (M)', asanaGid: agreement.gid }]);
-check('batch tick before due → no hint', hint('groundbreaking'), []);
-check('batch tick before due → flagged early', H.early.map(e => e.gid).sort(), [ground.gid, '9000000000348'].sort());
-check('early flag shape', H.early.find(e => e.gid === ground.gid), { gid: ground.gid, key: 'groundbreaking', name: ground.name, dueOn: '2026-06-14', tickedOn: '2026-05-27' });
+// the ground: ticked in a batch before its day, and that day has gone by with the tick still standing: done, about that day (the schedule already says so)
+check('groundbreaking ticked early, its day gone by → done, about that day', hint('groundbreaking'), [{ key: 'groundbreaking', date: '2026-06-14', approx: true, rule: 'passed',
+  source: 'Asana: 🚧 Example Tower, Groundbreaking (Construction Phase Begins)', asanaGid: ground.gid }]);
+check('batch tick before due → flagged early', H.early.map(e => e.gid), ['9000000000348']);
+const H0 = M.devHints(project, all, { tz: 'America/New_York' }, '2026-06-10');   // before its day: still to come
+check('groundbreaking ticked early, its day still ahead → no hint', H0.hints.filter(h => h.key === 'groundbreaking'), []);
+check('the groundbreaking step by its own name, never what is bought for the day', ['Groundbreaking (Construction Phase Begins)', 'Groundbreaking (Construction Phase)', 'Groundbreaking', 'Order Hard Hats/Shovels for Groundbreaking', 'Groundbreaking sign 96x12', 'Invite for the Groundbreaking Event']
+  .map(n => [M.milestoneOf(n, 'FL'), M.milestoneOf(n, 'NJ')].join()), ['groundbreaking,groundbreaking', 'groundbreaking,groundbreaking', 'groundbreaking,groundbreaking', ',', ',', ',']);
+const hats = dt('Order Hard Hats for Groundbreaking', '2 Asset Gen', '2026-04-28', '2026-03-25T18:00:00.000Z');
+check('a thing ordered for the day never stands for the step', M.devHints(project, [hats].concat(all), { tz: 'America/New_York' }, TODAY).hints.filter(h => h.key === 'groundbreaking').map(h => h.asanaGid), [ground.gid]);
+check('early flag shape', H0.early.find(e => e.gid === ground.gid), { gid: ground.gid, key: 'groundbreaking', name: ground.name, dueOn: '2026-06-14', tickedOn: '2026-05-27' });
 check('live tick 10 days late → tick date', hint('branding').map(h => [h.date, h.approx, h.rule]), [['2026-08-11', false, 'tick']]);
 check('live tick 66 days late → due date, approx', hint('renders').map(h => [h.date, h.approx, h.rule]), [['2026-06-01', true, 'late']]);
 check('slips', H.slips[tco.gid], { count: 3, days: 127 });
 check('no slips for unmoved tasks', H.slips[brand.gid], undefined);
 check('construction progress', H.construction, { done: 4, total: 9 });
-check('next: a task ticked ahead of its date is still open (D64)', H.next, { key: 'groundbreaking', name: ground.name, dueOn: '2026-06-14' });
+check('next: a task ticked ahead of its date is still open (D64)', H0.next, { key: 'groundbreaking', name: ground.name, dueOn: '2026-06-14' });
 check('next without the early tick', M.devHints(project, all.filter(t => t !== ground), { tz: 'America/New_York' }, TODAY).next, { key: 'construction', name: 'Foundation Complete', dueOn: '2026-11-04' });
-check('hints in MILESTONES order', H.hints.map(h => h.key), ['agreement', 'renders', 'branding']);
+check('hints in MILESTONES order', H.hints.map(h => h.key), ['agreement', 'renders', 'branding', 'groundbreaking']);
 check('MILESTONES', M.MILESTONES, ['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans',
   'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits',
   'construction', 'tco', 'contractsSales', 'closedOut']);

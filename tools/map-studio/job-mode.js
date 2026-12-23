@@ -109,7 +109,7 @@
     say('Saving the map to the ' + kind + '…');
     var ask = shell && shell.helper ? shell.helper('POST', '/piece', body) : Promise.reject(new Error('no helper'));
     return ask.then(function (reply) {
-      if (!reply || !reply.ok) { say((reply && reply.error) || 'The helper couldn\'t save the map.'); return; }
+      if (!reply || !reply.ok) { say((reply && reply.error) || 'Matt\'s computer couldn\'t save the map.'); return; }
       var output = { path: reply.path, name: reply.name, size: reply.size, modified: reply.modified, url: reply.url || null, madeAt: new Date().toISOString(), via: 'helper' };
       return record3(bf, output, reply.archived || null).then(function () {
         drawBar();
@@ -119,7 +119,7 @@
     }, function (e) {
       if (e && e.status) { say(e.message); return; }   // the helper answered and refused
       download(canvas);
-      say('The helper isn\'t running here, so the map downloaded. Put it in the ' + kind + ' folder\'s Pitch folder, or drop it on the Seller Package.');
+      say('This isn\'t Matt\'s computer, so the map downloaded. Put it in the ' + kind + ' folder\'s Pitch folder, or drop it on the Seller Package.');
     }).catch(function (e) { say((e && e.message) || 'The map was not saved.'); });   // never a half-done export with nothing said
   };
 

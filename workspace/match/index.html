@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GVC Workspace</title>
-<meta name="description" content="Every place Asana, DE and Drive disagree about a GVC job, one card per property.">
+<meta name="description" content="Every place Asana, DE and Drive disagree about a GVC job, one row per thing to fix.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
@@ -18,26 +18,56 @@
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
 <style>
-/* one card per property; the codes' meanings beside them, top right (Matt, 10-29) */
-/* what to fix is the page; the key to the checks is a folded card under it */
-#key{margin-top:24px}
+/* one list: the listing on the left, what is wrong beside it, one button to put it right, the rest behind three dots (the audit, 2026-12-22) */
+#key{margin-top:16px}
 #keyList{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px 24px;font-size:13px}
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
 #groups > * + *{margin-top:16px}
-#showWrap:not(:empty),#leadWrap:not(:empty){margin-bottom:16px}   /* showings we couldn't match (M40): drawn on their own, whether or not a job has errors */
-.mline .when{font-size:13px;color:var(--ink-soft)}
-.mg .card-h h2 a{color:var(--ink);text-decoration:none}
-.mg .card-h h2 a:hover{text-decoration:underline;text-underline-offset:3px}
-.mm li.mline{grid-template-columns:10.5rem minmax(0,1fr)}   /* a fixed chip column: every line's text starts at one edge */
-.mline .code{justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:720px){ .mm li.mline{grid-template-columns:minmax(0,1fr);row-gap:6px} }   /* phone: the chip above its line */
-.mline .fix{font-weight:600;color:var(--ink)}
-.mline > div{min-width:0;overflow-wrap:anywhere}
+#showWrap:not(:empty),#leadWrap:not(:empty){margin-top:16px}
+.card-h .n{font-size:14px;color:var(--ink-soft)}
+.mg{display:grid;grid-template-columns:216px minmax(0,1fr);gap:0 28px;border-top:1px solid var(--rule)}
+.mg:first-child,.card-h + .mg{border-top:0}
+.mg[hidden]{display:none}
+.mg > .who{padding:20px 0;min-width:0}
+.mg h3{margin:0;font:600 15px/1.35 var(--gvc-font-body);overflow-wrap:anywhere}
+.mg h3 a{color:var(--ink);text-decoration:none}
+.mg h3 a:hover{text-decoration:underline;text-underline-offset:3px}
+.mg .who p{font-size:13px;color:var(--ink-soft);margin-top:4px}
+.mg.solo{grid-template-columns:minmax(0,1fr)}
+.mm li.mline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:11px 0;font-size:15px}
+.mline > .tx{min-width:0;overflow-wrap:anywhere}
+.mline > .st,.mline > .dz,.mline > .fxf,.mline > .mnote,.mline > .msg{grid-column:1 / -1}
+.mline > .act{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:38px}
+.mline .act .b{height:36px;white-space:nowrap}
+.mline .act a.b{text-decoration:none}
+.mline .act .quiet{background:transparent;box-shadow:inset 0 0 0 1px var(--control-line);color:var(--ink)}
+.mline .act [data-here]:not(:disabled){background:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
+.mline .act .say{font-size:13px;color:var(--ink-soft)}
 .mline .job{font-weight:600;color:var(--gvc-link)}
-.mline .meta{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center;margin-top:8px;font-size:13px;color:var(--ink-soft)}
-.mline .meta .when{font-size:12px}
-.mline .paste{font-family:var(--gvc-font-mono);font-size:12px;background:var(--paper-2);border-radius:6px;padding:2px 6px;overflow-wrap:anywhere;color:var(--ink)}
+.mline > .st{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;font-size:13px;margin-top:2px}
+.mline .code.kind{display:block;height:auto;padding:0;background:none;color:var(--ink-soft);font:600 13px/1.4 var(--gvc-font-body)}
+/* everything a line can also do */
+.ovf{position:relative;flex:none}
+.ovf > summary{list-style:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;font-size:20px;color:var(--ink)}
+.ovf > summary::-webkit-details-marker{display:none}
+.ovf > summary:hover,.ovf[open] > summary{background:var(--gvc-surface-2)}
+.ovf > summary:focus-visible{outline:2px solid var(--gvc-focus,var(--sky));outline-offset:1px}
+.ovf-m{position:absolute;right:0;top:44px;z-index:20;width:264px;background:var(--gvc-card);border-radius:14px;padding:6px;box-shadow:var(--shadow-3);border:1px solid var(--gvc-line)}
+.ovf-m .about{padding:8px 12px;font-size:13px;color:var(--ink-soft);border-bottom:1px solid var(--gvc-line);margin-bottom:4px}
+.ovf-m .about span{display:block}
+.ovf-m .code{display:block;height:auto;padding:0;background:none;white-space:normal;font:600 13px/1.4 var(--gvc-font-body);color:var(--ink)}
+.ovf-m > .lnk,.ovf-m > .link{display:flex;align-items:center;width:100%;min-height:40px;padding:0 12px;border-radius:8px;font-size:14px;color:var(--ink);text-align:left;text-decoration:none}
+.ovf-m > .lnk:hover,.ovf-m > .link:hover{background:var(--gvc-surface-2);text-decoration:none}
+.more-l{display:block;margin-top:4px;min-height:44px;background:none;border:0;padding:0;font:600 15px var(--gvc-font-body);color:var(--gvc-link);cursor:pointer}
+.more-l:hover{text-decoration:underline;text-underline-offset:3px}
+@media (max-width:720px){
+  .mg{grid-template-columns:minmax(0,1fr)} .mg > .who{padding:16px 0 0}
+  .mm li.mline{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
+  .mline .act .b{height:44px}
+  .ovf > summary{width:44px;height:44px}
+}
+@media (max-width:520px){ .mm li.mline{grid-template-columns:minmax(0,1fr)} .mline > .act{justify-content:space-between} }
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .mline .dz[hidden]{display:none}
 .mline .dz .inp{flex:1;min-width:0}
@@ -68,10 +98,10 @@
 /* who is dealing with it (0011): claimed, fixed and waiting for a sync, or still wrong */
 .mline .claim{font:700 12px var(--gvc-font-label);border-radius:999px;padding:2px 8px;background:var(--paper-2);color:var(--ink)}
 .mline .claim.still{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
-.mline.waiting{opacity:.62}
+.mline.waiting > .tx, .mline.waiting > .st{opacity:.62}
 .mline .lnk.do{font-weight:600}
 .mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
-@media (max-width:720px){ .mline .meta{gap:0 16px} .mline .lnk,.mline .meta .fix{min-height:40px;display:inline-flex;align-items:center} .mline .meta .lnk[data-here]{min-height:44px} }   /* phone: each action is a full tap */
+@media (max-width:720px){ .mline .lnk{min-height:44px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
 .mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 /* where leads come from (stage 11d): the owner's list, on the job lists' table that folds into blocks on a phone */
 #leadDoors{margin-top:24px}
@@ -96,9 +126,8 @@
 <main class="wrap">
   <div class="page-h">
     <div>
-      <h1>Errors</h1>
+      <h1 id="title">Errors</h1>
       <p id="lead"></p>
-      <a id="guideLink" class="link" href="../guide/" hidden>How we name and file</a>
     </div>
     <div class="seg mkt" role="group" aria-label="Market" id="mkt">
       <button type="button" aria-pressed="true" data-v="">All</button><button type="button" aria-pressed="false" data-v="NYC">NYC</button><button type="button" aria-pressed="false" data-v="NJ">NJ</button><button type="button" aria-pressed="false" data-v="FL">FL</button>
@@ -106,7 +135,7 @@
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
-  <div id="board" hidden><div id="showWrap"></div><div id="leadWrap"></div><div id="groups"></div>
+  <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="leadWrap"></div>
     <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
     <section class="card" id="leadDoors" aria-labelledby="ld-h" data-collapse="off" hidden></section>
   </div>
@@ -222,7 +251,6 @@
       // the marketing team and admins claim and fix any line (Matt, 10-23); an ops manager the lines on listings in their own markets (R3, migration 0043: mayFix below); the database says the same
       // what this person sees (stage 8): the owner, admins and marketing everything, ops their states' lines; an agent has no Errors page
       data.sees = window.GVC_SEES ? GVC_SEES.of(r[8] || {}) : GVC_SEES_NONE;
-      $('guideLink').hidden = !guideOk();   // the Guide is only linked where this person may open it
       data.canFix = data.sees.can('fixErrors');
       // only the owner, admins and ops managers write a job's links (decision 43, migration 0028); the database says the same
       data.canLink = data.sees.can('linkErrors');
@@ -259,59 +287,69 @@
     var now = box.firstChild; li.replaceWith(now); return now;
   }
   function line(it, fix, inJob) {
-    var meta = [], here = EF ? EF.parts(it) : { btn: '', form: '', status: '' };
+    var st = [], menu = [], main = '', here = EF ? EF.parts(it) : { btn: '', form: '', status: '' };
     if (it.id) (data.drawn = data.drawn || {})[it.id + '|' + it.key] = [fix, inJob, it];
-    if (here.btn) meta.push(here.btn);
-    // one link per place: "Fix in Asana" is the link itself, not a label beside an "Open in Asana" link (Matt, overhaul 1a)
-    var ext = function (cls, url, label) { return '<a class="link ' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
-    var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null;
-    if (fix !== 'Roster') meta.push((fixUrl ? ext(fix === 'Asana' ? 'asana fix' : 'de fix', fixUrl, WHERE[fix])
-      : '<span class="fix">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>') + (it.who && it.who.length ? '<span>' + esc(it.who.join(', ')) + '</span>' : ''));
-    if (it.help != null && guideOk()) meta.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
-    if (it.since) meta.push('<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>');
-    if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') meta.push(ext('asana', it.asanaUrl, 'Open in Asana'));
-    if (it.deUrl && fix !== 'DE') meta.push(ext('de', it.deUrl, 'Open on DE'));
-    // the long link stays off the line (it pushed Copy and Dismiss onto a row of their own); hover shows it
-    if (it.paste) meta.push('<button class="lnk" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy the link to paste</button>');
+    var ext = function (cls, url, label) { return '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
+    var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null, itText = it.text;
+    // one button puts it right: here where the page can, else a link to where it is fixed; everything else is behind the three dots
+    if (here.btn) main = here.btn;
+    if (fix !== 'Roster') {
+      var cls = fix === 'Asana' ? 'asana fix' : 'de fix';
+      if (fixUrl) { if (main) menu.push(ext('link ' + cls, fixUrl, WHERE[fix])); else main = ext('b sm quiet ' + cls, fixUrl, WHERE[fix]); }
+      else if (!main && !it.link) main = '<span class="fix say">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>';
+    }
+    if (it.help != null && guideOk()) menu.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
+    if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', it.asanaUrl, 'Open in Asana'));
+    if (it.deUrl && fix !== 'DE') menu.push(ext('link de', it.deUrl, 'Open on DE'));
+    if (it.paste) menu.push('<button class="lnk" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy the link to paste</button>');
     var cl = claimOf(it), waiting = false, fixer = mayFix(it);
     if (cl && cl.fixed_at && !(Date.parse(data.lastSync) > Date.parse(cl.fixed_at))) {
       waiting = true;
-      meta.unshift('<span class="claim">Fixed by ' + esc(cl.fixed_name || 'someone') + ' ' + esc(W.fmtDay(cl.fixed_at)) + ' · waiting for the next sync</span>');
-      if (fixer) meta.push('<button class="lnk" type="button" data-unfix>Undo</button>');
+      st.push('<span class="claim">Fixed by ' + esc(cl.fixed_name || 'someone') + ' ' + esc(W.fmtDay(cl.fixed_at)) + ' · waiting for the next sync</span>');
+      if (fixer) st.push('<button class="lnk" type="button" data-unfix>Undo</button>');
     } else if (cl && cl.fixed_at) {
-      meta.unshift('<span class="claim still">Still wrong after ' + esc(cl.fixed_name || 'someone') + ' marked it fixed ' + esc(W.fmtDay(cl.fixed_at)) + '</span>');
-      if (fixer) meta.push('<button class="lnk do" type="button" data-fix>Mark fixed</button>');
+      st.push('<span class="claim still">Still wrong after ' + esc(cl.fixed_name || 'someone') + ' marked it fixed ' + esc(W.fmtDay(cl.fixed_at)) + '</span>');
+      if (fixer) st.push('<button class="lnk do" type="button" data-fix>Mark fixed</button>');
     } else if (cl && cl.claimed_at) {
-      meta.unshift('<span class="claim">' + esc(cl.claimed_name || 'Someone') + ' is on it</span>');
-      if (fixer) meta.push('<button class="lnk do" type="button" data-fix>Mark fixed</button><button class="lnk" type="button" data-unclaim>Unclaim</button>');
+      st.push('<span class="claim">' + esc(cl.claimed_name || 'Someone') + ' is on it</span>');
+      if (fixer) st.push('<button class="lnk do" type="button" data-fix>Mark fixed</button><button class="lnk" type="button" data-unclaim>Unclaim</button>');
     } else if (it.id && data.claims && fixer) {
-      meta.push('<button class="lnk do" type="button" data-claim>I\'m on it</button>');
+      menu.push('<button class="lnk" type="button" data-claim>I\'m on it</button>');
     }
     // M35: where its folder request stands, and Make it for the owner, admins and ops managers
-    var note = '', info = '', itText = it.text;
+    var note = '', info = '';
     if (it.code === 'M35' && it.id && data.folders) {
-      var rq = data.folders[it.id] || null, st = rq && rq.status, res = (rq && rq.result) || {};
-      if (st === 'waiting' || st === 'working') meta.unshift('<span class="claim">' + esc(FR.STATES[st]) + '</span>');
-      else if (st === 'done') {
-        meta.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');
+      var rq = data.folders[it.id] || null, rs = rq && rq.status, res = (rq && rq.result) || {};
+      if (rs === 'waiting' || rs === 'working') st.unshift('<span class="claim">' + esc(FR.STATES[rs]) + '</span>');
+      else if (rs === 'done') {
+        st.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');
         info = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.', res.asana && res.asana.stepOpen ? 'Asana\'s folder step is still open: tick it when you like.' : ''].filter(Boolean).join(' ');
         itText = itText.replace(' It is being made for you.', '');
       } else {
-        if (st === 'failed') { meta.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; itText = itText.replace(' It is being made for you.', ''); }
-        if (data.canFolder && data.sees.can('folders', (data.properties.filter(function (x) { return x.id === it.id; })[0] || {}).market || null)) meta.push('<button class="lnk do" type="button" data-make>Make its folder</button>');
+        if (rs === 'failed') { st.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; itText = itText.replace(' It is being made for you.', ''); }
+        if (data.canFolder && data.sees.can('folders', (data.properties.filter(function (x) { return x.id === it.id; })[0] || {}).market || null)) main = '<button class="b sm primary" type="button" data-make>Make its folder</button>';
       }
     }
-    if (it.id) meta.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
-    // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
+    if (it.id) menu.push('<button class="lnk" type="button" data-dismiss>Dismiss</button>');
     if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
-    if (it.link && L) meta.push((data.canLink ? '<button class="lnk" type="button" data-link>Link to a job</button>' : '') + '<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
-    return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span><div>' +
-      (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) +
-      (meta.length ? '<div class="meta">' + meta.join('') + '</div>' : '') +
+    // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
+    if (it.link && L) {
+      if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a job</button>'; }
+      menu.push('<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
+    }
+    var full = itText, few = here.btn && EF.brief(it);
+    if (few) itText = few;
+    var code = '<span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span>';
+    var about = code + (few ? '<span>' + esc(full) + '</span>' : '') + (it.since ? '<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>' : '') + (it.who && it.who.length ? '<span class="names">' + esc(it.who.join(', ')) + '</span>' : '');
+    return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="tx">' +
+      (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) + '</span>' +
+      '<div class="act">' + main + '<details class="ovf"><summary aria-label="' + esc('More for: ' + itText) + '"><i class="ph ph-dots-three" aria-hidden="true"></i></summary><div class="ovf-m"><div class="about">' + about + '</div>' + menu.join('') + '</div></details></div>' +
+      (st.length ? '<div class="st">' + st.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
-      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + here.form + '<p class="mnote" role="status">' + (here.status || esc(info)) + '</p><p class="msg" role="alert">' + esc(note) + '</p></div></li>';
+      '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + here.form + '<p class="mnote" role="status">' + (here.status || esc(info)) + '</p><p class="msg" role="alert">' + esc(note) + '</p></li>';
   }
 
+  var SHOWN = 6, all = false;   // the listings drawn before "N more listings"; once opened they stay open
   function guideOk() { return !!(data && data.sees && data.sees.pageAllowed && data.sees.pageAllowed('guide')); }
   var GVC_SEES_NONE = { errors: 'none', markets: [], can: function () { return false; }, inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
   var MKT_KEY = 'gvc.errors.market', market = '';
@@ -385,13 +423,12 @@
     var CAL = window.GVC_CAL, me = data.canLink && L;
     var lines = shows.map(function (e) {
       var names = (e.agent_ids || []).map(function (id) { var a = window.GVC_AGENT && GVC_AGENT(id); return a ? a.name : ''; }).filter(Boolean);
-      return '<li class="mline" data-show="' + esc(e.id) + '"><span class="code" title="' + esc('M40: ' + KEY.M40) + '">' + esc(NAME('M40')) + '</span><div>' +
-        (e.location ? '<b data-words="raw">' + esc(e.location) + '</b>' : '<b>No location</b>') +
-        '<div class="meta"><span class="when">' + esc(CAL.dayWords(CAL.dayKey(e)) + ' · ' + CAL.when(e)) + '</span>' + (names.length ? '<span>' + esc(names.join(', ')) + '</span>' : '') +
-        (me ? '<button class="lnk do" type="button" data-showlink>Link to a listing</button>' : '') + '</div><p class="msg" role="alert"></p></div></li>';
+      return '<li class="mline" data-show="' + esc(e.id) + '"><span class="tx">' + (e.location ? '<b data-words="raw">' + esc(e.location) + '</b>' : '<b>No location</b>') +
+        '<span class="code kind" title="' + esc('M40: ' + KEY.M40) + '">' + esc([CAL.dayWords(CAL.dayKey(e)) + ', ' + CAL.when(e)].concat(names).join(', ')) + '</span></span>' +
+        '<div class="act">' + (me ? '<button class="b sm primary" type="button" data-showlink>Link to a listing</button>' : '') + '</div><p class="msg" role="alert"></p></li>';
     }).join('');
-    return '<section class="card mg" id="showings" data-kind="showings" data-collapse="off"><div class="card-h"><div><h2>Showings we couldn\'t match</h2>' +
-      '<p>Showings on the calendar that no listing is tied to yet.' + (guideOk() ? ' <a class="link" href="../guide/#showing">How we write showings on the calendar</a>' : '') + '</p></div><span class="chip made">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
+    return '<section class="card" id="showings" data-kind="showings" data-open><div class="card-h"><div><h2>Showings we couldn\'t match</h2>' +
+      (guideOk() ? '<p><a class="link" href="../guide/#showing">How we write showings on the calendar</a></p>' : '') + '</div><span class="n">' + shows.length + '</span></div><ul class="mm">' + lines + '</ul></section>';
   }
   function showLink(li) {
     var e = ((data.showings || []).filter(function (x) { return x.id === li.dataset.show; }))[0];
@@ -434,11 +471,11 @@
         LD.quietLines(x.st, x.places, x.day).forEach(function (t) { rows.push([NAME('M41'), NAME('M41'), t]); });
         var n = owner && x.days ? LD.sumWindow(x.days, x.st.readDay) : 0;
         if (n >= 3) rows.push([NAME('M42'), NAME('M42'), LD.unnamedSentence(n)]);
-        count = rows.length ? '<span class="chip made">' + rows.length + '</span>' : '';
+        count = rows.length ? '<span class="n">' + rows.length + '</span>' : '';
       }
     }
-    $('leadWrap').innerHTML = rows.length ? '<section class="card mg" id="leads" data-kind="leads" data-collapse="off"><div class="card-h"><div><h2>Leads</h2></div>' + count + '</div><ul class="mm">' +
-      rows.map(function (r) { return '<li class="mline"><span class="code" title="' + esc(r[1]) + '">' + esc(r[0]) + '</span><div data-raw>' + esc(r[2]) + '</div></li>'; }).join('') + '</ul></section>' : '';
+    $('leadWrap').innerHTML = rows.length ? '<section class="card" id="leads" data-kind="leads" data-open><div class="card-h"><div><h2>Leads</h2></div>' + count + '</div><ul class="mm">' +
+      rows.map(function (r) { return '<li class="mline"><span class="tx"><span class="code kind" title="' + esc(r[1]) + '">' + esc(r[0]) + '</span><span class="say" data-raw>' + esc(r[2]) + '</span></span></li>'; }).join('') + '</ul></section>' : '';
   }
   function devName(id) { var d = (data.devProjects || []).filter(function (x) { return x.id === id; })[0]; return d ? (d.label || d.slug || '') : ''; }
   function leadRow(LD, p, dated) {
@@ -577,26 +614,36 @@
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
     $('showWrap').innerHTML = showingsHtml(shows);
-    $('lead').textContent = (n ? n + ' error' + (n === 1 ? '' : 's') + ' on jobs' : 'No errors on jobs') +
-      (loose.length ? ' · ' + loose.length + ' not linked to a job' : '') +
-      (drift.length ? ' · ' + drift.length + ' roster note' + (drift.length === 1 ? '' : 's') : '') +
-      (shows.length ? ' · ' + shows.length + ' showing' + (shows.length === 1 ? '' : 's') + ' not linked' : '');
+    var devs = {};
+    data.devProjects.forEach(function (d) { devs[d.id] = true; });
+    // no count of listings here: the Overview's "N listings need you" leaves out the claimed and the closed, so the two would disagree
+    $('title').textContent = groups.some(function (g) { return g.kind === 'job' && !devs[g.id]; }) ? 'Listings to fix' : 'Errors';
+    $('lead').textContent = n ? n + ' error' + (n === 1 ? '' : 's') + ' in all' : 'No errors on jobs';
     // a job with a closing that has gone by comes first; inside a job, that line, then stage and price
     groups.forEach(function (g) { if (g.kind === 'job') g.items = g.items.slice().sort(byRank); });
-    // the late closings lead the page, before a person who has left and every other job
-    var late = function (g) { return g.kind === 'job' && g.items.some(function (it) { return it.code === 'M34'; }) ? 0 : g.kind === 'left' ? 1 : g.kind === 'job' ? 2 : 3; };
-    groups = groups.map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+    // the late closings lead the page, before a person who has left and every other listing; the developments have a card of their own
+    var ownOnly = S.can('fixOwnErrors') && !S.can('fixErrors');
+    var late = function (g) { return g.kind === 'left' ? 1 : g.items.some(function (it) { return it.code === 'M34'; }) ? 0 : 2; };
+    var of = function (test) { return groups.filter(test).map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); };
+    var list = of(function (g) { return g.kind === 'left' || (g.kind === 'job' && !devs[g.id]); }), dev = of(function (g) { return g.kind === 'job' && devs[g.id]; });
     $('groups').removeAttribute('aria-busy');
     if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
-    // one card per property (the most errors first), then what belongs to no job, then the roster
-    $('groups').innerHTML = groups.map(function (g) {
-      var head = g.kind === 'job' ? '<h2><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h2>' + (g.who.length ? '<p>Asana names ' + esc(g.who.join(', ')) + '</p>' : '')
-        : g.kind === 'left' ? '<h2>' + esc(g.who) + ' has left the team</h2><p>Asana still names them as Point Person on ' + g.items.length + ' job' + (g.items.length === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>'
-        : g.kind === 'loose' ? '<h2>Not linked to a job</h2><p>Asana tasks and DE listings the workspace cannot tie to a job yet.</p>'
-        : '<h2>Roster</h2><p>Update the roster by hand.</p>';
-      return '<section class="card mg" data-kind="' + g.kind + '" data-collapse="off"><div class="card-h"><div>' + head + '</div><span class="chip made">' + g.items.length + '</span></div>' +
+    var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
+    var block = function (g, i, cut) {
+      var many = g.items.length;
+      var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
+        : g.kind === 'left' ? '<h3>' + esc(g.who) + ' has left the team</h3><p>Asana still names them as Point Person on ' + many + ' job' + (many === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>' : '';
+      return '<section class="mg' + (head ? '' : ' solo') + '" data-kind="' + g.kind + '"' + (cut && i >= cut ? ' hidden' : '') + '>' + (head ? '<div class="who">' + head + '</div>' : '') +
         '<ul class="mm">' + g.items.map(function (it) { return line(it, g.kind === 'roster' ? 'Roster' : it.fixAt, g.kind === 'job'); }).join('') + '</ul></section>';
-    }).join('');
+    };
+    var fold = function (title, words, gs, open) {
+      return gs.length ? '<section class="card"' + (open ? ' data-open' : '') + '><div class="card-h"><div><h2>' + title + '</h2></div><span class="n">' + words + '</span></div>' + gs.map(function (g, i) { return block(g, i, 0); }).join('') + '</section>' : '';
+    };
+    var kind = function (k) { return groups.filter(function (g) { return g.kind === k; }); }, cut = !all && list.length > SHOWN + 1 ? SHOWN : 0;
+    $('groups').innerHTML = (list.length ? '<section class="card" id="list" data-collapse="off" aria-label="Listings to fix">' + list.map(function (g, i) { return block(g, i, cut); }).join('') +
+        (cut ? '<button class="more-l" type="button" data-all>' + (list.length - cut) + ' more listings</button>' : '') + '</section>' : '') +
+      fold('Developments', count(dev) + (ownOnly ? ', for Jonathan' : ''), dev, !ownOnly) +
+      fold('Not linked to a job', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
     if (EF) EF.after();
   }
 
@@ -666,6 +713,13 @@
   });
   $('groups').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-all')) {
+      all = true; b.remove();
+      var rest = $('groups').querySelectorAll('.mg[hidden]');
+      rest.forEach(function (g) { g.hidden = false; });
+      var next = rest[0] && rest[0].querySelector('a, button'); if (next) next.focus();
+      return;
+    }
     if (b.hasAttribute('data-link')) { linkLine(b.closest('.mline')); return; }
     // Not ours / Ignore can't be undone here: the first click asks, the second does it (overhaul 1a)
     if (b.hasAttribute('data-aside')) {
@@ -683,15 +737,22 @@
       var v = b.dataset.copy;
       (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Select the link to copy it'; });
     } else if (b.hasAttribute('data-dismiss')) {
-      li.querySelector('.dz').hidden = false; b.hidden = true; li.querySelector('input.reason').focus();
+      b.closest('details').open = false; li.querySelector('.dz').hidden = false; li.querySelector('input.reason').focus();
     } else if (b.hasAttribute('data-cancel')) {
-      li.querySelector('.dz').hidden = true; li.querySelector('[data-dismiss]').hidden = false; li.querySelector('.msg').textContent = '';
+      li.querySelector('.dz').hidden = true; li.querySelector('.msg').textContent = ''; li.querySelector('.ovf > summary').focus();
     } else if (b.hasAttribute('data-confirm')) dismiss(li);
     else if (b.hasAttribute('data-make')) makeFolder(li);
     else if (b.hasAttribute('data-claim')) claimSet(li, { claimed_at: new Date().toISOString() });
     else if (b.hasAttribute('data-unclaim')) claimSet(li, { claimed_at: null });
     else if (b.hasAttribute('data-fix')) claimSet(li, { fixed_at: new Date().toISOString() });
     else if (b.hasAttribute('data-unfix')) claimSet(li, { fixed_at: null });
+  });
+  // a line's menu shuts when the person looks elsewhere, and only one is open at a time
+  function shutMenus(but) { document.querySelectorAll('.ovf[open]').forEach(function (d) { if (d !== but) d.open = false; }); }
+  document.addEventListener('click', function (e) { shutMenus(e.target.closest && e.target.closest('.ovf')); });
+  document.addEventListener('keydown', function (e) {
+    var d = e.key === 'Escape' && document.querySelector('.ovf[open]');
+    if (d) { d.open = false; d.querySelector('summary').focus(); }
   });
   $('groups').addEventListener('keydown', function (e) {
     if (e.key === 'Enter' && e.target.classList.contains('reason')) { e.preventDefault(); dismiss(e.target.closest('.mline')); }

@@ -64,7 +64,7 @@
 
   function html(items, esc) {
     var n = items.reduce(function (t, x) { return t + x.n; }, 0), line = esc(global.GVC_SHOWINGS.waitingLine(n));
-    var link = function (x, words) { return '<a class="link" href="' + esc(x.job.href) + '"' + (words ? '' : ' data-raw') + '>' + (words || esc(x.job.name)) + '</a>'; };
+    var link = function (x, words) { return '<a class="link" href="' + esc(x.job.href) + '#showingsCard"' + (words ? '' : ' data-raw') + '>' + (words || esc(x.job.name)) + '</a>'; };
     if (!n) return '';
     if (items.length === 1) return link(items[0], line);
     return '<details><summary>' + line + '</summary><ul>' + items.slice(0, SHOWN).map(function (x) { return '<li>' + link(x) + '</li>'; }).join('') +

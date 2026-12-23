@@ -354,7 +354,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1292,10 +1292,10 @@ function part(n) {
     await t.page.$$eval('#glanceCard li.warn .v', e => e.map(x => x.textContent)),
     await t.page.evaluate(() => { const g = document.getElementById('glanceCard'), u = document.getElementById('unitsCard'); return !!(g && u && (g.compareDocumentPosition(u) & Node.DOCUMENT_POSITION_FOLLOWING)); }),
     await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), t.errors],
-    [['Next up | Roofing | Target ' + await t.page.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 5 * 864e5)) + ', past target',
-      ' | Stairs | Target ' + await t.page.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW + 9 * 864e5)),
+    // a day that has gone by is late, counted once, never "next up"
+    [['Next up | Stairs | Target ' + await t.page.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW + 9 * 864e5)),
       'Past target | 1 | work items not done in Asana', 'Final cost outlook | $62,500 | $12,500 over the budget', 'Units left | 2 of 2 | not sold or in contract'],
-      ['Roofing', '1', '$62,500'], true, true, []]);
+      ['1', '$62,500'], true, true, []]);
   await t.ctx.close();
   t = await open(browser, { rows: RHU, path: '/workspace/job/?dev=619-example-ave' });
   check('glance: a computer has the full overview instead', await t.page.$eval('#glanceCard', e => getComputedStyle(e).display), 'none');
@@ -1703,7 +1703,7 @@ function part(n) {
     t = await open(browser, { rows: RT, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
     check('tune-up: every log line in plain words with its value', await p.$$eval('#changeLog li > div', els => els.map(e => e.childNodes[0].textContent)),
-      ['Sq ft is blank on DE', 'MLS number set to 123456', 'DE stage moved to In contract', 'Exclusive date set to 27 May', 'Sale or rental set to Sale', 'Linked to Asana']);
+      ['Sq ft is blank on Elliman', 'MLS number set to 123456', 'Elliman stage moved to In contract', 'Exclusive date set to 27 May', 'Sale or rental set to Sale', 'Linked to Asana']);
     check('tune-up: DE\'s 0 sq ft is Not set in the tile and the facts list', [await text(p, '.facts > div:nth-child(3)'), await text(p, 'tr[data-fact="sqft"] .fe')], ['Sq ftNot set', 'Not set']);
     check('tune-up: DE\'s 0 sq ft is library-only: the line says so', await text(p, 'tr[data-fact="sqft"] [data-firsthand]'), 'Typed here until Elliman or Asana has it');
     await p.click('tr[data-fact="sqft"] [data-edit]');
@@ -2313,6 +2313,18 @@ function part(n) {
   /* ---------- stage 10: the Showings card (calendar_events and showing_feedback, read only; feedback through add_feedback) ---------- */
   if (part(19)) {
   const card = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
+  t = await open(browser, { path: LISTING + '#showingsCard', rows: SH(), firstVisit: true });
+  await t.page.waitForFunction(() => { const c = document.querySelector('#showingsCard'); return c && c.getBoundingClientRect().top < innerHeight; }, null, { timeout: 5000 }).catch(() => {});
+  check('showings: a link to the card opens it and goes to it, the other cards folded as usual', await t.page.evaluate(() => { const c = document.querySelector('#showingsCard'), r = c.getBoundingClientRect(); return [c.classList.contains('cz-shut'), r.top < innerHeight && r.bottom > 0, !!document.querySelector('.card.cz-shut')]; }), [false, true, true]);
+  await t.page.fill('#showingsCard .cal-row:first-child [data-fbtext]', 'Booked again');
+  await t.page.click('#showingsCard .cal-row:first-child [data-fbadd]');
+  await t.page.waitForTimeout(600);
+  check('showings: and it stays open after something is saved in it', await t.page.$eval('#showingsCard', c => c.classList.contains('cz-shut')), false);
+  await t.ctx.close();
+  // Elliman stopped showing it (M44): said on its own page too
+  t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
+  check('a listing Elliman stopped showing says so in its Elliman tile', (await t.page.$eval('#topHost', e => e.textContent)).includes('Not on Elliman since'), true);
+  await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: SH() });
   p = t.page;
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);
@@ -4307,13 +4319,14 @@ function part(n) {
       return R;
     };
     const at = async (rows, o) => { t = await open(browser, Object.assign({ path: '/workspace/job/?listing=100-example-st-4a', rows }, o)); p = t.page; return t; };
-    const line = () => text(p, '#alsoRent'), asked = () => t.urls.filter(u => /^de_listings/.test(u)).length, FOR = 'Also for rent: $4,000 a month, Active on Elliman';
+    const line = () => text(p, '#alsoRent'), asked = () => t.urls.filter(u => /^de_listings/.test(u)).length, FOR = 'Also for rent: Active on Elliman', rent = () => p.$$eval('#rentTile', e => e.map(x => [x.textContent, x.previousElementSibling.firstChild.textContent]));   // the rent is a tile beside the price, said once
 
     await at(both());
     check('also for rent: the line, its link, one read, nothing written', [await line(), await p.$$eval('#alsoRent a', e => e.map(a => [a.textContent, a.href, a.target, a.rel])), asked(), t.saves, t.writes, t.errors],
-      [FOR, [['$4,000 a month, Active on Elliman', LINK, '_blank', 'noopener']], 1, [], [], []]);
+      [FOR, [['Active on Elliman', LINK, '_blank', 'noopener']], 1, [], [], []]);
+    check('also for rent: the rent is a tile right after the price', await rent(), [['Rent$4,000/mo', 'Price']]);
     await p.evaluate(() => GVC_JP.redraw());
-    check('also for rent: a redraw keeps the line and asks nothing again', [await line(), asked()], [FOR, 1]);
+    check('also for rent: a redraw keeps the line and the rent, and asks nothing again', [await line(), await rent(), asked()], [FOR, [['Rent$4,000/mo', 'Price']], 1]);
     await t.ctx.close();
     for (const [stage, sr, more] of [['Accepted offer', 'For Rent', '. The accepted offer is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Rent', '. The contract is on the rental: Asana has this home as For Rent.'], ['In contract', 'For Sale', ''], ['Accepted offer', 'For Sale or Rent', ''], ['Live', 'For Rent', '']]) {
       await at(both({ stage }, {}, sr));
@@ -4321,11 +4334,11 @@ function part(n) {
       await t.ctx.close();
     }
     await at(both({}, { raw: { price: null, status: 'Active', listingUrl: null } }));
-    check('also for rent: no rent and no link', [await line(), await p.$('#alsoRent a')], ['Also for rent: Active on Elliman', null]);
+    check('also for rent: no rent and no link', [await line(), await p.$('#alsoRent a'), await rent()], ['Also for rent: Active on Elliman', null, []]);
     await t.ctx.close();
     for (const [status, word] of [['ActiveUnderContract', 'Contract signed'], ['Pending', 'Pending']]) {
       await at(both({}, { raw: { price: 4000, status, listingUrl: LINK } }));
-      check('also for rent: a rental ' + status + ' is listed, not for rent', await line(), 'Also listed as a rental: $4,000 a month, ' + word + ' on Elliman');
+      check('also for rent: a rental ' + status + ' is listed, not for rent', await line(), 'Also listed as a rental: ' + word + ' on Elliman');
       await t.ctx.close();
     }
     await at(both({}, { raw: { price: 4000, status: 'Active', listingUrl: 'https://example.com/listing/9301' } }));
@@ -4624,6 +4637,87 @@ function part(n) {
         await y.ctx.close();
       }
     }
+  }
+
+  /* ---------- the audit's fixes of 2026-12-22 ---------- */
+  if (part(33)) {
+    const LISTING = '/workspace/job/?listing=100-example-st-4a', KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], MARLI = [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }], JAMES = [{ name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ' }];
+    const shot = async (p, nm) => { if (process.env.SHOTS) for (const w of [1440, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(250); await p.screenshot({ path: process.env.SHOTS + '/audit-' + nm + '-' + w + '.png', fullPage: true }); } };
+    const go = async (rows, path, more) => { t = await open(browser, Object.assign({ rows, path }, more)); p = t.page; };
+    const priceTiles = () => p.$$eval('#topHost .facts > div', e => e.slice(0, 2).map(x => [...x.children].map(c => c.textContent).join(' | ')));
+    const mark = ref => p.$eval(ref, e => e.closest('.card').id);
+
+    /* a sold listing's price says which price it is, to everyone who opens it */
+    const sold = core => { const R = rowsFor(); R.properties[0].stage = 'Sold'; Object.assign(R.properties[0].core, core); return R; };
+    await go(sold({ closePrice: 2100000 }), LISTING);
+    check('sold: "Sold for", with what was asked under it, once', [(await priceTiles())[0], (await text(p, '#topHost')).split('$2,100,000').length - 1, t.errors], ['Sold for | $2,100,000 | Asked $2,250,000', 1, []]);
+    await t.ctx.close();
+    await go(sold({}), LISTING);
+    check('sold, no sold price known: the price says it was what was asked', (await priceTiles())[0].replace(' | DE', ''), 'Asking | $2,250,000');
+    await t.ctx.close();
+
+    /* photos lying loose in Photos are a set, as the tile counts them; a finished set comes first and then they aren't */
+    const f = (name, kind, children) => ({ name, kind, children }), img = n => Array.from({ length: n }, (_, i) => f('IMG_' + i + '.jpg', 'file'));
+    await go(rowsFor(), LISTING);
+    check('photos: loose ones are a set of their own only when there is no finished set', await p.evaluate(trees => trees.map(t => GVC_JP.photos.setsOf(t).filter(s => s.key !== 'raw').map(s => [s.label, s.count])),
+      [f('', 'directory', [f('Photos', 'directory', img(3))]), f('', 'directory', [f('Photos', 'directory', [f('Finals', 'directory', img(2))].concat(img(3)))])]), [[['Photos', 3]], [['Finals', 2]]]);
+    /* the log's words */
+    check('log: places by name, a check by its name, no ids, no "helper"', await p.evaluate(() => ['Moved up from 100-example-st-4a, 20-sample-ave-7b', 'Mismatch dismissed (M3): the seller agreed', 'Asana task 1201234567890123 ignored on the Match page', 'Backfill (review Sheet row 12)', 'Renamed in Asana by the helper (naming rule)', 'Price check M3']
+      .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Mismatch dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
+    check('log: ordinary words, dates and sums are left alone', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
+    check('log: who did it', await p.evaluate(() => [{ source: 'DE' }, { source: 'Asana' }, { source: 'Helper' }, { source: 'Helper', asked_by: 'Helper' }, { source: 'seed' }, { source: 'Matt', asked_by: 'Katie Cook' }, { source: 'Matt' }].map(GVC_JP.log.by)),
+      ['Elliman', 'Asana', 'the workspace', 'the workspace', 'the workspace', 'Katie Cook', 'Matt']);
+    await t.ctx.close();
+    /* a storage or parking picture alone isn't the home's photos */
+    for (const [names, says] of [[['Storage Unit 18.PNG'], true], [['Parking_1.jpg', 'Living room.jpg'], false]]) {
+      const R = rowsFor(); R.properties[0].scan.pieces.photos = names.map(n => ({ name: n, modified: '2026-10-09T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/PH/view' })); R.properties[0].scan.health.counts.photos = { usable: names.length };
+      await go(R, LISTING);
+      check('photos: ' + names.join(' and ') + (says ? ' is not the photos done' : ' is'), (await text(p, '#kitCard [data-kit="photos"]')).includes('Storage or parking only'), says);
+      await t.ctx.close();
+    }
+
+    /* a development's home with no folder of its own */
+    const home = () => { const R = rowsFor(); R.dev_projects[0].drive_folder = 'GVC - New Jersey/619 Example Ave';
+      R.properties.push({ id: 'h2', slug: '619-example-ave-house-2', label: '619 Example Ave, House 2', stage: 'Live', kind: 'sale', market: 'NJ', dev_project_id: 'd1', core: { address: '619 Example Ave', unit: 'House 2', price: 2500000 } }); return R; };
+    await go(home(), '/workspace/job/?listing=619-example-ave-house-2', { members: MARLI });
+    check('a home with no folder: an agent reads that its pieces are with the development, said once, and is never asked for a folder', [await text(p, '#kitDev'), await p.$eval('#kitDev a', a => a.getAttribute('href')), await p.$$eval('#noFolder, #kitUnmade, #photosCard, #fpCard', e => e.length), /Link the job|No (Drive )?folder/.test(await p.evaluate(() => document.body.innerText)), t.errors],
+      ['Its pieces are with 619 Example Ave.', '?dev=619-example-ave', 0, false, []]);
+    await shot(p, 'home-no-folder'); await t.ctx.close();
+    await go(home(), '/workspace/job/?listing=619-example-ave-house-2', { members: JAMES });
+    check('a home with no folder: an ops manager reads the same line and keeps the tiles', [await text(p, '#kitDev'), !!(await p.$('#kitBody .kit')), t.errors], ['Its pieces are with 619 Example Ave.', true, []]);
+    await t.ctx.close();
+
+    /* the unit list names the homes that aren't on Elliman */
+    const RU2 = rowsFor();
+    RU2.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 6, sold: 0, contract: 0, left: 6, offElliman: 3 } } });
+    const el = (id, unit, seen) => ({ de_listing_id: id, last_seen: iso(NOW - seen * 864e5), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 1000000, status: 'Active' } });
+    RU2.de_listings = [el('1', 'E', 0), el('2', 'C', 10)];
+    RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
+    await go(RU2, '/workspace/job/?dev=le-reve');
+    check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), (await text(p, '#unitsCard p')).split(' As listed')[0], t.errors],
+      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 more not on Elliman.', []]);
+    await t.ctx.close();
+
+    /* the schedule: late, next, the land, and a phone */
+    const sched = () => { const R = home(), k = (gid, name, days, section, parentGid) => ({ gid, name, dueOn: ymd(NOW + days * 864e5), completed: false, section: section || null, parentGid: parentGid || null });
+      R.dev_projects[0].schedule = { tasks: [k('l1', 'Close on Property', -20, '1. Purchase / Acquisition'), k('l2', 'Set up LLC for property', 2, '3. Construction'), k('s1', 'Roofing', -5, '3. Construction'), k('s2', 'Demo video (if applicable)', -40, '3. Construction'), k('s3', 'Stairs', 9, '3. Construction'), k('s4', '', 5, '3. Construction')], syncedAt: iso(NOW) };
+      R.dev_projects[0].overview = { open: [{ label: 'Close on Property', on: ymd(NOW - 20 * 864e5) }, { label: 'Set up LLC for property', on: ymd(NOW + 2 * 864e5) }, { label: 'Stairs', on: ymd(NOW + 9 * 864e5) }] };
+      R.changes = (R.changes || []).concat([{ id: 'zz1', dev_project_id: 'd1', at: iso(NOW), field: null, note: 'Close on Property moved a week', source: 'Asana' }, { id: 'zz2', dev_project_id: 'd1', at: iso(NOW), field: null, note: 'Roofing crew booked', source: 'Asana' }]);
+      return R; };
+    const see = async () => ({ next: await text(p, '#devNext'), attention: await p.$eval('#attnCard h2 .n', e => e.textContent).catch(() => null), body: await p.evaluate(() => document.body.textContent) });
+    await go(sched(), '/workspace/job/?dev=619-example-ave', { members: JAMES });
+    let v = await see();
+    check('schedule, an ops manager: next is the next step ahead, never an optional or late one', [v.next.includes('Set up LLC'), /Close on Property/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], [true, true, true, []]);
+    await t.ctx.close();
+    await go(sched(), '/workspace/job/?dev=619-example-ave', { members: MARLI });
+    v = await see();
+    check('schedule, an agent: no step about the land or the company in the schedule, next, the log or anywhere on the page', [v.next.includes('Stairs'), v.attention, /Close on Property|LLC/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], [true, '3', false, true, []]);
+    await shot(p, 'schedule-agent');
+    check('needs attention, shut: its number still shows', await p.evaluate(() => { const c = document.getElementById('attnCard'); c.querySelector('.card-h button, .fold, [aria-expanded]').click(); const n = c.querySelector('h2 .n').getBoundingClientRect(); return n.width > 0 && n.height > 0; }), true);
+    if (process.env.SHOTS) { await p.click('#schedCard [data-view="list"]'); await shot(p, 'schedule-list'); }
+    await p.setViewportSize({ width: 390, height: 844 }); await settle(p);
+    check('schedule on a phone: nothing in the card runs sideways', await p.evaluate(() => { const c = document.getElementById('schedCard'); return [document.documentElement.scrollWidth <= innerWidth + 1, [...c.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)).length]; }), [true, 0]);
+    await t.ctx.close();
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

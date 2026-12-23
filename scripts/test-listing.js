@@ -90,6 +90,7 @@ check('price', f.price, '$9,500,000');
 check('"90 &" is Word mangling 90%', f.maxFinancing, '90%');
 check('"2.%" becomes 2%', f.flipTax, '2%');
 check('a blankish value is not a fact', 'assessments' in f, false);
+check('a charge answered "None" is kept; one left N/A is not', (g => [g.assessments, 'flipTax' in g])(L.read([p('9 Example St - 1A'), row('Assessments', 'None'), row('Flip Tax', 'N/A')], 'co-op')), ['None', false]);
 check('condo named in the features', f.ownership, 'condo');
 check('the CC cell is common charges on a condo', f.commonCharges, '$6,128/mo');
 check('…and not maintenance', 'maintenance' in f, false);

@@ -10,7 +10,7 @@
    ============================================================ */
 // the essentials every sheet needs — warn (but don't block) when any are missing
 const ESSENTIALS = [
-  ['Listing Word document', ()=>!!state.docxName],
+  ['Listing Word document', ()=>JOB_MODE || !!state.docxName],   // a listing brings its own facts
   ['Photo', ()=>state.photos.length>0],
   ['Floorplan', ()=>!!state.floorplan],
   ['Listing URL', ()=>!!String(state.listingUrl||'').trim()],

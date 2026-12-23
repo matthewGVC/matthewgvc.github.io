@@ -234,7 +234,7 @@ const texts = ls => ls.map(l => l.name + ' ' + l.text);
   check('dev: ticked, then a better source took it over in the window: still one tick', said({ finishes: R1 }, [dr('d', 'milestones', 3, null, F1, { source: 'folder' }), dr('d', 'milestones', 1, F1, R1)]), ['ticked off Finishes.']);
   check('dev: its evidence reworded since: found by its day and source, but only when one milestone has them',
     [said({ finishes: Object.assign({}, R1, { note: 'other' }) }, [dr('d', 'milestones', 1, null, R1)]), said({ finishes: Object.assign({}, R1, { note: 'x' }), branding: Object.assign({}, R1, { note: 'y' }) }, [dr('d', 'milestones', 1, null, R1)])], [['ticked off Finishes.'], []]);
-  { const before = { agreement: E(200), renders: E(200), finishes: E(200), floorplans: E(200), listingAgreement: E(200) }, now = Object.assign({}, before, { branding: R1 });
+  { const before = { agreement: E(200), renders: E(200), finishes: E(200), floorplans: E(200) }, now = Object.assign({}, before, { branding: R1 });
     const a = MS.stageWord({ slug: 'd', milestones: before, facts: { kind: 'multi' }, overview: {} }), b = MS.stageWord({ slug: 'd', milestones: now, facts: { kind: 'multi' }, overview: {} });
     check('dev: the last milestone of a phase moves it on', [a !== b, said(now, [dr('d', 'milestones', 1, null, R1)])], [true, ['moved to ' + b + '. Branding also ticked off.']]); }
   const Q = { facts: { kind: 'multi', completion: 'Q4 2027' } };

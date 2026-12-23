@@ -18,6 +18,12 @@
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
 <link rel="stylesheet" href="../../assets/css/site.css">
+<style>
+/* the late things over a month old, folded at the foot of Late: one tap opens them */
+.st-old{border-top:1px solid var(--gvc-status-late-line)}
+.st-old summary{padding:13px 0;min-height:44px;box-sizing:border-box;cursor:pointer;font:800 16px/1.35 var(--gvc-font-body);color:var(--gvc-status-late-fg)}
+.st-grp.late .st-ms{background:var(--gvc-status-late-fg)}
+</style>
 </head>
 <body data-nav="site" data-page="site" data-root="../">
 <main class="wrap">
@@ -37,13 +43,14 @@
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
+<script src="../../assets/js/dev-build.js"></script>
 <script src="../../assets/js/site-board.js"></script>
 <script>
 /* The site screen: a builder's site lead's one page (assets/js/site-board.js) */
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_SEES', 'GVC_SKEL', 'GVC_SITE'];
+  var NEEDS = ['GVC_PROPS', 'GVC_SEES', 'GVC_SKEL', 'GVC_DEVBUILD', 'GVC_SITE'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The builds couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The builds couldn\'t load', needs: NEEDS });

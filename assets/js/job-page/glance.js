@@ -5,7 +5,7 @@
 
    TJ runs every development with SSDG, mostly on his phone: the four things
    he looks for, at the top of the page, from what the page already loads.
-     Next up        the next 3 open work items with a target date (Asana's schedule)
+     Next up        the next 3 open work items due today or later (Asana's schedule)
      Past target    how many work items are past their target and not done
      Final outlook  spent + still planned against the budget (only when this
                     sign-in can read the budget: owner, admin, ops)
@@ -24,13 +24,8 @@
     };
     var items = ctx.row.schedule && B ? B.workItems(ctx.row.schedule) : null;
     if (items) {
-      var open = items.filter(function (x) { return !x.completed && x.dueOn; })
-        .sort(function (a, b) { return a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0; }).slice(0, 3);
-      open.forEach(function (x, i) {
-        var late = x.dueOn < today;
-        rows.push(row(i ? '' : 'Next up', x.name, 'Target ' + W.fmtDay(x.dueOn) + (late ? ', past target' : ''), late));
-      });
-      var late = items.filter(function (x) { return B.statusOf(x, today) === 'late'; }).length;
+      var when = B.lateAndNext(items, today), late = when.late.length;   // the one rule for late and next
+      when.ahead.slice(0, 3).forEach(function (x, i) { rows.push(row(i ? '' : 'Next up', x.name, 'Target ' + W.fmtDay(x.dueOn))); });
       rows.push(row('Past target', String(late), late ? 'work items not done in Asana' : 'nothing late', late > 0));
     }
     var b = ctx.budget && ctx.budget.budget;

@@ -77,7 +77,7 @@
       rest('/asana_tasks?kind=eq.post&property_id=not.is.null&select=property_id,dev_project_id,completed_at,due_on,fields').catch(function () { return []; })
     ]).then(function (r) {
       S = r[0]; r = r.slice(1); visCache = null;
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: r[2] || [], changes: r[3] || [] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: S.devRows(r[2]), changes: r[3] || [] };
       var byJob = {};
       (r[4] || []).forEach(function (x) { var id = x.property_id; if (id) (byJob[id] = byJob[id] || []).push(x); });
       postsBy = {};

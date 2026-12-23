@@ -253,6 +253,7 @@ a.tap{display:inline-flex;align-items:center}
   .tbl-card .tbl td:empty{display:none}
   .tbl-card .tbl td.empty{flex:1 0 100%}
   .tbl-card .tbl td[data-label]:not(.stg)::before{content:attr(data-label);display:block;margin-bottom:2px;font:800 10px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+  .tbl-card .tbl td.hide-900[data-label="Market"]{display:block}   /* the market stays on a phone: it tells two jobs apart */
   .tbl-card .tbl td.nm{min-width:0}
   .tbl-card .tbl td.nm > a{display:flex;align-items:center;min-height:40px}   /* the way into a job: a full-size tap target */
 }
@@ -570,6 +571,10 @@ span.cal-place{color:var(--gvc-text-2)}
   .cal-dh.today .cal-dom{padding:4px 10px}
   .cal-main{grid-template-columns:minmax(0,1fr) auto}
   .cal-time{grid-column:1 / -1;padding-top:0;font-size:13px;color:var(--gvc-text-2)}
+  /* the calendar: the faces and the feedback button go up beside the time, so the title has the whole line */
+  body[data-nav="calendar"] .cal-time{grid-column:1;align-self:center}
+  body[data-nav="calendar"] .cal-side{grid-column:2;grid-row:1}
+  body[data-nav="calendar"] .cal-what{grid-column:1 / -1}
   .cal-more{padding-left:0}
   .cal-n{height:44px;min-width:48px;justify-content:center}
   .cal-rm{min-height:44px;padding:0 8px}

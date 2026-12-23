@@ -29,11 +29,7 @@
   function lock() {
     var pick = document.getElementById('rosterPick');
     if (pick) {
-      var names = (B.state.agents || []).map(function (id) {
-        var a = (window.GVC_ROSTER || []).filter(function (x) { return x.id === id; })[0];
-        return '<li>' + PM._.esc(a ? a.name : id) + '</li>';
-      }).join('');
-      pick.innerHTML = '<ol style="margin:0 0 6px;padding-left:18px">' + names + '</ol><p class="note">These are the ' + kind + '\'s agents. Change them on the ' + kind + ' page.</p>';
+      pick.innerHTML = PM._.agentList(B.state.agents);
     }
     Array.prototype.forEach.call(document.querySelectorAll('#marketPick button'), function (b) { b.disabled = true; });
     var drop = document.getElementById('dropMap');

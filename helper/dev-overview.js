@@ -21,7 +21,7 @@
            - listedOn = the earliest change moving a unit's deal to Live, else the earliest
              first_seen; contractOn = the earliest Elliman change to In contract or Archived
      openOf(schedule, now)
-         → [{ label, on }] every open work item with a target date, earliest first, at most 50
+         → [{ label, on, section? }] every open work item with a target date, earliest first, at most 50
      lastDoneOf(schedule)
          → the day the newest finished step was ticked, or null (stuck.js: a development that hasn't moved)
    ============================================================ */
@@ -98,7 +98,7 @@ function openOf(schedule) {
     .filter(t => !t.completed && t.dueOn)
     .sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0))
     .slice(0, OPEN_MAX)
-    .map(t => ({ label: t.name, on: day(t.dueOn) }));
+    .map(t => Object.assign({ label: t.name, on: day(t.dueOn) }, t.section ? { section: t.section } : {}));   // its section: who-sees.js hides the land steps from an agent by it
 }
 
 function lastDoneOf(schedule) {

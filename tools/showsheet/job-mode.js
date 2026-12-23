@@ -60,11 +60,8 @@
     $$('#ownSeg button, #marketSeg button').forEach(function (b) { b.disabled = true; });
     var pick = $('#agentPick');
     if (pick) {
-      var names = (SH.state.agentIds || []).map(function (id) {
-        var a = (window.GVC_ROSTER || []).filter(function (x) { return x.id === id; })[0];
-        return '<li>' + esc(a ? a.name : id) + '</li>';
-      }).join('');
-      pick.innerHTML = '<ol style="margin:0 0 6px;padding-left:18px">' + names + '</ol><p class="note">These are the job\'s agents. Change agents on the job page.</p>';
+      pick.innerHTML = PM._.agentList(SH.state.agentIds);
+      var none = $('#agentNone'); if (none) none.hidden = true;
     }
     if (!PM.canEdit) {
       $$('#editor [data-field]').forEach(function (el) { if (el.tagName === 'SELECT') el.disabled = true; else el.readOnly = true; });

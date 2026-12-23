@@ -113,7 +113,7 @@ check('mismatch total', W.overviewStats(jobs).mismatches, 4);
 /* ---------- developments (D66, D67) ---------- */
 check('development: next milestone from Asana', J('d1').next, { key: 'finishes', label: 'Finishes', on: '2026-11-02', overdue: false });
 check('development: slips counted', J('d1').slips, 3);
-check('development: progress is its phase of six (Land & plans: no agreement yet)', J('d1').progress, { done: 1, total: 6 });
+check('development: progress is the furthest of six phases begun (Design, though no agreement was ever ticked)', J('d1').progress, { done: 2, total: 6 });
 check('development: construction bar', J('d1').construction, { done: 3, total: 12 });
 check('development: hints waiting for Matt', J('d1').hints, 1);
 check('development: next from its own planned milestones without Asana', [J('d2').next, J('d2').slips, J('d2').construction], [{ key: 'groundbreaking', label: 'Groundbreaking', on: '2026-12-01', overdue: false }, 0, null]);
@@ -129,7 +129,7 @@ check('stage dates from the change log', J('p1').done, { Prep: '2026-06-08', Liv
 check('pitch dates fold in', J('p1').done.Pitch, undefined);
 check('pitched date shown on the listing', J('p1').pitchedOn, '2026-06-08');
 check('step index', [J('p1').stageIdx, J('q1').stageIdx], [4, 0]);
-check('development phases', [J('d1').steps.length, J('d1').stageIdx, J('d1').stage], [6, 0, 'Land & plans']);
+check('development phases', [J('d1').steps.length, J('d1').stageIdx, J('d1').stage], [6, 1, 'Design']);
 check('last activity', J('p1').last, '2026-10-13');
 check('activity from the scan', J('p1').activity, { '2026-09-07': 58, '2026-09-14': 9 });
 check('status bars for the timeline', J('p1').bars.map(b => [b.s, b.from, b.to]),
@@ -465,6 +465,7 @@ const offStats = W.overviewStats(offJobs), baseStats = W.overviewStats(W.buildJo
 check('D88 overview counts: not live, not in contract; counted in the total and To link',
   [offStats.live - baseStats.live, offStats.contract - baseStats.contract, offStats.total - baseStats.total, offStats.toLink - baseStats.toLink], [0, 0, 2, 1]);
 check('D88 no "Archive the job?" task for an off-market job (Matt archives it when he chooses)', W.taskFlags(offJobs).filter(t => /619 Sample|8 Plan/.test(t.job) && t.kind === 'archive').length, 0);
+check('a stage taken away never reads "moved to null"', W.changeTitle({ field: 'stage', old_value: 'Prep', new_value: null }), 'Stage cleared');
 check('D88 a stage change to Off market reads plainly', W.changeTitle({ field: 'stage', new_value: 'Off market' }), 'Stage moved to Off market');
 check('D88 recent changes colour it as off market', W.recentChanges(offChanges, offJobs, 1)[0].kind, 'off');
 check('recent changes skip Asana milestone suggestions', W.recentChanges([{ at: '2026-10-28T09:00:00Z', field: 'milestone_hints', dev_project_id: devs[0].id, note: '3 milestones suggested from Asana' }].concat(changes), W.buildJobs({ properties: props, pitches, devProjects: devs, changes }, '2026-10-22'), 20).some(r => /suggested from Asana/.test(r.title)), false);
@@ -839,7 +840,13 @@ check('a one-house development that is a possible return keeps its house as its 
   check('keyDate: a Closing Date ahead is a data error, never the date', kd({ stage: 'In contract', dates: [d('closedOn', '2026-12-30')] }), ['soft', 'No closing date']);
   check('keyDate: an exclusive ending within 60 days counts', kd({ dates: [d('exclusiveExpiresOn', '2027-01-20')] }), ['soon', 'Exclusive expires 20 Jan 2027']);
   check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Active since 8 May']);
-  check('keyDate: an exclusive that already ended is never the date', kd({ dates: [d('exclusiveExpiresOn', '2026-09-20')] }), null);
+  check('keyDate: an exclusive that ended, with no Errors line (dismissed, or in a deal), is not the date', kd({ dates: [d('exclusiveExpiresOn', '2026-09-20')] }), null);
+  const m9 = [{ code: 'M9', values: { exclusiveExpiresOn: '2026-09-20' } }];
+  check('keyDate: an exclusive that ended on an Active listing (the Errors line M9) is late', kd({ match: m9, dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2026-09-20')] }), ['late', 'Exclusive ended 20 Sep']);
+  { const u = W.comingUp([J({ name: 'Ex', match: m9 })], T, 14); check('comingUp: it is among the late ones, marked as ended', u.late.map(l => [l.job.name, l.label, l.on, l.ended]), [['Ex', 'Exclusive ended', '2026-09-20', true]]); }
+  check('offElliman: the sentence for the listing\'s page, from its Errors line', [W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })), W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2025-12-10' } }] })), W.offElliman(J({})), W.offElliman(null)],
+    ['Not on Elliman since 10 Dec', 'Not on Elliman since 10 Dec 2025', '', '']);
+  check('lateDevs: only developments whose next step is overdue', W.lateDevs([J({ name: 'l', match: m9 }), J({ name: 'a', type: 'development', next: { overdue: true } }), J({ name: 'b', type: 'development', next: { overdue: false } }), J({ name: 'c', type: 'development' })]).map(j => j.name), ['a']);
   check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched 4 Aug']);
   check('keyDate: a pitch still to come is not said as done', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-12-30' }), ['soft', 'Pitch 30 Dec']);
   check('keyDate: a lead with no pitch date', kd({ type: 'pitch', stage: 'Pitch' }), ['soft', 'Lead']);

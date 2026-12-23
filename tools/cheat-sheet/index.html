@@ -190,6 +190,8 @@ function load(slug) {
       return P.call('/rest/v1/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)')
         .then(pl => { const b = pl && pl[0] && pl[0].buildings; if (b && typeof b === 'object') job.building = b; return job; }, () => job);
     })
+    // for sale and for rent at once: its rent sits under the price, as on the screen page; a failed read leaves it out
+    .then(job => job && !job.outOfScope && W.mayAlsoRent(job) ? P.call(W.alsoRentPath(job.id)).then(r => { job.alsoRent = W.alsoRent(job, r); return job; }, () => job) : job)
     .then(job => {
       // the sheet is for New York listings (GVC_MARKETS.cheatSheet): any other market's address gets a plain sentence
       const out = !!(job && job.outOfScope);
@@ -221,6 +223,14 @@ function fillPicker(current) {
   });
 }
 
+/* the page's own way back, with the listing it has open */
+function backToCheat() {
+  const a = document.querySelector('.mast-lockup'), slug = new URLSearchParams(location.search).get('listing');
+  if (!a) return;
+  a.href = '../../workspace/cheat-sheet/' + (slug ? '?listing=' + encodeURIComponent(slug) : '');
+  a.querySelector('.mast-label').textContent = 'Cheat Sheet';
+}
+
 window.__render = job => { state.job = job; state.msg = ''; draw(); window.__rendered = true; };
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -240,12 +250,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const slug = e.target.value, u = new URL(location.href);
     if (slug) u.searchParams.set('listing', slug); else u.searchParams.delete('listing');
     history.replaceState(null, '', u);
+    if (S && !S.tools) backToCheat();
     load(slug);
   });
   const slug = new URLSearchParams(location.search).get('listing') || '';
   if (window.__noNetwork) return;
   const start = () => P.whoAmI().then(me => {
     S = GVC_SEES.of(me);
+    // the tools are the owner's: anyone else goes back to the Cheat Sheet's own page
+    if (!S.tools) backToCheat();
     if (!S.pageAllowed('cheat')) {   // not a page of theirs: nothing is read
       state.refused = true; $('pick').disabled = true; $('closed').closest('label').hidden = true; $('blanks').closest('label').hidden = true; draw();
       return;

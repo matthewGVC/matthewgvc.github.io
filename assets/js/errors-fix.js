@@ -6,6 +6,7 @@
      GVC_ERRORS_FIX.set(ctx)       on each load of the page: ctx = { rows, sw, me, sees, rowOf(id), esc, redraw(it), reload(), today }
                                    rows: the last day's asana_writes of field 'fix', 'zip' and 'listingUrl', newest first; sw: the sync_state row 'fix-write'
      GVC_ERRORS_FIX.parts(it)      → { btn, form, status } the line's pieces of HTML ('' where there is nothing to draw)
+     GVC_ERRORS_FIX.brief(it)      → the line in few words where its button is drawn, else null
      GVC_ERRORS_FIX.click(b, li, it)   → true when the click was one of its own
      GVC_ERRORS_FIX.after()        after the lines are drawn: watches what is on its way, and opens a form "Look again" waited for
 
@@ -54,7 +55,7 @@
     kinds[keyOf(it)] = { it: it, kind: a.line && a.line.kind };
     var free = a.on && !(a.line && (a.line.kind === 'waiting' || a.line.kind === 'done')), pre = C.me && C.me.preview;
     return { status: statusHtml(it, a),
-      btn: !free ? '' : pre ? '<button class="lnk do" type="button" data-here disabled>Fix it here</button><span class="pre">Preview only</span>' : '<button class="lnk do" type="button" data-here aria-expanded="false">Fix it here</button>',
+      btn: !free ? '' : pre ? '<button class="b sm" type="button" data-here disabled>Fix it here</button><span class="pre">Preview only</span>' : '<button class="b sm" type="button" data-here aria-expanded="false">Fix it here</button>',
       form: free && !pre ? '<div class="fxf" hidden></div>' : '' };
   }
 
@@ -202,6 +203,10 @@
     readSwitch: function () { return global.GVC_PROPS.call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail').then(function (r) { return (r || [])[0] || null; }, function () { return null; }); },
     set: function (ctx) { C = ctx; kinds = {}; },
     parts: parts, click: click,
+    brief: function (it) {
+      var row = it.id && C && C.rowOf(it.id), m = row && ((row.match || {}).list || []).filter(function (x) { return (x.key || x.code) === it.key; })[0];
+      return m ? FX().brief(m, C.today) : null;
+    },
     after: function () {
       var g = again, p = g && g.ready && kinds[g.line];
       if (g && g.ready && !p) again = null;   // Asana's own newer date settled it: the line is gone

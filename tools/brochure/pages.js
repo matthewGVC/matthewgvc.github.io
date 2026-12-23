@@ -8,12 +8,17 @@
 
 function pagePlan() {
   const plan = [{ t: 'cover', title: 'Cover' }];
-  const gp = galPages();
-  gp.forEach((_, i) => plan.push({
-    t: 'gallery', gi: i,
-    title: 'The Property in Pictures' + (gp.length > 1 ? ' \u2014 ' + (i + 1) + ' of ' + gp.length : '')
+  /* A gallery page with no photo on it is left out. The one being filled stays on screen, where photos
+     are dropped on it, and never prints (brochure.css) or takes a page number. */
+  const full = pg => cellsOf(pg).length > 0;
+  const gp = galPages().map((pg, i) => ({ i, full: full(pg) }))
+    .filter(x => x.full || (!drawing && x.i === state.galPage && state.images.length > 0));
+  const of = gp.filter(x => x.full).length;
+  gp.forEach((x, k) => plan.push({
+    t: 'gallery', gi: x.i, blank: !x.full,
+    title: 'The Property in Pictures' + (of > 1 ? ' \u2014 ' + (k + 1) + ' of ' + of : '')
   }));
-  plan.push({ t: 'info', title: 'The Property' });
+  if (hasInfo()) plan.push({ t: 'info', title: 'The Property' });
   /* No floor plans uploaded means no Floor Plans page, not an empty one. */
   const fpPages = Math.ceil(state.floorplans.length / 2);
   for (let i = 0; i < fpPages; i++) {
@@ -22,6 +27,17 @@ function pagePlan() {
   }
   plan.push({ t: 'agent', title: 'Thank You' });
   return plan;
+}
+
+/* true while __render draws a finished brochure: nothing is being edited then */
+let drawing = false;
+const filled = v => String(v == null ? '' : v).trim() !== '';
+const infoStats = () => [['Bedrooms', state.beds, 'bed'], ['Bathrooms', state.baths, 'bath'],
+                         ['Parking', state.parking, 'car'], ['Sq Ft', state.sqft, 'ruler']].filter(s => filled(s[1]));
+/* anything at all to say on The Property page */
+function hasInfo() {
+  return !!assign.infoTop || [state.price, state.blurb, state.listingUrl].some(filled) ||
+    featureLines(state.features).length > 0 || infoStats().length > 0;
 }
 
 /* ---------------- renderers ---------------- */
@@ -303,8 +319,7 @@ function beginCrop(e, cellEl, c) {
 function renderInfo(page, n, of) {
   const topPhoto = assign.infoTop;
   const feats = featureLines(state.features);
-  const stats = [['Bedrooms', state.beds, 'bed'], ['Bathrooms', state.baths, 'bath'],
-                 ['Parking', state.parking, 'car'], ['Sq Ft', state.sqft, 'ruler']];
+  const stats = infoStats();
   /* A typed number is formatted the way every other builder formats one —
      4275000 prints as $4,275,000, not as 4275000. Anything without a digit
      in it ("Price upon request") is a label, and prints as tracked caps. */
@@ -320,7 +335,7 @@ function renderInfo(page, n, of) {
   const qr = url ? qrSvg(/^[a-z]+:\/\//i.test(url) ? url : 'https://' + url) : '';
 
   page.innerHTML =
-    '<div class="info">' +
+    '<div class="info' + (topPhoto ? '' : state.images.length ? ' no-top' : ' no-top bare') + '">' +
       '<div class="info-tr' + (topPhoto ? ' has-img' : '') + '" data-drop="info-top">' +
         (topPhoto ? '<img src="' + topPhoto.url + '" alt="" style="object-position:' +
                       state.infoTopPos.x + '% ' + state.infoTopPos.y + '%">'
@@ -330,25 +345,25 @@ function renderInfo(page, n, of) {
       '<div class="info-block' + np + '">' +
         '<div class="pg-h rev"><h2>The Property</h2></div>' +
         '<div class="info-mid">' +
-          '<div class="info-col about"><div class="info-lbl">Overview</div>' +
+          (filled(state.blurb) ? '<div class="info-col about"><div class="info-lbl">Overview</div>' +
             '<div class="info-blurb">' + esc(state.blurb) + '</div>' +
-          '</div>' +
-          '<div class="info-right">' +
-          '<div class="info-col features"><div class="info-lbl">Features</div>' +
+          '</div>' : '') +
+          (feats.length || stats.length || qr ? '<div class="info-right">' +
+          (feats.length ? '<div class="info-col features"><div class="info-lbl">Features</div>' +
             '<ul class="info-feats">' + feats.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' +
-          '</div>' +
-          '<div class="info-col stats"><div class="info-lbl">The Details</div>' +
-            '<div class="info-stats">' +
+          '</div>' : '') +
+          (stats.length || qr ? '<div class="info-col stats">' +
+            (stats.length ? '<div class="info-lbl">The Details</div><div class="info-stats">' +
               stats.map(s => '<div class="stat">' + icon(s[2]) + '<div class="txt">' +
-                '<div class="v">' + (esc(s[1]) || '&mdash;') + '</div>' +
+                '<div class="v">' + esc(s[1]) + '</div>' +
                 '<div class="k">' + s[0] + '</div></div></div>').join('') +
-            '</div>' +
+            '</div>' : '') +
             (qr ? '<div class="info-qr"><div class="box">' + qr + '</div>' +
                     '<div class="cap"><b>Scan for<br>the full listing</b>' +
                       '<span class="url">' + esc(url) + '</span></div></div>'
                 : '') +
-          '</div>' +
-          '</div>' +
+          '</div>' : '') +
+          '</div>' : '') +
         '</div>' +
         pageFoot(n, of, true) +
       '</div>' +
@@ -421,7 +436,7 @@ function renderPage(page, i) {
   const plan = pagePlan();
   const spec = plan[i];
   if (!spec) return;
-  const n = i + 1, of = plan.length;
+  const n = plan.slice(0, i + 1).filter(s => !s.blank).length, of = plan.filter(s => !s.blank).length;
   if (spec.t === 'cover')          renderCover(page);
   else if (spec.t === 'gallery')   renderGallery(page, spec.gi);
   else if (spec.t === 'info')      renderInfo(page, n, of);

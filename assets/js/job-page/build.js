@@ -68,14 +68,12 @@
     if (!b) {
       // the next thing on the real schedule, else the workspace's own milestone (Le Reve read "Construction, overdue"
       // while its schedule had moved on: overhaul 7a)
-      // an optional step ("… (if applicable)") is never what's next (as GVC_WS.devJob and the New Dev board)
-      var open = items ? items.filter(function (x) { return !x.completed && x.dueOn && !/\(if applicable\)/i.test(x.name || ''); }).sort(function (a, c) { return a.dueOn < c.dueOn ? -1 : a.dueOn > c.dueOn ? 1 : 0; }) : [];
-      if (open.length) {
-        var nx = open[0], late = nx.dueOn < W.today();
-        tiles.push(tile('Next on the schedule', nx.name, 'Target ' + W.fmtDay(nx.dueOn) + (late ? ', past target' : ''), '', 'word' + (late ? ' over' : '')));
-      } else if (j.next) tiles.push(tile('Next milestone', j.next.label, j.next.on ? 'Target ' + W.fmtDay(j.next.on) + (j.next.overdue ? ', overdue' : '') : '', '', 'word' + (j.next.overdue ? ' over' : '')));
+      // what is behind is late, never next: one rule for both (dev-build.js lateAndNext)
+      var when = B.lateAndNext(items, W.today()), nx = when.next;
+      if (nx) tiles.push(tile('Next on the schedule', nx.name, 'Target ' + W.fmtDay(nx.dueOn), '', 'word'));
+      else if (j.next && !(items && j.next.overdue)) tiles.push(tile(j.next.overdue ? 'Late milestone' : 'Next milestone', j.next.label, j.next.on ? 'Target ' + W.fmtDay(j.next.on) : '', '', 'word' + (j.next.overdue ? ' over' : '')));
       if (items && !ctx.slim) {
-        var late = items.filter(function (x) { return B.statusOf(x, W.today()) === 'late'; }).length;
+        var late = when.late.length;
         tiles.push(tile('Past target', String(late), late ? 'work items not done in Asana' : 'nothing late', '', late ? 'over' : ''));
       }
     }
@@ -86,8 +84,9 @@
   function attentionHtml(ctx) {
     var W = ctx.W, esc = ctx.esc, b = readable(ctx);
     if (!ctx.row.schedule && !b) return '';
-    var a = B.attention(ctx.row.schedule, b, W.today()), groups = [];
+    var a = B.attention(ctx.row.schedule, b, W.today()), groups = [], n = 0;   // n: what is wrong (the red lines), shown beside the title, so a shut card still says it
     var group = function (title, count, rows, warn, show) {
+      if (rows.length && warn) n += parseInt(count, 10) || 1;
       if (rows.length) groups.push('<details class="at-d"><summary><span>' + esc(title) + '</span><b class="' + (warn ? 'warn' : '') + '">' + esc(count) + '</b></summary><ul class="at">' + rows.join('') + '</ul>' +
         (show ? '<button class="b sm at-show" type="button" data-show="' + show + '">Show them in the schedule</button>' : '') + '</details>');
     };
@@ -104,8 +103,7 @@
         '; its lines add up to ' + W.money(a.sheetDiff.sum) + '. This page uses the lines.')], true);
     }
     if (a.missingReceipts) group('Receipts missing', plural(a.missingReceipts, 'payment'), [row(plural(a.missingReceipts, 'payment'), 'No receipt linked on the Expense_Tracker tab.')]);
-    return '<div class="card" id="attnCard"' + (ctx.slim ? '' : ' data-open') + '><div class="card-h"><div><h2>Needs attention</h2><p>From Asana\'s schedule' + (b ? ' and the pro-forma' : '') +
-      '. Open a line to see each item.</p></div></div>' + (groups.join('') || '<p class="soft">Nothing needs attention.</p>') + '</div>';
+    return '<div class="card" id="attnCard"' + (ctx.slim ? '' : ' data-open') + '><div class="card-h"><div><h2>Needs attention' + (n ? ' <span class="n">' + n + '</span>' : '') + '</h2></div></div>' + (groups.join('') || '<p class="soft">Nothing needs attention.</p>') + '</div>';
   }
 
   /* ---------- Schedule, grouped by phase ---------- */
@@ -145,8 +143,8 @@
       var mo = m.getUTCMonth(), iso = m.toISOString().slice(0, 10);
       // a long schedule names its quarters (or half-years), so no two month names ever touch
       var nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 12 ? 3 : 1;
-      if (mo % every === 0) ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
-      if (mo === 0) {
+      if (mo % every === 0 && Date.parse(iso) - t0 < span * 0.95) ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
+      if (mo === 0 && Date.parse(iso) - t0 < span * 0.93) {
         years.push('<span class="g-yr" style="left:' + at(iso) + '">' + m.getUTCFullYear() + '</span>');
         janAt.push((Date.parse(iso) - t0) / span * 100);
       }
@@ -190,8 +188,10 @@
     return '<div class="tbl-wrap"><table class="tbl sched"><thead><tr><th>Work item</th><th>Start</th><th>Target</th><th>Status</th><th>Waits on</th></tr></thead><tbody>' +
       rows.map(function (t) {
         var s = B.statusOf(t, today);
-        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m">' + esc(day(W, t.startOn)) + '</td><td class="m">' + esc(day(W, t.dueOn)) +
-          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td>' + esc((t.deps || []).map(function (g) { return names[g]; }).filter(Boolean).join(', ')) + '</td></tr>';
+        var waits = (t.deps || []).map(function (g) { return names[g]; }).filter(Boolean).join(', ');
+        // on a phone a row is a block: the name, then its target and status, then the rest (job-dev.css); an empty cell takes no line there
+        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Target">' + esc(day(W, t.dueOn)) +
+          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 

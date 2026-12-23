@@ -110,6 +110,22 @@ check('pages: a New York agent has no guide, resell, newdev, tools', ['guide', '
 check('pages: an NJ or FL agent has newdev and nothing else new (no guide, resell, errors, tools)', [P.marli, P.nicole].map(w => ['newdev', 'guide', 'resell', 'match', 'tools'].map(k => w.pageAllowed(k))), [[true, false, false, false, false], [true, false, false, false, false]]);
 check('pages: the shared sign-in and an agent with no market get no newdev', [P.shared.pageAllowed('newdev'), P.nomarket.pageAllowed('newdev')], [false, false]);
 check('devStates: null for everyone but an agent; an agent\'s own NJ or FL markets, [] for New York or no market', ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'shared', 'nullRole', 'helper', 'katie', 'john', 'marli', 'nicole', 'nomarket'].map(n => P[n].devStates), [null, null, null, null, null, null, null, null, [], [], ['NJ'], ['FL'], []]);
+// the land and the company behind a development are not for agents (Matt, 2026-12-22)
+const STEPS = [
+  { gid: 'a', name: 'Close on Property', section: '1. Purchase / Acquisition' }, { gid: 'a1', name: 'Boundary survey', parentGid: 'a', section: null },
+  { gid: 'b', name: 'Disconnect utilities', section: '2. Planning' }, { gid: 'b1', name: 'Send HUD to the power company', parentGid: 'b' }, { gid: 'b2', name: 'Cap the gas line', parentGid: 'b' },
+  { gid: 'c', name: 'Set up accounts', section: '2. Planning' }, { gid: 'c1', name: 'Setup Bank Account', parentGid: 'c' },
+  { gid: 'd', name: 'Set up LLC for property', section: '3. Construction' }, { gid: 'e', name: 'Finish readiness check', section: '3. Construction' }, { gid: 'f', name: 'Framing', section: '3. Construction' }];
+const gids = p => p.steps(STEPS).map(t => t.gid).join('');
+check('steps: an agent sees no step about buying the land or setting up the company, nor what sits under one', [gids(P.marli), gids(P.nicole), gids(P.shared)], ['bb2ef', 'bb2ef', 'bb2ef']);
+check('steps: everyone else sees every step', ['matt', 'jonathan', 'sydney', 'james', 'tj'].map(n => P[n].steps(STEPS).length), [10, 10, 10, 10, 10]);
+check('steps: no schedule is no schedule', [P.marli.steps(null), P.matt.steps(null)], [[], null]);
+check('seesStep: by name, or by its section', [P.marli.seesStep('Order checks'), P.marli.seesStep('Finish readiness check'), P.marli.seesStep('Close', 'Acquisition'), P.james.seesStep('Order checks')], [false, true, false, true]);
+check('devRows: an open land purchase is never an agent\'s next milestone; a closed one, and everyone else\'s, stay', (() => { const at = d => [d.next_milestone && d.next_milestone.key, Object.keys(d.milestones)];
+  const open = { next_milestone: { key: 'landClosed' }, milestones: { agreement: { done: true }, landClosed: { on: '2027-01-05' } } }, shut = { next_milestone: { key: 'permits' }, milestones: { landClosed: { done: true } } };
+  return [at(P.marli.devRows([open])[0]), at(P.marli.devRows([shut])[0]), at(P.james.devRows([open])[0])]; })(), [[null, ['agreement']], ['permits', ['landClosed']], ['landClosed', ['agreement', 'landClosed']]]);
+check('devRows: an agent\'s next step skips the land steps, everyone else\'s list is untouched', (() => { const rows = [{ id: 'd', overview: { units: 1, open: [{ label: 'Close', section: 'Purchase' }, { label: 'Order checks' }, { label: 'Frame roof' }] } }, { id: 'e' }];
+  return [P.marli.devRows(rows).map(d => d.overview && d.overview.open.map(x => x.label)), P.marli.devRows(rows)[0].overview.units, P.james.devRows(rows)[0].overview.open.length, P.marli.devRows(null)]; })(), [[['Frame roof'], undefined], 1, 3, []]);
 check('devStates: a site lead has an empty list (null would mean every state)', P.tj.devStates, []);
 check('devStates: an agent in several markets keeps only NJ and FL', of({ name: 'X', role: 'team', markets: ['NYC', 'FL', 'NJ'] }, { roster }).devStates, ['FL', 'NJ']);
 check('an NJ or FL agent still has no archived toggle, Errors, tools or make', [P.marli, P.nicole].map(w => [w.archived, w.errors, w.tools, w.make, w.syncs]), [[false, 'none', false, false, false], [false, 'none', false, false, false]]);

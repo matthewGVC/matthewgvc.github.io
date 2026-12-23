@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
   paintPickModes();
 
   builder = Builder.init({
-    pages: PAGES.length,
+    pages: (reassign(), PAGES = pageList(), OF = PAGES.length),
     label: 'Page',
     printName: () => {
       const addr = String(state.address || '').trim();

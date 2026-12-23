@@ -73,7 +73,7 @@ function pgAbout(n) {
         posFor('about0').x + '% ' + posFor('about0').y + '%">' +
       '<div class="cap">' + names + '</div>' +
     '</div>' +
-    '<div class="dline"><b>Over $3 Billion</b> Sold</div>' +
+    '<div class="dline"><b>Over ' + GVC_TEAM.SOLD_TITLE + '</b> Sold</div>' +
     '<div class="about-copy">Driven by their shared commitment to <b>excellence</b>, <b>integrity</b>, ' +
     '<b>innovation</b>, and <b>collaboration</b>, TJ, John, and Jonathan merged The Gasdaska Conlon Team ' +
     'and The Verdiglione Group in 2024 to form The Gasdaska Verdiglione Conlon Team. Their diverse ' +
@@ -86,7 +86,7 @@ function pgAbout(n) {
       '<div class="tb c1"><h4>Ethical and Client Centric</h4><p>Though we come from diverse backgrounds, ' +
         'we have the same values &mdash; integrity, putting our client&rsquo;s best interests first, and ' +
         'serving as advisors, not salespeople.</p></div>' +
-      '<div class="tb c2"><h4>Excellence Through Experience</h4><p>With 50+ years of combined experience ' +
+      '<div class="tb c2"><h4>Excellence Through Experience</h4><p>With ' + GVC_TEAM.YEARS + ' years of combined experience ' +
         'across our team, we have the knowledge required to stand as a pillar of excellence within the ' +
         'industry. We are consistently recognized as top producers.</p></div>' +
       '<div class="tb c3"><h4>Personalized Listings</h4><p>Each listing is unique, and we use our ' +

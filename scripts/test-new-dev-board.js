@@ -147,7 +147,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const casa = await rowOf(p, 'casa');
     check('Casa: Land, Design, Launch done; Selling current', casa.segs, ['done', 'done', 'done', 'progress cur', 'not', 'not']);
     check('Casa: the next step sits on Selling, overdue', casa.step, 'Pour the slab · ' + new Date(dayOff(-3) + 'T12:00:00').getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date(dayOff(-3) + 'T12:00:00').getMonth()] + ', overdue');
-    check('Casa: Build shows the construction count', casa.build, '8 of 25');
+    check('Casa: Build shows the construction count', casa.build, '8 of 25 steps done');
     check('Casa: units left', casa.units, '8 of 8 left');
     check('Casa: town and state', casa.town, 'Delray Beach, FL');
     check('Casa: overdue step marked', await p.evaluate(() => document.querySelector('[data-slug="casa"] .nd-step').classList.contains('over')), true);
@@ -172,7 +172,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);
     check('headline', await p.evaluate(() => document.getElementById('ndHead').textContent),
       'Overdue work at 1 development. 13 units left across 3 developments. Next: Frame at Casa Test, ' + (d => d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()])(new Date(dayOff(20) + 'T12:00:00')) + '.');
-    check('To link: only active developments ask', await p.evaluate(() => [...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)), ['Reve TestLink the Drive folder']);
+    check('To link: only active developments ask', await p.evaluate(() => [document.querySelector('#ndLink h3').textContent, ...[...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)]), ['To link 1', 'Reve TestLink the Drive folder']);
     check('market buttons for the owner', await p.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['All', 'NYC', 'NJ', 'FL']);
     await p.click('#ndMkt button[data-v="FL"]');
     check('FL button narrows the list, and to one state', await p.evaluate(() => [[...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug), [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)]), [['casa', 'reve'], ['FL']]);
@@ -276,33 +276,34 @@ const rowOf = (page, slug) => page.evaluate(s => {
       [['NJ', ['Pipeline Alpha']], ['FL', ['Pipeline Bravo']], ['NYC', ['Pipeline Foxtrot']], ['', ['Pipeline Nowhere']]]);
     check('pipeline: the group is titled and open', await p2.evaluate(() => { const g = document.querySelector('.nd-pipe'); return [g.querySelector('.nd-sub').textContent.replace(/\s+/g, ' ').trim(), g.tagName, g.classList.contains('cz-shut')]; }), ['In the pipeline 1', 'SECTION', false]);
     const alpha = await p2.evaluate(() => { const li = document.querySelector('.nd-pl'); return { text: li.innerText.replace(/\s+/g, ' ').trim(), links: li.querySelectorAll('a').length, line: !!li.querySelector('.nd-line'), h: li.getBoundingClientRect().height, rowH: document.querySelector('.nd-row[data-slug="casa"]').getBoundingClientRect().height }; });
-    check('pipeline-only line: name, town and homes, the pipeline\'s section word, the target, how fresh', alpha.text, 'Pipeline Alpha Madeup Town · 6 homes Pipeline list: Imminent aiming ' + (x => { const y = mon(dayOff(90)); return x === y ? x : x.slice(4) === y.slice(4) ? x.slice(0, 3) + ' to ' + y : x + ' to ' + y; })(mon(dayOff(40))) + ' Updated ' + mon(dayOff(-10)));
+    check('pipeline-only line: name, town and homes, the pipeline\'s section word, the target, how fresh', alpha.text, 'Pipeline Alpha Madeup Town · 6 homes Imminent aiming ' + (x => { const y = mon(dayOff(90)); return x === y ? x : x.slice(4) === y.slice(4) ? x.slice(0, 3) + ' to ' + y : x + ' to ' + y; })(mon(dayOff(40))) + ' ' + mon(dayOff(-10)));
     check('pipeline-only line: no job page link, no lifeline, a lighter and shorter row than a development', [alpha.links, alpha.line, alpha.h < alpha.rowH * 0.75], [0, false, true]);
     check('pipeline-only line: fresh, so no "Not confirmed"', await p2.evaluate(() => /Not confirmed/.test(document.querySelector('.nd-pl').textContent)), false);
     const bravo = await p2.evaluate(() => { const li = document.querySelector('[data-state="FL"] .nd-pl'); return { text: li.innerText.replace(/\s+/g, ' ').trim(), stale: li.querySelector('.nd-fresh').classList.contains('stale') }; });
-    check('stale pipeline-only line: Not confirmed, "Not updated since", a passed target says so, the word is muted', [bravo.text, bravo.stale], ['Pipeline Bravo 1 home Pipeline list: DD/Approvals Target passed Not updated since ' + mon(dayOff(-150)) + ' Not confirmed', true]);
+    check('stale pipeline-only line: Not confirmed, its month, a passed target says so, the word is muted', [bravo.text, bravo.stale], ['Pipeline Bravo 1 home DD/Approvals Target passed ' + mon(dayOff(-150)) + ' Not confirmed', true]);
     check('pipeline: a gone line and a Closed line are in no group; Charlie (Pause) sits under Paused with the development paused', await p2.evaluate(() => [document.body.textContent.indexOf('Pipeline Gone'), document.body.textContent.indexOf('Pipeline Closed'), [...document.querySelectorAll('[data-state="NJ"] [data-group="paused"] > ul > li')].map(li => li.className + ':' + (li.dataset.slug || li.dataset.line.slice(-2)))]), [-1, -1, ['nd-row:amalfi', 'nd-pl:03']]);
     const agn = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="agnes"]'); return { feed: li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim(), units: (li.querySelector('.nd-units small') || {}).textContent || null, lot: li.querySelector('.nd-lot').textContent }; });
-    check('a development with two pipeline lines keeps its row and gains the section word, the target and its two houses', [agn.feed.replace(/ · /g, ' '), agn.units, agn.lot], ['Pipeline list: Imminent aiming ' + mon(dayOff(50)) + ' Updated ' + mon(dayOff(-10)), null, 'House 1·House 2']);
+    check('a development with two pipeline lines keeps its row and gains the section word, the target and its two houses', [agn.feed.replace(/ · /g, ' '), agn.units, agn.lot], ['Imminent aiming ' + mon(dayOff(50)) + ' ' + mon(dayOff(-10)), null, 'House 1·House 2']);
     check('one row per development: two lines make no second row, and no invented one', await p2.evaluate(() => document.querySelectorAll('.nd-row[data-slug="agnes"]').length), 1);
-    const casa2 = await p2.evaluate(() => document.querySelector('.nd-row[data-slug="casa"] .nd-feed').textContent.replace(/\s+/g, ' ').trim());
-    check('a development with a next step shows no target of its own, only the pipeline\'s word and age', casa2.replace(/ · /g, ' '), 'Pipeline list: Active Updated ' + mon(dayOff(-10)));
+    const casa2 = await p2.evaluate(() => document.querySelectorAll('.nd-row[data-slug="casa"] .nd-feed').length);
+    check('a development with a next step shows no target of its own; the line\'s word Active would only repeat Under way, and a month alone would read as the building\'s date: nothing', casa2, 0);
     const amalfi = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="amalfi"]'); return [li.closest('.nd-group').dataset.group, li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim().replace(/ · /g, ' ')]; });
-    check('a development the workspace has paused stays under Paused though the pipeline calls it Imminent, and says so, with its age', amalfi, ['paused', 'Pipeline list: Imminent Not updated since ' + mon(dayOff(-120))]);
+    check('a development the workspace has paused stays under Paused though the pipeline calls it Imminent, and says so, with its age', amalfi, ['paused', 'Imminent ' + mon(dayOff(-120))]);
+    check('the pipeline\'s words are said once, at the top; a line keeps them on hover', await p2.evaluate(() => [(document.body.innerText.match(/pipeline list/gi) || []).length, (document.body.innerText.match(/updated/gi) || []).length, document.querySelector('.nd-pl .nd-from').title, /^Updated /.test(document.querySelector('.nd-pl .nd-fresh').title)]), [1, 1, 'Pipeline list: Imminent', true]);
     const dsn = await p2.evaluate(() => {
       const lines = Object.fromEntries([...document.querySelectorAll('.nd-pl')].map(li => [li.dataset.line.slice(-2), li.textContent.replace(/\s+/g, ' ').trim()]));
       const from = document.querySelector('.nd-pl .nd-from'), pipe = document.querySelector('.nd-pipe'), nm = document.querySelector('.nd-pl-name span'), sub = pipe.querySelector('.nd-sub'), sum = document.querySelector('details.nd-group > summary');
       const cs = (e, k) => getComputedStyle(e)[k];
       return { lines, chip: [cs(from, 'boxShadow'), cs(from, 'borderRadius')], pipe: [cs(pipe, 'borderTopStyle'), cs(pipe, 'borderTopWidth'), cs(pipe, 'borderTopColor') === cs(document.querySelector('.nd-sh'), 'borderBottomColor')], name: [cs(nm, 'fontWeight'), cs(nm, 'color') === cs(document.querySelector('.nd-pl-name small'), 'color')], sub: [cs(sub, 'textTransform'), cs(sub, 'fontWeight') === cs(sum, 'fontWeight'), cs(sub, 'fontSize') === cs(sum, 'fontSize')] };
     });
-    check('pipeline word: "Pipeline list: Pause" is left out under Paused, where it only repeats the group; a line with no target says so', [/Pipeline list/.test(dsn.lines['03']), /No target given/.test(dsn.lines['03']), /No target given/.test(dsn.lines['10'])], [false, true, true]);
+    check('pipeline word: Pause is left out under Paused, where it only repeats the group; a line with no target says so', [/Pause/.test(dsn.lines['03']), /No target given/.test(dsn.lines['03']), /No target given/.test(dsn.lines['10'])], [false, true, true]);
     check('pipeline word: plain muted text, not a chip', dsn.chip, ['none', '0px']);
     check('pipeline-only rows are lighter: a dashed 1px outline in the line colour, the name secondary at weight 400, the heading in sentence case like Paused', [dsn.pipe, dsn.name, dsn.sub], [['dashed', '1px', true], ['400', true], ['none', true, true]]);
     check('"No target given" is muted like "Target passed"', await p2.evaluate(() => [...document.querySelectorAll('.nd-win')].filter(e => /No target given|Target passed/.test(e.textContent)).every(e => e.classList.contains('passed'))), true);
     check('pipeline: a development row keeps its lifeline and its job link', await p2.evaluate(() => [document.querySelectorAll('.nd-row .nd-line, .nd-row .nd-none').length, [...document.querySelectorAll('.nd-row .nd-name a')].every(a => /^\.\.\/job\/\?dev=/.test(a.getAttribute('href')))]), [6, true]);
     const txt = await p2.evaluate(() => document.body.innerText);
     check('pipeline: no gid, no "Asana project", no "DE" or "helper", no check code on the page', /99900000|Asana project|\bDE\b|helper|\bM\d{1,2}\b/.test(txt), false);
-    check('pipeline: no stalled note, no failure note when the read is fresh', await p2.evaluate(() => document.querySelectorAll('.nd-stall').length), 0);
+    check('pipeline: no stalled note, no failure note when the read is fresh', await p2.evaluate(() => document.querySelectorAll('.nd-stall:not(.nd-fed)').length), 0);
     check('pipeline: search finds a line by name and town', (await (async () => { await p2.fill('#ndQ', 'madeup town'); return p2.evaluate(() => [...document.querySelectorAll('.nd-pl, .nd-row')].map(x => (x.dataset.line || x.dataset.slug).slice(-2))); })()), ['01']);
     await p2.fill('#ndQ', '');
     await p2.click('#ndMkt button[data-v="FL"]');
@@ -327,7 +328,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
 
     o = await open(browser, { pipeline: PIPE.map(r => Object.assign({}, r, { read_at: ISO(-3) })) });
     await o.page.waitForFunction(() => window.__ndOut);
-    check('stalled read (newest read over two days old): one muted line with the date, and no line says how fresh it is', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-stall')].map(x => x.textContent), document.querySelectorAll('.nd-fresh').length, document.querySelectorAll('.nd-pl').length]),
+    check('stalled read (newest read over two days old): one muted line with the date, and no line says how fresh it is', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-stall:not(.nd-fed)')].map(x => x.textContent), document.querySelectorAll('.nd-fresh').length, document.querySelectorAll('.nd-pl').length]),
       [['The pipeline list hasn\'t been read since ' + (d => +d.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1])(ISO(-3))], 0, 5]);
     await o.ctx.close();
     o = await open(browser, { pipeFail: true });
@@ -336,10 +337,23 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('a failed pipeline read: no page errors', o.errs, []);
     await o.ctx.close();
 
+    /* ---------- a development with no town or number of homes of its own takes its pipeline line's; houses not listed yet are not units left ---------- */
+    {
+      const D = JSON.parse(JSON.stringify(DEVS.filter(d => d.id === 'd3' || d.id === 'd6')));
+      D.forEach(d => { d.facts = {}; d.overview = {}; d.facts = d.id === 'd3' ? { kind: 'multi' } : {}; });
+      o = await open(browser, { devs: D, houses: [], pipeline: [pl('21', { dev_project_id: 'd3', town: 'Linetown', units: 1 }), pl('22', { dev_project_id: 'd3', town: 'Linetown', units: 1 }), pl('23', { dev_project_id: 'd6', town: null, units: null })] });
+      await o.page.waitForFunction(() => window.__ndOut);
+      check('no town or homes of its own: its pipeline lines\' say them; with neither, "Units not set"', [await rowOf(o.page, 'agnes'), await rowOf(o.page, 'amalfi')].map(r => [r.town, r.units]), [['Linetown, NJ', '2 homes'], ['NJ', 'Units not set']]);
+      check('... and the search finds it by that town', await (async () => { await o.page.fill('#ndQ', 'linetown'); return o.page.evaluate(() => [...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug)); })(), ['agnes']);
+      check('... no page errors', o.errs, []);
+      await o.ctx.close();
+    }
+
     /* ---------- an NJ or FL agent: their own state's lines only, no owner controls ---------- */
     o = await open(browser, { member: { name: 'Agent', initials: 'AG', role: 'team', market: 'NJ' }, pipeline: PIPE });
     await o.page.waitForFunction(() => window.__ndOut);
     check('agent (NJ): their own state alone, with no state heading', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-state')].map(x => x.dataset.state), document.querySelectorAll('.nd-sh').length]), [['NJ'], 0]);
+    check('agent (NJ): a development they may not open (paused, finished) is a name with no link; one under way is a link', await o.page.evaluate(() => [...document.querySelectorAll('.nd-row')].map(li => li.dataset.slug + (li.querySelector('.nd-name a') ? ' link' : li.querySelector('.nd-name b') ? ' name' : '')).sort()), ['agnes link', 'amalfi name', 'south name', 'union link']);
     check('agent (NJ): under way, In the pipeline, and Paused and Finished folded; no archived', await states(o.page), [['NJ', [['active', 'SECTION', 2, null], ['pipeline', 'SECTION', 1, null], ['paused', 'DETAILS', 2, false], ['finished', 'DETAILS', 1, false]]]]);
     check('agent (NJ): the NJ developments and lines, none of another state\'s', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug).sort(), [...document.querySelectorAll('.nd-pl')].map(x => x.dataset.line.slice(-2)).sort()]), [['agnes', 'amalfi', 'south', 'union'], ['01', '03']]);
     check('agent: no Errors, no archived toggle, no lead sentence, no To link, no sync badges', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-err')].map(x => x.textContent).join(''), document.getElementById('ndArchL').hidden, document.getElementById('ndHead').textContent.includes('Leads'), document.getElementById('ndLink').hidden, !!document.querySelector('.nd-sync')]), ['', true, false, true, false]);

@@ -27,6 +27,11 @@
      inState(job) in one of the person's own states (narrower than inList, which keeps an ops manager another state's listed development home, D169),
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search; an agent lists only their devStates' developments, D155),
      eventInScope(ev, job), errorInScope(line, job)
+     steps(tasks) a development's schedule as this person may see it: an agent (and the shared view) gets it without the steps about buying the land and
+               setting up the company (Matt, 2026-12-22: "Not for agents"): the Purchase / Acquisition section, and in any other section a step
+               naming an LLC, a bank account, checks or a HUD, each with the steps under it. Everyone else gets the list as it is.
+     devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open
+     seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
                can('folders', market), can('startDev', market): in that market; with no market, in any.
@@ -139,6 +144,21 @@
     return who.market ? [who.market] : [];
   }
 
+  /* buying the land and setting up the company */
+  var LAND_SECTION = /\b(purchase|acquisition)\b/i, LAND_NAME = /\b(LLC|HUD|bank accounts?|checks)\b/i;
+  function withoutLand(tasks) {
+    var by = {}, kids = {}, gone = {};
+    (tasks || []).forEach(function (t) { by[t.gid] = t; if (t.parentGid) (kids[t.parentGid] = kids[t.parentGid] || []).push(t); });
+    var land = function (t) {
+      for (var n = 0; t && n < 6; n++, t = by[t.parentGid]) if (LAND_SECTION.test(t.section || '') || LAND_NAME.test(t.name || '')) return true;
+      return false;
+    };
+    (tasks || []).forEach(function (t) { if (land(t)) gone[t.gid] = true; });
+    // a step whose every part is hidden goes with them: with none left it would read as work of its own
+    (tasks || []).forEach(function (t) { if (kids[t.gid] && kids[t.gid].every(function (k) { return gone[k.gid]; })) gone[t.gid] = true; });
+    return (tasks || []).filter(function (t) { return !gone[t.gid]; });
+  }
+
   function of(who, opts) {
     who = who || {};
     var view = VIEW[who.role] || 'none';
@@ -196,6 +216,21 @@
        narrower since D155: inList below) */
     function exception(job) { return job.type === 'development' || !!job.devProjectId; }
 
+    function steps(tasks) { return narrow ? withoutLand(tasks) : tasks; }
+    function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || LAND_SECTION.test(section || '')); }
+
+    /* the developments as this person's lists read them: a step they don't see is never named as what's next */
+    function devRows(rows) {
+      return !narrow ? rows || [] : (rows || []).map(function (d) {
+        var o = d && d.overview, ms = d && d.milestones, nm = d && d.next_milestone, out = {};
+        if (o && o.open) out.overview = Object.assign({}, o, { open: o.open.filter(function (x) { return x && seesStep(x.label, x.section); }) });
+        // the land purchase is a milestone too: while it is open it is never what's next either
+        if (nm && nm.key === 'landClosed') out.next_milestone = null;
+        if (ms && ms.landClosed && !ms.landClosed.done) { out.milestones = Object.assign({}, ms); delete out.milestones.landClosed; }
+        return Object.keys(out).length ? Object.assign({}, d, out) : d;
+      });
+    }
+
     function mayEdit(job) { return can(who, 'editFacts') && !!job && marketOk(job.market); }
 
     function inScope(job) {
@@ -247,7 +282,8 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
-      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, mayEdit: mayEdit
+      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, mayEdit: mayEdit,
+      steps: steps, seesStep: seesStep, devRows: devRows
     };
   }
 

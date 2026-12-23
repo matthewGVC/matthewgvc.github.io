@@ -49,8 +49,9 @@
 .sched-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .sched-f #schedQ{flex:1 1 180px}
 .gantt-wrap,.tbl-wrap{overflow-x:auto}
-.gantt{--name:230px;min-width:720px;font-size:13.5px}
+.gantt{--name:230px;font-size:13.5px}   /* as wide as its card, never wider */
 .g-head,.g-row{display:grid;grid-template-columns:var(--name) minmax(0,1fr)}
+.g-head .g-track{overflow:hidden}
 .g-head{border-bottom:1px solid var(--rule);background:var(--paper-2)}
 .g-head .g-name{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:10px 12px}
 .g-head .g-track span{position:absolute;top:0;bottom:0;padding:10px 0 0 5px;border-left:1px solid var(--rule);font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
@@ -79,15 +80,15 @@
 .g-row .g-name a:hover{text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:3px}
 .g-row small{display:block;font-size:12px;color:var(--ink-soft)}
 .g-bar{position:absolute;top:50%;height:12px;margin-top:-6px;border-radius:6px;background:var(--gvc-accent);min-width:4px}
-.g-ms{position:absolute;top:50%;width:11px;height:11px;margin:-6px 0 0 -6px;transform:rotate(45deg);background:var(--ink)}
-.s-done .g-bar{background:var(--ink)}
-.s-late .g-bar{background:var(--danger)}
+.g-ms{position:absolute;top:50%;width:11px;height:11px;margin:-6px 0 0 -6px;transform:rotate(45deg);background:var(--gvc-accent)}
+.s-done .g-bar,.s-done .g-ms{background:var(--ink)}
+.s-late .g-bar,.s-late .g-ms{background:var(--danger)}
 .s-late small{color:var(--danger)}
 .g-key{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--ink-soft)}
 .g-key span::before{content:"";display:inline-block;width:12px;height:8px;border-radius:4px;margin-right:6px;background:var(--gvc-accent)}
 .g-key .k-done::before{background:var(--ink)}
 .g-key .k-late::before{background:var(--danger)}
-.g-key .k-ms::before{width:8px;transform:rotate(45deg);border-radius:0;background:var(--ink)}
+.g-key .k-ms::before{width:8px;transform:rotate(45deg);border-radius:0;background:none;border:1.5px solid var(--ink-soft);box-sizing:border-box}   /* a shape, not a status: its colour says that */
 .g-key .k-today::before{width:0;height:12px;border-left:2px solid var(--ink);border-radius:0;background:none;vertical-align:-2px}
 .tbl small{display:block;font-size:12px;color:var(--ink-soft)}
 .tbl .m{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
@@ -119,6 +120,27 @@
 .blink .soft{font-size:13px}
 .dv-main.solo{grid-template-columns:minmax(0,1fr)}   /* nothing needs attention beside it: the Schedule takes the row */
 @media (max-width:1100px){ .dv-main{grid-template-columns:minmax(0,1fr)} .dv-side{position:static} }
+@media (max-width:700px){
+  /* the list, one step to a block: its name, then its target and status, then the rest in small type (nothing to scroll sideways) */
+  .tbl.sched,.tbl.sched tbody{display:block;min-width:0;width:100%}
+  .tbl.sched thead{display:none}
+  .tbl.sched tr{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--rule)}
+  .tbl.sched td{display:block;padding:0;border:0;overflow-wrap:anywhere}
+  .tbl.sched td:first-child{flex:1 0 100%;font-size:15px}
+  .tbl.sched td:nth-child(2){order:3}
+  .tbl.sched td:nth-child(5){order:4;flex:1 0 100%;font-size:13px;color:var(--ink-soft)}
+  .tbl.sched td:empty{display:none}
+  .tbl.sched td[data-k]::before{content:attr(data-k) " ";font:400 13px var(--gvc-font-body);color:var(--ink-soft)}
+  /* the timeline: each name above its own bar */
+  .gantt{--name:0px}
+  .g-head,.g-row,.g-ph{grid-template-columns:minmax(0,1fr)}
+  .g-head .g-name{display:none}
+  .g-head .g-track{min-height:36px}
+  .g-row .g-track,.g-row.in .g-track{min-height:22px}
+  .g-ph .g-track{min-height:14px}
+  .g-row .g-name,.g-row.in .g-name,.g-ph .g-name{padding:8px 0 0}
+  .g-today{opacity:.3}
+}
 @media (max-width:640px){
   .blines{grid-template-columns:minmax(0,1fr)}
   .ov-t{border-left:0;border-top:1px solid var(--rule)}
@@ -128,5 +150,4 @@
   .ov-t .v{font-size:22px}
   /* a word, not a figure: smaller, and never broken mid-word (overhaul 1c) */
   .ov-t.word .v{font-size:17px;overflow-wrap:normal}
-  .gantt{--name:150px}
 }

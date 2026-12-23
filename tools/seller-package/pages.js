@@ -26,13 +26,12 @@ function pageList() {
   /* Power Haus is Marli's own network (she co-founded it), so the page is
      Marli-specific content: it prints only in Marli's version. */
   if (P.versionId(state.version) === 'marli-silver') pages.push({ key:'powerhaus', title:'Power Haus' });
+  pages.push({ key:'studio',  title:'In-House Marketing & Design' });
+  /* the map, the property and the sales are pages only once there is something to put on them */
+  if (state.map) pages.push({ key:'map', title:'Where We Have Sold' });
+  if (state.showProperty && hasProperty()) pages.push({ key:'property', title:'Your Property' });
+  if (state.comps.some(c => c.address)) pages.push({ key:'comps', title:'Comparable Sales' });
   pages.push(
-    { key:'studio',  title:'In-House Marketing & Design' },
-    { key:'map',     title:'Where We Have Sold' }
-  );
-  if (state.showProperty) pages.push({ key:'property', title:'Your Property' });
-  pages.push(
-    { key:'comps',   title:'Comparable Sales' },
     { key:'strategy',title:'The Listing Strategy' },
     { key:'plan',    title:'Marketing Plan' },
     { key:'prep',    title:'Preparing Your Home' },
@@ -42,7 +41,22 @@ function pageList() {
   );
   return pages;
 }
-let PAGES = pageList(), OF = PAGES.length;
+/* the home's own facts, as the property page prints them: only the ones filled in */
+function propertySpecs() {
+  return [
+    ['Property type', state.ptype, 'home'], ['Bedrooms', state.beds, 'bed'], ['Bathrooms', state.baths, 'bath'],
+    ['Interior', state.sqft ? state.sqft + ' sq ft' : '', 'ruler'], ['Year built', state.year, ''],
+    ...costs().map(c => [c.label, costText(c), ''])
+  ].filter(r => r[1]);
+}
+function hasProperty() {
+  return !!photoFor('hero') || !!String(state.blurb || '').trim() || propertySpecs().length > 0 || listOf(state.features).length > 0;
+}
+/* a photo's place with no photo: to drop one on while photos are being placed, never printed */
+function emptyPhoto(cls, slotName, words) {
+  return state.photos.length ? '<div class="ph ' + cls + ' ph-none" data-drop="' + slotName + '"><div class="empty-note on-white">' + words + '</div></div>' : '';
+}
+let PAGES = [], OF = 0;   // redraw() fills them
 
 /* ============================================================
    PAGE RENDERERS
@@ -92,7 +106,7 @@ function pgAbout(n) {
     '</div>';
   const body =
     duo +
-    '<div class="dline"><b>Over $3 Billion</b> Sold</div>' +
+    '<div class="dline"><b>Over ' + GVC_TEAM.SOLD_TITLE + '</b> Sold</div>' +
     '<div class="about-copy">Driven by their shared commitment to <b>excellence</b>, <b>integrity</b>, ' +
     '<b>innovation</b>, and <b>collaboration</b>, TJ, John, and Jonathan merged The Gasdaska Conlon Team ' +
     'and The Verdiglione Group in 2024 to form The Gasdaska Verdiglione Conlon Team. Their diverse ' +
@@ -106,7 +120,7 @@ function pgAbout(n) {
       '<div class="tb c1"><h4>Ethical and Client Centric</h4><p>Though we come from diverse backgrounds, ' +
         'we have the same values &mdash; integrity, putting our client&rsquo;s best interests first, and ' +
         'serving as advisors, not salespeople.</p></div>' +
-      '<div class="tb c2"><h4>Excellence Through Experience</h4><p>With 50+ years of combined experience ' +
+      '<div class="tb c2"><h4>Excellence Through Experience</h4><p>With ' + GVC_TEAM.YEARS + ' years of combined experience ' +
         'across our team, we have the knowledge required to stand as a pillar of excellence within the ' +
         'industry. We are consistently recognized as top producers.</p></div>' +
       '<div class="tb c3"><h4>Personalized Listings</h4><p>Each listing is unique, and we use our ' +
@@ -217,26 +231,20 @@ function pgStudioNj(n) {
 }
 
 function pgProperty(n) {
-  const specs = [
-    ['Property type', state.ptype, 'home'], ['Bedrooms', state.beds, 'bed'], ['Bathrooms', state.baths, 'bath'],
-    ['Interior', state.sqft ? state.sqft + ' sq ft' : '', 'ruler'], ['Year built', state.year, ''],
-    ...costs().map(c => [c.label, costText(c), ''])
-  ].filter(r => r[1]);
-  const feats = listOf(state.features);
+  const specs = propertySpecs(), feats = listOf(state.features);
+  const head = t => '<div class="rh-t" style="font:800 7pt var(--sans);letter-spacing:.16em;text-transform:uppercase;color:rgba(0,39,58,.5);margin-bottom:.1in">' + t + '</div>';
   const body =
-    '<div class="ph pb-hero" data-drop="hero"' + (photoFor('hero') ? ' data-pos="hero"' : '') + '>' + (photoFor('hero')
-      ? '<img src="' + photoFor('hero') + '" alt="" style="object-position:' + posFor('hero').x + '% ' + posFor('hero').y + '%">'
-      : '<div class="empty-note on-white">Tag a photo &ldquo;Property hero&rdquo;</div>') + '</div>' +
+    (photoFor('hero')
+      ? '<div class="ph pb-hero" data-drop="hero" data-pos="hero"><img src="' + photoFor('hero') + '" alt="" style="object-position:' + posFor('hero').x + '% ' + posFor('hero').y + '%"></div>'
+      : emptyPhoto('pb-hero', 'hero', 'Tag a photo &ldquo;Property hero&rdquo;')) +
     (state.blurb ? '<div class="copy" style="margin-bottom:.24in">' + P.lines(state.blurb) + '</div>' : '') +
     '<div class="pb-grid">' +
-      '<div class="pb-col">' +
-        '<div class="rh-t" style="font:800 7pt var(--sans);letter-spacing:.16em;text-transform:uppercase;color:rgba(0,39,58,.5);margin-bottom:.1in">The Details</div>' +
+      (specs.length ? '<div class="pb-col">' + head('The Details') +
         specs.map(([k, v, ic]) => '<div class="spec"><span class="k">' + (ic && window.icon ? window.icon(ic, 'hi') : '') + esc(k) + '</span><span class="v">' + esc(v) + '</span></div>').join('') +
-      '</div>' +
-      '<div class="pb-col">' +
-        '<div class="rh-t" style="font:800 7pt var(--sans);letter-spacing:.16em;text-transform:uppercase;color:rgba(0,39,58,.5);margin-bottom:.1in">Key Features</div>' +
+      '</div>' : '') +
+      (feats.length ? '<div class="pb-col">' + head('Key Features') +
         '<ul class="feat">' + feats.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' +
-      '</div>' +
+      '</div>' : '') +
     '</div>';
   return P.page({ deck:DECK, n, of:OF, site:SITE,
     title: state.address || 'Your Property', body });
@@ -244,9 +252,8 @@ function pgProperty(n) {
 
 function pgMap(n) {
   const body =
-    '<div class="map-wrap"' + (state.map ? ' data-pos="map"' : '') + '>' + (state.map
-      ? '<img src="' + state.map.url + '" alt="" style="object-position:' + posFor('map').x + '% ' + posFor('map').y + '%">'
-      : '<div class="empty-note on-white">Drop a map export<br>in the Photos panel</div>') + '</div>';
+    '<div class="map-wrap" data-pos="map">' +
+      '<img src="' + state.map.url + '" alt="" style="object-position:' + posFor('map').x + '% ' + posFor('map').y + '%"></div>';
   return P.page({ deck:DECK, n, of:OF, site:SITE,
     title:'Where We Have Sold', body });
 }
@@ -294,8 +301,7 @@ function pgComps(n) {
       '<th>Address</th><th class="num">Sold</th><th class="num">' + (window.icon ? window.icon('ruler','hi') : '') + 'Sq ft</th>' +
       '<th class="num">$ / sq ft</th><th class="num">' + (window.icon ? window.icon('bed','hi') : '') + 'Bed / Bath</th><th class="num">Date</th>' +
     '</tr></thead><tbody>' + tr(sub, true) + rows.map(c => tr(c, false)).join('') + '</tbody></table>' +
-    compSummary(rows) +
-    (rows.length ? '' : '<div class="empty-note on-white" style="position:relative;margin-top:.6in">Add comparables in the panel</div>');
+    compSummary(rows);
   return P.page({ deck:DECK, n, of:OF, site:SITE,
     title:'Comparable Sales', body });
 }
@@ -320,7 +326,7 @@ function pgStrategy(n) {
     '<div class="bands">' + BANDS.map(([id, lab, key, strat, risk]) =>
       '<div class="band' + (id === 'mid' ? ' mid' : '') + '">' +
         '<div class="bl">' + lab + '</div>' +
-        '<div class="bv">' + (state[key] ? P.money(state[key]) : '$ —') + '</div>' +
+        (state[key] ? '<div class="bv">' + P.money(state[key]) + '</div>' : '') +
         '<div class="bsr">' +
           '<div><b>Strategy</b>' + strat + '</div>' +
           '<div><b>Risk</b>' + risk + '</div>' +
@@ -328,12 +334,12 @@ function pgStrategy(n) {
       '</div>').join('') + '</div>' +
     '<div class="strat-note">Price decides how the rest of the sale goes. Set it too high and the home sits, ' +
     'and buyers see the days on market before they see your photos. Set it too low and you give up money ' +
-    'you cannot get back. The three figures above are the range the comparable sales support, and we would ' +
-    'take the home to market at the middle one.</div>' +
-    '<div class="ph strat-ph" data-drop="strategy"' + (photoFor('strategy') ? ' data-pos="strategy"' : '') + '>' + (photoFor('strategy')
-      ? '<img src="' + photoFor('strategy') + '" alt="" style="object-position:' +
-          posFor('strategy').x + '% ' + posFor('strategy').y + '%">'
-      : '<div class="empty-note on-white">Tag a photo &ldquo;Strategy page&rdquo;</div>') + '</div>';
+    'you cannot get back.' + (BANDS.every(b => state[b[2]]) ? ' The three figures above are the range the comparable sales support, and we would ' +
+    'take the home to market at the middle one.' : '') + '</div>' +
+    (photoFor('strategy')
+      ? '<div class="ph strat-ph" data-drop="strategy" data-pos="strategy"><img src="' + photoFor('strategy') + '" alt="" style="object-position:' +
+          posFor('strategy').x + '% ' + posFor('strategy').y + '%"></div>'
+      : emptyPhoto('strat-ph', 'strategy', 'Tag a photo &ldquo;Strategy page&rdquo;'));
   return P.page({ deck:DECK, n, of:OF, site:SITE,
     title:'The Listing Strategy', body });
 }

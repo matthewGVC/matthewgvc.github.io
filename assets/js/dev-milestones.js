@@ -171,12 +171,15 @@
     return Object.keys(ms).some(function (k) { return started(ms[k]); });
   }
 
+  // the furthest phase with something done or under way: one old blank must not hold a house being built at "Design".
+  // Once that phase is all done, the one after it; Done only when the job is closed out.
   function currentPhase(row) {
     if (!anyEntry(row)) return -1;
     if (isDone(((row && row.milestones) || {}).closedOut)) return PHASES.length - 1;
     var ps = phases(row);
-    for (var i = 0; i < ps.length; i++) if (ps[i].state !== 'done') return i;
-    return PHASES.length - 1;
+    if (kindOf(row) === 'multi' && ps[3].state === 'progress') return 3;   // a building with homes left is Selling, even while it is built
+    for (var i = PHASES.length - 2; i > 0 && ps[i].state === 'not'; i--) { /* back to one that has begun */ }
+    return ps[i].state === 'done' && i < PHASES.length - 2 ? i + 1 : i;
   }
 
   function stageWord(row) { var i = currentPhase(row); return i < 0 ? 'Not tracked yet' : PHASES[i].name; }

@@ -1,3 +1,6 @@
+/* a hidden thing is hidden, whatever display its own class gives it (.btn is a flex) */
+[hidden]{display:none!important}
+
 /* ---------- buttons ---------- */
 .btn{
   display:inline-flex;align-items:center;gap:8px;

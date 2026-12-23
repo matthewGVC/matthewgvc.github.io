@@ -193,10 +193,10 @@ function part(n) {
   check('job mode: no property bar', await p.$eval('#propBar', e => e.children.length), 0);
   s = await st(p);
   check('job mode: facts on the sheet', [s.address, s.unit, s.price, s.commonCharges, s.ownership, s.market, s.listingUrl, s.agentIds],
-    ['100 Example St', '4A', '$4,500,000', '$2,200', 'condo', 'nyc', 'https://www.elliman.com/new-york-city/100-example-st/4a/9001', ['john-gasdaska']]);
+    ['100 Example Street', '4A', '$4,500,000', '$2,200', 'condo', 'nyc', 'https://www.elliman.com/new-york-city/100-example-st/4a/9001', ['john-gasdaska']]);
   check('job mode: lists through the reader rules', [s.building.service, s.residence.exposures], ['Full-time doorman', 'South exposure']);
-  check('job mode: badges', [await text(p, '[data-jf="price"] .chip'), await text(p, '[data-jf="commonCharges"] .chip')], ['DE', 'Team']);
-  check('job mode: Matt vs DE warning', (await text(p, '[data-jf="commonCharges"] .jfw')) || '', 'DE says $2,100');
+  check('job mode: badges', [await text(p, '[data-jf="price"] .chip'), await text(p, '[data-jf="commonCharges"] .chip')], ['Elliman', 'Team']);
+  check('job mode: Matt vs DE warning', (await text(p, '[data-jf="commonCharges"] .jfw')) || '', 'Elliman says $2,100');
   check('job mode: photos from Drive, by name', s.photos.map(x => x.path), ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg', 'Photos/Edited/03.jpg']);
   check('job mode: front and back', [s.photos[s.heroIndex].path, s.photos[s.secondaryIndex].path], ['Photos/Edited/01.jpg', 'Photos/Edited/02.jpg']);
   check('job mode: photo files are inline images', /^data:image\//.test(s.photos[0].src), true);
@@ -291,7 +291,7 @@ function part(n) {
 
   // Drive not connected here
   t = await open(browser, { drive: { state: 'needs-click' }, helperDown: true });
-  check('no Drive: says so with Reconnect', [(await text(t.page, '#jobPhotoMsg')).includes('Drive isn\'t connected in this browser, and the helper isn\'t on this computer'), await text(t.page, '#jobReconnect')], [true, 'Reconnect Drive']);
+  check('no Drive: says so with Reconnect', [(await text(t.page, '#jobPhotoMsg')).includes('Drive isn\'t connected in this browser, so its photos can\'t show here'), await text(t.page, '#jobReconnect')], [true, 'Reconnect Drive']);
   check('no Drive: facts filled', (await st(t.page)).price, '$4,500,000');
   await t.page.click('#jobReconnect');
   await t.page.waitForTimeout(800);
@@ -369,7 +369,7 @@ function part(n) {
     [1, ['commonCharges'], 1, null, 'properties']);
   check('PDF: then one request for the helper, which is told to start; never a PDF from here', [t.asks.map(a => [a.tool, a.property_id]), t.helper.filter(h => h.path === '/pieces/run').length, t.helper.filter(h => h.path === '/piece').length, await t.printed()],
     [[['showsheet', 'p1']], 1, 0, 0]);
-  check('PDF: the bar follows it', (await text(p, '#jobBar')).includes('Waiting for the helper'), true);
+  check('PDF: the bar follows it', (await text(p, '#jobBar')).includes('Waiting for Matt\'s computer'), true);
   // the helper finishes
   Object.assign(t.T.documents[0], { built_from: pc.builtFrom, version: 2,
     output: { name: 'Showsheet - 100 Example St 4A - 2026-10-22.pdf', path: 'Marketing/Showsheet/Showsheet - 100 Example St 4A - 2026-10-22.pdf', url: 'https://drive.google.com/file/d/NEW/view', via: 'helper', paper: 'a5', madeAt: new Date().toISOString() } });
@@ -392,7 +392,7 @@ function part(n) {
   t = await open(browser, { helperDown: true });
   await savePdf(t);
   check('helper away: never printed, never marked made', [await t.printed(), t.pieces.filter(x => x.p_output).length, t.asks.length], [0, 0, 1]);
-  check('helper away: the bar says it waits for the helper', (await text(t.page, '#jobBar')).includes('Waiting for the helper on Matt\'s desktop'), true);
+  check('helper away: the bar says it waits for the helper', (await text(t.page, '#jobBar')).includes('Waiting for Matt\'s computer'), true);
   check('helper away: no print, so no "did the print finish" question', t.dialog.seen, []);
   await t.ctx.close();
   // a teammate with a PDF in Drive gets it from the bar
@@ -412,7 +412,7 @@ function part(n) {
 
   // the helper couldn't: its sentence on the bar
   t = await open(browser, { rows: Object.assign(rowsFor({}), { piece_requests: [{ id: 'f1', property_id: 'p1', tool: 'showsheet', status: 'failed', asked_at: '2026-10-22T10:00:00Z', message: 'The job\'s Drive folder isn\'t on this computer.' }] }) });
-  check('helper refusal: shown on the bar', (await text(t.page, '#jobBar')).includes('The helper couldn\'t make it: The job\'s Drive folder isn\'t on this computer.'), true);
+  check('helper refusal: shown on the bar', (await text(t.page, '#jobBar')).includes('Matt\'s computer couldn\'t make it: The job\'s Drive folder isn\'t on this computer.'), true);
   await t.ctx.close();
 
   // a printed photo Drive hasn't downloaded: the helper's page would refuse it with the name
@@ -500,6 +500,18 @@ function part(n) {
       document.querySelector('[data-field="taxDeductible"]').closest('.field').style.display !== 'none', /taxes are included in the monthly maintenance/.test(document.querySelector('#sheetBack').textContent), (document.querySelector('#sheetBack .b-own') || document.querySelector('.b-own')).textContent.split('·')[0]]);
     const errs = x.errors.slice(); await x.ctx.close(); return [got, errs];
   };
+  // what nobody set is left off; what someone set to none says None; no agent is nobody, in the panel's words only
+  const bare = async over => {
+    const rows = rowsFor({}), r = rows.properties[0];
+    r.core.agentIds = []; Object.assign(r.core, over);
+    const x = await open(browser, { rows });
+    const got = await x.page.evaluate(() => [[...document.querySelectorAll('#sheetBack .lg-row')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).filter(s => /^Assess/.test(s)),
+      document.querySelectorAll('#sheetBack .ag-card').length, document.querySelector('#agentPick').textContent, document.querySelector('#agentNone').hidden]);
+    await x.page.click('#btnPrint'); const warned = await x.page.$$eval('#warnList li', l => l.map(e => e.textContent));
+    await x.ctx.close(); return [got, warned.includes('Listing Word document')];
+  };
+  check('assessments nobody set, and no agents: left off the sheet, "Pick an agent" in the panel, no Word document asked for', await bare({}), [[[], 0, 'Pick an agent on the job page.', true], false]);
+  check('assessments set to none say None', (await bare({ assessments: 'None' }))[0][0], ['AssessmentsNone']);
   check('Condop: the sheet prints Maintenance and the monthly total, and its box shows; it says Condo / Co-op and that taxes are included; no tax-deductible box', await costs('Cond-op'), [[['Maintenance$3,000', 'Est. Monthly Carrying$3,000'], true, false, true, 'CONDO / CO-OP'], []]);
   check('Condo: no Maintenance line and no box', await costs('Condo'), [[[], false, false, false, 'CONDO'], []]);
   // John prints before Katie whoever leads the listing (Matt, 2026-10-30); the others keep the job's order, and the job's own order is untouched

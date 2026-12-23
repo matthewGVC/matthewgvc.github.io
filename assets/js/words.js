@@ -77,7 +77,7 @@
     M40: 'Unlinked showing',
     /* M41 and M42 (stage 11d): leads gone quiet, and leads from a place nobody has named; drawn by the Errors page itself, as M40 is */
     M41: 'Leads gone quiet', M42: 'Leads from somewhere new',
-    M43: 'No zip code'
+    M43: 'No zip code', M44: 'Gone from Elliman'
   };
 
   // why the daily read of the lead counts failed (stage 11d); the codes are fixed, never the service's own text

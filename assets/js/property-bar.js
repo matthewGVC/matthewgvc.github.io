@@ -14,7 +14,8 @@
        toCore:   function () { return { address, price, … }; },
        fromCore: function (core) { …fill the form… },
        getDoc:   function () { return state; },
-       setDoc:   function (doc) { …restore… }
+       setDoc:   function (doc) { …restore… },
+       fromListing: function (doc) { … }   // optional: true opens the listing's own piece (?listing=) instead
      });
    ============================================================ */
 (function (global) {
@@ -48,7 +49,6 @@
     var pick = el('select', 'plib-pick');
     var find = el('input', 'plib-find');
     var save = el('button', 'plib-save btn sm');
-    var status = el('select', 'plib-status');
     var note = el('div', 'plib-note');
     /* The bar can load and save; every listing's own page is in the workspace
        (the Properties page retired, D16). Same relative path from every builder. */
@@ -59,12 +59,6 @@
     name.type = 'button';
     save.type = 'button';
     pick.title = 'Open a saved property';
-    status.title = 'Where this listing is up to';
-    P.STATUSES.forEach(function (s) {
-      var o = el('option', null, STATUS_LABEL[s]);
-      o.value = s;
-      status.appendChild(o);
-    });
 
     var head = el('div', 'plib-head');
     var foot = el('div', 'plib-foot');
@@ -73,16 +67,17 @@
     find.placeholder = 'Find a property';
     find.setAttribute('aria-label', 'Find a property');
     line.append(pick, save);
-    foot.append(status, more);
+    foot.append(more);
     bar.append(title, head, find, line, foot, note);
     host.append(bar);
 
     /* ---------------- saying what is going on ---------------- */
 
+    // the team's words where the page has them (words.js: Elliman, never DE; a listing is Active, not Live)
+    function plain(text) { return global.GVC_WORDS && global.GVC_WORDS.plain ? global.GVC_WORDS.plain(text) : text; }
+
     function say(text, kind) {
-      // the team's words where the page has them (words.js: Elliman, never DE)
-      if (text && global.GVC_WORDS && global.GVC_WORDS.plain) text = global.GVC_WORDS.plain(text);
-      note.textContent = text || '';
+      note.textContent = plain(text || '');
       note.className = 'plib-note' + (kind ? ' is-' + kind : '');
     }
 
@@ -93,8 +88,6 @@
       mark.textContent = global.GVC_UNSAVED && GVC_UNSAVED.isDirty() ? 'Unsaved changes' : '';
       save.textContent = current ? 'Save to this property' : 'Save as new property';
       save.disabled = busy;
-      status.value = current ? current.status : 'active';
-      status.hidden = !current;
       if (!navigator.onLine) say('You are offline — the library needs a connection.', 'warn');
     }
 
@@ -106,13 +99,14 @@
     var all = [];
     function fillPick(rows) {
       all = rows || all;
-      var t = find.value.trim().toLowerCase();
-      var shown = t ? all.filter(function (r) { return String(r.label).toLowerCase().indexOf(t) !== -1; }) : all;
+      var t = find.value.trim().toLowerCase(), G = global.GVC_STREET;
+      // "East 57" finds "999 E57" (street-name.js)
+      var shown = t ? all.filter(function (r) { return G ? G.finds(r.label, t) : String(r.label).toLowerCase().indexOf(t) !== -1; }) : all;
       pick.replaceChildren();
       pick.append(new Option(t ? (shown.length ? shown.length + ' found, pick one…' : 'Nothing matches') : placeholder(all.length), ''));
       shown.forEach(function (r) {
         var saved = P.TOOLS.filter(function (x) { return r.has[x]; }).map(function (x) { return TOOL_NAME[x] || x; });
-        pick.append(new Option(r.label + '  ·  ' + (r.stage || STATUS_LABEL[r.status] || '') +
+        pick.append(new Option(r.label + '  ·  ' + plain(r.stage || STATUS_LABEL[r.status] || '') +
                                (saved.length ? '  ·  ' + saved.join(', ') + ' saved' : ''), r.id));
       });
       pick.value = current && shown.some(function (r) { return r.id === current.id; }) ? current.id : '';
@@ -142,6 +136,18 @@
 
     /* ---------------- load ---------------- */
 
+    /* A New York street is written out in the tool ("999 East 57th Street"); the listing keeps its own spelling,
+       so an address nobody touched here is never offered or saved as a change. */
+    function writtenOut(core) {
+      var G = global.GVC_STREET;
+      return G && G.isNY(core) && core.address ? Object.assign({}, core, { address: G.out(core.address, 'NYC') }) : core;
+    }
+    function asStored(core) {
+      if (!current || !current.core) return core;
+      var was = P.unitOf(current.core).address, shownAs = P.unitOf(writtenOut(current.core)).address;
+      return was !== shownAs && String(core.address || '').trim() === shownAs ? Object.assign({}, core, { address: was }) : core;
+    }
+
     function open(id) {
       if (!id) return;
       var dirty = global.GVC_UNSAVED && GVC_UNSAVED.isDirty();
@@ -152,6 +158,11 @@
       busy = true; paint(); say('Loading…');
       P.load(id, tool)
         .then(function (prop) {
+          if (opts.fromListing && prop.slug && opts.fromListing(prop.doc)) {
+            if (global.GVC_UNSAVED) GVC_UNSAVED.clear();
+            location.search = '?listing=' + encodeURIComponent(prop.slug);
+            return new Promise(function () {});   // the page is leaving
+          }
           return P.photoUrls(prop.photos).then(function (urls) {
             current = prop;
             /* A load starts from a blank sheet. The builder puts every
@@ -161,7 +172,7 @@
                previous listing's Web ID, assessments and financing limit used
                to print on the following property. */
             if (opts.blank) opts.blank();
-            opts.fromCore(prop.core || {});
+            opts.fromCore(writtenOut(prop.core || {}));
             // retokenize first: a document saved before the token round trip was
             // fixed holds expired signed URLs, and they still name their photos
             opts.setDoc(prop.doc ? P.hydrate(P.retokenize(prop.doc, prop.photos), urls) : null);
@@ -210,7 +221,7 @@
       if (busy) return;
       ensureSignedIn().then(function (ok) {
         if (!ok) return;
-        var core = opts.toCore() || {};
+        var core = asStored(opts.toCore() || {});
         busy = true; paint(); say('Saving…');
 
         var isNew = !current;
@@ -318,12 +329,6 @@
       ensureSignedIn().then(function (ok) { if (ok) refresh(); });
     });
     save.addEventListener('click', doSave);
-    status.addEventListener('change', function () {
-      if (!current) return;
-      P.setStatus(current.id, status.value)
-        .then(function () { current.status = status.value; say('Marked ' + STATUS_LABEL[status.value].toLowerCase() + '.', 'ok'); refresh(); })
-        .catch(function (e) { say(e.message, 'warn'); });
-    });
     name.addEventListener('click', function () {
       if (!current) { say('Nothing loaded yet. Save creates a property from the address.'); return; }
       say(current.label + ' · saved ' + when(current.updated || new Date().toISOString()));

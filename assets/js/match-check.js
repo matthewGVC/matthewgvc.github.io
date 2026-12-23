@@ -25,7 +25,7 @@
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
-             deSeen   Map of a de_listings id to its last_seen (M1 on a relisting; the helper's). null or not given: not known
+             deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43; the helper's)
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
@@ -61,7 +61,7 @@
    M3, M4 and M22 are the Elliman-against-Asana lines (decision 42): Elliman is the
    public record, so when they disagree Asana lags and gets the fix (fixAt 'Asana').
    Nothing is copied or written. M2 has two halves: "Asana task gone" and "On DE, not
-   in Asana"; a Live deal missing from Elliman raises nothing (2026-12-11).
+   in Asana"; a Live deal that was never on Elliman raises nothing (2026-12-11), one that has gone from it is M44.
    M3 compares DE with Asana's Current Price only (never the Original Price
    fallback), and is skipped when the job's kind and Asana's Sale/Rent
    disagree (a linking problem, not a price one). M11 fires only when Asana
@@ -153,6 +153,10 @@
      M43  No zip code (R10): an open listing (Prep, Live, Accepted offer, In contract) whose Asana task has the Zip field, blank. Not a home still being built (its task in TJ New Dev).
           No line when the task has no such field. Values { de } (Elliman's zip, or null). fixAt Asana.
           When Elliman's, a typed one and those of the home's other listings (ctx.homes) aren't all one zip, the line says so and values.disagree lists them.
+     M44  Gone from Elliman (2026-12-22): an open listing (Live, Accepted offer, In contract) whose own Elliman row (de_listing_id, so it was there
+          once) was last seen more than 3 days ago, while the feed itself was read in the last 36 hours. A development's unit with no Asana task is
+          checked too. Not in the 14 days after the workspace sent it back to Prep to relist (asana.relistAt). With deSeen not known, a line already
+          stored stays and none is made. While it stands, M1 never says what Elliman "still" shows. Values { lastSeen }. fixAt DE.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -178,6 +182,7 @@
   'use strict';
 
   var DE_SEEN_DAYS = 7;   // as workspace-data.js alsoRent asks (RENT_SEEN_DAYS)
+  var OFF_DAYS = 3, FEED_HOURS = 36;   // M44; 36 hours as workspace-data.js syncHealth
   var GRACE_AHEAD = 14, GRACE_OVERDUE = 14, GRACE_FILE = 7, DATE_SLACK = 3;
   var GRACE_CLOSING = 7, GRACE_CC = 3, STUCK = { 'In contract': 120, 'Accepted offer': 60 }, GRACE_STAGE_DATE = 7, GRACE_FELL_BACK = 7, EXCL_SOON = 14, PRICE_SLACK = 0.01;
   var PROPERTY_TYPES = ['Co-op', 'Condo', 'Cond-op', 'Townhouse', 'Single Family Home', 'Land', 'Commercial', 'Industrial', 'Mixed Use'];   // Asana's building types as its Property Type offers them (Matt, 2026-12-15: "match prop type rule"): Cond-op is a condop (a co-op with condo rules, Ayuen 2026-12-14); Multi-family isn't an Asana option; Residential, Resale and New Development are tags beside one
@@ -411,6 +416,31 @@
     return seen >= (ctx.now ? +new Date(ctx.now) : Date.now()) - DE_SEEN_DAYS * 864e5;
   }
 
+  /* M44: the day Elliman last showed an open listing that has since gone from its feed, else null */
+  var newestOf = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function feedReadAt(seen) {   // when the feed itself was last read: its newest row (worked out once a run)
+    var at = newestOf && newestOf.get(seen);
+    if (at === undefined || at === null) {
+      at = 0;
+      seen.forEach(function (v) { var t = Date.parse(v); if (t > at) at = t; });
+      if (newestOf) newestOf.set(seen, at);
+    }
+    return at;
+  }
+  function offElliman(job, a, ctx) {
+    if (['Live', 'Accepted offer', 'In contract'].indexOf(job.stage) === -1 || job.side === 'buy' || !job.de_listing_id || (job.core || {}).history) return null;
+    var now = ctx.now ? +new Date(ctx.now) : Date.now(), d = today(ctx.now);
+    if (a && a.relistAt && !isNaN(Date.parse(a.relistAt)) && days(MAP.localDay(a.relistAt), d) <= GRACE_AHEAD) return null;
+    if (!ctx.deSeen) {
+      var old = (((ctx.prev || job.match || {}).list) || []).filter(function (m) { return m.code === 'M44'; })[0];
+      return (old && old.values && old.values.lastSeen) || null;
+    }
+    var seen = ctx.deSeen.get(job.de_listing_id);
+    if (!seen || isNaN(Date.parse(seen)) || now - feedReadAt(ctx.deSeen) > FEED_HOURS * 36e5) return null;
+    var last = MAP.localDay(new Date(seen).toISOString());
+    return days(last, d) > OFF_DAYS ? last : null;
+  }
+
   /* ---------- a listing ---------- */
   function checkListing(job, ctx) {
     var a = ctx.asana || job.asana || null;
@@ -428,8 +458,11 @@
         who: ['Matt'], toMatt: true, help: cardOf(job, a),
         text: "Asana's name \"" + a.name + "\" doesn't follow the naming rule (" + rn.why + "). Matt fixes it in Asana." });
     }
+    // M44 before the rest: a development's unit with no Asana task can go from Elliman too
+    var off = offElliman(job, a, ctx);
+    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + '.', values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
-    // development's unit made from Elliman with no Asana task: there is nothing to compare Elliman with (decision 72)
+    // development's unit made from Elliman with no Asana task, past M44: there is nothing to compare Elliman with (decision 72)
     if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || past || libs().G.ellimanOnly(job)) return out;
     // the day a mismatch was first found: the stored waiting day, else the stored line's since, else today
     var prev = ctx.prev || job.match || {};
@@ -477,6 +510,7 @@
         if (moved) {   // the workspace sent it back to Prep on purpose, so it is Elliman that lags
           if (days(moved, now) > GRACE_AHEAD && stillAtElliman(job, ctx, prev)) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(moved, now) + '; DE still says ' + deStage + '.', vals, 'DE', moved);
         } else if (deAhead) add('M1', 'M1', 'DE says ' + deStage + '; Asana still says ' + stage + '.', vals, 'Asana');
+        else if (asanaAhead && off) { /* Elliman shows nothing now, so it "still says" nothing: M44 is the line */ }
         else if (asanaAhead && since) {
           if (days(since, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(since, now) + '; DE still says ' + deStage + '.', vals, 'DE', since);
         } else if (asanaAhead) {
@@ -936,6 +970,7 @@
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
     M28: 'The listing is Sold or Rented but its Asana task is still open. A closed deal is Complete; Post-Closing is only for one waiting on its commission or a review.',
     M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
+    M44: 'An open listing that was on Elliman has not been there for more than 3 days. Put it back on Elliman, or change its stage in Asana.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',

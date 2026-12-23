@@ -130,7 +130,7 @@ async function search(page, q) {
     if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/bradley.png' });
     check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], 'NJ']);
     await t.ctx.close();
-    t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label,house_listing_id,homes:facts->homes$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
+    t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label,house_listing_id,(drive_folder,)?homes:facts->homes$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
     const own = BOOK(); own.dev_projects.push(dev('dS', '9-sample-ct', '9 Sample Ct', { facts: { kind: 'sfh', homes: 2, address: '9 Sample Ct', town: 'Rumson' }, homes: 2 }));
     own.properties.push(home('s1', '9-sample-ct-house-1', '9 Sample Ct (House 1)', 'dS', 'Sold', 'House 1', LISTED), home('s2', '9-sample-ct-house-2', '9 Sample Ct (House 2)', 'dS', 'Live', 'House 2', LISTED));
     const t9 = await open(browser, 'matt', 'job/?listing=9-sample-ct-house-2', { book: own });
@@ -155,8 +155,8 @@ async function search(page, q) {
       const links = (await hrefs(t.page, '#jobs a.pj')).filter(h => !/20-sample/.test(h));
       check(who + ', Overview: each home once', [mine(slugsOf(links)), links.length], [want[0], want[0].length]);
       if (who === 'marli') check('marli, Overview: their own lots are theirs, not under everyone else\'s jobs', await t.page.$eval('#jobs', e => (/your deals\s+(\d+)/i.exec(e.innerText) || [])[1]), '4');
-      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent)], [true, '1 listing needs you']);
-      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', await t.page.$eval('#mmTotal', e => e.textContent), '1 listing needs you');
+      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent)], [true, '1 listing needs you, 5 errors in all']);
+      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', await t.page.$eval('#mmTotal', e => e.textContent), '1 listing needs you, 4 errors in all');
       const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await t.page.$eval('#mmTotal', e => e.textContent), 10) : null;
       if (process.env.SHOTS && (who === 'matt' || who === 'marli')) for (const w of [1280, 390]) { await t.page.setViewportSize({ width: w, height: 900 }); await t.page.waitForTimeout(150); await t.page.screenshot({ path: process.env.SHOTS + '/ov-' + who + '-' + w + '.png', fullPage: true }); }
       check(who + ', Overview: no page errors', t.errs, []);
@@ -194,7 +194,7 @@ async function search(page, q) {
     await t.ctx.close();
     t = await open(browser, 'matt', '', { book: shown(early) });
     await t.page.waitForSelector('#shWait a', { state: 'attached', timeout: 8000 }).catch(() => {});
-    check('Overview: a showing at a second house that is not a listing yet counts too, and opens that house', await t.page.$$eval('#shWait a', as => as.map(a => [a.textContent, a.getAttribute('href')])), [['1 showing needs feedback', 'job/?listing=304-union-ln-house-2']]);
+    check('Overview: a showing at a second house that is not a listing yet counts too, and opens that house', await t.page.$$eval('#shWait a', as => as.map(a => [a.textContent, a.getAttribute('href')])), [['1 showing needs feedback', 'job/?listing=304-union-ln-house-2#showingsCard']]);
     await t.ctx.close();
     // each house's line is for its own agents, whoever else is on the lot
     {

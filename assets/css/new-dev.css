@@ -18,6 +18,7 @@
 @media (max-width:640px){.nd-start{width:100%;min-height:44px}.nd-go{min-height:44px}}
 .nd-link{margin:0 0 16px}
 .nd-link h3{font:700 15px/1.3 var(--gvc-font-heading);margin:0 0 6px}
+.nd-link h3 .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
 .nd-link ul{list-style:none;margin:0;padding:0}
 .nd-link li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--gvc-line);font-size:14px}
 .nd-link li:last-child{border-bottom:0}
@@ -33,6 +34,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   gap:8px 20px;align-items:start;padding:16px;border-bottom:1px solid var(--gvc-line)}
 .nd-row:last-child{border-bottom:0}
 .nd-name a{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}
+.nd-name b{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}   /* one this person can't open: the name, no link */
 .nd-name a:hover{text-decoration:underline;text-underline-offset:3px}
 .nd-name small,.nd-done small{display:block;font-size:12px;color:var(--gvc-text-2);margin-top:2px}
 .nd-done small{margin:0 0 2px}
@@ -51,7 +53,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
 .nd-stall{margin:0 0 16px;font-size:13px;color:var(--gvc-text-2)}
 /* what the pipeline says about a development: its own section word, the target, how fresh the line is; the age is muted, never red */
 .nd-feed{display:flex;flex-wrap:wrap;gap:2px 10px;margin:6px 0 0;font-size:12px;line-height:1.4;color:var(--gvc-text-2)}
-/* "Pipeline list: Imminent": plain muted text, not a chip */
+/* the pipeline's word ("Imminent"): plain muted text, not a chip */
 .nd-from{color:var(--gvc-muted)}
 .nd-fresh.stale{color:var(--gvc-muted);font-style:italic}
 .nd-win.passed{font-style:italic}

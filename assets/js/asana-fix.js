@@ -73,6 +73,8 @@
   function formKeys(kind) { return DATES.filter(function (k) { return !(T[k].sale && kind === 'rental'); }); }
   /* "14 Mar 2027", as the date list on a listing's page writes it */
   function words(d) { var x = String(d).slice(0, 10).split('-'); return +x[2] + ' ' + MON[+x[1] - 1] + ' ' + x[0]; }
+  /* the same without its year, when that is this year */
+  function day(d, today) { var w = words(d); return today && String(d).slice(0, 4) === String(today).slice(0, 4) ? w.replace(/ \d{4}$/, '') : w; }
   /* New York's day, whatever clock the page runs on */
   function nyDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
   /* the one question before a date is cleared */
@@ -187,6 +189,19 @@
       case 'M43': return v.disagree ? one({ id: 'zip', label: 'Zip', input: 'zip' }, { note: 'Our records disagree about this zip, so the box is blank. Check which one is right before you type it.' })
         : one(Object.assign({ id: 'zip', label: 'Zip', input: 'zip' }, /^\d{5}$/.test(String(v.de || '')) ? { value: String(v.de) } : {}));
       case 'M7': return line.key === 'M7:elliman' && String(v.paste || '').indexOf(LINK) === 0 ? one({ id: 'link', label: 'Put the Elliman link in Asana', set: { listingUrl: String(v.paste) } }) : null;
+      default: return null;
+    }
+  }
+
+  /* the line in as few words as its form needs, said only where Fix it here is drawn (it asks the rest); null keeps the check's own words */
+  function brief(line, today) {
+    var v = (line && line.values) || {}, words = function (d) { return day(d, today); };
+    switch (line && line.code) {
+      case 'M34': return realDay(v.ccOn) ? 'Closing was due ' + words(v.ccOn) + '. Did it close?' : null;
+      case 'M9': return realDay(v.exclusiveExpiresOn) ? 'Exclusive ended ' + words(v.exclusiveExpiresOn) : null;
+      case 'M27': return realDay(v.exclusiveExpiresOn) ? 'Exclusive ends ' + words(v.exclusiveExpiresOn) : null;
+      case 'M43': return v.disagree ? null : 'No zip code' + (v.de ? '. Elliman says ' + v.de : '');
+      case 'M7': return line.key === 'M7:elliman' ? 'No Elliman link in Asana' : null;
       default: return null;
     }
   }
@@ -327,6 +342,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

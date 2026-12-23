@@ -9,11 +9,12 @@
 --                            and SQL run with nobody signed in: an UPDATE may change only the columns that person's pages change,
 --                            an ops manager only on a listing in their own markets. 0051's and 0035's guards stay as they
 --                            are: they hold what a value may be, and who may add a row.
---   guard_change_rows()      a history row carries the name of the person signed in, whatever the request said; an agent adds
---                            notes only, marketing notes and dismissals (a pitch's facts as before).
+--   guard_change_rows()      a change row carries the name of the person signed in, whatever the request said (a note keeps who asked, as the
+--                            page lets them choose; user_id says who wrote it); an agent adds notes only, marketing notes and dismissals.
 --   read rules               an agent reads a listing only while it is live and in their own markets, or part of a development
---                            (inScope in who-sees.js), and the history, saved pieces and photos of those only; of the Asana
---                            copies only the social posts; and not the record of sync runs. Everyone else reads what they did.
+--                            (inScope in who-sees.js), a pitch while it is open and in their markets, and what hangs from those
+--                            only (history, pieces, photos, showings, sellers); of the Asana copies only the social posts; and not
+--                            the record of sync runs. Everyone else reads what they did.
 --   photo files              only the owner and the desktop app add, change or remove one (as 0035 has it for the photos table),
 --                            and only pictures.
 --   every "members read" rule asks is_member() once a query instead of once a row.
@@ -44,8 +45,8 @@ begin
     if v_role in ('admin', 'ops') then v_may := array['core', 'label', 'match', 'drive_folder', 'folder_state', 'de_listing_id', 'asana_gid'];   -- (a folder link: guard_drive_folder says who)
     elsif v_role = 'marketing' then v_may := array['match', 'drive_folder', 'folder_state']; end if;
   elsif tg_table_name = 'dev_projects' then
-    if v_role = 'admin' then v_may := array['match', 'drive_folder', 'folder_state'];
-    elsif v_role = 'marketing' then v_may := array['match', 'drive_folder', 'folder_state']; end if;
+    if v_role in ('admin', 'marketing') then v_may := array['match', 'drive_folder', 'folder_state'];
+    elsif v_role = 'ops' then v_may := array['match']; end if;   -- they see every state's developments on Errors, with Dismiss
   else   -- the copies of Asana's tasks and Elliman's listings: which job one belongs to, or that it isn't ours
     if v_role in ('admin', 'ops') then v_may := array['property_id', 'ignored'];
     elsif v_role = 'marketing' then v_may := array['ignored']; end if;
@@ -62,7 +63,9 @@ begin
   -- an ops manager: their own markets only, for the listing itself and for what is tied to one
   if v_role = 'ops' and v_new is distinct from v_old then
     if tg_table_name = 'properties' then
-      if ((v_old ->> 'market') = any (public.my_markets())) is not true then
+      -- (a dismissal on another state's development home: Errors shows them those)
+      if ((v_old ->> 'market') = any (public.my_markets())) is not true
+         and not (v_old ->> 'dev_project_id' is not null and v_new - 'match' = v_old - 'match') then
         raise exception 'This listing is in another market.' using errcode = '42501';
       end if;
     elsif tg_table_name in ('asana_tasks', 'de_listings') then
@@ -97,7 +100,7 @@ begin
      and (v_role = 'team' or (v_role = 'marketing' and new.field <> 'match')) then
     raise exception 'You can add a note here, not a change.' using errcode = '42501';
   end if;
-  new.asked_by := (select m.name from public.members m where m.user_id = auth.uid());
+  if new.field is not null or new.asked_by is null then new.asked_by := (select m.name from public.members m where m.user_id = auth.uid()); end if;
   if new.source is distinct from 'match' then new.source := 'Matt'; end if;   -- the pages' word for "by a person"
   new.at := now();
   new.run_id := null;
@@ -116,32 +119,35 @@ begin
   end loop;
 end $$;
 
--- a listing an agent may open: live and in their markets, or part of a development
-drop policy if exists "members read properties" on public.properties;
-create policy "members read properties" on public.properties for select to authenticated
-  using ((select public.is_member()) and ((select public.member_role()) <> 'team' or dev_project_id is not null
-    or (market = any ((select public.my_markets())::text[]) and coalesce(stage, 'Archived') not in ('Archived', 'Off market', 'Not won', 'Sold', 'Rented'))));
-
--- what hangs from a listing follows it (the inner read of properties asks the rule above)
-drop policy if exists "members read changes" on public.changes;
-create policy "members read changes" on public.changes for select to authenticated
-  using ((select public.is_member()) and ((select public.member_role()) <> 'team' or property_id is null
-    or property_id in (select p.id from public.properties p)));
-drop policy if exists "members read documents" on public.documents;
-create policy "members read documents" on public.documents for select to authenticated
-  using ((select public.is_member()) and ((select public.member_role()) <> 'team' or property_id is null
-    or property_id in (select p.id from public.properties p)));
-drop policy if exists "members read photos" on public.photos;
-create policy "members read photos" on public.photos for select to authenticated
-  using ((select public.is_member()) and ((select public.member_role()) <> 'team' or property_id is null
-    or property_id in (select p.id from public.properties p)));
-drop policy if exists "members read asana tasks" on public.asana_tasks;
-create policy "members read asana tasks" on public.asana_tasks for select to authenticated
-  using ((select public.is_member()) and ((select public.member_role()) <> 'team' or (kind = 'post'
-    and (property_id is null or property_id in (select p.id from public.properties p)))));
-drop policy if exists "members read sync runs" on public.sync_runs;
-create policy "members read sync runs" on public.sync_runs for select to authenticated
-  using ((select public.is_member()) and (select public.member_role()) <> 'team');
+-- an agent's rules, each on top of the "members read" one ("as restrictive": both must say yes)
+do $$
+declare
+  t text; v_not_agent constant text := '(select public.member_role()) <> ''team''';
+begin
+  -- a listing they may open: live and in their markets, or part of a development
+  drop policy if exists "agents read their own" on public.properties;
+  execute 'create policy "agents read their own" on public.properties as restrictive for select to authenticated using (' || v_not_agent || '
+    or dev_project_id is not null or id in (select d.house_listing_id from public.dev_projects d)
+    or (market = any ((select public.my_markets())::text[]) and coalesce(stage, ''Archived'') not in (''Archived'', ''Off market'', ''Not won'', ''Sold'', ''Rented'')))';
+  drop policy if exists "agents read their own" on public.pitches;
+  execute 'create policy "agents read their own" on public.pitches as restrictive for select to authenticated using (' || v_not_agent || '
+    or (outcome = ''open'' and market = any ((select public.my_markets())::text[])))';
+  -- what hangs from a listing or a pitch follows it (the inner reads ask the two rules above)
+  foreach t in array array['changes', 'documents', 'asana_tasks', 'piece_requests', 'photos', 'floorplans', 'de_listings', 'asana_writes', 'streeteasy',
+                           'deal_sellers', 'deal_seller_changes', 'calendar_events', 'showing_feedback', 'typed_showings'] loop
+    execute format('drop policy if exists "agents read their own" on public.%I', t);
+    execute format('create policy "agents read their own" on public.%I as restrictive for select to authenticated using (%s
+      or ((property_id is null or property_id in (select p.id from public.properties p))%s%s))', t, v_not_agent,
+      case when t in ('changes', 'documents', 'asana_tasks', 'piece_requests') then ' and (pitch_id is null or pitch_id in (select q.id from public.pitches q))' else '' end,
+      case when t = 'asana_tasks' then ' and kind = ''post''' else '' end);
+  end loop;
+  drop policy if exists "agents read no sync runs" on public.sync_runs;
+  execute 'create policy "agents read no sync runs" on public.sync_runs as restrictive for select to authenticated using (' || v_not_agent || ')';
+  -- a photo file sits in a folder named by its listing's or development's id
+  drop policy if exists "agents read their own photo files" on storage.objects;
+  execute 'create policy "agents read their own photo files" on storage.objects as restrictive for select to authenticated using (bucket_id <> ''property-photos'' or ' || v_not_agent || '
+    or split_part(name, ''/'', 1) in (select p.id::text from public.properties p union all select q.id::text from public.pitches q union all select d.id::text from public.dev_projects d))';
+end $$;
 
 -- ---------- photo files ----------
 drop policy if exists "members write photo files" on storage.objects;

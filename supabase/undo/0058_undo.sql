@@ -14,10 +14,8 @@ drop function if exists public.guard_change_rows();
 do $$
 declare p record;
 begin
-  for p in select tablename, policyname from pg_policies where schemaname = 'public' and cmd = 'SELECT'
-            and (tablename, policyname) in (('properties', 'members read properties'), ('changes', 'members read changes'), ('documents', 'members read documents'),
-              ('photos', 'members read photos'), ('asana_tasks', 'members read asana tasks'), ('sync_runs', 'members read sync runs')) loop
-    execute format('alter policy %I on public.%I using ((select public.is_member()))', p.policyname, p.tablename);
+  for p in select schemaname, tablename, policyname from pg_policies where policyname in ('agents read their own', 'agents read no sync runs', 'agents read their own photo files') loop
+    execute format('drop policy %I on %I.%I', p.policyname, p.schemaname, p.tablename);
   end loop;
 end $$;
 drop function if exists public.my_markets();

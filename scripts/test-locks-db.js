@@ -55,7 +55,12 @@ const STUBS = `
     await db.query("insert into public.photos (property_id, hash, path) values ($1, $2, $2)", [L[k], 'h' + k]);
   }
   await db.query("insert into public.sync_runs (kind, started_at, ok) values ('de', now(), true)");
-  await db.query("insert into storage.objects (bucket_id, name) values ('property-photos', 'a.jpg')");
+  await db.query("insert into storage.objects (bucket_id, name) values ('property-photos', $1), ('property-photos', $2), ('property-photos', $3)", [L.njLive + '/a.jpg', L.njSold + '/a.jpg', dev + '/a.jpg']);
+  for (const k of ['njLive', 'njSold', 'nyLive']) await db.query("insert into public.deal_sellers (property_id, sellers) values ($1, '[]')", [L[k]]);
+  for (const [s, m, o] of [['pOpen', 'NJ', 'open'], ['pLost', 'NJ', 'not won'], ['pNy', 'NYC', 'open']]) {
+    const q = await one('insert into public.pitches (slug, label, market, outcome) values ($1, $1, $2, $3) returning id', [s, m, o]);
+    await db.query("insert into public.documents (pitch_id, tool, state) values ($1, 'sellerpackage', '{}')", [q]);
+  }
 
   /* run as someone, always rolled back */
   const as = async (who, sql, args) => {
@@ -75,9 +80,10 @@ const STUBS = `
   check('an agent reads the live listings of their market and the developments\' own', await slugs('agent'), ['njLive', 'unit']);
   for (const w of ['mkt', 'ops', 'adm', 'matthew', 'helper']) check(w + ' reads every listing, as before', await slugs(w), EVERY);
   check('nobody signed in reads none', await slugs(null), []);
-  for (const t of ['changes', 'documents', 'photos', 'asana_tasks']) check('an agent\'s ' + t + ' follow the listings', await n('agent', t), 2);
+  for (const t of ['changes', 'documents', 'photos', 'asana_tasks']) check('an agent\'s ' + t + ' follow the listings and pitches', await n('agent', t), t === 'documents' ? 3 : 2);
+  check('sellers and pitches follow the same rule', [await n('agent', 'deal_sellers'), await n('mkt', 'deal_sellers'), (await as('agent', 'select slug from public.pitches')).map(r => r.slug), await n('ops', 'pitches')], [1, 3, ['pOpen'], 3]);
   check('and only the posts of the Asana copies', (await as('agent', 'select distinct kind from public.asana_tasks')).map(r => r.kind), ['post']);
-  check('everyone else reads all of them', [await n('ops', 'changes'), await n('mkt', 'documents'), await n('adm', 'asana_tasks')], [7, 7, 14]);
+  check('everyone else reads all of them', [await n('ops', 'changes'), await n('mkt', 'documents'), await n('adm', 'asana_tasks')], [7, 10, 14]);
   check('sync runs: not an agent', [await n('agent', 'sync_runs'), await n('ops', 'sync_runs')], [0, 1]);
 
   // ---------- writes to a listing ----------
@@ -95,7 +101,9 @@ const STUBS = `
 
   // ---------- a development, and the copies ----------
   const devPut = (w, k, v) => as(w, 'update public.dev_projects set ' + k + ' = ' + v);
-  check('a development\'s dismissals: marketing and admins', [await devPut('agent', 'match', "'{\"a\":1}'"), await devPut('ops', 'match', "'{\"a\":1}'")].map(x => /^no: /.test(String(x))).concat([await devPut('mkt', 'match', "'{\"a\":1}'"), await devPut('adm', 'match', "'{\"a\":1}'")]), [true, true, 1, 1]);
+  check('a development\'s dismissals: everyone who fixes Errors, never an agent', [/^no: /.test(String(await devPut('agent', 'match', "'{\"a\":1}'"))), await devPut('ops', 'match', "'{\"a\":1}'"), await devPut('mkt', 'match', "'{\"a\":1}'"), await devPut('adm', 'match', "'{\"a\":1}'")], [true, 1, 1, 1]);
+  check('and its details stay the owner\'s', /^no: /.test(String(await devPut('ops', 'label', "'x'"))), true);
+  check('an ops manager dismisses on another state\'s development home, and changes nothing else there', [await put('ops', 'match', 'unit'), /another market/.test(await put('ops', 'core', 'unit'))], [1, true]);
   const copy = (w, t, key, k, set) => as(w, 'update public.' + t + ' set ' + set + ' where ' + key + " = '" + k + "'");
   check('the copies: link and set aside, nothing else', [await copy('ops', 'asana_tasks', 'gid', 'tnjLive', 'property_id = null'), await copy('mkt', 'de_listings', 'de_listing_id', 'denjLive', 'ignored = true')]
     .concat([await copy('ops', 'asana_tasks', 'gid', 'tnjLive', "name = 'x'"), await copy('ops', 'asana_tasks', 'gid', 'tnyLive', 'property_id = null'), await copy('mkt', 'asana_tasks', 'gid', 'tnjLive', 'property_id = null')].map(x => /^no: /.test(String(x)))), [1, 1, true, true, true]);
@@ -104,14 +112,15 @@ const STUBS = `
   const save = (who, k, chg) => as(who, 'select public.save_job($1, $2, (select version from public.properties where id = $2), $3, $4) r', ['properties', L[k], chg ? { core: { address: 'new' } } : {}, JSON.stringify([{ field: chg ? 'beds' : undefined, new_value: chg ? 2 : undefined, note: 'n', asked_by: 'Somebody Else' }].map(o => JSON.parse(JSON.stringify(o))))]);
   check('save_job: an ops manager\'s fact, an agent\'s and marketing\'s note', [Array.isArray(await save('ops', 'njLive', true)), Array.isArray(await save('agent', 'njLive', false)), Array.isArray(await save('mkt', 'nySold', false))], [true, true, true]);
   const hist = async (who, cols, vals) => as(who, 'insert into public.changes (property_id, user_id, ' + cols + ") values ('" + L.njLive + "', auth.uid(), " + vals + ') returning asked_by, source');
-  check('a history row is in the person\'s own name', await hist('agent', 'note, asked_by, source', "'hi', 'Matt', 'DE'"), [{ asked_by: 'Agent One', source: 'Matt' }]);
+  check('a history row is in the person\'s own name', await hist('ops', 'field, new_value, asked_by, source', "'asana_gid', '1', 'Matt', 'DE'"), [{ asked_by: 'Ops NJ', source: 'Matt' }]);
+  check('a note keeps who asked, as the page lets them choose', await hist('agent', 'note, asked_by, source', "'hi', 'Katie Cook', 'DE'"), [{ asked_by: 'Katie Cook', source: 'Matt' }]);
   check('and a change row isn\'t theirs to add', [await hist('agent', 'field, new_value, source', "'price', '1', 'Matt'"), await hist('mkt', 'field, new_value, source', "'price', '1', 'Matt'")].map(x => /^no: /.test(String(x))), [true, true]);
   check('marketing\'s dismissal and an ops manager\'s link are kept', [Array.isArray(await hist('mkt', 'field, note, source', "'match', 'x', 'match'")), Array.isArray(await hist('ops', 'field, new_value, source', "'asana_gid', '1', 'Matt'"))], [true, true]);
 
   // ---------- photo files ----------
   const file = w => as(w, "insert into storage.objects (bucket_id, name) values ('property-photos', 'b.jpg')");
   check('photo files: the owner and the desktop app', [await file('matthew'), await file('helper')].concat([await file('agent'), await file('mkt'), await file('ops'), await file('adm')].map(x => /^no: /.test(String(x)))), [1, 1, true, true, true, true]);
-  check('everyone on the team still sees them', (await as('agent', 'select name from storage.objects')).length, 1);
+  check('an agent sees the files of the listings they may open and the developments\'; everyone else all', [(await as('agent', 'select name from storage.objects')).length, (await as('mkt', 'select name from storage.objects')).length], [2, 3]);
   check('pictures only', (await db.query('select allowed_mime_types a from storage.buckets')).rows.map(r => r.a), [['image/jpeg', 'image/png', 'image/webp']]);
 
   // ---------- once a query, not once a row ----------

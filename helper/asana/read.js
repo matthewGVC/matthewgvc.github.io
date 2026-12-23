@@ -123,7 +123,7 @@ async function readRun(o) {
   // one task, or null when Asana no longer has it (deleted) or it failed to read (a warning:
   // one bad task never holds up the rest, nor the feed)
   const one = async gid => {
-    try { return (await asana.get('/tasks/' + gid, { opt_fields: allow.TASK_FIELDS, limit: null }))[0] || null; }
+    try { return (await asana.get('/tasks/' + encodeURIComponent(gid), { opt_fields: allow.TASK_FIELDS, limit: null }))[0] || null; }
     catch (e) {
       if (e && e.status === 404) return null;
       if (stopFor(e)) throw e;

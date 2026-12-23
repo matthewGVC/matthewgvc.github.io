@@ -87,9 +87,8 @@ Add a dated line after each job. Newest last.
 - The older files at the Showsheet folder's top, the Word details file too, went to `Archive\` when the new one was made.
 
 ## 2026-12-23, four New York sheets (69 W9 12E, 120 E75 1C, 400 E59 3H, 225 E79 PHA)
-- **Open the job page before filling the sheet.** Opening it reads the job's details document, and an old one replaces wording
-  already on the sheet. Fill the sheet after that, and check the PDF, not only the preview.
-- **Leaving a figure off:** a blank field prints the job's own value again. The job's fact has to be empty while the PDF is made; put it back after.
+- **Leaving a figure off:** blank the field and Save; it stays off (fixed 2026-12-23). One that Elliman or Asana keeps can't be left off.
+- **Wording typed on the sheet stays** when the job's details document is read again (fixed 2026-12-23); the page says so when the job's list changed.
 - **"VIRTUALLY STAGED" gets cropped off** wide frames. Drag the photo on the sheet until the mark shows, then Save.
 - **Check the old wording against the plan.** 12E's sheet promised a sleeping alcove the plan doesn't have.
 - **Streets write themselves out in full** ("120 E75"); the job's address needs no change for it.

@@ -1,0 +1,21 @@
+---
+paths:
+  - "helper/calendar/**"
+  - "workspace/calendar/**"
+  - "assets/js/calendar-page.js"
+  - "assets/js/showings*.js"
+  - "assets/js/job-page/showings.js"
+---
+
+## The calendar (stage 10, read-only)
+The helper reads the info@ Google calendars with `calendar.readonly` only (`helper/calendar/`; nothing is ever written to
+Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs inside the helper's tick once an hour, stops new work after
+60 seconds, stores only events from 3 months back to 60 days ahead, and keeps its queue in the helper's home (`calendar-pending.json`); only work events reach `calendar_events`. Events
+Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
+`node scripts/test-calendar-job.js` checks it.
+
+## Showings and their feedback
+A listing's page has a **Showings** card. A showing is a calendar event or one a person wrote down there (`typed_showings`, migration 0047:
+the day and who showed it, never a buyer's name); `assets/js/showings.js` joins the two and holds the one rule for "needs feedback" (ours, not
+cancelled, 1 to 14 days ago, nothing heard; `node scripts/test-showings.js`). The "3 showings need feedback" line in the Overview's Needs you card
+(`assets/js/showings-line.js`) and the Sunday email's Showings section count by the same rule. Whoever may add feedback on a listing (not on a development's unit) also has **This week's update for the owner**: words for the listing's owner, which a person edits and sends from their own email. The workspace sends an owner nothing.

@@ -782,40 +782,6 @@
     });
   }
 
-  function removePhoto(photo) {
-    return call('/storage/v1/object/' + CFG.photoBucket, {
-      method: 'DELETE', body: JSON.stringify({ prefixes: [photo.path] })
-    }).then(function () {
-      return rest('/photos?id=eq.' + photo.id, { method: 'DELETE' });
-    });
-  }
-
-  /* "Free up photos" on the Properties page. The shelf goes; the address,
-     the shared facts and every saved document stay exactly as they are.
-     Photos are essentially all of the storage a property uses, so this is
-     what reclaims room against the free tier's 1 GB.
-
-     The documents keep opening afterwards: hydrate() already resolves a
-     token whose photo has gone to an empty string, so a brochure comes back
-     with empty image slots rather than broken ones.
-
-     Files first, rows second. The other order can leave a file in the
-     bucket that nothing points at — space consumed with no way to find it
-     again — whereas a row whose file is already gone is harmless. */
-  function stripPhotos(id) {
-    return rest('/photos?property_id=eq.' + id + '&select=id,path')
-      .then(function (rows) {
-        rows = rows || [];
-        if (!rows.length) return { removed: 0 };
-        return call('/storage/v1/object/' + CFG.photoBucket, {
-          method: 'DELETE',
-          body: JSON.stringify({ prefixes: rows.map(function (r) { return r.path; }) })
-        })
-          .then(function () { return rest('/photos?property_id=eq.' + id, { method: 'DELETE' }); })
-          .then(function () { return { removed: rows.length }; });
-      });
-  }
-
   /* ---------------- photos inside a saved document ----------------
 
      Every tool keeps its photos as base64 data URLs somewhere inside its
@@ -966,8 +932,7 @@
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,
     hydrate: hydrate, retokenize: retokenize, docSavedAt: docSavedAt,
     changesAgainst: changesAgainst,
-    putPhoto: putPhoto, photoUrls: photoUrls, removePhoto: removePhoto,
-    stripPhotos: stripPhotos,
+    putPhoto: putPhoto, photoUrls: photoUrls,
     slugOf: slugOf, slugOfCore: slugOfCore, labelOf: labelOf,
     joinUnit: joinUnit, splitUnit: splitUnit,
     unitDisplay: unitDisplay, unitOf: unitOf,

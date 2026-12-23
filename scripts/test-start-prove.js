@@ -169,7 +169,7 @@ const run = async (a, extra) => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'start-prove.js'), 'utf8'), code = src.slice(src.indexOf("'use strict'"));
     check('the file holds no write verb, no Asana address and no raw caller', [/'(POST|PUT|PATCH|DELETE)'|\b(POST|PUT|PATCH|DELETE)\b|app\.asana\.com|asanaCall|\bfetch\(/.test(code), /\bfs\./.test(code)], [false, false]);
     check('no project number is written in the file', /\b\d{12,}\b/.test(src), false);
-    const repoText = ['helper/start-prove.js', 'scripts/test-start-prove.js', 'helper/README.md', 'CLAUDE.md'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
+    const repoText = ['helper/start-prove.js', 'scripts/test-start-prove.js', 'helper/README.md', 'CLAUDE.md', '.claude/rules/new-listings-and-folders.md'].map(f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
     check('the files name only this test\'s made-up numbers', (repoText.match(/\b\d{12,}\b/g) || []).filter(n => !(n.length === 16 && n.startsWith('9990')) && !/^12\d{14}$/.test(n)), []);
   }
   if (fail) { console.log(pass + ' passed, ' + fail + ' failed'); process.exit(1); }

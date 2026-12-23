@@ -119,8 +119,6 @@ function closingOfDeal(p) {
   return dayOf(typeof cm === 'string' ? cm : cm && cm.on) || dayOf((p.core || {}).closeDate) || null;
 }
 
-const sameCore = (a, b) => { try { return A.same(a.address, b.address) && A.unitKey(a.unit) === A.unitKey(b.unit); } catch (e) { return false; } };
-
 /* ---------------- which tasks ---------------- */
 
 /* the asana_tasks rows to look at, and the lost pitches left out (pure) */

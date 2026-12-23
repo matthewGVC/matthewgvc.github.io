@@ -1,6 +1,7 @@
 .superpowers/
 .claude/*
 !.claude/skills/
+!.claude/rules/
 _verify/
 docs/
 __pycache__/
@@ -11,6 +12,8 @@ exports/
 helper/fixtures/recorded/
 helper/node_modules/
 tmp/
+# street outlines mkdealmap.py downloads once and keeps
+scripts/manhattan-map/cache/
 
 # Delray Drip email: the local-only preview copy
 assets/email/**/preview.html

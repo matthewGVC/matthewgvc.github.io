@@ -79,7 +79,7 @@
       return '<details class="fx" data-deal-past><summary>' + esc(head) + '</summary><div class="deal-row">' +
         (d.dates.length ? esc(d.dates.map(function (x) { return x.word + ' ' + W_.fmtDayYear(x.day); }).join(' · ')) + ' ' : '') + link(d.slug, 'Open') + '</div></details>';
     }).join('');
-    return '<div class="card" id="dealsCard"><div class="card-h"><div><h2>Deals</h2><p>Everything on this place: what is live now, and what came before.</p></div></div>' + live + past + (foot || '') + '</div>';
+    return '<div class="card" id="dealsCard"><div class="card-h"><div><h2>Deals here</h2></div><span class="card-n">' + (r.live.length + r.past.length) + '</span></div>' + live + past + (foot || '') + '</div>';
   }
 
   return { rows: rows, html: html };

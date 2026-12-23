@@ -32,8 +32,8 @@ const DEVS = [
     facts: { kind: 'multi', units: 8, completion: 'Q4 2027', town: 'Delray Beach' },
     milestones: { agreement: done(), renders: done(), finishes: done(), floorplans: done(), branding: done(), listingAgreement: done(),
       websiteLive: done(), showingAssets: done(), listedUnits: done() },
-    overview: { units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: 'Pour the slab', on: dayOff(-3) }, { label: 'Frame', on: dayOff(20) }] },
-    next_milestone: { construction: { done: 8, total: 25 } }, match: { list: [], dismissed: {} } },
+    overview: { steps: { done: 8, total: 25 }, units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: 'Pour the slab', on: dayOff(-3) }, { label: 'Frame', on: dayOff(20) }] },
+    next_milestone: {}, match: { list: [], dismissed: {} } },
   // Le Reve-like: every Selling milestone ticked but 4 of 5 still left: Selling stays open
   { id: 'd2', slug: 'reve', label: 'Reve Test', market: 'FL', status: 'active', version: 1, folder_state: 'unlinked',
     facts: { kind: 'multi', units: 5, town: 'Miami Beach' },
@@ -147,7 +147,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const casa = await rowOf(p, 'casa');
     check('Casa: Land, Design, Launch done; Selling current', casa.segs, ['done', 'done', 'done', 'progress cur', 'not', 'not']);
     check('Casa: the next step sits on Selling, overdue', casa.step, 'Pour the slab · ' + new Date(dayOff(-3) + 'T12:00:00').getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date(dayOff(-3) + 'T12:00:00').getMonth()] + ', overdue');
-    check('Casa: Build shows the construction count', casa.build, '8 of 25 steps done');
+    check('Casa: Build shows the steps done, as its page counts them', casa.build, '8 of 25 steps done');
     check('Casa: units left', casa.units, '8 of 8 left');
     check('Casa: town and state', casa.town, 'Delray Beach, FL');
     check('Casa: overdue step marked', await p.evaluate(() => document.querySelector('[data-slug="casa"] .nd-step').classList.contains('over')), true);

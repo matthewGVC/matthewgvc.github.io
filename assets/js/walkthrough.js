@@ -34,7 +34,8 @@
       // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'toMake', target: '#makeCard', optional: true, title: 'What to make next', text: 'Each listing\'s next piece, and whether its facts can go on it.' },
-      { id: 'coming', target: '#upCard', title: 'Coming up', text: 'What is late, in red, then every date in the next two weeks. Click a line to open its job.' },
+      { id: 'needs', target: '#needCard', title: 'Needs you', text: 'What is late, showings waiting for feedback, and what there is to fix. Click a line to open it.' },
+      { id: 'coming', target: '#upCard', title: 'Next two weeks', text: 'The dates ahead. Click a line to open its job.' },
       { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your deals first', text: 'The deals you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
       { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'By stage, in the order a deal moves. Each line shows the next date, and a red mark when something needs fixing. Click one to open its page.' },
       { id: 'search', target: '#wsSearch', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a job', text: 'Type an address or a unit.' },
@@ -46,11 +47,11 @@
     ],
     // a listing's page, in page order, top to bottom
     job: [
-      { id: 'stages', target: '#stagesCard', title: 'Where it stands', text: 'The job\'s stages, and under them every date the deal has, done or planned.' },
-      { id: 'kit', target: '#kitHost', title: 'Marketing materials', text: 'Every piece for this job as a tile: whether it is made and up to date. Click a tile\'s name to open its file; the three dots on the tile (a row of buttons under it on a phone) hold its other buttons, such as Open and Copy Drive link.' },
-      { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'Click a value to change it. The zip and the lot size go on to Asana too; building facts change for every unit in the building.' },
+      { id: 'stages', target: '#stagesCard', title: 'Where it stands', text: 'The stage it is in, since when, and what is next. All dates opens every date the deal has, done or planned.' },
+      { id: 'kit', target: '#kitHost', title: 'Marketing', text: 'Every piece for this job, one line each, and when it was made. Click a line to open its file or copy its Drive link.' },
+      { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'All facts opens the whole list, and Add a fact only the empty ones. Click a value to change it. The zip and the lot size go on to Asana too; building facts change for every unit in the building.' },
       { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', can: 'editSellers', text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
-      { id: 'factsRead', target: '#factsHost', title: 'The facts', cannot: 'editFacts', text: 'Price, size and the rest, from Elliman, Asana and the team. To change one, ask Jonathan or your ops manager.' },
+      { id: 'factsRead', target: '#factsHost', title: 'The facts', cannot: 'editFacts', text: 'Price, size and the rest. All facts opens the whole list. To change one, ask Jonathan or your ops manager.' },
       { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
       { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },
       { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this job.' }
@@ -66,13 +67,13 @@
     ],
     // a development's page: a step whose card this development doesn't have is skipped
     dev: [
+      { id: 'overview', target: '#ovHost', title: 'Where the build is', text: 'What is late, in red, and the next steps with their days.' },
       // optional: drawn only for the people who see this development's leads, and once the counts are switched on (stage 11d)
       { id: 'leads', target: '#leadsCard', optional: true, views: ['owner', 'full', 'ops', 'agent'], title: 'Leads', text: 'How many people came in on their own in the last 30 days, and where from. It counts only the places we track.' },
-      { id: 'overview', target: '#ovHost', title: 'The numbers', text: 'The budget at a glance: what was planned, what is spent, and where it is heading.' },
-      { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build\'s dates from its schedule, and what is coming up next.' },
-      { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'Spent against estimate, line by line, from the budget sheet.' },
-      { id: 'facts', target: '#devFactsHost', title: 'Development facts', views: ['owner', 'full', 'ops'], text: 'The development\'s facts: its town, units, completion and team, each with where it came from.' },
-      { id: 'milestones', target: '#msHost', title: 'Milestones', text: 'Filled in from Asana, the South Street folders and Elliman, with the day each one happened. Matt can untick one that\'s wrong.' },
+      { id: 'schedule', target: '#schedHost', title: 'Schedule', text: 'The build by phase. Click a phase to see its steps, each with its date.' },
+      { id: 'budget', target: '#budgetHost', title: 'Budget', text: 'What is spent of the estimate, with any line that is over first. All lines shows the rest.' },
+      { id: 'facts', target: '#devCardHost', views: ['owner', 'full', 'ops'], title: 'Facts and milestones', text: 'Where it is, what it is and who is on it. All facts and milestones opens the rest, each with where it came from.' },
+      { id: 'milestones', target: '#devCardHost', views: ['agent', 'shared'], title: 'Facts and milestones', text: 'Where it is and what it is. All facts and milestones opens the rest, with the day each step happened.' },
       { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
       { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },
       { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this job.' }

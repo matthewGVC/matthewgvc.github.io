@@ -1,7 +1,8 @@
 /* ============================================================
    JOB PAGE: "Change the dates" (R9, D171), the quiet link under a listing's dates in its Stages and dates card.
 
-     GVC_JP.datesAsk.html(ctx)  → the date list, then (on a listing) the status line and the link
+     GVC_JP.datesAsk.html(ctx)  → the date list, then (on a listing) the link: what "All dates" opens
+     GVC_JP.datesAsk.line(ctx)  → the status line's place, above that and always in sight (waiting, failed, newer in Asana...)
      GVC_JP.datesAsk.can(ctx), open(ctx, key) → may the form open now with an Exclusive starts box; open it with the focus on that box
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
@@ -139,6 +140,7 @@
   function openForm(ctx, mine, draft) {
     var d = sheet(), btn = $('datesBtn');
     if (!d || d.open || st.busy) return;
+    JP.fold.set('dates', true);   // it opens under the dates, also from "Look again"
     if (!draft) { st.seen = seenNow(ctx); st.mine = mine || {}; }
     st.draft = draft || {};
     d.innerHTML = formHtml(ctx);
@@ -168,7 +170,7 @@
   function send(ctx, set) {
     if (st.busy || preview(ctx)) return;
     st.busy = true;
-    var mine = st, off = function (on) { [].slice.call(($('datesAskHost') || document).querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
+    var mine = st, off = function (on) { [].slice.call(document.querySelectorAll('#datesAskHost button, #datesLineHost button')).forEach(function (b) { b.disabled = on; }); };
     off(true);
     call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_set: set }) }).then(function (r) {
       if (st !== mine) return;
@@ -294,10 +296,9 @@
     can: function (ctx) { return st.row === ctx.row && st.read && canAsk(ctx) && !preview(ctx) && keys(ctx).indexOf('exclusiveOn') !== -1 && !!$('datesBtn'); },
     open: function (ctx, key) { openForm(ctx); var i = isOpen() && $('da-' + key); if (i) i.focus(); },
     html: function (ctx) {
-      var ready = may(ctx) && st.row === ctx.row && st.read;
-      return '<div id="dealDatesHost">' + listHtml(ctx) + '</div>' + (may(ctx) ? '<div class="da" id="datesAskHost"><div id="datesLineHost" role="status">' + (ready ? lineHtml(ctx) : '') + '</div>' +
-        '<div id="datesControl"></div></div>' : '');
+      return '<div id="dealDatesHost">' + listHtml(ctx) + '</div>' + (may(ctx) ? '<div class="da" id="datesAskHost"><div id="datesControl"></div></div>' : '');
     },
+    line: function (ctx) { return may(ctx) ? '<div class="da" id="datesLineHost" role="status">' + (st.row === ctx.row && st.read ? lineHtml(ctx) : '') + '</div>' : ''; },
     wire: function (ctx) {
       if (!fits(ctx)) return;
       if (st.row === ctx.row) {

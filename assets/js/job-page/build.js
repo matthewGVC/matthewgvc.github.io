@@ -1,21 +1,20 @@
 /* ============================================================
-   JOB PAGE: a development's build (D109–D114), laid out as an overview.
+   JOB PAGE: a development's build (D109–D114).
 
-     GVC_JP.build.html(ctx)       → the overview figures, the Schedule by phase
-                                    with Needs attention beside it, then the Budget
-     GVC_JP.build.wire(host, ctx) → their controls
+     GVC_JP.build.steps(ctx)      → how far along it is: steps done, what is late (newest first) and what is next
+     GVC_JP.build.schedule(ctx)   → the Schedule card: what is finished as one shut row, then each phase as a band with its
+                                    open steps (name, day, a bar on a month scale); phases that are late or under way start open
+     GVC_JP.build.budget(ctx)     → the Budget card: what is over, spent of the whole, the lines with their meters
+     GVC_JP.build.wire(host, ctx) → their controls; host holds #schedHost and #budgetHost
 
-   ctx.sfh: a development that is one house (D141) draws a shorter cut: no
-   Remaining tile (the outlook says it), one "Show late" filter in place of the
-   schedule's view, phase, status, search and CSV controls, no Open in Asana or
-   Open sheet buttons (the page header has both), and the payments as a count
-   and a link to the sheet instead of the table.
+   ctx.sfh: a development that is one house (D141) draws a shorter cut: one "Show late" button in place of the
+   schedule's view, phase, status, search and CSV controls, and the payments as a count and a link to the sheet
+   instead of the table.
 
    ctx.row.schedule is the 🚧 project's tasks from Asana (D110); ctx.budget is
    the development's dev_budgets row, or null (none linked, or a sign-in that
    can't read budgets: 0016 lets the team's shared account read them; then the
-   budget figures, the Budget card and the budget half of Needs attention are
-   left out). The owner links the
+   Budget card is left out). The owner links the
    pro-forma sheet here: a version-checked write of dev_budgets, then the
    change-log row. Figures and dates come from dev-build.js; all schedule
    dates are Asana's tentative targets.
@@ -25,85 +24,49 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var B = global.GVC_DEVBUILD;
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var STATUS = { done: 'Done', late: 'Past target', soon: 'Due in 14 days', open: 'Open', undated: 'No target date' };
-  var LINES_SHOWN = 10;   // the Budget card's lines before "Show all"
-  // kept across redraws; section null = not chosen yet (opens on the construction section)
-  // shut: phase name → folded; a phase with every trade done starts folded
-  // a phone opens on the list: the timeline needs about 720px (overhaul 1c)
-  var view = { mode: typeof window !== 'undefined' && window.innerWidth < 700 ? 'list' : 'gantt', status: 'all', section: null, q: '', shut: {} };
+  var STATUS = { done: 'Done', late: 'Late', soon: 'Due in 14 days', open: 'Open', undated: 'No date' };
+  var LINES_SHOWN = 6;   // the Budget card's lines before "All 56 lines"
+  // kept across redraws. shut: phase name → folded, once a person has chosen
+  var view = { mode: 'gantt', status: 'all', section: '', q: '', shut: {} };
+  var FINISHED = '__finished', LOOSE = 3;
   var upgrades = false, linking = false, allLines = false;
 
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
-  var day = function (W, s) { return W.fmtDayYear(s); };
+  var day = function (W, s) { return W.fmtDay(s); };
   var pctOf = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : null; };
-  var meter = function (pct, cls) { return '<span class="ov-bar' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct || 0)).toFixed(1) + '%"></i></span>'; };
+  var meter = function (pct, bad) { return '<span class="meter' + (bad ? ' bad' : '') + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct || 0)).toFixed(1) + '%"></i></span>'; };
   var readable = function (ctx) { return ctx.budget && ctx.budget.budget; };
   var scoped = function (b) { var up = (b.lines || []).some(function (l) { return l.upgrade; }); return B.totals(b, upgrades && up); };
 
-  /* ---------- Overview: the figures across the top ---------- */
-  function overviewHtml(ctx) {
-    var W = ctx.W, esc = ctx.esc, j = ctx.job, b = readable(ctx), items = ctx.row.schedule ? B.workItems(ctx.row.schedule) : null, tiles = [];
-    var tile = function (k, v, s, bar, cls, note) {
-      return '<div class="ov-t' + (cls ? ' ' + cls : '') + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div>' + (bar || '') + (s ? '<div class="s">' + esc(s) + '</div>' : '') +
-        (note ? '<div class="s ov-n">' + esc(note) + '</div>' : '') + '</div>';
-    };
-    if (b) {
-      var t = scoped(b), spent = pctOf(t.actual, t.estimate), over = t.remaining < 0;
-      tiles.push(tile('Total budget', W.money(t.estimate), (upgrades ? 'with upgrades, ' : 'base build, ') + plural(t.lines.length, 'line')));
-      tiles.push(tile('Spent to date', W.money(t.actual), spent != null ? spent + '% of the budget' : '', meter(spent, over ? 'over' : '')));
-      if (!ctx.sfh) tiles.push(tile('Remaining', (over ? '−' : '') + W.money(Math.abs(t.remaining)), over ? 'over the budget' : spent != null ? Math.round((100 - spent) * 10) / 10 + '% of the budget left' : '', '', over ? 'over' : '',
-        // the sheet's way: lines that went over count $0, so this only differs when a line ran over
-        t.planned !== t.remaining ? W.money(t.planned) + ' still planned on open lines' : ''));
-      // where the build is heading: what's spent, plus what every line under its estimate still plans
-      var outlook = t.actual + t.planned, past = outlook - t.estimate;
-      // say what the outlook is made of (overhaul 1b)
-      tiles.push(tile('Final cost outlook', W.money(outlook), Math.abs(past) < 1 ? 'on the budget' : W.money(Math.abs(past)) + (past > 0 ? ' over the budget' : ' under the budget'),
-        '', past >= 1 ? 'over' : '', W.money(t.actual) + ' spent + ' + W.money(t.planned) + ' still planned'));
-    }
-    // an agent or the shared sign-in reads what comes next; the counts of work items are the people's who run the build (stage 11b)
-    if (items && !ctx.slim) {
-      var done = items.filter(function (x) { return x.completed; }).length;
-      tiles.push(tile('Work items', done + ' / ' + items.length, 'done in Asana, all phases', meter(pctOf(done, items.length))));
-    }
-    if (!b) {
-      // the next thing on the real schedule, else the workspace's own milestone (Le Reve read "Construction, overdue"
-      // while its schedule had moved on: overhaul 7a)
-      // what is behind is late, never next: one rule for both (dev-build.js lateAndNext)
-      var when = B.lateAndNext(items, W.today()), nx = when.next;
-      if (nx) tiles.push(tile('Next on the schedule', nx.name, 'Target ' + W.fmtDay(nx.dueOn), '', 'word'));
-      else if (j.next && !(items && j.next.overdue)) tiles.push(tile(j.next.overdue ? 'Late milestone' : 'Next milestone', j.next.label, j.next.on ? 'Target ' + W.fmtDay(j.next.on) : '', '', 'word' + (j.next.overdue ? ' over' : '')));
-      if (items && !ctx.slim) {
-        var late = when.late.length;
-        tiles.push(tile('Past target', String(late), late ? 'work items not done in Asana' : 'nothing late', '', late ? 'over' : ''));
-      }
-    }
-    return tiles.length ? '<div class="card ov" id="ovCard" data-collapse="off"><div class="ov-g">' + tiles.join('') + '</div></div>' : '';
+  /* ---------- how far along it is ---------- */
+  /* how late, in the words a person would use: "Yesterday" never, "11 days", "3 weeks", "5 months" */
+  function howLate(due, today) {
+    var n = Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
+    return n < 14 ? plural(n, 'day') : n < 60 ? Math.floor(n / 7) + ' weeks' : Math.floor(n / 30.44) + ' months';
   }
-
-  /* ---------- Needs attention: a count per kind, each opening its list ---------- */
-  function attentionHtml(ctx) {
-    var W = ctx.W, esc = ctx.esc, b = readable(ctx);
-    if (!ctx.row.schedule && !b) return '';
-    var a = B.attention(ctx.row.schedule, b, W.today()), groups = [], n = 0;   // n: what is wrong (the red lines), shown beside the title, so a shut card still says it
-    var group = function (title, count, rows, warn, show) {
-      if (rows.length && warn) n += parseInt(count, 10) || 1;
-      if (rows.length) groups.push('<details class="at-d"><summary><span>' + esc(title) + '</span><b class="' + (warn ? 'warn' : '') + '">' + esc(count) + '</b></summary><ul class="at">' + rows.join('') + '</ul>' +
-        (show ? '<button class="b sm at-show" type="button" data-show="' + show + '">Show them in the schedule</button>' : '') + '</details>');
-    };
-    var row = function (name, text) { return '<li><b>' + esc(name) + '</b><span>' + esc(text) + '</span></li>'; };
-    group('Past target', plural(a.late.length, 'item'), a.late.map(function (t) { return row(t.name, 'Target ' + day(W, t.dueOn) + (t.parentName ? ' · ' + t.parentName : '') + '. Not done in Asana.'); }), true, 'late');
-    group('Over estimate', plural(a.over.length, 'line'), a.over.map(function (o) {
-      return row(o.name, W.money(o.by) + ' over' + (o.pct != null ? ' (' + o.pct + '%)' : '') + '. ' + W.money(o.actual) + ' spent against ' + W.money(o.estimate) + '.');
-    }), true);
-    group('Spending with no estimate', plural(a.noEstimate.length, 'line'), a.noEstimate.map(function (o) { return row(o.name, W.money(o.actual) + ' spent; the sheet has no estimate.'); }), true);
-    group('Due in the next ' + B.SOON_DAYS + ' days', plural(a.soon.length, 'item'), a.soon.map(function (t) { return row(t.name, 'Target ' + day(W, t.dueOn) + (t.parentName ? ' · ' + t.parentName : '') + '.'); }), false, 'soon');
-    if (a.unestimated.length) group('No estimate yet', plural(a.unestimated.length, 'line'), [row(plural(a.unestimated.length, 'line'), a.unestimated.join(', ') + '.')]);
-    if (a.sheetDiff) {
-      group('Sheet total', 'Differs', [row('TOTAL row differs', 'The sheet says ' + W.money(a.sheetDiff.sheet) + ' ' + (a.sheetDiff.field === 'actual' ? 'spent' : 'estimated') +
-        '; its lines add up to ' + W.money(a.sheetDiff.sum) + '. This page uses the lines.')], true);
+  function when(W, d, today) { return d === today ? 'Today' : W.fmtWeekday(d) + (d.slice(0, 4) !== today.slice(0, 4) ? ' ' + d.slice(0, 4) : ''); }
+  /* "Building since 17 Aug": the ground broken, else the construction under way; nothing once it has its certificate */
+  function since(ctx) {
+    var ms = ctx.row.milestones || {}, g = ms.groundbreaking || {}, c = ms.construction || {}, over = ms.tco || {};
+    if (over.done && !over.off) return '';
+    var on = g.done && !g.off && g.on ? g.on : c.inProgress && !c.off && c.seen ? c.seen : '';
+    return on ? 'Building since ' + ctx.W.fmtDay(on) : '';
+  }
+  function stepsHtml(ctx) {
+    var W = ctx.W, esc = ctx.esc, j = ctx.job, today = W.today(), items = ctx.row.schedule ? B.workItems(ctx.row.schedule) : null;
+    var line = function (t, word, cls) { return '<div class="ln"><b>' + esc(t.name) + '</b><span class="ln-v' + (cls || '') + '">' + esc(word) + '</span></div>'; };
+    var card = function (title, body) { return '<div class="card" id="ovCard" data-collapse="off"><div class="card-h"><div><h2>' + esc(title) + '</h2></div><span class="card-n">' + esc(since(ctx)) + '</span></div>' + body + '</div>'; };
+    if (!items || !items.length) {
+      // no schedule yet: the workspace's own next milestone
+      return !j.next ? '' : card(j.next.overdue ? 'Late' : 'Next', '<div>' + line({ name: j.next.label }, j.next.on ? W.fmtDay(j.next.on) : '', j.next.overdue ? ' late' : '') + '</div>');
     }
-    if (a.missingReceipts) group('Receipts missing', plural(a.missingReceipts, 'payment'), [row(plural(a.missingReceipts, 'payment'), 'No receipt linked on the Expense_Tracker tab.')]);
-    return '<div class="card" id="attnCard"' + (ctx.slim ? '' : ' data-open') + '><div class="card-h"><div><h2>Needs attention' + (n ? ' <span class="n">' + n + '</span>' : '') + '</h2></div></div>' + (groups.join('') || '<p class="soft">Nothing needs attention.</p>') + '</div>';
+    // what is behind is late, never next: one rule for every page (dev-build.js lateAndNext)
+    var x = B.lateAndNext(items, today), late = x.late.slice().reverse(), done = items.filter(function (t) { return t.completed; }).length;
+    var next = !x.ahead.length && late.length ? '' : '<div><div class="lab">Next</div>' + (x.ahead.slice(0, 3).map(function (t) { return line(t, when(W, t.dueOn, today)); }).join('') || '<p class="soft">' + (done === items.length ? 'Every step is done' : 'No dates ahead') + '</p>') + '</div>';
+    var body = '<div class="ln-2 nx">' + (late.length ? '<div><div class="lab">Late</div>' + late.slice(0, 3).map(function (t) { return line(t, howLate(t.dueOn, today), ' late'); }).join('') +
+      (late.length > 3 ? '<button class="linkq" type="button" data-show="late">' + (late.length - 3) + ' more late</button>' : '') + '</div>' : '') + next + '</div>';
+    // how far along it is, as a count and a bar, is for the people who run the build (stage 11b); an agent reads what is late and what comes next
+    return ctx.slim ? card('Next steps', body) : card(done + ' of ' + items.length + ' steps done', meter(pctOf(done, items.length)) + body);
   }
 
   /* ---------- Schedule, grouped by phase ---------- */
@@ -115,12 +78,15 @@
     });
   }
   /* rows → [{ phase: name | null, rows }] in the order of each phase's own task in the schedule
-     (Asana lists the top tasks before their subtasks); a work item with no parent stands alone */
+     (Asana lists the top tasks before their subtasks); a work item with no parent stands alone, unless its section has many of them */
   function phases(rows, tasks) {
-    var pos = {}, out = [], at = {};
+    var pos = {}, out = [], at = {}, loose = {};
+    rows.forEach(function (t) { if (!t.parentName && t.section) loose[t.section] = (loose[t.section] || 0) + 1; });
     tasks.forEach(function (t, i) { pos[t.gid] = i; });
     rows.forEach(function (t) {
       var k = t.parentName || null;
+      // many steps under no phase of their own read as their section, one band
+      if (k == null && loose[t.section] > LOOSE) k = B.sectionLabel(t.section);
       if (k == null) { out.push({ phase: null, rows: [t], at: pos[t.gid] }); return; }
       if (!(k in at)) { at[k] = out.length; out.push({ phase: k, rows: [], at: t.parentGid in pos ? pos[t.parentGid] : pos[t.gid] }); }
       out[at[k]].rows.push(t);
@@ -129,100 +95,80 @@
   }
 
   function gantt(ctx, rows, today) {
-    var esc = ctx.esc, dates = [today];
-    rows.forEach(function (t) { [t.startOn, t.dueOn].forEach(function (d) { if (d) dates.push(d); }); });
-    dates.sort();
-    // four days either side, so the first milestone and the last bar sit clear of the edges
-    var t0 = Date.parse(dates[0]) - 4 * 864e5, t1 = Date.parse(dates[dates.length - 1]) + 5 * 864e5, span = t1 - t0;
-    var at = function (d) { return ((Date.parse(d) - t0) / span * 100).toFixed(2) + '%'; };
-    var wide = function (from, to) { return 'calc(' + ((Date.parse(to) + 864e5 - Date.parse(from)) / span * 100).toFixed(2) + '% + 2px)'; };
-    // the months on one row, the years on their own row above (a year label never sits on a month)
-    var ticks = [], years = [], janAt = [], m = new Date(t0);
-    m.setUTCDate(1);
-    for (m.setUTCMonth(m.getUTCMonth() + 1); m.getTime() < t1; m.setUTCMonth(m.getUTCMonth() + 1)) {
-      var mo = m.getUTCMonth(), iso = m.toISOString().slice(0, 10);
-      // a long schedule names its quarters (or half-years), so no two month names ever touch
-      var nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 12 ? 3 : 1;
-      if (mo % every === 0 && Date.parse(iso) - t0 < span * 0.95) ticks.push('<span class="g-mo" style="left:' + at(iso) + '">' + MON[mo] + '</span>');
-      if (mo === 0 && Date.parse(iso) - t0 < span * 0.93) {
-        years.push('<span class="g-yr" style="left:' + at(iso) + '">' + m.getUTCFullYear() + '</span>');
-        janAt.push((Date.parse(iso) - t0) / span * 100);
-      }
+    var esc = ctx.esc, W = ctx.W, open = rows.filter(function (t) { return !t.completed; }), last = open.map(function (t) { return t.dueOn || ''; }).sort().pop() || today;
+    // from the start of this month to the last day ahead; what began before sits at the left edge
+    var t0 = Date.parse(today.slice(0, 8) + '01'), t1 = Math.max(Date.parse(last), Date.parse(today) + 28 * 864e5) + 3 * 864e5, span = t1 - t0;
+    var pos = function (d) { return Math.max(0, Math.min(99, (Date.parse(d) - t0) / span * 100)); };
+    // a long schedule names its quarters (or half-years), so no two month names ever touch
+    var ticks = '', m = new Date(t0), nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 9 ? 3 : 1, first = true;
+    for (; m.getTime() < t0 + span * 0.95; m.setUTCMonth(m.getUTCMonth() + 1)) {
+      var mo = m.getUTCMonth();
+      if (!first && mo % every) continue;
+      if (first && every > 1 && mo % every === every - 1) { first = false; continue; }   // the next name would touch it
+      ticks += '<span style="left:' + pos(m.toISOString().slice(0, 10)).toFixed(2) + '%">' + MON[mo] + (mo === 0 && every > 1 ? ' ' + m.getUTCFullYear() : '') + '</span>';
+      first = false;
     }
-    // the first year, at the left edge, unless a January label already sits near that edge
-    if (!janAt.length || janAt[0] > 12) years.unshift('<span class="g-yr" style="left:0%">' + new Date(t0).getUTCFullYear() + '</span>');
-    ticks = years.concat(ticks);
-    var item = function (t, inPhase) {
-      var s = B.statusOf(t, today), from = t.startOn || t.dueOn, mark = '';
-      if (t.milestone && t.dueOn) mark = '<i class="g-ms" style="left:' + at(t.dueOn) + '"></i>';
-      else if (from && t.dueOn) mark = '<i class="g-bar" style="left:' + at(from) + ';width:' + wide(from, t.dueOn) + '"></i>';
-      var when = [t.startOn ? 'start ' + day(ctx.W, t.startOn) : '', t.dueOn ? 'target ' + day(ctx.W, t.dueOn) : ''].filter(Boolean).join(', ');
-      // a trade's status shows as its bar's colour (the key says which); only a trade with no bar gets a word
-      var sub = inPhase ? (s === 'undated' ? STATUS[s] : '') : [t.section ? B.sectionLabel(t.section) : '', STATUS[s]].filter(Boolean).join(' · ');
-      return '<div class="g-row s-' + s + (inPhase ? ' in' : '') + '" role="listitem"><div class="g-name">' + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
-        (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
-        '<div class="g-track" title="' + esc(when || 'No dates in Asana') + '"><span class="sr">' + esc(when || 'No dates in Asana') + '</span>' + mark + '</div></div>';
+    var item = function (t) {
+      var s = B.statusOf(t, today), a = t.startOn || t.dueOn, left = a ? pos(a) : 0, bar = '';
+      // the bar's colour is the step's status; what is finished needs none
+      if (t.dueOn && s !== 'done') bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
+      var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
+      return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
+        '</div><div class="g-due">' + esc(word) + '<span class="sr">, ' + esc(full) + '</span></div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div></div>';
     };
-    var filtered = view.status !== 'all' || view.q.trim();   // a filter opens every phase it matches
-    var body = phases(rows, (ctx.row.schedule || {}).tasks || []).map(function (g) {
-      if (g.phase == null) return item(g.rows[0], false);
-      var ds = [], done = g.rows.filter(function (t) { return t.completed; }).length;
-      g.rows.forEach(function (t) { [t.startOn, t.dueOn].forEach(function (d) { if (d) ds.push(d); }); });
-      ds.sort();
-      var late = g.rows.filter(function (t) { return B.statusOf(t, today) === 'late'; }).length;
-      var shut = !filtered && (g.phase in view.shut ? view.shut[g.phase] : done === g.rows.length);
-      var note = done === g.rows.length ? 'All ' + g.rows.length + ' done' : done + ' of ' + g.rows.length + ' done' + (late ? ', ' + late + ' past target' : '');
-      return '<div class="g-ph' + (late ? ' late' : '') + (done === g.rows.length ? ' done' : '') + '" role="listitem"><div class="g-name"><button type="button" class="g-tog" data-phase="' + esc(g.phase) + '" aria-expanded="' + !shut + '">' +
-        esc(g.phase) + '</button><small>' + esc(note) + '</small></div>' +
-        '<div class="g-track">' + (ds.length ? '<i class="g-span" style="left:' + at(ds[0]) + ';width:' + wide(ds[0], ds[ds.length - 1]) + '"></i>' : '') + '</div></div>' +
-        (shut ? '' : g.rows.map(function (t) { return item(t, true); }).join(''));
+    var band = function (key, name, word, late, shut, body) {
+      return '<div class="g-ph' + (late ? ' late' : '') + '" role="listitem"><button type="button" class="g-tog" data-phase="' + esc(key) + '" aria-expanded="' + !shut + '"><b>' + esc(name) + '</b><span class="' + (late ? 'late' : '') + '">' + esc(word) +
+        '</span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i></button></div>' + (shut ? '' : body);
+    };
+    var filtered = view.status !== 'all' || view.q.trim(), shutOf = function (key, def) { return !filtered && (key in view.shut ? view.shut[key] : def); };   // a filter opens every phase it matches
+    var next = B.lateAndNext(open, today).next, done = rows.filter(function (t) { return t.completed; });
+    var body = phases(open, (ctx.row.schedule || {}).tasks || []).map(function (g) {
+      if (g.phase == null) return '<div class="g-one">' + item(g.rows[0]) + '</div>';
+      var late = g.rows.filter(function (t) { return B.statusOf(t, today) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
+      var now = g.rows.some(function (t) { return t === next || (t.startOn && t.startOn <= today); });
+      var word = late ? late + ' late' : (g.rows.length > 3 || !end ? plural(g.rows.length, 'step') : '') + (end ? (g.rows.length > 3 ? ', due ' : 'due ') + day(W, end) : '');
+      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
     }).join('');
-    return '<div class="gantt-wrap"><div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'work item') + '">' +
-      '<div class="g-head" aria-hidden="true"><span class="g-name">Phase and trade</span><div class="g-track">' + ticks.join('') + '</div></div>' +
-      '<div class="g-body"><i class="g-today" style="--f:' + ((Date.parse(today) - t0) / span).toFixed(4) + '" aria-hidden="true"></i>' + body + '</div></div></div>';
+    return '<div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'step') + '">' +
+      (done.length ? band(FINISHED, 'Finished steps', done.length + ' done', 0, shutOf(FINISHED, true), done.map(item).join('')) : '') +
+      (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + ticks + '</div></div>' + body : '') + '</div>';
   }
 
   function list(ctx, rows, today) {
     var esc = ctx.esc, W = ctx.W, names = {};
     ((ctx.row.schedule || {}).tasks || []).forEach(function (t) { names[t.gid] = t.name; });
-    return '<div class="tbl-wrap"><table class="tbl sched"><thead><tr><th>Work item</th><th>Start</th><th>Target</th><th>Status</th><th>Waits on</th></tr></thead><tbody>' +
+    return '<div class="tbl-wrap"><table class="tbl sched"><thead><tr><th>Step</th><th>Start</th><th>Due</th><th>Status</th><th>Waits on</th></tr></thead><tbody>' +
       rows.map(function (t) {
         var s = B.statusOf(t, today);
         var waits = (t.deps || []).map(function (g) { return names[g]; }).filter(Boolean).join(', ');
         // on a phone a row is a block: the name, then its target and status, then the rest (job-dev.css); an empty cell takes no line there
-        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Target">' + esc(day(W, t.dueOn)) +
+        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + esc(day(W, t.dueOn)) +
           '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
   }
 
   function scheduleHtml(ctx) {
-    var esc = ctx.esc, j = ctx.job, today = ctx.W.today();
-    var head = '<div class="card-h"><div><h2>Schedule</h2><p>Each phase with its trades, from the 🚧 Asana project. Every date is a tentative target.</p></div>' +
-      (j.asanaUrl && !ctx.sfh && !ctx.slim ? '<a class="b sm" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open in Asana</a>' : '') + '</div>';
-    if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head + '<p class="soft">' + (ctx.row.asana_project_gid ? 'The next Asana read brings the schedule in.' : 'No Asana project is linked yet, so there is no schedule.') + '</p>' + (ctx.row.asana_project_gid ? '' : '<div class="ds-in" id="devProjHost"></div>') + '</div>';   // Make its Asana project (dev-project.js)
-    var items = B.workItems(ctx.row.schedule);
-    // a single house: every phase, no search; "Show late" is the one filter (Needs attention may still open "soon",
-    // and the same button then reads "Show all")
+    var esc = ctx.esc, today = ctx.W.today();
+    var head = function (n) { return '<div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(n) + '</span></div>'; };
+    // Make its Asana project (dev-project.js) while there is none
+    if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head(ctx.row.asana_project_gid ? 'Reading from Asana' : 'No Asana project yet') + (ctx.row.asana_project_gid ? '<p class="soft">It shows after the next Asana read.</p>' : '<div class="ds-in" id="devProjHost"></div>') + '</div>';
+    var items = B.workItems(ctx.row.schedule), all = items.filter(function (t) { return t.completed; }).length;
     if (ctx.sfh) { view.section = ''; view.q = ''; }
     var sections = items.map(function (t) { return t.section; }).filter(function (s, i, a) { return s && a.indexOf(s) === i; });
-    if (view.section === null) view.section = sections.filter(function (s) { return /construction/i.test(s); })[0] || '';
     if (view.section && sections.indexOf(view.section) === -1) view.section = '';
-    var inSection = items.filter(function (t) { return !view.section || t.section === view.section; });
-    var rows = shown(items, today), done = inSection.filter(function (t) { return t.completed; }).length;
+    var rows = shown(items, today), filtered = view.status !== 'all' || view.section || view.q.trim() || view.mode === 'list';
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
-    return '<div class="card" id="schedCard"' + (ctx.slim ? '' : ' data-open') + '>' + head +
-      '<p class="sched-n"><b>' + done + '</b> of ' + plural(inSection.length, 'work item') + ' done in Asana' + (view.section ? ', ' + esc(B.sectionLabel(view.section)) + ' phase only' : '') + '</p>' +
-      (ctx.sfh ? '<div class="sched-f"><button class="b sm" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button></div>' :
-      '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
+    // a single house has one filter, "Show late" (the steps card may ask for it, and the same button then reads "Show all"); the others open from one quiet link
+    var tools = ctx.sfh ? '<div class="sched-f"><button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button></div>' :
+      '<div class="sched-f"><button class="linkq quiet" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button></div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
         return '<button type="button" data-view="' + m + '" aria-pressed="' + (view.mode === m) + '">' + (m === 'gantt' ? 'Timeline' : 'List') + '</button>';
       }).join('') + '</div>' +
       (sections.length > 1 ? '<select class="inp" id="schedSec" aria-label="Phase">' + opt('', 'Every phase', view.section) + sections.map(function (s) { return opt(s, B.sectionLabel(s), view.section); }).join('') + '</select>' : '') +
       '<select class="inp" id="schedS" aria-label="Status">' + opt('all', 'Every status', view.status) + Object.keys(STATUS).map(function (k) { return opt(k, STATUS[k], view.status); }).join('') + '</select>' +
-      '<input class="inp" type="search" id="schedQ" placeholder="Find a trade" aria-label="Find a work item" value="' + esc(view.q) + '">' +
-      '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>') +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No work item matches.</p>') +
-      (view.mode === 'gantt' && rows.length ? '<p class="g-key"><span class="k-done">Done</span><span class="k-open">Open</span><span class="k-late">Past target</span><span class="k-ms">Milestone</span><span class="k-today">Today</span></p>' : '') +
-      '</div>';
+      '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
+      '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
+    return '<div class="card" id="schedCard"' + (ctx.slim ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + ' done') + tools +
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
   }
 
   /* ---------- Budget: each line's spending against its estimate ---------- */
@@ -237,53 +183,57 @@
   function budgetHtml(ctx) {
     var W = ctx.W, esc = ctx.esc, row = ctx.budget, b = row && row.budget;
     if (!row && !ctx.canEdit) return '';
-    var head = '<div class="card-h"><div><h2>Budget</h2><p>' + (b && b.title ? 'Spent against estimate, line by line, from ' + esc(b.title) + '. ' : 'From the developer\'s pro-forma sheet. ') +
-      'Seen only when signed in to the team.</p></div>' + (row && !ctx.sfh ? '<a class="b sm" href="https://docs.google.com/spreadsheets/d/' + esc(row.sheet_id) + '/edit" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open sheet</a>' : '') + '</div>';
-    if (!row || linking) return '<div class="card" id="budgetCard" data-open>' + head + linkForm(ctx, !!row) + '</div>';
-    var foot = '<p class="b-foot">' + (row.synced_at ? 'Read ' + esc(W.fmtWhen(row.synced_at)) : 'Linked; the helper reads it within the hour') +
-      (ctx.canEdit ? ' · <button class="link" type="button" id="budgetChange">Change sheet</button>' : '') + '</p>';
-    var err = row.error ? '<p class="fw" role="alert">' + esc(row.error) + (b ? ' Showing the last good read.' : '') + '</p>' : '';
-    if (!b) return '<div class="card" id="budgetCard" data-open>' + head + err + foot + '</div>';
+    var head = function (n, bad) { return '<div class="card-h"><div><h2>Budget</h2></div><span class="card-n' + (bad ? ' late' : '') + '">' + esc(n) + '</span></div>'; };
+    if (!row || linking) return '<div class="card" id="budgetCard"' + (row ? ' data-open' : '') + '>' + head(row ? '' : 'No sheet linked') + linkForm(ctx, !!row) + '</div>';
+    var sheet = 'https://docs.google.com/spreadsheets/d/' + esc(row.sheet_id) + '/edit';
+    // the last line: the ways to the rest, then when the sheet was read
+    var foot = function (ways) {
+      return '<div class="fk-foot b-foot">' + (ways || '') + (ctx.canEdit ? '<button class="linkq quiet" type="button" id="budgetChange">Change sheet</button>' : '') +
+        '<span>' + (row.synced_at ? 'Read ' + esc(W.fmtWhen(row.synced_at)) : 'Linked. It shows here within the hour.') + '</span></div>'; };
+    var err = row.error ? '<p class="fw" role="alert">' + esc(row.error) + (b ? ' These are the last figures read.' : '') + '</p>' : '';
+    if (!b) return '<div class="card" id="budgetCard" data-open>' + head('Not read yet') + err + foot() + '</div>';
     var hasUp = (b.lines || []).some(function (l) { return l.upgrade; }), t = scoped(b);
     var num = function (v) { return Number(v) || 0; };
     // the lines driving an overrun first, the most over at the top; then the most spent (overhaul 1b)
     var overBy = function (l) { return l.estimate != null ? Math.max(0, num(l.actual) - l.estimate) : 0; };
     var lines = t.lines.slice().sort(function (x, y) { return overBy(y) - overBy(x) || num(y.actual) - num(x.actual) || num(y.estimate) - num(x.estimate); });
     var shownLines = allLines ? lines : lines.slice(0, LINES_SHOWN);
-    return '<div class="card" id="budgetCard" data-open>' + head + err +
+    // where it is heading: what is spent, plus what every line under its estimate still plans
+    var heading = t.actual + t.planned, past = heading - t.estimate, overs = lines.filter(function (l) { return overBy(l) > 0; }), overAll = overs.reduce(function (n, l) { return n + overBy(l); }, 0);
+    return '<div class="card" id="budgetCard" data-open>' + (overs.length ? head(W.money(overAll) + ' over, ' + plural(overs.length, 'line'), true) : head(t.remaining < 0 ? W.money(-t.remaining) + ' over' : W.money(t.remaining) + ' left', t.remaining < 0)) + err +
       (hasUp ? '<div class="seg b-scope" role="group" aria-label="Budget scope"><button type="button" data-up="0" aria-pressed="' + !upgrades + '">Base build</button>' +
         '<button type="button" data-up="1" aria-pressed="' + upgrades + '">With upgrades</button></div>' : '') +
-      '<p class="b-sum"><span>' + esc(W.money(t.actual)) + ' spent of ' + esc(W.money(t.estimate)) + '</span><span>' + esc(plural(t.lines.length, 'line')) + ', most over first, then most spent</span></p>' +
+      '<p class="b-sum"><b>' + esc(W.money(t.actual)) + ' spent</b> of ' + esc(W.money(t.estimate)) + '</p>' +
       '<ul class="blines">' + shownLines.map(function (l) {
         var spent = num(l.actual), left = l.estimate != null ? l.estimate - spent : null, over = left != null && left < 0;
-        var fig = l.estimate != null ? W.money(spent) + ' of ' + W.money(l.estimate) : spent ? W.money(spent) + ', no estimate' : 'No estimate';
-        var note = over ? W.money(-left) + ' over' : left != null ? (spent ? W.money(left) + ' left' : 'Nothing spent yet') : '';
-        return '<li' + (over ? ' class="over"' : '') + '><div class="bl-t"><span class="bl-n">' + esc(l.name) + (l.upgrade ? ' <span class="chip">Upgrade</span>' : '') + '</span>' +
-          '<span class="bl-f">' + esc(fig) + '</span></div>' + meter(l.estimate ? spent / l.estimate * 100 : 0, over ? 'over' : '') +
-          (note ? '<div class="bl-s">' + esc(note) + '</div>' : '') + '</li>';
+        var fig = over ? W.money(-left) + ' over' : left != null ? (left < 1 ? 'Spent' : spent ? W.money(left) + ' left' : W.money(l.estimate)) : spent ? W.money(spent) + ', no estimate' : 'No estimate';
+        var full = l.estimate != null ? W.money(spent) + ' spent of ' + W.money(l.estimate) : '';
+        return '<li' + (over ? ' class="over"' : '') + '><div class="bl-t"><span class="bl-n">' + esc(cap(l.name)) + (l.upgrade ? ' <span class="chip">Upgrade</span>' : '') + '</span>' +
+          '<span class="bl-f" title="' + esc(full) + '">' + esc(fig) + '</span></div>' + meter(l.estimate ? spent / l.estimate * 100 : 0, over) + '</li>';
       }).join('') + '</ul>' +
-      (lines.length > LINES_SHOWN ? '<button class="b sm bl-more" type="button" id="budgetAll">' + (allLines ? 'Show the top ' + LINES_SHOWN : 'Show all ' + lines.length + ' lines') + '</button>' : '') +
-      // a single house: the payments are the sheet's (its Expense_Tracker tab); the page keeps only their count
-      ((b.payments || []).length && ctx.sfh ? paymentsLine(ctx, b.payments, row.sheet_id) :
-      (b.payments || []).length ? '<details class="pays"><summary>' + plural(b.payments.length, 'payment') + '</summary><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Category</th><th>Vendor</th><th>Description</th><th class="r">Amount</th><th>Receipt</th></tr></thead><tbody>' +
-        b.payments.slice().sort(function (x, y) { return (y.date || '') < (x.date || '') ? -1 : (y.date || '') > (x.date || '') ? 1 : 0; }).map(function (p) {
+      '<div class="fk-foot">' + (lines.length > LINES_SHOWN ? '<button class="linkq" type="button" id="budgetAll" aria-expanded="' + allLines + '">' + (allLines ? 'The top ' + LINES_SHOWN + ' lines' : 'All ' + lines.length + ' lines') + '</button>' : '') +
+      '<a class="linkq end" href="' + sheet + '" target="_blank" rel="noopener">Open the budget sheet</a></div>' +
+      tail(ctx, b, '<p>Heading for ' + esc(W.money(heading)) + ', ' + esc(Math.abs(past) < 1 ? 'on the budget' : W.money(Math.abs(past)) + (past > 0 ? ' over the budget' : ' under the budget')) + ': ' + esc(W.money(t.actual)) + ' spent and ' + esc(W.money(t.planned)) + ' still planned.</p>', sheet, foot) + '</div>';
+  }
+  function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+
+  /* the quiet line under the lines: where the build is heading (with what the sheet needs looked at), its payments, the sheet's own.
+     Each opens under the line; a single house's payments are the sheet's (its Expense_Tracker tab), so they open there */
+  function tail(ctx, b, heading, sheet, foot) {
+    var W = ctx.W, esc = ctx.esc, a = B.attention(null, b, W.today()), li = [], pays = b.payments || [], miss = pays.filter(function (p) { return !p.receipt; }).length;
+    a.noEstimate.forEach(function (o) { li.push(cap(o.name) + ': ' + W.money(o.actual) + ' spent, and the sheet has no estimate.'); });
+    if (a.unestimated.length) li.push('No estimate yet: ' + a.unestimated.map(cap).join(', ') + '.');
+    if (a.sheetDiff) li.push('The sheet\'s TOTAL row says ' + W.money(a.sheetDiff.sheet) + ' ' + (a.sheetDiff.field === 'actual' ? 'spent' : 'estimated') + '; its lines add up to ' + W.money(a.sheetDiff.sum) + '. This page uses the lines.');
+    if (a.missingReceipts) li.push(plural(a.missingReceipts, 'payment') + ' with no receipt linked.');
+    var way = function (key, text) { return '<button class="linkq quiet" type="button"' + JP.fold.attrs(key) + '>' + esc(text) + '</button>'; }, n = plural(pays.length, 'payment');
+    return foot(way('budget-heading', 'Where it is heading' + (li.length ? ', ' + li.length + ' to check' : '')) +
+        (!pays.length ? '' : ctx.sfh ? '<a class="linkq quiet" id="paysLine" href="' + sheet + '" target="_blank" rel="noopener">' + n + (miss ? ', ' + miss + ' with no receipt' : '') + '</a>' : way('budget-pays', n))) +
+      JP.fold.panel('budget-heading', heading + (li.length ? '<ul class="at">' + li.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''), false, ' class="pays"') +
+      (!pays.length || ctx.sfh ? '' : JP.fold.panel('budget-pays', '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Category</th><th>Vendor</th><th>Description</th><th class="r">Amount</th><th>Receipt</th></tr></thead><tbody>' +
+        pays.slice().sort(function (x, y) { return (y.date || '') < (x.date || '') ? -1 : (y.date || '') > (x.date || '') ? 1 : 0; }).map(function (p) {
           return '<tr><td class="m">' + esc(day(W, p.date)) + '</td><td>' + esc(p.category || '') + '</td><td>' + esc(p.vendor || '') + '</td><td>' + esc(p.description || '') +
             '</td><td class="r m">' + esc(W.money(p.amount)) + '</td><td>' + (p.receipt ? 'Yes' : '<span class="miss">Missing</span>') + '</td></tr>';
-        }).join('') + '</tbody></table></div></details>' : '') + foot + '</div>';
-  }
-
-  function paymentsLine(ctx, pays, sheetId) {
-    var esc = ctx.esc, miss = pays.filter(function (p) { return !p.receipt; }).length;
-    return '<p class="pays" id="paysLine">' + esc(plural(pays.length, 'payment')) + (miss ? ' · <span class="miss">Receipts missing: ' + esc(plural(miss, 'payment')) + '</span>' : '') +
-      ' · <a class="link" href="https://docs.google.com/spreadsheets/d/' + esc(sheetId) + '/edit" target="_blank" rel="noopener">See them in the budget sheet</a></p>';
-  }
-
-  function html(ctx) {
-    var side = attentionHtml(ctx);
-    return '<div id="ovHost">' + overviewHtml(ctx) + '</div>' +
-      '<div class="dv-main' + (side ? '' : ' solo') + '"><div id="schedHost">' + scheduleHtml(ctx) + '</div>' +
-      (side ? '<div class="dv-side">' + side + '</div>' : '') + '</div>' +
-      '<div id="budgetHost">' + budgetHtml(ctx) + '</div>';
+        }).join('') + '</tbody></table></div>', false, ' class="pays"'));
   }
 
   /* the sheet id from a pasted link (…/spreadsheets/d/<id>/…) or the id itself */
@@ -311,9 +261,9 @@
 
   function wire(host, ctx) {
     var $ = function (id) { return host.querySelector('#' + id); };
-    var redrawSchedule = function () { $('schedHost').innerHTML = scheduleHtml(ctx); wireSchedule(); };
-    // the overview's figures follow the Budget card's scope
-    var redrawBudget = function () { $('budgetHost').innerHTML = budgetHtml(ctx); $('ovHost').innerHTML = overviewHtml(ctx); wireBudget(); };
+    var keep = function (draw) { var at = JP.held.of(global.document.activeElement); draw(); JP.held.back(at); };   // the focus stays on the control that was used
+    var redrawSchedule = function () { keep(function () { $('schedHost').innerHTML = scheduleHtml(ctx); wireSchedule(); }); };
+    var redrawBudget = function () { keep(function () { $('budgetHost').innerHTML = budgetHtml(ctx); wireBudget(); }); };
 
     function wireSchedule() {
       var card = $('schedCard');
@@ -328,6 +278,8 @@
       if ($('schedLate')) $('schedLate').addEventListener('click', function () { view.status = view.status === 'all' ? 'late' : 'all'; redrawSchedule(); });
       if (!$('schedS')) return;
       card.querySelectorAll('[data-view]').forEach(function (b) { b.addEventListener('click', function () { view.mode = b.dataset.view; redrawSchedule(); }); });
+      // a filter used stays in sight, also once nothing is filtered
+      $('fold-sched-tools').addEventListener('focusin', function () { JP.fold.set('sched-tools', true); });
       $('schedS').addEventListener('change', function (e) { view.status = e.target.value; redrawSchedule(); });
       if ($('schedSec')) $('schedSec').addEventListener('change', function (e) { view.section = e.target.value; redrawSchedule(); });
       $('schedQ').addEventListener('input', function (e) {
@@ -349,8 +301,8 @@
       if (!card) return;
       card.querySelectorAll('[data-up]').forEach(function (b) { b.addEventListener('click', function () { upgrades = b.dataset.up === '1'; redrawBudget(); }); });
       if ($('budgetAll')) $('budgetAll').addEventListener('click', function () { allLines = !allLines; redrawBudget(); });
-      if ($('budgetChange')) $('budgetChange').addEventListener('click', function () { linking = true; redrawBudget(); });
-      if ($('budgetCancel')) $('budgetCancel').addEventListener('click', function () { linking = false; redrawBudget(); });
+      if ($('budgetChange')) $('budgetChange').addEventListener('click', function () { linking = true; redrawBudget(); $('budgetSheet').focus(); });
+      if ($('budgetCancel')) $('budgetCancel').addEventListener('click', function () { linking = false; redrawBudget(); $('budgetChange').focus(); });
       var form = $('budgetLink');
       if (form) form.addEventListener('submit', function (e) {
         e.preventDefault();
@@ -361,16 +313,18 @@
       });
     }
 
-    // Needs attention → the schedule: every phase, that status, scrolled into view
-    host.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-show]'); if (!b) return;
-      view.status = b.dataset.show; view.section = ''; view.q = ''; if (!ctx.sfh) view.mode = 'gantt';
+    // "8 more late" → the schedule: every phase, those steps, opened and scrolled into view
+    if ($('ovHost')) $('ovHost').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-show]'), fold = host.querySelector('#schedCard.cz-shut .cz-btn'); if (!b) return;
+      if (fold) fold.click();
+      view.status = b.dataset.show; view.section = ''; view.q = ''; view.mode = 'gantt';
       redrawSchedule();
+      var h = $('schedCard').querySelector('h2'); h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true });   // the keyboard goes where the page goes
       $('schedCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     wireSchedule();
     wireBudget();
   }
 
-  JP.build = { html: html, wire: wire };
+  JP.build = { steps: stepsHtml, schedule: scheduleHtml, budget: budgetHtml, wire: wire };
 })(window);

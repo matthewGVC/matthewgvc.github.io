@@ -64,7 +64,6 @@
            early: [{ gid, key, name, dueOn, tickedOn }],
            next: { key, name, dueOn } | null,
            slips: { [gid]: { count, days } },
-           construction: { done, total },
            mapped: { [gid]: key } }   (each task's milestone; GVC_DEVMS.nextOf reads it)
          extras: { tz, houses: [task+history], lands: [task], loose: [looseTask],
                    history: { [gid]: [...] } }  (all optional)
@@ -594,12 +593,10 @@
     });
     hints.sort(function (a, b) { return MILESTONES.indexOf(a.key) - MILESTONES.indexOf(b.key); });
 
-    // construction progress: live ticks over the build-phase tasks
-    var build = list.filter(function (t) {
+    // the build-phase tasks with no milestone of their own are the construction
+    list.filter(function (t) {
       return /construction/i.test(t.section || '') && !mapped[t.gid] && !/video/i.test(t.name);
-    });
-    var done = build.filter(function (t) { return t.completed && t.completedAt && batch.indexOf(localDay(t.completedAt, tz)) === -1; }).length;
-    build.forEach(function (t) { mapped[t.gid] = mapped[t.gid] || 'construction'; });
+    }).forEach(function (t) { mapped[t.gid] = mapped[t.gid] || 'construction'; });
 
     // next: the earliest open milestone task by due date; a task ticked ahead
     // of its date on a batch day hasn't happened yet (D64), so it counts as open
@@ -611,8 +608,7 @@
       if (!next || due < next.dueOn) next = { key: mapped[t.gid], name: t.name, dueOn: due };
     });
 
-    return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history),
-      construction: { done: done, total: build.length }, mapped: mapped };
+    return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history), mapped: mapped };
   }
 
   return { stageOf: stageOf, isGvcListing: isGvcListing, ownPurchase: ownPurchase, factsOf: factsOf, datesOf: datesOf, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,

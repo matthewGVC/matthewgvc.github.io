@@ -167,6 +167,7 @@ body[data-page]:not(.who-ready) main::before{content:"";visibility:visible;displ
 .crumb{font-size:13px;color:var(--gvc-text-2);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .crumb a{color:var(--gvc-link)}
 .crumb a:hover{text-decoration:underline}
+@media (max-width:720px){.crumb a{display:inline-flex;align-items:center;min-height:44px;margin:-12px 0}}
 .page-h{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
 .page-h h1{line-height:1.15;margin-top:4px}
 .page-h p{margin-top:4px;color:var(--gvc-text-2);font-size:15px;max-width:68ch}
@@ -322,15 +323,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .empty{display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 16px;color:var(--gvc-text-2);font-size:14px;line-height:1.5}
 .empty b{display:block;font:400 19px/1.3 var(--gvc-font-display);color:var(--gvc-text)}
 
-/* ---------- deal dates: done filled, planned hollow (S7) ---------- */
-.dates{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:12px;color:var(--gvc-text-2)}
-.dmk{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
-.dmk::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--gvc-text);flex-shrink:0}
-.dmk.planned::before{background:transparent;box-shadow:inset 0 0 0 1.5px var(--gvc-text-2)}
-.dmk.over{color:var(--gvc-status-error-fg)}
-/* a development's construction bar */
-.cons{height:6px;border-radius:99px;background:var(--gvc-surface-2);overflow:hidden;margin-top:8px}
-.cons i{display:block;height:100%;border-radius:inherit;background:var(--gvc-accent)}
 /* a mismatch line (Errors page, job page) */
 .mm{list-style:none;margin:0;padding:0}
 .mm li{display:grid;grid-template-columns:auto 1fr;gap:12px;padding:12px 0;font-size:14px;line-height:1.4}
@@ -433,7 +425,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .seg button{min-height:40px}
   .b.sm{height:40px}
   .cz-btn{width:40px;height:40px}
-  #mmTotal{display:inline-flex;align-items:center;min-height:40px;padding:0 4px}
   label:has(> input[type="checkbox"]){min-height:40px}
   .foot{padding:16px 16px 24px;flex-direction:column;align-items:flex-start;margin-top:24px}
   .foot .foot-links a{display:inline-flex;align-items:center;min-height:44px}
@@ -537,11 +528,6 @@ span.cal-place{color:var(--gvc-text-2)}
 #showingsCard .cal-row + .cal-row{border-top:1px solid var(--rule)}
 #showingsCard .cal-list{margin-bottom:8px}
 #showingsCard .cal-row:not(.cancelled) .cal-time{color:var(--gvc-text)}
-/* the Overview's "3 showings need feedback", in Coming up */
-#shWait{margin:0 0 12px;font-size:14px}
-#shWait summary{cursor:pointer;font-weight:600;color:var(--gvc-link);min-height:24px}
-#shWait ul{list-style:none;margin:4px 0 0;padding:0}
-#shWait li{padding:4px 0;overflow-wrap:anywhere}
 /* a showing written down on the listing (stage 11d): the form, the same-day question, the owner update */
 #showingsCard .cal-meta .shw-wait{height:20px;font-size:11px}
 #shwNote{margin:0 0 12px}
@@ -589,29 +575,25 @@ span.cal-place{color:var(--gvc-text-2)}
 }
 @media (prefers-reduced-motion:reduce){ .cz-btn svg,.walk-hole{transition:none} .b{transition:none} }
 
-/* ---------- the Overview's "Since you last looked" (R4): a few sentences above the board, on the page itself. Not a card, so it never folds;
-   a small heading in the board's own group-heading type, how far back it looks beside it, then one line a listing: its name and one sentence ---------- */
-.since{margin:0 0 24px;max-width:72ch}
-.since-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-bottom:4px}
-/* an h2 for the page's outline, set as the board's small label: gvc-brand.css sizes every h2 as a card title with !important, so these four say it back */
-.since-h h2{font-family:var(--gvc-font-label) !important;font-size:11px !important;font-weight:800 !important;letter-spacing:.08em !important;line-height:1.2;text-transform:uppercase;color:var(--gvc-muted)}
-#sinceWhen{font:600 13px/1.2 var(--gvc-font-body);color:var(--gvc-text-2)}
-#sinceList{list-style:none;margin:0;padding:0}
-.since-l{display:block;padding:5px 0;font-size:14.5px;line-height:1.45;color:var(--gvc-text-2);text-decoration:none;overflow-wrap:anywhere}
-.since-l b{font-weight:600;color:var(--gvc-text)}
-a.since-l:hover b{text-decoration:underline;text-underline-offset:2px}
-.since-end{padding:5px 0;font-size:14.5px;line-height:1.45;color:var(--gvc-text-2)}
-.since-end .since-l{display:inline;padding:0;color:var(--gvc-link);font-weight:600}
-.since:not(.all) .x5{display:none}
-.since.all .since-more{display:none}
-.since-more{display:block;min-height:32px;padding:5px 0;background:none;border:0;text-align:left;font:600 13px var(--gvc-font-label);color:var(--gvc-link);cursor:pointer}
-/* the keyboard sees every link and button in the block */
-.since a:focus-visible,.since button:focus-visible{outline:2px solid var(--gvc-link);outline-offset:2px;border-radius:4px}
-@media (max-width:720px){
-  .since{margin-bottom:16px}
-  .since-h h2{font-size:12px !important}
-  #sinceList li + li{border-top:1px solid var(--gvc-line)}
-  .since-l,.since-end{padding:12px 0;line-height:20px}   /* a line is at least 44px to the thumb */
-  .since-end .since-l{padding:12px 0}
-  .since-more{min-height:44px}
-}
+/* ---------- the quiet rows (stage 11c): one look for a list of things on the Overview, a listing and a development.
+   A row is an icon, a name, one word or figure at the right, and an arrow when it opens something; what isn't there yet is grey.
+     .ln-2 > div > .ln            two columns, one on a phone
+     .ln.off                      not made, none yet
+     .ln-b                        the small second line under a name
+     .meter > i[style=width:N%]   a thin progress bar; .bad when it is over */
+.ln{display:flex;align-items:center;gap:14px;min-height:46px;padding:0;border:0;border-top:1px solid var(--gvc-line);background:none;color:inherit;font:inherit;font-size:15px;text-align:left;text-decoration:none;width:100%}
+.ln:first-child{border-top:0}
+a.ln:hover b,button.ln:hover b,summary.ln:hover b{color:var(--gvc-link)}
+.ln b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.ln > .ph{font-size:21px;width:24px;flex:none;color:var(--gvc-navy)}
+.ln > .ln-go{font-size:15px;width:auto;color:var(--gvc-muted)}
+.ln-v{margin-left:auto;text-align:right;color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
+.ln-b{display:block;font-size:13px;color:var(--gvc-text-2)}
+.ln .late,.ln-v.late,.ln-b.late{color:var(--gvc-danger);font-weight:600}
+.ln .soon,.ln-v.soon,.ln-b.soon{color:var(--gvc-warn-ink);font-weight:600}
+.ln.off,.ln.off > .ph{color:var(--gvc-muted)}
+.ln-2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 40px}
+.meter{display:block;height:6px;border-radius:9px;background:var(--gvc-paper-2);overflow:hidden}
+.meter > i{display:block;height:100%;background:var(--gvc-accent)}
+.meter.bad > i{background:var(--gvc-danger)}
+@media (max-width:720px){.ln-2{grid-template-columns:minmax(0,1fr)}.ln-2 > div + div > .ln:first-child{border-top:1px solid var(--gvc-line)}}

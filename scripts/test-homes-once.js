@@ -95,50 +95,51 @@ async function search(page, q) {
     await t.ctx.close();
     /* ---------- a showing at a home still under its development ---------- */
     t = await open(browser, 'marli', '');
-    check('Coming up: a showing at House 2 keeps that house\'s name and link', await t.page.$$eval('#up a.up-i', as => as.filter(a => /Showing/.test(a.textContent)).map(a => [a.querySelector('.up-n').textContent, a.getAttribute('href')])), [['304 Union Ln (House 2)', 'job/?listing=304-union-ln-house-2']]);
+    check('Next two weeks: a showing at House 2 keeps that house\'s name and link', await t.page.$$eval('#up a.ln', as => as.filter(a => /Showing/.test(a.textContent)).map(a => [a.querySelector('b').textContent, a.getAttribute('href')])), [['304 Union Ln (House 2)', 'job/?listing=304-union-ln-house-2']]);
     await t.ctx.close();
     t = await open(browser, 'marli', 'calendar/');
     check('Calendar: that showing is on a job this person may see', await t.page.$$eval('.cal-row', rs => rs.filter(r => /304 Union/.test(r.textContent)).length), 1);
     check('Calendar: no page errors', t.errs, []);
     await t.ctx.close();
     /* ---------- the way between a lot's pages ---------- */
-    const sub = async page => (await page.waitForSelector('.hd h1'), page.evaluate(() => [document.querySelector('.hd h1').firstChild.textContent.trim(), [...document.querySelectorAll('.hd .sub .lot')].map(a => [a.textContent, a.getAttribute('href')]), document.querySelector('.hd .sub').textContent.replace(/\s+/g, ' ')]));
+    const sub = async page => (await page.waitForSelector('.hd h1'), page.evaluate(() => [document.querySelector('.hd h1').firstChild.textContent.trim(), [...document.querySelectorAll('.hd .sub .lot')].map(a => [a.textContent, a.getAttribute('href')]), [...document.querySelectorAll('.hd .sub > *')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' | ')]));
     for (const phone of [false, true]) {
       t = await open(browser, 'matt', 'job/?dev=304-union-ln', { phone });
-      check('job page, the lot: titled as House 1, with a link to House 2' + (phone ? ', phone' : ''), await sub(t.page), ['304 Union Ln (House 1)', [['House 2', '?listing=304-union-ln-house-2']], 'NJ Other house: House 2']);
+      check('job page, the lot: titled as House 1, with a link to House 2' + (phone ? ', phone' : ''), await sub(t.page), ['304 Union Ln (House 1)', [['House 2', '?listing=304-union-ln-house-2']], '2 houses in Red Bank, New Jersey | Other house: House 2']);
       check('job page: the link is tall enough to tap and nothing scrolls sideways' + (phone ? ', phone' : ''), await t.page.evaluate(() => [document.querySelector('.hd .lot').getBoundingClientRect().height >= 44, document.documentElement.scrollWidth <= innerWidth]), [true, true]);
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/lot-' + (phone ? 'phone' : 'wide') + '.png' });
       await t.ctx.close();
     }
     t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2');
-    check('job page, House 2: the other house, whose page is the lot\'s, and no second link to it', await sub(t.page), ['304 Union Ln (House 2)', [['House 1', '?dev=304-union-ln']], 'NJ Other house: House 1']);
+    check('job page, House 2: the other house, whose page is the lot\'s, and no second link to it', await sub(t.page), ['304 Union Ln (House 2)', [['House 1', '?dev=304-union-ln']], 'Red Bank, New Jersey | Other house: House 1']);
     check('job page: no page errors', t.errs, []);
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?dev=405-old-bridge-rd');
-    check('job page, a lot with no house listing of its own: it links to both', await sub(t.page), ['405 Old Bridge Rd', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['House 2', '?listing=405-old-bridge-rd-house-2']], 'NJ Red Bank · Red Bank · Agents: Marli Silver · Houses: House 1, House 2']);
+    check('job page, a lot with no house listing of its own: it links to both', await sub(t.page), ['405 Old Bridge Rd', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['House 2', '?listing=405-old-bridge-rd-house-2']], '2 houses in Red Bank, New Jersey | Houses: House 1, House 2']);
     await t.ctx.close();
     t = await open(browser, 'marli', 'job/?dev=405-old-bridge-rd');
     check('job page, an agent: no way to a closed house', (await sub(t.page))[1], [['House 2', '?listing=405-old-bridge-rd-house-2']]);
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?listing=405-old-bridge-rd-house-2');
     check('job page, a house on a lot with a page of its own: the other house and the lot, each phrase in one piece', [await sub(t.page), await t.page.$$eval('.hd .sub > *', l => l.map(e => e.textContent.trim()))],
-      [['405 Old Bridge Rd (House 2)', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['405 Old Bridge Rd', '?dev=405-old-bridge-rd']], 'NJ Other house: House 1 · Part of 405 Old Bridge Rd'], ['NJ', 'Other house: House 1', '· Part of 405 Old Bridge Rd']]);
+      [['405 Old Bridge Rd (House 2)', [['House 1', '?listing=405-old-bridge-rd-house-1'], ['405 Old Bridge Rd', '?dev=405-old-bridge-rd']], 'Red Bank, New Jersey | Other house: House 1 | Part of 405 Old Bridge Rd'], ['Red Bank, New Jersey', 'Other house: House 1', 'Part of 405 Old Bridge Rd']]);
     if (process.env.SHOTS) { await t.page.setViewportSize({ width: 390, height: 844 }); await t.page.screenshot({ path: process.env.SHOTS + '/house2-phone.png' }); }
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?dev=619-bradley');
-    check('job page, one home that is a listing: the header says Active, then the development\'s phase by name', await t.page.$$eval('.hd h1 .chip', l => l.map(c => c.textContent)), ['Active', 'Development: Land & plans']);
+    check('job page, one home that is a listing: the header says Active, then the development\'s phase by name', await t.page.$$eval('.hd h1 .pill', l => l.map(c => c.textContent)), ['Active', 'Development: Land & plans']);
     if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/bradley.png' });
-    check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], 'NJ']);
+    check('job page, one home: the development\'s title, no such line', await sub(t.page), ['619 Bradley', [], 'House in Red Bank, New Jersey']);
     await t.ctx.close();
     t = await open(browser, 'matt', 'job/?listing=304-union-ln-house-2', { fail: (n, u) => n === 'dev_projects' && /slug,label,house_listing_id,(drive_folder,)?homes:facts->homes$/.test(u.searchParams.get('select')) && u.searchParams.has('id') });
     const own = BOOK(); own.dev_projects.push(dev('dS', '9-sample-ct', '9 Sample Ct', { facts: { kind: 'sfh', homes: 2, address: '9 Sample Ct', town: 'Rumson' }, homes: 2 }));
     own.properties.push(home('s1', '9-sample-ct-house-1', '9 Sample Ct (House 1)', 'dS', 'Sold', 'House 1', LISTED), home('s2', '9-sample-ct-house-2', '9 Sample Ct (House 2)', 'dS', 'Live', 'House 2', LISTED));
     const t9 = await open(browser, 'matt', 'job/?listing=9-sample-ct-house-2', { book: own });
-    check('job page, a lot whose two homes only its own facts name (R12): the same links', await sub(t9.page), ['9 Sample Ct (House 2)', [['House 1', '?listing=9-sample-ct-house-1'], ['9 Sample Ct', '?dev=9-sample-ct']], 'NJ Other house: House 1 · Part of 9 Sample Ct']);
+    check('job page, a lot whose two homes only its own facts name (R12): the same links', await sub(t9.page), ['9 Sample Ct (House 2)', [['House 1', '?listing=9-sample-ct-house-1'], ['9 Sample Ct', '?dev=9-sample-ct']], 'Red Bank, New Jersey | Other house: House 1 | Part of 9 Sample Ct']);
     await t9.ctx.close();
-    check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], 'NJ'], []]);
+    check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], 'Red Bank, New Jersey'], []]);
     await t.ctx.close();
     /* ---------- the book as each person sees it (the plan's section 4) ---------- */
+    const badge = page => page.$eval('.nav a[href$="match/"]', a => a.getAttribute('data-count'));   // the error lines this person sees, beside Errors in the menu
     const mine = list => list.filter(s => s !== '20-sample-ave'), U = '304-union-ln', B = '619-bradley-ave', O2 = '405-old-bridge-rd-house-2';
     const SEES = {   // the Overview, Resell, New Dev's rows, its foot
       matt: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
@@ -155,9 +156,9 @@ async function search(page, q) {
       const links = (await hrefs(t.page, '#jobs a.pj')).filter(h => !/20-sample/.test(h));
       check(who + ', Overview: each home once', [mine(slugsOf(links)), links.length], [want[0], want[0].length]);
       if (who === 'marli') check('marli, Overview: their own lots are theirs, not under everyone else\'s jobs', await t.page.$eval('#jobs', e => (/your deals\s+(\d+)/i.exec(e.innerText) || [])[1]), '4');
-      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent)], [true, '1 listing needs you, 5 errors in all']);
-      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', await t.page.$eval('#mmTotal', e => e.textContent), '1 listing needs you, 4 errors in all');
-      const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await t.page.$eval('#mmTotal', e => e.textContent), 10) : null;
+      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], [true, '1 listing to fix', '5']);
+      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', [await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], ['1 listing to fix', '4']);
+      const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await badge(t.page), 10) : null;
       if (process.env.SHOTS && (who === 'matt' || who === 'marli')) for (const w of [1280, 390]) { await t.page.setViewportSize({ width: w, height: 900 }); await t.page.waitForTimeout(150); await t.page.screenshot({ path: process.env.SHOTS + '/ov-' + who + '-' + w + '.png', fullPage: true }); }
       check(who + ', Overview: no page errors', t.errs, []);
       await t.ctx.close();
@@ -193,8 +194,8 @@ async function search(page, q) {
     check('Overview: that showing is on the feedback line', await t.page.evaluate(() => /1 showing needs feedback/i.test(document.body.innerText)), true);
     await t.ctx.close();
     t = await open(browser, 'matt', '', { book: shown(early) });
-    await t.page.waitForSelector('#shWait a', { state: 'attached', timeout: 8000 }).catch(() => {});
-    check('Overview: a showing at a second house that is not a listing yet counts too, and opens that house', await t.page.$$eval('#shWait a', as => as.map(a => [a.textContent, a.getAttribute('href')])), [['1 showing needs feedback', 'job/?listing=304-union-ln-house-2#showingsCard']]);
+    await t.page.waitForSelector('#fbWait', { state: 'attached', timeout: 8000 }).catch(() => {});
+    check('Overview: a showing at a second house that is not a listing yet counts too, and opens that house', await t.page.$$eval('#fbWait', as => as.map(a => [a.querySelector('b').textContent, a.querySelector('.ln-b').textContent, a.getAttribute('href')])), [['304 Union Ln (House 2)', '1 showing needs feedback', 'job/?listing=304-union-ln-house-2#showingsCard']]);
     await t.ctx.close();
     // each house's line is for its own agents, whoever else is on the lot
     {

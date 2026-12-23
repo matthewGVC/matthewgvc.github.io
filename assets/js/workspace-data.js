@@ -52,7 +52,7 @@
                       postcards, seller package, the pitch's map, as well as the showsheet)
          and a development: next { key, label, on, overdue } | null,
          slips (times a milestone was re-dated, D67), progress { done, total }
-         (confirmed milestones of D66's 18), construction { done, total } | null,
+         (confirmed milestones of D66's 18), work { done, total } | null (every step of its Asana schedule, as its own page counts them),
          hints (Asana suggestions waiting for Matt, S13).
      overviewStats(jobs)             → { live, contract, toLink, total, mismatches }
      taskFlags(jobs)                 → [{ job, href, text, market }]  (no "won or lost?", D32)
@@ -448,7 +448,7 @@
     // an optional step ("Demo/Launch Video (if applicable)") is never what's next
     var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
     var next = null;
-    if (open.length) next = { key: null, label: String(open[0].label), on: day(open[0].on) };
+    if (open.length) next = { key: null, label: String(open[0].label).trim(), on: day(open[0].on) };
     else if (nm && nm.key && DEV_LABEL[nm.key] && !done(nm.key)) next = { key: nm.key, label: DEV_LABEL[nm.key], on: nm.dueOn ? day(nm.dueOn) : null };
     else {
       // an entry in progress (no `on`) or turned down is no planned date
@@ -460,8 +460,8 @@
     var slips = 0;
     Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
     // stored JSON may hold the counts as text: numbers before anything is drawn or divided
-    var cTotal = nm && nm.construction ? Number(nm.construction.total) : 0;
-    var cons = cTotal > 0 ? { done: Number(nm.construction.done) || 0, total: cTotal } : null;
+    var wTotal = ov.steps ? Number(ov.steps.total) : 0;
+    var work = wTotal > 0 ? { done: Number(ov.steps.done) || 0, total: wTotal } : null;
     var match = activeMatch(d.match);
     // the build phase Asana's schedule is in goes in the hover (the job page reads schedule; the lists leave it out)
     var B = buildApi(), ph = B && d.schedule ? B.currentPhase(d.schedule) : null;
@@ -478,7 +478,7 @@
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
       next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
-      construction: cons, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
+      work: work, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
   }
@@ -979,13 +979,16 @@
        'soon'  the nearest deal date from today on, in its planned wording (today counts as ahead)
        'next'  a development's next step (on may be null: a step with no date yet)
        'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Active since 8 May", "No closing date"
+     A listing date means nothing once a home is in a deal, so it is never one of these there.
+     closingDate(job, today) → the same shape for a sale in a deal: its contract closing, due or was due, else "No closing date".
      An exclusive's end ahead only counts inside 60 days. A Closing Date
      ahead of today is a data error (M33), never a plan. */
   var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
   function addDays(s, n) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
+  function inDeal(j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }
   function aheadDates(j, today) {
     return (j.dates || []).filter(function (d) {
-      return d.on >= today && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
+      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
@@ -1007,12 +1010,20 @@
     var a = aheadDates(j, today)[0];
     if (a) return { kind: 'soon', label: a.label, on: a.on, text: a.label + ' ' + (a.on === today ? 'today' : fmtDay(a.on)) };
     if (j.type === 'pitch') return { kind: 'soft', label: 'Pitched', on: j.pitchedOn || null, text: j.stage === 'Not won' ? 'Not won' : j.pitchedOn ? (j.pitchedOn > today ? 'Pitch ' : 'Pitched ') + fmtDay(j.pitchedOn) : 'Lead' };
-    if (j.stage === 'Accepted offer' || j.stage === 'In contract') return { kind: 'soft', label: '', on: null, text: 'No closing date' };
+    if (inDeal(j)) return { kind: 'soft', label: '', on: null, text: 'No closing date' };
     if (j.stage === 'Live') {
       var l = (j.dates || []).filter(function (d) { return d.key === 'listedOn' && d.on <= today; })[0];
       if (l) return { kind: 'soft', label: 'Active since', on: l.on, text: 'Active since ' + fmtDay(l.on) };
     }
     return null;
+  }
+  function closingDate(j, today) {
+    var k = keyDate(j, today);
+    if (!j || !inDeal(j) || j.type === 'rental' || k.kind === 'late') return k;   // a rental's CC Date isn't a closing (M34)
+    var cc = (j.dates || []).filter(function (d) { return d.key === 'ccOn' && d.on; })[0];
+    if (!cc) return { kind: 'soft', label: '', on: null, text: 'No closing date' };
+    return cc.on < today ? { kind: 'soft', label: 'Contract closing', on: cc.on, text: 'Closing was due ' + fmtDay(cc.on) }
+      : { kind: 'soon', label: 'Contract closing', on: cc.on, text: 'Contract closing ' + (cc.on === today ? 'today' : fmtDay(cc.on)) };
   }
   /* the developments with a step past its date: the one count of them, for the Overview and New Dev (each gives the developments it lists) */
   function lateDevs(jobs) { return (jobs || []).filter(function (j) { return j.type === 'development' && !!j.next && !!j.next.overdue; }); }
@@ -1046,7 +1057,7 @@
     return out;
   }
 
-  return { devAgentIds: devAgentIds, keyDate: keyDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,

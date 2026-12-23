@@ -74,6 +74,8 @@
     signage: /^(signage|signs?)\b/i,
     video: /^(video|film)\b/i
   };
+  /* ...or is a finished sheet whose name ends with it ("12 Example St - 1A_Show Sheet.pdf") */
+  var TOP_END = /^(?!comps\b).*?(?:^|[^a-z])(show[ _]?sheets?|brochures?)\.pdf$/i;
   /* finished photos kept loose in the job's Photos folder (no Edited / Finals folder): Matt, 10-30 */
   var PHOTOS_TOP = /^(photos?|pictures)$/;
   var IMAGE = /\.(jpe?g|png|tiff?|heic|webp)$/i;
@@ -107,7 +109,8 @@
   function topPieceKey(name) {
     if (RULES.isPaperworkFolder(name) || RULES.hasPaperworkWord(name)) return null;
     for (var k in TOP_NAME) if (TOP_NAME[k].test(String(name || '').trim())) return k;
-    return null;
+    var end = TOP_END.exec(String(name || '').trim());
+    return end ? (/^b/i.test(end[1]) ? 'brochure' : 'showsheet') : null;
   }
 
   function health(tree, opts) {

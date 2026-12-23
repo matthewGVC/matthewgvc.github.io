@@ -1,6 +1,6 @@
 /* ============================================================
-   SINCE YOU LAST LOOKED (stage R4) — the Overview's few sentences about what
-   changed on the listings, and the developments, a person answers for.
+   THE LAST 7 DAYS (stage R4) — the Overview's few lines about what changed
+   on the listings, and the developments, a person answers for.
 
    Why this file never reads a row's note or its values: they hold prices, people's names and
    addresses. A row gives its listing, its time, its field and its source, and whether it had a
@@ -10,28 +10,13 @@
    already read and the listings this person may see (who-sees.js decides
    those); `node scripts/test-since.js` checks it.
 
-     GVC_SINCE.start(o)   o = { local, session, email, now, preview }
-                          → { from }  when this tab's window starts (ms).
-                          The browser keeps one time per person, the last look
-                          (local, `gvc.since.<email>`), and this tab's window
-                          start (session, `gvc.since.from.<email>`), so the lines
-                          hold still while the tab lives and move on the next
-                          visit. A preview (the owner's View as), or storage
-                          that throws, is the last 7 days with nothing kept.
-     GVC_SINCE.span(from, now, changes)
-                          → { from, kind, days }  the window really used:
-                          never more than 7 days ('week'), and never further
-                          back than the oldest row of a full read ('cut');
-                          otherwise 'since'.
-     GVC_SINCE.when(span, now) → 'since yesterday', 'since Tuesday', 'in the last 7 days' ...
-     GVC_SINCE.heading(span, now) → { title, span }  the block's heading, told honestly: 'In the last 7 days'
-                          (a first visit or a capped window) or 'In the last 3 days' (a window the read cut
-                          short) with no span; otherwise 'Since you last looked' and the span 'since Tuesday'.
+     GVC_SINCE.WEEK       the window, 7 days in ms: the same for everyone on every visit, and nothing is remembered.
      GVC_SINCE.lines(o)   o = { jobs, asana, changes, from, now, stageWord, dateKeys, factNames }
                           jobs: the built listings ({ id, name, href, stage, kind, createdAt });
                           asana: { id: the listing's raw asana object } (why it is off the market).
-                          → [{ id, name, href, text, at }] newest first, one line a listing.
-                          `text` is the sentence without the name; it never holds a figure or a person.
+                          → [{ id, name, href, text, at, kind }] newest first, one line a listing.
+                          `text` stands under the name ("Price changed, new piece ready"); it never holds a figure or a person.
+                          `kind` is what leads it (ORDER, DEV_ORDER, 'new' or 'finished'), for the line's icon.
      GVC_SINCE.devLines(o)  o = { devs, changes, from, now, phaseOf, labels, dateKeys, factNames }
                           devs: the developments ({ id, name, href, live, row: { slug, status, milestones, facts, overview },
                           homes: [{ id, createdAt }] the homes folded into it, D169 });
@@ -42,8 +27,7 @@
                           the row: a late fill of an old day says nothing.
      GVC_SINCE.byTime(a, b)  the order both kinds of line are drawn in, newest first.
      GVC_SINCE.fold(lines) → { top, rest, over }  three lines, then up to seventeen more behind
-                          the fold (only when two or more would be hidden: one extra is just shown);
-                          over = there were more than twenty.
+                          the fold; over = there were more than twenty.
 
    What a change row gives: its listing, its time, its field and its source; for a stage row the
    two stage words; and for every row whether there was a value before. Nothing else of a row is
@@ -61,58 +45,12 @@
   'use strict';
 
   var DAY = 864e5, WEEK = 7 * DAY;
-  var FULL = 2000;            // the Overview's read of the newest change rows; a read this long may have left older rows behind
   var TOP = 3, MOST = 20;
   var DROP_SOURCE = { seed: 1, match: 1, folder: 1, doc: 1 };
   var STAGE_SOURCE = { Asana: 1, DE: 1, Matt: 1 };   // a stage row from anywhere else is a backfill
-  var WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
   function ms(v) { var t = typeof v === 'number' ? v : Date.parse(v); return isFinite(t) ? t : null; }
   function has(o, k) { return !!o && Object.prototype.hasOwnProperty.call(o, k); }
-
-  /* ---------- the window ---------- */
-  function keyOf(email) { return String(email || '').toLowerCase(); }
-  function start(o) {
-    o = o || {};
-    var now = ms(o.now) || Date.now(), week = { from: now - WEEK };
-    var who = keyOf(o.email);
-    if (o.preview || !who) return week;
-    var LAST = 'gvc.since.' + who, FROM = 'gvc.since.from.' + who;
-    try {
-      var held = Number(o.session.getItem(FROM));
-      if (held > 0 && held <= now) return { from: held };
-      var last = Number(o.local.getItem(LAST));
-      var from = last > 0 && last <= now ? last : now - WEEK;
-      o.session.setItem(FROM, String(from));
-      o.local.setItem(LAST, String(now));
-      return { from: from };
-    } catch (e) { return week; }
-  }
-
-  function span(from, now, changes) {
-    now = ms(now) || Date.now();
-    var f = ms(from), kind = 'since';
-    if (f === null || f <= now - WEEK) { f = now - WEEK; kind = 'week'; }
-    if (changes && changes.length >= FULL) {
-      var oldest = null;
-      changes.forEach(function (c) { var t = c && ms(c.at); if (t !== null && (oldest === null || t < oldest)) oldest = t; });
-      if (oldest !== null && oldest > f) { f = Math.min(oldest, now); kind = 'cut'; }
-    }
-    return { from: f, kind: kind, days: Math.max(1, Math.ceil((now - f) / DAY)) };
-  }
-
-  function when(sp, now) {
-    now = ms(now) || Date.now();
-    if (sp.kind === 'week') return 'in the last 7 days';
-    if (sp.kind === 'cut') return sp.days === 1 ? 'in the last day' : 'in the last ' + sp.days + ' days';
-    // the browser's own clock and time zone: whole calendar days between the window's start and today
-    var a = new Date(sp.from), b = new Date(now);
-    var back = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
-    if (back <= 0) return 'since earlier today';
-    if (back === 1) return 'since yesterday';
-    if (back <= 6) return 'since ' + WEEKDAY[a.getDay()];
-    return 'in the last 7 days';
-  }
 
   /* ---------- one change row, cut to what may be read ---------- */
   function kindOf(field, o) {
@@ -147,18 +85,19 @@
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function join(parts) { return parts.length < 2 ? parts.join('') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1]; }
 
-  /* the kinds in the order they lead a line. A lead is a sentence after the name; a tail is a noun phrase for "... also changed."
-     (a piece is never in a tail: it has a sentence of its own) */
+  /* the kinds in the order they lead a line. A lead is a few words under the name; a tail is a noun phrase for "... also changed"
+     (a piece is never in a tail: it has words of its own) */
   var ORDER = ['stage', 'price', 'piece', 'agents', 'date', 'detail'];
   function lead(kind, g) {
     var n = g.n[kind];
-    if (kind === 'stage') return 'moved to ' + g.stage + '.';
-    if (kind === 'price') return 'the ' + (g.rentOnly ? 'rent' : 'price') + ' changed.';
-    if (kind === 'piece') return n === 1 ? 'has a new piece ready.' : 'has ' + n + ' new pieces ready.';
-    if (kind === 'agents') return 'has new agents.';
-    if (kind === 'date') return n === 1 ? 'had a date change.' : 'had ' + n + ' date changes.';
-    return n === 1 ? 'had 1 detail updated.' : 'had ' + n + ' details updated.';
+    if (kind === 'stage') return 'Moved to ' + g.stage;
+    if (kind === 'price') return (g.rentOnly ? 'Rent' : 'Price') + ' changed';
+    if (kind === 'piece') return cap(pieces(n));
+    if (kind === 'agents') return 'New agents';
+    if (kind === 'date') return count(n, '1 date', 'dates') + ' changed';
+    return count(n, '1 detail', 'details') + ' updated';
   }
+  function pieces(n) { return count(n, 'new piece', 'new pieces') + ' ready'; }
   function tail(kind, g) {
     var n = g.n[kind];
     if (kind === 'price') return g.rentOnly ? 'rent' : 'price';
@@ -235,12 +174,12 @@
       if (!d || !d.id) return;
       var row = d.row || {}, rows = own[d.id].sort(function (a, b) { return ms(a.at) - ms(b.at); });
       var of = function (f) { return rows.filter(function (r) { return r.field === f; }); };
-      var say = function (text, at) { out.push({ id: d.id, name: d.name, href: d.href, text: text, at: at }); };
+      var say = function (text, at, kind) { out.push({ id: d.id, name: d.name, href: d.href, text: text, at: at, kind: kind }); };
       var last = of('status').pop();
-      if (row.status === 'finished') { if (last && last.new_value === 'finished') say('is finished.', ms(last.at)); return; }
+      if (row.status === 'finished') { if (last && last.new_value === 'finished') say('Finished', ms(last.at), 'finished'); return; }
       if (!d.live) return;
       var made = of('created')[0];
-      if (made) { say('is new on the board.', ms(made.at)); return; }
+      if (made) { say('New on the board', ms(made.at), 'new'); return; }
 
       var g = { n: {}, at: {}, rentOnly: false }, seen = {}, price = false;
       var add = function (kind, at, n) { g.n[kind] = (g.n[kind] || 0) + (n || 1); if (!g.at[kind] || at > g.at[kind]) g.at[kind] = at; };
@@ -279,23 +218,17 @@
       var kinds = DEV_ORDER.filter(function (k) { return g.n[k]; });
       if (!kinds.length) return;
       var head = kinds[0], rest = kinds.slice(1), text;
-      if (head === 'phase') text = 'moved to ' + phase + '.';
-      else if (head === 'done') text = 'ticked off ' + names + '.';
-      else if (head === 'completion') text = first ? 'has a completion date.' : 'has a new completion date.';
-      else text = head === 'detail' && loose ? 'had details updated.' : lead(head, g);
-      if (rest.indexOf('done') !== -1) text += ' ' + cap(names) + ' also ticked off.';
+      if (head === 'phase') text = 'Moved to ' + phase;
+      else if (head === 'done') text = 'Ticked off ' + names;
+      else if (head === 'completion') text = first ? 'Completion date set' : 'New completion date';
+      else text = head === 'detail' && loose ? 'Details updated' : lead(head, g);
+      if (rest.indexOf('done') !== -1) text += ', ' + names + ' ticked off';
       var plain = rest.filter(function (k) { return k !== 'piece' && k !== 'done'; });
-      if (plain.length) text += ' ' + cap(join(plain.map(function (k) { return k === 'completion' ? 'the completion date' : k === 'detail' && loose ? 'details' : tail(k, g); }))) + ' also changed.';
-      if (rest.indexOf('piece') !== -1) text += g.n.piece === 1 ? ' A new piece is also ready.' : ' ' + g.n.piece + ' new pieces are also ready.';
-      say(text, g.at[head]);
+      if (plain.length) text += ', ' + join(plain.map(function (k) { return k === 'completion' ? 'the completion date' : k === 'detail' && loose ? 'details' : tail(k, g); })) + ' also changed';
+      if (rest.indexOf('piece') !== -1) text += ', ' + pieces(g.n.piece);
+      say(text, g.at[head], head);
     });
     return out.sort(byTime);
-  }
-
-  function heading(sp, now) {
-    var w = when(sp, now);
-    if (w.indexOf('since') === 0) return { title: 'Since you last looked', span: w };
-    return { title: cap(w), span: '' };
   }
 
   function lines(o) {
@@ -319,7 +252,7 @@
     });
     var out = [];
     Object.keys(fresh).forEach(function (id) {
-      out.push({ id: id, name: jobs[id].name, href: jobs[id].href, text: 'is new on the board.', at: fresh[id] });
+      out.push({ id: id, name: jobs[id].name, href: jobs[id].href, text: 'New on the board', at: fresh[id], kind: 'new' });
     });
     Object.keys(by).forEach(function (id) {
       var j = jobs[id], g = { n: {}, at: {}, stage: '' }, seen = {}, firstMove = null, fields = {};
@@ -336,19 +269,17 @@
       if (!has1.length) return;
       var rest = has1.slice(1), text = lead(has1[0], g);
       var plain = rest.filter(function (k) { return k !== 'piece'; });
-      if (plain.length) text += ' ' + cap(join(plain.map(function (k) { return tail(k, g); }))) + ' also changed.';
-      if (rest.indexOf('piece') !== -1) text += g.n.piece === 1 ? ' A new piece is also ready.' : ' ' + g.n.piece + ' new pieces are also ready.';
-      out.push({ id: id, name: j.name, href: j.href, text: text, at: g.at[has1[0]] });
+      if (plain.length) text += ', ' + join(plain.map(function (k) { return tail(k, g); })) + ' also changed';
+      if (rest.indexOf('piece') !== -1) text += ', ' + pieces(g.n.piece);
+      out.push({ id: id, name: j.name, href: j.href, text: text, at: g.at[has1[0]], kind: has1[0] });
     });
     return out.sort(byTime);
   }
 
   function fold(list) {
     list = list || [];
-    // one line over the top is shown, not folded: a control for a single line is more than the line
-    if (list.length <= TOP + 1) return { top: list.slice(), rest: [], over: false };
     return { top: list.slice(0, TOP), rest: list.slice(TOP, MOST), over: list.length > MOST };
   }
 
-  return { start: start, span: span, when: when, heading: heading, lines: lines, devLines: devLines, byTime: byTime, fold: fold, TOP: TOP, MOST: MOST, FULL: FULL };
+  return { WEEK: WEEK, lines: lines, devLines: devLines, byTime: byTime, fold: fold, TOP: TOP, MOST: MOST };
 });

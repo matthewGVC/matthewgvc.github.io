@@ -1,18 +1,18 @@
 /* ============================================================
    OVERVIEW: "3 showings need feedback" (stage 11d, part 2).
 
-     GVC_SHOWINGS_LINE.load(ctx) → Promise<[{ job, id, n }]>: the listings with showings that wait for feedback, and how many each
+     GVC_SHOWINGS_LINE.load(ctx) → Promise<[{ job, id, n }] or null>: the listings with showings that wait for feedback, and how many each
        ctx.call      GVC_PROPS.call
        ctx.S         GVC_SEES.of(who)
        ctx.rosterId  the signed-in person's roster id, or null
        ctx.jobs      the jobs this person's lists hold (built and scoped)
        ctx.houses    the house listings that are their development (dev_projects.house_listing_id)
-     GVC_SHOWINGS_LINE.html(items, esc) → '' for none; a link for one listing; a fold with the addresses for more
+     GVC_SHOWINGS_LINE.html(items, esc) → '' for none; a row that opens the listing for one; a row that opens the addresses for more
 
    For the people who can answer: whoever may add feedback to any showing, on the listings in their own states, and an agent on
    the listings that name them (not the ones Asana only suggests: they can't add there). Nobody else's Overview asks anything.
    A development's unit stays out, since its page has no mark to find; a one-house development is found through its house.
-   What waits is assets/js/showings.js's rule. A read that fails gives nothing to draw, never "none". No feedback text is read.
+   What waits is assets/js/showings.js's rule. A read that fails gives null, never "none" (html draws nothing for it). No feedback text is read.
    Needs: showings.js.
    ============================================================ */
 (function (global) {
@@ -59,15 +59,17 @@
         R.waiting(maybe, said, today).forEach(function (e) { by[e.property_id] = (by[e.property_id] || 0) + 1; });
         return Object.keys(by).map(function (id) { return { job: mine[id], id: id, n: by[id] }; }).sort(function (a, b) { return a.job.name < b.job.name ? -1 : 1; });
       });
-    }).catch(function () { return []; });
+    }).catch(function () { return null; });
   }
 
   function html(items, esc) {
-    var n = items.reduce(function (t, x) { return t + x.n; }, 0), line = esc(global.GVC_SHOWINGS.waitingLine(n));
-    var link = function (x, words) { return '<a class="link" href="' + esc(x.job.href) + '#showingsCard"' + (words ? '' : ' data-raw') + '>' + (words || esc(x.job.name)) + '</a>'; };
+    var n = (items || []).reduce(function (t, x) { return t + x.n; }, 0);
     if (!n) return '';
-    if (items.length === 1) return link(items[0], line);
-    return '<details><summary>' + line + '</summary><ul>' + items.slice(0, SHOWN).map(function (x) { return '<li>' + link(x) + '</li>'; }).join('') +
+    var to = function (x) { return esc(x.job.href) + '#showingsCard'; }, icon = '<i class="ph ph-chat-circle-text" aria-hidden="true"></i>';
+    var words = function (name, raw, says) { return '<span><b' + (raw ? ' data-raw' : '') + '>' + name + '</b> <span class="ln-b soon">' + says + '</span></span>'; };
+    if (items.length === 1) return '<a class="ln" id="fbWait" href="' + to(items[0]) + '">' + icon + words(esc(items[0].job.name), true, esc(global.GVC_SHOWINGS.waitingLine(n))) + '</a>';
+    return '<details id="fbWait"><summary class="ln">' + icon + words(n + ' showings', false, 'Need feedback') + '<i class="ph ph-caret-right ln-go" aria-hidden="true"></i></summary><ul>' +
+      items.slice(0, SHOWN).map(function (x) { return '<li><a class="link" href="' + to(x) + '" data-raw>' + esc(x.job.name) + '</a></li>'; }).join('') +
       (items.length > SHOWN ? '<li>and more</li>' : '') + '</ul></details>';
   }
 

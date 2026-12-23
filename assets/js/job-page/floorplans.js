@@ -62,7 +62,7 @@
     var nums = Object.keys(g.versions).map(Number);
     rec.forEach(function (x) { if ((x.layout || 'current') === 'current' && nums.indexOf(+x.version) === -1) nums.push(+x.version); });
     nums.sort(function (a, b) { return b - a; });
-    if (!nums.length) return '<p class="soft">No floorplan files found yet.</p>';
+    if (!nums.length) return '';   // the row says None yet
     var head = '<span class="h">Version</span>' + RENDERS.map(function (r) { return '<span class="h">' + esc(r[1]) + '</span>'; }).join('');
     var rows = nums.map(function (n, i) {
       var slot = g.versions[n], note = rec.filter(function (x) { return +x.version === n && (x.layout || 'current') === 'current'; })[0];
@@ -83,15 +83,17 @@
     return '<div class="fpm">' + head + rows + '</div>' + alts;
   }
 
+  function known(row) { return !!(recorded[row.id] || []).length; }
+
   function html(ctx) {
     var m = JP.drive.mode(ctx), body;
     if (m === 'scan') body = matrix(((ctx.row.scan || {}).pieces || {}).floorplan || [], ctx) + '<p class="soft" style="font-size:13px"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to open the floorplans.</p>';
     else if (m === 'none') body = matrix([], ctx);
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
-    return '<div class="card" id="fpCard"><div class="card-h"><div><h2>Floorplans</h2></div></div>' +
+    return '<div id="fpCard">' +
       '<div id="fpBody">' + body + '</div>' +
       // making a floorplan is Matt's alone, like every Make (who-sees.js makePieces, ctx.canAsk): everyone else sees the versions only
-      (ctx.canAsk ? '<div class="fbtn" style="margin-top:14px"><button class="b primary sm" type="button" id="fpMake">Make Floorplan</button></div>' +
+      (ctx.canAsk ? '<div class="fbtn"><button class="b sm" type="button" id="fpMake">Make Floorplan</button></div>' +
       '<div id="fpPrompt" aria-live="polite"></div>' : '') + '</div>';
   }
 
@@ -109,6 +111,9 @@
       recorded[r.id] = [];
       P.call('/rest/v1/floorplans?property_id=eq.' + encodeURIComponent(r.id) + '&select=*&order=version.desc').then(function (rows) {
         recorded[r.id] = rows || []; paint();
+        // a version written down before it has a file: its row has something to open now
+        var kt = host.closest('.kt');
+        if (known(r) && kt && !kt.querySelector('.kt-row[data-fold]') && JP.redraw) JP.redraw();
       }, function () { delete recorded[r.id]; });
     }
     if (JP.drive.mode(ctx) === 'live') {
@@ -136,5 +141,5 @@
     });
   }
 
-  JP.floorplans = { html: html, wire: wire, group: group };
+  JP.floorplans = { known: known, html: html, wire: wire, group: group };
 })(window);

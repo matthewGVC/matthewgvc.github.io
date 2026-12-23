@@ -2,6 +2,9 @@
    JOB PAGE: a development's own facts, the Development facts card (new-dev plan, A7). Host id #devFactsHost
    (#factsHost is a listing's Facts card).
 
+     GVC_JP.devFacts.card(ctx, who)   → a development's Facts card: a few facts in two columns, then "All facts and milestones" (this card and
+                                        dev.js's), and for the owner "Add a fact". who: { street, town, days: [[name, day]] }
+     GVC_JP.devFacts.inner(ctx)       → what that opens, in its hosts #devFactsHost and #msHost; a development that is one house has it in its house's Facts card
      GVC_JP.devFacts.html(ctx)        → the card ('' where the page is slim: agents, the shared sign-in)
      GVC_JP.devFacts.wire(host, ctx)  → the owner's in-place edits and the status control
      GVC_JP.devFacts.projectOf(link)  → { gid } from a pasted Asana project link, or { say } why it isn't one
@@ -69,10 +72,10 @@
   /* the owner's two rows */
   function ownRows(ctx) {
     var esc = ctx.esc, r = ctx.row, kind = (r.facts || {}).kind, src = kind ? sourceLine(ctx, 'kind') : '', on = editing && editing.key === 'asana' ? editing : null, gid = /^\d+$/.test(String(r.asana_project_gid || '')) ? String(r.asana_project_gid) : '';
-    return '<li data-fact="kind"><span class="df-k" id="dfKindL">What it is</span><div class="df-v"><div class="seg" role="group" aria-labelledby="dfKindL">' + KINDS.map(function (k) {
+    return '<li data-fact="kind"' + (kind ? '' : ' class="unset"') + '><span class="df-k" id="dfKindL">What it is</span><div class="df-v"><div class="seg" role="group" aria-labelledby="dfKindL">' + KINDS.map(function (k) {
       return '<button type="button" data-kind="' + k[0] + '" aria-pressed="' + (kind === k[0]) + '">' + k[1] + '</button>';
     }).join('') + '</div>' + (src ? '<small>' + esc(src) + '</small>' : '') + '</div></li>' +
-      '<li data-fact="asana">' + (!on ? '<span class="df-k">Asana project</span><div class="df-v">' + (gid ? '<a href="https://app.asana.com/0/' + gid + '" target="_blank" rel="noopener">Linked</a>' : '<span class="soft">Not linked</span>') +
+      '<li data-fact="asana"' + (gid ? '' : ' class="unset"') + '>' + (!on ? '<span class="df-k">Asana project</span><div class="df-v">' + (gid ? '<a href="https://app.asana.com/0/' + gid + '" target="_blank" rel="noopener">Linked</a>' : '<span class="soft">Not linked</span>') +
           '</div><button class="b sm" type="button" id="dfLink" aria-label="' + (gid ? 'Change' : 'Link') + ' its Asana project">' + (gid ? 'Change' : 'Link') + '</button>'
         : on.gid ? '<span class="df-k">Asana project</span><div class="df-v">Asana calls it “<span data-raw>' + esc(on.name) + '</span>”.</div><span class="df-edit"><button class="b primary sm" type="button" id="dfLinkYes">Link it</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>'
         : '<label for="dfUrl">Asana project</label><span class="df-edit"><input class="inp" id="dfUrl" type="url" placeholder="https://app.asana.com/…" value="' + esc(on.value) + '"><button class="b primary sm" type="button" id="dfCheck">Check</button><button class="b sm" type="button" id="dfLinkNo">Cancel</button></span>') + '</li>';
@@ -81,7 +84,7 @@
   function html(ctx) {
     if (ctx.slim) return '';
     var esc = ctx.esc;
-    if (ctx.loading || !ctx.row) return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Development facts</h2></div></div><div id="devFactsSkel"></div></div>';
+    if (ctx.loading || !ctx.row) return '<div class="card" id="devFactsCard" data-collapse="off"><div class="card-h"><div><h2>Development facts</h2></div></div><div id="devFactsSkel"></div></div>';
     var r = ctx.row, f = r.facts || {}, W = ctx.W, job = W.devJob(r, W.today()), note = stale(Object.assign({}, f, { completion: job.completionOn }), W.today());
     var status = r.status || 'active';
     // the completion is the job's (workspace-data.js devJob): the fact, else the date Asana has open; an edit still starts from the fact
@@ -90,17 +93,17 @@
       var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : sourceLine(ctx, k), act = '';
       if (ctx.canEdit) {
         if (editing && editing.key === k) {
-          return '<li data-fact="' + k + '"><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
+          return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
             ' value="' + esc(editing.value) + '"><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span></li>';
         }
         act = '<button class="b sm" type="button" data-edit="' + k + '" aria-label="Edit ' + esc(x[1]) + '">Edit</button>';
       }
-      return '<li data-fact="' + k + '"><span class="df-k">' + esc(x[1]) + '</span><div class="df-v">' + (has ? valueHtml(ctx, k, v) : '<span class="soft">Not set</span>') +
+      return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><span class="df-k">' + esc(x[1]) + '</span><div class="df-v">' + (has ? valueHtml(ctx, k, v) : '<span class="soft">Not set</span>') +
         (src ? '<small>' + esc(src) + '</small>' : '') + '</div>' + act + '</li>';
     }).join('') + (ctx.canEdit ? ownRows(ctx) : '');
     var dil = (f.diligence || []).filter(Boolean);
     var house = r.market === 'NJ' && f.kind === 'sfh';
-    return '<div class="card" id="devFactsCard"><div class="card-h"><div><h2>Development facts</h2>' +
+    return '<div class="card" id="devFactsCard" data-collapse="off"><div class="card-h"><div><h2>Development facts</h2>' +
       (house && dil.length ? '<p>From the South Street folders.</p>' : '') + '</div>' +
       (ctx.canEdit ? '<div class="seg" role="group" aria-label="Status" id="dfStatus">' + STATUS.map(function (s) {
         return '<button type="button" data-status="' + s[0] + '" aria-pressed="' + (status === s[0]) + '">' + esc(s[1]) + '</button>';
@@ -211,5 +214,15 @@
     });
   }
 
-  JP.devFacts = { projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, FIELDS: FIELDS, STATUS: STATUS };
+  function inner(ctx) { var own = html(ctx); return (own ? '<div id="devFactsHost">' + own + '</div>' : '') + '<div id="msHost">' + JP.dev.html(ctx) + '</div>'; }
+  function card(ctx, who) {
+    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = ((ctx.row.overview || {}).units || {}).total || f.units;
+    var rows = function (list) { return list.filter(function (x) { return x[1]; }).slice(0, 4).map(function (x) { return X.line(x[0], x[1]); }); };
+    var sum = X.columns(rows([['Address', [who.street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
+      rows((ctx.slim ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));
+    var all = inner(ctx);
+    return '<div class="card" id="devCard" data-open><div class="card-h"><div><h2>Facts</h2></div></div>' + sum + X.ways({ want: !!editing, all: 'All facts and milestones', missing: X.blanksIn(all) }) + X.panel(all, !!editing, editing ? 'both' : '') + '</div>';
+  }
+
+  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, FIELDS: FIELDS, STATUS: STATUS };
 })(window);

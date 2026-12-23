@@ -83,15 +83,15 @@
 
   function money(n) { return n ? '$' + Number(n).toLocaleString('en-US') : ''; }
 
+  function short(s, n) { return s.replace(new RegExp('^' + n + ' units?: '), '').replace(/\.$/, ''); }   // the rows below, when all are there, are the count
   function html(ctx) {
     var esc = ctx.esc, I = ctx.I, units = ctx.units || [], counted = line(((ctx.row || {}).overview || {}).units, units);
     if (!units.length && !counted) return '';
-    if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2><p>' + esc(counted) + ' None listed on Elliman yet.</p></div></div></div>';
+    if (!units.length) return '<div class="card" id="unitsCard"><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(short(counted, 0)) + '</span></div><p class="soft">None listed on Elliman yet.</p></div>';
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
     var rowLine = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
-      .map(function (w) { return count[w] + ' ' + w.toLowerCase(); }).join(' · ');
-    var from = ctx.unitsFrom === 'workspace' ? 'From its listings here; each opens its page.' : 'As listed on Elliman, read each morning.';
-    return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2><p>' + esc(counted || rowLine + '.') + ' ' + from + '</p></div></div>' +
+      .map(function (w) { return count[w] + ' ' + w.toLowerCase(); }).join(', ');
+    return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(counted ? short(counted, units.length) : rowLine) + '</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th class="u-wide">Beds / baths</th><th class="r u-wide">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +
       units.map(function (u) {
         var baths = (u.baths || 0) + (u.halfBaths ? ' + ' + u.halfBaths + ' half' : '');

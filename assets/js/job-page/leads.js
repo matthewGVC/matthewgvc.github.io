@@ -45,14 +45,14 @@
   }
 
   function paint(ctx, d) {
-    var LD = global.GVC_LEADS, esc = ctx.esc, owner = ctx.see.can('editLeads'), body, links = '';
+    var LD = global.GVC_LEADS, esc = ctx.esc, owner = ctx.see.can('editLeads'), body, links = '', total = null;
     if (!d) return '';
     if (!d.mine.length) {
       // a development with no place yet: the people who can act on it are told; a dormant or finished one is not drawn at all
       if (ctx.see.leads !== 'all' || !ctx.W.isLiveDev(ctx.dev)) return '';
       body = '<p>' + esc(LD.NOT_COUNTED) + '</p>' + (owner ? '<ul class="ld-links"><li><a class="link" href="../match/#leadDoors">' + esc(LD.EDIT_BUTTON) + '</a></li></ul>' : '');
     } else {
-      var total = 0, newest = d.mine.reduce(function (n, p) { return p.lastDay && (!n || p.lastDay > n) ? p.lastDay : n; }, null);
+      total = 0; var newest = d.mine.reduce(function (n, p) { return p.lastDay && (!n || p.lastDay > n) ? p.lastDay : n; }, null);
       var byDoor = d.mine.map(function (p, i) {
         var n = LD.sumWindow(d.rows[i], d.st.readDay);
         total += n;
@@ -67,7 +67,7 @@
         if (links) body += '<ul class="ld-links">' + links + '</ul>';
       }
     }
-    return '<div class="card" id="leadsCard" data-open><div class="card-h"><div><h2>Leads</h2></div></div>' + body + '</div>';
+    return '<div class="card" id="leadsCard"><div class="card-h"><div><h2>Leads</h2></div><span class="card-n">' + (total === null ? 'Not counted yet' : total + ' in 30 days') + '</span></div>' + body + '</div>';
   }
 
   function wire(host, ctx) {

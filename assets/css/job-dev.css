@@ -1,95 +1,44 @@
 /* ============================================================
-   JOB PAGE: a development's build (assets/js/job-page/build.js): the
-   overview figures, the Schedule by phase with Needs attention, Asana
-   suggestions and Next milestone beside it, then the Budget. Site tokens only.
+   JOB PAGE: a development's build (assets/js/job-page/build.js): how far along it is, the Schedule by phase, the Budget. Site tokens only.
    ============================================================ */
-#ovHost:not(:empty),.dv-main,#budgetHost:not(:empty){margin-top:24px}
-
-/* Overview: the figures across the top */
-.ov{padding:0;overflow:hidden}   /* a card of KPI tiles, hairlines between */
-.ov-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
-.ov-t{padding:16px;border-left:1px solid var(--rule);min-width:0}
-.ov-t:first-child{border-left:0}
-.ov-t .k,.pays summary{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
-.ov-t .v{font:400 28px/1.15 var(--gvc-font-display);letter-spacing:-.01em;margin-top:8px;overflow-wrap:anywhere}
-.ov-t .s{font-size:13px;color:var(--ink-soft);margin-top:6px}
-.ov-t.over .v,.ov-t.over .s:not(.ov-n){color:var(--danger)}
-/* a name, not a figure (Next on the schedule): smaller, in the body face (overhaul 7a) */
-.ov-t.word .v{font:500 18px/1.3 var(--gvc-font-body);overflow-wrap:normal}
-.ov-t .ov-n{margin-top:2px}
-.ov-bar{display:block;height:6px;margin-top:8px;background:var(--paper-2);border-radius:99px;overflow:hidden}
-.ov-bar i{display:block;height:100%;border-radius:inherit;background:var(--gvc-accent)}
-.ov-bar.over i{background:var(--danger)}
-
-/* the schedule beside the side column */
-.dv-main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;align-items:start}
-.dv-side > * + *{margin-top:16px}
-.dv-side{position:sticky;top:calc(var(--mast-h) + 16px)}
-.card-h h2 .n{font:700 12px var(--gvc-font-label);vertical-align:3px;margin-left:8px;background:var(--paper-2);border-radius:999px;padding:2px 8px}
-
-/* Needs attention: a count per kind, each opening its list */
-.at-d{border-top:1px solid var(--rule)}
-.at-d:last-of-type{border-bottom:1px solid var(--rule)}
-.at-d summary{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:10px 0;cursor:pointer;font-size:14px;list-style:none}
-.at-d summary::-webkit-details-marker{display:none}
-.at-d summary::before{content:"";flex:none;width:6px;height:6px;margin-right:-4px;border-right:1.5px solid var(--ink-soft);border-bottom:1.5px solid var(--ink-soft);transform:rotate(-45deg);align-self:center}
-.at-d[open] summary::before{transform:rotate(45deg)}
-.at-d summary span{flex:1}
-.at-d summary b{font-family:var(--mono);font-weight:400;font-size:13px;white-space:nowrap}
-.at-d summary b.warn{color:var(--danger)}
-.at{list-style:none;margin:0 0 10px;padding:0}
-.at li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:7px 0;border-top:1px solid var(--rule);font-size:13px}
-.at li span{color:var(--ink-soft);overflow-wrap:anywhere}
-
-.at-show{margin:0 0 12px}
+.lab{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+/* late on the left, next on the right */
+.nx{margin-top:20px;row-gap:20px}
+.nx .lab{padding-bottom:10px;border-bottom:1px solid var(--gvc-line)}
+.nx .linkq{margin:0;border-top:1px solid var(--gvc-line);width:100%}
+.nx > div > .lab + .ln{border-top:0}
+.nx .ln{padding:6px 0}
+.nx .ln-v{flex:none}
+.at{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--gvc-text-2)}
+.at li{padding:3px 0;overflow-wrap:anywhere}
 
 /* Schedule */
-.sched-n{font-size:14px;margin:-4px 0 12px;color:var(--ink-soft)}
-.sched-n b{font-family:var(--mono);color:var(--ink);font-weight:400}
 .sched-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .sched-f #schedQ{flex:1 1 180px}
-.gantt-wrap,.tbl-wrap{overflow-x:auto}
-.gantt{--name:230px;font-size:13.5px}   /* as wide as its card, never wider */
-.g-head,.g-row{display:grid;grid-template-columns:var(--name) minmax(0,1fr)}
-.g-head .g-track{overflow:hidden}
-.g-head{border-bottom:1px solid var(--rule);background:var(--paper-2)}
-.g-head .g-name{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:10px 12px}
-.g-head .g-track span{position:absolute;top:0;bottom:0;padding:10px 0 0 5px;border-left:1px solid var(--rule);font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
-/* the year row sits above the month row, so a year never lands on a month or on another year */
-.g-head .g-track .g-yr{top:0;bottom:auto;height:16px;padding:1px 0 0 5px;font-family:var(--sans-display);font-weight:800;font-size:10px;line-height:14px;letter-spacing:0.08em;color:var(--ink)}
-.g-head .g-track .g-mo{top:16px;bottom:0;padding:2px 0 0 5px}
-.g-track{position:relative;min-height:36px}
-.g-body{position:relative}
-.g-today{position:absolute;top:0;bottom:0;left:calc(var(--name) + (100% - var(--name)) * var(--f, 0));width:0;border-left:2px solid var(--ink);z-index:1;pointer-events:none}
-.g-row,.g-ph{border-bottom:1px solid var(--rule)}
-.g-ph{display:grid;grid-template-columns:var(--name) minmax(0,1fr);background:var(--paper-2)}
-.g-ph .g-name{padding:7px 12px;min-width:0;overflow-wrap:anywhere}
-.g-tog{font:inherit;font-weight:600;color:var(--ink);background:none;border:0;padding:0;cursor:pointer;text-align:left;display:flex;gap:8px;align-items:center}
-.g-tog::before{content:"";flex:none;width:6px;height:6px;border-right:1.5px solid var(--ink-soft);border-bottom:1.5px solid var(--ink-soft);transform:rotate(-45deg)}
-.g-tog[aria-expanded="true"]::before{transform:rotate(45deg)}
-.g-ph small{padding-left:14px}
-.g-ph.done .g-span{background:var(--ink);opacity:.6}
-.g-ph small{display:block;font-weight:400;font-size:12px;color:var(--ink-soft)}
-.g-ph.late small{color:var(--danger)}
-.g-span{position:absolute;top:50%;height:4px;margin-top:-2px;border-radius:2px;background:var(--ink-soft);opacity:.45}
-.g-row.in .g-name{padding:5px 12px 5px 26px}
-.g-row.in .g-track{min-height:28px}
-.g-row.in small{display:inline;margin-left:8px}
-.g-row .g-name{padding:7px 12px;min-width:0;overflow-wrap:anywhere}
-.g-row .g-name a{color:var(--ink);text-decoration:none}
-.g-row .g-name a:hover{text-decoration:underline;text-decoration-color:var(--sky);text-underline-offset:3px}
-.g-row small{display:block;font-size:12px;color:var(--ink-soft)}
-.g-bar{position:absolute;top:50%;height:12px;margin-top:-6px;border-radius:6px;background:var(--gvc-accent);min-width:4px}
-.g-ms{position:absolute;top:50%;width:11px;height:11px;margin:-6px 0 0 -6px;transform:rotate(45deg);background:var(--gvc-accent)}
-.s-done .g-bar,.s-done .g-ms{background:var(--ink)}
-.s-late .g-bar,.s-late .g-ms{background:var(--danger)}
-.s-late small{color:var(--danger)}
-.g-key{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12.5px;color:var(--ink-soft)}
-.g-key span::before{content:"";display:inline-block;width:12px;height:8px;border-radius:4px;margin-right:6px;background:var(--gvc-accent)}
-.g-key .k-done::before{background:var(--ink)}
-.g-key .k-late::before{background:var(--danger)}
-.g-key .k-ms::before{width:8px;transform:rotate(45deg);border-radius:0;background:none;border:1.5px solid var(--ink-soft);box-sizing:border-box}   /* a shape, not a status: its colour says that */
-.g-key .k-today::before{width:0;height:12px;border-left:2px solid var(--ink);border-radius:0;background:none;vertical-align:-2px}
+.tbl-wrap{overflow-x:auto}
+/* a step: its name, the day it is due, then its bar on a month scale; a phase is a band across the card */
+.gantt{margin:0 -20px;font-size:14px}
+.g-head,.g-row{display:grid;grid-template-columns:230px 110px minmax(0,1fr);gap:0 14px;align-items:center;margin:0 20px}
+.g-head{min-height:30px}
+.g-head .g-track{height:14px}
+.g-head .g-track span{position:absolute;top:0;font:700 11px/14px var(--gvc-font-label);color:var(--gvc-muted);white-space:nowrap}
+.g-row{min-height:38px;border-top:1px solid var(--gvc-line)}
+.g-one + .g-one .g-row,.g-one .g-row{font-weight:600}
+.g-name{min-width:0;padding:4px 0 4px 14px;overflow-wrap:anywhere}
+.g-one .g-name{padding-left:0}
+.g-name a{color:inherit;text-decoration:none}
+.g-name a:hover{text-decoration:underline;text-underline-offset:3px}
+.g-due{color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
+.s-late .g-due{color:var(--gvc-danger);font-weight:600}
+.s-done .g-name,.s-done .g-due{color:var(--gvc-text-2)}
+.g-track{position:relative;height:10px}
+.g-bar{position:absolute;top:0;height:10px;border-radius:9px;background:var(--gvc-accent)}
+.s-late .g-bar{background:var(--gvc-danger)}
+.g-tog{display:flex;align-items:center;gap:14px;width:100%;min-height:42px;padding:0 20px;border:0;border-top:1px solid var(--gvc-line);background:var(--gvc-paper-2);color:inherit;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.g-tog b{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.g-tog span{flex:none;margin-left:auto;text-align:right;color:var(--gvc-text-2)}
+.g-tog .late{color:var(--gvc-danger);font-weight:600}
+.g-tog .ln-go{font-size:15px;color:var(--gvc-muted);transition:transform .15s}
 .tbl small{display:block;font-size:12px;color:var(--ink-soft)}
 .tbl .m{font-family:var(--mono);font-size:12.5px;white-space:nowrap}
 .tbl.sched td,.pays td{padding:10px 14px}
@@ -98,28 +47,23 @@
 
 /* Budget: each line's spending against its estimate */
 .b-scope{margin-bottom:14px}
-.b-sum{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--ink-soft);margin:0 0 12px}
-.b-sum span:first-child{font-family:var(--mono);color:var(--ink)}
-.blines{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 32px}
-.blines li{padding:10px 0;border-bottom:1px solid var(--rule);min-width:0}
-.bl-t{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:14px}
-.bl-n{min-width:0;overflow-wrap:anywhere}
-.bl-f{flex:none;font-family:var(--mono);font-size:12.5px;color:var(--ink-soft)}
-.bl-s{font-size:12px;color:var(--ink-soft);margin-top:4px}
-.blines .ov-bar{margin-top:8px;height:4px}
-.blines li.over .bl-f,.blines li.over .bl-s{color:var(--danger)}
-.bl-more{margin-top:14px}
-.pays{margin-top:16px}
-.pays summary{cursor:pointer;padding:6px 0;display:list-item}
-.pays .miss{color:var(--danger)}
-.b-foot{font-size:12.5px;color:var(--ink-soft);margin-top:14px}
-.b-foot .link{font-size:12.5px;background:none;border:0;padding:0;cursor:pointer}
+.b-sum{font-size:15px;color:var(--gvc-text-2);margin:0 0 12px}
+.b-sum b{color:var(--gvc-text)}
+.blines{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px}
+.blines li{padding:10px 0 12px;border-top:1px solid var(--gvc-line);min-width:0}
+.bl-t{display:flex;justify-content:space-between;gap:12px;align-items:baseline;font-size:15px;margin-bottom:8px}
+.bl-n{min-width:0;overflow-wrap:anywhere;font-weight:600}
+.bl-f{flex:none;color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
+.blines li.over .bl-f{color:var(--gvc-danger);font-weight:600}
+.pays{margin-top:12px;font-size:14px}
+.pays .miss{color:var(--gvc-danger)}
+.b-foot{margin-top:6px;color:var(--gvc-text-2)}
+.fk-foot.b-foot > .quiet{margin-left:0}
+.b-foot > span{margin-left:auto}
 .blink label{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
 .blink > div{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 8px}
 .blink .inp{flex:1 1 260px}
 .blink .soft{font-size:13px}
-.dv-main.solo{grid-template-columns:minmax(0,1fr)}   /* nothing needs attention beside it: the Schedule takes the row */
-@media (max-width:1100px){ .dv-main{grid-template-columns:minmax(0,1fr)} .dv-side{position:static} }
 @media (max-width:700px){
   /* the list, one step to a block: its name, then its target and status, then the rest in small type (nothing to scroll sideways) */
   .tbl.sched,.tbl.sched tbody{display:block;min-width:0;width:100%}
@@ -131,23 +75,14 @@
   .tbl.sched td:nth-child(5){order:4;flex:1 0 100%;font-size:13px;color:var(--ink-soft)}
   .tbl.sched td:empty{display:none}
   .tbl.sched td[data-k]::before{content:attr(data-k) " ";font:400 13px var(--gvc-font-body);color:var(--ink-soft)}
-  /* the timeline: each name above its own bar */
-  .gantt{--name:0px}
-  .g-head,.g-row,.g-ph{grid-template-columns:minmax(0,1fr)}
-  .g-head .g-name{display:none}
-  .g-head .g-track{min-height:36px}
-  .g-row .g-track,.g-row.in .g-track{min-height:22px}
-  .g-ph .g-track{min-height:14px}
-  .g-row .g-name,.g-row.in .g-name,.g-ph .g-name{padding:8px 0 0}
-  .g-today{opacity:.3}
+  /* each step is its name and its day; the bars need a wider screen */
+  .g-head{display:none}
+  .g-tog{min-height:44px}
+  .g-row{grid-template-columns:minmax(0,1fr) auto;min-height:44px}
+  .g-row .g-track{display:none}
+  .g-name{padding:0}
+  .g-name a{display:block;padding:14px 0}
 }
 @media (max-width:640px){
   .blines{grid-template-columns:minmax(0,1fr)}
-  .ov-t{border-left:0;border-top:1px solid var(--rule)}
-  .ov-g{grid-template-columns:1fr 1fr}
-  .ov-t:nth-child(-n+2){border-top:0}
-  .ov-t:nth-child(even){border-left:1px solid var(--rule)}
-  .ov-t .v{font-size:22px}
-  /* a word, not a figure: smaller, and never broken mid-word (overhaul 1c) */
-  .ov-t.word .v{font-size:17px;overflow-wrap:normal}
 }

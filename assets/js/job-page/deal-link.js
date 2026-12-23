@@ -61,7 +61,7 @@
   function pastInner(ctx) {
     var l = lines(ctx, true), own = !(ctx.deals && ctx.deals.length > 1), later = S.rows.some(function (r) { return other(r, ctx.row) === 'after'; });   // the Deals card is drawn from two deals up (deals.js)
     if (!l) return '';
-    return own ? '<div class="card" id="pastDealsCard"><div class="card-h"><div><h2>' + (later ? 'Other deals here' : 'Past deals here') + '</h2><p>' + (later ? 'Not part of this listing.' : 'From before this listing.') + '</p></div></div>' + l + '</div>' : l;
+    return own ? '<div class="card" id="pastDealsCard"><div class="card-h"><div><h2>' + (later ? 'Other deals here' : 'Past deals here') + '</h2></div></div>' + l + '</div>' : l;
   }
 
   function html(ctx) {

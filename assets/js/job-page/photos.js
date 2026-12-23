@@ -10,6 +10,7 @@
    Selects when it has photos, then Finals, else Edits), else the first set
    with photos. When neither Finals nor Edits has any, the photos lying loose
    in Photos\ are a set too, as the Photos tile counts them (folder-health.js).
+   The first nine show, and "21 more" opens the rest in place.
    Thumbnails only from JPG / PNG / WebP, read four at a time as
    they scroll into view, shrunk to 400 px and kept for this page visit. A
    file Drive won't serve within the time limit says "Drive hasn't
@@ -35,7 +36,8 @@
     ['print', 'Print'], ['web', 'Web'], ['raw', 'Raw']];
   var SET_LABEL = {};
   SETS.forEach(function (s) { SET_LABEL[s[0]] = s[1]; });
-  var LIMIT = 4, WIDTH = 400;
+  var LIMIT = 4, WIDTH = 400, FIRST = 9;   // the photos drawn before "21 more"
+  var every = false;     // "21 more" was pressed
 
   var draft = null;      // { hero, order, msg } unsaved picks, kept across a redraw
   var setKey = null;     // the set shown; null until the folder is read (then the first usable set)
@@ -145,6 +147,13 @@
     return out;
   }
 
+  /* is there any photo at all, finished or not? From Drive's tree, else last night's counts */
+  function any(ctx, tree) {
+    if (tree) return (setsOf(tree) || []).some(function (s) { return s.count > 0; });
+    var c = ((((ctx.row.scan || {}).health || {}).counts || {}).photos) || {};
+    return Object.keys(c).some(function (k) { return +c[k] > 0; });
+  }
+
   function tile(path, ctx, p) {
     var esc = ctx.esc, name = label(path), hero = p.hero === path, picked = p.order.indexOf(path) !== -1, t = thumbs[path];
     var inner = t && t.url ? '<img alt="' + esc(name) + '" src="' + esc(t.url) + '">' : t ? esc(t.fail) : '';
@@ -181,10 +190,9 @@
         '<p class="soft" style="font-size:13px"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to see the photos.</p>';   // Drive isn't connected here: the person connects it themselves
     } else body = '<p class="soft">Link the job\'s Drive folder to see its photos.</p>';
     // Watermark folds into the photo step (D16): staged photos are marked there, then saved back to the folder
-    return '<div class="card" id="photosCard"><div class="card-h"><div><h2>Photos</h2></div>' +
+    return '<div id="photosCard"><div id="phBody">' + body + '</div><div id="phPicks">' + picksHtml(ctx) + '</div>' +
       // the Watermark tool is Matt's alone (tools sit behind his sign-in), so only the owner is offered the link
-      (ctx.canEdit ? '<a class="b sm" id="phWatermark" href="../../tools/watermark/" target="_blank" rel="noopener" title="Mark staged photos as Virtually Staged or Renovated">Watermark</a>' : '') + '</div>' +
-      '<div id="phBody">' + body + '</div><div id="phPicks">' + picksHtml(ctx) + '</div></div>';
+      (ctx.canEdit ? '<div class="fbtn"><a class="b sm" id="phWatermark" href="../../tools/watermark/" target="_blank" rel="noopener" title="Mark staged photos as Virtually Staged or Renovated">Watermark</a></div>' : '') + '</div>';
   }
 
   function checkMissing(ctx, host) {
@@ -208,7 +216,9 @@
   function wirePicks(host, ctx) {
     var box = host.querySelector('#phPicks');
     if (!box) return;
+    var at = box.contains(global.document.activeElement) ? JP.held.of(global.document.activeElement) : null;   // drawn again under someone's hands
     box.innerHTML = picksHtml(ctx);
+    JP.held.back(at);
     var r = ctx.row;
     var edit = function (fn) {
       var p = picks(r);
@@ -268,9 +278,9 @@
     }).join('') + '</div>';
     var cur = sets.filter(function (s) { return s.key === setKey; })[0];
     if (cur.key === 'raw') { body.innerHTML = seg + '<p class="soft">Raw photos are counted, never opened.</p>'; return; }
-    body.innerHTML = seg + '<div class="phg" id="phGrid"><p class="soft skel-wait" data-reading>Reading the photos…</p></div>';
+    body.innerHTML = seg + '<div class="phg" id="phGrid"><p class="soft skel-wait" data-reading>Reading the photos…</p></div><button class="linkq" type="button" id="phMore" aria-controls="phGrid" hidden></button>';
     body.querySelectorAll('[data-set]').forEach(function (b) {
-      b.addEventListener('click', function () { setKey = b.dataset.set; grid(host, ctx, sets); });
+      b.addEventListener('click', function () { setKey = b.dataset.set; every = false; grid(host, ctx, sets); var now = body.querySelector('[data-set="' + setKey + '"]'); if (now) now.focus(); });
     });
     var edited = sets.filter(function (s) { return s.key === 'edits'; })[0];   // a staged photo's original
     Promise.all([listing(ctx, cur.path), cur.key === 'staged' && edited ? listing(ctx, edited.path).catch(function () { return []; }) : Promise.resolve([])]).then(function (xs) {
@@ -287,6 +297,10 @@
         var path = cur.path + '/' + f.name, orig = originals[f.name.replace(/\.[^.]+$/, '').toLowerCase()];
         return orig ? '<div class="pair">' + tile(path, ctx, p) + tile(orig, ctx, p) + '</div>' : tile(path, ctx, p);
       }).join('');
+      // the first nine, then the rest in place; one still hidden is not read from Drive
+      var rest = [].slice.call(g.children, FIRST), more = body.querySelector('#phMore');
+      var lay = function () { rest.forEach(function (el) { el.hidden = !every; }); more.textContent = every ? 'The first ' + FIRST : rest.length + ' more'; more.setAttribute('aria-expanded', String(every)); };
+      if (rest.length) { more.hidden = false; lay(); more.addEventListener('click', function () { every = !every; lay(); }); }
       g.querySelectorAll('[data-hero]').forEach(function (b) {
         b.addEventListener('click', function () {
           var q = picks(ctx.row); draft = { hero: q.hero === b.dataset.hero ? null : b.dataset.hero, order: q.order.slice(), msg: '' };
@@ -326,5 +340,5 @@
     });
   }
 
-  JP.photos = { html: html, wire: wire, setsOf: setsOf };
+  JP.photos = { any: any, html: html, wire: wire, setsOf: setsOf };
 })(window);

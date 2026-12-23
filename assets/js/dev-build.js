@@ -13,7 +13,7 @@
            a step that may not apply ("… (if applicable)") is never late or soon
      GVC_DEVBUILD.lateAndNext(items, today)
          → { late, ahead, next }: the one answer to what is late and what is next,
-           for Build, At a glance, the Milestones card and the site lead's page.
+           for the steps card, the Schedule, the Milestones and the site lead's page.
            late = past its target and not done, the oldest first; ahead = not done
            and due today or later, the soonest first; next = ahead[0] or null.
            What is behind is late and never next

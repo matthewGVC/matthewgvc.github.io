@@ -95,8 +95,8 @@
       var next = list.filter(ahead).sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
       var past = list.filter(function (e) { return !ahead(e); });
       var ul = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, waits.indexOf(e) !== -1); }).join('') + '</ul>'; };
-      host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2>' + (waits.length ? '<p id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</p>' : '') + '</div>' +
-        (!typedOk && !unit ? '' : '<span class="chip made" id="showingsN">' + list.length + '</span>') + '</div>' +
+      host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2></div>' +
+        (waits.length ? '<span class="card-n soon" id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</span>' : !typedOk && !unit ? '' : '<span class="card-n" id="showingsN">' + (list.length || (gone.length ? 0 : 'None yet')) + '</span>') + '</div>' +
         '<p class="soft" id="shwNote" role="status"></p>' +
         (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
         (!lost && !typedOk && !unit ? '<p class="soft" id="showingsPart">Couldn\'t load the showings the team wrote down. Reload the page.</p>' : '') +

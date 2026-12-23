@@ -70,7 +70,7 @@
         '<select class="inp" id="noteWho" aria-label="Who asked">' + opts.join('') + '</select>' +
         '<button class="b primary sm" type="button" id="noteAdd">Log</button></div><p class="fmsg" id="noteMsg" role="alert">' + esc(d.msg || '') + '</p>';
     }
-    return '<div class="card" id="logCard"><div class="card-h"><div><h2>' + (ctx.slim ? 'Notes' : 'Change log') + '</h2></div></div>' + box +
+    return '<div class="card" id="logCard"><div class="card-h"><div><h2>' + (ctx.slim ? 'Notes' : 'Change log') + '</h2></div><span class="card-n">' + (!shown.length ? 'None yet' : ctx.slim ? shown.length : 'Last ' + esc(W.fmtDay(shown[0].at))) + '</span></div>' + box +
       (items.length ? '<ul class="log" id="changeLog">' + items.join('') + '</ul>' : '<p class="soft">' + (ctx.slim ? 'No notes yet.' : 'Nothing logged yet.') + '</p>') + '</div>';
   }
 

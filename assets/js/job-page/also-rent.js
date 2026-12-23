@@ -1,14 +1,14 @@
 /* ============================================================
-   JOB PAGE: a home that is for sale and for rent at the same time: its rent in a tile beside the price, and one line under its name.
+   JOB PAGE: a home that is for sale and for rent at the same time: its rent beside the price, and what is on the rental.
 
-     GVC_JP.alsoRent.html(ctx)        → the host's HTML ('' where the listing could not be one)
-     GVC_JP.alsoRent.tile(ctx)        → the Rent tile's host for the tiles across the top, hidden until there is a rent to show
-     GVC_JP.alsoRent.wire(host, ctx)  → reads once each time the listing is loaded, then draws the line and the tile
-       ctx = { row, W, esc }
+     GVC_JP.alsoRent.html(ctx)        → the words after the price, "or $4,500 a month", in their host ('' where the listing could not be one)
+     GVC_JP.alsoRent.warn(ctx)        → "The offer is on the rental" (or the contract), for the page's line of what matters now; '' when neither is
+     GVC_JP.alsoRent.wire(host, ctx)  → reads once each time the listing is loaded, then draws the words and asks the page to draw its line again (ctx.paintNow)
+       ctx = { row, W, esc, paintNow }
 
    One small read, Elliman's rental tied to this listing, and only on a sale of ours that is still open. GVC_WS.alsoRent holds the rule.
    Nothing found: nothing at all. A read that failed keeps what was there. No button, and it writes nothing. It says only what
-   Elliman says of the rental, and what Asana says of the home. The rent is said once, in its tile.
+   Elliman says of the rental, and what Asana says of the home. The words link to the rental on Elliman's site.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -16,21 +16,14 @@
   var S = { id: null, row: null, rows: null };
 
   function found(ctx) { return S.id === ctx.row.id ? ctx.W.alsoRent(ctx.row, S.rows) : null; }
-  function line(ctx) {
+  function words(ctx) {
     var a = found(ctx), esc = ctx.esc;
     if (!a) return '';
-    var says = a.status + ' on Elliman';
-    return '<div class="sa-line sa-quiet" id="alsoRent">' + (a.active ? 'Also for rent: ' : 'Also listed as a rental: ') +
-      (a.href ? '<a href="' + esc(a.href) + '" target="_blank" rel="noopener">' + esc(says) + '</a>' : esc(says)) +
-      (a.onRental ? '. The ' + (a.onRental === 'offer' ? 'accepted offer' : 'contract') + ' is on the rental: Asana has this home as For Rent.' : '') + '</div>';
+    var rent = (a.rent ? ctx.W.money(a.rent) + ' a month' : 'for rent') + (a.active ? '' : ', ' + a.status.charAt(0).toLowerCase() + a.status.slice(1));
+    return 'or ' + (a.href ? '<a href="' + esc(a.href) + '" target="_blank" rel="noopener" title="The rental on Elliman">' + esc(rent) + '</a>' : esc(rent));
   }
-
-  function rentIn(ctx) {
-    var a = found(ctx);
-    return a && a.rent ? '<div id="rentTile"><div class="k">Rent</div><div class="v">' + ctx.esc(ctx.W.money(a.rent)) + '/mo</div></div>' : '';
-  }
-  function tile(ctx) { return ctx.W.mayAlsoRent(ctx.row) ? rentIn(ctx) : ''; }
-  function html(ctx) { return ctx.W.mayAlsoRent(ctx.row) ? '<div id="alsoRentHost">' + line(ctx) + '</div>' : ''; }
+  function html(ctx) { return ctx.W.mayAlsoRent(ctx.row) ? '<span id="alsoRentHost">' + words(ctx) + '</span>' : ''; }
+  function warn(ctx) { var a = found(ctx); return a && a.onRental ? 'The ' + a.onRental + ' is on the rental' : ''; }
 
   function wire(host, ctx) {
     var row = ctx.row;
@@ -40,12 +33,10 @@
       if (S.row !== row) return;
       S.rows = rows || [];
       var now = global.document.getElementById('alsoRentHost');
-      if (now) now.innerHTML = line(ctx);
-      var doc = global.document, t = doc.getElementById('rentTile'), price = doc.querySelector('#topHost .facts > div');
-      if (t) t.remove();
-      if (price) price.insertAdjacentHTML('afterend', rentIn(ctx));
+      if (now) now.innerHTML = words(ctx);
+      if (ctx.paintNow) ctx.paintNow();
     }, function () { /* a failed read: what was there stays */ });
   }
 
-  JP.alsoRent = { html: html, tile: tile, wire: wire };
+  JP.alsoRent = { html: html, warn: warn, wire: wire };
 })(window);

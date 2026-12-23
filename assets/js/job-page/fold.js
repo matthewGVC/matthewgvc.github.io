@@ -1,0 +1,54 @@
+/* ============================================================
+   JOB PAGE: what opens in place (a marketing piece, "All dates", "All facts", the agents).
+
+     GVC_JP.fold.is(key, def)            is it open? def is used until a person opens or shuts it
+     GVC_JP.fold.set(key, open)          open or shut it, on the page as well when it is drawn
+     GVC_JP.fold.attrs(key, def)         the attributes of its button (any number of buttons may share a key)
+     GVC_JP.held.of(el) / back(note)     where the focus is, and back to the same control after a redraw took it away (else to its card)
+     GVC_JP.fold.panel(key, html, def, extra)   the part that opens; extra: more attributes, already escaped
+
+   One listener on the document, so a redraw never has to wire it again, and what is open stays open across a redraw.
+   It is kept for this visit only; a whole card's fold is ws-collapse.js's. localStorage gvc.collapse.all = 'open' opens
+   everything here too (the page tests).
+   ============================================================ */
+(function (global) {
+  'use strict';
+  var JP = global.GVC_JP = global.GVC_JP || {}, doc = global.document, state = {}, all = false;
+  try { all = global.localStorage.getItem('gvc.collapse.all') === 'open'; } catch (e) { /* private window: the defaults */ }
+
+  function is(key, def) { return key in state ? state[key] : all || !!def; }
+  function attrs(key, def) { return ' data-fold="' + key + '" aria-controls="fold-' + key + '" aria-expanded="' + is(key, def) + '"'; }
+  function panel(key, html, def, extra) { return '<div id="fold-' + key + '"' + (extra || '') + (is(key, def) ? '' : ' hidden') + '>' + html + '</div>'; }
+  function set(key, open) {
+    state[key] = !!open;
+    var p = doc.getElementById('fold-' + key);
+    if (p) p.hidden = !open;
+    [].forEach.call(doc.querySelectorAll('[data-fold="' + key + '"]'), function (b) { b.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+  }
+  doc.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-fold]');
+    if (b) set(b.dataset.fold, b.getAttribute('aria-expanded') !== 'true');
+  });
+
+  /* ---------- focus ----------
+     A redraw replaces the control a person is on. of() notes which one it is (its id, else the data attribute that names it) and its card;
+     back() returns to it, else to the card's own button or title. It never takes the focus from something that holds it. */
+  function of(el) {
+    if (!el || !el.closest || el === doc.body) return null;
+    var sel = el.id ? '#' + CSS.escape(el.id) : '', card = el.closest('.card[id]');
+    if (!sel) [].some.call(el.attributes, function (a) { if (/^data-/.test(a.name) && a.value) sel = '[' + a.name + '="' + CSS.escape(a.value) + '"]'; return !!sel; });
+    return { sel: sel, card: card ? card.id : '' };
+  }
+  function back(note) {
+    var on = doc.activeElement;
+    if (!note || (on && on !== doc.body)) return;
+    var card = note.card && doc.getElementById(note.card), can = function (e) { return e && !e.disabled && e.getClientRects().length ? e : null; };
+    var to = can(note.sel && (card || doc).querySelector(note.sel)) || can(card && card.querySelector('.cz-btn')) || can(card ? card.querySelector('h2') : doc.querySelector('#moreMenu > summary'));
+    if (!to) return;
+    if (to.tagName === 'H2' && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
+    to.focus({ preventScroll: true });
+  }
+
+  JP.held = { of: of, back: back };
+  JP.fold = { all: all, is: is, set: set, attrs: attrs, panel: panel };
+})(window);

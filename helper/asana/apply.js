@@ -89,7 +89,7 @@
      won_property_id = that job (logged), never left open (tune-up A3).
    - developments (D65): hints from the 🚧 project, the house row, the Buy-Side
      land row and the loose tasks naming it → milestone_hints (confirmed keys
-     and hints Matt turned down, asana_map.dismissed, left out), next_milestone (+ family, slips, construction, early ticks),
+     and hints Matt turned down, asana_map.dismissed, left out), next_milestone (+ family, slips, early ticks),
      and schedule = { tasks } when the read gave one that differs (D110; a failed read keeps the last).
    - a full read that no longer has a listing's task asks Asana about that one task (ask.js, 60 questions a
      run at most, 40 of them listings; o.asana and o.home, and with neither nothing is asked or marked). Only when it is deleted, or in
@@ -128,7 +128,7 @@ const GP = require('../../assets/js/places.js');
 const { findOrMakePlace, followRename } = require('../place-store.js');
 const N = require('../../assets/js/naming.js');
 const DEVMS = require('../../assets/js/dev-milestones.js');
-const { openOf, lastDoneOf } = require('../dev-overview.js');
+const { openOf, stepsOf, lastDoneOf } = require('../dev-overview.js');
 const { DEV_LABEL } = require('../../assets/js/workspace-data.js');
 const { nameFlow } = require('../name-flow.js');
 
@@ -419,7 +419,7 @@ async function writeRun(o, sr, out, now) {
       const filled = mg.milestones;
       const hints = raw.filter(h => !(filled[h.key] && (filled[h.key].done || filled[h.key].off)));   // a filled or turned-down key is no suggestion
       const next = Object.assign({ key: null, name: null, dueOn: null }, DEVMS.nextOf(tasks, res.mapped, early.map(e => e.gid)) || {},
-        { family: res.family, slips: res.slips, construction: res.construction, early });
+        { family: res.family, slips: res.slips, early });
       const patch = {}, changes = [];
       if (mg.changed.length) {
         patch.milestones = filled;
@@ -438,8 +438,8 @@ async function writeRun(o, sr, out, now) {
       if (!eq(next, row.next_milestone)) patch.next_milestone = next;
       const schedule = steps ? { tasks: steps } : row.schedule;
       if (steps && !eq(schedule, row.schedule)) patch.schedule = schedule;
-      // every open work item with a target date, earliest first (the board's next and overdue), the milestones Asana has open, and the day the last step was finished; only these keys of overview
-      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: DEVMS.openIn(tasks, res.mapped, ae.entries), lastDone: lastDoneOf(schedule) });
+      // every open work item with a target date, earliest first (the board's next and overdue), the milestones Asana has open, how many steps are done, and the day the last one was finished; only these keys of overview
+      const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: DEVMS.openIn(tasks, res.mapped, ae.entries), steps: stepsOf(schedule), lastDone: lastDoneOf(schedule) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;
       const mu = matchUpdate(row, GM.check(Object.assign({}, row, { milestones: filled }), { asana: { tasks, early }, now }), now, { dev_project_id: row.id }, sr.id);
       if (mu) { patch.match = mu.match; changes.push(...mu.changes); }

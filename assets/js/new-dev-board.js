@@ -70,7 +70,7 @@
     var segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
       if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>';
-      if (p.key === 'build' && j.construction) note += '<span class="nd-build">' + esc(j.construction.done + ' of ' + j.construction.total + ' steps done') + '</span>';
+      if (p.key === 'build' && j.work) note += '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>';
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
       return '<li class="nd-seg ' + p.state + (cur ? ' cur' : '') + '"><i aria-hidden="true"></i><b>' + esc(p.name) + '</b><span class="sr">: ' + word + '</span>' + note + '</li>';
     }).join('');

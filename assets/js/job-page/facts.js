@@ -1,7 +1,12 @@
 /* ============================================================
    JOB PAGE: the Facts card (spec §2.2, S1 to S3, D78).
 
-     GVC_JP.facts.html(ctx)       → the card's HTML
+     GVC_JP.facts.html(ctx)       → the card's HTML: the few facts asked for most, in two columns; "All facts" opens every one, as a table to
+                                    read and edit. The same table with only the blanks, only the facts Elliman has another value for, or only what
+                                    the earlier listing had, each has its own button, whose count is of the rows it opens (for the people who can
+                                    fill them in). Beside a figure, a short line says when Elliman has another one
+     ctx.factsLead, ctx.factsExtra: more [name, value] rows, first in the first column and last in the second; ctx.factsMore(): what else opens
+                                    with the table, and ctx.wireMore() its controls (a development that is one house)
      GVC_JP.facts.wire(host, ctx) → its clicks
      The header links to "The building" (workspace/building/?id=<building id>) on a New York listing (GVC_MARKETS.cheatSheet) whose place has a
      building (ctx.row.building); the Cheat Sheet's own button is in the row at the top of the page (workspace/job/index.html). Grouped extras
@@ -123,12 +128,14 @@
         (f.source === ownSource(f) && !f.fromBuilding ? '<button class="b sm" type="button" id="fClear">Clear</button>' : '') + '</div>' +
         '<p class="fmsg" id="fMsg" role="alert">' + esc(open.msg || '') + '</p></div>';
     }
-    return '<tr data-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td>' + cell + lines + ed + '</td></tr>';
+    return '<tr data-fact="' + esc(f.name) + '"' + (v || editing ? (differs[f.name] ? ' class="differs"' : '') : ' class="unset' + (differs[f.name] ? ' differs' : '') + '"') + '><th>' + esc(f.label) + '</th><td>' + cell + lines + ed + '</td></tr>';
   }
 
   function section(cls, title, list, ctx) {
     var filled = list.filter(function (f) { return f.value !== null && f.value !== undefined && f.value !== ''; }).length;
     var isOpen = open && list.some(function (f) { return f.name === open.name; });
+    // the blanks, or what Elliman has otherwise: a group that holds one is open, so nothing is a second click away
+    if (JP.fold.is('facts') && list.some(function (f) { return mode === 'missing' ? !has(f) : mode === 'check' && differs[f.name]; })) isOpen = true;
     if (!ctx.canFacts && !filled) return '';   // nothing known in this group: a reader has nothing to open
     return '<details class="' + cls + '"' + (isOpen ? ' open' : '') + '><summary>' + ctx.esc(title) + ' · ' + filled + ' filled</summary><table class="ft"><tbody>' +
       list.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table></details>';
@@ -152,22 +159,99 @@
     var e = earlier(ctx, list), W = ctx.W, esc = ctx.esc;
     if (!e) return '';
     var ms = e.deal.milestones || {}, on = ms.closedOn || ms.listedOn, year = String((on && on.on) || on || e.deal.created_at).slice(0, 4);
-    return '<details class="fx" id="earlierFacts"' + (earlierOpen ? ' open' : '') + '><summary>' + esc('From the earlier listing (' + W.stageWord(e.deal.stage, e.deal.kind) + ', ' + year + ')') + '</summary>' +
+    return '<details class="fx" id="earlierFacts"' + (earlierOpen || mode === 'earlier' ? ' open' : '') + '><summary>' + esc('From the earlier listing (' + W.stageWord(e.deal.stage, e.deal.kind) + ', ' + year + ')') + '</summary>' +
       '<p class="fo">These may be out of date. Check each one before you use it.</p><table class="ft"><tbody>' + e.facts.map(function (f) {
         return '<tr data-earlier-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(words(f.kind, f.value, W)) + '</span><div class="fbtn"><button class="b sm tap" type="button" data-use="' + esc(f.name) + '" aria-label="Use ' + esc(f.label) + ' from the earlier listing">Use it</button></div></td></tr>';
       }).join('') + '</tbody></table><p class="fmsg" id="earlierMsg" role="alert"></p></details>';
   }
 
+  /* ---------- what shows first ----------
+     The facts asked for most, money first and the home after it; one with no value is left out, and each column stops at four. */
+  var LEFT = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly', 'maxFinancing', 'flipTax', 'lotSize', 'petPolicy', 'yearBuilt'];
+  var RIGHT = ['mlsBoard', 'propertyType', 'beds', 'sqft', 'assessments', 'lotSize', 'yearBuilt', 'floor', 'exposures', 'outdoorSpace'];
+  var SAY = { taxesMonthly: 'Taxes a month', maxFinancing: 'Max financing', propertyType: 'Type', beds: 'Beds and baths', sqft: 'Size', rent: 'Rent a month', mlsBoard: 'MLS' };
+  function has(f) { return !!f && f.value !== null && f.value !== undefined && f.value !== '' && !(Array.isArray(f.value) && !f.value.length); }
+  function said(f, by, W) {
+    if (f.name === 'sqft') { var n = Number(String(f.value).replace(/,/g, '')); return n ? n.toLocaleString('en-US') + ' sq ft' : ''; }
+    if (f.name === 'maxFinancing') return f.value + '%';
+    if (f.name === 'beds') return bedsBaths(function (k) { return has(by[k]) ? by[k].value : null; });
+    return words(f.kind, f.value, W);
+  }
+  /* "4 bed, 4 bath, 1 half": of(name) gives the value or null */
+  function bedsBaths(of) {
+    return [of('beds') != null ? (Number(of('beds')) === 0 ? 'Studio' : of('beds') + ' bed') : '', of('baths') ? of('baths') + ' bath' : '', of('halfBaths') ? of('halfBaths') + ' half' : ''].filter(Boolean).join(', ');
+  }
+  /* what Elliman has instead, for the people who can put it right */
+  function other(f, ctx) {
+    if (!ctx.canFacts) return '';
+    var o = f.warn || f.others.filter(function (x) { return x.source === 'DE'; })[0];
+    return o ? o.source + ' has ' + words(f.kind, o.value, ctx.W) : '';
+  }
+  function line(k, v, note) { return '<div class="ln fk"' + (note ? ' data-differs' : '') + '><span>' + global.GVC_ESC(k) + '</span><span class="ln-v"><b>' + global.GVC_ESC(v) + '</b>' + (note ? '<span class="ln-b soon">' + global.GVC_ESC(note) + '</span>' : '') + '</span></div>'; }
+  /* two columns; when the second is longer, or the first far longer, the lines are shared out evenly, in the same order */
+  function columns(left, right) {
+    if (left.length < right.length || left.length - right.length > 1) { var all = left.concat(right), half = Math.ceil(all.length / 2); left = all.slice(0, half); right = all.slice(half); }
+    return left.length || right.length ? '<div class="ln-2 fk-2"><div>' + left.join('') + '</div><div>' + right.join('') + '</div></div>' : '';
+  }
+  /* used: takes the names of the facts it shows */
+  function summary(ctx, used) {
+    var by = {};
+    F().shown(ctx.row.core || {}, ctx.row).forEach(function (f) { by[f.name] = f; });
+    if (!has(by.beds) && has(by.baths)) by.beds = by.baths && Object.assign({}, by.baths, { name: 'beds', label: 'Beds and baths' });
+    var col = function (names, max) {
+      return names.filter(function (n) { return has(by[n]) && !used[n] && said(by[n], by, ctx.W); }).slice(0, max).map(function (n) {
+        used[n] = true;
+        return line(SAY[n] || by[n].label, said(by[n], by, ctx.W), other(by[n], ctx));
+      });
+    };
+    var lead = ctx.factsLead || [], extra = ctx.factsExtra || [], plain = function (x) { return line(x[0], x[1]); };
+    var left = lead.map(plain).concat(col(LEFT, 4 - lead.length)), right = col(RIGHT, 4 - extra.length).concat(extra.map(plain));
+    return columns(left, right);
+  }
+  // what the open table shows: every fact with a value, only the blanks ('missing'), what Elliman has otherwise ('check') or what the earlier listing had ('earlier')
+  var mode = JP.fold && JP.fold.all ? 'both' : 'all', differs = {};   // differs: the facts Elliman has another value for that the card's own lines don't already say
+  function blanksIn(html) { return (html.match(/class="unset( differs)?"/g) || []).length; }   // what "Add a fact" opens
+
+  /* the ways in to one table. o: { want: is it open anyway, all, check, early (words; '' leaves one out), missing (are there blanks) } */
+  function ways(o) {
+    if (mode !== 'both' && !o[mode === 'earlier' ? 'early' : mode]) mode = 'all';   // the last one was dealt with
+    var now = JP.fold.is('facts', o.want) ? mode : '', btn = function (id, show, text, cls) {
+      return text ? '<button class="linkq' + cls + '" type="button" id="' + id + '" data-show="' + show + '" aria-controls="fold-facts" aria-expanded="' + (now === show) + '">' + text + '</button>' : ''; };
+    return '<div class="fk-foot">' + btn('factsAll', 'all', o.all, '') + btn('factsCheck', 'check', o.check, ' soon') + btn('factsEarly', 'earlier', o.early, '') + btn('factsMissing', 'missing', o.missing ? 'Add a fact' : '', ' quiet') + '</div>';
+  }
+  function panel(html, want, show) { return JP.fold.panel('facts', html, want, ' class="fk-all" data-show="' + (show || mode) + '"'); }
+  /* pressing the one that is showing shuts it */
+  function wireWays(host, again) {
+    host.querySelectorAll('.fk-foot [data-show]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var shut = b.getAttribute('aria-expanded') === 'true', id = b.id;
+        mode = b.dataset.show;
+        JP.fold.set('facts', !shut);
+        again();
+        var now = global.document.getElementById(id); if (now) now.focus();
+      });
+    });
+  }
+
   function html(ctx) {
     var list = F().shown(ctx.row.core || {}, ctx.row);
     var core = list.filter(function (f) { return f.tier === 'core'; }), extra = list.filter(function (f) { return f.tier !== 'core' && !f.group; });
+    // Elliman has another value, and it isn't in sight
+    var used = {}, sum = summary(ctx, used);
+    differs = {};
+    if (ctx.canFacts) list.forEach(function (f) { if (!used[f.name] && other(f, ctx)) differs[f.name] = true; });
     var groups = (F().GROUPS || []).map(function (g) {
       var mine = list.filter(function (f) { return f.tier !== 'core' && f.group === g.key; });
       return mine.length ? section('fx fg', g.label, mine, ctx).replace('<details ', '<details data-group="' + g.key + '" ') : '';
     }).join('');
-    return '<div class="card" id="factsCard" data-open><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) && ctx.row.building && ctx.row.building.id ? '<a class="b sm" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '</div>' +
-      ((core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : (section('fx', 'Extras', extra, ctx) || groups ? '' : '<p class="soft" id="noFacts">No facts on file yet.</p>')) +
-      section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list) + '</div>';
+    var every = (core.map(function (f) { return row(f, ctx); }).join('')) ? '<table class="ft"><tbody>' + core.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table>' : '';
+    var rest = section('fx', 'Extras', extra, ctx) + groups + earlierHtml(ctx, list), more = ctx.factsMore ? ctx.factsMore() : '', hidden = Object.keys(differs).length;
+    var want = !!open;   // editing keeps the table open
+    var foot = ways({ want: want, all: every || rest || more ? (more ? 'All facts and milestones' : 'All facts') : '', check: hidden ? hidden + ' to check with Elliman' : '',
+      early: rest.indexOf('id="earlierFacts"') !== -1 ? 'From the earlier listing' : '', missing: blanksIn(every + rest + more) });
+    return '<div class="card" id="factsCard"' + (ctx.dev ? ' data-open' : ' data-collapse="off"') + '><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) && ctx.row.building && ctx.row.building.id ? '<a class="linkq" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '</div>' +
+      (sum || '<p class="soft" id="noFacts">No facts on file yet.</p>') + foot +
+      panel((ctx.onElliman ? '<p class="fo" id="onElliman">' + ctx.esc(ctx.onElliman) + '</p>' : '') + every + rest + more, want, open ? 'both' : '') + '</div>';
   }
 
   /* the new core with Matt's value for one field (and half baths when the baths text gave one); for one of
@@ -184,7 +268,9 @@
     var r = ctx.row, table = ctx.table, all = F().shown(r.core || {}, r);
     var byName = {}; all.forEach(function (f) { byName[f.name] = f; });
     var rerender = function () { host.innerHTML = html(ctx); wire(host, ctx); };
-    host.querySelectorAll('[data-edit]').forEach(function (b) {
+    if (ctx.wireMore) ctx.wireMore();
+    wireWays(host, rerender);
+    host.querySelectorAll('.ft [data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
         var f = byName[b.dataset.edit];
         open = { name: f.name, text: asText(f.kind, f.value), typo: false, msg: '' };
@@ -298,5 +384,5 @@
     });
   }
 
-  JP.facts = { html: html, wire: wire, words: words };
+  JP.facts = { blanksIn: blanksIn, html: html, line: line, columns: columns, ways: ways, wireWays: wireWays, panel: panel, bedsBaths: bedsBaths, wire: wire, words: words };
 })(window);

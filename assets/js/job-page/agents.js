@@ -1,7 +1,10 @@
 /* ============================================================
    JOB PAGE: the Agents card (spec §2.3, S6, S7, D53).
 
-     GVC_JP.agents.html(ctx)       → the card's HTML
+     GVC_JP.agents.html(ctx)       → the card's HTML; the page keeps it shut behind the faces (fold 'agents')
+     GVC_JP.agents.faces(ctx, plain) → the button at the top right of the page: round photos, names and roles; it opens the card
+     GVC_JP.agents.show(ids)       → the same people as plain text and photos, for a development
+     GVC_JP.agents.needs(ctx)      → is there something here a person must see (a list being changed, a send that failed)?
      GVC_JP.agents.wire(host, ctx) → its clicks
 
    Confirmed agents (core.agentIds, first = lead) with headshot and title.
@@ -122,8 +125,24 @@
         '<button class="b sm" type="button" id="agChange">' + (ids.length || sug.length ? 'Change' : 'Add') + '</button>' +
         (wl && wl.state === 'failed' ? '<button class="b sm" type="button" id="agRetry">Try again</button>' : '');
     }
-    return '<div class="card" id="agentsCard"' + (ids.length || ui ? ' data-open' : '') + '><div class="card-h"><div><h2>Agents</h2></div></div>' +
+    return '<div class="card" id="agentsCard" data-collapse="off"><div class="card-h"><div><h2>Agents</h2></div></div>' +
       body + (acts ? '<div class="fbtn">' + acts + '</div>' : '') + '<p class="fmsg" id="agMsg" role="alert">' + esc((ui && ui.msg) || '') + '</p></div>';
+  }
+
+  function needs(ctx) { var w = writeOf(ctx); return !!ui || !!(w && w.state === 'failed'); }
+  function people(ids, plain) {
+    var esc = global.GVC_ESC, who = function (main, small) { return '<span class="who-n"><b>' + esc(main) + '</b>' + (plain ? '' : '<small>' + esc(small) + '</small>') + '</span>'; };
+    var pic = function (id) { var a = agent(id); return a ? '<img src="' + esc(a.photo) + '" alt="">' : ''; };
+    return ids.length < 3 ? ids.map(function (id, i) { return '<span class="who-1"><span class="faces">' + pic(id) + '</span>' + who(nameOf(id), i ? 'Agent' : 'Lead agent') + '</span>'; }).join('')
+      : '<span class="faces">' + ids.slice(0, 4).map(pic).join('') + '</span>' + who(plain ? ids.map(nameOf).join(', ') : nameOf(ids[0]), 'Lead agent, with ' + (ids.length - 1) + ' more');
+  }
+  function show(ids) { return ids.length ? '<div class="who">' + people(ids, true) + '</div>' : ''; }
+  function faces(ctx, plain) {
+    var core = ctx.row.core || {}, ids = core.agentIds || [], sug = core.suggestedAgentIds || [];
+    var point = (ctx.row.asana || {}).pointPerson || '';
+    if (!ids.length && !ctx.canAgents && !sug.length && !point) return '';   // a reader has nothing to open
+    return '<button class="who" type="button" id="agentsBtn"' + JP.fold.attrs('agents', needs(ctx)) + '>' + (ids.length ? people(ids, plain)
+      : '<span class="who-n"><b>' + (!ctx.canAgents ? 'No agents yet' : sug.length ? 'Confirm the agents' : 'Add the agents') + '</b>' + (sug.length || point ? '<small>' + ctx.esc(sug.length ? sug.map(nameOf).join(', ') : point) + '</small>' : '') + '</span>') + '</button>';
   }
 
   function wire(host, ctx) {
@@ -170,5 +189,5 @@
     on('#agSave', function () { save(ui.list.slice()); });
   }
 
-  JP.agents = { html: html, wire: wire, whyNot: whyNot };
+  JP.agents = { html: html, faces: faces, show: show, needs: needs, wire: wire, whyNot: whyNot };
 })(window);

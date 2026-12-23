@@ -494,10 +494,10 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   await syncNow({ cfg, client: db7, fetch: logFetch(replayFetch(FIX, world())), now: new Date('2026-10-20T12:45:00Z') });
   check('relinked: once only', seen.filter(u => u.indexOf('/tasks/' + task + '?') !== -1).length, 0);
   // a link that isn't a task's number is never put in an address
-  const good = held.asana_gid, row = db7.T.properties.find(p => p.id === held.id); row.asana_gid = '1/../projects?x=1'; seen.length = 0;
+  const badLink = db7.T.properties.find(p => p.id === held.id), good = badLink.asana_gid; badLink.asana_gid = '1/../projects?x=1'; seen.length = 0;
   await syncNow({ cfg, client: db7, fetch: logFetch(replayFetch(FIX, world())), now: new Date('2026-10-20T12:47:00Z') });
   check('relinked: only a number is asked for', seen.filter(u => u.indexOf('projects?x') !== -1).length, 0);
-  row.asana_gid = good;
+  badLink.asana_gid = good;
   db7.T.sync_runs.length = 2;
   check('syncNow: two runs logged ok', db7.T.sync_runs.map(r => r.ok), [true, true]);
   const both = await Promise.all([1, 2].map(() => syncNow({ cfg, client: db7, fetch: replayFetch(FIX, world()), now: NOW })));

@@ -381,7 +381,9 @@
     var judged = tools.map(function (t) {
       var s = judgeTool(ctx, t, pieces, live), doc = s && docOf(ctx, t);
       // a file on Drive the workspace never recorded (made before it kept track) is not "Not made yet"
-      if (s && s.state === 'none' && cur && t !== 'postcard-sold') s = { state: 'untracked', changes: [] };
+      // (unless it is the other tool's own file: the Just Sold card says nothing of the Just Listed one)
+      var others = cur && tools.some(function (o) { return o !== t && ((docOf(ctx, o) || {}).output || {}).name === cur.name; });
+      if (s && s.state === 'none' && cur && !others && t !== 'postcard-sold') s = { state: 'untracked', changes: [] };
       if (tools.length > 1 && (cur || (doc && doc.output && (s.state === 'fresh' || s.state === 'stale')))) named = true;
       return s;
     });

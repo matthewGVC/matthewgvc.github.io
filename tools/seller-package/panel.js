@@ -127,7 +127,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   /* The Version pick: any roster agent. That agent alone goes on the deck (one
      agent, inside the Agents section's limit of two: cover + closing), and the
-     deck moves to their market. */
+     deck moves to their market. Florida goes by the home: its agent on a New York or
+     New Jersey home, or theirs on a Florida one, leaves the market alone. */
   paintVersion = P.versionPick(document.getElementById('versionPick'),
     () => P.versionId(state.version),
     v => {
@@ -135,7 +136,8 @@ document.addEventListener('DOMContentLoaded', () => {
       if (v) {
         state.agents = [v];
         const m = (GVC_AGENT(v).market || '').toLowerCase();
-        if (MARKETS.some(x => x[0] === m)) state.market = m;
+        const home = marketFromState();
+        if (MARKETS.some(x => x[0] === m) && !(home && (m === 'fl' || home === 'fl'))) state.market = m;
       }
       paintRoster(); paintMarket(); paintVideoPick(); wireReviewPick(); paintPickModes(); redraw(); GVC_UNSAVED.touch();
     });
@@ -329,7 +331,8 @@ document.addEventListener('DOMContentLoaded', () => {
         ? core.agentIds.slice(0, 2) : BLANK.agents.slice();
       /* The market is not set here: setDoc runs immediately after this and
          owns it, so that a deck saved with a deliberate market keeps it
-         rather than being snapped back to whatever the State field says. */
+         rather than being snapped back to whatever the State field says
+         (a Florida home is always Florida: marketOf). */
       document.querySelectorAll('[data-f]').forEach(el => { el.value = state[el.dataset.f] || ''; });
       renderComps(); paintRoster(); paintMarket(); paintVideoPick();
       wireReviewPick(); paintPickModes(); redraw();
@@ -371,7 +374,7 @@ function paintPickModes() {
   const market = (MARKETS.filter(m => m[0] === state.market)[0] || MARKETS[0])[1];
   document.getElementById('vidMode').textContent = state.videos === null
     ? state.market === 'fl' ? 'Following the market. There are no Florida films yet, so the page prints its words alone.' : 'Following the market — showing the ' + market + ' films.'
-    : 'Manual. Reset to market hands the choice back to the ' + market + ' films.';
+    : state.market === 'fl' ? 'Manual. Reset to market clears these: there are no Florida films yet.' : 'Manual. Reset to market hands the choice back to the ' + market + ' films.';
   document.getElementById('revMode').textContent = state.reviews === null
     ? (agents().length
         ? 'Following your agents — changing them refills these.'

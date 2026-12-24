@@ -2051,6 +2051,12 @@ function part(n) {
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
     check('rows: postcard with one PDF: that one', await hrefs(t.page, 'postcard'), ['https://drive.google.com/file/d/postcardlisted/view']);
     await t.ctx.close();
+    // the only card on Drive is the Just Sold one the workspace made: nothing is said to be saved by hand
+    const RS3 = rowsFor(); RS3.properties[0].stage = 'Sold'; RS3.documents = [mk('postcard-sold', RS3.properties[0])];
+    RS3.properties[0].scan = Object.assign({}, RS3.properties[0].scan, { pieces: Object.assign({}, (RS3.properties[0].scan || {}).pieces, { postcard: [{ name: 'postcard-sold.pdf', modified: '2026-10-22T14:00:00.000Z', url: 'https://drive.google.com/file/d/postcardsold/view' }] }) });
+    t = await open(browser, { rows: RS3, path: LISTING, drive: { state: 'not-connected' } });
+    check('rows: the Just Sold card\'s own file is not a Just Listed one saved by hand', await t.page.$$eval('#kitCard [data-kit="postcard"]', e => [e.length, e[0].querySelectorAll('[data-piece-unsure]').length, /Just Listed postcard: not made yet/.test(e[0].textContent)]), [1, 0, true]);
+    await t.ctx.close();
     // a PDF made by the helper that is out of date: the name opens the current PDF; Update is in the menu
     const ROD = rowsFor(); ROD.documents = [mk('brochure', ROD.properties[0])]; ROD.documents[0].built_from.facts.price = 1;
     t = await open(browser, { rows: ROD, path: LISTING, drive: { state: 'not-connected' } });

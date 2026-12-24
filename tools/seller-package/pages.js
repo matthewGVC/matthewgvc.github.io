@@ -205,7 +205,7 @@ function pgStudioNj(n) {
       '<div class="mock"><img src="../../assets/img/nj/marketing-mockup.jpg" alt="A GVC listing brochure and its film playing on a phone"></div>' +
     '</div>' +
     '<div class="dline sm">Made <b>In-House</b></div>' +
-    '<div class="about-copy inhouse">Our own photographer and videographer shoot every New Jersey listing, and a ' +
+    '<div class="about-copy inhouse">Our own photographer and videographer shoot every ' + (state.market === 'fl' ? '' : 'New Jersey ') + 'listing, and a ' +
     'full-time marketing and graphic design team produces everything around it: the brochure, signage, ' +
     'social campaigns, ads and email. One team, start to finish, so your home looks the same everywhere it appears.</div>' +
     '<div class="dline sm">Our Marketing <b>Advantage</b></div>' +

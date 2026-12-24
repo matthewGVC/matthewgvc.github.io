@@ -225,6 +225,7 @@
   }
   function stateWords(s) {
     var out = M.doc && M.doc.output;
+    if (M.docsUnread) return 'Its record couldn\'t be read';   // so neither "Not made yet" nor "Saved by hand" is known
     if (s.state === 'none') return 'Not made yet';
     if (s.state === 'untracked') return ST.UNSURE;
     var when = (out && out.madeAt) || M.doc.built_at;
@@ -451,8 +452,9 @@
         return null;
       }
       var docs = '/documents?' + OWNER + '=eq.' + encodeURIComponent(row.id) + '&select=*';
-      return Promise.all([rest(docs).catch(function () { return []; }), whoAmI(), lastRequest(row)]).then(function (r) {
+      return Promise.all([rest(docs).catch(function () { return null; }), whoAmI(), lastRequest(row)]).then(function (r) {
         var all = r[0] || [];
+        M.docsUnread = !r[0];
         M.row = row; M.me = r[1] || {};
         M.doc = all.filter(function (d) { return d.tool === A.tool; })[0] || null;
         M.mapDoc = A.map ? all.filter(function (d) { return d.tool === 'pitch-map'; })[0] || null : null;
@@ -473,7 +475,7 @@
   }
   function reloadDoc() {
     return rest('/documents?' + OWNER + '=eq.' + encodeURIComponent(M.row.id) + '&tool=eq.' + encodeURIComponent(A.tool) + '&select=*').then(function (rows) {
-      M.doc = (rows || [])[0] || null; drawBar();
+      M.doc = (rows || [])[0] || null; M.docsUnread = false; drawBar();
     });
   }
 

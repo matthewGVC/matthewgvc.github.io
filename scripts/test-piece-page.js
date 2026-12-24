@@ -126,6 +126,7 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    if (table === 'documents' && m === 'GET' && opts.documentsFail) return json(500, { message: 'down' });
     if (table === 'members') return json(200, opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
     if (table === 'piece_requests' && m === 'POST') {
       const body = JSON.parse(r.request().postData() || '{}');
@@ -578,8 +579,12 @@ function part(n) {
   // Florida: the New Jersey wording, said
   const flRows = rowsFor(); flRows.properties[0].market = 'FL';
   o = await open(browser, { path: '/tools/seller-package/?listing=100-example-st-4a', rows: flRows });
-  check('seller in Florida: New Jersey wording, said', [(await pstate(o.page)).market, /Florida has no seller deck/.test(await text(o.page, '#pieceBar'))], ['fl', true]);
+  check('seller in Florida: New Jersey wording, said', [(await pstate(o.page)).market, /Florida has no wording of its own/.test(await text(o.page, '#pieceBar'))], ['fl', true]);
   await o.ctx.close();
+  o = await open(browser, { path: BRO, documentsFail: true });
+  check('brochure: records that can\'t be read say so, never "Saved by hand"', await text(o.page, '#pieceState'), 'Its record couldn\'t be read');
+  await o.ctx.close();
+
   o = await open(browser, { path: '/tools/seller-package/' });
   check('seller: standalone has no job mode', await o.page.evaluate(() => !!window.GVC_PIECEMODE), false);
   const deckOf = () => o.page.evaluate(() => { const t = k => document.querySelector('.pg[data-key="' + k + '"]').textContent; return {
@@ -594,6 +599,12 @@ function part(n) {
   check('seller: typing FL lands on Florida, never New York\'s wording', [(await deckOf()).on, (await deckOf()).plan], ['fl', 'nj']);
   check('seller: a deck saved before the button: Florida by its State or its agent; the others as they were', await o.page.evaluate(() => [{ market: 'nj', state: 'FL' }, { market: 'nyc', version: 'nicole-melveney' }, { market: 'nj', state: 'NJ' }, { market: 'nyc', state: 'NY' }, { market: 'xx' }]
     .map(s => window.__piece.sanitize(s).market)), ['fl', 'fl', 'nj', 'nyc', 'nyc']);
+  const pickFor = (st, version) => o.page.evaluate(([st, version]) => { const s = document.querySelector('[data-f="state"]'); s.value = st; s.dispatchEvent(new Event('input', { bubbles: true }));
+    const v = document.getElementById('versionPick'); v.value = version; v.dispatchEvent(new Event('change')); return window.__piece.state.market; }, [st, version]);
+  check('seller: a Florida agent leaves a New York or New Jersey home alone, and moves a deck with no State', [await pickFor('NY', 'nicole-melveney'), await pickFor('NJ', 'nicole-melveney'), await pickFor('', 'nicole-melveney')], ['nyc', 'nj', 'fl']);
+  check('seller: opening an old saved deck of a Florida home gives Florida', await o.page.evaluate(() => { const s = document.querySelector('[data-f="state"]'); s.value = 'FL'; s.dispatchEvent(new Event('input', { bubbles: true }));
+    window.__piece.LIBRARY.setDoc({ market: 'nj' }); return window.__piece.state.market; }), 'fl');
+  check('seller: a Florida deck never says every New Jersey listing', /every New Jersey listing/.test(await o.page.$eval('#pages', e => e.textContent)), false);
   await o.ctx.close();
   }
 

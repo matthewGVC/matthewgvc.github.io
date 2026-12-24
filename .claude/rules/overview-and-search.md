@@ -6,6 +6,7 @@ paths:
   - "assets/js/stuck.js"
   - "assets/js/nearby.js"
   - "assets/js/workspace-shell.js"
+  - "assets/js/panel-keep.js"
 ---
 
 ## To make next (marketing's Overview)
@@ -38,3 +39,9 @@ letters or more ends with up to four pipeline lines within 10 miles, nearest fir
 name or town matches the words shows first, whatever the distance. `assets/js/nearby.js` holds the towns (a town's middle, never an address), which place
 the words mean and the rows; a town it doesn't know is near only itself, so add new ones there (`node scripts/test-nearby.js`). It reads `dev_pipeline` once a page load, on
 the first search, and never for a New York agent.
+
+## The side panel stays still from page to page
+Every page is a full load, so the panel as it was left is kept for the tab and drawn again before the next page's first paint (`assets/js/panel-keep.js`); the shell takes
+that same panel over and checks everything in it as before (`node scripts/test-panel-keep.js`). It is drawn only for the person and the View as it was kept for. A new workspace page
+needs both lines the others have: the script ahead of the styles, and `GVC_PANEL.draw()` first thing in the body. What a page adds to the panel must be safe to keep, and an open
+menu or box is left behind (`keep`). The logo is drawn in the shell itself (`LOGO`), because an image file blinked: if `assets/logos/monogram.svg` changes, change it there too.

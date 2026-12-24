@@ -62,7 +62,7 @@ body.ws{padding-left:var(--side-w)}
 .top{position:fixed;top:0;left:0;bottom:0;z-index:50;width:var(--side-w);display:flex;flex-direction:column;gap:16px;padding:16px 12px;
   background:var(--gvc-side);border-right:1px solid var(--gvc-line);overflow-y:auto;overscroll-behavior:contain}
 .brand{display:flex;gap:12px;align-items:center;padding:4px 8px;color:inherit;text-decoration:none}
-.brand img{width:22px;height:auto;flex:none}
+.brand .logo{width:22px;height:auto;aspect-ratio:792.7/1340.3;flex:none}
 .brand b{display:block;font:600 14px/1.25 var(--gvc-font-body);letter-spacing:-.01em}
 .brand small{display:block;font-size:12px;color:var(--gvc-muted)}
 /* Beta (Matt, 2026-12-17: "its just not there yet"): a quiet pill beside the name; the narrow rail hides it with the name, a phone shows it beside the monogram */
@@ -379,7 +379,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .top{position:sticky;bottom:auto;width:auto;height:52px;flex-direction:row;align-items:center;gap:4px;padding:0 8px 0 12px;overflow:visible;
     border-right:0;border-bottom:1px solid var(--gvc-line);background:var(--gvc-page)}
   .brand{padding:0;margin-right:auto;min-height:44px}
-  .brand img{width:20px}
+  .brand .logo{width:20px}
   .brand{gap:8px}
   .beta{display:inline-block;align-self:center;margin-top:0}
   .search-btn{width:44px;height:44px;order:2}
@@ -437,7 +437,7 @@ body.ws.ws-site{padding-left:0;padding-bottom:0}
 .ws-site .top{position:sticky;top:0;bottom:auto;width:auto;height:52px;flex-direction:row;align-items:center;gap:4px;padding:0 8px 0 12px;overflow:visible;
   border-right:0;border-bottom:1px solid var(--gvc-line);background:var(--gvc-page)}
 .ws-site .brand{padding:0;margin-right:auto;min-height:44px;gap:8px}
-.ws-site .brand img{width:20px}
+.ws-site .brand .logo{width:20px}
 .ws-site .side-foot{margin:0}
 .ws-site .me{width:44px;height:44px;padding:0;display:grid;place-items:center;border:0;background:none}
 .ws-site .me .av{grid-row:auto}

@@ -111,12 +111,16 @@ async function build(rows, who, o) {
     const L = MAKE.lists({ rows: data.properties, documents: data.documents, today,
       jobs: built({ requests: rows.requests || [] }).filter(keep).filter(j => !j.closed) });
     const ready = [], wait = [];
+    // a home for sale that Elliman's latest read didn't show: Errors says so after 3 days, a piece shouldn't wait that long to be questioned
+    const feed = {}; (rows.elliman || []).forEach(d => { if (d.last_seen) feed[d.de_listing_id] = nyDay(d.last_seen); });
+    const newest = Object.keys(feed).map(k => feed[k]).sort().pop(), ofEl = {}; data.properties.forEach(p => { ofEl[p.id] = p.de_listing_id; });
+    const gone = j => { const d = j.stage === 'Live' && feed[ofEl[j.id]]; return d && d < newest ? 'Last on Elliman\'s site ' + D(d) + ', so check it\'s still for ' + (j.kind === 'rental' || j.type === 'rental' ? 'rent' : 'sale') : ''; };
     L.make.forEach(x => {
       const pic = x.items.filter(i => /^Photos/.test(i.text))[0], rest = x.items.filter(i => i !== pic), m9 = (x.job.match || []).filter(m => m.code === 'M9')[0], ended = m9 && m9.values && m9.values.exclusiveExpiresOn;
       const have = pic && (/\((\d+) raw/.exec(pic.text) || [])[1], few = pic && (/only (\d+) edited/.exec(pic.text) || [])[1];
       const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos first (none yet)';
       const make = rest.filter(i => i.kind !== 'stale' && i.kind !== 'folder').map(i => i.text), old = rest.filter(i => i.kind === 'stale').map(i => 'Redo the ' + small(i.text).replace('(out of date: ', '(').replace(/\(([^)]*)\)$/, '($1 changed)').replace(' (out of date changed)', '')), folder = rest.filter(i => i.kind === 'folder').map(i => i.text);
-      const first = [ended ? 'Its exclusive ended ' + D(ended) + ', so check before making anything' : '', shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
+      const first = [ended ? 'Its exclusive ended ' + D(ended) + ', so check before making anything' : '', gone(x.job), shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
       (first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true,
         text: [make.length ? cap(CH.and(make.map(small))) : ''].concat(old, folder).filter(Boolean).join('. ') || first }, rest.length && first ? { then: first } : {}));
     });

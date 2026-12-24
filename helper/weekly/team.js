@@ -46,7 +46,7 @@ async function readRows(db, now) {
   const at = new Date(now), from = new Date(at.getTime() - 8 * 864e5).toISOString();
   const first = SHOW.addDays(nyDay(at), -15), last = new Date(at.getTime() + 16 * 864e5).toISOString();
   const soft = p => p.catch(() => null);
-  const [properties, pitches, devProjects, changes, documents, waiting, working, claims, events, typed] = await Promise.all([
+  const [properties, pitches, devProjects, changes, documents, waiting, working, claims, events, typed, elliman] = await Promise.all([
     db.select('properties'), db.select('pitches'), db.select('dev_projects'),
     db.select('changes', null, 'id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,source', { order: 'at.desc', where: ['at=gte.' + from] })   // no limit: the server cuts any one request at 1,000 rows, so a busy week is read in pages
     ,
@@ -54,11 +54,12 @@ async function readRows(db, now) {
     db.select('piece_requests', { status: 'waiting' }, 'property_id,tool,status').catch(() => []), db.select('piece_requests', { status: 'working' }, 'property_id,tool,status').catch(() => []),
     db.select('match_claims', null, 'owner_table,owner_id,key,claimed_at,fixed_at').catch(() => []),
     soft(db.select('calendar_events', null, 'event_key,kind,starts_at,ends_at,cancelled,market,property_id,agent_ids,notes_feedback', { limit: 1000, order: 'starts_at.desc', where: ['starts_at=gte.' + first, 'starts_at=lte.' + last] })),
-    soft(db.select('typed_showings', null, 'id,event_key,property_id,shown_on,separate,created_at', { limit: 500, order: 'shown_on.desc', where: ['shown_on=gte.' + first] }))
+    soft(db.select('typed_showings', null, 'id,event_key,property_id,shown_on,separate,created_at', { limit: 500, order: 'shown_on.desc', where: ['shown_on=gte.' + first] })),
+    soft(db.select('de_listings', null, 'de_listing_id,last_seen'))   // the day Elliman last showed each, so a home gone from it isn't called ready
   ]);
   // only that a showing has feedback, never its words (a line is never blank, 0032)
   const feedback = await soft(db.select('showing_feedback', null, 'id,event_key,created_at', { limit: 1000, order: 'created_at.desc', where: ['created_at=gte.' + first] }));
-  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, requests: waiting.concat(working), claims, events, typed, feedback };
+  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, requests: waiting.concat(working), claims, events, typed, feedback, elliman };
 }
 
 /* answers select() from a backup folder's files: equals, gte, lte, in key order as given, limit. The private deal tables are refused */

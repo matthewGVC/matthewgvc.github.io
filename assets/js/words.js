@@ -65,7 +65,7 @@
   // each Errors check by a short name; the code stays in the hover for Matt
   var CHECK = {
     M1: 'Stage', M2: 'Not in both', M3: 'Price', M4: 'Beds, baths, size', M5: 'Closing date', M6: 'Folder',
-    M7: 'Missing link', M8: 'Marketing step', M9: 'Exclusive expired', M10: 'Missing basics', M11: 'Agents',
+    M7: 'Asana link', M8: 'Marketing step', M9: 'Exclusive expired', M10: 'Missing basics', M11: 'Agents',
     M12: 'Late work', M13: 'Checklist open', M14: 'Asana section', M15: 'Listing date passed', M16: 'Point Person',
     M17: 'Your value', M18: 'Folder found', M19: 'Maybe the same listing', M20: 'Old record', M21: 'Deal stuck',
     M22: 'Original price', M23: 'Missing date', M24: 'Old deal date', M25: 'Not on Elliman',

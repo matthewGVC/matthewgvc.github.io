@@ -26,7 +26,7 @@
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
-             homes    the other listings of this home, by place (M43; the helper's)
+             homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
@@ -650,6 +650,13 @@
       var knowDe = (de && de.listingUrl) || core.listingUrl || null;
       if (empty(aDrive) && knowDrive) add('M7', 'M7:drive', 'Asana\'s Drive Link is empty; paste ' + knowDrive, { field: 'Drive Link', paste: knowDrive }, 'Asana');
       if (empty(f['🛜 Elliman Link']) && knowDe) add('M7', 'M7:elliman', 'Asana\'s Elliman Link is empty; paste ' + knowDe, { field: 'Elliman Link', paste: knowDe }, 'Asana');
+      // the link is there but it is another listing of this home's: a new house still carrying the old house's (401 Brown St)
+      var linkNo = (/\/(\d+)\/?(?:[?#].*)?$/.exec(String(f['🛜 Elliman Link'] || '').trim()) || [])[1];
+      var theirs = linkNo && linkNo !== String(job.de_listing_id || '') ? (ctx.homes || []).filter(function (h) { return String(h.de_listing_id || '') === linkNo; })[0] : null;
+      if (theirs) {
+        var whose = theirs.stage === 'Sold' ? 'an earlier sale of this address' : theirs.stage === 'Rented' ? 'an earlier rental of this address' : 'another listing at this address';
+        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Paste ' + knowDe + ' instead.' : 'Clear it until this one is on DE.'), { field: 'Elliman Link', link: linkNo, other: theirs.id }, 'Asana');
+      }
     }
 
     /* M8: a marketing step vs the file on Drive (D60); never the Just Listed email (D74) */
@@ -706,7 +713,9 @@
       if (missing.length) {
         var words = missing.map(function (m) { return 'no ' + m; });
         var said = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0];
-        add('M10', 'M10', 'Asana task has ' + said + '.', { missing: missing }, 'Asana');
+        // a home still being built has a status of its own; the section it already sits in says so
+        var pick = missing[0] === 'Listing Status' && /TJ New Dev/i.test(String(a.section || '')) ? ' Its section is TJ New Dev, so pick TJ New Dev as the status.' : '';
+        add('M10', 'M10', 'Asana task has ' + said + '.' + pick, { missing: missing }, 'Asana');
       }
 
       /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds.
@@ -949,7 +958,7 @@
     M4: 'Beds, baths or square feet differ between DE and Asana.',
     M5: 'The closing date in Asana and on DE are more than 3 days apart.',
     M6: 'A Drive folder problem: none linked once the job is in Prep or later (off market too), the linked folder is gone, or Asana\'s Drive Link points elsewhere.',
-    M7: 'An Asana link is empty but the workspace knows it (Drive Link or Elliman Link). The line has the link to paste.',
+    M7: 'An Asana link is empty but the workspace knows it (Drive Link or Elliman Link), and the line has the link to paste. Or its Elliman Link opens another listing at the same address.',
     M8: 'A marketing step and Drive disagree: ticked in Asana with no file, or the file has been there a week and the step is still open.',
     M9: 'The exclusive has expired while the listing is still Live.',
     M10: 'Asana is missing basics once Live: Listing Status, address or Listing Date.',

@@ -747,6 +747,7 @@ function req(method, p, headers, body) {
   check('daily jobs line: everything on', dailyJobsLine({ asanaToken: 't', driveFollowsNames: true }, { budget: true, calendar: true, mail: true }),
     'Daily jobs on: DE 7:00, scan 2:00, backup 2:30, facts backup 2:45, Asana every 30 minutes (full 3:00, People 3:15), edits to Asana every minute, the pipeline read 4:30, the track record 4:45, the budget read hourly, the calendar read once an hour, Drive following Asana renames every minute, the Sunday email 18:00.');
 
+  check('daily jobs line: the team\'s weekly emails are named only when they are on', [dailyJobsLine({}, { teamWeekly: true }).includes('the team\'s weekly emails Sundays 18:00 New York'), dailyJobsLine({}, { mail: true }).includes('team')], [true, false]);
   check('daily jobs line: the leads read is named only when the key file exists', [dailyJobsLine({}, { leads: true }).includes('the leads read 5:00 (counts only)'), dailyJobsLine({}, {}).includes('leads')], [true, false]);
   {
     const { leadsJobs, leadsReady } = require('../helper/runner.js');

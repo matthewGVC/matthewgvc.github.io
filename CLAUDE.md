@@ -229,6 +229,7 @@ seen it, read it before you change or explain that feature, and keep it current 
 - `roles-and-asana-moves.md`: who may see and do what, stage moves and dates sent to Asana, the switches for each market
 - `overview-and-search.md`: the Overview cards, a job that hasn't moved, the search and what is nearby
 - `deals-and-cheat-sheet.md`: the Cheat Sheet, sellers, deal records, the track record and its map
+- `weekly-emails.md`: the team's Sunday emails, built and switched off
 - `showsheet.md`: the Showsheet Generator, the most asked-for change
 
 Always true, whichever file you are in: nothing is written to Follow Up Boss or to the calendar; Asana stays the master of which listings exist, their stage and

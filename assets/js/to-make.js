@@ -69,6 +69,8 @@
     var c = ((((row.scan || {}).health || {}).counts) || {}).photos;
     if (!c || empty(c.usable)) return track.photos.file ? '' : 'Photos';
     if (c.usable >= PHOTOS_ENOUGH) return '';
+    // photos already picked for its pieces are photos, whatever their folder is called ("Virtual Staging - Edits" isn't in the count)
+    if ((row.photo_order || []).filter(function (p) { return !/raw/i.test(String(p).split('/').slice(0, -1).join('/')); }).length >= PHOTOS_ENOUGH) return '';
     if (c.usable > 0) return 'Photos (only ' + c.usable + ' edited)';
     return c.raw > 0 ? 'Photos (' + c.raw + ' raw, none edited)' : 'Photos (none in the Photos folder)';
   }

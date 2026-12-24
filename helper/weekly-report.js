@@ -38,6 +38,9 @@ const WORDS = require('../assets/js/words.js');
 const MK = require('../assets/js/markets.js');
 const L = require('../assets/js/leads.js');
 const S = require('../assets/js/showings.js');
+const SINCE = require('../assets/js/since.js');
+const MS = require('../assets/js/dev-milestones.js');
+const CH = require('./weekly/changed.js');
 
 const SITE = 'https://matthewgvc.github.io/workspace/';
 const DEAL_KEYS = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'];
@@ -55,12 +58,47 @@ const C = { navy: '#00273A', sky: '#53C7DC', cyan: '#00A1C4', bone: '#E5E5E5', p
   soft: '#33525F', rule: '#D3D4D0', danger: '#8C3A2B' };
 const SERIF = "Georgia,'Times New Roman',serif", SANS = 'Arial,Helvetica,sans-serif';
 
+/* opts.tidy (an admin's copy, stage 13): the same email with a date beside each For Monday home, one plain line a job under What changed
+   (what it moved to, the price, the date it holds now; no Asana housekeeping), and the pieces made by name. Off for Matt's own. */
+const DAY_OF = { M34: 'ccOn', M9: 'exclusiveExpiresOn', M27: 'exclusiveExpiresOn' };
+const NOT_NEWS = /^(Found in Asana|Asana task|Linked to Asana|Filled from Asana)|, in Asana$/;
+function news(rows, jobs, week, from, now, today) {
+  const by = {}, prop = {}, out = {};
+  week.forEach(c => { const k = c.property_id || c.pitch_id; if (k && !{ seed: 1, match: 1, folder: 1, doc: 1 }[c.source]) (by[k] = by[k] || []).push(c); });
+  (rows.properties || []).forEach(p => { prop[p.id] = p; });
+  const dev = {}; (rows.devProjects || []).forEach(d => { dev[d.id] = d; });
+  const add = (j, t) => { const g = out[j.name] = out[j.name] || { href: j.href, lines: [], made: [] }; if (t && !g.lines.includes(t)) g.lines.push(t); return g; };
+  const seen = {}, own = {}; jobs.forEach(j => { if (j.type !== 'development') own[j.id] = true; });   // a home with a line of its own keeps its news
+  jobs.filter(j => j.type === 'development').concat(jobs.filter(j => j.type !== 'development')).forEach(j => {
+    const ids = [j.id].concat((j.homes || []).map(h => h.id), (dev[j.id] || {}).house_listing_id || []);
+    const moved = [];
+    [...new Set(ids)].filter(id => !seen[id] && (id === j.id || !own[id])).forEach(id => {
+      seen[id] = true;
+      const got = (by[id] || []).slice().sort((a, b) => a.at < b.at ? -1 : 1), p = prop[id];
+      CH.made(got, j).forEach(t => add(j, '').made.push(t.replace(/^New /, '')));
+      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'A home added' : 'New on the board' + (j.stage ? ', ' + j.stage : '')); return; }
+      const move = got.filter(c => c.field === 'stage')[0], cost = got.filter(c => c.field === 'price' && c.old_value != null && c.new_value != null);
+      if (move && j.type !== 'development' && move.old_value && move.old_value !== j.stage) add(j, 'Moved to ' + W.stageWord(j.stage, j.kind, p && p.asana));
+      if (move && j.type === 'development' && p && move.old_value && move.old_value !== p.stage) add(j, p.label + ' moved to ' + W.stageWord(p.stage, p.kind, p.asana));
+      const was = cost.length && cost[0].old_value, is = cost.length && cost[cost.length - 1].new_value;
+      if (cost.length && was !== is) add(j, /^9{5,}$/.test(String(was)) ? 'Price set, ' + W.money(is) : 'Price ' + W.money(was) + ' → ' + W.money(is));   // 999,999 stands in for no price yet
+      if (p && !j.closed && j.stage !== 'Off market') CH.dates(got, p.milestones, today).forEach(d => moved.push({ label: p.label, d }));
+      got.filter(c => !c.field && c.note && !NOT_NEWS.test(c.note)).forEach(c => add(j, c.note));
+    });
+    CH.homeDates(moved, j.name).forEach(d => { const g = add(j, d.text); if (d.key === 'estListingOn' && d.on) g.lists = d.short; });
+  });
+  SINCE.devLines({ devs: jobs.filter(j => j.type === 'development').map(j => ({ id: j.id, name: j.name, href: j.href, live: W.isLiveDev(j), row: dev[j.id] || {}, homes: [] })),
+    changes: week.filter(c => c.dev_project_id && !c.property_id && (c.field !== 'facts' || c.new_value === ((dev[c.dev_project_id] || {}).facts || {}).completion)), from, now,
+    phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL, dateKeys: [], factNames: [] }).forEach(l => add(l, l.text));
+  return out;
+}
+
 function build(rows, opts) {
   const today = opts.today, market = opts.market || '', weekAgo = addDays(today, -7), soon = addDays(today, 14);
   const all = W.buildJobs({ properties: rows.properties || [], pitches: rows.pitches || [], devProjects: rows.devProjects || [],
     changes: rows.changes || [], documents: rows.documents || [] }, today);
   // our own purchases (side 'buy') are never a listing of ours
-  const jobs = all.filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && j.name !== TEST_JOB && (!market || j.market === market));
+  const jobs = (opts.tidy ? CH.cleanNames(all, rows) : all).filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && j.name !== TEST_JOB && (!market || j.market === market));
   const listings = jobs.filter(j => j.type === 'listing' || j.type === 'rental');
   // live developments only: a possible return or a finished one isn't work this week (0036)
   const devs = jobs.filter(j => j.type === 'development' && W.isLiveDev(j));
@@ -93,11 +131,20 @@ function build(rows, opts) {
   const oldErrors = jobs.reduce((n, j) => n + (j.match || []).filter(m => m.since && m.since <= weekAgo).length, 0);
 
   /* the agenda, by rules: what needs a decision on Monday. Deal dates are their own section, not repeated here */
-  const agenda = [];
+  const agenda = [], people = opts.tidy ? require('./roster.js').roster() : [];
+  const who = j => opts.tidy ? CH.and((j.agentIds || []).map(id => people.filter(p => p.id === id)[0]).filter(Boolean).map(p => p.name.split(' ')[0])) : '';
   AGENDA_CHECKS.forEach(code => {
     const hit = listings.filter(j => (j.match || []).some(m => m.code === code));
-    if (hit.length) agenda.push({ title: WORDS.check(code), jobs: hit.map(j => ({ job: j })) });
+    if (opts.tidy && code === 'M34') live.forEach(j => { const k = j.type === 'listing' && W.closingDate(j, today); if (k && k.on && k.on < today && k.label === 'Contract closing' && !hit.includes(j)) hit.push(j); });   // the days before the Errors line starts too
+    const dayFor = j => { const m = (j.match || []).filter(x => x.code === code)[0]; return (!opts.tidy ? '' : m && m.values ? m.values[DAY_OF[code]] : code === 'M34' ? (W.closingDate(j, today) || {}).on : '') || ''; };
+    if (opts.tidy) hit.sort((a, b) => dayFor(a) < dayFor(b) ? 1 : dayFor(a) > dayFor(b) ? -1 : 0);   // newest first
+    const on = j => { const d = dayFor(j); return [who(j), d ? CH.day(d, today) : ''].filter(Boolean).join(', '); };
+    if (hit.length) agenda.push({ title: opts.tidy && code === 'M28' ? 'Sold or rented, still open in Asana' : WORDS.check(code), jobs: hit.map(j => ({ job: j, note: on(j) })) });
   });
+  if (opts.tidy) {   // a unit in a building closes when the building does, so it isn't asked about
+    const none = live.filter(j => j.type === 'listing' && j.stage === 'In contract' && (!j.devProjectId || j.ownListing) && !(W.closingDate(j, today) || {}).on);
+    if (none.length) agenda.splice(agenda.length && agenda[0].title === WORDS.check('M34') ? 1 : 0, 0, { title: 'In contract, no closing date', jobs: none.map(j => ({ job: j, note: who(j) })) });
+  }
   const lateDevs = scheduled.filter(d => d.late.length);
   if (lateDevs.length) agenda.push({ title: 'Development work past target', jobs: lateDevs.map(d => ({ job: d.job, note: String(d.late.length) })) });
   if (oldErrors) agenda.push({ title: 'Errors open over a week', text: oldErrors + ' of the ' + errors + ' on the Errors page' });
@@ -116,12 +163,25 @@ function build(rows, opts) {
     if (!g.lines.includes(line)) g.lines.push(line);
   });
 
+  let lists = [];
+  if (opts.tidy) {
+    const at = opts.now ? new Date(opts.now).getTime() : Date.parse(today + 'T23:59:59Z'), n = news(rows, jobs, week7, at - SINCE.WEEK, at, today);
+    lists = Object.keys(n).filter(k => n[k].lists && n[k].lines.length === 1).sort().map(k => ({ name: k, href: n[k].href, text: n[k].lists }));
+    lists.forEach(x => { n[x.name].lines = []; });
+    [byJob, made].forEach(o => Object.keys(o).forEach(k => { delete o[k]; }));
+    Object.keys(n).forEach(k => {
+      if (n[k].lines.length) byJob[k] = { href: n[k].href, lines: n[k].lines.map(plain) };
+      if (n[k].made.length) made[k] = { href: n[k].href, what: n[k].made.join(', ') };
+    });
+  }
+
   const stale = live.filter(j => (j.stalePieces || []).length);
   const s = W.overviewStats(live);
   const counts = { live: s.live, contract: s.contract, closed: closed.length, upcoming: upcoming.length, agenda: agenda.length, errors };
 
+  const whole = n => opts.tidy && String(n).length < 28 ? 'white-space:nowrap;' : '';   // an address stays on one line
   /* the email: tables and inline styles only, so Gmail and Outlook lay it out the same */
-  const link = j => j ? '<a href="' + esc(SITE + j.href) + '" style="color:' + C.navy + ';font-weight:bold;text-decoration:none;border-bottom:1px solid ' + C.sky + '">' + esc(j.name) + '</a>' : '';
+  const link = j => j ? '<a href="' + esc(SITE + j.href) + '" style="' + whole(j.name) + 'color:' + C.navy + ';font-weight:bold;text-decoration:none;border-bottom:1px solid ' + C.sky + '">' + esc(j.name) + '</a>' : '';
   const muted = t => '<span style="color:' + C.soft + '">' + t + '</span>';
   const sec = (title, body, note) => body ? '<tr><td style="padding:32px 40px 0">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>' +
@@ -148,13 +208,17 @@ function build(rows, opts) {
   const preview = [upcoming.length ? upcoming.length + ' deal date' + (upcoming.length === 1 ? '' : 's') + ' in the next two weeks' : 'No deal dates in the next two weeks',
     agenda.length ? agenda.length + ' topic' + (agenda.length === 1 ? '' : 's') + ' for Monday' : null, closed.length ? closed.length + ' closed' : null].filter(Boolean).join(' · ');
 
-  const agendaBody = rowsOf(agenda.map(a => ({ body: '<b>' + esc(a.title) + '</b><br>' + (a.text ? muted(esc(a.text)) :
+  const count = code => ((agenda.filter(a => a.title === WORDS.check(code))[0] || {}).jobs || []).length, some = (n, one, more, end) => n ? n + ' ' + (n === 1 ? one : more) + ' ' + end : null;
+  const tidyPreview = [some(count('M34'), 'closing', 'closings', 'past due'), some(count('M9'), 'exclusive', 'exclusives', 'ended'), some(count('M27'), 'exclusive', 'exclusives', 'ending'),
+    some(upcoming.length, 'deal date', 'deal dates', 'ahead')].filter(Boolean).join(' · ');
+
+  const agendaBody = rowsOf(agenda.map(a => ({ body: '<b>' + esc(a.title) + '</b><br>' + (a.text ? muted(esc(a.text).replace('Errors page', opts.tidy ? '<a href="' + SITE + 'match/" style="color:' + C.navy + '">Errors page</a>' : 'Errors page')) :
     a.jobs.map(x => link(x.job) + (x.note ? ' ' + muted('(' + esc(x.note) + ')') : '')).join(', ')) })));
   const dealsBody = rowsOf(upcoming.map(u => ({ lead: esc(W.fmtDay(u.on)), body: link(u.job) + ' ' + muted('· ' + esc(u.label)) })));
   const devBody = scheduled.length || unscheduled.length ? rowsOf(scheduled.map(d => ({ body: link(d.job) +
     '<span style="float:right;font:13px ' + SANS + ';color:' + C.soft + '">' + d.done + ' of ' + d.total + ' done</span>' + bar(d.done, d.total) +
     '<span style="font-size:13px;color:' + C.soft + '">' + [d.late.length ? '<b style="color:' + C.danger + '">' + d.late.length + ' past target</b>, oldest ' +
-      esc(d.late.slice(0, 2).map(t => t.name.trim() + ' (' + W.fmtDay(t.dueOn) + ')').join(', ')) : null,
+      esc(d.late.slice(0, 2).map(t => t.name.trim() + ' (' + (opts.tidy ? CH.day(t.dueOn, today) : W.fmtDay(t.dueOn)) + ')').join(', ')) : null,
     d.due.length ? d.due.length + ' due in the next two weeks' : null, !d.late.length && !d.due.length ? 'nothing due in the next two weeks' : null].filter(Boolean).join(' · ') + '</span>' }))
       .concat(unscheduled.length ? [{ body: '<b>No schedule linked yet</b><br>' + unscheduled.map(d => link(d.job)).join(', ') }] : [])) : '';
   // jobs with the very same change (four houses joining developments) share one row
@@ -163,8 +227,8 @@ function build(rows, opts) {
     const t = byJob[n].lines.slice(0, 4).join('; ') + (byJob[n].lines.length > 4 ? '; and ' + (byJob[n].lines.length - 4) + ' more' : '');
     (sameText[t] = sameText[t] || []).push(n);
   });
-  const jobLink = n => '<a href="' + esc(SITE + byJob[n].href) + '" style="color:' + C.navy + ';font-weight:bold;text-decoration:none;border-bottom:1px solid ' + C.sky + '">' + esc(n) + '</a>';
-  const changedBody = rowsOf(Object.keys(sameText).sort((x, y) => sameText[x][0] < sameText[y][0] ? -1 : 1).map(t => ({ body: sameText[t].map(jobLink).join(', ') + '<br>' + muted(esc(t)) })));
+  const jobLink = n => '<a href="' + esc(SITE + byJob[n].href) + '" style="' + whole(n) + 'color:' + C.navy + ';font-weight:bold;text-decoration:none;border-bottom:1px solid ' + C.sky + '">' + esc(n) + '</a>';
+  const changedBody = rowsOf(Object.keys(sameText).sort((x, y) => sameText[x][0] < sameText[y][0] ? -1 : 1).map(t => ({ body: sameText[t].map(jobLink).join(', ') + '<br>' + muted(esc(t)) })).concat(lists.length ? [{ body: '<b>Expected listing dates set or moved</b><br>' + lists.map(x => link(x) + ' ' + muted('(' + esc(x.text) + ')')).join(', ') }] : []));
   /* leads: counts per place per day, every-market edition only; a read that failed (rows.leads null) draws nothing */
   const leadsBody = market ? '' : (() => {
     const lead = rows.leads, ny = opts.nyToday || today;
@@ -201,15 +265,16 @@ function build(rows, opts) {
       g.n + (g.n === 1 ? ' showing' : ' showings') + (g.need ? ', ' + g.need + (g.need === 1 ? ' needs feedback' : ' need feedback') : '') })));
   })();
   const newsletterBody = rowsOf(rows.newsletter && !market ? [{ body: esc(rows.newsletter) }] : []);   // only when something is wrong
-  const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n })).join(', ') }] : [])
+  const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n }) + (made[n].what ? ' ' + muted('(' + esc(made[n].what) + ')') : '')).join(', ') }] : [])
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label).join(', ')) + ')')).join(', ') }] : []));
 
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    '<meta name="color-scheme" content="light only"><title>' + esc('Week to ' + W.fmtDay(today)) + '</title></head>' +
+    '<meta name="color-scheme" content="light only"><title>' + esc('Week to ' + W.fmtDay(today)) + '</title>' +
+    (opts.tidy ? '<style>@media (max-width:520px){.out{padding:0!important}.in td[style*="32px 40px"],.in td[style*="28px 40px"],.in td[style*="36px 40px"]{padding-left:20px!important;padding-right:20px!important}}</style>' : '') + '</head>' +
     '<body style="margin:0;padding:0;background:' + C.bone + '">' +
-    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.bone + '">' + esc(preview) + '</div>' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + C.bone + '"><tr><td align="center" style="padding:24px 12px">' +
-    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:' + C.paper + '">' +
+    '<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:' + C.bone + '">' + esc(opts.tidy && tidyPreview || preview) + '</div>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:' + C.bone + '"><tr><td' + (opts.tidy ? ' class="out"' : '') + ' align="center" style="padding:24px 12px">' +
+    '<table' + (opts.tidy ? ' class="in"' : '') + ' role="presentation" width="640" cellpadding="0" cellspacing="0" style="width:100%;max-width:640px;background:' + C.paper + '">' +
     /* the navy head: the team, the week, the four figures */
     '<tr><td style="background:' + C.navy + ';padding:28px 40px 28px">' +
     '<div style="font:bold 12px/1 ' + SANS + ';letter-spacing:.24em;text-transform:uppercase;color:' + C.paper + '">The GVC Team</div>' +
@@ -217,7 +282,7 @@ function build(rows, opts) {
     '<div style="font:12px/1 ' + SANS + ';letter-spacing:.08em;text-transform:uppercase;color:' + C.cyan + '">' + esc(where) + '</div>' +
     '<h1 style="margin:8px 0 0;font:normal 34px/1.15 ' + SERIF + ';color:' + C.paper + '">The week to ' + esc(W.fmtDay(today)) + '</h1>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px"><tr>' +
-    figure(s.live, 'Active') + figure(s.contract, 'In contract') + figure(closed.length, 'Closed this week') + figure(errors, 'Errors open', errors > 0) +
+    figure(s.live, 'Active') + figure(s.contract, 'In contract') + figure(closed.length, opts.tidy ? 'Closed 7\u00a0days' : 'Closed this week') + figure(errors, opts.tidy ? 'To fix' : 'Errors open', errors > 0) +
     '</tr></table></td></tr>' +
     sec('For Monday', agendaBody, agenda.length ? agenda.length + ' topic' + (agenda.length === 1 ? '' : 's') : '') +
     sec('Deal dates', dealsBody, 'next two weeks') +
@@ -233,6 +298,7 @@ function build(rows, opts) {
     '</tr></table>' +
     '<p style="margin:18px 0 0;font:12px/1.5 ' + SANS + ';color:' + C.soft + '">Sent every Sunday evening. Questions or something wrong? Reply to this email and it reaches Matt.</p>' +
     '</td></tr></table></td></tr></table></body></html>';
+  if (opts.tidy) return { subject: 'GVC week to ' + W.fmtDay(today) + (tidyPreview ? ': ' + tidyPreview.split(' · ').slice(0, 2).join(', ') : ''), html: html.replace(/>The week to (\d+) (\w+)/, '>The week to $1&nbsp;$2'), counts };
   return { subject: 'GVC week to ' + W.fmtDay(today) + (market ? ' · ' + MK.name(market) : ''), html, counts };
 }
 
@@ -249,7 +315,7 @@ function endOfDay(day) {
 async function readRows(db, now) {
   const [properties, pitches, devProjects, changes, documents] = await Promise.all([
     db.select('properties'), db.select('pitches'), db.select('dev_projects'),
-    db.select('changes', null, '*', { order: 'at.desc', limit: 2000 }), db.select('documents').catch(() => [])
+    db.select('changes', null, '*', { order: 'at.desc', where: ['at=gte.' + new Date(new Date(now).getTime() - 30 * 864e5).toISOString()] }), db.select('documents').catch(() => [])
   ]);
   return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, leads: await readLeads(db), showings: await readShowings(db, now) };
 }

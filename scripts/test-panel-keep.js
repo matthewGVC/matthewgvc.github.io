@@ -69,7 +69,7 @@ const go = (page, nav, o) => page.goto(BASE + '/workspace/' + (o && o.top ? '_to
 const panel = page => page.evaluate(() => {
   const t = document.querySelector('.top'), nav = [...document.querySelectorAll('.nav a')], me = document.getElementById('wsMe');
   return { panels: document.querySelectorAll('.top').length, tabs: nav.map(a => a.dataset.nav), cur: nav.filter(a => a.hasAttribute('aria-current')).map(a => a.dataset.nav), name: me && me.getAttribute('data-name'),
-    count: (nav.filter(a => a.dataset.nav === 'match')[0] || { dataset: {} }).dataset.count || null, sync: (document.getElementById('wsFootSync') || {}).textContent, ready: document.body.classList.contains('who-ready'), pad: getComputedStyle(document.body).paddingLeft };
+    count: (nav.filter(a => a.dataset.nav === 'match')[0] || { dataset: {} }).dataset.count || null, sync: (document.getElementById('wsFootSync') || {}).textContent, foot: (f => f && getComputedStyle(f).visibility)(document.querySelector('.foot')), ready: document.body.classList.contains('who-ready'), pad: getComputedStyle(document.body).paddingLeft };
 });
 const kept = page => page.evaluate(() => sessionStorage.getItem('gvc.ws.panel') !== null);
 const holder = () => { let free; const p = new Promise(r => { free = r; }); return [p, free]; };
@@ -92,8 +92,8 @@ const holder = () => { let free; const p = new Promise(r => { free = r; }); retu
   });
   await go(p, 'calendar', { held: true });
   let now = await panel(p);
-  check('next page, before the database answers: the whole panel, one of it, the highlight moved, the page still waiting',
-    [now.panels, now.tabs, now.cur, now.name, now.count, now.sync, now.ready, now.pad], [1, FULL, ['calendar'], 'Matt Bloomfield', '12', before.sync, false, before.pad]);
+  check('next page, before the database answers: the whole panel, one of it, the highlight moved, the page still waiting, its footer not shown at the top',
+    [now.panels, now.tabs, now.cur, now.name, now.count, now.sync, now.ready, now.pad, now.foot], [1, FULL, ['calendar'], 'Matt Bloomfield', '12', before.sync, false, before.pad, 'hidden']);
   free(); await p.waitForSelector('body.who-ready'); await p.waitForLoadState('networkidle');
   now = await p.evaluate(() => { const top = document.querySelector('.top'); return [top === window.__top, document.querySelector('.nav a') === window.__firstTab, top.innerText + [...top.querySelectorAll('.nav a')].map(a => a.outerHTML).join() === window.__was, getComputedStyle(document.querySelector('main')).visibility]; });
   check('once it answers: the same panel, the same tabs, the same words, and the page shows', now, [true, true, true, 'visible']);
@@ -157,6 +157,11 @@ const holder = () => { let free; const p = new Promise(r => { free = r; }); retu
   // her role changes while the panel is kept: right once the database answers
   await go(p, 'calendar'); t.st.role = 'admin'; await go(p, 'cheat'); now = await panel(p); check('a role that changed is put right by the database\'s answer', [now.tabs, now.cur], [FULL.slice(0, 6), ['cheat']]);
   t.st.role = null;
+
+  // the check itself fails (offline, or a sign-in that ran out): no name or tabs left from the kept panel
+  await t.ctx.route('**/auth/v1/user', r => r.abort()); await go(p, 'calendar'); now = await panel(p);
+  check('the check fails: the kept name, role and tabs go', [now.tabs, now.name, await p.getAttribute('#wsMe', 'data-role'), await p.getAttribute('#wsMe', 'aria-label')], [[], 'Couldn\'t check', null, null]);
+  await t.ctx.unroute('**/auth/v1/user'); await t.ctx.route('**/auth/v1/user', r => r.fulfill({ json: { id: 'u-' + t.st.who, email: t.st.who + '@example.com' } })); await go(p, 'calendar');
 
   // signed out through the menu
   p.on('dialog', d => d.accept()); await p.click('#wsMe'); await Promise.all([p.waitForNavigation(), p.click('#wsMenu button:last-child')]); await p.waitForLoadState('networkidle'); now = await panel(p);

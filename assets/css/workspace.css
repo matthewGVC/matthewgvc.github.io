@@ -131,9 +131,10 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .viewas > span{flex:1;min-width:0}
 .viewas .b{min-height:40px;flex-shrink:0;background:var(--gvc-card);box-shadow:inset 0 0 0 1px var(--control-line)}
 @media (max-width:640px){ .viewas .viewas-x{display:none} }
-/* before the page knows who is here it shows one pulsing line, and the footer stays at the foot */
+/* before the page knows who is here it shows one pulsing line, and no footer */
 body[data-page]:not(.who-ready) main{min-height:80vh}
 body[data-page]:not(.who-ready) main::before{content:"";visibility:visible;display:block;height:16px;width:min(320px,60%);margin:8px 0;border-radius:6px;background:var(--gvc-line);animation:ws-wait 1.6s ease-in-out infinite}
+body[data-page]:not(.who-ready) .foot{visibility:hidden}   /* main is out of the way until then, so the footer would show at the top of the page, then drop */
 @keyframes ws-wait{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion: reduce){ body[data-page]:not(.who-ready) main::before{animation:none;opacity:.75} }
 @media print{ .viewas{display:none} }

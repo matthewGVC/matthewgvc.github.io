@@ -144,8 +144,9 @@
       '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Checking</button></span></div>' +
       '<button class="side-btn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + ph('arrows-clockwise') + '<span id="wsSyncL">Sync now</span></button></div>' +
       '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>'; };
+    var tab = function (n, root, mark) { return '<a href="' + root + n[3] + '"' + mark + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>'; };   // "Cheat" alone on the phone's tab bar
     // the panel as this person left it on the last page, already on screen (panel-keep.js); else a new one
-    var KEEP = global.GVC_PANEL, tpl = markup('') + JSON.stringify(NAV), top = KEEP && KEEP.take(tpl), drawnFor;   // drawnFor: undefined until who is here is known
+    var KEEP = global.GVC_PANEL, tpl = markup('') + NAV.map(function (n) { return tab(n, '', ''); }).join(''), top = KEEP && KEEP.take(tpl), drawnFor;   // drawnFor: undefined until who is here is known
     if (!top) {
       top = doc.createElement('header');
       top.className = 'top';
@@ -171,9 +172,7 @@
       var list = (ids || []).map(function (id) { return NAV.filter(function (n) { return n[0] === id; })[0]; }).filter(Boolean);
       // the same tabs already there (a kept panel, a second look at who is here) stay as they are
       var there = [].map.call(navEl.children, function (a) { return a.getAttribute('data-nav'); }).join();
-      if (!list.length || there !== list.map(function (n) { return n[0]; }).join()) navEl.innerHTML = list.map(function (n) {
-        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's tab bar
-      }).join('');
+      if (!list.length || there !== list.map(function (n) { return n[0]; }).join()) navEl.innerHTML = list.map(function (n) { return tab(n, root, cur(n[0])); }).join('');
       paintErrors(errCount);
     }
     // the main area stays hidden until we know who is here
@@ -629,7 +628,7 @@
 
     /* coming back to a page (Back button, a restored tab): the browser may hand over the old, frozen copy, so
        re-read it. Only when it really was restored from history, never on a normal load. */
-    global.addEventListener('pageshow', function (e) { if (e.persisted) global.location.reload(); });
+    global.addEventListener('pageshow', function (e) { if (e.persisted) { drawnFor = undefined; global.location.reload(); } });   // its panel is as old as it is: not kept
 
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');
@@ -638,7 +637,8 @@
     if (pageKey) setTimeout(function () { if (!body.classList.contains('who-ready')) failOpen(); }, 20000);   // longer than the slowest real answer (an 8 s refresh, then the members read's retries)
     function paintMe() {
       var av = doc.getElementById('wsMeAv');
-      if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); applyWho(null); return; }
+      var nobody = function (mark, title) { av.textContent = mark; me.title = title; me.setAttribute('data-name', title); me.removeAttribute('data-role'); me.removeAttribute('aria-label'); shell.me = null; };   // no name stays from a kept panel
+      if (!P || !P.signedIn()) { nobody('·', 'Not signed in'); applyWho(null); return; }
       P.whoAmI().then(function (w) {
         try {
         av.textContent = w.initials; var real = P.realName ? P.realName(w) : w.name; me.title = 'Signed in as ' + real + (w.preview ? ', viewing as ' + w.name : ''); me.setAttribute('aria-label', 'Account: ' + real + (w.preview ? ', viewing as ' + w.name : '')); shell.me = w;
@@ -652,7 +652,7 @@
         viewBar(w);
         applyWho(w);
         } catch (e) { try { applyWho(null); } catch (e2) { failOpen(); } }   // anything thrown on the way: the page's own card, never a page hidden for ever
-      }, function () { av.textContent = '?'; applyWho(null); });
+      }, function () { nobody('?', P.signedIn() ? 'Couldn\'t check' : 'Not signed in'); applyWho(null); });
     }
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');
     function closeMenu(refocus) {

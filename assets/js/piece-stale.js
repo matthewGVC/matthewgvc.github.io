@@ -36,6 +36,7 @@
        folder, or no drive-rules.js (the TV page), every record counts.
 
      GVC_STALE.words(changes) → 'price, agents'
+     GVC_STALE.UNSURE → what every page says of an 'untracked' piece: nothing tells whether it is current, so it is never called out of date
 
      Slice 5: a built_from with v: 2 names its piece (brochure, postcards,
      seller pitch, the pitch's map) and is judged by that piece's rules from
@@ -187,5 +188,7 @@
     return (changes || []).map(function (c) { return String(c.label || c.field).toLowerCase(); }).join(', ');
   }
 
-  return { stale: stale, counts: counts, words: words };
+  var UNSURE = 'Saved by hand, so the workspace can\'t tell if it\'s still current. Check its facts before you send it.';
+
+  return { stale: stale, counts: counts, words: words, UNSURE: UNSURE };
 });

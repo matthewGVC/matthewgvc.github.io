@@ -1902,7 +1902,14 @@ function part(n) {
     RU.documents = [];
     t = await open(browser, { rows: RU, path: LISTING });
     check('kit untracked: the file\'s day, no Open sheet', await sheetBits(t.page),
-      { state: '12 Oct', made: null, acts: [], build: [], header: [] });
+      { state: '12 Oct, check it', made: null, acts: [], build: [], header: [] });
+    const unsure = async () => [await text(t.page, '#kitCard [data-kit="showsheet"] .ln-v'), /can't tell if it's still current/.test(await text(t.page, '#kitCard [data-kit="showsheet"] [data-piece-unsure]')), /out of date/i.test(await text(t.page, '#kitCard [data-kit="showsheet"]'))];
+    check('kit untracked: open, it says nobody can tell, and never "out of date"', await unsure(), ['12 Oct, check it', true, false]);
+    await t.ctx.close();
+    const RUS = JSON.parse(JSON.stringify(RU));
+    RUS.properties[0].stage = 'Sold';
+    t = await open(browser, { rows: RUS, path: LISTING });
+    check('kit untracked on a sold job: the row only gives its day', await unsure(), ['12 Oct', true, false]);
     await t.ctx.close();
 
     // fresh

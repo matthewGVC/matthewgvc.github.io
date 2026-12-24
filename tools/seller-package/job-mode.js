@@ -7,7 +7,7 @@
    From the job: the subject (address, town / state / zip, beds, baths, sq
    ft, type, year built, taxes, common charges, description, features), the
    comps and the price band (the job's pitch facts: typed here, they save to
-   the job), two agents, the market's wording (Florida takes New Jersey's,
+   the job), two agents, the market (Florida prints New Jersey's wording,
    whose legal text is Florida's too). Photos: a listing's hero and picks; a
    pitch's Photos folder. The map: the job's map file (Map Studio's "Save map
    to the job"), else one dropped here by hand for this build. The deck's

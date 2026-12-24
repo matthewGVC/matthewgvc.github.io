@@ -248,7 +248,7 @@ function part(n) {
   check('brochure: parking, city and zip stay editable', await o.page.evaluate(() => ['parking', 'city', 'zip'].map(k => document.querySelector('[data-field="' + k + '"]').disabled)), [false, false, false]);
   check('brochure: photos from Drive, hero first, paperwork photo never read', [s.images.length, await o.page.evaluate(() => window.__driveLog.read.filter(p => /contract/i.test(p)).length)], [3, 0]);
   check('brochure: every level of the newest floorplan, branded', [s.floorplans.length, s.floorplans.map(f => f.name)], [2, ['Level 1 v2.jpg', 'Level 2 v2.jpg']]);
-  check('brochure: a brochure file found in the folder', await text(o.page, '#pieceState'), 'Made before the workspace kept track');
+  check('brochure: a brochure file found in the folder', await text(o.page, '#pieceState'), 'Saved by hand, so the workspace can\'t tell if it\'s still current. Check its facts before you send it.');
   check('brochure: drop zones hidden in job mode', await o.page.$eval('#imgDrop', e => getComputedStyle(e).display), 'none');
   check('brochure: agents read-only', /Change agents on the job page/.test(await text(o.page, '#rosterPick')), true);
 
@@ -578,10 +578,22 @@ function part(n) {
   // Florida: the New Jersey wording, said
   const flRows = rowsFor(); flRows.properties[0].market = 'FL';
   o = await open(browser, { path: '/tools/seller-package/?listing=100-example-st-4a', rows: flRows });
-  check('seller in Florida: New Jersey wording, said', [(await pstate(o.page)).market, /Florida has no seller deck/.test(await text(o.page, '#pieceBar'))], ['nj', true]);
+  check('seller in Florida: New Jersey wording, said', [(await pstate(o.page)).market, /Florida has no seller deck/.test(await text(o.page, '#pieceBar'))], ['fl', true]);
   await o.ctx.close();
   o = await open(browser, { path: '/tools/seller-package/' });
   check('seller: standalone has no job mode', await o.page.evaluate(() => !!window.GVC_PIECEMODE), false);
+  const deckOf = () => o.page.evaluate(() => { const t = k => document.querySelector('.pg[data-key="' + k + '"]').textContent; return {
+    on: [...document.querySelectorAll('#marketPick .on, #marketPick [aria-pressed="true"]')].map(b => b.dataset.market)[0], plan: /StreetEasy/.test(t('plan')) ? 'nyc' : /MLS syndication/.test(t('plan')) ? 'nj' : '',
+    films: document.querySelectorAll('.vid').length, foot: document.querySelector('#pages').textContent.match(/(Florida|New York|New Jersey) \u00b7 /) && RegExp.$1, shore: !!document.querySelector('#pages img[src*="img/nj/stock"], #pages img[src*="marli-drone"]') }; });
+  await o.page.evaluate(() => { document.querySelector('#marketPick [data-market="fl"]').click(); });
+  await o.page.waitForTimeout(400);
+  check('seller: the Florida button: New Jersey\'s wording, no films, Florida first, no New Jersey photo', await deckOf(), { on: 'fl', plan: 'nj', films: 0, foot: 'Florida', shore: false });
+  check('seller: the panel says there are no Florida films', /no Florida films yet/.test(await o.page.$eval('#vidMode', e => e.textContent)), true);
+  await o.page.evaluate(() => { document.querySelector('#marketPick [data-market="nyc"]').click(); const s = document.querySelector('[data-f="state"]'); s.value = 'FL'; s.dispatchEvent(new Event('input', { bubbles: true })); });
+  await o.page.waitForTimeout(400);
+  check('seller: typing FL lands on Florida, never New York\'s wording', [(await deckOf()).on, (await deckOf()).plan], ['fl', 'nj']);
+  check('seller: a deck saved before the button: Florida by its State or its agent; the others as they were', await o.page.evaluate(() => [{ market: 'nj', state: 'FL' }, { market: 'nyc', version: 'nicole-melveney' }, { market: 'nj', state: 'NJ' }, { market: 'nyc', state: 'NY' }, { market: 'xx' }]
+    .map(s => window.__piece.sanitize(s).market)), ['fl', 'fl', 'nj', 'nyc', 'nyc']);
   await o.ctx.close();
   }
 

@@ -63,7 +63,7 @@ function bindFields() {
       state[k] = el.value;
       /* Typing NJ in the State field lands the toggle on New Jersey without
          it having to be found. Only the State field does this, and only
-         while it reads as one of the two — clearing it leaves the toggle
+         while it reads as one of the three — clearing it leaves the toggle
          where it was rather than snapping back. */
       if (k === 'state') syncMarketToState();
       redraw();
@@ -127,7 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   /* The Version pick: any roster agent. That agent alone goes on the deck (one
      agent, inside the Agents section's limit of two: cover + closing), and the
-     deck moves to their market when it is one this deck prints (NJ or NYC). */
+     deck moves to their market. */
   paintVersion = P.versionPick(document.getElementById('versionPick'),
     () => P.versionId(state.version),
     v => {
@@ -135,7 +135,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (v) {
         state.agents = [v];
         const m = (GVC_AGENT(v).market || '').toLowerCase();
-        if (m === 'nj' || m === 'nyc') state.market = m;
+        if (MARKETS.some(x => x[0] === m)) state.market = m;
       }
       paintRoster(); paintMarket(); paintVideoPick(); wireReviewPick(); paintPickModes(); redraw(); GVC_UNSAVED.touch();
     });
@@ -234,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
       page.innerHTML = RENDER[PAGES[i].key](i + 1, PAGES[i]);
       // tag the rendered page so the overflow check can name it
       const pg = page.querySelector('.pg');
-      if (pg) { pg.dataset.key = PAGES[i].key; pg.dataset.n = String(i + 1); pg.dataset.market = state.market; }
+      if (pg) { pg.dataset.key = PAGES[i].key; pg.dataset.n = String(i + 1); pg.dataset.market = deckWords(); }
     }
   });
   document.fonts && document.fonts.ready.then(() => setTimeout(checkAll, 0));
@@ -269,12 +269,12 @@ document.addEventListener('DOMContentLoaded', () => {
     state.comps = [];
   };
 
-  /* NY gives New York, NJ gives New Jersey, anything else leaves the toggle
+  /* NY gives New York, NJ New Jersey, FL Florida, anything else leaves the toggle
      where it is. A deck with no property yet starts on New York: the firm is
      New York-headquartered and the plan page already reads that way. */
   const marketFromState = () => {
     const st = String(state.state || '').trim().toUpperCase();
-    return st === 'NJ' ? 'nj' : st === 'NY' ? 'nyc' : null;
+    return { NJ: 'nj', NY: 'nyc', FL: 'fl' }[st] || null;
   };
   syncMarketToState = () => {
     const m = marketFromState();
@@ -349,6 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
       state.videos = null;
       state.reviews = null;
       if (doc) DOC_ONLY.forEach(k => { if (k in doc) state[k] = doc[k]; });
+      state.market = marketOf(state);
       uid = Math.max(uid, ...state.photos.map(p => p.id || 0), 0);
       document.querySelectorAll('[data-f]').forEach(el => { el.value = state[el.dataset.f] || ''; });
       paintPhotos(); paintMap(); renderComps(); paintRoster(); paintProp(); paintVersion();
@@ -369,7 +370,7 @@ function paintPickModes() {
   document.getElementById('revHint').textContent = nR + ' of ' + REVIEW_SLOTS;
   const market = (MARKETS.filter(m => m[0] === state.market)[0] || MARKETS[0])[1];
   document.getElementById('vidMode').textContent = state.videos === null
-    ? 'Following the market — showing the ' + market + ' films.'
+    ? state.market === 'fl' ? 'Following the market. There are no Florida films yet, so the page prints its words alone.' : 'Following the market — showing the ' + market + ' films.'
     : 'Manual. Reset to market hands the choice back to the ' + market + ' films.';
   document.getElementById('revMode').textContent = state.reviews === null
     ? (agents().length

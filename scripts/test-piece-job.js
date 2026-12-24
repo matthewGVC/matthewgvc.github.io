@@ -95,7 +95,7 @@ const njHouse = job({ row: { market: 'NJ' }, facts: { beds: 4, baths: 3, halfBat
 const se = J.fill('seller', { client: 'Kept', market: 'nyc', comps: [] }, njHouse, {}).state;
 check('seller fill: subject facts', [se.address, se.beds, se.baths, se.sqft, se.ptype, se.year, se.taxes, se.city, se.state, se.zip], ['100 Example St, Residence 4A', '4', '3.5', '2800', 'Single family', '1998', '1200', 'Testville', 'NJ', '07000']);
 check('seller fill: comps, band, market, sheet-only kept', [se.comps.length, se.priceMid, se.recBand, se.market, se.client, se.features], [1, '1900000', 'mid', 'nj', 'Kept', 'Fireplace']);
-check('seller fill: Florida speaks New Jersey', J.fill('seller', {}, job({ row: { market: 'FL' } }), {}).state.market, 'nj');
+check('seller fill: Florida is its own market', J.fill('seller', {}, job({ row: { market: 'FL' } }), {}).state.market, 'fl');
 const sp = J.fill('seller', { comps: [{ address: 'stale' }] }, pitch(), {}).state;
 check('seller fill on a pitch with no comps empties them', [sp.address, sp.comps, sp.city], ['12 Sample Ln', [], 'Testville']);
 

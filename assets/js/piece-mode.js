@@ -226,7 +226,7 @@
   function stateWords(s) {
     var out = M.doc && M.doc.output;
     if (s.state === 'none') return 'Not made yet';
-    if (s.state === 'untracked') return 'Made before the workspace kept track';
+    if (s.state === 'untracked') return ST.UNSURE;
     var when = (out && out.madeAt) || M.doc.built_at;
     var made = (new Date(when).toDateString() === new Date().toDateString() ? 'Made today' : 'Made ' + day(when)) +
       (out && out.paper ? ' · ' + String(out.paper).toUpperCase() : '') + (out && out.via === 'print' ? ' · printed by hand, file not tracked' : '');

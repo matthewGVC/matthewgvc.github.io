@@ -8,7 +8,8 @@
                                       yet is grey; with nothing to say about it, it doesn't open.
                                       Floorplan, Photos and Video: the file found on Drive against Asana's step (the
                                       track). Showsheet, Brochure, Postcard, Seller Package (with its map) and Signage:
-                                      the row's word is the piece's (its date · Not made · Out of date) and is never said
+                                      the row's word is the piece's (its date · Not made · Out of date; a file saved by hand on
+                                      an open job, its date and "check it") and is never said
                                       again inside: there, one line (made or updated, older versions), what changed, who
                                       ticked it in Asana, then its actions: Make / Update (the helper, 0017:
                                       [data-build], ctx.canAsk, the newest request's state in [data-build-state]), Open
@@ -234,6 +235,7 @@
       lines = piece(esc(['Made' + (when ? ' ' + when : ''), paper === 'LETTER' ? 'Letter' : paper, out.via === 'print' ? 'printed by hand' : '', extra].filter(Boolean).join(', ')), true);
     } else if (named) lines = piece(s.state === 'none' ? 'Not made yet' : s.state === 'stale' ? 'Out of date' : 'On Drive');
     var why = reasonOf(s);
+    if (s.state === 'untracked' && !ctx.docsUnread) lines += '<div class="d" data-piece-unsure="' + esc(tool) + '">' + esc(global.GVC_STALE.UNSURE) + '</div>';
     if (why) lines += '<div class="d" data-piece-why="' + esc(tool) + '">' + esc(why) + '</div>';
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
     var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
@@ -404,8 +406,10 @@
     }
     // out of date is for everyone; what only Asana's step disagrees with is the editors'
     var has = !!cur || made || there;
+    // saved by hand: nobody can say it is current, and on a finished job nobody sends it
+    var unsure = there && !made && !ctx.docsUnread && !ctx.W.isArchived(ctx.row);
     return { title: title, done: done, has: has, html: function (slot) { return row(ctx, { key: key, title: title, stale: stale || (!ctx.slim && !!x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')), off: !has && !asked && !stale,
-      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : dayWord(ctx, at || (cur && cur.modified))), cls: stale && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
+      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', check it' : '')), cls: stale && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
       body: ctx.slim && !has ? '' : lines + asanaLines(ctx, x, has) }); } };
   }
 

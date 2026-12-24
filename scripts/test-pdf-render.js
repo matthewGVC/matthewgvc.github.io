@@ -180,9 +180,11 @@ const NJ_RENT = Object.assign({}, NJ, { kind: 'rental', price: '$6,500', taxesMo
   check('seller: no property page, an unknown market speaks New York', [d2.pages, d2.market], [11, 'nyc']);
   // a thin listing in every market: the map, the sales, the property's empty headings and the missing prices are left out
   for (const market of ['nj', 'nyc', 'fl']) {
+    const last = market === 'fl' ? 9 : 10;
     const t1 = await deck({ address: '12 Sample Lane', market, beds: '4', agents: ['john-gasdaska'], photos: [], comps: [], map: null });
-    check('seller, ' + market + ': no map page and no sales page; the numbers follow', [t1.pages, await pages(), await page.evaluate(() => [...document.querySelectorAll('.pg[data-key]')].map(p => p.dataset.key)), await page.evaluate(() => /10\s*\/\s*10|10 of 10|\b10\b/.test([...document.querySelectorAll('.pg')].pop().textContent))],
-      [10, 10, ['about', 'studio', 'property', 'strategy', 'plan', 'prep', 'reviews', 'videos', 'contact'], true]);
+    check('seller, ' + market + ': no map page and no sales page; the numbers follow', [t1.pages, await pages(), await page.evaluate(() => [...document.querySelectorAll('.pg[data-key]')].map(p => p.dataset.key)), await page.evaluate(n => new RegExp('\\b' + n + '\\b').test([...document.querySelectorAll('.pg')].pop().textContent), last)],
+      // Florida has no films yet, so no Videos page
+      [last, last, ['about', 'studio', 'property', 'strategy', 'plan', 'prep', 'reviews', ...(market === 'fl' ? [] : ['videos']), 'contact'], true]);
     check('seller, ' + market + ': only the headings with something under them, and no blank price', await page.evaluate(() => [[...document.querySelectorAll('.pg[data-key="property"] .rh-t')].map(e => e.textContent), document.querySelectorAll('.bv').length, /\$ \u2014|three figures above/.test(document.querySelector('.pg[data-key="strategy"]').textContent)]), [['The Details'], 0, false]);
   }
   check('seller: no facts at all, no property page', (await deck({ address: '12 Sample Lane', market: 'nyc', photos: [], comps: [], map: null })).pages, 9);

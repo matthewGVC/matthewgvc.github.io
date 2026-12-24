@@ -406,7 +406,7 @@ exit ends it). Run it from the main repo folder.
     again and check the process's start time; (6) read `helper.log`. **It never reruns itself:** a rerun needs the task put back in
     the Graveyard by hand and Matt told again. The test listing is then left in In Prep to List holding a second checklist; deleting
     the extra subtasks is Matt's call, by hand in Asana. Test: `node scripts/test-back-prove.js` (a made-up Asana; no network).
-- **A listing's dates, zip and Elliman link** (R9, D171; migration 0051; on for New York since 2026-12-22, its proof passed that day). `ask_fix` adds one `asana_writes` row of field
+- **A listing's dates, zip and Elliman link** (R9, D171; migration 0051; on for New York since 2026-12-22, New Jersey and Florida since 2026-12-24, its proof passed that day). `ask_fix` adds one `asana_writes` row of field
   `fix` holding every change of one save, each with what the person saw (`from`) and wants (`to`). `writeFixRow` in `asana-write.js` makes at most three calls:
   it reads the task, writes all of them in **one** write of `custom_fields` and nothing else, and reads again only when the answer is unclear. It writes only when
   Asana holds `from`, what the person saw; anything else, their own newer save included, fails "Asana has something newer" and the row's `seen` says what. It

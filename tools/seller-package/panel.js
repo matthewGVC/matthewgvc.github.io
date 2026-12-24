@@ -373,7 +373,7 @@ function paintPickModes() {
   document.getElementById('revHint').textContent = nR + ' of ' + REVIEW_SLOTS;
   const market = (MARKETS.filter(m => m[0] === state.market)[0] || MARKETS[0])[1];
   document.getElementById('vidMode').textContent = state.videos === null
-    ? state.market === 'fl' ? 'Following the market. There are no Florida films yet, so the page prints its words alone.' : 'Following the market — showing the ' + market + ' films.'
+    ? state.market === 'fl' ? 'Following the market. There are no Florida films yet, so the Videos page is left out.' : 'Following the market — showing the ' + market + ' films.'
     : state.market === 'fl' ? 'Manual. Reset to market clears these: there are no Florida films yet.' : 'Manual. Reset to market hands the choice back to the ' + market + ' films.';
   document.getElementById('revMode').textContent = state.reviews === null
     ? (agents().length

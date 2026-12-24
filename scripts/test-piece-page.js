@@ -593,6 +593,9 @@ function part(n) {
   await o.page.evaluate(() => { document.querySelector('#marketPick [data-market="fl"]').click(); });
   await o.page.waitForTimeout(400);
   check('seller: the Florida button: New Jersey\'s wording, no films, Florida first, no New Jersey photo', await deckOf(), { on: 'fl', plan: 'nj', films: 0, foot: 'Florida', shore: false });
+  const hasVideos = () => o.page.evaluate(() => !!document.querySelector('.pg[data-key="videos"]'));
+  check('seller: with no film the Videos page is left out; ticking one brings it back', [await hasVideos(), await o.page.evaluate(() => { const s = window.__piece.state; s.videos = ['none']; const b = document.querySelector('#vidPickNj input'); b.click(); return new Promise(r => setTimeout(() => r(!!document.querySelector('.pg[data-key="videos"]')), 400)); })], [false, true]);
+  await o.page.evaluate(() => { window.__piece.state.videos = null; });
   check('seller: the panel says there are no Florida films', /no Florida films yet/.test(await o.page.$eval('#vidMode', e => e.textContent)), true);
   await o.page.evaluate(() => { document.querySelector('#marketPick [data-market="nyc"]').click(); const s = document.querySelector('[data-f="state"]'); s.value = 'FL'; s.dispatchEvent(new Event('input', { bubbles: true })); });
   await o.page.waitForTimeout(400);

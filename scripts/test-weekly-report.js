@@ -48,6 +48,18 @@ const n = R.build({ properties: [prop()], changes: [{ property_id: 'p1', at: '20
   { property_id: 'p1', at: '2026-11-01T11:00:00Z', field: 'piece:showsheet', new_value: 'x.pdf', note: 'Showsheet made' }] }, { today: '2026-11-02' });
 check('notes under What changed; pieces made under Marketing', [/What changed this week[\s\S]*appraisal/.test(n.html), /Made this week[\s\S]*1 Test St/.test(n.html), /x\.pdf/.test(n.html)], [true, true, false]);
 
+/* Marketing's Out of date line names the piece (it printed "[object Object]"), and the listing the sync is tested on is nowhere */
+{
+  const T = require('../assets/js/piece-stale.js'), real = T.stale;
+  T.stale = () => ({ state: 'stale', changes: [{ field: 'flipTax', label: 'Flip tax' }] });
+  const html = R.build({ properties: [prop({ stage: 'Live', milestones: {} })], documents: [{ id: 'doc1', property_id: 'p1', tool: 'showsheet', built_from: { v: 2 } }] }, { today: '2026-11-02' }).html;
+  T.stale = real;
+  check('Out of date names the piece', [/Out of date<\/b>[\s\S]*1 Test St[\s\S]*\(Showsheet\)/.test(html), /\[object/.test(html)], [true, false]);
+  const test = R.build({ properties: [prop({ id: 't1', slug: '1-test-st-1a', label: '1 Test St - 1A', stage: 'Live', core: { address: '1 Test St - 1A' }, match: { list: [{ code: 'M43', key: 'M43', text: 'x' }] } })],
+    changes: [{ property_id: 't1', field: 'stage', old_value: 'Prep', new_value: 'Live', at: '2026-11-01T10:00:00Z', source: 'Asana' }] }, { today: '2026-11-02' });
+  check('the test listing is in no count and no line', [test.counts.live, test.counts.errors, /1 Test St - 1A/.test(test.html)], [0, 0, false]);
+}
+
 /* stage 11d: lead lines. The read day is 2026-12-13, so the week is 6 to 12 Dec; a read day is only part-read and stays out */
 const L = require('../assets/js/leads.js');
 const dev = { id: 'd1', slug: 'casa-avenida', label: 'Casa Avenida', market: 'FL', status: 'active' };

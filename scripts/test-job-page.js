@@ -1970,7 +1970,7 @@ function part(n) {
     // live Drive without the showsheet folder: last night's scan still proves a file (as the sheet's own bar does)
     t = await open(browser, { rows: RU, path: LISTING, drive: { noSheet: true } });
     await t.page.waitForTimeout(800);
-    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive');
+    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive, check it');
     await t.ctx.close();
 
     // a stale check that throws never takes the page down

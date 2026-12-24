@@ -12,7 +12,9 @@ paths:
 ## To make next (marketing's Overview)
 Marketing's Overview opens on **To make next**: each listing's next piece in bold, the rest it needs, and whether its facts can go on a piece ("Facts match
 Elliman", what is missing, or what to check). `assets/js/to-make.js` holds every rule (`node scripts/test-to-make.js`); `GVC_SEES` `marketingHome` says who gets
-it (marketing only). It makes no read of its own and has no buttons: a row opens the listing. Developments are left off, and so is a home until it is a listing of its own (D169). What a sold listing
+it (marketing only). An Active home Elliman's latest read didn't show never says its facts match: it says the day it was last there (`missed` and `facts` in
+`to-make.js`, the one place for it; marketing's Sunday email prints the same sentence, and Errors has its own line after three days, M44). The card's one read of its
+own is that day (`LAST_SHOWN`, marketing only); it has no buttons: a row opens the listing. Developments are left off, and so is a home until it is a listing of its own (D169). What a sold listing
 still owes sits at its foot for marketing, and on the Tasks card for everyone else who has one. If its script fails, the card goes and the page stays.
 
 ## Last 7 days

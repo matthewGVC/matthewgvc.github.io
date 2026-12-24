@@ -296,10 +296,15 @@ a.ov-more{display:flex;align-items:center}
           .then(function (rows) { return rows || []; }, function () { return null; });
       }),
       // the newest price changes and notes, for the word on a job that hasn't moved (stuck.js); a failed read flags nobody
-      rest('/changes?select=property_id,pitch_id,at,field,old_value&or=(field.in.(price,rent),field.is.null)&order=at.desc&limit=' + (window.GVC_STUCK ? GVC_STUCK.LIMIT : 1)).then(function (rows) { return rows || []; }, function () { return null; })
+      rest('/changes?select=property_id,pitch_id,at,field,old_value&or=(field.in.(price,rent),field.is.null)&order=at.desc&limit=' + (window.GVC_STUCK ? GVC_STUCK.LIMIT : 1)).then(function (rows) { return rows || []; }, function () { return null; }),
+      // the day Elliman last showed each listing, for To make next: marketing's Overview only. A failed read says nothing of any home
+      mine.then(function () {
+        if (!S || !S.can('marketingHome') || !window.GVC_TOMAKE) return null;
+        return rest(GVC_TOMAKE.LAST_SHOWN).then(function (rows) { return rows || []; }, function () { return null; });
+      })
     ]).then(function (r) {
       var first = !data;
-      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: S.devRows(r[2]), changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], stageMoves: (r[6] || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); }), requests: r[7] || [], showings: r[8], claims: r[9] };
+      data = { properties: r[0] || [], pitches: r[1] || [], devProjects: S.devRows(r[2]), changes: r[3] || [], todos: r[4] || [], personal: personal, documents: r[5] || [], elliman: r[11], stageMoves: (r[6] || []).filter(function (c) { return W.isArchived({ stage: c.new_value }); }), requests: r[7] || [], showings: r[8], claims: r[9] };
       stuckFrom(r[6], r[10]);
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('need')); GVC_SKEL.done($('up')); }
@@ -744,14 +749,14 @@ a.ov-more{display:flex;align-items:center}
   // what a sold or archived listing still owes, one row a listing: the lines everyone else has on their Tasks card
   function archivedOwes() { return W.archivedWork(built({ archived: true, requests: data.requests }).filter(keep).filter(W.isArchived).filter(inMarket), today); }
   function makeCard() {
-    var L = window.GVC_TOMAKE.lists({ rows: data.properties, documents: data.documents, today: today,
+    var L = window.GVC_TOMAKE.lists({ rows: data.properties, documents: data.documents, today: today, elliman: data.elliman,
       jobs: built({ requests: data.requests }).filter(keep).filter(inMarket).filter(function (j) { return !j.closed; }) });
     var owed = {}, sold = [];
     archivedOwes().forEach(function (t) { if (!owed[t.href]) sold.push(owed[t.href] = { name: t.job, href: t.href, says: [] }); owed[t.href].says.push(t.text); });
     sold.sort(byName);
     var safe = L.make.concat(L.none).some(function (x) { return x.facts && x.facts.state === 'safe'; });
     var el = $('makeCard'), h = '<div class="card-h"><div><h2 id="make-h">To make next</h2></div>' +
-      (L.readOn ? '<span class="mk-when">Folders read ' + esc(new Date(L.readOn).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + '</span>' : '') + '</div>' +
+      (L.readOn ? '<span class="mk-when">Folders read ' + esc(window.GVC_TOMAKE.day(W.today(new Date(L.readOn)), today)) + '</span>' : '') + '</div>' +
       (safe ? '<p class="mk-note">"Facts match Elliman" covers the price or rent, beds, baths and monthly costs. Check the agents and read the rest before printing.</p>' : '') +
       (L.make.length ? '<div class="mk" id="makeList">' + L.make.map(makeRow).join('') + '</div>' : '<p class="up-empty">Nothing to make right now.</p>') +
       makeFold('makeNone', 'Nothing to make', L.none.map(makeRow)) +

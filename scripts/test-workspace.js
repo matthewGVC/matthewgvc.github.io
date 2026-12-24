@@ -2571,7 +2571,7 @@ function part(n) {
       [['2 Ready Rd', null, null, 'Facts match Elliman'], ['4 Contract Rd', null, null, null]],
       [['1 Sold Rd', 'Brochure being made · Just Sold postcard not made', null, null], ['2 Sold Rd', 'Just Sold postcard not made', null, null]], ['makeNone:false', 'makeSold:false']]);
     check('to make: its heading, the day the folders were read, first on the board, and never folded', [c && c.h, c && c.when, await t.page.evaluate(() => { const e = document.getElementById('makeCard'); return [e === document.getElementById('board').firstElementChild, !!e.querySelector('.mk-r').offsetParent]; })],
-      ['To make next', 'Folders read Dec 21', [true, true]]);
+      ['To make next', 'Folders read 21 Dec' + (new Date(NOW).getFullYear() === 2026 ? '' : ' 2026'), [true, true]]);
     check('to make: a row is one link to the listing, and the card has no button of any kind', await t.page.evaluate(() => [document.querySelector('#makeList .mk-r').getAttribute('href'), document.querySelectorAll('#makeCard button, #makeCard input').length]), ['job/?listing=m6', 0]);
     check('to make: the sold lines are in one place, not on Tasks too', await taskLines(t.page), 0);
     check('to make: a name is text, and no page errors', [await t.page.evaluate(() => window.__xss || null), t.errors], [null, []]);
@@ -2590,12 +2590,23 @@ function part(n) {
     check('to make: back to every market, the list opened before is still open', (await cardOf(t.page)).open, ['makeNone:true', 'makeSold:false']);
     const mktReads = t.urls.slice().sort();
     await t.ctx.close();
+    /* a home Elliman's latest read didn't show: never "Facts match Elliman" (the rule is to-make.js's, the email's too) */
+    const shown = (id, days) => ({ de_listing_id: id, kind: 'sale', feed: 'featured', property_id: 'x', gvc_listed: true, ignored: false, last_seen: iso(NOW - days * 864e5), raw: {} });
+    t = await open(browser, { rows: Object.assign(HOMES(), { de_listings: [shown('701', 3), shown('702', 0), shown('706', 0)] }), members: [SYDNEY], folded: true });
+    c = await cardOf(t.page);
+    check('to make: a home gone from Elliman says the day it was last there, and only that one', [c.make.filter(r => r[0] === '1 Needs Rd').map(r => /^Last on Elliman's site \d+ \w{3}( \d{4})?, so check it's still for sale$/.test(r[3])), c.none.filter(r => r[0] === '2 Ready Rd').map(r => r[3]), t.errors],
+      [[true], ['Facts match Elliman'], []]);
+    await t.ctx.close();
+    t = await open(browser, { rows: HOMES(), missing: ['de_listings'], members: [SYDNEY], folded: true });
+    c = await cardOf(t.page);
+    check('to make: that read failing leaves the card as it was', [c && c.make.length, c && c.make[1][3]], [3, 'Facts match Elliman']);
+    await t.ctx.close();
 
     /* everyone else: no card, the sold lines on Tasks, and not one read more for marketing than for an admin */
     for (const [role, market, onTasks] of [['owner', null, 3], ['admin', null, 3], ['ops', 'NYC', 2], ['team', 'NYC', 0], ['shared', null, 0]]) {
       t = await open(browser, { rows: HOMES(), members: [{ name: 'Some One', initials: 'SO', role, market }] });
       check('to make: ' + role + ' has no card, and the board is as it was', [await t.page.$('#makeCard'), await t.page.evaluate(() => document.getElementById('board').firstElementChild.className), await taskLines(t.page), t.errors], [null, 'ov-cards', onTasks, []]);
-      if (role === 'admin') check('to make: marketing reads what an admin reads, less the showings line, which is not theirs', mktReads, t.urls.filter(u => !/kind=eq\.listing_showing|typed_showings|showing_feedback/.test(u)).sort());
+      if (role === 'admin') check('to make: marketing reads what an admin reads, less the showings line, which is not theirs, and the day Elliman last showed each listing', mktReads.filter(u => !/de_listings\?select=de_listing_id,last_seen/.test(u)), t.urls.filter(u => !/kind=eq\.listing_showing|typed_showings|showing_feedback/.test(u)).sort());
       await t.ctx.close();
     }
     /* the card failing costs nothing else */

@@ -859,8 +859,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   }
   /* the listing's Facts card, with what Elliman says of its status; on a development that is one house, the development's facts and milestones open with it */
   function factsCtx() {
-    var c = ctx(), r = state.row, dv = state.dev, st = W.deLabel(state.job.deStatus);
-    c.onElliman = st || r.de_listing_id ? 'On Elliman: ' + (st || 'no status') + (JP.canFacts && r.de_listing_id && !dv ? ', listing ' + r.de_listing_id : '') : '';
+    var c = ctx(), r = state.row, dv = state.dev, st = W.deLabel(state.job.deStatus), off = W.offElliman(state.job);
+    c.onElliman = st || r.de_listing_id ? (off || 'On Elliman: ' + (st || 'no status')) + (JP.canFacts && r.de_listing_id && !dv ? ', listing ' + r.de_listing_id : '') : '';
     if (dv) {
       var dc = devCtx();
       c.factsLead = [['Address', [devStreet(dv) || (r.core || {}).address, devTown(dv)].filter(Boolean).join(', ')]].filter(function (x) { return x[1]; });

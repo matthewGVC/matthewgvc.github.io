@@ -8,9 +8,15 @@
      GVC_TOMAKE.items(row, job, docs, today) → [{ kind, text, next }]
         kind: folder · missing · ticked · stale · making · post
         next: true on the one thing to do next (never a folder line, never one being made)
-     GVC_TOMAKE.facts(row, job, today) → { state, text } or null (a deal under contract)
-        state: check · missing · unconfirmed · safe
-     GVC_TOMAKE.lists({ jobs, rows, documents, today }) → { make, none, readOn }
+     GVC_TOMAKE.facts(row, job, today, missed?) → { state, text, gone } or null (a deal under contract)
+        state: check · missing · unconfirmed · safe. gone: the sentence for an Active home Elliman's latest read didn't show ('' for the rest),
+        which also opens text. Such a home is never safe: its facts match a page that may be gone. This is the one place that says so, for the
+        Overview's card and marketing's Sunday email. Errors flags the same home after three days (M44)
+     GVC_TOMAKE.missed(elliman) → { a de_listings id: the day it was last shown } for the ones the latest read didn't show
+        elliman: de_listings rows (de_listing_id, last_seen), or null when they couldn't be read: then nothing is said of any home
+     GVC_TOMAKE.LAST_SHOWN     the read the page makes for it
+     GVC_TOMAKE.day(date, today) → "20 Dec", with its year when that isn't today's
+     GVC_TOMAKE.lists({ jobs, rows, documents, today, elliman? }) → { make, none, readOn }
         make / none: [{ job, items, facts }] in the order they are shown; readOn: the newest folder read among them
 
    job is a built job (GVC_WS.buildJobs), row its database row, docs its pieces' records.
@@ -108,14 +114,15 @@
     var m = (row.milestones || {})[key], on = typeof m === 'string' ? m : m && m.on;
     return on ? String(on).slice(0, 10) : '';
   }
-  function shortDay(d) { return new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dayWords(d, today) { var p = String(d).slice(0, 10).split('-'); return Number(p[2]) + ' ' + MONTHS[p[1] - 1] + (p[0] === String(today).slice(0, 4) ? '' : ' ' + p[0]); }
 
   function items(row, job, docs, today) {
     var out = [];
     if (job.stage === 'In contract') {
       var on = dateOf(row, 'contractOn');
       var open = asks(row, /discuss contract signed post/i);
-      if (open && on && on <= today && on >= dayBefore(today, POST_DAYS)) out.push({ kind: 'post', text: 'Contract signed post (signed ' + shortDay(on) + ')' });
+      if (open && on && on <= today && on >= dayBefore(today, POST_DAYS)) out.push({ kind: 'post', text: 'Contract signed post (signed ' + dayWords(on, today) + ')' });
     } else if (making(job)) {
       var folder = folderLine(row), asked = {};
       if (folder) out.push({ kind: 'folder', text: folder });
@@ -160,7 +167,24 @@
      the feed, so what is kept here may be old */
   var READ_DAYS = 10;
 
-  function facts(row, job, today) {
+  /* the homes Elliman's latest read didn't show. Days are New York's: a home missed by a second read the same day waits for the next day's */
+  var LAST_SHOWN = '/de_listings?select=de_listing_id,last_seen&property_id=not.is.null&order=last_seen.desc';   // newest first: a cut list loses the oldest, never the latest read
+  function nyDay(at) {
+    var p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(at)).forEach(function (x) { p[x.type] = x.value; });
+    return p.year + '-' + p.month + '-' + p.day;
+  }
+  function missed(elliman) {
+    var at = {}, days = {}, latest = 0, out = {};
+    (elliman || []).forEach(function (d) { var t = Date.parse(d.last_seen); if (!isNaN(t)) { at[d.de_listing_id] = t; if (t > latest) latest = t; } });
+    Object.keys(at).forEach(function (id) {
+      var d = days[at[id]] || (days[at[id]] = nyDay(at[id]));
+      if (d < (days[latest] || (days[latest] = nyDay(latest)))) out[id] = d;
+    });
+    return out;
+  }
+
+  function facts(row, job, today, off) {
     if (!making(job)) return null;
     var core = row.core || {}, rental = row.kind === 'rental', kind = F.homeKind(row, row.market), printed = SJ.FIELDS(row);
     var costs = rental ? [] : F.costsFor(row.market, row.core && row.core.propertyType), costWord = {};
@@ -170,6 +194,9 @@
     var price = rental ? 'rent' : 'price', agents = (core.agentIds || []).length, suggested = (core.suggestedAgentIds || []).length;
     var parts = [], state = 'safe';
     var say = function (s, text) { parts.push(text); if (state === 'safe') state = s; };
+    var last = job.stage === 'Live' && row.de_listing_id && (off || {})[row.de_listing_id];
+    var gone = last ? 'Last on Elliman\'s site ' + dayWords(last, today) + ', so check it\'s still for ' + (rental ? 'rent' : 'sale') : '';
+    if (gone) say('check', gone);
 
     /* check: somebody disagrees */
     var check = [], flag = function (n) { if (check.indexOf(n) === -1) check.push(n); };
@@ -203,7 +230,7 @@
     if (!row.de_listing_id) say('unconfirmed', 'No Elliman listing linked: check the facts before printing');
     // never synced, never read, or relinked since: what is here is another listing's
     else if (!row.match || !(row.de || {}).pageFactsAt || !F.isListingUrl((row.de || {}).listingUrl, row.de_listing_id)) say('unconfirmed', 'Not checked yet');
-    else if (String(row.de.pageFactsAt).slice(0, 10) < dayBefore(today, READ_DAYS)) say('unconfirmed', 'Not read from Elliman since ' + shortDay(String(row.de.pageFactsAt).slice(0, 10)));
+    else if (String(row.de.pageFactsAt).slice(0, 10) < dayBefore(today, READ_DAYS)) say('unconfirmed', 'Not read from Elliman since ' + dayWords(row.de.pageFactsAt, today));
     else {
       var confirm = [price, 'beds', 'baths', 'halfBaths'].concat(costs.map(function (c) { return c.name; }),
         ['yearBuilt', 'sqft', 'lotSize'].filter(function (n) { return printed.indexOf(n) !== -1; }));
@@ -217,7 +244,7 @@
       if (unsure.length) say('unconfirmed', 'Not confirmed by Elliman: ' + unsure.map(word).join(', '));
     }
 
-    return { state: state, text: state === 'safe' ? 'Facts match Elliman' : parts.join(' · ') + (parts.length === 1 && missing.length === 1 && missing[0] === 'an agent' ? '. Its facts match Elliman' : '') };
+    return { state: state, text: state === 'safe' ? 'Facts match Elliman' : parts.join(' · ') + (parts.length === 1 && missing.length === 1 && missing[0] === 'an agent' ? '. Its facts match Elliman' : ''), gone: gone };
   }
 
   /* ---------- the two lists ---------- */
@@ -235,7 +262,7 @@
   }
 
   function lists(o) {
-    var byId = {}, docs = {}, all = [], readOn = '';
+    var byId = {}, docs = {}, all = [], readOn = '', off = missed(o.elliman);
     (o.rows || []).forEach(function (r) { byId[r.id] = r; });
     (o.documents || []).forEach(function (d) { if (d.property_id) (docs[d.property_id] = docs[d.property_id] || []).push(d); });
     (o.jobs || []).forEach(function (j) {
@@ -243,12 +270,12 @@
       if (!row || (j.type !== 'listing' && j.type !== 'rental') || !hasStage(j)) return;
       var at = String((row.scan || {}).scannedAt || '');
       if (at > readOn) readOn = at;
-      all.push({ job: j, row: row, items: items(row, j, docs[j.id], o.today), facts: facts(row, j, o.today) });
+      all.push({ job: j, row: row, items: items(row, j, docs[j.id], o.today), facts: facts(row, j, o.today, off) });
     });
     sorted(all);
     var out = function (x) { return { job: x.job, items: x.items, facts: x.facts }; };
     return { make: all.filter(function (x) { return x.items.length; }).map(out), none: all.filter(function (x) { return !x.items.length; }).map(out), readOn: readOn || null };
   }
 
-  return { items: items, facts: facts, lists: lists };
+  return { items: items, facts: facts, missed: missed, LAST_SHOWN: LAST_SHOWN, day: dayWords, lists: lists };
 });

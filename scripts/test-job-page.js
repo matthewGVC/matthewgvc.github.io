@@ -2240,6 +2240,7 @@ function part(n) {
   // Elliman stopped showing it (M44): said on its own page too
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
   check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since 10 Dec.'), true);
+  check('and its Facts card doesn\'t say it is on Elliman', /^Not on Elliman since 10 Dec( \d{4})?(, listing \d+)?$/.test(await t.page.$eval('#onElliman', e => e.textContent)), true);
   await t.ctx.close();
   // Copy gives the folder's link, so only the line about the Drive link has it
   for (const [key, n] of [['M7:drive', 1], ['M7:elliman', 0], ['M7:elliman-other', 0]]) {

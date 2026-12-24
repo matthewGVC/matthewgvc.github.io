@@ -88,12 +88,12 @@ check('being made: the postcard', itemsOf(listing({ row: CARD }), [], ask('postc
 
 /* under contract */
 const deal = (on, done, more) => listing({ row: Object.assign({ stage: 'In contract', milestones: { contractOn: { on } }, asana: { checklist: list(['Discuss Contract Signed Post', done]) } }, more) });
-check('contract signed post: signed in the last 30 days', itemsOf(deal('2026-12-12')), ['*Contract signed post (signed Dec 12)']);
+check('contract signed post: signed in the last 30 days', itemsOf(deal('2026-12-12')), ['*Contract signed post (signed 12 Dec)']);
 check('contract signed post: the thirtieth day, the day after, a date to come, done, no date', [deal('2026-11-21'), deal('2026-11-20'), deal('2026-12-22'), deal('2026-12-12', true), deal(null)].map(x => itemsOf(x).length), [1, 0, 0, 0, 0]);
 check('under contract: a missing or old piece is not asked for', [withJob(deal('2026-10-01', false, scan({ showsheet: [] })), STALE), withJob(listing({ row: Object.assign({ stage: 'Accepted offer' }, scan({ showsheet: [] })) }), STALE)], [[], []]);
 
 /* ---------- the facts ---------- */
-check('facts: all Elliman\'s own', T.facts(listing(), jobsOf([listing()])[0], TODAY), { state: 'safe', text: 'Facts match Elliman' });
+check('facts: all Elliman\'s own', T.facts(listing(), jobsOf([listing()])[0], TODAY), { state: 'safe', text: 'Facts match Elliman', gone: '' });
 check('facts: none for a deal under contract', factsOf(deal('2026-12-12')), null);
 const m = (code, values, key) => ({ code, key: key || code, text: 'x', values });
 const withMatch = (ls, over) => { const r = listing(over); r.match = { list: ls }; return r; };
@@ -142,8 +142,24 @@ check('dropped: a monthly cost the public page no longer gives; one it still giv
   ['unconfirmed: Not confirmed by Elliman: maintenance', 'safe: Facts match Elliman', 'unconfirmed: Not checked yet']);
 check('relinked: the figures are another listing\'s until the next sync; a longer number is another listing too', ['900002', '90000', '9000011'].map(id => factsOf(listing({ row: { de_listing_id: id } }))), Array(3).fill('unconfirmed: Not checked yet'));
 check('dropped out of Elliman\'s feed: its page not read for more than ten days', ['2026-12-11', '2026-12-10', '2026-11-23'].map(d => factsOf(listing({ de: { pageFactsAt: d + 'T12:00:00Z' } }))),
-  ['safe: Facts match Elliman', 'unconfirmed: Not read from Elliman since Dec 10', 'unconfirmed: Not read from Elliman since Nov 23']);
+  ['safe: Facts match Elliman', 'unconfirmed: Not read from Elliman since 10 Dec', 'unconfirmed: Not read from Elliman since 23 Nov']);
 check('a listing whose Elliman page was never read, a sale and a rental', [listing({ de: { pageFactsAt: null } }), listing({ vals: { price: null, maintenance: null, rent: 5000 }, de: { price: 5000, pageFactsAt: null }, row: { kind: 'rental' } })].map(factsOf), ['unconfirmed: Not checked yet', 'unconfirmed: Not checked yet']);
+/* a home Elliman's latest read didn't show */
+{
+  const seen = (mine, latest) => [{ de_listing_id: listing().de_listing_id, last_seen: mine }, { de_listing_id: 5, last_seen: latest || '2026-12-21T14:00:00Z' }];
+  const said = (r, elliman) => { const L = T.lists({ rows: [r], jobs: jobsOf([r]), documents: [], today: TODAY, elliman }), x = L.make.concat(L.none)[0]; return x.facts ? x.facts.state + ': ' + x.facts.text : null; };
+  const GONE = 'check: Last on Elliman\'s site 18 Dec, so check it\'s still for sale';
+  check('gone from Elliman: said instead of "Facts match Elliman", from the first read that missed it', ['2026-12-18T14:00:00Z', '2026-12-21T14:00:00Z'].map(at => said(listing(), seen(at))), [GONE, 'safe: Facts match Elliman']);
+  check('gone from Elliman: the days are New York\'s, and another read the same day is not a miss', [said(listing(), seen('2026-12-21T04:30:00Z')), said(listing(), seen('2026-12-21T06:00:00Z'))],
+    ['check: Last on Elliman\'s site 20 Dec, so check it\'s still for sale', 'safe: Facts match Elliman']);
+  check('gone from Elliman: what else is wrong is still said, and never that the rest matches', said(listing({ core: { agentIds: [] } }), seen('2026-12-18T14:00:00Z')), GONE + ' · Missing an agent');
+  check('gone from Elliman: a rental is for rent', said(rental(5000, 5000), seen('2026-12-18T14:00:00Z')), GONE.replace('for sale', 'for rent'));
+  check('gone from Elliman: last year\'s day has its year', said(listing(), seen('2025-12-18T14:00:00Z')), GONE.replace('18 Dec', '18 Dec 2025'));
+  check('gone from Elliman: not asked of a home in Prep, one with no Elliman listing, or when nobody could read it', [said(listing({ row: { stage: 'Prep' } }), seen('2026-12-18T14:00:00Z')),
+    said(listing({ row: { de_listing_id: null } }), seen('2026-12-18T14:00:00Z')), said(listing(), null), said(listing(), [])],
+    ['safe: Facts match Elliman', 'unconfirmed: No Elliman listing linked: check the facts before printing', 'safe: Facts match Elliman', 'safe: Facts match Elliman']);
+  check('the page reads two columns of the linked listings, newest first', T.LAST_SHOWN, '/de_listings?select=de_listing_id,last_seen&property_id=not.is.null&order=last_seen.desc');
+}
 check('a rent of 0 is no rent', factsOf(listing({ vals: { price: null, maintenance: null, rent: 0 }, de: { price: 0 }, row: { kind: 'rental' } })).slice(0, 26), 'missing: Rent not typed in');
 /* a home that came back (D166): its fresh folder began Dec 18 */
 {
@@ -155,7 +171,7 @@ check('a rent of 0 is no rent', factsOf(listing({ vals: { price: null, maintenan
   check('a fresh folder: the postcard ticked or made before it is still to make; ticked since, it is not', [itemsOf(back({}, step('Just Listed Postcard', '2026-05-01'))), itemsOf(back({}, step('Just Listed Postcard', '2026-05-01')), made('postcard-listed', '2026-05-01T12:00:00Z')).filter(x => /postcard/.test(x)), itemsOf(back({}, step('Just Listed Postcard', '2026-12-20')))],
     [['*Just Listed postcard'], ['*Just Listed postcard'], []]);
   check('a fresh folder: the contract signed post ticked before it is still to make; ticked since, it is not', ['2026-05-01', '2026-12-20'].map(d => itemsOf(Object.assign(back({}, step('Discuss Contract Signed Post', d)), { stage: 'In contract', milestones: { contractOn: '2026-12-19' } }))),
-    [['*Contract signed post (signed Dec 19)'], []]);
+    [['*Contract signed post (signed 19 Dec)'], []]);
 }
 check('never synced', factsOf(listing({ row: { de: null } })), 'unconfirmed: Not checked yet');
 check('half baths: none here, one on Elliman', [factsOf(listing({ vals: { halfBaths: 0 }, src: { halfBaths: { Matt: 0, DE: 1 } } })), factsOf(listing({ vals: { halfBaths: null }, de: { halfBaths: 1 } }))], Array(2).fill('unconfirmed: Not confirmed by Elliman: half baths'));
@@ -179,7 +195,7 @@ check('postcard: made here; asked for twice, one still open', [itemsOf(listing({
 check('a rental needs its showsheet; Prep too, and its folder', [itemsOf(listing({ row: Object.assign({ kind: 'rental' }, scan({ showsheet: [] })) })), itemsOf(listing({ row: Object.assign({ stage: 'Prep' }, scan({ showsheet: [] })) })),
   itemsOf(listing({ row: { stage: 'Prep', folder_state: 'unlinked' } }))], [['*Showsheet'], ['*Showsheet'], ['No Drive folder linked, so its pieces can\'t be checked']]);
 check('out of date with no words', withJob(listing(), { stalePieces: [{ tool: 'showsheet', label: 'Showsheet', words: [] }] }), ['*Showsheet (out of date)']);
-check('contract signed today', itemsOf(deal(TODAY)), ['*Contract signed post (signed Dec 21)']);
+check('contract signed today', itemsOf(deal(TODAY)), ['*Contract signed post (signed 21 Dec)']);
 check('odd rows never throw', [{ scan: null }, { asana: null }, { milestones: null }, { match: null }, { de: null }, { asana: { checklist: [{ steps: [{}] }] } }].map(r => { const x = listing({ row: r }); return !!T.lists({ jobs: jobsOf([x]), rows: [x], documents: [], today: TODAY }); }), Array(6).fill(true));
 
 /* ---------- the lists ---------- */

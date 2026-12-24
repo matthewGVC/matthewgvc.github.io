@@ -520,7 +520,8 @@
         }
       }
       /* M23: no date for the stage the job is at, 7 days from the status change */
-      if (STAGE_FIELD[stage] && empty(f[STAGE_FIELD[stage][0]])) {
+      // not where the state's Asana has no such field (New Jersey and Florida have no AO Date): nobody could fill it
+      if (STAGE_FIELD[stage] && Object.prototype.hasOwnProperty.call(f, STAGE_FIELD[stage][0]) && empty(f[STAGE_FIELD[stage][0]])) {
         // a rental's deal dates sit in the same Asana fields; say what they mean for a lease (overhaul 1a)
         var t23 = job.kind === 'rental'
           ? 'Asana says ' + stage + ' but has no ' + (stage === 'In contract' ? 'lease signed' : 'application accepted') + ' date (its ' + STAGE_FIELD[stage][1] + ' field).'
@@ -647,15 +648,17 @@
     if (a) {
       var driveFact = core.facts && core.facts.driveLink && core.facts.driveLink.source !== 'Asana' ? core.facts.driveLink.value : null;
       var knowDrive = (drive && drive.folderUrl) || driveFact || null;
-      var knowDe = (de && de.listingUrl) || core.listingUrl || null;
+      // core.listingUrl can be Asana's own copy (asana-map.js), so a link of another listing of this home's is never one to paste
+      var linkNo = function (u) { return (/\/(\d+)\/?(?:[?#].*)?$/.exec(String(u || '').trim()) || [])[1] || null; };
+      var ownerOf = function (u) { var n = linkNo(u); return n && n !== String(job.de_listing_id || '') ? (ctx.homes || []).filter(function (h) { return String(h.de_listing_id || '') === n; })[0] || null : null; };
+      var knowDe = [de && de.listingUrl, core.listingUrl].filter(function (u) { return u && !ownerOf(u); })[0] || null;
       if (empty(aDrive) && knowDrive) add('M7', 'M7:drive', 'Asana\'s Drive Link is empty; paste ' + knowDrive, { field: 'Drive Link', paste: knowDrive }, 'Asana');
       if (empty(f['🛜 Elliman Link']) && knowDe) add('M7', 'M7:elliman', 'Asana\'s Elliman Link is empty; paste ' + knowDe, { field: 'Elliman Link', paste: knowDe }, 'Asana');
       // the link is there but it is another listing of this home's: a new house still carrying the old house's (401 Brown St)
-      var linkNo = (/\/(\d+)\/?(?:[?#].*)?$/.exec(String(f['🛜 Elliman Link'] || '').trim()) || [])[1];
-      var theirs = linkNo && linkNo !== String(job.de_listing_id || '') ? (ctx.homes || []).filter(function (h) { return String(h.de_listing_id || '') === linkNo; })[0] : null;
+      var theirs = ownerOf(f['🛜 Elliman Link']);
       if (theirs) {
         var whose = theirs.stage === 'Sold' ? 'an earlier sale of this address' : theirs.stage === 'Rented' ? 'an earlier rental of this address' : 'another listing at this address';
-        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Paste ' + knowDe + ' instead.' : 'Clear it until this one is on DE.'), { field: 'Elliman Link', link: linkNo, other: theirs.id }, 'Asana');
+        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Paste ' + knowDe + ' instead.' : 'Clear it until this one is on DE.'), { field: 'Elliman Link', link: linkNo(f['🛜 Elliman Link']), other: theirs.id }, 'Asana');
       }
     }
 

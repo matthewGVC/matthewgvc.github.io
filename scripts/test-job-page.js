@@ -2241,6 +2241,12 @@ function part(n) {
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
   check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since 10 Dec.'), true);
   await t.ctx.close();
+  // Copy gives the folder's link, so only the line about the Drive link has it
+  for (const [key, n] of [['M7:drive', 1], ['M7:elliman', 0], ['M7:elliman-other', 0]]) {
+    t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M7', key, text: 'x', values: {}, fixAt: 'Asana' }] } })) }) });
+    check('folder card: ' + key + ': the Copy button on its line', await t.page.$$eval('#folderCard .hl.warn [data-copy-folder]', e => e.length), n);
+    await t.ctx.close();
+  }
   t = await open(browser, { path: LISTING, rows: SH() });
   p = t.page;
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);

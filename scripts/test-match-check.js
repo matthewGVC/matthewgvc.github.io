@@ -38,7 +38,7 @@ function job(o) {
       pointPerson: 'AE', assignee: 'Ops Person', completed: false,
       fields: {
         'Listing Status': 'Active', '💵 Current Price': 2250000, 'ℹ️ Property Stats': ['🛏️ 2 Bedrooms', '🚿 2 Full Baths'],
-        'ℹ️ Property Type': ['Condo'], 'ℹ️ INT SF': 1200, '🗓️ Listing Date': '2026-09-01', '🛜 Elliman Link': 'https://www.elliman.com/listing/x/900001',
+        'ℹ️ Property Type': ['Condo'], 'ℹ️ INT SF': 1200, '🗓️ Listing Date': '2026-09-01', '🗓️ AO Date': null, '🗓️ CS Date': null, '🛜 Elliman Link': 'https://www.elliman.com/listing/x/900001',
         '🛜 Google Drive Link': 'https://drive.google.com/drive/folders/abc123', '🧑‍💼 Point Person': 'AE'
       },
       checklist: [{ block: 'prep', steps: [
@@ -279,6 +279,7 @@ check('M10: no street number', has(M.check(job({ asana: { name: 'Millerton House
   const line = w => [['M7:elliman-other', 'Asana\'s Elliman Link opens ' + w + '. Clear it until this one is on DE.', 'Asana']];
   check('M7: the old house\'s link on the new one, with or without an ending', [run(L, [old]), run(L + '/?x=1', [old])], [line('an earlier sale of this address'), line('an earlier sale of this address')]);
   check('M7: an earlier rental, or a listing still open', ['Rented', 'Live'].map(stage => run(L, [Object.assign({}, old, { stage })])), [line('an earlier rental of this address'), line('another listing at this address')]);
+  check('M7: the workspace\'s own copy of the old link is never one to paste, before or after it is cleared', [run(L, [old], { core: { listingUrl: L } }), run(null, [old], { core: { listingUrl: L } })], [line('an earlier sale of this address'), []]);
   check('M7: its own link, an unknown one, no link, or nobody else here: nothing', [run(L, [old], { de_listing_id: '900777' }), run('https://www.elliman.com/listing/x/900888', [old]), run(null, [old]), run(L, []), run(L, undefined)], [[], [], [], [], []]);
   check('M7: with a page of its own, the line has the link to paste', run(L, [old], { de_listing_id: '900001', de: { listingUrl: 'https://www.elliman.com/listing/x/900001' } }).map(m => m[1]), ['Asana\'s Elliman Link opens an earlier sale of this address. Paste https://www.elliman.com/listing/x/900001 instead.']);
 }
@@ -603,6 +604,8 @@ const aoNoDate = since => job({ stage: 'Accepted offer', de_stage: 'In contract'
   stageFromStatus: 'Accepted offer', stageFromSection: 'Accepted offer', statusSince: since } });
 check('M23: Accepted offer 19 days, no AO Date', has(M.check(aoNoDate('2026-10-01'), ctx()), 'M23').map(m => [m.key, m.text, m.fixAt, m.values, m.since]),
   [['M23', 'Asana says Accepted offer but has no AO Date.', 'Asana', { stage: 'Accepted offer', missing: 'AO Date' }, '2026-10-01']]);
+{ const nj = aoNoDate('2026-10-01'); nj.asana.fields = Object.assign({}, nj.asana.fields); delete nj.asana.fields['🗓️ AO Date'];
+  check('M23: a state whose Asana has no AO Date field (New Jersey, Florida): nothing, as nobody could fill it', has(M.check(nj, ctx()), 'M23').length, 0); }
 check('M23: 5 days: grace', has(M.check(aoNoDate('2026-10-15'), ctx()), 'M23').length, 0);
 check('M23: no status date: waits from the day first found', [has(M.check(aoNoDate(null), ctx()), 'M23').length, M.check(aoNoDate(null), ctx()).waiting.M23], [0, '2026-10-20']);
 const icNoCs = job({ stage: 'In contract', de_stage: 'In contract', asana: { status: 'In Contract', section: 'In Contract', stageFromStatus: 'In contract', stageFromSection: 'In contract', statusSince: '2026-09-01' } });

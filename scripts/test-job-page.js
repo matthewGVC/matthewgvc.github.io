@@ -1902,7 +1902,14 @@ function part(n) {
     RU.documents = [];
     t = await open(browser, { rows: RU, path: LISTING });
     check('kit untracked: the file\'s day, no Open sheet', await sheetBits(t.page),
-      { state: '12 Oct', made: null, acts: [], build: [], header: [] });
+      { state: '12 Oct, check it', made: null, acts: [], build: [], header: [] });
+    const unsure = async () => [await text(t.page, '#kitCard [data-kit="showsheet"] .ln-v'), /can't tell if it's still current/.test(await text(t.page, '#kitCard [data-kit="showsheet"] [data-piece-unsure]')), /out of date/i.test(await text(t.page, '#kitCard [data-kit="showsheet"]'))];
+    check('kit untracked: open, it says nobody can tell, and never "out of date"', await unsure(), ['12 Oct, check it', true, false]);
+    await t.ctx.close();
+    const RUS = JSON.parse(JSON.stringify(RU));
+    RUS.properties[0].stage = 'Sold';
+    t = await open(browser, { rows: RUS, path: LISTING });
+    check('kit untracked on a sold job: the row only gives its day', await unsure(), ['12 Oct', true, false]);
     await t.ctx.close();
 
     // fresh
@@ -1963,7 +1970,7 @@ function part(n) {
     // live Drive without the showsheet folder: last night's scan still proves a file (as the sheet's own bar does)
     t = await open(browser, { rows: RU, path: LISTING, drive: { noSheet: true } });
     await t.page.waitForTimeout(800);
-    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive');
+    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive, check it');
     await t.ctx.close();
 
     // a stale check that throws never takes the page down
@@ -2043,6 +2050,12 @@ function part(n) {
     RS2.documents = [mk('postcard-listed', RS2.properties[0])]; RS2.properties[0].stage = 'Live';
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
     check('rows: postcard with one PDF: that one', await hrefs(t.page, 'postcard'), ['https://drive.google.com/file/d/postcardlisted/view']);
+    await t.ctx.close();
+    // the only card on Drive is the Just Sold one the workspace made: nothing is said to be saved by hand
+    const RS3 = rowsFor(); RS3.properties[0].stage = 'Sold'; RS3.documents = [mk('postcard-sold', RS3.properties[0])];
+    RS3.properties[0].scan = Object.assign({}, RS3.properties[0].scan, { pieces: Object.assign({}, (RS3.properties[0].scan || {}).pieces, { postcard: [{ name: 'postcard-sold.pdf', modified: '2026-10-22T14:00:00.000Z', url: 'https://drive.google.com/file/d/postcardsold/view' }] }) });
+    t = await open(browser, { rows: RS3, path: LISTING, drive: { state: 'not-connected' } });
+    check('rows: the Just Sold card\'s own file is not a Just Listed one saved by hand', await t.page.$$eval('#kitCard [data-kit="postcard"]', e => [e.length, e[0].querySelectorAll('[data-piece-unsure]').length, /Just Listed postcard: not made yet/.test(e[0].textContent)]), [1, 0, true]);
     await t.ctx.close();
     // a PDF made by the helper that is out of date: the name opens the current PDF; Update is in the menu
     const ROD = rowsFor(); ROD.documents = [mk('brochure', ROD.properties[0])]; ROD.documents[0].built_from.facts.price = 1;
@@ -2228,6 +2241,12 @@ function part(n) {
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
   check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since 10 Dec.'), true);
   await t.ctx.close();
+  // Copy gives the folder's link, so only the line about the Drive link has it
+  for (const [key, n] of [['M7:drive', 1], ['M7:elliman', 0], ['M7:elliman-other', 0]]) {
+    t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M7', key, text: 'x', values: {}, fixAt: 'Asana' }] } })) }) });
+    check('folder card: ' + key + ': the Copy button on its line', await t.page.$$eval('#folderCard .hl.warn [data-copy-folder]', e => e.length), n);
+    await t.ctx.close();
+  }
   t = await open(browser, { path: LISTING, rows: SH() });
   p = t.page;
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);

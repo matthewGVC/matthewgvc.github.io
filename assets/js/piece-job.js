@@ -184,8 +184,8 @@
       s.comps = Array.isArray(c.comps) ? clone(c.comps) : [];
       ['priceLow', 'priceMid', 'priceHigh'].forEach(function (k) { s[k] = text(c[k]); });
       s.recBand = c.recBand ? String(c.recBand) : (s.recBand || 'mid');
-      // the deck speaks New York or New Jersey; Florida takes New Jersey's wording (D100)
-      s.market = MK.deck(row.market) || s.market || MK.key(MK.DEFAULT);
+      // Florida is its own market on the deck, printing New Jersey's wording (D100, GVC_MARKETS.deck)
+      s.market = MK.get(row.market) ? MK.key(row.market) : s.market || MK.key(MK.DEFAULT);
       if (a.ids.length) s.agents = a.ids;
     } else if (tool === 'signage') {
       s.kind = 'for-sale';

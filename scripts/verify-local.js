@@ -96,7 +96,7 @@ async function check(page, label, path) {
     title: document.title,
     // the /workspace/ pages have their own top bar (workspace-shell.js) instead of chrome.js's masthead
     masthead: !!document.querySelector('.masthead') || !!document.querySelector('header.top .brand'),
-    monogram: !!document.querySelector('#mast-monogram svg') || !!document.querySelector('header.top .brand img[src*="monogram"]'),
+    monogram: !!document.querySelector('#mast-monogram svg') || !!document.querySelector('header.top .brand svg.logo'),
     h1: (document.querySelector('h1') || {}).textContent || null,
     // a page that renders nothing still passes every listener check above
     bodyText: (document.body.innerText || '').trim().length,

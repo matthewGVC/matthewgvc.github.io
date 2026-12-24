@@ -53,6 +53,7 @@
    Read-only mode (spec §2.9): whenever Drive isn't connected here (phone,
    Safari, another PC, or Chrome before Reconnect) a banner says so; things
    that need Drive check shell.readOnly before acting.
+   The panel is kept from page to page by panel-keep.js: mount() takes over the one already on screen when there is one.
    Needs: property-library.js, drive-rules.js, drive.js.
    ============================================================ */
 (function (global) {
@@ -107,6 +108,9 @@
     error: ['Drive unavailable', 'warn']
   };
 
+  /* assets/logos/monogram.svg, drawn in the page itself: an image file arrives a moment after the panel, and the logo blinked on every page */
+  var LOGO = '<svg class="logo" viewBox="603.7 329.9 792.7 1340.3" aria-hidden="true" focusable="false"><path fill="#00273a" d="M1057.97,1061.9l-6.62-19.22c39.61-16.17,82.73-24.78,126.91-24.78,27.65,0,53.96,2.59,78.33,7.11,7.73,1.45,15.26,3.08,22.58,4.89,30.16,7.48,56.76,17.98,78.56,30.14l-25.27,137.34-11.82-1.68c-8.77-54.3-29.34-94.5-57.9-121.25-5.9-5.51-12.11-10.45-18.63-14.82-25.74-17.25-56.24-25.71-89.46-25.71-35.1,0-68.01,9.55-96.7,27.99ZM1340.87,1479.67l9.29,3.39c-34.56,81.72-98.59,149.14-213.19,149.14-160.96,0-280.6-132.3-280.6-299.13,0-90.88,35.23-167.04,90.49-221.72l24.47,68.35c-12.68,36.81-19.74,80.25-19.74,129.79,0,166,88.47,264.59,214.02,264.59,82.57,0,144.09-43.82,175.26-94.4ZM1215.85,1064.39l-126.38,341.21c-.52,1.39-1.84,2.31-3.32,2.31h-10.23c-1.5,0-2.83-.94-3.34-2.35l-178.09-495.63c-22.12-61.44-54.58-86.31-88.11-91.57-1.74-.27-3.04-1.73-3.04-3.5v-.98c0-1.96,1.59-3.55,3.55-3.55h214.89c1.96,0,3.55,1.59,3.55,3.55v.56c0,1.94-1.57,3.48-3.5,3.54-43.76,1.14-59.32,24.12-41.23,76.76l133.46,385.54c1.09,3.16,5.55,3.19,6.68.05l80.24-221.65M1221.54,1001.87l16.47-45.5c31.48-88.64,1.17-136.62-59.81-138.37-1.93-.06-3.49-1.6-3.49-3.53v-.57c0-1.96,1.59-3.55,3.55-3.55h195.64v7.6c-48.95,4.22-86.93,54.02-116.48,134.2l-19.1,51.58M1209.14,703.75h-231.76c-1.97,0-3.54,1.58-3.54,3.54v.03c0,1.81,1.35,3.31,3.13,3.52,33.24,4.01,86.33,19.84,86.33,70.55v94.55c0,35.16-15.08,62.32-42.43,78.33l7.24,21.03c44.62-10.04,84.59-26.49,113.51-41.83,1.16-.62,1.86-1.81,1.86-3.13v-148.95c0-50.88,28.71-66.64,66.02-70.57,1.81-.21,3.18-1.71,3.18-3.52,0-1.97-1.58-3.54-3.54-3.54ZM724.41,625.75c10.45-143.39,87.57-244.44,209.77-244.44,89.61,0,153.46,59.86,174.23,167.17.28,1.48,1.47,2.64,2.95,2.85l5.95.85c1.89.26,3.65-1.01,3.98-2.9l24.29-138.43c.26-1.5-.44-3.03-1.79-3.75-37.07-19.84-110.85-39.3-191.9-39.3-184.01,0-325.8,126.6-325.8,309.76,0,151.57,110.51,283.27,274.42,304.3l-7.11-19.92c-102.36-31.04-170.24-144.76-170.24-302.1,0-5.12.08-10.22.23-15.26.21-6.36.54-12.65,1.01-18.83Z"/></svg>';
+
   var mounted = false;
   function mount(opts) {
     opts = opts || {};
@@ -128,9 +132,7 @@
     if (main) { if (!main.id) main.id = 'wsMain'; main.tabIndex = -1; skip.href = '#' + main.id; }
     body.insertBefore(skip, body.firstChild);
 
-    var top = doc.createElement('header');
-    top.className = 'top';
-    top.innerHTML = '<a class="brand" href="' + root + '"><img src="' + root + '../assets/logos/monogram.svg" alt=""><span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span><span class="beta" title="The workspace is still being built">Beta</span></a>' +
+    var markup = function (root) { return '<a class="brand" href="' + root + '">' + LOGO + '<span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span><span class="beta" title="The workspace is still being built">Beta</span></a>' +
       '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
       '<nav class="nav" aria-label="Main"></nav>' +   // drawn by drawNav() once whoAmI says who is here
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
@@ -141,8 +143,17 @@
       '<div class="sync-row">' + ph('check-square') + '<span class="nm"><b>Asana</b><span class="pill-ok off" id="wsFootAsana" title="Asana sync status loading">Checking</span></span></div>' +
       '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Checking</button></span></div>' +
       '<button class="side-btn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + ph('arrows-clockwise') + '<span id="wsSyncL">Sync now</span></button></div>' +
-      '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>';
-    body.insertBefore(top, skip.nextSibling);
+      '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>'; };
+    var tab = function (n, root, mark) { return '<a href="' + root + n[3] + '"' + mark + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>'; };   // "Cheat" alone on the phone's tab bar
+    // the panel as this person left it on the last page, already on screen (panel-keep.js); else a new one
+    var KEEP = global.GVC_PANEL, tpl = markup('') + NAV.map(function (n) { return tab(n, '', ''); }).join(''), top = KEEP && KEEP.take(tpl), drawnFor;   // drawnFor: undefined until who is here is known
+    if (!top) {
+      top = doc.createElement('header');
+      top.className = 'top';
+      top.innerHTML = markup(root);
+      body.insertBefore(top, skip.nextSibling);
+    }
+    if (KEEP) global.addEventListener('pagehide', function () { KEEP.keep(top, root, tpl, drawnFor); });
 
     var banner = doc.createElement('div');
     banner.className = 'banner'; banner.hidden = true; banner.setAttribute('role', 'status');
@@ -159,9 +170,9 @@
     var allIds = NAV.map(function (n) { return n[0]; });
     function drawNav(ids) {
       var list = (ids || []).map(function (id) { return NAV.filter(function (n) { return n[0] === id; })[0]; }).filter(Boolean);
-      navEl.innerHTML = list.map(function (n) {
-        return '<a href="' + root + n[3] + '"' + cur(n[0]) + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>';   // "Cheat" alone on the phone's tab bar
-      }).join('');
+      // the same tabs already there (a kept panel, a second look at who is here) stay as they are
+      var there = [].map.call(navEl.children, function (a) { return a.getAttribute('data-nav'); }).join();
+      if (!list.length || there !== list.map(function (n) { return n[0]; }).join()) navEl.innerHTML = list.map(function (n) { return tab(n, root, cur(n[0])); }).join('');
       paintErrors(errCount);
     }
     // the main area stays hidden until we know who is here
@@ -199,6 +210,7 @@
     function applyWho(w) {
       var ok = !!(w && !w.checkFailed && w.role);
       sees = ok && global.GVC_SEES ? global.GVC_SEES.of(w) : null;
+      drawnFor = ok && KEEP ? KEEP.keyOf(w.email, w.previewKey) : null;   // whose panel this is, for the next page
       var siteView = !!(sees && sees.view === 'site');
       searchBtn.hidden = siteView;   // a site lead has no search: he reads no job (0041)
       // and no nav (no rail, no tab bar), no Beta pill, no footer links: his page is the whole workspace (body.ws-site, workspace.css);
@@ -616,7 +628,7 @@
 
     /* coming back to a page (Back button, a restored tab): the browser may hand over the old, frozen copy, so
        re-read it. Only when it really was restored from history, never on a normal load. */
-    global.addEventListener('pageshow', function (e) { if (e.persisted) global.location.reload(); });
+    global.addEventListener('pageshow', function (e) { if (e.persisted) { drawnFor = undefined; global.location.reload(); } });   // its panel is as old as it is: not kept
 
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');
@@ -625,7 +637,8 @@
     if (pageKey) setTimeout(function () { if (!body.classList.contains('who-ready')) failOpen(); }, 20000);   // longer than the slowest real answer (an 8 s refresh, then the members read's retries)
     function paintMe() {
       var av = doc.getElementById('wsMeAv');
-      if (!P || !P.signedIn()) { av.textContent = '·'; me.title = 'Not signed in'; me.setAttribute('data-name', 'Not signed in'); applyWho(null); return; }
+      var nobody = function (mark, title) { av.textContent = mark; me.title = title; me.setAttribute('data-name', title); me.removeAttribute('data-role'); me.removeAttribute('aria-label'); shell.me = null; };   // no name stays from a kept panel
+      if (!P || !P.signedIn()) { nobody('·', 'Not signed in'); applyWho(null); return; }
       P.whoAmI().then(function (w) {
         try {
         av.textContent = w.initials; var real = P.realName ? P.realName(w) : w.name; me.title = 'Signed in as ' + real + (w.preview ? ', viewing as ' + w.name : ''); me.setAttribute('aria-label', 'Account: ' + real + (w.preview ? ', viewing as ' + w.name : '')); shell.me = w;
@@ -639,7 +652,7 @@
         viewBar(w);
         applyWho(w);
         } catch (e) { try { applyWho(null); } catch (e2) { failOpen(); } }   // anything thrown on the way: the page's own card, never a page hidden for ever
-      }, function () { av.textContent = '?'; applyWho(null); });
+      }, function () { nobody('?', P.signedIn() ? 'Couldn\'t check' : 'Not signed in'); applyWho(null); });
     }
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');
     function closeMenu(refocus) {
@@ -713,6 +726,8 @@
     }
     shell.paintMe = paintMe;
     paintMe();
+    // back from Google without a sign-in: the box again, saying so
+    if (P && P.googleFailed && P.googleFailed()) P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) global.location.reload(); });
 
     /* the DE sync status for the footer, on every page */
     // only a person whose side panel has the sync rows (the owner) reads them: nobody else's page asks for what it hides
@@ -750,7 +765,7 @@
   }
 
   /* a signed-in account with no role on the team list reads nothing (row security): say so (tune-up B5) */
-  var NOT_ON_TEAM = 'Your account isn\'t on the GVC team list yet. Ask Matt to add you.';
+  var NOT_ON_TEAM = 'This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.';
   var CANT_CHECK = 'Couldn\'t check your account just now. Reload the page to try again.';
   function onTeam() {
     return global.GVC_PROPS.whoAmI().then(function (w) {

@@ -93,7 +93,7 @@ function part(n) {
   p = t.page;
   check('no page errors', t.errors, []);
   check('words.js and markets.js load before the page\'s own script', await p.evaluate(() => {
-    const src = [...document.scripts].map(s => s.getAttribute('src') || 'inline');
+    const src = [...document.scripts].filter(s => !/GVC_PANEL\.draw/.test(s.textContent)).map(s => s.getAttribute('src') || 'inline');   // the panel's own line comes first on every page
     const own = src.indexOf('inline'), w = src.findIndex(s => /words\.js$/.test(s)), m = src.findIndex(s => /markets\.js$/.test(s));
     return m >= 0 && w >= 0 && m < w && w < own;
   }), true);

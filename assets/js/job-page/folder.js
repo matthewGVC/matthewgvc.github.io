@@ -148,7 +148,7 @@
     var esc = ctx.esc;
     return ((ctx.job && ctx.job.match) || []).filter(function (m) { return m.code === 'M6' || m.code === 'M7'; }).map(function (m) {
       return '<div class="hl warn"><span class="x">' + ctx.I('alert') + '<span><span class="code" title="' + esc(m.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(m.code) : m.code)) + '</span> ' + esc(m.text) + '</span></span>' +
-        (m.code === 'M7' ? '<button class="b sm" type="button" data-copy-folder>' + ctx.I('copy') + 'Copy</button>' : '') + '</div>';
+        (m.key === 'M7:drive' ? '<button class="b sm" type="button" data-copy-folder>' + ctx.I('copy') + 'Copy</button>' : '') + '</div>';
     }).join('');
   }
   function notesHtml(notes, ctx) {

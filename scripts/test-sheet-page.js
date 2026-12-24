@@ -205,7 +205,7 @@ function part(n) {
   check('job mode: the plan is on the sheet', /^data:image\//.test(s.floorplan || ''), true);
   check('job mode: address is read-only', await p.$eval('[data-field="address"]', e => e.readOnly), true);
   check('job mode: agents are the job\'s', (await text(p, '#agentPick')).includes('Change agents on the job page'), true);
-  check('job mode: a file there but no record', (await text(p, '#jobBar')).includes('Made before the workspace kept track'), true);
+  check('job mode: a file there but no record', (await text(p, '#jobBar')).includes('Saved by hand, so the workspace can\'t tell if it\'s still current. Check its facts before you send it.'), true);
 
   // a fact typed on the sheet saves to the job (S4), with the typo tick
   // decision 42: the facts Elliman holds are the job's: disabled, each with where to change it

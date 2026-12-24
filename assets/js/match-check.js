@@ -26,7 +26,7 @@
              library  the workspace rows with no stage (M20; the helper's)
              devs     dev_projects rows (M29; the helper's)
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
-             homes    the other listings of this home, by place (M43; the helper's)
+             homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
@@ -520,7 +520,8 @@
         }
       }
       /* M23: no date for the stage the job is at, 7 days from the status change */
-      if (STAGE_FIELD[stage] && empty(f[STAGE_FIELD[stage][0]])) {
+      // not where the state's Asana has no such field (New Jersey and Florida have no AO Date): nobody could fill it
+      if (STAGE_FIELD[stage] && Object.prototype.hasOwnProperty.call(f, STAGE_FIELD[stage][0]) && empty(f[STAGE_FIELD[stage][0]])) {
         // a rental's deal dates sit in the same Asana fields; say what they mean for a lease (overhaul 1a)
         var t23 = job.kind === 'rental'
           ? 'Asana says ' + stage + ' but has no ' + (stage === 'In contract' ? 'lease signed' : 'application accepted') + ' date (its ' + STAGE_FIELD[stage][1] + ' field).'
@@ -647,9 +648,18 @@
     if (a) {
       var driveFact = core.facts && core.facts.driveLink && core.facts.driveLink.source !== 'Asana' ? core.facts.driveLink.value : null;
       var knowDrive = (drive && drive.folderUrl) || driveFact || null;
-      var knowDe = (de && de.listingUrl) || core.listingUrl || null;
+      // core.listingUrl can be Asana's own copy (asana-map.js), so a link of another listing of this home's is never one to paste
+      var linkNo = function (u) { return (/\/(\d+)\/?(?:[?#].*)?$/.exec(String(u || '').trim()) || [])[1] || null; };
+      var ownerOf = function (u) { var n = linkNo(u); return n && n !== String(job.de_listing_id || '') ? (ctx.homes || []).filter(function (h) { return String(h.de_listing_id || '') === n; })[0] || null : null; };
+      var knowDe = [de && de.listingUrl, core.listingUrl].filter(function (u) { return u && !ownerOf(u); })[0] || null;
       if (empty(aDrive) && knowDrive) add('M7', 'M7:drive', 'Asana\'s Drive Link is empty; paste ' + knowDrive, { field: 'Drive Link', paste: knowDrive }, 'Asana');
       if (empty(f['🛜 Elliman Link']) && knowDe) add('M7', 'M7:elliman', 'Asana\'s Elliman Link is empty; paste ' + knowDe, { field: 'Elliman Link', paste: knowDe }, 'Asana');
+      // the link is there but it is another listing of this home's: a new house still carrying the old house's (401 Brown St)
+      var theirs = ownerOf(f['🛜 Elliman Link']);
+      if (theirs) {
+        var whose = theirs.stage === 'Sold' ? 'an earlier sale of this address' : theirs.stage === 'Rented' ? 'an earlier rental of this address' : 'another listing at this address';
+        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Paste ' + knowDe + ' instead.' : 'Clear it until this one is on DE.'), { field: 'Elliman Link', link: linkNo(f['🛜 Elliman Link']), other: theirs.id }, 'Asana');
+      }
     }
 
     /* M8: a marketing step vs the file on Drive (D60); never the Just Listed email (D74) */
@@ -706,7 +716,9 @@
       if (missing.length) {
         var words = missing.map(function (m) { return 'no ' + m; });
         var said = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0];
-        add('M10', 'M10', 'Asana task has ' + said + '.', { missing: missing }, 'Asana');
+        // a home still being built has a status of its own; the section it already sits in says so
+        var pick = missing[0] === 'Listing Status' && /TJ New Dev/i.test(String(a.section || '')) ? ' Its section is TJ New Dev, so pick TJ New Dev as the status.' : '';
+        add('M10', 'M10', 'Asana task has ' + said + '.' + pick, { missing: missing }, 'Asana');
       }
 
       /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds.
@@ -949,7 +961,7 @@
     M4: 'Beds, baths or square feet differ between DE and Asana.',
     M5: 'The closing date in Asana and on DE are more than 3 days apart.',
     M6: 'A Drive folder problem: none linked once the job is in Prep or later (off market too), the linked folder is gone, or Asana\'s Drive Link points elsewhere.',
-    M7: 'An Asana link is empty but the workspace knows it (Drive Link or Elliman Link). The line has the link to paste.',
+    M7: 'An Asana link is empty but the workspace knows it (Drive Link or Elliman Link), and the line has the link to paste. Or its Elliman Link opens another listing at the same address.',
     M8: 'A marketing step and Drive disagree: ticked in Asana with no file, or the file has been there a week and the step is still open.',
     M9: 'The exclusive has expired while the listing is still Live.',
     M10: 'Asana is missing basics once Live: Listing Status, address or Listing Date.',

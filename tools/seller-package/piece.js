@@ -45,7 +45,7 @@ function sanitize(s) {
   if (['low', 'mid', 'high'].indexOf(base.recBand) === -1) base.recBand = 'mid';
   base.showProperty = base.showProperty !== false;
   base.version = P.versionId(base.version);  /* old 'marli'/'james' saves map to roster ids */
-  if (base.market !== 'nj') base.market = 'nyc';
+  base.market = marketOf(base);
   return base;
 }
 

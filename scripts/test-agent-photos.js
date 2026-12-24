@@ -29,7 +29,7 @@ const WARN_PPI = 150, FAIL_PPI = 100;
 const TOOLS = [
   { tool:'showsheet',      pick:'#agentPick',  seg:null,         markets:[''],              max:4 },
   { tool:'brochure',       pick:'#rosterPick', seg:null,         markets:[''],              max:2 },
-  { tool:'seller-package', pick:'#rosterPick', seg:'#marketPick', attr:'data-market', markets:['nj', 'nyc'],       max:2 },
+  { tool:'seller-package', pick:'#rosterPick', seg:'#marketPick', attr:'data-market', markets:['nj', 'nyc', 'fl'], max:2 },
   { tool:'buyer-package',  pick:'#rosterPick', seg:'#regionPick', attr:'data-region', markets:['nj', 'nyc', 'fl'], max:2 }
 ];
 

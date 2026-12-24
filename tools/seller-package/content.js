@@ -34,7 +34,7 @@ const state = {
   agents:[],
   /* a roster agent id, or '' - the Version pick: any agent presents their own copy */
   version:'',
-  /* Which market's verbiage the deck speaks - 'nj' or 'nyc'. Defaults from
+  /* The deck's market - 'nj', 'nyc' or 'fl' (Florida prints New Jersey's wording: deckWords). Defaults from
      the State field typed on the property; 'nyc' for a deck with no property
      yet, the firm being New York-headquartered. */
   market:'nyc',
@@ -120,32 +120,31 @@ const PREP_NYC = [
    is flex:1, so the cards simply grow. */
 const VIDEO_SLOTS = 3;
 
-/* A Florida property. The deck has no Florida market of its own (the toggle,
-   plan and legal stay NJ / NYC), but the Videos page must not sell Florida
-   with New York or New Jersey films: it prints VIDEO_COPY.fl and no cards.
-   Florida is the property's State, or, with no State yet, a Florida agent's
-   version. */
-const isFL = () => {
-  const st = String(state.state || '').trim().toUpperCase();
-  if (st) return st === 'FL';
-  return !!(state.version && window.GVC_AGENT && (GVC_AGENT(state.version) || {}).market === 'FL');
+/* Florida has its own costs, legal text, states line and Videos page (VIDEO_COPY.fl, no
+   films yet), and no wording of its own: the rest prints New Jersey's (D100, GVC_MARKETS.deck). */
+const deckWords = () => GVC_MARKETS.deck(state.market.toUpperCase());
+/* The market of a saved deck. One saved before Florida had its button says 'nj' or 'nyc'
+   on a Florida home, or on a Florida agent's copy with no State yet: both are Florida. */
+const marketOf = s => {
+  const st = String(s.state || '').trim().toUpperCase();
+  const fl = st ? st === 'FL' : !!s.version && (window.GVC_AGENT(P.versionId(s.version)) || {}).market === 'FL';
+  return s.market === 'fl' || fl ? 'fl' : s.market === 'nj' ? 'nj' : 'nyc';
 };
 /* The monthly costs this home has (GVC_FACTS.costsFor, the rule every page and piece shares), each with this deck's box
    for it. The boxes hold what the job holds, a figure per month; taxes print yearly where that is how they are quoted. */
 const COST_BOX = { maintenance:'maint', commonCharges:'cc', taxesMonthly:'taxes' };
-const costs = () => GVC_FACTS.costsFor(isFL() ? 'fl' : state.market, state.ptype).map(c => ({ ...c, box: COST_BOX[c.name] }));
+const costs = () => GVC_FACTS.costsFor(state.market, state.ptype).map(c => ({ ...c, box: COST_BOX[c.name] }));
 const costText = c => {
   const n = GVC_LISTING.monthlyAmount(state[c.box]);
   if (!n) return '';
   return P.money(c.per === 'yr' ? n * 12 : n) + ' / ' + c.per;
 };
-const videoMarket = () => (isFL() ? 'fl' : state.market);
 
-/* The two markets, in the order the toggle prints them. */
-const MARKETS = [['nj', 'New Jersey'], ['nyc', 'New York']];
+/* The markets, in the order the toggle prints them. */
+const MARKETS = [['nj', 'New Jersey'], ['nyc', 'New York'], ['fl', 'Florida']];
 /* The three states, with the market's own first (as in the Buyer Package). */
-const STATE_LINE = () => state.market === 'nj'
-  ? ['New Jersey', 'New York', 'Florida'] : ['New York', 'New Jersey', 'Florida'];
+const STATE_LINE = () => ({ nj: ['New Jersey', 'New York', 'Florida'], fl: ['Florida', 'New York', 'New Jersey'] })[state.market] ||
+  ['New York', 'New Jersey', 'Florida'];
 
 /* New Jersey stock photos, used in a slot nobody has dropped a photo into.
    Pexels (free licence): cover 22765211 (Asbury Park Convention Hall), hero 18500756 (Casino Pier,
@@ -173,7 +172,7 @@ const verIG = () => { const a = verAgent(); const h = a && (a.instagram || '').t
    (Pitch.agentRow's "Admin" line). His details come from the roster. */
 const ADMINS = { 'marli-silver': 'james-huber' };
 const agents = () => P.agentsOf(state).map(a => {
-  const ad = state.market === 'nj' && ADMINS[a.id] && window.GVC_AGENT(ADMINS[a.id]);
+  const ad = deckWords() === 'nj' && ADMINS[a.id] && window.GVC_AGENT(ADMINS[a.id]);
   return ad ? Object.assign({}, a, { admin: ad.name + (ad.email ? ' · ' + ad.email : '') }) : a;
 });
 const listOf = txt => String(txt || '').split('\n').map(l => l.trim()).filter(Boolean);
@@ -196,7 +195,7 @@ function posFor(key) { return state.pos[key] || (state.pos[key] = { x: 50, y: 50
    following the market toggle, which offers that market's three films. */
 function videoIds() {
   return state.videos === null
-    ? VIDEOS.filter(v => v.market === videoMarket()).map(v => v.id)
+    ? VIDEOS.filter(v => v.market === state.market).map(v => v.id)
     : state.videos;
 }
 function chosenVideos() {
@@ -227,9 +226,9 @@ function followedReviewIds() {
   for (let i = 0; out.length < REVIEW_SLOTS && i < usable.length; i++)
     queues.forEach(q => { if (out.length < REVIEW_SLOTS) take(q[i]); });
   /* unattributed reviews: this market's own first, then any */
-  usable.filter(r => teamReview(r) && r.market === state.market).forEach(r => { if (out.length < REVIEW_SLOTS) take(r); });
+  usable.filter(r => teamReview(r) && r.market === deckWords()).forEach(r => { if (out.length < REVIEW_SLOTS) take(r); });
   usable.filter(teamReview).forEach(r => { if (out.length < REVIEW_SLOTS) take(r); });
-  usable.filter(r => r.market === state.market).forEach(r => { if (out.length < REVIEW_SLOTS) take(r); });
+  usable.filter(r => r.market === deckWords()).forEach(r => { if (out.length < REVIEW_SLOTS) take(r); });
   usable.forEach(r => { if (out.length < REVIEW_SLOTS) take(r); });
   return out;
 }

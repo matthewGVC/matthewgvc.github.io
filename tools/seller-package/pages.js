@@ -92,9 +92,9 @@ const FOUNDERS = ['jonathan-conlon', 'john-gasdaska', 'tj-verdiglione'];
 
 function pgAbout(n) {
   const names = FOUNDERS.map(id => { const a = window.GVC_AGENT(id); return a ? a.name : ''; }).filter(Boolean).join(' &middot; ');
-  /* New Jersey shows the agents picked for this listing; with none picked it
+  /* New Jersey and Florida show the agents picked for this listing; with none picked it
      falls back to the founders photo. */
-  const team = state.market === 'nj' ? agents() : [];
+  const team = deckWords() === 'nj' ? agents() : [];
   const duo = team.length
     ? '<div class="duo cut"><div class="people">' + team.map(a =>
         '<img src="' + esc(headshotFor(a)) + '" alt="">').join('') + '</div>' +
@@ -114,7 +114,7 @@ function pgAbout(n) {
     'clients and partners. Known for consistently delivering <b>exceptional results</b>, the team has ' +
     'become a proven leader in <b>luxury residential transactions</b>, <b>major commercial deals</b>, and ' +
     'significant <b>new development</b> and redevelopment projects across ' +
-    (state.market === 'nj' ? 'New Jersey, New York City, and Florida' : 'New York City, New Jersey, and Florida') +
+    ({ nj: 'New Jersey, New York City, and Florida', fl: 'Florida, New York City, and New Jersey' }[state.market] || 'New York City, New Jersey, and Florida') +
     '.</div>' +
     '<div class="tri">' +
       '<div class="tb c1"><h4>Ethical and Client Centric</h4><p>Though we come from diverse backgrounds, ' +
@@ -205,7 +205,7 @@ function pgStudioNj(n) {
       '<div class="mock"><img src="../../assets/img/nj/marketing-mockup.jpg" alt="A GVC listing brochure and its film playing on a phone"></div>' +
     '</div>' +
     '<div class="dline sm">Made <b>In-House</b></div>' +
-    '<div class="about-copy inhouse">Our own photographer and videographer shoot every New Jersey listing, and a ' +
+    '<div class="about-copy inhouse">Our own photographer and videographer shoot every ' + (state.market === 'fl' ? '' : 'New Jersey ') + 'listing, and a ' +
     'full-time marketing and graphic design team produces everything around it: the brochure, signage, ' +
     'social campaigns, ads and email. One team, start to finish, so your home looks the same everywhere it appears.</div>' +
     '<div class="dline sm">Our Marketing <b>Advantage</b></div>' +
@@ -348,7 +348,7 @@ function pgStrategy(n) {
    PLAN_ROWS (Phase | Group | Title | detail). Not editor-driven, but four of
    its rows follow the market toggle — see PLAN_ROWS for which and why. */
 function pgPlan(n) {
-  const rows = planFor(state.market);
+  const rows = planFor(deckWords());
   const phases = ['Pre-Launch', 'Launch', 'Ongoing'];
   /* p1/p2/p3 carry the phase accent — navy, mid, then light */
   const col = (phase, i) => {
@@ -432,7 +432,7 @@ function pgReviews(n) {
 function pgVideos(n) {
   const body =
     '<div class="vids">' +
-      '<div class="vids-copy">' + VIDEO_COPY[videoMarket()].map(p => '<p>' + p + '</p>').join('') + '</div>' +
+      '<div class="vids-copy">' + VIDEO_COPY[state.market].map(p => '<p>' + p + '</p>').join('') + '</div>' +
       '<div class="vids-list">' + chosenVideos().map((v, i) => {
         /* A photo the user pinned to this card wins over the film's own still:
            dropping one here is a deliberate act and has to show. Auto-placed
@@ -505,7 +505,7 @@ function pgPowerhaus(n) {
 
 const RENDER = {
   bio:pgBio, powerhaus:pgPowerhaus,
-  cover:pgCover, about:pgAbout, studio:n => state.market === 'nj' ? pgStudioNj(n) : pgStudio(n), property:pgProperty,
+  cover:pgCover, about:pgAbout, studio:n => deckWords() === 'nj' ? pgStudioNj(n) : pgStudio(n), property:pgProperty,
   map:pgMap, comps:pgComps, strategy:pgStrategy, plan:pgPlan, prep:pgPrep,
   reviews:pgReviews, videos:pgVideos, contact:pgContact
 };

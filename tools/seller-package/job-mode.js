@@ -7,7 +7,7 @@
    From the job: the subject (address, town / state / zip, beds, baths, sq
    ft, type, year built, taxes, common charges, description, features), the
    comps and the price band (the job's pitch facts: typed here, they save to
-   the job), two agents, the market's wording (Florida takes New Jersey's,
+   the job), two agents, the market (Florida prints New Jersey's wording,
    whose legal text is Florida's too). Photos: a listing's hero and picks; a
    pitch's Photos folder. The map: the job's map file (Map Studio's "Save map
    to the job"), else one dropped here by hand for this build. The deck's
@@ -55,7 +55,7 @@
     tool: 'seller', label: 'Seller Package', prefix: 'Seller Package', owners: ['listing', 'pitch'], panel: '#editor', kitKey: 'pitch', map: true,
     ready: function () { return B.ready(); },
     note: function (row) {
-      return row.market === 'FL' ? 'Florida has no seller deck of its own yet: the New Jersey wording prints (its legal text is the same as Florida\'s), and the Videos page uses neutral copy with no films.' : '';
+      return row.market === 'FL' ? 'Florida has no wording of its own yet: the New Jersey wording prints (its legal text is the same as Florida\'s), and the Videos page uses neutral copy with no films.' : '';
     },
     lay: function (doc, row, prev) {
       var base = B.sanitize({});

@@ -16,6 +16,10 @@ paths:
 ---
 
 ## Sign-in, roles and Asana
+**The sign-in box** (`askSignIn` in `assets/js/property-library.js`) has one button, Sign in with Google; the team has no passwords, so the password form waits behind a quiet link. The office TV passes `{ password: true }` and gets only the form.
+Google is told to offer GVC accounts (`hd`), and shows its list of accounts after a sign-out. When Google is closed or refuses, the page keeps its own address and the box opens again, saying so once.
+The test listing (1 Test St - 1A) is in no list, count or search but the owner's (`inList` in `assets/js/who-sees.js`); its own link still opens.
+
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin,
 marketing, ops, team). A fact changed on a job page also goes to that listing's Asana task through
 the desktop helper (`helper/asana-write.js`, migration 0021); the agents only in New York. Making pieces is the owner's alone; folders are the owner's, admins' and ops'.

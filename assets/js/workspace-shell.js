@@ -713,6 +713,8 @@
     }
     shell.paintMe = paintMe;
     paintMe();
+    // back from Google without a sign-in: the box again, saying so
+    if (P && P.googleFailed && P.googleFailed()) P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) global.location.reload(); });
 
     /* the DE sync status for the footer, on every page */
     // only a person whose side panel has the sync rows (the owner) reads them: nobody else's page asks for what it hides
@@ -750,7 +752,7 @@
   }
 
   /* a signed-in account with no role on the team list reads nothing (row security): say so (tune-up B5) */
-  var NOT_ON_TEAM = 'Your account isn\'t on the GVC team list yet. Ask Matt to add you.';
+  var NOT_ON_TEAM = 'This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.';
   var CANT_CHECK = 'Couldn\'t check your account just now. Reload the page to try again.';
   function onTeam() {
     return global.GVC_PROPS.whoAmI().then(function (w) {

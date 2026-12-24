@@ -90,7 +90,7 @@
     return read().catch(function (err) {
       if (refused(err)) { denied = true; return; }
       // signed out (the refresh failed): ask once more; any other trouble keeps the board that is up
-      if (!P.signedIn()) return P.askSignIn('Sign in with the office login to show the board.').then(function (ok) { if (ok) return read(); offline = true; });
+      if (!P.signedIn()) return P.askSignIn('Sign in with the office login to show the board.', { password: true }).then(function (ok) { if (ok) return read(); offline = true; });
       offline = true;
     }).catch(function (err) { if (refused(err)) denied = true; else offline = true; }).then(function () {
       busy = false;
@@ -523,7 +523,7 @@
   }
 
   function go() {
-    P.askSignIn('Sign in with the office login to show the board.').then(function (ok) {
+    P.askSignIn('Sign in with the office login to show the board.', { password: true }).then(function (ok) {
       if (!ok) { say('Sign in to show the board', 'Sign in', go); return; }
       $('say').hidden = true; if (!board) quiet();
       load();

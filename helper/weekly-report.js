@@ -42,6 +42,7 @@ const S = require('../assets/js/showings.js');
 const SITE = 'https://matthewgvc.github.io/workspace/';
 const DEAL_KEYS = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'];
 // the Errors checks that are a talking point, not a typo: a deal or an exclusive needing a decision
+const TEST_JOB = '1 Test St - 1A';   // the listing the sync is tested on: never news, never in a count
 const AGENDA_CHECKS = ['M21', 'M34', 'M9', 'M27', 'M15', 'M28'];
 
 function addDays(d, n) { const t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); }
@@ -59,7 +60,7 @@ function build(rows, opts) {
   const all = W.buildJobs({ properties: rows.properties || [], pitches: rows.pitches || [], devProjects: rows.devProjects || [],
     changes: rows.changes || [], documents: rows.documents || [] }, today);
   // our own purchases (side 'buy') are never a listing of ours
-  const jobs = all.filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && (!market || j.market === market));
+  const jobs = all.filter(j => !j.archived && j.stage !== 'Archived' && j.side !== 'buy' && j.name !== TEST_JOB && (!market || j.market === market));
   const listings = jobs.filter(j => j.type === 'listing' || j.type === 'rental');
   // live developments only: a possible return or a finished one isn't work this week (0036)
   const devs = jobs.filter(j => j.type === 'development' && W.isLiveDev(j));
@@ -201,7 +202,7 @@ function build(rows, opts) {
   })();
   const newsletterBody = rowsOf(rows.newsletter && !market ? [{ body: esc(rows.newsletter) }] : []);   // only when something is wrong
   const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n })).join(', ') }] : [])
-    .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.join(', ')) + ')')).join(', ') }] : []));
+    .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label).join(', ')) + ')')).join(', ') }] : []));
 
   const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta name="color-scheme" content="light only"><title>' + esc('Week to ' + W.fmtDay(today)) + '</title></head>' +

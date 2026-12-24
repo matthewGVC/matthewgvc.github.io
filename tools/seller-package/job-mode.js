@@ -55,7 +55,7 @@
     tool: 'seller', label: 'Seller Package', prefix: 'Seller Package', owners: ['listing', 'pitch'], panel: '#editor', kitKey: 'pitch', map: true,
     ready: function () { return B.ready(); },
     note: function (row) {
-      return row.market === 'FL' ? 'Florida has no wording of its own yet: the New Jersey wording prints (its legal text is the same as Florida\'s), and the Videos page uses neutral copy with no films.' : '';
+      return row.market === 'FL' ? 'Florida has no wording of its own yet: the New Jersey wording prints (its legal text is the same as Florida\'s), and the Videos page is left out until there are Florida films.' : '';
     },
     lay: function (doc, row, prev) {
       var base = B.sanitize({});

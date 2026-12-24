@@ -35,10 +35,11 @@ function pageList() {
     { key:'strategy',title:'The Listing Strategy' },
     { key:'plan',    title:'Marketing Plan' },
     { key:'prep',    title:'Preparing Your Home' },
-    { key:'reviews', title:'Testimonials' },
-    { key:'videos',  title:'Professional Videos' },
-    { key:'contact', title:'Thank You' }
+    { key:'reviews', title:'Testimonials' }
   );
+  /* no film to show (Florida has none yet): its words alone would leave most of a page blank */
+  if (chosenVideos().length) pages.push({ key:'videos', title:'Professional Videos' });
+  pages.push({ key:'contact', title:'Thank You' });
   return pages;
 }
 /* the home's own facts, as the property page prints them: only the ones filled in */

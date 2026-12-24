@@ -47,6 +47,8 @@ const scan = (pieces, health) => ({ scan: { scannedAt: READ, pieces: Object.assi
 check('all there: nothing', itemsOf(listing()), []);
 check('photos: one edited', itemsOf(listing({ row: scan({}, COUNTS(1)) })), ['*Photos (only 1 edited)']);
 check('photos: raw only', itemsOf(listing({ row: scan({}, COUNTS(0, 10)) })), ['*Photos (10 raw, none edited)']);
+check('photos: picked for its pieces, in a folder the count doesn\'t know', itemsOf(listing({ row: Object.assign(scan({}, COUNTS(0, 10)), { photo_order: ['Photos/Virtual Staging - Edits/a.jpg'] }) })), []);
+check('photos: picked from the raw ones is still none edited', itemsOf(listing({ row: Object.assign(scan({}, COUNTS(0, 10)), { photo_order: ['Photos/1 Raw/a.jpg'] }) })), ['*Photos (10 raw, none edited)']);
 check('photos: none', itemsOf(listing({ row: scan({}, COUNTS(0)) })), ['*Photos (none in the Photos folder)']);
 check('photos: three is enough', itemsOf(listing({ row: scan({}, COUNTS(3)) })), []);
 check('photos: a scan with no counts goes by the file', [itemsOf(listing({ row: scan({}, {}) })), itemsOf(listing({ row: scan({ photos: [] }, {}) }))], [[], ['*Photos']]);

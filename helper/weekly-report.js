@@ -141,6 +141,10 @@ function build(rows, opts) {
     const on = j => { const d = dayFor(j); return [who(j), d ? CH.day(d, today) : ''].filter(Boolean).join(', '); };
     if (hit.length) agenda.push({ title: opts.tidy && code === 'M28' ? 'Sold or rented, still open in Asana' : WORDS.check(code), jobs: hit.map(j => ({ job: j, note: on(j) })) });
   });
+  if (opts.tidy) {   // a unit in a building closes when the building does, so it isn't asked about
+    const none = live.filter(j => j.type === 'listing' && j.stage === 'In contract' && (!j.devProjectId || j.ownListing) && !(W.closingDate(j, today) || {}).on);
+    if (none.length) agenda.splice(agenda.length && agenda[0].title === WORDS.check('M34') ? 1 : 0, 0, { title: 'In contract, no closing date', jobs: none.map(j => ({ job: j, note: who(j) })) });
+  }
   const lateDevs = scheduled.filter(d => d.late.length);
   if (lateDevs.length) agenda.push({ title: 'Development work past target', jobs: lateDevs.map(d => ({ job: d.job, note: String(d.late.length) })) });
   if (oldErrors) agenda.push({ title: 'Errors open over a week', text: oldErrors + ' of the ' + errors + ' on the Errors page' });

@@ -262,7 +262,7 @@ a.ov-more{display:flex;align-items:center}
       return personal;
     }, function () { S = GVC_SEES.of(null); return false; });
     return Promise.all([
-      rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
+      rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,photo_order,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
       rest('/pitches?select=*'),
       // a development's own columns only (not its schedule, hints or scan: the job page reads those)
       rest('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,match,next_milestone,folder_state,drive_folder,asana_project_gid,facts,overview,version'),

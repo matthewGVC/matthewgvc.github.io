@@ -137,9 +137,9 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('marketing opens on To make next and has no list of what is late or to fix', [mia.sections[0].key, mia.sections.some(s => s.key === 'need'), /to fix/.test(mia.html)], ['make', false, false]);
 
   const make1 = seen => make(MIA, { properties: [prop({ id: 'g', slug: 'g', label: '3 Gale St', de_listing_id: 7, scan: { scannedAt: NOW, found: {}, health: { counts: { photos: { usable: 9, raw: 9 } } } }, folder_state: 'linked' })], elliman: [{ de_listing_id: 7, last_seen: seen }, { de_listing_id: 8, last_seen: '2026-12-27T14:00:00Z' }] })
-    .then(m => (sec(m, 'make').groups || []).map(g => [g.key, g.rows.map(r => / ?Last on Elliman's site 24 Dec, so check it's still for sale/.test((r.then || '') + r.text))]));
-  check('a home Elliman\'s latest read didn\'t show is never ready to make', await make1('2026-12-24T14:00:00Z'), [['wait', [true]]]);
-  check('one it did show has no such line', (await make1('2026-12-27T14:00:00Z')).map(g => g[1]), [[false]]);
+    .then(m => (sec(m, 'make').groups || []).map(g => [g.key, g.rows.map(r => ((r.then || '') + ' ' + r.text).split('Last on Elliman\'s site 24 Dec, so check it\'s still for sale').length - 1)]));
+  check('a home Elliman\'s latest read didn\'t show is never ready to make', await make1('2026-12-24T14:00:00Z'), [['wait', [1]]]);
+  check('one it did show has no such line', (await make1('2026-12-27T14:00:00Z')).map(g => g[1]), [[0]]);
   check('and an unread Elliman table says nothing', (await make(MIA, { elliman: null })).html.indexOf('Last on Elliman'), -1);
 
   /* ---------- nobody else ---------- */

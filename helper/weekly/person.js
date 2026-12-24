@@ -68,7 +68,7 @@ function aheadWords(label) {
 /* what marketing has to settle before a piece is printed, from to-make.js's own line; '' when there is nothing */
 function firstDo(facts) {
   if (!facts || facts.state === 'safe') return '';
-  return facts.text.replace('. Its facts match Elliman', '').split(' · ').map(t => t === 'Missing an agent' ? 'Needs an agent first'
+  return facts.text.replace('. Its facts match Elliman', '').split(' · ').filter(t => t !== facts.gone).map(t => t === 'Missing an agent' ? 'Needs an agent first'
     : /^Missing /.test(t) ? 'Needs ' + CH.and(t.slice(8).split(', ')) + ' first'
     : /^No Elliman/.test(t) ? 'Not linked to Elliman, so check its facts' : /^Not confirmed by Elliman: /.test(t) ? 'Check the ' + CH.and(t.slice(26).split(', ')) + ' first'
     : t === 'Not checked yet' ? 'Its facts haven\'t been checked with Elliman yet' : /^Not read from/.test(t) ? 'Check its facts: last read from Elliman ' + t.slice(28)
@@ -108,19 +108,15 @@ async function build(rows, who, o) {
   let making = 0, blocked = 0;
   /* marketing opens on what can be made now, then what each of the others waits for */
   if (marketing) {
-    const L = MAKE.lists({ rows: data.properties, documents: data.documents, today,
+    const L = MAKE.lists({ rows: data.properties, documents: data.documents, today, elliman: rows.elliman,
       jobs: built({ requests: rows.requests || [] }).filter(keep).filter(j => !j.closed) });
     const ready = [], wait = [];
-    // a home for sale that Elliman's latest read didn't show: Errors says so after 3 days, a piece shouldn't wait that long to be questioned
-    const feed = {}; (rows.elliman || []).forEach(d => { if (d.last_seen) feed[d.de_listing_id] = nyDay(d.last_seen); });
-    const newest = Object.keys(feed).map(k => feed[k]).sort().pop(), ofEl = {}; data.properties.forEach(p => { ofEl[p.id] = p.de_listing_id; });
-    const gone = j => { const d = j.stage === 'Live' && feed[ofEl[j.id]]; return d && d < newest ? 'Last on Elliman\'s site ' + D(d) + ', so check it\'s still for ' + (j.kind === 'rental' || j.type === 'rental' ? 'rent' : 'sale') : ''; };
     L.make.forEach(x => {
       const pic = x.items.filter(i => /^Photos/.test(i.text))[0], rest = x.items.filter(i => i !== pic), m9 = (x.job.match || []).filter(m => m.code === 'M9')[0], ended = m9 && m9.values && m9.values.exclusiveExpiresOn;
       const have = pic && (/\((\d+) raw/.exec(pic.text) || [])[1], few = pic && (/only (\d+) edited/.exec(pic.text) || [])[1];
       const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos first (none yet)';
       const make = rest.filter(i => i.kind !== 'stale' && i.kind !== 'folder').map(i => i.text), old = rest.filter(i => i.kind === 'stale').map(i => 'Redo the ' + small(i.text).replace('(out of date: ', '(').replace(/\(([^)]*)\)$/, '($1 changed)').replace(' (out of date changed)', '')), folder = rest.filter(i => i.kind === 'folder').map(i => i.text);
-      const first = [ended ? 'Its exclusive ended ' + D(ended) + ', so check before making anything' : '', gone(x.job), shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
+      const first = [ended ? 'Its exclusive ended ' + D(ended) + ', so check before making anything' : '', (x.facts || {}).gone, shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
       (first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true,
         text: [make.length ? cap(CH.and(make.map(small))) : ''].concat(old, folder).filter(Boolean).join('. ') || first }, rest.length && first ? { then: first } : {}));
     });

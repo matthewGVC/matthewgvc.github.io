@@ -2,10 +2,11 @@
    THE TEAM'S WEEKLY EMAILS (stage 13): who gets one, the one read behind them, the switch and the sending.
 
    OFF until team-emails.json is in the helper's home (made by hand, on Matt's word):
-     { "on": true, "people": "all" }  or  { "on": true, "people": ["Katie Cook"], "not": ["Name"] }
-   No file, one that can't be read, or anything but on:true is off, and the runner then has no such job.
+     { "on": true, "from": "2027-01-10", "people": "all", "not": ["Name"] }  or  "people": ["Katie Cook"]
+   "from" is the first Sunday an email may go. No file, one that can't be read, no such date, or anything but on:true is off, and
+   the runner then has no such job; before the date nothing is read and nothing goes.
 
-     setting(home)                    → { on, people, not }
+     setting(home)                    → { on, from, people, not }
      recipients(members, set)         → the people an email may go to: signed in at least once, active, with a team address,
                                         an agent, an ops manager, marketing or an admin. Never the owner (his own Sunday email), a site
                                         lead, the shared sign-in or the app's own account
@@ -31,8 +32,8 @@ function setting(home) {
   try {
     const s = JSON.parse(fs.readFileSync(file(home, 'team-emails.json'), 'utf8').replace(/^\uFEFF/, ''));
     const list = x => Array.isArray(x) ? x.map(String) : [];
-    if (s.on !== true || !(s.people === 'all' || list(s.people).length)) return { on: false, people: [], not: [] };
-    return { on: true, people: s.people === 'all' ? 'all' : list(s.people), not: list(s.not) };
+    if (s.on !== true || !/^\d{4}-\d\d-\d\d$/.test(s.from || '') || !(s.people === 'all' || list(s.people).length)) return { on: false, people: [], not: [] };
+    return { on: true, from: s.from, people: s.people === 'all' ? 'all' : list(s.people), not: list(s.not) };
   } catch (e) { return { on: false, people: [], not: [] }; }
 }
 
@@ -47,7 +48,8 @@ async function readRows(db, now) {
   const soft = p => p.catch(() => null);
   const [properties, pitches, devProjects, changes, documents, waiting, working, claims, events, typed] = await Promise.all([
     db.select('properties'), db.select('pitches'), db.select('dev_projects'),
-    db.select('changes', null, 'id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,source', { order: 'at.desc', limit: 5000, where: ['at=gte.' + from] }),
+    db.select('changes', null, 'id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,source', { order: 'at.desc', where: ['at=gte.' + from] })   // no limit: the server cuts any one request at 1,000 rows, so a busy week is read in pages
+    ,
     db.select('documents').catch(() => []),
     db.select('piece_requests', { status: 'waiting' }, 'property_id,tool,status').catch(() => []), db.select('piece_requests', { status: 'working' }, 'property_id,tool,status').catch(() => []),
     db.select('match_claims', null, 'owner_table,owner_id,key,claimed_at,fixed_at').catch(() => []),
@@ -84,7 +86,7 @@ function lastSent(home) { try { const s = readSent(home); return s.at ? new Date
 
 async function sendTeam(o) {
   const home = homeOf(o.cfg), set = setting(home), now = o.now || new Date();
-  if (!set.on) return { ok: true, off: true, sent: 0, quiet: 0, failed: 0 };
+  if (!set.on || nyDay(now) < set.from) return { ok: true, off: true, sent: 0, quiet: 0, failed: 0 };
   const open = o.clock || (() => o.now || new Date()), late = { ok: false, sent: 0, quiet: 0, failed: 0, aborted: 'Too late for this Sunday\'s team emails' };
   if (!teamWeeklySlot(open())) return late;   // jobs run one after another, so this one can start long after it was due
   const has = [].concat(o.cfg.weeklyTo || []).join(',').toLowerCase().split(/[\s,;<>]+/);   // whoever already gets the every-market email
@@ -101,7 +103,7 @@ async function sendTeam(o) {
     let mail = null;
     try {
       if (m.role === 'admin') {   // the every-market email, the one Matt reads
-        if (!every) { const R = require('../weekly-report.js'); every = R.build(await R.readRows(o.client, now), { now, today: nyDay(now), nyToday: nyDay(now) }); }
+        if (!every) { const R = require('../weekly-report.js'); every = R.build(await R.readRows(o.client, now), { now, today: nyDay(now), nyToday: nyDay(now), tidy: true }); }
         mail = every;
       } else mail = await build(rows, m, { now, roster });
     } catch (e) { out.failed++; continue; }   // one person's email that can't be built never stops the others

@@ -6,12 +6,16 @@
              claims, events, typed, feedback. events, typed or feedback null = that read failed
        who   { name, role, market, markets }, as GVC_PROPS.whoAmI() gives it
 
-   An agent: Needs you, Next two weeks, Last 7 days, Your listings. An ops manager: the same for their own states, with
-   the listings to fix, then the listings by stage and the developments. Marketing: To make next, Next two weeks, Last 7 days.
+   An agent: Needs you, Next two weeks, Last 7 days, then the listings not named yet. An ops manager: the same for their own states,
+   with what is to fix, then every listing by stage and the developments by phase. Marketing: To make next, Next two weeks, Last 7 days.
    Nobody else has one here (the owner and admins read the every-market email, weekly-report.js).
 
-   Every line follows the Overview's rules (workspace/index.html), from the same files, so the two can't disagree. Never here:
-   a price or a rent (an email gets forwarded), a person's name but the reader's own, a note's or a feedback's words, a deal
+   Needs you is in groups, one a thing to do: what to ask, how to settle it, then the homes. Most pressing first: a home on the market
+   with no exclusive, a closing nobody has confirmed, feedback, a building step past its date, a detail to fix.
+   A change is said in full (which date, which piece) or not at all, and a listing is named once unless there is something new to say.
+
+   Which listings and which are late follow the Overview's rules (workspace/index.html), from the same files. Never here:
+   a price or a rent (an email gets forwarded), a client's name, a teammate's (but an ops manager's Needs you says whose listing each is), a note's or a feedback's words, a deal
    record, an Errors code, or the quiet word on a job that hasn't moved (Matt, 2026-12-22: in no email).
    ============================================================ */
 'use strict';
@@ -26,6 +30,8 @@ const MS = require('../../assets/js/dev-milestones.js');
 const FACTS = require('../../assets/js/job-facts.js');
 const MK = require('../../assets/js/markets.js');
 const WORDS = require('../../assets/js/words.js');
+const B = require('../../assets/js/dev-build.js');
+const CH = require('./changed.js');
 const { page } = require('./layout.js');
 
 const SITE = 'https://matthewgvc.github.io/workspace/';
@@ -58,57 +64,131 @@ function aheadWords(label) {
   const k = DATE_KEY[label];
   return k === 'ccOn' ? 'Closes' : k === 'exclusiveExpiresOn' ? 'Exclusive ends' : label;
 }
-const lateWords = k => k.ended ? 'Exclusive ended ' + W.fmtDay(k.on) : 'Closing was due ' + W.fmtDay(k.on);
+
+/* what marketing has to settle before a piece is printed, from to-make.js's own line; '' when there is nothing */
+function firstDo(facts) {
+  if (!facts || facts.state === 'safe') return '';
+  return facts.text.replace('. Its facts match Elliman', '').split(' · ').map(t => t === 'Missing an agent' ? 'Needs an agent first'
+    : /^Missing /.test(t) ? 'Needs ' + CH.and(t.slice(8).split(', ')) + ' first'
+    : /^No Elliman/.test(t) ? 'Not linked to Elliman, so check its facts' : /^Not confirmed by Elliman: /.test(t) ? 'Check the ' + CH.and(t.slice(26).split(', ')) + ' first'
+    : t === 'Not checked yet' ? 'Its facts haven\'t been checked with Elliman yet' : /^Not read from/.test(t) ? 'Check its facts: last read from Elliman ' + t.slice(28)
+    : t === 'Rent not typed in' ? 'Needs the rent first' : /^Check the /.test(t) ? t + ' first: our records disagree' : t + ' first').join('. ');
+}
+/* one detail to fix, in a few words that say which: the Errors line's own values where the check's short name is too loose */
+function fixWord(m) {
+  const v = m.values || {}, miss = [].concat(v.missing || []).map(x => String(x).replace(/^AO Date$/, 'accepted offer date').toLowerCase());
+  if ((m.code === 'M10' || m.code === 'M23') && miss.length) return 'No ' + CH.and(miss);
+  if (m.code === 'M8' && v.piece) return cap(String(W.STALE_LABEL[v.piece] || v.piece).toLowerCase()) + ' done, not ticked in Asana';
+  if (m.code === 'M7' && m.key === 'M7:elliman') return 'No Elliman link in Asana';
+  if (m.code === 'M22') return 'Original price doesn\'t match Elliman';
+  return WORDS.check(m.code);
+}
+const small = t => /^Just /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 async function build(rows, who, o) {
   const now = new Date(o.now), today = nyDay(now), roster = o.roster || [];
   const S = SEES.of(who, { roster });
   if (S.view !== 'agent' && S.view !== 'ops' && !S.can('marketingHome')) return null;
   const agent = S.view === 'agent', ops = S.view === 'ops', marketing = S.can('marketingHome');
+  const D = d => CH.day(d, today);
   const me = roster.filter(p => p.name === who.name)[0], rosterId = me ? me.id : null;
   const data = { properties: rows.properties || [], pitches: rows.pitches || [], devProjects: S.devRows(rows.devProjects), changes: rows.changes || [], documents: rows.documents || [] };
 
   /* the jobs, cut as the Overview cuts them */
   const keep = j => j.side !== 'buy' && (!j.devProjectId || j.ownListing);
-  const built = x => W.buildJobs(data, today, x).filter(S.inList).filter(j => !/^1 Test St\b/i.test(j.name || ''));   // the test listing is nobody's work
+  const built = x => CH.cleanNames(W.buildJobs(data, today, x), data).filter(S.inList).filter(j => !/^1 Test St\b/i.test(j.name || ''));   // the test listing is nobody's work
   const all = built(), mineDev = j => j.type === 'development' && S.isMine({ agentIds: W.devAgentIds(j.id, all) });
   const theirs = j => agent ? S.isMine(j) : S.inState(j);   // a development of several homes isn't one agent's, as on the Overview
   const live = W.onceEach(all, all.filter(keep).filter(j => !j.closed && (j.type !== 'development' || W.isLiveDev(j)))).filter(theirs);
   const cu = W.comingUp(live, today, UP_DAYS), listing = j => j.type === 'listing' || j.type === 'rental';
-  const sections = [], add = s => { if (s && ((s.rows && s.rows.length) || s.more)) sections.push(s); };
+  const sections = [], add = s => { if (s && ((s.rows && s.rows.length) || (s.groups && s.groups.length))) sections.push(s); };
   const cut = (list, href) => ({ rows: list.slice(0, MOST), more: list.length > MOST ? { text: 'and ' + (list.length - MOST) + ' more', href: url(href || '') } : null });
 
-  let making = 0;
-  /* marketing opens on what to make */
+  let making = 0, blocked = 0;
+  /* marketing opens on what can be made now, then what each of the others waits for */
   if (marketing) {
     const L = MAKE.lists({ rows: data.properties, documents: data.documents, today,
       jobs: built({ requests: rows.requests || [] }).filter(keep).filter(j => !j.closed) });
-    const list = L.make.map(x => ({ name: x.job.name, href: url(x.job.href), side: plain(x.job.phase || x.job.stage),
-      text: x.items.slice().sort((a, b) => (b.next ? 1 : 0) - (a.next ? 1 : 0)).map(i => i.text).join(' · ') + (x.facts ? '. ' + x.facts.text : '') }));
-    making = list.length;
-    add(Object.assign({ key: 'make', title: 'To make next', note: many(list.length, 'listing') }, cut(list)));
+    const ready = [], wait = [];
+    L.make.forEach(x => {
+      const pic = x.items.filter(i => /^Photos/.test(i.text))[0], rest = x.items.filter(i => i !== pic), m9 = (x.job.match || []).filter(m => m.code === 'M9')[0], ended = m9 && m9.values && m9.values.exclusiveExpiresOn;
+      const have = pic && (/\((\d+) raw/.exec(pic.text) || [])[1], few = pic && (/only (\d+) edited/.exec(pic.text) || [])[1];
+      const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos first (none yet)';
+      const make = rest.filter(i => i.kind !== 'stale' && i.kind !== 'folder').map(i => i.text), old = rest.filter(i => i.kind === 'stale').map(i => 'Redo the ' + small(i.text).replace('(out of date: ', '(').replace(/\(([^)]*)\)$/, '($1 changed)').replace(' (out of date changed)', '')), folder = rest.filter(i => i.kind === 'folder').map(i => i.text);
+      const first = [ended ? 'Its exclusive ended ' + D(ended) + ', so check before making anything' : '', shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
+      (first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true,
+        text: [make.length ? cap(CH.and(make.map(small))) : ''].concat(old, folder).filter(Boolean).join('. ') || first }, rest.length && first ? { then: first } : {}));
+    });
+    making = ready.length; blocked = wait.length;
+    const g = (key, title, say, l) => l.length ? [{ key, title, say, link: null, rows: l.slice(0, MOST), over: Math.max(0, l.length - MOST) }] : [];
+    add({ key: 'make', title: 'To make next', rows: [], groups: g('ready', 'Ready to make', 'Nothing is in the way.', ready).concat(g('wait', 'Waiting on something', 'What each needs first is under it.', wait)) });
   }
 
-  /* needs you: what is late, the showings that wait for feedback, and for an ops manager what is to fix */
-  const need = marketing ? [] : cu.late.map(l => ({ name: l.job.name, href: url(l.job.href), text: lateWords(l), tone: 'late' }));
-  const lateOn = {}; cu.late.forEach(l => { lateOn[l.job.id] = true; });   // said once, under Needs you
-  const waits = marketing ? [] : await waiting({ S, rosterId, jobs: all, houses: data.devProjects.map(d => d.house_listing_id).filter(Boolean) }, rows, now);
-  if (waits) waits.forEach(x => need.push({ name: x.job.name, href: url(x.job.href + '#showingsCard'), text: SHOW.waitingLine(x.n) }));
-  else need.push({ text: 'Showings couldn\'t be checked this week.' });
-  let more = null;
-  if (S.can('fixOwnErrors') && !S.can('fixErrors')) {
-    const taken = {};
-    (rows.claims || []).forEach(c => { if (c && (c.claimed_at || c.fixed_at)) taken[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; });
-    const open = j => (j.match || []).some(m => S.errorInScope(m, j) && !m.toMatt &&
-      !taken[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
-    const n = all.filter(keep).filter(j => listing(j) && S.inState(j) && !j.closed && !lateOn[j.id] && open(j)).length;   // one named above as late isn't counted again
-    if (n) more = { text: many(n, cu.late.length ? 'more listing' : 'listing') + ' to fix', href: url('match/') };
+  const devRow = {}, dates = {};
+  data.properties.forEach(p => { dates[p.id] = p.milestones; }); data.devProjects.forEach(d => { devRow[d.id] = d; });
+  /* when a development's first home is expected to list, while that is ahead */
+  const listOn = j => { const row = devRow[j.id], ids = (j.homes || []).map(h => h.id).concat((row && row.house_listing_id) || []); const on = ids.map(id => ((dates[id] || {}).estListingOn || {}).on).filter(d => d && W.day(d) >= today).sort()[0]; return on ? 'expected to list ' + D(on) : ''; };
+
+  /* needs you, in groups */
+  const groups = [], group = (key, title, say, rows, link) => { if (rows.length) groups.push({ key, title, say, link: link || null, rows: rows.slice(0, MOST), over: Math.max(0, rows.length - MOST) }); };
+  const named = {}, name = j => { named[j.id] = true; return { name: j.name, href: url(j.href) }; };
+  const fixes = ops ? { text: 'Fix these on the Errors page', href: url('match/') } : null;
+  const overdue = marketing ? [] : live.filter(j => listing(j) && inDeal(j)).map(j => ({ j, k: W.closingDate(j, today) })).filter(x => x.k && x.k.on && x.k.on < today && x.k.label === 'Contract closing').sort((a, b) => a.k.on < b.k.on ? 1 : -1);   // newest first: the one somebody can still answer from memory
+  /* whose listing it is, by first name, for the ops manager who has to ask them */
+  const firsts = roster.map(p => p.name.split(' ')[0]), nick = p => firsts.filter(f => f === p.name.split(' ')[0]).length > 1 ? p.name.split(' ')[0] + ' ' + p.name.split(' ').pop()[0] : p.name.split(' ')[0];
+  const whose = j => ops ? { text: CH.and((j.agentIds || []).map(id => roster.filter(p => p.id === id)[0]).filter(p => p && p.name !== who.name).map(nick)) } : {};
+  const ending = marketing ? [] : cu.soon.filter(l => l.label === 'Exclusive expires');
+  const undated = marketing ? [] : live.filter(j => j.type === 'listing' && j.stage === 'In contract' && !((W.closingDate(j, today) || {}).on));
+  if (!marketing) {
+    group('exclusive', 'Is the exclusive extended?', ops ? 'If so, put in the new end date, on the listing\'s page or in Asana. If not, take the listing off the market.' : 'Send your ops manager the signed extension. If there isn\'t one, tell them that too.',
+      ending.slice().sort((a, b) => a.on < b.on ? -1 : 1).map(l => Object.assign(name(l.job), whose(l.job), { side: 'ends ' + W.fmtWeekday(l.on) })).concat(cu.late.filter(l => l.ended).sort((a, b) => a.on < b.on ? 1 : -1).map(l => Object.assign(name(l.job), whose(l.job), { side: 'ended ' + D(l.on) }))));
+    group('closing', 'Did it close?', ops ? 'Put in the day it closed, or the new closing date, on the listing\'s page or in Asana.' : 'Tell your ops manager the day it closed, or the new date.',
+      overdue.map(x => Object.assign(name(x.j), whose(x.j), { side: 'was due ' + D(x.k.on) })));
+    group('undated', 'When does it close?', ops ? 'In contract with no closing date. Put one in, on the listing\'s page or in Asana.' : 'In contract with no closing date. Tell your ops manager when you expect it to close.', undated.map(j => Object.assign(name(j), whose(j))));
   }
-  const needs = need.filter(x => x.name).length;
-  add({ key: 'need', title: 'Needs you', rows: need, more });
+  const waits = marketing ? [] : await waiting({ S, rosterId, jobs: all, houses: data.devProjects.map(d => d.house_listing_id).filter(Boolean) }, rows, now);
+  const heard = rows.events && rows.typed && rows.feedback ? SHOW.waiting(SHOW.join(rows.events.filter(e => e.kind === 'listing_showing' && Date.parse(e.starts_at) <= now.getTime()), rows.typed), rows.feedback, today) : [];
+  const showDays = x => { const d = [...new Set(heard.filter(e => e.property_id === x.id).map(e => e.day))].sort(), say = d.map((v, i) => d[i + 1] && d[i + 1].slice(0, 7) === v.slice(0, 7) ? String(+v.slice(8)) : D(v)); return d.length && d.length <= 3 ? (x.n > 1 ? x.n + ' showings, ' : 'shown ') + CH.and(say) : many(x.n, 'showing'); };
+  if (waits) group('feedback', 'How did the showings go?', 'Add the feedback on the listing\'s page.', waits.map(x => Object.assign(name(x.job), { href: url(x.job.href + '#showingsCard') }, whose(x.job), { side: showDays(x) })));
+  if (ops) {
+    group('steps', 'Are these building steps done?', 'Tick them off in Asana, or move their dates.', all.filter(j => j.type === 'development' && W.isLiveDev(j) && S.inState(j) && j.next && j.next.overdue).map(j => {
+      const row = data.devProjects.filter(d => d.id === j.id)[0] || {}, items = row.schedule ? B.workItems(row.schedule) : [], late = row.schedule ? items.filter(t => B.statusOf(t, today) === 'late').length : 1, due = items.filter(t => B.statusOf(t, today) === 'soon').length;
+      const then = [due ? due + ' more due in the next two weeks' : '', listOn(j)].filter(Boolean).map(cap).join('. ');
+      return Object.assign(name(j), { below: true, text: j.next.label.trim() + (late > 1 ? ', and ' + (late - 1) + ' more' : '') }, then ? { then } : {}, { late, side: j.next.on ? 'was due ' + D(j.next.on) : '', on: j.next.on || '' });
+    }).sort((a, b) => a.on < b.on ? -1 : a.on > b.on ? 1 : a.name < b.name ? -1 : 1));
+  }
+  const asks = groups.reduce((n, g) => n + g.rows.length + g.over, 0);
+  if (S.can('fixOwnErrors') && !S.can('fixErrors')) {
+    const taken = {}, SAID = { M9: 1, M34: 1, M27: 1, M28: 1 };   // an exclusive or a closing is a group, or a date ahead, of its own
+    (rows.claims || []).forEach(c => { if (c && (c.claimed_at || c.fixed_at)) taken[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; });
+    const open = j => (j.match || []).filter(m => S.errorInScope(m, j) && !m.toMatt && !SAID[m.code] &&
+      !taken[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
+    group('open', 'Still open in Asana', 'Sold or rented. Mark each task complete, unless it is waiting on its commission or a review.',
+      all.filter(keep).filter(j => listing(j) && S.inState(j) && (j.match || []).some(m => m.code === 'M28' && S.errorInScope(m, j) && !taken['properties|' + j.id + '|' + (m.key || m.code)])).sort(byName).map(j => Object.assign(name(j), whose(j))));
+    // what marketing waits for that an ops manager can fill in
+    const gaps = {};
+    MAKE.lists({ rows: data.properties, documents: data.documents, today, jobs: built({ requests: rows.requests || [] }).filter(keep).filter(j => !j.closed && S.inState(j)) }).make.forEach(x => {
+      const miss = x.facts && x.facts.text ? x.facts.text.split(' · ').filter(t => /^Missing /.test(t)).map(t => t.replace('. Its facts match Elliman', '').replace(/^Missing /, '').replace(/\ban agent\b/, 'agent'))[0] : '';
+      if (miss) gaps[x.job.id] = 'No ' + CH.and(miss.split(', ')).replace(/ and (?=[^,]*$)/, ' or ') + ', so marketing can\'t start';
+    });
+    group('fix', 'Details to fix', '', all.filter(keep).filter(j => listing(j) && S.inState(j) && !j.closed).map(j => ({ j, m: open(j) })).filter(x => x.m.length || gaps[x.j.id]).sort((a, b) => byName(a.j, b.j))
+      .map(x => ({ name: x.j.name, href: url(x.j.href), below: true, text: [gaps[x.j.id]].filter(Boolean).concat([...new Set(x.m.map(fixWord))]).join('. ') })), fixes);
+  }
+  if (groups.length || !waits) add({ key: 'need', title: 'Needs you', groups, rows: waits ? [] : [{ text: 'Showings couldn\'t be checked this week.' }] });
 
   /* the next two weeks: dates and development steps, and an agent's own showings and open houses among them */
-  const soon = cu.soon.map(l => ({ sort: l.on, name: l.job.name, href: url(l.job.href), text: plain(aheadWords(l.label)), side: W.fmtWeekday(l.on) }));
+  const soon = cu.soon.filter(l => aheadWords(l.label) !== 'Exclusive ends').map(l => ({ sort: l.on, id: l.job.id, name: l.job.name, href: url(l.job.href),
+    text: plain(aheadWords(l.label)), side: W.fmtWeekday(l.on) }));
+  if (!agent && rows.events) {   // the open houses on the listings this person answers for
+    const home = {}, end = SHOW.addDays(today, UP_DAYS);
+    all.filter(j => S.inState(j)).forEach(j => { home[j.id] = j; (j.homes || []).forEach(h => { home[h.id] = h; }); });
+    rows.events.forEach(e => {
+      const on = SHOW.dayOf(e.starts_at, e.market), j = home[e.property_id];
+      if (e.kind !== 'open_house' || e.cancelled || !j || Date.parse(e.starts_at) < now.getTime() || on > end) return;
+      soon.push({ sort: on + ' ' + new Date(e.starts_at).toISOString(), id: j.id, name: j.name, href: url(j.href), text: 'Open house', side: W.fmtWeekday(on) + ', ' + timeOf(e.starts_at, e.market) });
+    });
+  }
   if (agent && rosterId && rows.events) {
     const byId = {}, end = SHOW.addDays(today, UP_DAYS);
     all.forEach(j => { byId[j.id] = j; (j.homes || []).forEach(h => { byId[h.id] = h; }); });
@@ -116,43 +196,88 @@ async function build(rows, who, o) {
       const on = SHOW.dayOf(e.starts_at, e.market);
       if (e.cancelled || !KIND_WORD[e.kind] || (e.agent_ids || []).indexOf(rosterId) === -1 || Date.parse(e.starts_at) < now.getTime() || on > end) return;
       const j = e.property_id && byId[e.property_id];
-      soon.push({ sort: on + ' ' + new Date(e.starts_at).toISOString(), name: j ? j.name : KIND_WORD[e.kind], href: url(j ? j.href : 'calendar/'),
-        text: j ? KIND_WORD[e.kind] : 'Not linked to a listing', side: W.fmtWeekday(on) + ', ' + timeOf(e.starts_at, e.market) });
+      soon.push({ sort: on + ' ' + new Date(e.starts_at).toISOString(), id: j && j.id, name: j ? j.name : KIND_WORD[e.kind], href: url(j ? j.href : 'calendar/'),
+        text: j ? KIND_WORD[e.kind] : e.property_id ? '' : 'Not linked to a listing', side: W.fmtWeekday(on) + ', ' + timeOf(e.starts_at, e.market) });
     });
   } else if (agent && !rows.events) soon.push({ sort: '9', name: 'Showings and open houses', href: url('calendar/'), text: 'Open the Calendar' });
   soon.sort((a, b) => a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0);
   add(Object.assign({ key: 'soon', title: 'Next two weeks' }, cut(soon)));
 
-  /* the last 7 days: since.js's own sentences, which hold no figure and no name */
-  const made = {}, asana = {}, devRow = {};
-  data.properties.forEach(p => { made[p.id] = p.created_at; asana[p.id] = p.asana; }); data.devProjects.forEach(d => { devRow[d.id] = d; });
-  const words = { changes: data.changes, from: now.getTime() - SINCE.WEEK, now: now.getTime(), dateKeys: Object.keys(W.DATE_LABEL), factNames: FACTS.FIELDS.map(f => f.name) };
+  /* the last 7 days: since.js's words for a stage, a price, the agents and a development's milestones; a date and a piece by name (changed.js).
+     A detail tidied up is not news. Marketing hears of a new listing or a stage; a price that puts a piece out of date is under To make next */
+  const made = {}, asana = {}, label = {}, from = now.getTime() - SINCE.WEEK;
+  data.properties.forEach(p => { made[p.id] = p.created_at; asana[p.id] = p.asana; label[p.id] = p.label; });
+  const week = data.changes.filter(c => Date.parse(c.at) >= from && Date.parse(c.at) <= now.getTime()), BIG = { stage: 1, price: !marketing, rent: !marketing, agentIds: !marketing };
+  const words = { changes: week.filter(c => BIG[c.field] || (c.dev_project_id && (!marketing || c.field === 'status' || c.field === 'created') && (c.field !== 'facts' || c.new_value === ((devRow[c.dev_project_id] || {}).facts || {}).completion))),
+    from, now: now.getTime(), dateKeys: [], factNames: [] };
   const devs = W.onceEach(all, all.filter(j => j.type === 'development' && S.inState(j) && (!agent || mineDev(j))));
-  const since = SINCE.lines(Object.assign({ jobs: all.filter(keep).filter(j => listing(j) && S.inState(j) && (!agent || S.isMine(j))), asana, stageWord: W.stageWord }, words))
+  const mine = all.filter(keep).filter(j => listing(j) && S.inState(j) && (!agent || S.isMine(j)));
+  // a unit in a building has no line of its own on the lists, but one that sold or came off is its ops manager's news
+  const folded = {}; devs.forEach(d => (d.homes || []).forEach(h => { folded[h.id] = 1; }));
+  const units = ops ? all.filter(j => listing(j) && S.inState(j) && j.side !== 'buy' && j.devProjectId && !j.ownListing && !folded[j.id]) : [];
+  const listing1 = {}, moved = {}, news = {}, say = (l, text) => { const n = news[l.id] = news[l.id] || { id: l.id, name: l.name, href: url(l.href), at: 0, says: [] }; if (n.says.indexOf(text) === -1) n.says.push(text); n.at = Math.max(n.at, l.at); };
+  SINCE.lines(Object.assign({ jobs: mine, asana, stageWord: W.stageWord }, words))
+    .concat(SINCE.lines(Object.assign({ jobs: units, asana, stageWord: W.stageWord }, words, { changes: week.filter(c => c.field === 'stage') })))
     .concat(SINCE.devLines(Object.assign({ devs: devs.map(j => ({ id: j.id, name: j.name, href: j.href, live: W.isLiveDev(j), row: devRow[j.id], homes: (j.homes || []).map(h => ({ id: h.id, createdAt: made[h.id] })) })),
-      phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL }, words)))
-    .sort(SINCE.byTime).map(l => ({ name: l.name, href: url(l.href), text: plain(l.text), side: W.fmtWeekday(nyDay(l.at)) }));
-  add(Object.assign({ key: 'since', title: 'Last 7 days' }, cut(since)));
+      phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL }, words))).forEach(l => say(l, plain(l.text)));
+  if (!marketing) mine.map(j => ({ j, ids: [j.id] })).concat(devs.filter(j => W.isLiveDev(j)).map(j => ({ j, ids: (j.homes || []).map(h => h.id).concat(devRow[j.id].house_listing_id || []) }))).forEach(x => [...new Set(x.ids)].forEach(id => {
+    const got = week.filter(c => c.property_id === id && !{ seed: 1, match: 1, folder: 1, doc: 1 }[c.source]), at = Math.max(0, ...got.map(c => Date.parse(c.at)));
+    if (Date.parse(made[id]) >= from) return;   // new on the board says it
+    (x.j.closed ? [] : CH.dates(got, dates[id], today)).forEach(d => { (moved[x.j.id] = moved[x.j.id] || { j: x.j, at: 0, list: [] }).list.push({ label: label[id], d }); moved[x.j.id].at = Math.max(moved[x.j.id].at, at); });
+    CH.made(got, x.j).concat(got.some(c => /^piece:/.test(c.field || '')) ? CH.outdated(x.j).map(p => p.text) : []).forEach(t => say({ id: x.j.id, name: x.j.name, href: x.j.href, at }, t));
+  }));
+  Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
+  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }));
+  /* the same news on several homes is one row; a listing date is one row with each home's day */
+  const same = {}, rowsOf = [];
+  since.forEach(x => {
+    const d = news[x.id].says.length === 1 && listing1[x.id], k = d ? 'Expected listing dates' : x.text;
+    if (same[k]) { same[k].items.push({ name: x.name, href: x.href, text: d ? d.short : '' }); return; }
+    same[k] = { name: k, items: [{ name: x.name, href: x.href, text: d ? d.short : '' }], one: x }; rowsOf.push(same[k]);
+  });
+  add(Object.assign({ key: 'since', title: 'Last 7 days' }, cut(rowsOf.map(r => r.items.length > 1 ? { name: r.name, items: r.items } : r.one))));
 
-  /* what they have: an agent's jobs one by one, an ops manager's by stage */
-  const stage = j => plain(j.phase || j.stage), dateOf = j => { if (lateOn[j.id]) return ''; const k = W.closingDate(j, today); return k && k.text ? k.text : ''; };
-  const step = j => !j.next ? '' : (j.next.overdue ? 'Late step: ' : 'Next: ') + j.next.label + (j.next.on ? (j.next.overdue ? ', was due ' : ', ') + W.fmtDay(j.next.on) : '');
-  if (agent) add({ key: 'own', title: 'Your listings', rows: live.slice().sort(byStage).map(j => ({ name: j.name, href: url(j.href), text: plain(j.type === 'development' ? step(j) : dateOf(j)), side: stage(j) })) });
+  /* what they have: an agent's jobs not named above, an ops manager's by stage */
+  soon.forEach(x => { if (x.id) named[x.id] = true; });
+  const stage = j => plain(j.phase || j.stage), dayOf = (j, k) => { const d = (j.dates || []).filter(x => x.key === k)[0]; return d && d.on; }, told = j => ((news[j.id] || {}).says || []).join(' ');
+  const status = j => {
+    if (j.type === 'development') return listOn(j) || (j.next ? (j.next.overdue ? 'past due: ' : 'next: ') + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');
+    if (inDeal(j)) { const k = W.closingDate(j, today); return !k || !k.on ? (j.stage === 'In contract' ? 'no closing date' : '') : k.on < today ? '' : 'closes ' + D(k.on); }
+    const ex = dayOf(j, 'exclusiveExpiresOn'), up = dayOf(j, 'listedOn');
+    return ex && ex >= today ? 'exclusive ends ' + D(ex) : j.stage === 'Live' && up && up <= today ? 'active since ' + D(up) : '';
+  };
+  if (agent) {
+    const word = j => { const t = status(j); return t && !(' ' + told(j) + ' ').includes(' ' + t.replace(/^(exclusive ends|expected to list|closes) /, '')) ? cap(plain(t)) : ''; };
+    const rest = live.filter(j => !named[j.id] && (!news[j.id] || word(j))), devsOnly = rest.length && rest.every(j => j.type === 'development');
+    add({ key: 'own', title: (rest.length < live.length ? 'Your other ' : 'Your ') + (devsOnly ? 'developments' : 'listings'), rows: rest.sort(byStage).map(j => ({ name: j.name, href: url(j.href), text: word(j), side: /^Active since/.test(word(j)) ? '' : stage(j) })) });
+  }
   if (ops) {
-    const group = (word, is, says) => { const js = live.filter(is).sort(byName); return js.length ? { name: word + ' (' + js.length + ')', items: js.map(j => ({ name: j.name, href: url(j.href), text: says ? says(j) : '' })) } : null; };
-    add({ key: 'own', title: 'Listings', rows: [group('Prep', j => listing(j) && j.stage === 'Prep'), group('Active', j => listing(j) && j.stage === 'Live'),
-      group('In a deal', j => listing(j) && inDeal(j), dateOf), group('Pitches', j => j.type === 'pitch')].filter(Boolean) });
-    add({ key: 'devs', title: 'Developments', rows: live.filter(j => j.type === 'development').sort(byName).map(j => ({ name: j.name, href: url(j.href), text: plain(step(j)), side: stage(j) })) });
+    const all1 = (word, js, says) => js.length ? { name: word + ' (' + js.length + ')', items: js.sort(byName).map(j => ({ name: j.name, href: url(j.href), text: says ? plain(says(j)) : '' })) } : null;
+    const of = is => live.filter(is), phases = {};
+    all.filter(j => j.type === 'development' && W.isLiveDev(j) && S.inState(j)).forEach(j => { const w = stage(j) === 'Not tracked yet' ? 'No phase set yet' : stage(j); (phases[w] = phases[w] || []).push(j); });
+    add({ key: 'own', title: 'Listings', rows: [all1('In a deal', of(j => listing(j) && inDeal(j)), status), all1('Active', of(j => listing(j) && j.stage === 'Live')), all1('Prep', of(j => listing(j) && j.stage === 'Prep')),
+      all1('Pitches', of(j => j.type === 'pitch'))].filter(Boolean) });
+    add({ key: 'devs', title: 'Developments', rows: Object.keys(phases).sort((a, b) => (a === 'No phase set yet') - (b === 'No phase set yet') || (a < b ? -1 : 1)).map(w => all1(w, phases[w], listOn)) });
   }
 
-  if (!(live.length || soon.some(x => x.sort !== '9') || since.length || needs || making)) return null;   // nothing but a failed read isn't a reason to write to someone
-  const first = String(who.name).split(' ')[0], ahead = soon.filter(x => x.sort !== '9').length;   // '9': the line that says showings couldn't be read
-  const says = [making ? many(making, 'listing needs a piece', 'listings need a piece') : '', needs ? many(needs, 'thing needs you', 'things need you') : '', ahead ? many(ahead, 'date') + ' ahead' : ''].filter(Boolean);
-  if (!says.length) says.push(since.length ? many(since.length, 'change') + ' this week' : many(live.length, 'job') + ' open');
-  const subject = 'Your week' + (says.length ? ': ' + says.join(', ') : '');
+  if (!(soon.some(x => x.sort !== '9') || since.length || groups.length || making || blocked || (ops && live.length) || !marketing && live.some(j => j.type === 'development' && j.next && j.next.overdue))) return null;   // nothing new to say, or only a failed read: no email
+  /* the subject: the two things that matter most, then how much is ahead. '9': the line that says showings couldn't be read */
+  const n = k => (groups.filter(g => g.key === k)[0] || { rows: [], over: 0 }), size = k => n(k).rows.length + n(k).over, ahead = soon.filter(x => x.sort !== '9').length;
+  const first = String(who.name).split(' ')[0], shown = waits ? waits.reduce((t, x) => t + x.n, 0) : 0;
+  // news of a home not already asked about above, as one phrase: "5 Wren St moved to Rented"
+  const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
+  const fresh = since.filter(x => !asked[x.name]), head = x => x.name + ' ' + small(x.text).replace(/^new /, 'has a new ');
+  const says = [making ? making + ' ready to make' : '', blocked ? blocked + ' waiting' : '', size('exclusive') - ending.length > 0 ? many(size('exclusive') - ending.length, 'exclusive') + ' ended' : ending.length ? many(ending.length, 'exclusive') + ' ending' : '', size('closing') ? many(size('closing'), 'closing') + ' to confirm' : '',
+    shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(fresh.length, 'change') + ' this week' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
+  if (!says.length) says.push(many(live.length, 'job') + ' open');
+  const subject = 'Your week: ' + says.join(', ');
+  /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */
+  const ASK = { exclusive: x => x.name + ' exclusive ' + x.side, closing: x => x.name + ' ' + x.side.replace('was due', 'was due to close'), undated: x => x.name + ' has no closing date', feedback: x => 'Feedback needed on ' + x.name,
+    steps: x => x.name + ' has ' + many(x.late, 'building step') + ' past due', open: () => many(size('open'), 'sold or rented home') + ' still open in Asana', fix: x => x.name + ': ' + small(x.text), ready: x => 'Ready: ' + x.name, wait: x => x.name + ': ' + small(x.then || x.text) };
+  const lead = ((sections[0] || {}).groups || []).map(g => ASK[g.key](g.rows[0])).concat(fresh.map(head)).filter(t => subject.indexOf(t) === -1);
+  if (!lead.length && !groups.length && !marketing) lead.push('Nothing needs you this week');
   return { subject, sections, html: page({ subject, title: 'Your week, ' + first, day: new Intl.DateTimeFormat('en-GB', { timeZone: ZONE, weekday: 'long', day: 'numeric', month: 'long' }).format(now).replace(',', ''),
-    kicker: (S.markets || []).map(m => MK.name(m)).join(' and '), sections, site: SITE,
-    preview: (need[0] || soon[0] || since[0] || {}).name ? [need[0], soon[0], since[0]].filter(x => x && x.name).slice(0, 2).map(x => x.name + ': ' + x.text).join(' · ') : subject,
+    kicker: (S.markets || []).map(m => MK.name(m)).join(' and '), sections, site: SITE, preview: lead.slice(0, 3).join('. '),
     foot: 'Sent on Sunday evenings. Something wrong, or don\'t want this email? Reply and it reaches Matt.' }) };
 }
 

@@ -1,0 +1,62 @@
+/* ============================================================
+   WHAT CHANGED THIS WEEK, IN WORDS (stage 13): the sentences the weekly emails say about a listing's last 7 days. Pure.
+
+     dates(rows, milestones, today)  → [{ key, on, text, short }], from a listing's date changes in the window and the dates it holds now: text says
+                                which date and what it was, short is for a line that names the date for several homes at once. A date put in
+                                and taken out again, put back as it was, or moved from Listed to Expected to list unchanged, says nothing.
+     homeDates(list, name)    → dates() of a development's homes as one list, from [{ label, d }]: homes that agree are said once; where they
+                                differ each says its home ("House 2: Expected to list 1 Apr 2027")
+     cleanNames(jobs, rows)   → the jobs, a name Errors flags for the name rule cut to its address ("18 Clay Ct - Smith" → "18 Clay Ct"):
+                                what follows the dash there can be a seller's name
+     outdated(job)            → "Showsheet out of date (flip tax changed)" for each stale piece, and [] for none
+     day(d, today)            → '8 Sep', with the year when it isn't this one or is over half a year off (a step due last January isn't next month's)
+     made(rows)               → ['New showsheet'], each piece once, however often it was made
+     and(list)                → 'a, b and c'
+   ============================================================ */
+'use strict';
+const W = require('../../assets/js/workspace-data.js');
+
+const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function day(d, today) {
+  const [y, m, n] = String(d).slice(0, 10).split('-').map(Number), far = Math.abs(Date.parse(String(d).slice(0, 10)) - Date.parse(today)) > 180 * 864e5;
+  return n + ' ' + MON[m - 1] + (far || y !== +today.slice(0, 4) ? ' ' + y : '');
+}
+/* the dates worth a line. Not here: when a pitch or an exclusive began, and what a stage move already says */
+const NAME = { estListingOn: 'Expected to list', listedOn: 'Listing date', exclusiveExpiresOn: 'Exclusive now ends', ccOn: 'Contract closing', contractOn: 'Contract signed',
+  boardPackageOn: 'Board package', boardInterviewOn: 'Board interview', boardApprovedOn: 'Board approval' };
+const GONE = { estListingOn: 'Expected listing date taken out', exclusiveExpiresOn: 'Exclusive\'s end date taken out', ccOn: 'Contract closing date taken out' };
+
+function dates(rows, milestones, today) {
+  const first = {}, now = milestones || {};
+  (rows || []).filter(r => NAME[r.field]).sort((a, b) => a.at < b.at ? -1 : 1).forEach(r => { if (!(r.field in first)) first[r.field] = on(r.old_value); });
+  if (first.listedOn && !first.estListingOn && first.listedOn === on(now.estListingOn)) { delete first.estListingOn; delete first.listedOn; }   // the same day, kept in another field
+  return Object.keys(NAME).filter(k => k in first && first[k] !== on(now[k])).map(k => {
+    const d = on(now[k]), was = first[k];
+    if (!d) return GONE[k] && { key: k, on: '', text: GONE[k], short: '' };
+    const short = day(d, today) + (was && k !== 'exclusiveExpiresOn' ? ', was ' + day(was, today) : '');
+    return { key: k, on: d, short, text: NAME[k] + ' ' + day(d, today) + (was && k !== 'exclusiveExpiresOn' ? ' (was ' + day(was, today) + ')' : '') };
+  }).filter(Boolean);
+}
+function made(rows, job) {   // a piece already out of date isn't announced as new
+  const old = outdated(job || {}).map(p => p.tool), tools = [...new Set((rows || []).filter(r => /^piece:/.test(r.field || '')).map(r => r.field.slice(6)))].filter(t => old.indexOf(t) === -1);
+  const word = t => (W.STALE_LABEL[t] || t).replace(/^(Showsheet|Brochure)$/, x => x.toLowerCase());
+  return tools.length ? ['New ' + and(tools.map(word))] : [];
+}
+function homeDates(list, name) {
+  const out = [], keys = [...new Set(list.map(x => x.d.key))];
+  keys.forEach(k => {
+    const of = list.filter(x => x.d.key === k), agree = new Set(of.map(x => x.d.text)).size === 1;
+    if (agree) { out.push(of[0].d); return; }
+    of.forEach(x => { const l = String(x.label || ''), home = (l.indexOf(name) === 0 ? l.slice(name.length) : l).replace(/^[\s\-(]+|[)\s]+$/g, '') || l; out.push(Object.assign({}, x.d, { text: home + ': ' + x.d.text, short: '' })); });
+  });
+  return out;
+}
+function cleanNames(jobs, rows) {
+  const flagged = {};
+  [].concat(rows.properties || [], rows.pitches || []).forEach(p => { if (((p.match || {}).list || []).some(m => m.code === 'M30')) flagged[p.id] = true; });
+  return jobs.map(j => flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
+}
+const outdated = j => (j.stalePieces || []).map(p => ({ tool: p.tool, text: (W.STALE_LABEL[p.tool] || p.label) + ' out of date (' + and(p.words) + ' changed)' }));
+module.exports = { dates, made, and, day, cleanNames, outdated, homeDates };

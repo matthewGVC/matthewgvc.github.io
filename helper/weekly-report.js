@@ -76,7 +76,7 @@ function news(rows, jobs, week, from, now, today) {
       seen[id] = true;
       const got = (by[id] || []).slice().sort((a, b) => a.at < b.at ? -1 : 1), p = prop[id];
       CH.made(got, j).forEach(t => add(j, '').made.push(t.replace(/^New /, '')));
-      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'a home added' : 'New on the board' + (j.stage ? ', ' + j.stage : '')); return; }
+      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'A home added' : 'New on the board' + (j.stage ? ', ' + j.stage : '')); return; }
       const move = got.filter(c => c.field === 'stage')[0], cost = got.filter(c => c.field === 'price' && c.old_value != null && c.new_value != null);
       if (move && j.type !== 'development' && move.old_value && move.old_value !== j.stage) add(j, 'Moved to ' + W.stageWord(j.stage, j.kind, p && p.asana));
       if (move && j.type === 'development' && p && move.old_value && move.old_value !== p.stage) add(j, p.label + ' moved to ' + W.stageWord(p.stage, p.kind, p.asana));
@@ -208,7 +208,7 @@ function build(rows, opts) {
   const tidyPreview = [some(count('M34'), 'closing', 'closings', 'past due'), some(count('M9'), 'exclusive', 'exclusives', 'ended'), some(count('M27'), 'exclusive', 'exclusives', 'ending'),
     some(upcoming.length, 'deal date', 'deal dates', 'ahead')].filter(Boolean).join(' · ');
 
-  const agendaBody = rowsOf(agenda.map(a => ({ body: '<b>' + esc(a.title) + '</b><br>' + (a.text ? muted(esc(a.text).replace('Errors page', opts.tidy ? '<a href="' + SITE + 'match/" style="color:' + C.ink + '">Errors page</a>' : 'Errors page')) :
+  const agendaBody = rowsOf(agenda.map(a => ({ body: '<b>' + esc(a.title) + '</b><br>' + (a.text ? muted(esc(a.text).replace('Errors page', opts.tidy ? '<a href="' + SITE + 'match/" style="color:' + C.navy + '">Errors page</a>' : 'Errors page')) :
     a.jobs.map(x => link(x.job) + (x.note ? ' ' + muted('(' + esc(x.note) + ')') : '')).join(', ')) })));
   const dealsBody = rowsOf(upcoming.map(u => ({ lead: esc(W.fmtDay(u.on)), body: link(u.job) + ' ' + muted('· ' + esc(u.label)) })));
   const devBody = scheduled.length || unscheduled.length ? rowsOf(scheduled.map(d => ({ body: link(d.job) +
@@ -278,7 +278,7 @@ function build(rows, opts) {
     '<div style="font:12px/1 ' + SANS + ';letter-spacing:.08em;text-transform:uppercase;color:' + C.cyan + '">' + esc(where) + '</div>' +
     '<h1 style="margin:8px 0 0;font:normal 34px/1.15 ' + SERIF + ';color:' + C.paper + '">The week to ' + esc(W.fmtDay(today)) + '</h1>' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px"><tr>' +
-    figure(s.live, 'Active') + figure(s.contract, 'In contract') + figure(closed.length, opts.tidy ? 'Closed in 7 days' : 'Closed this week') + figure(errors, opts.tidy ? 'To fix' : 'Errors open', errors > 0) +
+    figure(s.live, 'Active') + figure(s.contract, 'In contract') + figure(closed.length, opts.tidy ? 'Closed 7\u00a0days' : 'Closed this week') + figure(errors, opts.tidy ? 'To fix' : 'Errors open', errors > 0) +
     '</tr></table></td></tr>' +
     sec('For Monday', agendaBody, agenda.length ? agenda.length + ' topic' + (agenda.length === 1 ? '' : 's') : '') +
     sec('Deal dates', dealsBody, 'next two weeks') +

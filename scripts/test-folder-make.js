@@ -989,6 +989,18 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('two different units in one ask: nothing is made', stop(await go2([], FILES, { address: '1 Test St #9Z', unit: '4A' })), ['failed', 'The address says unit 9Z and the unit says 4A. Nothing was made. Ask again with one unit.', [], 0]);
       const fresh4 = await go2([], [], { address: '1 Test St #4A', unit: null });
       check('a new home typed that way: its folder and its task are the usual ones', [fresh4.req.status, fresh4.req.result.path, fresh4.fake.posts().length, fresh4.fake.posts()[0][2].data.name], ['done', NYB + '/1 Test St/4A', 1, '1 Test St - 4A']);
+      // what must still be made, with the unit typed in the address
+      const T4A = { address: '1 Test St #4A', unit: null };
+      const relist = await go2([earlier({ place_id: 'here' })], FILES, T4A);
+      check('a home sold before, listed again: its own listing, the old one untouched', [relist.req.status, relist.n.drive_folder, relist.fake.posts().length, relist.oldSame, relist.gone], ['done', FRESH, 1, true, []]);
+      const twoKinds = await go2([earlier({ stage: 'Live', place_id: 'here' })], FILES, Object.assign({ type: 'rental' }, T4A));
+      check('for sale and for rent at once: the rental is made beside the live sale', [twoKinds.req.status, twoKinds.n.drive_folder, twoKinds.fake.posts().length, twoKinds.oldSame], ['done', HOME + '/2026 rental', 1, true]);
+      const NJH = x => Object.assign({ market: 'NJ', address: '12 Elm St (House 2)', unit: null, town: 'Red Bank' }, x || {});
+      const house1 = earlier({ id: 'h1', market: 'NJ', stage: 'Live', core: { address: '12 Elm St (House 1)', city: 'Red Bank' }, drive_folder: NJR + '/Red Bank/12 Elm St (House 1)' });
+      const h2 = await go2([house1], [NJR + '/Red Bank/12 Elm St (House 1)'], NJH()), h1 = await go2([house1], [NJR + '/Red Bank/12 Elm St (House 1)'], NJH({ address: '12 Elm St (House 1)' }));
+      check('House 2 beside a live House 1 is not taken for it; House 1 again is', [h2.req.message !== S.taken, h1.req.message], [true, S.taken]);
+      const farTown = await go2([earlier({ id: 'aw', market: 'NJ', stage: 'Live', core: { address: '12 Elm St', city: 'Wall' }, asana: { name: '12 Elm St', fields: { '📍 City/Hood': 'Wall' } }, drive_folder: NJR + '/Wall/12 Elm St' })], [NJR + '/Wall/12 Elm St', NJR + '/Red Bank'], NJH({ address: '12 Elm St' }));
+      check('the same address in another town is another home', [farTown.req.status, farTown.fake.posts().length, farTown.oldSame], ['done', 1, true]);
       const NJQ = { market: 'NJ', address: '19 Colts Gait Ln', unit: null, town: 'Colts Neck' };
       const other = await go2([], ['file:' + NJR + '/Wall/19 Colts Gait Ln/a.pdf', NJR + '/Colts Neck/1 A St'], NJQ);
       check('a similar folder that may be another home', [stop(other)[0], /^There is a folder that looks like this home: /.test(other.req.message), other.made, other.fake.posts().length], ['failed', true, [], 0]);

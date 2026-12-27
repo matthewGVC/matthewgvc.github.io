@@ -354,7 +354,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -667,7 +667,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: sellerRows(), sellerConflict: true, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
   await t.page.click('#sellersEdit'); await t.page.fill('[data-f="attorney_name"]', 'Someone Else'); await t.page.click('#sellersSave'); await settle(t.page);
-  check('sellers: a stale version says Someone else changed this. Reload to see it.', (await text(t.page, '#sellersCard')).includes('Someone else changed this. Reload to see it.'), true);
+  check('sellers: a stale version says someone else changed it, and what was typed stays', [(await text(t.page, '#sellersMsg')).startsWith('Someone else changed this while you were typing. What you typed is still here'), await t.page.inputValue('[data-f="attorney_name"]')], [true, 'Someone Else']);
   await t.ctx.close();
 
   for (const [who, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }], ['team', { name: 'Nina Newyork', initials: 'NN', role: 'team', market: 'NYC' }]]) {
@@ -1741,7 +1741,7 @@ function part(n) {
     check('kit: Rebuild asks the helper for the brochure, on this job', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length))),
       [{ tool: 'brochure', property_id: 'p1' }]);
     check('kit: the row says it waits, the button with it', [/Waiting for the helper on Matt's desktop \(asked .* by Matt Bloomfield\)/.test(await text(p, '#kitCard [data-build-state="brochure"]')),
-      await builds(p, 'brochure'), /Asked\. The helper makes it on Matt's desktop/.test(await text(p, '#actMsg'))], [true, [['Waiting for the helper', 'brochure', true]], true]);
+      await builds(p, 'brochure'), /Asked\. The helper makes it; this page shows/.test(await text(p, '#actMsg'))], [true, [['Waiting for the helper', 'brochure', true]], true]);
     check('kit: and the header no longer counts it', await p.$$eval('#rebuildStale', e => e.length), 0);
     const made = Object.assign(v2('brochure', t.T.properties[0]), { built_at: new Date().toISOString() });
     t.T.documents = t.T.documents.filter(d => d.tool !== 'brochure').concat([made]);
@@ -3581,7 +3581,11 @@ function part(n) {
           .map(s => String(s).replace(/ at \d{1,2}:\d{2} (am|pm)\./, ' at T.')),
         ['Avery took it off the market for now at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
       c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
-      check('stage ask: a waiting ask older than 10 minutes shows no line (it is never written)', c.out[0], null);
+      check('stage ask: a waiting ask older than 10 minutes says it has not gone, marked as a problem', [/^Avery marked it lost at .+, but Matt's computer has not sent it to Asana\. Nothing has changed\. Ask again later, or change it in Asana\.$/.test(c.out[0]), await c.x.page.$eval('#stageLine', l => [l.dataset.state, l.classList.contains('bad')])], [true, ['late', true]]);
+      await c.x.ctx.close();
+      check('stage ask: one being worked on that long may have gone: check Asana; a day old says nothing',
+        [/, but Asana has not answered\. Check it in Asana before asking again\.$/.test(await lineOnly({ writes: [wr('lost', 'working', { asked_at: iso(real - 11 * 60e3) })] })), await lineOnly({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 25 * 36e5) })] })], [true, null]);
+      c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
       await c.x.ctx.close();
       c = await line({ writes: [wr('lost', 'failed', { error: 'Asana already shows a different status' })] });
       check('stage ask: a failed ask says why in plain words, that nothing changed, and offers Try again', c.out, ['Asana could not be updated: Asana already shows a different status. Nothing changed. Try again', 1, 1]);
@@ -4769,6 +4773,75 @@ function part(n) {
     if (process.env.SHOTS) { await p.click('#schedCard [data-view="list"]'); await shot(p, 'schedule-list'); }
     await p.setViewportSize({ width: 390, height: 844 }); await settle(p);
     check('schedule on a phone: nothing in the card runs sideways', await p.evaluate(() => { const c = document.getElementById('schedCard'); return [document.documentElement.scrollWidth <= innerWidth + 1, [...c.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)).length]; }), [true, 0]);
+    await t.ctx.close();
+  }
+
+  /* ---------- what is half typed is never thrown away (2026-12-27) ---------- */
+  if (part(34)) {
+    const real = Date.now(), note = async w => { await p.fill('#noteText', w); await p.click('#noteAdd'); await settle(p); await settle(p); };   // any save elsewhere on the page draws all of it again
+    const R = () => { const X = SH(), q = X.properties[0]; X.typed_showings = [];
+      X.deal_sellers = [{ property_id: 'p1', sellers: 'Pat Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example LLP', attorney_phone: '212-555-0100', attorney_email: '', version: 3, updated_at: iso(NOW) }]; X.deal_seller_changes = [];
+      q.milestones = Object.assign({}, q.milestones, { exclusiveExpiresOn: { on: '2027-06-01', planned: true } });
+      q.asana = Object.assign({}, q.asana, { fields: Object.assign({}, (q.asana || {}).fields, { [require('../assets/js/asana-fix.js').asanaField('exclusiveExpiresOn')]: '2027-06-01' }) });
+      X.sync_state = [{ kind: 'fix-write', checked_at: iso(real), ok: true, detail: 'on:NYC' }];
+      return X; };
+    t = await open(browser, { path: LISTING, rows: R() }); p = t.page;
+
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Half Typed');
+    await p.click('#shwAdd'); await p.fill('#shwBy', 'Pat Example, Example Realty'); await p.fill('#shwText', 'Half a sentence');
+    await p.fill('#showingsCard .cal-detail[data-ev="s-next"] [data-fbtext]', 'Half a line');
+    await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01');
+    await openMore(p); await p.click('#seEdit'); await p.fill('#seUrl', 'https://streeteasy.com/half');
+    await note('A note saved in the middle');
+    const kept = async () => [await p.inputValue('[data-f="attorney_name"]').catch(() => null), await p.inputValue('#shwBy'), await p.inputValue('#shwText'), await p.isVisible('#shwForm'), await p.inputValue('#showingsCard .cal-detail[data-ev="s-next"] [data-fbtext]'),
+      await p.$eval('#datesSheet', d => d.open), await p.inputValue('#da-exclusiveExpiresOn').catch(() => null), await p.isVisible('#seForm'), await p.inputValue('#seUrl')];
+    const WANT = ['Half Typed', 'Pat Example, Example Realty', 'Half a sentence', true, 'Half a line', true, '2027-09-01', true, 'https://streeteasy.com/half'];
+    check('half typed: a note saved elsewhere leaves the seller, showing, feedback, dates and StreetEasy boxes as they were', await kept(), WANT);
+    await note('And another');
+    check('half typed: and a second time', await kept(), WANT);
+    check('half typed: none of it was sent', [t.ssaves.length, t.fixes.length, t.writes.filter(w => /add_showing|add_feedback|streeteasy/.test(w)).length, t.errors], [0, 0, 0, []]);
+
+    await p.click('#shwCancel'); await p.click('#datesSheet button:text("Cancel")'); await p.click('#sellersCancel'); await p.click('#seCancel');
+    await note('After every Cancel');
+    check('half typed: Cancel really lets go: nothing opens again', [await p.$('#sellersSave'), await p.isVisible('#shwForm'), await p.$eval('#datesSheet', d => d.open), await p.isVisible('#seForm')], [null, false, false, false]);
+
+    await p.click('#shwAdd'); await p.click('#shwSave');
+    check('showings form: Save with nothing said records no showing', [await text(p, '#shwMsg'), t.writes.filter(w => /add_showing/.test(w)).length], ['Say who showed it, or what they said.', 0]);
+    await p.click('#shwCancel');
+
+    // someone else saves the same box meanwhile
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Mine');
+    Object.assign(t.T.deal_sellers[0], { attorney_name: 'Theirs', version: 4 });
+    await note('They saved too');
+    await p.click('#sellersSave'); await settle(p);
+    check('sellers: a box someone else changed is named before it is saved over, and what was typed stays', [/Attorney now says: Theirs\./.test(await text(p, '#sellersMsg')), await p.inputValue('[data-f="attorney_name"]'), t.ssaves.length], [true, 'Mine', 0]);
+    await p.click('#sellersSave'); await settle(p);
+    check('sellers: Save again uses it, on the version that is there now', t.ssaves, [{ p_property: 'p1', p_version: 4, p_set: { attorney_name: 'Mine' } }]);
+
+    // More, and Enter
+    await openMore(p); await p.keyboard.press('Escape');
+    check('More: Escape shuts it and the focus is back on it', await p.evaluate(() => [document.getElementById('moreMenu').open, document.activeElement.parentElement.id]), [false, 'moreMenu']);
+    await openMore(p); await p.click('#seEdit'); await p.fill('#seUrl', 'https://streeteasy.com/building/test/1'); await p.press('#seUrl', 'Enter'); await settle(p);
+    check('StreetEasy: Enter saves', t.writes.filter(w => /^POST streeteasy/.test(w)).length, 1);
+    await t.ctx.close();
+
+    // a failed save
+    t = await open(browser, { path: LISTING, rows: R(), sellerNotAllowed: true }); p = t.page;
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Kept'); await p.click('#sellersSave'); await settle(p);
+    check('sellers: a save that failed leaves what was typed', await p.inputValue('[data-f="attorney_name"]'), 'Kept');
+    // facts: one box at a time, and a group stays as it was left
+    await p.click('#factsCard .fk-foot [data-show="all"]').catch(() => {});
+    const edits = await p.$$eval('#factsCard details[data-title] [data-edit]', e => e.map(x => x.dataset.edit)), core = await p.$eval('#factsCard .ft [data-edit]', e => e.dataset.edit);
+    await p.evaluate(n => document.querySelector('#factsCard [data-edit="' + n + '"]').click(), core);
+    await p.fill('#fIn', 'half a fact');
+    await p.evaluate(n => document.querySelector('#factsCard [data-edit="' + n + '"]').click(), edits.find(x => x !== core));
+    check('facts: another fact pressed keeps the half-typed one open and says so', [await p.inputValue('#fIn'), await text(p, '#fMsg'), await p.evaluate(() => document.activeElement.id)], ['half a fact', 'Save or cancel this one first.', 'fIn']);
+    await p.click('#fCancel');
+    const title = await p.$eval('#factsCard details[data-title]:not([open])', d => d.dataset.title);
+    await p.click('#factsCard details[data-title="' + title + '"] > summary');
+    await note('With a group open');
+    check('facts: a group the person opened is still open after a save elsewhere', await p.$eval('#factsCard details[data-title="' + title + '"]', d => d.open), true);
+    check('half typed: no page errors', t.errors, []);
     await t.ctx.close();
   }
 

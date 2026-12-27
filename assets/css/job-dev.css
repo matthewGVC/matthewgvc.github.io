@@ -9,8 +9,8 @@
 .nx > div > .lab + .ln{border-top:0}
 .nx .ln{padding:6px 0}
 .nx .ln-v{flex:none}
-.at{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--gvc-text-2)}
-.at li{padding:3px 0;overflow-wrap:anywhere}
+ul.at{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--gvc-text-2)}
+ul.at li{padding:3px 0;overflow-wrap:anywhere}
 
 /* Schedule */
 .sched-f{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}

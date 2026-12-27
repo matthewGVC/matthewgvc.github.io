@@ -494,15 +494,20 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var m = document.getElementById('moreMenu');
     if (m && m.open && !m.contains(e.target)) m.open = false;
   });
+  document.addEventListener('keydown', function (e) {
+    var m = document.getElementById('moreMenu');
+    if (e.key === 'Escape' && m && m.open) { m.open = false; m.querySelector('summary').focus(); }
+  });
 
   function rest(path) { return P.call('/rest/v1' + path); }
   function page(html) { if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
   // why GVC_SEES refused the page: no usable sign-in (view 'none'), a state that isn't the person's, or a listing that isn't live (closed, archived, a pitch or still in prep) that only
   // the owner, admins and ops managers open (who-sees.js: an agent and the shared sign-in see live deals only)
   function scopeReason(see, job) {
+    var what = kind === 'dev' ? 'development' : 'listing';
     if (!see || see.view === 'none') return 'We couldn\'t check your sign-in. Reload the page.';
-    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This listing isn\'t in your state. Ask Matt or an ops manager if you need something from it.';
-    return 'This listing isn\'t live. Ask Matt or an ops manager if you need something from it.';
+    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This ' + what + ' isn\'t in your state. Ask Matt or an ops manager if you need something from it.';
+    return 'This ' + what + ' isn\'t live. Ask Matt or an ops manager if you need something from it.';
   }
   function outOfScope(why) {
     $('crumb').innerHTML = '&nbsp;';
@@ -738,7 +743,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.requests = rows || [];
         render();
         $('actMsg').textContent = here ? 'The helper is making ' + (tools.length > 1 ? 'them' : 'it') + '.'
-          : 'Asked. The helper makes ' + (tools.length > 1 ? 'them' : 'it') + ' on Matt\'s desktop; this page shows when ' + (tools.length > 1 ? 'they are' : 'it is') + ' done.';
+          : 'Asked. The helper makes ' + (tools.length > 1 ? 'them' : 'it') + '; this page shows when ' + (tools.length > 1 ? 'they are' : 'it is') + ' done.';
         follow();
       });
     }, function (e) {
@@ -1100,21 +1105,25 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     });
     // the StreetEasy link (stage 11): one field; Save writes the job's row, Remove asks first
     if ($('seEdit')) {
+      // half typed, then something else on the page was saved: the box is there again with what was in it
+      if (state.seText != null) { $('seForm').hidden = false; $('seEdit').hidden = true; $('seUrl').value = state.seText; }
+      $('seUrl').addEventListener('input', function () { state.seText = this.value; });
+      $('seUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('seSave').click(); } });
       var seMsg = function (t) { $('actMsg').textContent = t; };
       var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
       $('seEdit').addEventListener('click', function () {
         if ($('moreMenu')) $('moreMenu').open = false;
         $('seForm').hidden = false; $('seEdit').hidden = true;
-        $('seUrl').value = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
+        $('seUrl').value = state.seText = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
       });
-      $('seCancel').addEventListener('click', function () { $('seForm').hidden = true; $('seEdit').hidden = false; seMsg(''); });
+      $('seCancel').addEventListener('click', function () { state.seText = null; $('seForm').hidden = true; $('seEdit').hidden = false; seMsg(''); });
       $('seSave').addEventListener('click', function () {
         var url = $('seUrl').value.trim();
         if (!/^https:\/\/streeteasy\.com\/\S+$/.test(url)) { seMsg('Paste the listing\'s StreetEasy address: it starts https://streeteasy.com/'); return; }
         this.disabled = true;
         P.call('/rest/v1/streeteasy?on_conflict=property_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
           body: JSON.stringify({ property_id: r.id, url: url, set_by: P.realName(state.me), set_at: new Date().toISOString() }) })
-          .then(function () { load(); }, function (e) { $('seSave').disabled = false; seFail(e); });
+          .then(function () { state.seText = null; load(); }, function (e) { if ($('seSave')) $('seSave').disabled = false; seFail(e); });
       });
       if ($('seRemove')) $('seRemove').addEventListener('click', function () {
         var btn = this;

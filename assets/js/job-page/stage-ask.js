@@ -53,6 +53,7 @@
    Under the listing's name, one line from its newest asana_writes row of field 'stage' (anyone who opens the page reads it):
      waiting or working, under 10 minutes old   "Avery marked it lost at 3:40 pm. Asana is updating." ("brought it back to Active",
                                                 "marked the deal as fallen through"; for a rental, "the application")
+     waiting or working, 10 minutes to a day    "Avery marked it lost at 3:40 pm, but Matt's computer has not sent it to Asana. Nothing has changed. …"
      done, until the stage has changed          take-off: "Asana has been updated. The stage here follows shortly."
                                                 bring-back or fell through: "Moved in Asana at <time>. This page catches up in a few minutes."
                                                 (done_at, else asked_at; no claim about the present)
@@ -218,7 +219,9 @@
     var w = st.write, move = moveOf(w);
     if (!w || !move || !ctx.row || w.property_id !== ctx.row.id) return null;
     if (w.status === 'waiting' || w.status === 'working') {
-      if (age(w.asked_at) >= WAIT_MS) return null;
+      // over 10 minutes: the desktop app will not send it any more (it fails it when it is back), so the page says it did not go, for a day
+      if (age(w.asked_at) >= WAIT_MS) return age(w.asked_at) >= DAY_MS ? null : { kind: 'late', move: move, text: firstName(w.asked_by) + ' ' + wordOf(move, ctx).did + (clock(w.asked_at) ? ' at ' + clock(w.asked_at) : '') +
+        (w.status === 'working' ? ', but Asana has not answered. Check it in Asana before asking again.' : ', but Matt\'s computer has not sent it to Asana. Nothing has changed. Ask again later, or change it in Asana.') };
       return { kind: 'waiting', move: move, text: firstName(w.asked_by) + ' ' + wordOf(move, ctx).did + (clock(w.asked_at) ? ' at ' + clock(w.asked_at) : '') + '. Asana is updating.' };
     }
     if (w.status === 'failed') return age(w.asked_at) < DAY_MS ? { kind: 'failed', move: move, text: failed(w) } : null;
@@ -350,7 +353,7 @@
         retry = preview ? ' <button class="linkb" type="button" id="stageRetry" disabled>Try again</button> <span class="sa-pre">Preview only</span>'
           : ' <button class="linkb" type="button" id="stageRetry" data-stage-move="' + esc(l.move) + '"' + (st.busy ? ' disabled' : '') + '>Try again</button>';
       }
-      out += '<p class="sa-line' + (l.kind === 'failed' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
+      out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
     return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx));
@@ -517,12 +520,13 @@
   function stop() { if (st.timer) { clearInterval(st.timer); st.timer = null; } }
   function follow(ctx) {
     var l = lineOf(ctx);
-    if (!l || l.kind === 'failed') { stop(); return; }
+    if (!l || l.kind === 'failed' || l.kind === 'late') { stop(); return; }
     if (st.timer) return;
     if (!st.since) st.since = now();
     st.timer = setInterval(function () {
       var cur = ctx.currentRow && ctx.currentRow();
-      if (!cur || cur !== st.row || now() - st.since > WAIT_MS) { stop(); return; }
+      if (!cur || cur !== st.row) { stop(); return; }
+      if (now() - st.since > WAIT_MS) { stop(); if ((lineOf(ctx) || {}).kind === 'late') paint(ctx); return; }   // it waited 10 minutes in front of the person: say so
       var was = lineOf(ctx);
       st.tick = (st.tick || 0) + 1;
       if (was && was.kind === 'done') {
@@ -535,7 +539,7 @@
       }
       readWrite(ctx).then(function () {
         var is = lineOf(ctx);
-        if (!is || !was || is.kind !== was.kind) { if (!is || is.kind === 'failed') stop(); paint(ctx); }
+        if (!is || !was || is.kind !== was.kind) { if (!is || is.kind === 'failed' || is.kind === 'late') stop(); paint(ctx); }
       });
     }, global.__stagePollMs || 5000);   // (the page's tests set their own, faster, tick)
   }

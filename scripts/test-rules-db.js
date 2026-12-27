@@ -104,6 +104,11 @@ const STUBS = `
   const show = (w, e, l) => as(w, 'select public.link_showing($1, $2)', [E[e], L[l]]);
   check('a showing tied to a listing: the listing is theirs, before and after', [ok(await show('ops', 'njFree', 'nj')), ok(await show('ops', 'njFree', 'ny')), ok(await show('ops', 'nyTied', 'nj')), ok(await show('opsNy', 'nyFree', 'ny')), ok(await show('adm', 'nyFree', 'ny'))], [true, false, false, true, true]);
 
+  const word = (w, e) => as(w, "select public.add_feedback($1, 'nice')", [e]), add = (w, l) => as(w, "select public.add_showing($1, current_date, '', 'nice', false)", [L[l]]);
+  check('a loose showing of another market is not theirs to take', ok(await show('ops', 'nyFree', 'nj')), false);
+  check('one with no market is', ok(await show('ops', 'noMarket', 'nj')), true);
+  check('a showing written down, and what was said', [ok(await add('ops', 'nj')), ok(await add('ops', 'ny')), ok(await add('adm', 'ny')), ok(await word('ops', 'njTied')), ok(await word('ops', 'njFree')), ok(await word('ops', 'nyTied')), ok(await word('ops', 'nyFree')), ok(await word('opsNy', 'nyFree'))], [true, false, true, true, true, false, false, true]);
+
   // ---------- the history ----------
   check('the budget sheet\'s line: those who may read budgets', await all(EVERY, "select 1 from public.changes where field = 'budget_sheet'"), ['matthew', 'helper', 'adm', 'ops', 'opsNy']);
   check('the other lines as before', await all(EVERY, "select 1 from public.changes where field = 'label'"), EVERY);
@@ -113,6 +118,11 @@ const STUBS = `
   // ---------- the calendar ----------
   const evs = async (w, t) => (await as(w, 'select event_key from public.' + t + ' order by event_key')).map(r => r.event_key);
   check('an agent reads their listings\' showings and their market\'s loose ones', [await evs('agent', 'calendar_events'), await evs('agent', 'showing_feedback')], [['njFree', 'njTied'], ['njFree', 'njTied']]);
+  // the agent's own, wherever it is: the Overview lists it
+  await db.query("insert into public.invites (email, role, name, initials, roster_id) values ($1, 'team', 'Agent One', 'AO', 'agent-one') on conflict (email) do update set roster_id = excluded.roster_id", ['agent' + D]);
+  await db.query("update public.calendar_events set agent_ids = '{agent-one}' where event_key in ('nyFree', 'noMarket')");
+  check('and the ones that name them, in any market or none', [await evs('agent', 'calendar_events'), await evs('agent', 'showing_feedback')], [['njFree', 'njTied', 'noMarket', 'nyFree'], ['njFree', 'njTied', 'noMarket', 'nyFree']]);
+  await db.query("update public.calendar_events set agent_ids = '{}'");
   check('everyone else reads them all', [(await evs('mkt', 'calendar_events')).length, (await evs('ops', 'calendar_events')).length], [5, 5]);
 
   // ---------- table rights ----------

@@ -100,6 +100,8 @@ drop trigger if exists buildings_ops_market on public.buildings;
 drop trigger if exists deal_sellers_ops_market on public.deal_sellers;
 drop trigger if exists streeteasy_ops_market on public.streeteasy;
 drop trigger if exists calendar_events_ops_market on public.calendar_events;
+drop trigger if exists typed_showings_ops_market on public.typed_showings;
+drop trigger if exists showing_feedback_ops_market on public.showing_feedback;
 drop function if exists public.guard_ops_market();
 drop policy if exists "budget lines for budget readers" on public.changes;
 drop policy if exists "agents add to their own" on public.changes;

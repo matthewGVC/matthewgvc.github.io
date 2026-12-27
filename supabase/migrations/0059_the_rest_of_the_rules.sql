@@ -9,10 +9,11 @@
 --                            one: "Add a place", "start a listing" and "start a development" all ask the desktop app.
 --   guard_pitch_writes()     on pitches, what guard_member_writes() is on listings: only the columns the pages change, and an ops manager
 --                            or an agent only in their own markets.
---   guard_ops_market()       an ops manager's sellers, building facts, StreetEasy links and showings: their own markets only.
+--   guard_ops_market()       an ops manager's sellers, building facts, StreetEasy links, showings and feedback: their own markets only.
 --   the history              a line naming a development's budget sheet is for those who may read budgets; an agent adds a note only to a job
 --                            they may open.
---   the calendar             an agent reads a showing tied to no listing only in their own markets (eventInScope in who-sees.js), and its feedback.
+--   the calendar             an agent reads a showing tied to no listing when it is in their own markets or names them (the Overview's next two weeks),
+--                            and its feedback.
 --   table rights             nobody signed in, or out, may empty a table: no page does.
 --
 -- Needs 0058. Safe to run more than once. The way back is supabase/undo/0059_undo.sql. Back up first (node helper/backup.js).
@@ -69,7 +70,7 @@ begin
         if not public.fact_same(nv, ov) or (nv is null) <> (ov is null) then
           tgt := null;
           foreach src in array array['Matt', 'Asana', 'form', 'doc', 'legacy'] loop
-            if not public.fact_empty(oby -> src) then tgt := oby -> src; exit; end if;
+            if coalesce(oby -> src, 'null'::jsonb) not in ('null'::jsonb, '""'::jsonb) then tgt := oby -> src; exit; end if;
           end loop;
           if not public.fact_same(nv, tgt) then
             raise exception 'Price, beds, baths, size and the description come from Elliman and Asana and can''t be changed here.' using errcode = '42501';
@@ -162,7 +163,10 @@ begin
     foreach v_row in array array[case when tg_op <> 'INSERT' then to_jsonb(old) end, case when tg_op <> 'DELETE' then to_jsonb(new) end] loop
       continue when v_row is null;
       if tg_table_name = 'buildings' then v_mine := (v_row ->> 'market') = any (public.my_markets());
-      elsif v_row ->> 'property_id' is null then continue;   -- a showing tied to nothing yet
+      elsif v_row ->> 'property_id' is null then
+        -- a showing tied to nothing yet, or what was said about one: the showing's own market, when it has one
+        select coalesce(bool_and(e.market is null or e.market = any (public.my_markets())), true) into v_mine
+          from public.calendar_events e where e.event_key = v_row ->> 'event_key';
       else select p.market = any (public.my_markets()) into v_mine from public.properties p where p.id = (v_row ->> 'property_id')::uuid; end if;
       if v_mine is not true then raise exception 'This is in another market.' using errcode = '42501'; end if;
     end loop;
@@ -179,6 +183,10 @@ drop trigger if exists streeteasy_ops_market on public.streeteasy;
 create trigger streeteasy_ops_market before insert or update or delete on public.streeteasy for each row execute function public.guard_ops_market();
 drop trigger if exists calendar_events_ops_market on public.calendar_events;
 create trigger calendar_events_ops_market before update on public.calendar_events for each row execute function public.guard_ops_market();
+drop trigger if exists typed_showings_ops_market on public.typed_showings;
+create trigger typed_showings_ops_market before insert on public.typed_showings for each row execute function public.guard_ops_market();
+drop trigger if exists showing_feedback_ops_market on public.showing_feedback;
+create trigger showing_feedback_ops_market before insert on public.showing_feedback for each row execute function public.guard_ops_market();
 
 -- ---------- the history ----------
 drop policy if exists "budget lines for budget readers" on public.changes;
@@ -193,7 +201,7 @@ create policy "agents add to their own" on public.changes as restrictive for ins
 drop policy if exists "agents read their own" on public.calendar_events;
 create policy "agents read their own" on public.calendar_events as restrictive for select to authenticated
   using ((select public.member_role()) <> 'team' or property_id in (select p.id from public.properties p)
-    or (property_id is null and market = any ((select public.my_markets())::text[])));
+    or (property_id is null and (market = any ((select public.my_markets())::text[]) or (select public.my_roster_id()) = any (agent_ids))));
 drop policy if exists "agents read their own" on public.showing_feedback;
 create policy "agents read their own" on public.showing_feedback as restrictive for select to authenticated
   using ((select public.member_role()) <> 'team' or property_id in (select p.id from public.properties p)

@@ -197,7 +197,7 @@ async function verdict(o) {
 /* who the visitors are is theirs: a sentence that names family, a school or a move is left out, whatever Claude gave back */
 const PRIVATE = /\b(?:husband|wife|boyfriend|girlfriend|fianc\w*|spouse|sons?|daughters?|child(?:ren)?|kids?|teen\w*|mother|father|mom|dad|parents?|mother-in-law|pregnan\w*|divorc\w*|widow\w*|relocat\w*|school|famil(?:y|ies)(?! room))\b/i;
 function barred(line) {
-  if (PRIVATE.test(line) || /\bcode\b.*\d|\block ?box\b/i.test(line)) return true;
+  if (PRIVATE.test(line) || /\block[\s-]?box(?:es)?\b/i.test(line) || (/\b(?:codes?|pin|keypad|passcode|combo|combination)\b/i.test(line) && /\d{3,}/.test(line))) return true;
   if (/\$/.test(line)) return true;
   if (/\b\d[\d,.]*\s*(?:k|m|mil|mill|million|thousand)\b/i.test(line)) return true;
   if (/\b\d{1,3}(?:,\d{3}){2,}\b|\b\d{6,}\b/.test(line)) return true;

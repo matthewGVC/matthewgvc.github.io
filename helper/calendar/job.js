@@ -254,7 +254,7 @@ async function runCalendar(o) {
       try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
       catch (e) { /* the copy in memory serves */ }
     }
-    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? existing.notes_feedback || [] : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
+    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? (existing.notes_feedback || []).filter(n => !C.barred(n.text)) : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
     await store.upsert(row);
     if (w.heard) seen.recordNotes(w.heard[0], w.heard[1]);   // only once stored: a run stopped before this asks about them again
     seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
@@ -343,9 +343,9 @@ async function runCalendar(o) {
         /* Matt's own answer stands, and goes with the event; if he gave two different ones they stay apart */
         const said = Array.from(new Set(cluster.map(x => (seen.get(x.key) || {}).answered).filter(Boolean)));
         if (said.length > 1) return each(cluster);
-        if (said.length) seen.answer(merged.key, said[0]);
         const work = said.length ? (said[0] === 'work' ? 'yes' : 'no') : v.work;
         if (touched.size && work !== 'yes') return each(cluster);   // never takes away a row people worked on
+        if (said.length) seen.answer(merged.key, said[0]);
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {

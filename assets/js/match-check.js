@@ -27,10 +27,11 @@
              devs     dev_projects rows (M29; the helper's)
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
+             sources  this listing's source_findings rows (M45; the helper's). null or not given: not known
        code    'M1' … 'M35'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
-               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>)
+               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>)
        text    one plain sentence
        values  the sources' values: a dismissal holds while these stay the same
        fixAt   'Asana' | 'DE' | 'Drive' | 'Matt'
@@ -157,6 +158,10 @@
           once) was last seen more than 3 days ago, while the feed itself was read in the last 36 hours. A development's unit with no Asana task is
           checked too. Not in the 14 days after the workspace sent it back to Prep to relist (asana.relistAt). With deSeen not known, a line already
           stored stays and none is made. While it stands, M1 never says what Elliman "still" shows. Values { lastSeen }. fixAt DE.
+     M45  Doesn't match its source (2026-12-27): a check of the signed papers and the public record found Asana wrong or blank, and only a person can
+          change it there. One row of source_findings (migration 0060) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
+          Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
+          With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -192,7 +197,7 @@
   var NO_ASANA_RENTALS = ['nicole sobol'];
   function graveyard(a) { return !!a && /graveyard/i.test(String(a.status || '')); }
   var CLOSED = ['Sold', 'Rented', 'Off market', 'Archived'];
-  var DEAL = ['Accepted offer', 'In contract'];
+  var DEAL = ['Accepted offer', 'In contract'], OPEN = ['Prep', 'Live'].concat(DEAL);
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending' };
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -217,6 +222,12 @@
     return out;
   }
   function empty(v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); }
+  /* a field of Asana's as one string to compare: a date as its day, a list in one order; null for blank (M45) */
+  function asanaSays(v) {
+    if (empty(v)) return null;
+    if (Array.isArray(v)) return v.map(String).sort().join(', ');
+    return /^\d{4}-\d{2}-\d{2}T/.test(String(v)) ? day(v) : String(v).trim();
+  }
   /* equal whatever the keys' order (the database hands jsonb back in its own order; egress, 2026-12-14) */
   function sorted(x) {
     if (Array.isArray(x)) return x.map(sorted);
@@ -785,6 +796,16 @@
         else add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : ''), { de: z43 }, 'Asana');
       }
 
+      /* M45: Asana doesn't match the listing's own papers or the public record (source_findings), while it still holds what it held when that was found */
+      if (OPEN.indexOf(stage) !== -1 && !a.gone && !ctx.sources) {
+        (prev.list || []).forEach(function (m) { if (m.code === 'M45') add('M45', m.key, m.text, m.values, 'Asana'); });
+      } else if (OPEN.indexOf(stage) !== -1 && !a.gone) ctx.sources.forEach(function (s) {
+        if (!Object.prototype.hasOwnProperty.call(f, s.asana_field)) return;
+        var held = asanaSays(f[s.asana_field]), name = String(s.asana_field).replace(/^[^A-Za-z]+/, '');
+        if (held !== (s.had || null)) return;
+        add('M45', 'M45:' + s.field, 'Asana\'s ' + name + ' is ' + (held === null ? 'blank' : /^\d{4}-\d{2}-\d{2}$/.test(held) ? fmtDay(held, now) : held) + ', but ' + s.says + '. ' + s.fix + '.', { field: s.field, had: held }, 'Asana');
+      });
+
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */
       var rule = scan && scan.folderRule;
       if (rule && job.drive_folder && job.folder_state !== 'unlinked' && !graveyard(a)) {
@@ -984,6 +1005,7 @@
     M28: 'The listing is Sold or Rented but its Asana task is still open. A closed deal is Complete; Post-Closing is only for one waiting on its commission or a review.',
     M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M44: 'An open listing that was on Elliman has not been there for more than 3 days. Put it back on Elliman, or change its stage in Asana.',
+    M45: 'Asana doesn\'t match the listing\'s own papers or the public record. The line says which, and what to put; it goes once Asana is changed.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',

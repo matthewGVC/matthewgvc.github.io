@@ -6,7 +6,7 @@
          the new `match` ({ list, dismissed }, since carried over) and one
          `changes` row (source 'match') per mismatch found or cleared;
          null when the stored result is already this one
-     await storeMatches({ client, rows, now, runId, roster?, initials?, people?, skip?, deListings?, deSeen?, devs? })
+     await storeMatches({ client, rows, now, runId, roster?, initials?, people?, skip?, deListings?, deSeen?, devs?, sources? })
          runs GVC_MATCH.check on every staged listing in `rows` (the run's
          in-memory rows, already updated) and writes `match` where it changed,
          with `rows`' stageless ones as the library (M20) and the de_listings
@@ -18,6 +18,8 @@
          deSeen (M1 on a listing sent back to Prep to relist, R11b): a Map of a de_listings id to its last_seen. The Elliman run gives one made from
          every stored row it read, not only the ones in its feeds; with no deListings it is made from the rows read here, so both runs say the same.
          null (deListings given without it, or the read failed): not known, and a line already stored stays.
+         sources (M45): the source_findings rows (migration 0060), a short list added to by hand in Supabase, read once here. A failed read: a line
+         already stored stays.
          skip: a Set of row ids that already conflicted in this run (left alone).
        → { stored, errors: [{ what: 'conflict' | 'match', detail, row }] }
 
@@ -57,6 +59,11 @@ async function deRows(client) {
   try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw')) || []; } catch (e) { return null; }
 }
 
+/* what a check against the sources found wrong in Asana (M45); null when it can't be read, the table not being there yet included */
+async function sourceRows(client) {
+  try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return null; }
+}
+
 async function storeMatches(o) {
   const { client, rows, now, runId } = o;
   const roster = o.roster || require('./roster.js').roster();
@@ -74,10 +81,11 @@ async function storeMatches(o) {
   // and our own purchases there, by their Elliman listing alone: a new house still carrying the link of the old one we bought (M7, 401 Brown St)
   const bought = new Map();
   rows.filter(r => r.place_id && r.side === 'buy' && r.de_listing_id).forEach(r => bought.set(r.place_id, (bought.get(r.place_id) || []).concat({ id: r.id, de_listing_id: r.de_listing_id, stage: r.stage })));
+  const sources = o.sources || await sourceRows(client);
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs, homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

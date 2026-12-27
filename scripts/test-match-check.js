@@ -893,11 +893,27 @@ check('zip5: five digits, whatever it was typed as', [M.zip5('10021'), M.zip5(77
 check('zip5: only five digits, ZIP+4, or a lost first zero', ['100210', '10021-12', '1002112345', '770', 770, '7701-1234', '10021 NY', ' 10021 ', '7701'].map(M.zip5), [null, null, null, null, null, null, null, '10021', '07701']);
 check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ zip: '10021', listingUrl: 'https://www.elliman.com/x/1-test-st-new-york-ny-10022/9' }), M.deZip({ zip: null, listingUrl: 'https://www.elliman.com/x/1-test-st-new-york-ny-10022/9' }), M.deZip({ listingUrl: 'https://www.elliman.com/x/10022' }), M.deZip(null)], ['10021', '10022', null, null]);
 
+/* ---------- M45: Asana doesn't match its source (2026-12-27) ---------- */
+{
+  const EX = '\u{1F5D3}\uFE0F Exclusive Expires', PT = '\u2139\uFE0F Property Type';
+  const S = o => Object.assign({ field: 'exclusiveExpiresOn', asana_field: EX, had: null, says: 'the signed exclusive in its Drive folder ends 19 May 2027', fix: 'Put that date in Asana' }, o);
+  const run = (fields, sources, o) => has(M.check(job(Object.assign({ asana: { fields } }, o)), ctx({ sources })), 'M45').map(m => [m.key, m.text, m.fixAt, m.values]);
+  const BLANK = [['M45:exclusiveExpiresOn', 'Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends 19 May 2027. Put that date in Asana.', 'Asana', { field: 'exclusiveExpiresOn', had: null }]];
+  check('M45: blank in Asana: what the source says and what to do', run({ [EX]: null }, [S()]), BLANK);
+  check('M45: an old date, with its time of day or without', ['2026-09-27', '2026-09-27T00:00:00.000Z'].map(v => run({ [EX]: v }, [S({ had: '2026-09-27' })]).map(x => x[1].split(',')[0])), [['Asana\'s Exclusive Expires is 27 Sep'], ['Asana\'s Exclusive Expires is 27 Sep']]);
+  check('M45: a list field', run({ [PT]: ['Condo'] }, [S({ field: 'propertyType', asana_field: PT, had: 'Condo', says: 'the building is a co-op', fix: 'Change it to Co-op' })]).map(x => [x[0], x[1]]), [['M45:propertyType', 'Asana\'s Property Type is Condo, but the building is a co-op. Change it to Co-op.']]);
+  check('M45: it goes as soon as Asana holds anything else, right or not, or is cleared', [run({ [EX]: '2027-05-19' }, [S()]), run({ [EX]: '2027-06-01' }, [S()]), run({ [EX]: null }, [S({ had: '2026-09-27' })])], [[], [], []]);
+  check('M45: a task without the field, and no finding: nothing', [run({}, [S()]), run({ [EX]: null }, [])], [[], []]);
+  check('M45: open listings only', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', 'Pitch'].map(stage => run({ [EX]: null }, [S()], { stage }).length), [1, 1, 1, 1, 0, 0, 0, 0, 0]);
+  const kept = { list: [{ code: 'M45', key: BLANK[0][0], text: BLANK[0][1], values: BLANK[0][3], fixAt: 'Asana', who: [], since: '2026-10-15' }], dismissed: {} };
+  check('M45: the findings can\'t be read: a stored line stays, none is made', [run({ [EX]: null }, null, { match: kept }), run({ [EX]: null }, null)], [BLANK, []]);
+}
+
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43', 'M44');
-check('key: one plain line for every code M1 to M35 except the retired M25, M43 and M44', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 36, false]);
+want.push('M43', 'M44', 'M45');
+check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M45', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 37, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

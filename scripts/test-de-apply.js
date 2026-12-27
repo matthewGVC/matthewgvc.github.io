@@ -148,6 +148,11 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   check('a total that fits no lease, or with no asking rent beside it: no figure, never a guess', [rentRow(9500, 20000), rentRow(3700, 68400), rentRow(null, 3700), rentRow(5000, null)], [[null, 20000], [null, 68400], [null, 3700], [null, undefined]]);
   check('the edge of near: 15% either way', [monthlyRent(1000, 13800), monthlyRent(1000, 13812), monthlyRent(1000, 10200), monthlyRent(1000, 10188)], [1150, null, 850, null]);
   check('a sale\'s price is never touched', rentRow(500000, 6000000, 'transactions-sale'), [6000000, undefined]);
+  {
+    const raw = { coreListingId: 8, listPrice: 5000, closePrice: 60000, address: {} }, d2 = fakeDb({ properties: [{ id: 'pr', slug: 'r', stage: 'Rented', de_listing_id: '8', kind: 'rental', core: { address: '100 Example St' } }] }), seen = [];
+    for (let n = 0; n < 3; n++) { await applyRun({ client: d2, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {}, rows: [normalize(raw, 'transactions-rental')] }); seen.push([d2.T.properties[0].core.closePrice, d2.T.properties[0].de.closeAsGiven, d2.T.changes.filter(c => c.field === 'closePrice').length]); }
+    check('three readings of the same lease: divided once, never again, and logged once', seen, Array(3).fill([5000, 60000, 1]));
+  }
   check('the snapshot keeps the lease\'s total', require('../helper/de/apply.js').snapshot(normalize({ coreListingId: 8, listPrice: 5000, closePrice: 60000, address: {} }, 'transactions-rental')).closeAsGiven, 60000);
   check('deepen normalize: zip, neighbourhood and property label', [nz.zip, nz.neighborhood, nz.propertyLabel], ['10021', 'Lenox Hill', 'Co-op']);
   db = fakeDb({ properties: [{ id: 'pz', slug: 'z', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A' } }] });

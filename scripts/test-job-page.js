@@ -3549,6 +3549,10 @@ function part(n) {
       check('stage ask: with no control the card\'s header holds its heading and All dates', await (async () => { const x = await see({ who: AGENT }); const out = await x.page.evaluate(() => { const h = document.getElementById('stageAskHost'); return [!!h, h ? getComputedStyle(h).display : null, [...document.querySelectorAll('#stagesCard .card-h button')].map(b => b.id)]; }); await x.ctx.close(); return out; })(), [true, 'none', ['allDates']]);
       check('stage ask: by listing: not a buy side, not one with no Asana task, not one whose Asana task is gone',
         [await drawn({ prop: { side: 'buy' } }), await drawn({ prop: { asana_gid: null } }), await drawn({ prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } })], [0, 0, 0]);
+      const none = async o => { const x = await see(o); const r = await text(x.page, '#stageNoTask'); await x.ctx.close(); return r; }, NOTASK = 'This listing has no Asana task, so its stage can\'t be changed from here. ';
+      check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent, and a purchase of ours, are told nothing',
+        [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS })],
+        [NOTASK + 'Link its task under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];

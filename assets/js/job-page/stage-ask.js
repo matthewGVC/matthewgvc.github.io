@@ -147,10 +147,9 @@
 
   function MK() { return global.GVC_MARKETS; }
   /* the listing this control is for at all (before the switch and the person are asked) */
-  function fits(ctx) {
-    var r = ctx.row;
-    return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && houseCard(ctx) && r.side !== 'buy' && r.asana_gid && !(r.asana && r.asana.gone));
-  }
+  function fits(ctx) { return ours(ctx) && hasTask(ctx.row); }
+  function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && houseCard(ctx) && r.side !== 'buy'); }
+  function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
   /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one
@@ -340,6 +339,13 @@
     if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, ' + asanaLink(ctx, 'move it in Asana') + '.</p>';
   }
+  /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
+  function noTaskHtml(ctx) {
+    var s = ctx.row && ctx.row.stage;
+    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This listing\'s Asana task is gone' : 'This listing has no Asana task') + ', so its stage can\'t be changed from here. ' +
+      (ctx.see.can('editJob') ? 'Link its task under More.' : 'Ask Matt to link its task.') + '</p>';
+  }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
@@ -358,7 +364,7 @@
       out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
-    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx));
+    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */

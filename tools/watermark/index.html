@@ -445,7 +445,7 @@ function wireSeg(id, attr, cb){
     seg.querySelectorAll("button").forEach(b => b.classList.remove("active"));
     btn.classList.add("active");
     cb(btn.dataset[attr]);
-    GVC_UNSAVED.touch();
+    if(photos.length) GVC_UNSAVED.touch();   // with no photo there is nothing to lose
     draw();
   });
 }
@@ -455,6 +455,7 @@ wireSeg("corner-seg", "corner", v => corner = v);
 scaleInput.addEventListener("input", () => {
   scale = scaleInput.value / 100;
   scaleVal.textContent = scaleInput.value + "%";
+  if(!photos.length) GVC_UNSAVED.clear();
   requestDraw();
 });
 

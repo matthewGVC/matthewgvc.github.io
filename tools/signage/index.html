@@ -228,7 +228,7 @@ let qrTooLong = false, qrNotLink = false;
 function qrFor(raw) {
   const typed = String(raw || '').trim();
   /* an address typed without https:// ("www.example.com/home") is still that address */
-  const whole = /^https?:\/\//i.test(typed) ? typed : /^[a-z0-9-]+(\.[a-z0-9-]+)+([\/?#:]\S*)?$/i.test(typed) ? 'https://' + typed : '';
+  const whole = /^https?:\/\//i.test(typed) ? typed : /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+([\/?#:]\S*)?$/i.test(typed) ? 'https://' + typed : '';
   const link = whole || TEAM_SITE;
   qrNotLink = !!typed && !whole;
   const svg = window.GVC_QR_URL(link);
@@ -273,6 +273,7 @@ function checkWarnings() {
   box.hidden = !msgs.length;
   /* the QR isn't the link that was typed: say so without waiting for the section to be opened */
   const wrong = state.kind === 'for-sale' && (qrNotLink || qrTooLong);
+  if (wrong && !linkWarned && document.activeElement === $('#fQr')) return;   // still being typed
   if (wrong && !linkWarned) $('#warnSec').open = true;
   linkWarned = wrong;
 }
@@ -290,6 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const qr = $('#fQr');
   qr.value = state.qrUrl || '';
   qr.addEventListener('input', () => { state.qrUrl = qr.value; persist(); redraw(); });
+  qr.addEventListener('blur', () => setTimeout(checkWarnings, 0));
   repaint.push(P.segPick($('#kindPick'), 'kind', () => state.kind, v => { state.kind = v; syncSize(); persist(); redraw(); }));
   repaint.push(P.segPick($('#arrowPick'), 'arrow', () => state.arrow, v => { state.arrow = v; persist(); redraw(); }));
   repaint.push(P.segPick($('#marketPick'), 'market', () => state.market, v => { state.market = v; syncSize(); persist(); redraw(); }));

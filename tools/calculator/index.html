@@ -113,12 +113,6 @@
     font-size: 15px;
     outline: none;
     transition: border-color var(--dur-1);
-    -moz-appearance: textfield;
-  }
-  .field input::-webkit-outer-spin-button,
-  .field input::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
   }
   .field input:hover { border-color: var(--ink-soft); }
   .field input:focus-visible { border-color: var(--sky); outline: 2px solid var(--sky); outline-offset: 1px; }
@@ -285,7 +279,6 @@
     /* text, not number: a number box drops the mark in 5'6 and reads 56 */
     input.type = 'text';
     input.autocomplete = 'off';
-    input.inputMode = 'decimal';
     input.className = cls;
     input.placeholder = '0';
     const unit = document.createElement('span');

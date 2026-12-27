@@ -324,15 +324,14 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     }
   }
 
-  // the account check got no answer at all: a plain line and Try again, never a blank page, and nothing read until it answers
-  for (const [query, title] of [['./', 'The track record couldn\'t load.'], ['', 'The deal records couldn\'t load.'], ['?id=' + D.coop, 'That deal couldn\'t load.']]) {
+  // the account check got no answer at all: a plain line, never a blank page, nothing read, and a reload opens it once it answers
+  for (const query of ['./', '', '?id=' + D.coop]) {
     const o = { query, userDown: true };
     t = await open(o);
-    await t.page.waitForSelector('#dlFailed', { timeout: 20000 }).catch(() => {});
-    check('no answer to the account check' + (query ? ', ' + query : '') + ': it says so, and reads nothing', [await texts(t.page, '#dlFailed b'), dealReads(t.reads)], [[title], []]);
+    check('no answer to the account check, ' + (query || 'the sheets') + ': it says so, and reads nothing', [/Reload the page/.test(await t.page.textContent('#gate')), await t.page.isVisible('#gate'), dealReads(t.reads)], [true, true, []]);
     o.userDown = false;
-    await t.page.click('#dlRetry', { timeout: 2000 }).catch(() => {}); await t.page.waitForTimeout(700);
-    check('no answer to the account check' + (query ? ', ' + query : '') + ': Try again opens it', [await has(t.page, '#dlFailed'), await t.page.evaluate(() => document.getElementById('board').dataset.view), t.errors], [false, query === './' ? 'track' : query ? 'deal' : 'list', []]);
+    await t.page.reload(); await t.page.waitForTimeout(900);
+    check('no answer to the account check, ' + (query || 'the sheets') + ': a reload opens it', [await t.page.isVisible('#gate'), await t.page.evaluate(() => !!document.getElementById('board').dataset.view), t.errors], [false, true, []]);
     await t.ctx.close();
   }
 

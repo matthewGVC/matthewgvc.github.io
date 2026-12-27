@@ -81,7 +81,7 @@ function check(name, got, want) {
     await p.fill('#fMessage', LONG); await wait();
     check('postcard, on the front: a message too long is said under the message', /too long for the card/.test(await warn('#warnMessage')), true);
     await p.click('#layoutPick [data-layout="band"]'); await p.click('#rosterPick button >> nth=0'); await wait();
-    check('postcard, on the back: the same, and the disclaimer and logos stay on the card', [/too long for the card/.test(await warn('#warnMessage')), await inside()], [true, true]);
+    check('postcard, on the back: the same, and the disclaimer and logos stay on the card', [/^The back has more than fits/.test(await warn('#warnMessage')), /The back has more than fits/.test(await warn('#warnGeneral')), await inside()], [true, true, true]);
     await p.setInputFiles('#photoFile', [PIC, PIC, PIC]); await p.waitForFunction(() => document.querySelectorAll('.ph-row').length === 2);
     check('postcard: a third photo is said, not dropped in silence', await warn('#warnPhotos'), 'The card holds two photos, so one was left out. Remove one to add another.');
     await p.click('.ph-row [data-act="del"]');
@@ -95,7 +95,10 @@ function check(name, got, want) {
     const team = await qr(''), full = await qr('https://www.example.com/home');
     check('sign: an address typed without https:// is the one the QR prints', [await qr('www.example.com/home') === full, full === team], [true, false]);
     check('sign: nothing wrong with the link, so the warnings stay shut', await p.$eval('#warnSec', e => e.open), false);
-    check('sign: words that are no address print the team\'s site and say so, in view', [await qr('ask Sam') === team, await p.$eval('#warnSec', e => e.open), /isn't a web address/.test(await p.textContent('#warnGeneral')), s.errors], [true, true, true, []]);
+    check('sign: a phone number is no address', await qr('732.555.0100') === team, true);
+    const sam = await qr('ask Sam'), typing = await p.$eval('#warnSec', e => e.open); await p.$eval('#fQr', e => e.blur()); await p.waitForTimeout(150);
+    check('sign: nothing opens while the link is being typed', typing, false);
+    check('sign: words that are no address print the team\'s site and say so, in view', [sam === team, await p.$eval('#warnSec', e => e.open), /isn't a web address/.test(await p.textContent('#warnGeneral')), s.errors], [true, true, true, []]);
     await p.close();
   }
 
@@ -136,7 +139,7 @@ function check(name, got, want) {
   /* ---------- watermark ---------- */
   {
     const w = await open('watermark'), p = w.page, dirty = () => p.evaluate(() => GVC_UNSAVED.isDirty());
-    await p.click('#corner-seg button:not(.active)'); await p.$eval('#scale, input[type=range]', e => { e.value = 120; e.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.click('#corner-seg button:not(.active)'); await p.$eval('#scale, input[type=range]', e => { e.value = 120; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
     check('watermark: with no photo there is nothing to lose', await dirty(), false);
     await p.setInputFiles('input[type=file]:not([webkitdirectory])', PIC); await p.waitForTimeout(400);
     check('watermark: with a photo there is', [await dirty(), w.errors], [true, []]);
@@ -187,7 +190,7 @@ function check(name, got, want) {
     check('to-do: the next item typed while one saves is kept, and so is the place', [await items(), await p.inputValue(box)], [['First', 'Second'], 'Third']);
     down = true;
     await p.press(box, 'Enter'); await p.waitForFunction(() => document.getElementById('status').textContent);
-    check('to-do: an item that didn\'t save is back in its box, and said', [await items(), await p.inputValue(box), /^"Third" didn't save\. /.test(await status()), /failed to fetch/i.test(await status())], [['First', 'Second'], 'Third', true, false]);
+    check('to-do: an item that didn\'t save stays on the page with Try again, and is said', [await items(), await p.$$eval('.todo-item.unsaved .btn', e => e.length), /^"Third" didn't save\. /.test(await status()), /failed to fetch/i.test(await status())], [['First', 'Second', 'Third'], 1, true, false]);
     await p.click('.todo-item input'); await p.waitForFunction(() => /tick/.test(document.getElementById('status').textContent));
     check('to-do: a tick that didn\'t save goes back, and the line stays', [await p.isChecked('.todo-item input'), await p.waitForTimeout(400).then(status).then(t => /tick didn't save/.test(t))], [false, true]);
     down = false;
@@ -195,6 +198,9 @@ function check(name, got, want) {
     await p.fill('#newSecInput', 'Errands'); await p.press('#newSecInput', 'Enter');
     await p.waitForFunction(() => document.querySelectorAll('.todo-sec').length === 2, null, { timeout: 3000 }).catch(() => {});
     check('to-do: Enter in the new section\'s name adds it', [await p.$$eval('.todo-sec h2', e => e.map(x => x.textContent)), await status(), errors], [['Work', 'Errands'], '', []]);
+    check('to-do: a save that worked leaves the one that didn\'t', await p.$$eval('.todo-item.unsaved .body', e => e.map(x => x.textContent)), ['Third']);
+    await p.click('.todo-item.unsaved .btn'); await p.waitForFunction(() => !document.querySelector('.todo-item.unsaved'), null, { timeout: 3000 }).catch(() => {});
+    check('to-do: Try again saves it, once', (await items()).filter(t => t === 'Third').length + ' ' + await p.$$eval('.todo-item.unsaved', e => e.length), '1 0');
     await ctx.close();
   }
 

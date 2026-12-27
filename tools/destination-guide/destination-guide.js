@@ -13,7 +13,6 @@
     region: DATA.defaultRegion,
     guide: clone(DATA.regions[DATA.defaultRegion]),
     showFavorites: true,
-    objectUrls: [],
     /* each county opened this visit, as it was left: its edited guide and the names of its uploaded pictures */
     drafts: {},
     names: {}
@@ -454,7 +453,6 @@
       const file = input.files && input.files[0];
       if (!file) return;
       const url = URL.createObjectURL(file);
-      state.objectUrls.push(url);
       state.guide[key] = url;
       document.getElementById(nameId).textContent = file.name;
       (state.names[state.region] = state.names[state.region] || {})[nameId] = file.name;
@@ -534,7 +532,6 @@
       const file = event.target.files && event.target.files[0];
       if (!row || !file) return;
       const url = URL.createObjectURL(file);
-      state.objectUrls.push(url);
       state.guide.bucket[Number(row.dataset.bucket)].image = url;
       buildBucketFields(); redraw(); touch();
     });
@@ -603,7 +600,6 @@
     document.getElementById('downloadData').addEventListener('click', downloadData);
 
     if (window.GVC_UNSAVED) window.GVC_UNSAVED.watch();
-    window.addEventListener('beforeunload', () => state.objectUrls.forEach(url => URL.revokeObjectURL(url)));
 
     builder = window.Builder.init({
       pages: pages.length,

@@ -476,11 +476,14 @@ let lastWarnings = '';
 function checkWarnings() {
   const msgs = [];
   const over = sel => [...document.querySelectorAll(sel)].some(el => P.overflowing(el));
-  /* said under the message itself, where it is being typed */
-  showWarn('#warnMessage', over('.pc-panel .pc-msg, .pc-back .pc-msg') ? ['This message is too long for the card, so the end is cut off. Shorten it.'] : []);
-  if (over('.pc-band .words')) msgs.push('The front band text is too long. Shorten the headline or address.');
   const left = document.querySelector('.pc-left');
-  if (left && P.overflowing(left)) msgs.push('The back has more than fits. Shorten the message or the call to action, or pick one agent.');
+  /* on the back the message is what gives way, whatever made it too full */
+  const cut = over('.pc-panel .pc-msg') ? 'This message is too long for the card, so the end is cut off. Shorten it.' :
+    over('.pc-back .pc-msg') || (left && P.overflowing(left)) ? 'The back has more than fits, so the end of the message is cut off. Shorten the message or the call to action, or pick one agent.' : '';
+  /* said under the message, where it is being typed, and with the rest when that section is closed */
+  showWarn('#warnMessage', cut ? [cut] : []);
+  if (cut) msgs.push(cut);
+  if (over('.pc-band .words')) msgs.push('The front band text is too long. Shorten the headline or address.');
   if (!state.photos.length) msgs.push(JOB_MODE ? 'No photo yet. Pick photos on the job page, or drop one onto the card.' : 'No photo yet: drop one into Photos.');
   if (state.layout === 'band' && state.photos.length > 1) msgs.push('Full photo uses the main photo only.');
   state.agents.map(id => window.GVC_AGENT(id)).filter(Boolean).forEach(a => {

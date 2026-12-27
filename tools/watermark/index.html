@@ -458,6 +458,8 @@ scaleInput.addEventListener("input", () => {
   if(!photos.length) GVC_UNSAVED.clear();
   requestDraw();
 });
+/* letting go of the slider is a change of its own */
+scaleInput.addEventListener("change", () => { if(!photos.length) GVC_UNSAVED.clear(); });
 
 const exportCanvas = document.createElement("canvas");
 const toBlob = (c, type) => new Promise(res => c.toBlob(res, type, 0.92));

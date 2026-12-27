@@ -73,7 +73,7 @@
 const P = window.GVC_PROPS;
 const SHOW_KEY = 'gvc.todo.showDone';
 const MISSING = 'The todos table is not set up. Run supabase/migrations/0003_todos.sql in the Supabase SQL Editor, then reload.';
-let rows = [];
+let rows = [], failed = [];   // failed: items that didn't save, kept on the page with Try again
 
 const $ = id => document.getElementById(id);
 function say(msg, kind) { const s = $('status'); s.textContent = msg || ''; s.className = 'status' + (kind ? ' ' + kind : ''); }
@@ -101,9 +101,10 @@ function load() {
 
 /* the tick shows at once; if it doesn't save, it goes back and the page says so */
 function tick(r, done) {
+  if (!('saved' in r)) r.saved = r.done;   // what the list last took
   r.done = done; render();
   return P.call('/rest/v1/todos?id=eq.' + r.id, { method: 'PATCH', body: JSON.stringify({ done: done }) })
-    .then(() => say(''), e => { r.done = !done; render(); say('That tick didn\'t save. ' + explain(e), 'warn'); });
+    .then(() => { r.saved = done; say(''); }, e => { r.done = r.saved; render(); say('That tick didn\'t save. ' + explain(e), 'warn'); });
 }
 
 function add(section, body) {
@@ -111,8 +112,8 @@ function add(section, body) {
   return P.call('/rest/v1/todos', {
     method: 'POST', prefer: 'return=representation',
     body: JSON.stringify({ section: section, body: body, position: pos })
-  }).then(r => { rows.push(r[0]); render(); say(''); return true; })
-    .catch(e => { say('"' + body + '" didn\'t save. ' + explain(e), 'warn'); return false; });
+  }).then(r => { rows.push(r[0]); render(); say(''); })
+    .catch(e => { failed.push({ section: section, body: body }); render(); say('"' + body + '" didn\'t save. ' + explain(e), 'warn'); });
 }
 
 function remove(id) {
@@ -124,7 +125,7 @@ function remove(id) {
 
 function sections() {
   const order = [];
-  rows.forEach(r => { if (!order.includes(r.section)) order.push(r.section); });
+  rows.concat(failed).forEach(r => { if (!order.includes(r.section)) order.push(r.section); });
   return order;
 }
 
@@ -162,6 +163,22 @@ function render() {
       li.append(cb, body, del);
       ul.appendChild(li);
     });
+    failed.filter(f => f.section === name).forEach(f => {
+      const li = document.createElement('li');
+      li.className = 'todo-item unsaved';
+      const body = document.createElement('div');
+      body.className = 'body'; body.textContent = f.body;
+      const drop = () => { failed = failed.filter(x => x !== f); render(); };
+      const again = document.createElement('button');
+      again.type = 'button'; again.className = 'btn'; again.textContent = 'Not saved. Try again';
+      again.addEventListener('click', () => { drop(); add(f.section, f.body); });
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del'; del.textContent = '×';
+      del.setAttribute('aria-label', 'Remove the item that didn\'t save');
+      del.addEventListener('click', drop);
+      li.append(body, again, del);
+      ul.appendChild(li);
+    });
     const form = document.createElement('form');
     form.className = 'todo-add';
     const inp = document.createElement('input');
@@ -176,7 +193,7 @@ function render() {
       const v = inp.value.trim();
       if (!v) return;
       inp.value = '';   // free for the next item while this one saves
-      add(name, v).then(ok => { const box = boxOf(name); if (!ok && box && !box.value) box.value = v; });
+      add(name, v);
     });
     sec.append(h, ul, form);
     host.appendChild(sec);
@@ -207,7 +224,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const v = $('newSecInput').value.trim();
     if (!v) return;
     const body = prompt('First item in "' + v + '":');
-    if (body && body.trim()) add(v, body.trim()).then(ok => { if (ok) $('newSecInput').value = ''; });
+    if (body && body.trim()) { $('newSecInput').value = ''; add(v, body.trim()); }
   });
   if (P.signedIn()) load();
   else { $('btnSignIn').hidden = false; say('Sign in to see the list.'); }

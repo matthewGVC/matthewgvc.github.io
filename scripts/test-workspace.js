@@ -450,6 +450,11 @@ function part(n) {
   const sortState = () => t.page.$$eval('thead th[aria-sort]', ths => ths.map(th => th.querySelector('button').dataset.sort + ':' + th.getAttribute('aria-sort')));
   check('jobs: every column has a sort button', await t.page.$$eval('thead th button[data-sort]', bs => bs.length), 8);
   check('jobs: Posts column: posted, then coming', [await text(t.page, '#rows tr:has(a[href*="100-example"]) td.posts'), await text(t.page, '#rows tr:has(a[href*="20-sample"]) td.posts')], ['21 coming', '0']);
+  await t.page.click('thead th button[data-sort="posts"]');
+  const postCells = await t.page.$$eval('#rows td.posts', e => e.map(x => parseInt((x.firstChild || x).textContent, 10) || 0));
+  check('jobs: Posts sorts the noughts first, then up', [postCells.length > 1, postCells], [true, postCells.slice().sort((a, b) => a - b)]);
+  await t.page.click('thead th button[data-sort="de"]');
+  check('jobs: the footer keeps a name\'s capitals', await text(t.page, '#sortedBy'), 'Sorted by DE status');
   await t.page.click('thead th button[data-sort="price"]');
   const hi = await firstName();
   check('jobs: price sorts high to low first, arrow shown', [await sortState(), (await text(t.page, 'thead th[aria-sort] button')).includes('↓')], [['price:descending'], true]);
@@ -539,6 +544,21 @@ function part(n) {
     }), ['12 to fix', [], true, true]);
     await t.ctx.close();
   }
+
+  /* a reason half typed on one line stays when another line is acted on, and Escape shuts it */
+  t = await open(browser, { path: '/workspace/match/' });
+  await tapMenu(t.page, '.mline[data-key="M3"] [data-dismiss]'); await t.page.fill('.mline[data-key="M3"] input.reason', 'half a reas');
+  const reasonBox = () => t.page.$eval('.mline[data-key="M3"]', li => [li.querySelector('.dz').hidden, li.querySelector('input.reason').value]);
+  await t.page.evaluate(() => { document.querySelector('#groups .mline[data-key="M3"]').dataset.old = '1'; });
+  await tapMenu(t.page, '.mline:not([data-key="M3"]) [data-claim]'); await t.page.waitForFunction(() => !document.querySelector('#groups .mline[data-old]') && document.querySelector('#groups .mline[data-key="M3"]'));
+  check('dismiss: a half-typed reason stays when another line is acted on', await reasonBox(), [false, 'half a reas']);
+  await t.page.focus('.mline[data-key="M3"] input.reason'); await t.page.keyboard.press('Escape');
+  check('dismiss: Escape shuts the reason box and goes back to More', [(await reasonBox())[0], await t.page.evaluate(() => document.activeElement.closest('.mline').dataset.key + ' ' + document.activeElement.tagName)], [true, 'M3 SUMMARY']);
+  await t.ctx.close();
+  // one state's manager never sees the state buttons, not even while the page loads
+  t = await open(browser, { path: '/workspace/match/', slow: 'properties', members: [{ name: 'Olly Example', initials: 'OE', role: 'ops', market: 'NYC', markets: ['NYC'] }] });
+  check('errors: no state buttons while it loads', await visible(t.page, '#mkt'), false);
+  await t.ctx.close();
 
   /* a dismissed line, and the way back: Undo straight after, and Dismissed further down (made-up data; the page reads the row again first) */
   {
@@ -1273,6 +1293,11 @@ function part(n) {
   t = await open(browser, { rows: ROM });
   check('D88 overview: the off-market job is off the board (it is under Archived since stage 4)', (await text(t.page, '#jobs')).includes('619 Sample Ave'), false);
   await t.page.click('[data-f="archived"]');
+  check('archived: the sort offers newest first, name and price, never a next date', await t.page.$$eval('#srt option', o => o.filter(x => !x.hidden).map(x => x.textContent)), ['Newest first', 'Name, A to Z', 'Price, high to low']);
+  await t.page.selectOption('#srt', 'price');
+  const archPrices = await t.page.$$eval('#archived .pj-m', e => e.map(x => { const m = /\$([\d,]+)/.exec(x.textContent); return m ? Number(m[1].replace(/,/g, '')) : -1; }));
+  check('archived: Price sorts high to low, the ones with none last', archPrices, archPrices.slice().sort((a, b) => b - a));
+  await t.page.selectOption('#srt', 'stage');
   const omCard = await t.page.$$eval('#archived .pj', els => { const e = els.find(x => x.textContent.includes('619 Sample Ave')); return e ? [e.querySelector('.chip').className, e.querySelector('.chip').textContent, e.querySelector('.pj-m').textContent] : null; });
   check('D88 overview: under Archived the off-market job reads Off market with its own chip', omCard && [omCard[0], omCard[1], omCard[2]], ['chip off', 'Off market', 'NJ']);
   check('D88 overview: Archived takes the live list\'s place, and its chip says how many', [await t.page.$$eval('#jobs .pj', e => e.length), await t.page.$eval('#chips [aria-pressed="true"]', e => e.textContent)], [0, 'Archived 1']);

@@ -62,7 +62,7 @@
       return !j.next ? '' : card(j.next.overdue ? 'Late' : 'Next', '<div>' + line({ name: j.next.label }, j.next.on ? W.fmtDay(j.next.on) : '', j.next.overdue ? ' late' : '') + '</div>');
     }
     // what is behind is late, never next: one rule for every page (dev-build.js lateAndNext)
-    var x = B.lateAndNext(items, today), late = x.late.slice().reverse(), done = items.filter(function (t) { return t.completed; }).length;
+    var x = B.lateAndNext(items, today), late = x.late, done = items.filter(function (t) { return t.completed; }).length;
     var next = !x.ahead.length && late.length ? '' : '<div><div class="lab">Next</div>' + (x.ahead.slice(0, 3).map(function (t) { return line(t, when(W, t.dueOn, today)); }).join('') || '<p class="soft">' + (done === items.length ? 'Every step is done' : 'No dates ahead') + '</p>') + '</div>';
     var body = '<div class="ln-2 nx">' + (late.length ? '<div><div class="lab">Late</div>' + late.slice(0, 3).map(function (t) { return line(t, howLate(t.dueOn, today), ' late'); }).join('') +
       (late.length > 3 ? '<button class="linkq" type="button" data-show="late">' + (late.length - 3) + ' more late</button>' : '') + '</div>' : '') + next + '</div>';

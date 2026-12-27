@@ -734,6 +734,9 @@ a.ov-more{display:flex;align-items:center}
       .filter(function (g) { return f.show === 'all' || groupOf(g.lead) === f.show; });
     GVC_SEEK.keep({ market: f.market, q: f.q, show: f.show, sort: f.sort, mine: !!f.mine });
     $('jobs').innerHTML = arch ? '' : list(rs); $('archived').innerHTML = arch ? archivedList(rs) : '';
+    // Archived is newest first, or by name or price: nothing there has a stage to come or a next date
+    var by = $('srt').options; by[0].textContent = arch ? 'Newest first' : 'By stage'; by[1].hidden = by[1].disabled = arch;
+    $('srt').value = arch && f.sort === 'date' ? 'stage' : f.sort;
     chips(here, rs.length);
     cards(here);
     try { since(); } catch (e) { noSince(); }   // a failure in the card takes the card away, never the board
@@ -790,7 +793,8 @@ a.ov-more{display:flex;align-items:center}
     var key = function (j) { return j.closedOn || j.movedOn || j.last || String(j.createdAt || '').slice(0, 10); };
     if (!js.length) return '<div class="empty"><b>Nothing archived here</b>Nothing matches what is picked above.<button class="b" type="button" data-clear>Show everything</button></div>';
     var newest = function (a, b) { return key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0; };
-    return '<div class="pipe">' + js.slice().sort(f.sort === 'name' ? byName : newest).map(function (j) {
+    var dearest = function (a, b) { return (b.closePrice == null ? -1 : b.closePrice) - (a.closePrice == null ? -1 : a.closePrice) || newest(a, b); };
+    return '<div class="pipe">' + js.slice().sort(f.sort === 'name' ? byName : f.sort === 'price' ? dearest : newest).map(function (j) {
       return rowHtml({ j: j, chips: '<span class="chip ' + j.chip + '">' + esc(j.archivedWhy) + '</span>', date: '<span class="pj-d soft">' + (j.closedOn ? 'Closed ' + esc(W.fmtDayYear(j.closedOn)) : '') + '</span>', errs: 0,
         // Elliman's price only: Asana's asking price is never shown for a deal that is over
         meta: [manyMarkets && !f.market ? j.market : '', j.type === 'rental' ? 'Rental' : j.type === 'development' ? 'Development' : '', roomsOf(j), j.propertyType, j.closePrice != null ? W.money(j.closePrice) + (j.kind === 'rental' ? '/mo' : '') : ''] });
@@ -859,13 +863,14 @@ a.ov-more{display:flex;align-items:center}
   });
   $('tlist').addEventListener('click', function (e) {
     var b = e.target.closest('[data-done]'); if (!b) return;
-    b.disabled = true;
+    b.disabled = true; alertLine('');
     P.call('/rest/v1/todos?id=eq.' + encodeURIComponent(b.dataset.done), { method: 'PATCH', body: JSON.stringify({ done: true }) })
       .then(load, function (err) { b.disabled = false; alertLine(err.message); });
   });
   $('addTask').addEventListener('submit', function (e) {
     e.preventDefault();
     var v = $('newTask').value.trim(); if (!v) return;
+    alertLine('');
     P.call('/rest/v1/todos', { method: 'POST', body: JSON.stringify({ section: 'Up next', body: v }) })
       .then(function () { $('newTask').value = ''; load(); }, function (err) { alertLine(err.message); });
   });

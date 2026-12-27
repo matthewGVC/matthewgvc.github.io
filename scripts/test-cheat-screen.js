@@ -98,6 +98,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await p.uncheck('#csClosed');
   await p.fill('#csSearch', 'sample court');
   check('search narrows the list as you type', await names(p), ['2 Sample Court #2B']);
+  await p.fill('#csSearch', '2 sample ct apt 2b');
+  check('search finds it however the address is written', await names(p), ['2 Sample Court #2B']);
   await p.fill('#csSearch', '4a');
   check('search finds a unit', await names(p), ['1 Example Tower #4A']);
   await p.press('#csSearch', 'Enter');

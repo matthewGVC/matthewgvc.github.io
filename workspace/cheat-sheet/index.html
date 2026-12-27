@@ -145,13 +145,15 @@
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/seek.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/walkthrough.js"></script>
 <script>
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_SKEL'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_SKEL', 'GVC_SEEK'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Cheat Sheet couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Cheat Sheet couldn\'t load', needs: NEEDS });
@@ -174,13 +176,13 @@
   }
 
   /* ---------- the finder ---------- */
-  function hay(r) { var c = r.core || {}; return [r.label, c.address, c.unit, c.neighborhood, c.city, c.town].join(' ').toLowerCase(); }
+  function hay(r) { var c = r.core || {}; return [r.label, c.address, c.unit, c.neighborhood, c.city, c.town].join(' '); }
   function nameOf(r) { return r.label || (r.core && r.core.address) || r.slug; }
   function paintList() {
-    var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    var ls = C.pick(state.rows, { closed: state.closed }).filter(function (r) { var h = hay(r); return words.every(function (w) { return h.indexOf(w) !== -1; }); });
+    var typed = state.q.trim();
+    var ls = C.pick(state.rows, { closed: state.closed }).filter(function (r) { return GVC_SEEK.match(typed, hay(r)); });
     // buildings (R2, 2d), for the views that have the building page: up to 3, first, once something is typed; the arrow keys and Enter walk them like any entry
-    var blds = !words.length ? [] : state.buildings.filter(function (b) { var h = String(b.label || b.key || '').toLowerCase(); return words.every(function (w) { return h.indexOf(w) !== -1; }); }).slice(0, 3)
+    var blds = !typed ? [] : state.buildings.filter(function (b) { return GVC_SEEK.match(typed, b.label || b.key || ''); }).slice(0, 3)
       .map(function (b) { return { building: true, id: b.id, label: b.label || b.key || 'Building' }; });
     // the listings this person is an agent on come first, under their own heading (the order the arrow keys walk too)
     var own = ls.filter(function (r) { return state.mine[r.id]; }), heads = {}, off = blds.length;

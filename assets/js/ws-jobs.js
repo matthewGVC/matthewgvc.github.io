@@ -37,7 +37,7 @@
     price: function (j) { return num(j.price); },
     agents: function (j) { return (agentsOf[j.id] || []).join(', ').toLowerCase(); },
     de: function (j) { return W.deLabel(j.deStatus) || ''; },
-    posts: function (j) { var p = postsBy[j.id]; return p ? p.posted.length : null; }
+    posts: function (j) { var p = postsBy[j.id]; return p ? p.posted.length : 0; }   // as the cell shows it
   };
   function heads() {
     $('heads').innerHTML = cols().map(function (c) {
@@ -46,7 +46,7 @@
       return '<th' + (c[2] ? ' class="' + c[2] + '"' : '') + (on ? ' aria-sort="' + (sort.dir === 1 ? 'ascending' : 'descending') + '"' : '') + '>' +
         '<button type="button" class="sortb" data-sort="' + c[0] + '">' + c[1] + '<span class="arr" aria-hidden="true">' + arrow + '</span></button></th>';
     }).join('');
-    $('sortedBy').textContent = sort.key ? 'Sorted by ' + colsAll.filter(function (c) { return c[0] === sort.key; })[0][1].toLowerCase() : 'Sorted by stage';
+    $('sortedBy').textContent = sort.key ? 'Sorted by ' + colsAll.filter(function (c) { return c[0] === sort.key; })[0][1].replace(/^[A-Z](?=[a-z])/, function (c) { return c.toLowerCase(); }) : 'Sorted by stage';
   }
   heads();
   $('heads').addEventListener('click', function (e) {

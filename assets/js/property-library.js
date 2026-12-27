@@ -367,6 +367,7 @@
 
   /* Refresh rather than ask for the password again. Only a refusal means the session is genuinely gone; an outage, a busy
      answer or a page that isn't sign-in's at all keeps it, and the next ask tries again. */
+  var renewing = null;
   function fresh() {
     if (!session) loadSession();
     if (!session) return Promise.reject(signInError('Sign in to open the workspace.'));
@@ -374,7 +375,9 @@
     /* The refresh token rotates, so two spends of it (another tab, or
        tool-gate.js) would sign the person out. One Web Lock covers every
        refresh; inside it, a session another tab already renewed is used as is. */
-    return locked(function () {
+    if (renewing) return renewing;   // one renewal for everything this page is asking, or in an outage each would wait its own turn
+    var done = function () { renewing = null; };
+    renewing = locked(function () {
       loadSession();
       if (!session) throw signInError('You were signed out. Sign in again.');
       if (Date.now() < session.expires_at) return session;
@@ -386,10 +389,14 @@
           throw signInError('You were signed out. Sign in again.');
         });
     });
+    renewing.then(done, done);
+    return renewing;
   }
-  /* a pass the server refused: renew it now, unless another tab already has */
+  /* a pass the server refused: renew it now, or take the newer one another tab already has */
   function renew(s) {
-    if (session && session.access_token === s.access_token && stillKept()) { session.expires_at = 0; store(); }
+    if (session && session.access_token === s.access_token) {
+      if (stillKept()) { session.expires_at = 0; store(); } else session = null;   // fresh() reads what is kept
+    }
     return fresh();
   }
 
@@ -409,7 +416,7 @@
   var PLACING = /^\/rest\/v1\/(members\?|rpc\/(claim_member|my_member)$)/;   // what finding someone's place asks: these never wait for it
 
   var READ_MS = 15000;   // a read that hasn't started to answer by then won't: say so, never loading shapes for ever
-  var READS_BY_POST = /^\/rest\/v1\/rpc\/tv_board$/;   // a question asked as a POST: it changes nothing
+  var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names)$/;   // questions asked as a POST: they change nothing
 
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 

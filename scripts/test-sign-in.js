@@ -142,6 +142,9 @@ const P = require('../assets/js/property-library.js');
   let Q = reload();
   check('renewal with no connection: plain words, still signed in', [await said(save(Q)), !!store[KEY]], [['We couldn\'t reach the workspace. Check your connection, then try again.', true, false], true]);
 
+  await signedInAs(); runOut(); renewWith(() => reply(503, {})); Q = reload();
+  check('ten questions at once in an outage: one renewal between them', [(await Promise.all(Array.from({ length: 10 }, () => said(save(Q))))).every(x => x && x[1]), renewals], [true, 1]);
+
   /* who is this? an outage is never "not on the team list", and a refusal is asked again with a renewed pass */
   const userSays = answer => { global.fetch = (u, o) => /auth\/v1\/user/.test(u) ? answer(o) : usual(u, o); };
   await signedInAs(); userSays(() => reply(503, { msg: 'x' })); Q = reload();
@@ -150,6 +153,10 @@ const P = require('../assets/js/property-library.js');
   global.fetch = (u, o) => /grant_type=refresh_token/.test(u) ? reply(200, { access_token: 'tok-new', refresh_token: 'r2', expires_in: 3600 })
     : /auth\/v1\/user/.test(u) && o.headers.authorization !== 'Bearer tok-new' ? reply(403, { msg: 'token is expired' }) : usual(u, o);
   check('a pass refused though its time isn\'t up: renewed, and carries on', [(await Q.whoAmI()).name, JSON.parse(store[KEY]).access_token], ['Karl Brisard', 'tok-new']);
+  await signedInAs(); Q = reload(); Q.signedIn();
+  store[KEY] = JSON.stringify({ access_token: 'tok-new', refresh_token: 'r2', expires_at: Date.now() + 3e6 });
+  renewals = 0; global.fetch = (u, o) => { if (/grant_type=refresh_token/.test(u)) renewals++; return /auth\/v1\/user/.test(u) && o.headers.authorization !== 'Bearer tok-new' ? reply(403, { msg: 'token is expired' }) : usual(u, o); };
+  check('a pass refused while another tab holds a newer one: takes that, spends nothing', [(await Q.whoAmI()).name, renewals], ['Karl Brisard', 0]);
   await signedInAs(); Q = reload();
   global.fetch = (u, o) => /auth\/v1\/user/.test(u) ? reply(403, { msg: 'session not found' }) : /grant_type=refresh_token/.test(u) ? reply(400, { msg: 'gone' }) : usual(u, o);
   check('an account that was switched off: signed out', [await said(Q.whoAmI()), !!store[KEY]], [GONE, false]);

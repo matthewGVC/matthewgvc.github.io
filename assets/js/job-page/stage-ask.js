@@ -40,7 +40,7 @@
      - it opens one native <dialog>. On a phone (640px and under) that is a sheet from the bottom of the screen, opened
        as a modal: the focus stays inside it, Escape and a tap outside close it. On a wider screen it is a popover under
        the trigger, and the card grows for as long as it is open so that the popover covers nothing outside the card;
-     - inside: "Why is <listing> coming off the market?" with the three reasons, or "Where does <listing> go back to?" with the two
+     - inside: "Why is <listing> coming off the market?" (In Prep: "Why are we stopping <listing>?") with the three reasons, or "Where does <listing> go back to?" with the two
        targets (the one it left first, marked "(where it was)", when that is known), as plain rows, Cancel last. The arrow keys move
        between rows. Choosing a row replaces the rows with the one confirm step (an alertdialog; the focus goes to its
        sentence, not to Yes): what happens, "Elliman's site is not changed by this.", then Yes and Cancel. Yes calls
@@ -90,7 +90,9 @@
   var WORDS = {
     'lost':      { label: 'We lost it',             small: 'It\'s no longer ours.', says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
     'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
-    'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
+    'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now',
+      // an In Prep listing was never on the market: the words only, the move and what is saved are the same
+      prep: { label: 'On hold for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is on hold for now.'; }, yes: 'Yes, on hold for now', did: 'put it on hold for now' } },
     /* R11b: an Active listing taken off to be relisted. What Asana does is sayOf's own branch */
     'to-prep':   { label: 'We\'re getting it ready to relist', small: 'Work on the new listing is starting now.', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, back to In Prep', did: 'sent it back to In Prep to relist' },
     /* the loud moves (R3c, D165): none takes WILL. `rental` gives the word
@@ -162,7 +164,7 @@
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
   /* a move's words, with the rental ones for a rental listing */
-  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; return w && w.rental && ctx && ctx.row && ctx.row.kind === 'rental' ? w.rental : w; }
+  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && r.kind === 'rental' ? w.rental : w; }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
   /* made one at a time, and not again for ten minutes: a loud move, or one back to In Prep to relist (ask_stage says the same) */
@@ -307,8 +309,8 @@
     }
     var list = sheetOrder(ctx, movesOf(ctx)), back = list.length && SM().of(list[0]).group === 'back';
     var four = list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
-    return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
-      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(WORDS[k].small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
+    return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
+      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(wordOf(k, ctx).small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
   function asanaLink(ctx, t) {

@@ -517,7 +517,7 @@ function part(n) {
   await p.click('#fSave');
   await settle(p);
   check('conflict keeps the typed value', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)],
-    ['This job changed a moment ago. Reloaded; try again.', '10009']);
+    ['This page changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
   await t.ctx.close();
   }
@@ -761,7 +761,7 @@ function part(n) {
   await p.fill('#fIn', 'Dogs ok');
   await p.click('#fSaveBuilding');
   await settle(p);
-  check('building: a stale version shows the job conflict sentence and keeps what was typed', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['This job changed a moment ago. Reloaded; try again.', 'Dogs ok']);
+  check('building: a stale version shows the job conflict sentence and keeps what was typed', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['This page changed a moment ago. Reloaded; try again.', 'Dogs ok']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a', buildingNotAllowed: true });
   p = t.page;
@@ -3580,6 +3580,13 @@ function part(n) {
         [await lineOnly({ writes: [wr('paused', 'waiting')] }), await lineOnly({ writes: [wr('lost', 'waiting', { asked_by: null })] })]
           .map(s => String(s).replace(/ at \d{1,2}:\d{2} (am|pm)\./, ' at T.')),
         ['Avery took it off the market for now at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
+      c = await line({ prop: { stage: 'Prep' } });
+      await c.x.page.click('#stageAskBtn');
+      check('stage ask: from In Prep nothing says "off the market": it was never on it', [await text(c.x.page, '#stageAskBtn'), await text(c.x.page, '#stageSheetH'), await c.x.page.$$eval('#stageAskMenu [data-stage-move]', b => b.map(x => [x.textContent, x.dataset.stageMove]))],
+        ['Stop this listing', 'Why are we stopping ' + NAME + '?', [['We lost it', 'lost'], ['The seller withdrew it', 'withdrawn'], ['On hold for now', 'paused']]]);
+      await c.x.page.click('[data-stage-move="paused"]');
+      check('stage ask: ...and its confirm step', [(await text(c.x.page, '#stageConfirmText')).startsWith(NAME + ' is on hold for now.'), await text(c.x.page, '#stageYes')], [true, 'Yes, on hold for now']);
+      await c.x.ctx.close();
       c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
       check('stage ask: a waiting ask older than 10 minutes says it has not gone, marked as a problem', [/^Avery marked it lost at .+, but Matt's computer has not sent it to Asana\. Nothing has changed\. Ask again later, or change it in Asana\.$/.test(c.out[0]), await c.x.page.$eval('#stageLine', l => [l.dataset.state, l.classList.contains('bad')])], [true, ['late', true]]);
       await c.x.ctx.close();
@@ -4594,7 +4601,7 @@ function part(n) {
 
     /* --- the rows --- */
     check('relist: the four rows with a small line each, in New York on "on" and on "on+back"', [await menu({ date: D }), await menu({ date: D, sw: [S('stage-write', 'on+back'), S(PREP, 'on:NYC')] })], [four, four]);
-    check('relist: a market it does not name, or from In Prep: today\'s three, with no small lines', [await menu({ market: 'NJ', sw: [S(KIND.NJ, 'on'), S(PREP, 'on:NYC')] }), await menu({ market: 'FL', sw: [S(KIND.FL, 'on'), S(PREP, 'on:NYC')] }), await menu({ prop: { stage: 'Prep' }, asana: { section: '🛠️ In Prep to List' } })], [plain(THREE), plain(THREE), plain(THREE)]);
+    check('relist: a market it does not name, or from In Prep: today\'s three, with no small lines', [await menu({ market: 'NJ', sw: [S(KIND.NJ, 'on'), S(PREP, 'on:NYC')] }), await menu({ market: 'FL', sw: [S(KIND.FL, 'on'), S(PREP, 'on:NYC')] }), await menu({ prop: { stage: 'Prep' }, asana: { section: '🛠️ In Prep to List' } })], [plain(THREE), plain(THREE), plain(THREE.slice(0, 2).concat('On hold for now'))]);
     check('relist: its own row missing, off, old or not ok: today\'s three', await Promise.all([[], [S(PREP, 'off')], [S(PREP, 'on:NYC', { checked_at: iso(Date.now() - 16 * 60e3) })], [S(PREP, 'on:NYC', { ok: false })], [S(PREP, 'on')]].map(more => menu({ sw: [S('stage-write', 'on')].concat(more) }))), Array(5).fill(plain(THREE)));
     check('relist: the market\'s own switch off: no control, whatever the prep row says', await menu({ sw: [S('stage-write', 'off'), S(PREP, 'on:NYC')] }), null);
     check('relist: named in New Jersey and Florida, the same four there', [await menu({ market: 'NJ', date: D }), await menu({ market: 'FL' })], [four, four]);
@@ -4720,7 +4727,7 @@ function part(n) {
       [f('', 'directory', [f('Photos', 'directory', img(3))]), f('', 'directory', [f('Photos', 'directory', [f('Finals', 'directory', img(2))].concat(img(3)))])]), [[['Photos', 3]], [['Finals', 2]]]);
     /* the log's words */
     check('log: places by name, a check by its name, no ids, no "helper"', await p.evaluate(() => ['Moved up from 100-example-st-4a, 20-sample-ave-7b', 'Mismatch dismissed (M3): the seller agreed', 'Asana task 1201234567890123 ignored on the Match page', 'Backfill (review Sheet row 12)', 'Renamed in Asana by the helper (naming rule)', 'Price check M3']
-      .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Mismatch dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
+      .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
     check('log: ordinary words, dates and sums are left alone', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
     check('log: who did it', await p.evaluate(() => [{ source: 'DE' }, { source: 'Asana' }, { source: 'Helper' }, { source: 'Helper', asked_by: 'Helper' }, { source: 'seed' }, { source: 'Matt', asked_by: 'Katie Cook' }, { source: 'Matt' }].map(GVC_JP.log.by)),
       ['Elliman', 'Asana', 'the workspace', 'the workspace', 'the workspace', 'Katie Cook', 'Matt']);

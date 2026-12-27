@@ -18,7 +18,7 @@ const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i === -
 const out = path.resolve(arg('out')), jobs = ['links', 'pages', 'first'].filter(j => process.argv.includes(j)), all = !jobs.length;
 const PEOPLE = arg('who', 'matt,jonathan,sydney,ayuen,james,karl,katie,marli,nicole,tj').split(',');
 const AXE = require.resolve('axe-core/axe.min.js');
-const BAD = /No job called|isn.t part of your workspace|couldn.t load|isn.t in the record|isn.t in your state|This listing isn.t live|No building|not found|doesn.t exist|This tool is Matt|Something went wrong|couldn.t check your sign-in/i;
+const BAD = /No job called|isn.t part of your workspace|couldn.t load|isn.t in the record|isn.t in your state|This (listing|development) isn.t (live|active)|No building|not found|doesn.t exist|This tool is Matt|Something went wrong|couldn.t check your sign-in/i;
 
 /* a page is the same page whatever its #part; ids stay, so every listing and building is opened */
 const norm = u => { const x = new URL(u); return x.pathname.replace(/index\.html$/, '') + x.search; };

@@ -507,7 +507,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var what = kind === 'dev' ? 'development' : 'listing';
     if (!see || see.view === 'none') return 'We couldn\'t check your sign-in. Reload the page.';
     if (see.markets && see.markets.indexOf(job.market) === -1) return 'This ' + what + ' isn\'t in your state. Ask Matt or an ops manager if you need something from it.';
-    return 'This ' + what + ' isn\'t live. Ask Matt or an ops manager if you need something from it.';
+    return 'This ' + what + ' isn\'t active. Ask Matt or an ops manager if you need something from it.';
   }
   function outOfScope(why) {
     $('crumb').innerHTML = '&nbsp;';
@@ -525,7 +525,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (ok === false) page('<div class="card empty" id="notOnTeam" style="margin-top:20px"><b>Not on the team list</b>' + esc(GVC_SHELL.NOT_ON_TEAM) + '</div>');
     });
     // the database gives an agent only live listings in their own state (migration 0058), so one that is there but not theirs looks the same as none
-    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no live listing in your state at this address. Ask Matt or an ops manager if you need one that isn\'t.'); });
+    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no active listing in your state at this address. If you need this one, ask Matt or an ops manager.'); });
   }
 
   /* who may edit (D87): the roles that edit facts, agents, folders and notes are GVC_SEES's capabilities (who-sees.js); anyone else may add a note, except the read-only shared sign-in */
@@ -607,7 +607,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // a development's own house listings: where it is and who sells it (overhaul 7a)
         kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,last_seen,kind,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),

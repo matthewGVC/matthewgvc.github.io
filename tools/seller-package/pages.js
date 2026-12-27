@@ -34,9 +34,10 @@ function pageList() {
   pages.push(
     { key:'strategy',title:'The Listing Strategy' },
     { key:'plan',    title:'Marketing Plan' },
-    { key:'prep',    title:'Preparing Your Home' },
-    { key:'reviews', title:'Testimonials' }
+    { key:'prep',    title:'Preparing Your Home' }
   );
+  /* every quote unticked: no page, never a heading over nothing */
+  if (chosenReviews().length) pages.push({ key:'reviews', title:'Testimonials' });
   /* no film to show (Florida has none yet): its words alone would leave most of a page blank */
   if (chosenVideos().length) pages.push({ key:'videos', title:'Professional Videos' });
   pages.push({ key:'contact', title:'Thank You' });

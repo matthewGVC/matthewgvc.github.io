@@ -30,6 +30,11 @@ const LIVE = ['Prep', 'Live', 'Accepted offer', 'In contract'];
 const CLOSED = ['Sold', 'Rented'];
 
 function eventOf(copy) { return (copy && copy.event) || copy || {}; }
+/* the team's own spellings, evened out for comparing only: "19 Colts Gait" is 19 Colt's Gait Lane, "347 W BDWY" is
+   Broadway, and "929 Park-4C" is 929 Park, unit 4C */
+function even(text) {
+  return String(text || '').replace(/['\u2019]/g, '').replace(/\b(?:BDWY|BWAY|BWY)\b/gi, 'Broadway').replace(/\b(?!PHS)([A-Za-z]{3,})-(?=\d)/gi, '$1 - ');
+}
 function titleOf(c) { const e = eventOf(c); return String(e.summary != null ? e.summary : e.title || ''); }
 function locationOf(c) { return String(eventOf(c).location || ''); }
 
@@ -70,7 +75,7 @@ function unitOfPlace(p) { return p.key && p.key.split('|').length > 2 ? p.key.sp
 function candidates(group, places, ctx) {
   const markets = marketsFor(group, ctx);
   const texts = [];
-  (group.copies || []).forEach(c => { texts.push(locationOf(c), titleOf(c)); });
+  (group.copies || []).forEach(c => { texts.push(even(locationOf(c)), even(titleOf(c))); });
   const streets = [];
   texts.forEach(t => streetsIn(t).forEach(s => streets.push(s)));
   if (!streets.length) return [];
@@ -83,7 +88,7 @@ function candidates(group, places, ctx) {
   });
   const hits = (places || []).filter(p => {
     if (p.market && markets.indexOf(p.market) === -1) return false;
-    return streets.some(s => ADDR.sameStreet(p.address, s));
+    return streets.some(s => ADDR.sameStreet(even(p.address), s));
   });
   const rank = p => {
     const u = unitOfPlace(p);
@@ -112,6 +117,14 @@ function closeDay(p) {
 function madeAt(p) { return String(p.created_at || p.createdAt || p.updated_at || ''); }
 function newest(xs) { return xs.slice().sort((a, b) => madeAt(b) < madeAt(a) ? -1 : madeAt(b) > madeAt(a) ? 1 : 0)[0] || null; }
 
+/* were we listing it that day? null when the deal doesn't say (closed with no date, off the market) */
+function listedOn(deal, day) {
+  if (!deal || (deal.side || 'list') === 'buy') return null;
+  if (LIVE.indexOf(deal.stage) !== -1) return true;
+  const c = CLOSED.indexOf(deal.stage) !== -1 && closeDay(deal), d = dayOf(day);
+  return d && c ? d <= c : null;
+}
+
 function dealOn(place, deals, day) {
   const id = place && typeof place === 'object' ? place.id : place;
   const mine = (deals || []).filter(d => d.place_id === id || d.placeId === id);
@@ -119,12 +132,8 @@ function dealOn(place, deals, day) {
   const listing = mine.filter(d => (d.side || 'list') !== 'buy');
   if (!listing.length) return newest(mine);
   const d = dayOf(day);
-  const live = listing.filter(x => {
-    if (LIVE.indexOf(x.stage) !== -1) return true;
-    if (CLOSED.indexOf(x.stage) !== -1) { const c = closeDay(x); return !!(d && c && d <= c); }
-    return false;
-  });
+  const live = listing.filter(x => listedOn(x, d));
   return newest(live) || newest(listing);
 }
 
-module.exports = { candidates, dealOn, marketsFor, streetsIn, MAX };
+module.exports = { candidates, dealOn, listedOn, marketsFor, streetsIn, MAX };

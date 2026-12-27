@@ -110,6 +110,24 @@ function updatedOf(copy) { return String(eventOf(copy).updated || ''); }
 
 const CANCELLED = /cancell?ed/i;
 
+/* the kind, once the event is tied to a deal. Claude sees titles, not whose listing it is, so it called showings of our
+   own listings "buyer_showing" (2 of the first 8 stored), and a final walk-through a showing. The deal and the title settle it:
+   a closing, inspection or final walk-through is never a showing; at a home we list, a showing is ours and
+   "O/H", "OHBA" or "open house" is an open house. */
+const bare = t => String(t || '').replace(/\[[^\]]*\]/g, ' ').replace(/^\s*cancell?ed(?: event)?\s*[-:]\s*/i, '').replace(/^\s*[A-Z]{2}(?:\s*\/\s*[A-Z]{2})*\s*[-:]?\s+/, '').trim();
+function kindFor(kind, titles, deal, ours) {
+  const all = (titles || []).map(bare), t = all.join(' \n ');
+  if (/\bfinal ?walk[\s-]?through|^closing\b|- closing$|\binspection\b/im.test(t)) return 'other_work';
+  /* only a home we were listing that day: one we sold years ago is someone else's now */
+  if (!deal || (deal.side || 'list') === 'buy') return kind;
+  if (ours === false) return kind === 'listing_showing' ? 'buyer_showing' : kind;
+  if (/\b(?:flyers?|signs?|sheets?|print\w*|supplies|pick ?up|drop ?off|prep\w*)\b/i.test(t)) return kind;   // getting ready for one
+  if (all.some(x => /^(?:O\/H|OHBA|open house)\b/i.test(x)) || (/_showing$/.test(kind) && /\bopen house\b/i.test(t))) return 'open_house';
+  if (ours === null) return kind;   // our records don't say whether we were listing it then: what the title says stands
+  if (kind === 'buyer_showing' || (kind === 'other_work' && all.some(x => /^showing\b/i.test(x)))) return 'listing_showing';
+  return kind;
+}
+
 /* ---------- the verdict ---------- */
 
 function schemaFor(group, candidates) {
@@ -176,7 +194,10 @@ async function verdict(o) {
 /* ---------- feedback in the notes ---------- */
 
 /* a line about money, credits, offers or the ask never reaches the database (decision 76) */
+/* who the visitors are is theirs: a sentence that names family, a school or a move is left out, whatever Claude gave back */
+const PRIVATE = /\b(?:husband|wife|boyfriend|girlfriend|fianc\w*|spouse|sons?|daughters?|child(?:ren)?|kids?|teen\w*|mother|father|mom|dad|parents?|mother-in-law|pregnan\w*|divorc\w*|widow\w*|relocat\w*|school|famil(?:y|ies)(?! room))\b/i;
 function barred(line) {
+  if (PRIVATE.test(line) || /\block[\s-]?box(?:es)?\b/i.test(line) || (/\b(?:codes?|pin|keypad|passcode|combo|combination)\b/i.test(line) && /\d{3,}/.test(line))) return true;
   if (/\$/.test(line)) return true;
   if (/\b\d[\d,.]*\s*(?:k|m|mil|mill|million|thousand)\b/i.test(line)) return true;
   if (/\b\d{1,3}(?:,\d{3}){2,}\b|\b\d{6,}\b/.test(line)) return true;
@@ -199,14 +220,15 @@ async function notesFeedback(o) {
   const all = notes.join('\n');
   const prompt = 'These are the notes of a real estate showing, copied from the team\'s calendar. Some lines are feedback from ' +
     'the showing (what the visitors said or thought about the place). Give back ONLY those lines, copied exactly as written, one ' +
-    'per item. Leave out everything else: instructions, access codes, names and phone numbers on their own, directions, and ' +
-    'anything about money. If there is no feedback, give an empty list.\n\nNotes:\n' + all;
+    'per item. Leave out everything else: instructions, access codes, names and phone numbers on their own, directions, ' +
+    'anything about money, and anything about the visitors themselves (their family, who else is coming to see it, age, health, school, work, ' +
+    'where they live or are moving from): keep only the part of the sentence about the home. If there is no feedback, give an empty list.\n\nNotes:\n' + all;
   const a = await o.ask(prompt, FEEDBACK_SCHEMA);
   const lines = a && Array.isArray(a.lines) ? a.lines : [];
   const have = oneLine(all);
   const at = o.at || (o.group.copies || []).map(updatedOf).filter(Boolean).sort().pop() || new Date().toISOString();
   const out = [];
-  lines.forEach(l => {
+  [].concat(...lines.map(l => (PRIVATE.test(l) ? oneLine(l).split(/(?<=[.!?])\s+/) : [l]))).forEach(l => {
     const t = oneLine(l);
     if (!t || t.length > MAX_LINE || barred(t) || have.indexOf(t) === -1) return;   // not in the notes: invented, so dropped
     if (!out.some(x => x.text === t)) out.push({ text: t, at });
@@ -307,4 +329,4 @@ function createSeen(cfg, o) {
   };
 }
 
-module.exports = { makeAsk, verdict, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };
+module.exports = { CANCELLED, makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };

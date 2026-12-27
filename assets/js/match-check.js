@@ -360,8 +360,8 @@
       var raw = r.raw || {}, other = !!(r.kind && kind && r.kind !== kind);
       var mineSays = u.unit ? 'is ' + u.unit + (other ? ', a ' + kind : '') : 'has no unit' + (other ? ' and is a ' + kind : '');
       return { key: 'M19:' + r.de_listing_id,
-        text: 'DE has ' + titleStreet(raw.street) + (raw.unit ? ' ' + raw.unit : '') + ' (' + (r.kind || 'listing') + ', ' + (DE_WORDS[raw.status] || raw.status || 'on DE') + ') with no job; this job ' +
-          mineSays + '. Probably the same listing: check the unit in Asana, or link the DE listing to this job.',
+        text: 'DE has ' + titleStreet(raw.street) + (raw.unit ? ' ' + raw.unit : '') + ' (' + (r.kind || 'listing') + ', ' + (DE_WORDS[raw.status] || raw.status || 'on DE') + ') that isn\'t linked here; this one ' +
+          mineSays + '. Probably the same listing: check the unit in Asana, or link the DE listing to this one.',
         values: { deListingId: r.de_listing_id, deUnit: raw.unit || null, deKind: r.kind || null, unit: u.unit || null, kind: kind } };
     });
   }
@@ -638,15 +638,15 @@
       if ((!job.drive_folder || job.folder_state === 'unlinked') && cand) {
         if (scan.candidateBy === 'ai') {
           var why = typeof scan.candidateWhy === 'string' ? scan.candidateWhy.replace(/\.\s*$/, '') : '';
-          add('M18', 'M18', 'AI guess, not a match: this job\'s folder may be ' + cand + (why ? ' (' + why + ')' : '') +
+          add('M18', 'M18', 'AI guess, not a match: this listing\'s folder may be ' + cand + (why ? ' (' + why + ')' : '') +
             '. Check it before you link it.', { candidate: cand, stage: stage, by: 'ai', why: why }, 'Matt', null, { help: cardOf(job, a) });
-        } else add('M18', 'M18', 'A folder for this job is on Drive at ' + cand + '; link it.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
+        } else add('M18', 'M18', 'A folder for this listing is on Drive at ' + cand + '. Link it.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
       } else if ((!job.drive_folder || job.folder_state === 'unlinked') && wouldGoOf(job, scan, stage)) {
         var wg = wouldGoOf(job, scan, stage);
         add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
           { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
-        add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '. Link its folder, or make one, on its page.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + '. Link its folder, or make one, on its page.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
         add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Link it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
       }
@@ -717,7 +717,7 @@
 
     /* M29: a development at this address: the same job shows twice */
     devTwins(job, ctx.devs).forEach(function (d) {
-      add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so the job shows twice. Ask Matt to make them one job.',
+      add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so it shows twice. Ask Matt to make them one.',
         { dev: d.id, label: d.label || null }, 'Matt');
     });
 
@@ -828,7 +828,7 @@
       /* M15: Est. Listing Date passed while Prep */
       var est = msOn('estListingOn');
       if (stage === 'Prep' && est && est < now) {
-        add('M15', 'M15', 'Asana\'s Est. Listing Date was ' + fmtDay(est, now) + ', and the job is still in Prep. Put the new date in Asana.', { estListingOn: est }, 'Asana');
+        add('M15', 'M15', 'Asana\'s Est. Listing Date was ' + fmtDay(est, now) + ', and the listing is still in Prep. Put the new date in Asana.', { estListingOn: est }, 'Asana');
       }
 
       /* M16: the Point Person has left the team (initials table, or People's Past Team Members), only while the deal
@@ -984,7 +984,7 @@
     M3: 'The price on DE differs from Asana\'s Current Price.',
     M4: 'Beds, baths or square feet differ between DE and Asana.',
     M5: 'The closing date in Asana and on DE are more than 3 days apart.',
-    M6: 'A Drive folder problem: none linked once the job is in Prep or later (off market too), the linked folder is gone, or Asana\'s Drive Link points elsewhere.',
+    M6: 'A Drive folder problem: none linked once the listing is in Prep or later (off market too), the linked folder is gone, or Asana\'s Drive Link points elsewhere.',
     M7: 'An Asana link is empty but the workspace knows it (Drive Link or Elliman Link), and the line has the link to paste. Or its Elliman Link opens another listing at the same address.',
     M8: 'A marketing step and Drive disagree: ticked in Asana with no file, or the file has been there a week and the step is still open.',
     M9: 'The exclusive has expired while the listing is still Live.',
@@ -993,15 +993,15 @@
     M12: 'A development milestone is still open 14 days after its due date. Also flagged when it was ticked done before its due date, in case the tick came too early.',
     M13: 'The listing task is ticked done in Asana while checklist steps are still open. Also flagged when it was ticked before its due date.',
     M14: 'The Asana section the task sits in contradicts its Listing Status.',
-    M15: 'The estimated listing date has passed while the job is still in Prep.',
+    M15: 'The estimated listing date has passed while the listing is still in Prep.',
     M16: 'The Point Person has left the team, on a deal still being worked (from Prep to In contract).',
     M17: 'A value you typed differs from DE\'s or Asana\'s.',
-    M18: 'A folder for this job\'s address is already on Drive, or, marked AI guess, one the AI thinks is the job\'s. Link it on the job page; nothing on Drive moves.',
-    M19: 'DE has a listing at this building with no job; it is probably this one under another unit, or a sale of a rental job\'s unit. Fix the unit in Asana or link it. A home offered for both sale and rent is one task, a sale, so Elliman\'s rental of a sale job\'s unit is never a line.',
-    M20: 'An old starter or library row is the same home as this job. Archive it.',
+    M18: 'A folder for this listing\'s address is already on Drive, or, marked AI guess, one the AI thinks is the listing\'s. Link it on its page; nothing on Drive moves.',
+    M19: 'DE has a listing at this building that isn\'t linked here; it is probably this one under another unit, or a sale of a rental\'s unit. Fix the unit in Asana or link it. A home offered for both sale and rent is one task, a sale, so Elliman\'s rental of a sale\'s unit is never a line.',
+    M20: 'An old starter or library row is the same home as this listing. Archive it.',
     M21: 'The deal has been in contract a long time with no contract closing date, or Asana says it closed but the status is still In contract. Check where it stands.',
     M22: 'Asana\'s original price doesn\'t match DE\'s price history. A home relisted lower starts a new history on DE, so that alone is never a line.',
-    M23: 'The job is at this stage but Asana has no date for it.',
+    M23: 'The listing is at this stage but Asana has no date for it.',
     M24: 'The deal fell through but the accepted offer or contract date is still in Asana. Clear it.',
     M26: 'Asana\'s zip code disagrees with DE\'s.',
     M27: 'The exclusive ends within two weeks. Extend it in Asana if the listing carries on.',
@@ -1011,11 +1011,11 @@
     M45: 'Asana doesn\'t match the listing\'s own papers or the public record. The line says which, and what to put; it goes once Asana is changed.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
-    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this job can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',
+    M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this listing can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
-    M32: 'The job\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
-    M29: 'A listing and a development are at the same address, so one job shows twice. A single-family new development is one job: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
+    M32: 'The listing\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
+    M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };
 
   return { check: check, cardOf: cardOf, checkDeListing: checkDeListing, statusSince: statusSince, sectionDisagrees: sectionDisagrees,

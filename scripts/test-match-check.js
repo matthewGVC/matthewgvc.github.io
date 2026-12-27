@@ -200,11 +200,11 @@ check('M5: a planned date is skipped', has(M.check(sold('2026-11-30', true, '202
 
 /* ---------- M6: no folder while Prep or later / Drive Link elsewhere ---------- */
 check('M6: no folder linked while Live', has(M.check(job({ drive_folder: null, folder_state: 'unlinked' }), ctx()), 'M6').map(m => [m.text, m.fixAt]),
-  [['No Drive folder is linked, and the job is Live. Link its folder, or make one, on its page.', 'Drive']]);
+  [['No Drive folder is linked, and the listing is Live. Link its folder, or make one, on its page.', 'Drive']]);
 // D88: prep often happens while a listing is off market, so the folder checks still apply
 check('M6: Off market without a folder: flagged, in plain words', has(M.check(job({ stage: 'Off market', drive_folder: null, folder_state: 'unlinked', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'Listing Removed', section: 'Listing Removed', stageFromStatus: 'Off market', stageFromSection: 'Off market' } }), ctx()), 'M6').map(m => [m.text, m.fixAt]),
-  [['No Drive folder is linked, and the job is off market. Link its folder, or make one, on its page.', 'Drive']]);
+  [['No Drive folder is linked, and the listing is off market. Link its folder, or make one, on its page.', 'Drive']]);
 check('M6: Asana Drive Link points to another folder', has(M.check(job(), ctx({ drive: { folderId: 'zzz999' } })), 'M6').map(m => [m.text, m.fixAt]),
   [['Asana\'s Drive Link points to a different folder than the one linked here. Put this folder\'s link in Asana, or link the other one here.', 'Asana']]);
 check('M6: same folder → nothing', has(M.check(job(), ctx({ drive: { folderId: 'abc123' } })), 'M6').length, 0);
@@ -379,7 +379,7 @@ check('M14: Leads section, Lead status → agree', M.sectionDisagrees('Lead', 'L
 const prep = est => job({ stage: 'Prep', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep' },
   milestones: { estListingOn: { on: est, planned: est > '2026-10-20' } } });
-check('M15: passed', has(M.check(prep('2026-10-15'), ctx()), 'M15').map(m => m.text), ['Asana\'s Est. Listing Date was 15 Oct, and the job is still in Prep. Put the new date in Asana.']);
+check('M15: passed', has(M.check(prep('2026-10-15'), ctx()), 'M15').map(m => m.text), ['Asana\'s Est. Listing Date was 15 Oct, and the listing is still in Prep. Put the new date in Asana.']);
 check('M15: not yet', has(M.check(prep('2026-10-25'), ctx()), 'M15').length, 0);
 
 /* ---------- M16: Point Person is a past member ---------- */
@@ -487,14 +487,14 @@ const CAND = 'GVC - New York/Building Information/100 Example St/4A';
 const noFolder = { drive_folder: null, folder_state: 'unlinked' };
 let m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: CAND, candidateAt: '2026-10-20T06:00:00Z' } })), ctx());
 check('M18: a folder found by the scan replaces M6, fix in the workspace', [has(m18, 'M6').length, has(m18, 'M18').map(m => [m.key, m.text, m.fixAt, m.values])],
-  [0, [['M18', 'A folder for this job is on Drive at ' + CAND + '; link it.', 'Matt', { candidate: CAND, stage: 'Live' }]]]);
+  [0, [['M18', 'A folder for this listing is on Drive at ' + CAND + '. Link it.', 'Matt', { candidate: CAND, stage: 'Live' }]]]);
 const AIC = 'GVC - New Jersey/New Development/6A - Brickman';
 m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai', candidateWhy: 'Brickman is the seller and 6A the unit.' } })), ctx());
 check('M18: an AI guess says so, with its reason, and asks for a check (D123)', [has(m18, 'M6').length, has(m18, 'M18').map(m => [m.text, m.fixAt, m.values])],
-  [0, [['AI guess, not a match: this job\'s folder may be ' + AIC + ' (Brickman is the seller and 6A the unit). Check it before you link it.', 'Matt',
+  [0, [['AI guess, not a match: this listing\'s folder may be ' + AIC + ' (Brickman is the seller and 6A the unit). Check it before you link it.', 'Matt',
     { candidate: AIC, stage: 'Live', by: 'ai', why: 'Brickman is the seller and 6A the unit' }]]]);
 check('M18: an AI guess with no reason still says AI guess', has(M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai' } })), ctx()), 'M18').map(m => m.text),
-  ['AI guess, not a match: this job\'s folder may be ' + AIC + '. Check it before you link it.']);
+  ['AI guess, not a match: this listing\'s folder may be ' + AIC + '. Check it before you link it.']);
 check('M18: no candidate keeps M6', [has(M.check(job(noFolder), ctx()), 'M6').length, has(M.check(job(noFolder), ctx()), 'M18').length], [1, 0]);
 check('M18: a linked folder: nothing', has(M.check(job({ scan: { candidate: CAND } }), ctx()), 'M18').length, 0);
 check('M18: Off market: the folder found is offered too (D88)', has(M.check(job(Object.assign({}, noFolder, { stage: 'Off market', de_stage: null, de_listing_id: null, de: null, scan: { candidate: CAND },
@@ -522,14 +522,14 @@ const deRow = o => Object.assign({ de_listing_id: '900050', feed: 'featured', ki
 const offDe = { de_listing_id: null, de: null, de_stage: null, kind: 'sale' };
 let m19 = M.check(job(offDe), ctx({ deListings: [deRow()] }));
 check('M19: same building, other unit, the job not on DE: one line naming both', has(m19, 'M19').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M19:900050', 'DE has 100 Example St 3A (sale, Active) with no job; this job is 4A. Probably the same listing: check the unit in Asana, or link the DE listing to this job.', 'Matt',
+  [['M19:900050', 'DE has 100 Example St 3A (sale, Active) that isn\'t linked here; this one is 4A. Probably the same listing: check the unit in Asana, or link the DE listing to this one.', 'Matt',
     { deListingId: '900050', deUnit: '3A', deKind: 'sale', unit: '4A', kind: 'sale' }]]);
 check('M19 adds no M2 line', has(m19, 'M2').length, 0);
 m19 = has(M.check(job(Object.assign({}, offDe, { core: { address: '52 E4', unit: '10FL' } })), ctx({ deListings: [deRow({ kind: 'rental', raw: { street: '52 E 4TH ST', unit: '10', status: 'ActiveUnderContract' } })] })), 'M19');
 check('M19: same unit as a rental while the job is a sale: nothing (offered for both, one task, a sale; Ayuen 2026-12-14)', m19.length, 0);
 m19 = has(M.check(job(Object.assign({}, offDe, { kind: 'rental', core: { address: '52 E4', unit: '10FL' } })), ctx({ deListings: [deRow({ kind: 'sale', raw: { street: '52 E 4TH ST', unit: '10', status: 'Active' } })] })), 'M19');
 check('M19: a rental job and Elliman\'s sale of the unit: still the line', m19.map(m => m.text),
-  ['DE has 52 E 4th St 10 (sale, Active) with no job; this job is 10FL, a rental. Probably the same listing: check the unit in Asana, or link the DE listing to this job.']);
+  ['DE has 52 E 4th St 10 (sale, Active) that isn\'t linked here; this one is 10FL, a rental. Probably the same listing: check the unit in Asana, or link the DE listing to this one.']);
 check('M19: a job on DE and another GVC unit in the building: nothing (two real listings)', has(M.check(job({ kind: 'sale' }), ctx({ deListings: [deRow()] })), 'M19').length, 0);
 check('M19: a sale job on DE and its unit on DE as a rental: nothing (555 W59 PHC, 2026-12-14)', has(M.check(job({ kind: 'sale' }), ctx({ deListings: [deRow({ kind: 'rental', raw: { street: '100 EXAMPLE ST', unit: '4A', status: 'Active' } })] })), 'M19').length, 0);
 check('M19: a rental job on DE and its unit on DE as a sale: the line', has(M.check(job({ kind: 'rental' }), ctx({ deListings: [deRow({ kind: 'sale', raw: { street: '100 EXAMPLE ST', unit: '4A', status: 'Active' } })] })), 'M19').map(m => m.key), ['M19:900050']);
@@ -540,7 +540,7 @@ check('M19: a row DE\'s page check did not call GVC: nothing for a job with a un
 const house = Object.assign({}, offDe, { core: { address: '1 Carriage Ln', unit: '' } });
 check('M19: a job with no unit takes the DE row at its address even when the page check missed it', has(M.check(job(house),
   ctx({ deListings: [deRow({ gvc_listed: false, courtesy: null, raw: { street: '1 CARRIAGE LN', unit: '1118', status: 'Active' } })] })), 'M19').map(m => m.text),
-  ['DE has 1 Carriage Ln 1118 (sale, Active) with no job; this job has no unit. Probably the same listing: check the unit in Asana, or link the DE listing to this job.']);
+  ['DE has 1 Carriage Ln 1118 (sale, Active) that isn\'t linked here; this one has no unit. Probably the same listing: check the unit in Asana, or link the DE listing to this one.']);
 check('M19: DE\'s stray comma after the street is left out', has(M.check(job(house), ctx({ deListings: [deRow({ raw: { street: '1 CARRIAGE LN,', unit: '1118', status: 'Active' } })] })), 'M19')
   .map(m => m.text.slice(0, 26)), ['DE has 1 Carriage Ln 1118 ']);
 check('M19: a Sold job: nothing', has(M.check(job(Object.assign({}, offDe, { stage: 'Sold', asana: { status: 'Complete', section: 'Complete', stageFromStatus: 'Sold', stageFromSection: 'Sold' } })),
@@ -696,7 +696,7 @@ check('M28: task gone from Asana: M2 only', has(M.check(job({ stage: 'Sold', de_
 const house29 = o => job(Object.assign({ id: 'h1', stage: 'Prep', de_stage: null, de_listing_id: null }, o, { core: Object.assign({ address: '366 N 3rd St', unit: '' }, (o || {}).core) }));
 const DEV = { id: 'd1', slug: '366-north-3rd-street', label: '366 North 3rd Street', archived_at: null, house_listing_id: null };
 check('M29: a house at the street of a development', has(M.check(house29(), ctx({ devs: [DEV] })), 'M29').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M29:d1', 'The development 366 North 3rd Street is at this address too, so the job shows twice. Ask Matt to make them one job.', 'Matt', { dev: 'd1', label: '366 North 3rd Street' }]]);
+  [['M29:d1', 'The development 366 North 3rd Street is at this address too, so it shows twice. Ask Matt to make them one.', 'Matt', { dev: 'd1', label: '366 North 3rd Street' }]]);
 check('M29: the development is that one house: nothing', has(M.check(house29(), ctx({ devs: [Object.assign({}, DEV, { house_listing_id: 'h1' })] })), 'M29').length, 0);
 check('M29: a House 1 unit at the street: nothing', has(M.check(house29({ core: { address: '315 Foreman Ave', unit: 'House 1' } }),
   ctx({ devs: [{ id: 'd2', slug: '315-foreman-ave', label: '315 Foreman Ave' }] })), 'M29').length, 0);

@@ -24,7 +24,7 @@ async function serve() {
   const { make } = require('./audit-copy.js'), { chromium } = require('playwright');
   const out = path.resolve(arg('out')); fs.mkdirSync(out, { recursive: true });
   const photos = arg('photos'), backup = path.resolve(arg('backup'));
-  const copy = await make({ backup, cache: path.join(out, 'copy.bin'), photoDirs: photos ? [path.resolve(photos)] : undefined });
+  const copy = await make({ backup, port: +(arg('port') || 8140), cache: path.join(out, 'copy.bin'), photoDirs: photos ? [path.resolve(photos)] : undefined });
   const browser = await chromium.launch(), runs = {};
   const keep = r => fs.writeFileSync(path.join(out, r.run, 'log.json'), JSON.stringify({ run: r.run, who: r.who, size: r.size, started: r.started, steps: r.log, events: r.events }, null, 1));
 

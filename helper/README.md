@@ -17,7 +17,7 @@ DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's fo
 `dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
 newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
-development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
+development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. With the Gmail sign-in and `team-emails.json`: the team's weekly emails, Sundays at 18:00 New York time (off; below). A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
 until then the log says "No helper account yet".
 

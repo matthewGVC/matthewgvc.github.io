@@ -30,6 +30,10 @@ const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(
   a = await run();
   check('the next day it carries on, and nothing is asked twice', [asked.length, Object.keys(a).length], [200, 200]);
 
+  { const h2 = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-eval-')); let q = 0; const one = async () => { q++; return ask('Made up 9'); };
+    for (const m of ['m1', 'm2']) await run({ home: h2, model: m, file: path.join(h2, m + '.json'), ask: one });
+    check('two models tested on one day share the allowance', q, 140); fs.rmSync(h2, { recursive: true, force: true }); }
+  now += 864e5;
   const file2 = path.join(home, 'b.json'); let n = 0;
   await run({ file: file2, ask: async () => { n++; throw Object.assign(new Error('not signed in'), { status: 401 }); } });
   check('a no from Claude Code stops the night at once', n, 1);

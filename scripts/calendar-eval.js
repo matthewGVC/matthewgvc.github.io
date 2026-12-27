@@ -71,9 +71,11 @@ const DAY_LIMIT = 150, SPARE = 10;   // the subscription's allowance for a day (
 async function overNights(o) {
   const now = o.now || Date.now, p = n => String(n).padStart(2, '0');
   const today = () => { const d = new Date(now()); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
-  let s = { model: o.model, day: '', asked: 0, answers: {} };
+  let s = { model: o.model, answers: {} };
   if (fs.existsSync(o.file)) s = JSON.parse(fs.readFileSync(o.file, 'utf8'));   // a damaged file stops the run: its answers aren't thrown away
-  const save = () => { fs.writeFileSync(o.file + '.tmp', JSON.stringify(s)); fs.renameSync(o.file + '.tmp', o.file); };
+  const write = (f, d) => { fs.writeFileSync(f + '.tmp', JSON.stringify(d)); fs.renameSync(f + '.tmp', f); };
+  const save = () => write(o.file, s);
+  const countFile = path.join(path.dirname(o.file), 'calendar-eval-asked.json');   // one count for the day, whichever model is tested
   const appAsked = () => {
     const f = path.join(o.home, 'usage.json');
     if (!fs.existsSync(f)) return 0;
@@ -82,9 +84,10 @@ async function overNights(o) {
   };
   const cli = o.ask || require('../helper/claude-via.js').cliAsk({ model: o.model });
   const ask = async (prompt, schema) => {
-    if (s.day !== today()) { s.day = today(); s.asked = 0; }
-    if (s.asked + appAsked() >= DAY_LIMIT - SPARE) throw Object.assign(new Error('today\'s questions are used'), { stop: true });
-    s.asked++; save();   // counted before it is asked, so a crash never asks for free
+    let n = fs.existsSync(countFile) ? JSON.parse(fs.readFileSync(countFile, 'utf8')) : {};
+    if (n.day !== today()) n = { day: today(), asked: 0 };
+    if (n.asked + appAsked() >= DAY_LIMIT - SPARE) throw Object.assign(new Error('today\'s questions are used'), { stop: true });
+    n.asked++; write(countFile, n);   // counted before it is asked, so a crash never asks for free
     return cli(prompt, schema);
   };
   let failedInARow = 0;

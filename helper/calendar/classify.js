@@ -123,6 +123,7 @@ function kindFor(kind, titles, deal, ours) {
   if (ours === false) return kind === 'listing_showing' ? 'buyer_showing' : kind;
   if (/\b(?:flyers?|signs?|sheets?|print\w*|supplies|pick ?up|drop ?off|prep\w*)\b/i.test(t)) return kind;   // getting ready for one
   if (all.some(x => /^(?:O\/H|OHBA|open house)\b/i.test(x)) || (/_showing$/.test(kind) && /\bopen house\b/i.test(t))) return 'open_house';
+  if (ours === null) return kind;   // our records don't say whether we were listing it then: what the title says stands
   if (kind === 'buyer_showing' || (kind === 'other_work' && all.some(x => /^showing\b/i.test(x)))) return 'listing_showing';
   return kind;
 }
@@ -328,4 +329,4 @@ function createSeen(cfg, o) {
   };
 }
 
-module.exports = { makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };
+module.exports = { CANCELLED, makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };

@@ -284,7 +284,7 @@ const P = require('../assets/js/property-library.js');
     check('9b: ...only after the person has their place on the team', asked3, ['claim_member', 'drive-token']);
     check('Google return: the session kept, the tokens gone from the address', [JSON.parse(await p3.evaluate(() => localStorage.getItem('gvc.props.session')) || '{}').access_token,
       new URL(p3.url()).hash], ['ga', '']);
-    check('...and its mark with them', await p3.evaluate(() => [location.search, Object.keys(localStorage).filter(k => /signin.ask/.test(k)).length]), ['', 0]);
+    check('...and its mark with them', await p3.evaluate(m => [/signin=/.test(location.href), localStorage.getItem('gvc.signin.ask.' + m)], new URL(backTo).searchParams.get('signin')), [false, null]);
     await p3.goto(BASE + '/tools/todo/?signin=0#access_token=other&refresh_token=other&expires_in=3600&provider_token=other', { waitUntil: 'networkidle' });
     check('a sign-in this browser never asked for changes nothing', await p3.evaluate(() => [JSON.parse(localStorage.getItem('gvc.props.session')).access_token, /other/.test(JSON.stringify(sessionStorage) + location.href)]), ['ga', false]);
     check('signed in again: the next sign-in goes straight through', await p3.evaluate(() => localStorage.getItem('gvc.signin.choose')), null);

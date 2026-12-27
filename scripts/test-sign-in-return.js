@@ -102,6 +102,10 @@ const tick = () => new Promise(r => setTimeout(r, 20));
     check('site data blocked altogether: still goes to Google', /authorize/.test(t.went || ''), true);
   }
   {
+    const b = browser(), kept = new Map([['gvc.drive.web.token', 'late']]); b.tab(HOME + '/workspace/', kept);
+    check('a Drive pass that landed during a sign-out is dropped when the page opens again', kept.size, 0);
+  }
+  {
     const b = browser({ full: true }), p = b.tab(HOME + '/workspace/?signin=x' + TOK('thief')); check('a full browser is no way in for a stranger\'s link', p.P.signedIn(), false);
   }
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

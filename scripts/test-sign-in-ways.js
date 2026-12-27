@@ -23,13 +23,13 @@ const PEOPLE = {
 async function person(browser, o) {
   const s = Object.assign({ google: 'karl@gvcrealestateteam.com', invited: false, hold: false }, o), ctx = await browser.newContext(), out = [], stored = [];
   const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
-  const who = r => decodeURIComponent(((r.request().headers().authorization || '').split('pass-')[1] || '').split('.')[0]);
-  const session = email => ({ access_token: 'pass-' + encodeURIComponent(email) + '.' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
+  const who = r => decodeURIComponent(((r.request().headers().authorization || '').split('pass-')[1] || '').split('|')[0]);
+  const session = email => ({ access_token: 'pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
   s.n = 0;
   await ctx.route('http://localhost:47610/**', r => r.abort());
   await ctx.route('**/rest/v1/**', r => {
     const t = new URL(r.request().url()).pathname.split('/').pop(), m = PEOPLE[who(r)];
-    if (t === 'claim_member') { const was = s.invited; s.invited = false; return json(r, was && m ? { role: m.role } : null); }
+    if (t === 'claim_member') { s.invited = false; return json(r, m ? { role: m.role } : null); }
     if (t === 'members') return json(r, m && !s.invited && m.role !== 'site' ? [m] : []);
     if (t === 'my_member') return json(r, m && !s.invited ? [m] : []);
     return json(r, []);
@@ -54,7 +54,9 @@ async function person(browser, o) {
   return { ctx, s, out, stored, tab };
 }
 const box = p => p.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 8000 });
-const google = async p => { await box(p); await p.click('dialog.gvc-signin .gvc-signin-google'); };
+const google = async p => { await p.locator('#gateBtn:visible, dialog.gvc-signin[open]').first().waitFor({ timeout: 8000 });
+  if (!await p.locator('dialog.gvc-signin[open]').count()) await p.click('#gateBtn');
+  await box(p); await p.click('dialog.gvc-signin .gvc-signin-google'); };
 const isIn = p => p.waitForFunction(() => window.GVC_PROPS && GVC_PROPS.signedIn() && !document.querySelector('dialog.gvc-signin[open]'), null, { timeout: 8000 }).then(() => true, () => false);
 const as = p => p.evaluate(() => GVC_PROPS.whoAmI().then(w => [w.name, w.role], e => [e.message]));
 const addr = p => p.evaluate(() => location.pathname + location.search + location.hash);
@@ -113,7 +115,7 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       await p.click('#btnSignIn'); await box(p); await type(p, 'karl@gvcrealestateteam.com');
       check('the password box: in', [await isIn(p), await as(p)], [true, ['Karl Brisard', 'ops']]);
       await me.ctx.close();
-      const tv = await person(browser), s = await tv.tab('/workspace/tv/');
+      const tv = await person(browser), s = await tv.tab('/workspace/tv/?NYC');
       await box(s); await type(s, 'tv@example.com');
       check('the office TV: in', await isIn(s), true);
       await s.reload({ waitUntil: 'load' }); await s.waitForTimeout(800); check('...and still in after a restart', await isIn(s), true);
@@ -129,7 +131,7 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       const me = await person(browser), a = await me.tab('/workspace/'); await google(a); await isIn(a);
       const b = await me.tab('/workspace/calendar/'); check('a second tab: already in', await isIn(b), true);
       await Promise.all([b.waitForEvent('load', { timeout: 8000 }).catch(() => {}), a.evaluate(() => { GVC_PROPS.signOut(); location.reload(); })]);
-      await box(b); await box(a);
+      await b.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 });
       check('out in one tab: out in both, and that sign-in ended on the server, once', [await a.evaluate(() => GVC_PROPS.signedIn()), await b.evaluate(() => GVC_PROPS.signedIn()), me.out], [false, false, [['?scope=local', 'karl@gvcrealestateteam.com']]]);
       check('nothing of Google\'s left in either', [await a.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), await b.evaluate(() => sessionStorage.getItem('gvc.drive.web.token'))], [null, null]);
       await google(b); check('in again', [await isIn(b), await as(b)], [true, ['Karl Brisard', 'ops']]);

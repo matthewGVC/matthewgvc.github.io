@@ -274,6 +274,8 @@
     plainAddress();
     return true;
   }
+  // a Drive pass that landed while its person was signing out is nobody's now
+  try { if (!signedIn()) global.sessionStorage.removeItem('gvc.drive.web.token'); } catch (e) { /* no storage */ }
   try { takeGoogleReturn(); } catch (e) { /* not a page */ }
 
   /* Who is signed in: { email, name, initials, role } from the members table

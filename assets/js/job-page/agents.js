@@ -61,7 +61,7 @@
 
   function person(id, i, ctx, edit) {
     var esc = ctx.esc, a = agent(id);
-    var pic = a ? '<img class="aph" src="' + esc(a.photo) + '" alt="">' : '<span class="aph">' + ctx.I('people') + '</span>';
+    var pic = a ? '<img class="aph" src="' + esc(a.face) + '" alt="">' : '<span class="aph">' + ctx.I('people') + '</span>';
     var reach = a && !edit ? [a.mobile || a.phone ? 'M ' + (a.mobile || a.phone) : '', a.email || ''].filter(Boolean) : [];
     var who = a ? '<div class="an">' + esc(a.name) + (i === 0 ? ' <span class="chip">Lead</span>' : '') + '</div><div class="at">' + esc(a.title) + '</div>' +
                   (reach.length ? '<div class="at ac">' + reach.map(esc).join('<br>') + '</div>' : '')
@@ -132,7 +132,7 @@
   function needs(ctx) { var w = writeOf(ctx); return !!ui || !!(w && w.state === 'failed'); }
   function people(ids, plain) {
     var esc = global.GVC_ESC, who = function (main, small) { return '<span class="who-n"><b>' + esc(main) + '</b>' + (plain ? '' : '<small>' + esc(small) + '</small>') + '</span>'; };
-    var pic = function (id) { var a = agent(id); return a ? '<img src="' + esc(a.photo) + '" alt="">' : ''; };
+    var pic = function (id) { var a = agent(id); return a ? '<img src="' + esc(a.face) + '" alt="">' : ''; };
     return ids.length < 3 ? ids.map(function (id, i) { return '<span class="who-1"><span class="faces">' + pic(id) + '</span>' + who(nameOf(id), i ? 'Agent' : 'Lead agent') + '</span>'; }).join('')
       : '<span class="faces">' + ids.slice(0, 4).map(pic).join('') + '</span>' + who(plain ? ids.map(nameOf).join(', ') : nameOf(ids[0]), 'Lead agent, with ' + (ids.length - 1) + ' more');
   }

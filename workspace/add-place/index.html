@@ -152,7 +152,7 @@
   }
   /* the home typed, with a unit written in the address taken out of it (folder-request.js, the rule the desktop app uses too). `split` is the
      answer about a last word that only may be a unit ("435 E57 12B"): 'yes', 'no', or '' until it is asked */
-  var split = '';
+  var split = '', moved = 0;   // moved: when a unit last went from the address to its own box
   function home() {
     var h = FR.homeTyped(f);
     if (h.maybe && split === 'yes') { h.address = h.maybe.address; h.unit = h.maybe.unit; }
@@ -531,7 +531,9 @@
       refresh();
       // Town shows or hides only with the market and type, never while typing, so focus stays put
     });
-    box.addEventListener('change', function (e) { if ((e.target.id === 'apAddress' || e.target.id === 'apUnit') && settle()) refresh(); });
+    box.addEventListener('change', function (e) { if ((e.target.id === 'apAddress' || e.target.id === 'apUnit') && settle()) { refresh(); if (e.target.id === 'apAddress' && f.unit) moved = Date.now(); } });
+    // going to the Unit box is what moved the unit there: it is selected, so typing it again replaces it and never makes "9Z4A"
+    ['focusin', 'click'].forEach(function (k) { box.addEventListener(k, function (e) { if (e.target.id === 'apUnit' && Date.now() - moved < 1000) e.target.select(); }); });
   }
 
   /* what the new form checks against: one read each, ordered and capped at the server's page of 1,000, made only when the

@@ -283,6 +283,7 @@
         if (open && now && open.name !== f.name && open.text !== open.was) {
           open.msg = 'Save or cancel this one first.';
           host.querySelector('#fMsg').textContent = open.msg;
+          for (var shut = now.closest('details'); shut; shut = shut.parentElement && shut.parentElement.closest('details')) { shut.open = true; if (shut.dataset.title) groups[shut.dataset.title] = true; }   // its group may have been closed by hand
           now.scrollIntoView({ block: 'center' }); now.focus();
           return;
         }

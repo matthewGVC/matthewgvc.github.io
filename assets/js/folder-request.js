@@ -64,17 +64,17 @@
 
   function addr() { return inNode ? require('./address-aliases.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_ADDR; }
   // units splitName reads as a town, because of the space in them: ", Residence 6A", ", 10th Floor", ", Penthouse B"
-  var SPACED = /^(?:residence\s+(\S+)|(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse\s+\S+|ph\s+\S+))$/i, FLOOR = /^(\d\S*\s+\S.*?)\s+(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?)$/i;
+  var SPACED = /^(?:residence\s+(\S+)|(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse\s+\S+|ph\s+\S+))$/i, AFTER = /^(\d\S*\s+\S.*?)\s+(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse(?:\s+[A-Z0-9]{1,3})?|ph\s+[A-Z0-9]{1,3})$/i;   // the last: the same with no comma before it
   // a last word shaped like a unit, never an ordinal ("200 E 57th"), nor a road's own number ("123 Route 35N"); digits alone only after a street word
-  var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no)\.?$/i;
+  var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no|(?:state|county)\s+(?:road|rd))\.?$/i;
   var STREET_WORD = /\b(st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square)\.?$/i;
   function homeTyped(o) {
     o = o || {};
     var out = { address: tidy(o.address), unit: tidy(o.unit), town: tidy(o.town), clash: '', maybe: null };
-    var s = addr().splitName(out.address), m, unit = s.unit, street = s.street, town = s.unit ? s.town : '';
+    var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, town = s.unit ? s.town : '';
     if (s.house) return out;   // "12 Elm St (House 1)": its number is part of its name
     if (!unit && (m = SPACED.exec(s.town))) unit = m[1] || m[2];
-    if (!unit && (m = FLOOR.exec(out.address))) { street = m[1]; unit = m[2]; }
+    if (!unit && (m = AFTER.exec(s.street))) { street = m[1]; unit = m[2]; town = s.town; }
     if (unit) {
       if (out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
       out.address = street; out.unit = out.unit || unit; out.town = out.town || town;

@@ -344,7 +344,7 @@
     var s = ctx.row && ctx.row.stage;
     if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This listing\'s Asana task is gone' : 'This listing has no Asana task') + ', so its stage can\'t be changed from here. ' +
-      (ctx.see.can('editJob') ? 'Link its task under More.' : 'Ask Matt to link its task.') + '</p>';
+      (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page.' : 'Ask Matt to link its task.') + '</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */

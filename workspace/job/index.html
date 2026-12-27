@@ -1159,7 +1159,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         }
         btn.disabled = true;
         P.call('/rest/v1/streeteasy?property_id=eq.' + encodeURIComponent(r.id), { method: 'DELETE', prefer: 'return=minimal' })
-          .then(function () { load(); }, function (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = 'Remove'; seFail(e); });
+          .then(function () { state.seText = null; load(); }, function (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = 'Remove'; seFail(e); });
       });
     }
     if ($('link')) $('link').addEventListener('click', function () {

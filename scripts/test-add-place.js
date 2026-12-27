@@ -803,7 +803,9 @@ function part(n) {
     check('...no: the address stays as typed, and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], ['1 Test St 12C', '', '', false]);
     await p.fill('#apAddress', '1 Test St 12D');
     check('...another address is asked about again', [await text(p, '#apUnitQ'), (await goState(p))[0]], ['Is 12D the unit?', true]);
-    await p.fill('#apAddress', '1 Test St #9Z'); await p.fill('#apUnit', '4A');
+    await p.fill('#apUnit', ''); await p.fill('#apAddress', '1 Test St #12B'); await p.click('#apUnit'); await p.keyboard.type('12B');
+    check('a unit typed in the address, then again in its own box: once, not twice', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['1 Test St', '12B']);
+    await p.fill('#apUnit', '4A'); await p.fill('#apAddress', '1 Test St #9Z');
     check('two different units: both are said, and it cannot go', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['The address says unit 9Z and the Unit box says 4A. Keep one of them.', true]);
     await t.ctx.close();
 

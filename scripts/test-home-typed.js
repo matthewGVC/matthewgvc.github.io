@@ -20,6 +20,10 @@ for (const a of ['1 Test St #12B', '1 Test St, #12B', '1 Test St - 12B', '1 Test
   check('"' + a + '": the unit comes out of the address', T(a), ['1 Test St', '12B', '']);
 check('a floor and a penthouse, as they are written', [T('1 Test St, 10th Floor'), T('1 Test St 10th Floor'), T('1 Test St, PHC'), T('1 Test St, Penthouse B')], [['1 Test St', '10th Floor', ''], ['1 Test St', '10th Floor', ''], ['1 Test St', 'PHC', ''], ['1 Test St', 'Penthouse B', '']]);
 check('the town after it goes to the town, and never over one typed', [T('12 Elm St, Unit 4, Brick'), T('12 Elm St, Unit 4, Brick', '', 'Wall')], [['12 Elm St', '4', 'Brick'], ['12 Elm St', '4', 'Wall']]);
+check('more ways a unit is written, with no comma before it', ['1 Test St Ste 200', '1 Test St Suite 200', '1 Test St PH 2', '1 Test St Penthouse A', '1 Test St Penthouse', '1 Test St 2nd Floor, Brick'].map(a => T(a)),
+  [['1 Test St', '200', ''], ['1 Test St', '200', ''], ['1 Test St', 'PH 2', ''], ['1 Test St', 'Penthouse A', ''], ['1 Test St', 'Penthouse', ''], ['1 Test St', '2nd Floor', 'Brick']]);
+check('a numbered road is not a unit', ['15300 State Road 7', '1 State Rd 7', '500 County Road 520', '12 County Rd 516', '9 Ste Marie Rd', '10 Penthouse Ln'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),
+  ['15300 State Road 7', '1 State Rd 7', '500 County Road 520', '12 County Rd 516', '9 Ste Marie Rd', '10 Penthouse Ln'].map(a => a + '||null'));
 check('the same unit in both boxes is one unit', T('1 Test St #12B', '12b'), ['1 Test St', '12b', '']);
 const two = FR.homeTyped({ address: '1 Test St #12B', unit: '8F' });
 check('two different units: said, and nothing is changed', [two.clash, two.address, two.unit], ['12B', '1 Test St #12B', '8F']);

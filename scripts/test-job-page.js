@@ -2501,6 +2501,7 @@ function part(n) {
     check('StreetEasy: Remove asks first', [await text(t.page, '#seRemove'), t.writes.filter(w => /streeteasy/.test(w)).length], ['Confirm?', 0]);
     await t.page.click('#seRemove'); await settle(t.page);
     check('StreetEasy: the second click removes it', t.writes.filter(w => /^DELETE streeteasy/.test(w)).length, 1);
+    check('StreetEasy: once removed, its box is shut and doesn\'t hold the old link', [await t.page.isVisible('#seForm'), await t.page.inputValue('#seUrl')], [false, '']);
     await t.ctx.close();
     // a refusal reads as the one plain sentence
     t = await open(browser, { rows: RS(), path: LISTING, streeteasyRefused: true });
@@ -3578,7 +3579,7 @@ function part(n) {
       const none = async o => { const x = await see(o); const r = await text(x.page, '#stageNoTask'); await x.ctx.close(); return r; }, NOTASK = 'This listing has no Asana task, so its stage can\'t be changed from here. ';
       check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent, and a purchase of ours, are told nothing',
         [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS })],
-        [NOTASK + 'Link its task under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
+        [NOTASK + 'Press Link Asana at the top of the page.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];

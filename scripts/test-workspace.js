@@ -959,7 +959,7 @@ function part(n) {
   check('job: unknown address', (await text(t.page, '#page')).includes('Nothing here called "nobody-lives-here"'), true);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=nobody-lives-here', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }] });
-  check('job: an agent, whom the database gives only live listings in their state, is told that', (await text(t.page, '#outOfScope')).includes('no live listing in your state at this address'), true);
+  check('job: an agent, whom the database gives only live listings in their state, is told that', (await text(t.page, '#outOfScope')).includes('no active listing in your state at this address'), true);
   await t.ctx.close();
   // a link that carries a row's id instead of its slug opens the same page, and the address becomes the slug (2026-12-22: Start a listing's links said "No job called")
   {

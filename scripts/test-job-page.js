@@ -914,7 +914,7 @@ function part(n) {
     p = t.page;
     const said = k => text(p, 'li[data-ms="' + k + '"]');
     check('new dev: each milestone says where it came from', [(await said('renders')).includes('From Elliman'), (await said('renders')).includes('about'), (await said('floorplans')).includes('From Asana'),
-      (await said('architecturals')).includes('From the South Street folder'), (await said('architecturals')).includes('in progress since'), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
+      (await said('architecturals')).includes('From the South Street folder'), /in progress(?! since)/.test(await said('architecturals')) && /newest file 2 Apr/.test(await said('architecturals')), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
     check('new dev: an in-progress milestone is no planned date', (await said('architecturals')).includes('(planned)'), false);
     check('new dev: an in-progress milestone has the ring dot; a done one the full dot; a turned-down one neither', await p.evaluate(() => ['architecturals', 'agreement', 'permits'].map(k => document.querySelector('li[data-ms="' + k + '"] .dt').className)), ['dt ip', 'dt m', 'dt']);
     await p.setViewportSize({ width: 375, height: 800 });
@@ -1209,6 +1209,13 @@ function part(n) {
     [['B Open ../job/?listing=200-e-boca-raton-rd-residence-b', 'E Elliman https://www.elliman.com/listing/x/1', 'C Elliman https://www.elliman.com/listing/x/2'], []]);
   check('a Le Reve unit with a deal shows Open: the page asks for each house\'s Elliman id', await t.page.evaluate(() => performance.getEntriesByType('resource')
     .some(e => /\/properties\?dev_project_id=eq\.d2&select=[^&]*de_listing_id/.test(decodeURIComponent(e.name)))), true);
+  await t.ctx.close();
+  // a rental reads For rent with its month, and a home whose listing here is off the market isn't for sale
+  RU.properties[RU.properties.length - 1].stage = 'Off market';
+  RU.de_listings[0].kind = 'rental'; RU.de_listings[0].raw.price = 6500;
+  t = await open(browser, { rows: RU, path: '/workspace/job/?dev=le-reve' });
+  check('units: a rental says so, and one taken off the market isn\'t for sale', [await text(t.page, '#unitsCard .card-n'), await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent + ' ' + r.cells[3].textContent + ' ' + r.cells[4].firstChild.textContent)), t.errors],
+    ['1 for rent, 1 in contract, 1 off market', ['E $6,500/mo For rent', 'C $4,499,000 In contract', 'B $4,799,000 Off market'], []]);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   check('units: a development with no known street and no houses has no Units card', await t.page.$('#unitsCard'), null);

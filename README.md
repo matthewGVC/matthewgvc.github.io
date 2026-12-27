@@ -97,8 +97,7 @@ Push to `main`. GitHub Pages serves the repo root.
 
 ## Scripts
 
-Python: `pip install -r scripts/requirements.txt` (the floorplan scripts in `scripts/floorplan/`, film grain,
-phone mockup, and PyMuPDF for `baseline.js`'s page pictures and the floorplan skill's PDF checks).
+Python: `pip install -r scripts/requirements.txt` (the floorplan scripts in `scripts/floorplan/`, film grain, and PyMuPDF for `baseline.js`'s page pictures and the floorplan skill's PDF checks).
 Node: plain `node`, except the scripts that open pages, which need Playwright (`cd scripts && npm install`
 once) and the site served on :8080. Every check exits non-zero on a failure.
 
@@ -106,6 +105,7 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
   `test-piece-build.js`, `test-listing.js`…); run the ones for what you changed
 - `check-tools.js` — every tool against the house conventions (head, fonts, SRI, panel, labels, listed on
   the Tools page, test lists); `node scripts/check-tools.js <slug>` for one
+- `make-faces.py` — the small headshots the screens show (`assets/agents/small/`), from the full ones; `test-faces.js` checks them
 - `verify-local.js` — load every page on localhost:8080 and fail on console errors, uncaught errors, SRI
   blocks, missing files, missing chrome or sideways scroll; worth running before a publish
 - `interact-local.js` — click through every editor control on every tool (sections, buttons, dropdowns,
@@ -123,7 +123,7 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
 - `helper/launch-cleanup.js` (the launch cleanup counter, above) and `helper/scan.js --would-go` (what decision 25 would ask for today)
 - `job-folders.js` — check or build a job's Drive folder against the standard in `assets/js/drive-rules.js`: pieces flat at the job folder's top (`<job>\Showsheet\`, no `Marketing\` layer) and `Photos\1 Raw` to `6 Selects`
 - `test-backfill-*.js`, `test-drive-follow.js` — the one-time folder, name and path backfill (`helper/backfill.js`: plan, run, undo, check) and Drive following an Asana rename (see `helper/README.md`)
-- `make-png.js` / `check-svgs.js` — regenerate and render-check the monogram favicons and lockup SVGs
+- `make-png.js` — regenerate the monogram favicons
 - `sync_todo.py` — the SQL that mirrors `docs/todo.md` onto the live To-do page
 - `test-naming.js` — the naming rule (`assets/js/naming.js`) against a snapshot of the real Asana names; set
   `GVC_NAMES_DIR` to the folder holding the snapshot (the main checkout's `exports` folder), or it prints `skipped`

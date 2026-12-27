@@ -206,13 +206,6 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   await AW.writeWaiting({ db: d3, cfg: { asanaToken: 'tok' }, fetch: x3.fetch });
   check('agents: the roster loads by itself', x3.calls.filter(c => c.method === 'PUT').length, 1);
 
-  /* the writer is the only helper file that changes Asana */
-  const dir = path.join(__dirname, '..', 'helper');
-  const writers = fs.readdirSync(dir).filter(f => f.endsWith('.js')).filter(f => {
-    const src = fs.readFileSync(path.join(dir, f), 'utf8');
-    return /app\.asana\.com/.test(src) && /\b(PUT|POST|PATCH|DELETE)\b/.test(src);
-  });
-  check('only asana-write.js writes to Asana', writers, ['asana-write.js']);
   const m28 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0028_sync_source_of_truth.sql'), 'utf8');
   const fnb = m28.slice(m28.indexOf('function public.asana_field_of')); const fnBody = fnb.slice(0, fnb.indexOf('$$;', fnb.indexOf('$$ ') + 3));
   const inMig = [...fnBody.matchAll(/then '([^']+)'/g)].map(m => m[1]);

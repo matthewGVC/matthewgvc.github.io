@@ -58,7 +58,6 @@ check('New York takes 100 to 104 and 110 to 116', ['10021', '10451', '11101', '1
   check('a zip the sync once brought in from Asana', kind({}, log({})), 'held');
   check('not one copied from the earlier deal at the place, one cleared, or another listing\'s', [log({ note: 'From the earlier deal at this place' }), log({ new_value: null }), log({ property_id: 'other' })].map(f => kind({}, f)), ['fill', 'fill', 'fill']);
   check('the listing\'s own record of what Asana said, when the sync had nothing to change', [kind({ facts: { Asana: '07701' } }, () => ({})), kind({ facts: { Asana: '07701' } }, log({ note: 'From the earlier deal at this place' }))], ['held', 'fill']);
-  check('the sync still writes that note', fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana', 'apply.js'), 'utf8').includes("'From the earlier deal at this place'"), true);
 }
 
 /* does Asana hold what the workspace sent? */

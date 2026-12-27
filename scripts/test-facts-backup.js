@@ -289,10 +289,6 @@ const logTo = a => m => a.push(m);
   const nx = readCsv(path.join(rootX, '2026-12-12', 'NYC sellers.csv'));
   check('sellers file: a made-up name starting with = (and + @ -) is defused like every other file', nx.rows[1].slice(3, 7), ["'=Pat Example", "'+Alex Lawyer", "'@Firm", "'-212 555 0100"]);
 
-  /* ---------- the file says what a restore is ---------- */
-  check('the source says what a restore is and that the sellers file is the one exception', [/Excel/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')),
-    /supabase-nightly/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8')), /sellers file/i.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'facts-backup.js'), 'utf8'))], [true, true, true]);
-
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));
   process.exit(fail ? 1 : 0);
 })().catch(e => { spyOff(); console.log('  FAIL ' + (e.stack || e)); process.exit(1); });

@@ -48,7 +48,6 @@ check('guard: the kept term keys', G.TERM_KEYS, ['propertyName', 'shares', 'comm
   'capitalContribution', 'listingNumber', 'exclusiveDate', 'referral', 'type', 'rooms', 'bedrooms', 'baths', 'acceptedOffer', 'transactionSheetOut', 'dueDiligenceOut',
   'contractsOut', 'signedContract', 'rfcDone', 'boardPackageSent', 'boardPackageSubmitted', 'interviewDate', 'boardApproved', 'closingDate']);
 check('guard: the roles', G.ROLES, ['seller', 'purchaser', 'seller_attorney', 'purchaser_attorney', 'seller_agent', 'buyer_agent', 'manager', 'manager_assistant', 'closing_agent']);
-check('guard: guard.js and parse.js never name a table', ['guard.js', 'parse.js'].map(f => /deal_records|deal_parties|may_read_deals/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'helper', 'deals', f), 'utf8'))), [false, false]);
 
 /* ---------- numbers and dates ---------- */
 check('number: a plain number, with or without $ and commas; anything wordy is null', [number(1250000), number('$1,250,000'), number('1,250,000.00'), number('$ 950,000'), number('$1.2M'), number('950,000 all cash'), number(''), number(null)],

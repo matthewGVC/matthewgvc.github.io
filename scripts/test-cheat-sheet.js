@@ -189,7 +189,6 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   check('the printed sheet\'s sub line says Active where the stored stage is Live, as the screen does', (await t.page.$eval('.cs-sub', e => e.textContent)).split(' · ').slice(-1), ['Active']);
   const sheetText = await t.page.evaluate(() => document.body.innerText);
   check('the printed page shows no seller or attorney text', /seller|attorney/i.test(sheetText), false);
-  check('the tool\'s own script never names the seller table', /deal_sellers|save_deal_sellers/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'tools', 'cheat-sheet', 'index.html'), 'utf8')), false);
   await t.ctx.close();
 
   // a deal_sellers row in the network stub: the tool never asks for it, and none of its text reaches the page

@@ -105,6 +105,7 @@ function serial() {
   return task => { const r = tail.then(task); tail = r.then(() => {}, () => {}); return r; };
 }
 
+const VISIT = /\b(?:showing|preview|viewing|tour|open house|meeting with|O\/H|OHBA)\b/i;
 function eventOf(c) { return (c && c.event) || c || {}; }
 const uniq = xs => xs.filter((x, i) => x && xs.indexOf(x) === i);
 
@@ -219,16 +220,20 @@ async function runCalendar(o) {
     const first = g.copies.map(eventOf).find(e => e.start) || {};
     const day = first.start && first.start.dateTime ? dayIn(first.start.dateTime, tz) : (first.start && first.start.date) || '';
     const deal = place ? M.dealOn(place, await dealsOf(place.id), day) : null;
+    const kind = C.kindFor(v.kind, g.copies.map(c => (eventOf(c) || {}).summary || ''), deal);
+    /* only a showing's or an open house's notes can hold what visitors said: a meeting's are never asked about
+       (429 of the 1,270 questions a full read took, 2026-12-27) */
+    const hasVisitors = /_showing$|^open_house$/.test(kind);
     /* a repeating meeting's notes are the same on every date: they are asked about once per series, on the first date
        (only a hash of the notes is kept); a date whose notes were changed is asked about for itself */
     let notes = [];
     const sKey = seriesOf(g), nHash = sKey ? crypto.createHash('sha1').update(g.copies.map(c => String((eventOf(c) || {}).description || '')).join('\n')).digest('hex').slice(0, 16) : null;
-    if (!(sKey && (seen.notesAsked(sKey, nHash) || notesInRun.has(sKey + nHash)))) {
+    if (hasVisitors && !(sKey && (seen.notesAsked(sKey, nHash) || notesInRun.has(sKey + nHash)))) {
       if (sKey) notesInRun.add(sKey + nHash);   // dates judged side by side in this run: the first one asks
       try { notes = await C.notesFeedback({ ask, group: g }); if (sKey) seen.recordNotes(sKey, nHash); }
       catch (e) { if (!e || !e.unusable) throw e; }   // notes Claude couldn't answer about: the event is stored without feedback lines
     }
-    return { place, agentIds, market, tz, deal, notes };
+    return { place, agentIds, market, tz, deal, notes, kind };
   }
   async function judgedWork(g, v, w) {
     /* the stored rows are kept in memory for a day, and a person may have linked this showing to its listing since
@@ -238,7 +243,7 @@ async function runCalendar(o) {
       try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
       catch (e) { /* the copy in memory serves */ }
     }
-    const row = Store.buildRow({ group: g, verdict: v, place: w.place, deal: w.deal, notes: w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
+    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
     await store.upsert(row);
     seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
   }
@@ -324,6 +329,19 @@ async function runCalendar(o) {
       }
     }
     const writes = [];
+    /* a meeting that happens to start with two copies of one showing ("GK: Showing" and "Showing at 69 W 9th St") kept
+       them apart, and the showing counted twice: when the whole set isn't one event, the visits to one home are asked
+       about on their own */
+    if (cluster.length > 2 && !cached) {
+      const homes = new Map();
+      for (const x of cluster) {
+        if (!x.copies.some(c => VISIT.test((eventOf(c) || {}).summary || ''))) continue;
+        const near = M.candidates(x, await getPlaces(), { agentIds: agentsOf(x, null) })[0];
+        if (near) homes.set(near.id, (homes.get(near.id) || []).concat(x));
+      }
+      const sets = Array.from(homes.values()).filter(s => s.length > 1 && s.length < cluster.length);
+      for (const s of sets) { writes.push(...await decideCluster(s)); cluster = cluster.filter(x => s.indexOf(x) === -1); }
+    }
     for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
     return writes;
   }

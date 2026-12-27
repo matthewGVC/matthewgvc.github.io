@@ -329,6 +329,14 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   const out2 = await dry.run({ cal: fake(dspec), outDir, now: new Date(2026, 11, 11, 9, 5) });
   check('dry read: a second run in the same minute never overwrites', [out2.files.map(f => path.basename(f)), fs.readdirSync(outDir).length], [['calendar-dry-read-2026-12-11-0905-2.md', 'calendar-sample-2026-12-11-0905-2.jsonl'], 4]);
 
+  /* blocks that say nothing are not events (2026-12-27: "Elliman NJ (Office)" was 126 of the 338 stored rows) */
+  {
+    const { saysNothing } = require('../helper/calendar/read.js');
+    const says = t => saysNothing({ summary: t });
+    check('says nothing: office markers, busy, home, placeholders, tests', ['Elliman NJ (Office)', '[DE] Elliman NYC (Office) [DE - Katie]', 'KC - Busy', 'GK: BUSY', 'Home', '[Placeholder Item]', 'TEST '].map(says), [true, true, true, true, true, true, true]);
+    check('says something: anything with a subject', ['KC - Showing', 'Test the sound system', 'Office Internet Install', 'Elliman Town Hall', 'Busy week planning', ''].map(says), [false, false, false, false, false, false]);
+  }
+
   /* the read and dry-read files never touch the database or Claude */
   ['read.js', 'dry-read.js', 'copies.js', 'calendars.js'].forEach(f => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'calendar', f), 'utf8');

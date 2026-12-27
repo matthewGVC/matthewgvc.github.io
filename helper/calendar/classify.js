@@ -110,6 +110,19 @@ function updatedOf(copy) { return String(eventOf(copy).updated || ''); }
 
 const CANCELLED = /cancell?ed/i;
 
+/* the kind, once the event is tied to a deal. Claude sees titles, not whose listing it is, so it called showings of our
+   own listings "buyer_showing" (2 of the first 8 stored), and a final walk-through a showing. The deal and the title settle it:
+   a closing, inspection or final walk-through is never a showing; at a home we list, a showing is ours and
+   "O/H", "OHBA" or "open house" is an open house. */
+function kindFor(kind, titles, deal) {
+  const t = (titles || []).join(' \n ');
+  if (/walk[\s-]?through|\bclosing\b|\binspection\b/i.test(t)) return 'other_work';
+  if (!deal || (deal.side || 'list') === 'buy') return kind;
+  if (/\bopen house\b|\bO\/H\b|\bOHBA\b/i.test(t)) return 'open_house';
+  if (kind === 'buyer_showing' || (kind === 'other_work' && /\bshowing\b/i.test(t))) return 'listing_showing';
+  return kind;
+}
+
 /* ---------- the verdict ---------- */
 
 function schemaFor(group, candidates) {
@@ -307,4 +320,4 @@ function createSeen(cfg, o) {
   };
 }
 
-module.exports = { makeAsk, verdict, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };
+module.exports = { makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };

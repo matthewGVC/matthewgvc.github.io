@@ -236,6 +236,31 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('another place\'s deals are ignored', M.dealOn(place, [{ id: 'x', place_id: 'other', stage: 'Live', side: 'list', created_at: '2026-01-01' }], day), null);
   }
 
+  /* the kind, settled by the deal and the title (2026-12-27: showings of our own listings were stored as buyer showings) */
+  {
+    const list = { side: 'list' }, buy = { side: 'buy' };
+    check('kind: a showing at a home we list is ours', C.kindFor('buyer_showing', ['KC - Showing - An Agent'], list), 'listing_showing');
+    check('kind: a cancelled showing is still a showing', C.kindFor('other_work', ['Canceled - KC - Showing - An Agent'], list), 'listing_showing');
+    check('kind: a deal with no side is a listing', C.kindFor('buyer_showing', ['GK: Showing'], {}), 'listing_showing');
+    check('kind: on a buyer\'s deal it stays a buyer showing', C.kindFor('buyer_showing', ['KC - Showing'], buy), 'buyer_showing');
+    check('kind: with no deal it stays as sorted', C.kindFor('buyer_showing', ['KC - Showing'], null), 'buyer_showing');
+    check('kind: a final walk-through is never a showing', ['JC - final walk through', 'AG - Final Walkthrough', 'FINALWALKTHROUGH'].map(t => C.kindFor('listing_showing', [t], list)), ['other_work', 'other_work', 'other_work']);
+    check('kind: nor on a buyer\'s deal', C.kindFor('buyer_showing', ['JC - closing'], buy), 'other_work');
+    check('kind: open houses, however written', ['GK: O/H', 'KC - OHBA', 'GK: Open House'].map(t => C.kindFor('listing_showing', [t], list)), ['open_house', 'open_house', 'open_house']);
+    check('kind: a meeting stays a meeting', C.kindFor('other_work', ['Meeting with the painter'], list), 'other_work');
+  }
+
+  /* the team's own spellings of an address */
+  {
+    const P = [{ id: 'cg', address: "19 Colt's Gait Lane" }, { id: 'wb', address: '347 West Broadway', unit: '6' }, { id: 'pk', address: '929 Park Avenue', unit: '4C' }];
+    const ids = (title, loc) => M.candidates({ key: 'k', copies: [{ calendar: 'info@gvcrealestateteam.com', event: { summary: title, location: loc || '' } }] }, P, {}).map(p => p.id);
+    check('match: no apostrophe in the title', ids('Landscaper - 19 Colts Gait'), ['cg']);
+    check('match: a curly apostrophe', ids('Landscaper - 19 Colt\u2019s Gait'), ['cg']);
+    check('match: BDWY is Broadway', ids('GK: Open House', '347 W BDWY'), ['wb']);
+    check('match: a unit stuck to the street', ids('Remove paintings', '929 Park-4C'), ['pk']);
+    check('match: another number is another home', ids('Landscaper - 21 Colts Gait'), []);
+  }
+
   failures.forEach(f => console.log('FAIL ' + f));
   console.log(pass + ' passed, ' + failures.length + ' failed');
   process.exit(failures.length ? 1 : 0);

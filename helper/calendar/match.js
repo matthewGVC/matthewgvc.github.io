@@ -30,6 +30,11 @@ const LIVE = ['Prep', 'Live', 'Accepted offer', 'In contract'];
 const CLOSED = ['Sold', 'Rented'];
 
 function eventOf(copy) { return (copy && copy.event) || copy || {}; }
+/* the team's own spellings, evened out for comparing only: "19 Colts Gait" is 19 Colt's Gait Lane, "347 W BDWY" is
+   Broadway, and "929 Park-4C" is 929 Park, unit 4C */
+function even(text) {
+  return String(text || '').replace(/['\u2019]/g, '').replace(/\b(?:BDWY|BWAY|BWY)\b/gi, 'Broadway').replace(/([A-Za-z])-(?=\d)/g, '$1 - ');
+}
 function titleOf(c) { const e = eventOf(c); return String(e.summary != null ? e.summary : e.title || ''); }
 function locationOf(c) { return String(eventOf(c).location || ''); }
 
@@ -70,7 +75,7 @@ function unitOfPlace(p) { return p.key && p.key.split('|').length > 2 ? p.key.sp
 function candidates(group, places, ctx) {
   const markets = marketsFor(group, ctx);
   const texts = [];
-  (group.copies || []).forEach(c => { texts.push(locationOf(c), titleOf(c)); });
+  (group.copies || []).forEach(c => { texts.push(even(locationOf(c)), even(titleOf(c))); });
   const streets = [];
   texts.forEach(t => streetsIn(t).forEach(s => streets.push(s)));
   if (!streets.length) return [];
@@ -83,7 +88,7 @@ function candidates(group, places, ctx) {
   });
   const hits = (places || []).filter(p => {
     if (p.market && markets.indexOf(p.market) === -1) return false;
-    return streets.some(s => ADDR.sameStreet(p.address, s));
+    return streets.some(s => ADDR.sameStreet(even(p.address), s));
   });
   const rank = p => {
     const u = unitOfPlace(p);

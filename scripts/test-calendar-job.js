@@ -122,6 +122,26 @@ const NYC_LIST = [{ id: 'c-all', summary: 'NYC - All' }, { id: 'c-master', summa
 const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
 
 (async () => {
+  /* ----- a showing written twice beside a meeting is one showing, and a meeting's notes cost no question (2026-12-27) ----- */
+  {
+    const gg = fakeGoogle(NYC_LIST), asked = [];
+    gg.put('c-all', mk('a', 'GK: Showing', 60, { location: '12 Test St', description: 'They liked the light.' }));
+    gg.put('c-all', mk('b', 'Showing at 12 Test St', 60, { description: 'They liked the light.' }));
+    gg.put('c-master', mk('c', 'Marketing meeting', 60, { description: 'Bring the plan.' }));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const ask = async (prompt, schema) => {
+      asked.push(prompt);
+      if (schema.properties.lines) return { lines: [] };
+      const meeting = /Marketing meeting/.test(prompt), both = /GK: Showing/.test(prompt) && /Showing at/.test(prompt);
+      const v = { work: 'yes', kind: meeting ? 'other_work' : 'buyer_showing', cancelled: false, place: meeting ? -1 : 0, agentInitials: '' };
+      if (schema.properties.sameEvent) v.sameEvent = both && !meeting;
+      return v;
+    };
+    await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d, cal: gg, ask, log: () => {} });
+    check('twice: one showing and one meeting stored', d.T.calendar_events.map(r => r.kind + ' ' + r.copies.length).sort(), ['listing_showing 2', 'other_work 1']);
+    check('twice: only the showing\'s notes are asked about', asked.filter(p => /^These are the notes/.test(p)).map(p => /Bring the plan/.test(p)), [false]);
+  }
+
   /* ----- without the key the job aborts, visibly ----- */
   {
     const home = freshHome('nokey');

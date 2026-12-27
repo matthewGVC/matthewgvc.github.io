@@ -14,6 +14,13 @@ Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs
 Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
 `node scripts/test-calendar-job.js` checks it.
 
+What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
+- Office markers ("Elliman NJ (Office)"), "Busy", "Home", "Hold", placeholders and "Test" are not events (`saysNothing` in `read.js`).
+- The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we list is a listing showing; a final walk-through, closing or inspection is never a showing.
+- Addresses match however the team spells them: no apostrophe, "BDWY", "929 Park-4C" (`even` in `match.js`).
+- One showing written under two titles counts once, even when a meeting starts at the same time (`decideCluster` in `job.js`).
+- Only the notes of a showing or an open house are asked about for feedback.
+
 ## Showings and their feedback
 A listing's page has a **Showings** card. A showing is a calendar event or one a person wrote down there (`typed_showings`, migration 0047:
 the day and who showed it, never a buyer's name); `assets/js/showings.js` joins the two and holds the one rule for "needs feedback" (ours, not

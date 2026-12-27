@@ -9,6 +9,8 @@
 --                            one: "Add a place", "start a listing" and "start a development" all ask the desktop app.
 --   guard_pitch_writes()     on pitches, what guard_member_writes() is on listings: only the columns the pages change, and an ops manager
 --                            or an agent only in their own markets.
+--   guard_match_writes()     Errors: what the check found is the desktop app's to write; a person changes only what is dismissed. An ops manager
+--                            still does so on every state's developments (Matt, 2026-12-14: "yes ops should see errors for other states devs").
 --   guard_ops_market()       an ops manager's sellers, building facts, StreetEasy links, showings and feedback: their own markets only.
 --   the history              a line naming a development's budget sheet is for those who may read budgets; an agent adds a note only to a job
 --                            they may open.
@@ -152,6 +154,23 @@ begin
 end $$;
 drop trigger if exists pitches_member on public.pitches;
 create trigger pitches_member before update on public.pitches for each row execute function public.guard_pitch_writes();
+
+-- ---------- Errors: only what is dismissed ----------
+-- (the lines carry words, days and a folder's address that other people read, and that "Make its folder" uses as they are)
+create or replace function public.guard_match_writes() returns trigger
+language plpgsql set search_path = public as $$
+begin
+  if auth.uid() is null or new.match is not distinct from old.match or coalesce(public.member_role(), '') in ('owner', 'helper') then return new; end if;
+  if jsonb_typeof(new.match) is distinct from 'object' or jsonb_typeof(coalesce(new.match -> 'dismissed', '{}'::jsonb)) <> 'object'
+     or (new.match - 'dismissed') is distinct from (case when jsonb_typeof(old.match) = 'object' then old.match - 'dismissed' else '{}'::jsonb end) then
+    raise exception 'You can dismiss a line here, not change it.' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists properties_match on public.properties;
+create trigger properties_match before update on public.properties for each row execute function public.guard_match_writes();
+drop trigger if exists dev_projects_match on public.dev_projects;
+create trigger dev_projects_match before update on public.dev_projects for each row execute function public.guard_match_writes();
 
 -- ---------- an ops manager's own markets ----------
 -- (a trigger, so it holds whichever function or request does the writing: auth.uid() is still the person's inside one)

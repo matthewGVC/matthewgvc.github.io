@@ -94,6 +94,9 @@ drop policy if exists "members add dev projects" on public.dev_projects;
 create policy "members add dev projects" on public.dev_projects for insert to authenticated
   with check (public.is_member() and public.member_role() <> 'shared');
 
+drop trigger if exists properties_match on public.properties;
+drop trigger if exists dev_projects_match on public.dev_projects;
+drop function if exists public.guard_match_writes();
 drop trigger if exists pitches_member on public.pitches;
 drop function if exists public.guard_pitch_writes();
 drop trigger if exists buildings_ops_market on public.buildings;

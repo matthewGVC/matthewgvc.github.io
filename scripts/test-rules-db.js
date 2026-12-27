@@ -164,6 +164,19 @@ const STUBS = `
   for (let i = 0; i < bent.length; i++) check('no value rides along with an unlink (' + (i + 1) + ')', String(await run('ops', 'nj', bent[i])).slice(0, 3), 'no:');
   check('nor without one: Elliman\'s values stay where the link stays', String(await run('matthew', 'nj', b => { delete b.de_listing_id; delete b.de; delete b.de_status; delete b.de_stage; })).slice(0, 3), 'no:');
 
+  // ---------- Errors: a person changes only what is dismissed ----------
+  const LINE = '{"list":[{"key":"M35","values":{"address":"1 Main St"}}],"dismissed":{}}';
+  await db.query('update public.properties set match = $1', [LINE]); await db.query('update public.dev_projects set match = $1', [LINE]);
+  const setMatch = (w, t, v) => as(w, 'update public.' + t + ' set match = $1' + (t === 'properties' ? " where id = '" + L.nj + "'" : ''), [v === null ? null : JSON.stringify(v)]).then(x => (x > 0 ? 'yes' : String(x).slice(0, 3)));
+  const l0 = JSON.parse(LINE), hid = Object.assign({}, l0, { dismissed: { M35: { reason: 'x' } } });
+  for (const t of ['properties', 'dev_projects']) {
+    for (const w of ['ops', 'adm', 'mkt']) check(t + ': ' + w + ' dismisses a line and brings it back', [await setMatch(w, t, hid), await setMatch(w, t, l0)], ['yes', 'yes']);
+    const bad = [{ list: [{ key: 'M35', values: { address: '9 Elsewhere St' } }], dismissed: {} }, { list: [], dismissed: {} }, { dismissed: {} }, null, 5, 'x', [], Object.assign({ waiting: { M1: '2020-01-01' } }, l0), Object.assign({}, l0, { dismissed: 'x' })];
+    for (const b of bad) check(t + ': nobody but the desktop app and the owner writes ' + JSON.stringify(b), [await setMatch('ops', t, b), await setMatch('adm', t, b), await setMatch('mkt', t, b)], ['no:', 'no:', 'no:']);
+    check(t + ': the desktop app and the owner still do', [await setMatch('helper', t, bad[0]), await setMatch('matthew', t, bad[0])], ['yes', 'yes']);
+  }
+  check('Errors: an ops manager still dismisses on another state\'s development', await setMatch('opsNy', 'dev_projects', hid), 'yes');
+
   // ---------- the way back ----------
   for (let i = 0; i < 2; i++) await db.exec(fs.readFileSync(UNDO, 'utf8'));
   check('undone: 0058\'s rules', [(await evs('agent', 'calendar_events')).length, ok(await as('agent', "select 1 from public.changes where field = 'budget_sheet'")), String(await run('matthew', 'nj')).slice(0, 3), ok(await sell('ops'))], [4, true, 'no:', true]);

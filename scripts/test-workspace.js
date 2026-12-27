@@ -127,7 +127,7 @@ async function open(browser, opts) {
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T[table] || []) });
   });
-  await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
+  await page.route('**/auth/v1/user', r => opts.authDown === 'drop' ? r.abort() : opts.authDown ? r.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Service unavailable</h1>' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
   const helperCalls = [];
   await page.route('http://localhost:47610/**', r => {
     helperCalls.push(r.request().method() + ' ' + new URL(r.request().url()).pathname);
@@ -153,7 +153,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3013,6 +3013,24 @@ function part(n) {
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  /* ---------- the sign-in service down (2026-12-27): every page that asks who is here says it couldn't be reached and how to try again; none is blank, none
+     says "not on the team list", and none draws its board for somebody nobody has checked ---------- */
+  if (part(18)) {
+    const PAGES = ['/workspace/', '/workspace/match/', '/workspace/calendar/', '/workspace/deals/', '/workspace/building/?b=x', '/workspace/cheat-sheet/', '/workspace/guide/', '/workspace/platforms/', '/workspace/add-place/', '/workspace/job/?listing=100-example-st-residence-4a'];
+    const look = async (path, authDown, members) => {
+      const x = await open(browser, { path, authDown, members }), said = await x.page.evaluate(() => [...document.querySelectorAll('.card.empty, #couldntLoad')].filter(e => e.getClientRects().length).map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+      const out = [path, /Reload the page/.test(said), /Not on the team|Failed to fetch|undefined/.test(said), await x.page.$$eval('.skel', e => e.filter(k => k.getClientRects().length).length), x.errors];
+      if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/down-' + path.replace(/\W+/g, '_') + '.png' });
+      await x.ctx.close(); return out;
+    };
+    const WANT = PAGES.map(x => [x, true, false, 0, []]);
+    for (const [name, down, members] of [['answers 503', '503'], ['can\'t be reached', 'drop'], ['answers 503, somebody not on the team', '503', []]]) {
+      const got = [];
+      for (let i = 0; i < PAGES.length; i += 4) got.push(...await Promise.all(PAGES.slice(i, i + 4).map(x => look(x, down, members))));
+      check('sign-in ' + name + ': every page says so, with a way to reload', got, WANT);
+    }
+  }
+
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

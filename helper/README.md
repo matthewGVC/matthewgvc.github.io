@@ -50,7 +50,7 @@ add `--ask` for a real answer. Neither writes anything.
 ## The Sunday email (overhaul step 3, `weekly-report.js`)
 
 `node helper/weekly-report.js --preview [--market NJ]` writes `exports/weekly-report-<date>.html`
-from the database: For Monday (an agenda by rules), the numbers, closing soon, new developments,
+from the database: the numbers, For Monday (an agenda by rules), deal dates, showings, new developments, leads,
 what changed this week, marketing. `--send` emails it now. The helper sends it itself on Sundays
 at 18:00, from Matt's Google account (helper@ is only the helper's database login, not a mailbox;
 `mailFrom` in the config names another account), once its Gmail sign-in is saved:
@@ -61,13 +61,13 @@ Tests: `node scripts/test-weekly-report.js`.
 ## The team's weekly emails (stage 13, `weekly/`; off)
 
 One email a person on Sundays at 18:00 New York time: an agent's own listings, an ops manager's states, marketing's To make next.
-An admin gets the every-market email above, tidier (`tidy` in `weekly-report.js`; the owner's own is unchanged). **Off until `team-emails.json` is in the helper's home**, made by hand on Matt's own word:
+An admin gets the every-market email above. **Off until `team-emails.json` is in the helper's home**, made by hand on Matt's own word:
 `{"on":true,"from":"2027-01-10","people":"all"}`, or `"people":["Name"]` to start with a few, and `"not":["Name"]` to leave someone out; restart the helper after.
 `from` is the first Sunday one may go: without it the emails stay off, and before it nothing is read or sent.
 Only people who have signed in at least once, on a team address, are emailed; never the owner, a site lead or someone with nothing to say.
 Each name is written to `team-emails-sent.json` before their send, so nobody is emailed twice in a week and a failed send isn't tried again; 25 a run at most, none after 21:00 New York, and an admin already in `weeklyTo` isn't sent a second copy.
 `node helper/weekly/preview.js [--from <backup folder>] [--at <time>] [--out <folder>]` writes a page for each person on its own list (`PEOPLE`; add a new teammate there), not an admin's, and can't send.
-`weekly/person.js` decides what is said (the Overview's own rules; never a price, a client's name or a note; agents' first names only in an ops manager's Needs you), `weekly/changed.js` the words for the last 7 days, `weekly/layout.js` how it looks,
+`weekly/person.js` decides what is said (the Overview's own rules; never a price, a client's name or a note; agents' first names only in an ops manager's Needs you), `weekly/changed.js` the words for the last 7 days, `weekly/layout.js` how every one looks (the every-market one too), `weekly/photos.js` the homes' photos, carried inside the email,
 `weekly/team.js` who gets one. No Claude questions, no new tables. Tests: `node scripts/test-weekly-team.js`.
 
 ## Pieces made from a job (migration 0017)

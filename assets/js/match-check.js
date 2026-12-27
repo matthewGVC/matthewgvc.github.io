@@ -670,7 +670,9 @@
       var theirs = ownerOf(f['🛜 Elliman Link']);
       if (theirs) {
         var whose = theirs.stage === 'Sold' ? 'an earlier sale of this address' : theirs.stage === 'Rented' ? 'an earlier rental of this address' : 'another listing at this address';
-        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Copy this listing\'s own link into it instead.' : 'Clear it until this one is on DE.'), Object.assign({ field: 'Elliman Link', link: linkNo(f['🛜 Elliman Link']), other: theirs.id }, knowDe ? { paste: knowDe } : {}), 'Asana');
+        // dismissed before the line handed over a link: it keeps the values it was dismissed at, so it stays dismissed
+        var gone = ((ctx.prev || job.match || {}).dismissed || {})['M7:elliman-other'], noPaste = !knowDe || !!(gone && gone.values && !('paste' in gone.values));
+        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Copy this listing\'s own link into it instead.' : 'Clear it until this one is on DE.'), Object.assign({ field: 'Elliman Link', link: linkNo(f['🛜 Elliman Link']), other: theirs.id }, noPaste ? {} : { paste: knowDe }), 'Asana');
       }
     }
 

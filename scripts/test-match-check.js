@@ -282,6 +282,11 @@ check('M10: no street number', has(M.check(job({ asana: { name: 'Millerton House
   check('M7: the workspace\'s own copy of the old link is never one to paste, before or after it is cleared', [run(L, [old], { core: { listingUrl: L } }), run(null, [old], { core: { listingUrl: L } })], [line('an earlier sale of this address'), []]);
   check('M7: its own link, an unknown one, no link, or nobody else here: nothing', [run(L, [old], { de_listing_id: '900777' }), run('https://www.elliman.com/listing/x/900888', [old]), run(null, [old]), run(L, []), run(L, undefined)], [[], [], [], [], []]);
   check('M7: with a page of its own, the line has the link to paste', run(L, [old], { de_listing_id: '900001', de: { listingUrl: 'https://www.elliman.com/listing/x/900001' } }).map(m => m[1]), ['Asana\'s Elliman Link opens an earlier sale of this address. Copy this listing\'s own link into it instead.']);
+  {
+    const own = { listingUrl: 'https://www.elliman.com/listing/x/900001' }, x = job({ de_listing_id: '900001', de: own, stage: 'Prep' }); x.asana.fields = Object.assign({}, x.asana.fields, { '🛜 Elliman Link': L });
+    const said = dismissed => { const m = has(M.check(Object.assign({}, x, { match: { list: [], dismissed } }), ctx({ homes: [old] })), 'M7'); return [m.map(k => k.values.paste || null), M.applyDismissed(m, dismissed).length]; };
+    check('M7: it hands over the link to copy, and one dismissed before it did stays dismissed', [said({}), said({ 'M7:elliman-other': { values: { field: 'Elliman Link', link: '900777', other: 'p-old' }, reason: 'known' } })], [[[own.listingUrl], 1], [[null], 0]]);
+  }
 }
 
 /* ---------- M11: Point Person vs confirmed agents ---------- */

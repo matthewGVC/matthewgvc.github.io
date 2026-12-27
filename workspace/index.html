@@ -221,7 +221,7 @@ a.ov-more{display:flex;align-items:center}
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The overview couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The overview couldn\'t load', needs: NEEDS });
@@ -415,7 +415,7 @@ a.ov-more{display:flex;align-items:center}
   function passes(j) {
     if (!inMarket(j)) return false;
     if (f.mine && f.myId && !S.isMine(j)) return false;   // the same test as an agent's "Your deals" (who-sees.js isMine: agents and Asana's suggested agents)
-    return !f.q || GVC_SEEK.match(f.q, j.name + ' ' + (j.place || '') + ' ' + homesOf(j));
+    return !f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || '', homesOf(j)].join(' '));
   }
   // a development's homes, so a search for one of them finds the development it is on
   function homesOf(j) { return j.type === 'development' ? (j.homes || []).map(function (h) { return h.name || h.label || ''; }).join(' ') : ''; }
@@ -830,7 +830,7 @@ a.ov-more{display:flex;align-items:center}
   function toTasks() { if (window.location.hash === '#tasks' && !$('tasks').hidden) { $('tasks').open = true; $('tasks').scrollIntoView({ block: 'center' }); } }
 
   /* ---------- events ---------- */
-  window.addEventListener('hashchange', toTasks);
+  window.addEventListener('hashchange', function () { if (data) render(); toTasks(); });   // the new address keeps the filters too (render() writes them)
   $('mkt').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });

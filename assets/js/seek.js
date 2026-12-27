@@ -11,21 +11,37 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var TYPES = { street: 1, avenue: 1, boulevard: 1, drive: 1, lane: 1, road: 1, place: 1, court: 1, terrace: 1, parkway: 1, square: 1, circle: 1, trail: 1 };
+  var TYPES = { street: 1, avenue: 1, boulevard: 1, drive: 1, lane: 1, road: 1, place: 1, court: 1, terrace: 1, parkway: 1, square: 1, circle: 1, trail: 1 }, UNIT = { apt: 1, apartment: 1, unit: 1, residence: 1 };
   function plain(s) { return String(s || '').toLowerCase().replace(/['\u2019]/g, ''); }
   function words(s) { return plain(s).split(/\s+/).filter(Boolean); }
   function streets(s) {
     var t = plain(s).replace(/[-,.#()\u00b7]+/g, ' ');
     return (global.GVC_ADDR ? global.GVC_ADDR.full(t) : t).split(/\s+/).filter(Boolean);
   }
+  /* a word is in the text; a number is never part of a longer one ("55" is not in "555"), except the last word, still being typed */
+  function has(hay, w, last) {
+    for (var i = hay.indexOf(w); i !== -1; i = hay.indexOf(w, i + 1)) {
+      if (!(/^\d/.test(w) && /\d/.test(hay.charAt(i - 1))) && (last || !(/\d$/.test(w) && /\d/.test(hay.charAt(i + w.length))))) return true;
+    }
+    return false;
+  }
   function match(typed, text) {
-    var hay = plain(text), ws = words(typed);
-    if (ws.every(function (w) { return hay.indexOf(w) !== -1; })) return true;
-    var have = streets(text), want = streets(typed), named = want.filter(function (w) { return !TYPES[w]; });
-    if (!want.length) return true;
-    if (named.length) want = named;   // "St" and "Ave" are often left off a name here
-    // a house or street number is that number, never the start of a longer one, except while it is still being typed
-    if (want.every(function (w, i) { return have.some(function (h) { return h === w || ((i === want.length - 1 || !/^\d/.test(w)) && h.indexOf(w) === 0); }); })) return true;
+    var hay = plain(text);
+    if (words(typed).every(function (w, i, ws) { return has(hay, w, i === ws.length - 1); })) return true;
+    var have = streets(text), all = streets(typed), want = all.filter(function (w) { return !TYPES[w] && !UNIT[w]; });
+    if (!want.length) return false;
+    // "St" and "Ave" are often left off a name here, so a typed one is only held against a name that says another one: "Park Place" isn't Park Avenue
+    var other = all.some(function (w, i) {
+      if (!TYPES[w] || !i) return false;
+      var next = have.map(function (h, k) { return h === all[i - 1] ? have[k + 1] || '' : null; }).filter(function (n) { return n !== null; });
+      return next.length > 0 && next.every(function (n) { return TYPES[n] && n !== w; });
+    });
+    if (other) return false;
+    // a house or street number is that number, never the start of a longer one, except while it is still being typed ("59t" on the way to "59th")
+    if (want.every(function (w, i) {
+      var last = i === want.length - 1, half = last && (/^(\d+)(s|t|n|r)$/.exec(w) || [])[1];
+      return have.some(function (h) { return h === w || h === half || ((last || !/^\d/.test(w)) && h.indexOf(w) === 0); });
+    })) return true;
     var run = want.join(''), rest = have.filter(function (h) { return !TYPES[h]; });
     return run.length >= 5 && rest.some(function (h, i) { return rest.slice(i).join('').indexOf(run) === 0; });   // "ph c" for PHC
   }

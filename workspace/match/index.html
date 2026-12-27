@@ -39,7 +39,7 @@
 .mm li.mline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:11px 0;font-size:15px}
 .mline > .tx{min-width:0;overflow-wrap:anywhere}
 .mline > .st,.mline > .dz,.mline > .fxf,.mline > .mnote,.mline > .msg{grid-column:1 / -1}
-.mline > .act{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:38px}
+.mline > .act{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;min-height:38px}
 .mline .act .b{height:36px;white-space:nowrap}
 .mline .act a.b{text-decoration:none}
 .mline .act .quiet{background:transparent;box-shadow:inset 0 0 0 1px var(--control-line);color:var(--ink)}
@@ -313,7 +313,6 @@
     if (it.help != null && guideOk()) menu.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
     if (asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', asanaUrl, 'Open in Asana'));
     if (deUrl && fix !== 'DE') menu.push(ext('link de', deUrl, 'Open on DE'));
-    if (it.paste) menu.push('<button class="lnk" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy the link to paste</button>');
     var cl = claimOf(it), waiting = false, fixer = mayFix(it);
     if (cl && cl.fixed_at && !(Date.parse(data.lastSync) > Date.parse(cl.fixed_at))) {
       waiting = true;
@@ -349,6 +348,8 @@
       if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a listing</button>'; }
       menu.push('<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     }
+    // a link to paste somewhere else is copied from the line itself, before the button that goes there
+    if (it.paste) main = '<button class="b sm quiet" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy link</button>' + main;
     var full = itText, few = here.btn && EF.brief(it);
     if (few) itText = few;
     var code = '<span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span>';
@@ -758,7 +759,7 @@
     if (EF && was && EF.click(b, li, was[2])) return;
     if (b.hasAttribute('data-copy')) {
       var v = b.dataset.copy;
-      (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Select the link to copy it'; });
+      (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { b.textContent = 'Copied'; }, function () { window.prompt('Copy this link:', v); });
     } else if (b.hasAttribute('data-dismiss')) {
       b.closest('details').open = false; li.querySelector('.dz').hidden = false; li.querySelector('input.reason').focus();
     } else if (b.hasAttribute('data-cancel')) {

@@ -1292,7 +1292,7 @@ function part(n) {
     [...li.querySelectorAll('.st button, .ovf-m button')].map(b => b.textContent)]).catch(() => null);
   check('errors: claimed', await lineOf('M3'), [false, 'Matt Bloomfield is on it', ['Dismiss', 'Mark fixed', 'Unclaim']]);
   const m7 = await lineOf('M7:drive');
-  check('errors: fixed since the last sync waits, with Undo', [m7[0], /^Fixed by Matt Bloomfield .+ · waiting for the next sync$/.test(m7[1]), m7[2]], [true, true, ['Copy the link to paste', 'Dismiss', 'Undo']]);
+  check('errors: fixed since the last sync waits, with Undo', [m7[0], /^Fixed by Matt Bloomfield .+ · waiting for the next sync$/.test(m7[1]), m7[2]], [true, true, ['Dismiss', 'Undo']]);
   check('errors: fixed before a later sync that still finds it', await lineOf('M5:closedOn'), [false, 'Still wrong after Matt Bloomfield marked it fixed ' + await t.page.evaluate(d => window.GVC_WS.fmtDay(d), iso(NOW - 2 * 3600e3)), ['Dismiss', 'Mark fixed']]);
   check('errors: an unclaimed line offers I\'m on it', (await lineOf('M12:g7'))[2], ["I'm on it", 'Dismiss']);
   await tapMenu(t.page, '.mline[data-key="M12:g7"] [data-claim]');

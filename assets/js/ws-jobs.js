@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The jobs couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); return; }
   if (GVC_SHELL.missing(NEEDS).length) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The jobs couldn\'t load', needs: NEEDS }); return; }
@@ -139,7 +139,7 @@
   }
   function rows(all, js) { return GVC_PLACES.shown(all, js, visibleRows()); }
   function pass(j) {
-    return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || GVC_SEEK.match(f.q, j.name + ' ' + (j.place || '') + ' ' + (agentsOf[j.id] || []).join(' ')));
+    return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || ''].concat(agentsOf[j.id] || []).join(' ')));
   }
   /* the owner's one mark on a row: only what is wrong (a link that is missing or broken), never a tick for what is fine */
   function warnOf(j) {

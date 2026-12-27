@@ -139,12 +139,14 @@
       var mk = S.markets, all = ['NYC', 'NJ', 'FL'], btns = null;
       if (mk === null) btns = [['', 'All']].concat(all.map(function (m) { return [m, m]; }));
       else if (mk.length > 1) btns = [['', mk.length === 2 ? 'Both' : 'All']].concat(all.filter(function (m) { return mk.indexOf(m) !== -1; }).map(function (m) { return [m, m]; }));
+      if (!btns || !btns.some(function (b) { return b[0] === f.market; })) f.market = '';
+      if (!S.archived) f.archived = false;
       $('ndMkt').innerHTML = btns ? btns.map(function (b) { return '<button type="button" aria-pressed="' + (b[0] === f.market) + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') : '';
       $('ndMkt').hidden = !btns;
       $('ndArchL').hidden = !S.archived;
     }
     function pass(j) {
-      return (!f.market || j.market === f.market) && (!f.q || global.GVC_SEEK.match(f.q, [j.name, j.dev || '', j.town].concat((j.homes || []).map(function (h) { return h.name || ''; })).join(' ')));
+      return (!f.market || j.market === f.market) && (!f.q || global.GVC_SEEK.match(f.q, [j.name, j.dev || '', j.town, j.market || ''].concat((j.homes || []).map(function (h) { return h.name || ''; })).join(' ')));
     }
     var byNext = function (a, b) {
       if (!!b.overdue !== !!a.overdue) return b.overdue ? 1 : -1;
@@ -310,7 +312,7 @@
       var shut = li.closest('details'); if (shut) shut.open = true;
       li.scrollIntoView({ block: 'center', behavior: 'instant' }); li.focus({ preventScroll: true });
     }
-    global.addEventListener('hashchange', function () { if (S) toLine(true); });
+    global.addEventListener('hashchange', function () { global.GVC_SEEK.keep(f); if (S) toLine(true); });
     $('ndMkt').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
       this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });

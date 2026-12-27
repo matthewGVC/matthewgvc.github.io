@@ -16,7 +16,9 @@
 
    ============================================================
    RESTORE — turns a backup folder (helper/backup.js) into one SQL file that
-   loads it into a NEW, EMPTY project with all migrations applied.
+   loads it into a NEW, EMPTY project with all migrations applied. Writing the
+   file and --check need this once first (--open above doesn't):
+       cd scripts    then    npm install    then    cd ..
 
      node scripts/restore-backup.js <backup folder> <out.sql>     writes the file (private data: keep it in exports\, never commit it)
      node scripts/restore-backup.js <backup folder> --check       proves the backup restores: runs that SQL in a private,
@@ -121,25 +123,32 @@ function readZip(zip) {
   return out;
 }
 
-/* a name that stays inside the folder it is unpacked into, on any system */
-const safeName = name => name.split('/').every(s => s !== '' && !/^\.+$/.test(s) && !/[\\:*?"<>|\x00-\x1f]/.test(s)
-  && !/[. ]$/.test(s) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s));
+/* a name that would leave the folder it is unpacked into: the whole file is refused */
+const escapes = name => /^[a-z]:/i.test(name) || name.indexOf('\\') !== -1 || name.split('/').some(s => s === '' || /^\.+$/.test(s));
+/* a name Windows cannot hold (a device name, an odd character, a trailing dot or space): that one file is left out */
+const unholdable = name => name.split('/').some(s => /[:*?"<>|\x00-\x1f]/.test(s) || /[. ]$/.test(s) || /^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(s));
 
-/* opens the file and writes what is in it into a new or empty folder → the number of files. Nothing is written unless all of it can be. */
+/* opens the file and writes what is in it into a new or empty folder → { files, skipped: [names] } */
 function unpack(file, phrase, to) {
   const entries = readZip(openCopy(fs.readFileSync(file), keysFrom(phrase)));
-  const root = path.resolve(to), seen = new Set();
-  for (const e of entries) {
-    if (!safeName(e.name) || seen.has(e.name.toLowerCase())) throw new Error('The file holds a path that is not safe to unpack, so nothing was unpacked.');
-    seen.add(e.name.toLowerCase());
-  }
+  const root = path.resolve(to), seen = new Set(), skipped = [];
+  if (entries.some(e => escapes(e.name))) throw new Error('The file holds a path that is not safe to unpack, so nothing was unpacked.');
   if (fs.existsSync(root) && fs.readdirSync(root).length) throw new Error('That folder already has things in it. Give a new or empty one.');
+  let files = 0;
   for (const e of entries) {
+    if (unholdable(e.name) || seen.has(e.name.toLowerCase())) { skipped.push(e.name); continue; }
+    seen.add(e.name.toLowerCase());
     const dest = path.join(root, ...e.name.split('/'));
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, e.data, { flag: 'wx' });
+    try {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, e.data, { flag: 'wx' });
+      files++;
+    } catch (err) {
+      if (['ENAMETOOLONG', 'EINVAL', 'ENOENT'].indexOf(err.code) === -1) throw err;
+      skipped.push(e.name);
+    }
   }
-  return entries.length;
+  return { files, skipped };
 }
 
 /* one line typed without showing it; piped in (a test), the first line of stdin */
@@ -187,7 +196,9 @@ const clean = m => String(m).replace(/\([^)]*\)=\([^)]*\)/g, '(<hidden>)').repla
 
 /* a private database with every migration applied */
 async function open(migrations) {
-  const { PGlite } = require('@electric-sql/pglite');
+  let PGlite;
+  try { ({ PGlite } = require('@electric-sql/pglite')); }
+  catch (e) { throw new Error('First install what this needs: cd scripts, then npm install, then cd .. and run it again.'); }
   const db = new PGlite();
   await db.exec(STUBS);
   /* 0004 stops unless these three accounts exist */
@@ -304,8 +315,9 @@ if (require.main === module) {
     if (!file || !to) { console.log('use: node restore-backup.js --open <file.gvcbackup> --to <new or empty folder>'); process.exit(1); }
     if (!fs.existsSync(file)) { console.log('There is no file at ' + file); process.exit(1); }
     askHidden('Recovery phrase (it does not show as you type): ').then(phrase => {
-      const n = unpack(file, phrase, to);
-      console.log('Unpacked ' + n + ' files into ' + path.resolve(to) + '. It holds private data: keep it off shared places.');
+      const r = unpack(file, phrase, to);
+      r.skipped.forEach(n => console.log('LEFT OUT (this PC cannot hold a file of this name): ' + n));
+      console.log('Unpacked ' + r.files + ' files into ' + path.resolve(to) + (r.skipped.length ? ', ' + r.skipped.length + ' left out' : '') + '. It holds private data: keep it off shared places.');
     }).catch(e => { console.log('NOT OPENED: ' + e.message); process.exit(1); });
     return;
   }

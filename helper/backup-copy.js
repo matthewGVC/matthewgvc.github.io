@@ -1,7 +1,7 @@
 /* ============================================================
-   BACKUP COPY — a second copy off this PC: one encrypted file a night, holding
-   the newest finished nightly (backup\) and the docs folder (docs\), which
-   exists nowhere else, in a private folder of the owner's own Google Drive.
+   BACKUP COPY — a second copy off this PC: one encrypted file a night, named
+   for the night it holds, with that nightly (backup\) and the docs folder
+   (docs\), which exists nowhere else, in a private folder of the owner's own Google Drive.
 
      copyOff({ exportsDir, docsDir, dest, home?, now? })
        → { ok, off, where, error, warnings, skipped, removed }      never throws
@@ -9,6 +9,9 @@
    Only the public key is on this PC (backup-key.json in the helper's home, made
    by backup-key.js), so it can write copies and cannot read them. With no key
    saved nothing is copied: off is true, and that is not a failure.
+
+   The night before is copied too when its file is missing (a restart between
+   the backup and the copy). Folders dated after today are ignored.
 
    The zip is made in memory and checked there, encrypted, written as
    <name>.gvcbackup.tmp, read back (its hash matched), then renamed. The plain
@@ -38,9 +41,10 @@ function publicKey(home) {
   let text;
   try { text = fs.readFileSync(path.join(home, KEY_FILE), 'utf8'); }
   catch (e) { if (e.code === 'ENOENT') return null; throw e; }
-  let raw = null;
-  try { const k = JSON.parse(text); if (k.version === 1) raw = Buffer.from(k.publicKey, 'base64'); } catch (e) { /* below */ }
-  if (!raw || raw.length !== 32) throw new Error('The saved backup key does not read. Make a new one with node helper/backup-key.js --replace.');
+  let raw = null, id = null;
+  try { const k = JSON.parse(text); if (k.version === 1) { raw = Buffer.from(k.publicKey, 'base64'); id = k.id; } } catch (e) { /* below */ }
+  // the id is the key's own hash: a key changed by one bit would seal copies nothing could ever open
+  if (!raw || raw.length !== 32 || crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16) !== id) throw new Error('The saved backup key does not read. Make a new one with node helper/backup-key.js --replace.');
   return raw;
 }
 
@@ -93,6 +97,28 @@ function makeZip(entries) {
   return Buffer.concat(parts.concat(dir, end));
 }
 
+/* one nightly folder and the docs, sealed into one file */
+async function sealFolder(dir, docsDir, file, key, result) {
+  const list = { files: [], skipped: [] };
+  if (inHome(real(dir))) throw new Error('A backup is never read from the helper\'s own folder.');
+  walk(dir, 'backup', list);
+  if (docsDir && fs.existsSync(docsDir) && !inHome(real(docsDir))) walk(docsDir, 'docs', list, looksSecret);
+  else result.warnings = ['The docs folder was not found, so the copy holds the backup only.'];
+  result.skipped = list.skipped;
+  const entries = [];
+  for (const f of list.files) entries.push({ name: f.name, data: await fs.promises.readFile(f.file) });
+
+  const part = file + '.tmp', zip = makeZip(entries);
+  /* this PC cannot open the finished file, so the zip is proved here, before it is sealed */
+  const inside = readZip(zip);
+  if (inside.length !== entries.length || inside.some((e, i) => e.name !== entries[i].name || !e.data.equals(entries[i].data)))
+    throw new Error('The zip did not read back as it was made.');
+  const sealed = sealCopy(zip, key), sha = b => crypto.createHash('sha256').update(b).digest('hex');
+  await fs.promises.writeFile(part, sealed);
+  if (sha(await fs.promises.readFile(part)) !== sha(sealed)) throw new Error('The file on Drive is not what was written.');
+  await fs.promises.rename(part, file);
+}
+
 async function copyOff(o) {
   const result = { ok: false, off: false, where: null, error: null, warnings: [], skipped: [], removed: [] };
   try {
@@ -104,35 +130,25 @@ async function copyOff(o) {
     const parent = path.dirname(dest);
     if (!fs.existsSync(parent)) throw new Error(parent + ' is not there. Is Google Drive running?');
     if (onSharedDrive(real(fs.existsSync(dest) ? dest : parent))) throw new Error('That folder leads to a shared drive.');
-    const newest = B.lastNightly(o.exportsDir);
-    if (!newest) throw new Error('There is no finished nightly backup to copy.');
-
-    const list = { files: [], skipped: result.skipped };
-    if (inHome(real(newest.dir))) throw new Error('A backup is never read from the helper\'s own folder.');
-    walk(newest.dir, 'backup', list);
-    if (o.docsDir && fs.existsSync(o.docsDir) && !inHome(real(o.docsDir))) walk(o.docsDir, 'docs', list, looksSecret);
-    else result.warnings.push('The docs folder was not found, so the copy holds the backup only.');
-    const entries = [];
-    for (const f of list.files) entries.push({ name: f.name, data: await fs.promises.readFile(f.file) });
+    const today = dateOf(o.now || new Date());
+    const s = B.states(o.exportsDir, today);
+    const finished = s.names.filter(n => s.unfinished.indexOf(n) === -1);
+    if (!finished.length) throw new Error('There is no finished nightly backup to copy.');
+    const fileOf = n => path.join(dest, nameOf(n.slice(-10)));
+    const newest = finished[finished.length - 1];
+    const wanted = finished.slice(-2).filter(n => n === newest || !fs.existsSync(fileOf(n)));
 
     fs.mkdirSync(dest, { recursive: true });
     fs.readdirSync(dest).filter(f => PART.test(f)).forEach(f => fs.rmSync(path.join(dest, f), { force: true }));
-    const file = path.join(dest, nameOf(dateOf(o.now || new Date()))), part = file + '.tmp';
-    const zip = makeZip(entries);
-    /* this PC cannot open the finished file, so the zip is proved here, before it is sealed */
-    const inside = readZip(zip);
-    if (inside.length !== entries.length || inside.some((e, i) => e.name !== entries[i].name || !e.data.equals(entries[i].data)))
-      throw new Error('The zip did not read back as it was made.');
-    const sealed = sealCopy(zip, key), sha = b => crypto.createHash('sha256').update(b).digest('hex');
-    await fs.promises.writeFile(part, sealed);
-    if (sha(await fs.promises.readFile(part)) !== sha(sealed)) throw new Error('The file on Drive is not what was written.');
-    await fs.promises.rename(part, file);
+    for (const n of wanted) {
+      await sealFolder(path.join(o.exportsDir, n), o.docsDir, fileOf(n), key, result);
+      result.where = fileOf(n);
+    }
     result.ok = true;
-    result.where = file;
 
     try {
-      const flagged = B.states(o.exportsDir).flagged.map(n => nameOf(n.slice(-10)));
-      for (const old of B.surplus(fs.readdirSync(dest), COPY, { flagged })) {
+      const flagged = s.flagged.map(n => nameOf(n.slice(-10)));
+      for (const old of B.surplus(fs.readdirSync(dest), COPY, { flagged, today })) {
         fs.rmSync(path.join(dest, old), { force: true });
         result.removed.push(old);
       }

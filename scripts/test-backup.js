@@ -18,7 +18,7 @@ const K = require('../helper/backup-key.js');
 const PHRASE = R.makePhrase();
 let KEYS = null;
 const keys = () => KEYS || (KEYS = R.keysFrom(PHRASE));
-const keyHome = () => { const h = tmp(); write(path.join(h, 'backup-key.json'), JSON.stringify({ version: 1, publicKey: keys().publicRaw.toString('base64') })); return h; };
+const keyHome = () => { const h = tmp(); write(path.join(h, 'backup-key.json'), JSON.stringify({ version: 1, publicKey: keys().publicRaw.toString('base64'), id: keys().id })); return h; };
 
 const SHARDS = 3;   // 1: backup, keeping and the copy; 2: the restore (a private Postgres); 3: the phrase and the encrypted file
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
@@ -71,7 +71,7 @@ async function backups() {
   }
 
   /* a table that has lost most of its rows */
-  for (const [was, now, flagged] of [[20, 9, true], [20, 10, false], [20, 0, true], [19, 0, false], [100, 49, true], [21, 10, true], [20, 40, false]]) {
+  for (const [was, now, flagged] of [[20, 9, true], [20, 10, false], [20, 0, true], [19, 0, true], [5, 0, true], [4, 0, false], [19, 1, false], [100, 49, true], [21, 10, true], [20, 40, false]]) {
     const root = tmp();
     await run(root, '2027-01-01', fake({ properties: rows(was), todos: [] }));
     const m = await run(root, '2027-01-02', fake({ properties: rows(now), todos: [] }));
@@ -114,6 +114,63 @@ async function backups() {
   }
 }
 
+/* a wiped table, a run after midnight, a restart before the copy, a run stopped half way */
+async function nightsAfter() {
+  {
+    const root = tmp(), T = n => ({ properties: rows(n), todos: [] });
+    const go = (d, n) => run(root, d, fake(T(n)));
+    await go('2027-01-01', 100);
+    const seen = [];
+    for (const [d, n] of [['02', 0], ['03', 0], ['04', 3], ['05', 30]]) seen.push((await go('2027-01-' + d, n)).flagged.length);
+    check('a wiped table warns every night until the rows are back', seen, [1, 1, 1, 1]);
+    check('… and stops when they are', (await go('2027-01-06', 60)).warnings, []);
+    await go('2027-01-07', 0);
+    const said = B.accept(root, new Date(2027, 0, 7, 9));
+    check('--accept says what was accepted, in a dated note', [/properties had 60 and now has 0/.test(said[0]), fs.existsSync(path.join(root, 'backup-accepted-2027-01-07.json'))], [true, true]);
+    check('after it the warning stops', [(await go('2027-01-08', 0)).warnings, (await go('2027-01-09', 0)).warnings], [[], []]);
+    check('with nothing lost there is nothing to accept', /nothing to accept/.test(B.accept(root, new Date(2027, 0, 9, 9))[0]), true);
+    const q = tmp(), Q = n => run(q, '2027-01-0' + n, fake({ piece_requests: n === 1 ? rows(10) : [] }), { tables: ['piece_requests'] });
+    await Q(1);
+    check('the request queue emptying is normal', (await Q(2)).flagged, []);
+  }
+  {
+    const root = tmp(), ex = path.join(root, 'exports'), dest = path.join(root, 'My Drive', 'B'), home = keyHome();
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    const N = d => ({ client: fake({ properties: rows(3) }), outDir: path.join(ex, night(d)), tables: ['properties'], copyTo: dest, home, docsDir: path.join(root, 'docs'), log: () => {} });
+    const names = () => fs.readdirSync(dest).map(f => f.slice(21, 31)).sort();
+    await B.nightly(N('2027-01-06'));                       // the catch-up at 00:10
+    const file = path.join(ex, night('2027-01-06'), 'manifest.json'), before = fs.readFileSync(file, 'utf8');
+    const again = await B.nightly(Object.assign(N('2027-01-06'), { client: fake({}) }));   // 02:30
+    check('a second run on a date is fine and leaves the finished one as it was', [again.ok, again.rows, fs.readFileSync(file, 'utf8') === before, names()], [true, 3, true, ['2027-01-06']]);
+
+    await B.backup({ client: fake({ properties: rows(4) }), outDir: path.join(ex, night('2027-01-07')), tables: ['properties'] });   // stopped before the copy
+    await B.nightly(N('2027-01-08'));
+    check('a copy a restart skipped is made the next night', names(), ['2027-01-06', '2027-01-07', '2027-01-08']);
+
+    await B.backup({ client: fake({ properties: rows(9) }), outDir: path.join(ex, night('2028-01-01')), tables: ['properties'] });
+    const r = await B.nightly(N('2027-01-09'));
+    check('a folder dated in the future is not copied and not removed', [path.basename(r.copy.where), fs.existsSync(path.join(ex, night('2028-01-01')))], ['GVC Workspace backup 2027-01-09.gvcbackup', true]);
+    for (let i = 0; i < 3; i++) await C.copyOff({ exportsDir: ex, dest, home, now: new Date(2027, 0, 25 + i) });
+    check('repeats of one night make one copy, under its own date', names(), ['2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09']);
+
+    const k = JSON.parse(fs.readFileSync(path.join(home, 'backup-key.json'))), raw = Buffer.from(k.publicKey, 'base64');
+    raw[3] ^= 1; k.publicKey = raw.toString('base64');
+    write(path.join(home, 'backup-key.json'), JSON.stringify(k));
+    const bad = await B.nightly(N('2027-01-10'));
+    check('a key changed by one bit makes no copy, with a warning', [bad.copy.ok, bad.copy.off, /does not read/.test(bad.warnings.join(' ')), names().length], [false, false, true, 4]);
+
+    for (let i = 0; i < 45; i++) await thrown(() => B.nightly(Object.assign(N(new Date(Date.UTC(2027, 1, 1 + i)).toISOString().slice(0, 10)), { client: fake({}), copyTo: null })));
+    check('failing nights are limited too', fs.readdirSync(ex).filter(f => f.startsWith('supabase-nightly') && f < night('2028')).length, 40);
+  }
+  {
+    const ex = tmp(), out = path.join(ex, night('2027-01-02')), gone = 'p/' + named('GONE'), kept = 'p/' + named('KEPT');
+    write(path.join(out, 'files', gone), 'GONE');
+    const m = await B.backup({ client: fake({}, { [kept]: 'KEPT' }), outDir: out, tables: [], bucket: 'property-photos' });
+    check('a half-done folder\'s old photos are cleared first', [m.bucket.files, fs.existsSync(path.join(out, 'files', gone)), fs.existsSync(path.join(out, 'files', kept))], [1, false, true]);
+  }
+  check('the notes and the script say what to install first', [/cd scripts[\s\S]*npm install/.test(B.README), /cd scripts[\s\S]*npm install/.test(fs.readFileSync(path.join(__dirname, 'restore-backup.js'), 'utf8'))], [true, true]);
+}
+
 function keeping() {
   const days = (from, n) => Array.from({ length: n }, (_, i) => night(new Date(Date.parse(from) + i * 864e5).toISOString().slice(0, 10)));
   const left = (names, s) => { const gone = new Set(B.toRemove(names, s)); return names.filter(n => !gone.has(n)); };
@@ -127,6 +184,7 @@ function keeping() {
   check('gaps: a month\'s first is the first it has', left(gaps).slice(0, 5), [night('2026-01-15'), night('2026-04-20'), night('2026-09-02'), night('2027-02-10'), night('2027-02-16')]);
 
   const d = days('2027-03-01', 30);
+  check('a future folder is left alone and counts for nothing', B.toRemove(d.concat(night('2028-01-01')), { today: '2027-03-30' }), B.toRemove(d));
   check('a flagged newest: nothing is removed', B.toRemove(d, { flagged: [d[29]] }), []);
   check('an unfinished newest: nothing is removed', B.toRemove(d, { unfinished: [d[29]] }), []);
   check('a flagged one stays, with the good one before it', [left(d, { flagged: [d[5]] }).includes(d[4]), left(d, { flagged: [d[5]] }).includes(d[5])], [true, true]);
@@ -151,10 +209,23 @@ function keeping() {
     const gone = B.toRemove(names, s), after = names.filter(n => gone.indexOf(n) === -1);
     const good = names.filter(n => typeof n === 'string' && /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(n) && !s.flagged.includes(n) && !s.unfinished.includes(n)).sort();
     if (!good.slice(-14).every(n => after.includes(n))) wrong++;
-    if (B.toRemove(after, s).length) wrong++;   // a second pass removes nothing more
-    if (gone.some(n => s.flagged.includes(n) && n >= night('2027-01'))) wrong++;
+    let left2 = after, more;   // a flagged one taken by the limit frees the good one before it, the next time
+    do { more = new Set(B.toRemove(left2, s)); left2 = left2.filter(n => !more.has(n)); } while (more.size);
+    if (!good.slice(-14).every(n => left2.includes(n))) wrong++;
+    if (gone.length && after.filter(n => /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(n)).length < 14) wrong++;
   }
-  check('300 made-up histories: the newest 14 good ones stay, and a second pass finds nothing', wrong, 0);
+  check('300 made-up histories: the newest 14 good ones stay, however often it runs', wrong, 0);
+
+  /* every night failing, or flagged, for a year: the folders stop at 40 */
+  for (const kind of ['unfinished', 'flagged']) {
+    let have = []; const bad = [];
+    for (const [i, n] of days('2027-01-01', 400).entries()) {
+      have.push(n); if (i >= 20) bad.push(n);
+      const gone = new Set(B.toRemove(have, { [kind]: bad })); have = have.filter(x => !gone.has(x));
+    }
+    check('380 ' + kind + ' nights: 40 folders, with the newest good one and the first of the month', [have.length, have.includes(night('2027-01-20')), have.includes(night('2027-01-01')), have[have.length - 1]],
+      [40, true, true, night('2028-02-04')]);
+  }
 }
 
 async function theNight() {
@@ -181,6 +252,7 @@ async function theNight() {
   write(path.join(dest, 'GVC Workspace backup 2026-12-31.gvcbackup.tmp'), 'half');
   const r = await B.nightly(Object.assign({ client: fake(T, P), outDir: path.join(exportsDir, night('2027-03-17')) }, O, { exportsDir: undefined }));
   check('the nightly\'s answer', [r.ok, r.warnings, r.tables, r.rows, r.files, r.copy.ok, r.copy.error], [true, [], 2, 32, 1, true, null]);
+  check('the copy is named for the night it holds', path.basename(r.copy.where), 'GVC Workspace backup 2027-03-17.gvcbackup');
   check('old nights cleared; the hand-made backup is left', [r.removed, fs.existsSync(path.join(exportsDir, night('2027-03-01'))), fs.existsSync(path.join(exportsDir, 'supabase-backup-2027-01-01'))],
     [[night('2027-03-02'), night('2027-03-03')], true, true]);
 
@@ -223,8 +295,9 @@ async function theNight() {
   const flagged = await B.nightly(Object.assign({ client: fake({ properties: [], todos: rows(2) }, P), outDir: path.join(exportsDir, night('2027-03-19')) }, O, { copyTo: null }));
   check('a flagged night is shown and removes nothing', [flagged.ok, flagged.warnings.length, flagged.removed, fs.readdirSync(exportsDir).length, flagged.copy], [true, 1, [], before + 1, null]);
 
+  const drive0 = fs.readdirSync(dest).sort();
   const msg = await thrown(() => B.nightly(Object.assign({ client: fake({ todos: [] }, P), outDir: path.join(exportsDir, night('2027-03-20')) }, O)));
-  check('a failed night throws, and the docs are still copied', [/does not exist/.test(msg), fs.readdirSync(dest).includes('GVC Workspace backup ' + require('../helper/facts-backup.js').dateOf(new Date()) + '.gvcbackup')], [true, true]);
+  check('a failed night throws, says no copy was made, and writes none', [/does not exist/.test(msg), /No new copy/.test(msg), fs.readdirSync(dest).sort()], [true, true, drive0]);
 }
 
 /* the phrase, the key, and the file on Drive */
@@ -307,12 +380,15 @@ async function encrypted() {
   check('the script says a cut file is cut short', /cut short/.test(nothing(cut, PHRASE).out), true);
 
   /* a file that was sealed properly but names a path outside the folder */
-  for (const name of ['../out.txt', 'backup/../../out.txt', '/abs.txt', 'C:/x.txt', 'a\\..\\b.txt', 'backup//x', 'docs/nul', 'docs/x. ']) {
-    const f = path.join(tmp(), 'evil.gvcbackup'), t = path.join(tmp(), 'in', 'to');
-    write(f, R.sealCopy(C.makeZip([{ name: 'ok.txt', data: Buffer.from('ok') }, { name, data: Buffer.from('out') }]), keys().publicRaw));
-    let msg = ''; try { R.unpack(f, PHRASE, t); } catch (e) { msg = e.message; }
+  const evil = names => { const f = path.join(tmp(), 'evil.gvcbackup'); write(f, R.sealCopy(C.makeZip(names.map(name => ({ name, data: Buffer.from('out') }))), keys().publicRaw)); return f; };
+  for (const name of ['../out.txt', 'backup/../../out.txt', '/abs.txt', 'C:/x.txt', 'a\\..\\b.txt', 'backup//x']) {
+    const t = path.join(tmp(), 'in', 'to');
+    let msg = ''; try { R.unpack(evil(['ok.txt', name]), PHRASE, t); } catch (e) { msg = e.message; }
     check('unsafe path refused, nothing written: ' + JSON.stringify(name), [/not safe to unpack/.test(msg), fs.existsSync(t)], [true, false]);
   }
+  const odd = ['files/aux.jpg', 'files/nul.png', 'files/con.pdf', 'docs/x. ', 'docs/a?b', 'OK.TXT'], t = path.join(tmp(), 'odd');
+  const o = R.unpack(evil(['ok.txt'].concat(odd)), PHRASE, t);
+  check('names Windows cannot hold are left out and named; the rest is unpacked', [o.files, o.skipped, fs.readdirSync(t)], [1, odd, ['ok.txt']]);
 }
 
 /* made-up rows written by a real database, so they have the shape the REST API gives */
@@ -367,7 +443,7 @@ async function restore() {
 }
 
 (async () => {
-  if (part(1)) { await backups(); keeping(); await theNight(); }
+  if (part(1)) { await backups(); await nightsAfter(); keeping(); await theNight(); }
   if (part(2)) await restore();
   if (part(3)) await encrypted();
   temps.forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* temp */ } });

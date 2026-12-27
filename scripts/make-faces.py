@@ -2,7 +2,7 @@
 
     python scripts/make-faces.py          assets/agents/<id>.png -> assets/agents/small/<id>.webp (160 px)
 
-A headshot is a 1100 px cut-out of up to 1 MB. The workspace draws it as a circle of 40 px at most, so 160 px is
+A headshot is a 1100 px cut-out of up to 1.2 MB. The screens draw it as a circle of 44 px at most, so 160 px is
 sharp on any phone. Run it after adding or changing a headshot (scripts/test-faces.js says when one is missing or old). Needs Pillow.
 """
 import hashlib, json, pathlib

@@ -141,6 +141,14 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   const { normalize } = require('../helper/de/normalize.js');
   const nz = normalize({ coreListingId: 7, propertyLabel: 'Co-op', address: { postalCode: null, neighborhood: 'Lenox Hill', unitNumber: '2B',
     samlsFullAddress: '1 EXAMPLE ST 2B, New York, NY 10021', samlsPartialAddress: '1 EXAMPLE ST 2B' } }, 'featured-sale');
+  const { monthlyRent } = require('../helper/de/normalize.js');
+  const rentRow = (list, close, feed) => { const x = normalize({ coreListingId: 8, listPrice: list, closePrice: close, address: {} }, feed || 'transactions-rental'); return [x.closePrice, x.closeAsGiven]; };
+  check('a rental closes at a month\'s rent: a year\'s and two years\' total are divided, and Elliman\'s figure is kept', [rentRow(5000, 60000), rentRow(3200, 76800), rentRow(3800, 44400)], [[5000, 60000], [3200, 76800], [3700, 44400]]);
+  check('a rental already given by the month is left as it is', [rentRow(12000, 12200), rentRow(3300, 3000), rentRow(2300, 2700)], [[12200, undefined], [3000, undefined], [2700, undefined]]);
+  check('a total that fits no lease, or with no asking rent beside it: no figure, never a guess', [rentRow(9500, 20000), rentRow(3700, 68400), rentRow(null, 3700), rentRow(5000, null)], [[null, 20000], [null, 68400], [null, 3700], [null, undefined]]);
+  check('the edge of near: 15% either way', [monthlyRent(1000, 13800), monthlyRent(1000, 13812), monthlyRent(1000, 10200), monthlyRent(1000, 10188)], [1150, null, 850, null]);
+  check('a sale\'s price is never touched', rentRow(500000, 6000000, 'transactions-sale'), [6000000, undefined]);
+  check('the snapshot keeps the lease\'s total', require('../helper/de/apply.js').snapshot(normalize({ coreListingId: 8, listPrice: 5000, closePrice: 60000, address: {} }, 'transactions-rental')).closeAsGiven, 60000);
   check('deepen normalize: zip, neighbourhood and property label', [nz.zip, nz.neighborhood, nz.propertyLabel], ['10021', 'Lenox Hill', 'Co-op']);
   db = fakeDb({ properties: [{ id: 'pz', slug: 'z', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A' } }] });
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {}, rows: [row('900001', { propertyLabel: 'Condo' })] });

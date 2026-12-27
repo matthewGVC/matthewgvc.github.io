@@ -67,6 +67,7 @@ function snapshot(r) {
   const s = { status: r.status, price: r.price, closePrice: r.closePrice, beds: r.beds, baths: r.baths, halfBaths: r.halfBaths,
     sqft: r.sqft, priceChangePercent: r.priceChangePercent, openHouses: r.openHouses, listingUrl: r.listingUrl, cover: r.cover,
     zip: r.zip || null, neighborhood: r.neighborhood || null, propertyLabel: r.propertyLabel || null };
+  if (r.closeAsGiven != null) s.closeAsGiven = r.closeAsGiven;   // a lease's total as Elliman sends it; closePrice is the month's rent (normalize.js)
   if (r.closeDate) s.closeDate = r.closeDate;   // Match's M5 compares it with Asana's Closing (tune-up B2)
   return s;
 }
@@ -199,6 +200,11 @@ async function writeRows(o, run, out, now) {
       if (r.feed === 'transactions' && r.closePrice != null && core.closePrice !== r.closePrice) {
         changes.push(log(p.id, 'closePrice', core.closePrice, r.closePrice));
         core.closePrice = r.closePrice;
+      }
+      // a lease's total no month's rent can be read from: one stored as the rent before goes
+      if (r.feed === 'transactions' && r.closePrice == null && r.closeAsGiven != null && core.closePrice === r.closeAsGiven) {
+        changes.push(log(p.id, 'closePrice', core.closePrice, null));
+        delete core.closePrice;
       }
       if (r.feed === 'transactions' && r.closeDate && core.closeDate !== r.closeDate) {
         changes.push(log(p.id, 'closeDate', core.closeDate, r.closeDate));

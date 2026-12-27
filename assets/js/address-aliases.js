@@ -15,7 +15,8 @@
    (a unit after " - "), NJ "619 Bradley Ave, Brielle - 1st" (a town after
    the comma, then a note), "207 Example Ct - Brick" (a town after " - "),
    FL "200 E Boca Raton Rd - B" (a single capital letter is a unit),
-   the 2025 long form "250 East 99th Street, Apt. 504", and two houses on
+   the 2025 long form "250 East 99th Street, Apt. 504", a unit typed with no
+   comma ("435 E57 #12B", "Apt 12B", "Unit 12B"), and two houses on
    one lot as "(House 1)" / "(House 2)".
      same(a, b)        one address: street, house number and unit must agree
                        ("555 W59 - PHC" is not "555 W59"); a town may be on one
@@ -23,7 +24,8 @@
      sameStreet(a, b)  the street and house number only, unit and town ignored
 
    The canonical form drops "street" (NYC folders leave it off: "176 E71")
-   and writes ordinals as digits ("Fifth", "5TH" → "5").
+   and writes ordinals as digits ("Fifth", "5TH" → "5"). An apostrophe is dropped,
+   not a gap ("19 Colt's Gait" is "19 COLTS GAIT", never "Colt South Gait").
 
    Loads in the browser (window.GVC_ADDR) and in Node (require).
    A new spelling is one row in WORDS or SHORT, plus a line in
@@ -63,7 +65,7 @@
 
   function tokens(s) {
     var out = [];
-    String(s || '').toUpperCase().replace(/[.,#']/g, ' ').split(/\s+/).forEach(function (t) {
+    String(s || '').toUpperCase().replace(/['\u2018\u2019\u02BC`]/g, '').replace(/[.,#]/g, ' ').split(/\s+/).forEach(function (t) {
       if (!t) return;
       // glued direction + number: "E71", "W59", "E71ST"
       var g = /^([NSEW])(\d+)(ST|ND|RD|TH)?$/.exec(t);
@@ -118,6 +120,16 @@
     return /\d/.test(t) || /^[A-Z]$/.test(t) || /^(PH\d{0,2}[A-Z]?|PENTHOUSE|TH|GARDEN)$/i.test(t);
   }
 
+  /* the unit written straight after the street, no dash or comma: "435 E57 #12B", "Apt 12B", "Unit 12B". A number has
+     to come first: "Unit 4" alone is no address. With no such word ("435 E57 12B") nothing is split: it could be part of the
+     street ("123 Route 35N"), and the track record holds a deal typed that way until its name is put right. */
+  var MARKED = /^(\d\S*\s+\S.*?)\s+(#|(?:APT|APARTMENT|UNIT|SUITE)\b\.?\s*#?)\s*([A-Z0-9][A-Z0-9\/-]*)$/i;
+  function unitAfterStreet(street) {
+    var m = MARKED.exec(street);
+    if (m && m[2] === '#' && /\b(ROUTE|RTE|RT|HIGHWAY|HWY)\.?$/i.test(m[1]) && /^\d+$/.test(m[3])) return null;   // "1500 Route #35" is a road's number
+    return m && (m[2] === '#' || unitLike(m[3])) ? { street: m[1], unit: m[3] } : null;
+  }
+
   function splitName(name) {
     var out = { street: '', unit: '', town: '', house: '' };
     var s = String(name || '').replace(/\s+/g, ' ').trim();
@@ -131,6 +143,8 @@
       var tail = first[1].trim();
       if (unitLike(tail)) out.unit = tail; else out.town = tail;
     }
+    var after = out.unit ? null : unitAfterStreet(out.street);
+    if (after) { out.street = after.street.replace(/\s*[\u2013\u2014-]+$/, ''); out.unit = after.unit; }
     segs.forEach(function (seg) {
       var u = /^(?:APT|APARTMENT|UNIT|SUITE|#)\.?\s*(.+)$/i.exec(seg);
       if (u && !out.unit) { out.unit = u[1].split(/\s+-\s+/)[0].trim(); return; }

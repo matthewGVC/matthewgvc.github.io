@@ -125,6 +125,13 @@ check('merge: a done entry beats in progress', r.milestones.permits.done, true);
 /* ---------- Elliman ---------- */
 check('elliman: both dates', keys(M.fromElliman({ listedOn: '2026-10-20', contractOn: '2026-11-02' })), ['contractsSales', 'listedUnits']);
 check('elliman: none', M.fromElliman({ listedOn: null }), {});
+{
+  const e = M.fromElliman({ seen: 2, listed: 1, contract: 1, sold: 0, listedOn: null, contractOn: null });
+  check('elliman: seen there with no known day: both done, neither with a day', [e.listedUnits.done, 'on' in e.listedUnits, e.contractsSales.done, 'on' in e.contractsSales], [true, false, true, false]);
+  check('elliman: listed and nothing in contract: only the listing', keys(M.fromElliman({ seen: 1, listed: 1, contract: 0, sold: 0 })), ['listedUnits']);
+  const dated = { listedUnits: { done: true, on: '2025-01-24', source: 'Asana', auto: true, evidence: 'g1' }, contractsSales: { done: true, on: '2026-05-28', source: 'Signed contract' } };
+  check('elliman: a step with no day never replaces one that has a day, from Asana or by hand', M.merge(dated, 'Elliman', e).changed, []);
+}
 
 /* ---------- phases and the stage word ---------- */
 const D = on => ({ done: true, on, source: 'Asana', auto: true });

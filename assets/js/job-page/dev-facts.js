@@ -88,9 +88,11 @@
     var r = ctx.row, f = r.facts || {}, W = ctx.W, job = W.devJob(r, W.today()), note = stale(Object.assign({}, f, { completion: job.completionOn }), W.today());
     var status = r.status || 'active';
     // the completion is the job's (workspace-data.js devJob): the fact, else the date Asana has open; an edit still starts from the fact
-    var shownOf = function (k) { return k === 'completion' ? job.completion : f[k]; };
+    // and with no unit count typed or on a fact sheet, the one the card's own line and the Units card go by (overview.units)
+    var counted = ((r.overview || {}).units || {}).total || null, noUnits = f.units == null || f.units === '';
+    var shownOf = function (k) { return k === 'completion' ? job.completion : k === 'units' && noUnits ? counted : f[k]; };
     var rows = FIELDS.filter(function (x) { return ctx.canEdit || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
-      var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : ctx.slim ? '' : sourceLine(ctx, k), act = '';
+      var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : k === 'units' && noUnits ? 'Counted from its homes' : ctx.slim ? '' : sourceLine(ctx, k), act = '';
       if (ctx.canEdit) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +

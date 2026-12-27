@@ -7,6 +7,7 @@
        rows      every normalised DE row of the run, each with .stage (DE's own)
        courtesy  async row → { gvcListed, line }: the GVC-listed check (D35),
                  asked once per DE listing, then remembered in de_listings
+       photo     optional { gone: async url → true when it no longer opens, page: async row → the page's own photo } (cover.js)
        pageFacts optional async (row, propertyType) → { taxesMonthly, maintenance | commonCharges, lotSize,
                  yearBuilt, mlsId }: DE's public page (page-facts.js), asked only when needsPage says so
      → { runId, changes, created (always 0), errors }
@@ -56,6 +57,7 @@ const F = require('../../assets/js/job-facts.js');
 const W = require('../../assets/js/workspace-data.js');
 const { storeMatches } = require('../match-store.js');
 const { moved, needsPage, PAGE_FACTS } = require('./page-facts.js');
+const { coverFor, PAGES_A_RUN } = require('./cover.js');
 
 const DE_FACTS = ['price', 'beds', 'baths', 'halfBaths', 'sqft'];
 const FILL_FACTS = ['city', 'state', 'zip', 'neighborhood'];
@@ -65,6 +67,7 @@ function snapshot(r) {
   const s = { status: r.status, price: r.price, closePrice: r.closePrice, beds: r.beds, baths: r.baths, halfBaths: r.halfBaths,
     sqft: r.sqft, priceChangePercent: r.priceChangePercent, openHouses: r.openHouses, listingUrl: r.listingUrl, cover: r.cover,
     zip: r.zip || null, neighborhood: r.neighborhood || null, propertyLabel: r.propertyLabel || null };
+  if (r.closeAsGiven != null) s.closeAsGiven = r.closeAsGiven;   // a lease's total as Elliman sends it; closePrice is the month's rent (normalize.js)
   if (r.closeDate) s.closeDate = r.closeDate;   // Match's M5 compares it with Asana's Closing (tune-up B2)
   return s;
 }
@@ -117,6 +120,16 @@ async function writeRows(o, run, out, now) {
       conflicted.add(p.id);
     }
   }
+
+  // a photo address that no longer opens is never kept (cover.js)
+  const photo = o.photo || null, inFeed = new Set(o.rows.map(r => r.id));
+  let pages = 0;
+  const pagePhoto = async r => {
+    if (pages >= PAGES_A_RUN) return null;
+    pages++;
+    try { return await photo.page(r); }
+    catch (e) { out.errors.push({ what: 'photo', detail: 'DE page not read for its photo: ' + e.message, listing: r.id }); return null; }
+  };
 
   for (const r of o.rows) {
     const cached = known.get(r.id) || {};
@@ -188,12 +201,18 @@ async function writeRows(o, run, out, now) {
         changes.push(log(p.id, 'closePrice', core.closePrice, r.closePrice));
         core.closePrice = r.closePrice;
       }
+      // a lease's total no month's rent can be read from: one stored as the rent before goes
+      if (r.feed === 'transactions' && r.closePrice == null && r.closeAsGiven != null && core.closePrice === r.closeAsGiven) {
+        changes.push(log(p.id, 'closePrice', core.closePrice, null));
+        delete core.closePrice;
+      }
       if (r.feed === 'transactions' && r.closeDate && core.closeDate !== r.closeDate) {
         changes.push(log(p.id, 'closeDate', core.closeDate, r.closeDate));
         core.closeDate = r.closeDate;
       }
       if (JSON.stringify(core) !== JSON.stringify(p.core)) patch.core = core;
       const snap = snapshot(r);
+      if (photo) snap.cover = await coverFor(p, r, { gone: photo.gone, pagePhoto, moved: moved(p, r) });
       // the page-read stamp belongs to the job's snapshot, not to DE's feed row: carry it over
       // (never from another listing: a relinked job whose new page couldn't be read is asked again at the next run)
       const stamp = pageStamp || (p.de && p.de.pageFactsAt && !moved(p, r) ? Object.assign({ pageFactsAt: p.de.pageFactsAt, pageFactsPrice: p.de.pageFactsPrice }, p.de.pageFactsHas ? { pageFactsHas: p.de.pageFactsHas } : {}) : null);
@@ -231,6 +250,13 @@ async function writeRows(o, run, out, now) {
       out.errors.push({ what: 'listing', detail: e.message, listing: r.id });
     }
     cache.push(entry);
+  }
+
+  // a listing that left Elliman's list: its photo goes when the photo host drops it
+  if (photo) for (const p of props) {
+    if (!p.de || !p.de.cover || inFeed.has(p.de_listing_id) || !(await photo.gone(p.de.cover))) continue;
+    try { await write(p, { de: Object.assign({}, p.de, { cover: null }) }, []); }
+    catch (e) { out.errors.push({ what: 'photo', detail: e.message, listing: p.de_listing_id }); }
   }
 
   // Match, from the rows as they now stand (spec §5), with this run's DE listings as they will be cached (M19)

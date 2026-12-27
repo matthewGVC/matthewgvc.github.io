@@ -6,7 +6,7 @@
      GVC_JP.units.houses(rows)      → (7b-2) the development's own house listings as units: the
                                       properties with its dev_project_id, archived ones and our own
                                       purchase of the land (side 'buy') left out
-     GVC_JP.units.withOff(units, rows) → Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
+     GVC_JP.units.withOff(units, rows) → a unit whose listing here is Off market says so, whatever Elliman said last; Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
                                       has none). Each home that isn't on Elliman, while others are, says so in `off`: "Not on Elliman", or since when
                                       for one last seen there more than GONE_DAYS ago (the Errors check "Gone from Elliman" waits the same)
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
@@ -26,8 +26,9 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
+  var RENT = { 'For sale': 'For rent', Sold: 'Rented' };
   var WORD = { Active: 'For sale', Pending: 'In contract', 'Under Contract': 'In contract', Sold: 'Sold', Closed: 'Sold' };
-  var ORDER = { 'For sale': 0, 'Accepted offer': 1, 'In contract': 1, Sold: 2 };
+  var ORDER = { 'For sale': 0, 'For rent': 0, 'Accepted offer': 1, 'In contract': 1, Sold: 2, Rented: 2 };
   // whether a house listing is over is workspace-data.js's own closed test (GVC_WS.isArchived: Sold, Rented, Off market); these two lists are only the
   // Units card's words and order for Elliman's unit statuses and a house's stage, so they stay here (a unit is not a deal stage)
   // a house listing's stage, in the Units card's words
@@ -41,16 +42,17 @@
   function of(rows, dev) {
     var D = global.GVC_DEV_ADDRESSES, A = global.GVC_ADDR, G = global.GVC_PLACES, streets = D && D.unitsAt ? D.unitsAt(typeof dev === 'string' ? { slug: dev } : dev) : [];
     if (!streets.length || !A) return [];
-    return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id, lastSeen: r.last_seen || null }, r.raw || {}); })
+    return (rows || []).map(function (r) { return Object.assign({ id: r.de_listing_id, lastSeen: r.last_seen || null, rent: (r.kind || (r.raw || {}).kind) === 'rental' }, r.raw || {}); })
       .filter(function (u) { return u.street && streets.some(function (s) { return A.sameStreet(u.street, s.street) && (!s.town || !G || G.sameTown(s.town, u.city)); }); })
-      .map(function (u) { u.word = WORD[u.status] || u.status || ''; return u; })
+      .map(function (u) { u.word = WORD[u.status] || u.status || ''; if (u.rent) u.word = RENT[u.word] || u.word; return u; })
       .sort(sortUnits);
   }
   function houses(rows) {
     return (rows || []).filter(function (r) { return r && r.slug && r.stage !== 'Archived' && r.side !== 'buy'; }).map(function (r) {
       var c = r.core || {};
       return { deId: r.de_listing_id || null, unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
-        price: c.price, closePrice: c.closePrice, fromAsana: true, over: !!(global.GVC_WS && global.GVC_WS.isArchived(r)), word: STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
+        price: c.price, closePrice: c.closePrice, rent: r.kind === 'rental', fromAsana: true, over: !!(global.GVC_WS && global.GVC_WS.isArchived(r)),
+        word: r.kind === 'rental' && r.stage === 'Live' ? 'For rent' : STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
     }).sort(sortUnits);
   }
 
@@ -58,18 +60,21 @@
   function withOff(units, rows) {
     var A = global.GVC_ADDR, key = function (u) { return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); };
     units = units || [];
+    var own = houses(rows);
     units.forEach(function (u) {
-      var ago = u.word !== 'Sold' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
+      // Elliman's last word on a home that has left it: once its listing here is off the market, so is the line
+      if (own.some(function (h) { return h.deId && h.deId === u.id && h.word === 'Off market'; })) u.word = 'Off market';
+      var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
       u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
       u.inCount = ago > COUNT_DAYS;
     });
-    var ours = houses(rows).filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
+    var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
     ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; });
     return units.concat(ours).sort(sortUnits);
   }
 
-  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 has no listing yet." The homes that aren't are named
-     in the list below, so only those with no line there are counted here ("2 have no listing yet."). */
+  /* the nightly count (helper/dev-overview.js unitsOf): "8 units: 2 sold, 1 in contract, 5 left. 1 has no listing yet, so it isn't shown." The homes that aren't are named
+     in the list below, so only those with no line there are counted here ("2 have no listing yet, so they aren't shown."). */
   function line(u, rows) {
     if (!u || !(u.total > 0)) return '';
     var parts = [];
@@ -77,10 +82,15 @@
     if (u.contract) parts.push(u.contract + ' in contract');
     parts.push((u.left != null ? u.left : Math.max(0, u.total - (u.sold || 0) - (u.contract || 0))) + ' left');
     var named = (rows || []).filter(function (r) { return r.inCount; }).length, rest = Math.max(0, (u.offElliman || 0) - named);
-    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + (rest === 1 ? ' has' : ' have') + ' no listing yet.' : '');
+    return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + (rest === 1 ? ' has no listing yet, so it isn\'t shown.' : ' have no listing yet, so they aren\'t shown.') : '');
   }
 
   function money(n) { return n ? '$' + Number(n).toLocaleString('en-US') : ''; }
+
+  function priced(u) {
+    var m = money(u.fromAsana && u.over ? u.closePrice : u.word === 'Sold' && u.closePrice ? u.closePrice : u.price);
+    return m && u.rent ? m + '/mo' : m;
+  }
 
   function short(s, n) { return s.replace(new RegExp('^' + n + ' units?: '), '').replace(/\.$/, ''); }   // the rows below, when all are there, are the count
   function html(ctx) {
@@ -98,7 +108,7 @@
         // on a phone the rooms and size sit under the unit, so price, status and Open always fit
         return '<tr><td data-sub="' + esc([rooms, size].filter(Boolean).join(' · ')) + '"><b>' + esc(u.unit || '—') + '</b></td><td class="u-wide">' + esc(rooms) + '</td>' +
           '<td class="r u-wide">' + esc(size) + '</td>' +
-          '<td class="r">' + esc(money(u.fromAsana && u.over ? u.closePrice : u.word === 'Sold' && u.closePrice ? u.closePrice : u.price)) + '</td><td>' + esc(u.word) + (u.off ? '<small>' + esc(u.off) + '</small>' : '') + '</td>' +
+          '<td class="r">' + esc(priced(u)) + '</td><td>' + esc(u.word) + (u.off ? '<small>' + esc(u.off) + '</small>' : '') + '</td>' +
           '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + ' Open</a>'
             : u.listingUrl && /^https:\/\//.test(u.listingUrl) ? '<a href="' + esc(u.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Elliman</a>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';

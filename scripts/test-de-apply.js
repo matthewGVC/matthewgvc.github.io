@@ -68,6 +68,34 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   check('aborted: one run row', [db.T.sync_runs.length, db.T.sync_runs[0].ok, db.T.sync_runs[0].errors[0].detail], [1, false, 'DE sent a listing twice']);
   check('aborted: nothing else', [db.T.changes.length, db.T.properties[0].version], [0, 1]);
 
+  /* ---------- a photo address that no longer opens is never kept (cover.js) ---------- */
+  {
+    const COVER = require('../helper/de/cover.js');
+    const dead = new Set(['https://x/old.jpg', 'https://x/left.jpg']), asked = [];
+    const photo = { gone: async u => dead.has(u), page: async r => { asked.push(r.id); return r.id === '1' ? 'https://x/new.jpg' : null; } };
+    const p = (id, cover, de) => ({ id: 'p' + id, slug: 's' + id, stage: 'Live', kind: 'sale', de_listing_id: String(id), core: {}, de: Object.assign({ cover }, de) });
+    const rows = [row('1', { cover: 'https://x/old.jpg' }), row('2', { cover: 'https://x/fine.jpg' }), row('3', { cover: 'https://x/old.jpg' })];
+    const d = fakeDb({ properties: [p(1, 'https://x/old.jpg'), p(2, 'https://x/fine.jpg'), p(3, null), p(4, 'https://x/left.jpg')] });
+    const go = () => applyRun({ client: d, report: report(rows), rows, now: NOW, courtesy: gvc, photo });
+    const covers = () => d.T.properties.map(x => x.de.cover);
+    await go();
+    check('photo: the page\'s own, the list\'s, none, and none once it left the list', covers(), ['https://x/new.jpg', 'https://x/fine.jpg', null, null]);
+    check('photo: only a dead one opens a page', asked, ['1', '3']);
+    await go();
+    check('photo: the one found is kept without opening the page again', [covers()[0], asked], ['https://x/new.jpg', ['1', '3', '3']]);
+    const many = [11, 12, 13, 14, 15].map(n => row(String(n), { cover: 'https://x/old.jpg' })), d2 = fakeDb({ properties: many.map(r => p(r.id, null)) });
+    asked.length = 0;
+    await applyRun({ client: d2, report: report(many), rows: many, now: NOW, courtesy: gvc, photo });
+    check('photo: at most three pages a run', asked.length, COVER.PAGES_A_RUN);
+    const says = st => COVER.isGone('https://media.elliman.com/a.jpg', async () => { if (!st) throw new Error('timeout'); return { status: st }; });
+    check('photo: only 404 and 410 mean gone', [await says(200), await says(404), await says(410), await says(403), await says(503), await says(0)], [false, true, true, false, false, false]);
+    let asked2 = 0; const count = async (u, q) => { asked2++; return { status: 404, q }; };
+    check('photo: an address that isn\'t one of Elliman\'s photo hosts is never asked', [await COVER.isGone('https://127.0.0.1/a', count), await COVER.isGone('http://media.elliman.com/a', count), await COVER.isGone('https://media.elliman.com.example.com/a', count), asked2], [false, false, false, 0]);
+    let how = null; await COVER.isGone('https://samlsprod.blob.core.windows.net/a.jpg', async (u, q) => { how = q.redirect; return { status: 301 }; });
+    check('photo: a redirect is never followed', how, 'manual');
+    check('photo: only an Elliman page is opened', await COVER.readPagePhoto({ goto: () => { throw new Error('opened'); } }, { listingUrl: 'https://example.com/1' }), null);
+  }
+
   /* ---------- a linked listing: DE wins, every change logged ---------- */
   db = fakeDb({ properties: [{ id: 'p1', slug: '100-example-st-residence-4a', stage: 'Live', de_listing_id: '900001', kind: 'sale',
     core: { address: '100 Example St', unit: '4A', price: 1100000, beds: 2, baths: 2, agentIds: ['x'] } }] });
@@ -113,6 +141,19 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   const { normalize } = require('../helper/de/normalize.js');
   const nz = normalize({ coreListingId: 7, propertyLabel: 'Co-op', address: { postalCode: null, neighborhood: 'Lenox Hill', unitNumber: '2B',
     samlsFullAddress: '1 EXAMPLE ST 2B, New York, NY 10021', samlsPartialAddress: '1 EXAMPLE ST 2B' } }, 'featured-sale');
+  const { monthlyRent } = require('../helper/de/normalize.js');
+  const rentRow = (list, close, feed) => { const x = normalize({ coreListingId: 8, listPrice: list, closePrice: close, address: {} }, feed || 'transactions-rental'); return [x.closePrice, x.closeAsGiven]; };
+  check('a rental closes at a month\'s rent: a year\'s and two years\' total are divided, and Elliman\'s figure is kept', [rentRow(5000, 60000), rentRow(3200, 76800), rentRow(3800, 44400)], [[5000, 60000], [3200, 76800], [3700, 44400]]);
+  check('a rental already given by the month is left as it is', [rentRow(12000, 12200), rentRow(3300, 3000), rentRow(2300, 2700)], [[12200, undefined], [3000, undefined], [2700, undefined]]);
+  check('a total that fits no lease, or with no asking rent beside it: no figure, never a guess', [rentRow(9500, 20000), rentRow(3700, 68400), rentRow(null, 3700), rentRow(5000, null)], [[null, 20000], [null, 68400], [null, 3700], [null, undefined]]);
+  check('the edge of near: 15% either way', [monthlyRent(1000, 13800), monthlyRent(1000, 13812), monthlyRent(1000, 10200), monthlyRent(1000, 10188)], [1150, null, 850, null]);
+  check('a sale\'s price is never touched', rentRow(500000, 6000000, 'transactions-sale'), [6000000, undefined]);
+  {
+    const raw = { coreListingId: 8, listPrice: 5000, closePrice: 60000, address: {} }, d2 = fakeDb({ properties: [{ id: 'pr', slug: 'r', stage: 'Rented', de_listing_id: '8', kind: 'rental', core: { address: '100 Example St' } }] }), seen = [];
+    for (let n = 0; n < 3; n++) { await applyRun({ client: d2, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {}, rows: [normalize(raw, 'transactions-rental')] }); seen.push([d2.T.properties[0].core.closePrice, d2.T.properties[0].de.closeAsGiven, d2.T.changes.filter(c => c.field === 'closePrice').length]); }
+    check('three readings of the same lease: divided once, never again, and logged once', seen, Array(3).fill([5000, 60000, 1]));
+  }
+  check('the snapshot keeps the lease\'s total', require('../helper/de/apply.js').snapshot(normalize({ coreListingId: 8, listPrice: 5000, closePrice: 60000, address: {} }, 'transactions-rental')).closeAsGiven, 60000);
   check('deepen normalize: zip, neighbourhood and property label', [nz.zip, nz.neighborhood, nz.propertyLabel], ['10021', 'Lenox Hill', 'Co-op']);
   db = fakeDb({ properties: [{ id: 'pz', slug: 'z', stage: 'Live', de_listing_id: '900001', kind: 'sale', core: { address: '100 Example St', unit: '4A' } }] });
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {}, rows: [row('900001', { propertyLabel: 'Condo' })] });
@@ -218,7 +259,7 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},
     rows: [row('900001', { status: 'ActiveUnderContract', stage: 'In contract' })] });
   const mm = db.T.properties[0].match;
-  check('match after DE: DE ahead of Asana is M1', ((mm || {}).list || []).map(m => [m.code, m.text, m.fixAt]), [['M1', 'DE says In contract; Asana still says Live.', 'Asana']]);
+  check('match after DE: DE ahead of Asana is M1', ((mm || {}).list || []).map(m => [m.code, m.text, m.fixAt]), [['M1', 'DE says In contract; Asana still says Live. Change its Listing Status in Asana.', 'Asana']]);
   check('match after DE: found logged as match', db.T.changes.filter(c => c.source === 'match').map(c => c.new_value), ['M1']);
   const before2 = db.T.changes.length;
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},

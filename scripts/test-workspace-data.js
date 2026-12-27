@@ -125,7 +125,19 @@ check('href per job', [J('p1').href, J('q1').href, J('d1').href], ['job/?listing
 check('price and rooms from DE', [J('p1').price, J('p1').rooms], ['$4,500,000', '4 bd · 4 ba']);
 check('rental price per month', J('p2').price, '$5,000/mo');
 check('chip', [J('p1').chip, J('p2').chip, J('p4').chip, J('q1').chip], ['contract', 'live', 'sold', 'pre']);
-check('stage dates from the change log', J('p1').done, { Prep: '2026-06-08', Live: '2026-09-17', 'In contract': '2026-10-12' });
+check('stage dates from the change log; the first stage, with nothing before it, has no day', J('p1').done, { Live: '2026-09-17', 'In contract': '2026-10-12' });
+{
+  // the day the workspace first saw a listing is not the day it got to its stage (27 Dec: 210 RSD - 10H and two sales of 2025 said so)
+  const first = (over, moves) => W.buildJobs({ properties: [Object.assign({ id: 'f1', slug: 'f1', label: '9 Seen St', kind: 'sale', market: 'NYC', core: { address: '9 Seen St' }, milestones: {} }, over)], pitches: [], devProjects: [],
+    changes: moves.map((x, i) => ({ id: 'f' + i, property_id: 'f1', field: 'stage', at: x[2] + 'T15:00:00Z', old_value: x[0], new_value: x[1], source: 'Asana' })) }, TODAY, { archived: true })[0];
+  const deal = first({ stage: 'In contract', milestones: { contractOn: { on: '2026-10-05' } } }, [[null, 'Accepted offer', '2026-10-01'], ['Accepted offer', 'In contract', '2026-10-08']]);
+  check('first seen at Accepted offer: that stage has no day, the next has Asana\'s', deal.done, { 'In contract': '2026-10-05' });
+  const old = first({ stage: 'Sold' }, [[null, 'Sold', '2026-10-01']]);
+  check('first seen when it was already sold: no year is claimed', [old.archivedWhy, old.movedOn, old.done], ['Sold', null, {}]);
+  const off = first({ stage: 'Off market' }, [[null, 'Live', '2026-10-01'], ['Live', 'Off market', '2026-10-09']]);
+  check('off the market: it still shows it was active, with no day for that', [off.steps, off.done], [['Pitch', 'Prep', 'Live', 'Off market'], { 'Off market': '2026-10-09' }]);
+}
+check('changeTitle: a piece made says so, never the field or the file\'s name', [W.changeTitle({ field: 'piece:showsheet', new_value: 'Showsheet - 9 Seen St - 2026-10-01.pdf', note: 'Showsheet made' }), W.changeTitle({ field: 'piece:brochure', new_value: 'x.pdf' })], ['Showsheet made', 'A piece was made']);
 check('pitch dates fold in', J('p1').done.Pitch, undefined);
 check('pitched date shown on the listing', J('p1').pitchedOn, '2026-06-08');
 check('step index', [J('p1').stageIdx, J('q1').stageIdx], [4, 0]);
@@ -247,6 +259,17 @@ check('failed run with no reason stored', W.asanaHealth({ started_at: '2026-10-2
 check('a 9:30 pm change stays on its own day', W.day('2026-10-13T01:30:00Z'), '2026-10-12');
 check('a plain date is left alone', W.day('2026-10-13'), '2026-10-13');
 check('no date, no NaN', W.fmtDay(null), '');
+{ // a device on Denver time (Matt's PC): a showing still reads on New York's clock and says so; when something synced stays on the reader's own
+  const was = process.env.TZ, ev = (starts_at, o) => W.apptOf(Object.assign({ starts_at, market: 'NYC' }, o));
+  process.env.TZ = 'America/Denver';
+  check('the test really is on Denver time', new Date('2026-12-29T22:30:00Z').getHours(), 15);
+  check('a showing, on a Denver device: 5:30 PM ET, not 3:30', ev('2026-12-29T22:30:00Z'), { day: '2026-12-29', at: '5:30 PM ET' });
+  check('its day is New York\'s too, past midnight there and with no market known', ev('2026-12-30T05:15:00Z', { market: null }), { day: '2026-12-30', at: '12:15 AM ET' });
+  check('summer time as well', ev('2026-07-01T14:00:00Z', { market: 'NJ' }), { day: '2026-07-01', at: '10:00 AM ET' });
+  check('an all-day showing: its day and no time', ev('2026-12-29T05:00:00Z', { all_day: true, market: 'FL' }), { day: '2026-12-29', at: '' });
+  check('a sync time stays on the reader\'s own clock', W.fmtWhen('2026-12-29T22:30:00Z'), 'Tue 29 Dec, 3:30 PM');
+  process.env.TZ = was;
+}
 check('today is the local date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
 check('Monday of a week', W.mondayOf('2026-10-21'), '2026-10-19');
 check('31 Aug minus six months is 28 Feb', W.today(W.addMonths(new Date(2026, 7, 31), -6)), '2026-02-28');
@@ -368,7 +391,7 @@ const loose = W.looseMatch({
   ignoredGids: ['1501'] }, MC);
 check('loose: one DE-only line and one unlinked task', loose.map(l => [l.fixAt, l.item.code, l.item.job]), [['Asana', 'M2', 'DE listing 9101'], ['Asana', 'Link', '7 Lone Pl']]);
 check('loose: plain words and links', [loose[0].item.text, loose[0].item.deUrl, loose[1].item.text, loose[1].item.asanaUrl],
-  ['On DE, not in Asana. DE shows: Douglas Elliman: Test Agent.', 'https://www.elliman.com/x/9101', 'Asana task not linked: another task is linked to the job at this address.', 'https://app.asana.com/0/0/1500']);
+  ['On DE, not in Asana. DE shows: Douglas Elliman: Test Agent.', 'https://www.elliman.com/x/9101', 'Asana task not linked: another task is linked to the listing at this address.', 'https://app.asana.com/0/0/1500']);
 const mgL = W.matchByJob([], [], loose);
 check('loose: one Not linked group, fixed in Asana', [mgL.map(g => g.kind), mgL[0].items.map(i => i.fixAt)], [['loose'], ['Asana', 'Asana']]);
 // Link by hand (tune-up A): each loose line says what it is, so the page can link it to a job or set it aside
@@ -402,10 +425,10 @@ check('dev addresses: Casa Avenida, Le Reve, Westwood', DA.streets().map(s => s.
 const looseM19 = W.looseMatch({ deListings: [{ de_listing_id: '9302', kind: 'rental', gvc_listed: true, property_id: null, raw: { street: '52 E 4TH ST', unit: '10', state: 'NY' } }],
   claims: { '9302': '52 E4, 10FL' } }, MC);
 check('loose: a DE line claimed by a job\'s M19 names that job', [looseM19[0].item.text, !!looseM19[0].item.link],
-  ['On DE, not in Asana. Probably the same listing as 52 E4, 10FL: see that job\'s line.', true]);
+  ['On DE, not in Asana. Probably the same listing as 52 E4, 10FL: see that listing\'s line.', true]);
 // deepen 3b: a cached task no job links to
 const looseNoJob = W.looseMatch({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: [{ gid: '1700', name: '404 Park S - 6A', why: 'no job yet', market: 'NYC' }] } } }, MC);
-check('loose: a task with no job yet says so', looseNoJob[0].item.text, 'Asana task not linked: no job is linked to it yet, so check whether it should be one.');
+check('loose: a task with no job yet says so', looseNoJob[0].item.text, 'Asana task not linked: no listing is linked to it yet, so check whether it should be one.');
 // tune-up B6: the chip colour of a stage
 check('chipOf: each stage\'s chip', ['Live', 'In contract', 'Accepted offer', 'Sold', 'Rented', 'Prep', 'Pitch', undefined].map(W.chipOf),
   ['live', 'contract', 'contract', 'sold', 'sold', 'pre', 'pre', 'pre']);
@@ -680,7 +703,7 @@ check('a one-house development that is a possible return keeps its house as its 
   const made = (homes, o) => Object.assign({ id: 'dM', slug: '12-sample-ln', label: '12 Sample Ln', market: 'NJ', milestones: {}, facts: { kind: 'sfh', homes } }, o);
   check('homesOf: the facts say it, as the row holds them or as a small read names the column', [W.homesOf(made(1)), W.homesOf(made(2)), W.homesOf({ slug: '12-sample-ln', homes: 2 })], [1, 2, 2]);
   check('homesOf: anything but 1 or 2 is nothing', [0, 3, '2', null, [2], true, 1.5].map(h => W.homesOf(made(h))), [0, 0, 0, 0, 0, 0, 0]);
-  check('homesOf: the ten in the list are unchanged, with facts that say nothing', Object.keys(W.HOMES).map(s => W.homesOf({ slug: s, facts: { kind: 'sfh' }, homes: null }) === W.HOMES[s]), Array(10).fill(true));
+  check('homesOf: the nine in the list are unchanged, with facts that say nothing', Object.keys(W.HOMES).map(s => W.homesOf({ slug: s, facts: { kind: 'sfh' }, homes: null }) === W.HOMES[s]), Array(9).fill(true));
   check('a development with homes in its facts folds them as one in the list does', say(build([row('m1', 'dM', '1', 'Prep'), row('m2', 'dM', '2', 'Prep')], [made(2)])), ['dev(1,2)']);
   check('and reads the same from the small column', say(build([row('m1', 'dM', '1', 'Prep')], [{ id: 'dM', slug: '12-sample-ln', label: '12 Sample Ln', market: 'NJ', homes: 1 }])), ['dev(1)']);
   ['ws-jobs.js', 'calendar-page.js'].forEach(f => check(f + ': its small read of developments asks for the homes', /homes:facts->homes/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'js', f), 'utf8')), true));
@@ -742,8 +765,8 @@ check('a one-house development that is a possible return keeps its house as its 
   check('archivedWhy: Sold and Rented say the closing year', [why({ milestones: { closedOn: { on: '2025-03-04', planned: false } } }),
     why({ stage: 'Rented', milestones: { closedOn: { on: '2024-11-30' } } })], ['Sold 2025', 'Rented 2024']);
   check('archivedWhy: no Closing milestone, the close date, then the year of the stage move', [why({ core: { address: '9 Past St', closeDate: '2023-06-01' } }),
-    why({}, { changes: [{ id: 'k1', property_id: 'a1', at: '2022-05-05T15:00:00Z', field: 'stage', new_value: 'Sold' }] }), why({})], ['Sold 2023', 'Sold 2022', 'Sold']);
-  check('archivedWhy: a stage move older than the change window comes in through stageMoves', why({}, { stageMoves: [{ property_id: 'a1', new_value: 'Sold', at: '2019-02-03T15:00:00Z' }, { property_id: 'a1', new_value: 'Live', at: '2018-01-01T15:00:00Z' }] }), 'Sold 2019');
+    why({}, { changes: [{ id: 'k1', property_id: 'a1', at: '2022-05-05T15:00:00Z', field: 'stage', old_value: 'In contract', new_value: 'Sold' }] }), why({})], ['Sold 2023', 'Sold 2022', 'Sold']);
+  check('archivedWhy: a stage move older than the change window comes in through stageMoves', why({}, { stageMoves: [{ property_id: 'a1', old_value: 'In contract', new_value: 'Sold', at: '2019-02-03T15:00:00Z' }, { property_id: 'a1', old_value: 'Prep', new_value: 'Live', at: '2018-01-01T15:00:00Z' }] }), 'Sold 2019');
   check('archivedWhy: Off market', why({ stage: 'Off market' }), 'Off market');
   const lost = { stage: 'Archived', stage_source: 'Matt', milestones: { pitchedOn: { on: '2025-01-05', planned: false } } };
   check('archivedWhy: Archived rows read by who and what', [why(lost), why({ stage: 'Archived', stage_source: 'Matt' }), why({ stage: 'Archived', stage_source: 'DE' }), why({ stage: 'Archived', stage_source: null }), why({ stage: 'Archived', stage_source: 'seed' })],
@@ -775,9 +798,9 @@ check('a one-house development that is a possible return keeps its house as its 
   check('28: closed date from core.closeDate when there is no Closing milestone', work([dp('a6', { milestones: {}, core: { address: '6 Work St', closeDate: '2026-12-01' } })]), ['6: Just Sold postcard not made']);
   check('28: no close date at all: no line', work([dp('a7', { milestones: {} })]), []);
   check('28: an Elliman-only unit sold on Elliman (stage Archived, a close price) counts from the day it moved to Archived',
-    work([dp('a8', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '8 Unit St', closePrice: 900000 } })], { rows: { changes: [{ property_id: 'a8', at: '2026-12-02T15:00:00Z', field: 'stage', new_value: 'Archived' }] } }), ['8: Just Sold postcard not made']);
+    work([dp('a8', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '8 Unit St', closePrice: 900000 } })], { rows: { changes: [{ property_id: 'a8', at: '2026-12-02T15:00:00Z', field: 'stage', old_value: 'In contract', new_value: 'Archived' }] } }), ['8: Just Sold postcard not made']);
   check('28: the same unit moved to Archived 120 days ago: no line',
-    work([dp('a9', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '9 Unit St', closePrice: 900000 } })], { rows: { changes: [], stageMoves: [{ property_id: 'a9', at: '2026-08-10T15:00:00Z', new_value: 'Archived' }] } }), []);
+    work([dp('a9', { stage: 'Archived', stage_source: 'DE', milestones: {}, core: { address: '9 Unit St', closePrice: 900000 } })], { rows: { changes: [], stageMoves: [{ property_id: 'a9', at: '2026-08-10T15:00:00Z', old_value: 'In contract', new_value: 'Archived' }] } }), []);
   check('28: a hand archive that never sold has no postcard line', work([dp('b1', { stage: 'Archived', stage_source: 'Matt', milestones: {}, core: { address: '1 Hand St' } })]), []);
   check('28: a live deal never earns an archived line', work([dp('b2', { stage: 'Live' })]), []);
   check('28: our own purchase never does', work([dp('b3', { side: 'buy' })]), []);

@@ -106,6 +106,12 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('the shared sign-in: no card', await o.page.evaluate(() => document.getElementById('devFactsHost').innerHTML), '');
     await o.ctx.close();
 
+    /* ---------- no unit count typed: the one counted from its homes, as the card's own line says ---------- */
+    const U = (facts, units, extra) => Object.assign({ row: Object.assign({}, HOUSE, { facts: Object.assign({}, HOUSE.facts, facts), overview: { units } }), canEdit: true }, extra);
+    const unitsSay = async opts => { const x = await open(browser, opts), said = ((await facts(x.page)).filter(y => y[0] === 'units')[0] || [])[1]; await x.ctx.close(); return said === undefined ? null : said.replace(/\s+/g, ' '); };
+    check('units: counted, a typed one first, none known, and an agent', [await unitsSay(U({ units: null }, { total: 2 })), await unitsSay(U({ units: 3 }, { total: 2 })), await unitsSay(U({ units: null }, { total: 0 })), await unitsSay(U({ units: null }, null, { canEdit: false, slim: true }))],
+      ['2 Counted from its homes', '3', 'Not set', null]);
+
     /* ---------- loading: skeleton ---------- */
     o = await open(browser, { row: null, loading: true });
     check('loading: skeleton lines in the card', await o.page.evaluate(() => [document.querySelectorAll('#devFactsSkel .skel-line').length, document.getElementById('devFactsSkel').getAttribute('aria-busy')]), [5, 'true']);

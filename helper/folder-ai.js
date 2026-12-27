@@ -3,7 +3,7 @@
 
    For a job the address matching (folder-link.js suggest) can't place, it
    asks Claude Haiku which Drive folder is most likely the job's, or none,
-   with a one-line reason. Folders named for the client ("6A - Brickman"), a
+   with a one-line reason. Folders named for the client ("6A - Sampleton"), a
    different town or a nickname are what it is for.
 
      folderNames(D, row, opts) → ['GVC - New Jersey/New Development/Westwood/House 2', …]

@@ -361,7 +361,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 #rebuildHost{display:contents}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
-@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;min-width:84px;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub],#unitsCard td small{white-space:normal} #unitsCard td .ph{display:none} #unitsCard td a{display:inline-block;padding:14px 0} #alsoRentHost a{display:inline-block;padding:11px 0;margin:-11px 0} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:5px;padding-right:5px}}
+@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td:last-child a{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link)} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;min-width:84px;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub],#unitsCard td small{white-space:normal} #unitsCard td .ph{display:none} #unitsCard td a{display:inline-block;padding:14px 0} #alsoRentHost a{display:inline-block;padding:11px 0;margin:-11px 0} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:5px;padding-right:5px}}
 @media (max-width:900px){
   .hd.has-ph{grid-template-columns:minmax(0,1fr);gap:18px}
   .jh-ph{height:auto;aspect-ratio:3/2}
@@ -597,7 +597,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // a development's own house listings: where it is and who sells it (overhaul 7a)
         kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,kind,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),

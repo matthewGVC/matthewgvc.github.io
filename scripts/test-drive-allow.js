@@ -96,9 +96,9 @@ check('every old top name is readable before the run', ['Pitches', 'Photo', 'Pic
 /* sidecar and system files are never a piece, a photo or a count (slice3 tune-up 3) */
 check('isJunk: sidecars and system files',
   ['GVC Video Clips.m4v.xmpses.xmp', 'a.xmp', 'IMG_1.CR3.xmp', 'clip.xmpses', 'desktop.ini', 'Desktop.ini', 'Thumbs.db', 'thumbs.db', '.DS_Store',
-   '~$Details 2A.docx', '._01.jpg', '.hidden'].map(R.isJunk), Array(12).fill(true));
-check('isJunk: real files are kept', ['GVC Video Clips.m4v', '01.jpg', 'Details 2A.docx', 'xmp notes.pdf', 'Floorplan v2.pdf', 'Thumbs up.jpg'].map(R.isJunk),
-  [false, false, false, false, false, false]);
+   '~$Details 2A.docx', '._01.jpg', '.hidden', '_keep.txt'].map(R.isJunk), Array(13).fill(true));
+check('isJunk: real files are kept', ['GVC Video Clips.m4v', '01.jpg', 'Details 2A.docx', 'xmp notes.pdf', 'Floorplan v2.pdf', 'Thumbs up.jpg', 'Readme - Fact Sheet.pdf', 'keep.txt.pdf', 'README.txt'].map(R.isJunk),
+  Array(9).fill(false));
 const junky = { name: '2A', kind: 'directory', children: [
   { name: 'desktop.ini', kind: 'file' }, { name: 'Details 2A.docx', kind: 'file' }, { name: '~$Details 2A.docx', kind: 'file' },
   { name: 'Video', kind: 'directory', children: [{ name: 'Clip.m4v', kind: 'file' }, { name: 'Clip.m4v.xmpses.xmp', kind: 'file' }, { name: 'Thumbs.db', kind: 'file' }] }] };

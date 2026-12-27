@@ -90,4 +90,4 @@ async function readPageFacts(page, row, propertyType) {
   return parsePageFacts(text, propertyType);
 }
 
-module.exports = { parsePageFacts, moved, needsPage, readPageFacts, PAGE_FACTS };
+module.exports = { parsePageFacts, moved, needsPage, readPageFacts, isDePage, PAGE_FACTS };

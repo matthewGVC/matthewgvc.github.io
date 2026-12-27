@@ -8,18 +8,19 @@
                 <driveRoot>/South Street Development Docs/1. Projects
 
    South Street Development Docs is READ-ONLY and holds deal paperwork. This reader only lists
-   the project's top-level folder names (readdir) and the modified times of the files directly in
-   them (stat). It never opens, copies, moves or renames anything, and it never returns a file
+   the project's top-level folder names (readdir) and the modified times of the files in them and one
+   folder down (stat; an Old or Archive folder is skipped). It never opens, copies, moves or renames anything, and it never returns a file
    name: only folder names, which say what kind of paperwork exists (HUD, Survey, Architecturals).
 
-   A folder counts when it holds at least one file that isn't junk (GVC_DRIVE_RULES.isJunk). Its
-   date is the OLDEST modified time of those files, as a day, always approximate: a HUD folder gets
-   receipts and copies added later, so its first file is the closest to when the thing happened.
-   An in-progress folder (an application, progress photos) keeps its newest day as `seen`. The meaning of
-   each folder name is assets/js/dev-ssdg-map.js.
+   A folder counts when it holds at least one file that isn't junk (GVC_DRIVE_RULES.isJunk). A file's
+   day is the day it was saved, not the day a thing happened (four closings read months late, 2026-12-27),
+   so a done step carries NO date here: the date comes from Asana, or by hand from the signed statement.
+   A preliminary statement ("Prelim HUD") comes before the closing and proves nothing. An in-progress
+   folder (drawings, an application, progress photos) keeps its newest file's day as `seen`, the last time
+   anything moved, never shown as a start. The meaning of each folder name is assets/js/dev-ssdg-map.js.
 
    entries    milestone entries by key, in the shape of dev_projects.milestones (source 'SSDG',
-              auto, approx, evidence 'ssdg:<folder name>'); an applied permit is
+              auto, approx, evidence 'ssdg:<folder name>'), with no `on`; an applied permit is
               { done: false, inProgress: true, seen } with no `on`.
    diligence  ['Survey', 'Geotech', ...]: due-diligence work that exists, for facts.diligence
    unmapped   folder names that mean nothing here (for Matt to look at, never guessed)
@@ -50,19 +51,25 @@ function day(ms) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
-// the oldest and newest modified times of the real files directly in a folder; null when it has none
-function fileTimes(dir) {
+const OLD = /^(old|archive|_archive)\b/i, PRELIM = /\bprelim/i;
+
+// the newest modified time of the real files in a folder and one folder down; null when it has none
+function newestIn(dir, skip, deeper) {
   let names;
   try { names = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return null; }
-  let lo = null, hi = null;
+  let hi = null;
   names.forEach(d => {
-    if (!d.isFile() || RULES.isJunk(d.name)) return;
+    if (d.isDirectory() && !deeper && !OLD.test(d.name)) {
+      const t = newestIn(path.join(dir, d.name), skip, true);
+      if (t !== null && (hi === null || t > hi)) hi = t;
+      return;
+    }
+    if (!d.isFile() || RULES.isJunk(d.name) || (skip && skip.test(d.name))) return;
     let st;
     try { st = fs.statSync(path.join(dir, d.name)); } catch (e) { return; }
-    if (lo === null || st.mtimeMs < lo) lo = st.mtimeMs;
     if (hi === null || st.mtimeMs > hi) hi = st.mtimeMs;
   });
-  return lo === null ? null : { lo, hi };
+  return hi;
 }
 
 function readProject(folder, o) {
@@ -78,20 +85,19 @@ function readProject(folder, o) {
   const out = { exists: true, entries: {}, diligence: [], unmapped: [] };
   kids.forEach(k => {
     if (!k.isDirectory()) return;
-    const when = fileTimes(path.join(top, k.name));
+    const m = MAP.read(k.name), when = newestIn(path.join(top, k.name), m && m.key && !m.inProgress ? PRELIM : null);
     if (when === null) return;                       // an empty folder says nothing
-    const m = MAP.read(k.name);
     if (!m) { out.unmapped.push(k.name); return; }
+    if (m.nothing) return;
     if (m.diligence) { if (out.diligence.indexOf(m.diligence) === -1) out.diligence.push(m.diligence); return; }
-    const on = day(when.lo), seen = day(when.hi), evidence = 'ssdg:' + k.name, had = out.entries[m.key];
+    const seen = day(when), evidence = 'ssdg:' + k.name, had = out.entries[m.key];
     if (m.inProgress) {
-      // an application is never done here; a done entry for the key (none today) would win
-      if (!had) out.entries[m.key] = { done: false, inProgress: true, seen, source: 'SSDG', auto: true, evidence };
-      else if (had.inProgress && seen > had.seen) had.seen = seen;
+      // never done here; of two folders for one key (Architecturals and Floor Plans) the newer one speaks
+      if (!had || (had.inProgress && seen > had.seen)) out.entries[m.key] = { done: false, inProgress: true, seen, source: 'SSDG', auto: true, evidence };
       return;
     }
-    // two folders for one key (Architecturals and Floor Plans): the earlier day is when it first happened
-    if (!had || had.inProgress || on < had.on) out.entries[m.key] = { done: true, on, approx: true, source: 'SSDG', auto: true, evidence };
+    // approx: a step with no day gives way to any source that has one
+    if (!had || had.inProgress) out.entries[m.key] = { done: true, approx: true, source: 'SSDG', auto: true, evidence };
   });
   // a project folder with nothing readable in it (still syncing, or emptied) says nothing: treated as not there, so it wipes nothing
   if (!Object.keys(out.entries).length && !out.diligence.length && !out.unmapped.length) return NONE();

@@ -914,7 +914,7 @@ function part(n) {
     p = t.page;
     const said = k => text(p, 'li[data-ms="' + k + '"]');
     check('new dev: each milestone says where it came from', [(await said('renders')).includes('From Elliman'), (await said('renders')).includes('about'), (await said('floorplans')).includes('From Asana'),
-      (await said('architecturals')).includes('From the South Street folder'), (await said('architecturals')).includes('in progress since'), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
+      (await said('architecturals')).includes('From the South Street folder'), /in progress(?! since)/.test(await said('architecturals')) && /newest file 2 Apr/.test(await said('architecturals')), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
     check('new dev: an in-progress milestone is no planned date', (await said('architecturals')).includes('(planned)'), false);
     check('new dev: an in-progress milestone has the ring dot; a done one the full dot; a turned-down one neither', await p.evaluate(() => ['architecturals', 'agreement', 'permits'].map(k => document.querySelector('li[data-ms="' + k + '"] .dt').className)), ['dt ip', 'dt m', 'dt']);
     await p.setViewportSize({ width: 375, height: 800 });
@@ -923,7 +923,7 @@ function part(n) {
     check('new dev: the owner sees Turned down, with Restore', [(await said('permits')).includes('Turned down by Matt Bloomfield'), !!(await p.$('[data-restore="permits"]'))], [true, true]);
     check('new dev: the units come right after the steps, the facts and milestones at the foot', await p.evaluate(() => { const at = ['ovHost', 'unitsCard', 'schedHost', 'devCardHost'].map(i => document.getElementById(i)); return at.every((e, i) => !i || !!(at[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
     check('new dev: the Facts card shows the town and completion', [(await text(p, '#devFactsHost')).includes('Brielle'), (await text(p, '#devFactsHost')).includes('Q4 2027')], [true, true]);
-    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 have no listing yet', true);
+    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 have no listing yet, so they aren\'t shown', true);
     await p.click('[data-restore="permits"]');
     await settle(p);
     const rs = t.saves[0] || {};
@@ -994,7 +994,7 @@ function part(n) {
     ['2 of 5 steps done', ['Late: Roofing', 'Next: Stairs']]);
   check('build: the budget says what is spent of what, and how far over in its header', [await text(p, '#budgetCard .b-sum'), await text(p, '#budgetCard .card-n')], ['$58,500 spent of $50,000', '$12,500 over, 1 line']);
   check('build: where it is heading, and what the sheet needs looked at, behind one link', [await p.$eval('[data-fold="budget-heading"]', b => b.getAttribute('aria-expanded') !== null), await text(p, '[data-fold="budget-heading"]'), await text(p, BC + ' > p'), await p.$$eval(BC + ' li', e => e.map(x => x.textContent))],
-    [true, 'Where it is heading, 3 to check', OVER, ['No estimate yet: Landscaping.', 'The sheet\'s TOTAL row says $60,000 spent; its lines add up to $58,500. This page uses the lines.', '1 payment with no receipt linked.']]);
+    [true, 'Expected final cost, 3 to check', OVER, ['No estimate yet: Landscaping.', 'The sheet\'s TOTAL row says $60,000 spent; its lines add up to $58,500. This page uses the lines.', '1 payment with no receipt linked.']]);
   check('build: no Next milestone card', await p.$('#nextCard'), null);
   check('build: the header names the development\'s phase, and the build step in its hover', [await text(p, 'h1 .pill'), /^Now: Construction/.test(await p.$eval('h1 .pill', e => e.title))], ['Design', true]);
   const bands = () => p.$$eval('.g-tog', e => e.map(b => b.querySelector('b').textContent + ': ' + b.querySelector('span').textContent + (b.getAttribute('aria-expanded') === 'true' ? ', open' : '')));
@@ -1026,7 +1026,7 @@ function part(n) {
   check('build: with upgrades, the sum follows', [(await text(p, '#budgetCard .b-sum')).split(' of ')[1], await p.$$eval('.blines li', e => e.length)], ['$80,000', 4]);
   check('build: the over line is marked', await p.$$eval('.blines li.over .bl-n', e => e.map(d => d.textContent)), ['Lumber']);
   check('build: payments newest first, missing receipt shown', [await text(p, '[data-fold="budget-pays"]'), await p.$$eval('.pays tbody tr td:first-child', e => e.map(d => d.textContent)), await text(p, '.pays .miss')],
-    ['2 payments', ['20 May', '16 Dec 2025'], 'Missing']);
+    ['2 payments', ['20 May 2026', '16 Dec 2025'], 'Missing']);
   await p.click('#budgetChange');
   await p.fill('#budgetSheet', 'https://example.com/nope');
   await p.click('#budgetLink [type="submit"]');
@@ -1210,6 +1210,13 @@ function part(n) {
   check('a Le Reve unit with a deal shows Open: the page asks for each house\'s Elliman id', await t.page.evaluate(() => performance.getEntriesByType('resource')
     .some(e => /\/properties\?dev_project_id=eq\.d2&select=[^&]*de_listing_id/.test(decodeURIComponent(e.name)))), true);
   await t.ctx.close();
+  // a rental reads For rent with its month, and a home whose listing here is off the market isn't for sale
+  RU.properties[RU.properties.length - 1].stage = 'Off market';
+  RU.de_listings[0].kind = 'rental'; RU.de_listings[0].raw.price = 6500;
+  t = await open(browser, { rows: RU, path: '/workspace/job/?dev=le-reve' });
+  check('units: a rental says so, and one taken off the market isn\'t for sale', [await text(t.page, '#unitsCard .card-n'), await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => r.cells[0].textContent + ' ' + r.cells[3].textContent + ' ' + r.cells[4].firstChild.textContent)), t.errors],
+    ['1 for rent, 1 in contract, 1 off market', ['E $6,500/mo For rent', 'C $4,499,000 In contract', 'B $4,799,000 Off market'], []]);
+  await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?dev=619-example-ave' });
   check('units: a development with no known street and no houses has no Units card', await t.page.$('#unitsCard'), null);
   await t.ctx.close();
@@ -1390,6 +1397,13 @@ function part(n) {
     const v5 = g.versions[5] || {};
     return [Object.keys(g.versions), (v5.branded || {}).path, (v5.unbranded || {}).path, !!v5.blank, g.alternates.length, (g.versions[4] || {}).branded && g.versions[4].branded.path];
   }), [['4', '5'], 'Floorplan/Branded/x v5.svg', 'Floorplan/Unbranded/x v5.svg', false, 0, 'Floorplan/v4/x v4.jpg']);
+  check('floorplans: an archived plan is never a version, whatever its number', await p.evaluate(() => {
+    const g = window.GVC_JP.floorplans.group([
+      { path: 'Floorplan/Archive/x v3.pdf', name: 'x v3.pdf', modified: '2026-10-20', archived: true },
+      { path: 'Floorplan/Archive/x Alternate.jpg', name: 'x Alternate.jpg', modified: '2026-10-20', archived: true },
+      { path: 'Floorplan/x.jpg', name: 'x.jpg', modified: '2026-10-01', archived: false }]);
+    return [Object.keys(g.versions), g.versions[0].branded.path, g.alternates.length];
+  }), [['0'], 'Floorplan/x.jpg', 0]);
   check('floorplans: no Record new version button', await p.$$eval('#fpNew', e => e.length), 0);
   /* Make Floorplan: the reason with no Design files, then the exact prompt with some */
   check('prompt: button present', await p.$$eval('#fpMake', e => e.length), 1);
@@ -4740,7 +4754,7 @@ function part(n) {
     RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
     await go(RU2, '/workspace/job/?dev=le-reve');
     check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
-      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet', []]);
+      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet, so they aren\'t shown', []]);
     await t.ctx.close();
 
     /* the schedule: late, next, the land, and a phone */

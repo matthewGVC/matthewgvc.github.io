@@ -50,6 +50,7 @@ uses it standalone. The Buyer Package does not use it.
 | `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. The helper fills it; the Errors page also updates a row (`property_id`, `ignored`: linking a listing, "Not ours") for the owner, admins, marketing and ops (0035). | 0005 |
 | `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). The helper fills it; the Errors page also updates a row (`property_id`, `ignored`: linking, "Ignore") for the owner, admins, marketing and ops (0035). | 0006 |
 | `asana_people` | The allowlisted 👋 People fields (D71): roster drift and M16. Written by the helper and the owner (0035). | 0006 |
+| `source_findings` | What a check of the signed papers or the public record found wrong in a listing's Asana task (Errors M45): the field, what Asana held then, what the source says and what to do. No price and no person's name. Added by hand in Supabase; read by the helper only. | 0061 |
 | `match_claims` | Who claimed or fixed each error on the Errors page. Owner, admin and marketing write; every member reads. | 0011 |
 | `dev_budgets` | A development's pro-forma sheet link and what the helper keeps of it (D112). Owner, admin and the helper write it (`may_see_budgets`); owner, admin, ops and the helper read it (`may_read_budgets`; the shared sign-in lost it in 0034). | 0015 |
 | `piece_requests` | The queue of pieces to make from a job. Make or Update adds a row; the desktop helper claims the oldest waiting row and marks it done or failed. | 0017 |

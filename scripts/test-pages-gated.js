@@ -110,7 +110,8 @@ const state = page => page.evaluate(() => ({
   }
   // the track record (R5): everyone on the team is let in (what each is given there is test-deals-page.js's); the shared sign-in is refused
   for (const [who, ok] of [['owner', true], ['admin', true], ['ops', true], ['marketing', true], ['agent', true], ['shared', false]]) {
-    for (const p of ['/workspace/deals/', '/workspace/deals/?id=0d0d0000-0000-4000-8000-000000000001']) {
+    // the shared sign-in's refusal on one deal's address is test-deals-page.js's ("who gets in"), which also sees that no deal is asked for
+    for (const p of ok ? ['/workspace/deals/', '/workspace/deals/?id=0d0d0000-0000-4000-8000-000000000001'] : ['/workspace/deals/']) {
       t = await openPage(browser, who, p);
       check(who + ' on ' + p + ': ' + (ok ? 'allowed' : 'refused, main hidden'), await state(t.page), ok ? { hidden: false, refusal: null } : { hidden: true, refusal: REFUSAL });
       await t.ctx.close();

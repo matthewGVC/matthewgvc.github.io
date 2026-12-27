@@ -576,6 +576,15 @@ function part(n) {
       check('dismissed, ops ' + mk + ': ' + (n ? 'sees the New York line' : 'does not see a New York line'), await t.page.$$eval('#dismissed .mline', e => e.length), n);
       await t.ctx.close();
     }
+    // Dismissed covers exactly the lines each person sees on the list, another state's developments included (Matt, 2026-12-14: "yes ops should see errors for other states devs")
+    const keysIn = (p, box) => p.$$eval(box + ' .mline[data-id]:not([data-id=""])', e => e.map(li => li.dataset.table + ' ' + li.dataset.id + ' ' + li.dataset.key).sort());
+    const elsewhere = hide => { const R = rowsFor(); R.dev_projects.forEach(d => { d.market = 'NJ'; }); if (hide) R.properties.concat(R.dev_projects).forEach(x => { const m = x.match; if (m) m.dismissed = Object.fromEntries((m.list || []).map(l => [l.key, { values: l.values, reason: 'made up', by: 'Pat Example', at: '2026-12-01T12:00:00Z' }])); }); return R; };
+    for (const [role, mks] of [['owner', null], ['admin', null], ['marketing', null], ['ops', ['NYC']], ['ops', ['NJ', 'FL']]]) {
+      const who = [{ name: 'Olly Example', initials: 'OE', role, market: mks && mks[0], markets: mks }];
+      t = await open(browser, { path: '/workspace/match/', rows: elsewhere(false), members: who }); const open1 = await keysIn(t.page, '#groups'); await t.ctx.close();
+      t = await open(browser, { path: '/workspace/match/', rows: elsewhere(true), members: who }); const shut1 = await keysIn(t.page, '#dismissed'), left1 = await keysIn(t.page, '#groups'); await t.ctx.close();
+      check('dismissed, ' + role + (mks ? ' ' + mks.join(' and ') : '') + ': the same lines as the list, a New Jersey development\'s too', [shut1, left1, open1.some(k => /^dev_projects /.test(k))], [open1, [], true]);
+    }
     // the desktop app's next read: a dismissal is kept, one that was undone stays undone
     const MC = require('../assets/js/match-check.js'), L3 = withHid().properties.find(x => x.id === 'p1').match;
     const kept = MC.merge(L3, L3.list, '2026-12-27T12:00:00Z').match, gone = MC.merge({ list: L3.list, dismissed: {} }, L3.list, '2026-12-27T12:00:00Z').match;

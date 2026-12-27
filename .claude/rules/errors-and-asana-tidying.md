@@ -22,7 +22,7 @@ listing is linked to and roster differences are cards of their own below. An ope
 
 A dismissed line has a way back: **Undo** in the bar at the foot of the screen (it stays until the next thing is done, never on a timer), and the folded **Dismissed** card, which lists only the lines
 that person could dismiss, drawn by the same rows and states as the list. Both read the row again, take that one key out of `match.dismissed` and save under the version check, so nobody's change is
-overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. The database lets an ops manager write any development's `match`, as Dismiss needs; the page shows them only their own states'.
+overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. An ops manager's covers other states' developments too, as their list does (Matt, 2026-12-14).
 
 ## When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself

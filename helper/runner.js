@@ -55,8 +55,10 @@ function createRunner(o) {
       const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted)
         || (notOk && ((r.report && r.report.aborted) || r.aborted || runReason(r.errors) || 'The run did not finish cleanly'));
       results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
+      if (r && r.warnings && r.warnings.length) results[k].warnings = r.warnings.slice();
     }
     catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }
+    if (results[k].warnings) console.log(new Date().toLocaleString() + ' ' + k + ': ' + results[k].warnings.join('; ').slice(0, 400));
     // one line in the log when a job starts failing and one when it works again, never one a minute
     const failed = !results[k].ok, was = !!(before && !before.ok);
     if (failed !== was) console.log(new Date().toLocaleString() + ' ' + k + (failed ? ' failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200) : ' works again'));
@@ -108,8 +110,6 @@ function createRunner(o) {
     stop: () => { clearInterval(timer); clearInterval(pollTimer); }
   };
 }
-
-const NIGHTLY_KEEP = 14;
 
 /* the Asana jobs, only when the config holds a token; all share one in-flight run
    (opts.fetch: a stand-in for Asana, for tests) */
@@ -321,11 +321,8 @@ async function startRunner(cfg) {
       ...driveFollowJobs(cfg, client),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
-      backup: async () => {
-        await require('./backup.js').backup({ client, outDir: nightlyDir(exportsDir) });
-        const old = fs.readdirSync(exportsDir).filter(f => /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(f)).sort().reverse().slice(NIGHTLY_KEEP);
-        old.forEach(f => fs.rmSync(path.join(exportsDir, f), { recursive: true, force: true }));
-      }
+      // the copy off this PC is made only once Matt has run helper/backup-key.js (backup-copy.js)
+      backup: () => require('./backup.js').nightly({ client, home: cfg.home, outDir: nightlyDir(exportsDir), copyTo: 'G:\\My Drive\\GVC Workspace Backups' })
     }
   });
   runner.start();

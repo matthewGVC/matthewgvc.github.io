@@ -29,6 +29,8 @@ const setup = o => {
     s.x.t += MIN; const again = s.make(); await again.beat({}); await again.beat({ backup: good(s.x.t) });
     check('it works again: one more', s.sent.map(m => m.subject).slice(1), ['Workspace: the nightly backup is working again']);
     s.x.t += MIN; await again.beat({ backup: bad(s.x.t) }); check('a new failure is a new email', s.sent.length, 3);
+    s.x.t += MIN; await again.beat({ backup: Object.assign(good(s.x.t), { warnings: ['a table lost most of its rows'] }) });
+    check('a backup that finished with something to say is told too', [s.sent.length, /Working again: the nightly backup\./.test(s.sent[3].html), /Not working: part of the nightly backup/.test(s.sent[3].html)], [4, true, true]);
   }
   {
     const s = setup(), h = s.make();

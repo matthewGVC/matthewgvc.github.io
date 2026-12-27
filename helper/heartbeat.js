@@ -31,7 +31,7 @@ const WATCH_URL = 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/
 
 /* what each job does, in the team's words; daily ones are told about at once */
 const JOBS = {
-  backup: ['the nightly backup', true], factsBackup: ['the nightly backup of the listings\' facts', true], de: ['the daily Elliman read', true],
+  backup: ['the nightly backup', true], backupPart: ['part of the nightly backup (the rest was saved)', true], factsBackup: ['the nightly backup of the listings\' facts', true], de: ['the daily Elliman read', true],
   scan: ['the nightly look through the Drive folders', true], asanaFull: ['the nightly full Asana read', true], people: ['the nightly read of the team\'s contacts in Asana', true],
   leads: ['the daily lead counts', true], newsletter: ['the Delray newsletter sign-ups', true], pipeline: ['the daily new development pipeline read', true],
   closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
@@ -46,8 +46,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 function decide(state, results, now) {
   const was = state && typeof state === 'object' ? state : {};
   const failing = Object.assign({}, was.failing), broke = [], back = [], away = was.beat && now - was.beat >= QUIET_MS ? was.beat : null;
-  Object.keys(results || {}).forEach(k => {
-    const r = results[k];
+  const all = Object.assign({}, results);   // a backup that finished with something to say is a problem of its own (backup.js warnings)
+  if (all.backup && all.backup.ok) all.backupPart = { at: all.backup.at, ok: !all.backup.warnings };
+  Object.keys(all).forEach(k => {
+    const r = all[k];
     if (r.ok === false) {
       const f = failing[k] = Object.assign({}, failing[k] || { since: Date.parse(r.at) || now, told: false });
       const daily = JOBS[k] ? JOBS[k][1] : true;

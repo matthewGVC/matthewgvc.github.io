@@ -7,7 +7,8 @@
      { action: 'mint' }                  → { access_token, expires_in }, or 409 { need: 'consent' }
      { action: 'forget' }                → drops it
 
-   Only active members. The permission lives in google_tokens, which no page can
+   Only active members with one of the team's roles (ROLES): never the shared screen, the helper or a builder's site
+   lead. Someone with no active member row also has any kept permission deleted. The permission lives in google_tokens, which no page can
    read; Google's client secret is the GOOGLE_CLIENT_SECRET secret (Supabase →
    Edge Functions → Secrets, set by Matt), never in the repo. Nothing is logged
    but plain failures.
@@ -16,6 +17,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const CLIENT_ID = '537755129990-08phgja5558aa7lifp0mo15c711go2jp.apps.googleusercontent.com';   // public
 const ORIGINS = ['https://matthewgvc.github.io', 'http://localhost:8080'];
+
+// who may have a permission kept or a pass made
+const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team'];
 
 function cors(req: Request) {
   const o = req.headers.get('origin') || '';
@@ -38,14 +42,19 @@ Deno.serve(async (req) => {
   const { data: u } = await admin.auth.getUser(jwt);
   const user = u && u.user;
   if (!user) return reply(req, 401, { error: 'Sign in again.' });
-  const { data: m } = await admin.from('members').select('role').eq('user_id', user.id).eq('active', true).maybeSingle();
-  if (!m) return reply(req, 403, { error: 'Not on the team list.' });
+  const { data: m, error: unread } = await admin.from('members').select('role').eq('user_id', user.id).eq('active', true).maybeSingle();
+  // a list that couldn't be read is not an answer: nothing is deleted on it
+  if (unread) return reply(req, 500, { error: 'The team list could not be checked. Try again in a minute.' });
+  if (!m) {
+    await admin.from('google_tokens').delete().eq('user_id', user.id);
+    return reply(req, 403, { error: 'Not on the team list.' });
+  }
 
   let body: { action?: string; refresh_token?: string } = {};
   try { body = await req.json(); } catch (_) { /* empty */ }
 
-  // a builder's site lead (0041) is from outside the team: their Drive is never kept or read here (dropping it is always allowed)
-  if (m.role === 'site' && body.action !== 'forget') return reply(req, 403, { error: 'Not for this sign-in.' });
+  // any other role (a builder's site lead is from outside the team, 0041): their Drive is never kept or read here (dropping it is always allowed)
+  if (!ROLES.includes(m.role) && body.action !== 'forget') return reply(req, 403, { error: 'Not for this sign-in.' });
 
   if (body.action === 'store') {
     if (!body.refresh_token || typeof body.refresh_token !== 'string') return reply(req, 400, { error: 'No permission to keep.' });

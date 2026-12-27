@@ -30,6 +30,7 @@ const { PIECES } = require('./pieces.js');
 const { pieceDir } = require('./pdf/piece-folder.js');
 const { archivePrevious, archiveOlder } = require('./pdf/archive.js');
 const { insideJobPiece } = require('./pdf/guard.js');
+const { placeTrouble, realTrouble } = require('./drive-guard.js');
 const { savePdf } = require('./pdf/name.js');
 
 const RENDER_MS = 3 * 60 * 1000;
@@ -89,12 +90,22 @@ function pngOf(image) {
   return buf;
 }
 
-/* The job's folder on this computer, checked before anything is drawn: a folder linked, a path that
-   stays under the Drive root (junctions too), and no paperwork word or folder anywhere in it. */
+/* what the person pressing Make is told when the folder is somewhere the helper never writes (drive-guard.js) */
+const NOT_HERE = {
+  ssdg: 'This job\'s folder is in South Street Development Docs, which the workspace only reads. Link the job to its GVC folder, then press Make again.',
+  off: 'This job\'s folder isn\'t on a GVC listings drive, so nothing was made. Link the job to its GVC folder, then press Make again.'
+};
+
+/* The job's folder on this computer, checked before anything is drawn: a folder linked, a path on a market drive (a
+   pitch's may be in the pitches folder) and never under South Street Development Docs, a path that stays under the Drive
+   root and lands in such a place too (junctions), and no paperwork word or folder anywhere in it. */
 function jobFolderOf(row, root, noun) {
   if (!row.drive_folder) throw fail(409, 'This ' + noun + ' has no Drive folder linked.');
   const segs = String(row.drive_folder).split(/[\\/]+/).filter(Boolean);
   if (segs.length < 2 || segs.some(s => /^[.\s]+$/.test(s) || /[:"<>|*?]/.test(s))) throw fail(400, 'The ' + noun + '\'s Drive folder isn\'t a path the helper writes to.');
+  const may = { pitch: noun === 'pitch' };
+  const away = placeTrouble(row.drive_folder, may);
+  if (away) throw fail(403, NOT_HERE[away]);
   if (placePaperwork(segs)) throw fail(403, 'The workspace doesn\'t write into that folder.');
   const jobAbs = path.resolve(root, ...segs);
   if (jobAbs.indexOf(root + path.sep) !== 0) throw fail(400, 'The ' + noun + '\'s Drive folder isn\'t a path the helper writes to.');
@@ -103,6 +114,8 @@ function jobFolderOf(row, root, noun) {
   if (fs.realpathSync(jobAbs).toLowerCase().indexOf(fs.realpathSync(root).toLowerCase() + path.sep) !== 0) {
     throw fail(403, 'The ' + noun + '\'s Drive folder points outside the shared drives.');
   }
+  const lands = realTrouble(root, jobAbs, may);
+  if (lands) throw fail(403, NOT_HERE[lands]);
   return jobAbs;
 }
 

@@ -5,9 +5,11 @@
 
    Listens on http://127.0.0.1:47610 only (never the office network).
    Every request must come from the workspace's own address
-   (https://matthewgvc.github.io, or http://localhost:8080 while testing),
-   and every route except /health must carry the pairing code
-   (header X-GVC-Pair) that `node helper/pair.js` prints. Chrome's
+   (https://matthewgvc.github.io; the local preview at http://localhost:8080
+   only when config.json says "allowLocalSite": true), and every route except
+   /health must carry the pairing code (header X-GVC-Pair) that
+   `node helper/pair.js` prints. After 20 different wrong codes in 15 minutes no code is
+   accepted until they have passed, or the helper is restarted. Chrome's
    "private network" preflight is answered so the https site may call it.
 
      node helper/server.js          start (Task Scheduler does this at log on)
@@ -18,11 +20,13 @@
    ============================================================ */
 'use strict';
 
-const http = require('http');
+const http = require('http'), crypto = require('crypto');
 const { loadConfig } = require('./config.js');
 const VERSION = require('./package.json').version || '0.1.0';
 
-const ORIGINS = ['https://matthewgvc.github.io', 'http://localhost:8080'];
+const SITE = 'https://matthewgvc.github.io', LOCAL_SITE = 'http://localhost:8080';
+const MAX_WRONG = 20, WRONG_MS = 15 * 60 * 1000;
+const LOCKED = 'Too many wrong pairing codes. Wait 15 minutes, or restart the desktop app, then try again.';
 const MAX_BODY = 1024 * 1024;
 const routes = {};
 let runner = null;   // the daily jobs (runner.js), started only with the helper's account
@@ -68,10 +72,30 @@ function readBody(req, limit) {
   });
 }
 
+/* The pairing code, checked in a time that says nothing about how close a guess was. → 'ok', 'no', or 'locked' once
+   MAX_WRONG different wrong codes came in the last WRONG_MS (then even the right one waits, or a guess would still be
+   answered). No code at all isn't a guess, and one wrong code sent again and again is one guess: a browser left with an
+   old code asks every few seconds and must not lock the others out. */
+function pairing(cfg) {
+  const clock = cfg.now || Date.now;
+  const digest = s => crypto.createHash('sha256').update(String(s)).digest();
+  const wrong = new Map();   // digest of the code → when it last came
+  return code => {
+    wrong.forEach((at, k) => { if (clock() - at >= WRONG_MS) wrong.delete(k); });
+    if (!code) return 'no';
+    if (wrong.size >= MAX_WRONG) return 'locked';
+    if (crypto.timingSafeEqual(digest(code), digest(cfg.pairCode))) return 'ok';
+    wrong.set(digest(code).toString('hex'), clock());
+    return 'no';
+  };
+}
+
 function handle(cfg) {
+  const origins = cfg.allowLocalSite === true ? [SITE, LOCAL_SITE] : [SITE];
+  const check = pairing(cfg);
   return (req, res) => {
     const origin = req.headers.origin;
-    const allowed = ORIGINS.indexOf(origin) !== -1;
+    const allowed = origins.indexOf(origin) !== -1;
     const path = req.url.split('?')[0];
 
     if (!allowed) return send(res, 403, { ok: false, error: 'Not allowed from here.' });
@@ -90,13 +114,15 @@ function handle(cfg) {
 
     if (req.method === 'GET' && path === '/health') {
       // unpaired: liveness only; the account and run details only for a paired browser
-      const paired = req.headers['x-gvc-pair'] === cfg.pairCode;
+      const paired = check(req.headers['x-gvc-pair']) === 'ok';
       const body = { ok: true, version: VERSION, paired };
       if (paired) { body.account = !!(cfg.helperEmail && cfg.helperPassword); body.lastRuns = runner ? runner.lastRuns() : {}; body.asana = healthAsana(cfg, runner); body.usage = runner && runner.usage ? runner.usage() : null; }
       return send(res, 200, body, origin);
     }
 
-    if (req.headers['x-gvc-pair'] !== cfg.pairCode) {
+    const pair = check(req.headers['x-gvc-pair']);
+    if (pair === 'locked') return send(res, 429, { ok: false, error: LOCKED }, origin);
+    if (pair !== 'ok') {
       return send(res, 403, { ok: false, error: 'This browser isn\'t paired with the helper yet.' }, origin);
     }
 

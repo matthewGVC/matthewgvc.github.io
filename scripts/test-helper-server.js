@@ -54,7 +54,7 @@ function req(method, p, headers, body) {
   check('capture and render load the config first',
     ['de/capture.js', 'pdf/render.js'].every(f => /require\('\.\.\/config\.js'\)/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', f), 'utf8'))), true);
 
-  const cfg = Object.assign(loadConfig(), { port: 0 });   // 0: a free port, so two test runs at once never clash
+  const cfg = Object.assign(loadConfig(), { port: 0, allowLocalSite: true });   // 0: a free port, so two test runs at once never clash
   check('config created', fs.existsSync(path.join(process.env.GVC_HELPER_HOME, 'config.json')), true);
   check('pair code is 6 digits', /^\d{6}$/.test(cfg.pairCode), true);
   check('default site', cfg.siteBase, 'https://matthewgvc.github.io');
@@ -454,21 +454,21 @@ function req(method, p, headers, body) {
   const { insideJobPiece } = require('../helper/pdf/guard.js');
   const { archivePrevious } = require('../helper/pdf/archive.js');
   const pRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-piece-'));
-  const job = n => path.join(pRoot, 'GVC - Test', n);
+  const job = n => path.join(pRoot, 'GVC - New Jersey', n);
   ['1 Example St', '2 Example St', '3 Example St', '5 Example St', '1 Example St/Contracts'].forEach(n => fs.mkdirSync(job(n), { recursive: true }));
   fs.mkdirSync(path.join(job('2 Example St'), 'Show Sheet'));
   fs.mkdirSync(path.join(job('3 Example St'), 'Show Sheet'));
   fs.mkdirSync(path.join(job('3 Example St'), 'marketing', 'SHOWSHEETS'), { recursive: true });
   fs.writeFileSync(path.join(job('1 Example St'), 'Exclusive - Jane Client.pdf'), 'paper');
   const ROWS = {
-    p1: { id: 'p1', drive_folder: 'GVC - Test/1 Example St', label: '1 Example St 4A', market: 'NYC', core: { address: '1 Example St', unit: '4A' } },
-    p2: { id: 'p2', drive_folder: 'GVC - Test/2 Example St', label: '2 Example St', market: 'NJ', core: { address: '2 Example St' } },
-    p3: { id: 'p3', drive_folder: 'GVC - Test/3 Example St', label: '3 Example St', market: 'NJ', core: { address: '3 Example St' } },
-    p5: { id: 'p5', drive_folder: 'GVC - Test/5 Example St', label: '5 Example St', market: 'FL', core: { address: '5 Example St' } },
+    p1: { id: 'p1', drive_folder: 'GVC - New Jersey/1 Example St', label: '1 Example St 4A', market: 'NYC', core: { address: '1 Example St', unit: '4A' } },
+    p2: { id: 'p2', drive_folder: 'GVC - New Jersey/2 Example St', label: '2 Example St', market: 'NJ', core: { address: '2 Example St' } },
+    p3: { id: 'p3', drive_folder: 'GVC - New Jersey/3 Example St', label: '3 Example St', market: 'NJ', core: { address: '3 Example St' } },
+    p5: { id: 'p5', drive_folder: 'GVC - New Jersey/5 Example St', label: '5 Example St', market: 'FL', core: { address: '5 Example St' } },
     none: { id: 'none', drive_folder: null, label: 'x', core: {} },
-    gone: { id: 'gone', drive_folder: 'GVC - Test/Missing St', label: 'x', core: {} },
-    paper: { id: 'paper', drive_folder: 'GVC - Test/1 Example St/Contracts', label: 'x', core: {} },
-    climb: { id: 'climb', drive_folder: 'GVC - Test/../../x', label: 'x', core: {} }
+    gone: { id: 'gone', drive_folder: 'GVC - New Jersey/Missing St', label: 'x', core: {} },
+    paper: { id: 'paper', drive_folder: 'GVC - New Jersey/1 Example St/Contracts', label: 'x', core: {} },
+    climb: { id: 'climb', drive_folder: 'GVC - New Jersey/../../x', label: 'x', core: {} }
   };
   const DOCS = {};
   let renders = 0, linkTries = 0;
@@ -554,7 +554,7 @@ function req(method, p, headers, body) {
 
   /* only the current version stays at the folder's top (Matt 11-02, 225 E79 PHA) */
   const { archiveOlder } = require('../helper/pdf/archive.js');
-  const swJob = path.join(pRoot, 'GVC - Test', '9 Sweep St'), swDir = path.join(swJob, 'Show Sheet');
+  const swJob = path.join(pRoot, 'GVC - New Jersey', '9 Sweep St'), swDir = path.join(swJob, 'Show Sheet');
   fs.mkdirSync(path.join(swDir, 'Archive'), { recursive: true });
   const was = new Date('2026-06-12T12:00:00Z');
   ['225 E 79 PHA.pdf', '225 E 79 PHA.ai', 'desktop.ini', 'Signed Contract.pdf'].forEach(n => { fs.writeFileSync(path.join(swDir, n), n); fs.utimesSync(path.join(swDir, n), was, was); });
@@ -581,7 +581,7 @@ function req(method, p, headers, body) {
   const { safeLabel } = require('../helper/piece.js');
   check('label: control characters out; a paperwork word stays in the name (writePiece refuses it instead, test-piece-paths.js)', safeLabel('12 Contract Ave\u0007 Signed'), '12 Contract Ave Signed');
   check('label: at most 80 characters', safeLabel('x'.repeat(200)).length, 80);
-  ROWS.p6 = { id: 'p6', drive_folder: 'GVC - Test/6 Example St', label: '6 Example St', market: 'NJ', core: { address: '6 Example St', unit: '2' } };
+  ROWS.p6 = { id: 'p6', drive_folder: 'GVC - New Jersey/6 Example St', label: '6 Example St', market: 'NJ', core: { address: '6 Example St', unit: '2' } };
   fs.mkdirSync(job('6 Example St'));
   out = await piece({ propertyId: 'p6', tool: 'showsheet', state: S('../../Exclusive - Jane Client') }, cfgP);
   check('label: from the job row, never the posted state', out.name, 'Showsheet - 6 Example St 2 - 2026-10-22.pdf');
@@ -602,18 +602,18 @@ function req(method, p, headers, body) {
   /* ---------- Slice 5: one /piece for every piece, a listing or a pitch ---------- */
   {
     const r5 = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-piece5-'));
-    const j5 = n => path.join(r5, 'GVC - Test', n);
+    const j5 = n => path.join(r5, 'GVC - New Jersey', n);
     ['10 Example St', '11 Example St', '2026-10-01 12 Sample Ln', '13 Example St/Contracts', '14 Example St'].forEach(n => fs.mkdirSync(j5(n), { recursive: true }));
     fs.mkdirSync(path.join(j5('11 Example St'), 'Marketing', 'Postcards'), { recursive: true });
     fs.writeFileSync(path.join(j5('2026-10-01 12 Sample Ln'), '12 Sample Ln.pdf'), 'their own pitch');
     const PROPS = {
-      l10: { id: 'l10', drive_folder: 'GVC - Test/10 Example St', label: '10 Example St', market: 'NJ', core: { address: '10 Example St', unit: '' } },
-      l11: { id: 'l11', drive_folder: 'GVC - Test/11 Example St', label: '11 Example St', market: 'NJ', core: { address: '11 Example St' } },
-      l14: { id: 'l14', drive_folder: 'GVC - Test/14 Example St', label: '14 Example St', market: 'NYC', core: { address: '14 Example St' } }
+      l10: { id: 'l10', drive_folder: 'GVC - New Jersey/10 Example St', label: '10 Example St', market: 'NJ', core: { address: '10 Example St', unit: '' } },
+      l11: { id: 'l11', drive_folder: 'GVC - New Jersey/11 Example St', label: '11 Example St', market: 'NJ', core: { address: '11 Example St' } },
+      l14: { id: 'l14', drive_folder: 'GVC - New Jersey/14 Example St', label: '14 Example St', market: 'NYC', core: { address: '14 Example St' } }
     };
     const PITCHES = {
-      q12: { id: 'q12', drive_folder: 'GVC - Test/2026-10-01 12 Sample Ln', label: '12 Sample Ln', market: 'NJ', core: { address: '12 Sample Ln' } },
-      q13: { id: 'q13', drive_folder: 'GVC - Test/13 Example St/Contracts', label: '13 Example St', market: 'NJ', core: { address: '13 Example St' } },
+      q12: { id: 'q12', drive_folder: 'GVC - New Jersey/2026-10-01 12 Sample Ln', label: '12 Sample Ln', market: 'NJ', core: { address: '12 Sample Ln' } },
+      q13: { id: 'q13', drive_folder: 'GVC - New Jersey/13 Example St/Contracts', label: '13 Example St', market: 'NJ', core: { address: '13 Example St' } },
       qnone: { id: 'qnone', drive_folder: null, label: 'x', core: {} }
     };
     const D5 = {};
@@ -678,7 +678,7 @@ function req(method, p, headers, body) {
     let linked = true;
     try { fs.symlinkSync(outside, j5('15 Linked St'), 'junction'); } catch (e) { linked = false; }
     if (linked) {
-      PROPS.l15 = { id: 'l15', drive_folder: 'GVC - Test/15 Linked St', label: '15 Linked St', market: 'NJ', core: { address: '15 Linked St' } };
+      PROPS.l15 = { id: 'l15', drive_folder: 'GVC - New Jersey/15 Linked St', label: '15 Linked St', market: 'NJ', core: { address: '15 Linked St' } };
       check('a job folder linked outside the Drive root is refused', (await e5({ propertyId: 'l15', tool: 'brochure', state: {} }))[0], 403);
       check('…and nothing was written there', fs.readdirSync(outside).length, 0);
       fs.rmdirSync(j5('15 Linked St'));   // removes the link only
@@ -712,12 +712,12 @@ function req(method, p, headers, body) {
   check('label: the cut never leaves a paperwork word behind', hasPaperworkWord(safeLabel('x'.repeat(74) + ' Offering')), false);
   // a junction inside the job folder must not carry a new folder or a move outside it
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-outside-'));
-  ROWS.p7 = { id: 'p7', drive_folder: 'GVC - Test/7 Example St', label: '7 Example St', market: 'NJ', core: { address: '7 Example St' } };
+  ROWS.p7 = { id: 'p7', drive_folder: 'GVC - New Jersey/7 Example St', label: '7 Example St', market: 'NJ', core: { address: '7 Example St' } };
   fs.mkdirSync(job('7 Example St'));
   fs.symlinkSync(outside, path.join(job('7 Example St'), 'Marketing'), 'junction');
   check('a Marketing junction is refused', await piece({ propertyId: 'p7', tool: 'showsheet', state: S('7 Example St') }, cfgP).then(() => null, e => e.status), 403);
   check('…and nothing is made outside the job', fs.readdirSync(outside), []);
-  ROWS.p8 = { id: 'p8', drive_folder: 'GVC - Test/8 Example St', label: '8 Example St', market: 'NJ', core: { address: '8 Example St' } };
+  ROWS.p8 = { id: 'p8', drive_folder: 'GVC - New Jersey/8 Example St', label: '8 Example St', market: 'NJ', core: { address: '8 Example St' } };
   const sh8 = path.join(job('8 Example St'), 'Marketing', 'Showsheet');
   fs.mkdirSync(sh8, { recursive: true });
   const old8 = path.join(sh8, 'Showsheet - 8 Example St - 2026-10-01.pdf');

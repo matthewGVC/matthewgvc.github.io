@@ -23,3 +23,6 @@ Make or Update on a job page's Marketing card (one row a piece, with when it was
 helper claims it, lays the piece out and saves the PDF into the job's Drive folder. The list of
 pieces it can make is `helper/pieces.js`; the layout is `helper/piece-build.js` and `helper/pdf/lay.js`.
 Nothing is rebuilt by itself.
+
+## What is half typed stays
+Every save on a listing's page draws the page again, so a box that is open keeps its text in its own file, outside what is drawn (sellers, showings and their feedback, dates, the StreetEasy link, notes); only Save and Cancel let it go. A new box on this page does the same. If someone else changed the same box meanwhile, the page says what it says now and the person presses Save again to use theirs. One fact is edited at a time: a second one pressed keeps the first open. `scripts/test-job-page.js`, part 34.

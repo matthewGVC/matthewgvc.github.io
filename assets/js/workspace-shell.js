@@ -134,7 +134,7 @@
     body.insertBefore(skip, body.firstChild);
 
     var markup = function (root) { return '<a class="brand" href="' + root + '">' + LOGO + '<span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span><span class="beta" title="The workspace is still being built">Beta</span></a>' +
-      '<button class="search-btn" type="button" id="wsSearchBtn" title="Search every job (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search every job</span><kbd>Ctrl K</kbd><span class="sr">Search jobs</span></button>' +
+      '<button class="search-btn" type="button" id="wsSearchBtn" title="Search any address (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search any address</span><kbd>Ctrl K</kbd><span class="sr">Search addresses</span></button>' +
       '<nav class="nav" aria-label="Main"></nav>' +   // drawn by drawNav() once whoAmI says who is here
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
       '<button class="sync-mini" type="button" id="wsSyncMini" aria-expanded="false" aria-controls="wsSyncBox" title="Sync" hidden>' + ph('cloud') + '<span class="dot"></span><span class="sync-mini-l">Sync</span></button>' +
@@ -200,7 +200,7 @@
       // a site lead (0041) has one page: any other address takes him there, not to a refusal
       if (sees.view === 'site') { global.location.replace(root + 'site/'); return; }
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
-      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
+      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>If you need it, ask Matt.</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
     var searchBtn = doc.getElementById('wsSearchBtn');
@@ -213,7 +213,7 @@
       sees = ok && global.GVC_SEES ? global.GVC_SEES.of(w) : null;
       drawnFor = ok && KEEP ? KEEP.keyOf(w.email, w.previewKey) : null;   // whose panel this is, for the next page
       var siteView = !!(sees && sees.view === 'site');
-      searchBtn.hidden = siteView;   // a site lead has no search: he reads no job (0041)
+      searchBtn.hidden = siteView || !!(P && !P.signedIn());   // signed out there is nothing to search, and a site lead reads no listing (0041)
       // and no nav (no rail, no tab bar), no Beta pill, no footer links: his page is the whole workspace (body.ws-site, workspace.css);
       // the account button stays (his sign-out; the owner's View as menu and bar when the owner previews him)
       body.classList.toggle('ws-site', siteView);
@@ -280,7 +280,7 @@
     /* Ctrl K (or Cmd K) opens the search from anywhere */
     doc.addEventListener('keydown', function (e) {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key && e.key.toLowerCase() === 'k') {
-        if (doc.querySelector('.walk') || (sees && sees.view === 'site')) return;
+        if (doc.querySelector('.walk') || doc.getElementById('wsSearchBtn').hidden) return;
         e.preventDefault();
         if (!doc.getElementById('wsSearchPop')) doc.getElementById('wsSearchBtn').click();
         else doc.getElementById('wsSearchGlobal').focus();
@@ -442,7 +442,9 @@
         ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone&stage=not.is.null'),
         ask('/pitches?select=id,slug,label,market,outcome,won_property_id,core,pitched_on'),
         ask('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,milestones,size_band,facts,units:overview->units'),   // facts: its kind and town; the units (not the open work) for the phase
-        bldP
+        bldP,
+        // an address found however it is typed (seek.js); without the two scripts the words as typed still work
+        script('address-aliases.js', 'GVC_ADDR').then(function () { return script('seek.js', 'GVC_SEEK'); }).then(null, function () { return null; })
       ]).then(function (r) {
         var W = global.GVC_WS, who = r[0];
         r[3].forEach(function (d) { d.overview = { units: d.units || null }; delete d.units; });   // the board's phase needs overview.units
@@ -532,7 +534,7 @@
     function searchBox(host, o) {
       var withB = !!(sees && sees.pageAllowed('building'));   // the views that have the building page also search buildings
       var wordsOf = function () {
-        var t = withB ? { ph: 'Search a job or a building: address, unit, town', aria: 'Search a job or a building', none: 'No job or building matches that.', type: 'Type an address, unit, building or town.' } : { ph: 'Search any job: address, unit, town', aria: 'Search any job', none: 'No job matches that.', type: 'Type an address, unit or town.' };
+        var t = withB ? { ph: 'Search an address, building or town', aria: 'Search an address, building or town', none: 'Nothing matches that. Try just the street or the town.', type: 'Type an address, unit, building or town.' } : { ph: 'Search an address or town', aria: 'Search an address or town', none: 'Nothing matches that. Try just the street or the town.', type: 'Type an address, unit or town.' };
         if (o.page) t.ph = withB ? 'Address, building or town' : 'Address or town';
         return t;
       };
@@ -566,9 +568,10 @@
           if (n !== asked) return;
           failedRead = !!rows.failed;
           if (rows.withBuildings && !withB) { withB = true; input.placeholder = wordsOf().ph; input.setAttribute('aria-label', wordsOf().aria); }
-          var hit = rows.filter(function (x) { return words.every(function (w) { return x.hay.indexOf(w) !== -1; }); });
+          var fits = function (hay) { return global.GVC_SEEK ? global.GVC_SEEK.match(q, hay) : words.every(function (w) { return hay.indexOf(w) !== -1; }); };
+          var hit = rows.filter(function (x) { return fits(x.hay); });
           var bh = hit.filter(function (x) { return x.building; }).slice(0, BUILDINGS_MAX), rest = hit.filter(function (x) { return !x.building; });
-          var named = function (x) { return words.every(function (w) { return x.names.indexOf(w) !== -1; }); };
+          var named = function (x) { return fits(x.names); };
           // open before closed or archived, then what goes by these words before what only sits near them; each part in the order it was in
           var over = function (x) { return x.job && (x.job.closed || x.job.archived || x.job.archivedWhy) ? 1 : 0; };
           rest = rest.map(function (x, i) { return [over(x) * 2 + (named(x) ? 0 : 1), i, x]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
@@ -639,7 +642,7 @@
     function paintMe() {
       var av = doc.getElementById('wsMeAv');
       var nobody = function (mark, title) { av.textContent = mark; me.title = title; me.setAttribute('data-name', title); me.removeAttribute('data-role'); me.removeAttribute('aria-label'); shell.me = null; };   // no name stays from a kept panel
-      if (!P || !P.signedIn()) { nobody('·', 'Not signed in'); applyWho(null); return; }
+      if (!P || !P.signedIn()) { nobody('', 'Sign in'); av.innerHTML = ph('user'); me.setAttribute('aria-label', 'Sign in'); applyWho(null); return; }
       P.whoAmI().then(function (w) {
         try {
         av.textContent = w.initials; var real = P.realName ? P.realName(w) : w.name; me.title = 'Signed in as ' + real + (w.preview ? ', viewing as ' + w.name : ''); me.setAttribute('aria-label', 'Account: ' + real + (w.preview ? ', viewing as ' + w.name : '')); shell.me = w;
@@ -756,7 +759,7 @@
   function part(name, x) {
     if (!x) return name + ' didn\'t answer.';
     if (!x.ok) return name + ' didn\'t sync: ' + String(x.aborted || x.error || 'no reason given').replace(/\.$/, '') + '.';
-    var n = +x.changes || 0, made = name === 'Asana' && +x.created ? ', ' + x.created + ' new job' + (+x.created === 1 ? '' : 's') : '';
+    var n = +x.changes || 0, made = name === 'Asana' && +x.created ? ', ' + x.created + ' new listing' + (+x.created === 1 ? '' : 's') : '';
     return name + ': ' + n + ' change' + (n === 1 ? '' : 's') + made + '.';
   }
   function syncWords(r) {

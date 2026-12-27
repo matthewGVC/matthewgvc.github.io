@@ -41,6 +41,7 @@ with the page in the browser's history (`GVC_SEEK.keep` and `kept`), so Back fro
 offers **Show everything**. Test: `node scripts/test-seek.js`, and "Back" in `scripts/test-workspace.js`.
 
 ## The search, and what is coming to market nearby
+An address is found however it is written (`assets/js/seek.js`, fetched on the first search). Signed out, there is no search button.
 One function draws every workspace search (`searchBox` in `assets/js/workspace-shell.js`): the pop-up behind Ctrl K and the header's button, and, on an agent's phone
 (720px and under), the box that opens the Overview. For a person whose New Dev board shows New Jersey or Florida (`comingUp` in `assets/js/markets.js`), a search of three
 letters or more ends with up to four pipeline lines within 10 miles, nearest first; a line whose own

@@ -847,8 +847,8 @@
     log("  → Google Fonts import injected");
 
     var serialized = new XMLSerializer().serializeToString(doc);
-    // Match Python xml_declaration=True.
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' + serialized;
+    // one XML header, first: a file saved from Illustrator brings its own, and two make a file nothing can open
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + serialized.replace(/^\s*<\?xml[^>]*\?>\s*/, "");
   }
 
   // Expose exactly one global.

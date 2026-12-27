@@ -259,7 +259,7 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},
     rows: [row('900001', { status: 'ActiveUnderContract', stage: 'In contract' })] });
   const mm = db.T.properties[0].match;
-  check('match after DE: DE ahead of Asana is M1', ((mm || {}).list || []).map(m => [m.code, m.text, m.fixAt]), [['M1', 'DE says In contract; Asana still says Live.', 'Asana']]);
+  check('match after DE: DE ahead of Asana is M1', ((mm || {}).list || []).map(m => [m.code, m.text, m.fixAt]), [['M1', 'DE says In contract; Asana still says Live. Change its Listing Status in Asana.', 'Asana']]);
   check('match after DE: found logged as match', db.T.changes.filter(c => c.source === 'match').map(c => c.new_value), ['M1']);
   const before2 = db.T.changes.length;
   await applyRun({ client: db, report: report([]), now: NOW, courtesy: gvc, roster: [], initials: {},

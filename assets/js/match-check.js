@@ -212,7 +212,8 @@
      keyed by piece (the nightly scan since Slice 3, or the page's live Drive read) covers every kit
      piece (KIT.KEYS); an older stored scan without them covered only these four. */
   var SCANNED = ['floorplan', 'showsheet', 'photos', 'brochure'];
-  var PIECE_LABEL = { showsheet: 'showsheet', floorplan: 'floorplan', photos: 'edited photos', postcard: 'postcard', brochure: 'brochure' };   // M8's words for a piece
+  var FIX1 = 'Have it changed on DE, or correct the stage in Asana.';
+  var PIECE_LABEL = { showsheet: 'show sheet', floorplan: 'floorplan', photos: 'edited photos', postcard: 'postcard', brochure: 'brochure' };   // M8's words for a piece
   var FACT_LABEL = { price: 'the price', originalPrice: 'the original price', beds: 'beds', baths: 'baths', halfBaths: 'half baths', sqft: 'sq ft' };
 
   /* ---------- small helpers ---------- */
@@ -471,7 +472,7 @@
     }
     // M44 before the rest: a development's unit with no Asana task can go from Elliman too
     var off = offElliman(job, a, ctx);
-    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + '.', values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
+    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + '. Put it back on Elliman, or change its stage in Asana.', values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
     // development's unit made from Elliman with no Asana task, past M44: there is nothing to compare Elliman with (decision 72)
     if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || past || libs().G.ellimanOnly(job)) return out;
@@ -506,7 +507,7 @@
 
     if (a) {
       /* M2: the task is gone from Asana (Task 4 sets asana.gone on a full read) */
-      if (a.gone) add('M2', 'M2', 'Asana task gone.', { asanaGid: a.gid || null }, 'Asana', MAP.localDay(a.gone));
+      if (a.gone) add('M2', 'M2', 'Its Asana task is gone. Link the task that took its place.', { asanaGid: a.gid || null }, 'Asana', MAP.localDay(a.gone));
 
       /* M1: stages disagree; Asana ahead gets 14 days from its status change */
       var since = a.statusSince || msOn(STAGE_DATE[stage]) || null;
@@ -519,14 +520,14 @@
         var vals = { asana: stage, de: deStage };
         var moved = stage === 'Prep' && deStage === 'Live' && typeof a.relistAt === 'string' && !isNaN(Date.parse(a.relistAt)) ? MAP.localDay(a.relistAt) : null;
         if (moved) {   // the workspace sent it back to Prep on purpose, so it is Elliman that lags
-          if (days(moved, now) > GRACE_AHEAD && stillAtElliman(job, ctx, prev)) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(moved, now) + '; DE still says ' + deStage + '.', vals, 'DE', moved);
-        } else if (deAhead) add('M1', 'M1', 'DE says ' + deStage + '; Asana still says ' + stage + '.', vals, 'Asana');
+          if (days(moved, now) > GRACE_AHEAD && stillAtElliman(job, ctx, prev)) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(moved, now) + '; DE still says ' + deStage + '. ' + FIX1, vals, 'DE', moved);
+        } else if (deAhead) add('M1', 'M1', 'DE says ' + deStage + '; Asana still says ' + stage + '. Change its Listing Status in Asana.', vals, 'Asana');
         else if (asanaAhead && off) { /* Elliman shows nothing now, so it "still says" nothing: M44 is the line */ }
         else if (asanaAhead && since) {
-          if (days(since, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(since, now) + '; DE still says ' + deStage + '.', vals, 'DE', since);
+          if (days(since, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(since, now) + '; DE still says ' + deStage + '. ' + FIX1, vals, 'DE', since);
         } else if (asanaAhead) {
           var f1 = firstFound('M1');
-          if (days(f1, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + '; DE still says ' + deStage + '.', vals, 'DE', f1);
+          if (days(f1, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + '; DE still says ' + deStage + '. ' + FIX1, vals, 'DE', f1);
           else out.waiting.M1 = f1;
         }
       }
@@ -535,8 +536,8 @@
       if (STAGE_FIELD[stage] && Object.prototype.hasOwnProperty.call(f, STAGE_FIELD[stage][0]) && empty(f[STAGE_FIELD[stage][0]])) {
         // a rental's deal dates sit in the same Asana fields; say what they mean for a lease (overhaul 1a)
         var t23 = job.kind === 'rental'
-          ? 'Asana says ' + stage + ' but has no ' + (stage === 'In contract' ? 'lease signed' : 'application accepted') + ' date (its ' + STAGE_FIELD[stage][1] + ' field).'
-          : 'Asana says ' + stage + ' but has no ' + STAGE_FIELD[stage][1] + '.';
+          ? 'Asana says ' + stage + ' but has no ' + (stage === 'In contract' ? 'lease signed' : 'application accepted') + ' date. Fill in ' + STAGE_FIELD[stage][1] + ' there.'
+          : 'Asana says ' + stage + ' but has no ' + STAGE_FIELD[stage][1] + '. Fill it in there.';
         graced('M23', 'M23', a.statusSince || null, GRACE_STAGE_DATE, t23, t23, { stage: stage, missing: STAGE_FIELD[stage][1] }, 'Asana');
       }
       /* M21: the deal looks stuck: Closing Date (the day it closed) gone by with the status not moved, or a long time with no date at all.
@@ -552,7 +553,7 @@
         } else if (job.kind === 'rental' || !ccOn) {   // a CC Date ahead means not stuck; one behind is M34's (a rental's CC Date isn't a closing)
           var s21 = msOn(stage === 'In contract' ? 'contractOn' : 'acceptedOfferOn') || a.statusSince || null;
           if (s21 && days(s21, now) > STUCK[stage]) {
-            add('M21', 'M21', (stage === 'In contract' ? 'In contract' : 'At Accepted offer') + ' since ' + fmtDay(s21, now) + ' with no ' + (job.kind === 'rental' ? 'closing date' : 'contract closing date (CC Date)') + ' in Asana, more than ' + STUCK[stage] + ' days. Check where the deal stands.',
+            add('M21', 'M21', (stage === 'In contract' ? 'In contract' : 'At Accepted offer') + ' since ' + fmtDay(s21, now) + ' with no ' + (job.kind === 'rental' ? 'closing date' : 'contract closing date (CC Date)') + ' in Asana, more than ' + STUCK[stage] + ' days. Check where the deal stands, then put its date or its new status in Asana.',
               { stage: stage, closedOn: null, since: s21 }, 'Asana');
           }
         }
@@ -590,7 +591,7 @@
       var kindClash = !!(aKind && job.kind && job.kind !== aKind);
       if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
         var mo = job.kind === 'rental' ? '/mo' : '';
-        add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '.', { asana: aCur, de: de.price }, 'Asana');
+        add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Change the Current Price in Asana to match.', { asana: aCur, de: de.price }, 'Asana');
       }
       /* M4: beds / baths / sq ft */
       var diff = {}, aw = [], dw = [];
@@ -602,7 +603,7 @@
         aw.push(num(x) + ' ' + (Number(x) === 1 ? k[1] : k[2]));
         dw.push(num(y) + ' ' + (Number(y) === 1 ? k[1] : k[2]));
       });
-      if (aw.length) add('M4', 'M4', 'Asana says ' + aw.join(', ') + '; DE says ' + dw.join(', ') + '.', diff, 'Asana');
+      if (aw.length) add('M4', 'M4', 'Asana says ' + aw.join(', ') + '; DE says ' + dw.join(', ') + '. Change Asana to match.', diff, 'Asana');
 
       /* M22: Asana's Original Price vs DE's (the implied original, or DE's price while Current is blank) */
       var orig = Number(f['💵 Original Price']) || null, dp = Number(de.price) || null, pcp = de.priceChangePercent;
@@ -614,21 +615,21 @@
         var relistedLower = !empty(aCur) && Number(aCur) === dp && implied < orig;
         if (implied && !relistedLower && Math.abs(implied - orig) / orig > PRICE_SLACK) {
           implied = Math.round(implied);
-          add('M22', 'M22', empty(aCur) && !pcp ? 'Asana\'s Current Price is blank and its Original Price is ' + money(orig) + '; DE says ' + money(implied) + '.'
-            : 'Asana\'s Original Price is ' + money(orig) + '; DE\'s price history starts at ' + money(implied) + '.', { asana: orig, de: implied }, 'Asana');
+          add('M22', 'M22', empty(aCur) && !pcp ? 'Asana\'s Current Price is blank and its Original Price is ' + money(orig) + '; DE says ' + money(implied) + '. Fill in the Current Price in Asana, and check the Original Price.'
+            : 'Asana\'s Original Price is ' + money(orig) + ', but DE\'s price history starts at ' + money(implied) + '. Change the Original Price in Asana to ' + money(implied) + '.', { asana: orig, de: implied }, 'Asana');
         }
       }
 
       /* M26: zip */
       var az = zip5(f['📍 Zip']) || String(f['📍 Zip'] == null ? '' : f['📍 Zip']).trim(), dz = deZip(de);   // one mistyped is shown as it is
-      if (az && dz && az !== dz) add('M26', 'M26', 'Asana\'s Zip is ' + az + '; DE says ' + dz + '.', { asana: az, de: dz }, 'Asana');
+      if (az && dz && az !== dz) add('M26', 'M26', 'Asana\'s Zip is ' + az + '; DE says ' + dz + '. Put the right one in Asana.', { asana: az, de: dz }, 'Asana');
     }
 
     /* M5: Asana's Closing vs DE's closeDate (the DE snapshot, else core's from a sold row), more
        than 3 days apart; planned dates skipped (S7). DE has no listing date, so nothing else */
     var cx = msOn('closedOn'), cy = day((de && de.closeDate) || core.closeDate);
     if (cx && cy && Math.abs(days(cx, cy)) > DATE_SLACK) {
-      add('M5', 'M5:closedOn', 'Asana says closing on ' + fmtDay(cx, now) + '; DE says ' + fmtDay(cy, now) + '.', { date: 'closedOn', asana: cx, de: cy }, 'Asana');
+      add('M5', 'M5:closedOn', 'Asana says closing on ' + fmtDay(cx, now) + '; DE says ' + fmtDay(cy, now) + '. Check which is right, and correct the Closing Date in Asana if it is wrong.', { date: 'closedOn', asana: cx, de: cy }, 'Asana');
     }
 
     /* M6: no folder while Prep or later; Asana's Drive Link points elsewhere */
@@ -645,14 +646,14 @@
         add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
           { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
-        add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'No Drive folder is linked, and the job is ' + stagePhrase(stage) + '. Link its folder, or make one, on its page.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
-        add('M6', 'M6', 'The linked Drive folder can\'t be found any more.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Link it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
       }
     }
     var aDrive = f['🛜 Google Drive Link'] || null;
     if (a && aDrive && drive && drive.folderId && folderIdOf(aDrive) && folderIdOf(aDrive) !== drive.folderId) {
-      add('M6', 'M6:link', 'Asana\'s Drive Link points to a different folder than the one linked here.', { asana: folderIdOf(aDrive), linked: drive.folderId }, 'Asana');
+      add('M6', 'M6:link', 'Asana\'s Drive Link points to a different folder than the one linked here. Put this folder\'s link in Asana, or link the other one here.', { asana: folderIdOf(aDrive), linked: drive.folderId }, 'Asana');
     }
 
     /* M7: a link empty in Asana while the workspace knows it (the line carries the link) */
@@ -663,13 +664,13 @@
       var linkNo = function (u) { return (/\/(\d+)\/?(?:[?#].*)?$/.exec(String(u || '').trim()) || [])[1] || null; };
       var ownerOf = function (u) { var n = linkNo(u); return n && n !== String(job.de_listing_id || '') ? (ctx.homes || []).filter(function (h) { return String(h.de_listing_id || '') === n; })[0] || null : null; };
       var knowDe = [de && de.listingUrl, core.listingUrl].filter(function (u) { return u && !ownerOf(u); })[0] || null;
-      if (empty(aDrive) && knowDrive) add('M7', 'M7:drive', 'Asana\'s Drive Link is empty; paste ' + knowDrive, { field: 'Drive Link', paste: knowDrive }, 'Asana');
-      if (empty(f['🛜 Elliman Link']) && knowDe) add('M7', 'M7:elliman', 'Asana\'s Elliman Link is empty; paste ' + knowDe, { field: 'Elliman Link', paste: knowDe }, 'Asana');
+      if (empty(aDrive) && knowDrive) add('M7', 'M7:drive', 'Asana\'s Drive Link is empty. Copy the folder\'s link into it.', { field: 'Drive Link', paste: knowDrive }, 'Asana');
+      if (empty(f['🛜 Elliman Link']) && knowDe) add('M7', 'M7:elliman', 'Asana\'s Elliman Link is empty. Copy the listing\'s link into it.', { field: 'Elliman Link', paste: knowDe }, 'Asana');
       // the link is there but it is another listing of this home's: a new house still carrying the old house's (401 Brown St)
       var theirs = ownerOf(f['🛜 Elliman Link']);
       if (theirs) {
         var whose = theirs.stage === 'Sold' ? 'an earlier sale of this address' : theirs.stage === 'Rented' ? 'an earlier rental of this address' : 'another listing at this address';
-        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Paste ' + knowDe + ' instead.' : 'Clear it until this one is on DE.'), { field: 'Elliman Link', link: linkNo(f['🛜 Elliman Link']), other: theirs.id }, 'Asana');
+        add('M7', 'M7:elliman-other', 'Asana\'s Elliman Link opens ' + whose + '. ' + (knowDe ? 'Copy this listing\'s own link into it instead.' : 'Clear it until this one is on DE.'), Object.assign({ field: 'Elliman Link', link: linkNo(f['🛜 Elliman Link']), other: theirs.id }, knowDe ? { paste: knowDe } : {}), 'Asana');
       }
     }
 
@@ -685,11 +686,11 @@
         if (pieces.indexOf(ps[0]) === -1) return;
         var mine = steps.filter(function (s) { var n = String(s.name || '').toLowerCase(); return !NEVER_FILE.test(n) && ps[1].test(n); });
         if (!mine.length) return;
-        var ticked = mine.some(function (s) { return s.done; }), here = mine.some(function (s) { return s.done && !KIT.tickedBefore(s, fresh); }), file = found[ps[0]] || firstSeen(byKey && KIT.realFiles(byKey[ps[0]], ps[0])), label = PIECE_LABEL[ps[0]];
+        var ticked = mine.some(function (s) { return s.done; }), here = mine.some(function (s) { return s.done && !KIT.tickedBefore(s, fresh); }), file = found[ps[0]] || firstSeen(byKey && KIT.realFiles(byKey[ps[0]], ps[0])), label = PIECE_LABEL[ps[0]], many = /s$/.test(label);
         if (here && !file) {
-          add('M8', 'M8:' + ps[0], mine[0].name + ' is ticked in Asana; no ' + label + ' in the folder.', { piece: ps[0], step: mine[0].name, ticked: true, file: null }, 'Drive');
+          add('M8', 'M8:' + ps[0], '\'' + mine[0].name + '\' is ticked off in Asana, but there ' + (many ? 'are' : 'is') + ' no ' + label + ' in the folder. Add ' + (many ? 'them' : 'it') + ', or untick the step.', { piece: ps[0], step: mine[0].name, ticked: true, file: null }, 'Drive');
         } else if (!ticked && file && days(file, now) > GRACE_FILE) {
-          add('M8', 'M8:' + ps[0], label.charAt(0).toUpperCase() + label.slice(1) + ' in the folder since ' + fmtDay(file, now) + '; ' + mine[0].name + ' is still open in Asana.',
+          add('M8', 'M8:' + ps[0], 'The ' + label + (many ? ' have' : ' has') + ' been in the folder since ' + fmtDay(file, now) + '. Tick off \'' + mine[0].name + '\' in Asana.',
             { piece: ps[0], step: mine[0].name, ticked: false, file: file }, 'Asana', file);
         }
       });
@@ -729,7 +730,7 @@
         var said = words.length > 1 ? words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1] : words[0];
         // a home still being built has a status of its own; the section it already sits in says so
         var pick = missing[0] === 'Listing Status' && /TJ New Dev/i.test(String(a.section || '')) ? ' Its section is TJ New Dev, so pick TJ New Dev as the status.' : '';
-        add('M10', 'M10', 'Asana task has ' + said + '.' + pick, { missing: missing }, 'Asana');
+        add('M10', 'M10', 'Its Asana task has ' + said + '.' + (pick || ' Fill ' + (missing.length > 1 ? 'them' : 'it') + ' in there.'), { missing: missing }, 'Asana');
       }
 
       /* M11: once Matt confirmed the agents, only a change in Asana's suggestion; before that, Point Person vs core.agentIds.
@@ -751,7 +752,7 @@
         if (Array.isArray(conf) && conf.length && ag.ids.length && !ag.ask.length && !ag.others.length) {
           var A1 = ag.ids.slice().sort(), B1 = conf.slice().sort();
           if (A1.some(function (id) { return B1.indexOf(id) === -1; })) {   // a subset of the confirmed agents is fine
-            add('M11', 'M11', "Asana's Point Person is " + a.pointPerson + ' (' + ag.ids.map(nm).join(', ') + '); the confirmed agents are ' + conf.map(nm).join(', ') + '.',
+            add('M11', 'M11', "Asana's Point Person is " + a.pointPerson + ' (' + ag.ids.map(nm).join(', ') + '); the confirmed agents are ' + conf.map(nm).join(', ') + '. Correct whichever is wrong: the Point Person in Asana, or the agents on its page.',
               { pointPerson: a.pointPerson, asana: A1, confirmed: B1 }, 'Matt');
           }
         }
@@ -761,7 +762,7 @@
       if (a.completed && stage !== 'Off market') {
         var open = 0;
         (a.checklist || []).forEach(function (b) { (b.steps || []).forEach(function (s) { if (!s.done) open++; }); });
-        if (open) add('M13', 'M13', 'The Asana task is ticked done while ' + open + ' checklist step' + (open === 1 ? ' is' : 's are') + ' open.', { open: open }, 'Asana');
+        if (open) add('M13', 'M13', 'The Asana task is ticked done while ' + open + ' checklist step' + (open === 1 ? ' is' : 's are') + ' open. Tick off what is done, or reopen the task.', { open: open }, 'Asana');
       }
 
       /* M28: Sold or Rented while the listing task is still open */
@@ -792,8 +793,8 @@
         var typed43 = function (r) { return zip5((((((r.core || {}).facts || {}).zip || {}).bySource) || {}).Matt); };
         see43(z43, 'DE says ' + z43); see43(typed43(job), typed43(job) + ' was typed in the workspace');
         (ctx.homes || []).forEach(function (r) { [deZip(r.de), typed43(r)].forEach(function (z) { see43(z, 'another listing of this home says ' + z); }); });
-        if (z43s.length > 1) add('M43', 'M43', 'Asana has no zip code for this listing, and our records disagree: ' + says43.slice(0, -1).join(', ') + ' and ' + says43[says43.length - 1] + '.', { de: z43, disagree: z43s.sort() }, 'Asana');
-        else add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : ''), { de: z43 }, 'Asana');
+        if (z43s.length > 1) add('M43', 'M43', 'Asana has no zip code for this listing, and our records disagree: ' + says43.slice(0, -1).join(', ') + ' and ' + says43[says43.length - 1] + '. Put the right one in Asana.', { de: z43, disagree: z43s.sort() }, 'Asana');
+        else add('M43', 'M43', 'Asana has no zip code for this listing.' + (z43 ? ' DE says ' + z43 + '.' : '') + ' Fill it in there.', { de: z43 }, 'Asana');
       }
 
       /* M45: Asana doesn't match the listing's own papers or the public record (source_findings), while it still holds what it held when that was found */
@@ -819,13 +820,13 @@
 
       /* M14: section vs Listing Status (D69) */
       if (sectionDisagrees(a.status, a.section, a.stageFromStatus, a.stageFromSection)) {
-        add('M14', 'M14', 'Asana\'s section is ' + a.section + ' but its Listing Status is ' + a.status + '.', { section: a.section, status: a.status }, 'Asana');
+        add('M14', 'M14', 'Asana\'s section is ' + a.section + ' but its Listing Status is ' + a.status + '. Correct whichever is wrong.', { section: a.section, status: a.status }, 'Asana');
       }
 
       /* M15: Est. Listing Date passed while Prep */
       var est = msOn('estListingOn');
       if (stage === 'Prep' && est && est < now) {
-        add('M15', 'M15', 'Asana\'s Est. Listing Date was ' + fmtDay(est, now) + '; the job is still in Prep.', { estListingOn: est }, 'Asana');
+        add('M15', 'M15', 'Asana\'s Est. Listing Date was ' + fmtDay(est, now) + ', and the job is still in Prep. Put the new date in Asana.', { estListingOn: est }, 'Asana');
       }
 
       /* M16: the Point Person has left the team (initials table, or People's Past Team Members), only while the deal
@@ -834,14 +835,14 @@
       (ctx.people || []).forEach(function (p) { if (p && p.past) pastTeam[personKey(p.name)] = true; });
       var pp = String(a.pointPerson || '').split(/[\/,&+\s]+/).filter(Boolean);
       if (worked) ag.others.filter(function (o) { return o.past; }).forEach(function (o) {
-        add('M16', 'M16:' + String(o.initials).toUpperCase(), 'Asana\'s Point Person ' + o.initials + ' is ' + o.name + ', who has left the team.', { initials: o.initials, name: o.name }, 'Asana');
+        add('M16', 'M16:' + String(o.initials).toUpperCase(), 'Asana\'s Point Person ' + o.initials + ' is ' + o.name + ', who has left the team. Pick someone else in Asana.', { initials: o.initials, name: o.name }, 'Asana');
       });
       var initials = ctx.initials || (global && global.GVC_ROSTER_INITIALS) || {};
       if (worked) pp.forEach(function (ini) {
         var id = initials[ini] !== undefined ? initials[ini] : initials[ini.toUpperCase()];
         var p = typeof id === 'string' && who.byId[id];
         if (p && pastTeam[personKey(p.name)]) {
-          add('M16', 'M16:' + ini.toUpperCase(), 'Asana\'s Point Person ' + ini + ' is ' + p.name + ', who has left the team.', { initials: ini, name: p.name }, 'Asana');
+          add('M16', 'M16:' + ini.toUpperCase(), 'Asana\'s Point Person ' + ini + ' is ' + p.name + ', who has left the team. Pick someone else in Asana.', { initials: ini, name: p.name }, 'Asana');
         }
       });
     }
@@ -851,7 +852,7 @@
     Object.keys(facts).forEach(function (k) {
       var w = F.warnOf(facts[k], k);
       if (!w) return;
-      add('M17', 'M17:' + k, 'You typed ' + fmtFact(k, facts[k].value) + ' for ' + (FACT_LABEL[k] || k) + '; ' + w.source + ' says ' + fmtFact(k, w.value) + '.',
+      add('M17', 'M17:' + k, 'You typed ' + fmtFact(k, facts[k].value) + ' for ' + (FACT_LABEL[k] || k) + '; ' + w.source + ' says ' + fmtFact(k, w.value) + '. Correct whichever is wrong.',
         { field: k, matt: facts[k].value, source: w.source, value: w.value }, 'Matt');
     });
     // a finished deal (Sold, Rented, or a lost listing: Off market in Graveyard) is archived work and shows no Errors (Matt,
@@ -881,18 +882,18 @@
       if (!t.completed && /\bif applicable\b/i.test(t.name || '')) return;   // a step that may not apply is never late (dev-build.js statusOf)
       if ((t.completed && !earlyGid[t.gid]) || !due || days(due, now) <= GRACE_OVERDUE) return;
       if (t.completed) {   // ticked ahead of its date (a batch day): not open, but worth a look
-        add('M12', 'M12:' + t.gid, t.name + ' was ticked done in Asana before its due date (' + fmtDay(due, now) + '). If it really happened, nothing to do; if not, untick it.', { task: t.name, dueOn: due, ticked: true }, t.assignee);
+        add('M12', 'M12:' + t.gid, '\'' + t.name + '\' was marked done in Asana before it was due (' + fmtDay(due, now) + '). If it isn\'t done, untick it. If it is, there is nothing to do.', { task: t.name, dueOn: due, ticked: true }, t.assignee);
         return;
       }
-      add('M12', 'M12:' + t.gid, t.name + ' is open in Asana and was due on ' + fmtDay(due, now) + '.', { task: t.name, dueOn: due }, t.assignee);
+      add('M12', 'M12:' + t.gid, '\'' + t.name + '\' was due ' + fmtDay(due, now) + ' and isn\'t ticked off. Mark it done in Asana, or give it a new date.', { task: t.name, dueOn: due }, t.assignee);
     });
     tasks.forEach(function (t) {
       if (!t.completed) return;
       var open = tasks.filter(function (s) { return s.parentGid === t.gid && !s.completed; }).length;
-      if (open) add('M13', 'M13:' + t.gid, t.name + ' is ticked in Asana while ' + open + ' of its subtasks ' + (open === 1 ? 'is' : 'are') + ' open.', { task: t.name, open: open }, t.assignee);
+      if (open) add('M13', 'M13:' + t.gid, '\'' + t.name + '\' is marked done in Asana, but ' + open + ' of its subtasks ' + (open === 1 ? 'is' : 'are') + ' still open. Tick off what is done, or reopen it.', { task: t.name, open: open }, t.assignee);
     });
     early.forEach(function (e) {
-      add('M13', 'M13:early:' + e.gid, e.name + ' was ticked done on ' + fmtDay(e.tickedOn, now) + ', before its due date of ' + fmtDay(e.dueOn, now) + '. If it really happened, nothing to do; if not, untick it.',
+      add('M13', 'M13:early:' + e.gid, '\'' + e.name + '\' was marked done on ' + fmtDay(e.tickedOn, now) + ', before it was due (' + fmtDay(e.dueOn, now) + '). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.',
         { task: e.name, tickedOn: e.tickedOn, dueOn: e.dueOn }, null);
     });
     return out;
@@ -956,19 +957,19 @@
     };
     var out = [];
     ppl.forEach(function (p) {
-      if (!p.past && agentLike(p) && !inRoster[personKey(p.name)]) out.push({ name: p.name, text: p.name + ' is in Asana\'s People but not on the roster.' });
+      if (!p.past && agentLike(p) && !inRoster[personKey(p.name)]) out.push({ name: p.name, text: p.name + ' is in Asana\'s People but not on the roster. Ask Matt to add them.' });
     });
     (roster || []).forEach(function (r) {
-      if (!byKey[personKey(r.name)]) out.push({ name: r.name, text: r.name + ' is on the roster but not in Asana\'s People.' });
+      if (!byKey[personKey(r.name)]) out.push({ name: r.name, text: r.name + ' is on the roster but not in Asana\'s People. Add them there.' });
     });
     (roster || []).forEach(function (r) {
       var p = byKey[personKey(r.name)];
-      if (p && p.past) out.push({ name: r.name, text: r.name + ' has left the team but is still on the roster.' });
+      if (p && p.past) out.push({ name: r.name, text: r.name + ' has left the team but is still on the roster. Ask Matt to take them off.' });
     });
     (roster || []).forEach(function (r) {
       var p = byKey[personKey(r.name)];
       if (p && !p.past && agentLike(p) && !(p.deBioUrl || p.deProfileUrl || p.de_bio_url || p.de_profile_url)) {
-        out.push({ name: r.name, text: r.name + ' has no DE profile link in Asana\'s People.' });
+        out.push({ name: r.name, text: r.name + ' has no DE profile link in Asana\'s People. Add it there.' });
       }
     });
     return out;

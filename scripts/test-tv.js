@@ -348,8 +348,8 @@ function part(n) {
     ok(tag + ': the dates page says which of how many', seen.some((m) => m.kind === 'dates' && /\d+ TO \d+ OF \d+/i.test(m.sceneText)));
     if (w === 1920) {
       if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'tv-reel-' + DAY + '-crowded-' + w + 'x' + h + '.png') });
-      let most = 0; for (let i = 0; i < seen.length; i++) { await nextScene(page); most = Math.max(most, await page.locator('#wall > *').count()); }
-      check(tag + ': after one more pass the wall still holds at most two scenes', most <= 2, true);
+      let most = 0; for (let i = 0; i < 120; i++) { await run(page, MIN, MIN); most = Math.max(most, await page.locator('#wall > *').count()); }
+      check(tag + ': over two more hours the wall still holds at most two scenes', most <= 2, true);
     }
     check(tag + ': no console errors', page.errs, []);
     await page.context().close();

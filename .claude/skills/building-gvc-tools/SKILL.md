@@ -56,7 +56,7 @@ reinterpretation was sent back once (Postcards, 2026-10-15): the recent cards ar
 | Tool kind | Shell | Reference tool |
 |---|---|---|
 | Prints pages (sheet, package, sign) | Builder: `#app > aside#editor + #stage + #stageBar`, `builder.js` | `tools/signage/` (smallest piece tool), `tools/agent-info/` (smallest team tool), `tools/postcard/` (non-Letter paper) |
-| Converter / calculator, no print | Plain page: `main.page > .page-head + .app`, `components.css` | `tools/calculator/` |
+| Converter / calculator, no print | Plain page: `main.page > .page-head + .app`, `components.css` | `tools/calculator/` (its own buttons, no `components.css`), `tools/watermark/` |
 | Full-height canvas with sidebar | `.mapstudio > aside.sidebar` | `tools/map-studio/` |
 
 Take the **markup from `templates.md`**, not from the reference tool. Older tools carry drift (hex

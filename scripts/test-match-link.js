@@ -62,12 +62,12 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
 
   /* ---------- refusals, in plain words ---------- */
   check('refuse: the job already has a different DE listing', L.refusal(ROWS[2], Object.assign({}, DE, { kind: 'rental' })),
-    'That job is already linked to DE listing 8001. A job has one DE listing.');
+    'That listing is already linked to DE listing 8001. A listing has only one.');
   check('refuse: a sale DE listing never links to a rental job', L.refusal(Object.assign({}, ROWS[2], { de_listing_id: null }), DE),
-    'This DE listing is a sale and that job is a rental, so they can\'t be linked.');
+    'This DE listing is a sale and yours is a rental, so they can\'t be linked.');
   check('allow: a job with no kind takes either', L.refusal(ROWS[5], DE), null);
   check('allow: a DE listing whose kind is unknown', L.refusal(Object.assign({}, ROWS[2], { de_listing_id: null }), Object.assign({}, DE, { kind: null })), null);
-  check('refuse: the job already has a different Asana task', L.refusal(ROWS[2], AS), 'That job is already linked to another Asana task. A job has one Asana task.');
+  check('refuse: the job already has a different Asana task', L.refusal(ROWS[2], AS), 'That listing is already linked to another Asana task. A listing has only one.');
   check('allow: Asana has no sale/rental rule', L.refusal(Object.assign({}, ROWS[2], { asana_gid: null }), AS), null);
   check('allow: the same link again', L.refusal(ROWS[2], { type: 'asana', gid: '7001' }), null);
 
@@ -85,13 +85,13 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   let err = null;
   try { await L.linkTo(api, ROWS[0], DE); } catch (e) { err = e; }
   check('link DE: version conflict, plain words, nothing else written', [err && err.message, err && !!err.conflict, api.calls.length],
-    ['Someone changed this job meanwhile. Reload the page and link it again.', true, 1]);
+    ['Someone changed this listing meanwhile. Reload the page and link it again.', true, 1]);
 
   api = fakeApi([['PATCH', '/rest/v1/properties', httpError(409, 'A property already exists at that address.')]]);
   err = null;
   try { await L.linkTo(api, ROWS[0], DE); } catch (e) { err = e; }
   check('link DE: another job holds the DE id: said so, nothing else written', [err && err.message, api.calls.length],
-    ['Another job is already linked to this DE listing. Reload the page to see it.', 1]);
+    ['Another listing is already linked to this DE listing. Reload the page to see it.', 1]);
 
   /* decision 43: a role the database refuses gets one plain sentence, never the database's own words */
   for (const [what, e] of [['the guard\'s sentence', httpError(400, 'Only the owner, admins and ops managers can change a listing\'s details.')],
@@ -116,7 +116,7 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   api = fakeApi([], true);
   err = null;
   try { await L.linkTo(api, ROWS[2], Object.assign({}, DE, { kind: 'rental' })); } catch (e) { err = e; }
-  check('link DE: a refused link writes nothing', [err && err.message, api.calls.length], ['That job is already linked to DE listing 8001. A job has one DE listing.', 0]);
+  check('link DE: a refused link writes nothing', [err && err.message, api.calls.length], ['That listing is already linked to DE listing 8001. A listing has only one.', 0]);
 
   api = fakeApi([], false);
   err = null;
@@ -134,7 +134,7 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   api = fakeApi([['PATCH', '/rest/v1/properties', httpError(409, 'x')]]);
   err = null;
   try { await L.linkTo(api, ROWS[3], AS); } catch (e) { err = e; }
-  check('link Asana: another job holds the gid', err && err.message, 'Another job is already linked to this Asana task. Reload the page to see it.');
+  check('link Asana: another job holds the gid', err && err.message, 'Another listing is already linked to this Asana task. Reload the page to see it.');
 
   /* ---------- Not ours / Ignore ---------- */
   api = fakeApi([['PATCH', '/rest/v1/de_listings', [{ de_listing_id: '9201', property_id: null }]]]);

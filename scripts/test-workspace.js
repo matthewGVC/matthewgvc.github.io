@@ -568,7 +568,7 @@ function part(n) {
   await mp.click('.mline[data-key="M2:de:9201"] button[data-link]').catch(() => {});
   check('picker: opens', await visible(mp, 'dialog.gvc-mlink'), true);
   check('picker: same street first, then the market\'s other jobs; no other market', await pickerList(mp).catch(() => null),
-    ['# Same street', '1006 Pheasant Ln Wall', '# Other jobs in NJ', '12 Sample Lane']);
+    ['# Same street', '1006 Pheasant Ln Wall', '# Other listings in NJ', '12 Sample Lane']);
   await mp.fill('#mlSearch', 'sample').catch(() => {});
   check('picker: search', await mp.$$eval('dialog.gvc-mlink #mlList button span:first-child', els => els.map(e => e.textContent.trim())), ['12 Sample Lane']);
   await mp.click('#mlCancel').catch(() => {});
@@ -590,11 +590,11 @@ function part(n) {
   await mp.click('dialog.gvc-mlink button[data-id="p3"]').catch(() => {});
   await mp.waitForTimeout(300);
   check('link DE: a rental DE listing and a sale job: refused in plain words, nothing written', [await text(mp, '#mlMsg'), t.writes],
-    ['This DE listing is a rental and that job is a sale, so they can\'t be linked.', []]);
+    ['This DE listing is a rental and yours is a sale, so they can\'t be linked.', []]);
   await mp.click('#mlCancel').catch(() => {});
   await mp.click('.mline[data-key="link:1600"] button[data-link]').catch(() => {});
   check('link Asana: the job on the same street, in the task\'s market', await pickerList(mp).then(x => x.slice(0, 3)).catch(() => null),
-    ['# Same street', '52 E4 10FL', '# Other jobs in NYC']);
+    ['# Same street', '52 E4 10FL', '# Other listings in NYC']);
   await mp.click('dialog.gvc-mlink button[data-id="pe"]').catch(() => {});
   await mp.waitForTimeout(500);
   check('link Asana: the job gets the gid, the task gets the job, one change row', [t.writes.filter(w => /^PATCH/.test(w)),
@@ -622,7 +622,7 @@ function part(n) {
   await mp.click('dialog.gvc-mlink button[data-id="pw"]').catch(() => {});
   await mp.waitForTimeout(400);
   check('link: a version conflict says so and writes nothing more', [(await text(mp, '#mlMsg')), t.writes.filter(w => !/^PATCH properties/.test(w))],
-    ['Someone changed this job meanwhile. Reload the page and link it again.', []]);
+    ['Someone changed this listing meanwhile. Reload the page and link it again.', []]);
   await t.ctx.close();
 
   /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);

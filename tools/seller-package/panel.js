@@ -352,6 +352,10 @@ document.addEventListener('DOMContentLoaded', () => {
       state.videos = null;
       state.reviews = null;
       if (doc) DOC_ONLY.forEach(k => { if (k in doc) state[k] = doc[k]; });
+      /* the pages write these into an <img> tag, so a picture's address that could close the tag is left out, and a position is a number */
+      state.photos = (state.photos || []).filter(p => p && !/["<>]/.test(p.url || ''));
+      if (state.map && /["<>]/.test(state.map.url || '')) state.map = null;
+      Object.keys(state.pos || {}).forEach(k => { const p = state.pos[k] || {}, n = v => (Number.isFinite(+v) && v != null ? +v : 50); state.pos[k] = { x: n(p.x), y: n(p.y) }; });
       state.market = marketOf(state);
       uid = Math.max(uid, ...state.photos.map(p => p.id || 0), 0);
       document.querySelectorAll('[data-f]').forEach(el => { el.value = state[el.dataset.f] || ''; });

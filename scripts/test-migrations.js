@@ -72,8 +72,8 @@ const UNCONFIRMED = ['tvfake'];
     id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, $2) returning id', [USERS[k], UNCONFIRMED.indexOf(k) === -1 ? new Date().toISOString() : null])).rows[0].id;
   }
 
-  // 0058 narrows what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js runs it, on top of every file here
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^0058_/.test(f)).sort();
+  // 0058 and 0059 narrow what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js and test-rules-db.js run them, on top of every file here
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_/.test(f)).sort();
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));
@@ -3752,6 +3752,7 @@ const UNCONFIRMED = ['tvfake'];
     /* the way back */
     await clear();
     await each(M3, m => ask('matt', L52[m]));
+    await db.query(`update public.folder_requests set asked_at = asked_at + interval '1 second' where address = '9 Shore Rd' and town = 'Town B'`);   // asked a second later: two asks in one millisecond have no order
     let u52 = null; try { await db.exec(undo52); await db.exec(undo52); } catch (e) { u52 = e.message; }
     check('0052: the undo applies, twice: another market\'s waiting move is failed in plain words, New York\'s still waits', [u52].concat(await each(M3, async m => { const r = (await db.query(`select status, error from public.asana_writes where property_id = $1`, [L52[m]])).rows[0]; return [r.status, r.error]; })),
       [null, ['waiting', null], ['failed', 'that change is switched off right now. Change it in Asana'], ['failed', 'that change is switched off right now. Change it in Asana']]);

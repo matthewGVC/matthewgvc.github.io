@@ -50,6 +50,13 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
     check('the question is typed in, never an argument', [s.typed, s.args.indexOf('Which folder?')], ['Which folder?', -1]);
     await ask('12 Main St @~/notes.txt, @"C:/a b/c.txt" and \uff20x', SCHEMA);
     check('an at sign in the question never reaches Claude Code as one (it would read what follows as a file to attach)', seen.pop().typed, '12 Main St  at ~/notes.txt,  at "C:/a b/c.txt" and  at x');
+    for (const q of ['/clear', '  /model opus', '\n\t/cost', '\ufeff/compact', '!dir', '#remember this', '/a @b', '\u200b/clear', '\u2060 !dir', '\uff0fclear', '\uff03x']) {
+      await ask(q, SCHEMA);
+      const typed = seen.pop().typed;
+      check('never read as a command: ' + JSON.stringify(q), [/^[/!#]/.test(typed.trim()), typed], [false, 'Question: ' + q.replace('@', ' at ')]);
+    }
+    await ask('12 Main St, unit 4/5', SCHEMA);
+    check('any other question is typed as it stands', seen.pop().typed, '12 Main St, unit 4/5');
     check('one print run, the small model, the schema, no tools, no settings, nothing saved',
       [s.args[0], arg('--model'), arg('--json-schema'), arg('--tools'), arg('--setting-sources'), s.args.includes('--strict-mcp-config'), s.args.includes('--no-session-persistence'), arg('--output-format')],
       ['-p', 'haiku', JSON.stringify(SCHEMA), '', '', true, true, 'json']);

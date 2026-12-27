@@ -627,7 +627,7 @@ function part(n) {
     check('a Join link is a link and nothing else in the row changes: no stray anchors in a plain-address row', await p.$$eval('.cal-row[data-key="r1"] a:not(.cal-place)', e => e.length), 0);
 
     // later than next week
-    check('dates later than next week are not drawn, and Show two more weeks is offered', [await titles(p).then(x => x.some(y => /L1|LM|L2/.test(y))), await p.$eval('#later', e => [e.hidden, e.textContent])], [false, [false, 'Show two more weeks']]);
+    check('dates later than next week are not drawn, and Show two more weeks is offered', [await titles(p).then(x => x.some(y => /L1|LM|L2/.test(y))), await p.$eval('#later', e => [e.hidden, e.textContent])], [false, [false, 'Show two more weeks, meetings too']]);
     await p.click('#later');
     check('one press adds 14 days: the showing and the meeting two weeks out appear, the one a month out does not, and the button stays',
       [await inDays(p), await inMeet(p), await text(p, '#meetN'), await p.$eval('#later', e => e.hidden)],
@@ -716,6 +716,7 @@ function part(n) {
   await t.ctx.close();
   for (const status of [400, 404, 503]) {
     t = await open(browser, { members: OWNER, eventsFail: status });
+    await t.page.waitForSelector('#reloadBtn', { timeout: 15000 }).catch(() => {});   // a passing fault is tried again first
     check('the database says ' + status + ': the calendar says it couldn\'t load, with a reload link, and never the database\'s words',
       [await text(t.page, '#gate'), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$eval('#board', e => e.hidden)],
       ['The calendar couldn\'t loadNothing is lost. If it keeps happening, tell Matt. Reload the page', true, true]);

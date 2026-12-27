@@ -66,6 +66,10 @@ const PLAN = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" v
     const out = convertFloorplanSVG('<?xml version="1.0" encoding="UTF-8"?>\n' + plan);
     return [!new DOMParser().parseFromString(out, 'image/svg+xml').querySelector('parsererror'), out.split('<?xml').length - 1];
   }, PLAN), [true, 1]);
+  const give = async (name, text) => { await page.setInputFiles('#file', { name, mimeType: 'image/svg+xml', buffer: Buffer.from(text) }); await page.waitForFunction(() => !/^Reading/.test(document.getElementById('status').textContent)); return page.evaluate(() => [document.getElementById('status').classList.contains('err'), document.getElementById('result').classList.contains('show')]); };
+  check('an SVG with nothing drawn in it is refused', [await give('empty.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'), /no floorplan in that file/.test(await page.textContent('#status'))], [[true, false], true]);
+  check('a real plan is taken', await give('plan.svg', PLAN), [false, true]);
+  check('the file box has a name', await page.getAttribute('#file', 'aria-label'), 'CubiCasa SVG file');
   check('no page errors', errors, []);
 
   await browser.close();

@@ -25,8 +25,10 @@ const ofStage = (scenes, key) => scenes.filter((s) => s.pal === key);
 
 /* ---------------- names ---------------- */
 
-check('a name splits at the first " - "', [R.split('347 West Broadway - 6'), R.split('1150 Fifth - Legato - B'), R.split('14 Lori Rd'), R.split(null)],
-  [{ name: '347 West Broadway', unit: '6' }, { name: '1150 Fifth', unit: 'Legato - B' }, { name: '14 Lori Rd', unit: '' }, { name: '', unit: '' }]);
+check('a name splits at the first " - "', [R.split('347 West Broadway - 6'), R.split('9 Sample Ave - PHC'), R.split('14 Lori Rd'), R.split(null)],
+  [{ name: '347 West Broadway', unit: '6' }, { name: '9 Sample Ave', unit: 'PHC' }, { name: '14 Lori Rd', unit: '' }, { name: '', unit: '' }]);
+check('a pitch named for its owner: the name never reaches the screen', ['9 Sample Ave - Sampleton', '9 Sample Ave - Sampleton - B', '9 Sample Ave - Van Sample'].map(n => R.split(n).unit), ['', '', '']);
+check('what reads as an apartment stays, and so does the unit we hold', [R.split('9 Sample Ave - B').unit, R.split('9 Sample Ave - TH').unit, R.split('9 Sample Ave - Penthouse').unit, R.split('9 Sample Ave - 12B').unit, R.split('9 Sample Ave - Garden', 'garden').unit], ['B', 'TH', 'Penthouse', '12B', 'Garden']);
 
 /* ---------------- pages ---------------- */
 

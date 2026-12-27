@@ -36,9 +36,14 @@
   function addDays(key, n) { var d = new Date(key + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
   /* "347 West Broadway - 6" is the building and its unit; a name with no " - " has no unit (a house) */
-  function split(name) {
+  /* what follows the dash is an apartment only when it reads as one: the unit we hold, anything with a number, one letter, PH or TH and
+     the like. A pitch is sometimes named for its owner ("18 Clay Ct - Smith"), and a person's name never goes on the office screen. */
+  var UNIT = /\d|^[a-z]$|^(ph|th)[a-z]{0,2}$|^(penthouse|townhouse|duplex|triplex|maisonette)$/i;
+  function split(name, unit) {
     var s = String(name == null ? '' : name).trim(), i = s.indexOf(' - ');
-    return i === -1 ? { name: s, unit: '' } : { name: s.slice(0, i).trim(), unit: s.slice(i + 3).trim() };
+    if (i === -1) return { name: s, unit: '' };
+    var u = s.slice(i + 3).trim(), own = String(unit == null ? '' : unit).trim();
+    return { name: s.slice(0, i).trim(), unit: UNIT.test(u) || (own && own.toLowerCase() === u.toLowerCase()) ? u : '' };
   }
 
   function num(v) { var n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN; return isFinite(n) ? n : null; }
@@ -60,7 +65,7 @@
   }
 
   function dealOf(j, p, stage) {
-    var nu = split(j.name), core = (p && p.core) || {};
+    var core = (p && p.core) || {}, nu = split(j.name, core.unit);
     return {
       id: j.id, name: nu.name, unit: nu.unit,
       who: (j.agents && j.agents[0]) || '',

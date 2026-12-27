@@ -64,7 +64,7 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   check('refuse: the job already has a different DE listing', L.refusal(ROWS[2], Object.assign({}, DE, { kind: 'rental' })),
     'That listing is already linked to DE listing 8001. A listing has only one.');
   check('refuse: a sale DE listing never links to a rental job', L.refusal(Object.assign({}, ROWS[2], { de_listing_id: null }), DE),
-    'This DE listing is a sale and that job is a rental, so they can\'t be linked.');
+    'This DE listing is a sale and yours is a rental, so they can\'t be linked.');
   check('allow: a job with no kind takes either', L.refusal(ROWS[5], DE), null);
   check('allow: a DE listing whose kind is unknown', L.refusal(Object.assign({}, ROWS[2], { de_listing_id: null }), Object.assign({}, DE, { kind: null })), null);
   check('refuse: the job already has a different Asana task', L.refusal(ROWS[2], AS), 'That listing is already linked to another Asana task. A listing has only one.');

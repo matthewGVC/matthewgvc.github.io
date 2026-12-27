@@ -590,7 +590,7 @@ function part(n) {
   await mp.click('dialog.gvc-mlink button[data-id="p3"]').catch(() => {});
   await mp.waitForTimeout(300);
   check('link DE: a rental DE listing and a sale job: refused in plain words, nothing written', [await text(mp, '#mlMsg'), t.writes],
-    ['This DE listing is a rental and that job is a sale, so they can\'t be linked.', []]);
+    ['This DE listing is a rental and yours is a sale, so they can\'t be linked.', []]);
   await mp.click('#mlCancel').catch(() => {});
   await mp.click('.mline[data-key="link:1600"] button[data-link]').catch(() => {});
   check('link Asana: the job on the same street, in the task\'s market', await pickerList(mp).then(x => x.slice(0, 3)).catch(() => null),

@@ -86,7 +86,7 @@
     if (link.type === 'de') {
       if (row.de_listing_id && row.de_listing_id !== link.id) return 'That listing is already linked to DE listing ' + row.de_listing_id + '. A listing has only one.';
       if (link.kind && row.kind && KIND[link.kind] && KIND[row.kind] && link.kind !== row.kind) {
-        return 'This DE listing is a ' + link.kind + ' and that job is a ' + row.kind + ', so they can\'t be linked.';
+        return 'This DE listing is a ' + link.kind + ' and yours is a ' + row.kind + ', so they can\'t be linked.';
       }
       return null;
     }

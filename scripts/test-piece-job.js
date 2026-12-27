@@ -82,6 +82,15 @@ const bro2 = J.fill('brochure', { features: 'My own wording' }, nycCondo, { prev
 check('brochure fill: same lists since the build keep the wording', [bro2.state.features, bro2.redone], ['My own wording', []]);
 const bro3 = J.fill('brochure', { features: 'My own wording' }, nycCondo, { previous: { facts: { interiorFeatures: ['Washer/dryer'], buildingFeatures: [] } } });
 check('brochure fill: a changed list redoes them', bro3.redone, ['features']);
+for (const [tool, lists] of [['brochure', { interiorFeatures: ['Washer/dryer'], buildingFeatures: ['Doorman'] }], ['seller', { interiorFeatures: ['Washer/dryer'] }]]) {
+  // the saved piece's own bullets (ctx.savedFeatures: does it hold them?), with the job's lists as they were
+  const again = (features, savedFeatures, facts) => { const f = J.fill(tool, { features }, nycCondo, { previous: { facts: facts || lists }, savedFeatures }); return [f.state.features, f.redone]; };
+  const all = Object.values(lists).map(l => l[0]).join('\n');
+  check(tool + ': a piece saved before its bullets were kept gets the job\'s back', again('', false), [all, ['features']]);
+  check(tool + ': saved bullets stay, reworded or as they were', [again('Mine', true), again(all, true)], [['Mine', []], [all, []]]);
+  check(tool + ': bullets cleared by hand stay cleared, even when the job\'s list changes', [again('', true), again('', true, { interiorFeatures: ['Old line'], buildingFeatures: ['Doorman'] })], [['', []], ['', []]]);
+  check(tool + ': saved with no list on the job, then the job gets one', again('', true, { interiorFeatures: null, buildingFeatures: null }), [all, ['features']]);
+}
 check('brochure fill: half bath', J.fill('brochure', {}, job({ facts: { baths: 2, halfBaths: 1 } }), {}).state.baths, '2.5');
 check('brochure fill: rental prints the rent', J.fill('brochure', {}, job({ row: { kind: 'rental' }, facts: { rent: 9500 } }), {}).state.price, '9500');
 

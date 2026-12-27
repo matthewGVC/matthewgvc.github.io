@@ -11,7 +11,9 @@
        A new tool state with the job laid on. The feature bullets are redone
        from the job's lists when nothing was built yet or the lists changed
        since ctx.previous (the last build's built_from, or the lists a draft
-       was laid from); otherwise the piece's own wording stays.
+       was laid from); otherwise the piece's own wording stays. ctx.savedFeatures:
+       does the saved piece hold its bullets? false (saved before they were kept) redoes
+       them; true and blank is a list cleared by hand, which stays cleared.
      GVC_PIECEJOB.factEdits(tool, state, row) → { edits: [{ field, from, to }], errors }
        Price, original price, beds, baths, half baths, sq ft and the description come from Elliman and Asana
        (decision 42): while the job holds a value for one, typing a change gives an error that says where to
@@ -150,6 +152,15 @@
     return which.some(function (n) { return JSON.stringify(pf[n] === undefined ? null : pf[n]) !== JSON.stringify(v(row, n)); });
   }
 
+  /* the bullets are laid from the job's lists: never built, a list changed, or a piece saved without its bullets */
+  function redoFeatures(s, row, ctx, which) {
+    if (!featureList(row, which).length) return false;
+    if (ctx && ctx.savedFeatures === false) return true;
+    var pf = (ctx && ctx.previous && ctx.previous.facts) || {};
+    if (ctx && ctx.savedFeatures && !text(s.features).trim() && which.some(function (n) { return !empty(pf[n]); })) return false;   // there was a list, and it was cleared by hand
+    return listsChanged(row, ctx, which);
+  }
+
   function fill(tool, state, row, ctx) {
     row = row || {};
     var s = clone(state) || {}, c = core(row), redone = [];
@@ -164,7 +175,7 @@
       if (v(row, 'description') !== null) s.blurb = String(v(row, 'description'));
       s.listingUrl = linkOf(row) || '';   // the job's DE listing, else none (never an old outside link)
       if (a.ids.length) s.agents = a.ids;
-      if (featureList(row, lists).length && listsChanged(row, ctx, lists)) { s.features = featureList(row, lists).join('\n'); redone.push('features'); }
+      if (redoFeatures(s, row, ctx, lists)) { s.features = featureList(row, lists).join('\n'); redone.push('features'); }
     } else if (tool === 'postcard-listed' || tool === 'postcard-sold') {
       s.kind = tool === 'postcard-sold' ? 'sold' : 'sale';
       s.address = text(c.address); s.unit = text(c.unit);
@@ -180,7 +191,7 @@
       costs(row).forEach(function (c) { s[COST_KEY[c.name]] = figure(v(row, c.name)); });   // per month, as the job holds them
       if (v(row, 'description') !== null) s.blurb = String(v(row, 'description'));
       var fl = lists.indexOf('features') !== -1 ? ['features'] : ['interiorFeatures'];
-      if (featureList(row, fl).length && listsChanged(row, ctx, fl)) { s.features = featureList(row, fl).join('\n'); redone.push('features'); }
+      if (redoFeatures(s, row, ctx, fl)) { s.features = featureList(row, fl).join('\n'); redone.push('features'); }
       s.comps = Array.isArray(c.comps) ? clone(c.comps) : [];
       ['priceLow', 'priceMid', 'priceHigh'].forEach(function (k) { s[k] = text(c[k]); });
       s.recBand = c.recBand ? String(c.recBand) : (s.recBand || 'mid');

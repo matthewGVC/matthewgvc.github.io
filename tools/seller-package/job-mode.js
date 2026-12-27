@@ -11,13 +11,13 @@
    whose legal text is Florida's too). Photos: a listing's hero and picks; a
    pitch's Photos folder. The map: the job's map file (Map Studio's "Save map
    to the job"), else one dropped here by hand for this build. The deck's
-   own: client, date, which pages show, videos, reviews, photo roles, crops.
+   own: client, date, the key features as worded here, which pages show, videos, reviews, photo roles, crops.
    ============================================================ */
 (function () {
   'use strict';
   var B = window.__piece, J = window.GVC_PIECEJOB, PM = window.GVC_PIECEMODE;
   var q = new URLSearchParams(location.search), kind = q.has('pitch') ? 'pitch' : 'listing', slug = q.get(kind) || '';
-  var OWN = ['client', 'date', 'showProperty', 'pos', 'videos', 'reviews'];
+  var OWN = ['client', 'date', 'features', 'showProperty', 'pos', 'videos', 'reviews'];
   var saved = { photos: [] }, pathOf = {}, mapRead = null;
   var css = document.createElement('style');
   css.textContent = 'body.piece-mode #dropPhotos{display:none!important}';
@@ -61,7 +61,7 @@
       var base = B.sanitize({});
       if (doc) OWN.forEach(function (k) { if (k in doc) base[k] = clone(doc[k]); });
       saved.photos = doc && Array.isArray(doc.photos) ? doc.photos.filter(function (p) { return p && p.path; }) : [];
-      var f = J.fill('seller', base, row, { previous: prev });
+      var f = J.fill('seller', base, row, { previous: prev, savedFeatures: doc ? 'features' in doc : undefined });
       f.state.photos = []; f.state.map = null;
       B.set(f.state);
       return { redone: f.redone };

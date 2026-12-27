@@ -6,8 +6,8 @@
    From the job: address, town / state / zip, price (or rent), beds, baths,
    sq ft, parking, the description, the feature bullets, the listing link,
    two agents; photos (hero first, then the picks in order) and every image
-   of the newest floorplan version. The brochure's own: gallery layout and
-   captions, photo roles and crops, floorplan labels, zoom and note, paper.
+   of the newest floorplan version. The brochure's own: the feature
+   bullets as worded here, gallery layout and captions, photo roles and crops, floorplan labels, zoom and note, paper.
    Photos and plans are kept by their path in the job folder; a saved
    brochure's photo ids are reused for the same path, so its gallery cells
    still find their photos.
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
   var B = window.__piece, J = window.GVC_PIECEJOB;
-  var DOC_KEYS = ['images', 'gallery', 'galCaptions', 'galPage', 'strategy', 'floorplans', 'fpNote', 'coverPos', 'infoTopPos', 'paper'];
+  var DOC_KEYS = ['images', 'gallery', 'galCaptions', 'galPage', 'strategy', 'floorplans', 'fpNote', 'coverPos', 'infoTopPos', 'paper', 'features'];
   var saved = { images: [], floorplans: [], gallery: [] };
   var pathOf = {};    // brochure image or plan id → { path, modified, version, render }
   var css = document.createElement('style');
@@ -42,7 +42,7 @@
       saved.images = Array.isArray(base.images) ? base.images.filter(function (x) { return x && x.path; }) : [];
       saved.floorplans = Array.isArray(base.floorplans) ? base.floorplans.filter(function (x) { return x && x.path; }) : [];
       saved.gallery = Array.isArray(base.gallery) ? base.gallery : [];
-      var f = J.fill('brochure', base, row, { previous: prev });
+      var f = J.fill('brochure', base, row, { previous: prev, savedFeatures: doc ? 'features' in doc : undefined });
       f.state.images = []; f.state.floorplans = [];
       B.set(f.state);
       return { redone: f.redone };

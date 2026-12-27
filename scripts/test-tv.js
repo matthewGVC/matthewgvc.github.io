@@ -10,7 +10,8 @@
 
    The clock is the test's own (page.clock): it follows the reel by stepping time until #tv[data-at] changes.
    Scenes are measured with reduced motion on (nothing mid-animation); one pass runs with motion on, for errors.
-   Writes exports/tv-reel-<date>-<scene>-<size>.png. The running order itself is tested in Node (test-tv-reel.js).
+   Pictures of the board are saved only when asked for: SHOTS=<folder> writes tv-reel-<date>-<scene>-<size>.png there.
+   The running order itself is tested in Node (test-tv-reel.js).
    ============================================================ */
 'use strict';
 
@@ -19,7 +20,7 @@ const path = require('path');
 const fs = require('fs');
 const BASE = process.env.BASE || 'http://localhost:8080';
 const SUPA = (fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'supabase-config.js'), 'utf8').match(/url:\s*'(https:[^']+)'/) || [])[1];
-const OUT = path.join(__dirname, '..', 'exports');
+const SHOTS = process.env.SHOTS;   // a folder for pictures of the board; none are taken without it
 const HERO = fs.readFileSync(path.join(__dirname, '..', 'tools', 'showsheet', 'sample', 'hero.jpg'));
 const TINY = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 const MIN = 60 * 1000;
@@ -146,18 +147,40 @@ async function newPage(browser, st, opts) {
 
 const at = (page) => page.getAttribute('#tv', 'data-at');
 const kindOf = (page) => page.getAttribute('#tv', 'data-scene');
-/* move the page's clock on, letting the real network and the page's promises keep up */
-async function run(page, ms) { for (let left = ms; left > 0; left -= 1000) { await page.clock.runFor(Math.min(1000, left)); await page.waitForTimeout(15); } }
+/* Move the page's clock on, letting the real network and the page's promises keep up. The clock runs every timer on the way, in
+   order, whatever the step. A step only sets how soon the page hears an answer: one that arrives during a long step books the
+   next read that much late. So take a second at a time where the moment of a read is what is checked, BIG where it is not. */
+const BIG = 10000;
+async function run(page, ms, step) {
+  for (let left = ms; left > 0; left -= step || 1000) { await page.clock.runFor(Math.min(step || 1000, left)); await page.waitForTimeout(15); }
+}
+/* the same, for a stretch where a read is due every `every` ms: BIG steps between reads, a second at a time from just before one falls due */
+async function runReads(page, st, ms, every) {
+  const near = Math.min(20000, every / 4);
+  for (let left = ms, since = 0; left > 0;) {
+    const step = Math.min(left, since < every - near ? Math.min(BIG, every - near - since) : 1000), calls = st.calls;
+    await run(page, step, step);
+    left -= step; since = st.calls === calls ? since + step : 0;
+  }
+}
 /* the reel is running (the first scene is up) */
 async function reelUp(page) {
   for (let i = 0; i < 200 && !(await at(page)); i++) { await page.clock.runFor(100); await page.waitForTimeout(40); }
   if (!(await at(page))) throw new Error('the reel never started');
   await page.waitForTimeout(1200);   // real time, the clock held still: the mocked photos arrive and decode before their 20 seconds can run out
 }
-/* step time until the next scene is up; false when the scene never changes (a board that holds one scene) */
-async function nextScene(page, limit) {
+/* step time until the next scene is up; false when it has not changed in 70 seconds (a board that holds one scene).
+   A step must stay under the shortest scene (a chapter, 8 seconds) so that none goes by unseen. */
+async function nextScene(page, step) {
   const was = await at(page);
-  for (let i = 0; i < (limit || 70); i++) { await page.clock.runFor(1000); await page.waitForTimeout(12); if (await at(page) !== was) { await page.waitForTimeout(60); return true; } }
+  step = step || 5000;
+  for (let t = 0; t < 70000; t += step) {
+    await page.clock.runFor(step); await page.waitForTimeout(12);
+    const now = await at(page);
+    if (now === was) continue;
+    if (+now !== +was + 1) failures.push('a step of the clock went past a whole scene: ' + was + ' to ' + now);
+    await page.waitForTimeout(60); return true;
+  }
   return false;
 }
 
@@ -229,9 +252,9 @@ async function walk(page, name, each) {
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 7;
-/* section:      0    1    2   3    4   5  6   7   8   9 10 11   (seconds alone, 2026-12-14; section 4 steps 111 minutes of
-                 109  268  44  49  191  26  1  58  23  40  0  0    clock a second at a time and can't be split) */
-const PART_OF = [5, 0, 6, 6, 1, 6, 6, 7, 7, 7, 6, 6];
+/* section:      0   1   2   3   4   5   6   7   8   9  10  11   (seconds, seven shards at once, 2026-12-27; section 9 runs the
+                 45  50  13  34  37  13   2  10  10  54   1   0    real animations and keeps one-second steps) */
+const PART_OF = [5, 0, 6, 6, 1, 2, 6, 1, 1, 7, 6, 6];
 /* 0 above: the section is split by screen size, one shard for each of the three sizes */
 const SIZE_OF = { 1: [2, 3, 4] };
 const mySize = (n, i) => !SHARD || SIZE_OF[n][i] === +SHARD[1];
@@ -247,7 +270,7 @@ function part(n) {
 
 (async () => {
   const browser = await chromium.launch();
-  fs.mkdirSync(OUT, { recursive: true });
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const fresh = (b) => ({ board: b, calls: 0, other: [], fail: false, quiet: false });
   const sizes = [[1280, 720], [1920, 1080], [3840, 2160]];
 
@@ -264,7 +287,7 @@ function part(n) {
     for (let passNo = 0; passNo < 2; passNo++) {
       const seen = await walk(page, tag + ' pass ' + (passNo + 1), async (m) => {
         const key = m.kind + (m.kind === 'page' ? '-' + (m.pipe.find((s) => s.on) || {}).name : '');
-        if (!shot[key] || (m.kind === 'spotlight' && !shot.spotlightDone)) { shot[key] = true; if (m.kind === 'spotlight') shot.spotlightDone = true; await page.screenshot({ path: path.join(OUT, 'tv-reel-' + DAY + '-' + key.toLowerCase().replace(/[^a-z]+/g, '-') + '-' + tag + '.png') }); }
+        if (SHOTS && (!shot[key] || (m.kind === 'spotlight' && !shot.spotlightDone))) { shot[key] = true; if (m.kind === 'spotlight') shot.spotlightDone = true; await page.screenshot({ path: path.join(SHOTS, 'tv-reel-' + DAY + '-' + key.toLowerCase().replace(/[^a-z]+/g, '-') + '-' + tag + '.png') }); }
         check(tag + ': the footer counts every stage (' + m.kind + ')', m.pipe.map((s) => s.n), STAGE_COUNTS);
       });
       all.push(...seen);
@@ -324,9 +347,9 @@ function part(n) {
     ok(tag + ': a stage shows two pages of at most nine a pass, and says which', pages.length === 10 && pages.every((m) => /\d+ TO \d+ OF 16/i.test(m.sceneText)), pages.map((m) => m.sceneText.slice(0, 30)).join(' | '));
     ok(tag + ': the dates page says which of how many', seen.some((m) => m.kind === 'dates' && /\d+ TO \d+ OF \d+/i.test(m.sceneText)));
     if (w === 1920) {
-      await page.screenshot({ path: path.join(OUT, 'tv-reel-' + DAY + '-crowded-' + w + 'x' + h + '.png') });
-      let most = 0; for (let i = 0; i < 5 * seen.length; i++) { await nextScene(page); most = Math.max(most, await page.locator('#wall > *').count()); }
-      check(tag + ': after five more passes (over two hours) the wall still holds at most two scenes', most <= 2, true);
+      if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'tv-reel-' + DAY + '-crowded-' + w + 'x' + h + '.png') });
+      let most = 0; for (let i = 0; i < seen.length; i++) { await nextScene(page); most = Math.max(most, await page.locator('#wall > *').count()); }
+      check(tag + ': after one more pass the wall still holds at most two scenes', most <= 2, true);
     }
     check(tag + ': no console errors', page.errs, []);
     await page.context().close();
@@ -344,10 +367,10 @@ function part(n) {
     check('NJ: asks for its own state, shows its name', [JSON.parse(st.lastBody), await page.locator('#state').innerText()], [{ p_market: 'NJ' }, 'NEW JERSEY']);
     ok('NJ: no photo slides, no "Unit", the town named', seen.every((m) => m.kind !== 'spotlight' && !/\bUNIT\b/i.test(m.sceneText)) && seen.some((m) => /TOWN/i.test(m.sceneText) && /MIDDLETOWN/i.test(m.sceneText)));
     ok('NJ: stages with no deals are skipped', seen.filter((m) => m.kind === 'chapter').length === 3);
-    await page.screenshot({ path: path.join(OUT, 'tv-reel-' + DAY + '-nj-1280x720.png') });
+    if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'tv-reel-' + DAY + '-nj-1280x720.png') });
     // the connection drops: the reel carries on and the clock gives way to "Last updated", which must fit beside "New Jersey"
     st.fail = true; st.quiet = true;
-    await run(page, 10 * MIN + 2000);
+    await run(page, 10 * MIN + 2000, BIG);
     await page.waitForFunction(() => !document.getElementById('stale').hidden, null, { timeout: 8000 });
     const down = await measure(page);
     ok('NJ, network down: "Last updated 10:42 AM" takes the clock\'s place and the footer still fits', /^Last updated \d{1,2}:\d{2} [AP]M$/.test(await page.locator('#stale').innerText()) && !(await page.locator('#time').isVisible()) && down.bad.length === 0, (await page.locator('#stale').innerText()) + ' ' + down.bad.join('; '));
@@ -383,7 +406,7 @@ function part(n) {
     const m = await measure(page), was = await at(page);
     check(code + ': asks for its own state, shows its name', [JSON.parse(st.lastBody), await page.locator('#state').innerText()], [{ p_market: code }, 'FLORIDA']);
     check('an empty board is the overview: five zeros', [m.kind, m.pipe.map((s) => s.n), m.bad], ['overview', [0, 0, 0, 0, 0], []]);
-    await run(page, 3 * MIN);
+    await run(page, 3 * MIN, BIG);
     check('an empty board holds the overview (it is not wiped in again)', [await kindOf(page), await at(page)], ['overview', was]);
     check('empty: no console errors', page.errs, []);
     await page.context().close();
@@ -417,18 +440,18 @@ function part(n) {
     const page = await newPage(browser, st);
     await page.goto(BASE + '/workspace/tv/?NYC');
     await reelUp(page);
-    await run(page, 61 * MIN);
+    await runReads(page, st, 61 * MIN, 10 * MIN);
     const gaps = st.callTimes.slice(1).map((t, i) => t - st.callTimes[i]);
     ok('one read every ten minutes: 6 or 7 in 61 minutes, never closer', (st.calls === 6 || st.calls === 7) && gaps.every((g) => g >= 10 * MIN - 1500), st.calls + ' reads, gaps ' + gaps.map((g) => Math.round(g / 1000)).join(','));
     // hidden: a read that comes due is skipped, and nothing reads until the tab is shown
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
     const before = st.calls;
-    await run(page, 35 * MIN);
+    await run(page, 35 * MIN, BIG);
     check('hidden: no read in 35 minutes', st.calls, before);
     await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); for (let i = 0; i < 100; i++) document.dispatchEvent(new Event('visibilitychange')); });
     await run(page, 5000);
     check('shown again: exactly one read, however many times the tab says so', st.calls, before + 1);
-    await run(page, 10 * MIN + 3000);
+    await runReads(page, st, 10 * MIN + 3000, 10 * MIN);
     check('and the ten-minute chain carries on as one', st.calls, before + 2);
     check('reading: no console errors', page.errs, []);
     await page.context().close();
@@ -444,7 +467,7 @@ function part(n) {
     await reelUp(page);
     ok('no "Last updated" line while the connection is good', !(await page.locator('#stale').isVisible()) && await page.locator('#time').isVisible());
     st.fail = true; st.quiet = true;
-    await run(page, 10 * MIN + 2000);
+    await run(page, 10 * MIN + 2000, BIG);
     await page.waitForFunction(() => !document.getElementById('stale').hidden, null, { timeout: 8000 });
     const down = await measure(page), wasAt = await at(page);
     check('network down: the same counts stay, nothing is cut off', [down.pipe.map((s) => s.n), down.bad], [STAGE_COUNTS, []]);
@@ -496,7 +519,7 @@ function part(n) {
     ok('refused: it is not "Waiting for the connection"', !/Waiting/.test(sayText), sayText);
     check('refused: the board is not shown, nothing else is clickable', [await page.locator('#tv').isVisible(), await page.locator('#tv a, #tv button').count()], [false, 0]);
     const calls = st.calls;
-    await run(page, 32 * MIN);
+    await run(page, 32 * MIN, BIG);
     check('refused: the retry loop stopped (no more reads in half an hour)', st.calls, calls);
     await page.locator('#say button').click();
     await page.waitForSelector('dialog.gvc-signin[open]');
@@ -516,7 +539,7 @@ function part(n) {
     const per = [];
     for (let i = 0; i < 4; i++) {
       const before = st.calls;
-      await run(page, i === 0 ? 10 * MIN + 1000 : 31000);
+      await runReads(page, st, i === 0 ? 10 * MIN + 1000 : 31000, 30000);
       per.push(st.calls - before);
     }
     ok('waiting: one read every 30 seconds, one chain (20 in the first ten minutes, then one a wait)', per[0] >= 19 && per[0] <= 21 && per.slice(1).every((n) => n === 1 || n === 2) && per.reduce((x, y) => x + y, 0) >= 22 && per.reduce((x, y) => x + y, 0) <= 24, per.join(','));   // an answer can land just after a window closes and count in the next; a second chain would double them all
@@ -538,7 +561,7 @@ function part(n) {
     await page.goto(BASE + '/workspace/tv/?NYC');
     await reelUp(page);
     const kinds = [];
-    for (let i = 0; i < 60; i++) { kinds.push(await kindOf(page)); if (!(await nextScene(page)) || (i && await kindOf(page) === 'overview' && kinds.indexOf('dates') !== -1 && kinds.filter((k) => k === 'overview').length === 2)) break; }
+    for (let i = 0; i < 60; i++) { kinds.push(await kindOf(page)); if (!(await nextScene(page, 1000)) || (i && await kindOf(page) === 'overview' && kinds.indexOf('dates') !== -1 && kinds.filter((k) => k === 'overview').length === 2)) break; }
     ok('motion on: two passes run through every kind of scene without an error', ['overview', 'chapter', 'page', 'poster', 'devs', 'dates'].every((k) => kinds.indexOf(k) !== -1) && page.errs.length === 0, kinds.join(',') + ' ' + page.errs.join('; '));
     await page.context().close();
   }

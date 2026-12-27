@@ -136,6 +136,6 @@
         drawBar(); fill();
       });
     });
-  }).catch(function (e) { bar.textContent = 'The ' + kind + ' couldn\'t load: ' + e.message; })
+  }).catch(function (e) { bar.textContent = e && (e.reach || e.signIn) ? e.message : 'The ' + kind + ' couldn\'t load: ' + e.message; })
     .then(function () { M.ready = true; });
 })();

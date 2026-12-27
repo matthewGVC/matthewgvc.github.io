@@ -708,10 +708,9 @@ async function build(){
     setStatus(`Geocoding ${++done}/${buildings.length}: ${b.number} ${b.street}…`);
     try{ Object.assign(b, await geocode(b,token)); }
     catch(err){
-      const blocked = err && (err.name==='TypeError' || /failed to fetch|networkerror/i.test(err.message||''));
-      setStatus(blocked
-        ? 'Map request was blocked by the sandbox. Download this file and open it directly in your browser (double-click it) — the in-app preview can\u2019t reach outside map services.'
-        : err.message, true);
+      // the browser's own words for a dropped connection
+      const dropped = err && err.name==='TypeError' && /fetch|network|load failed/i.test(err.message||'');
+      setStatus(dropped ? 'Couldn\u2019t reach the map service. Check your connection, then try again.' : err.message, true);
       $('build').disabled=false; return;
     }
     await new Promise(r=>setTimeout(r,90));

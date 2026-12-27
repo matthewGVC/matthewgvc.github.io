@@ -954,9 +954,28 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   var held = null;
   document.addEventListener('focusin', function (e) { held = $('page').contains(e.target) ? JP.held.of(e.target) : null; });
   document.addEventListener('pointerdown', function (e) { if (!e.target.closest('a,button,input,select,textarea,summary,label,[tabindex]')) held = null; });
+  /* a link to a part of this page (the Cheat Sheet's "Change a fact", #factsHost): it is drawn long after the browser's own jump, and what is above it
+     goes on growing as photos and cards arrive, so it is kept at the top until the page has been still for a while or the person takes over */
+  var going = location.hash.slice(1);
+  function goThere() {
+    var id = going, el = id && $(id);
+    if (!el || !$('page').contains(el)) return;
+    going = '';
+    var shut = el.querySelector('.cz-shut > .cz-head .cz-btn');
+    if (shut) shut.click();
+    var ends = null, watch = null, ON = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    var done = function () { clearTimeout(ends); if (watch) watch.disconnect(); ON.forEach(function (n) { window.removeEventListener(n, done, true); }); };
+    var put = function () { var e = $(id); if (!e) return; e.scrollIntoView({ block: 'start', behavior: 'instant' }); clearTimeout(ends); ends = setTimeout(done, 3000); };
+    ON.forEach(function (n) { window.addEventListener(n, done, true); });
+    if (window.ResizeObserver) { watch = new ResizeObserver(put); watch.observe($('page')); }
+    put();
+    var h = el.querySelector('h2[tabindex]');
+    if (h) h.focus({ preventScroll: true });   // Tab carries on from here
+  }
   function render() {
     var at = held;
     draw();
+    if (going) setTimeout(goThere, 0);   // after ws-collapse.js, which folds the cards
     if (at) setTimeout(function () { JP.held.back(at); }, 0);   // after ws-collapse.js has given the cards their buttons
   }
   function draw() {

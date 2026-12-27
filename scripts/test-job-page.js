@@ -4855,6 +4855,21 @@ function part(n) {
     check('facts: a group the person opened is still open after a save elsewhere', await p.$eval('#factsCard details[data-title="' + title + '"]', d => d.open), true);
     check('half typed: no page errors', t.errors, []);
     await t.ctx.close();
+
+    // a link to a part of the page (the Cheat Sheet's Change a fact), on a computer and a phone, with the page still growing above it
+    const tops = [];
+    for (const phone of [false, true]) {
+      t = await open(browser, { path: LISTING + '#factsHost', rows: R(), phone }); p = t.page;
+      const top = () => p.evaluate(() => { const y = document.getElementById('factsHost').getBoundingClientRect().top; return y >= 0 && y < 120; });
+      await p.waitForTimeout(300); const first = await top();
+      await p.evaluate(() => { const d = document.createElement('div'); d.id = 'late'; d.style.height = '400px'; document.getElementById('page').prepend(d); });   // a slow photo arriving
+      await p.waitForTimeout(300); const grown = await top();
+      await p.mouse.wheel(0, -200); await p.waitForTimeout(400); const was = await p.evaluate(() => scrollY);
+      await p.evaluate(() => { document.getElementById('late').style.height = '401px'; }); await p.waitForTimeout(300);
+      tops.push([first, grown, Math.abs(await p.evaluate(() => scrollY) - was) < 5, await p.$eval('#factsHost .card', x => x.classList.contains('cz-shut')), t.errors]);
+      await t.ctx.close();
+    }
+    check('a link to the facts goes to them, stays there while the page grows above, and lets go once the person scrolls', tops, Array(2).fill([true, true, true, false, []]));
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

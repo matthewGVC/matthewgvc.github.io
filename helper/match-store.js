@@ -18,7 +18,7 @@
          deSeen (M1 on a listing sent back to Prep to relist, R11b): a Map of a de_listings id to its last_seen. The Elliman run gives one made from
          every stored row it read, not only the ones in its feeds; with no deListings it is made from the rows read here, so both runs say the same.
          null (deListings given without it, or the read failed): not known, and a line already stored stays.
-         sources (M45): the source_findings rows (migration 0060), a short list added to by hand in Supabase, read once here. A failed read: a line
+         sources (M45): the source_findings rows (migration 0061), a short list added to by hand in Supabase, read once here. A failed read: a line
          already stored stays.
          skip: a Set of row ids that already conflicted in this run (left alone).
        → { stored, errors: [{ what: 'conflict' | 'match', detail, row }] }

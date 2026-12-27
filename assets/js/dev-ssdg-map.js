@@ -29,6 +29,8 @@
   // [pattern, result]; the first match wins. Patterns run on the cleaned name.
   var RULES = [
     [/^(purchase )?hud$/, { key: 'landClosed' }],
+    [/^sale hud$/, { nothing: true }],          // known names that prove no step, so the log doesn't ask about them each night
+    [/^finish schedule$/, { nothing: true }],
     [/^architecturals?$/, { key: 'architecturals', inProgress: true }],
     [/^architectural plans\b/, { key: 'architecturals', inProgress: true }],
     [/^floor plans\b/, { key: 'architecturals', inProgress: true }],

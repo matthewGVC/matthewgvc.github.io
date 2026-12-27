@@ -13,7 +13,7 @@
      - a pass adds or upgrades where it wins, removes its OWN entry when its evidence has gone,
        and never touches another source's entry.
 
-   An entry:  { done, on, approx?, source, auto: true, evidence, asanaGid? }
+   An entry:  { done, on, approx?, source, auto: true, evidence, asanaGid? }   (done with no `on`: it happened, and no source gives the day; approx then)
               { done: false, inProgress: true, seen, source, auto: true, evidence }   (no `on`)
               { done: true, on, source: 'Matt', confirmedBy, confirmedAt }            (ticked by hand)
               { done: false, off: true, by, at }                                     (turned down)

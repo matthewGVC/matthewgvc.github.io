@@ -1,5 +1,5 @@
 -- ============================================================
--- 0060 — WHERE ASANA DOESN'T MATCH ITS SOURCE (the Errors line M45; the facts check of 2026-12-27)
+-- 0061 — WHERE ASANA DOESN'T MATCH ITS SOURCE (the Errors line M45; the facts check of 2026-12-27)
 --
 --   source_findings        one field of a listing's Asana task that a check of its signed papers or the public record found wrong or
 --                          blank: which field, what Asana held then (had, null for blank), what the source says and what to do, both
@@ -8,7 +8,7 @@
 --                          Nobody signed in may read or write it from a page; a row is added by hand in Supabase. No price, client
 --                          name or person's name. The rows are not in this file: the code is public.
 --
--- Safe to run more than once. The way back is supabase/undo/0060_undo.sql.
+-- Safe to run more than once. The way back is supabase/undo/0061_undo.sql.
 -- ============================================================
 create table if not exists public.source_findings (
   id          bigint generated always as identity primary key,
@@ -22,7 +22,7 @@ create table if not exists public.source_findings (
   unique (property_id, field)
 );
 comment on table public.source_findings is
-  'Asana fields a check found wrong against the signed papers or the public record (0060, Errors M45). Read by the helper only.';
+  'Asana fields a check found wrong against the signed papers or the public record (0061, Errors M45). Read by the helper only.';
 
 alter table public.source_findings enable row level security;
 drop policy if exists "helper reads the source findings" on public.source_findings;

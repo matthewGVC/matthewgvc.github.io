@@ -23,7 +23,7 @@ listing is linked to and roster differences are cards of their own below. An ope
 Every line's own words say what is wrong, what to do and where ("... Change the Original Price in Asana to ..."), say "listing" and never "job", and never print a link: the link to copy is
 `values.paste`, for the field in `values.field`. Claims and dismissals go by a line's key and values, so changing its words is safe and changing its values brings a dismissed line back.
 
-**Asana doesn't match its source** (M45) is for what a check against signed papers or the public record found wrong in Asana. Its rows are in `source_findings` (migration 0060), added by hand after such a
+**Asana doesn't match its source** (M45) is for what a check against signed papers or the public record found wrong in Asana. Its rows are in `source_findings` (migration 0061), added by hand after such a
 check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
 Asana is never written. Wrong closing dates are kept off it.
 

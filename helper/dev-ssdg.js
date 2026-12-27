@@ -88,6 +88,7 @@ function readProject(folder, o) {
     const m = MAP.read(k.name), when = newestIn(path.join(top, k.name), m && m.key && !m.inProgress ? PRELIM : null);
     if (when === null) return;                       // an empty folder says nothing
     if (!m) { out.unmapped.push(k.name); return; }
+    if (m.nothing) return;
     if (m.diligence) { if (out.diligence.indexOf(m.diligence) === -1) out.diligence.push(m.diligence); return; }
     const seen = day(when), evidence = 'ssdg:' + k.name, had = out.entries[m.key];
     if (m.inProgress) {

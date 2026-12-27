@@ -126,6 +126,7 @@
   var MARKED = /^(\d\S*\s+\S.*?)\s+(#|(?:APT|APARTMENT|UNIT|SUITE)\b\.?\s*#?)\s*([A-Z0-9][A-Z0-9\/-]*)$/i;
   function unitAfterStreet(street) {
     var m = MARKED.exec(street);
+    if (m && m[2] === '#' && /\b(ROUTE|RTE|RT|HIGHWAY|HWY|ROAD|RD)\.?$/i.test(m[1]) && /^\d+$/.test(m[3])) return null;   // "1500 Route #35" is a road's number
     return m && (m[2] === '#' || unitLike(m[3])) ? { street: m[1], unit: m[3] } : null;
   }
 

@@ -23,10 +23,10 @@ function check(name, got, want) {
 /* ---------- the name map ---------- */
 check('map: purchase HUD is land closed', MAP.read('Purchase HUD'), { key: 'landClosed' });
 check('map: bare HUD too', MAP.read('HUD'), { key: 'landClosed' });
-check('map: a "Sale HUD" proves nothing (308 South\'s was a loan)', MAP.read('Sale HUD'), null);
+check('map: a "Sale HUD" proves nothing (308 South\'s was a loan)', MAP.read('Sale HUD'), { nothing: true });
 check('map: dated architectural plans', MAP.read('Architectural Plans 7 6 26'), { key: 'architecturals', inProgress: true });
 check('map: dated floor plans', MAP.read('Floor Plans 3 12 26'), { key: 'architecturals', inProgress: true });
-check('map: a finish schedule proves nothing (366\'s was a blank template)', MAP.read('Finish Schedule'), null);
+check('map: a finish schedule proves nothing (366\'s was a blank template)', MAP.read('Finish Schedule'), { nothing: true });
 check('map: variance plan is a permit in progress', MAP.read('Variance Plan'), { key: 'permits', inProgress: true });
 check('map: resolution compliance transmittal', MAP.read('Resolution Compliance Transmittal'), { key: 'permits', inProgress: true });
 check('map: survey topo is diligence', MAP.read('Survey Topo'), { diligence: 'Survey' });

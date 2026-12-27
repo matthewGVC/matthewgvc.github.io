@@ -141,7 +141,7 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   check('M44: never on Elliman (no number, or no row of it): nothing', [run({ de_listing_id: null }, seen(at('10'))), run({}, new Map([['900009', N]]))], [[], []]);
   check('M44: the whole feed stale (last read 40 hours ago): nothing', run({}, seen(at('10'), '2026-10-19T00:00:00Z')), []);
   check('M44: 14 days after "getting it ready to relist": nothing until day 15', [run({ asana: { relistAt: at('06') } }, seen(at('10'))).length, run({ asana: { relistAt: at('05') } }, seen(at('10'))).length], [0, 1]);
-  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct. Put it back on Elliman, or change its stage in Asana.', []]]);
+  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct. If it is still for sale, put it back on Elliman.', []]]);
   check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since 28 Dec 2026. Put it back on Elliman, or change its stage in Asana.']);
   const kept = { list: [{ code: 'M44', key: 'M44', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: [], since: '2026-10-15' }], dismissed: {} };
   check('M44: last seen not known: the stored line stays, none is made', [run({ match: kept }, null), run({}, null)], [LINE, []]);
@@ -150,7 +150,7 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
 
 /* ---------- M2: Asana task gone (Matt's pick B, 2026-12-11: no "not on Elliman" line) ---------- */
 let m2 = has(M.check(job({ asana: { gone: '2026-10-19T07:00:00Z' } }), ctx()), 'M2');
-check('M2: gone', m2.map(m => [m.text, m.fixAt, m.since]), [['Its Asana task is gone. Link the task that took its place.', 'Asana', '2026-10-19']]);
+check('M2: gone', m2.map(m => [m.text, m.fixAt, m.since]), [['Its Asana task is gone. Link the task that took its place, or if there is none, ask Matt to archive the listing.', 'Asana', '2026-10-19']]);
 m2 = has(M.check(job({ de_listing_id: null, de: null, de_stage: null, asana: { statusSince: '2026-09-01' } }), ctx()), 'M2');
 check('M2: Live in Asana for weeks, not on DE: no line (deals are often kept off Elliman on purpose)', m2.length, 0);
 check('M2: Live 60 days, not on DE: still no line', has(M.check(job({ de_listing_id: null, de: null, de_stage: null, asana: { statusSince: '2026-08-21' } }), ctx()), 'M2').length, 0);
@@ -160,7 +160,7 @@ check('M2: DE listing not GVC → nothing', M.checkDeListing({ de_listing_id: '9
 
 /* ---------- M3: price ---------- */
 let m3 = has(M.check(job({ asana: { fields: Object.assign({}, job().asana.fields, { '💵 Current Price': 2100000 }) } }), ctx()), 'M3');
-check('M3: Asana price ≠ DE price', m3.map(m => [m.text, m.values, m.fixAt]), [['Asana says $2.1M; DE says $2.25M. Change the Current Price in Asana to match.', { asana: 2100000, de: 2250000 }, 'Asana']]);
+check('M3: Asana price ≠ DE price', m3.map(m => [m.text, m.values, m.fixAt]), [['Asana says $2.1M; DE says $2.25M. Correct whichever is wrong: the Current Price in Asana, or the price on DE.', { asana: 2100000, de: 2250000 }, 'Asana']]);
 check('M3: same price → nothing', has(M.check(job(), ctx()), 'M3').length, 0);
 const m3f = o => Object.assign({}, job().asana.fields, o);
 check('M3: Current Price blank, Original differs → nothing (435 E57)',
@@ -170,14 +170,14 @@ check('M3: For Rent in Asana on a sale job → nothing (a linking problem, 404 P
   has(M.check(job({ kind: 'sale', asana: { fields: m3f({ 'Sale/Rent': 'For Rent', '💵 Current Price': 12200 }) } }), ctx()), 'M3').length, 0);
 check('M3: rental job, For Rent, prices differ → fires (84 Diane)',
   has(M.check(job({ kind: 'rental', de: { price: 2400 }, asana: { fields: m3f({ 'Sale/Rent': 'For Rent', '💵 Current Price': 2600 }) } }), ctx()), 'M3').map(m => m.text),
-  ['Asana says $2,600/mo; DE says $2,400/mo. Change the Current Price in Asana to match.']);
+  ['Asana says $2,600/mo; DE says $2,400/mo. Correct whichever is wrong: the Current Price in Asana, or the price on DE.']);
 check('M3: For Sale or Rent on a rental job still compares',
   has(M.check(job({ kind: 'rental', de: { price: 17000 }, asana: { fields: m3f({ 'Sale/Rent': 'For Sale or Rent', '💵 Current Price': 16000 }) } }), ctx()), 'M3').length, 1);
 
 /* ---------- M4: beds / baths / sq ft ---------- */
 const m4 = has(M.check(job({ de: { beds: 3, sqft: 1250 } }), ctx()), 'M4');
 check('M4: beds and sq ft differ', m4.map(m => [m.text, m.values]),
-  [['Asana says 2 beds, 1,200 sq ft; DE says 3 beds, 1,250 sq ft. Change Asana to match.', { beds: { asana: 2, de: 3 }, sqft: { asana: 1200, de: 1250 } }]]);
+  [['Asana says 2 beds, 1,200 sq ft; DE says 3 beds, 1,250 sq ft. Correct whichever is wrong, Asana or DE.', { beds: { asana: 2, de: 3 }, sqft: { asana: 1200, de: 1250 } }]]);
 check('M4: missing on one side → nothing', has(M.check(job({ de: { beds: null, sqft: null } }), ctx()), 'M4').length, 0);
 check('M4: the fix is in Asana, and nothing is written or copied', m4.map(m => [m.fixAt, Object.keys(m).sort().join()]), [['Asana', 'code,fixAt,key,since,text,values,who']]);
 const WORDS = require('../assets/js/words.js');
@@ -200,11 +200,11 @@ check('M5: a planned date is skipped', has(M.check(sold('2026-11-30', true, '202
 
 /* ---------- M6: no folder while Prep or later / Drive Link elsewhere ---------- */
 check('M6: no folder linked while Live', has(M.check(job({ drive_folder: null, folder_state: 'unlinked' }), ctx()), 'M6').map(m => [m.text, m.fixAt]),
-  [['No Drive folder is linked, and the listing is Live. Link its folder, or make one, on its page.', 'Drive']]);
+  [['No Drive folder is linked, and the listing is Live. On its page, Matt can link its folder, or an ops manager can make one.', 'Drive']]);
 // D88: prep often happens while a listing is off market, so the folder checks still apply
 check('M6: Off market without a folder: flagged, in plain words', has(M.check(job({ stage: 'Off market', drive_folder: null, folder_state: 'unlinked', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'Listing Removed', section: 'Listing Removed', stageFromStatus: 'Off market', stageFromSection: 'Off market' } }), ctx()), 'M6').map(m => [m.text, m.fixAt]),
-  [['No Drive folder is linked, and the listing is off market. Link its folder, or make one, on its page.', 'Drive']]);
+  [['No Drive folder is linked, and the listing is off market. On its page, Matt can link its folder, or an ops manager can make one.', 'Drive']]);
 check('M6: Asana Drive Link points to another folder', has(M.check(job(), ctx({ drive: { folderId: 'zzz999' } })), 'M6').map(m => [m.text, m.fixAt]),
   [['Asana\'s Drive Link points to a different folder than the one linked here. Put this folder\'s link in Asana, or link the other one here.', 'Asana']]);
 check('M6: same folder → nothing', has(M.check(job(), ctx({ drive: { folderId: 'abc123' } })), 'M6').length, 0);
@@ -488,11 +488,11 @@ const noFolder = { drive_folder: null, folder_state: 'unlinked' };
 let m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: CAND, candidateAt: '2026-10-20T06:00:00Z' } })), ctx());
 check('M18: a folder found by the scan replaces M6, fix in the workspace', [has(m18, 'M6').length, has(m18, 'M18').map(m => [m.key, m.text, m.fixAt, m.values])],
   [0, [['M18', 'A folder for this listing is on Drive at ' + CAND + '. Matt links it on its page.', 'Matt', { candidate: CAND, stage: 'Live' }]]]);
-const AIC = 'GVC - New Jersey/New Development/6A - Brickman';
-m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai', candidateWhy: 'Brickman is the seller and 6A the unit.' } })), ctx());
+const AIC = 'GVC - New Jersey/New Development/6A - Sampleton';
+m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai', candidateWhy: 'Sampleton is the seller and 6A the unit.' } })), ctx());
 check('M18: an AI guess says so, with its reason, and asks for a check (D123)', [has(m18, 'M6').length, has(m18, 'M18').map(m => [m.text, m.fixAt, m.values])],
-  [0, [['AI guess, not a match: this listing\'s folder may be ' + AIC + ' (Brickman is the seller and 6A the unit). Check it before you link it.', 'Matt',
-    { candidate: AIC, stage: 'Live', by: 'ai', why: 'Brickman is the seller and 6A the unit' }]]]);
+  [0, [['AI guess, not a match: this listing\'s folder may be ' + AIC + ' (Sampleton is the seller and 6A the unit). Check it before you link it.', 'Matt',
+    { candidate: AIC, stage: 'Live', by: 'ai', why: 'Sampleton is the seller and 6A the unit' }]]]);
 check('M18: an AI guess with no reason still says AI guess', has(M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai' } })), ctx()), 'M18').map(m => m.text),
   ['AI guess, not a match: this listing\'s folder may be ' + AIC + '. Check it before you link it.']);
 check('M18: no candidate keeps M6', [has(M.check(job(noFolder), ctx()), 'M6').length, has(M.check(job(noFolder), ctx()), 'M18').length], [1, 0]);
@@ -908,6 +908,10 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
   check('M45: an old date, with its time of day or without', ['2026-09-27', '2026-09-27T00:00:00.000Z'].map(v => run({ [EX]: v }, [S({ had: '2026-09-27' })]).map(x => x[1].split(',')[0])), [['Asana\'s Exclusive Expires is 27 Sep'], ['Asana\'s Exclusive Expires is 27 Sep']]);
   check('M45: a list field', run({ [PT]: ['Condo'] }, [S({ field: 'propertyType', asana_field: PT, had: 'Condo', says: 'the building is a co-op', fix: 'Change it to Co-op' })]).map(x => [x[0], x[1]]), [['M45:propertyType', 'Asana\'s Property Type is Condo, but the building is a co-op. Change it to Co-op.']]);
   check('M45: it goes as soon as Asana holds anything else, right or not, or is cleared', [run({ [EX]: '2027-05-19' }, [S()]), run({ [EX]: '2027-06-01' }, [S()]), run({ [EX]: null }, [S({ had: '2026-09-27' })])], [[], [], []]);
+  check('M45: a price or a link in Asana is never printed, and a full stop is never doubled', [
+    run({ '💵 Current Price': 1250000 }, [S({ field: 'price', asana_field: '💵 Current Price', had: '1250000', says: 'the signed exclusive has another price.', fix: 'Put that price in Asana.' })]).map(x => x[1]),
+    run({ '🔗 Elliman Link': 'https://www.elliman.com/x/1' }, [S({ field: 'link', asana_field: '🔗 Elliman Link', had: 'https://www.elliman.com/x/1', says: 'it opens another home', fix: 'Clear it' })]).map(x => x[1])],
+    [['Asana\'s Current Price is wrong: the signed exclusive has another price. Put that price in Asana.'], ['Asana\'s Elliman Link is wrong: it opens another home. Clear it.']]);
   check('M45: a task without the field, and no finding: nothing', [run({}, [S()]), run({ [EX]: null }, [])], [[], []]);
   check('M45: open listings only', ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived', 'Pitch'].map(stage => run({ [EX]: null }, [S()], { stage }).length), [1, 1, 1, 1, 0, 0, 0, 0, 0]);
   const kept = { list: [{ code: 'M45', key: BLANK[0][0], text: BLANK[0][1], values: BLANK[0][3], fixAt: 'Asana', who: [], since: '2026-10-15' }], dismissed: {} };

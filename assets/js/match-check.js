@@ -159,7 +159,7 @@
           checked too. Not in the 14 days after the workspace sent it back to Prep to relist (asana.relistAt). With deSeen not known, a line already
           stored stays and none is made. While it stands, M1 never says what Elliman "still" shows. Values { lastSeen }. fixAt DE.
      M45  Doesn't match its source (2026-12-27): a check of the signed papers and the public record found Asana wrong or blank, and only a person can
-          change it there. One row of source_findings (migration 0060) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
+          change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
           With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
@@ -472,7 +472,7 @@
     }
     // M44 before the rest: a development's unit with no Asana task can go from Elliman too
     var off = offElliman(job, a, ctx);
-    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + '. Put it back on Elliman, or change its stage in Asana.', values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
+    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + (a ? '. Put it back on Elliman, or change its stage in Asana.' : '. If it is still for sale, put it back on Elliman.'), values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
     // development's unit made from Elliman with no Asana task, past M44: there is nothing to compare Elliman with (decision 72)
     if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || past || libs().G.ellimanOnly(job)) return out;
@@ -507,7 +507,7 @@
 
     if (a) {
       /* M2: the task is gone from Asana (Task 4 sets asana.gone on a full read) */
-      if (a.gone) add('M2', 'M2', 'Its Asana task is gone. Link the task that took its place.', { asanaGid: a.gid || null }, 'Asana', MAP.localDay(a.gone));
+      if (a.gone) add('M2', 'M2', 'Its Asana task is gone. Link the task that took its place, or if there is none, ask Matt to archive the listing.', { asanaGid: a.gid || null }, 'Asana', MAP.localDay(a.gone));
 
       /* M1: stages disagree; Asana ahead gets 14 days from its status change */
       var since = a.statusSince || msOn(STAGE_DATE[stage]) || null;
@@ -591,7 +591,7 @@
       var kindClash = !!(aKind && job.kind && job.kind !== aKind);
       if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
         var mo = job.kind === 'rental' ? '/mo' : '';
-        add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Change the Current Price in Asana to match.', { asana: aCur, de: de.price }, 'Asana');
+        add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Correct whichever is wrong: the Current Price in Asana, or the price on DE.', { asana: aCur, de: de.price }, 'Asana');
       }
       /* M4: beds / baths / sq ft */
       var diff = {}, aw = [], dw = [];
@@ -603,7 +603,7 @@
         aw.push(num(x) + ' ' + (Number(x) === 1 ? k[1] : k[2]));
         dw.push(num(y) + ' ' + (Number(y) === 1 ? k[1] : k[2]));
       });
-      if (aw.length) add('M4', 'M4', 'Asana says ' + aw.join(', ') + '; DE says ' + dw.join(', ') + '. Change Asana to match.', diff, 'Asana');
+      if (aw.length) add('M4', 'M4', 'Asana says ' + aw.join(', ') + '; DE says ' + dw.join(', ') + '. Correct whichever is wrong, Asana or DE.', diff, 'Asana');
 
       /* M22: Asana's Original Price vs DE's (the implied original, or DE's price while Current is blank) */
       var orig = Number(f['💵 Original Price']) || null, dp = Number(de.price) || null, pcp = de.priceChangePercent;
@@ -646,9 +646,9 @@
         add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
           { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
-        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + '. Link its folder, or make one, on its page.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + '. On its page, Matt can link its folder, or an ops manager can make one.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
-        add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Link it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Matt links it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
       }
     }
     var aDrive = f['🛜 Google Drive Link'] || null;
@@ -806,7 +806,9 @@
         if (!Object.prototype.hasOwnProperty.call(f, s.asana_field)) return;
         var held = asanaSays(f[s.asana_field]), name = String(s.asana_field).replace(/^[^A-Za-z]+/, '');
         if (held !== (s.had || null)) return;
-        add('M45', 'M45:' + s.field, 'Asana\'s ' + name + ' is ' + (held === null ? 'blank' : /^\d{4}-\d{2}-\d{2}$/.test(held) ? fmtDay(held, now) : held) + ', but ' + s.says + '. ' + s.fix + '.', { field: s.field, had: held }, 'Asana');
+        // a price or a link Asana holds is never printed in the line
+        var hide = held !== null && (/^\uD83D\uDCB5/.test(s.asana_field) || /^https?:/i.test(held)), end = function (t) { return String(t).replace(/\.\s*$/, '') + '.'; };
+        add('M45', 'M45:' + s.field, 'Asana\'s ' + name + (hide ? ' is wrong: ' : ' is ' + (held === null ? 'blank' : /^\d{4}-\d{2}-\d{2}$/.test(held) ? fmtDay(held, now) : held) + ', but ') + end(s.says) + ' ' + end(s.fix), { field: s.field, had: held }, 'Asana');
       });
 
       /* M32: the folder isn't where or what the standard says (stage 3); a missing empty folder is never a line */

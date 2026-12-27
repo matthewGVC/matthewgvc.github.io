@@ -732,8 +732,8 @@ function part(n) {
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375.png' });
   check('375 px: seven tabs along the bottom, Calendar current', await p.$$eval('.nav a', as => [as.length, as.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent.trim())]), [7, ['Calendar']]);
   check('375 px: Meetings is open, with its rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('.cal-row[data-key="m6"]')], [true, true]);
-  check('375 px: the touch targets are 40 px or more (filters, Meetings, Show two more weeks, feedback count)',
-    await p.$$eval('#agent, #mkt button, #meetBox > summary, #later, .cal-n', els => els.filter(e => e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
+  check('375 px: the touch targets are 40 px or more (filters, Meetings, Show two more weeks, feedback count, titles and links)',
+    await p.$$eval('#agent, #mkt button, #meetBox > summary, #later, .cal-n, button.cal-t, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
   check('no em or en dash shown', (await p.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
   await t.ctx.close();
 

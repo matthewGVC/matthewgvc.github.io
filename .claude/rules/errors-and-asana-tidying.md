@@ -20,6 +20,13 @@ blank when Elliman, a zip typed here and the home's other listings don't all say
 sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its three-dots menu. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
 listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
 
+Every line's own words say what is wrong, what to do and where ("... Change the Original Price in Asana to ..."), say "listing" and never "job", and never print a link: the link to copy is
+`values.paste`, for the field in `values.field`. Claims and dismissals go by a line's key and values, so changing its words is safe and changing its values brings a dismissed line back.
+
+**Asana doesn't match its source** (M45) is for what a check against signed papers or the public record found wrong in Asana. Its rows are in `source_findings` (migration 0060), added by hand after such a
+check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
+Asana is never written. Wrong closing dates are kept off it.
+
 ## When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
 (`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of

@@ -12,8 +12,9 @@
 
      const mail = createMail(cfg, { fetch, now? })
      mail.ready()                           → true once the sign-in file is there
-     await mail.send({ to, subject, html }) → Gmail's message id
-     mime({ from, to, subject, html, replyTo }) → the raw message (tested); replies go to Matt
+     await mail.send({ to, subject, html, images? }) → Gmail's message id
+     mime({ from, to, subject, html, replyTo, images }) → the raw message (tested); replies go to Matt
+       images: [{ cid, type, data }], the pictures html shows as src="cid:…", carried inside the message
    ============================================================ */
 'use strict';
 
@@ -31,11 +32,16 @@ const b64url = s => Buffer.from(s).toString('base64').replace(/=+$/, '').replace
 // a header with anything past plain ASCII (the subject's "·") goes as encoded UTF-8
 const header = s => /^[\x20-\x7e]*$/.test(s) ? s : '=?UTF-8?B?' + Buffer.from(s).toString('base64') + '?=';
 
+const lines64 = b => Buffer.from(b).toString('base64').replace(/(.{76})(?=.)/g, '$1\r\n');
+
 function mime(m) {
-  const to = [].concat(m.to).join(', ');
-  return ['From: ' + (m.from || FROM), 'To: ' + to, 'Reply-To: ' + (m.replyTo || REPLY_TO), 'Subject: ' + header(m.subject), 'MIME-Version: 1.0',
-    'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '',
-    Buffer.from(m.html).toString('base64').replace(/(.{76})/g, '$1\r\n')].join('\r\n');
+  const to = [].concat(m.to).join(', '), images = m.images || [], cut = 'gvc-' + require('crypto').createHash('sha1').update(m.html).digest('hex').slice(0, 24);
+  const page = ['Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', lines64(m.html)];
+  return ['From: ' + (m.from || FROM), 'To: ' + to, 'Reply-To: ' + (m.replyTo || REPLY_TO), 'Subject: ' + header(m.subject), 'MIME-Version: 1.0'].concat(!images.length ? page : [
+    'Content-Type: multipart/related; type="text/html"; boundary="' + cut + '"', '', '--' + cut].concat(page, ...images.map(i => {
+    const name = i.cid.split('@')[0] + (i.type === 'image/png' ? '.png' : '.jpg');
+    return ['--' + cut, 'Content-Type: ' + i.type + '; name="' + name + '"', 'Content-Transfer-Encoding: base64', 'Content-ID: <' + i.cid + '>', 'Content-Disposition: inline; filename="' + name + '"', '', lines64(i.data)];
+  }), '--' + cut + '--', '')).join('\r\n');
 }
 
 function createMail(cfg, opts) {

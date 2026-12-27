@@ -14,15 +14,15 @@ const prop = (o) => Object.assign({ id: 'p1', slug: '1-test-st', label: '1 Test 
 const empty = R.build({}, { today: '2026-11-08' });
 check('empty: a subject and zero counts', [empty.subject, empty.counts], ['GVC week to 8 Nov', { live: 0, contract: 0, closed: 0, upcoming: 0, agenda: 0, errors: 0 }]);
 const one = R.build({ properties: [prop()] }, { today: '2026-11-02' });
-check('a closing this week is under Deal dates, once, not on the agenda', [one.counts.contract, one.counts.upcoming, /Deal dates[\s\S]*4 Nov[\s\S]*1 Test St[\s\S]*Closed \(date ahead\)/.test(one.html), one.html.split('>1 Test St<').length - 1], [1, 1, true, 1]);
+check('a closing this week is under Deal dates, once, not on the agenda', [one.counts.contract, one.counts.upcoming, /Deal dates[\s\S]*4&nbsp;Nov[\s\S]*1 Test St[\s\S]*Closed \(date ahead\)/.test(one.html), one.html.split('>1 Test St<').length - 1], [1, 1, true, 1]);
 check('the head figure for the listings on the market reads Active, never Live', [/>Active</.test(one.html), />Live</.test(one.html)], [true, false]);
 const ccWeek = R.build({ properties: [prop({ id: 'p9', slug: '2-test-st', label: '2 Test St', core: { address: '2 Test St' }, milestones: { ccOn: { on: '2026-11-05' } } })] }, { today: '2026-11-02' });
-check('a planned CC Date this week is listed under Deal dates as Contract closing', /Deal dates[\s\S]*5 Nov[\s\S]*2 Test St[\s\S]*Contract closing/.test(ccWeek.html), true);
+check('a planned CC Date this week is listed under Deal dates as Contract closing', /Deal dates[\s\S]*5&nbsp;Nov[\s\S]*2 Test St[\s\S]*Contract closing/.test(ccWeek.html), true);
 /* stage 4: a deal that moved to Sold this week is in the closings and the change lines, not in the live sections */
 const sold = R.build({ properties: [prop({ stage: 'Sold', milestones: { closedOn: { on: '2026-11-05' } } })],
-  changes: [{ property_id: 'p1', field: 'stage', new_value: 'Sold', at: '2026-11-05T15:00:00Z', source: 'Asana' }] }, { today: '2026-11-08' });
+  changes: [{ property_id: 'p1', field: 'stage', old_value: 'In contract', new_value: 'Sold', at: '2026-11-05T15:00:00Z', source: 'Asana' }] }, { today: '2026-11-08' });
 check('a deal moved to Sold this week: closed counted, not live, not in contract, not in the deal dates', [sold.counts.closed, sold.counts.live, sold.counts.contract, sold.counts.upcoming], [1, 0, 0, 0]);
-check('a deal moved to Sold this week: its change line is in What changed', /What changed this week[\s\S]*1 Test St[\s\S]*Sold/.test(sold.html), true);
+check('a deal moved to Sold this week: its change line is in What changed', /What changed this week[\s\S]*1 Test St[\s\S]*Moved to Sold/.test(sold.html), true);
 /* stage 4: an imported past deal is in no section: its `history` change row (the import) and the first sync and Elliman read after it leave no line */
 const past = prop({ id: 'h1', slug: '9-old-st', label: '9 Old St', stage: 'Sold', core: { address: '9 Old St', history: true }, milestones: { closedOn: { on: '2023-04-01' } }, created_at: '2023-04-01T12:00:00Z' });
 const pastRows = { properties: [past], changes: [
@@ -68,7 +68,7 @@ const DOORS = [door({ id: 'w' }), door({ id: 'f', label: 'Casa Avenida\'s Facebo
 const DAYS = [{ door_id: 'w', day: '2026-12-06', n: 2 }, { door_id: 'w', day: '2026-12-12', n: 2 }, { door_id: 'w', day: '2026-12-13', n: 9 }, { door_id: 'f', day: '2026-12-05', n: 7 }];
 const lead = (o) => { const state = L.stateOf([Object.assign({ status: 'on', list_version: 1, ever_on: true, read_at: '2026-12-13T10:00:00Z', error: null }, o)]); return { state, places: L.placesOf(DOORS), days: DAYS }; };
 const withLeads = (leads, o, extra) => R.build(Object.assign({ devProjects: [dev], leads }, extra || {}), Object.assign({ today: '2026-12-13', nyToday: '2026-12-13' }, o));
-const QUIET = 'A quiet week: nothing to report.', HEAD = />Leads<\/td>/;
+const QUIET = 'A quiet week: nothing to report.', HEAD = />Leads<\/h2>/;
 const fresh = withLeads(lead());
 check('on and fresh: the heading, the note, and the line with its dates, all-from and the quiet door', [HEAD.test(fresh.html), /Counts only the places we track\./.test(fresh.html),
   /Casa Avenida: 4 people came in on their own from 6 to 12 Dec, all from Casa Avenida&#39;s website\. No one has come in on their own from Casa Avenida&#39;s Facebook form since 2 Dec\./.test(fresh.html),
@@ -103,7 +103,7 @@ check('changed with a read three days old: the heading, the not-available senten
 check('counts that were on and aren\'t now take precedence however fresh the read', /aren&#39;t available/.test(withLeads(lead({ status: 'saved', read_at: '2026-12-13T09:00:00Z' })).html), true);
 check('never on: nothing at all', [HEAD.test(withLeads(lead({ status: 'saved', ever_on: false })).html), withLeads(lead({ status: 'new', ever_on: false, read_at: null }), {}, { devProjects: [] }).html.includes(QUIET)], [false, true]);
 check('a failed read (null) draws nothing and the email is still built', [HEAD.test(withLeads(null).html), /Open the workspace/.test(withLeads(null).html)], [false, true]);
-check('a market edition has no lead block', [HEAD.test(withLeads(lead(), { market: 'FL' }).html), /Leads<\/td>|Lead counts/.test(withLeads(calm, { market: 'FL' }).html)], [false, false]);
+check('a market edition has no lead block', [HEAD.test(withLeads(lead(), { market: 'FL' }).html), /Leads<\/h2>|Lead counts/.test(withLeads(calm, { market: 'FL' }).html)], [false, false]);
 check('no banned words in the block', /\bdoor\b|\bsource\b|helper/i.test(fresh.html.split('>Leads<')[1].split('Open the workspace')[0]), false);
 
 /* sending: the raw message, the Sunday slot, and one send to Matt */
@@ -152,13 +152,13 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
     'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days', ['day=gte.2026-12-06', 'day=lte.2026-12-12']]);
   for (const t of ['lead_state', 'lead_doors', 'lead_days']) {
     const mail = await sendLeads({ fail: t });
-    check('a failed read of ' + t + ': the email still sends, with nothing about leads', [!!mail, />Leads<\/td>|Lead counts|came in on their own/.test(mail.html)], [true, false]);
+    check('a failed read of ' + t + ': the email still sends, with nothing about leads', [!!mail, />Leads<\/h2>|Lead counts|came in on their own/.test(mail.html)], [true, false]);
   }
   asked.length = 0;
   const never = await sendLeads({ state: [{ status: 'new', list_version: 1, ever_on: false, read_at: null, error: null }] });
-  check('never on: nothing else is read and nothing is drawn', [asked.filter(a => /^lead_(doors|days)$/.test(a.t)).length, />Leads<\/td>/.test(never.html)], [0, false]);
+  check('never on: nothing else is read and nothing is drawn', [asked.filter(a => /^lead_(doors|days)$/.test(a.t)).length, />Leads<\/h2>/.test(never.html)], [0, false]);
   const noRow = await sendLeads({ state: [] });
-  check('no state row: nothing drawn', />Leads<\/td>/.test(noRow.html), false);
+  check('no state row: nothing drawn', />Leads<\/h2>/.test(noRow.html), false);
   /* stage 11d part 2: the week's showings. 2026-12-20 is a Sunday; the email goes at 6 PM, 23:00 UTC */
   const NOW = new Date('2026-12-20T23:00:00Z'), SUN = { today: '2026-12-20', nyToday: '2026-12-20', now: NOW };
   const quiet = o => prop(Object.assign({ stage: 'Live', milestones: {} }, o));

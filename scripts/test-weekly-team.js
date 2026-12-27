@@ -67,7 +67,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
 
   /* ---------- an ops manager ---------- */
   const olga = await make(OLGA), jim = await make(JIM);
-  check('an ops manager: the exclusive, then each listing to fix with what is wrong, linked', [groups(olga).map(g => g[0]), group(olga, 'fix').rows.map(r => [r.name, r.text]), group(olga, 'fix').link.href], [['exclusive', 'feedback', 'fix'], [['30 Cedar St - 3C', 'Price']], P.SITE + 'match/']);
+  check('an ops manager: the exclusive, then each listing to fix with what is wrong, linked', [groups(olga).map(g => g[0]), group(olga, 'fix').rows.map(r => [r.name, r.text]), group(olga, 'fix').go.href], [['exclusive', 'feedback', 'fix'], [['30 Cedar St - 3C', 'Price']], P.SITE + 'match/']);
   check('a line somebody has claimed isn\'t shown', group(await make(OLGA, { claims: [{ owner_table: 'properties', owner_id: 'n3', key: 'M3', claimed_at: NOW }] }), 'fix').rows, []);
   const fixes = list => make(OLGA, { properties: [prop({ id: 'k', slug: 'k', label: '7 Kiwi St', match: { list } })] }).then(m => group(m, 'fix').rows.map(r => r.text));
   check('a detail to fix says which one', [await fixes([{ code: 'M10', key: 'M10', values: { missing: ['Listing Date'] } }, { code: 'M43', key: 'M43' }]), await fixes([{ code: 'M23', key: 'M23', values: { stage: 'Accepted offer', missing: 'AO Date' } }]), await fixes([{ code: 'M8', key: 'M8:showsheet', values: { piece: 'showsheet' } }])],
@@ -99,12 +99,12 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const crowd = { select: async (t, m, c, x) => { if (t === 'changes') crowd.o = x; return []; } }; await T.readRows(crowd, new Date(NOW));
   check('the week\'s changes are read without a cap, from a start date', [crowd.o.limit, /^at=gte\./.test(crowd.o.where[0])], [undefined, true]);
   /* an admin's copy */
-  const RP = require('../helper/weekly-report.js'), book = o => RP.build(Object.assign({ properties: [], pitches: [], devProjects: rows().devProjects, changes: [], documents: [] }, o), { now: new Date(NOW), today: '2026-12-27', nyToday: '2026-12-27', tidy: true }).html.replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ');
+  const RP = require('../helper/weekly-report.js'), book = o => RP.build(Object.assign({ properties: [], pitches: [], devProjects: rows().devProjects, changes: [], documents: [] }, o), { now: new Date(NOW), today: '2026-12-27', nyToday: '2026-12-27' }).html.replace(/<[^>]+>/g, ' ').replace(/ +/g, ' ');
   const moved = { property_id: 'h1', field: 'stage', old_value: 'Prep', new_value: 'Live', at: '2026-12-24T15:00:00Z', source: 'Asana' };
   check('a development\'s home that moved stage is in What changed', /What changed.*Palm House \(House 1\) Moved to/.test(book({ devProjects: [Object.assign({}, lotDev[0], { house_listing_id: 'h1' })], properties: [Object.assign({}, lot[0], { stage: 'Live' }), lot[1]], changes: [moved] })), true);
   check('a price of 999,999 stood for none, so it is set, not raised', /Price set, /.test(book({ properties: [nj({ label: '12 Zinc Ct' })], changes: [{ property_id: 'z', field: 'price', old_value: 999999, new_value: 2000000, at: '2026-12-24T15:00:00Z', source: 'Matt' }] })), true);
   check('in an ops manager\'s too, without the figure', sec(await make(JIM, { properties: [nj({ label: '12 Zinc Ct' })], changes: [{ property_id: 'z', field: 'price', old_value: 999999, new_value: 2000000, at: '2026-12-24T15:00:00Z', source: 'Matt' }] }), 'since').rows.map(r => r.text), ['Price set']);
-  check('in contract with no closing date is in For Monday, a building\'s unit isn\'t', [/In contract, no closing date 12 Zinc Ct/.test(book({ properties: [nj({ label: '12 Zinc Ct', stage: 'In contract' })] })), /no closing date/.test(book({ properties: [prop({ id: 'u', slug: 'u', label: 'Palm House - 4', market: 'FL', dev_project_id: 'd1', stage: 'In contract' })] }))], [true, false]);
+  check('in contract with no closing date is in For Monday, a building\'s unit isn\'t', [/In contract, no closing date (&nbsp; )*12 Zinc Ct/.test(book({ properties: [nj({ label: '12 Zinc Ct', stage: 'In contract' })] })), /no closing date/.test(book({ properties: [prop({ id: 'u', slug: 'u', label: 'Palm House - 4', market: 'FL', dev_project_id: 'd1', stage: 'In contract' })] }))], [true, false]);
   check('and a pitch\'s name is cut there too', /Smith/.test(book({ properties: [nj({ match: { list: [rule] } })], changes: [{ property_id: 'z', field: 'price', old_value: 1, new_value: 2, at: '2026-12-24T15:00:00Z', source: 'Matt' }] })), false);
 
   /* ---------- the last 7 days ---------- */
@@ -138,9 +138,32 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
 
   const make1 = seen => make(MIA, { properties: [prop({ id: 'g', slug: 'g', label: '3 Gale St', de_listing_id: 7, scan: { scannedAt: NOW, found: {}, health: { counts: { photos: { usable: 9, raw: 9 } } } }, folder_state: 'linked' })], elliman: [{ de_listing_id: 7, last_seen: seen }, { de_listing_id: 8, last_seen: '2026-12-27T14:00:00Z' }] })
     .then(m => (sec(m, 'make').groups || []).map(g => [g.key, g.rows.map(r => ((r.then || '') + ' ' + r.text).split('Last on Elliman\'s site 24 Dec, so check it\'s still for sale').length - 1)]));
-  check('a home Elliman\'s latest read didn\'t show is never ready to make', await make1('2026-12-24T14:00:00Z'), [['wait', [1]]]);
+  check('a home Elliman\'s latest read didn\'t show is never ready to make', await make1('2026-12-24T14:00:00Z'), [['sure', [1]]]);
   check('one it did show has no such line', (await make1('2026-12-27T14:00:00Z')).map(g => g[1]), [[0]]);
   check('and an unread Elliman table says nothing', (await make(MIA, { elliman: null })).html.indexOf('Last on Elliman'), -1);
+
+  /* ---------- the look: photos, buttons, and an email without either ---------- */
+  const PH = require('../helper/weekly/photos.js'), { mime } = require('../helper/mail/gmail.js'), jpg = Buffer.from('ffd8ffe0', 'hex');
+  const pics = new Map([['logo', { mark: Buffer.from('mark') }], ['n1', { wide: jpg, thumb: jpg }], ['n2', { wide: jpg, thumb: jpg }]]), OPS = [{ name: 'Olga Ops', email: 'olga@gvcrealestateteam.com', markets: ['NYC'] }, { name: 'Jim Ops', email: 'jim@gvcrealestateteam.com', markets: ['NJ'] }];
+  const seen = await P.build(rows(), ANN, { now: NOW, roster, ops: OPS, photos: pics }), cids = h => [...new Set((h.match(/cid:[^"]+/g) || []).map(c => c.slice(4)))].sort();
+  check('the first home leads with its large photo, later ones with a small one, and each picture is carried once', [(seen.html.match(/class="wide"/g) || []).length, cids(seen.html), seen.images.map(i => i.cid).sort()], [1, cids(seen.html), cids(seen.html)]);
+  check('without photos the same email has no picture and no broken one', [ann.images, /<img/.test(ann.html)], [[], false]);
+  const draft = decodeURIComponent((/href="(mailto:[^"]+)"/.exec(seen.html) || [])[1] || '');
+  check('an agent\'s button starts a note to their own state\'s ops manager, by name', [/^mailto:olga@gvcrealestateteam\.com\?/.test(draft), /10 Apple St - 1A/.test(draft), />Email Olga the extension</.test(seen.html), /jim@/.test(seen.html)], [true, true, true, false]);
+  check('with no address for one, there is no such button and the words still say who', [/mailto:/.test(ann.html), /your ops manager/.test(ann.html)], [false, true]);
+  const raw = mime({ from: 'a@b.c', to: 'd@e.f', subject: 's', html: seen.html, images: seen.images }), bound = /boundary="([^"]+)"/.exec(raw)[1], parts = raw.split('--' + bound);
+  check('the message carries the page and every picture, each under its own name', [parts.length - 2, parts[parts.length - 1].trim(), parts.slice(2, -1).map(p => /Content-ID: <([^>]+)>/.exec(p)[1]).sort()], [1 + seen.images.length, '--', cids(seen.html)]);
+  check('and the page comes out as it went in', Buffer.from(parts[1].split('\r\n\r\n')[1], 'base64').toString(), seen.html);
+  check('no line of it is longer than mail allows', raw.split('\r\n').some(l => l.length > 998), false);
+  check('a preview file has its pictures written in', /cid:/.test(PH.inline(seen.html, seen.images)), false);
+  const asks = [], net = (status, body) => async u => { asks.push(u); return { ok: status === 200, arrayBuffer: async () => body }; };
+  const homes = [prop({ id: 'a', de: { cover: 'https://x.test/a.jpg' } }), prop({ id: 'b', de: { cover: 'file:///c:/secret.jpg' } }), prop({ id: 'c', stage: 'Sold', de: { cover: 'https://x.test/c.jpg' } }), prop({ id: 'd', drive_folder: '../outside', photo_hero: '../../x.jpg' })];
+  check('a photo that won\'t open, isn\'t a picture or is outside the home\'s folder is left out; only an open home\'s is asked for', [[...(await PH.load(homes, { driveRoot: os.tmpdir(), fetch: net(404) })).keys()], [...(await PH.load(homes, { driveRoot: os.tmpdir(), fetch: net(200, Buffer.alloc(5000, 65)) })).keys()], asks], [['logo'], ['logo'], ['https://x.test/a.jpg', 'https://x.test/a.jpg']]);
+  const drive = home(); fs.mkdirSync(path.join(drive, 'Job', 'Photos'), { recursive: true });
+  const real = Buffer.from((await (async () => { require('../helper/config.js'); const b = await require('playwright').chromium.launch(), g = await b.newPage({ viewport: { width: 900, height: 700 } }); await g.setContent('<body style="background:linear-gradient(#a33,#3a3)">'); const s = await g.screenshot({ type: 'jpeg' }); await b.close(); return s; })())); fs.writeFileSync(path.join(drive, 'Job', 'Photos', '1.jpg'), real);
+  const cutTo = await PH.load([prop({ id: 'a', de: { cover: 'https://x.test/a.jpg' }, drive_folder: 'Job', photo_hero: 'Photos/1.jpg' }), prop({ id: 'e', de: { cover: 'https://x.test/e.jpg' } })], { driveRoot: drive, fetch: async u => /e\.jpg/.test(u) ? { ok: true, arrayBuffer: async () => real } : { ok: false } });
+  const size = b => { for (let i = 2; i < b.length; i += 2 + b.readUInt16BE(i + 2)) if (b[i] === 0xff && b[i + 1] >= 0xc0 && b[i + 1] <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; };
+  check('Elliman\'s photo, or the one our team picked when Elliman\'s is gone, cut to both sizes', ['a', 'e'].map(k => cutTo.get(k) && [size(cutTo.get(k).wide), size(cutTo.get(k).thumb)]), [[PH.WIDE, PH.THUMB], [PH.WIDE, PH.THUMB]]);
 
   /* ---------- nobody else ---------- */
   for (const r of ['owner', 'admin', 'site', 'shared', 'helper', undefined]) check('no "Your week" for ' + r, await make(who('Ann York', r, ['NYC'])), null);
@@ -149,7 +172,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   for (const [n, m] of [['agent', ann], ['ops', olga], ['ops of two states', jim], ['marketing', mia], ['Florida agent', flo]]) {
     const text = m.html.replace(/<style>.*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
     check(n + ': no price, name, note, code or "DE" or "helper"', (text.match(/\$|7[,.]?654|Zelda|asked|\bM\d+\b|\bDE\b|helper|No change in|days in Prep/g) || []), []);
-    check(n + ': every link goes to the workspace', (m.html.match(/href="[^"]+"/g) || []).filter(h => !h.startsWith('href="' + P.SITE)), []);
+    check(n + ': every link goes to the workspace, or to a task or project in Asana', (m.html.match(/href="[^"]+"/g) || []).filter(h => !h.startsWith('href="' + P.SITE) && !/^href="https:\/\/app\.asana\.com\/0\/[\d/]+"$/.test(h)), []);
   }
   const bad = await make(ANN, { properties: [prop({ id: 'h', slug: 'h', label: '<img src=x>"', core: { agentIds: ['ann-ny'] } })] });
   check('a name is never markup', [/<img/.test(bad.html), /&lt;img/.test(bad.html)], [false, true]);
@@ -187,7 +210,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const m1 = box(), run = mail => T.sendTeam({ cfg: { home: h1 }, client, mail, now: new Date(NOW), roster });
   const got = await run(m1);
   check('on: one email each, to that person alone', [got.sent, m1.got.map(m => m.to)], [2, ['ann' + G, 'olga' + G]]);
-  check('each is their own', m1.got.map(m => /Your week, (\w+)/.exec(m.html)[1]), ['Ann', 'Olga']);
+  check('each is their own', m1.got.map(m => />(\w+), \w+ things? needs?/.exec(m.html)[1]), ['Ann', 'Olga']);
   check('the tables are read once for everybody, and never a private one', [asked.filter(t => t === 'properties').length, asked.filter(t => /seller|^deal_|todos|lead_/.test(t))], [1, []]);
   const m2 = box(); await run(m2);
   check('the same week again: nobody is emailed twice', m2.got.length, 0);

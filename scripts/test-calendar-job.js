@@ -122,18 +122,14 @@ const NYC_LIST = [{ id: 'c-all', summary: 'NYC - All' }, { id: 'c-master', summa
 const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
 
 (async () => {
-  /* ----- what the team reads: everyone named, the state's market, no phone number or money (2026-12-27) ----- */
+  /* ----- what the team reads: everyone named, the state's market, no money (2026-12-27) ----- */
   {
     const { forTeam } = require('../helper/calendar/store.js'), { eventMarket } = require('../helper/calendar/calendars.js');
-    check('title: phone numbers and money come off', ['KC - Showing - A Person (Compass - 646-555-0101)', 'JC - call A Person re 1 Test St - 12B - 347.555.0102', 'A Photographer - 954-555-0103: HDR & Aerials $210 (A Person)', 'KC - Showing', '2121-2131 Discussion'].map(forTeam),
-      ['KC - Showing - A Person (Compass)', 'JC - call A Person re 1 Test St - 12B', 'A Photographer: HDR & Aerials (A Person)', 'KC - Showing', '2121-2131 Discussion']);
-    check('title: a phone number typed any way, and amounts', ['Call 6465550101', 'Call (646)5550101', 'Pitch at 1,250,000', 'Budget 2 million', 'Offer 1.2M', 'Offer 950 k', 'Price 1250000', 'Ask 4500/mo'].map(forTeam), ['Call', 'Call', 'Pitch at', 'Budget', 'Offer', 'Offer', 'Price', 'Ask']);
+    { const whole = ['KC - Showing - A Person (Compass - 646-555-0101)', 'KC Showing - A Person (Direct Buyer)', 'JG - Meet A Broker (Firm) 97-555-0101 Client: B Person', '2121-2131 Discussion']; check('title: names and phone numbers stay (decision 65)', whole.map(forTeam), whole); }
+    check('title: amounts come off', ['A Photographer: HDR & Aerials $210 (A Person)', 'Pitch at 1,250,000', 'Budget 2 million', 'Offer 1.2M', 'Offer 950 k', 'Price 1250000', 'Ask 4500/mo'].map(forTeam), ['A Photographer: HDR & Aerials (A Person)', 'Pitch at', 'Budget', 'Offer', 'Offer', 'Price', 'Ask']);
     { const keep = ['1050 5th - 3E', '12 Thousand Oaks', 'Showing 30 mil road', '1,200 sq ft walkthrough', '401k review', 'Block 101 Lot 1,002', 'Offer review 555 W 59']; check('title: other numbers stay', keep.map(forTeam), keep); }
-    check('title: a phone number with a digit missed out; a listing\'s numbers stay', ['Meet A Person 97-555-0101 Client: B', '555 W 59 - PHC', '12 Test St, NY 10022-1234'].map(forTeam), ['Meet A Person', '555 W 59 - PHC', '12 Test St, NY 10022-1234']);
     const rowAt = location => require('../helper/calendar/store.js').buildRow({ group: { key: 'k', copies: [{ calendar: 'c', event: mk('l', 'Training', 60, { location }) }] }, verdict: { kind: 'other_work' } }).location;
     check('place: a meeting link stays, one person\'s pass comes off', [rowAt('https://x.zoom.us/w/91234567890?tk=abc.DEF'), rowAt('https://x.zoom.us/j/91234567890?pwd=q1&jst=2')], ['https://x.zoom.us/w/91234567890', 'https://x.zoom.us/j/91234567890?pwd=q1&jst=2']);
-    check('title: a client marked as one is not named', ['KC Showing - A Person (Direct Buyer)', 'Canceled - KC - Showing - A Person (Direct Buyer)', 'JG - Meet A Broker (Firm) Client: B Person', 'KC - Showing - A Broker (Firm)', 'Client appreciation event'].map(forTeam),
-      ['KC Showing - Direct buyer', 'Canceled - KC - Showing - Direct buyer', 'JG - Meet A Broker (Firm)', 'KC - Showing - A Broker (Firm)', 'Client appreciation event']);
     check('title: what an invitation email adds comes off', ['Canceled event: Weekly Sync @ Mon Dec 7, 2026 11am - 11:30am (EST) (a.person@example.com)', 'Synced invitation: Weekly Sync @ Mon Dec 7, 2026 1pm (EST) (a@example.com)', 'Canceled - KC - Showing', 'Meet at the house @1PM - For the event'].map(forTeam),
       ['Weekly Sync', 'Weekly Sync', 'Canceled - KC - Showing', 'Meet at the house @1PM - For the event']);
     check('market: the state in the address, when nothing else says', [eventMarket({ locations: ['712 Test Dr, Brielle, NJ 08730, USA'] }), eventMarket({ locations: ['Zoom'] })], ['NJ', null]);
@@ -162,7 +158,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const g2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] });
     g2.put('c-all', mk('m1', 'Synced invitation: Weekly Sync @ Mon Dec 7, 2026 1pm (EST) (a@example.com)', 60)); g2.put('c-master', mk('m2', 'Weekly Sync', 60)); g2.put('c-all', mk('m3', 'Coffee with the painter', 60, { location: '(305) 555-0101' }));
     await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d2, cal: g2, ask: async (p, s) => { const v = { work: 'yes', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = !/painter/.test(p); return v; }, log: () => {} });
-    check('meeting invited twice: one row; a phone number as the place is left out', d2.T.calendar_events.map(r => [r.title, r.copies.length, r.location]).sort(), [['Coffee with the painter', 1, null], ['Weekly Sync', 2, null]]);
+    check('meeting invited twice: one row; the place is as typed', d2.T.calendar_events.map(r => [r.title, r.copies.length, r.location]).sort(), [['Coffee with the painter', 1, '(305) 555-0101'], ['Weekly Sync', 2, null]]);
     check('busy: never asked about', asked.some(p => /KC - (?:Busy|Something)/.test(p)), false);
   }
 

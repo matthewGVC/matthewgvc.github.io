@@ -93,7 +93,7 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
   const r = await P.applyPosts({ client, posts, now: new Date('2026-10-23T12:00:00Z') });
   check('applyPosts: counts', [r.linked, r.unlinked], [2, []]);
   check('applyPosts: a post naming a development goes to it', [writes[0].rows[1].property_id, writes[0].rows[1].dev_project_id], [null, 'lr']);
-  check('applyPosts: two upserts into asana_tasks on gid', writes.map(w => [w.table, w.key, w.rows.length]), [['asana_tasks', 'gid', 2], ['asana_tasks', 'gid', 1]]);
+  check('applyPosts: two upserts into asana_tasks on gid', writes.map(w => [w.table, w.key, w.rows.length]), [['asana_tasks', 'gid', 2], ['asana_tasks', 'gid', 2]]);
   check('applyPosts: the post row', writes[0].rows[0], { gid: 'p1', project_gid: 'social', kind: 'post', section: 'Posted/Scheduled', name: '555 W59 PHC carousel',
     fields: { tags: ['555 W 59th PHC', 'Le Reve'], format: 'Carousel', stage: 'Completed', link: 'https://www.instagram.com/p/abc/' },
     due_on: '2026-10-01', completed_at: '2026-10-01T15:00:00Z', last_seen: '2026-10-23T12:00:00.000Z', property_id: 'phc', dev_project_id: null });

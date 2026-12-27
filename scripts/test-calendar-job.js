@@ -933,7 +933,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       const ask = async (p, s) => s.properties.lines ? { lines: ['They liked the light.'] } : stubAsk([])(p, s);
       const go = () => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask, budgetMs: 1e9, log: () => {} });
       const put = (min, day) => g.put('c-all', mk('rep', 'AB: Open house 12 Test St', min, { recurringEventId: 'R1', description: 'They liked the light.', updated: '2026-12-' + day + 'T00:00:00.000Z' }));
-      put(60, '01'); await go(); put(500, '02'); await go();
+      put(60, '01'); await go(); d.T.calendar_events[0].notes_feedback.push({ text: 'Lockbox 4471', at: '2026-12-01' }); put(500, '02'); await go();
       check('repeating: moved and judged again, its feedback stays', [d.T.calendar_events.length, d.T.calendar_events[0].starts_at, d.T.calendar_events[0].notes_feedback.length], [1, iso(500), 1]);
     }
     /* questions run out between a repeating showing's notes and its row: the notes are asked about again the next day */
@@ -953,6 +953,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
 
   /* ----- two stored rows that turn out to be one event: a person's work and Matt's answer win ----- */
   {
+    let pairSaid = null;
     const pair = async (name, seed) => {
       const h = freshHome(name), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
       const go = same => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask: stubAsk([], { sameEvent: same }), budgetMs: 1e9, log: () => {} });
@@ -970,6 +971,8 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('pair: people worked on both, so both stay', r.left, r.keys);
     r = await pair('pair-said', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); });
     check('pair: Matt said one of them is personal, so the event goes', r.left, []);
+    r = await pair('pair-said-fb', x => { x.d.T.showing_feedback.push({ event_key: x.keys[0] }); const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); x.said = () => createSeen(cfgFor(x.h)).get(x.keys[0]).answered || null; pairSaid = x.said; });
+    check('pair: one has feedback, Matt said the other is personal: the feedback stays, and his answer isn\'t put on it', [r.left, pairSaid()], [[r.keys[0]], null]);
     r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.answer(x.keys[1], 'personal'); s.save(); });
     check('pair: two different answers from Matt: they stay apart, each as he said', r.left, [r.keys[0]]);
   }

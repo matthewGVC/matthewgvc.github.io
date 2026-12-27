@@ -20,7 +20,7 @@ the newest 14 kept, plus one a month for a year; photos are included, and `scrip
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
 development budgets every hour. Also daily: the ND Pipeline read at 4:30 and the track record at 4:45 (both with `asanaToken`),
 the Follow Up Boss lead counts at 5:00 (with `fub.json`) and the newsletter sign-ups at 5:20 (with `fub.json` and
-`mailerlite.json`); and each minute, only when switched on, Drive follows an Asana rename. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
+`mailerlite.json`); and each minute, only when switched on, Drive follows an Asana rename. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. With the Gmail sign-in and `team-emails.json`: the team's weekly emails, Sundays at 18:00 New York time (off; below). A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
 until then the log says "No helper account yet".
 

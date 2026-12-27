@@ -96,8 +96,8 @@
 .why.nyclay .sts{margin-top:.9in;}
 
 /* ============================================================
-   50 THINGS — five groups, numbered straight through. Two columns, set
-   by hand rather than CSS columns so a group never splits.
+   50 THINGS — numbered straight through. Two columns, set by hand
+   rather than CSS columns so a group never splits.
    ============================================================ */
 .fifty{display:flex;gap:.45in;flex:1;min-height:0;}
 .fifty .fc{flex:1;min-width:0;display:flex;flex-direction:column;}
@@ -109,7 +109,6 @@
   font:300 8.9pt/11.6pt var(--body);color:var(--navy);}
 .fifty li .n{flex:none;width:.22in;font:700 8pt/11.6pt var(--serif);color:var(--sky2);text-align:right;
   font-variant-numeric:tabular-nums;}
-.fifty-lede{margin:0 0 .16in;font:300 10pt/14pt var(--body);color:rgba(0,39,58,.7);}
 
 /* "Know someone moving?" — a slim full-width band at the foot of the closing page, above the legal text: the
    question set in the serif, and the line about introducing them. */
@@ -119,33 +118,12 @@
 .pg[data-key="next"] .ag-person + .ag-person{margin-top:0;}
 
 
-/* costs table — grouped by when the money leaves your hands */
-table.tbl tr.grp td{border-bottom:1pt solid var(--navy);padding:.2in .1in .06in 0;
-  font:800 7pt var(--sans);letter-spacing:.16em;text-transform:uppercase;color:var(--sky2);}
-/* The first group sits directly under the table head's own rule, so it
-   keeps a little air rather than the full .2in — zero pinched the label
-   between two lines. */
-table.tbl tr.grp:first-child td{padding-top:.11in;}
 .foot-note{margin-top:auto;padding-top:.2in;font:300 8.5pt/13pt var(--body);color:rgba(0,39,58,.62);}
 
 /* offer & negotiation: each card's contents centered rather than
    left-set, to match the rest of the deck's card treatment */
 .pg[data-key="offer"] .card{text-align:center;}
 .pg[data-key="offer"] .card .ci{margin:0 auto .1in;}
-
-/* The Buying Process: the steps, a photo, a footnote. The circles deepen from teal to navy,
-   dark enough throughout for the white numeral to read. */
-.proc{list-style:none;margin:.12in 0 0;padding:0;}
-.proc li{display:flex;gap:.2in;align-items:center;padding:.1in 0;border-bottom:.5pt solid rgba(0,39,58,.14);}
-.proc .no{flex:none;width:.46in;height:.46in;border-radius:50%;display:flex;align-items:center;
-  justify-content:center;color:#fff;font:italic 400 15pt/1 var(--serif);
-  background:linear-gradient(135deg,color-mix(in srgb,var(--grad-deep) var(--t),var(--grad-teal)),
-    color-mix(in srgb,var(--grad-deep) var(--t),var(--grad-teal-2)));}
-.proc b{display:block;font:800 9.6pt/1 var(--sans);letter-spacing:.17em;text-transform:uppercase;color:var(--navy);}
-.proc sup{font-size:9pt;letter-spacing:0;}
-.proc p{margin:.05in 0 0;font:300 10.4pt/14pt var(--sans);color:var(--navy);}
-.proc-ph{flex:1;min-height:0;margin-top:.2in;overflow:hidden;}
-.proc-ph img{width:100%;height:100%;object-fit:cover;object-position:50% 40%;display:block;}
 
 /* Contrast. The shared pitch.css sets small labels in --sky2 (3:1 on white) and the
    running footer, quote credit and stat captions at 42-60% ink, which reads well
@@ -221,9 +199,9 @@ table.tbl.cost .num{width:1.5in;padding-right:0;}
   dominant-baseline:central;paint-order:stroke;stroke:rgba(255,255,255,.85);stroke-width:3px;}
 
 
-/* 50 Things, NJ and NYC: the steps of the Buying Process, each carrying the
-   things we do during it (NJ 4/3 steps a column, NYC 3/3); the step circle is
-   the Buying Process's own (.proc .no), smaller. */
+/* 50 Things: the steps of buying, each carrying the things we do during it
+   (NJ and FL 4/3 steps a column, NYC 3/3). The step circles deepen from teal
+   to navy, dark enough throughout for the white numeral to read. */
 .fifty.steps .fg + .fg{margin-top:.13in;}
 .fifty.steps .fg-h{display:flex;align-items:center;gap:.09in;font-size:7.6pt;color:var(--navy);padding-bottom:.045in;}
 .fifty.steps .sn{flex:none;width:.25in;height:.25in;border-radius:50%;display:flex;align-items:center;
@@ -595,7 +573,6 @@ const SPINE = [
   { key:'why',       title:'Why Work With Us' },
   { key:'agents',    title:'Meet Your Agent',     agents:true },
   { key:'powerhaus', title:'Power Haus',    only:['nj'], marli:true, opt:'Marli’s national network (Marli picked)' },
-  { key:'process',   title:'The Buying Process',  opt:'The steps, start to keys', not:['nj','nyc','fl'] },
   { key:'fifty',     title:'50 Things We Do',     opt:'What a buyer\u2019s agent does, for your state' },
   { key:'costs',     title:'What It Costs',       opt:'Every cost in the deal, with ranges' },
   { key:'discovery', title:'Don\u2019t Forget to Ask', opt:'For the agent: questions that get lost', not:['nj'] },
@@ -604,9 +581,9 @@ const SPINE = [
   { key:'links',     title:'Useful Links',        only:['nj'], opt:'Mortgage rates and legal documents' },
   { key:'next',      title:'Thank You' }
 ];
-/* `only` / `not` list the markets a page is printed for. New Jersey merges the
-   Buying Process into 50 Things and hands the two agent-facing pages to the
-   Agent Crib Sheets tool; `marli` pages print only in Marli's version. */
+/* `only` / `not` list the markets a page is printed for. New Jersey hands the
+   two agent-facing pages to the Agent Crib Sheets tool; `marli` pages print
+   only in Marli's version. */
 const inMarket = p => (!p.only || p.only.indexOf(state.region) >= 0) && (p.not || []).indexOf(state.region) < 0;
 /* Power Haus and the preferred vendors are Marli-specific content (her own
    network and her own vendors), so `marli` pages print only in Marli's version. */
@@ -782,33 +759,13 @@ function pgAgentNj(n, p) {
 }
 
 /* ---------- 50 Things We Do ----------
-   Five groups numbered straight through, the first three in the left column
-   and the last two in the right. The count is checked on every draw: the
-   page's title promises fifty, so a market short of that says so loudly in
-   the console rather than printing 48 under a "50". */
-function pgFifty(n) {
-  const groups = GG.fiftyFor(state.region);
-  const total = groups.reduce((t, g) => t + g.items.length, 0);
-  if (total !== 50) console.warn('guide-data.js: "' + state.region + '" has ' + total + ' things, not 50');
-  let i = 0;
-  const col = gs => '<div class="fc">' + gs.map(g =>
-    '<div class="fg"><div class="fg-h">' + esc(g.title) + '</div><ol>' +
-      g.items.map(t => '<li><span class="n">' + (++i) + '</span><span>' + esc(t) + '</span></li>').join('') +
-    '</ol></div>').join('') + '</div>';
-  const body =
-    '<p class="fifty-lede">What it means to have a buyer’s agent on your side in ' +
-      esc(REGION().name) + ', from the first conversation to long after closing.</p>' +
-    '<div class="fifty">' + col(groups.slice(0, 3)) + col(groups.slice(3)) + '</div>';
-  return P.page({ deck:DECK, n, of:OF, site:SITE, title:'50 Things We Do for You', key:'fifty', body });
-}
-
-/* New Jersey and New York: the Buying Process and the 50 Things are one page.
-   Each step carries the things we do during it (GG.stepsFifty(region), the
-   market's same fifty lines regrouped), numbered straight through: New
-   Jersey's seven steps split 4/3 across the columns, New York's six 3/3. No
+   The steps of buying a home, each carrying the things we do during it
+   (GG.stepsFifty(region)), numbered straight through: New Jersey's and
+   Florida's seven steps split 4/3 across the columns, New York's six 3/3. No
    photo, which is where the room for the steps came from. New York's board
-   step keeps the Buying Process page's co-op/condo footnote, at the foot of
-   the right-hand column. */
+   step carries a co-op/condo footnote, at the foot of the right-hand column.
+   The count is checked on every draw: the page's title promises fifty, so a
+   market short of that says so loudly in the console. */
 const STEPS_FIFTY_TITLE = '50 Things We Do for You as Your Buyer’s Agent';
 const STEPS_SPLIT = { nj: 4, nyc: 3, fl: 4 };
 /* New Jersey lines Matt is confirming with the agents (by number) get a
@@ -879,23 +836,6 @@ function pgCosts(n, p) {
     /* editor-only: a reminder to check the NJ figures, not something the client sees */
     (state.region === 'nj' ? '<span class="nj-stamp warn ed-only">' + WARN_ICON + 'Check</span>' : '');
   return P.page({ deck:DECK, n, of:OF, site:SITE, title:c.title || 'What It Costs', key:'costs', body });
-}
-
-/* ---------- The Buying Process ----------
-   Live HTML, one set of steps per market (GG.PROCESS): the artwork's seven
-   steps for New Jersey and Florida, six for New York, which has no
-   pre-approval step and adds a board package. The co-op/condo footnote is
-   New York's. */
-function pgProcess(n, p) {
-  const N = GG.PROCESS[state.region];
-  const last = N.steps.length - 1;
-  const body =
-    '<ol class="proc">' + N.steps.map((s, i) =>
-      '<li><span class="no" style="--t:' + Math.round(i / last * 100) + '%">' + (i + 1) + '</span><div><b>' + esc(s.t) +
-      (s.star ? '<sup>*</sup>' : '') + '</b><p>' + esc(s.d) + '</p></div></li>').join('') + '</ol>' +
-    '<div class="proc-ph"><img src="static/process.jpg" alt=""></div>' +
-    (N.note ? '<div class="foot-note">' + esc(N.note) + '</div>' : '');
-  return P.page({ deck:DECK, n, of:OF, site:SITE, title:'The Buying Process', key:'process', body });
 }
 
 /* New York's three cost pages are Douglas Elliman's own closing-cost sheets,
@@ -1017,8 +957,7 @@ function pgNext(n) {
 }
 
 const RENDER = {
-  cover:pgCover, why:pgWhy, agent:pgAgentNj, process:pgProcess,
-  fifty:(n, p) => GG.stepsFifty(state.region) ? pgFiftySteps(n, p) : pgFifty(n, p),
+  cover:pgCover, why:pgWhy, agent:pgAgentNj, fifty:pgFiftySteps,
   costs:pgCosts, discovery:pgDiscovery, questions:pgFaq, offer:pgOffer, next:pgNext,
   links:pgLinks, powerhaus:pgPowerhaus
 };

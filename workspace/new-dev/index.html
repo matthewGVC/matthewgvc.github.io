@@ -71,9 +71,9 @@
     GVC_NEWDEV.mount(board).catch(function () { /* the board says what went wrong */ });
     // a Google account that isn't on the team reads nothing at all: say that, never "No developments yet"
     GVC_SHELL.onTeam().then(function (ok) {
-      if (ok !== false) return;
+      if (ok) return;
       board.hidden = true; gate.hidden = false;
-      gate.innerHTML = '<div class="card empty"><b>Not on the team list</b>' + GVC_SHELL.NOT_ON_TEAM + '</div>';
+      gate.innerHTML = '<div class="card empty">' + (ok === null ? '<b>Couldn\'t check your account</b>' + GVC_SHELL.CANT_CHECK : '<b>Not on the team list</b>' + GVC_SHELL.NOT_ON_TEAM) + '</div>';
     });
   }
   if (P.signedIn()) load();

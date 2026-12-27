@@ -4719,10 +4719,6 @@ function part(n) {
     await go(sold({}), LISTING);
     check('sold, no sold price known: the price says it was what was asked', await text(p, '#price'), '$2,250,000 asked');
     await t.ctx.close();
-    // a rented home's closing is a month's rent in New York and the whole lease in New Jersey
-    const rented = close => { const R = sold({ price: 5000, closePrice: close }); Object.assign(R.properties[0], { kind: 'rental', stage: 'Rented', de_listing_id: null }); R.de_listings = []; return R; }, says = [];
-    for (const close of [4800, 60000]) { await go(rented(close), LISTING); says.push(await text(p, '#price')); await t.ctx.close(); }
-    check('rented: a month\'s rent is shown as one, a whole lease never is', says, ['$4,800 a month, asked $5,000', '$5,000 a month, asked']);
 
     /* photos lying loose in Photos are a set, as the tile counts them; a finished set comes first and then they aren't */
     const f = (name, kind, children) => ({ name, kind, children }), img = n => Array.from({ length: n }, (_, i) => f('IMG_' + i + '.jpg', 'file'));

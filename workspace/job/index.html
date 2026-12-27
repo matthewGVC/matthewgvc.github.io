@@ -820,8 +820,6 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     // over: the figure it closed at, with what was asked beside it; with none known, the price says it is only what was asked. Everyone who opens the page
     // already sees a closing price on it (the Deals card, the Units card, the log; Matt, 2026-12-11 22:52 UTC: "B", sold figures included)
     var over = r.stage === 'Sold' || r.stage === 'Rented', closedAt = over && Number((r.core || {}).closePrice) > 0 ? Number(r.core.closePrice) : null, small = '';
-    // New Jersey records a rental's closing as the whole lease, not a month of it: far over the rent asked, it is never shown as a month's rent
-    if (rental && closedAt && Number(money) > 0 && closedAt > 3 * Number(money)) closedAt = null;
     if (closedAt) small = (rental ? 'a month' : '') + (money != null && Number(money) !== closedAt ? (rental ? ', ' : '') + 'asked ' + W.money(money) : '');
     else if (money != null) small = (rental ? 'a month' : '') + (over ? (rental ? ', asked' : 'asked') : '');
     var size = [JP.facts.bedsBaths(pick), sqftOf(pick('sqft')) ? sqftOf(pick('sqft')).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');

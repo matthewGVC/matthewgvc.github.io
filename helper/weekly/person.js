@@ -86,7 +86,7 @@ function fixWord(m) {
   if (m.code === 'M45') return String(m.text).replace(/\.\s*$/, '');   // which source Asana differs from is the whole point of the line
   return WORDS.check(m.code);
 }
-const small = t => /^Just /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+const small = t => /^(Just|Asana's) /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 async function build(rows, who, o) {

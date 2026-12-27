@@ -472,7 +472,7 @@
     }
     // M44 before the rest: a development's unit with no Asana task can go from Elliman too
     var off = offElliman(job, a, ctx);
-    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + (a ? '. Put it back on Elliman, or change its stage in Asana.' : '. If it is still for sale, put it back on Elliman.'), values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
+    if (off) out.push({ code: 'M44', key: 'M44', text: 'Not on Elliman since ' + fmtDay(off, now) + (a ? '. Put it back on Elliman, or change its stage in Asana.' : '. If it is still on the market, put it back on Elliman.'), values: { lastSeen: off }, fixAt: 'DE', who: a ? peopleOf(a, ctx).names.slice() : [], since: off });
     // a Pitch deal (a Lead) and our own purchase (side 'buy') are checked for nothing yet; nor is a
     // development's unit made from Elliman with no Asana task, past M44: there is nothing to compare Elliman with (decision 72)
     if (!stage || stage === 'Archived' || stage === 'Pitch' || job.side === 'buy' || past || libs().G.ellimanOnly(job)) return out;

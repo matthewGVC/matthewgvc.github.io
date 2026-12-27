@@ -38,7 +38,7 @@
   /* "347 West Broadway - 6" is the building and its unit; a name with no " - " has no unit (a house) */
   /* what follows the dash is an apartment only when it reads as one: the unit we hold, a number with a letter or two, one letter, PH or TH and
      the like. A pitch is sometimes named for its owner ("18 Clay Ct - Smith"), and a person's name never goes on the office screen. */
-  var UNIT = /^(\d{1,5}([\/-]\d{1,5})?[a-z]{0,2}|[a-z]\d{1,5}|[a-z]|(ph|th)([ -]?(\d{1,3}[a-z]?|[a-f]\d{0,3})|[ -][a-z])?|\d{1,3}(st|nd|rd|th)? ?(fl|floor)|penthouse|townhouse|duplex|triplex|maisonette)$/i;
+  var UNIT = /^(\d{1,5}([\/-]\d{1,5})?[a-z]{0,2}|[a-z]\d{1,5}|[a-z]|(ph|th)([ -]?(\d{1,3}[a-z]?|[a-z]\d{1,3})|[ -][a-z])?|ph[^aeiou\W\d_]|ph[ae]|th[^aeiou\W\d_]|tha|\d{1,3}(st|nd|rd|th)? ?(fl|floor)|penthouse|townhouse|duplex|triplex|maisonette)$/i;
   function split(name, unit) {
     var s = String(name == null ? '' : name).trim(), i = s.indexOf(' - ');
     if (i === -1) return { name: s, unit: '' };

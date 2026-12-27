@@ -141,7 +141,7 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   check('M44: never on Elliman (no number, or no row of it): nothing', [run({ de_listing_id: null }, seen(at('10'))), run({}, new Map([['900009', N]]))], [[], []]);
   check('M44: the whole feed stale (last read 40 hours ago): nothing', run({}, seen(at('10'), '2026-10-19T00:00:00Z')), []);
   check('M44: 14 days after "getting it ready to relist": nothing until day 15', [run({ asana: { relistAt: at('06') } }, seen(at('10'))).length, run({ asana: { relistAt: at('05') } }, seen(at('10'))).length], [0, 1]);
-  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct. If it is still for sale, put it back on Elliman.', []]]);
+  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct. If it is still on the market, put it back on Elliman.', []]]);
   check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since 28 Dec 2026. Put it back on Elliman, or change its stage in Asana.']);
   const kept = { list: [{ code: 'M44', key: 'M44', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: [], since: '2026-10-15' }], dismissed: {} };
   check('M44: last seen not known: the stored line stays, none is made', [run({ match: kept }, null), run({}, null)], [LINE, []]);
@@ -495,7 +495,7 @@ check('M18: an AI guess says so, with its reason, and asks for a check (D123)', 
     { candidate: AIC, stage: 'Live', by: 'ai', why: 'Sampleton is the seller and 6A the unit' }]]]);
 check('M18: an AI guess with no reason still says AI guess', has(M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai' } })), ctx()), 'M18').map(m => m.text),
   ['AI guess, not a match: this listing\'s folder may be ' + AIC + '. Check it before you link it.']);
-check('M6: a home in a development: nobody can make its folder from its page, so Matt links it', has(M.check(job(Object.assign({}, noFolder, { dev_project_id: 'd1' })), ctx()), 'M6').map(m => / Matt links its folder on its page\.$/.test(m.text)), [true]);
+check('M6: a home in a development: nobody can make its folder from its page, so Matt links it', has(M.check(job(Object.assign({}, noFolder, { dev_project_id: 'd1', asana_gid: '9' })), ctx()), 'M6').map(m => / Matt links its folder on its page\.$/.test(m.text)), [true]);
 check('M18: no candidate keeps M6', [has(M.check(job(noFolder), ctx()), 'M6').length, has(M.check(job(noFolder), ctx()), 'M18').length], [1, 0]);
 check('M18: a linked folder: nothing', has(M.check(job({ scan: { candidate: CAND } }), ctx()), 'M18').length, 0);
 check('M18: Off market: the folder found is offered too (D88)', has(M.check(job(Object.assign({}, noFolder, { stage: 'Off market', de_stage: null, de_listing_id: null, de: null, scan: { candidate: CAND },

@@ -650,7 +650,7 @@ function sanitize(s) {
 }
 window.__piece = {
   get state() { return state; },
-  JOB_MODE, INLINE, sanitize, ready: () => !!builder, MAX_EDGE,
+  sanitize, ready: () => !!builder,
   /* replace the whole card (sanitized), then draw; nothing is saved in this browser */
   set(s) {
     if (!builder) throw new Error('The postcard page has not finished loading.');
@@ -660,9 +660,7 @@ window.__piece = {
     FIELDS.forEach(([sel, k]) => { const el = $(sel); if (el) el.value = state[k] || ''; });
     paintPlaceholders(); repaint.forEach(f => typeof f === 'function' && f());
     syncSize(); paintPhotoList(); redraw();
-  },
-  redraw, paintPhotoList, checkWarnings,
-  fileToImage: f => window.GVC_IMAGES.fileToImage(f), reencode: (img, edge, q) => window.GVC_IMAGES.reencode(img, edge, q)
+  }
 };
 
 /* ============================================================

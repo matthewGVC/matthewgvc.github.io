@@ -22,6 +22,8 @@ const fs = require('fs'), path = require('path');
 const { build, nyDay } = require('./person.js');
 const SHOW = require('../../assets/js/showings.js');
 const { teamWeeklySlot } = require('../schedule.js');
+const PH = require('./photos.js');
+const DRIVE = 'G:\\Shared drives';   // the photos our team picked, read only
 
 const MOST = 25, TEAM = /^[^@\s,<>]+@gvcrealestateteam\.com$/i, ROLES = ['team', 'ops', 'marketing', 'admin'];
 const file = (home, n) => path.join(home || '', n);
@@ -41,6 +43,9 @@ function recipients(members, set) {
   return (members || []).filter(m => m && m.active !== false && ROLES.includes(m.role) && TEAM.test(m.email || '') &&
     set.on && (set.people === 'all' || set.people.includes(m.name)) && !set.not.includes(m.name));
 }
+
+/* who an agent's buttons write to: the ops managers, at their team address */
+const opsOf = members => (members || []).filter(m => m && m.active !== false && m.role === 'ops' && TEAM.test(m.email || '')).map(m => ({ name: m.name, email: m.email, markets: m.markets || [].concat(m.market || []) }));
 
 async function readRows(db, now) {
   const at = new Date(now), from = new Date(at.getTime() - 8 * 864e5).toISOString();
@@ -93,29 +98,30 @@ async function sendTeam(o) {
   const has = [].concat(o.cfg.weeklyTo || []).join(',').toLowerCase().split(/[\s,;<>]+/);   // whoever already gets the every-market email
   const week = weekOf(now), was = readSent(home), sent = was.week === week ? was : { week, names: [] };
   const save = () => { const f = file(home, 'team-emails-sent.json'); fs.writeFileSync(f + '.tmp', JSON.stringify(Object.assign(sent, { at: now.toISOString() }))); fs.renameSync(f + '.tmp', f); };
-  const people = recipients(await o.client.select('members'), set).filter(m => !sent.names.includes(m.name) && !(m.role === 'admin' && has.includes(m.email.toLowerCase()))).slice(0, MOST);
+  const members = await o.client.select('members'), people = recipients(members, set).filter(m => !sent.names.includes(m.name) && !(m.role === 'admin' && has.includes(m.email.toLowerCase()))).slice(0, MOST);
   const out = { ok: true, sent: 0, quiet: 0, failed: 0 };
   if (!people.length) { save(); return out; }
   const roster = o.roster || require('../roster.js').roster();
   const rows = people.some(m => m.role !== 'admin') ? await readRows(o.client, now) : null;
+  const ops = opsOf(members), photos = await PH.load(rows ? rows.properties : (await o.client.select('properties')), { driveRoot: DRIVE, fetch: o.fetch });
   save();   // after the reads: a read that failed has emailed nobody, so a restart in the same slot may try again
   let every = null;
   for (const m of people) {
     let mail = null;
     try {
       if (m.role === 'admin') {   // the every-market email, the one Matt reads
-        if (!every) { const R = require('../weekly-report.js'); every = R.build(await R.readRows(o.client, now), { now, today: nyDay(now), nyToday: nyDay(now), tidy: true }); }
+        if (!every) { const R = require('../weekly-report.js'); every = R.build(await R.readRows(o.client, now), { now, today: nyDay(now), nyToday: nyDay(now), photos }); }
         mail = every;
-      } else mail = await build(rows, m, { now, roster });
+      } else mail = await build(rows, m, { now, roster, ops, photos });
     } catch (e) { out.failed++; continue; }   // one person's email that can't be built never stops the others
     if (!mail) { out.quiet++; continue; }
     if (!teamWeeklySlot(open())) { out.ok = false; out.aborted = late.aborted + ' after ' + out.sent + ' went'; return out; }
     sent.names.push(m.name); save();
-    try { await o.mail.send({ to: m.email, subject: mail.subject, html: mail.html }); out.sent++; } catch (e) { out.failed++; }
+    try { await o.mail.send({ to: m.email, subject: mail.subject, html: mail.html, images: mail.images }); out.sent++; } catch (e) { out.failed++; }
   }
   out.ok = !out.failed;
   if (out.failed) out.aborted = out.failed + ' of the team\'s weekly emails didn\'t go';
   return out;
 }
 
-module.exports = { homeOf, setting, recipients, readRows, fromBackup, sendTeam, weekOf, lastSent, MOST };
+module.exports = { homeOf, setting, recipients, opsOf, readRows, fromBackup, sendTeam, weekOf, lastSent, MOST };

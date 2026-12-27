@@ -81,7 +81,7 @@
     P(3, 'restaurants', 'One Willow', 'Highlands', 'Waterfront seafood restaurant and raw bar on the bay', 40.40886, -74.00055, 'https://www.onewillowhighlands.com');
     P(4, 'restaurants', 'La Lupa', 'Manalapan', 'Italian trattoria with handmade pasta and wood-fired pizza', 40.2535, -74.34064, 'https://www.lalupanj.com');
     P(5, 'restaurants', 'Tommy\'s Tavern + Tap', 'Sea Bright', 'American bar and grill; the original of the local group', 40.36417, -73.97457, 'https://www.tommystavernandtap.com');
-    P(6, 'restaurants', 'Peking Pavilion', 'Manalapan', 'Chinese restaurant, in Manalapan since 1983', 40.25452, -74.33742, 'https://www.pekingpavilion.com');
+    P(6, 'restaurants', 'Peking Pavilion', 'Manalapan', 'Chinese restaurant, in Manalapan since 1987', 40.25452, -74.33742, 'https://www.pekingpavilion.com');
     P(7, 'restaurants', 'Juanito\'s', 'Red Bank', 'Family-owned Mexican restaurant, BYOB', 40.34879, -74.07324, 'http://juanitosredbank.com');
     P(8, 'restaurants', 'Taka', 'Asbury Park', 'Japanese restaurant with sushi, ramen and a sake bar', 40.21558, -74.01201, 'https://www.takaasbury.com');
     P(9, 'restaurants', 'Brando\'s Citi Cucina', 'Asbury Park', 'Italian restaurant from chef-owner Steven Botta', 40.21562, -74.01316, 'https://brandosnj.com');
@@ -128,7 +128,7 @@
     P(38, 'transit', 'Middletown Station', 'Middletown', 'NJ TRANSIT, North Jersey Coast Line', 40.38939, -74.11571, null, null, 'transit');
 
     /* Healthcare 39-40 */
-    P(39, 'healthcare', 'CentraState Medical Center', 'Freehold', 'Acute-care hospital in the Atlantic Health System', 40.23806, -74.31194, 'https://www.centrastate.com');
+    P(39, 'healthcare', 'CentraState Medical Center', 'Freehold', 'Acute-care hospital in the Atlantic Health System', 40.23806, -74.31194, 'https://www.atlantichealth.org/locations/centrastate-medical-center');
     P(40, 'healthcare', 'Monmouth Medical Center', 'Long Branch', 'RWJBarnabas Health teaching hospital', 40.29527, -73.98561, 'https://www.rwjbh.org/monmouth-medical-center/');
 
     /* Entertainment 41-47 */
@@ -267,7 +267,7 @@
         { name: 'Highlands', zone: 'Harbor', fallback: 'A compact bay town beside Sandy Hook, with ferry access and steep wooded streets.' },
         { name: 'Long Branch', zone: 'Coast', fallback: 'Oceanfront redevelopment beside established residential neighborhoods.' },
         { name: 'Manasquan', zone: 'Coast', fallback: 'A shore borough with an ocean beach, an inlet for boating and a station on the North Jersey Coast Line.' },
-        { name: 'Middletown', zone: 'River', fallback: 'A large township of distinct neighborhoods, rail stations, riverfront and bayfront.' },
+        { name: 'Middletown', zone: 'River', fallback: 'A large township of distinct neighborhoods, a rail station, riverfront and bayfront.' },
         { name: 'Monmouth Beach', zone: 'Coast', fallback: 'A small borough between the ocean and the Shrewsbury River, with beach clubs and quiet residential streets.' },
         { name: 'Red Bank', zone: 'Downtown', fallback: 'The county\'s cultural downtown, with theater, dining and a direct rail station.' }
       ],
@@ -391,7 +391,7 @@
     P(20, 'shopping', 'Point Pleasant Antique Emporium', 'Point Pleasant Beach', 'Antiques, collectibles and nautical decor', 40.09178, -74.05013, 'https://www.pointpleasantantiques.com/');
 
     /* Fitness 21-25 */
-    P(21, 'fitness', 'Xhale Hot Yoga Studio', 'Point Pleasant Beach', 'Infrared hot yoga, barre and Pilates on Arnold Avenue', 40.09174, -74.04876, 'https://www.xhalehotyoga.com/');
+    P(21, 'fitness', 'Xhale Hot Yoga Studio', 'Point Pleasant Beach', 'Hot yoga, hot Pilates and an infrared sauna on Arnold Avenue', 40.09174, -74.04876, 'https://www.xhalehotyoga.com/');
     P(22, 'fitness', 'Regimen', 'Point Pleasant Beach', 'Group training classes plus a recovery lounge', 40.09174, -74.04871, 'https://regimennj.com/');
     P(23, 'fitness', 'This Is Yoga NJ', 'Lavallette', 'Yoga studio that also runs beach yoga in Lavallette', 39.97178, -74.06861, 'https://www.thisisyoganj.com/');
     P(24, 'fitness', 'Yoga Bohemia', 'Surf City', 'LBI yoga studio with four island locations', 39.65489, -74.17162, 'https://www.yogabohemianj.com/');
@@ -667,11 +667,11 @@
       overview: {
         knownFor: 'Roughly forty miles of barrier beach on the Atlantic, enclosing Barnegat Bay and Little Egg Harbor. Behind the bays the county opens into the Pine Barrens, where Double Trouble State Park preserves a cranberry company town on 8,495 acres.',
         history: 'Ocean County was formed from part of Monmouth County on 15 February 1850, with Toms River as its seat. In March 1782 Loyalists overran Captain Joshua Huddy\'s blockhouse at Toms River and burned the village. Barnegat Lighthouse was first lit in 1859, and the Hindenburg burned at Lakehurst on 6 May 1937.',
-        architecture: 'Bay Head\'s historic district holds more than 550 contributing buildings, many Shingle, Stick and Queen Anne style. Island Heights keeps Queen Anne and Gothic Revival houses on a bluff above the Toms River. On the islands, post-Sandy flood maps decide how high a house sits; inland, Whiting is largely retirement communities.',
+        architecture: 'Bay Head\'s historic district holds 549 contributing buildings, many Shingle and Queen Anne style. Island Heights keeps Queen Anne and Gothic Revival houses on a bluff above the Toms River. On the islands, post-Sandy flood maps decide how high a house sits; inland, Whiting is largely retirement communities.',
         sourceKeys: ['wikiOcean', 'huddy', 'barnegatLight', 'hindenburg', 'doubleTrouble', 'bayHead', 'islandHeights', 'lbi', 'manchester']
       },
       places: [
-        { name: 'Bay Head', zone: 'Coast', fallback: 'A small shore borough whose historic district holds more than 550 Shingle, Stick and Queen Anne buildings.' },
+        { name: 'Bay Head', zone: 'Coast', fallback: 'A small shore borough whose historic district holds 549 historic buildings, many Shingle and Queen Anne.' },
         { name: 'Beach Haven', zone: 'Island', fallback: 'Long Beach Island\'s town center, with a theater, an amusement park and a summer market.' },
         { name: 'Brick', zone: 'Bay', fallback: 'A large township along the Metedeconk River and Barnegat Bay.' },
         { name: 'Island Heights', zone: 'River', fallback: 'An 1878 camp-meeting town on a bluff above the Toms River, now a historic district.' },
@@ -736,7 +736,7 @@
       },
       favorites: [
         { person: 'Team favorite', pick: 'An early walk at Island Beach', location: 'Seaside Park', note: 'Go past the first lots and keep walking; the dunes stay undeveloped for miles.' },
-        { person: 'Team favorite', pick: 'The top of Old Barney', location: 'Barnegat Light', note: 'Climb the lighthouse, then walk out along the jetty toward the inlet.' },
+        { person: 'Team favorite', pick: 'The top of Old Barney', location: 'Barnegat Light', note: 'Climb the lighthouse, then look out over the inlet.' },
         { person: 'Team favorite', pick: 'Bay Head before the crowds', location: 'Bay Head', note: 'Coffee on Bridge Avenue, then a loop past the shingled cottages to the beach.' },
         { person: 'Team favorite', pick: 'A summer night on LBI', location: 'Beach Haven', note: 'Dinner downtown, a show at Surflight, then a lap of Bay Village.' }
       ],
@@ -794,7 +794,7 @@
 
     /* Grocery 12-16 */
     P(12, 'grocery', 'George Street Co-op', 'New Brunswick', 'Member-owned natural foods store on Morris Street', 40.49177, -74.44501, 'https://georgestreetcoop.com');
-    P(13, 'grocery', 'Highland Park Farmers Market', 'Highland Park', 'Seasonal Friday market in Market Square on Raritan Avenue', 40.49835, -74.42911, 'https://www.hpboro.com/', 'Borough of Highland Park');
+    P(13, 'grocery', 'Highland Park Farmers Market', 'Highland Park', 'Seasonal Friday market at 212 Raritan Avenue', 40.49835, -74.42911, 'https://www.hpboro.com/', 'Borough of Highland Park');
     P(14, 'grocery', 'Patel Brothers', 'Edison', 'Indian grocery on Oak Tree Road', 40.57148, -74.34364, 'https://www.patelbros.com/');
     P(15, 'grocery', 'Stults Farm', 'Cranbury', 'Family farm stand that sells only what it grows, plus a CSA', 40.3094, -74.5534, 'https://stultsfarm.com/');
     P(16, 'grocery', 'SuperFresh Market', 'Highland Park', 'Neighborhood supermarket on Raritan Avenue', 40.49929, -74.42475, 'https://www.superfreshmarket.com/highland');
@@ -803,7 +803,7 @@
     P(17, 'shopping', 'Menlo Park Mall', 'Edison', 'Two-level regional mall', 40.54717, -74.33545, 'https://www.simon.com/mall/menlo-park-mall');
     P(18, 'shopping', 'Downtown Metuchen', 'Metuchen', 'Walkable Main Street of independent shops and restaurants', 40.54075, -74.3608, 'https://www.downtownmetuchen.org/', 'Metuchen Downtown Alliance');
     P(19, 'shopping', 'Oak Tree Road', 'Edison', 'A 1.5-mile South Asian shopping and dining strip across Edison and Iselin', 40.57299, -74.33636, 'https://en.wikipedia.org/wiki/Edison,_New_Jersey', 'Wikipedia, Edison');
-    P(20, 'shopping', 'Woodbridge Center', 'Woodbridge', 'Regional mall with more than 50 stores, a cinema and an arcade', 40.55587, -74.29858, 'https://www.woodbridgecenter.com/');
+    P(20, 'shopping', 'Woodbridge Center', 'Woodbridge', 'Regional mall with more than 150 stores and restaurants, and a carousel', 40.55587, -74.29858, 'https://www.woodbridgecenter.com/');
 
     /* Fitness 21-25 */
     P(21, 'fitness', 'Kinetics NJ', 'Highland Park', 'Group classes and personal training on Raritan Avenue', 40.49997, -74.4261, 'https://kineticsnj.com/');
@@ -815,7 +815,7 @@
     /* Coffee 26-30 */
     P(26, 'coffee', 'Penstock Coffee Roasters', 'Highland Park', 'Roaster and cafe on South 3rd Avenue', 40.49881, -74.42762, 'https://www.penstockcoffee.com/');
     P(27, 'coffee', 'Khyber Coffee & Tea House', 'New Brunswick', 'Chai, espresso drinks and South Asian desserts on Church Street', 40.49573, -74.44492, 'https://www.drinkkhyber.com/');
-    P(28, 'coffee', 'Pastry Lu', 'Metuchen', 'Family bakery and coffee shop on Main Street, known for tres leches cookies', 40.54277, -74.3625, 'https://www.pastrylu.com/');
+    P(28, 'coffee', 'Pastry Lu', 'Metuchen', 'Family bakery and coffee shop on Main Street, known for tres leches cake', 40.54277, -74.3625, 'https://www.pastrylu.com/');
     P(29, 'coffee', 'CLO Coffee Co.', 'Edison', 'Coffee roaster and cafe on Stephenville Parkway', 40.56504, -74.38257, 'https://www.clocoffeecompany.com/');
     P(30, 'coffee', 'Semicolon Cafe', 'New Brunswick', 'Korean-style cafe with bingsoo, sandwiches and pastries on George Street', 40.49483, -74.44399, 'https://www.semicoloncafe.com/');
 
@@ -924,8 +924,8 @@
       ],
       overview: {
         knownFor: 'Rutgers, the state\'s flagship university, and the Johnson & Johnson world headquarters in New Brunswick; a county of 863,162 residents bisected by the Raritan River and bounded by Raritan Bay; Thomas Edison\'s Menlo Park laboratory; and a spine of Northeast Corridor rail stations.',
-        history: 'Middlesex was formed within East Jersey on 7 March 1683, and Perth Amboy was named the capital of East Jersey in 1686. The trustees of Queen\'s College, later Rutgers, were founded in 1766, and Rutgers and Princeton played what is counted as the first intercollegiate football game in New Brunswick on 6 November 1869. Thomas Edison set up his Menlo Park laboratory in 1876.',
-        architecture: 'Perth Amboy keeps Georgian civic buildings: its City Hall, finished in 1767, is the oldest in continuous use in the country, and the Proprietary House dates to 1764. Cranbury\'s historic district holds 177 contributing buildings, many from the 18th and 19th centuries. Elsewhere, railroad-era boroughs such as Metuchen and Highland Park sit beside large townships such as Edison and Old Bridge.',
+        history: 'Middlesex was formed within East Jersey on 7 March 1683, and Perth Amboy was named the capital of East Jersey in 1686. Queen\'s College, later Rutgers, was chartered in 1766, and Rutgers and Princeton played what is counted as the first intercollegiate football game in New Brunswick on 6 November 1869. Thomas Edison set up his Menlo Park laboratory in 1876.',
+        architecture: 'Perth Amboy keeps Georgian civic buildings: its City Hall, built from 1714 and rebuilt in 1767, is the oldest in continuous use in the country, and the Proprietary House dates to 1764. Cranbury\'s historic district holds 177 contributing buildings, many from the 18th and 19th centuries. Elsewhere, railroad-era boroughs such as Metuchen and Highland Park sit beside large townships such as Edison and Old Bridge.',
         sourceKeys: ['wikiMiddlesex', 'wikiNewBrunswick', 'wikiPerthAmboy', 'wikiMenlo', 'football1869', 'wikiCranbury', 'wikiMetuchen', 'wikiHighlandPark', 'wikiEdison', 'wikiOldBridge', 'wikiSouthAmboy']
       },
       places: [

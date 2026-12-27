@@ -63,10 +63,10 @@ const MONEY_WORD = '\\b(?:offers?|counter|price|priced|ask|asking|rent|bid|budge
   '(?:\\s(?:on|for)\\s\\d[^,;:]{0,40}?(?=\\s(?:at|for|of)\\s))?(?:\\s(?:of|is|at|for|to|review|accepted|reduced|increased|cut|now|[-\\u2013]))*:?\\s';
 const MONEY = new RegExp([
   '\\$\\s?\\d[\\d,.]*\\s?(?:k|mm?|mil(?:lion)?)?\\b(?:\\/\\w+)?',
-  '\\b\\d+(?:\\.\\d+)?\\s?million\\b', '\\b\\d+\\.\\d+\\s?(?:mm?|mil)\\b', '\\b(?:\\d{3}\\s?[-\\u2013]\\s?)?(?!401k)\\d{3}k\\b',
+  '\\b\\d+(?:\\.\\d+)?\\s?million\\b', '\\b\\d+\\.\\d+\\s?(?:mm?|mil)\\b', '\\b(?:\\d{3}[-\\u2013])?(?!401k)\\d{3}k\\b',
   '\\b\\d{1,3}(?:,\\d{3}){2,}\\b', '\\b\\d{3},\\d{3}\\b(?!\\s?(?:sf|sq|ft|feet))',
   '(?<=' + MONEY_WORD + ')(?:(?:\\d+(?:\\.\\d+)?\\s?[-\\u2013]\\s?)?\\d+(?:\\.\\d+)?\\s?[km]\\b|\\d{6,8}\\b|\\d{1,3},\\d{3}\\b|' +
-    '(?!(?:19|20)\\d\\d\\b)\\d{3,5}(?!\\s*[-\\u2013]\\s*(?:\\d+[a-z]\\b|ph))(?=\\s*(?:$|[\\/),.;]|[-\\u2013]\\s|per\\b|a month|monthly)))(?:\\/\\w+|\\s(?:per|a) month)?'
+    '(?!(?:19|20)\\d\\d\\b)\\d{4,5}(?=\\)|\\.?\\s*$|\\/mo|\\s(?:per|a) month|\\s[-\\u2013]\\s(?:showing|call|meeting|review|signing|lease)\\b))(?:\\/\\w+|\\s(?:per|a) month)?'
 ].join('|'), 'gi'), MILLIONS = /\b\d+(?:\.\d+)?\s?MM\b/g;   // "2MM" is money, "35 mm" a lens
 function without(text) {
   /* a meeting link holds long numbers of its own: links stay, without one person's own pass to a webinar (tk=) */

@@ -438,6 +438,30 @@ async function runCalendar(o) {
     log('calendar: stored events outside the window were taken out: ' + far.length + ' more than 60 days ahead (each comes back when it is within 60 days), ' + old.length + ' that started more than 3 months ago');
   }
 
+  /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking. A new time
+     counts once every copy has it (one still at the old time may only be waiting for the office sync), and nothing here takes
+     "cancelled" off: only Claude does. What changed also waits in the queue for its question. */
+  async function plainFacts() {
+    if (!spent()) return;
+    const rows = new Map();
+    loadPending(home).forEach(p => {
+      const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
+      if (row && Date.parse(p.updated) > Date.parse(row.changed_at || 0)) rows.set(row.event_key, row);
+    });
+    await pool(Array.from(rows.values()), FETCH_PARALLEL, async row => {
+      if (over()) return;
+      let copies;
+      try { copies = await Promise.all((row.copies || []).map(async c => { const id = await calendarId(c.calendar); return id ? cal.event(id, c.eventId) : null; })); }
+      catch (e) { return; }   // Google couldn't say: it stays as it is, and the next run looks again
+      copies = copies.filter(e => e && e.status !== 'cancelled' && e.start);
+      if (!copies.length) return;
+      const times = copies.map(e => Store.timesOf(e, tzOf(row.market))), called = copies.some(e => C.CANCELLED.test(e.summary || ''));
+      const agree = times.every(t => t.starts_at === times[0].starts_at && t.all_day === times[0].all_day);
+      const patch = Object.assign({}, agree ? Object.assign({}, times[0], { changed_at: new Date(Math.max(...copies.map(e => Date.parse(e.updated) || 0))).toISOString() }) : {}, called ? { cancelled: true } : {});
+      if (Object.keys(patch).length) await locked(() => store.patch(row.event_key, patch));
+    });
+  }
+
   /* ---------- the run ---------- */
   try {
     if (memo.stale || memo.loadedAt == null || clock() - memo.loadedAt >= STORE_MS) await tidyWindow();
@@ -567,29 +591,9 @@ async function runCalendar(o) {
       if (slow) break;
     }
 
-    /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking. A new time
-       counts once every copy has it (one still at the old time may only be waiting for the office sync), and nothing here takes
-       "cancelled" off: only Claude does. What changed also waits in the queue for its question. */
-    if (spent()) {
-      const rows = new Map();
-      loadPending(home).forEach(p => {
-        const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
-        if (row && Date.parse(p.updated) > Date.parse(row.changed_at || 0)) rows.set(row.event_key, row);
-      });
-      await pool(Array.from(rows.values()), FETCH_PARALLEL, async row => {
-        if (over()) return;
-        let copies;
-        try { copies = await Promise.all((row.copies || []).map(async c => { const id = await calendarId(c.calendar); return id ? cal.event(id, c.eventId) : null; })); }
-        catch (e) { return; }   // Google couldn't say: it stays as it is, and the next run looks again
-        copies = copies.filter(e => e && e.status !== 'cancelled' && e.start);
-        if (!copies.length) return;
-        const times = copies.map(e => Store.timesOf(e, tzOf(row.market))), called = copies.some(e => C.CANCELLED.test(e.summary || ''));
-        const agree = times.every(t => t.starts_at === times[0].starts_at && t.all_day === times[0].all_day);
-        const patch = Object.assign({}, agree ? Object.assign({}, times[0], { changed_at: new Date(Math.max(...copies.map(e => Date.parse(e.updated) || 0))).toISOString() }) : {}, called ? { cancelled: true } : {});
-        if (Object.keys(patch).length) await locked(() => store.patch(row.event_key, patch));
-      });
-    }
+    await plainFacts();
   } catch (e) {
+    await plainFacts().catch(() => {});   // one event Google fails on doesn't keep the others at an old time
     memo.stale = true;   // after a failed run the stored rows are read again
     throw e;
   } finally {

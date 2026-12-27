@@ -156,6 +156,7 @@ async function open(browser, opts) {
     (T.__asked = T.__asked || []).push([table, ord, lim, off, u.search]);
     // a properties read that asks for only the deal's agents (core->agentIds) gets them as agent_ids and no core, as the database answers
     if (table === 'properties' && /core->agentIds/.test(u.search)) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }); delete o.core; return o; });
+    if (table === 'calendar_events' && opts.eventsFail) return r.fulfill({ status: opts.eventsFail, contentType: 'application/json', body: JSON.stringify({ message: 'relation calendar_events does not exist' }) });
     if (table === 'calendar_events' && /starts_at=/.test(u.search)) {
       T.__maxStart = Math.max(T.__maxStart || 0, ...rows.map(x => Date.parse(x.starts_at)));
       if (opts.delayEvents) await new Promise(res => setTimeout(res, opts.delayEvents));
@@ -713,6 +714,13 @@ function part(n) {
   t = await open(browser, { members: [] });
   check('not on the team list: the plain gate, no board', [await text(t.page, '#gate'), await t.page.$eval('#board', e => e.hidden)], ['Not on the team list' + 'This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.', true]);
   await t.ctx.close();
+  for (const status of [400, 404, 503]) {
+    t = await open(browser, { members: OWNER, eventsFail: status });
+    check('the database says ' + status + ': the calendar says it couldn\'t load, with a reload link, and never the database\'s words',
+      [await text(t.page, '#gate'), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$eval('#board', e => e.hidden)],
+      ['The calendar couldn\'t loadNothing is lost. If it keeps happening, tell Matt. Reload the page', true, true]);
+    await t.ctx.close();
+  }
   t = await open(browser, { members: OWNER, rows: Object.assign(rowsFor(), { showing_feedback: [] }) });
   check('no removed feedback: the section is hidden', await t.page.$eval('#removedCard', e => e.hidden), true);
   await t.ctx.close();

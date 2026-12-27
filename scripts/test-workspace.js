@@ -127,8 +127,7 @@ async function open(browser, opts) {
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T[table] || []) });
   });
-  await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
-  if (opts.signInDown) await page.route('**/auth/v1/user', r => opts.signInDown === 'cut' ? r.abort() : r.fulfill({ status: 503, contentType: 'text/html', body: '<h1>503</h1>' }));   // the later route wins
+  await page.route('**/auth/v1/user', r => opts.authDown === 'drop' ? r.abort() : opts.authDown ? r.fulfill({ status: 503, contentType: 'text/html', body: '<h1>Service unavailable</h1>' }) : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
   const helperCalls = [];
   await page.route('http://localhost:47610/**', r => {
     helperCalls.push(r.request().method() + ' ' + new URL(r.request().url()).pathname);
@@ -154,7 +153,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -200,6 +199,7 @@ function part(n) {
   /* signed out: sign-in only, nothing else */
   t = await open(browser, { signedIn: false });
   check('signed out: gate shown', [await visible(t.page, '#gate'), await visible(t.page, '#board')], [true, false]);
+  check('signed out: no search to press, and the account button says Sign in', [await visible(t.page, '#wsSearchBtn'), await t.page.$eval('#wsMe', b => [b.dataset.name, b.getAttribute('aria-label')])], [false, ['Sign in', 'Sign in']]);
   check('signed out: footer says why there is no sync status', await t.page.$eval('#wsFootSync', e => e.title), 'Sign in to see the DE sync');
   await t.page.click('#gateBtn');
   check('signed out: sign-in dialog', await visible(t.page, 'dialog.gvc-signin'), true);
@@ -289,9 +289,11 @@ function part(n) {
   await p.fill('#wsSearchGlobal', '619');
   await p.waitForFunction(() => document.querySelectorAll('#wsSearchRes a').length === 1);
   check('header search: finds a development', await p.$$eval('#wsSearchRes a', els => els.map(e => e.getAttribute('href'))), ['./job/?dev=619-example-ave']);
+  await p.fill('#wsSearchGlobal', '619 example avenue');
+  check('header search: finds it however the street is written', await p.waitForFunction(() => /619-example-ave/.test((document.querySelector('#wsSearchRes a') || { href: '' }).href), null, { timeout: 5000 }).then(() => true, () => false), true);
   await p.fill('#wsSearchGlobal', 'zzzzz');
   await p.waitForFunction(() => !document.querySelector('#wsSearchRes a'));
-  check('header search: says so when nothing matches (the owner\'s view searches buildings too, so the line says so)', await text(p, '#wsSearchRes'), 'No job or building matches that.');
+  check('header search: says so when nothing matches, and what to try', await text(p, '#wsSearchRes'), 'Nothing matches that. Try just the street or the town.');
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
   /* a failed read is not an empty list: the reads fail, then the next search asks again and finds the job.
@@ -304,7 +306,7 @@ function part(n) {
     await ts.page.click('#wsSearchBtn');
     await ts.page.fill('#wsSearchGlobal', 'sample');
     await ts.page.waitForFunction(() => /couldn't load/.test((document.getElementById('wsSearchRes') || {}).textContent || ''));
-    check('header search: a failed read says so, not "No job matches that"', await text(ts.page, '#wsSearchRes'), 'The search couldn\'t load. Try again.');
+    check('header search: a failed read says so, not "Nothing matches that"', await text(ts.page, '#wsSearchRes'), 'The search couldn\'t load. Try again.');
     failing = false;
     await ts.page.fill('#wsSearchGlobal', 'sample ave');
     await ts.page.waitForSelector('#wsSearchRes a');
@@ -1196,14 +1198,6 @@ function part(n) {
     check('B5-fix ' + name + ': a failed team-list read says it couldn\'t check', [await visible(t.page, '#gate'), await visible(t.page, '#board'),
       g.includes('Couldn\'t check your account just now. Reload the page to try again.'), g.includes('team list'), /[\u2013\u2014]/.test(g), t.errors], [true, false, true, false, false, []]);
     await t.ctx.close();
-    // the sign-in service itself is down (an error page, or no answer): couldn't load with a way on, never an empty list or "all clear"
-    for (const down of ['error page', 'cut']) {
-      t = await open(browser, { path, signInDown: down });
-      const shown = (await t.page.$eval('main', m => m.innerText)).replace(/\s+/g, ' ');
-      check('sign-in down (' + down + ') ' + name + ': says it couldn\'t load and offers a reload', [await visible(t.page, '#couldntLoad'), /couldn't load/.test(shown), await visible(t.page, '#reloadBtn'),
-        /No (jobs|developments|errors|listings)|Nothing to fix|empty/i.test(shown), t.errors], [true, true, true, false, []]);
-      await t.ctx.close();
-    }
   }
   // B6: the Asana card's chip follows the stage it shows (Asana's), not the job's
   const R6b = rowsFor();
@@ -1439,7 +1433,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   // stage 8: the shared sign-in has no Errors page (old: it saw who is on it, with a Dismiss button)
-  check('errors: the shared login is refused the page, no lines drawn', [await visible(t.page, '#board'), await t.page.$$eval('.mline', e => e.length), await text(t.page, '.ws-refuse')], [false, 0, 'This page isn\'t part of your workspace.Go to the Overview']);
+  check('errors: the shared login is refused the page, no lines drawn', [await visible(t.page, '#board'), await t.page.$$eval('.mline', e => e.length), await text(t.page, '.ws-refuse')], [false, 0, 'This page isn\'t part of your workspace.If you need it, ask Matt.Go to the Overview']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/match/', rows: CL(), members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] });
   check('errors: the marketing team may claim', (await lineOf('M12:g7'))[2], ["I'm on it", 'Dismiss']);
@@ -3053,6 +3047,24 @@ function part(n) {
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  /* ---------- the sign-in service down (2026-12-27): every page that asks who is here says it couldn't be reached and how to try again; none is blank, none
+     says "not on the team list", and none draws its board for somebody nobody has checked ---------- */
+  if (part(18)) {
+    const PAGES = ['/workspace/', '/workspace/jobs/', '/workspace/new-dev/', '/workspace/match/', '/workspace/calendar/', '/workspace/deals/', '/workspace/building/?b=x', '/workspace/cheat-sheet/', '/workspace/guide/', '/workspace/platforms/', '/workspace/add-place/', '/workspace/job/?listing=100-example-st-residence-4a'];
+    const look = async (path, authDown, members) => {
+      const x = await open(browser, { path, authDown, members }), said = await x.page.evaluate(() => [...document.querySelectorAll('.card.empty, #couldntLoad')].filter(e => e.getClientRects().length).map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+      const out = [path, /Reload the page/.test(said), /Not on the team|Failed to fetch|undefined/.test(said), await x.page.$$eval('.skel', e => e.filter(k => k.getClientRects().length).length), x.errors];
+      if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/down-' + path.replace(/\W+/g, '_') + '.png' });
+      await x.ctx.close(); return out;
+    };
+    const WANT = PAGES.map(x => [x, true, false, 0, []]);
+    for (const [name, down, members] of [['answers 503', '503'], ['can\'t be reached', 'drop'], ['answers 503, somebody not on the team', '503', []]]) {
+      const got = [];
+      for (let i = 0; i < PAGES.length; i += 4) got.push(...await Promise.all(PAGES.slice(i, i + 4).map(x => look(x, down, members))));
+      check('sign-in ' + name + ': every page says so, with a way to reload', got, WANT);
+    }
+  }
+
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

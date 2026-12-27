@@ -103,14 +103,15 @@ const DECK = 'Agent Crib Sheets';
 const SITE = 'gvcrealestateteam.com';
 const AP = window.GVC_AGENTPAGES;
 
-const state = { region: 'nj', off: {} };
+const state = { region: 'nj', off: { cheatsheet: true } };   // the draft prints only when somebody ticks it
 
 const SPINE = [
   { key: 'discovery', title: 'Don’t Forget to Ask', opt: 'For the agent: questions that get lost' },
   { key: 'questions', title: 'FAQ’s',                opt: 'A checklist for the buyer and for us' },
-  { key: 'cheatsheet', title: 'Buyer Cheat Sheet',    opt: 'Draft: combines the two above; Check before use' }
+  { key: 'cheatsheet', title: 'Buyer Cheat Sheet',    opt: 'Draft, New York only: not for use until the team has reviewed it', only: 'nyc' }
 ];
-const pageList = () => SPINE.filter(p => !state.off[p.key]);
+const offered = () => SPINE.filter(p => !p.only || p.only === state.region);
+const pageList = () => offered().filter(p => !state.off[p.key]);
 let PAGES = pageList(), OF = PAGES.length;
 
 const RENDER = {
@@ -139,15 +140,16 @@ function redraw() {
   if (!builder) return;
   PAGES = pageList(); OF = PAGES.length;
   if (builder.state.pages !== PAGES.length) builder.setPages(PAGES.length); else builder.rebuild();
-  document.getElementById('pagesHint').textContent = PAGES.length + ' of ' + SPINE.length + ' on';
+  document.getElementById('pagesHint').textContent = PAGES.length + ' of ' + offered().length + ' on';
   setTimeout(() => P.checkOverflow(document.getElementById('pages'), [], 'warnGeneral'), 0);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  P.tickList(document.getElementById('pagePick'), SPINE.map(p => [p.key, p.title, p.opt]),
+  const ticks = () => P.tickList(document.getElementById('pagePick'), offered().map(p => [p.key, p.title, p.opt]),
     key => !state.off[key],
     (key, on) => { if (on) delete state.off[key]; else state.off[key] = true; redraw(); });
-  P.segPick(document.getElementById('regionPick'), 'region', () => state.region, v => { state.region = v; redraw(); });
+  ticks();
+  P.segPick(document.getElementById('regionPick'), 'region', () => state.region, v => { state.region = v; ticks(); redraw(); });
   builder = Builder.init({
     pages: PAGES.length, label: 'Page',
     printName: () => 'Agent Crib Sheets',

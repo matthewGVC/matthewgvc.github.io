@@ -49,6 +49,16 @@ function check(name, got, want) {
     check('buyer\'s guide, ' + market + ': Don\'t Forget to Ask ' + (has ? 'stays' : 'is not there'), await t.page.evaluate(() => [document.querySelectorAll('#pages > *').length > 5, !!document.querySelector('.pg[data-key="discovery"]'),
       [...document.querySelectorAll('label')].some(l => l.getClientRects().length && /Forget to Ask/i.test(l.textContent))]), [true, has, has]);
   }
+  // the draft Buyer Cheat Sheet is New York's, and prints only when somebody ticks it
+  const a = await open('agent-info'), sheet = () => a.page.evaluate(() => [/Not for use/i.test(document.getElementById('pages').textContent), [...document.querySelectorAll('#pagePick label')].some(l => /Buyer Cheat Sheet/.test(l.textContent)), document.querySelectorAll('#pages .pg').length, document.getElementById('pagesHint').textContent]);
+  check('agent sheets, New Jersey: no draft page and no box for it', await sheet(), [false, false, 2, '2 of 2 on']);
+  await a.page.click('#regionPick [data-region="nyc"]'); await a.page.waitForTimeout(300);
+  check('agent sheets, New York: the draft is offered, off', await sheet(), [false, true, 2, '2 of 3 on']);
+  await a.page.click('#pagePick label:has-text("Buyer Cheat Sheet")'); await a.page.waitForTimeout(300);
+  check('agent sheets, New York: ticked, it is drawn', await sheet(), [true, true, 3, '3 of 3 on']);
+  await a.page.click('#regionPick [data-region="fl"]'); await a.page.waitForTimeout(300);
+  check('agent sheets, Florida: it goes again', [await sheet(), a.errors], [[false, false, 2, '2 of 2 on'], []]);
+
   await browser.close();
   console.log('\n  ' + pass + ' passed' + (failures.length ? ', ' + failures.length + ' failed' : ''));
   if (failures.length) { console.log('\n  ' + failures.join('\n\n  ') + '\n'); process.exit(1); }

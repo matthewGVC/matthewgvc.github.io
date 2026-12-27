@@ -9,6 +9,7 @@
      cleanNames(jobs, rows)   → the jobs, a name Errors flags for the name rule cut to its address ("18 Clay Ct - Smith" → "18 Clay Ct"):
                                 what follows the dash there can be a seller's name
      outdated(job)            → "Showsheet out of date (flip tax changed)" for each stale piece, and [] for none
+     noClosing(job, today)    → true for a sale in contract with no closing day, planned or passed
      day(d, today)            → '8 Sep', with the year when it isn't this one or is over half a year off (a step due last January isn't next month's)
      made(rows)               → ['New showsheet'], each piece once, however often it was made
      and(list)                → 'a, b and c'
@@ -58,5 +59,7 @@ function cleanNames(jobs, rows) {
   [].concat(rows.properties || [], rows.pitches || []).forEach(p => { if (((p.match || {}).list || []).some(m => m.code === 'M30')) flagged[p.id] = true; });
   return jobs.map(j => flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }
+/* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
+const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);
 const outdated = j => (j.stalePieces || []).map(p => ({ tool: p.tool, text: (W.STALE_LABEL[p.tool] || p.label) + ' out of date (' + and(p.words) + ' changed)' }));
-module.exports = { dates, made, and, day, cleanNames, outdated, homeDates };
+module.exports = { dates, made, and, day, cleanNames, noClosing, outdated, homeDates };

@@ -6,6 +6,8 @@
        keeps failing, and when the app is back after a long silence;
      - .github/workflows/watch.yml, on GitHub: it asks the database once an hour whether that row is fresh (helper_pulse(),
        which answers 'ok' or 'quiet' and nothing else) and fails once when it isn't, which makes GitHub email Matt.
+     Each watches the other: once a day this file asks GitHub whether that hourly check is still switched on (GitHub switches one off
+     after 60 days without a change to the repo), and a "no" is told like any failing job.
    The beat comes from the runner's own tick, so an app that is running but stuck in one job goes quiet too.
 
      createHeartbeat({ home, client, mail, now?, log? }) → { beat(results), names }
@@ -25,6 +27,7 @@ const FILE = 'heartbeat.json', KIND = 'heartbeat';
 const BEAT_MS = 10 * 60 * 1000;
 const QUIET_MS = 2 * 60 * 60 * 1000;        // the same two hours helper_pulse() waits (0060)
 const REPEAT_WAIT_MS = 2 * 60 * 60 * 1000;
+const WATCH_URL = 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/actions/workflows/watch.yml', WATCH_MS = 24 * 60 * 60 * 1000;
 
 /* what each job does, in the team's words; daily ones are told about at once */
 const JOBS = {
@@ -33,6 +36,7 @@ const JOBS = {
   leads: ['the daily lead counts', true], newsletter: ['the Delray newsletter sign-ups', true], pipeline: ['the daily new development pipeline read', true],
   closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
   asana: ['reading Asana', false], asanaEvents: ['following changes in Asana', false], asanaWrite: ['sending the team\'s changes to Asana', false],
+  watch: ['GitHub\'s hourly check that this PC is running (it has been switched off)', true],
   budget: ['reading the budget sheets', false], calendar: ['reading the calendar', false], driveFollow: ['renaming Drive folders after Asana', false]
 };
 const nameOf = k => (JOBS[k] || [k])[0];
@@ -68,9 +72,20 @@ function decide(state, results, now) {
 function createHeartbeat(o) {
   const file = path.join(o.home, FILE), clock = o.now || (() => Date.now()), log = o.log || (m => console.log(m));
   const to = require('./mail/gmail.js').SENDER;
-  let state = null, sent = 0, busy = false, retry = 0;
+  const get = o.fetch || globalThis.fetch;
+  let state = null, sent = 0, asked = 0, watch = null, busy = false, retry = 0;
   const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return {}; } };
   const write = s => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(s)); fs.renameSync(tmp, file); };
+
+  /* GitHub's own word on its hourly check; no clear answer (offline, not there yet) says nothing either way */
+  async function askWatch(now) {
+    if (now - asked < WATCH_MS) return;
+    asked = now;
+    try {
+      const j = await (await get(WATCH_URL, { headers: { 'user-agent': 'workspace-helper' }, signal: AbortSignal.timeout(10000) })).json();
+      if (j && typeof j.state === 'string') watch = { at: new Date(now).toISOString(), ok: j.state === 'active' };
+    } catch (e) { /* tomorrow */ }
+  }
 
   async function beat(results) {
     if (busy) return;
@@ -78,7 +93,8 @@ function createHeartbeat(o) {
     try {
       const now = clock();
       if (!state) state = read();
-      const d = decide(state, results, now), unsent = (state.unsent || []).concat(d.email ? [d.email] : []);
+      await askWatch(now);
+      const d = decide(state, watch ? Object.assign({ watch }, results) : results, now), unsent = (state.unsent || []).concat(d.email ? [d.email] : []);
       // what isn't sent yet is remembered through a restart, and tried again every ten minutes
       state = Object.assign(d.state, unsent.length ? { unsent } : {});
       if (d.email) write(state);

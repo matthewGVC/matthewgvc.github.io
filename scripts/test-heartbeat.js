@@ -11,7 +11,7 @@ const MIN = 60000, HOUR = 60 * MIN, T0 = Date.UTC(2027, 0, 5, 17, 0);
 const bad = t => ({ at: new Date(t).toISOString(), ok: false, error: '12 Private Rd broke it' }), good = t => ({ at: new Date(t).toISOString(), ok: true });
 const setup = o => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-beat-')), sent = [], rows = [], x = { t: T0, down: false, ready: true };
-  const make = () => H.createHeartbeat(Object.assign({ home, now: () => x.t, log: () => {}, mail: { ready: () => x.ready, send: async m => { if (x.down) throw new Error('down'); sent.push(m); } },
+  const make = () => H.createHeartbeat(Object.assign({ home, now: () => x.t, log: () => {}, fetch: async () => { x.asked = (x.asked || 0) + 1; if (!x.state) throw new Error('offline'); return { json: async () => ({ state: x.state }) }; }, mail: { ready: () => x.ready, send: async m => { if (x.down) throw new Error('down'); sent.push(m); } },
     client: { upsert: async (t, r) => { rows.push([t, r[0].kind, r[0].ok, r[0].detail]); } } }, o));
   return { home, sent, rows, x, make };
 };
@@ -58,6 +58,13 @@ const setup = o => {
     try { await s.make().beat({ backup: bad(T0) }); } catch (e) { threw = true; }
     check('a database that can\'t be reached never stops the jobs, and the email still goes', [threw, s.sent.length], [false, 1]);
     fs.writeFileSync(path.join(s.home, H.FILE), '{ not json'); await s.make().beat({}); check('a broken memory file starts afresh', JSON.parse(fs.readFileSync(path.join(s.home, H.FILE), 'utf8')).failing, {});
+  }
+  {
+    const s = setup(), h = s.make(); await h.beat({}); s.x.t += HOUR; await h.beat({});
+    check('GitHub is asked once a day about its check; no answer is not an alarm', [s.x.asked, s.sent.length], [1, 0]);
+    s.x.state = 'active'; s.x.t += 24 * HOUR; await s.make().beat({}); s.sent.length = 0;
+    s.x.state = 'disabled_inactivity'; s.x.t += MIN; await s.make().beat({}); s.x.t += MIN; await s.make().beat({});
+    check('switched off: told once', s.sent.length, 1);
   }
   check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
 

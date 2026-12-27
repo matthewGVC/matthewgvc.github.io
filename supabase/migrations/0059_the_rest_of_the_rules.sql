@@ -12,6 +12,7 @@
 --   guard_match_writes()     Errors: what the check found is the desktop app's to write; a person changes only what is dismissed. An ops manager
 --                            still does so on every state's developments (Matt, 2026-12-14: "yes ops should see errors for other states devs").
 --   guard_ops_market()       an ops manager's sellers, building facts, StreetEasy links, showings and feedback: their own markets only.
+--   Google's permission      a person's kept Drive permission goes when they are taken off the team, or given a role that has none.
 --   the history              a line naming a development's budget sheet is for those who may read budgets; an agent adds a note only to a job
 --                            they may open.
 --   the calendar             an agent reads a showing tied to no listing when it is in their own markets or names them (the Overview's next two weeks),
@@ -154,6 +155,21 @@ begin
 end $$;
 drop trigger if exists pitches_member on public.pitches;
 create trigger pitches_member before update on public.pitches for each row execute function public.guard_pitch_writes();
+
+-- ---------- a kept Google permission goes with the place on the team ----------
+-- (the roles are the drive-token function's ROLES)
+create or replace function public.drop_google_token() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'DELETE' then delete from public.google_tokens where user_id = old.user_id; return old; end if;
+  if new.active is not true or new.role is null or new.role not in ('owner', 'admin', 'marketing', 'ops', 'team') then
+    delete from public.google_tokens where user_id = new.user_id;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.drop_google_token() from public, anon, authenticated;
+drop trigger if exists members_google_token on public.members;
+create trigger members_google_token after update or delete on public.members for each row execute function public.drop_google_token();
 
 -- ---------- Errors: only what is dismissed ----------
 -- (the lines carry words, days and a folder's address that other people read, and that "Make its folder" uses as they are)

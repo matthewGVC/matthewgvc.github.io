@@ -177,6 +177,14 @@ const STUBS = `
   }
   check('Errors: an ops manager still dismisses on another state\'s development', await setMatch('opsNy', 'dev_projects', hid), 'yes');
 
+  // ---------- a kept Google permission goes with the place on the team ----------
+  const kept = async sql => {
+    await db.exec('begin');
+    try { await db.query("insert into public.google_tokens (user_id, refresh_token) values ($1, 'x'), ($2, 'y')", [id.ops, id.adm]); await db.query(sql, [id.ops]); return (await db.query('select count(*)::int n, bool_or(user_id = $1) o from public.google_tokens', [id.ops])).rows.map(r => [r.n, r.o])[0]; } finally { await db.exec('rollback'); }
+  };
+  check('switched off, given a role without Drive, or taken off the list: gone, and nobody else\'s', [await kept('update public.members set active = false where user_id = $1'), await kept("update public.members set role = 'site' where user_id = $1"), await kept('delete from public.members where user_id = $1')], [[1, false], [1, false], [1, false]]);
+  check('a new name or another team role: kept', [await kept("update public.members set name = 'New Name' where user_id = $1"), await kept("update public.members set role = 'marketing' where user_id = $1")], [[2, true], [2, true]]);
+
   // ---------- the way back ----------
   for (let i = 0; i < 2; i++) await db.exec(fs.readFileSync(UNDO, 'utf8'));
   check('undone: 0058\'s rules', [(await evs('agent', 'calendar_events')).length, ok(await as('agent', "select 1 from public.changes where field = 'budget_sheet'")), String(await run('matthew', 'nj')).slice(0, 3), ok(await sell('ops'))], [4, true, 'no:', true]);

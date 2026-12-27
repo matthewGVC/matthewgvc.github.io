@@ -8,7 +8,7 @@
      { action: 'forget' }                → drops it
 
    Only active members with one of the team's roles (ROLES): never the shared screen, the helper or a builder's site
-   lead. Someone with no active member row also has any kept permission deleted. The permission lives in google_tokens, which no page can
+   lead. Anyone else has any kept permission deleted (0059 does it too, the moment they are taken off). The permission lives in google_tokens, which no page can
    read; Google's client secret is the GOOGLE_CLIENT_SECRET secret (Supabase →
    Edge Functions → Secrets, set by Matt), never in the repo. Nothing is logged
    but plain failures.
@@ -54,7 +54,10 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch (_) { /* empty */ }
 
   // any other role (a builder's site lead is from outside the team, 0041): their Drive is never kept or read here (dropping it is always allowed)
-  if (!ROLES.includes(m.role) && body.action !== 'forget') return reply(req, 403, { error: 'Not for this sign-in.' });
+  if (!ROLES.includes(m.role) && body.action !== 'forget') {
+    await admin.from('google_tokens').delete().eq('user_id', user.id);
+    return reply(req, 403, { error: 'Not for this sign-in.' });
+  }
 
   if (body.action === 'store') {
     if (!body.refresh_token || typeof body.refresh_token !== 'string') return reply(req, 400, { error: 'No permission to keep.' });

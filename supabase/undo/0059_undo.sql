@@ -94,6 +94,8 @@ drop policy if exists "members add dev projects" on public.dev_projects;
 create policy "members add dev projects" on public.dev_projects for insert to authenticated
   with check (public.is_member() and public.member_role() <> 'shared');
 
+drop trigger if exists members_google_token on public.members;
+drop function if exists public.drop_google_token();
 drop trigger if exists properties_match on public.properties;
 drop trigger if exists dev_projects_match on public.dev_projects;
 drop function if exists public.guard_match_writes();

@@ -72,6 +72,21 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   check('Make, South Street', await make('p1'), [403, SSDG_SAY]);
   check('Make, another drive', await make('p2'), [403, OFF_SAY]);
   check('nothing drawn, nothing made', [drawn, fs.readdirSync(abs('South Street Development Docs/1. Projects/1 Example St')), fs.readdirSync(abs('GVC - Test/1 Example St'))], [0, [], []]);
+  // the folder is swapped for a junction into South Street while the piece is being drawn, or laid out by the queue
+  const swapped = 'GVC - Florida/Resale/3 Swapped St', there = 'South Street Development Docs/1. Projects/3 Swapped St';
+  const swap = () => { fs.renameSync(abs(swapped), abs(swapped + ' was')); junction(there, swapped); return { pdf: Buffer.from('x'), pages: 1 }; };
+  const unswap = () => { fs.rmdirSync(abs(swapped)); fs.renameSync(abs(swapped + ' was'), abs(swapped)); };
+  mk(swapped); mk(there);
+  const db3 = { select: async t => (t === 'properties' ? [{ id: 'p3', drive_folder: swapped, core: {} }] : []) };
+  check('Make: a folder swapped while drawing', await pieceRoute({ db: db3, driveRoot: root, render: async () => swap(), driveLink: () => null })({ propertyId: 'p3', tool: 'showsheet', state: {} }, {}).then(() => null, e => [e.status, e.message]), [403, SSDG_SAY]);
+  check('...nothing written there', fs.readdirSync(abs(there)), []);
+  unswap();
+  const said = [], asked = { id: 'q1', property_id: 'p3', tool: 'showsheet', status: 'waiting', asked_at: '2026-11-02T11:00:00Z' };
+  await require('../helper/piece-build.js').createBuilder({ driveRoot: root, siteBase: 'x', treeOf: () => ({}), layPiece: async () => ({ state: {}, builtFrom: {} }), render: async () => swap(), driveLink: () => null,
+    db: { select: async t => (t === 'piece_requests' ? (asked.status === 'waiting' ? [asked] : []) : db3.select(t)), rpc: async () => ({}), insert: async () => [],
+      update: async (t, m, patch) => { said.push(patch); Object.assign(asked, patch); return [asked]; } } }).runAll();
+  check('the queue: the same', [JSON.stringify(said).indexOf(SSDG_SAY) !== -1, fs.readdirSync(abs(there))], [true, []]);
+  unswap();
   const W = require('../assets/js/words.js');
   check('the message shows as written on the page', [W.plain(SSDG_SAY), W.plain(OFF_SAY)], [SSDG_SAY, OFF_SAY]);
 
@@ -100,6 +115,14 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   const T = { properties: [q], changes: [{ property_id: q.id, field: 'label', at: '2026-11-02T11:00:00Z' }], dev_projects: [], pitches: [] };
   const r2 = await F.followFolders({ db: { select: async t => T[t], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   check('a junction into South Street: nothing renamed', [fs.readdirSync(path.join(root2, 'South Street Development Docs', 'x')), r2.renamed.length, r2.flagged.map(x => x.why)],
+    [['40 Old Way'], 0, ['South Street Development Docs is never touched']]);
+
+  // ...or the listing's own folder there is itself a junction back out to its drive: the entry renamed would still be South Street's
+  fs.rmSync(path.join(root2, 'South Street Development Docs', 'x', '40 Old Way'), { recursive: true });
+  fs.mkdirSync(path.join(root2, 'GVC - Florida', 'Real'));
+  fs.symlinkSync(path.join(root2, 'GVC - Florida', 'Real'), path.join(root2, 'South Street Development Docs', 'x', '40 Old Way'), 'junction');
+  const r4 = await F.followFolders({ db: { select: async t => T[t], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
+  check('a junction in and back out: nothing renamed', [fs.readdirSync(path.join(root2, 'South Street Development Docs', 'x')), r4.renamed.length, r4.flagged.map(x => x.why)],
     [['40 Old Way'], 0, ['South Street Development Docs is never touched']]);
 
   [root, root2, process.env.GVC_HELPER_HOME].forEach(d => fs.rmSync(d, { recursive: true, force: true }));

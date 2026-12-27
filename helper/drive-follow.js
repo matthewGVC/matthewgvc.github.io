@@ -94,7 +94,7 @@ async function followFolders(o) {
       if (lc(parent(have)) !== lc(parent(w.path))) { flag(p, 'The standard wants it in another folder: not moved'); continue; }
       const from = path.join(driveRoot, ...have.split('/')), to = path.join(driveRoot, ...parent(have).split('/'), want);
       if (!isDir(from)) { flag(p, 'The folder is not on the drive'); continue; }
-      const lands = realTrouble(driveRoot, from);
+      const lands = realTrouble(driveRoot, path.dirname(from)) || realTrouble(driveRoot, from);   // the rename itself happens in the folder above
       if (lands) { flag(p, lands === 'ssdg' ? SSDG_SAY : "The folder isn't on this deal's drive"); continue; }
       if (exists(to)) { flag(p, 'A folder named ' + want + ' is already there: not merged'); continue; }
       // a no-unit NYC place is the building's own folder: only while nothing else lives in it

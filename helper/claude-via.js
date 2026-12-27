@@ -53,7 +53,7 @@ const plainText = prompt => String(prompt).replace(/[@\uff20\ufe6b]/g, ' at ');
 
 /* Claude Code takes a question that starts with "/" (or "!" or "#") as a command to itself, not as words to answer: such a
    one is typed after a plain word. Every other question is typed as it stands. */
-const asWords = prompt => { const t = plainText(prompt); return /^\s*[/!#]/.test(t) ? 'Question: ' + t : t; };
+const asWords = prompt => { const t = plainText(prompt); return /^[\s\p{Cf}]*[/!#\uFF0F\uFF01\uFF03]/u.test(t) ? 'Question: ' + t : t; };
 
 const failed = (message, status) => Object.assign(new Error(message), status ? { status } : {});
 

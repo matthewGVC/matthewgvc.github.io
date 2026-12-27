@@ -63,7 +63,7 @@ const STORE = { action: 'store', refresh_token: 'new-refresh' }, MINT = { action
   }
   for (const role of ['shared', 'helper', 'site', 'something new']) {
     const s = await ask(member(role), STORE), m = await ask(member(role), MINT), f = await ask(member(role), FORGET);
-    check(role + ' may not store or mint', [s.status, s.token, m.status, m.json.access_token, m.google], [403, 'old-refresh', 403, undefined, 0]);
+    check(role + ' may not store or mint, and a kept one goes', [s.status, s.token, m.status, m.token, m.json.access_token, m.google], [403, null, 403, null, undefined, 0]);
     check(role + ' may still drop theirs', [f.status, f.token], [200, null]);
   }
   for (const [name, who] of [['not on the list', { members: [] }], ['switched off', { members: [{ active: false, role: 'owner' }] }]]) {

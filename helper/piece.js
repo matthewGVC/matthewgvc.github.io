@@ -190,7 +190,8 @@ function pieceRoute(o) {
       r = await capped(o.render({ tool: body.tool, state: body.state, paper, siteBase: cfg.siteBase }), renderMs,
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
-    const w = await writePiece({ jobAbs, spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
+    // checked again: drawing takes minutes, and the folder may lead elsewhere by now
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, swept: w.swept, folderMade: w.folderMade };
   };

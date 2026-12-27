@@ -51,10 +51,11 @@ function unitsOf(dev, o) {
   const deals = new Map(houses.map(h => [h.id, h]));
   const sell = id => { const h = deals.get(id); return !!h && h.side !== 'buy'; };
 
-  // the units: sale rows we listed, grouped by unit
+  // the units: sale rows we listed, grouped by unit. A row linked to our own listing before its Elliman page was ever checked has no
+  // answer in gvc_listed (null), and it is ours; only a plain no (false) is another broker's
   const groups = new Map();
   for (const d of o.deRows || []) {
-    if (!d || !d.gvc_listed || d.ignored || (d.kind || 'sale') !== 'sale' || !sell(d.property_id)) continue;
+    if (!d || d.gvc_listed === false || d.ignored || (d.kind || 'sale') !== 'sale' || !sell(d.property_id)) continue;
     let mapped;
     try { mapped = mapStage({ status: d.status }); } catch (e) { continue; }   // a status Elliman added: left alone
     const key = A.unitKey(d.unit);

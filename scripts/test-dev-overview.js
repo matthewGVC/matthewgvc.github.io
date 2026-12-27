@@ -71,6 +71,8 @@ const nj = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, 'Sold')], hous
   changes: [{ property_id: 'h1', new_value: 'Archived', source: 'DE', at: '2026-11-02T00:00:00Z' }], now: NOW });
 check('one house: total 1 from the house listing (sold counts, archived not)', [nj.total, nj.sold, nj.left], [1, 1, 0]);
 check('one house: Archived change by Elliman is the contract day', nj.contractOn, '2026-11-02');
+const njNull = s => { const u = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, s, { gvc_listed: null })], houses: [{ id: 'h1', side: 'list', stage: 'Sold' }], changes: [], now: NOW }); return [u.seen, u.listed, u.sold, u.left]; };
+check('one house linked by hand, its page never checked: sold is sold, for sale is for sale', [njNull('Sold'), njNull('Active')], [[1, 0, 1, 0], [1, 1, 0, 1]]);
 const njNone = O.unitsOf({}, { deRows: [], houses: [{ id: 'h2', side: 'list', stage: 'Off market' }], changes: [], now: NOW });
 check('nothing listed: total 0, left 0, no days', [njNone.total, njNone.left, njNone.listedOn], [0, 0, null]);
 

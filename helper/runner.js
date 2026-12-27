@@ -86,7 +86,7 @@ function createRunner(o) {
     try {
       const at = now || new Date();
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
-      if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)));   // heartbeat.js: never throws
+      if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)), Object.keys(o.jobs));   // heartbeat.js: never throws
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
       for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
@@ -303,7 +303,7 @@ async function startRunner(cfg) {
   const heart = require('./heartbeat.js').createHeartbeat({ home: cfg.home || require('./config.js').home(), client, mail: require('./mail/gmail.js').createMail(cfg) });
   const runner = createRunner({
     last,
-    beat: r => heart.beat(r),
+    beat: (r, names) => heart.beat(r, names),
     usage: () => usage.status(),
     onTick: () => usage.tick(client.rowsRead(), m => console.log(m)),
     pollWaiting: asanaWritePoll(cfg, client) || undefined,

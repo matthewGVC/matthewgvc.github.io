@@ -1,7 +1,7 @@
 # Is the workspace's desktop app still running? Asked once an hour, from outside the PC it runs on, because a PC that is off can't say so.
-# When the app has been silent for two hours this run fails ONCE, and GitHub emails whoever last changed the schedule below: Matt.
-# The runs after that pass quietly until it is back; the app itself emails when it returns (helper/heartbeat.js).
-# It holds no password. helper_pulse() (supabase/migrations/0060) answers 'ok' or 'quiet' to anyone, and the key is the site's public one.
+# When the app has been silent for two hours, or can't send its own emails, this run fails ONCE, and GitHub emails whoever last changed
+# the schedule below: Matt. The runs after that pass quietly until something changes; the app itself emails when it returns (helper/heartbeat.js).
+# It holds no password. helper_pulse() (supabase/migrations/0060) answers 'ok', 'quiet' or 'mail' to anyone, and the key is the site's public one.
 name: Workspace watch
 on:
   schedule:
@@ -11,8 +11,8 @@ permissions: {}
 concurrency:
   group: watch
 jobs:
-  the-desktop-app-has-stopped:
-    name: "The workspace's desktop app has stopped: check that Matt's PC is on and signed in"
+  the-desktop-app:
+    name: "The workspace's desktop app has stopped, or can't send email: check that Matt's PC is on and signed in"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -31,18 +31,22 @@ jobs:
           for wait in 0 20 60; do
             sleep "$wait"
             said=$(curl -sS --max-time 20 -X POST "$url" -H "apikey: $key" -H 'content-type: application/json' -d '{}' 2>/dev/null | tr -d '"[:space:]') || said=''
-            [ "$said" = ok ] && break
+            case "$said" in ok|mail) break;; esac
           done
-          [ "$said" = ok ] && now=no || now=yes
-          before=$(cat told 2>/dev/null || echo no)
-          echo "$now" > told
-          echo "quiet now: $now, told already: $before"
-          if [ "$now" = yes ] && [ "$before" != yes ]; then echo 'tell=yes' >> "$GITHUB_OUTPUT"; fi
+          case "$said" in ok|mail) ;; *) said=quiet;; esac
+          before=$(cat told 2>/dev/null || echo ok)
+          echo "$said" > told
+          echo "now: $said, before: $before"
+          if [ "$said" != ok ] && [ "$said" != "$before" ]; then echo "tell=$said" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/cache/save@v4
         with:
           path: told
           key: watch-${{ github.run_id }}-${{ github.run_attempt }}
-      - if: steps.ask.outputs.tell == 'yes'
+      - if: steps.ask.outputs.tell == 'quiet'
         run: |
           echo 'The desktop app has not checked in for two hours or more.'
+          exit 1
+      - if: steps.ask.outputs.tell == 'mail'
+        run: |
+          echo 'The desktop app is running, but it cannot send email. Its Gmail sign-in may have lapsed.'
           exit 1

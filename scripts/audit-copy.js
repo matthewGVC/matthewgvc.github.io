@@ -301,7 +301,9 @@ class Copy {
     ctx.on('page', watch);
     const page = await ctx.newPage();
     if (uid && who !== 'tv' && who !== 'stranger' && !o.first) await this.as(uid, db => db.query('select public.claim_member()')).catch(() => {});   // o.first: their very first sign-in
-    if (at) await this.goto(page, o.first && uid ? at + '#access_token=copy&refresh_token=copy&expires_in=1000000' : at);   // back from Google, as a first sign-in is
+    // back from Google, as a first sign-in is: the trip's mark is remembered first (property-library.js)
+    if (o.first && uid) await page.addInitScript(() => { try { if (/[?&]signin=copy\b/.test(location.search)) localStorage.setItem('gvc.signin.ask.copy', String(Date.now())); } catch (e) { /* not this page */ } });
+    if (at) await this.goto(page, o.first && uid ? at + (at.indexOf('?') === -1 ? '?' : '&') + 'signin=copy#access_token=copy&refresh_token=copy&expires_in=1000000' : at);
     return { ctx, page, events };
   }
   async goto(page, at) { await page.goto(this.base + at, { waitUntil: 'load' }); await this.settle(page); }

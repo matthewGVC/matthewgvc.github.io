@@ -278,6 +278,12 @@ async function syncOnce(opts) {
     try { return await require('./de/page-facts.js').readPageFacts(page, row, propertyType); }
     finally { await new Promise(res => setTimeout(res, 3000)); }
   });
+  const COVER = require('./de/cover.js');
+  const photo = opts.photo || (opts.courtesy ? null : { gone: u => COVER.isGone(u), page: async row => {
+    await lazyPage();
+    try { return await COVER.readPagePhoto(page, row); }
+    finally { await new Promise(res => setTimeout(res, 3000)); }
+  } });
   const courtesy = opts.courtesy || (async row => {
     await lazyPage();
     const r = await require('./de/courtesy.js').checkCourtesy(page, row, new Map(), names);
@@ -286,7 +292,7 @@ async function syncOnce(opts) {
   });
   if ('deAddsNew' in cfg) console.log('deAddsNew is retired (D54): DE never adds jobs now, so the setting is ignored.');
   try {
-    const out = await require('./de/apply.js').applyRun({ client, report, rows: report.rows || [], courtesy, pageFacts,
+    const out = await require('./de/apply.js').applyRun({ client, report, rows: report.rows || [], courtesy, pageFacts, photo,
       helperVersion: require('./package.json').version });
     // a development's units on Elliman become its deals (dev-units.js); never after an aborted read,
     // and a failure there is logged, never the read's

@@ -68,6 +68,30 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
   check('aborted: one run row', [db.T.sync_runs.length, db.T.sync_runs[0].ok, db.T.sync_runs[0].errors[0].detail], [1, false, 'DE sent a listing twice']);
   check('aborted: nothing else', [db.T.changes.length, db.T.properties[0].version], [0, 1]);
 
+  /* ---------- a photo address that no longer opens is never kept (cover.js) ---------- */
+  {
+    const COVER = require('../helper/de/cover.js');
+    const dead = new Set(['https://x/old.jpg', 'https://x/left.jpg']), asked = [];
+    const photo = { gone: async u => dead.has(u), page: async r => { asked.push(r.id); return r.id === '1' ? 'https://x/new.jpg' : null; } };
+    const p = (id, cover, de) => ({ id: 'p' + id, slug: 's' + id, stage: 'Live', kind: 'sale', de_listing_id: String(id), core: {}, de: Object.assign({ cover }, de) });
+    const rows = [row('1', { cover: 'https://x/old.jpg' }), row('2', { cover: 'https://x/fine.jpg' }), row('3', { cover: 'https://x/old.jpg' })];
+    const d = fakeDb({ properties: [p(1, 'https://x/old.jpg'), p(2, 'https://x/fine.jpg'), p(3, null), p(4, 'https://x/left.jpg')] });
+    const go = () => applyRun({ client: d, report: report(rows), rows, now: NOW, courtesy: gvc, photo });
+    const covers = () => d.T.properties.map(x => x.de.cover);
+    await go();
+    check('photo: the page\'s own, the list\'s, none, and none once it left the list', covers(), ['https://x/new.jpg', 'https://x/fine.jpg', null, null]);
+    check('photo: only a dead one opens a page', asked, ['1', '3']);
+    await go();
+    check('photo: the one found is kept without opening the page again', [covers()[0], asked], ['https://x/new.jpg', ['1', '3', '3']]);
+    const many = [11, 12, 13, 14, 15].map(n => row(String(n), { cover: 'https://x/old.jpg' })), d2 = fakeDb({ properties: many.map(r => p(r.id, null)) });
+    asked.length = 0;
+    await applyRun({ client: d2, report: report(many), rows: many, now: NOW, courtesy: gvc, photo });
+    check('photo: at most three pages a run', asked.length, COVER.PAGES_A_RUN);
+    const says = st => COVER.isGone('https://x/a.jpg', async () => { if (!st) throw new Error('timeout'); return { status: st }; });
+    check('photo: only 404 and 410 mean gone', [await says(200), await says(404), await says(410), await says(403), await says(503), await says(0)], [false, true, true, false, false, false]);
+    check('photo: only an Elliman page is opened', await COVER.readPagePhoto({ goto: () => { throw new Error('opened'); } }, { listingUrl: 'https://example.com/1' }), null);
+  }
+
   /* ---------- a linked listing: DE wins, every change logged ---------- */
   db = fakeDb({ properties: [{ id: 'p1', slug: '100-example-st-residence-4a', stage: 'Live', de_listing_id: '900001', kind: 'sale',
     core: { address: '100 Example St', unit: '4A', price: 1100000, beds: 2, baths: 2, agentIds: ['x'] } }] });

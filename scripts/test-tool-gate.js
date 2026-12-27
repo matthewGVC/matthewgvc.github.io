@@ -245,6 +245,24 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
       else check('real showsheet: owner gets the tool', [r.state, r.visibility, /Showsheet/i.test(r.text) || r.text.length > 50], ['open', 'visible', true]);
     }
 
+    /* the way back at the top and the foot (chrome.js): All tools for the one person who can open it, the workspace for everyone else */
+    const wayBack = async (url, uid, session) => {
+      let got = null;
+      await run(browser, { session, members: MEMBERS, uid, url: BASE + url, onPage: async page => {
+        await page.waitForFunction(() => document.querySelector('.site-foot') && (!window.GVC_TOOL_GATE || GVC_TOOL_GATE.state() !== 'checking'), null, { timeout: 8000 });
+        await page.waitForTimeout(900);
+        got = await page.$$eval('.mast-lockup, .site-foot .right a', e => e.map(a => [a.textContent.trim(), new URL(a.href).pathname]));
+      } });
+      return got;
+    };
+    const HOME = ['Workspace', '/workspace/'], TOOLS = ['All tools', '/workspace/tools/'];
+    check('way back, a tool, the owner', await wayBack('/tools/calculator/', 'u-matt', FRESH), [TOOLS, TOOLS]);
+    for (const url of ['/listing-rules/', '/404.html']) {
+      check('way back, ' + url + ', the owner', await wayBack(url, 'u-matt', FRESH), [TOOLS, TOOLS]);
+      check('way back, ' + url + ', an admin', await wayBack(url, 'u-admin', FRESH), [HOME, HOME]);
+      check('way back, ' + url + ', nobody signed in', await wayBack(url, 'u-matt', null), [HOME, HOME]);
+    }
+
     r = await run(browser, { webdriver: true, session: FRESH, members: MEMBERS, uid: 'u-admin' });
     check('webdriver: page shown', [r.visibility, r.tool], ['visible', true]);
     check('webdriver: zero Supabase calls', r.calls.length, 0);

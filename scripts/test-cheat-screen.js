@@ -297,7 +297,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('the pied-a-terre line: $987,819, 5.15% of the shares, no year, no verdict', await text(p, '#csPied'), 'Unit\'s share of the assessed value: $987,819 (5.15% of the shares)');
   check('the place, stage and agent show', [(await text(p, '.cs-sub')).includes('Testville'), (await text(p, '.cs-sub')).includes('Active'), (await text(p, '#csTeam')).includes('Elyse B. Gutman')], [true, true, true]);
   check('two halves, apartment first: The apartment, then The building (h2), the seller block last in the apartment half', [await p.$$eval('#csSecs h2', els => els.map(e => e.textContent)), await p.$$eval('#csApartment > section > h3, #csApartment > section summary', els => els.map(e => e.textContent))],
-    [['The apartment', 'The building'], ['Details', 'Seller and attorney']]);
+    [['The apartment', 'The building'], ['Details', 'The money', 'Seller and attorney']]);
+  check('a co-op\'s maintenance nobody filled in says so', val('Maintenance'), 'Not known yet');
   check('the building half in the model\'s order, no money here (this made-up unit has none)', await p.$$eval('#csBuilding > section > h3', els => els.map(e => e.textContent)), ['Board and building rules', 'About the building', 'Keys and management']);
   check('the first facts on screen are the apartment\'s own: Details opens the page, Price first, before any building row', await p.evaluate(() => {
     const first = document.querySelector('#csSecs .cs-row'), b = document.getElementById('csBuilding');

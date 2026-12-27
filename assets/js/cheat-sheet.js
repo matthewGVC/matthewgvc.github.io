@@ -30,7 +30,8 @@
      GVC_CHEAT.withPied(secs, line)    sections() with the line set as .pied on Board and building rules, the section created
                                        (rows: []) in its place when the building has no rule rows; no line, no change
      GVC_CHEAT.withRules(secs, job)    sections() with Board and building rules always there for a home in a building: with
-                                       no rule known the section is one line, .none 'Not known yet' (the screen's; print leaves it off)
+                                       no rule known the section is one line, .none 'Not known yet', and a monthly cost its kind of home has
+                                       but nobody filled in says the same (both the screen's; print leaves them off)
      GVC_CHEAT.pick(rows, { closed })  the picker's list: NYC deals Prep through In contract, by
                                        place name; closed: true adds Sold, Rented, Off market and
                                        Archived. A pitch is not a deal and is left out.
@@ -78,10 +79,25 @@
   var empty = function (v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); };
   var commas = function (v) { return Number(v).toLocaleString('en-US'); };
 
+  /* an amount as typed or brought in ("2350", "$2,350/mo", "2,350 a month"); one with other words in it ("$28,000/yr", "Included") is
+     shown as written, never worked out. Nothing, a word for not knowing and a $0 are "not known": '' */
+  function money(v) {
+    if (typeof v === 'string') {
+      var t = v.trim();
+      if (/^(?:n\/?a|tbd|tba|unknown|not known|[-\u2013\u2014?.$]*)$/i.test(t)) return '';
+      var m = /^\$?\s*(\d[\d,]*(?:\.\d+)?|\.\d+)\s*(?:\/\s*mo(?:nth)?\.?|(?:a|per)\s+month|monthly)?$/i.exec(t);
+      if (!m) return t;
+      v = m[1].replace(/,/g, '');
+    }
+    var n = Number(v);
+    return isFinite(n) && n > 0 ? '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '';
+  }
+
   function words(f, core) {
     var v = f.value;
     if (empty(v)) return '';
-    if (f.kind === 'money') return '$' + Number(v).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    if (f.kind === 'money') return money(v);
+    if (f.name === 'beds' && Number(v) === 0) return 'Studio';
     if (f.name === 'maxFinancing') return v + '%';
     if (f.name === 'baths') return String(v) + (core.halfBaths ? ' + ' + core.halfBaths + ' half' : '');
     if ((f.name === 'sqft' || f.name === 'exteriorSqft') && !Number(v)) return '';   // a 0 sq ft is "not known" (co-ops)
@@ -207,9 +223,24 @@
     out[at] = Object.assign({}, out[at], { pied: line });
     return out;
   }
+  /* a monthly cost this kind of home has (GVC_FACTS.costsFor: a co-op's or Condop's maintenance, a condo's common charges and taxes)
+     that nobody has filled in says so, in its own place; not for a rental, nor while the type isn't known */
+  function costsMissing(out, job) {
+    var core = job.core || {}, type = F.shownValue(core, job, 'propertyType');
+    if (!type || job.kind === 'rental') return;
+    var MONEY = SECTIONS[1], at = -1, have = {};
+    out.forEach(function (s, i) { if (s.title === MONEY.title) at = i; });
+    (at === -1 ? [] : out[at].rows).forEach(function (r) { have[r.name] = r; });
+    F.fieldsFor(job).forEach(function (f) { if (f.cost && !have[f.name]) have[f.name] = { name: f.name, label: f.label, text: 'Not known yet', blank: false }; });
+    var rows = MONEY.names.map(function (n) { return have[n]; }).filter(Boolean);
+    if (!rows.length) return;
+    var sec = { title: MONEY.title, half: MONEY.half, rows: rows };
+    if (at === -1) out.splice(out.length && out[0].title === SECTIONS[0].title ? 1 : 0, 0, sec); else out[at] = Object.assign({}, out[at], sec);
+  }
   function withRules(secs, job) {
     var out = (secs || []).slice(), core = (job && job.core) || {};
     if (!out.length || !(core.unit || (job && job.building))) return out;   // nothing known at all, or a house with no building over it
+    costsMissing(out, job);
     var at = rulesAt(out);
     if (!out[at].rows.length) out[at] = Object.assign({}, out[at], { none: 'Not known yet' });
     return out;

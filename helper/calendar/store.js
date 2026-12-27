@@ -55,7 +55,7 @@ function at(x, tz) {
 }
 
 /* the whole team reads the title and the place: a phone number or an amount of money in them stays in Google, and so
-   does what an invitation email wraps round a title ("Canceled event: Weekly Meeting @ Mon Dec 7, 2026 11am (a@b.com)") */
+   does what an invitation email wraps round a title ("Canceled event: Weekly Meeting @ Mon Dec 7, 2026 11am (a@b.com)") and a client's name where the title marks it */
 const PHONE = /(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]*\d{3}[-.\s]*\d{4}(?!\d)|(?<![\d-])\d{2}[-.]\d{3}[-.]\d{4}(?![\d-])/g;   // the second: one with a digit missed out
 const MONEY = /\$\s?\d[\d,.]*\s?(?:k|mm?|mil(?:lion)?)?\b(?:\/\w+)?|\b\d+(?:\.\d+)?\s?(?:million|MM)\b|\b\d+\.\d+\s?(?:m|mil)\b|\b\d{1,3}(?:,\d{3}){2,}\b|(?<=\b(?:offer|price|priced at|ask|asking|rent|bid|budget)(?: of| is|:)?\s)\d[\d,.]*\s?(?:k|m)?\b(?:\/\w+)?/gi;
 function without(text) {
@@ -64,7 +64,9 @@ function without(text) {
 }
 function forTeam(title) {
   const plain = title.replace(/^\s*(?:(?:cancell?ed|updated) event|(?:synced |updated )?invitation|accepted|declined|tentative)\s*:\s*(?=.*\S@\S)/i, '')
-    .replace(/\s*@\s[^@]*\([^()\s]+@[^()\s]+\)\s*$/, '').replace(/\s*\([^()\s]+@[^()\s]+\)\s*$/, '');
+    .replace(/\s*@\s[^@]*\([^()\s]+@[^()\s]+\)\s*$/, '').replace(/\s*\([^()\s]+@[^()\s]+\)\s*$/, '')
+    /* a client the team marked as one: "... Client: A Person", "Showing - A Person (Direct Buyer)" */
+    .replace(/[\s,;-]*\bclients?\s*:.*$/i, '').replace(/[^-:()]+\(\s*direct buyer\s*\)/i, ' Direct buyer');
   const t = without(plain);
   if (t === title) return title;
   return t.replace(/\(\s*\)/g, '').replace(/\s*[-:\u2013]\s*(?=[):]|$)/g, '').replace(/\s+/g, ' ').trim() || 'Event';

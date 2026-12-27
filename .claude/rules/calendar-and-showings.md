@@ -19,7 +19,7 @@ What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
 - The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we were listing that day is a listing showing; a final walk-through, closing or inspection is never a showing.
 - Addresses match however the team spells them: no apostrophe, "BDWY", "929 Park-4C" (`even` in `match.js`).
 - One showing written under two titles, or a meeting invited twice, counts once, even when something else starts at the same time. The row a person linked or wrote feedback on is the one that stays (`decideCluster` in `job.js`).
-- Phone numbers, money and what an invitation email adds never reach a stored title or place (`forTeam` in `store.js`).
+- Phone numbers, money, what an invitation email adds and a client's name where the title marks one ("Client: ...", "(Direct Buyer)") never reach a stored title or place (`forTeam` in `store.js`).
 - Everyone named at the front of a title ("JG/AG - ...") is on the event.
 - The calendar asks at most 120 of the 300 questions a day (`CALENDAR_A_DAY` in `job.js`); the rest wait for the next day, while cancelled and moved events still come off within the hour.
 - Only the notes of a showing or an open house are asked about for feedback, and only what a visitor thought of the home is kept: family, school, a move and who they bring stay out (`PRIVATE` in `classify.js`).

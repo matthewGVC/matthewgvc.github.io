@@ -18,14 +18,23 @@
     var t = plain(s).replace(/[-,.#()\u00b7]+/g, ' ');
     return (global.GVC_ADDR ? global.GVC_ADDR.full(t) : t).split(/\s+/).filter(Boolean);
   }
-  /* a word is in the text; a number is never part of a longer one ("55" is not in "555"), except the last word, still being typed */
+  /* a word is in the text; a number is never part of a longer one ("55" is not in "555"), except the last word, still being typed;
+     a short word starts a word ("st" is not in "1st" or "West") */
   function has(hay, w, last) {
     for (var i = hay.indexOf(w); i !== -1; i = hay.indexOf(w, i + 1)) {
-      if (!(/^\d/.test(w) && /\d/.test(hay.charAt(i - 1))) && (last || !(/\d$/.test(w) && /\d/.test(hay.charAt(i + w.length))))) return true;
+      if (!(/^[a-z]/.test(w) && w.length < 4 && /[a-z0-9]/.test(hay.charAt(i - 1))) && !(/^\d/.test(w) && /\d/.test(hay.charAt(i - 1))) && (last || !(/\d$/.test(w) && /\d/.test(hay.charAt(i + w.length))))) return true;
     }
     return false;
   }
+  /* the last word is the start of "street", "apt" or "south", not there yet: the list doesn't empty while it is typed */
+  var STARTS = Object.keys(TYPES).concat(Object.keys(UNIT));
   function match(typed, text) {
+    if (matches(typed, text)) return true;
+    var all = words(typed), w = all.pop() || '', before = all.join(' ');
+    if (!/\d/.test(before) || TYPES[streets(w)[0]] || UNIT[w]) return false;
+    return (/^[nsew]$/.test(w) || (w.length > 1 && STARTS.some(function (t) { return t.indexOf(w) === 0; }))) && matches(before, text);
+  }
+  function matches(typed, text) {
     var hay = plain(text);
     if (words(typed).every(function (w, i, ws) { return has(hay, w, i === ws.length - 1); })) return true;
     var have = streets(text), all = streets(typed), want = all.filter(function (w) { return !TYPES[w] && !UNIT[w]; });

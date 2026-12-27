@@ -119,7 +119,7 @@
      (c.rules still holds both: scripts and tests read the full list) */
   function ownRules(c) { return c.rules.filter(function (r) { return COMMON.indexOf(r) === -1; }); }
   function commonHtml() {
-    return '<article class="card gcard" id="every-job"><div class="card-h"><div><h2>Rules for every job</h2><p>These hold for every kind of place below.</p></div></div>' +
+    return '<article class="card gcard" id="every-job"><div class="card-h"><div><h2>Rules for every folder</h2><p>These hold for every kind of place below.</p></div></div>' +
       '<div class="gbody one"><div class="gleft"><ul class="grules">' + COMMON.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div></div></article>';
   }
   /* folders drawn once: a card whose folders are the same as an earlier card's says so instead of repeating them */

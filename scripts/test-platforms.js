@@ -110,7 +110,7 @@ const shownIds = page => page.$$eval('.pl', n => n.filter(e => e.offsetParent !=
   for (const at of ['/workspace/platforms/', '/workspace/site/']) {
     t = await open(browser, { path: at });
     await t.page.click('#wsSearchBtn'); await t.page.fill('#wsSearchPop input', 'zzzz'); await t.page.waitForTimeout(600);
-    check(at + ': the search answers', [/couldn.t load/i.test(await t.page.$eval('#wsSearchPop', e => e.textContent)), t.errors], [false, []]);
+    check(at + ': the search answers', [/couldn.t load/i.test(await t.page.$eval('#wsSearchPop', e => e.textContent)), /No job|Nothing matches/.test(await t.page.$eval('#wsSearchPop', e => e.textContent)), t.errors], [false, true, []]);
     await t.ctx.close();
   }
 

@@ -227,7 +227,7 @@ function part(n) {
     let ts = await open(browser, { rows: RS });
     check('overview stale: one documents read, the record columns only', ts.reads.filter(x => / documents$/.test(x)).length, 1);
     check('overview stale: the stale job has the mark', await ts.page.$$eval('a.pj', els => els.filter(a => a.querySelector('.stalemark')).map(a => [a.getAttribute('href'), a.querySelector('.stalemark').textContent.trim(), a.querySelector('.stalemark').getAttribute('title')])),
-      [['job/?listing=100-example-st-residence-4a', 'Marketing out of date', 'Showsheet stale: price']]);
+      [['job/?listing=100-example-st-residence-4a', 'Marketing out of date', 'Showsheet out of date: price']]);
     check('overview stale: no page errors', ts.errors, []);
     await ts.ctx.close();
     ts = await open(browser, { rows: RS, missing: ['documents'] });
@@ -537,7 +537,25 @@ function part(n) {
     check('dismissed: its own list, with why, who and when; not among the errors; one that is fixed since is not listed', [await t.page.$$eval('#groups .mline[data-key="M3"]', e => e.length), await t.page.$$eval('#dismissed .mline', e => e.length), /Pat Example, 1 Dec.*: Checked with the agent/.test(await text(t.page, '#dismissed .why'))], [0, 1, true]);
     await t.page.focus(back); await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#did:not([hidden])');
     let [w, b] = patchOf(t);
-    check('dismissed: Bring back (by keyboard) takes out that one entry alone, version-checked, and logs it', [/id=eq\.p1/.test(w) && /version=eq\.3/.test(w), Object.keys(b), Object.keys(b.match.dismissed), b.match.list.length, t.writes.some(x => /^POST changes .*"new_value":"M3".*brought back.*"source":"match"/.test(x)), await did(t.page), await visible(t.page, '#didUndo')], [true, ['match'], ['M9'], 3, true, 'Back on the list.', false]);
+    check('dismissed: Bring back (by keyboard) takes out that one entry alone, version-checked, and logs it', [/id=eq\.p1/.test(w) && /version=eq\.3/.test(w), Object.keys(b), Object.keys(b.match.dismissed), b.match.list.length, t.writes.some(x => /^POST changes .*"new_value":"M3".*Brought back.*"source":"match"/.test(x)), await did(t.page), await visible(t.page, '#didUndo')], [true, ['match'], ['M9'], 3, true, 'Back on the list.', false]);
+    await t.ctx.close();
+
+    // Undo works each time, not only the first; and a Bring back that fails never offers Undo for another line
+    R = rowsFor(); t = await open(browser, { path: '/workspace/match/', rows: R });
+    const p1 = R.properties.find(x => x.id === 'p1');
+    for (const turn of ['first', 'second']) {
+      await tapMenu(t.page, '.mline[data-key="M3"] [data-dismiss]'); await t.page.fill('.mline[data-key="M3"] input.reason', turn);
+      p1.match.dismissed = { M3: HID }; await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#didUndo:not([hidden])');
+      check('undo: can be pressed, the ' + turn + ' time', await t.page.evaluate(() => [document.getElementById('didUndo').disabled, document.activeElement.id]), [false, 'didUndo']);
+      const sent = t.writes.length; await t.page.keyboard.press('Enter'); await t.page.waitForFunction(() => document.getElementById('didT').textContent === 'Back on the list.');
+      check('undo: saves, the ' + turn + ' time', t.writes.length - sent, 2);
+      p1.match.dismissed = {}; await t.page.evaluate(() => document.getElementById('didOk').click());
+    }
+    await t.ctx.close();
+    R = withHid();
+    t = await open(browser, { path: '/workspace/match/', rows: R, refusePatch: true });
+    await t.page.click(back); await t.page.waitForSelector('#did:not([hidden])');
+    check('dismissed: a save the database refuses says so, offers no Undo, and can be tried again', [/^Couldn.t bring it back/.test(await did(t.page)), await visible(t.page, '#didUndo'), await t.page.$eval(back, b => b.disabled)], [true, false, false]);
     await t.ctx.close();
 
     // the row changed between opening the page and pressing it: what the other person did stays
@@ -1126,7 +1144,7 @@ function part(n) {
   /* ---------- tune-up B ---------- */
   if (part(6)) {
   // B5: signed in, but not on the team list: say so, never an empty "all clear"
-  for (const [name, path] of [['overview', '/workspace/'], ['match', '/workspace/match/']]) {
+  for (const [name, path] of [['overview', '/workspace/'], ['match', '/workspace/match/'], ['resell', '/workspace/jobs/'], ['new dev', '/workspace/new-dev/']]) {
     t = await open(browser, { path, members: [] });
     check('B5 ' + name + ': not on the team list says so', [await visible(t.page, '#gate'), await visible(t.page, '#board'),
       ((await text(t.page, '#gate')) || '').includes('This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.'), t.errors], [true, false, true, []]);
@@ -1637,13 +1655,13 @@ function part(n) {
     check('tour: not by itself under a test browser', await t.page.$('.walk'), null);
     await t.page.evaluate(() => GVC_WALK.start('overview', { role: 'team' }));
     check('tour: numbered, with a pointer (an agent\'s Overview tour opens on Needs you)', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk-n', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)],
-      ['Step 1 of 6', '1', 'Needs you']);
+      ['Step 1 of 8', '1', 'Needs you']);
     await t.page.click('.walk [data-w=next]');
     check('tour: then Next two weeks', await t.page.$eval('.walk h3', e => e.textContent), 'Next two weeks');
     await t.page.click('.walk [data-w=next]');
     check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 3 of 8', 'Your listings first']);
     check('tour: the Overview\'s steps, in order (Needs you, then Next two weeks, after the market buttons)', await t.page.evaluate(() => GVC_WALK.STEPS.overview.map(x => x.id)),
-      ['find', 'findNear', 'market', 'toMake', 'needs', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'calendar', 'calendarRead', 'errors', 'account']);
+      ['find', 'findNear', 'market', 'toMake', 'needs', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'newDev', 'cheat', 'calendar', 'calendarRead', 'errors', 'account']);
     check('tour: only the people with New Dev are told about homes coming to market nearby', await t.page.evaluate(() => ['NYC', 'NJ', 'FL'].map(m => GVC_WALK.steps('overview', { name: 'X', role: 'team', market: m }).map(s => s.id).filter(id => /^find/.test(id)))), [['find'], ['findNear'], ['findNear']]);
     check('tour: both steps point at their cards, which are on the page', await t.page.evaluate(() => ['needs', 'coming'].map(id => GVC_WALK.STEPS.overview.filter(x => x.id === id)[0].target).map(q => [q, !!document.querySelector(q)])), [['#needCard', true], ['#upCard', true]]);
     await t.page.click('.walk [data-w=skip]');
@@ -2538,7 +2556,7 @@ function part(n) {
       check('needs you, ops with one: "1 listing to fix"', [await text(t.page, '#mmTotal'), await badge(t.page), await t.page.evaluate(() => window.__xss || null)], ['1 listing to fix', '2', null]);
       await t.ctx.close(); }
     t = await open(browser, { rows: rowsFor(), members: [KARL] });
-    check('needs you, ops with none: no line to fix, and it says nothing needs them; the development\'s line still counts beside Errors', [await text(t.page, '#mmTotal'), await text(t.page, '#need'), await badge(t.page)], [null, 'Nothing late, and no showing feedback to give.', '1']);
+    check('needs you, ops with none: no line to fix, and it says nothing needs them; the development\'s line still counts beside Errors', [await text(t.page, '#mmTotal'), await text(t.page, '#need'), await badge(t.page)], [null, 'No closing or exclusive is late, and no showing feedback to give.', '1']);
     await t.ctx.close();
     t = await open(browser, { rows: NR() });
     check('needs you: the owner\'s is every job with a line (closed deals, his own and claimed ones too), no claims read, and the menu has every line', [await text(t.page, '#mmTotal'), t.reads.filter(x => / match_claims$/.test(x)).length, await badge(t.page)], ['11 listings and 1 development to fix', 0, '16']);

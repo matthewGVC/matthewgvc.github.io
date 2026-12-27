@@ -681,7 +681,7 @@
     var table = li.dataset.table, id = li.dataset.id, key = li.dataset.key;
     var row = (table === 'dev_projects' ? data.devProjects : data.properties).filter(function (x) { return x.id === id; })[0];
     var item = row && ((row.match || {}).list || []).filter(function (m) { return (m.key || m.code) === key; })[0];
-    if (!item) { msg.textContent = 'This mismatch has changed since the page loaded. Reload the page.'; return; }
+    if (!item) { msg.textContent = 'This line has changed since the page loaded. Reload the page.'; return; }
     busy = true; msg.textContent = 'Saving…'; $('did').hidden = true;
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
     // the dismissal carries the person's own name; when it can't be read it is refused, never credited to someone else
@@ -696,10 +696,10 @@
       return P.call('/rest/v1/' + table + '?id=eq.' + encodeURIComponent(id) + '&version=eq.' + encodeURIComponent(row.version), {
         method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ match: match })
       }).then(function (rows) {
-        if (!rows || !rows.length) throw new Error('Someone changed this job meanwhile. Reload the page and dismiss it again.');
+        if (!rows || !rows.length) throw new Error('Someone changed this listing meanwhile. Reload the page and dismiss it again.');
         var c = {};
         c[OWNER[table]] = id;
-        Object.assign(c, { field: 'match', old_value: key, new_value: null, note: 'Mismatch dismissed: ' + item.text + ' Reason: ' + reason, source: 'match' });
+        Object.assign(c, { field: 'match', old_value: key, new_value: null, note: 'Dismissed: ' + item.text + ' Reason: ' + reason, source: 'match' });
         var one = { table: table, id: id, key: key };
         return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { busy = false; return load().then(function () { said('Dismissed. It is under Dismissed, further down, if you need it again.', one); }); }, function (e) {
           busy = false;
@@ -730,7 +730,7 @@
   /* what just happened, in one line at the foot of the screen; one: the line Undo brings back */
   var undo = null;
   function said(t, one) {
-    undo = one || null; $('did').hidden = false; $('didT').textContent = t; $('didUndo').hidden = !undo;
+    undo = one || null; $('did').hidden = false; $('didUndo').disabled = false; $('didT').textContent = t; $('didUndo').hidden = !undo;
     (undo ? $('didUndo') : $('didOk')).focus({ preventScroll: true });
   }
   $('didOk').addEventListener('click', function () { undo = null; $('did').hidden = true; $('didT').textContent = ''; $('title').tabIndex = -1; $('title').focus({ preventScroll: true }); });
@@ -758,11 +758,11 @@
         if (!rows || !rows.length) return again('Someone changed this listing meanwhile, so nothing was saved. The page is up to date now: try again.');
         var c = {}, t = item ? 'Back on the list.' : 'This one is already fixed, so it isn\'t back on the list. If it goes wrong again, it will show here.';
         c[OWNER[one.table]] = one.id;
-        Object.assign(c, { field: 'match', old_value: null, new_value: one.key, note: 'Mismatch brought back: ' + (item ? item.text : NAME(one.key.split(':')[0]) + ', already fixed'), source: 'match' });
+        Object.assign(c, { field: 'match', old_value: null, new_value: one.key, note: 'Brought back: ' + (item ? item.text : NAME(one.key.split(':')[0]) + ', already fixed'), source: 'match' });
         return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { return again(t); }, function (e) { return again(t + ' The change log didn\'t save (' + e.message + '). There\'s nothing to redo.'); });
       }).catch(function (e) {
         if (e === END) return;
-        busy = false; b.disabled = false; said('Couldn\'t bring it back: ' + e.message, undo);
+        busy = false; b.disabled = false; said('Couldn\'t bring it back: ' + e.message, one === undo ? one : null);
       });
   }
   /* the lines this person could dismiss and that are dismissed now: the same rows, homes, states and market as the list above, with

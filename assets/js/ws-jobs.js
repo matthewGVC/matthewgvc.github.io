@@ -12,8 +12,8 @@
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
   var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
-  if (!window.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The jobs couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); return; }
-  if (GVC_SHELL.missing(NEEDS).length) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The jobs couldn\'t load', needs: NEEDS }); return; }
+  if (!window.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The listings couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); return; }
+  if (GVC_SHELL.missing(NEEDS).length) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The listings couldn\'t load', needs: NEEDS }); return; }
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   // a property that belongs to a development (its own sale listing) is new dev, not resell (Matt, 10-29);
   // our own purchases (side 'buy') are on neither
@@ -100,7 +100,7 @@
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) { console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message); gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.'); }
-      else GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The jobs couldn\'t load', e: e, needs: NEEDS });
+      else GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The listings couldn\'t load', e: e, needs: NEEDS });
     });
   }
   // scope is applied to built jobs, never to raw rows

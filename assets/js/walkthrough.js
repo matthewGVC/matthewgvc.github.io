@@ -38,7 +38,7 @@
       { id: 'needs', target: '#needCard', title: 'Needs you', text: 'What is late, showings waiting for feedback, and what there is to fix. Click a line to open it.' },
       { id: 'coming', target: '#upCard', title: 'Next two weeks', text: 'The dates ahead. Click a line to open its listing.' },
       { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your listings first', text: 'The listings you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
-      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every listing', text: 'By stage, in the order a deal moves. Each line shows the next date, and how many things there are to fix. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every listing and development', text: 'By stage, in the order a deal moves. Each line shows the next date, and how many things there are to fix. Click one to open its page.' },
       { id: 'search', target: '#wsSearch', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a listing', text: 'Type an address or a unit.' },
       { id: 'searchOwn', target: '#wsSearch', views: ['agent'], optional: true, title: 'Find a listing', text: 'Type an address or a unit.' },   // not on a phone, where the search box at the top does this
       { id: 'newDev', target: '.nav a[href$="new-dev/"]', page: 'newdev', optional: true, title: 'New Dev', text: 'Every development: how far the build is, and how many homes are left.' },

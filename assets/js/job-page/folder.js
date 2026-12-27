@@ -117,7 +117,7 @@
       function () {
         return p.then(function (t) {
           if (!el) return;
-          el.textContent = 'This browser didn\'t copy it. Press and hold this to copy it: ';
+          el.textContent = 'This browser didn\'t copy it. Select it and copy it, or press and hold it on a phone: ';
           if (!DRIVE_URL.test(t)) { el.appendChild(doc.createTextNode(t)); return; }
           var a = doc.createElement('a'); a.className = 'link'; a.href = t; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; a.style.overflowWrap = 'anywhere'; el.appendChild(a);
         });

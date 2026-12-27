@@ -65,7 +65,7 @@ a.ov-more{display:flex;align-items:center}
 .ov-rest > summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font:600 14px var(--gvc-font-body);color:var(--gvc-text)}
 .ov-rest > summary span{font-weight:500;color:var(--gvc-text-2)}
 .ov-rest[open] > summary > .ln-go{transform:rotate(90deg)}
-.pj{display:grid;grid-template-columns:36px minmax(0,1fr) auto 74px 34px 16px;column-gap:14px;align-items:center;min-height:58px;padding:8px 0;color:var(--gvc-text);text-decoration:none}
+.pj{display:grid;grid-template-columns:36px minmax(0,1fr) auto 74px 78px 16px;column-gap:14px;align-items:center;min-height:58px;padding:8px 0;color:var(--gvc-text);text-decoration:none}
 .pj + .pj{border-top:1px solid var(--gvc-line)}
 .pj:hover b{color:var(--gvc-link)}
 .pj > *{min-width:0}
@@ -583,7 +583,7 @@ a.ov-more{display:flex;align-items:center}
     return '<a class="pj' + (o.quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
       '<span class="pj-t"><span class="pj-n"><b>' + esc(j.name) + '</b>' + o.chips + '</span> <span class="pj-m">' + o.meta.filter(Boolean).map(esc).concat(o.marks || []).join(', ') + '</span></span> ' + o.date +
       (o.faces || '<span class="faces"></span>') +
-      (n ? '<span class="pj-e" title="' + n + (n === 1 ? ' thing' : ' things') + ' to fix, listed on its page">' + I('alert') + n + ' to fix</span>' : '<span class="pj-x"></span>') + '<i class="ph ph-caret-right" aria-hidden="true"></i></a>';
+      (n ? '<span class="pj-e" title="' + n + (n === 1 ? ' thing' : ' things') + ' to fix">' + I('alert') + n + ' to fix</span>' : '<span class="pj-x"></span>') + '<i class="ph ph-caret-right" aria-hidden="true"></i></a>';
   }
   var roomsOf = function (j) { return String(j.rooms || '').replace(/^0 bd/, 'studio').replace(' bd', ' bed').replace(' ba', ' bath').replace(' · ', ', '); };
   function row(j, g, under) {   // under: the heading it stands beneath, which says its stage
@@ -593,7 +593,7 @@ a.ov-more{display:flex;align-items:center}
       chips = '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(stage) + '</span>' + more.map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
     if (rent) marks.push('<span>' + esc(rent) + '</span>');
     if (w) marks.push('<span class="pj-w" title="' + esc(w[1]) + '">' + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>');
-    if ((j.stale || []).length) marks.push('<span class="stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' stale: ' + x.words.join(', '); }).join('; ')) + '">Marketing out of date</span>');
+    if ((j.stale || []).length) marks.push('<span class="stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' out of date: ' + x.words.join(', '); }).join('; ')) + '">Marketing out of date</span>');
     return rowHtml({ j: j, chips: chips, marks: marks, date: rowDate(j, under), errs: errsOf(g), faces: (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '',
       quiet: j.stage === 'Not won' || (j.type === 'development' && j.stageIdx < 0 && !j.next),
       meta: [(manyMarkets && !f.market) || (j.ownListing && !S.inState(j)) || /every market$/.test(under) ? j.market : '', j.type === 'rental' ? 'Rental' : '', j.price, roomsOf(j), j.place,
@@ -714,7 +714,7 @@ a.ov-more{display:flex;align-items:center}
     lateNow = late;
     var fb = waits && window.GVC_SHOWINGS_LINE ? GVC_SHOWINGS_LINE.html(waits.filter(function (x) { return inMarket(x.job); }), esc) : '', fix = fixLine(late);
     // undefined: not read yet, so nothing is said; null: the read failed, which is never "none"
-    var none = late.length || fb || fix || waits === undefined ? '' : '<p class="up-empty">' + (waits ? 'Nothing late, and no showing feedback to give.' : 'Couldn\'t check showings.') + '</p>';
+    var none = late.length || fb || fix || waits === undefined ? '' : '<p class="up-empty">' + (waits ? 'No closing or exclusive is late, and no showing feedback to give.' : 'Couldn\'t check showings.') + '</p>';
     fillRows('need', late.map(lateLine), SHOWS - (fb ? 1 : 0), fb, fix + none);
     var fold = $('need').querySelector('details');
     if (!fold) return;

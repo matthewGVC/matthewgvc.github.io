@@ -27,6 +27,7 @@
   function plain(text, names) {
     var WORDS = global.GVC_WORDS, code = function (m, c) { var w = WORDS ? WORDS.check(c) : c; return w === c ? '' : w; };
     return String(text == null ? '' : text)
+      .replace(/^Mismatch (found|cleared)\b/, 'Error $1').replace(/^Mismatch (dismissed|brought back)\b/, function (m, w) { return w.charAt(0).toUpperCase() + w.slice(1); })   // the word the first entries were saved with
       .replace(/^(places )?backfill\b.*$/i, '').replace(/^stage list v.*$/i, '')               // how it was loaded, not what happened
       .replace(/\s*\((?:M\d{1,2})(?::[\w-]+)?\)/g, '').replace(/\bErrors?\s+(M\d{1,2})(?::[\w-]+)?\b/g, code).replace(/\b(M\d{1,2})(?::[\w-]+)?\b/g, function (m, c) { return code(m, c) || m; })
       .replace(/\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi, '')

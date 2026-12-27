@@ -171,7 +171,7 @@ function fit(page) {
   while (over() && s > 0.78) { s = Math.round((s - 0.04) * 100) / 100; cs.style.setProperty('--cs-scale', s); }
   const still = over();
   warn.hidden = !still;
-  warn.textContent = still ? 'Too much for one page: the last lines run past the page edge. Untick "Print the empty lines", or shorten the longest facts on the listing\'s page.' : '';
+  warn.textContent = still ? 'Too much for one page: the last lines run past the page edge. ' + (state.blanks ? 'Untick "Print the empty lines", or shorten' : 'Shorten') + ' the longest facts on the listing\'s page.' : '';
   if (still) warn.closest('details').open = true;   // a warning nobody opens is no warning
 }
 

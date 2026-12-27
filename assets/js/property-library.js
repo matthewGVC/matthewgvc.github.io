@@ -137,7 +137,7 @@
     if (mine && kept && mine.access_token !== kept.access_token && Date.now() < mine.expires_at) ends.push(mine);   // another tab signed in afresh since
     forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
-    return Promise.all(ends.map(endOnServer)).then(function () { return true; });
+    return Promise.race([Promise.all(ends.map(endOnServer)), wait(4000)]).then(function () { return true; });
   }
   function endOnServer(s) {
     if (!s || !s.access_token) return Promise.resolve();

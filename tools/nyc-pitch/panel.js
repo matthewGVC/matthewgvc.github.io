@@ -8,6 +8,7 @@ let builder = null;
 
 function redraw() {
   if (!builder) return;
+  GVC_UNSAVED.touch();   // only a change redraws, so leaving after one asks first
   P.runHead = 'The GVC Team / Listing Proposal';
   reassign();
   /* the backs come and go with their switch, which renumbers the sheets */
@@ -140,6 +141,8 @@ document.addEventListener('DOMContentLoaded', () => {
           wireReviewPick(); paintPickModes(); redraw();
         });
     });
+    /* the page holds three: with three ticked, the rest wait until one is unticked */
+    if (reviewIds().length >= REVIEW_SLOTS) host.querySelectorAll('input:not(:checked)').forEach(b => { b.disabled = true; });
   };
   wireReviewPick();
   document.getElementById('revFollow').addEventListener('click', () => {
@@ -173,6 +176,7 @@ function paintPickModes() {
   document.getElementById('revMode').textContent = state.reviews === null
     ? 'Following your agents — changing them refills these.'
     : 'Manual. Changing your agents no longer moves these.';
+  if (reviewIds().length >= REVIEW_SLOTS) document.getElementById('revMode').textContent += ' To swap one, untick it first.';
 }
 
 function paintPhotos() {

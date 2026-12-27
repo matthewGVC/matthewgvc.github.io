@@ -45,17 +45,15 @@ function hasInfo() {
    now that the two packages front with the framed cover instead. One agent
    block per side; an absent agent still renders an empty flex:1 side so
    the centre monogram never drifts off centre. */
-/* The cover names each number rather than printing it bare. A reader looking
-   at a phone number on a front page has no other way to tell a desk line from
-   a mobile, and unlike the closing card there is no second number beside it to
-   imply which is which. Returns escaped, ready-to-join strings. */
+/* The cover names each number only when an agent has two, so a reader can tell
+   the desk line from the mobile. One number stands bare: the roster's is the
+   agent's own cell, and "o:" would call it an office line. Returns escaped,
+   ready-to-join strings. */
 function cbNums(a) {
   const o = a.phone && String(a.phone).trim();
   const m = a.mobile && String(a.mobile).trim();
-  const out = [];
-  if (o) out.push('o: ' + esc(o));
-  if (m) out.push('m: ' + esc(m));
-  return out;
+  if (o && m) return ['o: ' + esc(o), 'm: ' + esc(m)];
+  return o || m ? [esc(o || m)] : [];
 }
 
 function cbSide(a, side) {

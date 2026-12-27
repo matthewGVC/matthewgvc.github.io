@@ -1303,10 +1303,6 @@ function part(n) {
   check('D88 overview: the off-market job is off the board (it is under Archived since stage 4)', (await text(t.page, '#jobs')).includes('619 Sample Ave'), false);
   await t.page.click('[data-f="archived"]');
   check('archived: the sort offers newest first, name and price, never a next date', await t.page.$$eval('#srt option', o => o.filter(x => !x.hidden).map(x => x.textContent)), ['Newest first', 'Name, A to Z', 'Price, high to low']);
-  await t.page.selectOption('#srt', 'price');
-  const archPrices = await t.page.$$eval('#archived .pj-m', e => e.map(x => { const m = /\$([\d,]+)/.exec(x.textContent); return m ? Number(m[1].replace(/,/g, '')) : -1; }));
-  check('archived: Price sorts high to low, the ones with none last', archPrices, archPrices.slice().sort((a, b) => b - a));
-  await t.page.selectOption('#srt', 'stage');
   const omCard = await t.page.$$eval('#archived .pj', els => { const e = els.find(x => x.textContent.includes('619 Sample Ave')); return e ? [e.querySelector('.chip').className, e.querySelector('.chip').textContent, e.querySelector('.pj-m').textContent] : null; });
   check('D88 overview: under Archived the off-market job reads Off market with its own chip', omCard && [omCard[0], omCard[1], omCard[2]], ['chip off', 'Off market', 'NJ']);
   check('D88 overview: Archived takes the live list\'s place, and its chip says how many', [await t.page.$$eval('#jobs .pj', e => e.length), await t.page.$eval('#chips [aria-pressed="true"]', e => e.textContent)], [0, 'Archived 1']);
@@ -1619,6 +1615,8 @@ function part(n) {
     check('Archived: one row per archived deal, newest first, each with its why', (await archRows(t.page)).map(r => [r.name, r.why]),
       [['13 Hand Ln', 'Archived by hand'], ['12 Lost Ln', 'Pitch lost'], ['14 Two Pl', 'Off market'], ['14 Two Pl', 'Rented 2022'], ['8 Mixed Way', 'Sold 2021']]);
     check('Archived: a rental shows its closing price per month', (await archRows(t.page)).filter(r => r.why === 'Rented 2022').map(r => r.sub), ['NYC, Rental, $4,800/mo']);
+    await t.page.selectOption('#srt', 'price');
+    check('Archived: Price sorts high to low, the ones with none last, newest first', (await archRows(t.page)).map(r => r.why), ['Sold 2021', 'Rented 2022', 'Archived by hand', 'Pitch lost', 'Off market']);
     check('stage 4 mixed: no page errors', t.errors, []);
     await t.ctx.close();
   }

@@ -224,14 +224,15 @@
     return out;
   }
   /* a monthly cost this kind of home has (GVC_FACTS.costsFor: a co-op's or Condop's maintenance, a condo's common charges and taxes)
-     that nobody has filled in says so, in its own place; not for a rental, nor while the type isn't known */
+     that nobody has filled in says so, in its own place; not for a rental, nor while the type isn't known, and a
+     house may have no common charges or HOA at all */
   function costsMissing(out, job) {
-    var core = job.core || {}, type = F.shownValue(core, job, 'propertyType');
-    if (!type || job.kind === 'rental') return;
+    var core = job.core || {}, kind = F.homeKind(F.shownValue(core, job, 'propertyType'), job.market);
+    if (!kind || job.kind === 'rental') return;
     var MONEY = SECTIONS[1], at = -1, have = {};
     out.forEach(function (s, i) { if (s.title === MONEY.title) at = i; });
     (at === -1 ? [] : out[at].rows).forEach(function (r) { have[r.name] = r; });
-    F.fieldsFor(job).forEach(function (f) { if (f.cost && !have[f.name]) have[f.name] = { name: f.name, label: f.label, text: 'Not known yet', blank: false }; });
+    F.fieldsFor(job).forEach(function (f) { if (f.cost && !have[f.name] && !(kind === 'house' && f.name === 'commonCharges')) have[f.name] = { name: f.name, label: f.label, text: 'Not known yet', blank: false }; });
     var rows = MONEY.names.map(function (n) { return have[n]; }).filter(Boolean);
     if (!rows.length) return;
     var sec = { title: MONEY.title, half: MONEY.half, rows: rows };

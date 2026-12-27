@@ -347,7 +347,11 @@
     }, function (e) {
       if (SK) SK.done($('ndList'));
       // the shell's plain line (a dropped connection or a fault in the page's code is never shown as code); what the database said still is
-      global.GVC_SHELL.couldntLoad({ host: $('ndList'), title: 'The developments couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP', 'GVC_PIPELINE'] });
+      if (e && e.status && !e.reach && e.status !== 401 && e.status !== 403) {   // the database answered with a fault: its own words help nobody here
+        if (global.console) global.console.warn('The database refused a read (a passing fault, or a migration that has not been applied):', e.message);
+        $('ndList').innerHTML = '<div class="card empty"><b>The developments couldn\'t load</b>Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.<div style="margin-top:14px"><button class="b primary" type="button" data-reload>Reload the page</button></div></div>';
+        $('ndList').querySelector('[data-reload]').onclick = function () { global.location.reload(); };
+      } else global.GVC_SHELL.couldntLoad({ host: $('ndList'), title: 'The developments couldn\'t load', e: e, needs: ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_DEVMS', 'GVC_JP', 'GVC_PIPELINE'] });
       throw e;
     });
   }

@@ -87,7 +87,7 @@ async function open(browser, opts) {
     reads.push(table + u.search);
     const body = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
     if (table === 'members') return body([opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]);
-    if (table === 'dev_projects') { if (opts.hold) await gate; return body(opts.devs || DEVS); }
+    if (table === 'dev_projects') { if (opts.hold) await gate; if (opts.devsFail) return r.fulfill({ status: opts.devsFail, contentType: 'application/json', body: '{"message":"relation x does not exist"}' }); return body(opts.devs || DEVS); }
     if (table === 'dev_pipeline') return opts.pipeFail ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }) : body(opts.pipeline || []);
     if (table === 'properties') return opts.homesFail ? r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }) : body(opts.houses || HOUSES);
     // stage 11d: the lead counts' state and places (opts.leads = { state, places, fail }); none unless a test gives them
@@ -336,6 +336,13 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('a failed pipeline read: the developments still draw, with one muted line and no error page', await o.page.evaluate(() => [document.querySelectorAll('.nd-row').length, [...document.querySelectorAll('.nd-stall')].map(x => x.textContent), !!document.querySelector('#couldntLoad')]), [6, ['The pipeline list couldn\'t be read'], false]);
     check('a failed pipeline read: no page errors', o.errs, []);
     await o.ctx.close();
+    for (const status of [404, 500]) {
+      o = await open(browser, { devsFail: status });
+      await o.page.waitForSelector('#ndList [data-reload]', { timeout: 15000 }).catch(() => {});
+      check('the developments\' read refused (' + status + '): plain words and a reload, never the database\'s own', await o.page.evaluate(() => [document.getElementById('ndList').textContent, !!document.querySelector('#ndList button[data-reload]')]),
+        ['The developments couldn\'t loadNothing is lost. Try again in a moment; if it keeps happening, tell Matt.Reload the page', true]);
+      await o.ctx.close();
+    }
 
     /* ---------- a development with no town or number of homes of its own takes its pipeline line's; houses not listed yet are not units left ---------- */
     {

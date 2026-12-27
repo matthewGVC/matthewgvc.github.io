@@ -452,6 +452,7 @@ check('GVC_WS.STAGES is the eight stages in this order (so a new stage fails her
     [[[], [['Maintenance', 'Not known yet']]], [[], [['Maintenance', 'Not known yet']]], [[], [['Common charges', 'Not known yet'], ['Taxes per month', 'Not known yet']]]]);
   check('costs: one of a condo\'s two known: each in its place', screen(job('NYC', 'Condo', { taxesMonthly: 980 })), [['Common charges', 'Not known yet'], ['Taxes per month', '$980']]);
   check('costs: The money stays right after Details', C.withRules(C.sections(job('NYC', 'Condo'), {}), job('NYC', 'Condo')).map(s => s.title), ['Details', 'The money', 'Board and building rules', 'About the building']);
+  check('costs: a type we don\'t know asks for none; a townhouse asks for its taxes, never common charges', ['Residential', 'Co-op, Condo', 'Townhouse'].map(t => screen(job('NYC', t))), [[], [], [['Taxes per month', 'Not known yet']]]);
   check('costs: a rental, and a home with no type yet, are not told off for them', [screen(job('NYC', 'Condo', {}, 'rental')), screen(job('NYC', null))], [[], []]);
   const w = v => C.words({ name: 'commonCharges', kind: 'money', value: v }, {});
   check('an amount: nothing, $0 and TBD are not known; other words stay as written', [0, '0', '$0', '', null, 'TBD', 'n/a', '-', NaN, -5, '$28,000/yr', 'Included', 'None', '1,250.5', '$1,250 per month'].map(w), ['', '', '', '', '', '', '', '', '', '', '$28,000/yr', 'Included', 'None', '$1,250.5', '$1,250']);

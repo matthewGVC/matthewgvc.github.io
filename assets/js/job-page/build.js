@@ -1,7 +1,7 @@
 /* ============================================================
    JOB PAGE: a development's build (D109–D114).
 
-     GVC_JP.build.steps(ctx)      → how far along it is: steps done, what is late (newest first) and what is next
+     GVC_JP.build.steps(ctx)      → how far along it is: steps done, what is late (longest late first) and what is next
      GVC_JP.build.schedule(ctx)   → the Schedule card: what is finished as one shut row, then each phase as a band with its
                                     open steps (name, day, a bar on a month scale); phases that are late or under way start open
      GVC_JP.build.budget(ctx)     → the Budget card: what is over, spent of the whole, the lines with their meters

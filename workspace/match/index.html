@@ -278,7 +278,7 @@
       usageNote();
       leads();
     }, function (e) {
-      if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
+      if (e.status && !e.reach && e.status !== 401 && e.status !== 403) {   // the database answered with a fault: its own words help nobody here
         console.warn('Errors page: the database refused a read (a passing fault, or a migration that has not been applied):', e.message);
         gate('The Errors page couldn\'t load', 'Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.', 'Reload the page'); $('gateBtn').onclick = function () { window.location.reload(); };
       } else failed(e);
@@ -294,7 +294,7 @@
     var d = data.drawn[it.id + '|' + it.key], li = d && $('groups').querySelector('.mline[data-id="' + CSS.escape(it.id) + '"][data-key="' + CSS.escape(it.key) + '"]');
     if (!li) return null;
     var box = document.createElement('ul'); box.innerHTML = line(it, d[0], d[1]);
-    var now = box.firstChild; li.replaceWith(now); return now;
+    var now = box.firstChild; li.replaceWith(now); keepReason(now); return now;
   }
   function line(it, fix, inJob) {
     var st = [], menu = [], main = '', here = EF ? EF.parts(it) : { btn: '', form: '', status: '' };
@@ -670,9 +670,10 @@
       fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
     if (EF) EF.after();
     // a reason half typed on one line stays through whatever is done on another
-    $('groups').querySelectorAll('.mline').forEach(function (li) { var k = lineKey(li), i = li.querySelector('input.reason'); if (i && k in typing) { i.value = typing[k]; li.querySelector('.dz').hidden = false; } });
+    $('groups').querySelectorAll('.mline').forEach(keepReason);
   }
   var typing = {};   // the reasons being typed: line → what is in its box
+  function keepReason(li) { var k = lineKey(li), i = li.querySelector('input.reason'); if (i && k in typing) { i.value = typing[k]; li.querySelector('.dz').hidden = false; } }
   function lineKey(li) { return [li.dataset.table, li.dataset.id, li.dataset.key].join('|'); }
   function shutReason(li) {
     delete typing[lineKey(li)];

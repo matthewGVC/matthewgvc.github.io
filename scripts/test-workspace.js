@@ -51,7 +51,7 @@ function rowsFor(over) {
       next_milestone: { key: 'permits', name: 'Permits filed', dueOn: iso(NOW + 12 * 864e5).slice(0, 10), slips: { g1: { count: 2, days: 9 } }, early: [] }, overview: { steps: { done: 3, total: 12 } },
       match: { list: [{ code: 'M12', key: 'M12:g7', text: 'Permits is 20 days past due in Asana.', values: { due: '2026-09-30' }, fixAt: 'Asana', who: ['Pat Builder'], since: '2026-10-14' }], dismissed: {} } }],
     changes: [
-      { id: 'c1', property_id: 'p1', at: iso(NOW - 40 * 864e5), field: 'stage', new_value: 'Live', source: 'DE' },
+      { id: 'c1', property_id: 'p1', at: iso(NOW - 40 * 864e5), field: 'stage', old_value: 'Prep', new_value: 'Live', source: 'DE' },
       { id: 'c2', property_id: 'p1', at: iso(NOW - 5 * 864e5), field: 'stage', old_value: 'Live', new_value: 'In contract', source: 'DE' },
       { id: 'c3', property_id: 'p1', at: iso(NOW - 2 * 864e5), field: 'price', old_value: 4750000, new_value: 4500000, source: 'DE' }
     ],
@@ -1460,7 +1460,7 @@ function part(n) {
     await t.ctx.close();
     // a closing year older than the 2000-row change window comes from the stage-move read
     const old = deal('5-window', { place_id: 'plW', stage: 'Sold', core: { address: '5 Window Rd' } });
-    const oldMoves = [{ id: 'm1', property_id: '5-window', at: '2019-04-04T15:00:00Z', field: 'stage', new_value: 'Sold' }, { id: 'm2', property_id: '5-window', at: '2018-01-04T15:00:00Z', field: 'stage', new_value: 'Live' }];
+    const oldMoves = [{ id: 'm1', property_id: '5-window', at: '2019-04-04T15:00:00Z', field: 'stage', old_value: 'In contract', new_value: 'Sold' }, { id: 'm2', property_id: '5-window', at: '2018-01-04T15:00:00Z', field: 'stage', old_value: 'Prep', new_value: 'Live' }];
     t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([old]), changes: base.changes.concat(oldMoves) }), windowChanges: base.changes });
     await t.page.click('[data-f="archived"]');
     check('a stage move older than the change window still gives the year', (await archRows(t.page)).map(r => [r.name, r.why]), [['5 Window Rd', 'Sold 2019']]);

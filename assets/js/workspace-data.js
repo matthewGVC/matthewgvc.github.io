@@ -348,7 +348,7 @@
      started from the form, R12; a small read may name the column `homes`), else HOMES, the ones from before the form. One with neither
      folds only its house_listing_id row, as before. */
   var HOMES = { '304-union-ln': 2, '405-old-bridge-rd': 2, '315-foreman-ave': 2,
-    '308-south-st': 1, '366-north-3rd-street': 1, '401-brown-st': 1, '610-agnes': 1, '619-bradley': 1, '806-riverview-drive': 1, 'opus': 1 };
+    '308-south-st': 1, '366-north-3rd-street': 1, '401-brown-st': 1, '610-agnes': 1, '619-bradley': 1, '806-riverview-drive': 1 };
   function homesOf(d) {
     var n = d && (d.facts && d.facts.homes !== undefined ? d.facts.homes : d.homes);
     return n === 1 || n === 2 ? n : d && Object.prototype.hasOwnProperty.call(HOMES, d.slug) ? HOMES[d.slug] : 0;
@@ -535,9 +535,10 @@
       (m[k] = m[k] || []).push(c);
     });
     // the latest day each deal moved to each stage, from the change window and the older stage moves the page also reads
+    // (a first stage with nothing before it is the day the workspace first saw the deal, never the day it got there)
     var movedTo = {};
     changes.concat(rows.stageMoves || []).forEach(function (c) {
-      if (!c.property_id || (c.field && c.field !== 'stage') || !c.new_value) return;
+      if (!c.property_id || (c.field && c.field !== 'stage') || !c.new_value || !c.old_value) return;
       var m = movedTo[c.property_id] = movedTo[c.property_id] || {}, d = day(c.at);
       if (d && (!m[c.new_value] || d > m[c.new_value])) m[c.new_value] = d;
     });
@@ -557,9 +558,12 @@
       var core = p.core || {}, de = p.de || {}, au = addrUnit(core), ch = byProp[p.id] || [];
       var pitch = wonPitch[p.id];
       var done = {};
-      ch.forEach(function (c) { if (c.field === 'stage' && c.new_value && !done[c.new_value] && STAGES.indexOf(c.new_value) !== -1) done[c.new_value] = day(c.at); });
+      ch.forEach(function (c) { if (c.field === 'stage' && c.new_value && c.old_value && !done[c.new_value] && STAGES.indexOf(c.new_value) !== -1) done[c.new_value] = day(c.at); });
+      // the bars still start their first stage on the day it was first seen, when Asana has no day for it
       var logged = {}; Object.keys(done).forEach(function (k) { logged[k] = done[k]; });
       stageDates(p.stage, p.milestones, today, done);
+      // every stage it is known to have been at, dated or not: an off-market deal's steps
+      var been = Object.assign({}, done); ch.forEach(function (c) { if (c.field === 'stage' && c.new_value) been[c.new_value] = been[c.new_value] || true; });
       var found = (p.scan && p.scan.found) || {};
 
       // timeline bars from the stage moves in the change log
@@ -570,7 +574,7 @@
       var starts = [];
       moves.forEach(function (c, i) {
         var d = day(c.at);
-        if (done[c.new_value] && logged[c.new_value] === d && !moves.slice(0, i).some(function (m) { return m.new_value === c.new_value; })) d = done[c.new_value];
+        if (done[c.new_value] && (!c.old_value || logged[c.new_value] === d) && !moves.slice(0, i).some(function (m) { return m.new_value === c.new_value; })) d = done[c.new_value];
         starts.push(i && d < starts[i - 1] ? starts[i - 1] : d);
       });
       if (pitch && pitch.pitched_on && starts.length) bars[0].to = starts[0];
@@ -595,7 +599,7 @@
       if (atPitch && pitchedOn) done.Pitch = pitchedOn;
       // a deal that is over (Sold, Rented, Off market) or an imported past deal shows Elliman's close price or nothing: core.price holds Asana's asking price (decisions 31, 47)
       var price = past || CLOSED.indexOf(p.stage) !== -1 ? (core.closePrice != null ? core.closePrice : null) : de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;
-      var steps = stepsOf(p.kind, p.stage, p.milestones, done), match = activeMatch(p.match);
+      var steps = stepsOf(p.kind, p.stage, p.milestones, been), match = activeMatch(p.match);
       var cm = (p.milestones || {}).closedOn, closedOn = day(typeof cm === 'string' ? cm : cm && cm.on) || day(core.closeDate) || null;
       var movedOn = (movedTo[p.id] || {})[p.stage] || null;
 
@@ -768,9 +772,10 @@
     if (c.field === 'de_stage') return c.new_value ? 'DE stage moved to ' + c.new_value : 'DE stage cleared';
     if (c.field === 'asana_gid' || c.field === 'asana_project_gid') return c.new_value ? 'Linked to Asana' : 'Asana link removed';
     if (c.field === 'dev_project_id') return c.new_value ? 'Joined a development' : 'Left its development';
-    if (c.field === 'house_listing_id') return c.new_value ? 'Made one job with its house listing' : 'Its house listing is a job of its own again';
+    if (c.field === 'house_listing_id') return c.new_value ? 'Joined with its house\'s listing' : 'Its house is a listing of its own again';
     if (c.field === 'from_pitch_id') return 'Made from a won pitch';
     if (!c.field) return c.note || 'Changed';
+    if (/^piece:/.test(c.field)) return c.note || 'A piece was made';   // "Showsheet made"; its value is the file's name
     var F = factsApi(), f = factField(c.field), label = fieldLabel(c.field);
     var kind = f ? f.kind : DATE_LABEL[c.field] || DATES.indexOf(c.field) !== -1 ? 'date' : LINKS.indexOf(c.field) !== -1 ? 'link' : 'text';
     var deBlank = function (v) { return c.source === 'DE' && F && F.deBlank && F.deBlank(c.field, v); };
@@ -865,11 +870,11 @@
 
   /* ---------- the Match page (S10) ---------- */
   var UNLINKED_WHY = {
-    'same address': 'another task is linked to the job at this address',
-    'more than one job at this address': 'more than one job is at this address',
+    'same address': 'another task is linked to the listing at this address',
+    'more than one job at this address': 'more than one listing is at this address',
     'more than one pitch at this address': 'more than one pitch is at this address',
     'no street number': 'its name has no street number, so it is never guessed',
-    'no job yet': 'no job is linked to it yet, so check whether it should be one'
+    'no job yet': 'no listing is linked to it yet, so check whether it should be one'
   };
   function looseMatch(o, M) {
     var out = [], ign = {}, held = {}, claims = o.claims || {};   // claims: { DE id: job name } from the jobs' M19 lines
@@ -883,7 +888,7 @@
       if (!m) return;
       var raw = r.raw || {}, street = raw.street ? String(raw.street).trim() : null, unit = street && raw.unit ? String(raw.unit).trim() : null;
       out.push({ fixAt: m.fixAt, who: m.who || [], item: { job: (street ? readable(street) + (unit ? ' ' + unit : '') + ' · ' : '') + 'DE listing ' + r.de_listing_id, href: null, id: null, table: null, code: m.code, key: m.key,
-        text: m.text + (claims[r.de_listing_id] ? ' Probably the same listing as ' + claims[r.de_listing_id] + ': see that job\'s line.' : '') +
+        text: m.text + (claims[r.de_listing_id] ? ' Probably the same listing as ' + claims[r.de_listing_id] + ': see that listing\'s line.' : '') +
           (r.courtesy ? ' DE shows: ' + r.courtesy + '.' : ''), since: m.since || null, asanaUrl: null, paste: null,
         deUrl: web(m.values && m.values.listingUrl),
         link: { type: 'de', id: r.de_listing_id, kind: r.kind || null, market: (MK.byState(raw.state) || {}).code || null, street: street, unit: unit } } });

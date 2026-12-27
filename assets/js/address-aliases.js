@@ -120,17 +120,13 @@
     return /\d/.test(t) || /^[A-Z]$/.test(t) || /^(PH\d{0,2}[A-Z]?|PENTHOUSE|TH|GARDEN)$/i.test(t);
   }
 
-  /* the unit written straight after the street, no dash or comma: "435 E57 #12B", "Apt 12B", "Unit 12B". With no such word
-     ("435 E57 12B") only a number and one letter counts, and only after a finished street ("E57", "Park Ave"), so
-     "123 Route 35N" stays a street. A number has to come first: "Unit 4" alone is no address. */
+  /* the unit written straight after the street, no dash or comma: "435 E57 #12B", "Apt 12B", "Unit 12B". A number has
+     to come first: "Unit 4" alone is no address. With no such word ("435 E57 12B") nothing is split: it could be part of the
+     street ("123 Route 35N"), and the track record holds a deal typed that way until its name is put right. */
   var MARKED = /^(\d\S*\s+\S.*?)\s+(#|(?:APT|APARTMENT|UNIT|SUITE)\b\.?\s*#?)\s*([A-Z0-9][A-Z0-9\/-]*)$/i;
-  var BARE = /^(\d\S*\s+(?:.*\s)?(\S+))\s+(\d+[A-Z])$/i;
   function unitAfterStreet(street) {
     var m = MARKED.exec(street);
-    if (m && (m[2] === '#' || unitLike(m[3]))) return { street: m[1], unit: m[3] };
-    var b = BARE.exec(street);
-    if (b && (/^[NSEW]\d+(ST|ND|RD|TH)?$/i.test(b[2]) || (/\s\S+\s/.test(b[1]) && parts(b[1]).type))) return { street: b[1], unit: b[3] };
-    return null;
+    return m && (m[2] === '#' || unitLike(m[3])) ? { street: m[1], unit: m[3] } : null;
   }
 
   function splitName(name) {

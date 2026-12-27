@@ -1390,6 +1390,13 @@ function part(n) {
     const v5 = g.versions[5] || {};
     return [Object.keys(g.versions), (v5.branded || {}).path, (v5.unbranded || {}).path, !!v5.blank, g.alternates.length, (g.versions[4] || {}).branded && g.versions[4].branded.path];
   }), [['4', '5'], 'Floorplan/Branded/x v5.svg', 'Floorplan/Unbranded/x v5.svg', false, 0, 'Floorplan/v4/x v4.jpg']);
+  check('floorplans: an archived plan is never a version, whatever its number', await p.evaluate(() => {
+    const g = window.GVC_JP.floorplans.group([
+      { path: 'Floorplan/Archive/x v3.pdf', name: 'x v3.pdf', modified: '2026-10-20', archived: true },
+      { path: 'Floorplan/Archive/x Alternate.jpg', name: 'x Alternate.jpg', modified: '2026-10-20', archived: true },
+      { path: 'Floorplan/x.jpg', name: 'x.jpg', modified: '2026-10-01', archived: false }]);
+    return [Object.keys(g.versions), g.versions[0].branded.path, g.alternates.length];
+  }), [['0'], 'Floorplan/x.jpg', 0]);
   check('floorplans: no Record new version button', await p.$$eval('#fpNew', e => e.length), 0);
   /* Make Floorplan: the reason with no Design files, then the exact prompt with some */
   check('prompt: button present', await p.$$eval('#fpMake', e => e.length), 1);

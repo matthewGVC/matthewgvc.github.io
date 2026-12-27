@@ -88,58 +88,57 @@
     P(10, 'restaurants', 'Pascal & Sabine', 'Asbury Park', 'French brasserie with brunch and cocktails', 40.2171, -74.01019, 'https://www.pascalandsabine.com');
     P(11, 'restaurants', 'Federici\'s Family Italian', 'Freehold', 'Family-run Italian restaurant, known for pizza since 1921', 40.26028, -74.2735, 'https://www.federicis.com');
 
-    /* Grocery 12-16 */
+    /* Grocery 12-15 */
     P(12, 'grocery', 'Wegmans', 'Manalapan', 'Supermarket with prepared foods; other county stores too', 40.28953, -74.2983, 'https://www.wegmans.com/stores/manalapan-nj/');
     P(13, 'grocery', 'Trader Joe\'s', 'Shrewsbury', 'Neighborhood grocery, mostly private-label products', 40.319, -74.066, 'https://locations.traderjoes.com/nj/shrewsbury/608/');
-    P(14, 'grocery', 'Dean\'s Natural Food Market', 'Shrewsbury', 'Natural and organic grocery with a cafe', 40.333, -74.059, 'https://www.deansnaturalfoodmarket.com/contact/');
-    P(15, 'grocery', 'Delicious Orchards', 'Colts Neck', 'Farm market with bakery, deli and produce', 40.2831, -74.1735, 'https://www.deliciousorchardsnj.com/');
-    P(16, 'grocery', 'Eastmont Orchards', 'Colts Neck', 'Seasonal pick-your-own orchard and fall farm activities', 40.297, -74.133, 'https://eastmontorchards.com');
+    P(14, 'grocery', 'Delicious Orchards', 'Colts Neck', 'Farm market with bakery, deli and produce', 40.2831, -74.1735, 'https://www.deliciousorchardsnj.com/');
+    P(15, 'grocery', 'Eastmont Orchards', 'Colts Neck', 'Seasonal pick-your-own orchard and fall farm activities', 40.297, -74.133, 'https://eastmontorchards.com');
 
-    /* Shopping 17-20 */
-    P(17, 'shopping', 'Freehold Raceway Mall', 'Freehold', 'Enclosed regional shopping mall', 40.2533, -74.30039, 'https://www.freeholdracewaymall.com');
-    P(18, 'shopping', 'Downtown Red Bank (Broad Street)', 'Red Bank', 'Walkable shopping and dining district', 40.3476, -74.065, 'https://www.redbank.org/directory-category/shopping/', 'Red Bank RiverCenter');
-    P(19, 'shopping', 'The Grove at Shrewsbury', 'Shrewsbury', 'Open-air shops and restaurants', 40.33, -74.059, 'https://www.thegroveatshrewsbury.com');
-    P(20, 'shopping', 'Jersey Shore Premium Outlets', 'Tinton Falls', 'Open-air outlet center', 40.2244, -74.0941, 'https://www.premiumoutlets.com/outlet/jersey-shore');
+    /* Shopping 16-19 */
+    P(16, 'shopping', 'Freehold Raceway Mall', 'Freehold', 'Enclosed regional shopping mall', 40.2533, -74.30039, 'https://www.freeholdracewaymall.com');
+    P(17, 'shopping', 'Downtown Red Bank (Broad Street)', 'Red Bank', 'Walkable shopping and dining district', 40.3476, -74.065, 'https://www.redbank.org/directory-category/shopping/', 'Red Bank RiverCenter');
+    P(18, 'shopping', 'The Grove at Shrewsbury', 'Shrewsbury', 'Open-air shops and restaurants', 40.33, -74.059, 'https://www.thegroveatshrewsbury.com');
+    P(19, 'shopping', 'Jersey Shore Premium Outlets', 'Tinton Falls', 'Open-air outlet center', 40.2244, -74.0941, 'https://www.premiumoutlets.com/outlet/jersey-shore');
 
-    /* Fitness 21-25 */
-    P(21, 'fitness', 'Crunch Fitness', 'Tinton Falls', 'Full-service gym; the former Jersey Strong flagship', 40.31301, -74.06654, 'https://www.crunch.com/locations/tinton-falls');
-    P(22, 'fitness', 'Rumble Boxing', 'Shrewsbury', 'Boxing-inspired group fitness studio', 40.3175, -74.0665, 'https://www.rumbleboxinggym.com/location/shrewsbury');
-    P(23, 'fitness', 'The MAX Challenge', 'Shrewsbury', 'Fitness studio built around a 10-week program', 40.33215, -74.07418, 'https://www.themaxchallenge.com/max-challenge-locations/');
-    P(24, 'fitness', 'Pilates Blast', 'Red Bank', 'Megaformer Pilates studio on Broad Street', 40.3489, -74.0647, 'https://www.pilatesblast.com');
-    P(25, 'fitness', 'OVOX Gym & Training Center', 'Morganville', 'Gym with personal training and group classes', 40.364, -74.264, 'https://ovoxgym.com');
+    /* Fitness 20-24 */
+    P(20, 'fitness', 'Crunch Fitness', 'Tinton Falls', 'Full-service gym; the former Jersey Strong flagship', 40.31301, -74.06654, 'https://www.crunch.com/locations/tinton-falls');
+    P(21, 'fitness', 'Rumble Boxing', 'Shrewsbury', 'Boxing-inspired group fitness studio', 40.3175, -74.0665, 'https://www.rumbleboxinggym.com/location/shrewsbury');
+    P(22, 'fitness', 'The MAX Challenge', 'Shrewsbury', 'Fitness studio built around a 10-week program', 40.33215, -74.07418, 'https://www.themaxchallenge.com/max-challenge-locations/');
+    P(23, 'fitness', 'Pilates Blast', 'Red Bank', 'Megaformer Pilates studio on Broad Street', 40.3489, -74.0647, 'https://www.pilatesblast.com');
+    P(24, 'fitness', 'OVOX Gym & Training Center', 'Morganville', 'Gym with personal training and group classes', 40.364, -74.264, 'https://ovoxgym.com');
 
-    /* Coffee 26-30 */
-    P(26, 'coffee', 'Rook Coffee', 'Oakhurst', 'Local roaster; the original Little Oakhurst cafe', 40.2653, -74.0117, 'https://rookcoffee.com/pages/locations');
-    P(27, 'coffee', 'Starbucks', 'Middletown', 'Coffeehouse on Route 35', 40.41021, -74.13303, 'https://www.starbucks.com/store-locator');
-    P(28, 'coffee', 'Coffee Corral', 'Red Bank', 'Local roaster and cafe', 40.344, -74.0712, 'https://www.coffeecorral.net');
-    P(29, 'coffee', 'Almost Home General', 'Lincroft', 'Cafe and grab-and-go deli, the first of the brand', 40.335, -74.1688, 'https://www.almosthomegeneral.com');
-    P(30, 'coffee', 'Offshore Coffee Co.', 'Long Branch', 'Local small-batch roaster and cafe', 40.2846, -73.98473, 'https://www.offshorecoffeeco.com');
+    /* Coffee 25-29 */
+    P(25, 'coffee', 'Rook Coffee', 'Oakhurst', 'Local roaster; the original Little Oakhurst cafe', 40.2653, -74.0117, 'https://rookcoffee.com/pages/locations');
+    P(26, 'coffee', 'Starbucks', 'Middletown', 'Coffeehouse on Route 35', 40.41021, -74.13303, 'https://www.starbucks.com/store-locator');
+    P(27, 'coffee', 'Coffee Corral', 'Red Bank', 'Local roaster and cafe', 40.344, -74.0712, 'https://www.coffeecorral.net');
+    P(28, 'coffee', 'Almost Home General', 'Lincroft', 'Cafe and grab-and-go deli, the first of the brand', 40.335, -74.1688, 'https://www.almosthomegeneral.com');
+    P(29, 'coffee', 'Offshore Coffee Co.', 'Long Branch', 'Local small-batch roaster and cafe', 40.2846, -73.98473, 'https://www.offshorecoffeeco.com');
 
-    /* Great outdoors 31-35 */
-    P(31, 'outdoors', 'Hartshorne Woods Park', 'Middletown', 'County park with trails and Battery Lewis', 40.3937, -74.00059, null, null, 'hartshorne');
-    P(32, 'outdoors', 'Sandy Hook', 'Middletown', 'National Park beaches, Fort Hancock and the lighthouse', 40.46172, -74.00202, null, null, 'sandyHook');
-    P(33, 'outdoors', 'Happy Day Farm', 'Manalapan', 'Family farm with a fall festival and pick-your-own', 40.27275, -74.38479, 'https://www.happydayfarmnj.com/');
-    P(34, 'outdoors', 'Manasquan Reservoir', 'Howell', 'County reservoir with a perimeter trail and boating', 40.1694, -74.20677, null, null, 'manasquan');
-    P(35, 'outdoors', 'Holmdel Park', 'Holmdel', 'County park with an arboretum and Longstreet Farm', 40.3792, -74.17944, null, null, 'holmdelPark');
+    /* Great outdoors 30-34 */
+    P(30, 'outdoors', 'Hartshorne Woods Park', 'Middletown', 'County park with trails and Battery Lewis', 40.3937, -74.00059, null, null, 'hartshorne');
+    P(31, 'outdoors', 'Sandy Hook', 'Middletown', 'National Park beaches, Fort Hancock and the lighthouse', 40.46172, -74.00202, null, null, 'sandyHook');
+    P(32, 'outdoors', 'Happy Day Farm', 'Manalapan', 'Family farm with a fall festival and pick-your-own', 40.27275, -74.38479, 'https://www.happydayfarmnj.com/');
+    P(33, 'outdoors', 'Manasquan Reservoir', 'Howell', 'County reservoir with a perimeter trail and boating', 40.1694, -74.20677, null, null, 'manasquan');
+    P(34, 'outdoors', 'Holmdel Park', 'Holmdel', 'County park with an arboretum and Longstreet Farm', 40.3792, -74.17944, null, null, 'holmdelPark');
 
-    /* Public transportation 36-39 */
-    P(36, 'transit', 'Aberdeen-Matawan Station', 'Matawan', 'NJ TRANSIT, North Jersey Coast Line', 40.42019, -74.22361, null, null, 'transit');
-    P(37, 'transit', 'Route 522 at Tennent Road bus stop', 'Manalapan', 'NJ TRANSIT Route 139 stop in Tennent', 40.27955, -74.33431, 'https://www.visitmonmouth.com/Page.aspx?Id=2906', 'Monmouth County transit information');
-    P(38, 'transit', 'Seastreak Ferry', 'Highlands', 'Commuter ferry to Manhattan from the Highlands terminal', 40.4084, -73.9895, 'https://seastreak.com/what-to-know/port-locations-directions-parking/highlands-nj/');
-    P(39, 'transit', 'Middletown Station', 'Middletown', 'NJ TRANSIT, North Jersey Coast Line', 40.38939, -74.11571, null, null, 'transit');
+    /* Public transportation 35-38 */
+    P(35, 'transit', 'Aberdeen-Matawan Station', 'Matawan', 'NJ TRANSIT, North Jersey Coast Line', 40.42019, -74.22361, null, null, 'transit');
+    P(36, 'transit', 'Route 522 at Tennent Road bus stop', 'Manalapan', 'NJ TRANSIT Route 139 stop in Tennent', 40.27955, -74.33431, 'https://www.visitmonmouth.com/Page.aspx?Id=2906', 'Monmouth County transit information');
+    P(37, 'transit', 'Seastreak Ferry', 'Highlands', 'Commuter ferry to Manhattan from the Highlands terminal', 40.4084, -73.9895, 'https://seastreak.com/what-to-know/port-locations-directions-parking/highlands-nj/');
+    P(38, 'transit', 'Middletown Station', 'Middletown', 'NJ TRANSIT, North Jersey Coast Line', 40.38939, -74.11571, null, null, 'transit');
 
-    /* Healthcare 40-41 */
-    P(40, 'healthcare', 'CentraState Medical Center', 'Freehold', 'Acute-care hospital in the Atlantic Health System', 40.23806, -74.31194, 'https://www.centrastate.com');
-    P(41, 'healthcare', 'Monmouth Medical Center', 'Long Branch', 'RWJBarnabas Health teaching hospital', 40.29527, -73.98561, 'https://www.rwjbh.org/monmouth-medical-center/');
+    /* Healthcare 39-40 */
+    P(39, 'healthcare', 'CentraState Medical Center', 'Freehold', 'Acute-care hospital in the Atlantic Health System', 40.23806, -74.31194, 'https://www.centrastate.com');
+    P(40, 'healthcare', 'Monmouth Medical Center', 'Long Branch', 'RWJBarnabas Health teaching hospital', 40.29527, -73.98561, 'https://www.rwjbh.org/monmouth-medical-center/');
 
-    /* Entertainment 42-48 */
-    P(42, 'entertainment', 'Watermark', 'Asbury Park', 'Boardwalk bar and music lounge with ocean views', 40.2236, -73.999, 'https://www.watermarkap.com/');
-    P(43, 'entertainment', 'Donovan\'s Reef', 'Sea Bright', 'Beachfront bar and grill with live music', 40.362, -73.9715, 'https://www.donovansreefbeachbar.com/');
-    P(44, 'entertainment', 'TEAK Restaurant & Bar', 'Red Bank', 'Restaurant and bar with an upstairs rooftop level', 40.3478, -74.064, 'https://www.exploretock.com/teakrestaurant/', 'reservations page');
-    P(45, 'entertainment', 'Red Rock Tap + Grill', 'Red Bank', 'Bar and grill with an outdoor upstairs level', 40.3523, -74.0637, 'https://www.redbank.org/directory/red-rock-tap-grill/', 'Red Bank RiverCenter listing');
-    P(46, 'entertainment', 'The Seafarer', 'Highlands', 'Seasonal waterfront bar on Sandy Hook Bay with live music', 40.4035, -73.9895, 'http://www.wanderlandpopup.com/seafarer', 'operator page');
-    P(47, 'entertainment', 'Count Basie Center for the Arts', 'Red Bank', 'Historic theatre and performing arts center', 40.3479, -74.0646, 'https://thebasie.org/');
-    P(48, 'entertainment', 'PNC Bank Arts Center', 'Holmdel', 'Outdoor amphitheater for touring concerts', 40.39359, -74.1756, 'https://www.pncbankartscenter.com/');
+    /* Entertainment 41-47 */
+    P(41, 'entertainment', 'Watermark', 'Asbury Park', 'Boardwalk bar and music lounge with ocean views', 40.2236, -73.999, 'https://www.watermarkap.com/');
+    P(42, 'entertainment', 'Donovan\'s Reef', 'Sea Bright', 'Beachfront bar and grill with live music', 40.362, -73.9715, 'https://www.donovansreefbeachbar.com/');
+    P(43, 'entertainment', 'TEAK Restaurant & Bar', 'Red Bank', 'Restaurant and bar with an upstairs rooftop level', 40.3478, -74.064, 'https://www.exploretock.com/teakrestaurant/', 'reservations page');
+    P(44, 'entertainment', 'Red Rock Tap + Grill', 'Red Bank', 'Bar and grill with an outdoor upstairs level', 40.3523, -74.0637, 'https://www.redbank.org/directory/red-rock-tap-grill/', 'Red Bank RiverCenter listing');
+    P(45, 'entertainment', 'The Seafarer', 'Highlands', 'Seasonal waterfront bar on Sandy Hook Bay with live music', 40.4035, -73.9895, 'http://www.wanderlandpopup.com/seafarer', 'operator page');
+    P(46, 'entertainment', 'Count Basie Center for the Arts', 'Red Bank', 'Historic theatre and performing arts center', 40.3479, -74.0646, 'https://thebasie.org/');
+    P(47, 'entertainment', 'PNC Bank Arts Center', 'Holmdel', 'Outdoor amphitheater for touring concerts', 40.39359, -74.1756, 'https://www.pncbankartscenter.com/');
 
     /* The bucket list: ten items, as in the example. Each cites the page for
        the place it names. */
@@ -274,15 +273,15 @@
       ],
       bucketLede: 'coffee, a show, the ferry, a round of golf, dinner by the water and a day at the track',
       bucket: [
-        { title: 'Start the morning at Rook Coffee', note: 'The county\'s home-grown roaster, beginning with the original Little Oakhurst cafe.', source: 'poi26' },
+        { title: 'Start the morning at Rook Coffee', note: 'The county\'s home-grown roaster, beginning with the original Little Oakhurst cafe.', source: 'poi25' },
         { title: 'Spend a day at The St. Laurent', note: 'An adults-only seaside social club in Asbury Park with a saltwater pool, open to the public by availability.', source: 'stLaurent' },
         { title: 'Go back in history at Monmouth Battlefield', note: 'Walk the preserved Revolutionary War landscape and visitor-center exhibits in Manalapan.', source: 'battlefield' },
-        { title: 'Take the Seastreak to New York', note: 'The ferry from Highlands makes the region\'s Manhattan connection tangible.', source: 'poi38' },
+        { title: 'Take the Seastreak to New York', note: 'The ferry from Highlands makes the region\'s Manhattan connection tangible.', source: 'poi37' },
         { title: 'Catch a show at the Stone Pony', note: 'The Asbury Park rock club on Ocean Avenue, operating since 1974.', source: 'stonyPony' },
         { title: 'Play a round at a county golf course', note: 'The county park system runs six public courses, among them Hominy Hill in Colts Neck.', source: 'golf' },
         { title: 'Have dinner at Anjelica\'s', note: 'Family-run Italian on Ocean Avenue in Sea Bright, using local seasonal ingredients.', source: 'poi1' },
         { title: 'Get Italian ice at Strollo\'s Lighthouse', note: 'A Long Branch shop known for homemade Italian ice served from a soft-serve machine.', source: 'strollos' },
-        { title: 'Browse the boutiques of Red Bank', note: 'Broad Street mixes independent shops, national retailers and restaurants.', source: 'poi18' },
+        { title: 'Browse the boutiques of Red Bank', note: 'Broad Street mixes independent shops, national retailers and restaurants.', source: 'poi17' },
         { title: 'Spend a day at Monmouth Park', note: 'Thoroughbred racing in Oceanport since 1946. Check the racing calendar before you go.', source: 'monmouthParkSite' }
       ],
       categories: categories,

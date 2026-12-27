@@ -376,6 +376,8 @@
         withValue(core, name, value, r);
         changes.push({ field: name, old_value: before, new_value: value, no_rebuild: tick });
       };
+      // a rent read from the rental's own price, saved as it stands, would stop following that price: nothing was typed
+      if (f.name === 'rent' && (r.core || {}).rent == null && Number(p.value) === Number(f.value)) { msg.textContent = 'That is already the value.'; return; }
       put(f.name, p.value);
       if (f.kind === 'baths' && p.halfBaths != null) put('halfBaths', p.halfBaths);
       if (!changes.length) { msg.textContent = 'That is already the value.'; return; }

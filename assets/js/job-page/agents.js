@@ -27,11 +27,13 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var ui = null;   // { list, base, saved, search, all, msg } while changing the list; base: the list it started from (the saved one, or Asana's suggestion); saved: what was saved then
 
-  /* someone else saved the agents while this list was being changed: theirs, with what was added and taken off here. The lead chosen here stays first */
+  /* someone else saved the agents while this list was being changed: theirs, with what was added, taken off and put in a new order here. A lead chosen here stays first; a name that only moved up because the one before it was taken off wasn't chosen */
   function merged(mine, base, theirs) {
     var has = function (l, id) { return l.indexOf(id) !== -1; };
     var out = theirs.filter(function (id) { return has(mine, id) || !has(base, id); }).concat(mine.filter(function (id) { return !has(base, id) && !has(theirs, id); }));
-    if (mine.length && mine[0] !== base[0] && has(out, mine[0])) out = [mine[0]].concat(out.filter(function (id) { return id !== mine[0]; }));
+    var stayed = base.filter(function (id) { return has(mine, id); }), now = mine.filter(function (id) { return has(base, id); });
+    if (stayed.join() !== now.join()) { var next = mine.filter(function (id) { return has(out, id); }); out = out.map(function (id) { return has(mine, id) ? next.shift() : id; }); }
+    if (mine.length && mine[0] !== stayed[0]) out = [mine[0]].concat(out.filter(function (id) { return id !== mine[0]; }));
     return out;
   }
   function catchUp(core) {

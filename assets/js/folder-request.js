@@ -64,10 +64,10 @@
 
   function addr() { return inNode ? require('./address-aliases.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_ADDR; }
   // units splitName reads as a town, because of the space in them: ", Residence 6A", ", 10th Floor", ", Penthouse B"
-  var SPACED = /^(?:residence\s+(\S+)|(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse\s+\S+|ph\s+\S+))$/i, AFTER = /^(\d\S*\s+\S.*?)\s+(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse(?:\s+[A-Z0-9]{1,3})?|ph\s+[A-Z0-9]{1,3})$/i;   // the last: the same with no comma before it
+  var SPACED = /^(?:residence\s+(\S+)|(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse\s+\S+|ph\s+\S+))$/i, AFTER = /^(\d\S*\s+\S.*?)\s+(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse(?:\s+(?!(?:st|rd|ln|dr|ct|pl|ter|way|cir)$)[A-Z0-9]{1,3})?|ph\s+(?!(?:st|rd|ln|dr|ct|pl|ter|way|cir)$)[A-Z0-9]{1,3})$/i;   // the last: the same with no comma before it
   // a last word shaped like a unit, never an ordinal ("200 E 57th"), nor a road's own number ("123 Route 35N"); digits alone only after a street word
-  var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no|(?:state|county)\s+(?:road|rd))\.?$/i;
-  var STREET_WORD = /\b(st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square)\.?$/i;
+  var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|(?:PH|[A-Z])-[A-Z0-9]{1,4}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no|(?:state|county)\s+(?:road|rd))\.?$/i;
+  var STREET_WORD = /\b(st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square|plaza|plz|trail|trl|broadway)\.?(?:\s+(?:[nsew]|north|south|east|west))?$/i;
   function homeTyped(o) {
     o = o || {};
     var out = { address: tidy(o.address), unit: tidy(o.unit), town: tidy(o.town), clash: '', maybe: null };

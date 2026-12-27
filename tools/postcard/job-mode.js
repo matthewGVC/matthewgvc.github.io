@@ -6,7 +6,7 @@
 
    From the job: address, unit, the town (neighbourhood, else city), the price
    (Just Sold: DE's closing price, else the last price), two agents, and two
-   photos (the hero, then the next pick). The card's own: headline, message,
+   photos (the hero, then the next pick; a virtually staged one says so). The card's own: headline, message,
    sign-off, back headline, call to action, layout, bleed, the photos' crops.
    This browser's own saved card (standalone use) is never read or written.
    ============================================================ */
@@ -23,6 +23,7 @@
 
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function keyOf(name, url) { return String(name) + '|' + String(url); }
+  function pathOf(p) { return (fileOf[keyOf(p.name, p.url)] || {}).path || null; }
   /* the job's agents and the kind of card are the job's: shown, not changed here */
   function lock() {
     var pick = document.getElementById('rosterPick');
@@ -47,22 +48,35 @@
       crops = {};
       if (doc) {
         OWN.forEach(function (k) { if (k in doc) base[k] = doc[k]; });
-        (Array.isArray(doc.photos) ? doc.photos : []).forEach(function (p) { if (p && p.path) crops[p.path] = { x: p.x, y: p.y }; });
+        (Array.isArray(doc.photos) ? doc.photos : []).forEach(function (p) { if (p && p.path) crops[p.path] = { x: p.x, y: p.y, staged: p.staged || '' }; });
       }
       var f = J.fill(TOOL, base, row, { previous: prev });
       f.state.photos = [];
       B.set(f.state);
       return { redone: f.redone };
     },
-    afterLay: lock,
+    afterLay: function () {
+      lock();
+      var at = function (p) { return B.state.photos.indexOf(p); };
+      J.askStaged({ list: document.getElementById('photoList'), row: '.ph-row', idOf: at, photos: function () { return B.state.photos; },
+        pathOf: function () { return B.state.photos.map(function (p) { return { path: pathOf(p) }; }); },
+        canEdit: function () { return PM.canEdit; }, changed: function () { if (window.GVC_UNSAVED) window.GVC_UNSAVED.touch(); B.redraw(); } });
+    },
+    /* a photo that prints and may be virtually staged is never printed without the words and without anyone knowing: the desktop app says why it stopped */
+    notReady: function () {
+      var p = B.state.photos.slice(0, B.state.layout === 'band' ? 1 : 2).filter(function (x) { return !x.staged && J.stagedHint(pathOf(x)); })[0];
+      return p ? 'Is "' + p.name + '" virtually staged? Open the postcard, answer beside that photo under Photos and save, then make it again.' : null;
+    },
     wants: function (d) { return { photos: J.photosFor(TOOL, d.row, d.editedPaths) || [] }; },
     apply: function (read) {
+      // a second read (Reconnect) starts from what is on the card now, so an unsaved crop or answer stays
+      if (B.state.photos.length) this.storable().photos.forEach(function (p) { crops[p.path] = { x: p.x, y: p.y, staged: p.staged || '' }; });
       var s = clone(B.state);
       fileOf = {};
       read.photos.forEach(function (p) { fileOf[keyOf(p.name, p.src)] = { path: p.path, modified: p.modified || null }; });
       s.photos = read.photos.map(function (p) {
         var c = crops[p.path] || {};
-        return { url: p.src, name: p.name, x: Number.isFinite(+c.x) ? +c.x : 50, y: Number.isFinite(+c.y) ? +c.y : 50, w: p.w || 0 };
+        return { url: p.src, name: p.name, x: Number.isFinite(+c.x) ? +c.x : 50, y: Number.isFinite(+c.y) ? +c.y : 50, w: p.w || 0, staged: c.staged || '' };
       });
       B.set(s);
       lock();
@@ -72,10 +86,10 @@
       var s = B.state, d = {};
       OWN.forEach(function (k) { d[k] = s[k]; });
       // by the picture itself, so Make main, Remove or a dropped photo never shift a crop onto another file
-      d.photos = s.photos.map(function (p) { var f = fileOf[keyOf(p.name, p.url)]; return f ? { path: f.path, name: p.name, x: p.x, y: p.y } : null; }).filter(Boolean);
+      d.photos = s.photos.map(function (p) { var f = fileOf[keyOf(p.name, p.url)]; return f ? { path: f.path, name: p.name, x: p.x, y: p.y, staged: p.staged || '' } : null; }).filter(Boolean);
       // a crop saved for a photo Drive didn't bring in this time is kept
       Object.keys(crops).forEach(function (p) {
-        if (!d.photos.some(function (x) { return x.path === p; })) d.photos.push({ path: p, name: p.split('/').pop(), x: crops[p].x, y: crops[p].y });
+        if (!d.photos.some(function (x) { return x.path === p; })) d.photos.push({ path: p, name: p.split('/').pop(), x: crops[p].x, y: crops[p].y, staged: crops[p].staged || '' });
       });
       return d;
     },

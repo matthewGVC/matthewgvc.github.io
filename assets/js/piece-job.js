@@ -429,13 +429,13 @@
     '.vs-ask.open{color:var(--ink);background:var(--paper-2);border-left:3px solid var(--sky);padding:7px 9px}.vs-ask span{flex:1 1 150px}' +
     '.vs-ask button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--rule);border-radius:4px;padding:4px 9px;cursor:pointer}' +
     '.vs-ask button.quiet{border:0;background:none;padding:2px 0;color:var(--ink-soft);text-decoration:underline}.vs-ask button:hover{border-color:var(--sky)}';
-  /* o: { list (the panel's photo list), photos() , pathOf() , canEdit(), changed(), idOf(p) where a photo has no id of its own } — asked again each time the list is redrawn */
+  /* o: { list (the panel's photo list), photos() , pathOf() , canEdit(), changed(), idOf(p) where a photo has no id of its own, row where its line in the list isn't .img-row } — asked again each time the list is redrawn */
   function askStaged(o) {
-    var doc = o.list.ownerDocument, idOf = o.idOf || function (p) { return p.id; };
+    var doc = o.list.ownerDocument, ROW = o.row || '.img-row', idOf = o.idOf || function (p) { return p.id; };
     if (!doc.getElementById('vsAskCss')) { var st = doc.createElement('style'); st.id = 'vsAskCss'; st.textContent = ASK_CSS; doc.head.appendChild(st); }
     function draw() {
       var paths = o.pathOf();
-      Array.prototype.forEach.call(o.list.querySelectorAll('.img-row'), function (row) {
+      Array.prototype.forEach.call(o.list.querySelectorAll(ROW), function (row) {
         var p = o.photos().filter(function (x) { return String(idOf(x)) === row.dataset.id; })[0], had = row.querySelector('.vs-ask');
         if (had) had.remove();
         if (!p) return;
@@ -455,7 +455,7 @@
           b.type = 'button'; b.textContent = a[0]; b.className = a[2] || '';
           b.addEventListener('click', function () {
             p.staged = a[1]; o.changed(); draw();
-            var next = o.list.querySelector('.img-row[data-id="' + idOf(p) + '"] .vs-ask button');
+            var next = o.list.querySelector(ROW + '[data-id="' + idOf(p) + '"] .vs-ask button');
             if (next) next.focus();
           });
           box.appendChild(b);

@@ -707,9 +707,9 @@ function part(n) {
   /* ---------- a photo that may be virtually staged: asked, answered, kept ---------- */
   if (part(5)) {
   const STAGED = 'Photos/4 Virtual Staged/den.jpg';
-  const shots = async pg => pg.evaluate(() => [...document.querySelectorAll('#imgList .img-row')].map(r => { const a = r.querySelector('.vs-ask'); return [r.querySelector('.img-name').textContent, a.classList.contains('open'), a.textContent]; }));
-  const answer = async (pg, name, words) => { await pg.evaluate(([n, w]) => { const r = [...document.querySelectorAll('#imgList .img-row')].find(x => x.querySelector('.img-name').textContent === n); [...r.querySelectorAll('.vs-ask button')].find(b => b.textContent === w).click(); }, [name, words]); await pg.waitForTimeout(300); };
-  for (const [tool, path, key, frame] of [['brochure', BRO, 'images', '.cv'], ['seller', '/tools/seller-package/?listing=100-example-st-4a', 'photos', '.fcv-ph']]) {
+  const shots = async pg => pg.evaluate(() => [...document.querySelectorAll('#imgList .img-row, #photoList .ph-row')].map(r => { const a = r.querySelector('.vs-ask'); return [r.querySelector('.img-name, i').textContent, a.classList.contains('open'), a.textContent]; }));
+  const answer = async (pg, name, words) => { await pg.evaluate(([n, w]) => { const r = [...document.querySelectorAll('#imgList .img-row, #photoList .ph-row')].find(x => x.querySelector('.img-name, i').textContent === n); [...r.querySelectorAll('.vs-ask button')].find(b => b.textContent === w).click(); }, [name, words]); await pg.waitForTimeout(300); };
+  for (const [tool, path, key, frame] of [['brochure', BRO, 'images', '.cv'], ['seller', '/tools/seller-package/?listing=100-example-st-4a', 'photos', '.fcv-ph'], ['postcard-listed', '/tools/postcard/?listing=100-example-st-4a', 'photos', '.pc-photos']]) {
     const rows = rowsFor(); Object.assign(rows.properties[0], { photo_hero: STAGED, photo_order: [STAGED, 'Photos/Edited/01.jpg'] });
     const words = pg => pg.$$eval(frame + ' .vs-cap', x => x.map(c => c.textContent));
     const kept = (list, name) => (list.find(p => p.name === name) || {}).staged;

@@ -576,6 +576,13 @@ function part(n) {
   check('agents: something else on the listing changed first: the list is as it was left, and it says to save again', [await listed(), await text(p, '#agMsg')], [['john-gasdaska', 'katie-cook', 'elyse-gutman'], 'This page changed while you were choosing. Your list is still here: save it again.']);
   await t.ctx.close();
 
+  // taking the lead off isn't choosing the next name as the lead: the one the other person put first stays first; and a new order below the lead is kept
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['marli-silver', 'john-gasdaska', 'katie-cook']; r.version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-rm="0"]'); await p.click('#agSave'); await settle(p);
+  check('agents: the lead someone else chose stays, when only a name was taken off here', await listed(), ['marli-silver', 'katie-cook']);
+  await t.ctx.close();
+
   // the same while Asana's suggestion was being changed: the other person's list is not joined by names only Asana suggested
   t = await open(browser, { path: LISTING, conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['marli-silver']; r.version++; return true; } });
   p = t.page;
@@ -3579,7 +3586,7 @@ function part(n) {
       const none = async o => { const x = await see(o); const r = await text(x.page, '#stageNoTask'); await x.ctx.close(); return r; }, NOTASK = 'This listing has no Asana task, so its stage can\'t be changed from here. ';
       check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent, and a purchase of ours, are told nothing',
         [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS })],
-        [NOTASK + 'Press Link Asana at the top of the page.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
+        [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];

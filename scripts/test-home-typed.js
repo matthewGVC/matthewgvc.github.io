@@ -24,6 +24,9 @@ check('more ways a unit is written, with no comma before it', ['1 Test St Ste 20
   [['1 Test St', '200', ''], ['1 Test St', '200', ''], ['1 Test St', 'PH 2', ''], ['1 Test St', 'Penthouse A', ''], ['1 Test St', 'Penthouse', ''], ['1 Test St', '2nd Floor', 'Brick']]);
 check('a numbered road is not a unit', ['15300 State Road 7', '1 State Rd 7', '500 County Road 520', '12 County Rd 516', '9 Ste Marie Rd', '10 Penthouse Ln'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),
   ['15300 State Road 7', '1 State Rd 7', '500 County Road 520', '12 County Rd 516', '9 Ste Marie Rd', '10 Penthouse Ln'].map(a => a + '||null'));
+check('a street called Penthouse or Ph is a street', ['1 Old Penthouse Rd', '22 Ocean Ph Ct'].map(a => T(a)[0]), ['1 Old Penthouse Rd', '22 Ocean Ph Ct']);
+check('a unit with a dash, or after a direction, is asked about', ['3000 S Ocean Blvd PH-A', '4001 N Ocean Blvd B-505', '15 Union Sq W 7', '120 Broadway 1201', '1 Test Plaza 48'].map(maybe),
+  [['3000 S Ocean Blvd', 'PH-A'], ['4001 N Ocean Blvd', 'B-505'], ['15 Union Sq W', '7'], ['120 Broadway', '1201'], ['1 Test Plaza', '48']]);
 check('the same unit in both boxes is one unit', T('1 Test St #12B', '12b'), ['1 Test St', '12b', '']);
 const two = FR.homeTyped({ address: '1 Test St #12B', unit: '8F' });
 check('two different units: said, and nothing is changed', [two.clash, two.address, two.unit], ['12B', '1 Test St #12B', '8F']);

@@ -56,6 +56,10 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
 .pc-ph{position:relative;overflow:hidden;background:var(--ui-ink-soft);cursor:grab;touch-action:none;}
 .pc-ph.empty{display:flex;align-items:center;justify-content:center;cursor:default;}
 .pc-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none;pointer-events:none;}
+.vs-img{object-view-box:inset(0 0 12% 0);}   /* the strip along the foot where a staging company's own label sits */
+.vs-cap{position:absolute;right:.14in;bottom:calc(var(--bl) + .14in);z-index:3;padding:.055in .11in;background:rgba(0,39,58,.88);
+  font:800 7.5pt/1 var(--sans);letter-spacing:.13em;text-transform:uppercase;color:#fff;white-space:nowrap;pointer-events:none;}
+.f-band .vs-cap{right:calc(var(--bl) + .14in);bottom:.14in;}   /* the band is under this photo, so its foot isn't the card's edge */
 .pc-ph.over{outline:3px solid var(--sky);outline-offset:-3px;}
 
 /* the team's lines on every front */
@@ -153,6 +157,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
 .ph-row b{display:block;font:800 10px var(--sans);letter-spacing:.06em;color:var(--navy);}
 .ph-row i{display:block;font:400 9.5px var(--ui-mono);font-style:normal;color:var(--ui-ink-soft);margin-top:2px;overflow-wrap:anywhere;}
 .ph-acts{display:flex;gap:6px;}
+.ph-row .vs-ask{grid-column:1/-1;}
 </style>
 <style id="pagesize">@page{size:9.21in 6.21in;margin:0;}</style>
 </head>
@@ -380,8 +385,8 @@ function addrCaps(withStreet) {
 function photoSlot(i) {
   const ph = state.photos[i];
   if (!ph) return '<div class="pc-ph empty" data-slot="' + i + '"><span class="pc-stamp">Photo needed</span></div>';
-  return '<div class="pc-ph" data-slot="' + i + '"><img src="' + ph.url + '" alt="" ' +
-    'style="object-position:' + ph.x + '% ' + ph.y + '%"></div>';
+  return '<div class="pc-ph" data-slot="' + i + '"><img' + (ph.staged === 'yes' ? ' class="vs-img"' : '') + ' src="' + ph.url + '" alt="" ' +
+    'style="object-position:' + ph.x + '% ' + ph.y + '%">' + (ph.staged === 'yes' ? '<div class="vs-cap">Virtually staged</div>' : '') + '</div>';
 }
 
 function frontPanel() {
@@ -524,7 +529,7 @@ function paintPhotoList() {
   showWarn('#warnPhotos', []);
   state.photos.forEach((ph, i) => {
     const row = document.createElement('div');
-    row.className = 'ph-row';
+    row.className = 'ph-row'; row.dataset.id = i;
     row.innerHTML = '<img src="' + ph.url + '" alt=""><div><b>' + (i === 0 ? 'Main photo' : 'Second photo') + '</b><i>' + esc(ph.name) + '</i></div>' +
       '<div class="ph-acts">' +
         (i === 1 ? '<button type="button" class="btn sm ghost" data-act="swap">Make main</button>' : '') +
@@ -658,7 +663,7 @@ function sanitize(s) {
   const num = (v, d) => Number.isFinite(+v) && v !== '' && v !== null ? +v : d;
   base.photos = (Array.isArray(given.photos) ? given.photos : [])
     .filter(p => p && typeof p === 'object' && typeof p.url === 'string' && INLINE.test(p.url)).slice(0, 2)
-    .map(p => ({ url: p.url, name: String(p.name == null ? '' : p.name), x: num(p.x, 50), y: num(p.y, 50), w: num(p.w, 0) }));
+    .map(p => ({ url: p.url, name: String(p.name == null ? '' : p.name), x: num(p.x, 50), y: num(p.y, 50), w: num(p.w, 0), staged: p.staged === 'yes' || p.staged === 'no' ? p.staged : '' }));
   base.agents = base.agents.filter(a => typeof a === 'string').slice(0, 2);
   if (base.kind !== 'sale') base.kind = 'sold';
   if (base.layout !== 'band') base.layout = 'panel';

@@ -74,6 +74,7 @@ const TIDY = 'join-copies-2';   // the marker in calendar-sync.json that the one
 const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once
+const CALENDAR_A_DAY = 120;   // the calendar's own share of the 300 questions a day (helper/usage.js): the folder guesses always have the rest
 const ASK_PARALLEL = 4;     // Claude calls in flight at once
 
 /* run fn over items with at most `n` in flight; the first error stops new work and is thrown once the rest settle */
@@ -125,9 +126,14 @@ async function runCalendar(o) {
      way the events stay queued, the log says why once, and the run ends as a normal one. */
   const usage = o.usage || Usage.createUsage(home, { claudeADay: o.asksADay, now: nowMs });
   let stopped = null;   // why no more questions go out this run
+  const own = o.asksADay || CALENDAR_A_DAY;
   const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
   const ask = async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
+    if ((usage.status().jobs.calendar || 0) >= own) {
+      stopped = 'the calendar\'s ' + own + ' questions for today are used; the rest wait for tomorrow';
+      throw Object.assign(new Error(stopped), { stopAsking: true });
+    }
     try { return await guarded(prompt, schema); }
     catch (e) {
       if (e && e.stopAsking) { stopped = e.message; throw e; }

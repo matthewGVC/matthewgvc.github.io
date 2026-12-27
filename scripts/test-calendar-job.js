@@ -827,6 +827,11 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('limit: a later run the same day asks nothing more', [asked2.length, r2.waiting], [5, 7]);
     r2 = await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: stubAsk(asked2), asksADay: 5, budgetMs: 1e9, now: NOW + 86400000, log: () => {} });
     check('limit: the next day it carries on', [asked2.length, r2.waiting], [10, 2]);
+    /* the calendar's own share */
+    const h3 = freshHome('share'), g3 = fakeGoogle(NYC_LIST), asked3 = [], lines3 = [];
+    for (let i = 0; i < 130; i++) g3.put('c-all', mk('s' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
+    const r3 = await runCalendar({ cfg: cfgFor(h3), client: stubDb({ places: [PLACE], properties: [DEAL] }), cal: g3, ask: stubAsk(asked3), budgetMs: 1e9, log: m => lines3.push(m) });
+    check('limit: the calendar never takes more than 120 of the day\'s questions, and says so', [asked3.length, r3.waiting, lines3.some(l => /the calendar's 120 questions for today are used/.test(l))], [120, 10, true]);
     check('limit: 300 a day across every job unless told otherwise', require('../helper/usage.js').CLAUDE_A_DAY, 300);
   }
 

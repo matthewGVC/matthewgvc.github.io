@@ -19,6 +19,7 @@ What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
 - The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we list is a listing showing; a final walk-through, closing or inspection is never a showing.
 - Addresses match however the team spells them: no apostrophe, "BDWY", "929 Park-4C" (`even` in `match.js`).
 - One showing written under two titles counts once, even when a meeting starts at the same time (`decideCluster` in `job.js`).
+- The calendar asks at most 120 of the 300 questions a day (`CALENDAR_A_DAY` in `job.js`); the rest wait for the next day.
 - Only the notes of a showing or an open house are asked about for feedback.
 
 ## Showings and their feedback

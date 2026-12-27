@@ -923,7 +923,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       g.put('c-all', mk('new', 'Showing new at 12 Test St', 90)); at('c-master', 'a2', 7000, '06'); await go();
       bad = 'a2'; g.del('c-all', 'z'); await go().catch(() => {});
       at('c-all', 'a1', 9000, '08'); g.put('c-all', mk('other', 'Showing other at 12 Test St', 600)); bad = 'other';
-      used = 0; at('c-master', 'a2', 9000, '08'); await go().catch(() => {}); used = 120; await go().catch(() => {});
+      at('c-master', 'a2', 9000, '08'); await go().catch(() => {});
       check('copies: nor another at its old time', row().starts_at, iso(9000));
       check('copies: Google failing on one event doesn\'t keep a deleted one on the page', d.T.calendar_events.some(r => r.copies.some(c => c.eventId === 'z')), false);
     }

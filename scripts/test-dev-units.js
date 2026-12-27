@@ -101,6 +101,24 @@ function run(db) { const logged = []; return syncDevUnits(db, { now: NOW, log: m
   await run(db);
   check('Casa Avenida\'s unit 2 joins Casa Avenida', [db.T.properties.length, db.T.properties[0].dev_project_id, db.T.properties[0].slug], [1, 'd-ca', '102-se-5th-ave-residence-2']);
 
+  /* Elliman renames a unit: the deal, its label and its place follow; its slug (the page's address) stays */
+  const casa = (u, seen, over) => Object.assign(unit('7201', u, 'Pending', { property_id: 'p-8', last_seen: seen, raw: { street: '102 SE 5TH AVE', unit: u, status: 'Pending', city: 'Delray Beach', state: 'FL' } }), over || {});
+  const eight = () => ({ id: 'p-8', slug: '102-se-5th-ave-residence-8', label: '102 SE 5th Ave - 8', stage: 'In contract', stage_source: 'DE', dev_project_id: 'd-ca', market: 'FL', asana_gid: null, de_listing_id: '7201',
+    kind: 'sale', units: ['8'], place_id: 'pl-8', core: { address: '102 SE 5th Ave', unit: '8', city: 'Delray Beach', beds: 4 } });
+  const pl8 = { id: 'pl-8', slug: '102-se-5th-ave-residence-8', key: 'FL|102 se 5|8', address: '102 SE 5th Ave', town: 'Delray Beach', market: 'FL', dev_project_id: 'd-ca' };
+  db = fakeDb({ dev_projects: [CASA], places: [pl8], properties: [eight()], de_listings: [casa('A', '2026-11-05T07:00:00Z')] });
+  await run(db); await run(db);
+  const now8 = db.T.properties[0];
+  check('a unit Elliman renames is followed, once', [db.T.properties.length, now8.label, now8.core.unit, now8.core.beds, now8.units, now8.slug, now8.place_id, db.T.places.length, db.T.places[0].key,
+    db.T.changes.map(c => [c.field, c.old_value, c.new_value])],
+    [1, '102 SE 5th Ave - A', 'A', 4, ['A'], '102-se-5th-ave-residence-8', 'pl-8', 1, 'FL|102 se 5|A', [['unit', '8', 'A'], ['label', '102 SE 5th Ave - 8', '102 SE 5th Ave - A']]]);
+  db = fakeDb({ dev_projects: [CASA], places: [pl8], properties: [eight()], de_listings: [casa('A', '2026-11-05T07:00:00Z'), casa('8', '2026-11-05T07:00:00Z', { de_listing_id: '7299' })] });
+  await run(db);
+  check('not while Elliman\'s other list still has the old name', [db.T.properties[0].core.unit, db.T.changes.length], ['8', 0]);
+  db = fakeDb({ dev_projects: [CASA], places: [pl8], properties: [eight(), Object.assign(eight(), { id: 'p-a', slug: 'a', de_listing_id: '7300', label: '102 SE 5th Ave - A', units: ['A'], place_id: null, core: { address: '102 SE 5th Ave', unit: 'A' } })], de_listings: [casa('A', '2026-11-05T07:00:00Z')] });
+  out = await run(db);
+  check('not when another home already has the name, and it is logged', [db.T.properties[0].core.unit, out.logged.length], ['8', 1]);
+
   /* ---------- stage ---------- */
   db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7001', 'B', 'Pending'), unit('7002', 'C', 'ActiveUnderContract')] });
   await run(db);

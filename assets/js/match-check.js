@@ -646,14 +646,14 @@
         add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
           { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
-        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + '. On its page, Matt can link its folder, or an ops manager can make one.', { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + (job.dev_project_id ? '. Matt links its folder on its page.' : '. On its page, Matt can link its folder, or an ops manager can make one.'), { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
         add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Matt links it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
       }
     }
     var aDrive = f['🛜 Google Drive Link'] || null;
     if (a && aDrive && drive && drive.folderId && folderIdOf(aDrive) && folderIdOf(aDrive) !== drive.folderId) {
-      add('M6', 'M6:link', 'Asana\'s Drive Link points to a different folder than the one linked here. Put this folder\'s link in Asana, or link the other one here.', { asana: folderIdOf(aDrive), linked: drive.folderId }, 'Asana');
+      add('M6', 'M6:link', 'Asana\'s Drive Link points to a different folder than the one linked here. If this folder is right, put its link in Asana; if the other is, Matt links it here.', { asana: folderIdOf(aDrive), linked: drive.folderId }, 'Asana');
     }
 
     /* M7: a link empty in Asana while the workspace knows it (the line carries the link) */

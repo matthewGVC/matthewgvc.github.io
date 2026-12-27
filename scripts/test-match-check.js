@@ -206,7 +206,7 @@ check('M6: Off market without a folder: flagged, in plain words', has(M.check(jo
   asana: { status: 'Listing Removed', section: 'Listing Removed', stageFromStatus: 'Off market', stageFromSection: 'Off market' } }), ctx()), 'M6').map(m => [m.text, m.fixAt]),
   [['No Drive folder is linked, and the listing is off market. On its page, Matt can link its folder, or an ops manager can make one.', 'Drive']]);
 check('M6: Asana Drive Link points to another folder', has(M.check(job(), ctx({ drive: { folderId: 'zzz999' } })), 'M6').map(m => [m.text, m.fixAt]),
-  [['Asana\'s Drive Link points to a different folder than the one linked here. Put this folder\'s link in Asana, or link the other one here.', 'Asana']]);
+  [['Asana\'s Drive Link points to a different folder than the one linked here. If this folder is right, put its link in Asana; if the other is, Matt links it here.', 'Asana']]);
 check('M6: same folder → nothing', has(M.check(job(), ctx({ drive: { folderId: 'abc123' } })), 'M6').length, 0);
 
 /* ---------- M7: links empty in Asana while the workspace knows them ---------- */
@@ -495,6 +495,7 @@ check('M18: an AI guess says so, with its reason, and asks for a check (D123)', 
     { candidate: AIC, stage: 'Live', by: 'ai', why: 'Sampleton is the seller and 6A the unit' }]]]);
 check('M18: an AI guess with no reason still says AI guess', has(M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai' } })), ctx()), 'M18').map(m => m.text),
   ['AI guess, not a match: this listing\'s folder may be ' + AIC + '. Check it before you link it.']);
+check('M6: a home in a development: nobody can make its folder from its page, so Matt links it', has(M.check(job(Object.assign({}, noFolder, { dev_project_id: 'd1' })), ctx()), 'M6').map(m => / Matt links its folder on its page\.$/.test(m.text)), [true]);
 check('M18: no candidate keeps M6', [has(M.check(job(noFolder), ctx()), 'M6').length, has(M.check(job(noFolder), ctx()), 'M18').length], [1, 0]);
 check('M18: a linked folder: nothing', has(M.check(job({ scan: { candidate: CAND } }), ctx()), 'M18').length, 0);
 check('M18: Off market: the folder found is offered too (D88)', has(M.check(job(Object.assign({}, noFolder, { stage: 'Off market', de_stage: null, de_listing_id: null, de: null, scan: { candidate: CAND },

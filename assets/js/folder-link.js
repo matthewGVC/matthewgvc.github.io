@@ -103,7 +103,7 @@
     return P.call('/rest/v1/' + table + '?id=eq.' + encodeURIComponent(row.id) + '&version=eq.' + encodeURIComponent(row.version), {
       method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ drive_folder: folder, folder_state: 'linked' })
     }).then(function (rows) {
-      if (!rows || !rows.length) { var e = new Error('Someone changed this job meanwhile. Reload the page and link it again.'); e.conflict = true; throw e; }
+      if (!rows || !rows.length) { var e = new Error('Someone else changed this meanwhile. Reload the page and link it again.'); e.conflict = true; throw e; }
       var c = { field: 'drive_folder', old_value: row.drive_folder || null, new_value: folder, source: 'Matt' };
       c[OWNER[table]] = row.id;
       // the folder is saved by now; if only the log entry fails, say so rather than invite a retry that can only conflict
@@ -125,7 +125,7 @@
         '<form id="lkForm" style="display:flex;gap:8px;margin-top:12px"><input id="lkUrl" type="url" placeholder="Or paste the folder\'s Google Drive link" aria-label="The folder\'s Google Drive link" style="flex:1;min-width:0;font:inherit;font-size:13.5px;padding:7px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--paper);color:var(--ink)"><button type="submit" class="b" id="lkUse">Use link</button></form>' +
         '<p id="lkMsg" role="alert" style="min-height:1.2em;color:var(--danger);font-size:13px;margin:10px 0 0"></p>' +
         '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="lkCancel">Cancel</button></div>';
-      d.querySelector('#lkWhat').textContent = o.job.name + '. Nothing on Drive is moved or renamed; the job just remembers where its folder is.';
+      d.querySelector('#lkWhat').textContent = o.job.name + '. Nothing on Drive is moved or renamed; the workspace just remembers where its folder is.';
       var msg = d.querySelector('#lkMsg'), list = d.querySelector('#lkList');
       var opener = doc.activeElement, saved = false, busy = false;
       var done = function (ok) { d.close(); d.remove(); if (opener && opener.focus) opener.focus(); resolve(ok); };
@@ -157,7 +157,7 @@
 
       (D ? D.state() : Promise.resolve('not-connected')).then(function (s) {
         if (s !== 'connected') {
-          list.innerHTML = '<p class="soft">Connect Drive (top right) to look for this job\'s folder.</p>';
+          list.innerHTML = '<p class="soft">Connect Drive (top right) to look for its folder.</p>';
           d.querySelector('#lkUrl').disabled = true; d.querySelector('#lkUse').disabled = true;
           return;
         }

@@ -1122,7 +1122,7 @@ function part(n) {
   await t.page.waitForSelector('dialog.gvc-link button[data-i]');
   await t.page.click('dialog.gvc-link button[data-i="0"]');
   await t.page.waitForTimeout(400);
-  check('link: conflict refused, not overwritten', [(await text(t.page, '#lkMsg')).includes('Someone changed this job'), t.writes.some(w => /^POST changes/.test(w))], [true, false]);
+  check('link: conflict refused, not overwritten', [(await text(t.page, '#lkMsg')).includes('Someone else changed this'), t.writes.some(w => /^POST changes/.test(w))], [true, false]);
   await t.ctx.close();
 
   // while a link is saving, Cancel and Escape wait for it

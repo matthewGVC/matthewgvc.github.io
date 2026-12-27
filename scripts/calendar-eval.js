@@ -4,8 +4,8 @@
      node scripts/calendar-eval.js <labels.jsonl> --model <id> [--sample <sample.jsonl>] [--limit n] [--subscription]
 
    --subscription asks through this PC's Claude Code sign-in (helper/claude-via.js), never the paid key. It stays inside the
-   150 questions a day the subscription is allowed, counted with the desktop app's own (usage.json, read before each
-   question, never written), so the whole set takes several nights: the answers are kept in
+   150 questions a day the subscription is allowed, in one count with the desktop app's own (helper/usage.js),
+   so the whole set takes several nights: the answers are kept in
    exports\calendar-eval-<model>-answers.json and each run carries on, the likeliest to go wrong first. It is scored
    when every label has an answer.
 
@@ -69,25 +69,14 @@ const risk = l => (l.work === 'no' ? 0 : l.work === 'unsure' ? 4 : l.kind === 'b
 const DAY_LIMIT = 150, SPARE = 10;   // the subscription's allowance for a day (claude-via.js CLI_A_DAY), less a few left for the app
 /* o: { labels, byKey, places, model, home, file, ask?, now? } → { <key>: verdict } of all that are answered so far */
 async function overNights(o) {
-  const now = o.now || Date.now, p = n => String(n).padStart(2, '0');
-  const today = () => { const d = new Date(now()); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   let s = { model: o.model, answers: {} };
   if (fs.existsSync(o.file)) s = JSON.parse(fs.readFileSync(o.file, 'utf8'));   // a damaged file stops the run: its answers aren't thrown away
-  const write = (f, d) => { fs.writeFileSync(f + '.tmp', JSON.stringify(d)); fs.renameSync(f + '.tmp', f); };
-  const save = () => write(o.file, s);
-  const countFile = path.join(path.dirname(o.file), 'calendar-eval-asked.json');   // one count for the day, whichever model is tested
-  const appAsked = () => {
-    const f = path.join(o.home, 'usage.json');
-    if (!fs.existsSync(f)) return 0;
-    const u = JSON.parse(fs.readFileSync(f, 'utf8'));
-    return u.day === today() ? Number(u.claude) || 0 : 0;
-  };
+  const save = () => { fs.writeFileSync(o.file + '.tmp', JSON.stringify(s)); fs.renameSync(o.file + '.tmp', o.file); };
+  const usage = require('../helper/usage.js').createUsage(o.home, { now: o.now });   // the desktop app's own count for the day, which these go into too
   const cli = o.ask || require('../helper/claude-via.js').cliAsk({ model: o.model });
   const ask = async (prompt, schema) => {
-    let n = fs.existsSync(countFile) ? JSON.parse(fs.readFileSync(countFile, 'utf8')) : {};
-    if (n.day !== today()) n = { day: today(), asked: 0 };
-    if (n.asked + appAsked() >= DAY_LIMIT - SPARE) throw Object.assign(new Error('today\'s questions are used'), { stop: true });
-    n.asked++; write(countFile, n);   // counted before it is asked, so a crash never asks for free
+    if (usage.status().claude >= DAY_LIMIT - SPARE) throw Object.assign(new Error('today\'s questions are used'), { stop: true });
+    usage.count('calendar test');   // counted before it is asked, so a crash never asks for free
     return cli(prompt, schema);
   };
   let failedInARow = 0;

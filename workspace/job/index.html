@@ -48,8 +48,12 @@
 #actMsg:empty{display:none}
 /* the agents, top right: a button that opens their card for a listing, plain for a development */
 .who{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
-button.who{cursor:pointer}
+button.who{cursor:pointer;flex-wrap:nowrap;padding:8px 14px 8px 12px;border:1px solid var(--gvc-line);border-radius:14px;background:var(--gvc-card)}
+button.who:hover{border-color:var(--gvc-link)}
 button.who:hover b{color:var(--gvc-link)}
+.who-v{flex:none;color:var(--gvc-text-2);transition:transform .2s}
+.who[aria-expanded="true"] .who-v{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.who-v{transition:none}}
 .who-1{display:inline-flex;align-items:center;gap:12px}
 .who .faces{gap:0;flex-wrap:nowrap}
 .who .faces img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:var(--gvc-paper-2);box-shadow:0 0 0 2px var(--gvc-page)}

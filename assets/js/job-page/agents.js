@@ -25,7 +25,21 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var ui = null;   // { list, search, all, msg } while changing the list
+  var ui = null;   // { list, base, saved, search, all, msg } while changing the list; base: the list it started from (the saved one, or Asana's suggestion); saved: what was saved then
+
+  /* someone else saved the agents while this list was being changed: theirs, with what was added and taken off here. The lead chosen here stays first */
+  function merged(mine, base, theirs) {
+    var has = function (l, id) { return l.indexOf(id) !== -1; };
+    var out = theirs.filter(function (id) { return has(mine, id) || !has(base, id); }).concat(mine.filter(function (id) { return !has(base, id) && !has(theirs, id); }));
+    if (mine.length && mine[0] !== base[0] && has(out, mine[0])) out = [mine[0]].concat(out.filter(function (id) { return id !== mine[0]; }));
+    return out;
+  }
+  function catchUp(core) {
+    var now = core.agentIds || [];
+    if (!ui || JSON.stringify(now) === JSON.stringify(ui.saved)) return;
+    ui.list = merged(ui.list, ui.base, now); ui.base = now.slice(); ui.saved = now.slice();
+    ui.msg = 'Someone else changed the agents. This is their list with your changes. Check it, then save.';
+  }
 
   var agent = function (id) { return global.GVC_AGENT ? global.GVC_AGENT(id) : null; };
   var nameOf = function (id) { var a = agent(id); return a ? a.name : 'Unknown agent (' + id + ')'; };
@@ -63,7 +77,7 @@
     var esc = ctx.esc, a = agent(id);
     var pic = a ? '<img class="aph" src="' + esc(a.face) + '" alt="">' : '<span class="aph">' + ctx.I('people') + '</span>';
     var reach = a && !edit ? [a.mobile || a.phone ? 'M ' + (a.mobile || a.phone) : '', a.email || ''].filter(Boolean) : [];
-    var who = a ? '<div class="an">' + esc(a.name) + (i === 0 ? ' <span class="chip">Lead</span>' : '') + '</div><div class="at">' + esc(a.title) + '</div>' +
+    var who = a ? '<div class="an">' + esc(a.name) + (i === 0 ? ' <span class="chip">Point person</span>' : '') + '</div><div class="at">' + esc(a.title) + '</div>' +
                   (reach.length ? '<div class="at ac">' + reach.map(esc).join('<br>') + '</div>' : '')
                 : '<div class="an">' + esc('Unknown agent (' + id + ')') + '</div><div class="at">No longer on the roster</div>';
     var btn = '';
@@ -93,6 +107,7 @@
     var esc = ctx.esc, core = ctx.row.core || {}, ids = core.agentIds || [], sug = core.suggestedAgentIds || [];
     var point = (ctx.row.asana || {}).pointPerson || null, conf = core.agentsConfirmed || null;
     var body = '';
+    catchUp(core);
     if (ui) {
       body = (ui.list.length ? '<ol class="agents">' + ui.list.map(function (id, i) { return person(id, i, ctx, true); }).join('') + '</ol>' : '<p class="soft">No agents picked.</p>') +
         picker(ctx) + '<div class="fbtn"><button class="b primary sm" type="button" id="agSave">Save agents</button><button class="b sm" type="button" id="agCancel">Cancel</button></div>';
@@ -106,7 +121,7 @@
         body += '<p class="aw-n" role="note">' + ctx.I('alert') + esc('Asana\'s Point Person now suggests ' + sug.map(nameOf).join(', ') + '. The confirmed agents stay; if they are right, ask the team to update the Point Person in Asana.') + '</p>';
       }
     } else if (sug.length) {
-      body = '<p class="asug">' + esc('Asana suggests ' + sug.map(nameOf).join(', ') + (point ? ' (from ' + point + ')' : '') + '. Confirm?') + '</p>';
+      body = '<p class="asug">' + esc('Asana suggests ' + sug.map(nameOf).join(', ') + (point ? ' (from ' + point + ')' : '') + (ctx.canAgents ? '. Confirm?' : '. Not confirmed yet.')) + '</p>';
     } else {
       body = '<p class="soft">No agents yet' + (point ? '. Asana\'s Point Person is ' + esc(point) : '') + '.</p>';
     }
@@ -133,8 +148,8 @@
   function people(ids, plain) {
     var esc = global.GVC_ESC, who = function (main, small) { return '<span class="who-n"><b>' + esc(main) + '</b>' + (plain ? '' : '<small>' + esc(small) + '</small>') + '</span>'; };
     var pic = function (id) { var a = agent(id); return a ? '<img src="' + esc(a.face) + '" alt="">' : ''; };
-    return ids.length < 3 ? ids.map(function (id, i) { return '<span class="who-1"><span class="faces">' + pic(id) + '</span>' + who(nameOf(id), i ? 'Agent' : 'Lead agent') + '</span>'; }).join('')
-      : '<span class="faces">' + ids.slice(0, 4).map(pic).join('') + '</span>' + who(plain ? ids.map(nameOf).join(', ') : nameOf(ids[0]), 'Lead agent, with ' + (ids.length - 1) + ' more');
+    return ids.length < 3 ? ids.map(function (id, i) { return '<span class="who-1"><span class="faces">' + pic(id) + '</span>' + who(nameOf(id), i ? 'Agent' : 'Point person') + '</span>'; }).join('')
+      : '<span class="faces">' + ids.slice(0, 4).map(pic).join('') + '</span>' + who(plain ? ids.map(nameOf).join(', ') : nameOf(ids[0]), 'Point person, with ' + (ids.length - 1) + ' more');
   }
   function show(ids) { return ids.length ? '<div class="who">' + people(ids, true) + '</div>' : ''; }
   function faces(ctx, plain) {
@@ -142,8 +157,12 @@
     var point = (ctx.row.asana || {}).pointPerson || '';
     if (!ids.length && !ctx.canAgents && !sug.length && !point) return '';   // a reader has nothing to open
     return '<button class="who" type="button" id="agentsBtn"' + JP.fold.attrs('agents', needs(ctx)) + '>' + (ids.length ? people(ids, plain)
-      : '<span class="who-n"><b>' + (!ctx.canAgents ? 'No agents yet' : sug.length ? 'Confirm the agents' : 'Add the agents') + '</b>' + (sug.length || point ? '<small>' + ctx.esc(sug.length ? sug.map(nameOf).join(', ') : point) + '</small>' : '') + '</span>') + '</button>';
+      : ctx.canAgents ? named(sug.length ? 'Confirm the agents' : 'Add the agents', sug.length ? sug.map(nameOf).join(', ') : point)
+      : sug.length ? named(sug.map(nameOf).join(', '), 'Not confirmed yet') : named('No agents yet', point)) + CHEVRON + '</button>';
   }
+
+  var CHEVRON = '<svg class="who-v" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function named(main, small) { return '<span class="who-n"><b>' + global.GVC_ESC(main) + '</b>' + (small ? '<small>' + global.GVC_ESC(small) + '</small>' : '') + '</span>'; }
 
   function wire(host, ctx) {
     var r = ctx.row, core0 = r.core || {};
@@ -160,16 +179,20 @@
       core.agentsConfirmed = { from: list.slice(), on: ctx.W.today(), by: global.GVC_PROPS.realName(ctx.me) || 'Matt' };
       return JP.save(ctx.table, r, { core: core }, [{ field: 'agentIds', old_value: before, new_value: list }])
         .then(function () { ui = null; return JP.reload(); }, function (e) {
-          if (ui) ui.msg = e.message;
           var m = global.document.getElementById('agMsg');
-          if (e.conflict) { if (m) m.textContent = e.message; return; }
+          // someone else saved this listing first: the page has been read again and says what changed (catchUp), or that nothing in this list did
+          if (e.conflict) { if (m && !(ui && ui.msg)) m.textContent = ui ? 'This page changed while you were choosing. Your list is still here: save it again.' : e.message; return; }
+          if (ui) ui.msg = e.message;
           host.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
           if (m) m.textContent = e.message;
         });
     };
     on('#agRetry', function () { save((core0.agentIds || []).slice()); });
     on('#agConfirm', function () { save((core0.suggestedAgentIds || []).slice()); });
-    on('#agChange', function () { ui = { list: (core0.agentIds && core0.agentIds.length ? core0.agentIds : core0.suggestedAgentIds || []).slice(), search: '', all: false, msg: '' }; redraw(); });
+    on('#agChange', function () {
+      var from = core0.agentIds && core0.agentIds.length ? core0.agentIds : core0.suggestedAgentIds || [];
+      ui = { list: from.slice(), base: from.slice(), saved: (core0.agentIds || []).slice(), search: '', all: false, msg: '' }; redraw();
+    });
     host.querySelectorAll('[data-drop]').forEach(function (b) {
       b.addEventListener('click', function () { save((core0.agentIds || []).filter(function (id) { return id !== b.dataset.drop; })); });
     });
@@ -186,7 +209,7 @@
       var n = host.querySelector('#agSearch'); n.focus(); n.setSelectionRange(at, at);
     });
     on('#agCancel', function () { ui = null; redraw(); });
-    on('#agSave', function () { save(ui.list.slice()); });
+    on('#agSave', function () { ui.msg = ''; save(ui.list.slice()); });
   }
 
   JP.agents = { html: html, faces: faces, show: show, needs: needs, wire: wire, whyNot: whyNot };

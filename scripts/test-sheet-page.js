@@ -571,6 +571,20 @@ function part(n) {
   check('left off: still off when it opens again', [(await st(t.page)).commonCharges, !!(await st(t.page)).taxesMonthly], ['', true]);
   await t.ctx.close();
 
+  // the Listing URL typed on the sheet (its QR code and Web ID) is still there after a save (2026-12-27); an untouched one follows the listing
+  const typeLink = async v => { await t.page.$eval('[data-field="listingUrl"]', el => { for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; }); await t.page.fill('[data-field="listingUrl"]', v); await t.page.evaluate(() => GVC_PIECEMODE.saveSheet()); return t.pieces[0].p_state; };
+  for (const [name, v] of [['typed', 'https://www.elliman.com/new-york-city/100-example-st/4a/7777'], ['cleared', '']]) {
+    t = await open(browser, { documents: [FRESH] });
+    const kept = await typeLink(v); await t.ctx.close();
+    t = await open(browser, { documents: [Object.assign({}, FRESH, { state: kept })] });
+    check('a Listing URL ' + name + ' on the sheet is still ' + name + ' when it opens again', [(await st(t.page)).listingUrl, await t.page.inputValue('[data-field="listingUrl"]')], [v, v]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { documents: [FRESH] });
+  await t.page.evaluate(() => GVC_PIECEMODE.saveSheet());
+  check('a Listing URL nobody changed is not kept with the sheet: it follows the listing', 'linkTyped' in t.pieces[0].p_state, false);
+  await t.ctx.close();
+
   // the sheet's own fact save, then the request
   t = await open(browser, {});
   await t.page.evaluate(() => { window.__test.state.commonCharges = '$2,400'; });

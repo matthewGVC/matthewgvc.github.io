@@ -141,9 +141,11 @@
         ['photos', 'heroIndex', 'secondaryIndex', 'secondaryPhoto', 'floorplan', 'floorplan2', 'floorplanFrom'].forEach(function (k) { delete saved[k]; });
       }
       var leftOut = saved && Array.isArray(saved.leftOut) ? saved.leftOut : [];
-      if (saved) delete saved.leftOut;
+      var typed = saved && typeof saved.linkTyped === 'string' ? saved.linkTyped : null;   // the Listing URL as typed on this sheet (blank: left off)
+      if (saved) { delete saved.leftOut; delete saved.linkTyped; }
       SH.LIBRARY.setDoc(saved);
       var f = SJ.fill(SH.state, row, { previous: prev, leftOut: leftOut });
+      if (typed !== null) f.state.listingUrl = typed;
       kept = f.kept; laidRow = row;
       f.state.photos = []; f.state.heroIndex = 0; f.state.secondaryIndex = null;
       f.state.floorplan = null; f.state.floorplan2 = null;
@@ -217,6 +219,9 @@
       d.floorplanFrom = planFrom();
       var out = SJ.leftOut(SH.state, laidRow || PM.row);
       if (out.length) d.leftOut = out;   // figures the job holds that this sheet leaves off
+      // a link typed here is the sheet's own (the QR code, the Web ID): kept with it while it isn't the listing's own link
+      var link = String(SH.state.listingUrl || '').trim();
+      if (link !== (SJ.listingUrlOf(laidRow || PM.row) || '')) d.linkTyped = link;
       return d;
     },
     /* the sheet as it prints: the two photos and the plans inline, nothing else in the tray */

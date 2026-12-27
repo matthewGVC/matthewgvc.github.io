@@ -275,7 +275,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
       if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
-      if (opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
+      if (typeof opts.conflict === 'function' ? opts.conflict(T, saves.length) : opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });   // a function: what the other person saved goes on the rows first
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       if (opts.keepSaves) Object.assign(row, body.p_set, { version: row.version + 1 });   // the page's next read has what was saved
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, body.p_set, { version: row.version + 1 })) });
@@ -555,6 +555,32 @@ function part(n) {
   await p.click('[data-drop="gone-agent"]');
   await settle(p);
   check('agents: × removes the unknown id', t.saves[0] && t.saves[0].p_set.core.agentIds, ['katie-cook']);
+  await t.ctx.close();
+
+  // someone else saves the listing while the agents are being changed (2026-12-27): nothing chosen here is lost, and theirs is not written over
+  const agentRows = () => { const R = rowsFor(); R.properties[0].core.agentIds = ['john-gasdaska', 'katie-cook']; R.properties[0].core.agentsConfirmed = { from: ['john-gasdaska', 'katie-cook'], on: ymd(NOW), by: 'Matt Bloomfield' }; return R; };
+  const listed = () => p.$$eval('#agentsCard .agent', e => e.map(x => x.dataset.id));
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['john-gasdaska', 'katie-cook', 'marli-silver']; r.version++; return true; } });
+  p = t.page;
+  check('agents: the first is named as the point person, and only the first', await p.$$eval('#agentsCard .agent .chip', e => e.map(x => [x.closest('.agent').dataset.id, x.textContent])), [['john-gasdaska', 'Point person']]);
+  await p.click('#agChange'); await p.click('#agentsCard [data-rm="1"]'); await p.click('#agentsCard [data-add="elyse-gutman"]'); await p.click('#agSave'); await settle(p);
+  check('agents: someone else changed them first: their list with these changes, still open, and it says so', [await listed(), await text(p, '#agMsg'), await p.isEnabled('#agSave')],
+    [['john-gasdaska', 'marli-silver', 'elyse-gutman'], 'Someone else changed the agents. This is their list with your changes. Check it, then save.', true]);
+  await p.click('#agSave'); await settle(p);
+  check('agents: then Save keeps both people\'s changes', t.saves[1] && t.saves[1].p_set.core.agentIds, ['john-gasdaska', 'marli-silver', 'elyse-gutman']);
+  await t.ctx.close();
+
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; T.properties[0].version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-add="elyse-gutman"]'); await p.click('#agSave'); await settle(p);
+  check('agents: something else on the listing changed first: the list is as it was left, and it says to save again', [await listed(), await text(p, '#agMsg')], [['john-gasdaska', 'katie-cook', 'elyse-gutman'], 'This page changed while you were choosing. Your list is still here: save it again.']);
+  await t.ctx.close();
+
+  // the same while Asana's suggestion was being changed: the other person's list is not joined by names only Asana suggested
+  t = await open(browser, { path: LISTING, conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['marli-silver']; r.version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-add="elyse-gutman"]'); await p.click('#agSave'); await settle(p);
+  check('agents: a suggestion being changed never adds its own names to a list someone saved', await listed(), ['marli-silver', 'elyse-gutman']);
   await t.ctx.close();
   }
 
@@ -3112,7 +3138,7 @@ function part(n) {
         const none = rowsFor(); delete none.properties[0].core.agentIds; delete none.properties[0].core.agentsConfirmed; none.properties[0].core.suggestedAgentIds = ['katie-cook'];
         t = await seen(who, none, LISTING, shut); p = t.page;
         const face = await text(p, '#agentsBtn'), before = await p.isVisible('#agentsCard'); await p.click('#agentsBtn');
-        check('no confirmed agents, ' + label + ': the way in is there, and opens the card', [/No agents yet/.test(face), /Katie Cook/.test(face), before, await p.isVisible('#agentsCard')], [true, true, false, true]);
+        check('no confirmed agents, ' + label + ': the way in names who Asana suggests and says it isn\'t confirmed, and opens the card', [/Not confirmed yet/.test(face), /No agents yet/.test(face), /Katie Cook/.test(face), before, await p.isVisible('#agentsCard'), /Confirm\?/.test(await text(p, '#agentsCard'))], [true, false, true, false, true, false]);
         await t.ctx.close();
       }
 

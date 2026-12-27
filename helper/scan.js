@@ -510,7 +510,7 @@ async function ssdgPass(o) {
         patch.milestones = mg.milestones;
         mg.changed.filter(c => !(c.was && c.now && c.was.done === c.now.done && c.was.on === c.now.on && c.was.source === c.now.source && !!c.was.inProgress === !!c.now.inProgress)).forEach(c => {
           changes.push({ at, dev_project_id: d.id, field: 'milestones', old_value: c.was, new_value: c.now, source: 'folder',
-            note: (DEV_LABEL[c.key] || c.key) + ': ' + (c.now ? 'From the South Street folder (' + String(c.now.evidence || '').replace(/^ssdg:/, '') + ')' : read.entries[c.key] ? 'Still open in Asana' : 'No longer in the South Street folder') });
+            note: (DEV_LABEL[c.key] || c.key) + ': ' + (c.now ? 'From the South Street folder (' + String(c.now.evidence || '').replace(/^ssdg:/, '') + ')' : read.entries[c.key] ? 'Still open in Asana' : 'Nothing in the South Street folder shows it now') });
         });
       }
       const facts = d.facts || {}, dil = read.diligence.slice();

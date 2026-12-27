@@ -28,18 +28,18 @@ const lrRows = [row(1, 'p1', 'B', 'Active'), row(11, 'p1', 'Unit B', 'Active'), 
   row(9, 'pb', 'A', 'Sold'),                                                       // buy side: never counts
   row(8, 'p2', 'F', 'Active', { gvc_listed: false }),                              // another broker's: never counts
   row(7, 'p2', 'G', 'Active', { ignored: true })];
-const lrChanges = [{ property_id: 'p1', new_value: '"Live"', source: 'Asana', at: '2026-10-25T10:00:00Z' },
-  { property_id: 'p3', new_value: 'In contract', source: 'DE', at: '2026-11-30T10:00:00Z' },
+const lrChanges = [{ property_id: 'p1', old_value: '"Prep"', new_value: '"Live"', source: 'Asana', at: '2026-10-25T10:00:00Z' },
+  { property_id: 'p3', old_value: 'Live', new_value: 'In contract', source: 'DE', at: '2026-11-30T10:00:00Z' },
   { property_id: 'pb', new_value: 'Archived', source: 'DE', at: '2026-10-01T10:00:00Z' }];
 const lr = O.unitsOf({ facts: { units: 5 } }, { deRows: lrRows, houses: lrHouses, changes: lrChanges, now: NOW });
 check('Le Reve: counts', [lr.total, lr.seen, lr.listed, lr.contract, lr.sold, lr.offElliman, lr.left], [5, 3, 2, 1, 0, 2, 4]);
-check('Le Reve: listed on = the earliest move to Live', lr.listedOn, '2026-10-20');
+check('Le Reve: listed on = the earliest move to Live', lr.listedOn, '2026-10-25');
 check('Le Reve: contract on = the Elliman change, not the buy-side one', lr.contractOn, '2026-11-30');
 check('Le Reve: approx', lr.approx, true);
 
 /* move to Live beats first_seen when it is earlier */
 const early = O.unitsOf({ facts: { units: 1 } }, { deRows: [row(1, 'p1', 'B', 'Active')], houses: lrHouses,
-  changes: [{ property_id: 'p1', new_value: 'Live', source: 'Asana', at: '2026-09-02T10:00:00Z' }], now: NOW });
+  changes: [{ property_id: 'p1', old_value: 'Prep', new_value: 'Live', source: 'Asana', at: '2026-09-02T10:00:00Z' }], now: NOW });
 check('listed on: the move to Live', early.listedOn, '2026-09-02');
 
 /* ---------- a unit unseen 31+ days is gone; a sold one never is ---------- */
@@ -68,9 +68,11 @@ check('a lot in the list still counts as two', O.unitsOf({ slug: '304-union-ln',
 /* ---------- one-house NJ: no facts.units, total from the house listing ---------- */
 const njHouses = [{ id: 'h1', side: 'list', stage: 'Sold' }, { id: 'h0', side: 'list', stage: 'Archived' }];
 const nj = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, 'Sold')], houses: njHouses,
-  changes: [{ property_id: 'h1', new_value: 'Archived', source: 'DE', at: '2026-11-02T00:00:00Z' }], now: NOW });
+  changes: [{ property_id: 'h1', old_value: 'Live', new_value: 'Archived', source: 'DE', at: '2026-11-02T00:00:00Z' }], now: NOW });
 check('one house: total 1 from the house listing (sold counts, archived not)', [nj.total, nj.sold, nj.left], [1, 1, 0]);
 check('one house: Archived change by Elliman is the contract day', nj.contractOn, '2026-11-02');
+const njNull = s => { const u = O.unitsOf({ facts: {} }, { deRows: [row(5, 'h1', null, s, { gvc_listed: null })], houses: [{ id: 'h1', side: 'list', stage: 'Sold' }], changes: [], now: NOW }); return [u.seen, u.listed, u.sold, u.left]; };
+check('one house linked by hand, its page never checked: sold is sold, for sale is for sale', [njNull('Sold'), njNull('Active')], [[1, 0, 1, 0], [1, 1, 0, 1]]);
 const njNone = O.unitsOf({}, { deRows: [], houses: [{ id: 'h2', side: 'list', stage: 'Off market' }], changes: [], now: NOW });
 check('nothing listed: total 0, left 0, no days', [njNone.total, njNone.left, njNone.listedOn], [0, 0, null]);
 
@@ -79,7 +81,11 @@ const casaHouses = [{ id: 'c1', side: 'list', stage: 'Live' }];
 const casaRows = ['1', '2', '3', '4'].map((u, i) => row(20 + i, 'c1', u, 'Active', { first_seen: '2026-10-1' + i + 'T00:00:00Z' }));
 const casa = O.unitsOf({ facts: { units: 8 } }, { deRows: casaRows, houses: casaHouses, changes: [], now: NOW });
 check('Casa: 8 total, 4 seen, 4 off Elliman, 8 left', [casa.total, casa.seen, casa.listed, casa.offElliman, casa.left], [8, 4, 4, 4, 8]);
-check('Casa: listed on = earliest first_seen', casa.listedOn, '2026-10-10');
+check('Casa: the day we first read a unit is never the day it was listed', casa.listedOn, null);
+/* a unit first read already in contract: it counts, with no day (27 Dec: Casa Avenida said its contracts began the day we first looked) */
+const firstRead = O.unitsOf({ facts: { units: 2 } }, { deRows: [row(1, 'p1', 'A', 'Pending')], houses: lrHouses, now: NOW,
+  changes: [{ property_id: 'p1', old_value: null, new_value: 'In contract', source: 'DE', at: '2026-11-06T10:00:00Z' }] });
+check('first read in contract: one contract, no day for it or its listing', [firstRead.contract, firstRead.contractOn, firstRead.listedOn], [1, null, null]);
 
 /* a bad facts.units falls back to the house count */
 check('facts.units not a whole number: house count', O.unitsOf({ facts: { units: 'eight' } }, { houses: casaHouses, now: NOW }).total, 1);

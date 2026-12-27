@@ -72,8 +72,8 @@ const UNCONFIRMED = ['tvfake'];
     id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, $2) returning id', [USERS[k], UNCONFIRMED.indexOf(k) === -1 ? new Date().toISOString() : null])).rows[0].id;
   }
 
-  // 0058 narrows what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js runs it, on top of every file here
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^0058_/.test(f)).sort();
+  // 0058 and 0059 narrow what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js and test-rules-db.js run them, on top of every file here
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_/.test(f)).sort();
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));
@@ -135,7 +135,7 @@ const UNCONFIRMED = ['tvfake'];
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
   check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -3752,6 +3752,7 @@ const UNCONFIRMED = ['tvfake'];
     /* the way back */
     await clear();
     await each(M3, m => ask('matt', L52[m]));
+    await db.query(`update public.folder_requests set asked_at = asked_at + interval '1 second' where address = '9 Shore Rd' and town = 'Town B'`);   // asked a second later: two asks in one millisecond have no order
     let u52 = null; try { await db.exec(undo52); await db.exec(undo52); } catch (e) { u52 = e.message; }
     check('0052: the undo applies, twice: another market\'s waiting move is failed in plain words, New York\'s still waits', [u52].concat(await each(M3, async m => { const r = (await db.query(`select status, error from public.asana_writes where property_id = $1`, [L52[m]])).rows[0]; return [r.status, r.error]; })),
       [null, ['waiting', null], ['failed', 'that change is switched off right now. Change it in Asana'], ['failed', 'that change is switched off right now. Change it in Asana']]);

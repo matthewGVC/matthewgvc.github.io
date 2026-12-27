@@ -55,6 +55,18 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
       const e = await u4.guard(async () => { throw Object.assign(new Error('400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits."}}'), { status: 400 }); }, 'calendar')().then(() => null, x => x);
       check('the stop says Claude\'s own sentence, not the raw answer', e.message, 'Claude turned the question down (400: Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits); nothing asks again until tomorrow');
     }
+    {   // two programs on the PC, one count (the calendar's model test runs beside the helper)
+      const run = async first => {
+        const h5 = home(), app = createUsage(h5, { claudeADay: 150, now: () => D1 }), test = createUsage(h5, { now: () => D1 });
+        let asked = 0; const q = app.guard(async () => { asked++; }, 'calendar'), appAsks = async n => { for (let i = 0; i < n; i++) await q().catch(() => {}); };
+        if (first === 'app') { await appAsks(20); for (let i = 0; i < 120; i++) test.count('calendar test'); await appAsks(30); }
+        else { for (let i = 0; i < 120; i++) test.count('calendar test'); await appAsks(50); }
+        app.tick(500);
+        return [asked, app.status().claude, test.status().claude, app.status().jobs.calendar, app.status().jobs['calendar test'], test.status().rows];
+      };
+      check('the app stops at 150 with the test\'s questions counted, the app first', await run('app'), [30, 150, 150, 30, 120, 500]);
+      check('... and the test first', await run('test'), [30, 150, 150, 30, 120, 500]);
+    }
     check('no ask, no guard (a helper with no key)', u.guard(null, 'x'), null);
     check('300 a day unless told otherwise', [CLAUDE_A_DAY, u.status().limit], [300, 300]);
     check('the file holds counts only', Object.keys(JSON.parse(fs.readFileSync(path.join(h, 'usage.json'), 'utf8'))).sort(), ['blocked', 'claude', 'day', 'jobs', 'rows']);

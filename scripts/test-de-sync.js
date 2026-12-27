@@ -171,6 +171,8 @@ function copyWith(file, edit) {
   check('other brokerage', parseCourtesy(OTHER, NAMES),
     { gvcListed: false, line: 'Listing Courtesy of EXAMPLE HOMES REALTY., ALEX TEST', agent: null, mlsId: '99990002' });
   check('DE listing, not a GVC agent', parseCourtesy('GET IN TOUCH WITH OUR AGENTS Someone Else 212 Licensed Salesperson CONNECT CONNECT NOW', NAMES).gvcListed, false);
+  const agent = n => parseCourtesy('GET IN TOUCH WITH OUR AGENTS ' + n + ' 212 Licensed Salesperson CONNECT CONNECT NOW', NAMES).gvcListed;
+  check('Elliman prints TJ\'s full name; no other Thomas is ours', [agent('THOMAS VERDIGLIONE'), agent('TJ Verdiglione'), agent('Thomas Example'), agent('Pat Verdiglione')], [true, true, false, false]);
   check('similar listing ignored', parseCourtesy('Nothing about the agents here CONNECT NOW Listing Courtesy of DOUGLAS ELLIMAN., Elyse Gutman', NAMES).gvcListed, false);
   check('no markers', parseCourtesy('nothing here', NAMES), { gvcListed: false, line: null, agent: null, mlsId: null });
 

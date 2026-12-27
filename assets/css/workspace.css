@@ -571,8 +571,9 @@ span.cal-place{color:var(--gvc-text-2)}
   .cal-more{padding-left:0}
   .cal-n{height:44px;min-width:48px;justify-content:center}
   .cal-rm{min-height:44px;padding:0 8px}
-  #later,body[data-nav="calendar"] .seg button,body[data-nav="calendar"] .cal-bar .inp,.cal-add .inp,.cal-add .b,#reviewBtn{min-height:44px}
-  .cal-t{min-height:24px}
+  #later,#earlier,body[data-nav="calendar"] .seg button,body[data-nav="calendar"] .cal-bar .inp,.cal-add .inp,.cal-add .b,#reviewBtn{min-height:44px}
+  button.cal-t{min-height:40px}
+  a.cal-loc,a.cal-place{display:inline-flex;align-items:center;min-height:40px}
   .cal-bar .r,.cal-bar .inp{width:100%}
   .cal-bar .seg{display:flex;width:100%}
   .cal-bar .seg button{flex:1 1 auto}

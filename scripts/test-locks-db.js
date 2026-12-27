@@ -104,7 +104,7 @@ const STUBS = `
 
   // ---------- a development, and the copies ----------
   const devPut = (w, k, v) => as(w, 'update public.dev_projects set ' + k + ' = ' + v);
-  check('a development\'s dismissals: everyone who fixes Errors, never an agent', [/^no: /.test(String(await devPut('agent', 'match', "'{\"a\":1}'"))), await devPut('ops', 'match', "'{\"a\":1}'"), await devPut('mkt', 'match', "'{\"a\":1}'"), await devPut('adm', 'match', "'{\"a\":1}'")], [true, 1, 1, 1]);
+  check('a development\'s dismissals: everyone who fixes Errors, never an agent', [/^no: /.test(String(await devPut('agent', 'match', "'{\"dismissed\":{\"M1\":{}}}'"))), await devPut('ops', 'match', "'{\"dismissed\":{\"M1\":{}}}'"), await devPut('mkt', 'match', "'{\"dismissed\":{\"M1\":{}}}'"), await devPut('adm', 'match', "'{\"dismissed\":{\"M1\":{}}}'")], [true, 1, 1, 1]);
   check('and its details stay the owner\'s', /^no: /.test(String(await devPut('ops', 'label', "'x'"))), true);
   check('an ops manager dismisses on another state\'s development home, and changes nothing else there', [await put('ops', 'match', 'unit'), /another market/.test(await put('ops', 'core', 'unit'))], [1, true]);
   const copy = (w, t, key, k, set) => as(w, 'update public.' + t + ' set ' + set + ' where ' + key + " = '" + k + "'");

@@ -80,6 +80,13 @@ check('split NJ " - town" name', A.splitName('207 Example Ct - Brick'), { street
 check('a lettered unit reads as a unit (Le Reve B, C, E)', A.splitName('200 E Boca Raton Rd - B'), { street: '200 E Boca Raton Rd', unit: 'B', town: '', house: '' });
 check('a town after " - " is still a town', A.splitName('207 McKinley Ct - Brick'), { street: '207 McKinley Ct', unit: '', town: 'Brick', house: '' });
 check('split long form', A.splitName('250 East 99th Street, Apt. 504'), { street: '250 East 99th Street', unit: '504', town: '', house: '' });
+const at = n => { const s = A.splitName(n); return [s.street, s.unit]; };
+check('a unit with no comma: #, Apt and Unit', ['435 E57 #12B', '435 E57 # 12B', '435 E57 Apt 12B', '435 E57 apt. #12B', '435 E57 Unit 12B', '435 E57 Apartment PHC'].map(at),
+  [...Array(5).fill(['435 E57', '12B']), ['435 E57', 'PHC']]);
+check('a street name is never cut, and a bare unit is not guessed at', ['123 Route 35N', '435 E57 12B', '12 Unit St', '58 Avenue B', '9 Apt Hill Rd', '200 E 57th', '14 Main St 3rd'].map(at),
+  ['123 Route 35N', '435 E57 12B', '12 Unit St', '58 Avenue B', '9 Apt Hill Rd', '200 E 57th', '14 Main St 3rd'].map(n => [n, '']));
+check('a # after Route is the road\'s number, and after Road or Rd it is a unit', ['1500 Route #35', '12 Mill Rd #4', '500 Ocean Road #12'].map(x => A.splitName(x).unit), ['', '4', '12']);
+check('no comma, and still the same home', [A.same('435 E57 #12B', '435 E57 - 12B'), A.same('435 East 57th Street Apt 12B', '435 E57 - 12B'), A.same('435 E57 #12B', '435 E57 - 12C')], [true, true, false]);
 check('split house', A.splitName('405 Old Bridge Rd (House 2)'), { street: '405 Old Bridge Rd', unit: '', town: '', house: '2' });
 check('split combined unit', A.splitName('401 E89 - 18/19E'), { street: '401 E89', unit: '18/19E', town: '', house: '' });
 check('split trims whitespace', A.splitName('  12 Dup Street - 4A\n'), { street: '12 Dup Street', unit: '4A', town: '', house: '' });
@@ -88,6 +95,8 @@ check('a bare unit after a comma is the unit', [A.splitName('235 East 80th Stree
 check('Suite is a unit', A.splitName('58 Southwest 6th Avenue, Suite 4').unit, '4');
 check('a town after a comma is still a town', [A.splitName('441 Hartley Rd, Keyport').town, A.splitName('9 Perry St, Rumson 07760').unit], ['Keyport', '']);
 check('a town that starts with PH is still a town', A.splitName('12 Oak St, Phillipsburg'), { street: '12 Oak St', unit: '', town: 'Phillipsburg', house: '' });
+check('an apostrophe is dropped, straight or curly: Colt\'s is Colts', [A.same('19 Colt\'s Gait Ln', '19 COLTS GAIT LN'), A.same('19 Colt\u2019s Gait Lane', '19 Colts Gait Ln')], [true, true]);
+check('it never reads as South', A.normalize('19 Colt\'s Gait Ln'), '19 colts gait lane');
 check('Lex is Lexington Avenue', A.same('200 Lex - 9C', '200 Lexington Avenue - 9C'), true);
 check('Sq is Square', A.same('1 Gracie Sq', '1 Gracie Square'), true);
 check('Cir is Circle', A.same('12 Oak Cir', '12 Oak Circle'), true);

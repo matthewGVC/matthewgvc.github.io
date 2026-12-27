@@ -72,6 +72,13 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const fixes = list => make(OLGA, { properties: [prop({ id: 'k', slug: 'k', label: '7 Kiwi St', match: { list } })] }).then(m => group(m, 'fix').rows.map(r => r.text));
   check('a detail to fix says which one', [await fixes([{ code: 'M10', key: 'M10', values: { missing: ['Listing Date'] } }, { code: 'M43', key: 'M43' }]), await fixes([{ code: 'M23', key: 'M23', values: { stage: 'Accepted offer', missing: 'AO Date' } }]), await fixes([{ code: 'M8', key: 'M8:showsheet', values: { piece: 'showsheet' } }])],
     [['No listing date. No zip code'], ['No accepted offer date'], ['Showsheet done, not ticked in Asana']]);
+  {   // M45: the line itself, since its short name can't say which source; only in its own state, and gone once claimed
+    const m45 = { code: 'M45', key: 'M45:exclusiveExpiresOn', values: { field: 'exclusiveExpiresOn', had: null }, text: 'Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends 19 May 2027. Put that date in Asana.' };
+    const k45 = { properties: [prop({ id: 'k', slug: 'k', label: '7 Kiwi St', match: { list: [m45, { code: 'M43', key: 'M43' }] } })] };
+    check('a detail that differs from its source is said in full, with no code and one full stop', await fixes([m45, { code: 'M43', key: 'M43' }]), ['Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends 19 May 2027. Put that date in Asana. No zip code']);
+    check('and it is only in its own state\'s email', /Kiwi|signed exclusive/.test(((await make(JIM, k45)) || { html: '' }).html), false);
+    check('and goes once somebody has claimed or fixed it', [await make(OLGA, Object.assign({ claims: [{ owner_table: 'properties', owner_id: 'k', key: m45.key, claimed_at: NOW }] }, k45)), await make(OLGA, Object.assign({ claims: [{ owner_table: 'properties', owner_id: 'k', key: m45.key, fixed_at: NOW }] }, k45))].map(m => group(m, 'fix').rows.map(r => r.text)), [['No zip code'], ['No zip code']]);
+  }
   const past = await make(OLGA, { properties: [prop({ id: 'c1', slug: 'c1', label: '8 Lime St', stage: 'In contract', milestones: { ccOn: { on: '2026-12-22' } } })] });
   check('a closing that passed asks whether it closed, from the day after', [groups(past), past.subject], [[['closing', [['8 Lime St', 'was due 22 Dec']]]], 'Your week: 1 closing to confirm']);
   check('an ops manager: every open listing of their state by stage', sec(olga, 'own').rows.map(r => [r.name, r.items.map(i => i.name)]), [['In a deal (1)', ['20 Berry St - 2B']], ['Active (2)', ['10 Apple St - 1A', '30 Cedar St - 3C']]]);

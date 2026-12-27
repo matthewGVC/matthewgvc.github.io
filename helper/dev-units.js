@@ -18,6 +18,9 @@
      the de_listing_id, as for any job (de/apply.js).
    - such a deal made before the naming rule takes its rule label on its next run (one `changes`
      row, field label, note "Named by the naming rule").
+   - when Elliman gives such a unit a new letter or number (Casa Avenida's 8 became A), the deal follows: its unit, its label and its
+     place, one `changes` row (field unit). Its slug stays, so old links open. Not while another live row of the deal still says the old
+     unit (Elliman's two feeds), nor when another deal of the development already has the new one: that is logged and left alone.
    - such a deal's stage follows Elliman (de/status.js mapStage; Sold and Rented become
      Archived), one `changes` row each move, its note in the workspace's stage words
      ("Elliman shows it In contract", workspace-data.js stageWord), until an Asana task takes it
@@ -49,7 +52,7 @@ const W = require('../assets/js/workspace-data.js');
 const GP = require('../assets/js/places.js');
 const N = require('../assets/js/naming.js');
 const { mapStage } = require('./de/status.js');
-const { findOrMakePlace } = require('./place-store.js');
+const { findOrMakePlace, followRename } = require('./place-store.js');
 
 const ARCHIVES = { Sold: 'Archived', Rented: 'Archived' };
 const GONE_DAYS = 30;
@@ -143,8 +146,22 @@ async function syncDevUnits(client, o) {
         out.created++;
       } else {
         const patch = {}, ch = [];
+        // Elliman gave the unit a new letter: the deal's unit and place follow, then its label below
+        const said = String(rep.u.d.raw.unit || '').trim(), old = (p.core || {}).unit;
+        if (said && old && !gone && rep.u.d.property_id === p.id && A.unitKey(old) !== key) {
+          const still = units.some(u => u.d.property_id === p.id && A.unitKey(u.d.raw.unit) === A.unitKey(old) && seenAt(u.d) >= Date.parse(now) - 3 * 86400000);
+          const taken = props.some(x => x.id !== p.id && x.dev_project_id === p.dev_project_id && (x.kind || 'sale') === kind && x.stage !== 'Archived' && A.unitKey((x.core || {}).unit) === key);
+          if (taken) log('dev units: Elliman calls ' + p.label + ' unit ' + said + ', which another home here already is.');
+          else if (!still) {
+            const core = Object.assign({}, p.core, { unit: said });
+            patch.core = core; patch.units = [said];
+            const pid = await followRename(client, cache, { deal: p, core, market: p.market, devId: p.dev_project_id, others: props.filter(x => x.id !== p.id && x.place_id && x.place_id === p.place_id) });
+            if (pid !== (p.place_id || null)) patch.place_id = pid;
+            ch.push(change(p.id, 'unit', old, said, 'Elliman\'s name for this home'));
+          }
+        }
         // a unit made before the naming rule takes its rule name on its next run
-        const label = ruleLabel(p.core, p.market);
+        const label = ruleLabel(patch.core || p.core, p.market);
         if (label && label !== p.label) { patch.label = label; ch.push(change(p.id, 'label', p.label || null, label, 'Named by the naming rule')); }
         const moves = p.stage_source === 'DE' && p.stage !== stage;
         if (moves) { patch.stage = stage; patch.stage_source = 'DE'; ch.push(change(p.id, 'stage', p.stage, stage, gone ? 'No longer on Elliman' : 'Elliman shows it ' + W.stageWord(mapped, p.kind))); }

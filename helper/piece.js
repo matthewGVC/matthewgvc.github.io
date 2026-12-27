@@ -30,6 +30,7 @@ const { PIECES } = require('./pieces.js');
 const { pieceDir } = require('./pdf/piece-folder.js');
 const { archivePrevious, archiveOlder } = require('./pdf/archive.js');
 const { insideJobPiece } = require('./pdf/guard.js');
+const { placeTrouble, realTrouble } = require('./drive-guard.js');
 const { savePdf } = require('./pdf/name.js');
 
 const RENDER_MS = 3 * 60 * 1000;
@@ -89,12 +90,22 @@ function pngOf(image) {
   return buf;
 }
 
-/* The job's folder on this computer, checked before anything is drawn: a folder linked, a path that
-   stays under the Drive root (junctions too), and no paperwork word or folder anywhere in it. */
+/* what the person pressing Make is told when the folder is somewhere the helper never writes (drive-guard.js) */
+const notHere = (why, noun) => ({
+  ssdg: 'This ' + noun + '\'s folder is in South Street Development Docs, which the workspace only reads. Link the ' + noun + ' to its GVC folder, then press Make again.',
+  off: 'This ' + noun + '\'s folder isn\'t on a GVC listings drive, so nothing was made. Link the ' + noun + ' to its GVC folder, then press Make again.'
+})[why];
+
+/* The job's folder on this computer, checked before anything is drawn: a folder linked, a path on a market drive (a
+   pitch's may be in the pitches folder) and never under South Street Development Docs, a path that stays under the Drive
+   root and lands in such a place too (junctions), and no paperwork word or folder anywhere in it. */
 function jobFolderOf(row, root, noun) {
   if (!row.drive_folder) throw fail(409, 'This ' + noun + ' has no Drive folder linked.');
   const segs = String(row.drive_folder).split(/[\\/]+/).filter(Boolean);
   if (segs.length < 2 || segs.some(s => /^[.\s]+$/.test(s) || /[:"<>|*?]/.test(s))) throw fail(400, 'The ' + noun + '\'s Drive folder isn\'t a path the helper writes to.');
+  const may = { pitch: noun === 'pitch' };
+  const away = placeTrouble(row.drive_folder, may);
+  if (away) throw fail(403, notHere(away, noun));
   if (placePaperwork(segs)) throw fail(403, 'The workspace doesn\'t write into that folder.');
   const jobAbs = path.resolve(root, ...segs);
   if (jobAbs.indexOf(root + path.sep) !== 0) throw fail(400, 'The ' + noun + '\'s Drive folder isn\'t a path the helper writes to.');
@@ -103,6 +114,8 @@ function jobFolderOf(row, root, noun) {
   if (fs.realpathSync(jobAbs).toLowerCase().indexOf(fs.realpathSync(root).toLowerCase() + path.sep) !== 0) {
     throw fail(403, 'The ' + noun + '\'s Drive folder points outside the shared drives.');
   }
+  const lands = realTrouble(root, jobAbs, may);
+  if (lands) throw fail(403, notHere(lands, noun));
   return jobAbs;
 }
 
@@ -164,7 +177,7 @@ function pieceRoute(o) {
     if (client.ready && !client.ready()) throw fail(503, 'The helper has no account yet, so it can\'t read the job.');
 
     const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core'))[0];
-    const noun = table === 'pitches' ? 'pitch' : 'job';
+    const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
 
@@ -177,7 +190,8 @@ function pieceRoute(o) {
       r = await capped(o.render({ tool: body.tool, state: body.state, paper, siteBase: cfg.siteBase }), renderMs,
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
-    const w = await writePiece({ jobAbs, spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
+    // checked again: drawing takes minutes, and the folder may lead elsewhere by now
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, swept: w.swept, folderMade: w.folderMade };
   };

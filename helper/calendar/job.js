@@ -51,8 +51,8 @@
    ============================================================ */
 'use strict';
 
-const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
-const { group: groupCopies, planTidy } = require('./copies.js');
+const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, saysNothing, AHEAD, BACK } = require('./read.js');
+const { group: groupCopies, planTidy, cleanTitle, instanceKey } = require('./copies.js');
 const Usage = require('../usage.js');
 const crypto = require('crypto');
 const C = require('./classify.js');
@@ -74,6 +74,7 @@ const TIDY = 'join-copies-2';   // the marker in calendar-sync.json that the one
 const CHUNK = 48;           // refs taken from the queue each round (extended to keep one start's copies together, up to CHUNK_MAX)
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once
+const CALENDAR_A_DAY = 120;   // the calendar's own share of the 300 questions a day (helper/usage.js): the folder guesses always have the rest
 const ASK_PARALLEL = 4;     // Claude calls in flight at once
 
 /* run fn over items with at most `n` in flight; the first error stops new work and is thrown once the rest settle */
@@ -105,6 +106,8 @@ function serial() {
   return task => { const r = tail.then(task); tail = r.then(() => {}, () => {}); return r; };
 }
 
+const VISIT = /\b(?:showing|viewing|open house|tour|O\/H|OHBA)\b/i;
+const LEAD = /^\s*(?:cancell?ed\s*[-:]\s*)?([A-Z]{2}(?:\s*\/\s*[A-Z]{2})+)(?![A-Za-z])/;   // two or more: Claude reads a single one
 function eventOf(c) { return (c && c.event) || c || {}; }
 const uniq = xs => xs.filter((x, i) => x && xs.indexOf(x) === i);
 
@@ -124,9 +127,15 @@ async function runCalendar(o) {
      way the events stay queued, the log says why once, and the run ends as a normal one. */
   const usage = o.usage || Usage.createUsage(home, { claudeADay: o.asksADay, now: nowMs });
   let stopped = null;   // why no more questions go out this run
+  const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
+  const spent = () => { const u = usage.status(); return !!u.blocked || (u.jobs.calendar || 0) >= own; };
   const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
   const ask = async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
+    if (spent()) {
+      stopped = 'the calendar\'s ' + own + ' questions for today are used; the rest wait for tomorrow';
+      throw Object.assign(new Error(stopped), { stopAsking: true });
+    }
     try { return await guarded(prompt, schema); }
     catch (e) {
       if (e && e.stopAsking) { stopped = e.message; throw e; }
@@ -195,8 +204,10 @@ async function runCalendar(o) {
   const agentsOf = (g, v) => {
     const ids = [];
     g.copies.concat(g.siblings || []).forEach(c => { const p = Cal.known(c.calendar) ? Cal.PEOPLE[c.calendar] : null; if (p && p.rosterId) ids.push(p.rosterId); });
-    const byTitle = initials[(v && v.agentInitials) || ''];
-    if (typeof byTitle === 'string' && rosterIds.has(byTitle)) ids.push(byTitle);
+    /* "KC - Showing", and "JG/AG - Meet the painter": everyone named at the front of the title is on it */
+    const named = [(v && v.agentInitials) || ''];
+    g.copies.forEach(c => { const m = LEAD.exec(cleanTitle((eventOf(c) || {}).summary || '')); if (m) named.push(...m[1].split('/').map(x => x.trim())); });
+    named.forEach(x => { if (typeof initials[x] === 'string' && rosterIds.has(initials[x])) ids.push(initials[x]); });
     return uniq(ids).filter(id => rosterIds.has(id));
   };
 
@@ -214,21 +225,26 @@ async function runCalendar(o) {
     const place = v.place >= 0 ? cands[v.place] : null;
     const agentIds = agentsOf(g, v);
     const calendars = g.copies.concat(g.siblings || []).map(c => c.calendar);
-    const market = Cal.eventMarket({ placeMarket: place && place.market, copyCalendars: calendars, agentIds });
+    const market = Cal.eventMarket({ placeMarket: place && place.market, copyCalendars: calendars, agentIds, locations: g.copies.map(c => (eventOf(c) || {}).location) });
     const tz = tzOf(market);
     const first = g.copies.map(eventOf).find(e => e.start) || {};
     const day = first.start && first.start.dateTime ? dayIn(first.start.dateTime, tz) : (first.start && first.start.date) || '';
     const deal = place ? M.dealOn(place, await dealsOf(place.id), day) : null;
+    const kind = C.kindFor(v.kind, g.copies.map(c => (eventOf(c) || {}).summary || ''), deal, M.listedOn(deal, day));
+    /* only a showing's or an open house's notes can hold what visitors said: a meeting's are never asked about
+       (429 of the 1,270 questions a full read took, 2026-12-27) */
+    const hasVisitors = /_showing$|^open_house$/.test(kind) || (kind !== v.kind ? false : g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || '')));
     /* a repeating meeting's notes are the same on every date: they are asked about once per series, on the first date
        (only a hash of the notes is kept); a date whose notes were changed is asked about for itself */
-    let notes = [];
+    let notes = [], heard = null, kept = false;
     const sKey = seriesOf(g), nHash = sKey ? crypto.createHash('sha1').update(g.copies.map(c => String((eventOf(c) || {}).description || '')).join('\n')).digest('hex').slice(0, 16) : null;
-    if (!(sKey && (seen.notesAsked(sKey, nHash) || notesInRun.has(sKey + nHash)))) {
+    if (hasVisitors && !(sKey && (seen.notesAsked(sKey, nHash) || notesInRun.has(sKey + nHash)))) {
       if (sKey) notesInRun.add(sKey + nHash);   // dates judged side by side in this run: the first one asks
-      try { notes = await C.notesFeedback({ ask, group: g }); if (sKey) seen.recordNotes(sKey, nHash); }
+      try { notes = await C.notesFeedback({ ask, group: g }); if (sKey) heard = [sKey, nHash]; }
       catch (e) { if (!e || !e.unusable) throw e; }   // notes Claude couldn't answer about: the event is stored without feedback lines
     }
-    return { place, agentIds, market, tz, deal, notes };
+    else kept = hasVisitors;   // asked about before, and the notes haven't changed: the lines it has stay
+    return { place, agentIds, market, tz, deal, notes, kind, heard, kept };
   }
   async function judgedWork(g, v, w) {
     /* the stored rows are kept in memory for a day, and a person may have linked this showing to its listing since
@@ -238,8 +254,9 @@ async function runCalendar(o) {
       try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
       catch (e) { /* the copy in memory serves */ }
     }
-    const row = Store.buildRow({ group: g, verdict: v, place: w.place, deal: w.deal, notes: w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
+    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? (existing.notes_feedback || []).filter(n => !C.barred(n.text)) : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
     await store.upsert(row);
+    if (w.heard) seen.recordNotes(w.heard[0], w.heard[1]);   // only once stored: a run stopped before this asks about them again
     seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
   }
   const judge = (g, work, v, w) => work === 'yes' ? judgedWork(g, v, w) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
@@ -300,10 +317,19 @@ async function runCalendar(o) {
 
   /* groups starting together that might be one event: Claude is asked about the copies together.
      Returns the write halves, in order. */
+  async function each(cluster) {
+    const writes = [];
+    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
+    return writes;
+  }
   async function decideCluster(cluster) {
     const cached = cluster.every(x => seen.get(x.key) && seen.fresh(x));
     if (cluster.length > 1 && !cached) {
-      const keys = cluster.map(x => x.key).sort();
+      /* the row that stays is one a person linked or wrote feedback on, if there is one */
+      const stored = cluster.filter(x => store.byKey(x.key)), touched = new Set(stored.filter(x => store.byKey(x.key).match_source === 'person').map(x => x.key));
+      for (const x of stored) if ((await client.select('showing_feedback', { event_key: x.key }, 'event_key')).length) touched.add(x.key);
+      if (touched.size > 1) return each(cluster);   // people worked on both: they stay apart
+      const keys = cluster.map(x => x.key).sort((a, b) => (touched.has(b) - touched.has(a)) || (a < b ? -1 : 1));
       const sibs = {};
       cluster.forEach(x => x.siblings.forEach(s => { sibs[s.calendar + '/' + s.eventId] = s; }));
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
@@ -314,7 +340,12 @@ async function runCalendar(o) {
       try { v = await C.verdict({ ask, group: merged, candidates: cands }); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
-        const work = v.work;
+        /* Matt's own answer stands, and goes with the event; if he gave two different ones they stay apart */
+        const said = Array.from(new Set(cluster.map(x => (seen.get(x.key) || {}).answered).filter(Boolean)));
+        if (said.length > 1) return each(cluster);
+        const work = said.length ? (said[0] === 'work' ? 'yes' : 'no') : v.work;
+        if (touched.size && work !== 'yes') return each(cluster);   // never takes away a row people worked on
+        if (said.length) seen.answer(merged.key, said[0]);
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
@@ -324,8 +355,25 @@ async function runCalendar(o) {
       }
     }
     const writes = [];
-    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
-    return writes;
+    /* a meeting that happens to start with two copies of one showing ("GK: Showing" and "Showing at 69 W 9th St") kept
+       them apart, and the showing counted twice: when the whole set isn't one event, the ones naming the same home,
+       or with the same title, are asked about on their own */
+    if (cluster.length > 2 && !cached) {
+      const homes = new Map(), titles = new Map(), noHome = [];
+      for (const x of cluster) {
+        const near = M.candidates(x, await getPlaces(), { agentIds: agentsOf(x, null) })[0];
+        if (near) homes.set(near.id, (homes.get(near.id) || []).concat(x));
+        else if (x.copies.some(c => VISIT.test((eventOf(c) || {}).summary || '') && !String((eventOf(c) || {}).location || '').trim())) noHome.push(x);
+        else {   // the same meeting invited twice ("Synced invitation: Weekly Meeting @ Mon ..." and "Weekly Meeting")
+          const t = String((eventOf(x.copies[0]) || {}).summary || ''), k = /cancell?ed/i.test(t) + Store.forTeam(cleanTitle(t)).toLowerCase();
+          titles.set(k, (titles.get(k) || []).concat(x));
+        }
+      }
+      if (homes.size === 1) homes.forEach((s, id) => homes.set(id, s.concat(noHome)));   // "GK: Showing" with no place on it
+      const sets = Array.from(homes.values()).concat(Array.from(titles.values())).filter(s => s.length > 1 && s.length < cluster.length);
+      for (const s of sets) { writes.push(...await decideCluster(s)); cluster = cluster.filter(x => s.indexOf(x) === -1); }
+    }
+    return writes.concat(await each(cluster));
   }
 
   /* ---------- the one-time tidy of stored rows ---------- */
@@ -388,6 +436,30 @@ async function runCalendar(o) {
       if (old.length) await client.remove('calendar_events', {}, { where: earlier });
     } catch (e) { log('calendar: clearing stored events outside the window stopped and will go on next time (' + String(e && e.message || e).slice(0, 80) + ')'); return; }
     log('calendar: stored events outside the window were taken out: ' + far.length + ' more than 60 days ahead (each comes back when it is within 60 days), ' + old.length + ' that started more than 3 months ago');
+  }
+
+  /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking. A new time
+     counts once every copy has it (one still at the old time may only be waiting for the office sync), and nothing here takes
+     "cancelled" off: only Claude does. What changed also waits in the queue for its question. */
+  async function plainFacts() {
+    if (!spent()) return;
+    const rows = new Map();
+    loadPending(home).forEach(p => {
+      const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
+      if (row && Date.parse(p.updated) > Date.parse(row.changed_at || 0)) rows.set(row.event_key, row);
+    });
+    await pool(Array.from(rows.values()), FETCH_PARALLEL, async row => {
+      if (over()) return;
+      let copies;
+      try { copies = await Promise.all((row.copies || []).map(async c => { const id = await calendarId(c.calendar); return id ? cal.event(id, c.eventId) : null; })); }
+      catch (e) { return; }   // Google couldn't say: it stays as it is, and the next run looks again
+      copies = copies.filter(e => e && e.status !== 'cancelled' && e.start);
+      if (!copies.length) return;
+      const times = copies.map(e => Store.timesOf(e, tzOf(row.market))), called = copies.some(e => C.CANCELLED.test(e.summary || ''));
+      const agree = times.every(t => t.starts_at === times[0].starts_at && t.all_day === times[0].all_day);
+      const patch = Object.assign({}, agree ? Object.assign({}, times[0], { changed_at: new Date(Math.max(...copies.map(e => Date.parse(e.updated) || 0))).toISOString() }) : {}, called ? { cancelled: true } : {});
+      if (Object.keys(patch).length) await locked(() => store.patch(row.event_key, patch));
+    });
   }
 
   /* ---------- the run ---------- */
@@ -453,7 +525,8 @@ async function runCalendar(o) {
       pending = loadPending(home);
     };
     /* Google is read again once nothing workable is left (refs held for later don't count) */
-    if (!workable(pending, nowMs()).length && !over()) await readGoogle();
+    /* ... or while the day's questions are used up: a cancelled or moved showing still comes off that hour */
+    if ((!workable(pending, nowMs()).length || spent()) && !over()) await readGoogle();
 
     for (let guard = 0; guard < 1000 && !over(); guard++) {
       pending = orderPending(loadPending(home), nowMs());
@@ -485,6 +558,7 @@ async function runCalendar(o) {
         if (!x) continue;   // over budget before it was fetched: stays queued
         if (!x.id) { done.push(p); continue; }   // the calendar is no longer listed: nothing to fetch, nothing to delete
         if (!x.e || x.e.status === 'cancelled') { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }
+        if (saysNothing(x.e)) { await removeCopy(p.calendar, p.eventId); Review.drop(home, instanceKey(p.calendar, x.e)); done.push(p); continue; }   // queued before this rule, or retitled since
         fetched.push({ calendar: p.calendar, event: x.e });
       }
 
@@ -516,7 +590,10 @@ async function runCalendar(o) {
       flush();
       if (slow) break;
     }
+
+    await plainFacts();
   } catch (e) {
+    await plainFacts().catch(() => {});   // one event Google fails on doesn't keep the others at an old time
     memo.stale = true;   // after a failed run the stored rows are read again
     throw e;
   } finally {

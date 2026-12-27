@@ -66,7 +66,7 @@ function world() {
       { de_listing_id: '4', kind: 'sale', property_id: 'h1', gvc_listed: true, ignored: false, first_seen: '2025-05-02T00:00:00Z', last_seen: '2025-09-01T00:00:00Z', status: 'Sold', unit: '' }
     ],
     changes: [
-      { property_id: 'u8', field: 'stage', new_value: 'In contract', source: 'DE', at: '2026-09-10T12:00:00Z' },
+      { property_id: 'u8', field: 'stage', old_value: 'Live', new_value: 'In contract', source: 'DE', at: '2026-09-10T12:00:00Z' },
       { property_id: 'u2', field: 'note', new_value: 'x', source: 'Matt', at: '2026-09-11T12:00:00Z' }
     ]
   };
@@ -87,8 +87,8 @@ function world() {
   const u = casa.overview.units;
   check('Casa: 8 units, 1 for sale, 1 in contract, the land purchase left out', [u.total, u.seen, u.listed, u.contract, u.sold, u.left, u.offElliman], [8, 2, 1, 1, 0, 7, 6]);
   check('Casa: proof seen turns on', casa.overview.proofSeen, true);
-  check('Casa: listed and contract milestones from Elliman, approximate', [casa.milestones.listedUnits.on, casa.milestones.listedUnits.source, casa.milestones.listedUnits.approx, casa.milestones.contractsSales.on],
-    ['2026-06-01', 'Elliman', true, '2026-09-10']);
+  check('Casa: listed and contract milestones from Elliman; the day we first read a unit is no listing day', [casa.milestones.listedUnits.done, casa.milestones.listedUnits.on, casa.milestones.listedUnits.source, casa.milestones.listedUnits.approx, casa.milestones.contractsSales.on],
+    [true, undefined, 'Elliman', true, '2026-09-10']);
   check('Casa: the fills are logged as Elliman, in plain words', db.T.changes.filter(x => x.dev_project_id === 'casa').map(x => [x.source, x.note]),
     [['DE', 'Listed units: From Elliman'], ['DE', 'Contracts & sales: From Elliman']]);
   check('401 Brown: a hand tick is never changed; proof stays on', [brown.milestones.listedUnits.source, brown.overview.proofSeen], ['Matt', true]);

@@ -49,7 +49,7 @@ async function run(browser, opts) {
     calls.push(url);
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (url.includes('/auth/v1/token')) {
-      if (opts.slowRefresh) await new Promise(res => setTimeout(res, opts.slowRefresh));
+      if (opts.slowRefresh) await new Promise(res => setTimeout(res, opts.slowRefresh).unref());   // unref: an answer nobody waits for never holds the test open
       if (opts.refresh === 'fail') return json(400, { error: 'invalid_grant' });
       if (opts.refresh === '5xx') return json(503, { error: 'down' });
       return json(200, { access_token: 'NEW-AT', refresh_token: 'NEW-RT', expires_in: 3600 });
@@ -109,11 +109,30 @@ const MEMBERS = [
   { user_id: 'u-site2', role: 'site', active: true }
 ];
 const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
+/* a network problem is not "not Matt": trouble reads as "couldn't check", with Reload */
+const TROUBLE = "Couldn't check your sign-in.\n\nReload";
+
+/* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/4 ... 4/4), each running the sections
+   PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next number and a shard.
+   Three sections wait out a real time limit (8 s, 15 s, 8 s), so each has a shard to itself. PART_TIMES=1 prints seconds. */
+const SHARDS = 4;
+/* who is let in, troubles, no answer, the lock held, library refresh, 5xx and late scripts, the races, the real page */
+const PART_OF = [4, 4, 1, 2, 3, 4, 1, 3];
+const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
+let partAt = 0, partNow = -1;
+function part(n) {
+  if (process.env.PART_TIMES && partNow >= 0) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  partAt = Date.now(); partNow = n;
+  if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
+  return !SHARD || PART_OF[n] === +SHARD[1];
+}
 
 (async () => {
   const browser = await chromium.launch();
   try {
-    let r = await run(browser, {});
+    let r;
+    if (part(0)) {
+    r = await run(browser, {});
     check('nobody signed in: refusal', [r.visibility, r.text, r.tool], ['visible', REFUSAL, false]);
     check('nobody signed in: no network', r.calls.length, 0);
     check('refusal link goes to the workspace', r.href, BASE + '/workspace/');
@@ -156,20 +175,24 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
     check('refresh fails: stored session unchanged', r.stored, STALE);
     check('refresh fails: nothing else asked', r.calls.length, 1);
 
-    /* a network problem is not "not Matt": trouble reads as "couldn't check", with Reload */
-    const TROUBLE = "Couldn't check your sign-in.\n\nReload";
+    }
+    if (part(1)) {
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', members5xx: true });
     check('5xx: could not check, Reload button', [r.state, r.text, r.reload, r.tool, r.visibility], ['error', TROUBLE, true, false, 'visible']);
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', offline: true });
     check('offline: could not check, Reload button', [r.state, r.text, r.reload, r.visibility], ['error', TROUBLE, true, 'visible']);
-    r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', hang: true, waitMs: 12000 });
-    check('no answer for 8 s: could not check, page not hidden forever', [r.state, r.text, r.reload, r.visibility], ['error', TROUBLE, true, 'visible']);
     for (const code of [408, 425, 429]) {
       r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', membersStatus: code });
       check(code + ': trouble ("could not check"), not a refusal', [r.state, r.text], ['error', TROUBLE]);
     }
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', membersStatus: 403 });
     check('403 stays a refusal', r.state, 'refused');
+    }
+    if (part(2)) {
+    r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', hang: true, waitMs: 12000 });
+    check('no answer for 8 s: could not check, page not hidden forever', [r.state, r.text, r.reload, r.visibility], ['error', TROUBLE, true, 'visible']);
+    }
+    if (part(3)) {
     /* another tab holds the refresh lock for ever: the whole check gives up after ~15 s */
     r = await run(browser, { session: STALE, members: MEMBERS, waitMs: 20000,
       init: () => { navigator.locks.request('gvc-session-refresh', () => new Promise(() => {})); } });
@@ -178,6 +201,8 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
     r = await run(browser, { session: { access_token: 'OLD-AT', expires_at: Date.now() - 1000 }, members: MEMBERS,
       init: () => { Object.defineProperty(navigator, 'locks', { value: undefined }); } });
     check('no navigator.locks, nothing to refresh with: refusal', [r.state, r.text], ['refused', REFUSAL]);
+    }
+    if (part(4)) {
     /* the property library's own refresh gives up after ~8 s rather than holding the lock for ever */
     r = await run(browser, { webdriver: true, session: STALE, slowRefresh: 60000, page: PAGE.replace('<script src="../../assets/js/tool-gate.js">', '<script src="../../assets/js/property-library.js"></script><script src="../../assets/js/tool-gate.js">'),
       waitMs: 500,
@@ -187,6 +212,8 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
         const res = await page.evaluate(() => window.GVC_PROPS.accessToken().then(() => 'ok', e => 'ERR'));
         check('library refresh that never answers is cut off at ~8 s', [res, Date.now() - t0 < 12000, Date.now() - t0 >= 7000], ['ERR', true, true]);
       } });
+    }
+    if (part(5)) {
     r = await run(browser, { session: STALE, members: MEMBERS, refresh: '5xx' });
     check('refresh hits a 5xx: could not check', [r.state, r.text], ['error', TROUBLE]);
     check('refresh 4xx stays a real refusal', (await run(browser, { session: STALE, members: MEMBERS, refresh: 'fail' })).state, 'refused');
@@ -198,6 +225,8 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
     r = await run(browser, { session: FRESH, members: MEMBERS, uid: 'u-matt', page: LATE_PAGE, settleMs: 1200 });
     check('late appends are fine for the owner', r.late, ['block', 'block']);
 
+    }
+    if (part(6)) {
     /* the gate and property-library.js refreshing at the same moment: one request, one session */
     const RACE_PAGE = PAGE.replace('<script src="../../assets/js/tool-gate.js">', '<script src="../../assets/js/property-library.js"></script><script src="../../assets/js/tool-gate.js">');
     let propTok = null;
@@ -223,6 +252,8 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
     });
     check('newer session from another tab: used, zero refresh requests', [r.state, r.calls.filter(u => u.includes('/auth/v1/token')).length], ['open', 0]);
 
+    }
+    if (part(7)) {
     /* the real page: nothing of the tool shows before the gate decides */
     for (const who of ['u-admin', 'u-matt']) {
       let release; const hold = new Promise(res => { release = res; });
@@ -252,6 +283,8 @@ const REFUSAL = "This tool is Matt's.\n\nGo to the workspace";
     r = await run(browser, { helperBuild: true, session: null });
     check('__helperBuild: page shown', [r.visibility, r.tool], ['visible', true]);
     check('__helperBuild: zero Supabase calls', r.calls.length, 0);
+    }
+    if (process.env.PART_TIMES) part(0);   // prints the last one
   } finally { await browser.close(); }
 
   if (failures.length) { console.log(failures.join('\n')); console.log(`\n${pass} passed, ${failures.length} FAILED`); process.exit(1); }

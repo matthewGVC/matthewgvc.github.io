@@ -24,6 +24,13 @@ A dismissed line has a way back: **Undo** in the bar at the foot of the screen (
 that person could dismiss, drawn by the same rows and states as the list. Both read the row again, take that one key out of `match.dismissed` and save under the version check, so nobody's change is
 overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. An ops manager's covers other states' developments too, as their list does (Matt, 2026-12-14).
 
+Every line's own words say what is wrong, what to do and where ("... Change the Original Price in Asana to ..."), say "listing" and never "job", and never print a link: the link to copy is
+`values.paste`, for the field in `values.field`. Claims and dismissals go by a line's key and values, so changing its words is safe and changing its values brings a dismissed line back.
+
+**Asana doesn't match its source** (M45) is for what a check against signed papers or the public record found wrong in Asana. Its rows are in `source_findings` (migration 0061), added by hand after such a
+check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
+Asana is never written. Wrong closing dates are kept off it.
+
 ## When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
 (`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of

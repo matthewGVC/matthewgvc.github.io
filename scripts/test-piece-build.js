@@ -127,7 +127,7 @@ function fakeDb(T, o) {
   const msg = id => T.piece_requests.find(r => r.id === id);
   check('the page refuses: failed with its sentence, nothing drawn or written', [msg('r2').status, msg('r2').message, renders.length, fs.existsSync(path.join(jobAbs, 'Brochure'))],
     ['failed', 'Drive hasn\'t downloaded 03.jpg on Matt\'s desktop yet.', 1, false]);
-  check('no folder linked: failed before anything is laid out', [msg('r3').status, msg('r3').message, lays.length], ['failed', 'This job has no Drive folder linked.', 2]);
+  check('no folder linked: failed before anything is laid out', [msg('r3').status, msg('r3').message, lays.length], ['failed', 'This listing has no Drive folder linked.', 2]);
   check('a paperwork folder: refused', [msg('r4').status, msg('r4').message], ['failed', 'The workspace doesn\'t write into that folder.']);
   check('the map is not made here', [msg('r5').status, msg('r5').message], ['failed', 'The helper can\'t make a pitch-map from a job.']);
   check('every failure is dated', ['r2', 'r3', 'r4', 'r5'].every(id => msg(id).finished_at === NOW.toISOString()), true);

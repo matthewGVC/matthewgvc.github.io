@@ -158,6 +158,8 @@
         body: JSON.stringify({ refresh_token: n.refresh_token })
       }).then(function (j) {
         if (!j || !j.access_token) throw new Error('refresh gave no session');
+        var now = stored();   // signed out, or in as someone else, while this was on its way: that stands
+        if (!now || now.refresh_token !== n.refresh_token) { if (now) return now; throw new Error('nobody signed in'); }
         return keepSession(j);
       });
     });

@@ -122,6 +122,68 @@ const NYC_LIST = [{ id: 'c-all', summary: 'NYC - All' }, { id: 'c-master', summa
 const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
 
 (async () => {
+  /* ----- what the team reads: everyone named, the state's market, no money (2026-12-27) ----- */
+  {
+    const { forTeam } = require('../helper/calendar/store.js'), { eventMarket } = require('../helper/calendar/calendars.js');
+    { const whole = ['KC - Showing - A Person (Compass - 646-555-0101)', 'KC Showing - A Person (Direct Buyer)', 'JG - Meet A Broker (Firm) 97-555-0101 Client: B Person', '2121-2131 Discussion']; check('title: names and phone numbers stay (decision 65)', whole.map(forTeam), whole); }
+    check('title: amounts come off', ['A Photographer: HDR & Aerials $210 (A Person)', 'Pitch at 1,250,000', 'Budget 2 million', 'Offer 1.2M', 'Offer 950 k', 'Price 1250000', 'Ask 4500/mo'].map(forTeam), ['A Photographer: HDR & Aerials (A Person)', 'Pitch at', 'Budget', 'Offer', 'Offer', 'Price', 'Ask']);
+    check('title: amounts come off, written short', ['Closing - 850k', 'Offer review 2M', 'Offer on 12 Test St at 900k', 'Bid for 12 Test St at 2M', 'Sold for 1250000', 'Asking 850,000', 'Offer 2MM', '2MM offer', 'Rent 4500 per month', 'Rent: 4500 - showing', 'Offer 8500 - call', 'Asking 4500.', 'Budget 800-900k', 'Offer accepted - 2M', 'Counter at 2M', 'Price reduced to 1250000'].map(forTeam), ['Closing', 'Offer review', 'Offer on 12 Test St at', 'Bid for 12 Test St at', 'Sold for', 'Asking', 'Offer', 'offer', 'Rent', 'Rent: - showing', 'Offer - call', 'Asking .', 'Budget', 'Offer accepted', 'Counter at', 'Price reduced to']);
+    check('title: the unit before an amount stays', ['Closing 45 Test St #502 - 850k', 'Showing 250 E 116 - 850k'].map(forTeam), ['Closing 45 Test St #502', 'Showing 250 E 116']);
+    { const keep = ['1050 5th - 3E', '12 Thousand Oaks', 'Showing 30 mil road', '1,200 sq ft walkthrough', '401k review', 'Block 101 Lot 1,002', 'Offer review 555 W 59', 'For rent: 125 Test St showing', 'Showing rent 45 W 10th', 'Offer 929 Test Ave - sign', 'Budget 2027 planning', 'Rent 5-7pm', 'Lens 35 mm shoot', '400 E 59 - 10K', 'Showing at 12 Test St - 2M', 'Price opinion for 10K', 'Showing for rent: walkthrough of 3K', 'Rent - showing at 10K', 'Listed: photos of 2M', 'For rent 125 - 4B', 'Sold 455 - 12', 'For rent 455 / 2A', 'Rent - 200, Apt 4B', 'Listed 340/4B', 'Offer 929 - Park Ave', 'Offer - 1050 - Apt 3E']; check('title: other numbers stay', keep.map(forTeam), keep); }
+    const rowAt = location => require('../helper/calendar/store.js').buildRow({ group: { key: 'k', copies: [{ calendar: 'c', event: mk('l', 'Training', 60, { location }) }] }, verdict: { kind: 'other_work' } }).location;
+    check('place: a meeting link stays, one person\'s pass comes off', [rowAt('https://x.zoom.us/w/91234567890?tk=abc.DEF'), rowAt('https://x.zoom.us/j/91234567890?pwd=q1&jst=2')], ['https://x.zoom.us/w/91234567890', 'https://x.zoom.us/j/91234567890?pwd=q1&jst=2']);
+    check('title: what an invitation email adds comes off', ['Canceled event: Weekly Sync @ Mon Dec 7, 2026 11am - 11:30am (EST) (a.person@example.com)', 'Synced invitation: Weekly Sync @ Mon Dec 7, 2026 1pm (EST) (a@example.com)', 'Canceled - KC - Showing', 'Meet at the house @1PM - For the event'].map(forTeam),
+      ['Weekly Sync', 'Weekly Sync', 'Canceled - KC - Showing', 'Meet at the house @1PM - For the event']);
+    check('market: the state in the address, when nothing else says', [eventMarket({ locations: ['712 Test Dr, Brielle, NJ 08730, USA'] }), eventMarket({ locations: ['Zoom'] })], ['NJ', null]);
+    const gg = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg.put('c-all', mk('two', 'JG/AG -Meet the painter', 60, { location: '12 Test St' }));
+    await runCalendar({ cfg: cfgFor(freshHome('named')), client: d, cal: gg, ask: async () => ({ work: 'yes', kind: 'other_work', cancelled: false, place: 0, agentInitials: 'JG' }), log: () => {} });
+    check('agents: both people named in the title', d.T.calendar_events[0].agent_ids.slice().sort(), ['ayuen-gai', 'john-gasdaska']);
+  }
+
+  /* ----- "GK: Showing" with no place on it, beside a meeting and the showing it belongs to; a busy block already queued ----- */
+  {
+    const gg = fakeGoogle(NYC_LIST), h = freshHome('noplace'), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg.put('c-all', mk('a', 'GK: Showing', 60)); gg.put('c-all', mk('b', 'Showing at 12 Test St', 60)); gg.put('c-master', mk('c', 'Marketing meeting', 60));
+    gg.put('c-all', mk('z', 'KC - Something', 300));
+    const asked = [], ask = async (prompt, schema) => {
+      asked.push(prompt);
+      if (schema.properties.lines) return { lines: [] };
+      const v = { work: 'yes', kind: 'listing_showing', cancelled: false, place: /12 Test St/.test(prompt) ? 0 : -1, agentInitials: '' };
+      if (schema.properties.sameEvent) v.sameEvent = !/Marketing/.test(prompt);
+      return v;
+    };
+    gg.held['c-all'].z.summary = 'KC - Busy';
+    await runCalendar({ cfg: cfgFor(h), client: d, cal: gg, ask, log: () => {} });
+    check('no place: the two copies are one showing, the meeting its own', d.T.calendar_events.map(r => r.copies.length).sort(), [1, 2]);
+    /* the same meeting invited twice, beside another */
+    const g2 = fakeGoogle(NYC_LIST), d2 = stubDb({ places: [PLACE], properties: [DEAL] });
+    g2.put('c-all', mk('m1', 'Synced invitation: Weekly Sync @ Mon Dec 7, 2026 1pm (EST) (a@example.com)', 60)); g2.put('c-master', mk('m2', 'Weekly Sync', 60)); g2.put('c-all', mk('m3', 'Coffee with the painter', 60, { location: '(305) 555-0101' }));
+    await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d2, cal: g2, ask: async (p, s) => { const v = { work: 'yes', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = !/painter/.test(p); return v; }, log: () => {} });
+    check('meeting invited twice: one row; the place is as typed', d2.T.calendar_events.map(r => [r.title, r.copies.length, r.location]).sort(), [['Coffee with the painter', 1, '(305) 555-0101'], ['Weekly Sync', 2, null]]);
+    check('busy: never asked about', asked.some(p => /KC - (?:Busy|Something)/.test(p)), false);
+  }
+
+  /* ----- a showing written twice beside a meeting is one showing, and a meeting's notes cost no question (2026-12-27) ----- */
+  {
+    const gg = fakeGoogle(NYC_LIST), asked = [];
+    gg.put('c-all', mk('a', 'GK: Showing', 60, { location: '12 Test St', description: 'They liked the light.' }));
+    gg.put('c-all', mk('b', 'Showing at 12 Test St', 60, { description: 'They liked the light.' }));
+    gg.put('c-master', mk('c', 'Marketing meeting', 60, { description: 'Bring the plan.' }));
+    const d = stubDb({ places: [PLACE], properties: [DEAL] });
+    const ask = async (prompt, schema) => {
+      asked.push(prompt);
+      if (schema.properties.lines) return { lines: [] };
+      const meeting = /Marketing meeting/.test(prompt), both = /GK: Showing/.test(prompt) && /Showing at/.test(prompt);
+      const v = { work: 'yes', kind: meeting ? 'other_work' : 'buyer_showing', cancelled: false, place: meeting ? -1 : 0, agentInitials: '' };
+      if (schema.properties.sameEvent) v.sameEvent = both && !meeting;
+      return v;
+    };
+    await runCalendar({ cfg: cfgFor(freshHome('twice')), client: d, cal: gg, ask, log: () => {} });
+    check('twice: one showing and one meeting stored', d.T.calendar_events.map(r => r.kind + ' ' + r.copies.length).sort(), ['listing_showing 2', 'other_work 1']);
+    check('twice: only the showing\'s notes are asked about', asked.filter(p => /^These are the notes/.test(p)).map(p => /Bring the plan/.test(p)), [false]);
+  }
+
   /* ----- without the key the job aborts, visibly ----- */
   {
     const home = freshHome('nokey');
@@ -402,7 +464,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       gg.put('c-all', mk('twinA', 'KC - Showing 12 Test St', 127, { location: '12 Test St' }));
       for (let i = 0; i < 60; i++) gg.put('c-master', mk('g' + i, 'Pickup G' + i, 13 + i * 5));
       gg.put('c-master', mk('twinB', '[DE] Showing 12 Test St', 127, { location: '12 Test St' }));
-      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, log: () => {} });
+      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, asksADay: 300, log: () => {} });
       const ia = gg.order.indexOf('twinA'), ib = gg.order.indexOf('twinB');
       check('twins: fetched next to each other (one chunk) although read 60 apart', [ia >= 0, Math.abs(ia - ib)], [true, 1]);
       check('twins: one group, one row with both copies, one verdict ask', [d.T.calendar_events.length, d.T.calendar_events[0].copies.length, a.prompts.filter(p => /Title:/.test(p) && /Showing 12 Test St/.test(p)).length], [1, 2, 1]);
@@ -807,7 +869,112 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('limit: a later run the same day asks nothing more', [asked2.length, r2.waiting], [5, 7]);
     r2 = await runCalendar({ cfg: cfgFor(h2), client: d2, cal: g2, ask: stubAsk(asked2), asksADay: 5, budgetMs: 1e9, now: NOW + 86400000, log: () => {} });
     check('limit: the next day it carries on', [asked2.length, r2.waiting], [10, 2]);
+    /* the calendar's own share */
+    const h3 = freshHome('share'), g3 = fakeGoogle(NYC_LIST), asked3 = [], lines3 = [];
+    for (let i = 0; i < 130; i++) g3.put('c-all', mk('s' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
+    const r3 = await runCalendar({ cfg: cfgFor(h3), client: stubDb({ places: [PLACE], properties: [DEAL] }), cal: g3, ask: stubAsk(asked3), budgetMs: 1e9, log: m => lines3.push(m) });
+    check('limit: the calendar never takes more than 120 of the day\'s questions, and says so', [asked3.length, r3.waiting, lines3.some(l => /the calendar's 120 questions for today are used/.test(l))], [120, 10, true]);
+    /* used up for the day: a cancelled showing still comes off */
+    {
+      const h4 = freshHome('spent'), g4 = fakeGoogle(NYC_LIST), d4 = stubDb({ places: [PLACE], properties: [DEAL] }), a4 = [];
+      for (let i = 0; i < 5; i++) g4.put('c-all', mk('sp' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
+      const go = () => runCalendar({ cfg: cfgFor(h4), client: d4, cal: g4, ask: stubAsk(a4), usage: { guard: f => f, status: () => ({ jobs: { calendar: used } }) }, budgetMs: 1e9, log: () => {} });
+      let used = 0; await go(); const before = d4.T.calendar_events.length;
+      used = 120; g4.put('c-all', mk('new1', 'Showing 9 at 12 Test St', 900)); await go();
+      g4.del('c-all', 'sp0'); const n = a4.length; await go();
+      check('limit: used up, a cancelled showing still comes off within the hour and nothing is asked', [before, d4.T.calendar_events.length, a4.length - n], [5, 4, 0]);
+    }
+    /* used up for the day: a moved showing shows its new time and a called-off one says so, without a question */
+    {
+      const h = freshHome('spent-moved'), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] }), a = [];
+      let used = 0;
+      const go = () => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask: stubAsk(a), usage: { guard: f => f, status: () => ({ jobs: { calendar: used } }) }, budgetMs: 1e9, log: () => {} });
+      ['mv', 'off', 'same'].forEach((id, i) => g.put('c-all', mk(id, 'Showing ' + id + ' at 12 Test St', 60 + i * 60)));
+      await go(); used = 120;
+      g.put('c-all', mk('mv', 'Showing mv at 12 Test St', 6000, { updated: '2026-12-02T00:00:00.000Z' }));
+      g.put('c-all', mk('off', 'CANCELLED - Showing off at 12 Test St', 120, { updated: '2026-12-02T00:00:00.000Z' }));
+      const n = a.length; await go();
+      const row = id => d.T.calendar_events.find(r => r.copies.some(c => c.eventId === id));
+      check('limit: used up, a moved showing has its new time, a called-off one says so, nothing is asked', [row('mv').starts_at, row('mv').cancelled, row('off').cancelled, row('same').cancelled, a.length - n], [iso(6000), false, true, false, 0]);
+      const one = g.log.one; await go();
+      check('limit: ... and the next hour doesn\'t work them again', [g.log.one - one <= 2, a.length - n], [true, 0]);
+      used = 0; await go();
+      check('limit: ... and they are judged once there are questions again', [a.length - n > 0, loadPending(h).length], [true, 0]);
+    }
+    /* the same, when the copies don't agree, one says cancelled, or Google fails on one event */
+    {
+      const h = freshHome('spent-copies'), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+      let used = 0, bad = null;
+      const real = g.event; g.event = async (c, id) => { if (id === bad) throw new Error('Google answered 500'); return real(c, id); };
+      const go = () => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask: stubAsk([]), usage: { guard: f => f, status: () => ({ jobs: { calendar: used } }) }, budgetMs: 1e9, log: () => {} });
+      const at = (cal, id, min, day, title) => g.put(cal, mk(id, title || 'Showing at 12 Test St', min, { iCalUID: 'one', updated: '2026-12-' + day + 'T00:00:00.000Z' }));
+      const row = () => d.T.calendar_events.find(r => r.copies.some(c => c.eventId === 'a1')) || {};
+      at('c-all', 'a1', 60, '01'); at('c-master', 'a2', 60, '01'); g.put('c-all', mk('z', 'Showing z at 12 Test St', 400)); await go();
+      check('copies: the two are one row', row().copies.length, 2);
+      used = 120;
+      at('c-all', 'a1', 6000, '02'); await go();
+      check('copies: one moved, the other not yet: the old time stays', row().starts_at, iso(60));
+      at('c-master', 'a2', 6000, '03'); await go();
+      check('copies: both moved: the new time', row().starts_at, iso(6000));
+      at('c-all', 'a1', 6000, '04', 'CANCELLED - Showing at 12 Test St'); await go();
+      check('copies: one says cancelled: so does the row', row().cancelled, true);
+      at('c-all', 'a1', 6000, '05'); at('c-master', 'a2', 6000, '05'); await go();
+      check('copies: nothing takes cancelled off without Claude', row().cancelled, true);
+      g.put('c-all', mk('new', 'Showing new at 12 Test St', 90)); at('c-master', 'a2', 7000, '06'); await go();
+      bad = 'a2'; g.del('c-all', 'z'); await go().catch(() => {});
+      at('c-all', 'a1', 9000, '08'); g.put('c-all', mk('other', 'Showing other at 12 Test St', 600)); bad = 'other';
+      at('c-master', 'a2', 9000, '08'); await go().catch(() => {});
+      check('copies: nor another at its old time', row().starts_at, iso(9000));
+      check('copies: Google failing on one event doesn\'t keep a deleted one on the page', d.T.calendar_events.some(r => r.copies.some(c => c.eventId === 'z')), false);
+    }
+    /* a repeating showing judged again keeps the feedback it has */
+    {
+      const h = freshHome('notes-kept'), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+      const ask = async (p, s) => s.properties.lines ? { lines: ['They liked the light.'] } : stubAsk([])(p, s);
+      const go = () => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask, budgetMs: 1e9, log: () => {} });
+      const put = (min, day) => g.put('c-all', mk('rep', 'AB: Open house 12 Test St', min, { recurringEventId: 'R1', description: 'They liked the light.', updated: '2026-12-' + day + 'T00:00:00.000Z' }));
+      put(60, '01'); await go(); d.T.calendar_events[0].notes_feedback.push({ text: 'Lockbox 4471', at: '2026-12-01' }); put(500, '02'); await go();
+      check('repeating: moved and judged again, its feedback stays', [d.T.calendar_events.length, d.T.calendar_events[0].starts_at, d.T.calendar_events[0].notes_feedback.length], [1, iso(500), 1]);
+    }
+    /* questions run out between a repeating showing's notes and its row: the notes are asked about again the next day */
+    {
+      const h = freshHome('notes-lost'), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+      const asker = async (prompt, schema) => schema.properties.lines ? { lines: ['They liked the light.'] } : stubAsk([], { sameEvent: false })(prompt, schema);
+      g.put('c-all', mk('rep', 'AB: Open house 12 Test St', 60, { recurringEventId: 'R1', description: 'They liked the light.' }));
+      g.put('c-all', mk('mtg', 'Marketing meeting', 60));
+      let left = 3; const capped = async (p, s) => { if (left-- <= 0) throw Object.assign(new Error('used'), { stopAsking: true }); return asker(p, s); };
+      const go = ask => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask, budgetMs: 1e9, log: () => {} });
+      await go(capped); const first = d.T.calendar_events.length; await go(asker);
+      const row = d.T.calendar_events.find(r => r.copies.some(c => c.eventId === 'rep')) || {};
+      check('limit: a repeating showing\'s feedback isn\'t lost when the questions run out before it is stored', [first, (row.notes_feedback || []).length], [0, 1]);
+    }
     check('limit: 300 a day across every job unless told otherwise', require('../helper/usage.js').CLAUDE_A_DAY, 300);
+  }
+
+  /* ----- two stored rows that turn out to be one event: a person's work and Matt's answer win ----- */
+  {
+    let pairSaid = null;
+    const pair = async (name, seed) => {
+      const h = freshHome(name), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+      const go = same => runCalendar({ cfg: cfgFor(h), client: d, cal: g, ask: stubAsk([], { sameEvent: same }), budgetMs: 1e9, log: () => {} });
+      const put = up => { g.put('c-all', mk('p1', 'Showing 12 Test St', 60, { updated: up })); g.put('c-master', mk('p2', 'Visit at 12 Test St', 60, { updated: up })); };
+      put('2026-12-01T00:00:00.000Z'); await go(false);
+      const keys = d.T.calendar_events.map(r => r.event_key).sort();
+      seed({ d, keys, h }); put('2026-12-02T00:00:00.000Z'); await go(true);
+      return { keys, left: d.T.calendar_events.map(r => r.event_key).sort() };
+    };
+    let r = await pair('pair-plain', () => {});
+    check('pair: with nobody\'s work on them, two rows become one, the first key', [r.keys.length, r.left], [2, [r.keys[0]]]);
+    r = await pair('pair-fb', x => x.d.T.showing_feedback.push({ event_key: x.keys[1] }));
+    check('pair: the row with feedback is the one that stays', r.left, [r.keys[1]]);
+    r = await pair('pair-person', x => { x.d.T.calendar_events.find(e => e.event_key === x.keys[1]).match_source = 'person'; x.d.T.showing_feedback.push({ event_key: x.keys[0] }); });
+    check('pair: people worked on both, so both stay', r.left, r.keys);
+    r = await pair('pair-said', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); });
+    check('pair: Matt said one of them is personal, so the event goes', r.left, []);
+    r = await pair('pair-said-fb', x => { x.d.T.showing_feedback.push({ event_key: x.keys[0] }); const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); x.said = () => createSeen(cfgFor(x.h)).get(x.keys[0]).answered || null; pairSaid = x.said; });
+    check('pair: one has feedback, Matt said the other is personal: the feedback stays, and his answer isn\'t put on it', [r.left, pairSaid()], [[r.keys[0]], null]);
+    r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.answer(x.keys[1], 'personal'); s.save(); });
+    check('pair: two different answers from Matt: they stay apart, each as he said', r.left, [r.keys[0]]);
   }
 
   /* ----- an answer Claude can't give doesn't stop the queue ----- */

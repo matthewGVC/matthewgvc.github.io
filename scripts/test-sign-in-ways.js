@@ -1,0 +1,146 @@
+/* ============================================================
+   Every way into the workspace, in a real browser, with Google and the database stood in for: the workspace, a link
+   to one listing, an invited person's first time, two tabs at once, an answer that opens in another tab, a tool, the password box,
+   the office TV, the site page, and out again. A person who belongs must never be left at a closed door.
+
+   BASE=http://localhost:8080 node scripts/test-sign-in-ways.js
+   (the rules one by one, with no browser: test-sign-in-return.js)
+   ============================================================ */
+'use strict';
+const { chromium } = require('playwright');
+const BASE = process.env.BASE || 'http://localhost:8080';
+let pass = 0; const failures = [];
+const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) pass++; else failures.push(name + '\n      expected ' + w + '\n      got      ' + g); };
+
+const PEOPLE = {
+  'karl@gvcrealestateteam.com': { name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' },
+  'katie@gvcrealestateteam.com': { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' },
+  'tv@example.com': { name: 'Office TV', initials: 'TV', role: 'tv' },
+  'builder@example.com': { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] }
+};
+
+/* one person's browser: its tabs share what a browser shares. google: who Google says they are; invited: no place on the team until claimed */
+async function person(browser, o) {
+  const s = Object.assign({ google: 'karl@gvcrealestateteam.com', invited: false, hold: false }, o), ctx = await browser.newContext(), out = [], stored = [];
+  const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
+  const who = r => decodeURIComponent(((r.request().headers().authorization || '').split('pass-')[1] || '').split('|')[0]);
+  const session = email => ({ access_token: 'pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
+  s.n = 0;
+  await ctx.route('http://localhost:47610/**', r => r.abort());
+  await ctx.route('**/rest/v1/**', r => {
+    const t = new URL(r.request().url()).pathname.split('/').pop(), m = PEOPLE[who(r)];
+    if (t === 'claim_member') { s.invited = false; return json(r, m ? { role: m.role } : null); }
+    if (t === 'members') return json(r, m && !s.invited && m.role !== 'site' ? [m] : []);
+    if (t === 'my_member') return json(r, m && !s.invited ? [m] : []);
+    return json(r, []);
+  });
+  await ctx.route('**/auth/v1/user', r => who(r) ? json(r, { id: 'u', email: who(r) }) : json(r, { msg: 'no' }, 401));
+  await ctx.route('**/auth/v1/logout**', r => { out.push([new URL(r.request().url()).search, who(r)]); return r.fulfill({ status: 204 }); });
+  await ctx.route('**/auth/v1/token**', r => {
+    const b = JSON.parse(r.request().postData());
+    if (b.id_token) return json(r, session(s.google));
+    return b.password === 'right' ? json(r, session(b.email)) : json(r, { msg: 'Invalid login credentials' }, 400);
+  });
+  await ctx.route('**/functions/v1/drive-token', r => { stored.push(JSON.parse(r.request().postData()).action); return json(r, { access_token: 'd', expires_in: 3600 }); });
+  await ctx.route('https://www.googleapis.com/**', r => json(r, { files: [], drives: [] }));
+  await ctx.route('https://accounts.google.com/**', r => { const q = new URL(r.request().url()).searchParams;
+    return r.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(q.get('redirect_uri') + '#id_token=note&state=' + q.get('state')) + ')</script>' }); });
+  // Supabase sends the person back to the address the page gave, whole, with the session behind the #
+  await ctx.route('**/auth/v1/authorize**', r => { const to = new URL(r.request().url()).searchParams.get('redirect_to'), k = session(s.google);
+    const back = to + '#access_token=' + encodeURIComponent(k.access_token) + '&refresh_token=' + k.refresh_token + '&expires_in=3600&provider_token=pt&provider_refresh_token=prt';
+    s.back = back;
+    return r.fulfill({ contentType: 'text/html', body: s.hold ? 'Google' : '<script>location.replace(' + JSON.stringify(back) + ')</script>' }); });
+  const tab = async path => { const p = await ctx.newPage(); await p.goto(BASE + path, { waitUntil: 'load' }); return p; };
+  return { ctx, s, out, stored, tab };
+}
+const box = p => p.locator('dialog.gvc-signin').waitFor({ state: 'visible', timeout: 8000 });
+const google = async p => { await p.locator('#gateBtn:visible, dialog.gvc-signin[open]').first().waitFor({ timeout: 8000 });
+  if (!await p.locator('dialog.gvc-signin[open]').count()) await p.click('#gateBtn');
+  await box(p); await p.click('dialog.gvc-signin .gvc-signin-google'); };
+const isIn = p => p.waitForFunction(() => window.GVC_PROPS && GVC_PROPS.signedIn() && !document.querySelector('dialog.gvc-signin[open]'), null, { timeout: 8000 }).then(() => true, () => false);
+const as = p => p.evaluate(() => GVC_PROPS.whoAmI().then(w => [w.name, w.role], e => [e.message]));
+const addr = p => p.evaluate(() => location.pathname + location.search + location.hash);
+const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signin\.ask/.test(k)).length);
+
+(async () => {
+  const browser = await chromium.launch();
+  const ways = {
+    async 'the workspace, a link to a listing, and a tool'() {
+      for (const path of ['/workspace/', '/workspace/job/?listing=1-example-st', '/workspace/calendar/']) {
+        const me = await person(browser), p = await me.tab(path);
+        await google(p);
+        check(path + ': in, as themself, at the address they opened', [await isIn(p), await as(p), await addr(p), await marks(p)], [true, ['Karl Brisard', 'ops'], path, 0]);
+        await p.reload({ waitUntil: 'load' }); check(path + ': and still in after a reload', await isIn(p), true);
+        await me.ctx.close();
+      }
+      const me = await person(browser), p = await me.tab('/tools/todo/');
+      await p.click('#btnSignIn'); await google(p);
+      check('a tool: in', [await isIn(p), await addr(p)], [true, '/tools/todo/']);
+      await me.ctx.close();
+    },
+    async 'an invited person\'s first time'() {
+      const me = await person(browser, { google: 'katie@gvcrealestateteam.com', invited: true }), p = await me.tab('/workspace/');
+      await google(p);
+      check('invited: in, with their place taken', [await isIn(p), await as(p)], [true, ['Katie Cook', 'team']]);
+      await p.waitForTimeout(300); check('invited: Drive is kept for next time', me.stored.includes('store'), true);
+      await me.ctx.close();
+    },
+    async 'two tabs at once, and an answer in another tab'() {
+      const me = await person(browser, { hold: true }), a = await me.tab('/workspace/'), b = await me.tab('/workspace/calendar/');
+      await google(a); await a.waitForURL('**/authorize**'); const backA = me.s.back;
+      await google(b); await b.waitForURL('**/authorize**'); const backB = me.s.back;
+      await b.goto(backB); await a.goto(backA);
+      check('two tabs, each back from Google: both in', [await isIn(a), await isIn(b), await as(a), await marks(a)], [true, true, ['Karl Brisard', 'ops'], 0]);
+      await me.ctx.close();
+      const two = await person(browser, { hold: true }), first = await two.tab('/workspace/');
+      await google(first); await first.waitForURL('**/authorize**');
+      const other = await two.ctx.newPage(); await other.goto(two.s.back);
+      check('finished in a different tab: in', [await isIn(other), await addr(other)], [true, '/workspace/']);
+      await first.goto(BASE + '/workspace/'); check('...and the first tab is too', await isIn(first), true);
+      await two.ctx.close();
+    },
+    async 'someone else\'s answer, then their own'() {
+      const them = await person(browser, { hold: true, google: 'katie@gvcrealestateteam.com' }), t = await them.tab('/workspace/');
+      await google(t); await t.waitForURL('**/authorize**'); const link = them.s.back; await them.ctx.close();
+      const me = await person(browser), p = await me.tab('/workspace/'); await p.close();
+      const q = await me.ctx.newPage(); await q.goto(link); await box(q);
+      check('someone else\'s link: not signed in as them, told plainly, nothing kept', [await q.evaluate(() => GVC_PROPS.signedIn()), await q.locator('dialog.gvc-signin .gvc-signin-msg').innerText(), await addr(q), me.stored], [false, 'That sign-in didn\'t start in this browser, or it took too long. Sign in again.', '/workspace/', []]);
+      await google(q); check('...and one more press lets them in as themself', [await isIn(q), await as(q)], [true, ['Karl Brisard', 'ops']]);
+      await me.ctx.close();
+    },
+    async 'the password box and the office TV'() {
+      const me = await person(browser), p = await me.tab('/tools/todo/');
+      const type = async (pg, mail) => { if (await pg.locator('dialog.gvc-signin .gvc-signin-usepw').isVisible()) await pg.click('dialog.gvc-signin .gvc-signin-usepw');
+        await pg.fill('dialog.gvc-signin input[type=email]', mail); await pg.fill('dialog.gvc-signin input[type=password]', 'right'); await pg.click('dialog.gvc-signin button[type=submit]'); };
+      await p.click('#btnSignIn'); await box(p); await type(p, 'karl@gvcrealestateteam.com');
+      check('the password box: in', [await isIn(p), await as(p)], [true, ['Karl Brisard', 'ops']]);
+      await me.ctx.close();
+      const tv = await person(browser), s = await tv.tab('/workspace/tv/?NYC');
+      await box(s); await type(s, 'tv@example.com');
+      check('the office TV: in', await isIn(s), true);
+      await s.reload({ waitUntil: 'load' }); await s.waitForTimeout(800); check('...and still in after a restart', await isIn(s), true);
+      await tv.ctx.close();
+    },
+    async 'the site page'() {
+      const me = await person(browser, { google: 'builder@example.com' }), p = await me.tab('/workspace/site/');
+      await p.click('#gateBtn');
+      check('the site page: in, and nothing of Drive', [await isIn(p), (await as(p))[1], me.stored, await addr(p)], [true, 'site', [], '/workspace/site/']);
+      await me.ctx.close();
+    },
+    async 'out, and in again'() {
+      const me = await person(browser), a = await me.tab('/workspace/'); await google(a); await isIn(a);
+      const b = await me.tab('/workspace/calendar/'); check('a second tab: already in', await isIn(b), true);
+      await Promise.all([b.waitForEvent('load', { timeout: 8000 }).catch(() => {}), a.evaluate(() => { GVC_PROPS.signOut(); location.reload(); })]);
+      await b.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 });
+      check('out in one tab: out in both, and that sign-in ended on the server, once', [await a.evaluate(() => GVC_PROPS.signedIn()), await b.evaluate(() => GVC_PROPS.signedIn()), me.out], [false, false, [['?scope=local', 'karl@gvcrealestateteam.com']]]);
+      check('nothing of Google\'s left in either', [await a.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), await b.evaluate(() => sessionStorage.getItem('gvc.drive.web.token'))], [null, null]);
+      await google(b); check('in again', [await isIn(b), await as(b)], [true, ['Karl Brisard', 'ops']]);
+      await me.ctx.close();
+    }
+  };
+  await Promise.all(Object.keys(ways).map(k => ways[k]().catch(e => failures.push(k + ': ' + String(e.message).split('\n')[0]))));
+  await browser.close();
+  console.log(pass + ' passed, ' + failures.length + ' failed');
+  failures.forEach(f => console.log('  FAIL ' + f));
+  process.exit(failures.length ? 1 : 0);
+})();

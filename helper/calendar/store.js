@@ -54,6 +54,33 @@ function at(x, tz) {
   return null;
 }
 
+/* The whole title shows to the whole team, buyers' names and phone numbers included (Matt, 2026-11-05, decision 65). Only two
+   things come off: an amount of money (barred by the same decision), and what an invitation email wraps round a title
+   ("Canceled event: Weekly Meeting @ Mon Dec 7, 2026 11am (a@b.com)"). */
+/* An amount is told from a house number, a unit ("PH 10K", "2M"), a year, a time or a lens ("35 mm") by how it is written, or by a
+   money word just before it */
+const MONEY_WORD = '\\b(?:offers?|counter|price|priced|ask|asking|rent|bid|budget|sold|listed):?' +
+  '(?:\\s(?:on|for)\\s\\d[^,;:]{0,40}?(?=\\s(?:at|for|of)\\s))?(?:\\s(?:of|is|at|for|to|review|accepted|reduced|increased|cut|now|[-\\u2013]))*:?\\s';
+const MONEY = new RegExp([
+  '\\$\\s?\\d[\\d,.]*\\s?(?:k|mm?|mil(?:lion)?)?\\b(?:\\/\\w+)?',
+  '\\b\\d+(?:\\.\\d+)?\\s?million\\b', '\\b\\d+\\.\\d+\\s?(?:mm?|mil)\\b', '\\b(?:\\d{3}[-\\u2013])?(?!401k)\\d{3}k\\b',
+  '\\b\\d{1,3}(?:,\\d{3}){2,}\\b', '\\b\\d{3},\\d{3}\\b(?!\\s?(?:sf|sq|ft|feet))',
+  '(?<=' + MONEY_WORD + ')(?:(?:\\d+(?:\\.\\d+)?\\s?[-\\u2013]\\s?)?\\d+(?:\\.\\d+)?\\s?[km]\\b|\\d{6,8}\\b|\\d{1,3},\\d{3}\\b|' +
+    '(?!(?:19|20)\\d\\d\\b)\\d{4,5}(?=\\)|\\.?\\s*$|\\/mo|\\s(?:per|a) month|\\s[-\\u2013]\\s(?:showing|call|meeting|review|signing|lease)\\b))(?:\\/\\w+|\\s(?:per|a) month)?'
+].join('|'), 'gi'), MILLIONS = /\b\d+(?:\.\d+)?\s?MM\b/g;   // "2MM" is money, "35 mm" a lens
+function without(text) {
+  /* a meeting link holds long numbers of its own: links stay, without one person's own pass to a webinar (tk=) */
+  return String(text).split(/(\bhttps?:\/\/\S+)/).map((x, i) => (i % 2 ? x.replace(/([?&])tk=[^&\s]*&?/, '$1').replace(/[?&]$/, '') : x.replace(MILLIONS, '').replace(MONEY, ''))).join('');
+}
+function forTeam(title) {
+  const plain = title.replace(/^\s*(?:(?:cancell?ed|updated) event|(?:synced |updated )?invitation|accepted|declined|tentative)\s*:\s*(?=.*\S@\S)/i, '')
+    .replace(/\s*@\s[^@]*\([^()\s]+@[^()\s]+\)\s*$/, '').replace(/\s*\([^()\s]+@[^()\s]+\)\s*$/, '');
+  const t = without(plain);
+  if (t === title) return title;
+  return t.replace(/\(\s*\)/g, '').replace(/\s*[-:\u2013]\s*(?=[):]|$)/g, '').replace(/\s+/g, ' ').trim() || 'Event';
+}
+/* when an event is, as a row keeps it */
+const timesOf = (e, tz) => ({ starts_at: at(e.start, tz), ends_at: at(e.end || e.start, tz), all_day: allDay(e) });
 function eventOf(c) { return (c && c.event) || c || {}; }
 
 /* what the row holds from a group, a verdict and a match.
@@ -73,8 +100,8 @@ function buildRow(o) {
   const row = {
     event_key: g.key,
     copies: Object.keys(refs).map(k => refs[k]),
-    title: cleanTitle(String(eventOf(plain).summary || g.title || '')),
-    location: loc ? String(loc) : null,
+    title: forTeam(cleanTitle(String(eventOf(plain).summary || g.title || ''))),
+    location: (loc && without(loc).trim()) || null,
     starts_at: at(first.start, tz),
     ends_at: at(ends.end, tz),
     all_day: allDay(first),
@@ -142,6 +169,14 @@ function createStore(client) {
       return true;
     },
 
+    async patch(key, p) {
+      const old = find(key);
+      if (!old) return false;
+      const out = await client.update('calendar_events', { event_key: key }, p);
+      rows[rows.indexOf(old)] = (out && out[0]) || Object.assign({}, old, p);
+      return true;
+    },
+
     async setCopies(key, copies) {
       const old = find(key);
       if (!old) return false;
@@ -152,4 +187,4 @@ function createStore(client) {
   };
 }
 
-module.exports = { createStore, buildRow, zonedMidnight, NEW_YORK };
+module.exports = { forTeam, timesOf, createStore, buildRow, zonedMidnight, NEW_YORK };

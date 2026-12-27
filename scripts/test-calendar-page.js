@@ -156,6 +156,7 @@ async function open(browser, opts) {
     (T.__asked = T.__asked || []).push([table, ord, lim, off, u.search]);
     // a properties read that asks for only the deal's agents (core->agentIds) gets them as agent_ids and no core, as the database answers
     if (table === 'properties' && /core->agentIds/.test(u.search)) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }); delete o.core; return o; });
+    if (table === 'calendar_events' && opts.eventsFail) return r.fulfill({ status: opts.eventsFail, contentType: 'application/json', body: JSON.stringify({ message: 'relation calendar_events does not exist' }) });
     if (table === 'calendar_events' && /starts_at=/.test(u.search)) {
       T.__maxStart = Math.max(T.__maxStart || 0, ...rows.map(x => Date.parse(x.starts_at)));
       if (opts.delayEvents) await new Promise(res => setTimeout(res, opts.delayEvents));
@@ -626,7 +627,7 @@ function part(n) {
     check('a Join link is a link and nothing else in the row changes: no stray anchors in a plain-address row', await p.$$eval('.cal-row[data-key="r1"] a:not(.cal-place)', e => e.length), 0);
 
     // later than next week
-    check('dates later than next week are not drawn, and Show two more weeks is offered', [await titles(p).then(x => x.some(y => /L1|LM|L2/.test(y))), await p.$eval('#later', e => [e.hidden, e.textContent])], [false, [false, 'Show two more weeks']]);
+    check('dates later than next week are not drawn, and Show two more weeks is offered', [await titles(p).then(x => x.some(y => /L1|LM|L2/.test(y))), await p.$eval('#later', e => [e.hidden, e.textContent])], [false, [false, 'Show two more weeks, meetings too']]);
     await p.click('#later');
     check('one press adds 14 days: the showing and the meeting two weeks out appear, the one a month out does not, and the button stays',
       [await inDays(p), await inMeet(p), await text(p, '#meetN'), await p.$eval('#later', e => e.hidden)],
@@ -650,10 +651,11 @@ function part(n) {
     check('lead: none today, one this week', (await lead([mk('a1', 3)]))[0], 'None today, 1 showing or open house this week.');
     check('lead: none today, several this week', (await lead([mk('a1', 3), mk('a2', 4, { kind: 'open_house' })]))[0], 'None today, 2 showings and open houses this week.');
     const none = await lead([mk('a1', 0, { kind: 'other_work' }), mk('a2', 1, { cancelled: true }), mk('a3', 14)]);
-    check('lead: nothing this week (only a meeting, a cancelled date, and a date past next week)', none[0], 'No showings or open houses this week.');
+    check('lead: nothing this week (only a meeting, a cancelled date, and a date past next week): the empty list says it, once', none[0], '');
     check('the empty line when the showings are all past next week', none[1].indexOf('No showings or open houses through next week.') === 0, true);
     let x = await open(browser, { members: OWNER, rows: rowsWith([mk('a1', 14), mk('a2', 15, { kind: 'other_work' })]) });
     check('only later dates: the empty line says through next week, and Show two more weeks is offered', [await text(x.page, '#days'), await x.page.$eval('#later', e => e.hidden)], ['No showings or open houses through next week.', false]);
+    check('the button says it adds meetings too', await x.page.$eval('#later', e => e.textContent), 'Show two more weeks, meetings too');
     await x.page.click('#later');
     check('after one press the showing two weeks out is drawn and the button goes', [await inDays(x.page), await inMeet(x.page), await x.page.$eval('#later', e => e.hidden)], [['a1'], ['a2'], true]);
     await x.ctx.close();
@@ -712,6 +714,14 @@ function part(n) {
   t = await open(browser, { members: [] });
   check('not on the team list: the plain gate, no board', [await text(t.page, '#gate'), await t.page.$eval('#board', e => e.hidden)], ['Not on the team list' + 'This Google account isn\'t on the GVC team list. Press your name or initials, choose Sign out, then use your GVC account, or ask Matt to add you.', true]);
   await t.ctx.close();
+  for (const status of [400, 404, 503]) {
+    t = await open(browser, { members: OWNER, eventsFail: status });
+    await t.page.waitForSelector('#reloadBtn', { timeout: 15000 }).catch(() => {});   // a passing fault is tried again first
+    check('the database says ' + status + ': the calendar says it couldn\'t load, with a reload link, and never the database\'s words',
+      [await text(t.page, '#gate'), await t.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null) !== null, await t.page.$eval('#board', e => e.hidden)],
+      ['The calendar couldn\'t loadNothing is lost. If it keeps happening, tell Matt. Reload the page', true, true]);
+    await t.ctx.close();
+  }
   t = await open(browser, { members: OWNER, rows: Object.assign(rowsFor(), { showing_feedback: [] }) });
   check('no removed feedback: the section is hidden', await t.page.$eval('#removedCard', e => e.hidden), true);
   await t.ctx.close();
@@ -731,8 +741,8 @@ function part(n) {
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375.png' });
   check('375 px: seven tabs along the bottom, Calendar current', await p.$$eval('.nav a', as => [as.length, as.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent.trim())]), [7, ['Calendar']]);
   check('375 px: Meetings is open, with its rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('.cal-row[data-key="m6"]')], [true, true]);
-  check('375 px: the touch targets are 40 px or more (filters, Meetings, Show two more weeks, feedback count)',
-    await p.$$eval('#agent, #mkt button, #meetBox > summary, #later, .cal-n', els => els.filter(e => e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
+  check('375 px: the touch targets are 40 px or more (filters, Meetings, both Show buttons, feedback count, titles and links)',
+    await p.$$eval('#agent, #mkt button, #meetBox > summary, #later, #earlier, .cal-n, button.cal-t, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
   check('no em or en dash shown', (await p.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
   await t.ctx.close();
 

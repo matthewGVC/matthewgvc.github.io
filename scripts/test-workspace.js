@@ -51,7 +51,7 @@ function rowsFor(over) {
       next_milestone: { key: 'permits', name: 'Permits filed', dueOn: iso(NOW + 12 * 864e5).slice(0, 10), slips: { g1: { count: 2, days: 9 } }, early: [] }, overview: { steps: { done: 3, total: 12 } },
       match: { list: [{ code: 'M12', key: 'M12:g7', text: 'Permits is 20 days past due in Asana.', values: { due: '2026-09-30' }, fixAt: 'Asana', who: ['Pat Builder'], since: '2026-10-14' }], dismissed: {} } }],
     changes: [
-      { id: 'c1', property_id: 'p1', at: iso(NOW - 40 * 864e5), field: 'stage', new_value: 'Live', source: 'DE' },
+      { id: 'c1', property_id: 'p1', at: iso(NOW - 40 * 864e5), field: 'stage', old_value: 'Prep', new_value: 'Live', source: 'DE' },
       { id: 'c2', property_id: 'p1', at: iso(NOW - 5 * 864e5), field: 'stage', old_value: 'Live', new_value: 'In contract', source: 'DE' },
       { id: 'c3', property_id: 'p1', at: iso(NOW - 2 * 864e5), field: 'price', old_value: 4750000, new_value: 4500000, source: 'DE' }
     ],
@@ -74,7 +74,7 @@ function rowsFor(over) {
 }
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext(opts.viewport ? { viewport: opts.viewport } : undefined);
+  const ctx = await browser.newContext(Object.assign({}, opts.viewport && { viewport: opts.viewport }, opts.timezone && { timezoneId: opts.timezone }));
   await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());   // the job page's Word reader: tests never use the network
   for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
   const page = await ctx.newPage();
@@ -292,7 +292,7 @@ function part(n) {
   await p.fill('#wsSearchGlobal', '619 example avenue');
   check('header search: finds it however the street is written', await p.waitForFunction(() => /619-example-ave/.test((document.querySelector('#wsSearchRes a') || { href: '' }).href), null, { timeout: 5000 }).then(() => true, () => false), true);
   await p.fill('#wsSearchGlobal', 'zzzzz');
-  await p.waitForFunction(() => !document.querySelector('#wsSearchRes a'));
+  await p.waitForFunction(() => !document.querySelector('#wsSearchRes a, #wsSearchRes .skel'));   // the answer, not the loading shapes before it
   check('header search: says so when nothing matches, and what to try', await text(p, '#wsSearchRes'), 'Nothing matches that. Try just the street or the town.');
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
@@ -369,7 +369,7 @@ function part(n) {
   const pRef = await pillOf(t.page, '#wsFootAsana');
   check('Asana refused: red with the reason in its row', [pRef[0], pRef[3]], ['pill-ok warn', 'Asana refused the token']);
   await t.ctx.close();
-  t = await open(browser, { rows: rowsFor({ sync_state: [{ kind: 'asana-events', checked_at: iso(NOW - 3 * 60e3), ok: true, detail: null }], sync_runs: [{ kind: 'de', started_at: iso(NOW - 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 60e3), ok: false, errors: [{ what: 'token', detail: 'Asana refused the token' }] }] }) });
+  t = await open(browser, { rows: rowsFor({ sync_state: [{ kind: 'asana-events', checked_at: iso(Date.now() - 3 * 60e3), ok: true, detail: null }], sync_runs: [{ kind: 'de', started_at: iso(NOW - 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 60e3), ok: false, errors: [{ what: 'token', detail: 'Asana refused the token' }] }] }) });
   const pRef2 = await pillOf(t.page, '#wsFootAsana');
   check('Asana refused (newest attempt): red with the reason, the pill still says when it last synced', [pRef2[0], pRef2[3], pRef2[1]], ['pill-ok warn', 'Asana refused the token', 'Synced 3 min ago']);
   await t.ctx.close();
@@ -693,7 +693,7 @@ function part(n) {
   await mp.click('.mline[data-key="M2:de:9201"] button[data-link]').catch(() => {});
   check('picker: opens', await visible(mp, 'dialog.gvc-mlink'), true);
   check('picker: same street first, then the market\'s other jobs; no other market', await pickerList(mp).catch(() => null),
-    ['# Same street', '1006 Pheasant Ln Wall', '# Other jobs in NJ', '12 Sample Lane']);
+    ['# Same street', '1006 Pheasant Ln Wall', '# Other listings in NJ', '12 Sample Lane']);
   await mp.fill('#mlSearch', 'sample').catch(() => {});
   check('picker: search', await mp.$$eval('dialog.gvc-mlink #mlList button span:first-child', els => els.map(e => e.textContent.trim())), ['12 Sample Lane']);
   await mp.click('#mlCancel').catch(() => {});
@@ -715,11 +715,11 @@ function part(n) {
   await mp.click('dialog.gvc-mlink button[data-id="p3"]').catch(() => {});
   await mp.waitForTimeout(300);
   check('link DE: a rental DE listing and a sale job: refused in plain words, nothing written', [await text(mp, '#mlMsg'), t.writes],
-    ['This DE listing is a rental and that job is a sale, so they can\'t be linked.', []]);
+    ['This DE listing is a rental and yours is a sale, so they can\'t be linked.', []]);
   await mp.click('#mlCancel').catch(() => {});
   await mp.click('.mline[data-key="link:1600"] button[data-link]').catch(() => {});
   check('link Asana: the job on the same street, in the task\'s market', await pickerList(mp).then(x => x.slice(0, 3)).catch(() => null),
-    ['# Same street', '52 E4 10FL', '# Other jobs in NYC']);
+    ['# Same street', '52 E4 10FL', '# Other listings in NYC']);
   await mp.click('dialog.gvc-mlink button[data-id="pe"]').catch(() => {});
   await mp.waitForTimeout(500);
   check('link Asana: the job gets the gid, the task gets the job, one change row', [t.writes.filter(w => /^PATCH/.test(w)),
@@ -747,7 +747,7 @@ function part(n) {
   await mp.click('dialog.gvc-mlink button[data-id="pw"]').catch(() => {});
   await mp.waitForTimeout(400);
   check('link: a version conflict says so and writes nothing more', [(await text(mp, '#mlMsg')), t.writes.filter(w => !/^PATCH properties/.test(w))],
-    ['Someone changed this job meanwhile. Reload the page and link it again.', []]);
+    ['Someone changed this listing meanwhile. Reload the page and link it again.', []]);
   await t.ctx.close();
 
   /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);
@@ -1219,7 +1219,7 @@ function part(n) {
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [37, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10), M43 (R10) and M44 are in the key too
+  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [38, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10), M43 (R10) and M44 are in the key too
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
@@ -1586,7 +1586,7 @@ function part(n) {
     await t.ctx.close();
     // a closing year older than the 2000-row change window comes from the stage-move read
     const old = deal('5-window', { place_id: 'plW', stage: 'Sold', core: { address: '5 Window Rd' } });
-    const oldMoves = [{ id: 'm1', property_id: '5-window', at: '2019-04-04T15:00:00Z', field: 'stage', new_value: 'Sold' }, { id: 'm2', property_id: '5-window', at: '2018-01-04T15:00:00Z', field: 'stage', new_value: 'Live' }];
+    const oldMoves = [{ id: 'm1', property_id: '5-window', at: '2019-04-04T15:00:00Z', field: 'stage', old_value: 'In contract', new_value: 'Sold' }, { id: 'm2', property_id: '5-window', at: '2018-01-04T15:00:00Z', field: 'stage', old_value: 'Prep', new_value: 'Live' }];
     t = await open(browser, { rows: rowsFor({ properties: base.properties.concat([old]), changes: base.changes.concat(oldMoves) }), windowChanges: base.changes });
     await t.page.click('[data-f="archived"]');
     check('a stage move older than the change window still gives the year', (await archRows(t.page)).map(r => [r.name, r.why]), [['5 Window Rd', 'Sold 2019']]);
@@ -1862,7 +1862,7 @@ function part(n) {
       check('errors key, ' + label + ': a card under the cards, folded on a first visit, its list not shown', [await te.page.$eval('#key', c => c.tagName), await shut(), await visible(te.page, '#keyList'), await te.page.$eval('#key', e => e.getAttribute('data-collapse'))], ['SECTION', true, false, null]);
       check('errors key, ' + label + ': it comes after the cards, not beside them', await te.page.evaluate(() => document.getElementById('key').getBoundingClientRect().top >= document.getElementById('groups').getBoundingClientRect().bottom - 1), true);
       await te.page.click('#key .cz-btn');
-      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 37]);
+      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 38]);
       await te.page.click('#key .cz-btn');
       check('errors key, ' + label + ': another click folds it again', [await shut(), await visible(te.page, '#keyList')], [true, false]);
       await te.ctx.close();
@@ -2115,6 +2115,19 @@ function part(n) {
     const calUrls = tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u));   // the past showings that need feedback are section 13's
     check('Overview, agent: exactly one calendar_events read, their own events only, the next two weeks, showings and open houses', [calUrls.length, /agent_ids=cs\.\{katie-cook\}/.test(calUrls[0] || ''), /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(calUrls[0] || ''), /limit=30/.test(calUrls[0] || ''), /starts_at=gte\./.test(calUrls[0] || '') && /starts_at=lt\./.test(calUrls[0] || '')], [1, true, true, true, true]);
     await tk.ctx.close();
+    { // a device on Denver time reads the showing on New York's clock, as the Calendar does; one with no time says only its day
+      const NYT = (d, h) => { const z = new Date(d + 'T' + String(h).padStart(2, '0') + ':30:00Z'), off = 24 + h - +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' }).format(z); return new Date(+z + (off % 24) * 36e5).toISOString(); };
+      const NYD = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(+NOW + n * 864e5));
+      const RD = Object.assign({}, RA, { calendar_events: [{ id: 'ev1', kind: 'open_house', starts_at: NYT(dayAt(2), 17), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
+        { id: 'ev2', kind: 'listing_showing', starts_at: NYT(dayAt(3), 12), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
+        { id: 'ev3', kind: 'open_house', starts_at: NYT(NYD(-1), 9), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }, { id: 'ev4', kind: 'buyer_showing', starts_at: NYT(NYD(0), 0), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
+      tk = await open(browser, { rows: RD, members: [KATIE], timezone: 'America/Denver' });
+      const at = (await upLines(tk.page)).map(x => x[1]).filter(x => /Open house|Showing/.test(x));
+      check('Next two weeks, on a Denver device: a showing at its New York time, and an all-day one with no time', [at.length, /, 5:30 PM ET$/.test(at[0] || ''), /\d:\d\d|ET/.test(at[1] || 'none: 1:00'), tk.errors], [2, true, false, []]);
+      const cu = decodeURIComponent(tk.urls.filter(u => /calendar_events/.test(u) && /agent_ids=cs/.test(u))[0] || ''), all = (await tk.page.$$eval('#up .ln-b', els => els.map(x => x.textContent)));
+      check('and an all-day one today is there, saying today; yesterday\'s is not; the read starts early enough to have it', [all.filter(x => /^Buyer showing today$/.test(x.trim())).length, all.filter(x => /9:30/.test(x)).length, Date.parse((/starts_at=gte\.([^&]+)/.exec(cu) || [])[1]) <= Date.parse(NYT(NYD(0), 0)) - 18e5], [1, 0, true]);
+      await tk.ctx.close();
+    }
     tk = await open(browser, { rows: RA, members: [KATIE], missing: ['calendar_events'] });
     check('Coming up, agent: the showings could not be read: a link to the Calendar, never a silent gap', [await tk.page.$$eval('#up > a.ln[href="calendar/"]', e => e.length), (await text(tk.page, '#up > a.ln[href="calendar/"]')).includes('Open the Calendar'), tk.errors], [1, true, []]);
     await tk.ctx.close();
@@ -2244,7 +2257,7 @@ function part(n) {
     let e = await errs(OWNER, lead());
     check('leads, Errors, owner: M41 for the quiet place and M42 for the unnamed people in the 30 days (4, the older 50 left out), each with its name in the hover', await leadCard(e),
       ['Leads gone quiet|Leads gone quiet|' + QUIET, 'Leads from somewhere new|Leads from somewhere new|4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
-    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 37]);
+    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 38]);
     check('leads, Errors, owner: no page errors', e.errors, []);
     const table = await e.page.evaluate(() => ({ head: document.querySelector('#leadDoors h2').textContent, rows: [...document.querySelectorAll('#ldRows tr[data-ld]')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
       note: document.querySelector('#leadDoors .ld-n').textContent, th: [...document.querySelectorAll('#leadDoors th')].map(t => t.textContent) }));

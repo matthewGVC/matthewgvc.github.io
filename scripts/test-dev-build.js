@@ -71,6 +71,7 @@ check('the sheet\'s TOTAL row is off from its lines', a.sheetDiff, { field: 'act
 check('a TOTAL row within a dollar is fine', B.attention(null, Object.assign({}, budget, { sheetTotal: { estimate: 64500.4, actual: 76800 } }), TODAY).sheetDiff, null);
 check('nothing at all', B.attention(null, null, TODAY), { over: [], noEstimate: [], unestimated: [], late: [], soon: [], sheetDiff: null, missingReceipts: 0 });
 
+check('csv: a name that starts like a formula stays words', B.csv([{ name: '=1+1', section: '-x', dueOn: '2026-10-14' }]).split('\r\n')[1], "'=1+1,'-x,,2026-10-14,no,no");
 check('csv quotes what needs it', B.csv([{ name: 'Roofing, siding "and" gutters', section: 'Construction', startOn: null, dueOn: '2026-10-14', completed: false, milestone: false }]),
   'Work item,Section,Start,Target,Done,Milestone\r\n"Roofing, siding ""and"" gutters",Construction,,2026-10-14,no,no\r\n');
 

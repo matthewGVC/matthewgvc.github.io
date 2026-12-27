@@ -16,6 +16,7 @@
      createUsage(home, { claudeADay, now, onStop }) → u     claudeADay may be a function (claude-via.js lowers it while its switch is on); onStop(why) is called once when the questions stop for the day
        u.guard(ask, job)     → ask(prompt, schema) that counts, refuses past the limit, and blocks on a 4xx.
                                A refusal is an Error with stopAsking = true (and a plain-words message).
+       u.count(job)          → counts one question asked outside guard(), in the same day's total
        u.tick(rowsRead, log) → called each minute by the runner: adds the rows read since last time, and on a
                                new day logs yesterday's line and starts the count again
        u.status()            → { day, claude, limit, jobs, rows, blocked } for /health */
@@ -38,12 +39,24 @@ function createUsage(home, o) {
   const file = path.join(home, FILE), now = o.now || Date.now, limitNow = () => (typeof o.claudeADay === 'function' ? o.claudeADay() : o.claudeADay) || CLAUDE_A_DAY;
   const fresh = () => ({ day: dayOf(now()), claude: 0, jobs: {}, rows: 0, blocked: null });
   let s = fresh(), ended = null, lastRows = null;
-  try {
-    const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (d && typeof d.day === 'string') s = { day: d.day, claude: Number(d.claude) || 0, jobs: d.jobs || {}, rows: Number(d.rows) || 0, blocked: d.blocked || null };
-  } catch (e) { /* none yet */ }
-  const save = () => { try { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(s)); fs.renameSync(tmp, file); } catch (e) { /* counted in memory until it can be written */ } };
-  const roll = () => { if (s.day !== dayOf(now())) { ended = s; s = fresh(); save(); } };
+  const read = () => {
+    try {
+      const d = JSON.parse(fs.readFileSync(file, 'utf8'));
+      if (d && typeof d.day === 'string') return { day: d.day, claude: Number(d.claude) || 0, jobs: d.jobs || {}, rows: Number(d.rows) || 0, blocked: d.blocked || null };
+    } catch (e) { /* none yet */ }
+    return null;
+  };
+  s = read() || s;
+  /* another program on this PC may have counted since (scripts/calendar-eval.js, run by hand): the higher count stands */
+  const merge = () => {
+    const d = read();
+    if (!d || d.day !== s.day) return;
+    s.claude = Math.max(s.claude, d.claude); s.rows = Math.max(s.rows, d.rows); s.blocked = s.blocked || d.blocked;
+    Object.keys(d.jobs).forEach(k => { s.jobs[k] = Math.max(s.jobs[k] || 0, Number(d.jobs[k]) || 0); });
+  };
+  const save = () => { try { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(s)); fs.renameSync(tmp, file); } catch (e) { /* counted in memory until it can be written */ } };
+  const roll = () => { if (s.day !== dayOf(now())) { ended = s; s = fresh(); merge(); save(); } else merge(); };
+  const count = job => { roll(); s.claude++; s.jobs[job] = (s.jobs[job] || 0) + 1; save(); };
   const stop = why => Object.assign(new Error(why), { stopAsking: true });
   /* the questions have just been stopped for the day: told once, so Matt's Errors page can show one line */
   const block = why => { s.blocked = why; save(); if (o.onStop) { try { o.onStop(why); } catch (e) { /* the stop stands either way */ } } };
@@ -61,7 +74,7 @@ function createUsage(home, o) {
         block('today\'s limit of ' + limit + ' questions to Claude is used; the rest wait for tomorrow');
         throw stop(s.blocked);
       }
-      s.claude++; s.jobs[job] = (s.jobs[job] || 0) + 1; save();
+      count(job);
       try { return await ask(prompt, schema); }
       catch (e) {
         const status = e && Number(e.status);
@@ -86,7 +99,7 @@ function createUsage(home, o) {
     }
   }
 
-  return { guard, tick, status: () => { roll(); return { day: s.day, claude: s.claude, limit: limitNow(), jobs: Object.assign({}, s.jobs), rows: s.rows, blocked: s.blocked }; }, line: () => lineOf(s) };
+  return { guard, count, tick, status: () => { roll(); return { day: s.day, claude: s.claude, limit: limitNow(), jobs: Object.assign({}, s.jobs), rows: s.rows, blocked: s.blocked }; }, line: () => lineOf(s) };
 }
 
 module.exports = { createUsage, CLAUDE_A_DAY, FILE };

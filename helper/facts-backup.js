@@ -33,7 +33,7 @@
 
    RESTORE: open a night's file in Excel and re-enter what you need on the job page
    (the building's page for a building's facts). The machine restore is still the
-   nightly database copy, exports\supabase-nightly-* (14 kept, runner.js).
+   nightly database copy, exports\supabase-nightly-* (kept as backup.js says).
    ============================================================ */
 'use strict';
 

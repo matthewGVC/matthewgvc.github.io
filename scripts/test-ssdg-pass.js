@@ -65,7 +65,7 @@ function fakeDb(rows) {
   let db = fakeDb(rows), out = { ssdg: 0 };
   await ssdgPass({ client: db, devs: await db.select('dev_projects'), ssdgRoot: root, now: NOW, say: m => logs.push(m), out });
   const A = db.T.dev_projects.find(r => r.id === 'a'), B = db.T.dev_projects.find(r => r.id === 'b');
-  check('pass: land closed from the HUD folder, approximate, as SSDG', [A.milestones.landClosed && A.milestones.landClosed.on, A.milestones.landClosed && A.milestones.landClosed.approx, A.milestones.landClosed && A.milestones.landClosed.source], ['2026-03-17', true, 'SSDG']);
+  check('pass: land closed from the HUD folder, no day, as SSDG', [!!A.milestones.landClosed && 'on' in A.milestones.landClosed, A.milestones.landClosed && A.milestones.landClosed.approx, A.milestones.landClosed && A.milestones.landClosed.source], [false, true, 'SSDG']);
   check('pass: diligence stored on the facts, kind kept', [A.facts.diligence, A.facts.kind], [['Survey'], 'sfh']);
   check('pass: a finished development is read (counted below); a turned-down milestone stays down', B.milestones.landClosed.off, true);
   check('pass: a possible return and an archived row are not read', [db.T.dev_projects.find(r => r.id === 'c').version, db.T.dev_projects.find(r => r.id === 'd').version], [1, 1]);
@@ -104,7 +104,10 @@ function fakeDb(rows) {
     db = await run(fakeDb(one({ milestones: matt, overview: { asanaOpen: { landClosed: null } } })));
     check('Matt\'s own tick stays', db.T.dev_projects[0].milestones, matt);
     db = await run(fakeDb(one({ overview: { asanaOpen: { permits: '2027-01-10' } } })));
-    check('another step being open changes nothing here', db.T.dev_projects[0].milestones.landClosed.on, '2026-03-17');
+    check('another step being open changes nothing here', db.T.dev_projects[0].milestones.landClosed.done, true);
+    const signed = { landClosed: { done: true, on: '2026-02-26', source: 'Settlement statement', evidence: 'ssdg:Purchase HUD' } };
+    db = await run(fakeDb(one({ milestones: signed })));
+    check('a day read from the signed statement stays', [db.T.dev_projects[0].milestones, db.T.changes.length], [signed, 0]);
     db = fakeDb(one({ overview: { asanaOpen: { landClosed: null } } })); db.seen = rows[0]; db.conflictOnce = 'a'; db.cols = [];
     await run(db);
     check('read again after a conflict, it still knows what Asana has open', [db.T.dev_projects[0].milestones, /\boverview\b/.test(db.cols.filter(Boolean)[0])], [{}, true]);

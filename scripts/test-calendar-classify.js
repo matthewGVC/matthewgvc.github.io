@@ -119,7 +119,7 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('no notes, no call', await C.notesFeedback({ ask: async () => { throw new Error('should not ask'); }, group: grp('n2', [copy('A', ev('n3', { description: '' }))]) }), []);
     ['$', 'price', 'credit', 'credits', 'commission', 'offer', 'ask', 'accepted', '5k', '5K', '2m', '2M', '2 mil', 'Asking', 'priced', '1,250,000'].forEach(w =>
       check('barred: ' + w, C.barred('a line with ' + w + ' in it'), true));
-    check('barred: a way in, however written', ['Lock-box by the door', 'Code: 4471', '4471 is the door code', 'Keypad 2580#', 'Combo 12345', 'PIN 9031'].map(C.barred), [true, true, true, true, true, true]);
+    check('barred: a way in, however written', ['Lock-box by the door', 'Code: 4471', '4471 is the door code', 'Keypad 2580#', 'Combo 12345', 'PIN 9031', 'Door code 4-4-7-1', 'code is 44 71', 'gate code 12#'].map(C.barred), Array(9).fill(true));
     check('not barred: a building code, a colour combination', ['Not sure it is up to code', 'Loved the colour combination'].map(C.barred), [false, false]);
     check('plain feedback is not barred', C.barred('Great natural light, a bit small'), false);
   }

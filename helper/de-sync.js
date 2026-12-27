@@ -7,7 +7,6 @@
 
      node helper/de-sync.js --dry-run [--record] [--fixtures <dir>]
      node helper/de-sync.js --write         read DE and write the changes (needs the helper account)
-     node helper/de-sync.js --courtesy <deId,deId>
 
    --record   also saves DE's raw pages to helper/fixtures/recorded/<date>/
    --fixtures replays a recording (or the made-up fixtures) instead of DE
@@ -207,39 +206,7 @@ function writeReport(outDir, r) {
   }
   if (r.stageMoves && r.stageMoves.length) { L.push('## Stage moves since the last report', ''); r.stageMoves.forEach(m => L.push('- ' + m.id + ': ' + m.from + ' → ' + m.to)); L.push(''); }
   if (r.missing && r.missing.length) L.push('Missing since the last report (stage kept): ' + r.missing.join(', '), '');
-  if (r.courtesy) {
-    L.push('## Listing Courtesy check', '', '| DE id | GVC-listed | Line |', '|---|---|---|');
-    r.courtesy.forEach(c => L.push('| ' + c.id + ' | ' + (c.gvcListed ? 'yes (' + c.agent + ')' : 'no') + ' | ' + (c.line || 'not found') + ' |'));
-    L.push('');
-  }
   fs.writeFileSync(base + '.md', L.join('\n'));
-}
-
-/* ---------- courtesy for a few ids (B5) ---------- */
-
-async function courtesyFor(ids, opts) {
-  const { chromium } = require('playwright');
-  const { checkCourtesy } = require('./de/courtesy.js');
-  const { rosterNames } = require('./roster.js');
-  const cfg = require('./config.js').loadConfig();
-  const feeds = opts && opts.fixturesDir ? fromFixtures(opts.fixturesDir) : null;
-  const rows = [];
-  if (feeds) Object.keys(FEEDS).forEach(n => feeds[n].rows.forEach(raw => rows.push(normalize(raw, n))));
-  const cacheFile = path.join(cfg.home, 'courtesy.json');
-  const cache = new Map(fs.existsSync(cacheFile) ? Object.entries(JSON.parse(fs.readFileSync(cacheFile, 'utf8'))) : []);
-  const browser = await chromium.launch();
-  const page = await browser.newPage();
-  const out = [];
-  try {
-    for (const id of ids) {
-      const row = rows.find(r => r.id === id);
-      if (!row) { out.push({ id, gvcListed: false, line: 'not in the recording' }); continue; }
-      out.push(Object.assign({ id }, await checkCourtesy(page, row, cache, rosterNames())));
-      await new Promise(r => setTimeout(r, 3000));
-    }
-  } finally { await browser.close(); }
-  fs.writeFileSync(cacheFile, JSON.stringify(Object.fromEntries(cache), null, 2));
-  return out;
 }
 
 /* ---------- the real sync: read, check, then write ---------- */
@@ -310,9 +277,7 @@ module.exports = { dryRun, syncNow, addressFolderMatch };
 if (require.main === module) {
   const a = process.argv.slice(2), arg = k => { const i = a.indexOf(k); return i === -1 ? null : a[i + 1]; };
   const fixturesDir = arg('--fixtures');
-  if (a.includes('--courtesy')) {
-    courtesyFor(arg('--courtesy').split(','), { fixturesDir }).then(r => { console.log(JSON.stringify(r, null, 2)); });
-  } else if (a.includes('--write')) {
+  if (a.includes('--write')) {
     syncNow({ fixturesDir }).then(r => {
       console.log(r.report.ok ? 'Sync done: ' + r.changes + ' change(s), ' + r.errors.length + ' skipped.'
         : 'Sync ABORTED (nothing changed): ' + r.report.aborted);
@@ -325,6 +290,6 @@ if (require.main === module) {
       process.exit(r.ok ? 0 : 1);
     });
   } else {
-    console.log('Usage: node helper/de-sync.js --dry-run [--record] [--fixtures <dir>]  |  --courtesy <id,id> --fixtures <dir>');
+    console.log('Usage: node helper/de-sync.js --dry-run [--record] [--fixtures <dir>]');
   }
 }

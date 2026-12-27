@@ -361,7 +361,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 #rebuildHost{display:contents}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
-@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;min-width:84px;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub],#unitsCard td small{white-space:normal} #unitsCard td .ph{display:none} #unitsCard td a{display:inline-block;padding:14px 0} #alsoRentHost a{display:inline-block;padding:11px 0;margin:-11px 0} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:5px;padding-right:5px}}
+@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td:last-child a{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link)} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;min-width:84px;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub],#unitsCard td small{white-space:normal} #unitsCard td .ph{display:none} #unitsCard td a{display:inline-block;padding:14px 0} #alsoRentHost a{display:inline-block;padding:11px 0;margin:-11px 0} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:5px;padding-right:5px}}
 @media (max-width:900px){
   .hd.has-ph{grid-template-columns:minmax(0,1fr);gap:18px}
   .jh-ph{height:auto;aspect-ratio:3/2}

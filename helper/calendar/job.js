@@ -324,7 +324,7 @@ async function runCalendar(o) {
     if (cluster.length > 1 && !cached) {
       /* the row that stays is one a person linked or wrote feedback on, if there is one */
       const stored = cluster.filter(x => store.byKey(x.key)), touched = new Set(stored.filter(x => store.byKey(x.key).match_source === 'person').map(x => x.key));
-      if (stored.length > 1) for (const x of stored) if ((await client.select('showing_feedback', { event_key: x.key }, 'event_key')).length) touched.add(x.key);
+      for (const x of stored) if ((await client.select('showing_feedback', { event_key: x.key }, 'event_key')).length) touched.add(x.key);
       if (touched.size > 1) return each(cluster);   // people worked on both: they stay apart
       const keys = cluster.map(x => x.key).sort((a, b) => (touched.has(b) - touched.has(a)) || (a < b ? -1 : 1));
       const sibs = {};
@@ -337,8 +337,11 @@ async function runCalendar(o) {
       try { v = await C.verdict({ ask, group: merged, candidates: cands }); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
-        const said = cluster.map(x => seen.get(x.key)).find(h => h && h.answered);   // Matt's own answer stands
-        const work = said ? (said.answered === 'work' ? 'yes' : 'no') : v.work;
+        /* Matt's own answer stands, and goes with the event; if he gave two different ones they stay apart */
+        const said = Array.from(new Set(cluster.map(x => (seen.get(x.key) || {}).answered).filter(Boolean)));
+        if (said.length > 1) return each(cluster);
+        if (said.length) seen.answer(merged.key, said[0]);
+        const work = said.length ? (said[0] === 'work' ? 'yes' : 'no') : v.work;
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
@@ -349,17 +352,21 @@ async function runCalendar(o) {
     }
     const writes = [];
     /* a meeting that happens to start with two copies of one showing ("GK: Showing" and "Showing at 69 W 9th St") kept
-       them apart, and the showing counted twice: when the whole set isn't one event, the ones naming the same home
-       are asked about on their own */
+       them apart, and the showing counted twice: when the whole set isn't one event, the ones naming the same home,
+       or with the same title, are asked about on their own */
     if (cluster.length > 2 && !cached) {
-      const homes = new Map(), noHome = [];
+      const homes = new Map(), titles = new Map(), noHome = [];
       for (const x of cluster) {
         const near = M.candidates(x, await getPlaces(), { agentIds: agentsOf(x, null) })[0];
         if (near) homes.set(near.id, (homes.get(near.id) || []).concat(x));
         else if (x.copies.some(c => VISIT.test((eventOf(c) || {}).summary || '') && !String((eventOf(c) || {}).location || '').trim())) noHome.push(x);
+        else {   // the same meeting invited twice ("Synced invitation: Weekly Meeting @ Mon ..." and "Weekly Meeting")
+          const t = String((eventOf(x.copies[0]) || {}).summary || ''), k = /cancell?ed/i.test(t) + Store.forTeam(cleanTitle(t)).toLowerCase();
+          titles.set(k, (titles.get(k) || []).concat(x));
+        }
       }
       if (homes.size === 1) homes.forEach((s, id) => homes.set(id, s.concat(noHome)));   // "GK: Showing" with no place on it
-      const sets = Array.from(homes.values()).filter(s => s.length > 1 && s.length < cluster.length);
+      const sets = Array.from(homes.values()).concat(Array.from(titles.values())).filter(s => s.length > 1 && s.length < cluster.length);
       for (const s of sets) { writes.push(...await decideCluster(s)); cluster = cluster.filter(x => s.indexOf(x) === -1); }
     }
     return writes.concat(await each(cluster));

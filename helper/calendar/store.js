@@ -54,11 +54,20 @@ function at(x, tz) {
   return null;
 }
 
-/* the whole team reads the title: a phone number or an amount of money in it stays in Google */
+/* the whole team reads the title and the place: a phone number or an amount of money in them stays in Google, and so
+   does what an invitation email wraps round a title ("Canceled event: Weekly Meeting @ Mon Dec 7, 2026 11am (a@b.com)") */
+const PHONE = /(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]*\d{3}[-.\s]*\d{4}(?!\d)/g;
+const MONEY = /\$\s?\d[\d,.]*\s?(?:k|mm?|mil(?:lion)?)?\b|\b\d[\d,.]*\s?(?:mil|million|thousand)\b|\b\d{1,3}(?:,\d{3})+\b|\b\d{2,4}k\b/gi;
+function without(text) {
+  /* a meeting link holds long numbers of its own: links are left alone */
+  return String(text).split(/(\bhttps?:\/\/\S+)/).map((x, i) => (i % 2 ? x : x.replace(PHONE, '').replace(MONEY, ''))).join('');
+}
 function forTeam(title) {
-  const t = title.replace(/(?:\+?1[-.\s]?)?\(?\b\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g, '').replace(/\$\s?\d[\d,.]*[KkMm]?/g, '');
+  const plain = title.replace(/^\s*(?:(?:cancell?ed|updated) event|(?:synced |updated )?invitation|accepted|declined|tentative)\s*:\s*(?=.*\S@\S)/i, '')
+    .replace(/\s*@\s[^@]*\([^()\s]+@[^()\s]+\)\s*$/, '').replace(/\s*\([^()\s]+@[^()\s]+\)\s*$/, '');
+  const t = without(plain);
   if (t === title) return title;
-  return t.replace(/\(\s*\)/g, '').replace(/\s*[-:–]\s*(?=[):]|$)/g, '').replace(/\s+/g, ' ').trim() || 'Event';
+  return t.replace(/\(\s*\)/g, '').replace(/\s*[-:\u2013]\s*(?=[):]|$)/g, '').replace(/\s+/g, ' ').trim() || 'Event';
 }
 function eventOf(c) { return (c && c.event) || c || {}; }
 
@@ -80,7 +89,7 @@ function buildRow(o) {
     event_key: g.key,
     copies: Object.keys(refs).map(k => refs[k]),
     title: forTeam(cleanTitle(String(eventOf(plain).summary || g.title || ''))),
-    location: loc ? String(loc) : null,
+    location: (loc && without(loc).trim()) || null,
     starts_at: at(first.start, tz),
     ends_at: at(ends.end, tz),
     all_day: allDay(first),

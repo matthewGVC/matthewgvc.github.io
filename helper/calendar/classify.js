@@ -214,8 +214,8 @@ async function notesFeedback(o) {
   const all = notes.join('\n');
   const prompt = 'These are the notes of a real estate showing, copied from the team\'s calendar. Some lines are feedback from ' +
     'the showing (what the visitors said or thought about the place). Give back ONLY those lines, copied exactly as written, one ' +
-    'per item. Leave out everything else: instructions, access codes, names and phone numbers on their own, directions, and ' +
-    'anything about money. If there is no feedback, give an empty list.\n\nNotes:\n' + all;
+    'per item. Leave out everything else: instructions, access codes, names and phone numbers on their own, directions, ' +
+    'private facts about a visitor (age, health, family, school, workplace), and anything about money. If there is no feedback, give an empty list.\n\nNotes:\n' + all;
   const a = await o.ask(prompt, FEEDBACK_SCHEMA);
   const lines = a && Array.isArray(a.lines) ? a.lines : [];
   const have = oneLine(all);

@@ -848,7 +848,8 @@ async function writeRun(o, sr, out, now) {
   const byGid = new Map();
   entries.forEach(e => { if (!byGid.has(e.gid) || e.kind === 'listing') byGid.set(e.gid, e); });
   // a full read writes every row (deals/closings.js counts a listing task only when that read saw it); the others only what changed
-  const rows = Array.from(byGid.values()).filter(r => run.full || !sameTask(cache.get(r.gid), r));
+  // and one that met a listing's task only in its 🚧 project leaves the listing's line alone
+  const rows = Array.from(byGid.values()).filter(r => { const c = cache.get(r.gid); return run.full || (!sameTask(c, r) && !(c && c.kind === 'listing' && r.kind === 'dev')); });
   for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid');
 }
 

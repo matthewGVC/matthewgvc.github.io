@@ -85,7 +85,7 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
   const writes = [];
   const client = {
     select: async (table, match) => table === 'properties' ? props : table === 'dev_projects' ? [{ id: 'lr', label: 'Le Reve' }, { id: 'op', label: 'Opus' }]
-      : [{ gid: 'old', project_gid: 'social', property_id: 'a' }, { gid: 'older', project_gid: 'social', property_id: null, dev_project_id: null }, { gid: 'p1', project_gid: 'social' }],
+      : [{ gid: 'old', project_gid: 'social', property_id: 'a' }, { gid: 'olddev', project_gid: 'social', property_id: null, dev_project_id: 'lr' }, { gid: 'older', project_gid: 'social', property_id: null, dev_project_id: null }, { gid: 'p1', project_gid: 'social' }],
     upsert: async (table, rows, key) => { writes.push({ table, rows, key }); }
   };
   const posts = [kept, allow.keepPost({ gid: 'p2', name: 'Le Reve reel', memberships: [{ project: { gid: 'social' }, section: { name: 'In Production' } }],
@@ -97,7 +97,7 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
   check('applyPosts: the post row', writes[0].rows[0], { gid: 'p1', project_gid: 'social', kind: 'post', section: 'Posted/Scheduled', name: '555 W59 PHC carousel',
     fields: { tags: ['555 W 59th PHC', 'Le Reve'], format: 'Carousel', stage: 'Completed', link: 'https://www.instagram.com/p/abc/' },
     due_on: '2026-10-01', completed_at: '2026-10-01T15:00:00Z', last_seen: '2026-10-23T12:00:00.000Z', property_id: 'phc', dev_project_id: null });
-  check('applyPosts: a post gone from the project loses its job, once', writes[1].rows, [{ gid: 'old', project_gid: 'social', kind: 'post', property_id: null, dev_project_id: null }]);
+  check('applyPosts: a post gone from the project loses its job or development, once', writes[1].rows, ['old', 'olddev'].map(gid => ({ gid, project_gid: 'social', kind: 'post', property_id: null, dev_project_id: null })));
 
   // a post that hasn't changed is not written again, as the database gives it back: keys in another order, times as +00:00
   {

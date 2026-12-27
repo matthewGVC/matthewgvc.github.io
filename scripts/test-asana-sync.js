@@ -637,6 +637,11 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     check('lines: a full read writes every line, so the time it was last seen is the full read\'s', [full.length === all.length, db.T.asana_tasks.filter(x => all.indexOf(x.gid) !== -1).every(x => Date.parse(x.last_seen) === Date.parse(NOW) + 90 * 6e4)], [true, true]);
     const one = db.T.asana_tasks.find(x => x.kind === 'dev'); one.name = 'an old name';
     check('lines: one that differs is the only one written', [await go(half, 120), one.name !== 'an old name'], [[one.gid], true]);
+
+    // a listing's task that is also in a 🚧 project, on a half-hour read that met it only there: its line stays a listing's (closings.js reads listing lines only)
+    const both = run.listings.find(t => t.gid === '9000000000041');
+    await go(Object.assign({}, half, { listings: run.listings.filter(t => t !== both), devs: [{ project: { gid: DEV, name: '🚧 x' }, tasks: [both] }] }), 150);
+    check('lines: a listing read only in its development project stays a listing', db.T.asana_tasks.find(x => x.gid === both.gid).kind, 'listing');
   }
 
   // 7. a 403 only stops the run on a listing project (or whoami); elsewhere it is a warning

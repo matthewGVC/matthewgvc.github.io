@@ -73,6 +73,15 @@ async function relist() {
     await storeMatches(Object.assign({ client: db, rows: await db.select('properties'), now: NOW, runId: 'x', deListings: [stored(day(1))] }, people));
     check('relist, listings given with no last seen map: not known, so no line is made', m1(db), []); }
 
+  /* the old house we bought is known by its Elliman listing: the new one still carrying that link gets its line, and the old one's zip says nothing (401 Brown St) */
+  { const link = 'https://www.elliman.com/listing/100-example-st/900777', a = listing().asana;
+    const fresh = listing({ place_id: 'pl', de_listing_id: null, de_stage: null, asana: Object.assign({}, a, { fields: { '\u{1F6DC} Elliman Link': link, '\u{1F4CD} Zip': '10001' } }) });
+    const old = over => listing(Object.assign({ id: 'p0', slug: 'p0', place_id: 'pl', side: 'buy', stage: 'Sold', de_listing_id: '900777', asana: null, de: { zip: '10002', listingUrl: link } }, over));
+    const lines = async (o, code) => { const db = base([fresh, o], []); await asanaRun(db); return db.t.properties[0].match.list.filter(m => m.code === code).map(m => m.key); };
+    check('an old purchase here: its link on the new house is said', await lines(old(), 'M7'), ['M7:elliman-other']);
+    check('a purchase somewhere else: nothing', await lines(old({ place_id: 'pl2' }), 'M7'), []);
+    check('an old purchase\'s zip is no word on this home', await lines(old(), 'M43'), await lines(old({ place_id: 'pl2' }), 'M43')); }
+
   /* M19 (the same home twice at Elliman) works from deListings alone, as before */
   { const twin = stored(day(1), { de_listing_id: '900002', property_id: null }), db = base([listing({ stage: 'Live', kind: 'rental', asana: Object.assign(listing().asana, { relistAt: undefined }) })], [stored(day(1)), twin]);
     await asanaRun(db); const a = db.t.properties[0].match.list.filter(m => m.code === 'M19').length;

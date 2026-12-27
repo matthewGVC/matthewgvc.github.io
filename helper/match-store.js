@@ -71,10 +71,13 @@ async function storeMatches(o) {
   // the listings whose zip says something about their home's (M43), by place: the ones the zip fill goes by too
   const atPlace = new Map();
   rows.filter(r => r.place_id && r.side !== 'buy' && r.stage !== 'Archived' && !(r.asana && (r.asana.gone || isDuplicate(r.asana.name)))).forEach(r => atPlace.set(r.place_id, (atPlace.get(r.place_id) || []).concat(r)));
+  // and our own purchases there, by their Elliman listing alone: a new house still carrying the link of the old one we bought (M7, 401 Brown St)
+  const bought = new Map();
+  rows.filter(r => r.place_id && r.side === 'buy' && r.de_listing_id).forEach(r => bought.set(r.place_id, (bought.get(r.place_id) || []).concat({ id: r.id, de_listing_id: r.de_listing_id, stage: r.stage })));
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs, homes: (atPlace.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, library, devs, homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

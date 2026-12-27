@@ -88,6 +88,8 @@ check('a bare unit after a comma is the unit', [A.splitName('235 East 80th Stree
 check('Suite is a unit', A.splitName('58 Southwest 6th Avenue, Suite 4').unit, '4');
 check('a town after a comma is still a town', [A.splitName('441 Hartley Rd, Keyport').town, A.splitName('9 Perry St, Rumson 07760').unit], ['Keyport', '']);
 check('a town that starts with PH is still a town', A.splitName('12 Oak St, Phillipsburg'), { street: '12 Oak St', unit: '', town: 'Phillipsburg', house: '' });
+check('an apostrophe is dropped, straight or curly: Colt\'s is Colts', [A.same('19 Colt\'s Gait Ln', '19 COLTS GAIT LN'), A.same('19 Colt\u2019s Gait Lane', '19 Colts Gait Ln')], [true, true]);
+check('it never reads as South', A.normalize('19 Colt\'s Gait Ln'), '19 colts gait lane');
 check('Lex is Lexington Avenue', A.same('200 Lex - 9C', '200 Lexington Avenue - 9C'), true);
 check('Sq is Square', A.same('1 Gracie Sq', '1 Gracie Square'), true);
 check('Cir is Circle', A.same('12 Oak Cir', '12 Oak Circle'), true);

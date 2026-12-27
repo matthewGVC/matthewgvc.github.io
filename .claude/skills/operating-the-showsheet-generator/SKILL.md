@@ -81,17 +81,17 @@ Files beside this one:
    Widen the pane to 1400 px (`resize_window`) to see the preview; put it back to desktop when done.
    The preview shows no photos or plan when Drive isn't connected in the pane. That is fine: the
    helper reads them. **Save sheet**, and wait for "Saved."
-6. **Make PDF.** Wait for the bar to say "Made: <name> is in the job's folder." If it sits on
-   "Waiting for the helper" for more than a minute, see lessons (restart the helper). "The helper
+6. **Make PDF.** Wait for the bar to say "Made: the PDF is in the job's folder." If it sits on
+   "Waiting for Matt's computer" for more than a minute, see lessons (restart the helper). "Matt's computer
    is making it now" may last a minute or two: it waits for the new file's real Drive link.
 7. **Check the PDF and its link.** Render both pages (PyMuPDF, 110 dpi, scratchpad) and look at
    them: header, price, beds/baths, photo, plan (the current layout, plan only: no band, title
    or tag), numbers, agents, no overflow. The helper waits (up
    to 3 minutes) for Drive's real id before it records the piece, so `documents.output.url` should
-   already be a real `drive.google.com/file/d/<id>/view` link. Check it: if it is empty or holds a
-   `local-…` id (an upload slower than that), read the real id from the file's `:user.drive.id`
+   already be a real `drive.google.com/file/d/<id>/view` link. Check it: if it is empty (an upload slower
+   than that; a `local-…` id is no longer recorded), read the real id from the file's `:user.drive.id`
    stream (PowerShell `Get-Content -LiteralPath <file> -Stream user.drive.id`) and set it (update
-   only that row's `output.url`, and only where it is empty or still says `local-`).
+   only that row's `output.url`, and only where it is empty or still holds an old `local-` id).
 8. **Show Matt** the link and two pictures' worth of description, what you changed on the job, and
    every number you could not confirm. Wait for his verdict. Adjust and **Make PDF** again if he
    asks (the helper archives the older one). On "good to go", tick "Create Show Sheet" (a subtask

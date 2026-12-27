@@ -1,6 +1,6 @@
 ---
 name: building-gvc-tools
-description: Use when adding a new tool, builder, sheet or piece under tools/ in the GVC Workspace repo (matthewgvc.github.io), when making a tool open from a job (piece mode, the helper's Make / Rebuild), or when changing an existing tool's head, shell, side panel, print setup, saved state or Tools page entry.
+description: Use when adding a new tool, builder, sheet or piece under tools/ in the GVC Workspace repo (matthewgvc.github.io), when making a tool open from a job (piece mode, the helper's Make / Update), or when changing an existing tool's head, shell, side panel, print setup, saved state or Tools page entry.
 ---
 
 # Building GVC tools
@@ -14,7 +14,7 @@ Tools). Every listing, pitch and development is a **job** with its own page
 
 - **From a job** (piece tools): `tools/<slug>/?listing=<slug>` or `?pitch=<slug>`. The tool loads
   the job's facts, agents, photos and floorplans (piece mode), and the desktop helper makes the PDF
-  into the job's Drive folder when someone presses Make / Rebuild on the job page or Make PDF on the
+  into the job's Drive folder when someone presses Make / Update on the job page or Make PDF on the
   piece (`piece_requests`, migration 0017).
 - **From the Tools page** (`workspace/tools/`, sections Listing pieces, Team, Utilities): the same
   page with no job, everything typed or dropped in.
@@ -93,7 +93,7 @@ piece's id (`signage` is the simplest) across `assets/js`, `helper`, `workspace`
       has `?listing=` or `?pitch=`, so the standalone tool never runs job code.
 - [ ] **Shared tables:** `piece-job.js` (`TOOLS`, names, agents, how the job fills the piece),
       `piece-stale.js` (what makes it stale), `piece-mode.js` (`HELPER_MAKES`),
-      `workspace-data.js` (its label), `job-page/kit.js` (its row and tool folder); and, when it is a
+      `workspace-data.js` (its label), `job-page/kit.js` (its row, tool folder and its own `HELPER_MAKES`); and, when it is a
       new kit row, `kit-track.js`, `folder-health.js` (`KEYS` and folder names) and `drive-rules.js`.
 - [ ] **The helper:** `helper/pieces.js` (`PIECES`: file prefix, Marketing folder, page, owners) and
       `helper/pdf/render.js` (the page with `?draw=1`).
@@ -160,7 +160,7 @@ node scripts/dnd-local.js <slug>        # photo tools only
 node scripts/test-piece-page.js         # piece tools: the piece opened from a job
 node scripts/test-piece-build.js        # piece tools: the helper's build of it
 node scripts/test-pdf-render.js         # piece tools: __render for each market
-node scripts/test-job-page.js           # piece tools: the job page's Marketing materials card
+node scripts/test-job-page.js           # piece tools: the job page's Marketing card
 ```
 
 check-tools can't see every control a script builds: if the page has inputs, load
@@ -188,19 +188,3 @@ task, end node on port 47610, start the task); say so when you hand it over.
 - **Matt himself:** branch → verify → merge into `main` and push (§6 owner exception), no PR.
 
 Never force-push either way.
-
-## Common mistakes
-
-| Mistake | Fix |
-|---|---|
-| Added to `verify-local` but not `interact-local` | All test lists, plus `dnd-local` for photo tools |
-| Forgot `field-labels.js` | Required whenever there's an input/select/textarea |
-| Invented sample rows, columns or copy "to show the layout" | Stamp the gap, ask Matt for the source |
-| Copied an old tool's `<style>` with its hex values | Templates + tokens only |
-| Hard-coded hex or a new font link | Tokens + `fonts.css` |
-| Unpinned or SRI-less CDN script | Pin + hash |
-| Only checked the screen | The PDF is the product; check both engines |
-| Mounted the property bar on a new tool | Job data comes through piece mode (§4) |
-| A piece in some of the tables but not all | Search an existing piece id everywhere (§4) |
-| A piece whose `piece_requests` row is refused | Its id must be in 0017's list: new migration |
-| Redesigned collateral the team already makes | Match their most recent files on the drive first |

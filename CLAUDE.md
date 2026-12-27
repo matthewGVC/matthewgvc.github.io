@@ -254,7 +254,7 @@ match. A new agent also needs a headshot at `assets/agents/<id>.png` (the roster
 `python scripts/make-faces.py` run after it, for the small copy the screens show (`node scripts/test-faces.js` checks).
 
 ### View as (the owner's preview)
-Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an ops manager or an agent would see them
+Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an ops manager, marketing, an agent or a site lead would see them
 (`GVC_SEES.PREVIEWS` in `assets/js/who-sees.js`; `GVC_PROPS.whoAmI()` applies it for the owner only, on workspace pages only,
 for that browser tab only). It changes what is drawn, never what the database allows, so anything that stamps a name on a
 save uses `GVC_PROPS.realName(who)`, never `who.name`.

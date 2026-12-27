@@ -53,7 +53,7 @@ Do not use:
 
 Bold choices are welcome when they are deliberate and few: a large serif headline, a strong grid, generous margins, one big shape, one accent moved at a time. Matt has asked for bold, deliberate motion (one move at a time, big shapes), not busy random patterns.
 
-Refine a design in two passes at most. First make it correct and complete, then make one elevation pass against the checklist in `references/elevation.md`. Stop when the next change is taste, not a defect, and say so.
+Refine a design in two passes at most. First make it correct and complete, then make one elevation pass with `references/elevation.md`. Stop when the next change is taste, not a defect, and say so.
 
 ## Frozen and standing decisions
 
@@ -97,19 +97,5 @@ Ask before acting on anything that changes the live site's content for clients, 
 | Print sizes, PDF checks, WebKit, pixel diff | `references/print-and-verify.md` |
 | TV loops, seamless motion, safe area, brand marks | `references/motion-and-screens.md` |
 | Stamps, never-invent list, copy voice, image sourcing | `references/copy-and-content.md` |
-| Pre-delivery design checklist and elevation moves | `references/elevation.md` |
+| The elevation pass and its moves | `references/elevation.md` |
 | Tool shell, wiring, test lists | `building-gvc-tools` skill |
-
-## Common mistakes
-
-| Mistake | Fix |
-|---|---|
-| Sky used as body text on Paper | Navy or `--ink-soft` on Paper; Sky on Navy or as a hairline |
-| Copying a hex from an old tool's `<style>` | Use the surface's token |
-| Filling a missing testimonial, referral or figure with plausible text | Stamp it, ask for the source |
-| "Improving" the showsheet or NYC cost tables | Frozen; leave them |
-| Restyling NJ and changing NYC/FL output as a side effect | Diff the other markets' PDFs against `main` |
-| Google Fonts link added to a tool | `fonts.css` only |
-| Only checking the screen | Check the printed PDF at every supported paper size |
-| Gradient text, glass cards, hero metric | Rejected by the brand; use a plain type hierarchy |
-| One accent colour across a whole office-screen set | Use all five colours; include a Paper-ground piece |

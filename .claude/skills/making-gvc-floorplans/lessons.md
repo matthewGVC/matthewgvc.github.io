@@ -9,16 +9,6 @@ scripts are not lessons: they live in the code and its tests.
 overruled by a later one were taken out. Since 11-03 the maker counts `lines` in a floor's size, so linework
 past the walls no longer needs a `floor` area under it.)
 
-## 2026-12-14: 200 E57 8K v4 (Jonathan's notes on v3)
-
-- **FR came from the run's own prompt** though REF was the standard. A prompt's wording never overrides the
-  standard labels; the validator now warns on FR, FRIDGE and REFRIGERATOR.
-- **WINE FRIDGE ran over the whole foyer cabinet** though the photo (DSC03593-Edit.jpg) shows a 24 in column
-  between the glass niche and the bar. Size and place appliances from the Photos folder; the validator now
-  warns on WINE FRIDGE and WINE COOLER.
-- **6 in dashed rods alone didn't read** in the walk-in closets. Each hanging wall gets a solid shelf line
-  about 12 in off, with the dashed rod between it and the wall.
-
 ## 2026-12-02: 200 E57 8K (the first Cubicasa SVG; asked for by name, no Make Floorplan prompt)
 
 - **The first reference was the old GVC converter's copy** (labels on `data-gvc="text-bg"` boxes). Cubicasa's own
@@ -66,17 +56,13 @@ past the walls no longer needs a `floor` area under it.)
 
 - Look at every BRANDED sheet, not only the unbranded ones and the overlays. v3 passed the overlay check, but its
   second-floor trellis ran up through the address in the header.
-- When a room is too small for its name and size at the sheet's text size, back the label with white rather than
-  squeeze it against a door swing or a counter.
 
 ## 2026-11-03: 806 Riverview Dr v3 (Matt: "100% accurate and LOOK good")
 - **Review the overlay in tiles at full size** (about 1,400 x 1,000 px each, every one), not a shrunk whole sheet.
   The scaled-down views hid a roof bar drawn hollow and a 5 px step in an edge.
 - **Then read the Unbranded PNG quarter by quarter for looks.** In v2 almost every miss was a label sitting on
   something: furniture, a door's swing, a void's X, or brick. The fixes:
-  - Where the source itself sets the label over linework, back it (`"backing": true`). Small labels take it now
-    too.
-  - Otherwise, move it to the clear spot beside the linework.
+  - Move it to the clear spot beside the linework.
   - A word too wide for a narrow room (PANTRY) goes upright (`rot` 90).
 - **Change labels after a level's coordinates shift with a lookup by name and old place** (`fix()` in the 806 job's
   `gen/first_out.py`), not by editing the list where it was first written. A name used twice (BATH, UP,

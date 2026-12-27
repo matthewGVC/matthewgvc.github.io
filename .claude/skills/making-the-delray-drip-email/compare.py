@@ -10,7 +10,7 @@ import html, io, json, re, sys
 
 
 def words(s):
-    s = re.sub(r"<(style|head).*?</>", " ", s, flags=re.S)
+    s = re.sub(r"<(style|head)\b.*?</\1>", " ", s, flags=re.S)
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", s))).strip()
 
 

@@ -17,7 +17,9 @@ DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's fo
 `dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
 newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
-development budgets every hour. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
+development budgets every hour. Also daily: the ND Pipeline read at 4:30 and the track record at 4:45 (both with `asanaToken`),
+the Follow Up Boss lead counts at 5:00 (with `fub.json`) and the newsletter sign-ups at 5:20 (with `fub.json` and
+`mailerlite.json`); and each minute, only when switched on, Drive follows an Asana rename. With the calendar sign-in (`google-calendar.json`): the calendar read once an hour (below). With the Gmail sign-in: the Sunday email at 18:00. A slot missed while the PC was off runs when the helper starts. They and the piece
 requests run only once the helper account (`helperEmail`, `helperPassword`) is in the config;
 until then the log says "No helper account yet".
 
@@ -72,7 +74,7 @@ Each name is written to `team-emails-sent.json` before their send, so nobody is 
 
 ## Pieces made from a job (migration 0017)
 
-Make / Rebuild on a job page (from any device) adds a row to `piece_requests`. The helper
+Make / Update on a job page (from any device) adds a row to `piece_requests`. The helper
 (`piece-build.js`) checks every 15 seconds, and at once when a paired browser here calls
 `POST /pieces/run`: it claims the oldest waiting request, reads the job and the piece's record,
 reads the job folder itself (only what the workspace may read: Floorplan, Photos, Marketing,
@@ -117,20 +119,21 @@ open asks for one place are refused.
   within 7 days and found nothing; a certain one is queued as "Workspace". `node helper/scan.js --would-go` is the
   go-live check: read only, it lists the deals it would queue and how many Errors lines it would show, and stops if a
   market root lists no folders (Drive probably wasn't read).
-- **The launch cleanup counter:** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` (decision 61). Read only: it
-  reads the database and writes a CSV to `exports\` and a new Sheet in Matt's Drive. See the main README.
+- **The launch cleanup counter:** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` (decision 61). It counts, for
+  every live listing, which of its six made pieces were made before 2026 or have fallen behind. Read only: it reads the database and
+  writes a CSV to `exports\` and a new Sheet in Matt's Drive; nothing goes to the database, the shared Drive or Asana.
 
 Migration 0033 has run (2026-12-12). Tests: `node scripts/test-folder-make.js`, `test-scan.js`, `test-asana-write.js`,
 `test-launch-cleanup.js`.
 
-### Start a listing (R6; migration 0044, applied): on for New York since 2026-12-20
+### Start a listing (R6; migration 0044, applied): on for New York since 2026-12-20, New Jersey and Florida since 2026-12-22
 
 One form makes a new listing's folder and its Asana task, and the sync then makes the listing from that task as it does for every
 listing. Asana stays the master of which listings exist: the form never writes a `properties` row.
 
 - **Migration 0044** (`supabase/migrations/0044_start_listing.sql`, undo in `supabase/undo/0044_undo.sql`) gives `folder_requests` five
   columns: `start_listing`, `point_person` (a roster id), and three only this app may fill, `step`, `task_gid` and `listing_id`. It is applied.
-- **New Jersey and Florida (R11, built, off):** add `"NJ"` or `"FL"` to `markets`. What differs there, before anything is made (`otherTown` in `folder-make.js`):
+- **New Jersey and Florida (R11; on since 2026-12-22):** each is on while `markets` names it (`"NJ"`, `"FL"`). What differs there, before anything is made (`otherTown` in `folder-make.js`):
   a request with no town is refused; a live house development's own street and number is refused whatever the unit says (`devAt` in `asana/homes.js`); another home at the
   address in another town is a stop where the two would share a folder (a New Jersey rental against a rental, Florida, a place with no listing to say its kind), and where Asana's City/Hood list lacks the new town. For a New Jersey sale the other town's
   folder is passed over only when a listing in that town is linked to it. A town Asana lacks leaves City/Hood blank and is kept in the request's result as `townLeftOut`, which the page says. The sync's
@@ -380,7 +383,7 @@ exit ends it). Run it from the main repo folder.
     the reason is saved: a buyer's deal (in every market); a house still being built (its task in TJ New Dev, tested again on the live task just before the move); and a listing whose task is also in ND Pipeline, until
     `"pipeline": true` is in the file (its row is `stage-write-pipeline`). `node helper/stage-look.js <NJ|FL>` checks the project's sections, fields and choices by name (Point Person in New York only); `node helper/stage-look.js <task gid> watch` waits for a
     person's first real move and looks 5, 15 and 30 seconds and 5 minutes after. It can only read. Tests: `test-asana-write.js`, `test-stage-look.js`.
-  - **Back to In Prep to be relisted (R11b, migration 0053; built, off).** `"prep": ["NYC"]` in the same file lists the markets where an Active listing may go back to In Prep to List from its page (a list of markets only; anything else is none, and a market needs its own
+  - **Back to In Prep to be relisted (R11b, migration 0053; on for New York since 2026-12-22).** `"prep": ["NYC"]` in the same file lists the markets where an Active listing may go back to In Prep to List from its page (a list of markets only; anything else is none, and a market needs its own
     `on` too). Its `sync_state` row is `stage-write-prep`, `on:NYC`; with the key taken out it says `off` once, and with no key it is never written. The move keeps no reason. It is made only while the task, read just before, is in the Active section, at Active, and has its Exclusive Date
     filled (Florida, whose project has no checklist rule, asks for no date): `prepOptions` in `asana-write.js`, the same for the app and the proof. A blank date fails the row "its Exclusive Date is blank in Asana. Fill it in, then try again". The task is read and tested once more after `relistAt` is stored, and again before a move Asana was too busy for is sent anew. Before the move it stores `relistAt` on the listing
     (`properties.asana`), and takes it out again when the move was refused or never sent. The sync keeps it while the task is in In Prep to List, for 10 minutes in Active, and nowhere else. The Errors page's stage line reads it. To switch off, take `prep` out: new asks are refused within about a minute. If the code goes too: wait 15 minutes, stop the
@@ -533,18 +536,14 @@ exit ends it). Run it from the main repo folder.
 
 ## Stop or remove
 
-Stop: end the `node.exe` running `helper\server.js` in Task Manager (it comes back at the
-next log on). Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1 -Uninstall`.
+Stop: `Stop-ScheduledTask "GVC Helper"`, then end the `node.exe` still on port 47610 (stopping the task alone can leave it
+running). A node that is only killed, while the task still runs, is started again after a minute (`start-hidden.vbs`).
+Start again: `Start-ScheduledTask "GVC Helper"`. Remove: `powershell -ExecutionPolicy Bypass -File install-task.ps1 -Uninstall`.
 
 ## Tests
 
-`node scripts/test-helper-server.js`, `node scripts/test-de-sync.js`, `node scripts/test-pdf-name.js`, `node scripts/test-de-apply.js`,
-`node scripts/test-dev-units.js`,
-`node scripts/test-asana-allow.js`, `node scripts/test-asana-sync.js`, `node scripts/test-asana-events.js`, `node scripts/test-budget.js`, `node scripts/test-calendar-job.js`,
-`node scripts/test-asana-map.js`, `node scripts/test-asana-posts.js`, `node scripts/test-helper-db.js`,
-`node scripts/test-name-flow.js`, `node scripts/test-asana-name-fix.js`, `node scripts/test-asana-write.js`, `node scripts/test-facts-backup.js`, `node scripts/test-facts-home.js`,
-`node scripts/test-history-import.js`, every `node scripts/test-backfill-*.js`, `node scripts/test-drive-follow.js`, `node scripts/test-pdf-render.js`, `node scripts/test-scan.js`,
-`node scripts/test-folder-make.js`, `node scripts/test-launch-cleanup.js`, `node scripts/test-piece-build.js` (with `BASE=http://localhost:8080` it also lays out and draws real pages).
+`node scripts/run-tests.js` runs the tests that cover what changed (`--all` for every one; `CLAUDE.md`, "Running the tests").
+By hand, `test-piece-build.js` lays out and draws real pages only with `BASE=http://localhost:8080`.
 
 ## What costs money: the guard (`helper/usage.js`)
 
@@ -568,10 +567,9 @@ Claude account ran out of credit and the database went over its monthly traffic 
   **Stuck** means MailerLite took someone and doesn't show them: look them up in MailerLite by hand; they are not sent again unless they tick again 30 days later. The count
   clears once MailerLite shows them within 30 days of the form, or after 60 days. **If `newsletter-ticks.json` is lost or damaged** nobody is added: first take `newsletter-on.json` away, move the damaged one aside, make a
   new one holding `{}`, run `look`, and if it would add anyone MailerLite once deleted, `leave` them; put the switch back last. Test: `node scripts/test-newsletter.js`.
-- **Follow Up Boss, read-only: `fub/read.js`.** GET only, a fixed list of paths, people without
-  personal details, and its own caps (5 a second, 1,500 a run, 3,000 a day, counted in `fub-usage.json` in the helper's home).
-  The key is `fub.json` in the helper's home (`{ apiKey, system, systemKey }`), made by Matt. `node helper/fub/read.js hello`
-  says whose key it is; `node scripts/test-fub-read.js` checks the fence.
+- **Follow Up Boss is read-only (`fub/read.js`).** The fence and its caps: `.claude/rules/follow-up-boss-and-newsletter.md`.
+  The day's count is `fub-usage.json` and the key `fub.json` (`{ apiKey, system, systemKey }`, made by Matt), both in the
+  helper's home. `node helper/fub/read.js hello` says whose key it is; `node scripts/test-fub-read.js` checks the fence.
 - **When the API credit is out: `claude-via.json`** (`helper/claude-via.js`). A file in the helper's home,
   `{ "via": "cli", "until": "2026-12-31", "claudeADay": 150 }`, sends the folder guesses through the Claude Code signed in
   on this PC (Matt's GVC subscription) instead of the API key, lowers the daily limit to `claudeADay`, and rests the

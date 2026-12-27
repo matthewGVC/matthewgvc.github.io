@@ -12,10 +12,6 @@ Add a dated line after each job. Newest last.
 - **Helper not taking requests:** the helper was listening on 47610 but its log had no "Piece
   requests on" line, and requests sat on "waiting". Restarting it (stop the "GVC Helper" task, end
   its node process, start the task) fixed it within a minute. Check the log line after any restart.
-- **Link bug:** the helper saved `output.url` as `https://drive.google.com/file/d/local-NNNNNN/view`
-  (Drive for Desktop's id before the upload finishes; `helper/drive-link.js` accepts it). The real id
-  is in the file's `user.drive.id` stream a minute later. Fixed by hand on both 15 E69 builds; a code
-  fix is still to do.
 - **Floorplan band:** a branded plan with a coloured header band shows the band's fade at the top of
   the sheet's plan. Matt: normally make the Unbranded plan first with the making-gvc-floorplans skill
   (the pipeline will always make both); this time it was left.
@@ -30,8 +26,8 @@ Add a dated line after each job. Newest last.
   anyway, even off market. Default: remake, and show Matt what changed.
 - **File names lie.** 400 Fifth's sheet was saved as "37C"; the sheet itself said 32C. Read the
   sheet, not the name.
-- **The helper saves into the folder that's already there** (`Show Sheet\` (old name), `Showsheet\` at the job's
-  top), beside the old files, which it leaves alone.
+- **The helper saves into the folder that's already there** (`Show Sheet\`, the old name, or `Showsheet\` at the job's
+  top).
 - **Reload the job page between saves.** After a `GVC_JP.save` from the console, the page still holds
   the old version, and its next card save (Agents) fails as a conflict without saying so. Reload,
   then use the card.
@@ -49,8 +45,6 @@ Add a dated line after each job. Newest last.
 - **Online-only files:** reading a file once (`cat file > /dev/null`) makes Drive download it.
 - **404 Park Ave South 6A and 52 E4 10FL** went to the questions for Jonathan and Ayuen (28, 29):
   sale vs rental and prices didn't agree. When the job itself is unclear, ask, don't make.
-- **Agent order (Matt, 10-30): when it's John and Katie, John always goes first.** The sheet prints
-  the job's agents in order; fix the order on the job page's Agents card (↑), then Make PDF again.
 - **Clearing the Errors line after a tick:** the 30-minute Asana sync only re-reads tasks changed
   since the last run, and ticking a subtask doesn't count, so the M8 line stays until the 3:00 full
   read. To clear it now: `node helper/asana-sync.js --write --full` (reads Asana, writes only the

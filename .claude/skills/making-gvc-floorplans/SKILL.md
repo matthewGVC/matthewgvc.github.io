@@ -68,7 +68,7 @@ Files beside this one:
 - **The facts come from the prompt.** Pass its `Facts:` line to the maker as it is. If the prompt
   has none, pass none. Never read beds, baths or a size off the source picture.
 - **Standard labels** (Jonathan, 12-11): REF (never FR); WF on its own box, about 24 in; DW; W/D (W and D
-  when apart); WH; CL; FP; UP; DN. Never invent an abbreviation.
+  when apart); WH; CL; FP; UP; DN. Never invent an abbreviation. A prompt's wording never overrides these.
 - **Walk-in closets:** on each side that hangs clothes, a solid thin line about 12 in off the wall (the
   shelf edge), with the dashed rod between it and the wall. A dashed rod alone doesn't read. If unsure
   which sides hang, list it in `uncertain` and ask Matt.

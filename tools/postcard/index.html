@@ -99,7 +99,8 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
 .pc-left{position:absolute;left:calc(var(--bl) + var(--safe));top:calc(var(--bl) + .3in);bottom:calc(var(--bl) + .26in);
   width:4.62in;display:flex;flex-direction:column;}
 .pc-back .pc-kick{font-size:18.5pt;}
-.pc-back .pc-msg{margin-top:.12in;}
+/* a message too long for the back is what gives way: the disclaimer and the logos never leave the card */
+.pc-back .pc-msg{margin-top:.12in;min-height:0;overflow:hidden;}
 .pc-back .pc-msg p:last-child{margin-bottom:0;}
 .pc-agents{display:flex;flex-direction:column;gap:.1in;margin-top:.14in;}
 .pc-ag{display:flex;gap:.16in;align-items:flex-start;min-width:0;flex:1;}
@@ -231,6 +232,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
           <div class="field">
             <label>Message</label>
             <textarea id="fMessage" rows="7" placeholder="A blank line starts a new paragraph. **Two asterisks** make a word bold."></textarea>
+            <div class="warn" id="warnMessage" role="status" hidden></div>
           </div>
           <div class="field">
             <label>Sign-off</label>
@@ -256,6 +258,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
             <div class="d-sub">or click to choose. The first is the main photo.</div>
           </div>
           <input type="file" id="photoFile" accept="image/*" multiple hidden>
+          <div class="warn" id="warnPhotos" role="status" hidden></div>
           <div id="photoList"></div>
           <div class="sec-note">Drag a photo on the card to move it in its frame. Drop a photo straight onto a frame to replace it.</div>
         </div>
@@ -266,7 +269,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
         <div class="sec-in"><div id="rosterPick"></div></div>
       </details>
 
-      <details class="ed-sec">
+      <details class="ed-sec" id="warnSec">
         <summary>Warnings</summary>
         <div class="sec-in"><div class="warn" id="warnGeneral" hidden></div></div>
       </details>
@@ -464,14 +467,21 @@ function syncSize() {
 }
 
 /* ---------- warnings ---------- */
+function showWarn(sel, msgs) {
+  const box = $(sel);
+  box.innerHTML = msgs.map(m => '<div class="warn-item">' + esc(m) + '</div>').join('');
+  box.hidden = !msgs.length;
+}
+let lastWarnings = '';
 function checkWarnings() {
   const msgs = [];
   const over = sel => [...document.querySelectorAll(sel)].some(el => P.overflowing(el));
-  if (over('.pc-panel .pc-msg')) msgs.push('The message is longer than the front panel holds. Shorten it, or it will be cut off.');
+  /* said under the message itself, where it is being typed */
+  showWarn('#warnMessage', over('.pc-panel .pc-msg, .pc-back .pc-msg') ? ['This message is too long for the card, so the end is cut off. Shorten it.'] : []);
   if (over('.pc-band .words')) msgs.push('The front band text is too long. Shorten the headline or address.');
   const left = document.querySelector('.pc-left');
   if (left && P.overflowing(left)) msgs.push('The back has more than fits. Shorten the message or the call to action, or pick one agent.');
-  if (!state.photos.length) msgs.push('No photo yet: drop one into Photos.');
+  if (!state.photos.length) msgs.push(JOB_MODE ? 'No photo yet. Pick photos on the job page, or drop one onto the card.' : 'No photo yet: drop one into Photos.');
   if (state.layout === 'band' && state.photos.length > 1) msgs.push('Full photo uses the main photo only.');
   state.agents.map(id => window.GVC_AGENT(id)).filter(Boolean).forEach(a => {
     if (!String(a.email || '').trim()) msgs.push(a.name + ' has no email on file in the roster, so none prints.');
@@ -479,9 +489,10 @@ function checkWarnings() {
   state.photos.forEach((ph, i) => {
     if (ph.w && ph.w < 1800) msgs.push('Photo ' + (i + 1) + ' is only ' + ph.w + ' px wide and may print soft.');
   });
-  const box = $('#warnGeneral');
-  box.innerHTML = msgs.map(m => '<div class="warn-item">' + esc(m) + '</div>').join('');
-  box.hidden = !msgs.length;
+  showWarn('#warnGeneral', msgs);
+  /* a new warning opens the section; closed by hand, it stays closed until the warnings change */
+  if (msgs.length && msgs.join() !== lastWarnings) $('#warnSec').open = true;
+  lastWarnings = msgs.join();
 }
 
 /* ---------- photos ---------- */
@@ -497,14 +508,17 @@ async function addFiles(files, slot) {
       else state.photos.push(ph);
     } catch (e) { /* not an image we can read */ }
   }
-  state.photos = state.photos.filter(Boolean).slice(0, 2);
+  const read = state.photos.filter(Boolean);
+  state.photos = read.slice(0, 2);
   GVC_UNSAVED.touch();
   paintPhotoList(); redraw();
+  if (read.length > 2) showWarn('#warnPhotos', ['The card holds two photos, so ' + (read.length === 3 ? 'one was' : (read.length - 2) + ' were') + ' left out. Remove one to add another.']);
 }
 
 function paintPhotoList() {
   const host = $('#photoList');
   host.innerHTML = '';
+  showWarn('#warnPhotos', []);
   state.photos.forEach((ph, i) => {
     const row = document.createElement('div');
     row.className = 'ph-row';

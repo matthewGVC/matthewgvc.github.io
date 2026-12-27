@@ -138,7 +138,7 @@ async function build(rows, who, o) {
 
   /* needs you, in groups */
   const groups = [], group = (key, title, say, rows, go) => { if (rows.length) groups.push({ key, title, say, go: go || null, rows: rows.slice(0, MOST), over: Math.max(0, rows.length - MOST) }); };
-  const named = {}, name = j => { named[j.id] = true; return { name: j.name, href: url(j.href), photo: picOf(j) }; };
+  const named = {}, name = j => { named[j.id] = true; return { id: j.id, name: j.name, href: url(j.href), photo: picOf(j) }; };
   /* an agent's next step on a date is a note to their ops manager, already addressed and started; an ops manager puts it in themselves */
   const boss = agent ? (o.ops || []).filter(p => p.email && (S.markets || []).some(m => (p.markets || []).includes(m))) : [], bossName = boss.length ? CH.and(boss.map(p => p.name.split(' ')[0])) : 'your ops manager';
   const write = (what, about, line, rows) => boss.length && rows.length ? { text: 'Email ' + bossName + ' ' + (rows.length === 1 ? what : 'about ' + (rows.length === 2 ? 'both' : 'all ' + rows.length)), href: 'mailto:' + boss.map(p => p.email).join(',') + '?subject=' + encodeURIComponent(about + ': ' + rows.map(r => r.name).join(', ')) + '&body=' + encodeURIComponent(rows.map(r => r.name + ': ' + line).join('\r\n')) } : null;
@@ -242,7 +242,7 @@ async function build(rows, who, o) {
   }));
   Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
   const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }))
-    .filter(x => !(/^Moved to (Sold|Rented)$/.test(x.text) && groups.some(g => g.key === 'open' && g.rows.some(r => r.name === x.name))));   // already asked about, by that very name
+    .filter(x => !(/^Moved to (Sold|Rented)$/.test(x.text) && groups.some(g => g.key === 'open' && g.rows.some(r => r.id === x.id))));   // already asked about
   /* the same news on several homes is one row; a listing date is one row with each home's day */
   const same = {}, rowsOf = [];
   since.forEach(x => {
@@ -283,7 +283,7 @@ async function build(rows, who, o) {
   const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
   const fresh = since.filter(x => !asked[x.name]), head = x => x.name + ' ' + small(x.text).replace(/^new /, 'has a new ');
   const ended = size('exclusive') - ending.length, says = [making ? many(making, 'home') + ' ready to make' : '', blocked ? many(blocked, 'home') + ' waiting' : '', ending.length ? many(ending.length, 'exclusive') + ' ending' + (ended ? ', ' + ended + ' ended' : '') : ended ? many(ended, 'exclusive') + ' ended' : '', size('closing') ? many(size('closing'), 'closing') + ' to confirm' : '',
-    shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(since.length, 'home') + ' with news' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
+    shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(since.length, 'update') + ' this week' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
   if (!says.length) says.push(many(live.length, 'job') + ' open');
   const subject = 'Your week: ' + says.join(', ');
   /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */

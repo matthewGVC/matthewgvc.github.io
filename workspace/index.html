@@ -320,8 +320,8 @@ a.ov-more{display:flex;align-items:center}
       if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
-        console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message);
-        gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; the overview fills in once it is.');
+        console.warn('The database refused a read (a passing fault, or a migration that has not been applied):', e.message);
+        gate('The overview couldn\'t load', 'Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.', 'Reload the page'); $('gateBtn').onclick = function () { window.location.reload(); };
       } else failed(e);
     });
   }

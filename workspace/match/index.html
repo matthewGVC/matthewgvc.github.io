@@ -279,8 +279,8 @@
       leads();
     }, function (e) {
       if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
-        console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
-        gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.');
+        console.warn('Errors page: the database refused a read (a passing fault, or a migration that has not been applied):', e.message);
+        gate('The Errors page couldn\'t load', 'Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.', 'Reload the page'); $('gateBtn').onclick = function () { window.location.reload(); };
       } else failed(e);
     });
   }

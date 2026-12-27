@@ -410,7 +410,7 @@ function part(n) {
 
   /* before the migrations; and an empty database */
   t = await open(browser, { missing: ['pitches'] });
-  check('tables missing: plain message, no migration numbers', [(await text(t.page, '#gate')).includes('database isn\'t set up yetAsk Matt.'), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
+  check('the database refuses a read: plain message, a way on, no migration numbers', [/^The overview couldn't load.*Reload the page$/s.test(await text(t.page, '#gate')), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
   await t.ctx.close();
   t = await open(browser, { rows: rowsFor({ properties: [], pitches: [], dev_projects: [], changes: [], todos: [] }) });
   check('empty database', [(await text(t.page, '#jobs')).includes('ready but empty'), await p.evaluate(() => 1).catch(() => 1), t.errors], [true, 1, []]);
@@ -655,8 +655,14 @@ function part(n) {
   }
   /* the Errors page before its tables exist: plain words, the technical detail only in the console */
   t = await open(browser, { path: '/workspace/match/', missing: ['properties'] });
-  check('match: a missing table says it plainly, no migration number on the page', [(await text(t.page, '#gate')).includes('database isn\'t set up yetAsk Matt.'), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
+  check('match: a refused read says it plainly with a way on, no migration number on the page', [/^The Errors page couldn't load.*Reload the page$/s.test(await text(t.page, '#gate')), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
   check('match: the technical detail goes to the console', t.warns.some(w => /migration/i.test(w)), true);
+  await t.ctx.close();
+  // the button really reloads: the second read works, and the page draws
+  t = await open(browser, { path: '/workspace/jobs/', missing: ['properties'] });
+  check('resell: a refused read offers a reload', /^The listings couldn't load.*Reload the page$/s.test(await text(t.page, '#gate')), true);
+  await Promise.all([t.page.waitForNavigation(), t.page.click('#gateBtn')]);
+  check('resell: Reload the page reloads this page', new URL(t.page.url()).pathname, '/workspace/jobs/');
   await t.ctx.close();
   /* lines with no job: GVC-listed on DE with no job, and tasks the last Asana sync couldn't link */
   t = await open(browser, { path: '/workspace/match/', rows: rowsFor({

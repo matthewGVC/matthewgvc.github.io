@@ -99,7 +99,7 @@
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
     }, function (e) {
-      if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) { console.warn('Workspace tables missing: migrations 0004 and 0005 are not applied.', e.message); gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.'); }
+      if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) { console.warn('The database refused a read (a passing fault, or a migration that has not been applied):', e.message); gate('The listings couldn\'t load', 'Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.', 'Reload the page'); $('gateBtn').onclick = function () { window.location.reload(); }; }
       else GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The listings couldn\'t load', e: e, needs: NEEDS });
     });
   }

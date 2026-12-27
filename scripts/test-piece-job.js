@@ -91,6 +91,12 @@ for (const [tool, lists] of [['brochure', { interiorFeatures: ['Washer/dryer'], 
   check(tool + ': bullets cleared by hand stay cleared, even when the job\'s list changes', [again('', true), again('', true, { interiorFeatures: ['Old line'], buildingFeatures: ['Doorman'] })], [['', []], ['', []]]);
   check(tool + ': saved with no list on the job, then the job gets one', again('', true, { interiorFeatures: null, buildingFeatures: null }), [all, ['features']]);
 }
+check('staged hint: only a reason to ask', ['Photos/4 Virtual Staged/living room.png', 'Photos/Virtual Staging - Edits/foyer.jpg', 'Photos/Edited/office-virtually-staged.jpg', 'Photos/Edited/bath-virtually-renovated.jpg',
+  'Photos/Edited/unstaged-01.jpg', 'Photos/Edited/upstage.jpg', 'Photos/Edited/01.jpg', null].map(J.stagedHint), ['folder', 'folder', 'name', 'name', '', '', '', '']);
+{
+  const paths = { 1: { path: 'Photos/Edited/01.jpg' }, 2: { path: 'Photos/4 Virtual Staged/a.png' } };
+  check('staged: asked until a person answers, either way', ['', 'yes', 'no'].map(staged => (J.unanswered([{ id: 1 }, { id: 2, staged }], paths) || {}).id || null), [2, null, null]);
+}
 check('brochure fill: half bath', J.fill('brochure', {}, job({ facts: { baths: 2, halfBaths: 1 } }), {}).state.baths, '2.5');
 check('brochure fill: rental prints the rent', J.fill('brochure', {}, job({ row: { kind: 'rental' }, facts: { rent: 9500 } }), {}).state.price, '9500');
 

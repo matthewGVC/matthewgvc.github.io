@@ -7,7 +7,7 @@
    sq ft, parking, the description, the feature bullets, the listing link,
    two agents; photos (hero first, then the picks in order) and every image
    of the newest floorplan version. The brochure's own: the feature
-   bullets as worded here, gallery layout and captions, photo roles and crops, floorplan labels, zoom and note, paper.
+   bullets as worded here, gallery layout and captions, photo roles and crops, which photos are virtually staged, floorplan labels, zoom and note, paper.
    Photos and plans are kept by their path in the job folder; a saved
    brochure's photo ids are reused for the same path, so its gallery cells
    still find their photos.
@@ -21,6 +21,12 @@
   var css = document.createElement('style');
   css.textContent = 'body.piece-mode #imgDrop,body.piece-mode #fpDrop{display:none!important}';
   document.head.appendChild(css);
+
+  /* a photo that may be virtually staged is never printed without the words and without anyone knowing: the desktop app says why it stopped */
+  function askFirst(photos) {
+    var p = J.unanswered(photos, pathOf);
+    return p ? 'Is "' + p.name + '" virtually staged? Open the brochure, answer beside that photo under Photos and save, then make it again.' : null;
+  }
 
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function byPath(list, p) { return (list || []).filter(function (x) { return x && x.path === p; })[0] || null; }
@@ -47,7 +53,11 @@
       B.set(f.state);
       return { redone: f.redone };
     },
-    afterLay: function () { lockAgents(); },
+    afterLay: function () {
+      lockAgents();
+      J.askStaged({ list: document.getElementById('imgList'), photos: function () { return B.state.images; }, pathOf: function () { return pathOf; },
+        canEdit: function () { return window.GVC_PIECEMODE.canEdit; }, changed: function () { if (window.GVC_UNSAVED) window.GVC_UNSAVED.touch(); B.redraw(); } });
+    },
     wants: function (d) { return { photos: J.photosFor('brochure', d.row, d.editedPaths) || [], plans: d.plans || [] }; },
     apply: function (read) {
       // a second read (Reconnect) starts from what is on the brochure now, so unsaved edits stay
@@ -65,7 +75,7 @@
       s.images = read.photos.map(function (p) {
         var prev = byPath(saved.images, p.path), id = idFor(prev);
         pathOf[id] = { path: p.path, modified: p.modified || null };
-        return { id: id, name: p.name, url: p.src, ar: p.h ? p.w / p.h : 1.5, role: prev && prev.role ? prev.role : 'auto' };
+        return { id: id, name: p.name, url: p.src, ar: p.h ? p.w / p.h : 1.5, role: prev && prev.role ? prev.role : 'auto', staged: (prev && prev.staged) || '' };
       });
       s.floorplans = read.plans.map(function (p, i) {
         var prev = byPath(saved.floorplans, p.path), id = idFor(prev);
@@ -81,7 +91,7 @@
     storable: function () {
       var s = B.state, d = {};
       DOC_KEYS.forEach(function (k) { d[k] = clone(s[k]); });
-      d.images = s.images.map(function (im) { var p = pathOf[im.id] || {}; return { id: im.id, path: p.path || null, name: im.name, role: im.role, ar: im.ar }; })
+      d.images = s.images.map(function (im) { var p = pathOf[im.id] || {}; return { id: im.id, path: p.path || null, name: im.name, role: im.role, ar: im.ar, staged: im.staged || '' }; })
         .filter(function (im) { return im.path; });
       // a saved photo Drive didn't bring in this time keeps its place and role
       saved.images.forEach(function (im) { if (!byPath(d.images, im.path)) d.images.push(clone(im)); });
@@ -92,6 +102,7 @@
       if (!Object.keys(pathOf).length) d.gallery = clone(saved.gallery);
       return d;
     },
+    notReady: function () { return askFirst(B.state.images.filter(function (im) { return im.role !== 'exclude'; })); },
     printable: function () {
       var s = clone(B.state);
       s.images = s.images.filter(function (im) { return im.role !== 'exclude'; });

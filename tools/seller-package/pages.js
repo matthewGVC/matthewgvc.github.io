@@ -505,9 +505,21 @@ function pgPowerhaus(n) {
     body: P.powerhausBody(H, '../buyer-package/static/', qrSvg) });
 }
 
+/* A photo a person marked as virtually staged says so in the page's own words, wherever it is placed: a label inside
+   the picture is cut off by the crop. The class trims the strip such a label sits in, so it is never half shown, or
+   printed twice (seller-package.css). */
+function markStaged(html) {
+  state.photos.filter(p => p.staged === 'yes').forEach(p => {
+    html = html.split('<img src="' + p.url + '"').map((s, i) =>
+      i ? s.replace('>', '><div class="vs-cap">Virtually staged</div>') : s).join('<img class="vs-img" src="' + p.url + '"');
+  });
+  return html;
+}
+
 const RENDER = {
   bio:pgBio, powerhaus:pgPowerhaus,
   cover:pgCover, about:pgAbout, studio:n => deckWords() === 'nj' ? pgStudioNj(n) : pgStudio(n), property:pgProperty,
   map:pgMap, comps:pgComps, strategy:pgStrategy, plan:pgPlan, prep:pgPrep,
   reviews:pgReviews, videos:pgVideos, contact:pgContact
 };
+Object.keys(RENDER).forEach(k => { const draw = RENDER[k]; RENDER[k] = (...a) => markStaged(draw(...a)); });

@@ -88,6 +88,10 @@ const LIBRARY = {
      facts fromCore just filled in stay, and the deck stays empty. */
   setDoc: doc => {
     DOC_KEYS.forEach(k => { if (doc && k in doc) state[k] = doc[k]; });
+    /* the pages write these into an <img> tag, so a picture's address that could close the tag is left out, and a position is a number */
+    ['images', 'floorplans'].forEach(k => { state[k] = (state[k] || []).filter(x => x && !/["<>]/.test(x.url || '')); });
+    state.floorplans.forEach(f => { f.zoom = +f.zoom || 1; f.tx = +f.tx || 0; f.ty = +f.ty || 0; });
+    ['coverPos', 'infoTopPos'].forEach(k => { const p = state[k] || {}, n = v => (Number.isFinite(+v) && v != null ? +v : 50); state[k] = { x: n(p.x), y: n(p.y) }; });
     state.galSel = null;
     /* placeInSlot keeps each single slot to one photo, but a deck saved before
        that could carry two tagged Cover (or Top banner); the later one would

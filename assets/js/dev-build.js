@@ -132,7 +132,8 @@
   }
 
   function csv(rows) {
-    var cell = function (v) { var s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    // a cell that starts like a formula gets a ' in front, so Excel shows it as words
+    var cell = function (v) { var s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
     return [['Work item', 'Section', 'Start', 'Target', 'Done', 'Milestone'].join(',')].concat(rows.map(function (t) {
       return [t.name, t.section, t.startOn, t.dueOn, t.completed ? 'yes' : 'no', t.milestone ? 'yes' : 'no'].map(cell).join(',');
     })).join('\r\n') + '\r\n';

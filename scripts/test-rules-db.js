@@ -123,6 +123,17 @@ const STUBS = `
   await db.query("update public.calendar_events set agent_ids = '{agent-one}' where event_key in ('nyFree', 'noMarket')");
   check('and the ones that name them, in any market or none', [await evs('agent', 'calendar_events'), await evs('agent', 'showing_feedback')], [['njFree', 'njTied', 'noMarket', 'nyFree'], ['njFree', 'njTied', 'noMarket', 'nyFree']]);
   await db.query("update public.calendar_events set agent_ids = '{}'");
+  // one agent a market: their market's loose showings, their own anywhere, nobody else's
+  for (const [k, m] of [['aNj', 'NJ'], ['aNy', 'NYC'], ['aFl', 'FL']]) {
+    await db.query("insert into public.invites (email, role, name, initials, roster_id) values ($1, 'team', $2, 'AA', $2)", [k.toLowerCase() + D, k]);
+    await person(k.toLowerCase(), 'team', k, [m]);
+  }
+  for (const m of ['NJ', 'NYC', 'FL']) for (const who of ['aNj', 'aNy', 'aFl'])
+    await db.query("insert into public.calendar_events (event_key, title, starts_at, kind, market, agent_ids, changed_at) values ($1, $1, now(), 'buyer_showing', $2, $3, now())", ['z' + m + '-' + who, m, [who]]);
+  const zs = async w => (await evs(w, 'calendar_events')).filter(x => x[0] === 'z');
+  check('an agent in each market: the market\'s loose showings and their own in the others', [await zs('anj'), await zs('any'), await zs('afl')],
+    [['zFL-aNj', 'zNJ-aFl', 'zNJ-aNj', 'zNJ-aNy', 'zNYC-aNj'], ['zFL-aNy', 'zNJ-aNy', 'zNYC-aFl', 'zNYC-aNj', 'zNYC-aNy'], ['zFL-aFl', 'zFL-aNj', 'zFL-aNy', 'zNJ-aFl', 'zNYC-aFl']]);
+  await db.query("delete from public.calendar_events where event_key like 'z%'");
   check('everyone else reads them all', [(await evs('mkt', 'calendar_events')).length, (await evs('ops', 'calendar_events')).length], [5, 5]);
 
   // ---------- table rights ----------

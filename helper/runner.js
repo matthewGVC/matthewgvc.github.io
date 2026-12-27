@@ -44,6 +44,7 @@ function createRunner(o) {
 
   // one job, recorded as run for its slot (a failure is recorded, never thrown)
   async function runJob(k, at) {
+    const before = results[k];
     last[k] = at;
     if (k === 'asanaFull') last.asana = at;
     try {
@@ -56,6 +57,9 @@ function createRunner(o) {
       results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
     }
     catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }
+    // one line in the log when a job starts failing and one when it works again, never one a minute
+    const failed = !results[k].ok, was = !!(before && !before.ok);
+    if (failed !== was) console.log(new Date().toLocaleString() + ' ' + k + (failed ? ' failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200) : ' works again'));
   }
 
   /* the 15-second look (stage 5, decision 39): one cheap read for a waiting edit to Asana; if one waits and nothing
@@ -80,6 +84,7 @@ function createRunner(o) {
     try {
       const at = now || new Date();
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
+      if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)));   // heartbeat.js: never throws
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
       for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
@@ -295,8 +300,10 @@ async function startRunner(cfg) {
   if (sent) last.weekly = sent;
   const T = require('./weekly/team.js'), teamSent = T.lastSent(T.homeOf(cfg));
   if (teamSent) last.teamWeekly = teamSent;
+  const heart = require('./heartbeat.js').createHeartbeat({ home: cfg.home || require('./config.js').home(), client, mail: require('./mail/gmail.js').createMail(cfg) });
   const runner = createRunner({
     last,
+    beat: r => heart.beat(r),
     usage: () => usage.status(),
     onTick: () => usage.tick(client.rowsRead(), m => console.log(m)),
     pollWaiting: asanaWritePoll(cfg, client) || undefined,

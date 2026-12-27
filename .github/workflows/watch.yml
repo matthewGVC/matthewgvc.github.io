@@ -1,0 +1,48 @@
+# Is the workspace's desktop app still running? Asked once an hour, from outside the PC it runs on, because a PC that is off can't say so.
+# When the app has been silent for two hours this run fails ONCE, and GitHub emails whoever last changed the schedule below: Matt.
+# The runs after that pass quietly until it is back; the app itself emails when it returns (helper/heartbeat.js).
+# It holds no password. helper_pulse() (supabase/migrations/0060) answers 'ok' or 'quiet' to anyone, and the key is the site's public one.
+name: Workspace watch
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: watch
+jobs:
+  the-desktop-app-has-stopped:
+    name: "The workspace's desktop app has stopped: check that Matt's PC is on and signed in"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: last
+        uses: actions/cache/restore@v4
+        with:
+          path: told
+          key: watch-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: watch-
+      - id: ask
+        shell: bash
+        run: |
+          url='https://hoszxrrlfhzbbrzenqvp.supabase.co/rest/v1/rpc/helper_pulse'
+          key='sb_publishable__ZPsjdQMlVWh3q3jbGKCEQ_UCvDnear'
+          said=''
+          for wait in 0 20 60; do
+            sleep "$wait"
+            said=$(curl -sS --max-time 20 -X POST "$url" -H "apikey: $key" -H 'content-type: application/json' -d '{}' 2>/dev/null | tr -d '"[:space:]') || said=''
+            [ "$said" = ok ] && break
+          done
+          [ "$said" = ok ] && now=no || now=yes
+          before=$(cat told 2>/dev/null || echo no)
+          echo "$now" > told
+          echo "quiet now: $now, told already: $before"
+          if [ "$now" = yes ] && [ "$before" != yes ]; then echo 'tell=yes' >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/cache/save@v4
+        with:
+          path: told
+          key: watch-${{ github.run_id }}-${{ github.run_attempt }}
+      - if: steps.ask.outputs.tell == 'yes'
+        run: |
+          echo 'The desktop app has not checked in for two hours or more.'
+          exit 1

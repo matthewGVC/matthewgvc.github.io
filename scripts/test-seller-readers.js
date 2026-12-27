@@ -19,6 +19,7 @@ const NAMES = ['deal_sellers', 'deal_seller_changes', 'save_deal_sellers'];
 const ALLOWED = [
   'supabase/migrations/0031_nyc_cheat_sheet.sql',
   'supabase/migrations/0058_locks_in_the_database.sql',   // who reads them, narrowed for agents
+  'supabase/migrations/0059_the_rest_of_the_rules.sql',   // an ops manager writes them in their own markets only
   'workspace/cheat-sheet/index.html',
   'assets/js/job-page/sellers.js',
   'helper/facts-backup.js',

@@ -15,14 +15,14 @@ Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, 
 `node scripts/test-calendar-job.js` checks it.
 
 What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
-- Office markers ("Elliman NJ (Office)"), "Busy", "Home", "Hold", placeholders and "Test" are not events (`saysNothing` in `read.js`).
+- Office markers ("Elliman NJ (Office)"), "Busy", "Home", "Hold", placeholders, "Test" and one person's own coaching call are not events (`saysNothing` in `read.js`).
 - The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we were listing that day is a listing showing; a final walk-through, closing or inspection is never a showing.
 - Addresses match however the team spells them: no apostrophe, "BDWY", "929 Park-4C" (`even` in `match.js`).
 - One showing written under two titles, or a meeting invited twice, counts once, even when something else starts at the same time. The row a person linked or wrote feedback on is the one that stays (`decideCluster` in `job.js`).
 - Phone numbers, money and what an invitation email adds never reach a stored title or place (`forTeam` in `store.js`).
 - Everyone named at the front of a title ("JG/AG - ...") is on the event.
 - The calendar asks at most 120 of the 300 questions a day (`CALENDAR_A_DAY` in `job.js`); the rest wait for the next day, while cancelled and moved events still come off within the hour.
-- Only the notes of a showing or an open house are asked about for feedback, and private facts about a visitor stay out.
+- Only the notes of a showing or an open house are asked about for feedback, and only what a visitor thought of the home is kept: family, school, a move and who they bring stay out (`PRIVATE` in `classify.js`).
 
 ## Showings and their feedback
 A listing's page has a **Showings** card. A showing is a calendar event or one a person wrote down there (`typed_showings`, migration 0047:

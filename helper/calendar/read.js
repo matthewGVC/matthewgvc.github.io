@@ -73,7 +73,9 @@ const isRealEvent = e => !e.eventType || REAL_TYPES.indexOf(e.eventType) !== -1;
    people block time with a title that says nothing ("KC - Busy", "[Placeholder Item]"). Neither is an event anyone can use:
    they are not queued, so they cost no question, never reach Matt's list and never reach the page. */
 const STATUS_TITLE = /^(?:[A-Z]{2,3}\s*[-:\u2013]\s*)?(?:elliman \w+ \(office\)|home|busy|hold|test|\[?placeholder(?: item)?\]?)$/i;
-const saysNothing = e => STATUS_TITLE.test(cleanTitle(e.summary || '').replace(/\s+/g, ' ').trim());
+/* one person's own coaching ("A and B Coaching Call") is theirs, not the team's; a team session stays */
+const OWN_COACHING = /\bcoaching\s+(?:call|session|zoom|meeting)\b/i;
+const saysNothing = e => { const t = cleanTitle(e.summary || '').replace(/\s+/g, ' ').trim(); return STATUS_TITLE.test(t) || (OWN_COACHING.test(t) && !/\b(?:team|group|gvc|agents?)\b/i.test(t)); };
 
 function emptyState() { return { sync: {}, read: [], skip: [] }; }
 function cleanState(s) {

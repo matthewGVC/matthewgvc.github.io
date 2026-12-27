@@ -336,6 +336,7 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   {
     const { saysNothing } = require('../helper/calendar/read.js');
     const says = t => saysNothing({ summary: t });
+    check('coaching: one person\'s own is not a team event, a team session is', ['[DE] A Person/B Person Coaching Call [DE - John]', 'A Person: Coaching Session', 'GVC Team Coaching Session', 'Coaching the new hire on showings'].map(says), [true, true, false, false]);
     check('says nothing: office markers, busy, home, placeholders, tests', ['Elliman NJ (Office)', '[DE] Elliman NYC (Office) [DE - Katie]', 'KC - Busy', 'GK: BUSY', 'Home', '[Placeholder Item]', 'TEST '].map(says), [true, true, true, true, true, true, true]);
     check('says something: anything with a subject', ['KC - Showing', 'Test the sound system', 'Office Internet Install', 'Elliman Town Hall', 'Busy week planning', ''].map(says), [false, false, false, false, false, false]);
   }

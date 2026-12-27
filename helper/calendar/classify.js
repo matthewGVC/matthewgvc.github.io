@@ -193,7 +193,10 @@ async function verdict(o) {
 /* ---------- feedback in the notes ---------- */
 
 /* a line about money, credits, offers or the ask never reaches the database (decision 76) */
+/* who the visitors are is theirs: a sentence that names family, a school or a move is left out, whatever Claude gave back */
+const PRIVATE = /\b(?:husband|wife|boyfriend|girlfriend|fianc\w*|spouse|sons?|daughters?|child(?:ren)?|kids?|teen\w*|mother|father|mom|dad|parents?|mother-in-law|pregnan\w*|divorc\w*|widow\w*|relocat\w*|school|famil(?:y|ies)(?! room))\b/i;
 function barred(line) {
+  if (PRIVATE.test(line) || /\bcode\b.*\d|\block ?box\b/i.test(line)) return true;
   if (/\$/.test(line)) return true;
   if (/\b\d[\d,.]*\s*(?:k|m|mil|mill|million|thousand)\b/i.test(line)) return true;
   if (/\b\d{1,3}(?:,\d{3}){2,}\b|\b\d{6,}\b/.test(line)) return true;
@@ -217,13 +220,14 @@ async function notesFeedback(o) {
   const prompt = 'These are the notes of a real estate showing, copied from the team\'s calendar. Some lines are feedback from ' +
     'the showing (what the visitors said or thought about the place). Give back ONLY those lines, copied exactly as written, one ' +
     'per item. Leave out everything else: instructions, access codes, names and phone numbers on their own, directions, ' +
-    'private facts about a visitor (age, health, family, school, workplace), and anything about money. If there is no feedback, give an empty list.\n\nNotes:\n' + all;
+    'anything about money, and anything about the visitors themselves (their family, who else is coming to see it, age, health, school, work, ' +
+    'where they live or are moving from): keep only the part of the sentence about the home. If there is no feedback, give an empty list.\n\nNotes:\n' + all;
   const a = await o.ask(prompt, FEEDBACK_SCHEMA);
   const lines = a && Array.isArray(a.lines) ? a.lines : [];
   const have = oneLine(all);
   const at = o.at || (o.group.copies || []).map(updatedOf).filter(Boolean).sort().pop() || new Date().toISOString();
   const out = [];
-  lines.forEach(l => {
+  [].concat(...lines.map(l => (PRIVATE.test(l) ? oneLine(l).split(/(?<=[.!?])\s+/) : [l]))).forEach(l => {
     const t = oneLine(l);
     if (!t || t.length > MAX_LINE || barred(t) || have.indexOf(t) === -1) return;   // not in the notes: invented, so dropped
     if (!out.some(x => x.text === t)) out.push({ text: t, at });

@@ -111,7 +111,9 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     let asked = 0;
     const ask = async (p, s) => { asked++; return { lines: notes.concat(['A line Claude invented']) }; };
     const out = await C.notesFeedback({ ask, group: g, at: '2026-12-01T20:00:00Z' });
-    check('only unbarred lines in the notes survive', out.map(x => x.text), ['Liked the light in the kitchen', 'Loved the closets and the quiet street', 'Door code 4455']);
+    check('only unbarred lines in the notes survive', out.map(x => x.text), ['Liked the light in the kitchen', 'Loved the closets and the quiet street']);
+    check('feedback: what they thought of the home stays, who they are goes', (await C.notesFeedback({ ask: async () => ({ lines: ['Loved the light. Relocating to be near their children. Wants a bigger kitchen.', 'Her husband will come back', 'Liked the family room'] }), at: '2026-12-01T20:00:00Z',
+      group: grp('n9', [copy('A', ev('n9', { description: 'Loved the light. Relocating to be near their children. Wants a bigger kitchen.\nHer husband will come back\nLiked the family room' }))]) })).map(x => x.text), ['Loved the light.', 'Wants a bigger kitchen.', 'Liked the family room']);
     check('copies read together, one call', asked, 1);
     check('lines carry a time', out[0].at, '2026-12-01T20:00:00Z');
     check('no notes, no call', await C.notesFeedback({ ask: async () => { throw new Error('should not ask'); }, group: grp('n2', [copy('A', ev('n3', { description: '' }))]) }), []);

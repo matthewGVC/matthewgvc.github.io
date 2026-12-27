@@ -5,7 +5,8 @@
    listing that left the site takes its photo with it. So each address is asked for once a run, and one the photo host says is
    gone is replaced by the listing page's own photo, else by none.
 
-     isGone(url, fetch)      → true only on a 404 or 410; a timeout or any other answer is no news
+     isGone(url, fetch)      → true only on a 404 or 410 from Elliman's own photo hosts; any other address is never asked,
+                               a redirect is never followed, and a timeout or any other answer is no news
      readPagePhoto(page, row) → the photo the listing's public page shares (og:image), or null
      coverFor(job, row, { gone, pagePhoto, moved }) → the address to keep
    ============================================================ */
@@ -13,10 +14,18 @@
 
 const PAGES_A_RUN = 3;      // at most this many extra pages opened on elliman.com a run
 const https = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u);
+/* where Elliman keeps its photos: its own site and its one storage account */
+function isPhotoHost(url) {
+  if (!https(url)) return false;
+  let h;
+  try { h = new URL(url).hostname.toLowerCase(); } catch (e) { return false; }
+  return h === 'samlsprod.blob.core.windows.net' || h === 'elliman.com' || h.endsWith('.elliman.com');
+}
 
 async function isGone(url, doFetch) {
+  if (!isPhotoHost(url)) return false;
   try {
-    const r = await (doFetch || fetch)(url, { method: 'HEAD', signal: AbortSignal.timeout(10000) });
+    const r = await (doFetch || fetch)(url, { method: 'HEAD', redirect: 'manual', signal: AbortSignal.timeout(10000) });
     return r.status === 404 || r.status === 410;
   } catch (e) { return false; }
 }

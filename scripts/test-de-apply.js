@@ -87,8 +87,12 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     asked.length = 0;
     await applyRun({ client: d2, report: report(many), rows: many, now: NOW, courtesy: gvc, photo });
     check('photo: at most three pages a run', asked.length, COVER.PAGES_A_RUN);
-    const says = st => COVER.isGone('https://x/a.jpg', async () => { if (!st) throw new Error('timeout'); return { status: st }; });
+    const says = st => COVER.isGone('https://media.elliman.com/a.jpg', async () => { if (!st) throw new Error('timeout'); return { status: st }; });
     check('photo: only 404 and 410 mean gone', [await says(200), await says(404), await says(410), await says(403), await says(503), await says(0)], [false, true, true, false, false, false]);
+    let asked2 = 0; const count = async (u, q) => { asked2++; return { status: 404, q }; };
+    check('photo: an address that isn\'t one of Elliman\'s photo hosts is never asked', [await COVER.isGone('https://127.0.0.1/a', count), await COVER.isGone('http://media.elliman.com/a', count), await COVER.isGone('https://media.elliman.com.example.com/a', count), asked2], [false, false, false, 0]);
+    let how = null; await COVER.isGone('https://samlsprod.blob.core.windows.net/a.jpg', async (u, q) => { how = q.redirect; return { status: 301 }; });
+    check('photo: a redirect is never followed', how, 'manual');
     check('photo: only an Elliman page is opened', await COVER.readPagePhoto({ goto: () => { throw new Error('opened'); } }, { listingUrl: 'https://example.com/1' }), null);
   }
 

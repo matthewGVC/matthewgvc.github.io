@@ -980,6 +980,15 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('another home is linked to the same folder', stop(held), ['failed', 'This folder holds other homes too: ' + HOME + '. Nothing was made. Ask Matt to make this one by hand.', [], 0]);
       const live = await go2([earlier({ stage: 'Live', core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES), pitchSt = await go2([earlier({ stage: 'Pitch', core: { address: '1 Test Street', unit: '4A' } })], FILES);
       check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.taken]);
+      // the unit typed in the address: the same home, so never a second listing, task or folder (2026-12-27)
+      const here = () => [earlier({ stage: 'Live', core: { address: '1 Test St', unit: '4A' } })], typed = [];
+      for (const a of ['1 Test St #4A', '1 Test St, #4A', '1 Test St - 4A', '1 Test St Apt 4A', '1 Test St, Residence 4A', '1 Test St 4A']) typed.push(stop(await go2(here(), FILES, { address: a, unit: null })));
+      check('the unit typed in the address: the listing already exists, however it was typed', typed, Array(6).fill(['failed', S.taken, [], 0]));
+      const kept = await go2([earlier({ stage: 'Live', core: { address: '1 Test St 4A' } })], FILES);
+      check('...and the other way round: a listing kept with its unit in the address', stop(kept), ['failed', S.taken, [], 0]);
+      check('two different units in one ask: nothing is made', stop(await go2([], FILES, { address: '1 Test St #9Z', unit: '4A' })), ['failed', 'The address says unit 9Z and the unit says 4A. Nothing was made. Ask again with one unit.', [], 0]);
+      const fresh4 = await go2([], [], { address: '1 Test St #4A', unit: null });
+      check('a new home typed that way: its folder and its task are the usual ones', [fresh4.req.status, fresh4.req.result.path, fresh4.fake.posts().length, fresh4.fake.posts()[0][2].data.name], ['done', NYB + '/1 Test St/4A', 1, '1 Test St - 4A']);
       const NJQ = { market: 'NJ', address: '19 Colts Gait Ln', unit: null, town: 'Colts Neck' };
       const other = await go2([], ['file:' + NJR + '/Wall/19 Colts Gait Ln/a.pdf', NJR + '/Colts Neck/1 A St'], NJQ);
       check('a similar folder that may be another home', [stop(other)[0], /^There is a folder that looks like this home: /.test(other.req.message), other.made, other.fake.posts().length], ['failed', true, [], 0]);

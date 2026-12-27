@@ -14,6 +14,12 @@
                                              for startListing with a point person and no propertyId; every other
                                              row is the one it always was. fresh_folder (0049) is on it only for `fresh`
                                              with a propertyId: a clean year folder for a listing already here
+     GVC_FOLDER_REQUEST.homeTyped({ address, unit, town }) → the same home however it was typed: a unit written in the
+                                             address ("435 E57 #12B", "435 E57, Apt 12B") is taken out of it, by GVC_ADDR.splitName.
+                                             clash: that unit, when the Unit box holds another one. maybe: { address, unit } when the
+                                             address only may end in one ("435 E57 12B"): the page asks, and nothing here decides
+     GVC_FOLDER_REQUEST.readings(home)     → the homes that address could be: itself, and `maybe`. A listing is already here when
+                                             any reading of the one is any reading of the other, or a second one is started
      GVC_FOLDER_REQUEST.fits({ market, type, unit, town }, folder) → where a home's folder sits (its last year folder
                                              aside): 'ok' under this market's folder for the type, exactly as deep as one
                                              home's and, given a town, not under another town's; 'other' under New Jersey's folder for the other type; else 'no'.
@@ -54,6 +60,32 @@
     if (o.propertyId) { row.property_id = o.propertyId; if (o.fresh === true) row.fresh_folder = true; }
     else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); }
     return row;
+  }
+
+  function addr() { return inNode ? require('./address-aliases.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_ADDR; }
+  // units splitName reads as a town, because of the space in them: ", Residence 6A", ", 10th Floor", ", Penthouse B"
+  var SPACED = /^(?:residence\s+(\S+)|(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?|penthouse\s+\S+|ph\s+\S+))$/i, FLOOR = /^(\d\S*\s+\S.*?)\s+(\d+(?:st|nd|rd|th)\s+fl(?:oor|\.)?)$/i;
+  // a last word shaped like a unit, never an ordinal ("200 E 57th"), nor a road's own number ("123 Route 35N"); digits alone only after a street word
+  var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no)\.?$/i;
+  var STREET_WORD = /\b(st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square)\.?$/i;
+  function homeTyped(o) {
+    o = o || {};
+    var out = { address: tidy(o.address), unit: tidy(o.unit), town: tidy(o.town), clash: '', maybe: null };
+    var s = addr().splitName(out.address), m, unit = s.unit, street = s.street, town = s.unit ? s.town : '';
+    if (s.house) return out;   // "12 Elm St (House 1)": its number is part of its name
+    if (!unit && (m = SPACED.exec(s.town))) unit = m[1] || m[2];
+    if (!unit && (m = FLOOR.exec(out.address))) { street = m[1]; unit = m[2]; }
+    if (unit) {
+      if (out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
+      out.address = street; out.unit = out.unit || unit; out.town = out.town || town;
+    } else if (!out.unit && (m = LAST.exec(out.address)) && !ORDINAL.test(m[2]) && !ROAD.test(m[1]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1]))) {
+      out.maybe = { address: m[1], unit: m[2] };
+    }
+    return out;
+  }
+  function readings(h) {
+    var t = homeTyped(h), one = { address: t.address, unit: t.unit, town: t.town };
+    return t.maybe ? [one, { address: t.maybe.address, unit: t.maybe.unit, town: t.town }] : [one];
   }
 
   function rules() { return inNode ? require('./drive-rules.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_DRIVE_RULES; }
@@ -115,6 +147,6 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+  return { tidy: tidy, rowOf: rowOf, homeTyped: homeTyped, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
     fits: fits, nyYear: nyYear, onThisYears: onThisYears, STEPS: STEPS, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

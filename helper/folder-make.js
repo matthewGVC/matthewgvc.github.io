@@ -605,6 +605,7 @@ function createMaker(o) {
         properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink,asana', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
+      rows.requests.forEach(r => { const h = FR.homeTyped(r); if (!h.clash) Object.assign(r, { address: h.address, unit: h.unit || null, town: h.town || null }); });   // an earlier ask, however it was typed
       const all = await read(marketRows(mine.market));
       // a row that holds this request's own task is this listing, not an earlier one
       const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
@@ -655,6 +656,15 @@ function createMaker(o) {
     return Object.assign(f, { listing: true });
   }
 
+  /* a unit typed in the address ("435 E57 #12B") goes where it belongs before anything is looked up or named: left there, it read as a
+     home we don't have, and a second listing, task and folder were made */
+  function typedHome(req) {
+    if (req.property_id) return;
+    const h = FR.homeTyped(req);
+    if (h.clash) throw fail('The address says unit ' + h.clash + ' and the unit says ' + h.unit + '. Nothing was made. Ask again with one unit.');
+    Object.assign(req, { address: h.address, unit: h.unit || null, town: h.town || null });
+  }
+
   async function runOne() {
     const req = await oldest();
     if (!req) return null;
@@ -668,6 +678,7 @@ function createMaker(o) {
     let r;
     const mode = startMode(mine);
     try {
+      typedHome(mine);
       r = mine.fresh_folder === true ? await makeFresh(mine) : mode === 'on' ? await makeListing(mine) : await make(mine);
       if (mode === 'market') r.notes.push(NOT_ON);
     } catch (e) {

@@ -7,7 +7,8 @@
                                   the record has no address)
      folderHome(market, path)   → the same of a Drive folder, less a last year folder: New York building/unit; a New
                                   Jersey sale town/name; a New Jersey rental or Florida name; else null
-     sameHome(a, b)             → the same street, unit and town (a town missing on one side passes), apostrophes aside
+     sameHome(a, b)             → the same street, unit and town (a town missing on one side passes), apostrophes aside, however
+                                  the unit was written (GVC_FOLDER_REQUEST.readings): "435 E57 12B" is 435 E57's 12B
      linked(row)                → a folder, and a state that is neither 'unlinked' nor 'broken'
      norm(path)                 → a path to compare: forward slashes, lower case, no last slash
      under(path, base)          → is path the base or inside it
@@ -29,6 +30,7 @@ const GP = require('../assets/js/places.js');
 const MK = require('../assets/js/markets.js');
 const NAME = require('../assets/js/naming.js');
 const RULES = require('../assets/js/drive-rules.js');
+const FR = require('../assets/js/folder-request.js');
 
 const lc = s => String(s == null ? '' : s).toLowerCase();
 const fail = msg => Object.assign(new Error(msg), { status: 409 });
@@ -50,7 +52,8 @@ function homeOf(row) {
 }
 
 function sameHome(a, b) {
-  return !!a && !!b && ADDR.sameStreet(plain(a.address), plain(b.address)) && ADDR.unitKey(a.unit) === ADDR.unitKey(b.unit) && GP.sameTown(a.town, b.town);
+  const one = (x, y) => ADDR.sameStreet(plain(x.address), plain(y.address)) && ADDR.unitKey(x.unit) === ADDR.unitKey(y.unit) && GP.sameTown(x.town, y.town);
+  return !!a && !!b && FR.readings(a).some(x => FR.readings(b).some(y => one(x, y)));
 }
 
 function folderHome(market, folder) {

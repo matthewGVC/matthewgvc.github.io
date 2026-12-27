@@ -42,17 +42,6 @@
   var SVG_NS     = "http://www.w3.org/2000/svg";
   var INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape";
 
-  // ── Lightweight progress log (replaces Python print) ──────────────────────
-  // Messages are pushed here for optional debugging; nothing is printed.
-  if (typeof window !== "undefined" && !window.__floorplanLog) {
-    window.__floorplanLog = [];
-  }
-  function log(msg) {
-    if (typeof window !== "undefined" && window.__floorplanLog) {
-      window.__floorplanLog.push(msg);
-    }
-  }
-
   // ── DOM helper utilities (map Python lxml idioms to the SVG DOM) ───────────
 
   // Python root.iter() — yields the element and ALL descendant elements.
@@ -391,8 +380,6 @@
     for (var r = 0; r < toRemove.length; r++) {
       toRemove[r].parent.removeChild(toRemove[r].elem);
     }
-
-    log("     (removed " + toRemove.length + " dimension markers)");
   }
 
   // ── strip_pure_white_blocks ───────────────────────────────────────────────
@@ -456,21 +443,12 @@
         }
       } catch (e) { /* ignore */ }
     }
-
-    log("     (removed " + toRemove.length + " white-fill no-stroke elements)");
-  }
-
-  // ── fix_opening_fills ─────────────────────────────────────────────────────
-  // No-op (Python only prints). Door/window opening groups are left untouched.
-  function fixOpeningFills(root) {
-    log("     (opening fills left as-is — white polygon is the wall gap)");
   }
 
   // ── fix_stroke_alignment ──────────────────────────────────────────────────
   // For every dark-fill <g>, set stroke="none" to remove outward stroke bleed.
   function fixStrokeAlignment(root) {
     var DARK = { "#000000": 1, "#000": 1, "black": 1, "#00273a": 1 };
-    var modified = 0;
 
     var gs = iterByLocal(root, "g");
     for (var i = 0; i < gs.length; i++) {
@@ -485,11 +463,8 @@
           style = style.replace(/stroke-width:\s*[\d.]+/, "stroke-width: 0");
           elem.setAttribute("style", style);
         }
-        modified++;
       }
     }
-
-    log("     (removed stroke from " + modified + " dark-fill wall groups)");
   }
 
   // ── fix_quote_characters ──────────────────────────────────────────────────
@@ -505,27 +480,21 @@
   // ── process_quote_characters ──────────────────────────────────────────────
   // Apply typographic prime/double-prime to all dimension text nodes.
   function processQuoteCharacters(root) {
-    var count = 0;
     var texts = iterByLocal(root, "text");
     for (var i = 0; i < texts.length; i++) {
       var elem = texts[i];
-      var changed = false;
       var et = directText(elem);
       if (et && isDimensionText(et)) {
         setDirectText(elem, fixQuoteCharacters(et));
-        changed = true;
       }
       var tspans = iterByLocal(elem, "tspan");
       for (var s = 0; s < tspans.length; s++) {
         var tt = directText(tspans[s]);
         if (tt && isDimensionText(tt)) {
           setDirectText(tspans[s], fixQuoteCharacters(tt));
-          changed = true;
         }
       }
-      if (changed) count++;
     }
-    log("     (updated " + count + " dimension labels)");
   }
 
   // ── resolve_transforms ────────────────────────────────────────────────────
@@ -664,8 +633,6 @@
       // parent.insert(idx, rect) — insert before the text element.
       parent.insertBefore(rect, textElem);
     }
-
-    log("     (added " + texts.length + " tight background boxes)");
   }
 
   // ── name_layers ───────────────────────────────────────────────────────────
@@ -700,15 +667,11 @@
       var n = childElements(g).filter(function (c) { return c.localName === "g" && kindOf(c); }).length;
       if (n > most) { most = n; best = g; }
     });
-    if (!best) {
-      log("     (no plan groups recognised: left unnamed)");
-      return;
-    }
+    if (!best) return;
     childElements(best).forEach(function (c) {
       var kind = c.localName === "g" && kindOf(c);
       if (kind) name(c, kind);
     });
-    log("     (" + Object.keys(counts).map(function (k) { return k + "=" + counts[k]; }).join("  ") + ")");
   }
 
   // ── add_google_fonts_style ────────────────────────────────────────────────
@@ -789,9 +752,6 @@
 
   // ── convert() pipeline ────────────────────────────────────────────────────
   function convertFloorplanSVG(svgText) {
-    // Reset the debug log for this run (keeps the function self-contained).
-    if (typeof window !== "undefined") window.__floorplanLog = [];
-
     var doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
     var root = doc.documentElement;
 
@@ -808,44 +768,17 @@
     }
 
     normalizeViewbox(root);
-    log("  → ViewBox normalized");
-
     processColors(root);
-    log("  → Colors remapped to GVC palette");
-
     processStrokeWeights(root);
-    log("  → Stroke weights normalized");
-
     processText(root);
-    log("  → Fonts, weights, and text processed");
-
     stripCubicasaGroups(root);
-    log("  → CubiCasa footer stripped");
-
     stripDimensionMarkers(root);
-    log("  → Dimension arrow markers removed");
-
     stripPureWhiteBlocks(root);
-    log("  → Pure white blocks removed");
-
-    fixOpeningFills(root);
-    log("  → Door/window opening fills set to none");
-
     fixStrokeAlignment(root);
-    log("  → Stroke alignment fixed (dark fills: stroke removed)");
-
     processQuoteCharacters(root);
-    log("  → Typographic primes applied to dimensions");
-
     addTextBackgroundBoxes(root);
-    log("  → White background boxes added behind text");
-
     nameLayers(root);
-    log("  → SVG layers named");
-
     addGoogleFontsStyle(root);
-    log("  → Google Fonts import injected");
-
     var serialized = new XMLSerializer().serializeToString(doc);
     // one XML header, first: a file saved from Illustrator brings its own, and two make a file nothing can open
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + serialized.replace(/^\s*<\?xml[^>]*\?>\s*/, "");

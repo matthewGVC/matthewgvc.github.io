@@ -122,11 +122,11 @@
       });
   }
 
-  /* CHOOSE: after a sign-out Google is asked to show its list of accounts, or it would hand the same one straight back */
+  /* CHOOSE holds when it was: another tab hears of a sign-out only when the value changes. After a sign-out Google is asked to show its list of accounts, or it would hand the same one straight back */
   var CHOOSE = 'gvc.signin.choose';
   function signOut() {
     me = null; asking = null; keepSession(null);
-    try { global.localStorage.setItem(CHOOSE, '1'); } catch (e) { /* no storage: Google decides */ }
+    try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
   }
 
   /* signed out in another tab of this browser: this one goes too, or it would go on showing and saving until its pass ran out */

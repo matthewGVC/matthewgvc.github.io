@@ -237,6 +237,12 @@ const P = require('../assets/js/property-library.js');
     const were = await b.evaluate(() => GVC_PROPS.signedIn());
     await Promise.all([b.waitForEvent('load', { timeout: 5000 }).catch(() => {}), a.evaluate(() => GVC_PROPS.signOut())]);
     check('signed out in one tab: the other goes too', [were, await b.evaluate(() => GVC_PROPS.signedIn())], [true, false]);
+    // again, with the first sign-out's mark still there (a password sign-in leaves it)
+    await a.evaluate(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't2', refresh_token: 'r', expires_at: Date.now() + 3e6 })));
+    await a.reload({ waitUntil: 'networkidle' }); await b.reload({ waitUntil: 'networkidle' });
+    const again = await b.evaluate(() => GVC_PROPS.signedIn());
+    await Promise.all([b.waitForEvent('load', { timeout: 5000 }).catch(() => {}), a.evaluate(() => GVC_PROPS.signOut())]);
+    check('...and so does a second sign-out', [again, await b.evaluate(() => GVC_PROPS.signedIn())], [true, false]);
     await two.close();
     const p3 = await browser.newPage();
     await p3.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));

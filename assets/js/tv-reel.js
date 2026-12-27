@@ -36,13 +36,14 @@
   function addDays(key, n) { var d = new Date(key + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 
   /* "347 West Broadway - 6" is the building and its unit; a name with no " - " has no unit (a house) */
-  /* what follows the dash is an apartment only when it reads as one: the unit we hold, anything with a number, one letter, PH or TH and
+  /* what follows the dash is an apartment only when it reads as one: the unit we hold, a number with a letter or two, one letter, PH or TH and
      the like. A pitch is sometimes named for its owner ("18 Clay Ct - Smith"), and a person's name never goes on the office screen. */
-  var UNIT = /\d|^[a-z]$|^(ph|th)[a-z]{0,2}$|^(penthouse|townhouse|duplex|triplex|maisonette)$/i;
+  var UNIT = /^(\d{1,5}([\/-]\d{1,5})?[a-z]{0,2}|[a-z]\d{1,5}|[a-z]|(ph|th)[ -]?(\d{0,3}[a-z]?|[a-z]\d{0,3})|\d{1,3}(st|nd|rd|th)? ?(fl|floor)|penthouse|townhouse|duplex|triplex|maisonette)$/i;
   function split(name, unit) {
     var s = String(name == null ? '' : name).trim(), i = s.indexOf(' - ');
     if (i === -1) return { name: s, unit: '' };
-    var u = s.slice(i + 3).trim(), own = String(unit == null ? '' : unit).trim();
+    // only the first piece: "4A - Lawson" is 4A
+    var u = s.slice(i + 3).split(' - ')[0].trim(), own = String(unit == null ? '' : unit).trim();
     return { name: s.slice(0, i).trim(), unit: UNIT.test(u) || (own && own.toLowerCase() === u.toLowerCase()) ? u : '' };
   }
 

@@ -198,6 +198,7 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('401 E 89 - 18/19E: the named unit first', ids('401 E 89 - 18/19E')[0], 'p89-1819E');
     check('401 E 89 - 18/19E: its building, in NYC only', ids('401 E 89 - 18/19E'), ['p89-1819E', 'p89-4A']);
     check('401 E 89 St', ids('401 E 89 St'), ['p89-1819E', 'p89-4A']);
+    check('a hyphen inside a unit stays: PH-2 is not 2', M.candidates(grp('ph', [copy('NYC - Katie', { summary: 'KC - Showing', location: '401 E 89 PH-2' })]), [P('two', '401 East 89th Street', '2', 'NYC'), P('ph2', '401 East 89th Street', 'PH2', 'NYC')], nyc).map(p => p.id)[0], 'ph2');
     check('404 PAS: both its places, the house first', ids('404 PAS'), ['p404', 'p404-9C']);
     check('404 PAS 9C: unit first', ids('404 PAS - 9C')[0], 'p404-9C');
     check('blank location, address in the title', ids('', 'KC - Showing - 404 PAS Client: Pat')[0], 'p404');
@@ -247,6 +248,10 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('kind: a final walk-through is never a showing', ['JC - final walk through', 'AG - Final Walkthrough', 'FINALWALKTHROUGH'].map(t => C.kindFor('listing_showing', [t], list)), ['other_work', 'other_work', 'other_work']);
     check('kind: nor on a buyer\'s deal', C.kindFor('buyer_showing', ['JC - closing'], buy), 'other_work');
     check('kind: open houses, however written', ['GK: O/H', 'KC - OHBA', 'GK: Open House'].map(t => C.kindFor('listing_showing', [t], list)), ['open_house', 'open_house', 'open_house']);
+    check('kind: a home we sold before that day isn\'t ours', C.kindFor('buyer_showing', ['KC - Showing'], list, false), 'buyer_showing');
+    check('listed: live, sold after the day, sold before it', [{ stage: 'Live' }, { stage: 'Sold', milestones: { closedOn: '2026-12-20' } }, { stage: 'Sold', milestones: { closedOn: '2024-05-01' } }, { stage: 'Off market' }].map(d => M.listedOn(d, '2026-12-10')), [true, true, false, false]);
+    check('kind: only what the event is, not what it mentions', ['Cleaner before showing', 'KC - Drop off open house signs', 'Private walk-through of the plans'].map(t => C.kindFor('other_work', [t], list)), ['other_work', 'other_work', 'other_work']);
+    check('kind: an open house named after the home', C.kindFor('listing_showing', ['12 Test Open House'], list), 'open_house');
     check('kind: a meeting stays a meeting', C.kindFor('other_work', ['Meeting with the painter'], list), 'other_work');
   }
 

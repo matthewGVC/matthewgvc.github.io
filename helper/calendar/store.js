@@ -54,6 +54,12 @@ function at(x, tz) {
   return null;
 }
 
+/* the whole team reads the title: a phone number or an amount of money in it stays in Google */
+function forTeam(title) {
+  const t = title.replace(/(?:\+?1[-.\s]?)?\(?\b\d{3}\)?[-.\s]\d{3}[-.\s]\d{4}\b/g, '').replace(/\$\s?\d[\d,.]*[KkMm]?/g, '');
+  if (t === title) return title;
+  return t.replace(/\(\s*\)/g, '').replace(/\s*[-:–]\s*(?=[):]|$)/g, '').replace(/\s+/g, ' ').trim() || 'Event';
+}
 function eventOf(c) { return (c && c.event) || c || {}; }
 
 /* what the row holds from a group, a verdict and a match.
@@ -73,7 +79,7 @@ function buildRow(o) {
   const row = {
     event_key: g.key,
     copies: Object.keys(refs).map(k => refs[k]),
-    title: cleanTitle(String(eventOf(plain).summary || g.title || '')),
+    title: forTeam(cleanTitle(String(eventOf(plain).summary || g.title || ''))),
     location: loc ? String(loc) : null,
     starts_at: at(first.start, tz),
     ends_at: at(ends.end, tz),
@@ -152,4 +158,4 @@ function createStore(client) {
   };
 }
 
-module.exports = { createStore, buildRow, zonedMidnight, NEW_YORK };
+module.exports = { forTeam, createStore, buildRow, zonedMidnight, NEW_YORK };

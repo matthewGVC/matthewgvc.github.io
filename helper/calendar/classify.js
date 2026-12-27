@@ -114,12 +114,14 @@ const CANCELLED = /cancell?ed/i;
    own listings "buyer_showing" (2 of the first 8 stored), and a final walk-through a showing. The deal and the title settle it:
    a closing, inspection or final walk-through is never a showing; at a home we list, a showing is ours and
    "O/H", "OHBA" or "open house" is an open house. */
-function kindFor(kind, titles, deal) {
-  const t = (titles || []).join(' \n ');
-  if (/walk[\s-]?through|\bclosing\b|\binspection\b/i.test(t)) return 'other_work';
-  if (!deal || (deal.side || 'list') === 'buy') return kind;
-  if (/\bopen house\b|\bO\/H\b|\bOHBA\b/i.test(t)) return 'open_house';
-  if (kind === 'buyer_showing' || (kind === 'other_work' && /\bshowing\b/i.test(t))) return 'listing_showing';
+const bare = t => String(t || '').replace(/\[[^\]]*\]/g, ' ').replace(/^\s*cancell?ed(?: event)?\s*[-:]\s*/i, '').replace(/^\s*[A-Z]{2}(?:\s*\/\s*[A-Z]{2})*\s*[-:]?\s+/, '').trim();
+function kindFor(kind, titles, deal, ours) {
+  const all = (titles || []).map(bare), t = all.join(' \n ');
+  if (/\bfinal ?walk[\s-]?through|^closing\b|- closing$|\binspection\b/im.test(t)) return 'other_work';
+  /* only a home we were listing that day: one we sold years ago is someone else's now */
+  if (!deal || (deal.side || 'list') === 'buy' || ours === false) return kind;
+  if (all.some(x => /^(?:O\/H|OHBA|open house)\b/i.test(x)) || (/_showing$/.test(kind) && /\bopen house\b/i.test(t))) return 'open_house';
+  if (kind === 'buyer_showing' || (kind === 'other_work' && all.some(x => /^showing\b/i.test(x)))) return 'listing_showing';
   return kind;
 }
 

@@ -98,7 +98,9 @@ function eventMarket(o) {
     const r = people.find(x => x.id === ids[i]);
     if (r && MARKETS.indexOf(r.market) !== -1) return r.market;
   }
-  return null;
+  /* last, the state in a full address: "712 Any Dr, Brielle, NJ 08730" */
+  const st = (o.locations || []).map(l => /,\s*(NY|NJ|FL)\s+\d{5}\b/.exec(String(l || ''))).find(Boolean);
+  return st ? { NY: 'NYC', NJ: 'NJ', FL: 'FL' }[st[1]] : null;
 }
 
 module.exports = { PEOPLE, SKIP, known, skipped, calendarName, eventMarket, MARKETS };

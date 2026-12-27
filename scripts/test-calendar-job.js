@@ -122,6 +122,36 @@ const NYC_LIST = [{ id: 'c-all', summary: 'NYC - All' }, { id: 'c-master', summa
 const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
 
 (async () => {
+  /* ----- what the team reads: everyone named, the state's market, no phone number or money (2026-12-27) ----- */
+  {
+    const { forTeam } = require('../helper/calendar/store.js'), { eventMarket } = require('../helper/calendar/calendars.js');
+    check('title: phone numbers and money come off', ['KC - Showing - A Person (Compass - 646-555-0101)', 'JC - call A Person re 1 Test St - 12B - 347.555.0102', 'A Photographer - 954-555-0103: HDR & Aerials $210 (A Person)', 'KC - Showing', '2121-2131 Discussion'].map(forTeam),
+      ['KC - Showing - A Person (Compass)', 'JC - call A Person re 1 Test St - 12B', 'A Photographer: HDR & Aerials (A Person)', 'KC - Showing', '2121-2131 Discussion']);
+    check('market: the state in the address, when nothing else says', [eventMarket({ locations: ['712 Test Dr, Brielle, NJ 08730, USA'] }), eventMarket({ locations: ['Zoom'] })], ['NJ', null]);
+    const gg = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg.put('c-all', mk('two', 'JG/AG -Meet the painter', 60, { location: '12 Test St' }));
+    await runCalendar({ cfg: cfgFor(freshHome('named')), client: d, cal: gg, ask: async () => ({ work: 'yes', kind: 'other_work', cancelled: false, place: 0, agentInitials: 'JG' }), log: () => {} });
+    check('agents: both people named in the title', d.T.calendar_events[0].agent_ids.slice().sort(), ['ayuen-gai', 'john-gasdaska']);
+  }
+
+  /* ----- "GK: Showing" with no place on it, beside a meeting and the showing it belongs to; a busy block already queued ----- */
+  {
+    const gg = fakeGoogle(NYC_LIST), h = freshHome('noplace'), d = stubDb({ places: [PLACE], properties: [DEAL] });
+    gg.put('c-all', mk('a', 'GK: Showing', 60)); gg.put('c-all', mk('b', 'Showing at 12 Test St', 60)); gg.put('c-master', mk('c', 'Marketing meeting', 60));
+    gg.put('c-all', mk('z', 'KC - Something', 300));
+    const asked = [], ask = async (prompt, schema) => {
+      asked.push(prompt);
+      if (schema.properties.lines) return { lines: [] };
+      const v = { work: 'yes', kind: 'listing_showing', cancelled: false, place: /12 Test St/.test(prompt) ? 0 : -1, agentInitials: '' };
+      if (schema.properties.sameEvent) v.sameEvent = !/Marketing/.test(prompt);
+      return v;
+    };
+    gg.held['c-all'].z.summary = 'KC - Busy';
+    await runCalendar({ cfg: cfgFor(h), client: d, cal: gg, ask, log: () => {} });
+    check('no place: the two copies are one showing, the meeting its own', d.T.calendar_events.map(r => r.copies.length).sort(), [1, 2]);
+    check('busy: never asked about', asked.some(p => /KC - (?:Busy|Something)/.test(p)), false);
+  }
+
   /* ----- a showing written twice beside a meeting is one showing, and a meeting's notes cost no question (2026-12-27) ----- */
   {
     const gg = fakeGoogle(NYC_LIST), asked = [];
@@ -422,7 +452,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
       gg.put('c-all', mk('twinA', 'KC - Showing 12 Test St', 127, { location: '12 Test St' }));
       for (let i = 0; i < 60; i++) gg.put('c-master', mk('g' + i, 'Pickup G' + i, 13 + i * 5));
       gg.put('c-master', mk('twinB', '[DE] Showing 12 Test St', 127, { location: '12 Test St' }));
-      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, log: () => {} });
+      const r = await runCalendar({ cfg: c, client: d, cal: gg, ask: a, asksADay: 300, log: () => {} });
       const ia = gg.order.indexOf('twinA'), ib = gg.order.indexOf('twinB');
       check('twins: fetched next to each other (one chunk) although read 60 apart', [ia >= 0, Math.abs(ia - ib)], [true, 1]);
       check('twins: one group, one row with both copies, one verdict ask', [d.T.calendar_events.length, d.T.calendar_events[0].copies.length, a.prompts.filter(p => /Title:/.test(p) && /Showing 12 Test St/.test(p)).length], [1, 2, 1]);

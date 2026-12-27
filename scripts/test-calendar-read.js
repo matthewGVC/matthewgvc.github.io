@@ -256,7 +256,7 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('12 Test St is not inside 112 Test St (whole words only)', gs.length, 2);
   gs = group([{ calendar: 'A', event: mk('j15', 'Showing', { location: '12 Test St' }) }, { calendar: 'B', event: mk('j16', 'Showing', { location: MEET }) }, { calendar: 'C', event: mk('j17', 'Showing', { location: '99 Other Ave' }) }], {});
   check('an online copy cannot bridge two different streets', gs.map(g => g.copies.length).sort(), [1, 2]);
-  check('locations: links, USA, case and the word Street come off', [locTokens('  575 MADISON ; ' + MEET), locTokens('1 A St, New York, NY, USA'), locTokens(MIME), locTokens('Zoom'), locTokens('')], [['575', 'madison'], ['1', 'a', 'new', 'york', 'ny'], [], [], []]);
+  check('locations: links, USA and case come off; street words stay', [locTokens('  575 MADISON ; ' + MEET), locTokens('1 A St, New York, NY, USA'), locTokens(MIME), locTokens('Zoom'), locTokens('')], [['575', 'madison'], ['1', 'a', 'st', 'new', 'york', 'ny'], [], [], []]);
   check('locationsFit: blank, online only, one inside the other', [locationsFit('', '12 Test St'), locationsFit(MEET, MIME), locationsFit(MEET, '12 Test St'), locationsFit('12 Test St', '12 Test St, Apt 4A, New York'), locationsFit('12 Test St, 4A', '12 Test St, 5B')], [true, true, true, true, false]);
 
   /* tags the calendar sync adds come off the stored title; the team's own words stay */
@@ -330,7 +330,7 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   check('dry read: a second run in the same minute never overwrites', [out2.files.map(f => path.basename(f)), fs.readdirSync(outDir).length], [['calendar-dry-read-2026-12-11-0905-2.md', 'calendar-sample-2026-12-11-0905-2.jsonl'], 4]);
 
   check('places: one street however it is typed', [['225 E 79th', '225 E 79 - PHA'], ['347 W Broadway', '347 West Broadway, Unit 6, New York, NY 10013'], ['150 E 61 St - 10C', '150 E 61 - 10C']].map(p => locationsFit(p[0], p[1])), [true, true, true]);
-  check('places: other homes stay apart', [['225 E 70 - PH', '225 E 79 - PH'], ['150 E 61 - 10C', '150 E 61 - 12E'], ['12 W 9', '12 E 9']].map(p => locationsFit(p[0], p[1])), [false, false, false]);
+  check('places: other homes stay apart', [['225 E 70 - PH', '225 E 79 - PH'], ['150 E 61 - 10C', '150 E 61 - 12E'], ['12 W 9', '12 E 9'], ['12 Ocean St', '12 Ocean Ave']].map(p => locationsFit(p[0], p[1])), [false, false, false, false]);
 
   /* blocks that say nothing are not events (2026-12-27: "Elliman NJ (Office)" was 126 of the 338 stored rows) */
   {

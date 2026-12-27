@@ -78,7 +78,7 @@ const fewestTags = (items, titleOf) => items.reduce((best, x) => (best === null 
 const URL_RE = /\b(?:https?:\/\/|www\.)\S*/gi;
 const VIDEO_RE = /\b(?:[\w-]+\.)?(?:meet\.google\.com|zoom\.us|zoomgov\.com|teams\.microsoft\.com|teams\.live\.com|webex\.com|gotomeeting\.com|whereby\.com|bluejeans\.com|chime\.aws)\S*/gi;
 const ONLINE_WORD = /^(?:google meet|meet|zoom(?: meeting)?|microsoft teams(?: meeting)?|teams(?: meeting)?|webex(?: meeting)?|video call|video conference|virtual|online|remote|phone|phone call|call|conference call)$/;
-const WAYS = { e: 'east', w: 'west', n: 'north', s: 'south' }, NO_PLACE_WORD = /^(?:st|street|unit|apt|apartment|residence)$/;
+const WAYS = { e: 'east', w: 'west', n: 'north', s: 'south' }, NO_PLACE_WORD = /^(?:unit|apt|apartment|residence)$/;
 function locTokens(location) {
   const s = String(location == null ? '' : location).replace(URL_RE, ' ').replace(VIDEO_RE, ' ');
   const words = s.split(/[;\n\r]+/).map(p => p.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim())
@@ -86,8 +86,9 @@ function locTokens(location) {
   const n = words.length;
   if (words[n - 1] === 'usa') words.pop();
   else if (words[n - 2] === 'united' && words[n - 1] === 'states') words.length = n - 2;
-  /* one street however it's typed: "225 E 79th", "225 East 79th St" and "225 E 79 - PHA" */
-  return words.filter(w => !NO_PLACE_WORD.test(w)).map(w => WAYS[w] || w.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'));
+  /* one street however it's typed: "225 E 79th", "225 East 79th St" and "225 E 79 - PHA". The word Street
+     goes only after a number: "12 Ocean St" and "12 Ocean Ave" are two streets */
+  return words.filter((w, i) => !NO_PLACE_WORD.test(w) && !(/^st(?:reet)?$/.test(w) && /^\d/.test(words[i - 1] || ''))).map(w => WAYS[w] || w.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'));
 }
 const runOf = (small, big) => {
   if (small.length > big.length) return false;

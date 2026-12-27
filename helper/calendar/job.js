@@ -51,8 +51,8 @@
    ============================================================ */
 'use strict';
 
-const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, AHEAD, BACK } = require('./read.js');
-const { group: groupCopies, planTidy } = require('./copies.js');
+const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, saysNothing, AHEAD, BACK } = require('./read.js');
+const { group: groupCopies, planTidy, cleanTitle } = require('./copies.js');
 const Usage = require('../usage.js');
 const crypto = require('crypto');
 const C = require('./classify.js');
@@ -106,7 +106,8 @@ function serial() {
   return task => { const r = tail.then(task); tail = r.then(() => {}, () => {}); return r; };
 }
 
-const VISIT = /\b(?:showing|preview|viewing|tour|open house|meeting with|O\/H|OHBA)\b/i;
+const VISIT = /\b(?:showing|viewing|open house|tour|O\/H|OHBA)\b/i;
+const LEAD = /^\s*(?:cancell?ed\s*[-:]\s*)?([A-Z]{2}(?:\s*\/\s*[A-Z]{2})+|[A-Z]{2}(?=\s*[-:]))(?![A-Za-z])/i;
 function eventOf(c) { return (c && c.event) || c || {}; }
 const uniq = xs => xs.filter((x, i) => x && xs.indexOf(x) === i);
 
@@ -126,7 +127,7 @@ async function runCalendar(o) {
      way the events stay queued, the log says why once, and the run ends as a normal one. */
   const usage = o.usage || Usage.createUsage(home, { claudeADay: o.asksADay, now: nowMs });
   let stopped = null;   // why no more questions go out this run
-  const own = o.asksADay || CALENDAR_A_DAY;
+  const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
   const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
   const ask = async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
@@ -202,8 +203,10 @@ async function runCalendar(o) {
   const agentsOf = (g, v) => {
     const ids = [];
     g.copies.concat(g.siblings || []).forEach(c => { const p = Cal.known(c.calendar) ? Cal.PEOPLE[c.calendar] : null; if (p && p.rosterId) ids.push(p.rosterId); });
-    const byTitle = initials[(v && v.agentInitials) || ''];
-    if (typeof byTitle === 'string' && rosterIds.has(byTitle)) ids.push(byTitle);
+    /* "KC - Showing", and "JG/AG - Meet the painter": everyone named at the front of the title is on it */
+    const named = [(v && v.agentInitials) || ''];
+    g.copies.forEach(c => { const m = LEAD.exec(cleanTitle((eventOf(c) || {}).summary || '')); if (m) named.push(...m[1].split('/').map(x => x.trim())); });
+    named.forEach(x => { if (typeof initials[x] === 'string' && rosterIds.has(initials[x])) ids.push(initials[x]); });
     return uniq(ids).filter(id => rosterIds.has(id));
   };
 
@@ -221,15 +224,15 @@ async function runCalendar(o) {
     const place = v.place >= 0 ? cands[v.place] : null;
     const agentIds = agentsOf(g, v);
     const calendars = g.copies.concat(g.siblings || []).map(c => c.calendar);
-    const market = Cal.eventMarket({ placeMarket: place && place.market, copyCalendars: calendars, agentIds });
+    const market = Cal.eventMarket({ placeMarket: place && place.market, copyCalendars: calendars, agentIds, locations: g.copies.map(c => (eventOf(c) || {}).location) });
     const tz = tzOf(market);
     const first = g.copies.map(eventOf).find(e => e.start) || {};
     const day = first.start && first.start.dateTime ? dayIn(first.start.dateTime, tz) : (first.start && first.start.date) || '';
     const deal = place ? M.dealOn(place, await dealsOf(place.id), day) : null;
-    const kind = C.kindFor(v.kind, g.copies.map(c => (eventOf(c) || {}).summary || ''), deal);
+    const kind = C.kindFor(v.kind, g.copies.map(c => (eventOf(c) || {}).summary || ''), deal, M.listedOn(deal, day));
     /* only a showing's or an open house's notes can hold what visitors said: a meeting's are never asked about
        (429 of the 1,270 questions a full read took, 2026-12-27) */
-    const hasVisitors = /_showing$|^open_house$/.test(kind);
+    const hasVisitors = /_showing$|^open_house$/.test(kind) || (kind !== v.kind ? false : g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || '')));
     /* a repeating meeting's notes are the same on every date: they are asked about once per series, on the first date
        (only a hash of the notes is kept); a date whose notes were changed is asked about for itself */
     let notes = [];
@@ -311,10 +314,19 @@ async function runCalendar(o) {
 
   /* groups starting together that might be one event: Claude is asked about the copies together.
      Returns the write halves, in order. */
+  async function each(cluster) {
+    const writes = [];
+    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
+    return writes;
+  }
   async function decideCluster(cluster) {
     const cached = cluster.every(x => seen.get(x.key) && seen.fresh(x));
     if (cluster.length > 1 && !cached) {
-      const keys = cluster.map(x => x.key).sort();
+      /* the row that stays is one a person linked or wrote feedback on, if there is one */
+      const stored = cluster.filter(x => store.byKey(x.key)), touched = new Set(stored.filter(x => store.byKey(x.key).match_source === 'person').map(x => x.key));
+      if (stored.length > 1) for (const x of stored) if ((await client.select('showing_feedback', { event_key: x.key }, 'event_key')).length) touched.add(x.key);
+      if (touched.size > 1) return each(cluster);   // people worked on both: they stay apart
+      const keys = cluster.map(x => x.key).sort((a, b) => (touched.has(b) - touched.has(a)) || (a < b ? -1 : 1));
       const sibs = {};
       cluster.forEach(x => x.siblings.forEach(s => { sibs[s.calendar + '/' + s.eventId] = s; }));
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
@@ -325,7 +337,8 @@ async function runCalendar(o) {
       try { v = await C.verdict({ ask, group: merged, candidates: cands }); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
-        const work = v.work;
+        const said = cluster.map(x => seen.get(x.key)).find(h => h && h.answered);   // Matt's own answer stands
+        const work = said ? (said.answered === 'work' ? 'yes' : 'no') : v.work;
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
@@ -336,20 +349,20 @@ async function runCalendar(o) {
     }
     const writes = [];
     /* a meeting that happens to start with two copies of one showing ("GK: Showing" and "Showing at 69 W 9th St") kept
-       them apart, and the showing counted twice: when the whole set isn't one event, the visits to one home are asked
-       about on their own */
+       them apart, and the showing counted twice: when the whole set isn't one event, the ones naming the same home
+       are asked about on their own */
     if (cluster.length > 2 && !cached) {
-      const homes = new Map();
+      const homes = new Map(), noHome = [];
       for (const x of cluster) {
-        if (!x.copies.some(c => VISIT.test((eventOf(c) || {}).summary || ''))) continue;
         const near = M.candidates(x, await getPlaces(), { agentIds: agentsOf(x, null) })[0];
         if (near) homes.set(near.id, (homes.get(near.id) || []).concat(x));
+        else if (x.copies.some(c => VISIT.test((eventOf(c) || {}).summary || '') && !String((eventOf(c) || {}).location || '').trim())) noHome.push(x);
       }
+      if (homes.size === 1) homes.forEach((s, id) => homes.set(id, s.concat(noHome)));   // "GK: Showing" with no place on it
       const sets = Array.from(homes.values()).filter(s => s.length > 1 && s.length < cluster.length);
       for (const s of sets) { writes.push(...await decideCluster(s)); cluster = cluster.filter(x => s.indexOf(x) === -1); }
     }
-    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
-    return writes;
+    return writes.concat(await each(cluster));
   }
 
   /* ---------- the one-time tidy of stored rows ---------- */
@@ -509,6 +522,7 @@ async function runCalendar(o) {
         if (!x) continue;   // over budget before it was fetched: stays queued
         if (!x.id) { done.push(p); continue; }   // the calendar is no longer listed: nothing to fetch, nothing to delete
         if (!x.e || x.e.status === 'cancelled') { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }
+        if (saysNothing(x.e)) { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }   // queued before this rule, or retitled since
         fetched.push({ calendar: p.calendar, event: x.e });
       }
 

@@ -671,7 +671,7 @@
       var b = doc.createElement('button'); b.type = 'button'; b.textContent = P && P.signedIn() ? 'Sign out' : 'Sign in';
       b.addEventListener('click', function () {
         // a tap next to the name mustn't sign anyone out by accident (testers, 10-29)
-        if (P.signedIn()) { if (global.confirm('Sign out of the workspace on this device?')) { viewAs(''); P.signOut(); global.location.reload(); } }
+        if (P.signedIn()) { if (global.confirm('Sign out of the workspace on this device?')) { viewAs(''); var again = function () { global.location.reload(); }; Promise.resolve(P.signOut()).then(again, again); } }
         else P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) global.location.reload(); });
       });
       m.appendChild(p);

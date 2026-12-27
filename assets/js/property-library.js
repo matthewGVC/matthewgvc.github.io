@@ -131,16 +131,22 @@
     session = null; me = null; asking = null;
     ['gvc.drive.web.token', 'gvc.ws.panel'].forEach(function (k) { try { global.sessionStorage.removeItem(k); } catch (e) { /* no storage */ } });
   }
+  /* resolves once the server has heard, or after a few seconds: a page waits for it before it reloads. This tab is signed out at once */
   function signOut() {
-    var was = session || loadSession();
+    var mine = session, kept = loadSession(), ends = [kept || mine];
+    if (mine && kept && mine.access_token !== kept.access_token && Date.now() < mine.expires_at) ends.push(mine);   // another tab signed in afresh since
     forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
-    if (was && was.access_token) {
-      try {   // keepalive: the page reloads straight after
-        fetch(CFG.url + '/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + was.access_token } })
-          .catch(function () { /* offline: signed out here all the same */ });
-      } catch (e) { /* the same */ }
-    }
+    return Promise.all(ends.map(endOnServer)).then(function () { return true; });
+  }
+  function endOnServer(s) {
+    if (!s || !s.access_token) return Promise.resolve();
+    // the server takes this only with a pass that hasn't run out, so one that has is renewed first, and never kept
+    var pass = Date.now() < s.expires_at ? Promise.resolve(s.access_token) : auth('token?grant_type=refresh_token', { refresh_token: s.refresh_token }, 3000).then(function (r) { return r.body.access_token; });
+    var over = function (t) {
+      return t && ask('/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + t } }, 3000);
+    };
+    return pass.then(over).catch(function () { /* offline: signed out here all the same */ });
   }
 
   /* signed out in another tab of this browser: this one goes too, or it would go on showing and saving until its pass ran out */
@@ -168,8 +174,9 @@
      is nothing to compare, and that sign-in lasts only as long as the page. */
   var ASK = 'gvc.signin.ask.', MARK = 'signin', ASK_MS = 60 * 60 * 1000;
   function markTrip() {
-    var mark = randomHex(), L = global.localStorage;
+    var mark = randomHex(), L;
     try {
+      L = global.localStorage;   // blocked, even naming it throws
       Object.keys(L).forEach(function (k) { if (k.indexOf(ASK) === 0 && !(Date.now() - L.getItem(k) < ASK_MS)) L.removeItem(k); });
       L.setItem(ASK + mark, String(Date.now()));
     } catch (e) { /* no storage */ }
@@ -177,7 +184,7 @@
   }
   function ourTrip() {
     var mark = new URLSearchParams(global.location.search).get(MARK), L, at;
-    try { L = global.localStorage; L.setItem(ASK + 'try', '0'); L.removeItem(ASK + 'try'); } catch (e) { return true; }
+    try { L = global.localStorage; L.getItem(ASK); } catch (e) { return true; }
     if (!mark) return false;
     at = L.getItem(ASK + mark); L.removeItem(ASK + mark);
     return !!at && Date.now() - at < ASK_MS;
@@ -426,7 +433,8 @@
       var spent = session.refresh_token;
       return auth('token?grant_type=refresh_token', { refresh_token: spent }, 8000)
         .then(function (r) {
-          // signed out, or in as someone else, while this was on its way: that stands
+          // signed out, or in as someone else, while this was on its way: that stands (read again: another tab's word may not be here yet)
+          loadSession();
           if (!session || session.refresh_token !== spent) { if (session) return session; throw signInError('You were signed out. Sign in again.'); }
           if (r.ok && r.body.access_token) return keepSession(r.body);
           if (!refusedSession(r.status, r.body)) throw reachError(CANT_SIGN_IN);

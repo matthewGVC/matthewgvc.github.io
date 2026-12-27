@@ -772,7 +772,7 @@
     return global.GVC_PROPS.whoAmI().then(function (w) {
       if (w && w.checkFailed) return null;
       return !!(w && w.role);
-    }, function (e) { return e && e.reach ? null : true; });
+    }, function (e) { return e && (e.reach || e instanceof TypeError) ? null : true; });   // a dropped connection is the browser's own TypeError; signed out is neither, and the page shows its sign-in
   }
 
   /* ---------- a page that couldn't draw (Jonathan's walkthrough, B1) ----------

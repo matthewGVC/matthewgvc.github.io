@@ -14,8 +14,8 @@
  * host page's DOM (it parses into a detached Document).
  *
  * Each ported function is commented with the name of the Python function it
- * mirrors. The pipeline order in convertFloorplanSVG() matches the Python
- * convert() exactly.
+ * mirrors, in the Python convert()'s order; name_layers names the groups where
+ * they are here, and moves nothing.
  * ==========================================================================*/
 (function () {
   "use strict";

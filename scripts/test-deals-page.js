@@ -193,7 +193,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       }
       r.fulfill(json(rows));
     });
-    await page.route('**/auth/v1/user', r => r.fulfill(json({ id: 'u1', email: 'a@example.com' })));
+    await page.route('**/auth/v1/user', r => opts.userDown ? r.abort('internetdisconnected') : r.fulfill(json({ id: 'u1', email: 'a@example.com' })));
     await page.route('http://localhost:47610/**', r => r.abort());
     await page.goto(BASE + '/workspace/deals/' + (opts.query || (opts.closings ? '' : '?view=sheets')), { waitUntil: opts.hang ? 'domcontentloaded' : 'networkidle' });
     await page.waitForTimeout(opts.hang ? 900 : 250);
@@ -322,6 +322,18 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check(name + (query ? ', a deal' : ', the list') + ': the footer has no Deal records link', await t.page.$eval('.foot-links [data-foot="deals"]', a => a.hidden), true);
       await t.ctx.close();
     }
+  }
+
+  // the account check got no answer at all: a plain line and Try again, never a blank page, and nothing read until it answers
+  for (const [query, title] of [['./', 'The track record couldn\'t load.'], ['', 'The deal records couldn\'t load.'], ['?id=' + D.coop, 'That deal couldn\'t load.']]) {
+    const o = { query, userDown: true };
+    t = await open(o);
+    await t.page.waitForSelector('#dlFailed', { timeout: 20000 }).catch(() => {});
+    check('no answer to the account check' + (query ? ', ' + query : '') + ': it says so, and reads nothing', [await texts(t.page, '#dlFailed b'), dealReads(t.reads)], [[title], []]);
+    o.userDown = false;
+    await t.page.click('#dlRetry', { timeout: 2000 }).catch(() => {}); await t.page.waitForTimeout(700);
+    check('no answer to the account check' + (query ? ', ' + query : '') + ': Try again opens it', [await has(t.page, '#dlFailed'), await t.page.evaluate(() => document.getElementById('board').dataset.view), t.errors], [false, query === './' ? 'track' : query ? 'deal' : 'list', []]);
+    await t.ctx.close();
   }
 
   /* ---------- an ops manager: their own markets, on the URL and on the page ---------- */

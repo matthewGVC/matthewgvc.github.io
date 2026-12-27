@@ -13,7 +13,9 @@
         white paper and on navy panels, so any background will show.
         Frame it like the others: face about 0.30 of the width, centred,
         eyes a third of the way down, torso running off the bottom edge.
-     2. Add a row to the right market below. Keep `id`
+     2. Run  python scripts/make-faces.py  for the small copy the screens
+        show (assets/agents/small/<id>.webp). Run it again when a headshot changes.
+     3. Add a row to the right market below. Keep `id`
         lowercase-hyphenated and matching the filename. `market` is
         NYC, NJ or FL ('' for the founders, who work every market).
 
@@ -78,7 +80,8 @@
   var BIOS = global.GVC_BIOS || {};
   PEOPLE.forEach(function (a) {
     var b = BIOS[a.id] || {};
-    a.photo = base + a.id + '.png';
+    a.photo = base + a.id + '.png';           // the full cut-out: anything that prints
+    a.face = base + 'small/' + a.id + '.webp';   // the same picture for a small circle on a screen (160 px, about 1% of the size)
     a.role = b.role || '';
     a.blurb = b.blurb || '';
     a.bio = b.bio || [];
@@ -221,7 +224,7 @@
         chip.className = 'ag-chip' + (ord > -1 ? ' sel' : '');
         chip.setAttribute('aria-pressed', ord > -1 ? 'true' : 'false');
         chip.innerHTML =
-          '<img src="' + a.photo + '" alt="">' +
+          '<img src="' + a.face + '" alt="">' +
           '<div><div class="nm">' + esc(a.name) + '</div>' +
           '<div class="tt">' + esc(shortTitle(a.title)) + '</div></div>' +
           (ord > -1 ? '<span class="ord">' + (ord + 1) + '</span>' : '');

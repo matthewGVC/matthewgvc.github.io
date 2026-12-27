@@ -71,7 +71,7 @@
   /* the shown value of a job fact (DE > Matt > Asana > …), else what core holds */
   function valueOf(row, name) {
     var core = (row && row.core) || {};
-    var hit = F.shown(core, Object.assign({}, row, { core: core })).filter(function (x) { return x.name === name; })[0];
+    var hit = F.shownOne(core, Object.assign({}, row, { core: core }), name);
     var v = hit ? hit.value : core[name];
     return empty(v) ? null : v;
   }

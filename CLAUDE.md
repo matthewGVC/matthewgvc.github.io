@@ -250,7 +250,8 @@ listing request's sync and reads are one task's worth (`finishTasks` reads at mo
 ### The team roster
 Agents' names, titles, phones and emails live in `assets/js/roster.js` (bios in `assets/js/bios.js`),
 but **Asana's 👋 People project is the master**: change a contact there first, then make the roster
-match. A new agent also needs a headshot at `assets/agents/<id>.png` (the roster's header says how).
+match. A new agent also needs a headshot at `assets/agents/<id>.png` (the roster's header says how), and
+`python scripts/make-faces.py` run after it, for the small copy the screens show (`node scripts/test-faces.js` checks).
 
 ### View as (the owner's preview)
 Matt's account menu has **View as**: the workspace pages drawn as Jonathan, an ops manager or an agent would see them

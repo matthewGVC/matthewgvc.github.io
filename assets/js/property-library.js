@@ -64,23 +64,44 @@
     return session;
   }
 
+  /* Two kinds of failure a page treats differently (couldntLoad in workspace-shell.js): reach is "nothing answered, or it is
+     having trouble", so trying again is the way out; signIn is "there is no session", so signing in is. Only a real refusal
+     ends a session: an outage never does, or a minute's trouble would sign out the whole team and leave the office TV on its
+     sign-in box until somebody came to type. */
+  var CANT_REACH = 'We couldn\'t reach the workspace. Check your connection, then try again.';
+  var CANT_SIGN_IN = 'Couldn\'t reach sign-in. Try again.';
+  function reachError(msg, slow) { var e = new Error(msg); e.reach = true; if (slow) e.slow = true; return e; }
+  function signInError(msg) { var e = new Error(msg); e.signIn = true; return e; }
+  /* sign-in's own refusal is an object that says why; a page put in between (a hotel's or an office's network) answers 403 too, and is not one */
+  function refusedSession(status, body) { return (status === 400 || status === 401 || status === 403) && !!body && typeof body === 'object' && !!(body.error || body.error_code || body.code || body.msg || body.message); }
+
+  /* one request, its answer read as text: { ok, status, text }. ms: how long it may take to start answering (twice that for
+     the rest of a long answer); past it the request is dropped and the error is a slow reachError. */
+  function ask(path, opts, ms) {
+    var ctl = ms && typeof global.AbortController === 'function' ? new global.AbortController() : null, timer = null;
+    var within = function (t) { clearTimeout(timer); if (ctl) timer = setTimeout(function () { ctl.abort(); }, t); };
+    var o = Object.assign({}, opts); if (ctl) o.signal = ctl.signal;
+    within(ms);
+    return fetch(CFG.url + path, o).then(function (r) {
+      within(ms * 2);
+      return r.status === 204 ? { ok: true, status: 204, text: '' } : r.text().then(function (t) { return { ok: r.ok, status: r.status, text: t }; });
+    }).then(function (a) { clearTimeout(timer); return a; }, function (e) {
+      clearTimeout(timer);
+      throw e && e.name === 'AbortError' ? reachError(CANT_REACH, true) : e;
+    });
+  }
+  function parsed(text) { try { return text ? JSON.parse(text) : null; } catch (e) { return text; } }
+
   function auth(path, body, timeoutMs) {
-    var ctl = timeoutMs && typeof global.AbortController === 'function' ? new global.AbortController() : null;
-    var timer = ctl ? setTimeout(function () { ctl.abort(); }, timeoutMs) : null;   // a refresh that never answers must not hold the session lock forever
-    var opts = {
+    // a refresh that never answers must not hold the session lock forever; an outage may answer with a page, not JSON
+    return ask('/auth/v1/' + path, {
       method: 'POST',
       headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' },
       body: JSON.stringify(body)
-    };
-    if (ctl) opts.signal = ctl.signal;
-    return fetch(CFG.url + '/auth/v1/' + path, opts).then(function (r) {
-      return r.json().then(function (j) { if (timer) clearTimeout(timer); return { ok: r.ok, body: j }; },
-        function (e) { if (timer) clearTimeout(timer); throw e; });
-    }, function (e) {
-      if (timer) clearTimeout(timer);
-      // a timeout reads as plain words, never the browser's "signal is aborted"
-      throw e && e.name === 'AbortError' ? new Error('Couldn\'t reach sign-in. Try again.') : e;
-    });
+    }, timeoutMs).then(function (r) {
+      var j = parsed(r.text);
+      return { ok: r.ok, status: r.status, body: j && typeof j === 'object' ? j : {} };
+    }, function (e) { throw e && e.reach ? reachError(CANT_SIGN_IN, true) : e; });
   }
 
   /* signIn(email, password): a person's own account (workspace v2, D3), or the office TV's own login.
@@ -91,9 +112,10 @@
     if (!email) return Promise.reject(new Error('Enter your email.'));
     if (!password) return Promise.reject(new Error(password === undefined ? 'Enter your email and password.' : 'Enter your password.'));
     me = null; asking = null;
-    return auth('token?grant_type=password', { email: email, password: password })
+    return auth('token?grant_type=password', { email: email, password: password }, 15000)
       .then(function (r) {
         if (!r.ok || !r.body.access_token) {
+          if (r.ok || r.status >= 500) throw reachError(CANT_SIGN_IN);
           throw new Error(r.body.error_description || r.body.msg || 'That password was not accepted.');
         }
         keepSession(r.body, true);
@@ -101,12 +123,17 @@
       });
   }
 
-  /* CHOOSE: after a sign-out Google is asked to show its list of accounts, or it would hand the same one straight back */
+  /* CHOOSE holds when it was: another tab hears of a sign-out only when the value changes. After a sign-out Google is asked to show its list of accounts, or it would hand the same one straight back */
   var CHOOSE = 'gvc.signin.choose';
   function signOut() {
     me = null; asking = null; keepSession(null);
-    try { global.localStorage.setItem(CHOOSE, '1'); } catch (e) { /* no storage: Google decides */ }
+    try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
   }
+
+  /* signed out in another tab of this browser: this one goes too, or it would go on showing and saving until its pass ran out */
+  if (typeof global.addEventListener === 'function') global.addEventListener('storage', function (e) {
+    if (e.key === CHOOSE && e.newValue) { session = null; me = null; global.location.reload(); }
+  });
 
   /* Sign in with Google (overhaul 4b, migration 0020): Supabase sends the person to
      Google and back to this page with the session in the address's #fragment.
@@ -240,12 +267,10 @@
     return mine;
   }
   function askWho() {
-    return fresh().then(function (s) {
-      return fetch(CFG.url + '/auth/v1/user', {
-        headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + s.access_token }
-      }).then(function (r) { return r.json(); });
-    }).then(function (u) {
+    return fresh().then(askUser).then(function (u) {
       var fallback = { email: u.email, name: u.email, initials: (String(u.email || '').split('@')[0].replace(/[^a-z]/gi, '').slice(0, 2) || '?').toUpperCase(), role: null };
+      // the claim refused is an answer (not on the list); the claim not answered isn't
+      var unplaced = function (e) { return e && e.status && e.status < 500 ? fallback : Object.assign({}, fallback, { checkFailed: true }); };
       var read = function () { return rest('/members?user_id=eq.' + encodeURIComponent(u.id) + '&select=name,initials,role,market,markets'); };
       var asWho = function (m) { return { email: u.email, name: m.name, initials: m.initials, role: m.role, market: m.market || null, markets: m.markets && m.markets.length ? m.markets : null }; };
       return read()
@@ -257,10 +282,21 @@
             // a site lead (0041) cannot read the members table: the database hands them their own row through my_member()
             return read().then(function (again) {
               if (again && again[0]) return asWho(again[0]);
-              return call('/rest/v1/rpc/my_member', { method: 'POST', body: '{}' }).then(function (mine) { return mine && mine[0] ? asWho(mine[0]) : fallback; }, function () { return fallback; });
+              return call('/rest/v1/rpc/my_member', { method: 'POST', body: '{}' }).then(function (mine) { return mine && mine[0] ? asWho(mine[0]) : fallback; }, unplaced);
             });
-          }, function () { return fallback; });
+          }, unplaced);
         }, function () { return Object.assign({}, fallback, { checkFailed: true }); });
+    });
+  }
+  /* whose session is this? An outage is never "nobody": it fails, so no page says "not on the team list". A refusal is asked
+     once more with a renewed pass (a computer whose clock is out holds one that ran out unnoticed); fresh() ends the session
+     if the renewal is refused too. */
+  function askUser(s, again) {
+    return ask('/auth/v1/user', { headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + s.access_token } }, 8000).then(function (r) {
+      var u = parsed(r.text);
+      if (r.ok && u && u.id) return u;
+      if (again !== true && refusedSession(r.status, u)) return renew(s).then(function (n) { return askUser(n, true); });
+      throw reachError('Couldn\'t check your account just now. Try again.');
     });
   }
 
@@ -284,7 +320,7 @@
         'background:var(--paper,#f4f1ea);color:var(--ink,#00273a);font:15px/1.45 var(--sans,system-ui,sans-serif)';
       d.innerHTML =
         '<div style="display:grid;gap:12px">' +
-          '<h2 id="gvcSigninH" style="margin:0;font:400 22px/1.2 var(--serif,Georgia,serif)">Sign in</h2>' +
+          '<h2 id="gvcSigninH" style="margin:0;font:400 22px/1.2 var(--serif,Georgia,serif)">Sign in to GVC Workspace</h2>' +
           '<p class="gvc-signin-why" style="margin:0;color:var(--ink-soft,#4a5a63);font-size:13.5px"></p>' +
           (office ? '' : '<button type="button" class="gvc-signin-google" style="' + MAIN + '">Sign in with Google</button>') +
           '<form method="dialog" class="gvc-signin-pw" style="display:grid;gap:12px"' + (office ? '' : ' hidden') + '>' +
@@ -298,7 +334,7 @@
             '<button type="button" value="cancel" style="' + QUIET + '">Cancel</button>' +
           '</div>' +
         '</div>';
-      d.querySelector('.gvc-signin-why').textContent = (reason || 'Sign in to open the workspace.') + (office ? '' : ' Use your @' + GVC_DOMAIN + ' account.');   // most of the team also has an Elliman email
+      d.querySelector('.gvc-signin-why').textContent = (reason || 'Sign in to open the workspace.') + (office ? '' : ' Use your @' + GVC_DOMAIN + ' account, not your Elliman email.');   // most of the team also has an Elliman email
       var form = d.querySelector('form'), email = d.querySelector('input[name=email]'), pw = d.querySelector('input[name=password]');
       var google = d.querySelector('.gvc-signin-google'), usePw = d.querySelector('.gvc-signin-usepw');
       var msg = d.querySelector('.gvc-signin-msg');
@@ -330,28 +366,42 @@
 
   function signedIn() { return !!(session || loadSession()); }
 
-  /* Refresh rather than ask for the password again. A refresh that fails
-     means the session is genuinely gone, so say so plainly. */
+  /* Refresh rather than ask for the password again. Only a refusal means the session is genuinely gone; an outage, a busy
+     answer or a page that isn't sign-in's at all keeps it, and the next ask tries again. */
+  var renewing = null;
   function fresh() {
     if (!session) loadSession();
-    if (!session) return Promise.reject(new Error('Sign in to use the property library.'));
+    if (!session) return Promise.reject(signInError('Sign in to open the workspace.'));
     if (Date.now() < session.expires_at) return Promise.resolve(session);
     /* The refresh token rotates, so two spends of it (another tab, or
        tool-gate.js) would sign the person out. One Web Lock covers every
        refresh; inside it, a session another tab already renewed is used as is. */
-    return locked(function () {
+    if (renewing) return renewing;   // one renewal for everything this page is asking, or in an outage each would wait its own turn
+    var done = function () { renewing = null; };
+    renewing = locked(function () {
       loadSession();
-      if (!session) throw new Error('You were signed out. Sign in again.');
+      if (!session) throw signInError('You were signed out. Sign in again.');
       if (Date.now() < session.expires_at) return session;
-      return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }, 8000)
+      var spent = session.refresh_token;
+      return auth('token?grant_type=refresh_token', { refresh_token: spent }, 8000)
         .then(function (r) {
-          if (!r.ok || !r.body.access_token) {
-            keepSession(null);
-            throw new Error('You were signed out. Sign in again.');
-          }
-          return keepSession(r.body);
+          // signed out, or in as someone else, while this was on its way: that stands
+          if (!session || session.refresh_token !== spent) { if (session) return session; throw signInError('You were signed out. Sign in again.'); }
+          if (r.ok && r.body.access_token) return keepSession(r.body);
+          if (!refusedSession(r.status, r.body)) throw reachError(CANT_SIGN_IN);
+          keepSession(null);
+          throw signInError('You were signed out. Sign in again.');
         });
     });
+    renewing.then(done, done);
+    return renewing;
+  }
+  /* a pass the server refused: renew it now, or take the newer one another tab already has */
+  function renew(s) {
+    if (session && session.access_token === s.access_token) {
+      if (stillKept()) { session.expires_at = 0; store(); } else session = null;   // fresh() reads what is kept
+    }
+    return fresh();
   }
 
   function locked(fn) {
@@ -368,6 +418,9 @@
      giving up; writes are not, so they fail at once and the agent decides. */
   var RETRY_WAITS = [1500, 4000];
   var PLACING = /^\/rest\/v1\/(members\?|rpc\/(claim_member|my_member)$)/;   // what finding someone's place asks: these never wait for it
+
+  var READ_MS = 15000;   // a read that hasn't started to answer by then won't: say so, never loading shapes for ever
+  var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names)$/;   // questions asked as a POST: they change nothing
 
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
@@ -392,24 +445,23 @@
       if (opts.prefer) headers.prefer = opts.prefer;
       if (opts.contentType) headers['content-type'] = opts.contentType;
 
-      return fetch(CFG.url + path, {
+      return ask(path, {
         method: opts.method || 'GET',
         headers: headers,
         body: opts.body
-      });
+      }, reading || PLACING.test(path) || READS_BY_POST.test(path) ? READ_MS : 0);
     }).then(function (r) {
       if (r.status === 204) return null;
       if (r.status >= 500 && canRetry()) return retry();
-      return r.text().then(function (text) {
-        var data = null;
-        try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
-        if (!r.ok) throw apiError(r.status, data);
-        return data;
-      });
+      var data = parsed(r.text);
+      if (!r.ok) throw apiError(r.status, data);
+      return data;
     }, function (e) {
-      if (!navigator.onLine) throw new Error('You are offline — the library needs a connection.');
-      if (e instanceof TypeError && canRetry()) return retry();
-      throw e;
+      if (e && e.signIn) throw e;
+      if (navigator.onLine === false) throw reachError('You\'re offline. Connect to the internet, then try again.');
+      var dropped = e instanceof TypeError;   // the browser's own "Failed to fetch", never shown
+      if ((dropped || (e && e.reach && !e.slow)) && canRetry()) return retry();
+      throw dropped ? reachError(CANT_REACH) : e;
     });
   }
 
@@ -417,8 +469,8 @@
   function apiError(status, data) {
     var msg = (data && (data.message || data.msg || data.error)) || ('Request failed (' + status + ')');
     if (status === 409) msg = 'A property already exists at that address.';
-    if (/violates check constraint/.test(msg)) msg = 'That value is not one the library accepts.';
-    if (status >= 500) msg = 'The library is not answering right now — it is usually back within a minute. Try again shortly.';
+    if (/violates check constraint/.test(msg)) msg = 'That value is not one the workspace accepts.';
+    if (status >= 500) msg = 'The workspace isn\'t answering right now. It\'s usually back within a minute, so try again shortly.';
     var e = new Error(msg);
     e.status = status;
     return e;

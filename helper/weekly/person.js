@@ -70,7 +70,7 @@ function aheadWords(label) {
 /* what marketing has to settle before a piece is printed, from to-make.js's own line; '' when there is nothing */
 function firstDo(facts) {
   if (!facts || facts.state === 'safe') return '';
-  return facts.text.replace('. Its facts match Elliman', '').split(' · ').filter(t => t !== facts.gone).map(t => t === 'Missing an agent' ? 'Needs an agent first'
+  return facts.text.replace('. Its facts match Elliman', '').split(' · ').filter(t => t !== facts.gone && !(facts.gone && /^Not read from/.test(t))).map(t => t === 'Missing an agent' ? 'Needs an agent first'
     : /^Missing /.test(t) ? 'Needs ' + CH.and(t.slice(8).split(', ')) + ' first'
     : /^No Elliman/.test(t) ? 'Not linked to Elliman, so check its facts' : /^Not confirmed by Elliman: /.test(t) ? 'Check the ' + CH.and(t.slice(26).split(', ')) + ' first'
     : t === 'Not checked yet' ? 'Its facts haven\'t been checked with Elliman yet' : /^Not read from/.test(t) ? 'Check its facts: last read from Elliman ' + t.slice(28)
@@ -119,7 +119,7 @@ async function build(rows, who, o) {
     L.make.forEach(x => {
       const pic = x.items.filter(i => /^Photos/.test(i.text))[0], rest = x.items.filter(i => i !== pic), m9 = (x.job.match || []).filter(m => m.code === 'M9')[0], ended = m9 && m9.values && m9.values.exclusiveExpiresOn;
       const have = pic && (/\((\d+) raw/.exec(pic.text) || [])[1], few = pic && (/only (\d+) edited/.exec(pic.text) || [])[1];
-      const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos first (none in its Photos folder)';
+      const shots = !pic ? '' : have ? 'Needs photos first (' + have + ' raw, none edited)' : few ? 'Needs photos first (only ' + few + ' edited)' : 'Needs photos in its Photos folder first';
       const make = rest.filter(i => i.kind !== 'stale' && i.kind !== 'folder').map(i => i.text), old = rest.filter(i => i.kind === 'stale').map(i => 'Redo the ' + small(i.text).replace('(out of date: ', '(').replace(/\(([^)]*)\)$/, '($1 changed)').replace(' (out of date changed)', '')), folder = rest.filter(i => i.kind === 'folder').map(i => i.text);
       const first = [ended ? 'Exclusive ended ' + D(ended) : '', (x.facts || {}).gone, shots, rest.length ? firstDo(x.facts) : ''].filter(Boolean).join('. ');
       (ended || (x.facts || {}).gone ? sure : first || folder.length ? wait : ready).push(Object.assign({ name: x.job.name, href: url(x.job.href), photo: picOf(x.job), side: x.job.stage === 'Live' ? '' : plain(x.job.phase || x.job.stage), below: true,
@@ -141,8 +141,10 @@ async function build(rows, who, o) {
   const named = {}, name = j => { named[j.id] = true; return { name: j.name, href: url(j.href), photo: picOf(j) }; };
   /* an agent's next step on a date is a note to their ops manager, already addressed and started; an ops manager puts it in themselves */
   const boss = agent ? (o.ops || []).filter(p => p.email && (S.markets || []).some(m => (p.markets || []).includes(m))) : [], bossName = boss.length ? CH.and(boss.map(p => p.name.split(' ')[0])) : 'your ops manager';
-  const write = (what, about, line, rows) => boss.length && rows.length ? { text: 'Email ' + bossName + ' ' + what, href: 'mailto:' + boss.map(p => p.email).join(',') + '?subject=' + encodeURIComponent(about + ': ' + rows.map(r => r.name).join(', ')) + '&body=' + encodeURIComponent(rows.map(r => r.name + ': ' + line).join('\r\n')) } : null;
+  const write = (what, about, line, rows) => boss.length && rows.length ? { text: 'Email ' + bossName + ' ' + (rows.length === 1 ? what : 'about ' + (rows.length === 2 ? 'both' : 'all ' + rows.length)), href: 'mailto:' + boss.map(p => p.email).join(',') + '?subject=' + encodeURIComponent(about + ': ' + rows.map(r => r.name).join(', ')) + '&body=' + encodeURIComponent(rows.map(r => r.name + ': ' + line).join('\r\n')) } : null;
   const step = (text, rows) => ops ? rows.map(r => Object.assign(r, { act: { text, href: r.href } })) : rows;
+  /* an agent asked about an exclusive is told when the home has left Elliman's site too: it changes the answer (an ops manager has it under Details to fix) */
+  const left = j => agent && (j.match || []).some(m => m.code === 'M44') ? { then: 'It has left Elliman\'s site too, so say if it\'s still for sale.' } : {};
   const inWeek = d => d >= today && d <= SHOW.addDays(today, 7);
   const overdue = marketing ? [] : live.filter(j => listing(j) && inDeal(j)).map(j => ({ j, k: W.closingDate(j, today) })).filter(x => x.k && x.k.on && x.k.on < today && x.k.label === 'Contract closing').sort((a, b) => a.k.on < b.k.on ? 1 : -1);   // newest first: the one somebody can still answer from memory
   /* whose listing it is, by first name, for the ops manager who has to ask them */
@@ -151,7 +153,7 @@ async function build(rows, who, o) {
   const ending = marketing ? [] : cu.soon.filter(l => l.label === 'Exclusive expires');
   const undated = marketing ? [] : live.filter(j => CH.noClosing(j, today));
   if (!marketing) {
-    const ex = step('Put in the new end date', ending.slice().sort((a, b) => a.on < b.on ? -1 : 1).map(l => Object.assign(name(l.job), whose(l.job), { side: 'ends ' + W.fmtWeekday(l.on), hot: inWeek(l.on) })).concat(cu.late.filter(l => l.ended).sort((a, b) => a.on < b.on ? 1 : -1).map(l => Object.assign(name(l.job), whose(l.job), { side: 'ended ' + D(l.on) }))));
+    const ex = step('Put in the new end date', ending.slice().sort((a, b) => a.on < b.on ? -1 : 1).map(l => Object.assign(name(l.job), whose(l.job), left(l.job), { side: 'ends ' + W.fmtWeekday(l.on), hot: inWeek(l.on) })).concat(cu.late.filter(l => l.ended).sort((a, b) => a.on < b.on ? 1 : -1).map(l => Object.assign(name(l.job), whose(l.job), left(l.job), { side: 'ended ' + D(l.on) }))));
     group('exclusive', 'Is the exclusive extended?', ops ? 'If so, put in the new end date, on the listing\'s page or in Asana. If not, take the listing off the market.' : 'Send ' + bossName + ' the signed extension. If there isn\'t one, say so.', ex, write('the extension', 'Exclusive', 'the extension is attached / there isn\'t one', ex));
     const shut = step('Put in the date', overdue.map(x => Object.assign(name(x.j), whose(x.j), { side: 'was due ' + D(x.k.on) }))), none = step('Put in the date', undated.map(j => Object.assign(name(j), whose(j))));
     group('closing', 'Did it close?', ops ? 'Put in the day it closed, or the new closing date, on the listing\'s page or in Asana.' : 'Tell ' + bossName + ' the day it closed, or the new date.', shut, write('the closing date', 'Closing', 'closed on / now closes on', shut));
@@ -239,7 +241,8 @@ async function build(rows, who, o) {
     CH.made(got, x.j).concat(got.some(c => /^piece:/.test(c.field || '')) ? CH.outdated(x.j).map(p => p.text) : []).forEach(t => say({ id: x.j.id, name: x.j.name, href: x.j.href, at }, t));
   }));
   Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
-  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }));
+  const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }))
+    .filter(x => !(/^Moved to (Sold|Rented)$/.test(x.text) && groups.some(g => g.key === 'open' && g.rows.some(r => r.name === x.name))));   // already asked about, by that very name
   /* the same news on several homes is one row; a listing date is one row with each home's day */
   const same = {}, rowsOf = [];
   since.forEach(x => {
@@ -280,7 +283,7 @@ async function build(rows, who, o) {
   const asked = {}; groups.forEach(g => g.rows.forEach(r => { asked[r.name] = 1; }));
   const fresh = since.filter(x => !asked[x.name]), head = x => x.name + ' ' + small(x.text).replace(/^new /, 'has a new ');
   const ended = size('exclusive') - ending.length, says = [making ? many(making, 'home') + ' ready to make' : '', blocked ? many(blocked, 'home') + ' waiting' : '', ending.length ? many(ending.length, 'exclusive') + ' ending' + (ended ? ', ' + ended + ' ended' : '') : ended ? many(ended, 'exclusive') + ' ended' : '', size('closing') ? many(size('closing'), 'closing') + ' to confirm' : '',
-    shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(fresh.length, 'change') + ' this week' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
+    shown ? SHOW.waitingLine(shown) : '', size('steps') ? many(size('steps'), 'development') + ' behind' : '', ahead ? many(ahead, 'date') + ' ahead' : '', fresh.length === 1 ? head(fresh[0]) : fresh.length ? many(since.length, 'home') + ' with news' : size('open') ? many(size('open'), 'task') + ' to close in Asana' : ''].filter(Boolean).slice(0, 2);
   if (!says.length) says.push(many(live.length, 'job') + ' open');
   const subject = 'Your week: ' + says.join(', ');
   /* the inbox line: the first of each kind of ask, so it adds to the subject's counts */

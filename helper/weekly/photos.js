@@ -12,7 +12,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-const WIDE = [1088, 612], THUMB = [208, 156];   // twice the size they are shown at
+const WIDE = [1088, 726], THUMB = [210, 140];   // twice the size they are shown at; three by two, as photos are taken, so nothing at an edge is cut ("Virtually staged")
 const STAGES = ['Live', 'Accepted offer', 'In contract', 'Prep'], MOST = 60, BIGGEST = 40e6, ONE = 20000, ALL = 90000;
 const MARK = path.join(__dirname, '..', '..', 'assets', 'logos', 'email-mark.png');
 
@@ -42,9 +42,9 @@ async function picked(p, driveRoot) {
 }
 
 /* cut to size in the hidden browser the PDFs use; nothing it is given can reach out */
-async function cut(list) {
+async function cut(list, map) {
   require('../config.js');   // points Playwright at the helper's own browser
-  const browser = await require('playwright').chromium.launch(), out = [];
+  const browser = await require('playwright').chromium.launch();
   try {
     const page = await browser.newPage();
     await page.route('**/*', r => r.abort());
@@ -59,11 +59,10 @@ async function cut(list) {
             return c.toDataURL('image/jpeg', 0.8).split(',')[1];
           });
         }, { data: x.data.toString('base64'), sizes: [WIDE, THUMB] }), ONE);
-        out.push([x.id, { wide: Buffer.from(got[0], 'base64'), thumb: Buffer.from(got[1], 'base64') }]);
+        map.set(x.id, { wide: Buffer.from(got[0], 'base64'), thumb: Buffer.from(got[1], 'base64') });
       } catch (e) { /* a file that isn't a picture after all */ }
     }
   } finally { await browser.close(); }
-  return out;
 }
 
 async function load(properties, o) {
@@ -71,10 +70,14 @@ async function load(properties, o) {
   try { map.set('logo', { mark: fs.readFileSync(MARK) }); } catch (e) { /* the name alone, then */ }
   try {
     const want = (properties || []).filter(p => p && STAGES.includes(p.stage) && ((p.de || {}).cover || p.photo_hero || (p.photo_order || []).length)).slice(0, MOST);
-    const found = (await within(Promise.all(want.map(async p => ({ id: p.id, data: await cover(p, doFetch).catch(() => null) || await picked(p, o && o.driveRoot).catch(() => null) }))), ALL)).filter(x => x.data);
-    if (found.length) (await within(cut(found), ALL)).forEach(([id, x]) => map.set(id, x));
+    const found = [];   // each kept as it arrives, so a slow one costs only itself
+    await within(Promise.all(want.map(async p => {
+      const data = await cover(p, doFetch).catch(() => null) || await picked(p, o && o.driveRoot).catch(() => null);
+      if (data) found.push({ id: p.id, data });
+    })), ALL).catch(() => null);
+    if (found.length) await within(cut(found.slice(), map), ALL);
   } catch (e) { /* fewer pictures, never no email */ }
-  return map;
+  return new Map(map);
 }
 
 const inline = (html, images) => (images || []).reduce((h, i) => h.split('cid:' + i.cid).join('data:' + i.type + ';base64,' + i.data.toString('base64')), html);

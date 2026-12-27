@@ -20,7 +20,7 @@
    closed this week, errors open), then, each section only when it has something:
      For Monday (what needs a decision, by rules, each home with its date and whose it is), Deal dates (the next two weeks), Showings (this week's),
      New developments, Leads, What changed this week (one plain line a job: what it moved to, the price, the date it holds now), Marketing.
-   A deal date is in one place only, Deal dates: the agenda doesn't repeat it.
+   A deal date is in one place only, Deal dates, and a development's late steps are only under New developments: the agenda repeats neither.
    Bosses get every market; an ops manager's edition is one market. Our own
    purchases (side 'buy') stay out, and a Lead (a deal at Pitch) is not a listing. No budget
    figures, and no client names (D2): job names are addresses, and notes are
@@ -193,7 +193,7 @@ function build(rows, opts) {
   // jobs with the very same change (four houses joining developments) share one row
   const sameText = {};
   Object.keys(byJob).sort().forEach(n => {
-    const t = byJob[n].lines.slice(0, 4).join('; ') + (byJob[n].lines.length > 4 ? '; and ' + (byJob[n].lines.length - 4) + ' more' : '');
+    const t = byJob[n].lines.slice(0, 4).join('. ') + (byJob[n].lines.length > 4 ? '. And ' + (byJob[n].lines.length - 4) + ' more' : '');
     (sameText[t] = sameText[t] || []).push(n);
   });
   const jobLink = n => link({ name: n, href: byJob[n].href });
@@ -235,13 +235,14 @@ function build(rows, opts) {
   })();
   const newsletterBody = rowsOf(rows.newsletter && !market ? [{ body: esc(rows.newsletter) }] : []);   // only when something is wrong
   const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n }) + (made[n].what ? ' ' + muted('(' + esc(made[n].what) + ')') : '')).join(', ') }] : [])
-    .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label).join(', ')) + ')')).join(', ') }] : []));
+    .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label.toLowerCase()).join(', ')) + ')')).join(', ') }] : []));
 
   const groups = agenda.map(a => Object.assign({ say: '' }, a, { over: 0 })), sec = (title, html, note) => ({ title, note, html });
   const sections = [groups.length ? { title: 'For Monday', groups } : null, sec('Deal dates', dealsBody, 'next two weeks'), sec('Showings', showingsBody, 'this week'), sec('New developments', devBody, devs.length + ' in work'),
     sec(L.EMAIL_HEAD, leadsBody, L.EMAIL_NOTE), sec('What changed this week', changedBody), sec('Marketing', marketingBody), sec('Needs a look', newsletterBody)].filter(x => x && (x.groups || x.html));
   const subject = 'GVC week to ' + W.fmtDay(today) + (market ? ' · ' + MK.name(market) : '') + (preview ? ': ' + preview.split(' · ').slice(0, 2).join(', ') : '');
-  const drawn = page({ subject, preview, title: 'The week to ' + new Date(today + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), day: where, photos: opts.photos, site: SITE,
+  const first = agenda.filter(a => a.rows.length && a.rows[0].side).map(a => a.rows[0].name + ' ' + a.rows[0].side).slice(0, 3).join('. ');   // the subject counts; the line under it names
+  const drawn = page({ subject, preview: first || preview || some(agenda.length, 'thing', 'things', 'to decide') || 'Nothing to decide this week', title: 'The week to ' + new Date(today + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long' }), day: where, photos: opts.photos, site: SITE,
     figures: [{ n: s.live, label: 'Active' }, { n: s.contract, label: 'In contract' }, { n: closed.length, label: 'Closed this week' }, { n: errors, label: 'To fix' }],
     sections: sections.length ? sections : [{ title: 'This week', html: rowsOf([{ body: muted('A quiet week: nothing to report.') }]) }],
     foot: 'Sent every Sunday evening. Questions or something wrong? Reply to this email and it reaches Matt.' });

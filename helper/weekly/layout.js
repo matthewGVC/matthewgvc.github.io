@@ -10,7 +10,7 @@
        figures  [{ n, label }] the row of numbers under the title
        sections { title, note, groups, rows, html, more, white }
          groups [{ title, say, go, rows, over, list, plain }] a thing to do: how to settle it, one button (go: { text, href }), the homes.
-                 list: names only, two abreast; plain: never lead with the large photo
+                 list: names, and whose, two abreast; plain: never lead with the large photo
          rows   [{ name, href, side, text, then, items, below, photo, hot, act }]
                  side: the date that matters; hot: within the week; text: whose it is, or with below what is to do; then: what comes first;
                  items: [{ name, href, text }] a list of links in one row; photo: a key into photos; act: { text, href } the row's own step
@@ -28,7 +28,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&a
 /* a date never breaks across two lines */
 const keep = s => esc(s).replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (\d{4}))?/g, (m, d, mon, y) => d + '&nbsp;' + mon + (y ? '&nbsp;' + y : ''));
 const cap = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
-const whole = n => String(n).length < 28 ? 'white-space:nowrap;' : '';   // an address stays on one line
+const whole = n => String(n).length < 20 ? 'white-space:nowrap;' : '';   // an address stays on one line
 
 /* a home's name opens its page, and looks as if it does */
 const link = (name, href, size) => href ? '<a href="' + esc(href) + '" style="' + whole(name) + 'color:' + C.navy + ';font-weight:bold;' + (size ? 'font-size:' + size + 'px;' : '') + 'text-decoration:underline;text-decoration-color:' + C.cyan + ';text-underline-offset:3px">' + esc(name) + '</a>'
@@ -58,14 +58,14 @@ function page(o) {
       r.text && r.below ? '<span style="color:' + C.navy + '">' + keep(r.text) + '</span>' : '', r.then ? keep(r.then) : '', r.act && !single ? quiet(r.act.text, r.act.href) : ''].filter(Boolean);
     const line = first ? '' : 'border-top:1px solid ' + C.rule + ';', pad = 'padding:' + (first ? 0 : white ? 16 : 11) + 'px 0 ' + (white ? 16 : 11) + 'px';
     const words = 'font:15px/1.55 ' + SANS + ';color:' + C.soft;
-    return (wide ? '<tr><td colspan="2" style="padding:0 0 14px"><a href="' + esc(r.href) + '"><img class="wide" src="' + wide + '" width="544" height="306" alt="' + esc(r.name) + '" style="display:block;width:100%;max-width:544px;height:auto;border:0;background:' + C.paper2 + ';font:bold 17px/1.4 ' + SANS + ';color:' + C.navy + '"></a></td></tr>' : '') +
-      '<tr>' + (thumb ? '<td width="104" valign="top" style="' + line + pad + '"><a href="' + esc(r.href) + '"><img src="' + thumb + '" width="104" height="78" alt="" style="display:block;border:0;background:' + C.paper2 + '"></a></td><td valign="top" style="' + line + pad + ' 16px;' + words + '">'
+    return (wide ? '<tr><td colspan="2" style="padding:0 0 14px"><a href="' + esc(r.href) + '"><img class="wide" src="' + wide + '" width="544" height="363" alt="' + esc(r.name) + '" style="display:block;width:100%;max-width:544px;height:auto;border:0;background:' + C.paper2 + ';font:bold 17px/1.4 ' + SANS + ';color:' + C.navy + '"></a></td></tr>' : '') +
+      '<tr>' + (thumb ? '<td width="105" valign="top" style="' + line + pad + '"><a href="' + esc(r.href) + '"><img src="' + thumb + '" width="105" height="70" alt="" style="display:block;border:0;background:' + C.paper2 + '"></a></td><td valign="top" style="' + line + pad + ' 16px;' + words + '">'
         : '<td colspan="2" valign="top" style="' + line + pad + ';' + words + '">') + lines.join('<br>') + '</td></tr>';
   }
   const table = (rows, white, lead) => T + 'width="100%">' + rows.map((r, i) => row(r, !i, white, lead && !i, white && rows.length === 1)).join('') + '</table>';
 
-  /* names only, two abreast: nothing to read but which */
-  const pairs = rows => T + 'width="100%">' + rows.map((r, i) => i % 2 ? '' : '<tr>' + [r, rows[i + 1]].map(x => '<td width="50%" valign="top" style="padding:7px 10px 7px 0;font:15px/1.5 ' + SANS + '">' + (x ? link(x.name, x.href) : '&nbsp;') + '</td>').join('') + '</tr>').join('') + '</table>';
+  /* two abreast: nothing to read but which, and whose */
+  const pairs = rows => T + 'width="100%">' + rows.map((r, i) => i % 2 ? '' : '<tr>' + [r, rows[i + 1]].map(x => '<td width="50%" valign="top" style="padding:7px 10px 7px 0;font:15px/1.5 ' + SANS + '">' + (x ? link(x.name, x.href) + (x.text ? '<br><span style="color:' + C.soft + '">' + esc(x.text) + '</span>' : '') : '&nbsp;') + '</td>').join('') + '</tr>').join('') + '</table>';
 
   let led = false;
   function group(g, i) {
@@ -97,7 +97,7 @@ function page(o) {
     '<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->' +
     T + 'width="100%" bgcolor="' + C.paper + '" style="width:100%;max-width:600px;background:' + C.paper + '">' +
     '<tr><td class="pad" bgcolor="' + C.navy + '" style="background:' + C.navy + ';padding:12px ' + GAP + 'px">' + T + 'width="100%"><tr>' +
-    (mark ? '<td width="28"><img src="' + mark + '" width="28" height="43" alt="GVC" style="display:block;border:0;color:' + C.white + '"></td>' : '') +
+    (mark ? '<td width="28"><img src="' + mark + '" width="28" height="43" alt="" style="display:block;border:0;color:' + C.white + '"></td>' : '') +
     '<td style="padding:12px 0 12px ' + (mark ? 12 : 0) + 'px;font:bold 15px/1.2 ' + SANS + ';color:' + C.white + ';white-space:nowrap">The GVC Team</td>' +
     '<td align="right" style="padding-left:10px;font:14px/1.3 ' + SANS + ';color:' + C.sky + '">' + esc(o.day) + '</td></tr></table></td></tr>' +
     '<tr><td class="pad" style="padding:38px ' + GAP + 'px 34px"><h1 class="h1" style="margin:0;font:normal 44px/1.14 ' + SERIF + ';color:' + C.navy + '">' + esc(o.title).replace(/ (\S+)$/, '&nbsp;$1') + '</h1>' +

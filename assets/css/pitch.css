@@ -594,4 +594,18 @@ table.tbl .meta{display:block;font-size:7.5pt;color:rgba(0,39,58,.55);margin-top
 .ag-soc .ag-lrow{border:0;}
 .ag-soc .ag-lrow{margin-bottom:0;}
 .ag.soc-top .ag-foot{grid-template-columns:1.7fr 1.45in;}
-.ag.soc-top .ag-hero,.ag.solo.soc-top .ag-hero{padding:.24in 0 .12in;}
+/* This page carries more than the other closes (the socials band, the referral band and the legal text), and at their sizes
+   the legal text ran over the footer: by .9in with two agents, .5in with one, and more in the Guide design, whose sign-off
+   and referral band are bigger. The figures, the sign-off and the air around it give that height back; the legal text keeps
+   its size. scripts/test-piece-print.js measures every market, design and number of agents. */
+.ag.soc-top{--ag-fig:2.1in;}
+.ag.solo.soc-top{--ag-fig:3.5in;}
+.ag.soc-top .ag-body{padding-top:.4in;}
+.ag.soc-top .ag-hero,.ag.solo.soc-top .ag-hero{padding:.14in 0 .1in;}
+.ag.soc-top .ag-hero .say h2{font-size:44pt;}
+.ag.solo.soc-top .ag-hero .say h2{font-size:50pt;}
+.ag.soc-top .ag-foot:has(+ .ref){margin-bottom:.14in;}
+body.look-guide .ag.soc-top:not(.solo){--ag-fig:2in;}
+body.look-guide .ag.soc-top .ag-hero .say h2{font-size:46pt;}
+body.look-guide .ag.solo.soc-top .ag-hero .say h2{font-size:50pt;}
+body.look-guide .ag.soc-top .ref{padding:.07in .18in;}

@@ -29,6 +29,7 @@
   var DAYS = { Prep: 60, Live: 90, pitch: 30, development: 60 }, LOG_FROM = '2026-10-21', LIMIT = 1000;
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+  var NY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });   // made once: making one costs far more than using it
   /* a stored time or date → its day in New York ('2026-12-22'), or null */
   function day(s) {
     if (!s) return null;
@@ -36,7 +37,7 @@
     if (/^\d{4}-\d\d-\d\d$/.test(s)) return s;
     var t = Date.parse(s);
     if (isNaN(t)) return null;
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
+    return NY.format(t);
   }
   function between(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5); }
   function words(d) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); }

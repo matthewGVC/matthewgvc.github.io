@@ -568,7 +568,7 @@ function part(n) {
   await mp.click('.mline[data-key="M2:de:9201"] button[data-link]').catch(() => {});
   check('picker: opens', await visible(mp, 'dialog.gvc-mlink'), true);
   check('picker: same street first, then the market\'s other jobs; no other market', await pickerList(mp).catch(() => null),
-    ['# Same street', '1006 Pheasant Ln Wall', '# Other jobs in NJ', '12 Sample Lane']);
+    ['# Same street', '1006 Pheasant Ln Wall', '# Other listings in NJ', '12 Sample Lane']);
   await mp.fill('#mlSearch', 'sample').catch(() => {});
   check('picker: search', await mp.$$eval('dialog.gvc-mlink #mlList button span:first-child', els => els.map(e => e.textContent.trim())), ['12 Sample Lane']);
   await mp.click('#mlCancel').catch(() => {});
@@ -594,7 +594,7 @@ function part(n) {
   await mp.click('#mlCancel').catch(() => {});
   await mp.click('.mline[data-key="link:1600"] button[data-link]').catch(() => {});
   check('link Asana: the job on the same street, in the task\'s market', await pickerList(mp).then(x => x.slice(0, 3)).catch(() => null),
-    ['# Same street', '52 E4 10FL', '# Other jobs in NYC']);
+    ['# Same street', '52 E4 10FL', '# Other listings in NYC']);
   await mp.click('dialog.gvc-mlink button[data-id="pe"]').catch(() => {});
   await mp.waitForTimeout(500);
   check('link Asana: the job gets the gid, the task gets the job, one change row', [t.writes.filter(w => /^PATCH/.test(w)),

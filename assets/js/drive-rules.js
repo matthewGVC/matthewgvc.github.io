@@ -51,7 +51,7 @@
      GVC_DRIVE_RULES.isJunk('a.m4v.xmpses.xmp')         → true: a sidecar or system file (*.xmp,
                                                             *.xmpses, desktop.ini, Thumbs.db, .DS_Store,
                                                             ~$ Office temp files, ._ AppleDouble, any
-                                                            dot file, a template's _keep.txt or README.txt). Never a piece, a photo or a count:
+                                                            dot file, a template's _keep.txt). Never a piece, a photo or a count:
                                                             jobTree drops them, the walkers skip them.
 
    Paths are relative to the job folder; "\" or "/" both work.
@@ -156,9 +156,10 @@
 
   /* sidecars and system files: Lightroom / Premiere .xmp and .xmpses (also after another
      extension, "clip.m4v.xmpses.xmp"), Windows desktop.ini and Thumbs.db, Office's "~$" lock
-     files, macOS ._ AppleDouble files, .DS_Store and any other dot file, and the notes a folder template
-     leaves in its empty folders (_keep.txt, README.txt: The Edge had 38 of them counted as marketing) */
-  var JUNK = /(\.xmp|\.xmpses)$|^(desktop\.ini|thumbs\.db|_keep\.txt|readme\.txt)$|^~\$|^\./i;
+     files, macOS ._ AppleDouble files, .DS_Store and any other dot file, and the _keep.txt a folder template
+     leaves in its empty folders (The Edge had 36 of them counted as marketing). A readme is a person's file and stays one:
+     a folder that holds one isn't empty (helper/folder-make.js) */
+  var JUNK = /(\.xmp|\.xmpses)$|^(desktop\.ini|thumbs\.db|_keep\.txt)$|^~\$|^\./i;
   function isJunk(name) { return JUNK.test(String(name == null ? '' : name).trim()); }
 
   function isPaperworkFolder(name) { return PAPERWORK.test(String(name || '').replace(/_/g, ' ').trim()); }

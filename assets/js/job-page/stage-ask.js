@@ -233,7 +233,7 @@
   }
 
   /* the trigger's words follow the moves offered: a take-off, a bring-back, or the deal that fell through (the first move's own) */
-  function triggerWord(ctx, list) { var w = wordOf(list[0], ctx); return (w && w.trigger) || 'Take it off the market'; }
+  function triggerWord(ctx, list) { var w = wordOf(list[0], ctx); return (w && w.trigger) || (ctx.row.stage === 'Prep' ? 'Stop this listing' : 'Take it off the market'); }
   /* the moves in the order the sheet lists them: a bring-back's remembered target first (and marked), else Active then In Prep to List */
   function sheetOrder(ctx, list) {
     var back = list.filter(function (k) { return SM().of(k).group === 'back'; });

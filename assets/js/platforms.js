@@ -99,7 +99,7 @@
     /* ---------- listings, MLSs and showings ---------- */
     p('listings', 'rls', 'REBNY RLS', 'https://www.rebny.com/', 'rebny', true, '',
       'NYC\'s shared listing service: where Manhattan listings are entered and shared with other brokers.', 'NYC agents and Ayuen.', ''),
-    p('listings', 'moremls', 'Monmouth Ocean MLS (MOREMLS)', 'https://www.moremls.com/', 'moremls', true, '',
+    p('listings', 'moremls', 'Monmouth Ocean MLS (MOREMLS)', 'https://monmouthoceanrealtors.com/moremls/', 'moremls', true, '',
       'The Jersey Shore MLS, run on Flexmls.', 'NJ agents and ops.', ''),
     p('listings', 'gsmls', 'Garden State MLS (GSMLS)', 'https://www.gsmls.com/', '', false, '',
       'The MLS for north and central New Jersey.', 'NJ agents with listings outside the Shore.', 'Not confirmed: nothing of ours shows it yet.'),

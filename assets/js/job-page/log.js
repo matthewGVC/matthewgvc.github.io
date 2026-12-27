@@ -64,14 +64,14 @@
     var box = '';
     if (global.GVC_SEES && global.GVC_SEES.can(ctx.me, 'addNote')) {
       var d = draft || { text: '', asked: '', msg: '' };
-      var opts = ['<option value="">Who asked</option>', '<option value="Matt"' + (d.asked === 'Matt' ? ' selected' : '') + '>Matt</option>']
+      var opts = ['<option value="">Asked by (optional)</option>', '<option value="Matt"' + (d.asked === 'Matt' ? ' selected' : '') + '>Matt</option>']
         .concat((global.GVC_ROSTER || []).map(function (a) { return '<option value="' + esc(a.name) + '"' + (d.asked === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }));
-      box = '<div class="logf"><input class="inp" id="noteText" placeholder="What changed, who asked" aria-label="What changed" value="' + esc(d.text) + '">' +
-        '<select class="inp" id="noteWho" aria-label="Who asked">' + opts.join('') + '</select>' +
-        '<button class="b primary sm" type="button" id="noteAdd">Log</button></div><p class="fmsg" id="noteMsg" role="alert">' + esc(d.msg || '') + '</p>';
+      box = '<div class="logf"><input class="inp" id="noteText" placeholder="Write a note" aria-label="Write a note" value="' + esc(d.text) + '">' +
+        '<select class="inp" id="noteWho" aria-label="Asked by">' + opts.join('') + '</select>' +
+        '<button class="b primary sm" type="button" id="noteAdd">Save note</button></div><p class="fmsg" id="noteMsg" role="alert">' + esc(d.msg || '') + '</p>';
     }
-    return '<div class="card" id="logCard"><div class="card-h"><div><h2>' + (ctx.slim ? 'Notes' : 'Change log') + '</h2></div><span class="card-n">' + (!shown.length ? 'None yet' : ctx.slim ? shown.length : 'Last ' + esc(W.fmtDay(shown[0].at))) + '</span></div>' + box +
-      (items.length ? '<ul class="log" id="changeLog">' + items.join('') + '</ul>' : '<p class="soft">' + (ctx.slim ? 'No notes yet.' : 'Nothing logged yet.') + '</p>') + '</div>';
+    return '<div class="card" id="logCard"><div class="card-h"><div><h2>' + (ctx.slim ? 'Notes' : 'Notes and changes') + '</h2></div><span class="card-n">' + (!shown.length ? 'None yet' : ctx.slim ? shown.length : 'Last ' + esc(W.fmtDay(shown[0].at))) + '</span></div>' + box +
+      (items.length ? '<ul class="log" id="changeLog">' + items.join('') + '</ul>' : '<p class="soft">' + (ctx.slim ? 'No notes yet.' : 'No notes or changes yet.') + '</p>') + '</div>';
   }
 
   function wire(host, ctx) {
@@ -82,7 +82,7 @@
     text.addEventListener('input', keep); who.addEventListener('change', keep);
     var go = function () {
       var t = text.value.trim();
-      if (!t) { msg.textContent = 'Write what changed first.'; return; }
+      if (!t) { msg.textContent = 'Write the note first.'; return; }
       keep(); add.disabled = true; msg.textContent = 'Saving…';
       JP.save(ctx.table, ctx.row, {}, [{ note: t, asked_by: who.value || null }]).then(function () {   // a note row carries no field (save_job)
         draft = null; return JP.reload();

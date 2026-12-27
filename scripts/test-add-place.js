@@ -275,7 +275,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { sw: { detail: 'on:NYC', at: new Date(Date.now() - 16 * 60000).toISOString() }, buildings: BUILDINGS });
   await t.page.click('[data-mkt="NYC"]');
-  check('off: a switch gone quiet says new listings are paused in its own market, and nowhere else', [await (async () => { await t.page.click('[data-mkt="NYC"]'); return /^New listings are paused.*Reload this page in a few minutes.*still ask for just a folder/.test(await text(t.page, '#apPaused')) && !(await t.page.$('#apWhat')); })(), await (async () => { await t.page.click('[data-mkt="NJ"]'); const n = await t.page.$('#apPaused'); await t.page.click('[data-mkt="NYC"]'); return n; })()], [true, null]);
+  check('off: a switch gone quiet says new listings are paused in its own market, and nowhere else', [await (async () => { await t.page.click('[data-mkt="NYC"]'); return /^New listings are paused.*Reload this page in a few minutes.*still ask for only a folder/.test(await text(t.page, '#apPaused')) && !(await t.page.$('#apWhat')); })(), await (async () => { await t.page.click('[data-mkt="NJ"]'); const n = await t.page.$('#apPaused'); await t.page.click('[data-mkt="NYC"]'); return n; })()], [true, null]);
   check('off: a switch row older than 15 minutes reads as off', [await text(t.page, 'h1'), await goState(t.page), KNOWN.map(re => mine(t, re).length)], ['Add a property/building', [true, 'Make the folder'], [0, 0, 0]]);
   await t.ctx.close();
   for (const [name, sw] of [['says off', { detail: 'off' }], ['is not ok', { detail: 'on:NYC', ok: false }], ['names no market the workspace knows', { detail: 'on:CT' }], ['says on with no market', { detail: 'on' }]]) {
@@ -564,7 +564,7 @@ function part(n) {
   /* ---------- just a folder, where a listing can be started too ---------- */
   t = await open(browser, { sw: ON_NYC, member: NYC, props: [deal({ id: 'live5' })] });
   p = t.page;
-  check('just a folder: New York offers both, a new listing first', await p.$$eval('#apWhat button', e => e.map(x => [x.textContent, x.getAttribute('aria-pressed')])), [['A new listing', 'true'], ['Just a folder', 'false']]);
+  check('just a folder: New York offers both, a new listing first', await p.$$eval('#apWhat button', e => e.map(x => [x.textContent, x.getAttribute('aria-pressed')])), [['A new listing', 'true'], ['Only a Drive folder', 'false']]);
   await p.click('#apWhat [data-only="1"]'); await p.fill('#apAddress', '12 Test Ave');
   await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A');
   check('just a folder: a property that is already here says so here too, and no second folder can be asked for', [(await text(p, '#apStop')).slice(0, 29), await p.getAttribute('#apOpenIt', 'href'), (await goState(p))[0], await visible(p, '#apGo')], ['This property already exists.', '../job/?listing=slug-live5', true, false]);

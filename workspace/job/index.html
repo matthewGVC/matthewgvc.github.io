@@ -80,7 +80,8 @@ button.who:hover b{color:var(--gvc-link)}
 .bars .step{display:block;flex:1;height:6px;border-radius:9px;background:var(--gvc-paper-2)}
 .bars .step::before{display:none}
 .bars .step.done,.bars .step.cur,.bars .step.skip{background:var(--gvc-accent)}
-.bars-f{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:13px;color:var(--gvc-text-2)}
+#moveOn{margin:0 0 -12px}
+.bars-f{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;margin-top:10px;font-size:13px;color:var(--gvc-text-2)}
 #stageMsg:empty{display:none}
 /* the few facts first, and the whole table behind "All facts" */
 .fk{min-height:40px;padding:6px 0;font-size:14px;justify-content:space-between}
@@ -170,26 +171,26 @@ button.who:hover b{color:var(--gvc-link)}
 .log .dt.de{background:var(--cyan)}
 .log .dt.m{background:var(--ink)}
 .log small{display:block;font-size:12.5px;color:var(--ink-soft);margin-top:2px}
-.log .w{font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
+.log .w{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .logf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .logf #noteText{flex:1 1 200px}
 .logf select{flex:0 1 auto;max-width:100%}
 .path{font-family:var(--mono);font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
 .ck-block{margin-top:14px}
-.ck-block h3{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
+.ck-block h3{font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
 .ck-block ul{list-style:none;margin:0;padding:0}
 .ck-block li{display:flex;gap:8px;align-items:flex-start;padding:5px 0;font-size:13.5px;color:var(--ink-soft)}
 .ck-block li .bx{width:16px;height:16px;border:1.5px solid var(--gvc-muted);border-radius:50%;flex-shrink:0;margin-top:2px;display:inline-flex;align-items:center;justify-content:center}
 .ck-block li.done{color:var(--ink)}
 .ck-block li.done .bx{background:var(--ink);border-color:var(--ink);color:var(--bone)}
-.ck-block li .bx .ph{font-size:11px}
-.ck-block li .w{margin-left:auto;font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
+.ck-block li .bx .ph{font-size:12px}
+.ck-block li .w{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .as-st{font-size:13.5px;color:var(--ink-soft);margin-top:4px}
 .as-mm{margin-top:14px}
-.as-mm h3{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
+.as-mm h3{font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
 /* facts table (mockup .ft) */
 .ft{width:100%;border-collapse:collapse;table-layout:fixed}
-.ft th{text-align:left;vertical-align:top;font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:11px 8px 9px 0;border-bottom:1px solid var(--rule);width:36%}
+.ft th{text-align:left;vertical-align:top;font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);padding:11px 8px 9px 0;border-bottom:1px solid var(--rule);width:36%}
 .ft td{padding:8px 0;border-bottom:1px solid var(--rule);font-size:14px;overflow-wrap:anywhere;min-width:0}
 .ft .fe{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:4px;overflow-wrap:anywhere;max-width:100%}
 .ft .fe:hover{text-decoration-color:var(--gvc-link)}
@@ -246,7 +247,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .sd .v{color:var(--gvc-text);font-weight:600;white-space:nowrap}
 .sd li.ahead .k::after{content:" (planned)"}
 button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--gvc-link);text-decoration:underline;cursor:pointer}
-#postsCard .ph3{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:12px 0 4px}
+#postsCard .ph3{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:12px 0 4px}
 #postsCard .posts{list-style:none;margin:0;padding:0;font-size:13.5px}
 #postsCard .posts li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--rule)}
 #postsCard .posts li:last-child{border-bottom:0}
@@ -309,14 +310,14 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   .kt-in{padding-left:0}
 }
 @media (prefers-reduced-motion:reduce){ button.kt-row .ln-go,.g-tog .ln-go{transition:none} }
-.code{font-family:var(--mono);font-size:11px}
+.code{font-family:var(--mono);font-size:12px}
 .fpm{display:grid;grid-template-columns:110px repeat(3,minmax(0,1fr));gap:10px;align-items:center}
-.fpm .h{font-family:var(--sans-display);font-weight:800;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
+.fpm .h{font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft)}
 .fpm .ver{font-family:var(--serif);font-size:17px;overflow-wrap:anywhere;min-width:0}
-.fpm .ver small{display:block;font-family:var(--mono);font-size:10.5px;color:var(--ink-soft)}
+.fpm .ver small{display:block;font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
 .fpm .old{opacity:.6}
 .th{min-width:0;overflow-wrap:anywhere;font-size:12.5px;color:var(--ink)}
-.th .tg{display:block;font-family:var(--mono);font-size:10.5px;color:var(--ink-soft)}
+.th .tg{display:block;font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
 .th .tn{display:block;font-size:12px}
 .th.empty{color:var(--ink-soft)}
 .fpalt{font-size:13px;margin-top:10px;overflow-wrap:anywhere}
@@ -328,11 +329,11 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 #phMore{margin:6px 0 0}
 #phMore[hidden]{display:none}
 .pt{display:flex;flex-direction:column;gap:5px;min-width:0}
-.pt .pi{aspect-ratio:3/2;border-radius:8px;background:var(--paper-2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:11.5px;color:var(--ink-soft);padding:4px;text-align:center}
+.pt .pi{aspect-ratio:3/2;border-radius:8px;background:var(--paper-2);overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--ink-soft);padding:4px;text-align:center}
 .pt .pi img{width:100%;height:100%;object-fit:cover}
 .pt .pi.pfail{color:var(--danger)}
 .pt.hero .pi{outline:2px solid var(--gvc-accent);outline-offset:2px}
-.pt .pn{font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);overflow-wrap:anywhere}
+.pt .pn{font-family:var(--mono);font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
 .pt .pb{display:flex;gap:4px;flex-wrap:wrap}
 #phPicks{margin-top:14px}
 .phh{font-size:14px;margin-bottom:6px}
@@ -346,12 +347,12 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 .hl{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--paper-2);border-radius:10px;padding:12px;margin-top:8px;font-size:14px}
 .hl .x{display:flex;align-items:center;gap:10px;min-width:0;overflow-wrap:anywhere}
 .hl .x .ph{font-size:16px;flex-shrink:0}
-.hl .k{font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
+.hl .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .hl.warn .x .ph{color:var(--gvc-attention)}
 .tree{margin-top:10px}
 .trd summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;padding:6px 0;font-size:14px;border-bottom:1px solid var(--rule)}
 .trd summary .x{overflow-wrap:anywhere;min-width:0}
-.trd summary .k{font-family:var(--mono);font-size:11px;color:var(--ink-soft);white-space:nowrap}
+.trd summary .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .tri{padding-left:14px}
 .troff{font-size:13px;color:var(--ink-soft);margin-top:8px}
 .docl{font-size:14px;overflow-wrap:anywhere}
@@ -361,7 +362,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 #rebuildHost{display:contents}
 /* a phone hides the ways into a piece's own page; the helper's one-click buttons stay: any device may ask (0017) */
 @media (max-width:600px){ a#rebuildStale, a[data-piece]{display:none} }
-@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;min-width:84px;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub],#unitsCard td small{white-space:normal} #unitsCard td .ph{display:none} #unitsCard td a{display:inline-block;padding:14px 0} #alsoRentHost a{display:inline-block;padding:11px 0;margin:-11px 0} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:5px;padding-right:5px}}
+@media (max-width:600px){ #unitsCard .u-wide{display:none} #unitsCard td:last-child a{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link)} #unitsCard td[data-sub]::after{content:attr(data-sub);display:block;min-width:84px;font-size:12px;color:var(--gvc-text-2);font-weight:400} #unitsCard td{white-space:nowrap} #unitsCard td[data-sub],#unitsCard td small{white-space:normal} #unitsCard td .ph{display:none} #unitsCard td a{display:inline-block;padding:14px 0} #alsoRentHost a{display:inline-block;padding:11px 0;margin:-11px 0} #unitsCard .tbl td,#unitsCard .tbl th{padding-left:5px;padding-right:5px}}
 @media (max-width:900px){
   .hd.has-ph{grid-template-columns:minmax(0,1fr);gap:18px}
   .jh-ph{height:auto;aspect-ratio:3/2}
@@ -469,8 +470,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
   var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP'];
-  if (!window.GVC_SHELL) return void (function (h) { h.innerHTML = '<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>The job couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })(document.getElementById('page'));
-  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: document.getElementById('page'), title: 'The job couldn\'t load', needs: NEEDS, style: 'margin-top:20px' });
+  if (!window.GVC_SHELL) return void (function (h) { h.innerHTML = '<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>This page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })(document.getElementById('page'));
+  if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: document.getElementById('page'), title: 'This page couldn\'t load', needs: NEEDS, style: 'margin-top:20px' });
   var P = window.GVC_PROPS, W = window.GVC_WS, F = window.GVC_FACTS, JP = window.GVC_JP, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search);
   var urlKind = q.has('listing') ? 'listing' : q.has('pitch') ? 'pitch' : q.has('dev') ? 'dev' : null;
@@ -500,8 +501,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   // the owner, admins and ops managers open (who-sees.js: an agent and the shared sign-in see live deals only)
   function scopeReason(see, job) {
     if (!see || see.view === 'none') return 'We couldn\'t check your sign-in. Reload the page.';
-    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This listing isn\'t in your state.';
-    return 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.';
+    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This listing isn\'t in your state. Ask Matt or an ops manager if you need something from it.';
+    return 'This listing isn\'t live. Ask Matt or an ops manager if you need something from it.';
   }
   function outOfScope(why) {
     $('crumb').innerHTML = '&nbsp;';
@@ -510,12 +511,16 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   /* the page couldn't draw: the shell's one plain line (a fault in the page's own code or a dropped connection says so; the code message goes to the console) */
   function couldntLoad(e) {
     if (window.GVC_SKEL) GVC_SKEL.done($('page'));
-    GVC_SHELL.couldntLoad({ host: $('page'), title: 'The job couldn\'t load', e: e, needs: NEEDS, style: 'margin-top:20px' });
+    GVC_SHELL.couldntLoad({ host: $('page'), title: 'This page couldn\'t load', e: e, needs: NEEDS, style: 'margin-top:20px' });
   }
   function missing() {
-    page('<div class="card empty" style="margin-top:20px"><b>No job called "' + esc(slug || '(none)') + '"</b>It may have been renamed or never existed. <a class="link" href="../">Back to the overview</a></div>');
+    page('<div class="card empty" style="margin-top:20px"><b>Nothing here called "' + esc(slug || '(none)') + '"</b>It may have been renamed, or the link is old. Try the search. <a class="link" href="../">Go to the Overview</a></div>');
+    // a Google account that isn't on the team reads nothing at all: say that, never that the listing isn't there
+    GVC_SHELL.onTeam().then(function (ok) {
+      if (ok === false) page('<div class="card empty" id="notOnTeam" style="margin-top:20px"><b>Not on the team list</b>' + esc(GVC_SHELL.NOT_ON_TEAM) + '</div>');
+    });
     // the database gives an agent only live listings in their own state (migration 0058), so one that is there but not theirs looks the same as none
-    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no live listing in your state at this address. Matt and the ops managers open the others.'); });
+    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no live listing in your state at this address. Ask Matt or an ops manager if you need one that isn\'t.'); });
   }
 
   /* who may edit (D87): the roles that edit facts, agents, folders and notes are GVC_SEES's capabilities (who-sees.js); anyone else may add a note, except the read-only shared sign-in */
@@ -597,7 +602,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // a development's own house listings: where it is and who sells it (overhaul 7a)
         kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
-        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,last_seen,kind,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
         dv ? rest('/changes?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&or=(field.is.null,field.neq.milestone_hints)&select=*&order=at.desc&limit=500').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
@@ -824,12 +829,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var j = state.job, k = W.keyDate(j, today), say = [];
     // Errors has its own line for it (M9), which this page doesn't read: the same day, said the same way
     var ends = (j.dates || []).filter(function (d) { return d.key === 'exclusiveExpiresOn'; })[0];
-    if (k && k.kind === 'late') say.push(k.text);
-    else if (ends && ends.on < today && ['Live', 'Accepted offer'].indexOf(j.stage) !== -1) say.push('Exclusive ended ' + W.fmtDay(ends.on));
+    if (k && k.kind === 'late') say.push(k.ended ? k.text + '. Has it been renewed?' : 'The closing was due ' + W.fmtDay(k.on) + '. Did it close?');
+    else if (ends && ends.on < today && ['Live', 'Accepted offer'].indexOf(j.stage) !== -1) say.push('Exclusive ended ' + W.fmtDay(ends.on) + '. Has it been renewed?');
     if (JP.alsoRent) say.push(JP.alsoRent.warn(ctx()));
     say.push(W.offElliman(j));
     if (!JP.slim && state.row.folder_state === 'broken') say.push('Drive folder moved or renamed');
-    return say.filter(Boolean).slice(0, 2).map(function (s) { return s + '.'; }).join(' ');
+    return say.filter(Boolean).slice(0, 2).map(function (s) { return /[.?]$/.test(s) ? s : s + '.'; }).join(' ');
   }
   function paintNow() { var p = $('nowLine'); if (p) { p.textContent = nowWords(); p.hidden = !p.textContent; } }
   /* the home's lead photo on Elliman's site; one that would not load is not asked for again */
@@ -885,7 +890,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var r = state.row, j = state.job, a = r.asana, one = !!state.dev;
     var steps = ((a || {}).checklist || []).reduce(function (all, b) { return all.concat(b.steps || []); }, []), ticked = steps.filter(function (x) { return x.done; }).length;
     // Asana opens from the top of the page
-    var head = '<div class="card-h"><div><h2>Asana</h2></div><span class="card-n' + ((a || {}).gone ? ' soon' : '') + '">' + ((a || {}).gone ? 'Task gone' : steps.length ? ticked + ' of ' + steps.length + ' done' : !a && !r.asana_gid ? 'Not linked' : 'No checklist') + '</span></div>';
+    var head = '<div class="card-h"><div><h2>Asana tasks</h2></div><span class="card-n' + ((a || {}).gone ? ' soon' : '') + '">' + ((a || {}).gone ? 'Task gone' : steps.length ? ticked + ' of ' + steps.length + ' done' : !a && !r.asana_gid ? 'Not linked' : 'No checklist') + '</span></div>';
     if (!a && !r.asana_gid) return '<div class="card" id="asanaCard">' + head + '</div>';
     a = a || {};
     var stage = a.stageFromStatus || a.stageFromSection || r.stage;
@@ -898,7 +903,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       }).join('') + '</ul></div>';
     }).join('');
     var lines = j.match.filter(function (m) { return !state.see || state.see.errorInScope(m, j); });
-    var mm = lines.length ? '<div class="as-mm"><h3>Mismatches</h3><ul class="mm">' + lines.map(function (m) {
+    var mm = lines.length ? '<div class="as-mm"><h3>To fix</h3><ul class="mm">' + lines.map(function (m) {
       return '<li><span class="code" title="' + esc(m.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(m.code) : m.code)) + '</span><span>' + esc(m.text) + '</span></li>';
     }).join('') + '</ul><p style="margin-top:8px"><a class="link" href="../match/">See every error</a></p></div>' : '';
     return '<div class="card" id="asanaCard">' + head +
@@ -930,7 +935,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       '<ol class="bars" aria-label="Stages">' + j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? ', passed' : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span></li>';
-      }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' +
+      }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' + (after && !over && j.asanaUrl && !JP.slim ? '<a class="linkq" id="moveOn" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">Moved on? Change the stage in Asana</a>' : '') +
       (ask ? '<div id="stageLineHost" role="status" aria-live="polite">' + ask.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(ask.msg) + '</p>' : '') +
       JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + '</div>';
   }
@@ -974,13 +979,14 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     };
     /* the first link that still needs making is one quiet button in the row; the others, a settled one (Relink …) and everything else sit behind More.
        Elliman is only asked for once the listing should be there (the job's own sync line knows) */
+    var withDev = kind === 'listing' && !!state.parent && !r.drive_folder;   // its pieces are with its development, said once on the Marketing card: no folder of its own to ask for
     var todo = [], more = [];
     var linkTo = function (id, what, ok, again, due) { (ok || !due || todo.length ? more : todo).push(linkBtn(id, what, ok, again)); };
     var asana = j.asanaUrl && !JP.slim ? '<a class="b" id="asanaLink" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + I('arrow') + (dv ? 'Its task in Asana' : 'Open in Asana') + '</a>' : '';
     if (asana && kind !== 'dev') more.push(asana);
     if (kind !== 'dev' && JP.canAgents) more.push('<button class="b" type="button" id="agentsMore">' + I('people') + (((r.core || {}).agentIds || []).length ? 'Change the agents' : 'Add the agents') + '</button>');
     if (JP.canEdit) {
-      linkTo('link', 'Google Drive', r.folder_state === 'linked', r.folder_state === 'broken', true);
+      linkTo('link', 'Google Drive', r.folder_state === 'linked', r.folder_state === 'broken', !withDev);
       if (kind === 'listing') { linkTo('linkAsana', 'Asana', !!r.asana_gid && !(r.asana && r.asana.gone), false, true); linkTo('linkDe', 'Elliman', !!r.de_listing_id, false, (j.sync || []).some(function (x) { return x.src === 'DE' && x.ok === false; })); }
     }
     var links = todo.length ? '<div class="links">' + todo.join('') + '</div>' : '';
@@ -990,7 +996,6 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     // a closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
     if (JP.canEdit && kind !== 'pitch' && closed()) more.push('<p class="soft" id="closedNote">' + esc(closedWords()) + '</p>');
     // an agent's folder is one plain link to it on Drive (Matt, 2026-12-14: "super simple and useful"); the shared sign-in has none
-    var withDev = kind === 'listing' && !!state.parent && !r.drive_folder;   // its pieces are with its development, said once on the Marketing card
     var web = (r.scan && r.scan.folderUrl) || '', folder = '';
     if (JP.slim) {
       if (!JP.shared && kind !== 'pitch') folder = /^https:\/\/drive\.google\.com\//.test(web)
@@ -1002,12 +1007,13 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var acts = '<div class="acts">' + folder +
       // the Cheat Sheet, only where the market has one, for whoever may open it
       (kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="b" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">Cheat Sheet</a>' : '') +
-      (j.listingUrl && /^https:\/\//.test(j.listingUrl) ? away('elliman', j.listingUrl, 'Elliman') : '') +
+      // none where it only opens Elliman's "Page not found": an address in its old form, or a listing its site has stopped showing (M44, which clears by itself)
+      (j.listingUrl && /^https:\/\//.test(j.listingUrl) && !/\/sales\/detail\//.test(j.listingUrl) && !W.offElliman(j) ? away('elliman', j.listingUrl, 'Elliman') : '') +
       (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url) ? away('seLink', state.streeteasy.url, 'StreetEasy') : '') +
       (kind === 'dev' && asana ? away('asanaLink', j.asanaUrl, 'Asana') : '') +
       (dv && state.devJob && state.devJob.asanaUrl && !JP.slim ? away('asanaProject', state.devJob.asanaUrl, 'Asana') : '') +
       ((kind === 'dev' || dv) && state.budget ? away('budgetOpen', 'https://docs.google.com/spreadsheets/d/' + state.budget.sheet_id + '/edit', 'Budget') : '') +
-      links + '<span id="rebuildHost"></span>' +
+      links + (state.see.can('addNote') ? '<button class="b" type="button" id="noteGo">Add a note</button>' : '') + '<span id="rebuildHost"></span>' +
       (more.length ? '<details class="more" id="moreMenu"><summary class="b">' + I('more') + 'More</summary><div class="more-pop">' + more.join('') + '</div></details>' : '') +
       (seCan ? '<span id="seForm" hidden><input class="inp" id="seUrl" type="url" placeholder="https://streeteasy.com/…" aria-label="StreetEasy link">' +
         '<button class="b" type="button" id="seSave">Save</button><button class="b" type="button" id="seCancel">Cancel</button>' +
@@ -1052,6 +1058,11 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       (kind === 'dev' ? '' : JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c))) +
       '<div class="jp">' + main.concat(rest).join('') + '</div>');
     if ($('leadPhoto')) $('leadPhoto').addEventListener('error', function () { state.badPhoto = this.getAttribute('src'); this.parentNode.classList.remove('has-ph'); this.remove(); });
+    if ($('noteGo')) $('noteGo').addEventListener('click', function () {
+      var card = $('logCard'), box = $('noteText'), shut = card && card.querySelector('.cz-btn[aria-expanded="false"]');
+      if (shut) shut.click();
+      if (box) { box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); }
+    });
     if ($('agentsMore')) $('agentsMore').addEventListener('click', function () {
       $('moreMenu').open = false; JP.fold.set('agents', true); $('agentsHost').scrollIntoView({ block: 'nearest' });
       var b = $('agentsHost').querySelector('button,input'); if (b) b.focus();

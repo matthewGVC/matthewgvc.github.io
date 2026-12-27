@@ -397,12 +397,12 @@ function part(n) {
     const said = await text(t0.page, '#couldntLoad');
     check('a missing script: plain words and a reload link, no code message',
       [said, /undefined|Cannot read|alternateFiles/.test(said || ''), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
-      ['The job couldn\'t loadPart of the page didn\'t arrive. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
+      ['This page couldn\'t loadPart of the page didn\'t arrive. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
     await t0.ctx.close();
   }
   {
     const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, readRefused: true });
-    check('a read the database refused: its own words are still shown', await text(t0.page, '#couldntLoad'), 'The job couldn\'t loadThe library said no to that.');
+    check('a read the database refused: its own words are still shown', await text(t0.page, '#couldntLoad'), 'This page couldn\'t loadThe library said no to that.');
     await t0.ctx.close();
   }
   {
@@ -411,18 +411,18 @@ function part(n) {
     const said = await text(t0.page, '#couldntLoad');
     check('a dropped connection: it says so in plain words with a reload link, no code message',
       [said, /Failed to fetch|TypeError|Cannot read/.test(said || ''), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
-      ['The job couldn\'t loadWe couldn\'t reach the workspace. Check your connection. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
+      ['This page couldn\'t loadWe couldn\'t reach the workspace. Check your connection. Reload the page', false, '/workspace/job/?listing=100-example-st-4a']);
     await t0.ctx.close();
   }
   {
     const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, readAborted: true, noSheetJob: true });
-    check('a missing script and a dropped connection together: the missing script is what it says', await text(t0.page, '#couldntLoad'), 'The job couldn\'t loadPart of the page didn\'t arrive. Reload the page');
+    check('a missing script and a dropped connection together: the missing script is what it says', await text(t0.page, '#couldntLoad'), 'This page couldn\'t loadPart of the page didn\'t arrive. Reload the page');
     await t0.ctx.close();
   }
   {
     const t0 = await open(browser, { path: '/workspace/job/?listing=100-example-st-4a', init: () => {}, noShell: true });
     check('the shell itself missing: the page\'s own inline line, the same words and reload link', [await text(t0.page, '#couldntLoad'), await t0.page.$eval('#reloadBtn', a => a.getAttribute('href')).catch(() => null)],
-      ['The job couldn\'t loadPart of the page didn\'t arrive. Reload the page', '']);
+      ['This page couldn\'t loadPart of the page didn\'t arrive. Reload the page', '']);
     await t0.ctx.close();
   }
   t = await open(browser, { path: LISTING });
@@ -923,7 +923,7 @@ function part(n) {
     check('new dev: the owner sees Turned down, with Restore', [(await said('permits')).includes('Turned down by Matt Bloomfield'), !!(await p.$('[data-restore="permits"]'))], [true, true]);
     check('new dev: the units come right after the steps, the facts and milestones at the foot', await p.evaluate(() => { const at = ['ovHost', 'unitsCard', 'schedHost', 'devCardHost'].map(i => document.getElementById(i)); return at.every((e, i) => !i || !!(at[i - 1].compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)); }), true);
     check('new dev: the Facts card shows the town and completion', [(await text(p, '#devFactsHost')).includes('Brielle'), (await text(p, '#devFactsHost')).includes('Q4 2027')], [true, true]);
-    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 have no listing yet', true);
+    check('new dev: the Units card counts from the nightly overview', (await text(p, '#unitsCard .card-n')) === '6 units: 2 sold, 1 in contract, 3 left. 2 have no listing yet, so they aren\'t shown', true);
     await p.click('[data-restore="permits"]');
     await settle(p);
     const rs = t.saves[0] || {};
@@ -994,7 +994,7 @@ function part(n) {
     ['2 of 5 steps done', ['Late: Roofing', 'Next: Stairs']]);
   check('build: the budget says what is spent of what, and how far over in its header', [await text(p, '#budgetCard .b-sum'), await text(p, '#budgetCard .card-n')], ['$58,500 spent of $50,000', '$12,500 over, 1 line']);
   check('build: where it is heading, and what the sheet needs looked at, behind one link', [await p.$eval('[data-fold="budget-heading"]', b => b.getAttribute('aria-expanded') !== null), await text(p, '[data-fold="budget-heading"]'), await text(p, BC + ' > p'), await p.$$eval(BC + ' li', e => e.map(x => x.textContent))],
-    [true, 'Where it is heading, 3 to check', OVER, ['No estimate yet: Landscaping.', 'The sheet\'s TOTAL row says $60,000 spent; its lines add up to $58,500. This page uses the lines.', '1 payment with no receipt linked.']]);
+    [true, 'Expected final cost, 3 to check', OVER, ['No estimate yet: Landscaping.', 'The sheet\'s TOTAL row says $60,000 spent; its lines add up to $58,500. This page uses the lines.', '1 payment with no receipt linked.']]);
   check('build: no Next milestone card', await p.$('#nextCard'), null);
   check('build: the header names the development\'s phase, and the build step in its hover', [await text(p, 'h1 .pill'), /^Now: Construction/.test(await p.$eval('h1 .pill', e => e.title))], ['Design', true]);
   const bands = () => p.$$eval('.g-tog', e => e.map(b => b.querySelector('b').textContent + ': ' + b.querySelector('span').textContent + (b.getAttribute('aria-expanded') === 'true' ? ', open' : '')));
@@ -1026,7 +1026,7 @@ function part(n) {
   check('build: with upgrades, the sum follows', [(await text(p, '#budgetCard .b-sum')).split(' of ')[1], await p.$$eval('.blines li', e => e.length)], ['$80,000', 4]);
   check('build: the over line is marked', await p.$$eval('.blines li.over .bl-n', e => e.map(d => d.textContent)), ['Lumber']);
   check('build: payments newest first, missing receipt shown', [await text(p, '[data-fold="budget-pays"]'), await p.$$eval('.pays tbody tr td:first-child', e => e.map(d => d.textContent)), await text(p, '.pays .miss')],
-    ['2 payments', ['20 May', '16 Dec 2025'], 'Missing']);
+    ['2 payments', ['20 May 2026', '16 Dec 2025'], 'Missing']);
   await p.click('#budgetChange');
   await p.fill('#budgetSheet', 'https://example.com/nope');
   await p.click('#budgetLink [type="submit"]');
@@ -1902,9 +1902,9 @@ function part(n) {
     RU.documents = [];
     t = await open(browser, { rows: RU, path: LISTING });
     check('kit untracked: the file\'s day, no Open sheet', await sheetBits(t.page),
-      { state: '12 Oct, check it', made: null, acts: [], build: [], header: [] });
+      { state: '12 Oct, may be old', made: null, acts: [], build: [], header: [] });
     const unsure = async () => [await text(t.page, '#kitCard [data-kit="showsheet"] .ln-v'), /can't tell if it's still current/.test(await text(t.page, '#kitCard [data-kit="showsheet"] [data-piece-unsure]')), /out of date/i.test(await text(t.page, '#kitCard [data-kit="showsheet"]'))];
-    check('kit untracked: open, it says nobody can tell, and never "out of date"', await unsure(), ['12 Oct, check it', true, false]);
+    check('kit untracked: open, it says nobody can tell, and never "out of date"', await unsure(), ['12 Oct, may be old', true, false]);
     await t.ctx.close();
     const RUS = JSON.parse(JSON.stringify(RU));
     RUS.properties[0].stage = 'Sold';
@@ -1923,7 +1923,7 @@ function part(n) {
     await p.click(kitRow + ' [data-piece-copy="showsheet"]');
     await settle(p);
     check('kit fresh: Copy Drive link copies the recorded link', [await text(p, '#kitMsg'), await p.evaluate(() => navigator.clipboard.readText())],
-      ['Drive link copied.', 'https://drive.google.com/file/d/NEW1/view']);
+      ['Copied the Drive link.', 'https://drive.google.com/file/d/NEW1/view']);
     check('kit fresh: no page errors', t.errors, []);
     await t.ctx.close();
 
@@ -1970,7 +1970,7 @@ function part(n) {
     // live Drive without the showsheet folder: last night's scan still proves a file (as the sheet's own bar does)
     t = await open(browser, { rows: RU, path: LISTING, drive: { noSheet: true } });
     await t.page.waitForTimeout(800);
-    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive, check it');
+    check('kit live, folder not listed now: the scan\'s file still counts', (await sheetBits(t.page)).state, 'On Drive, may be old');
     await t.ctx.close();
 
     // a stale check that throws never takes the page down
@@ -2694,7 +2694,7 @@ function part(n) {
       check('who sees ' + role + ': the tour finds every step', [await p.evaluate(r => GVC_WALK.missing('job', { role: r }), role)], [[]]);
       check('who sees ' + role + ': no page errors', t.errors, []);
       const log = await p.$$eval('#changeLog li', e => e.map(x => x.textContent));
-      if (full) check('who sees ' + role + ': the notes card lists the notes and the change history', [log.length > 1, await text(p, '#logCard h2')], [true, 'Change log']);
+      if (full) check('who sees ' + role + ': the notes card lists the notes and the change history', [log.length > 1, await text(p, '#logCard h2')], [true, 'Notes and changes']);
       else check('who sees ' + role + ': the notes card lists the notes only, no history', [log.length, log[0] && log[0].includes('Katie says the price drops Friday'), await text(p, '#logCard h2')], [1, true, 'Notes']);
       check('who sees ' + role + ': the note box ' + (role === 'shared' ? 'is not drawn (read-only)' : 'is drawn'), await p.$$eval('#noteText, #noteAdd', e => e.length), role === 'shared' ? 0 : 2);
       await t.ctx.close();
@@ -2713,10 +2713,10 @@ function part(n) {
     t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: WS(), members: M('team') });
     p = t.page;
     check('scope: a New York agent opening a New Jersey listing by link gets the one line and a link to the Overview', [await text(p, '#outOfScope'), await p.$eval('#outOfScope a', a => a.getAttribute('href')), await p.$$eval('#factsCard, #kitCard, #logCard', e => e.length), (await p.evaluate(() => document.body.innerText)).includes('5 Shore Rd'), t.errors],
-      ['This listing isn\'t in your state.Go to the Overview', '../', 0, false, []]);
+      ['This listing isn\'t in your state. Ask Matt or an ops manager if you need something from it.Go to the Overview', '../', 0, false, []]);
     await t.ctx.close();
     t = await open(browser, { path: LISTING, rows: WS(), members: [{ name: 'James', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
-    check('scope: an ops manager on New Jersey and Florida is refused a New York listing', await text(t.page, '#outOfScope'), 'This listing isn\'t in your state.Go to the Overview');
+    check('scope: an ops manager on New Jersey and Florida is refused a New York listing', await text(t.page, '#outOfScope'), 'This listing isn\'t in your state. Ask Matt or an ops manager if you need something from it.Go to the Overview');
     await t.ctx.close();
     t = await open(browser, { path: '/workspace/job/?listing=5-shore-rd', rows: WS(), members: [{ name: 'James', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
     check('scope: ...and opens a New Jersey one in full', [await t.page.$$eval('#outOfScope', e => e.length), await t.page.$$eval('#factsCard', e => e.length)], [0, 1]);
@@ -2895,13 +2895,21 @@ function part(n) {
       await t.ctx.close();
     }
     {
+      // the Elliman button: none where it would only open Elliman's "Page not found"
+      { const ell = async (url, list) => { const e = rowsFor(); e.properties[0].core = Object.assign({}, e.properties[0].core, { listingUrl: url }); e.properties[0].match = { list, dismissed: {} };
+          t = await seen(OWNER, e); const n = await t.page.$$eval('#elliman', x => x.length), now = await text(t.page, '#nowLine'); await t.ctx.close(); return [n, /Not on Elliman since/.test(now)]; };
+        const NEW = 'https://www.elliman.com/listing/sample/9301', GONE = [{ code: 'M44', key: 'M44', text: 'Gone.', values: { lastSeen: DAYS[3] } }];
+        check('the Elliman button: there for a listing on its site; not once Elliman stopped showing it (the page says so), nor for an address in the old form', [await ell(NEW, []), await ell(NEW, GONE), await ell('https://www.elliman.com/sales/detail/1-1-1', [])], [[1, false], [0, true], [0, false]]); }
+      // a Google account that is not on the team reads no listing: it is told that, not that the listing isn't there
+      { const none = rowsFor(); none.properties = []; t = await open(browser, { path: LISTING, rows: none, members: [] });
+        check('not on the team: the page says so, never that the listing is not there', [await t.page.$$eval('#notOnTeam', x => x.length), (await text(t.page, '#page')).includes('Nothing here called')], [1, false]); await t.ctx.close(); }
       // a closing that has gone by (the Errors page's M34 line): it is said under the name, in the warning colour, for everyone
       const rl = rowsFor(), CC = ymd(NOW - 10 * 864e5);
       rl.properties[0].match = { list: [{ code: 'M34', key: 'M34', text: 'The contract closing date has gone by.', values: { ccOn: CC } }], dismissed: {} };
       rl.properties[0].milestones = { boardApprovedOn: { on: DAYS[3] } };
       for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
         t = await seen(who, rl); p = t.page;
-        check('late, ' + label + ': a past contract closing is said under the name', [await text(p, '#nowLine'), await p.isVisible('#nowLine')], ['Contract closing ' + noYear(CC) + ', late.', true]);
+        check('late, ' + label + ': a past contract closing is said under the name', [await text(p, '#nowLine'), await p.isVisible('#nowLine')], ['The closing was due ' + noYear(CC) + '. Did it close?', true]);
         await t.ctx.close();
       }
       t = await seen(OWNER, rl); p = t.page;
@@ -3141,7 +3149,7 @@ function part(n) {
       late.de_listings = [{ de_listing_id: '9301', kind: 'rental', feed: 'featured', property_id: 'p1', last_seen: iso(NOW - 864e5), raw: { price: 4000, status: 'Active', listingUrl: 'https://www.elliman.com/listing/sample/9301' } }];
       late.properties[0].asana = Object.assign({}, late.properties[0].asana, { fields: { 'Sale/Rent': 'For Rent' } });
       t = await seen(OWNER, late, LISTING, shut); p = t.page;
-      check('under the name: a late day comes first', await p.$eval('#nowLine', e => e.textContent), 'Exclusive ended 1 Oct. The offer is on the rental.');
+      check('under the name: a late day comes first', await p.$eval('#nowLine', e => e.textContent), 'Exclusive ended 1 Oct. Has it been renewed? The offer is on the rental.');
       await t.ctx.close();
 
       // the schedule's filters, once used, stay
@@ -4442,7 +4450,7 @@ function part(n) {
       const mine = KIND[SHAPE[shape].market], other = KIND[SHAPE[shape].market === 'NJ' ? 'FL' : 'NJ'];
       const deal = shape === 'rental' ? APP : FELL, b = (st, a, sw) => drawn(book(shape, { stage: st }, a, sw)), DATED = Object.assign({ fields: { [X]: '2026-11-02' } }, GR);
       check('markets, ' + shape + ', switched on: the same moves by stage as New York', await Promise.all([b('Prep'), b('Live'), b('Off market', GR), b('Accepted offer'), b('In contract'), b('Sold')]),
-        [[OFF, null, null], [OFF, null, null], [BACK, null, null], [deal, null, null], [deal, null, null], [null, null, null]]);
+        [['Stop this listing', null, null], [OFF, null, null], [BACK, null, null], [deal, null, null], [deal, null, null], [null, null, null]]);
       check('markets, ' + shape + ', switched off (another market\'s switch lends it nothing): no control, and the quiet line on the stages New York shows it', await Promise.all([b('Live', null, [S('stage-write', 'on+back')]), b('Off market', DATED, []), b('In contract', null, [S(other, 'on+back')])]),
         [[null, null, null], [null, QOFF, null], [null, QDEAL, null]]);
       check('markets, ' + shape + ': a word 16 minutes old, or one that failed, is off', [(await b('Live', null, [S(mine, 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await b('Live', null, [S(mine, 'on', { ok: false })]))[0]], [null, null]);
@@ -4501,8 +4509,8 @@ function part(n) {
         ['this house is still being built. Move it in Asana when it\'s ready to list', 'this listing is on the new development pipeline too. Move it in Asana', 'this listing is in a different Asana project from its market\'s. Tell Matt'].map(s => 'Asana could not be updated: ' + s + '. Nothing changed. Try again')); }
     /* a house still being built */
     const TJ = { section: '🏗️TJ New Dev' };
-    check('still being built, by its section: no control and one line, on or off; the same house launched has the control', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ)), drawn(book('sale', { stage: 'Prep' }, TJ, [])), drawn(book('sale', { stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[null, null, BUILT], [null, null, BUILT], [OFF, null, null]]);
-    check('still being built, with no section: a home of a development; one of none is a listing', await Promise.all([drawn(book('sale', { stage: 'Prep', dev_project_id: 'd1' }, { section: null })), drawn(book('sale', { stage: 'Prep' }, { section: null }))]), [[null, null, BUILT], [OFF, null, null]]);
+    check('still being built, by its section: no control and one line, on or off; the same house launched has the control', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ)), drawn(book('sale', { stage: 'Prep' }, TJ, [])), drawn(book('sale', { stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[null, null, BUILT], [null, null, BUILT], ['Stop this listing', null, null]]);
+    check('still being built, with no section: a home of a development; one of none is a listing', await Promise.all([drawn(book('sale', { stage: 'Prep', dev_project_id: 'd1' }, { section: null })), drawn(book('sale', { stage: 'Prep' }, { section: null }))]), [[null, null, BUILT], ['Stop this listing', null, null]]);
     check('still being built: the line is for those who may mark a stage there', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ), { members: [JAMES] }), drawn(book('sale', { stage: 'Prep' }, TJ), AG('NJ'))]), [[null, null, BUILT], [null, null, null]]);
     /* on the pipeline too */
     const REL = S('stage-write-pipeline', 'on'), NJ = S(KIND.NJ, 'on+back'), held = (sw, o) => drawn(book('sale', Object.assign({ asana_gid: HELD }, o), null, sw));
@@ -4537,7 +4545,7 @@ function part(n) {
       await p.click('#stageAskBtn'); await p.click('[data-stage-move="lost"]');
       check('one house: the question names the page\'s own title, and Yes asks about the house', [await text(p, '#stageConfirmText'), (await p.click('#stageYes'), await p.waitForSelector('#stageLine'), x.asks)], ['We lost 619 Example Ave. The workspace moves the task in Asana. Nobody is emailed.', [{ p_id: 'p7', p_move: 'lost' }]]);
       await x.ctx.close(); }
-    check('one house: no card while it is still being built (by section, or with none stored at In Prep); launched, the card is there', await Promise.all([card(house({ stage: 'Prep' }, TJ)), card(house({ stage: 'Prep', dev_project_id: null }, { section: null })), card(house({ stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[0, null], [0, null], [1, OFF]]);
+    check('one house: no card while it is still being built (by section, or with none stored at In Prep); launched, the card is there', await Promise.all([card(house({ stage: 'Prep' }, TJ)), card(house({ stage: 'Prep', dev_project_id: null }, { section: null })), card(house({ stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[0, null], [0, null], [1, 'Stop this listing']]);
     check('one house: held on the pipeline the card shows and the control waits; off that list, or released, it is there', await Promise.all([card(house({ asana_gid: HELD })), card(house()), card(house({ asana_gid: HELD }, null, [NJ, REL]))]), [[1, null], [1, OFF], [1, OFF]]);
     check('a development of many units has no card', (await card(house(null, null, undefined, { house_listing_id: null })))[0], 0);
     check('one house, off the market: the page still opens, with the way back', await card(house({ stage: 'Off market' }, GR)), [1, BACK]);
@@ -4740,7 +4748,7 @@ function part(n) {
     RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
     await go(RU2, '/workspace/job/?dev=le-reve');
     check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
-      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet', []]);
+      [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet, so they aren\'t shown', []]);
     await t.ctx.close();
 
     /* the schedule: late, next, the land, and a phone */

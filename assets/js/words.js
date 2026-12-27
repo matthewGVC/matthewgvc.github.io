@@ -45,6 +45,9 @@
     [/\bthe helper\b/g, 'Matt\'s computer'],
     [/\bThe helper\b/g, 'Matt\'s computer'],
     [/🚧 ?/g, ''],
+    // an Asana field's short name: what it means first, then the name to look for there
+    [/\bhas no AO Date\./g, 'has no accepted offer date (AO Date in Asana).'], [/\bhas no CS Date\./g, 'has no contract signed date (CS Date in Asana).'],
+    [/\ban AO Date of\b/g, 'an accepted offer date (AO Date) of'], [/\ba CS Date of\b/g, 'a contract signed date (CS Date) of'],
     // the stored stage Live reads Active (the word Asana and Elliman use), but only where it stands as the stage:
     // alone, around a middle dot, or after the lead-ins our own sentences use; "Go-Live", "Live-in super" and
     // "Live Oak" (a capital after it) stay as written
@@ -60,13 +63,13 @@
   ];
   // the Live entries mirror the swaps above without the g flag, so tidy acts on a text that holds one
   var LIVE_BANNED = [/^(\s*)Live(\s*)$/, /(·\s*)Live(?![-\w]|\s+[A-Z])/, /^(\s*)Live(\s*·)/, /\b(is|still|to|once|says|it|Prep,) Live(?![-\w]|\s+[A-Z])/];
-  var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/].concat(LIVE_BANNED);
+  var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/, /\bhas no (AO|CS) Date\./, /\ban AO Date of\b/, /\ba CS Date of\b/].concat(LIVE_BANNED);
 
   // each Errors check by a short name; the code stays in the hover for Matt
   var CHECK = {
     M1: 'Stage', M2: 'Not in both', M3: 'Price', M4: 'Beds, baths, size', M5: 'Closing date', M6: 'Folder',
     M7: 'Asana link', M8: 'Marketing step', M9: 'Exclusive expired', M10: 'Missing basics', M11: 'Agents',
-    M12: 'Late work', M13: 'Checklist open', M14: 'Asana section', M15: 'Listing date passed', M16: 'Point Person',
+    M12: 'Late work', M13: 'Steps still open', M14: 'Asana section', M15: 'Listing date passed', M16: 'Point Person',
     M17: 'Your value', M18: 'Folder found', M19: 'Maybe the same listing', M20: 'Old record', M21: 'Deal stuck',
     M22: 'Original price', M23: 'Missing date', M24: 'Old deal date', M25: 'Not on Elliman',
     /* M25 is retired (2026-12-11, Matt's pick B): kept so a stored old line still has its name; the code is never reused */

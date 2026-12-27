@@ -83,6 +83,7 @@ check('groups: nothing in, nothing out', [DS.groups([]), DS.groups(null)], [[], 
 /* ---------- the search: an address, never a person ---------- */
 const REC = { address: '12 West 9 Street', unit: '4A', property_name: 'Example House', side: 'list' };
 check('search finds by address as typed, as the address rules spell it, by apartment and by building name', ['west 9', 'W 9th', '12 w 9th st', '4a', 'example house', '12 4A', 'EXAMPLE'].map(q => DS.matches(REC, q, ADDR.normalize)), Array(7).fill(true));
+check('search: the words around an apartment are passed over', ['12 west 9 apt 4a', '12 West 9 St - 4A', '12 west 9 unit 4a', 'Apt. 4A', '12 West 9 Street, #4A', '12 west 9 apt'].map(q => DS.matches(REC, q, ADDR.normalize)).concat(DS.matches(REC, '12 west 9 apt 5b', ADDR.normalize)), [true, true, true, true, true, true, false]);
 check('search: a miss is a miss; an empty search keeps every row', ['east 9', '13 west', '5B', 'Pat Sample', 'We listed it'].map(q => DS.matches(REC, q, ADDR.normalize)).concat([DS.matches(REC, '', ADDR.normalize), DS.matches(REC, '   ', ADDR.normalize)]), [false, false, false, false, false, true, true]);
 check('search never looks at anything but the address, apartment and building name', DS.matches(Object.assign({ name: 'Pat Sample', terms: { referral: 'Pat Sample' }, source_tab: 'Pat Sample' }, REC), 'Pat Sample', ADDR.normalize), false);
 

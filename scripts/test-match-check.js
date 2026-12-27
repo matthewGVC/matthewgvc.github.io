@@ -487,7 +487,7 @@ const CAND = 'GVC - New York/Building Information/100 Example St/4A';
 const noFolder = { drive_folder: null, folder_state: 'unlinked' };
 let m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: CAND, candidateAt: '2026-10-20T06:00:00Z' } })), ctx());
 check('M18: a folder found by the scan replaces M6, fix in the workspace', [has(m18, 'M6').length, has(m18, 'M18').map(m => [m.key, m.text, m.fixAt, m.values])],
-  [0, [['M18', 'A folder for this listing is on Drive at ' + CAND + '. Link it.', 'Matt', { candidate: CAND, stage: 'Live' }]]]);
+  [0, [['M18', 'A folder for this listing is on Drive at ' + CAND + '. Matt links it on its page.', 'Matt', { candidate: CAND, stage: 'Live' }]]]);
 const AIC = 'GVC - New Jersey/New Development/6A - Brickman';
 m18 = M.check(job(Object.assign({}, noFolder, { scan: { candidate: AIC, candidateBy: 'ai', candidateWhy: 'Brickman is the seller and 6A the unit.' } })), ctx());
 check('M18: an AI guess says so, with its reason, and asks for a check (D123)', [has(m18, 'M6').length, has(m18, 'M18').map(m => [m.text, m.fixAt, m.values])],

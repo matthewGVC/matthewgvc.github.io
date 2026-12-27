@@ -640,7 +640,7 @@
           var why = typeof scan.candidateWhy === 'string' ? scan.candidateWhy.replace(/\.\s*$/, '') : '';
           add('M18', 'M18', 'AI guess, not a match: this listing\'s folder may be ' + cand + (why ? ' (' + why + ')' : '') +
             '. Check it before you link it.', { candidate: cand, stage: stage, by: 'ai', why: why }, 'Matt', null, { help: cardOf(job, a) });
-        } else add('M18', 'M18', 'A folder for this listing is on Drive at ' + cand + '. Link it.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
+        } else add('M18', 'M18', 'A folder for this listing is on Drive at ' + cand + '. Matt links it on its page.', { candidate: cand, stage: stage }, 'Matt', null, { help: cardOf(job, a) });
       } else if ((!job.drive_folder || job.folder_state === 'unlinked') && wouldGoOf(job, scan, stage)) {
         var wg = wouldGoOf(job, scan, stage);
         add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
@@ -996,7 +996,7 @@
     M15: 'The estimated listing date has passed while the listing is still in Prep.',
     M16: 'The Point Person has left the team, on a deal still being worked (from Prep to In contract).',
     M17: 'A value you typed differs from DE\'s or Asana\'s.',
-    M18: 'A folder for this listing\'s address is already on Drive, or, marked AI guess, one the AI thinks is the listing\'s. Link it on its page; nothing on Drive moves.',
+    M18: 'A folder for this listing\'s address is already on Drive, or, marked AI guess, one the AI thinks is the listing\'s. Matt links it on its page; nothing on Drive moves.',
     M19: 'DE has a listing at this building that isn\'t linked here; it is probably this one under another unit, or a sale of a rental\'s unit. Fix the unit in Asana or link it. A home offered for both sale and rent is one task, a sale, so Elliman\'s rental of a sale\'s unit is never a line.',
     M20: 'An old starter or library row is the same home as this listing. Archive it.',
     M21: 'The deal has been in contract a long time with no contract closing date, or Asana says it closed but the status is still In contract. Check where it stands.',

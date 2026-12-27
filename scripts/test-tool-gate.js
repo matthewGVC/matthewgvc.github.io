@@ -49,7 +49,7 @@ async function run(browser, opts) {
     calls.push(url);
     const json = (status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     if (url.includes('/auth/v1/token')) {
-      if (opts.slowRefresh) await new Promise(res => setTimeout(res, opts.slowRefresh));
+      if (opts.slowRefresh) await new Promise(res => setTimeout(res, opts.slowRefresh).unref());   // unref: an answer nobody waits for never holds the test open
       if (opts.refresh === 'fail') return json(400, { error: 'invalid_grant' });
       if (opts.refresh === '5xx') return json(503, { error: 'down' });
       return json(200, { access_token: 'NEW-AT', refresh_token: 'NEW-RT', expires_in: 3600 });

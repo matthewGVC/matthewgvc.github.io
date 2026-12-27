@@ -337,10 +337,11 @@
 
   /* the fields that apply to this job: by market, property type and sale or rental.
      A job with no property type yet shows every type-specific field of its market. */
-  function fieldsFor(row) {
+  function fieldsFor(row) { return fieldsIn(FIELDS, row); }
+  function fieldsIn(list, row) {
     var market = row && row.market, rental = !!(row && row.kind === 'rental'), type = typeOf(row), costs = {};
     costsFor(market, type).forEach(function (c) { costs[c.name] = c; });
-    return FIELDS.filter(function (f) {
+    return list.filter(function (f) {
       if (f.cost && !costs[f.name]) return false;
       if (f.markets && market && f.markets.indexOf(market) === -1) return false;
       if (f.types && type && f.types.indexOf(type) === -1) return false;
@@ -442,6 +443,13 @@
     return fieldsFor(Object.assign({}, row, { core: core })).map(function (f) { return entryOf(f, core, row); });
   }
 
+  /* shown()'s entry for one fact, or null when the job has no such fact: the same answer without working out the other forty */
+  function shownOne(core, row, name) {
+    core = core || {};
+    var f = fieldsIn(FIELDS.filter(function (x) { return x.name === name; }), Object.assign({}, row, { core: core }))[0];
+    return f ? entryOf(f, core, row) : null;
+  }
+
   /* the value shown() gives for one fact (null when none), whatever the job's market, type or kind */
   function shownValue(core, row, name) {
     var f = FIELDS.filter(function (x) { return x.name === name; })[0];
@@ -515,6 +523,6 @@
   function isListingUrl(url, id) { return !!id && new RegExp('(^|\\D)' + String(id).replace(/\W/g, '') + '(\\D|$)').test(String(url || '')); }
 
   return { condopSheet: condopSheet, RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
-           READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownValue: shownValue, factSame: factSame,
+           READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownOne: shownOne, shownValue: shownValue, factSame: factSame,
            BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, typeOf: typeOf, typeWord: typeWord, homeKind: homeKind, costsFor: costsFor, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

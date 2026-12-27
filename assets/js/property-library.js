@@ -72,7 +72,8 @@
   var CANT_SIGN_IN = 'Couldn\'t reach sign-in. Try again.';
   function reachError(msg, slow) { var e = new Error(msg); e.reach = true; if (slow) e.slow = true; return e; }
   function signInError(msg) { var e = new Error(msg); e.signIn = true; return e; }
-  function refusedSession(status) { return status === 400 || status === 401 || status === 403; }
+  /* sign-in's own refusal is an object that says why; a page put in between (a hotel's or an office's network) answers 403 too, and is not one */
+  function refusedSession(status, body) { return (status === 400 || status === 401 || status === 403) && !!body && typeof body === 'object' && !!(body.error || body.error_code || body.code || body.msg || body.message); }
 
   /* one request, its answer read as text: { ok, status, text }. ms: how long it may take to start answering (twice that for
      the rest of a long answer); past it the request is dropped and the error is a slow reachError. */
@@ -294,7 +295,7 @@
     return ask('/auth/v1/user', { headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + s.access_token } }, 8000).then(function (r) {
       var u = parsed(r.text);
       if (r.ok && u && u.id) return u;
-      if (again !== true && refusedSession(r.status)) return renew(s).then(function (n) { return askUser(n, true); });
+      if (again !== true && refusedSession(r.status, u)) return renew(s).then(function (n) { return askUser(n, true); });
       throw reachError('Couldn\'t check your account just now. Try again.');
     });
   }
@@ -381,10 +382,13 @@
       loadSession();
       if (!session) throw signInError('You were signed out. Sign in again.');
       if (Date.now() < session.expires_at) return session;
-      return auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token }, 8000)
+      var spent = session.refresh_token;
+      return auth('token?grant_type=refresh_token', { refresh_token: spent }, 8000)
         .then(function (r) {
+          // signed out, or in as someone else, while this was on its way: that stands
+          if (!session || session.refresh_token !== spent) { if (session) return session; throw signInError('You were signed out. Sign in again.'); }
           if (r.ok && r.body.access_token) return keepSession(r.body);
-          if (!refusedSession(r.status)) throw reachError(CANT_SIGN_IN);
+          if (!refusedSession(r.status, r.body)) throw reachError(CANT_SIGN_IN);
           keepSession(null);
           throw signInError('You were signed out. Sign in again.');
         });

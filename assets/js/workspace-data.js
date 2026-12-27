@@ -183,7 +183,8 @@
     var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
     return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()] + ', ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');   // 12-hour, AM / PM
   }
-  function money(n) { return n == null || n === '' || isNaN(n) ? '' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 }); }
+  var DOLLARS = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });   // made once: toLocaleString makes one each call, and the Overview calls it thousands of times
+  function money(n) { return n == null || n === '' || isNaN(n) ? '' : '$' + DOLLARS.format(Number(n)); }
   function same(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
   function web(u) { return typeof u === 'string' && /^https:\/\//.test(u) ? u : null; }
 

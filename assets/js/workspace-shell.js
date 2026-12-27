@@ -35,9 +35,10 @@
                                 (whoAmI().role empty), so a page says so
                                 instead of an empty "all clear" (tune-up B5);
                                 null when the team list couldn't be read
-                                (whoAmI().checkFailed); true when it has a role,
-                                or when whoAmI itself fails (the page's own
-                                read then says what went wrong)
+                                (whoAmI().checkFailed), or nothing answered; true
+                                when it has a role, or when whoAmI fails for
+                                any other reason (the page's own read then
+                                says what went wrong)
      GVC_SHELL.NOT_ON_TEAM      what those pages say when it's false
      GVC_SHELL.CANT_CHECK       what they say when it's null
      shell.setErrors(n)         the Errors count beside the nav item (the Errors page
@@ -81,7 +82,7 @@
     return '<span class="faces">' + (ids || []).map(function (id) {
       var a = A && A(id);
       if (!a) return '<span class="face-n">' + esc(id) + '</span>';
-      return '<span class="face" title="' + esc(a.name) + '"><img src="' + esc(a.photo) + '" alt="' + esc(a.name) + '" loading="lazy"></span>';
+      return '<span class="face" title="' + esc(a.name) + '"><img src="' + esc(a.face) + '" alt="' + esc(a.name) + '" loading="lazy"></span>';
     }).join('') + '</span>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -771,7 +772,7 @@
     return global.GVC_PROPS.whoAmI().then(function (w) {
       if (w && w.checkFailed) return null;
       return !!(w && w.role);
-    }, function () { return true; });
+    }, function (e) { return e && e.reach ? null : true; });
   }
 
   /* ---------- a page that couldn't draw (Jonathan's walkthrough, B1) ----------
@@ -782,7 +783,7 @@
   function missing(needs) { return (needs || []).filter(function (k) { return !global[k]; }); }
   function couldntLoad(o) {
     var gone = missing(o.needs), e = o.e;
-    var net = !gone.length && !!e && e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '');   // the browser's own words for a dropped connection
+    var net = !gone.length && !!e && (e.reach || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message || '')));   // nothing answered: property-library.js's own mark, or the browser's words for a dropped connection
     var slip = !net && (!e || e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError || e instanceof SyntaxError || gone.length > 0);
     if ((slip || net) && global.console) global.console.error(o.title, gone, e);
     var reload = ' <a class="link" id="reloadBtn" href="' + esc(global.location.pathname + global.location.search) + '">Reload the page</a>';

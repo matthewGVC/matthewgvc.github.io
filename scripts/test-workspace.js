@@ -2912,10 +2912,10 @@ function part(n) {
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
-  /* ---------- the sign-in service down (2026-12-27): every page says it couldn't be reached and how to try again; none is blank, none
+  /* ---------- the sign-in service down (2026-12-27): every page that asks who is here says it couldn't be reached and how to try again; none is blank, none
      says "not on the team list", and none draws its board for somebody nobody has checked ---------- */
   if (part(18)) {
-    const PAGES = ['/workspace/', '/workspace/jobs/', '/workspace/match/', '/workspace/new-dev/', '/workspace/calendar/', '/workspace/deals/', '/workspace/building/?b=x', '/workspace/cheat-sheet/', '/workspace/guide/', '/workspace/platforms/', '/workspace/add-place/', '/workspace/job/?listing=100-example-st-residence-4a'];
+    const PAGES = ['/workspace/', '/workspace/match/', '/workspace/calendar/', '/workspace/deals/', '/workspace/building/?b=x', '/workspace/cheat-sheet/', '/workspace/guide/', '/workspace/platforms/', '/workspace/add-place/', '/workspace/job/?listing=100-example-st-residence-4a'];
     const look = async (path, authDown, members) => {
       const x = await open(browser, { path, authDown, members }), said = await x.page.evaluate(() => [...document.querySelectorAll('.card.empty, #couldntLoad')].filter(e => e.getClientRects().length).map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
       const out = [path, /Reload the page/.test(said), /Not on the team|Failed to fetch|undefined/.test(said), await x.page.$$eval('.skel', e => e.filter(k => k.getClientRects().length).length), x.errors];

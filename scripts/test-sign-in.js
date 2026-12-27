@@ -113,6 +113,76 @@ const P = require('../assets/js/property-library.js');
   check('not on the invite list: not a member', (await P.whoAmI()).role, null);
   claimReply = null;
 
+  /* ---------- an outage is not a sign-out (2026-12-27: one 503 at renewal signed people out, and left the office TV on its sign-in box) ---------- */
+  const usual = global.fetch, KEY = 'gvc.props.session';
+  const raw = (status, text) => Promise.resolve({ ok: status < 400, status, json: () => { try { return Promise.resolve(JSON.parse(text)); } catch (e) { return Promise.reject(e); } }, text: () => Promise.resolve(text) });
+  const signedInAs = async () => { global.fetch = usual; membersReply = [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }]; P.signOut(); await P.signIn('karl@gvcrealestateteam.com', 'right'); await P.whoAmI(); };
+  const runOut = () => { P.signedIn(); const k = JSON.parse(store[KEY]); k.expires_at = 0; store[KEY] = JSON.stringify(k); };
+  const reload = () => { delete require.cache[require.resolve('../assets/js/property-library.js')]; return require('../assets/js/property-library.js'); };   // a page opened afresh, from what the browser kept
+  const said = p => p.then(() => null, e => [e.message, !!e.reach, !!e.signIn]);
+  const NO_SIGN_IN = ['Couldn\'t reach sign-in. Try again.', true, false], GONE = ['You were signed out. Sign in again.', false, true];
+  let renewals = 0;
+  const renewWith = answer => { renewals = 0; global.fetch = (u, o) => { if (!/grant_type=refresh_token/.test(u)) return usual(u, o); renewals++; return answer(o); }; };
+  const save = p => p.call('/rest/v1/notes', { method: 'POST', body: '{}' });   // a save never tries twice, so one answer each
+  for (const [name, answer] of [['503', () => reply(503, { msg: 'unavailable' })], ['500 with a web page for an answer', () => raw(502, '<html>Bad gateway</html>')], ['429', () => reply(429, { msg: 'slow down' })],
+    ['a hotel\'s sign-in page for an answer', () => raw(200, '<html>Welcome</html>')]]) {
+    await signedInAs(); runOut(); renewWith(answer);
+    const Q = reload();
+    check('renewal answered ' + name + ': says so, still signed in', [await said(save(Q)), renewals, !!store[KEY], Q.signedIn()], [NO_SIGN_IN, 1, true, true]);
+    global.fetch = (u, o) => /grant_type=refresh_token/.test(u) ? reply(200, { access_token: 'tok-new', refresh_token: 'r2', expires_in: 3600 }) : usual(u, o);
+    check('...and the next ask carries on once sign-in is back', [(await Q.whoAmI()).name, JSON.parse(store[KEY]).access_token], ['Karl Brisard', 'tok-new']);
+  }
+  for (const status of [400, 401, 403]) {
+    await signedInAs(); runOut(); renewWith(() => reply(status, { msg: 'Invalid Refresh Token' }));
+    const Q = reload();
+    check('renewal refused (' + status + '): signed out, plainly', [await said(save(Q)), !!store[KEY], Q.signedIn()], [GONE, false, false]);
+    check('...and after that it asks to sign in', await said(save(Q)), ['Sign in to open the workspace.', false, true]);
+  }
+  await signedInAs(); runOut(); renewWith(() => Promise.reject(new TypeError('Failed to fetch')));
+  let Q = reload();
+  check('renewal with no connection: plain words, still signed in', [await said(save(Q)), !!store[KEY]], [['We couldn\'t reach the workspace. Check your connection, then try again.', true, false], true]);
+
+  await signedInAs(); runOut(); renewWith(() => reply(503, {})); Q = reload();
+  check('ten questions at once in an outage: one renewal between them', [(await Promise.all(Array.from({ length: 10 }, () => said(save(Q))))).every(x => x && x[1]), renewals], [true, 1]);
+
+  /* who is this? an outage is never "not on the team list", and a refusal is asked again with a renewed pass */
+  const userSays = answer => { global.fetch = (u, o) => /auth\/v1\/user/.test(u) ? answer(o) : usual(u, o); };
+  await signedInAs(); userSays(() => reply(503, { msg: 'x' })); Q = reload();
+  check('the account check down: it fails, it does not say nobody', await said(Q.whoAmI()), ['Couldn\'t check your account just now. Try again.', true, false]);
+  await signedInAs(); Q = reload();
+  global.fetch = (u, o) => /grant_type=refresh_token/.test(u) ? reply(200, { access_token: 'tok-new', refresh_token: 'r2', expires_in: 3600 })
+    : /auth\/v1\/user/.test(u) && o.headers.authorization !== 'Bearer tok-new' ? reply(403, { msg: 'token is expired' }) : usual(u, o);
+  check('a pass refused though its time isn\'t up: renewed, and carries on', [(await Q.whoAmI()).name, JSON.parse(store[KEY]).access_token], ['Karl Brisard', 'tok-new']);
+  await signedInAs(); Q = reload(); Q.signedIn();
+  store[KEY] = JSON.stringify({ access_token: 'tok-new', refresh_token: 'r2', expires_at: Date.now() + 3e6 });
+  renewals = 0; global.fetch = (u, o) => { if (/grant_type=refresh_token/.test(u)) renewals++; return /auth\/v1\/user/.test(u) && o.headers.authorization !== 'Bearer tok-new' ? reply(403, { msg: 'token is expired' }) : usual(u, o); };
+  check('a pass refused while another tab holds a newer one: takes that, spends nothing', [(await Q.whoAmI()).name, renewals], ['Karl Brisard', 0]);
+  await signedInAs(); Q = reload();
+  global.fetch = (u, o) => /auth\/v1\/user/.test(u) ? reply(403, { msg: 'session not found' }) : /grant_type=refresh_token/.test(u) ? reply(400, { msg: 'gone' }) : usual(u, o);
+  check('an account that was switched off: signed out', [await said(Q.whoAmI()), !!store[KEY]], [GONE, false]);
+  await signedInAs(); membersReply = []; Q = reload();
+  global.fetch = (u, o) => /claim_member/.test(u) ? reply(503, { message: 'x' }) : usual(u, o);
+  check('taking a place on the team failed: couldn\'t check, never "not on the list"', (await Q.whoAmI()).checkFailed, true);
+
+  /* a read that never answers gives up; a save is never cut off or sent twice */
+  const realTimeout = global.setTimeout; let waited = [];
+  const hang = o => new Promise((_, no) => { if (o.signal) o.signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' }))); });
+  const quick = async fn => { waited = []; global.setTimeout = (f, ms) => { if (ms >= 1000) waited.push(ms); return realTimeout(f, ms >= 1000 ? 5 : ms); }; try { return await fn(); } finally { global.setTimeout = realTimeout; } };
+  await signedInAs(); let asks = 0; global.fetch = (u, o) => { asks++; return hang(o || {}); };
+  check('a read nobody answers: given up after 15 seconds, once, in plain words', [await quick(() => said(P.call('/rest/v1/properties?select=id'))), waited, asks], [['We couldn\'t reach the workspace. Check your connection, then try again.', true, false], [15000], 1]);
+  const o2 = []; global.fetch = (u, o) => { o2.push(!!o.signal); return reply(200, []); };
+  await P.call('/rest/v1/notes', { method: 'POST', body: '{}' }); await P.call('/rest/v1/rpc/tv_board', { method: 'POST', body: '{}' });
+  check('a save has no time limit; the TV\'s board, which only reads, has one', o2, [false, true]);
+  asks = 0; global.fetch = () => { asks++; return Promise.reject(new TypeError('Failed to fetch')); };
+  check('a save with the connection down: sent once, and never the browser\'s own words', [await said(save(P)), asks], [['We couldn\'t reach the workspace. Check your connection, then try again.', true, false], 1]);
+  asks = 0; check('a read with the connection down tries three times', [(await quick(() => said(P.call('/rest/v1/properties'))))[1], asks], [true, 3]);
+  global.fetch = () => reply(500, {});
+  check('the database in trouble: the workspace, not "the library"', (await said(save(P)))[0], 'The workspace isn\'t answering right now. It\'s usually back within a minute, so try again shortly.');
+  global.fetch = usual; P.signOut(); membersReply = [];
+  global.fetch = (u, o) => /grant_type=password/.test(u) ? reply(503, {}) : usual(u, o);
+  check('signing in while sign-in is down: not "that password was not accepted"', await said(P.signIn('karl@gvcrealestateteam.com', 'right')), NO_SIGN_IN);
+  global.fetch = usual;
+
   /* ---------- part 2: the dialog, in a real tool ---------- */
   const BASE = process.env.BASE;
   if (BASE) {
@@ -132,6 +202,7 @@ const P = require('../assets/js/property-library.js');
     await dlg.waitFor({ state: 'visible', timeout: 5000 }).catch(() => {});
     check('dialog opens instead of a prompt', await dlg.isVisible(), true);
     /* the box no longer offers the team password, and an empty email is refused on screen with no request; Cancel closes it and the page stays usable */
+    check('the box says what it opens, and which account', await page.evaluate(() => { const d = document.querySelector('dialog.gvc-signin'); return [d.querySelector('h2').textContent, / Use your @gvcrealestateteam\.com account, not your Elliman email\.$/.test(d.querySelector('.gvc-signin-why').textContent)]; }), ['Sign in to GVC Workspace', true]);
     check('the box does not mention the team password', /team password/i.test(await dlg.innerText()), false);
     check('Google is the one button, focused; the password form waits behind the link', await page.evaluate(() => { const d = document.querySelector('dialog.gvc-signin'), g = d.querySelector('.gvc-signin-google');
       return [document.activeElement === g, g.getBoundingClientRect().height >= 44, d.querySelector('form').getClientRects().length]; }), [true, true, 0]);
@@ -162,8 +233,27 @@ const P = require('../assets/js/property-library.js');
       check('email remembered', await page.evaluate(() => localStorage.getItem('gvc.signin.email')), 'matt@example.com');
     }
     /* 0020: Sign in with Google goes to Supabase's Google door, and back here keeps the session */
+    /* the office TV's box has its own login: no word about a GVC account. Two tabs: signing out in one signs out the other */
+    const two = await browser.newContext(), a = await two.newPage(), b = await two.newPage();
+    for (const t of [a, b]) { await t.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' })); await t.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u","email":"karl@gvcrealestateteam.com"}' })); }
+    await a.goto(BASE + '/tools/todo/', { waitUntil: 'networkidle' });
+    await a.evaluate(() => { GVC_PROPS.askSignIn('Sign in with the office login to show the board.', { password: true }); });
+    check('the TV\'s box: its own line, nothing about a GVC account', await a.textContent('dialog.gvc-signin .gvc-signin-why'), 'Sign in with the office login to show the board.');
+    await a.evaluate(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 3e6 })));
+    await a.reload({ waitUntil: 'networkidle' }); await b.goto(BASE + '/tools/todo/', { waitUntil: 'networkidle' });
+    const were = await b.evaluate(() => GVC_PROPS.signedIn());
+    await Promise.all([b.waitForEvent('load', { timeout: 5000 }).catch(() => {}), a.evaluate(() => GVC_PROPS.signOut())]);
+    check('signed out in one tab: the other goes too', [were, await b.evaluate(() => GVC_PROPS.signedIn())], [true, false]);
+    // again, with the first sign-out's mark still there (a password sign-in leaves it)
+    await a.evaluate(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't2', refresh_token: 'r', expires_at: Date.now() + 3e6 })));
+    await a.reload({ waitUntil: 'networkidle' }); await b.reload({ waitUntil: 'networkidle' });
+    const again = await b.evaluate(() => GVC_PROPS.signedIn());
+    await Promise.all([b.waitForEvent('load', { timeout: 5000 }).catch(() => {}), a.evaluate(() => GVC_PROPS.signOut())]);
+    check('...and so does a second sign-out', [again, await b.evaluate(() => GVC_PROPS.signedIn())], [true, false]);
+    await two.close();
     const p3 = await browser.newPage();
     await p3.route('**/rest/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await p3.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u","email":"karl@gvcrealestateteam.com"}' }));
     await p3.route('**/auth/v1/authorize**', r => r.fulfill({ status: 200, contentType: 'text/html', body: 'google' }));
     await p3.goto(BASE + '/tools/todo/', { waitUntil: 'networkidle' });
     await p3.click('#btnSignIn');

@@ -14,8 +14,8 @@
  * host page's DOM (it parses into a detached Document).
  *
  * Each ported function is commented with the name of the Python function it
- * mirrors. The pipeline order in convertFloorplanSVG() matches the Python
- * convert() exactly.
+ * mirrors, in the Python convert()'s order; name_layers names the groups where
+ * they are here, and moves nothing.
  * ==========================================================================*/
 (function () {
   "use strict";
@@ -41,17 +41,6 @@
 
   var SVG_NS     = "http://www.w3.org/2000/svg";
   var INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape";
-
-  // ── Lightweight progress log (replaces Python print) ──────────────────────
-  // Messages are pushed here for optional debugging; nothing is printed.
-  if (typeof window !== "undefined" && !window.__floorplanLog) {
-    window.__floorplanLog = [];
-  }
-  function log(msg) {
-    if (typeof window !== "undefined" && window.__floorplanLog) {
-      window.__floorplanLog.push(msg);
-    }
-  }
 
   // ── DOM helper utilities (map Python lxml idioms to the SVG DOM) ───────────
 
@@ -93,13 +82,6 @@
       p = p.parentNode;
     }
     return out;
-  }
-
-  // Python elem.iterancestors("{ns}g") — ancestors filtered by localName.
-  function iterAncestorsByLocal(el, local) {
-    return iterAncestors(el).filter(function (a) {
-      return a.localName === local;
-    });
   }
 
   // get/set attribute wrappers that treat missing attrs like Python's
@@ -398,8 +380,6 @@
     for (var r = 0; r < toRemove.length; r++) {
       toRemove[r].parent.removeChild(toRemove[r].elem);
     }
-
-    log("     (removed " + toRemove.length + " dimension markers)");
   }
 
   // ── strip_pure_white_blocks ───────────────────────────────────────────────
@@ -463,21 +443,12 @@
         }
       } catch (e) { /* ignore */ }
     }
-
-    log("     (removed " + toRemove.length + " white-fill no-stroke elements)");
-  }
-
-  // ── fix_opening_fills ─────────────────────────────────────────────────────
-  // No-op (Python only prints). Door/window opening groups are left untouched.
-  function fixOpeningFills(root) {
-    log("     (opening fills left as-is — white polygon is the wall gap)");
   }
 
   // ── fix_stroke_alignment ──────────────────────────────────────────────────
   // For every dark-fill <g>, set stroke="none" to remove outward stroke bleed.
   function fixStrokeAlignment(root) {
     var DARK = { "#000000": 1, "#000": 1, "black": 1, "#00273a": 1 };
-    var modified = 0;
 
     var gs = iterByLocal(root, "g");
     for (var i = 0; i < gs.length; i++) {
@@ -492,11 +463,8 @@
           style = style.replace(/stroke-width:\s*[\d.]+/, "stroke-width: 0");
           elem.setAttribute("style", style);
         }
-        modified++;
       }
     }
-
-    log("     (removed stroke from " + modified + " dark-fill wall groups)");
   }
 
   // ── fix_quote_characters ──────────────────────────────────────────────────
@@ -512,27 +480,21 @@
   // ── process_quote_characters ──────────────────────────────────────────────
   // Apply typographic prime/double-prime to all dimension text nodes.
   function processQuoteCharacters(root) {
-    var count = 0;
     var texts = iterByLocal(root, "text");
     for (var i = 0; i < texts.length; i++) {
       var elem = texts[i];
-      var changed = false;
       var et = directText(elem);
       if (et && isDimensionText(et)) {
         setDirectText(elem, fixQuoteCharacters(et));
-        changed = true;
       }
       var tspans = iterByLocal(elem, "tspan");
       for (var s = 0; s < tspans.length; s++) {
         var tt = directText(tspans[s]);
         if (tt && isDimensionText(tt)) {
           setDirectText(tspans[s], fixQuoteCharacters(tt));
-          changed = true;
         }
       }
-      if (changed) count++;
     }
-    log("     (updated " + count + " dimension labels)");
   }
 
   // ── resolve_transforms ────────────────────────────────────────────────────
@@ -671,332 +633,45 @@
       // parent.insert(idx, rect) — insert before the text element.
       parent.insertBefore(rect, textElem);
     }
-
-    log("     (added " + texts.length + " tight background boxes)");
   }
 
-  // ── organize_layers ───────────────────────────────────────────────────────
-  // Reorganize SVG into clean named layer groups:
-  // Background, Walls, Door Gaps, Doors, Window Gaps, Windows, Fixtures, Text.
-  function organizeLayers(root) {
-    var ORG_NAVY = "#00273a";
+  // ── name_layers ───────────────────────────────────────────────────────────
+  // Name the plan's own groups so Illustrator and Inkscape list them as Walls, Doors, Windows and Fixtures.
+  // Nothing moves: a CubiCasa part takes its place, scale, colour and line weight from the groups around it, so a part
+  // lifted into a layer of its own lands in the wrong spot, turns black or disappears.
+  function nameLayers(root) {
     var WHITE_SET = { "#ffffff": 1, "#fff": 1, "white": 1 };
-    var DARK_SET = {};
-    DARK_SET[ORG_NAVY] = 1;
-    DARK_SET["#000000"] = 1;
-    DARK_SET["#000"] = 1;
-    DARK_SET["black"] = 1;
+    var DARK_SET = { "#00273a": 1, "#000000": 1, "#000": 1, "black": 1 };
+    var counts = {};
 
-    var doc = root.ownerDocument;
-
-    function sp(elem) {
-      return parseStyle(getAttr(elem, "style", "") || "");
-    }
-
-    function hasTag(elem, name) {
-      var all = iterAll(elem);
-      for (var i = 0; i < all.length; i++) {
-        if (all[i].localName === name) return true;
-      }
-      return false;
-    }
-
-    function isDrawingGroup(elem) {
-      var all = iterAll(elem);
-      for (var i = 0; i < all.length; i++) {
-        var ln = all[i].localName;
-        if (ln === "path" || ln === "line" || ln === "polyline" ||
-            ln === "circle" || ln === "ellipse" || ln === "rect") {
-          return true;
-        }
-      }
-      return false;
-    }
-
-    function stampStroke(group, strokeVal) {
-      var all = iterAll(group);
-      for (var i = 0; i < all.length; i++) {
-        var d = all[i];
-        var ln = d.localName;
-        if (ln === "path" || ln === "line" || ln === "polyline" ||
-            ln === "circle" || ln === "ellipse" || ln === "rect") {
-          if (!getAttr(d, "stroke")) d.setAttribute("stroke", strokeVal);
-        }
-      }
-    }
-
-    function classify(g) {
+    function kindOf(g) {
       var fill = (getAttr(g, "fill", "") || "").toLowerCase().trim();
       var stroke = (getAttr(g, "stroke", "") || "").toLowerCase().trim();
-      var fo = Object.prototype.hasOwnProperty.call(sp(g), "fill-opacity")
-        ? sp(g)["fill-opacity"]
-        : "1";
-      if (fill in DARK_SET) return "walls";
-      if (fill in WHITE_SET) {
-        if (fo === "0") return "fixtures";
-        if (fo === "1" && stroke !== "none" && stroke !== "") {
-          return hasTag(g, "path") ? "doors" : "windows";
-        }
-      }
+      if (fill in DARK_SET) return "Walls";
+      if (!(fill in WHITE_SET)) return null;
+      var fo = parseStyle(getAttr(g, "style", "") || "")["fill-opacity"] || "1";
+      if (fo === "0") return "Fixtures";
+      if (fo === "1" && stroke !== "none" && stroke !== "") return iterByLocal(g, "path").length ? "Doors" : "Windows";
       return null;
     }
 
-    function makeLayer(label, layerId) {
-      var g = createSvgEl(doc, "g");
-      g.setAttribute("id", layerId);
-      g.setAttribute("inkscape:label", label);
-      g.setAttribute("inkscape:groupmode", "layer");
-      g.setAttribute("style", "display:inline");
-      return g;
+    function name(g, label) {
+      counts[label] = (counts[label] || 0) + 1;
+      g.setAttributeNS(INKSCAPE_NS, "inkscape:label", label + (counts[label] > 1 ? " " + counts[label] : ""));
+      g.setAttributeNS(INKSCAPE_NS, "inkscape:groupmode", "layer");
     }
 
-    // Find the structural container: the <g> with the most direct <g> children
-    // that classify to a known category.
-    var bestParent = null;
-    var bestCount = 0;
-    var allGs = iterByLocal(root, "g");
-    for (var gi = 0; gi < allGs.length; gi++) {
-      var g = allGs[gi];
-      var n = 0;
-      var directChildren = childElements(g);
-      for (var c = 0; c < directChildren.length; c++) {
-        if (directChildren[c].localName === "g" && classify(directChildren[c]) !== null) {
-          n++;
-        }
-      }
-      if (n > bestCount) {
-        bestCount = n;
-        bestParent = g;
-      }
-    }
-
-    if (bestParent === null || bestCount < 3) {
-      log("     (organize_layers: structural container not found -- skipped)");
-      return;
-    }
-
-    // Find the 0.4756 scale group among ancestors.
-    var scaleGroup = null;
-    var gAncestors = iterAncestorsByLocal(bestParent, "g");
-    for (var ai = 0; ai < gAncestors.length; ai++) {
-      if ((getAttr(gAncestors[ai], "transform", "") || "").indexOf("0.4756") !== -1) {
-        scaleGroup = gAncestors[ai];
-        break;
-      }
-    }
-
-    // Find the text section: a sibling of the scale group containing <text>.
-    var textSection = null;
-    if (scaleGroup !== null) {
-      var parentOfScale = scaleGroup.parentNode;
-      if (parentOfScale && parentOfScale.nodeType === 1) {
-        var sibs = childElements(parentOfScale);
-        for (var si = 0; si < sibs.length; si++) {
-          var sib = sibs[si];
-          if (sib !== scaleGroup) {
-            if (hasTag(sib, "text")) {
-              textSection = sib;
-              break;
-            }
-          }
-        }
-      }
-    }
-
-    // Find the background wrapper: a child of the scale group (not on the
-    // ancestor chain of best_parent) containing a white <rect>.
-    var bgWrapper = null;
-    if (scaleGroup !== null) {
-      var ancestorIds = [];
-      var bpAncestors = iterAncestors(bestParent);
-      for (var bpi = 0; bpi < bpAncestors.length; bpi++) {
-        ancestorIds.push(bpAncestors[bpi]);
-      }
-      var scaleChildren = childElements(scaleGroup);
-      for (var sc = 0; sc < scaleChildren.length; sc++) {
-        var child = scaleChildren[sc];
-        if (ancestorIds.indexOf(child) === -1) {
-          var rects = iterByLocal(child, "rect");
-          for (var ri = 0; ri < rects.length; ri++) {
-            if ((getAttr(rects[ri], "fill", "") || "").toLowerCase() in WHITE_SET) {
-              bgWrapper = child;
-              break;
-            }
-          }
-        }
-        if (bgWrapper !== null) break;
-      }
-    }
-
-    var buckets = {
-      "walls": [],
-      "door-gaps": [],
-      "doors": [],
-      "window-gaps": [],
-      "windows": [],
-      "fixtures": [],
-    };
-
-    var bpChildren = childElements(bestParent);
-    for (var bci = 0; bci < bpChildren.length; bci++) {
-      var bchild = bpChildren[bci];
-      if (bchild.localName !== "g") continue;
-      var cat = classify(bchild);
-      if (cat === null) continue;
-      bestParent.removeChild(bchild);
-
-      if (cat === "doors" || cat === "windows") {
-        var parentFill = getAttr(bchild, "fill", "#ffffff");
-        var parentStroke = getAttr(bchild, "stroke", ORG_NAVY);
-        var parentSw = sp(bchild)["stroke-width"] || getAttr(bchild, "stroke-width", "1");
-        var gapElems = [];
-        var drawElems = [];
-
-        var subs = childElements(bchild);
-        for (var subi = 0; subi < subs.length; subi++) {
-          var sub = subs[subi];
-          var stag = sub.localName;
-          if (stag === "polygon") {
-            if (!getAttr(sub, "fill")) sub.setAttribute("fill", parentFill);
-            sub.setAttribute("stroke", "none");
-            gapElems.push(sub);
-          } else if (stag === "g") {
-            if (isDrawingGroup(sub)) {
-              if (!getAttr(sub, "stroke")) sub.setAttribute("stroke", parentStroke);
-              stampStroke(sub, parentStroke);
-              var existing = (getAttr(sub, "style", "") || "").trim();
-              var swPart = "stroke-width: " + parentSw;
-              sub.setAttribute("style", existing ? (swPart + "; " + existing) : swPart);
-              drawElems.push(sub);
-            } else {
-              if (!getAttr(sub, "fill")) sub.setAttribute("fill", parentFill);
-              sub.setAttribute("stroke", "none");
-              gapElems.push(sub);
-            }
-          } else if (stag === "line" || stag === "path" || stag === "polyline" ||
-                     stag === "circle" || stag === "ellipse" || stag === "rect") {
-            if (!getAttr(sub, "stroke")) sub.setAttribute("stroke", parentStroke);
-            if (!getAttr(sub, "stroke-width")) sub.setAttribute("stroke-width", parentSw);
-            drawElems.push(sub);
-          }
-        }
-
-        var gapKey = cat === "doors" ? "door-gaps" : "window-gaps";
-        pushAll(buckets[gapKey], gapElems);
-        pushAll(buckets[cat], drawElems);
-
-      } else if (cat === "walls") {
-        // Door/window opening groups nested inside wall groups.
-        var dwChildren = [];
-        var wsubs = childElements(bchild);
-        for (var wsi = 0; wsi < wsubs.length; wsi++) {
-          var wsub = wsubs[wsi];
-          if (wsub.localName !== "g") continue;
-          var subFill = (getAttr(wsub, "fill", "") || "").toLowerCase().trim();
-          var subStroke = (getAttr(wsub, "stroke", "") || "").toLowerCase().trim();
-          var subFo = Object.prototype.hasOwnProperty.call(sp(wsub), "fill-opacity")
-            ? sp(wsub)["fill-opacity"]
-            : "1";
-          if ((subFill in WHITE_SET) && subStroke !== "none" && subStroke !== "" && subFo === "1") {
-            dwChildren.push(wsub);
-          }
-        }
-
-        for (var dwi = 0; dwi < dwChildren.length; dwi++) {
-          var dw = dwChildren[dwi];
-          bchild.removeChild(dw);
-          var dwFill = getAttr(dw, "fill", "#ffffff");
-          var dwStroke = getAttr(dw, "stroke", ORG_NAVY);
-          var dwSw = Object.prototype.hasOwnProperty.call(sp(dw), "stroke-width")
-            ? sp(dw)["stroke-width"]
-            : "1";
-          var isDoor = hasTag(dw, "path");
-
-          var dwsubs = childElements(dw);
-          for (var dsi = 0; dsi < dwsubs.length; dsi++) {
-            var dsub = dwsubs[dsi];
-            var dstag = dsub.localName;
-            if (dstag === "polygon") {
-              if (!getAttr(dsub, "fill")) dsub.setAttribute("fill", dwFill);
-              dsub.setAttribute("stroke", "none");
-              var gk = isDoor ? "door-gaps" : "window-gaps";
-              buckets[gk].push(dsub);
-            } else if (dstag === "g") {
-              if (isDrawingGroup(dsub)) {
-                if (!getAttr(dsub, "stroke")) dsub.setAttribute("stroke", dwStroke);
-                stampStroke(dsub, dwStroke);
-                var dexisting = (getAttr(dsub, "style", "") || "").trim();
-                var dswPart = "stroke-width: " + dwSw;
-                dsub.setAttribute("style", dexisting ? (dswPart + "; " + dexisting) : dswPart);
-                var drawKey = isDoor ? "doors" : "windows";
-                buckets[drawKey].push(dsub);
-              } else {
-                if (!getAttr(dsub, "fill")) dsub.setAttribute("fill", dwFill);
-                dsub.setAttribute("stroke", "none");
-                var gk2 = isDoor ? "door-gaps" : "window-gaps";
-                buckets[gk2].push(dsub);
-              }
-            }
-          }
-        }
-
-        buckets["walls"].push(bchild);
-
-      } else {
-        buckets[cat].push(bchild);
-      }
-    }
-
-    var LAYER_DEFS = [
-      ["walls", "Walls", "walls"],
-      ["door-gaps", "Door Gaps", "door-gaps"],
-      ["doors", "Doors", "doors"],
-      ["window-gaps", "Window Gaps", "window-gaps"],
-      ["windows", "Windows", "windows"],
-      ["fixtures", "Fixtures", "fixtures"],
-    ];
-
-    var counts = {};
-    for (var ld = 0; ld < LAYER_DEFS.length; ld++) {
-      var bucketKey = LAYER_DEFS[ld][0];
-      var label = LAYER_DEFS[ld][1];
-      var layerId = LAYER_DEFS[ld][2];
-      var elems = buckets[bucketKey];
-      counts[label] = elems.length;
-      if (elems.length === 0) continue;
-      var layer = makeLayer(label, layerId);
-      for (var ei = 0; ei < elems.length; ei++) {
-        layer.appendChild(elems[ei]);
-      }
-      bestParent.appendChild(layer);
-    }
-
-    if (bgWrapper !== null) {
-      bgWrapper.setAttribute("id", "background");
-      bgWrapper.setAttribute("inkscape:label", "Background");
-      bgWrapper.setAttribute("inkscape:groupmode", "layer");
-    }
-
-    if (textSection !== null) {
-      textSection.setAttribute("id", "text");
-      textSection.setAttribute("inkscape:label", "Text");
-      textSection.setAttribute("inkscape:groupmode", "layer");
-      counts["Text"] = iterByLocal(textSection, "text").length;
-      // Move text layer to end so it renders on top.
-      var tsParent = textSection.parentNode;
-      if (tsParent && tsParent.nodeType === 1) {
-        tsParent.removeChild(textSection);
-        tsParent.appendChild(textSection);
-      }
-    }
-
-    var summaryParts = [];
-    for (var ck in counts) {
-      if (Object.prototype.hasOwnProperty.call(counts, ck) && counts[ck]) {
-        summaryParts.push(ck + "=" + counts[ck]);
-      }
-    }
-    log("     (" + summaryParts.join("  ") + ")");
+    // the container: the <g> holding the most groups of a known kind
+    var best = null, most = 2, groups = iterByLocal(root, "g");
+    groups.forEach(function (g) {
+      var n = childElements(g).filter(function (c) { return c.localName === "g" && kindOf(c); }).length;
+      if (n > most) { most = n; best = g; }
+    });
+    if (!best) return;
+    childElements(best).forEach(function (c) {
+      var kind = c.localName === "g" && kindOf(c);
+      if (kind) name(c, kind);
+    });
   }
 
   // ── add_google_fonts_style ────────────────────────────────────────────────
@@ -1075,15 +750,8 @@
     return isNaN(v) ? null : v;
   }
 
-  function pushAll(arr, items) {
-    for (var i = 0; i < items.length; i++) arr.push(items[i]);
-  }
-
   // ── convert() pipeline ────────────────────────────────────────────────────
   function convertFloorplanSVG(svgText) {
-    // Reset the debug log for this run (keeps the function self-contained).
-    if (typeof window !== "undefined") window.__floorplanLog = [];
-
     var doc = new DOMParser().parseFromString(svgText, "image/svg+xml");
     var root = doc.documentElement;
 
@@ -1100,47 +768,20 @@
     }
 
     normalizeViewbox(root);
-    log("  → ViewBox normalized");
-
     processColors(root);
-    log("  → Colors remapped to GVC palette");
-
     processStrokeWeights(root);
-    log("  → Stroke weights normalized");
-
     processText(root);
-    log("  → Fonts, weights, and text processed");
-
     stripCubicasaGroups(root);
-    log("  → CubiCasa footer stripped");
-
     stripDimensionMarkers(root);
-    log("  → Dimension arrow markers removed");
-
     stripPureWhiteBlocks(root);
-    log("  → Pure white blocks removed");
-
-    fixOpeningFills(root);
-    log("  → Door/window opening fills set to none");
-
     fixStrokeAlignment(root);
-    log("  → Stroke alignment fixed (dark fills: stroke removed)");
-
     processQuoteCharacters(root);
-    log("  → Typographic primes applied to dimensions");
-
     addTextBackgroundBoxes(root);
-    log("  → White background boxes added behind text");
-
-    organizeLayers(root);
-    log("  → SVG layers organized");
-
+    nameLayers(root);
     addGoogleFontsStyle(root);
-    log("  → Google Fonts import injected");
-
     var serialized = new XMLSerializer().serializeToString(doc);
-    // Match Python xml_declaration=True.
-    return '<?xml version="1.0" encoding="UTF-8"?>\n' + serialized;
+    // one XML header, first: a file saved from Illustrator brings its own, and two make a file nothing can open
+    return '<?xml version="1.0" encoding="UTF-8"?>\n' + serialized.replace(/^\s*<\?xml[^>]*\?>\s*/, "");
   }
 
   // Expose exactly one global.

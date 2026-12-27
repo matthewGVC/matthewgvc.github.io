@@ -1,7 +1,13 @@
 /* ============================================================
    CALENDAR EVAL (stage 10, Task 10): which model is accurate enough to decide what is work?
 
-     node scripts/calendar-eval.js <labels.jsonl> --model <id> [--sample <sample.jsonl>] [--limit n]
+     node scripts/calendar-eval.js <labels.jsonl> --model <id> [--sample <sample.jsonl>] [--limit n] [--subscription]
+
+   --subscription asks through this PC's Claude Code sign-in (helper/claude-via.js), never the paid key. It stays inside the
+   150 questions a day the subscription is allowed, counted with the desktop app's own (usage.json, read before each
+   question, never written), so the whole set takes several nights: the answers are kept in
+   exports\calendar-eval-<model>-answers.json and each run carries on, the likeliest to go wrong first. It is scored
+   when every label has an answer.
 
    <labels.jsonl> is exports\calendar-labels-<date-time>.jsonl, one line per labelled group:
      { key, work: yes|no|unsure, kind, cancelled, place: <places.id or null>, sample: <file name> }
@@ -57,6 +63,45 @@ async function mapLimit(xs, n, fn) {
 
 const pct = (a, b) => b ? (100 * a / b).toFixed(1) + '%' + ' (' + a + '/' + b + ')' : 'n/a (0)';
 
+/* personal events first (none may be judged work), then buyer showings, then cancelled ones; a label of "unsure" is barely scored, so last */
+const risk = l => (l.work === 'no' ? 0 : l.work === 'unsure' ? 4 : l.kind === 'buyer_showing' ? 1 : l.cancelled ? 2 : 3);
+
+const DAY_LIMIT = 150, SPARE = 10;   // the subscription's allowance for a day (claude-via.js CLI_A_DAY), less a few left for the app
+/* o: { labels, byKey, places, model, home, file, ask?, now? } → { <key>: verdict } of all that are answered so far */
+async function overNights(o) {
+  const now = o.now || Date.now, p = n => String(n).padStart(2, '0');
+  const today = () => { const d = new Date(now()); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+  let s = { model: o.model, day: '', asked: 0, answers: {} };
+  if (fs.existsSync(o.file)) s = JSON.parse(fs.readFileSync(o.file, 'utf8'));   // a damaged file stops the run: its answers aren't thrown away
+  const save = () => { fs.writeFileSync(o.file + '.tmp', JSON.stringify(s)); fs.renameSync(o.file + '.tmp', o.file); };
+  const appAsked = () => {
+    const f = path.join(o.home, 'usage.json');
+    if (!fs.existsSync(f)) return 0;
+    const u = JSON.parse(fs.readFileSync(f, 'utf8'));
+    return u.day === today() ? Number(u.claude) || 0 : 0;
+  };
+  const cli = o.ask || require('../helper/claude-via.js').cliAsk({ model: o.model });
+  const ask = async (prompt, schema) => {
+    if (s.day !== today()) { s.day = today(); s.asked = 0; }
+    if (s.asked + appAsked() >= DAY_LIMIT - SPARE) throw Object.assign(new Error('today\'s questions are used'), { stop: true });
+    s.asked++; save();   // counted before it is asked, so a crash never asks for free
+    return cli(prompt, schema);
+  };
+  let failedInARow = 0;
+  for (const l of o.labels.filter(x => !s.answers[x.key]).sort((a, b) => risk(a) - risk(b))) {
+    const g = o.byKey[l.key];
+    try {
+      s.answers[l.key] = await C.verdict({ ask, group: g, candidates: M.candidates(g, o.places, { agentIds: agentsOf(g) }) });
+      failedInARow = 0; save();
+    } catch (e) {
+      if (e.stop) break;
+      if (e.status >= 400 && e.status < 500) { console.log('Stopped: ' + e.message); break; }   // not signed in, or the subscription's own limit
+      if (++failedInARow >= 3) { console.log('Stopped after three failures in a row: ' + e.message); break; }
+    }
+  }
+  return s.answers;
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const opt = n => { const i = args.indexOf('--' + n); return i === -1 ? null : args[i + 1]; };
@@ -68,8 +113,9 @@ async function main() {
   const sampleFile = opt('sample') || path.join(EXPORTS, labels[0].sample);
 
   const cfg = require('../helper/config.js').loadConfig();
-  const ask = C.makeAsk(cfg, { model });
-  if (!ask) { console.log('No Anthropic key in the helper config.'); process.exit(1); }
+  const sub = args.includes('--subscription');
+  const ask = sub ? null : C.makeAsk(cfg, { model });
+  if (!ask && !sub) { console.log('No Anthropic key in the helper config.'); process.exit(1); }
   const { createClient } = require('../helper/supabase.js');
   const places = await createClient(cfg).select('places', {}, 'id,address,town,label,market,key');   // read only
 
@@ -77,6 +123,13 @@ async function main() {
   groups.forEach(g => { byKey[g.key] = g; });
   const missing = labels.filter(l => !byKey[l.key]);
   if (missing.length) { console.log(missing.length + ' labelled keys are not in the sample (first: ' + missing[0].key + '). Wrong sample?'); process.exit(1); }
+
+  let kept = null;
+  if (sub) {
+    kept = await overNights({ labels, byKey, places, model, home: cfg.home, file: path.join(EXPORTS, 'calendar-eval-' + model.replace(/[^\w.-]/g, '') + '-answers.json') });
+    const left = labels.filter(l => !kept[l.key]).length;
+    if (left) { console.log(labels.length - left + ' of ' + labels.length + ' answered, ' + left + ' to go. Run it again another day.'); return; }
+  }
 
   const ask1 = async (g, cands) => {
     for (let t = 0; ; t++) {
@@ -87,7 +140,7 @@ async function main() {
   const t0 = Date.now();
   const results = await mapLimit(labels, 5, async l => {
     const g = byKey[l.key], cands = M.candidates(g, places, { agentIds: agentsOf(g) });   // the same hint the job gives (job.js agentsOf, before a verdict)
-    const v = await ask1(g, cands);
+    const v = kept ? kept[l.key] : await ask1(g, cands);
     return { l, g, cands, v };
   });
 
@@ -139,4 +192,4 @@ async function main() {
 
 if (require.main === module) main().catch(e => { console.log('Failed: ' + e.message); process.exit(1); });
 
-module.exports = { groupsFromSample, readLabels };
+module.exports = { groupsFromSample, readLabels, overNights };

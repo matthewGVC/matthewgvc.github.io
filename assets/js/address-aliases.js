@@ -15,7 +15,8 @@
    (a unit after " - "), NJ "619 Bradley Ave, Brielle - 1st" (a town after
    the comma, then a note), "207 Example Ct - Brick" (a town after " - "),
    FL "200 E Boca Raton Rd - B" (a single capital letter is a unit),
-   the 2025 long form "250 East 99th Street, Apt. 504", and two houses on
+   the 2025 long form "250 East 99th Street, Apt. 504", a unit typed with no
+   comma ("435 E57 #12B", "Apt 12B", "Unit 12B"), and two houses on
    one lot as "(House 1)" / "(House 2)".
      same(a, b)        one address: street, house number and unit must agree
                        ("555 W59 - PHC" is not "555 W59"); a town may be on one
@@ -118,6 +119,19 @@
     return /\d/.test(t) || /^[A-Z]$/.test(t) || /^(PH\d{0,2}[A-Z]?|PENTHOUSE|TH|GARDEN)$/i.test(t);
   }
 
+  /* the unit written straight after the street, no dash or comma: "435 E57 #12B", "Apt 12B", "Unit 12B". With no such word
+     ("435 E57 12B") only a number and one letter counts, and only after a finished street ("E57", "Park Ave"), so
+     "123 Route 35N" stays a street. A number has to come first: "Unit 4" alone is no address. */
+  var MARKED = /^(\d\S*\s+\S.*?)\s+(#|(?:APT|APARTMENT|UNIT|SUITE)\b\.?\s*#?)\s*([A-Z0-9][A-Z0-9\/-]*)$/i;
+  var BARE = /^(\d\S*\s+(?:.*\s)?(\S+))\s+(\d+[A-Z])$/i;
+  function unitAfterStreet(street) {
+    var m = MARKED.exec(street);
+    if (m && (m[2] === '#' || unitLike(m[3]))) return { street: m[1], unit: m[3] };
+    var b = BARE.exec(street);
+    if (b && (/^[NSEW]\d+(ST|ND|RD|TH)?$/i.test(b[2]) || (/\s\S+\s/.test(b[1]) && parts(b[1]).type))) return { street: b[1], unit: b[3] };
+    return null;
+  }
+
   function splitName(name) {
     var out = { street: '', unit: '', town: '', house: '' };
     var s = String(name || '').replace(/\s+/g, ' ').trim();
@@ -131,6 +145,8 @@
       var tail = first[1].trim();
       if (unitLike(tail)) out.unit = tail; else out.town = tail;
     }
+    var after = out.unit ? null : unitAfterStreet(out.street);
+    if (after) { out.street = after.street.replace(/\s*[\u2013\u2014-]+$/, ''); out.unit = after.unit; }
     segs.forEach(function (seg) {
       var u = /^(?:APT|APARTMENT|UNIT|SUITE|#)\.?\s*(.+)$/i.exec(seg);
       if (u && !out.unit) { out.unit = u[1].split(/\s+-\s+/)[0].trim(); return; }

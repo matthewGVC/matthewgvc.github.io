@@ -80,6 +80,13 @@ check('split NJ " - town" name', A.splitName('207 Example Ct - Brick'), { street
 check('a lettered unit reads as a unit (Le Reve B, C, E)', A.splitName('200 E Boca Raton Rd - B'), { street: '200 E Boca Raton Rd', unit: 'B', town: '', house: '' });
 check('a town after " - " is still a town', A.splitName('207 McKinley Ct - Brick'), { street: '207 McKinley Ct', unit: '', town: 'Brick', house: '' });
 check('split long form', A.splitName('250 East 99th Street, Apt. 504'), { street: '250 East 99th Street', unit: '504', town: '', house: '' });
+const at = n => { const s = A.splitName(n); return [s.street, s.unit]; };
+check('a unit with no comma: #, Apt and Unit', ['435 E57 #12B', '435 E57 # 12B', '435 E57 Apt 12B', '435 E57 apt. #12B', '435 E57 Unit 12B', '435 E57 Apartment PHC'].map(at),
+  [...Array(5).fill(['435 E57', '12B']), ['435 E57', 'PHC']]);
+check('a bare unit only after a finished street', ['435 E57 12B', '1050 Park Ave 4A', '100 East 9th Street 7C'].map(at), [['435 E57', '12B'], ['1050 Park Ave', '4A'], ['100 East 9th Street', '7C']]);
+check('a street name is never cut', ['123 Route 35N', '435 E57 12', '12 Unit St', '58 Avenue B', '9 Apt Hill Rd', '200 E 57th', '14 Main St 3rd'].map(at),
+  ['123 Route 35N', '435 E57 12', '12 Unit St', '58 Avenue B', '9 Apt Hill Rd', '200 E 57th', '14 Main St 3rd'].map(n => [n, '']));
+check('no comma, and still the same home', [A.same('435 E57 #12B', '435 E57 - 12B'), A.same('435 East 57th Street Apt 12B', '435 E57 - 12B'), A.same('435 E57 #12B', '435 E57 - 12C')], [true, true, false]);
 check('split house', A.splitName('405 Old Bridge Rd (House 2)'), { street: '405 Old Bridge Rd', unit: '', town: '', house: '2' });
 check('split combined unit', A.splitName('401 E89 - 18/19E'), { street: '401 E89', unit: '18/19E', town: '', house: '' });
 check('split trims whitespace', A.splitName('  12 Dup Street - 4A\n'), { street: '12 Dup Street', unit: '4A', town: '', house: '' });

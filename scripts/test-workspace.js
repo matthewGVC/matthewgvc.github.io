@@ -526,6 +526,20 @@ function part(n) {
   await t.page.waitForTimeout(400);
   check('dismiss: conflict refused, nothing logged', [(await text(t.page, '.mline[data-key="M3"] .msg')).includes('Someone changed'), t.writes.some(w => /^POST changes/.test(w))], [true, false]);
   await t.ctx.close();
+  /* "12 to fix" on an Overview row: all of it inside its own column, clear of the name, the faces and the arrow, on a phone and a computer */
+  for (const width of [390, 768, 1280]) {
+    const R = rowsFor(), m = R.properties.find(x => x.id === 'p1').match;
+    m.dismissed = {}; m.list = Array.from({ length: 12 }, (_, i) => Object.assign({}, m.list[0], { key: 'M3:made-up-' + i }));
+    t = await open(browser, { path: '/workspace/', rows: R, viewport: { width, height: 900 } });
+    await t.page.waitForSelector('a.pj[href*="100-example"] .pj-e');
+    check('overview at ' + width + ' px: a two-digit count fits', await t.page.$eval('a.pj[href*="100-example"]', a => {
+      const box = e => e.getBoundingClientRect(), e = a.querySelector('.pj-e'), r = document.createRange(); r.selectNodeContents(e);
+      const w = box(r), row = box(a), hits = [...a.querySelectorAll('.pj-n b, .pj-n .chip, .pj-m, .pj-d, .faces > *, .ph-caret-right')].filter(o => { const b = box(o); return b.width && b.left < w.right - 0.5 && b.right > w.left + 0.5 && b.top < w.bottom - 0.5 && b.bottom > w.top + 0.5; }).map(o => o.className || o.tagName);
+      return [e.textContent.trim(), hits, w.right <= row.right + 0.5, e.scrollWidth <= e.clientWidth + 1];
+    }), ['12 to fix', [], true, true]);
+    await t.ctx.close();
+  }
+
   /* a dismissed line, and the way back: Undo straight after, and Dismissed further down (made-up data; the page reads the row again first) */
   {
     const HID = { values: { asana: 4750000, de: 4500000 }, reason: 'Checked with the agent', by: 'Pat Example', at: '2026-12-01T12:00:00Z' };

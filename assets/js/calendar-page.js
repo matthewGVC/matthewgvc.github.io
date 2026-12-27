@@ -450,7 +450,7 @@
       if (d === 0) todayN++; else if (d > 0 && d < 7) weekN++;
     });
     var n = function (k) { return k + (k === 1 ? ' showing or open house' : ' showings and open houses'); };
-    $('lead').textContent = todayN ? n(todayN) + ' today' + (weekN ? ', and ' + weekN + ' more this week.' : '.') : weekN ? 'None today, ' + n(weekN) + ' this week.' : 'No showings or open houses this week.';
+    $('lead').textContent = todayN ? n(todayN) + ' today' + (weekN ? ', and ' + weekN + ' more this week.' : '.') : weekN ? 'None today, ' + n(weekN) + ' this week.' : shows.length ? 'No showings or open houses this week.' : '';   // an empty list says it once, below
   }
 
   /* ---------- clicks ---------- */

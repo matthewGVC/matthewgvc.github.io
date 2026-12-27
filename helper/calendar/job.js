@@ -52,7 +52,7 @@
 'use strict';
 
 const { readChanges, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, saysNothing, AHEAD, BACK } = require('./read.js');
-const { group: groupCopies, planTidy, cleanTitle } = require('./copies.js');
+const { group: groupCopies, planTidy, cleanTitle, instanceKey } = require('./copies.js');
 const Usage = require('../usage.js');
 const crypto = require('crypto');
 const C = require('./classify.js');
@@ -107,7 +107,7 @@ function serial() {
 }
 
 const VISIT = /\b(?:showing|viewing|open house|tour|O\/H|OHBA)\b/i;
-const LEAD = /^\s*(?:cancell?ed\s*[-:]\s*)?([A-Z]{2}(?:\s*\/\s*[A-Z]{2})+|[A-Z]{2}(?=\s*[-:]))(?![A-Za-z])/i;
+const LEAD = /^\s*(?:cancell?ed\s*[-:]\s*)?([A-Z]{2}(?:\s*\/\s*[A-Z]{2})+)(?![A-Za-z])/;   // two or more: Claude reads a single one
 function eventOf(c) { return (c && c.event) || c || {}; }
 const uniq = xs => xs.filter((x, i) => x && xs.indexOf(x) === i);
 
@@ -128,10 +128,11 @@ async function runCalendar(o) {
   const usage = o.usage || Usage.createUsage(home, { claudeADay: o.asksADay, now: nowMs });
   let stopped = null;   // why no more questions go out this run
   const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
+  const spent = () => { const u = usage.status(); return !!u.blocked || (u.jobs.calendar || 0) >= own; };
   const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
   const ask = async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
-    if ((usage.status().jobs.calendar || 0) >= own) {
+    if (spent()) {
       stopped = 'the calendar\'s ' + own + ' questions for today are used; the rest wait for tomorrow';
       throw Object.assign(new Error(stopped), { stopAsking: true });
     }
@@ -342,6 +343,7 @@ async function runCalendar(o) {
         if (said.length > 1) return each(cluster);
         if (said.length) seen.answer(merged.key, said[0]);
         const work = said.length ? (said[0] === 'work' ? 'yes' : 'no') : v.work;
+        if (touched.size && work !== 'yes') return each(cluster);   // never takes away a row people worked on
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
@@ -497,7 +499,8 @@ async function runCalendar(o) {
       pending = loadPending(home);
     };
     /* Google is read again once nothing workable is left (refs held for later don't count) */
-    if (!workable(pending, nowMs()).length && !over()) await readGoogle();
+    /* ... or while the day's questions are used up: a cancelled or moved showing still comes off that hour */
+    if ((!workable(pending, nowMs()).length || spent()) && !over()) await readGoogle();
 
     for (let guard = 0; guard < 1000 && !over(); guard++) {
       pending = orderPending(loadPending(home), nowMs());
@@ -529,7 +532,7 @@ async function runCalendar(o) {
         if (!x) continue;   // over budget before it was fetched: stays queued
         if (!x.id) { done.push(p); continue; }   // the calendar is no longer listed: nothing to fetch, nothing to delete
         if (!x.e || x.e.status === 'cancelled') { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }
-        if (saysNothing(x.e)) { await removeCopy(p.calendar, p.eventId); done.push(p); continue; }   // queued before this rule, or retitled since
+        if (saysNothing(x.e)) { await removeCopy(p.calendar, p.eventId); Review.drop(home, instanceKey(p.calendar, x.e)); done.push(p); continue; }   // queued before this rule, or retitled since
         fetched.push({ calendar: p.calendar, event: x.e });
       }
 

@@ -117,12 +117,12 @@ function closeDay(p) {
 function madeAt(p) { return String(p.created_at || p.createdAt || p.updated_at || ''); }
 function newest(xs) { return xs.slice().sort((a, b) => madeAt(b) < madeAt(a) ? -1 : madeAt(b) > madeAt(a) ? 1 : 0)[0] || null; }
 
-/* were we listing it that day? */
+/* were we listing it that day? null when the deal doesn't say (closed with no date, off the market) */
 function listedOn(deal, day) {
-  if (!deal || (deal.side || 'list') === 'buy') return false;
+  if (!deal || (deal.side || 'list') === 'buy') return null;
   if (LIVE.indexOf(deal.stage) !== -1) return true;
   const c = CLOSED.indexOf(deal.stage) !== -1 && closeDay(deal), d = dayOf(day);
-  return !!(d && c && d <= c);
+  return d && c ? d <= c : null;
 }
 
 function dealOn(place, deals, day) {

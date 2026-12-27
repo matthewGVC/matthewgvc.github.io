@@ -650,10 +650,11 @@ function part(n) {
     check('lead: none today, one this week', (await lead([mk('a1', 3)]))[0], 'None today, 1 showing or open house this week.');
     check('lead: none today, several this week', (await lead([mk('a1', 3), mk('a2', 4, { kind: 'open_house' })]))[0], 'None today, 2 showings and open houses this week.');
     const none = await lead([mk('a1', 0, { kind: 'other_work' }), mk('a2', 1, { cancelled: true }), mk('a3', 14)]);
-    check('lead: nothing this week (only a meeting, a cancelled date, and a date past next week)', none[0], 'No showings or open houses this week.');
+    check('lead: nothing this week (only a meeting, a cancelled date, and a date past next week): the empty list says it, once', none[0], '');
     check('the empty line when the showings are all past next week', none[1].indexOf('No showings or open houses through next week.') === 0, true);
     let x = await open(browser, { members: OWNER, rows: rowsWith([mk('a1', 14), mk('a2', 15, { kind: 'other_work' })]) });
     check('only later dates: the empty line says through next week, and Show two more weeks is offered', [await text(x.page, '#days'), await x.page.$eval('#later', e => e.hidden)], ['No showings or open houses through next week.', false]);
+    check('the button says it adds meetings too', await x.page.$eval('#later', e => e.textContent), 'Show two more weeks, meetings too');
     await x.page.click('#later');
     check('after one press the showing two weeks out is drawn and the button goes', [await inDays(x.page), await inMeet(x.page), await x.page.$eval('#later', e => e.hidden)], [['a1'], ['a2'], true]);
     await x.ctx.close();

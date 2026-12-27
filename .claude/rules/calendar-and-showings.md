@@ -21,7 +21,7 @@ What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
 - One showing written under two titles, or a meeting invited twice, counts once, even when something else starts at the same time. The row a person linked or wrote feedback on is the one that stays (`decideCluster` in `job.js`).
 - Phone numbers, money and what an invitation email adds never reach a stored title or place (`forTeam` in `store.js`).
 - Everyone named at the front of a title ("JG/AG - ...") is on the event.
-- The calendar asks at most 120 of the 300 questions a day (`CALENDAR_A_DAY` in `job.js`); the rest wait for the next day.
+- The calendar asks at most 120 of the 300 questions a day (`CALENDAR_A_DAY` in `job.js`); the rest wait for the next day, while cancelled and moved events still come off within the hour.
 - Only the notes of a showing or an open house are asked about for feedback, and private facts about a visitor stay out.
 
 ## Showings and their feedback

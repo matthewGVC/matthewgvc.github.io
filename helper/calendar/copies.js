@@ -88,7 +88,8 @@ function locTokens(location) {
   else if (words[n - 2] === 'united' && words[n - 1] === 'states') words.length = n - 2;
   /* one street however it's typed: "225 E 79th", "225 East 79th St" and "225 E 79 - PHA". The word Street
      goes only after a number: "12 Ocean St" and "12 Ocean Ave" are two streets */
-  return words.filter((w, i) => !NO_PLACE_WORD.test(w) && !(/^st(?:reet)?$/.test(w) && /^\d/.test(words[i - 1] || ''))).map(w => WAYS[w] || w.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'));
+  words.forEach((w, i) => { if (w === 'street') words[i] = 'st'; });
+  return words.filter((w, i) => !NO_PLACE_WORD.test(w) && !(w === 'st' && /^\d/.test(words[i - 1] || ''))).map(w => WAYS[w] || w.replace(/^(\d+)(?:st|nd|rd|th)$/, '$1'));
 }
 const runOf = (small, big) => {
   if (small.length > big.length) return false;

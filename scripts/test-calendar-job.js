@@ -127,7 +127,11 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     const { forTeam } = require('../helper/calendar/store.js'), { eventMarket } = require('../helper/calendar/calendars.js');
     check('title: phone numbers and money come off', ['KC - Showing - A Person (Compass - 646-555-0101)', 'JC - call A Person re 1 Test St - 12B - 347.555.0102', 'A Photographer - 954-555-0103: HDR & Aerials $210 (A Person)', 'KC - Showing', '2121-2131 Discussion'].map(forTeam),
       ['KC - Showing - A Person (Compass)', 'JC - call A Person re 1 Test St - 12B', 'A Photographer: HDR & Aerials (A Person)', 'KC - Showing', '2121-2131 Discussion']);
-    check('title: a phone number typed any way, and amounts', ['Call 6465550101', 'Call (646)5550101', 'Pitch at 1,250,000', 'Budget 2 million', '1050 5th - 3E'].map(forTeam), ['Call', 'Call', 'Pitch at', 'Budget', '1050 5th - 3E']);
+    check('title: a phone number typed any way, and amounts', ['Call 6465550101', 'Call (646)5550101', 'Pitch at 1,250,000', 'Budget 2 million', 'Offer 1.2M', 'Offer 950 k', 'Price 1250000', 'Ask 4500/mo'].map(forTeam), ['Call', 'Call', 'Pitch at', 'Budget', 'Offer', 'Offer', 'Price', 'Ask']);
+    { const keep = ['1050 5th - 3E', '12 Thousand Oaks', 'Showing 30 mil road', '1,200 sq ft walkthrough', '401k review', 'Block 101 Lot 1,002', 'Offer review 555 W 59']; check('title: other numbers stay', keep.map(forTeam), keep); }
+    check('title: a phone number with a digit missed out; a listing\'s numbers stay', ['Meet A Person 97-555-0101 Client: B', '555 W 59 - PHC', '12 Test St, NY 10022-1234'].map(forTeam), ['Meet A Person Client: B', '555 W 59 - PHC', '12 Test St, NY 10022-1234']);
+    const rowAt = location => require('../helper/calendar/store.js').buildRow({ group: { key: 'k', copies: [{ calendar: 'c', event: mk('l', 'Training', 60, { location }) }] }, verdict: { kind: 'other_work' } }).location;
+    check('place: a meeting link stays, one person\'s pass comes off', [rowAt('https://x.zoom.us/w/91234567890?tk=abc.DEF'), rowAt('https://x.zoom.us/j/91234567890?pwd=q1&jst=2')], ['https://x.zoom.us/w/91234567890', 'https://x.zoom.us/j/91234567890?pwd=q1&jst=2']);
     check('title: what an invitation email adds comes off', ['Canceled event: Weekly Sync @ Mon Dec 7, 2026 11am - 11:30am (EST) (a.person@example.com)', 'Synced invitation: Weekly Sync @ Mon Dec 7, 2026 1pm (EST) (a@example.com)', 'Canceled - KC - Showing', 'Meet at the house @1PM - For the event'].map(forTeam),
       ['Weekly Sync', 'Weekly Sync', 'Canceled - KC - Showing', 'Meet at the house @1PM - For the event']);
     check('market: the state in the address, when nothing else says', [eventMarket({ locations: ['712 Test Dr, Brielle, NJ 08730, USA'] }), eventMarket({ locations: ['Zoom'] })], ['NJ', null]);
@@ -870,6 +874,16 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     for (let i = 0; i < 130; i++) g3.put('c-all', mk('s' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
     const r3 = await runCalendar({ cfg: cfgFor(h3), client: stubDb({ places: [PLACE], properties: [DEAL] }), cal: g3, ask: stubAsk(asked3), budgetMs: 1e9, log: m => lines3.push(m) });
     check('limit: the calendar never takes more than 120 of the day\'s questions, and says so', [asked3.length, r3.waiting, lines3.some(l => /the calendar's 120 questions for today are used/.test(l))], [120, 10, true]);
+    /* used up for the day: a cancelled showing still comes off */
+    {
+      const h4 = freshHome('spent'), g4 = fakeGoogle(NYC_LIST), d4 = stubDb({ places: [PLACE], properties: [DEAL] }), a4 = [];
+      for (let i = 0; i < 5; i++) g4.put('c-all', mk('sp' + i, 'Showing ' + i + ' at 12 Test St', 60 + i * 30));
+      const go = () => runCalendar({ cfg: cfgFor(h4), client: d4, cal: g4, ask: stubAsk(a4), usage: { guard: f => f, status: () => ({ jobs: { calendar: used } }) }, budgetMs: 1e9, log: () => {} });
+      let used = 0; await go(); const before = d4.T.calendar_events.length;
+      used = 120; g4.put('c-all', mk('new1', 'Showing 9 at 12 Test St', 900)); await go();
+      g4.del('c-all', 'sp0'); const n = a4.length; await go();
+      check('limit: used up, a cancelled showing still comes off within the hour and nothing is asked', [before, d4.T.calendar_events.length, a4.length - n], [5, 4, 0]);
+    }
     check('limit: 300 a day across every job unless told otherwise', require('../helper/usage.js').CLAUDE_A_DAY, 300);
   }
 

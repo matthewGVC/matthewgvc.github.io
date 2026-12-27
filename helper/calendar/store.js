@@ -56,11 +56,11 @@ function at(x, tz) {
 
 /* the whole team reads the title and the place: a phone number or an amount of money in them stays in Google, and so
    does what an invitation email wraps round a title ("Canceled event: Weekly Meeting @ Mon Dec 7, 2026 11am (a@b.com)") */
-const PHONE = /(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]*\d{3}[-.\s]*\d{4}(?!\d)/g;
-const MONEY = /\$\s?\d[\d,.]*\s?(?:k|mm?|mil(?:lion)?)?\b|\b\d[\d,.]*\s?(?:mil|million|thousand)\b|\b\d{1,3}(?:,\d{3})+\b|\b\d{2,4}k\b/gi;
+const PHONE = /(?<!\d)(?:\+?1[-.\s]?)?\(?\d{3}\)?[-.\s]*\d{3}[-.\s]*\d{4}(?!\d)|(?<![\d-])\d{2}[-.]\d{3}[-.]\d{4}(?![\d-])/g;   // the second: one with a digit missed out
+const MONEY = /\$\s?\d[\d,.]*\s?(?:k|mm?|mil(?:lion)?)?\b(?:\/\w+)?|\b\d+(?:\.\d+)?\s?(?:million|MM)\b|\b\d+\.\d+\s?(?:m|mil)\b|\b\d{1,3}(?:,\d{3}){2,}\b|(?<=\b(?:offer|price|priced at|ask|asking|rent|bid|budget)(?: of| is|:)?\s)\d[\d,.]*\s?(?:k|m)?\b(?:\/\w+)?/gi;
 function without(text) {
-  /* a meeting link holds long numbers of its own: links are left alone */
-  return String(text).split(/(\bhttps?:\/\/\S+)/).map((x, i) => (i % 2 ? x : x.replace(PHONE, '').replace(MONEY, ''))).join('');
+  /* a meeting link holds long numbers of its own: links stay, without one person's own pass to a webinar (tk=) */
+  return String(text).split(/(\bhttps?:\/\/\S+)/).map((x, i) => (i % 2 ? x.replace(/([?&])tk=[^&\s]*&?/, '$1').replace(/[?&]$/, '') : x.replace(PHONE, '').replace(MONEY, ''))).join('');
 }
 function forTeam(title) {
   const plain = title.replace(/^\s*(?:(?:cancell?ed|updated) event|(?:synced |updated )?invitation|accepted|declined|tentative)\s*:\s*(?=.*\S@\S)/i, '')

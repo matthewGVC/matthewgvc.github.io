@@ -119,7 +119,9 @@ function kindFor(kind, titles, deal, ours) {
   const all = (titles || []).map(bare), t = all.join(' \n ');
   if (/\bfinal ?walk[\s-]?through|^closing\b|- closing$|\binspection\b/im.test(t)) return 'other_work';
   /* only a home we were listing that day: one we sold years ago is someone else's now */
-  if (!deal || (deal.side || 'list') === 'buy' || ours === false) return kind;
+  if (!deal || (deal.side || 'list') === 'buy') return kind;
+  if (ours === false) return kind === 'listing_showing' ? 'buyer_showing' : kind;
+  if (/\b(?:flyers?|signs?|sheets?|print\w*|supplies|pick ?up|drop ?off|prep\w*)\b/i.test(t)) return kind;   // getting ready for one
   if (all.some(x => /^(?:O\/H|OHBA|open house)\b/i.test(x)) || (/_showing$/.test(kind) && /\bopen house\b/i.test(t))) return 'open_house';
   if (kind === 'buyer_showing' || (kind === 'other_work' && all.some(x => /^showing\b/i.test(x)))) return 'listing_showing';
   return kind;

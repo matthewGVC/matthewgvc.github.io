@@ -283,7 +283,7 @@ a.ov-more{display:flex;align-items:center}
       // Nobody else's Overview asks (they have the Calendar's whole view); a failed read leaves the link to the Calendar.
       mine.then(function () {
         if (!S || S.view !== 'agent' || !rosterId || !S.pageAllowed('calendar')) return null;
-        var from = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()), to = new Date(from.getTime()); to.setDate(to.getDate() + UP_DAYS + 1);
+        var from = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate()), to = new Date(from.getTime()); to.setDate(to.getDate() + UP_DAYS + 1); from.setDate(from.getDate() - 1);   // a day early: New York's midnight can come before this device's; the card leaves out a day that has gone
         return rest('/calendar_events?select=id,kind,starts_at,all_day,market,property_id,agent_ids&kind=in.(listing_showing,buyer_showing,open_house)&cancelled=is.false' +
           '&agent_ids=cs.' + encodeURIComponent('{' + rosterId + '}') + '&starts_at=gte.' + encodeURIComponent(from.toISOString()) + '&starts_at=lt.' + encodeURIComponent(to.toISOString()) +
           '&order=starts_at.asc&limit=30').then(function (rows) { return rows || []; }, function () { return null; });
@@ -681,9 +681,11 @@ a.ov-more{display:flex;align-items:center}
     var soon = mineOf(cu.soon).map(soonLine);
     // an agent's own showings and open houses, between the dates
     var byId = {}; deals.forEach(function (j) { byId[j.id] = j; (j.homes || []).forEach(function (h) { byId[h.id] = h; }); });   // a home folded into its development keeps its own name and link
+    var ny = W.apptOf({ starts_at: Date.now() }).day;   // New York's today: the showings' days are New York's
     (data.showings || []).forEach(function (e) {
       var j = e.property_id && byId[e.property_id], t = W.apptOf(e), on = t.day, at = t.at, word = KIND_WORD[e.kind] || 'Showing';
-      var day = dayWord(on, true) + (at ? ', ' + at : '');
+      if (on < ny) return;
+      var day = (on === ny ? 'today' : dayWord(on, true)) + (at ? ', ' + at : '');
       soon.push({ icon: KIND_ICON[e.kind] || 'eye', name: j ? j.name : word, text: j ? word + ' ' + day : 'Not linked to a listing, ' + day, href: j ? j.href : 'calendar/', sort: on + ' ' + new Date(e.starts_at).toISOString() });
     });
     soon.sort(function (a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });

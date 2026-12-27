@@ -37,5 +37,7 @@ the home as For Rent, they say "The offer is on the rental" (or the contract), a
 
 ## What a development's steps and units may say
 A folder in South Street's drive proves a step happened, never when: a file's day is the day it was saved, so `helper/dev-ssdg.js` gives a done step no date, and a drawing, application or photo folder only "in progress",
-with its newest file's day. The date comes from Asana, or by hand from the signed settlement statement (source `Settlement statement`, no `auto`, so no pass changes it). A preliminary statement proves nothing.
+with its newest file's day. The date comes from Asana, or by hand from the signed settlement statement (source `Settlement statement`, or `Signed contract`, no `auto`, so no pass changes it). A preliminary statement proves nothing.
 The Units card says For rent, with /mo, for a rental. Elliman gives some leases as a total: `helper/de/normalize.js` keeps the monthly rent only (`node scripts/test-de-apply.js`).
+The day we first read a listing or a unit is never the day anything happened to it: only a move from one stage to another dates a stage (`buildJobs` in `assets/js/workspace-data.js`, `unitsOf` in `helper/dev-overview.js`),
+so a step Elliman only shows as done says done, with no day.

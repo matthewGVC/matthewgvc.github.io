@@ -140,8 +140,10 @@
 
   function fromElliman(units) {
     var u = units || {}, out = {};
-    if (u.listedOn) out.listedUnits = { done: true, on: u.listedOn, approx: true, source: 'Elliman', auto: true, evidence: 'elliman:units' };
-    if (u.contractOn) out.contractsSales = { done: true, on: u.contractOn, approx: true, source: 'Elliman', auto: true, evidence: 'elliman:units' };
+    // done with no day when Elliman only shows that it happened; approx, so any source with a day wins
+    var entry = function (on) { return Object.assign({ done: true, approx: true, source: 'Elliman', auto: true, evidence: 'elliman:units' }, on ? { on: on } : {}); };
+    if (u.listedOn || +u.seen > 0) out.listedUnits = entry(u.listedOn);
+    if (u.contractOn || (+u.contract || 0) + (+u.sold || 0) > 0) out.contractsSales = entry(u.contractOn);
     return out;
   }
 

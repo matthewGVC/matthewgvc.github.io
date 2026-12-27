@@ -18,7 +18,8 @@
   var ticking = null;   // { key, on, msg } the milestone being ticked, kept across a reload
   // a single-house development with a schedule: the land and the house, then the sale (its build is the Schedule card's)
   var HOUSE_KEYS = ['landClosed', 'architecturals', 'permits', 'finishes', 'listingAgreement', 'showingAssets', 'listedUnits', 'contractsSales', 'closedOut'];
-  var SOURCE = { Asana: 'From Asana', Elliman: 'From Elliman', SSDG: 'From the South Street folder', 'Settlement statement': 'From the signed settlement statement' };
+  var SOURCE = { Asana: 'From Asana', Elliman: 'From Elliman', SSDG: 'From the South Street folder', 'Settlement statement': 'From the signed settlement statement',
+    'Signed contract': 'From the signed contract' };
 
   /* the slips of one milestone: its own Asana task, and the tasks linked to it in asana_map */
   function slipsOf(row, key) {

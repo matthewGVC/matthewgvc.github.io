@@ -261,11 +261,12 @@ a.ov-more{display:flex;align-items:center}
     // personal to-dos are only read for the owner's own sign-in, never for the team's shared one
     var personal = false;
     var mine = P.whoAmI().then(function (w) {
+      if (w && w.checkFailed) throw new Error(GVC_SHELL.CANT_CHECK);   // a check that failed is never an empty board: the page says it couldn't load
       who = w; S = GVC_SEES.of(w); personal = S.view === 'owner';
       var me = (window.GVC_ROSTER || []).filter(function (p) { return w && p.name === w.name; })[0];
       rosterId = me ? me.id : null;
       return personal;
-    }, function () { S = GVC_SEES.of(null); return false; });
+    });
     return Promise.all([
       rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,photo_order,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
       rest('/pitches?select=*'),

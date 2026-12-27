@@ -128,6 +128,7 @@ async function open(browser, opts) {
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T[table] || []) });
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
+  if (opts.signInDown) await page.route('**/auth/v1/user', r => opts.signInDown === 'cut' ? r.abort() : r.fulfill({ status: 503, contentType: 'text/html', body: '<h1>503</h1>' }));   // the later route wins
   const helperCalls = [];
   await page.route('http://localhost:47610/**', r => {
     helperCalls.push(r.request().method() + ' ' + new URL(r.request().url()).pathname);
@@ -890,7 +891,7 @@ function part(n) {
   }
 
   /* signed out: the sign-in box only, nothing asked of the database */
-  for (const path of ['/workspace/match/']) {
+  for (const path of ['/workspace/match/', '/workspace/jobs/', '/workspace/new-dev/']) {
     t = await open(browser, { signedIn: false, path });
     check('signed out ' + path + ': sign-in box only', [await visible(t.page, '#gate'), await visible(t.page, '#board'), (await text(t.page, '#gate')).includes('Sign in')], [true, false, true]);
     check('signed out ' + path + ': no REST calls', t.reads, []);
@@ -1195,6 +1196,14 @@ function part(n) {
     check('B5-fix ' + name + ': a failed team-list read says it couldn\'t check', [await visible(t.page, '#gate'), await visible(t.page, '#board'),
       g.includes('Couldn\'t check your account just now. Reload the page to try again.'), g.includes('team list'), /[\u2013\u2014]/.test(g), t.errors], [true, false, true, false, false, []]);
     await t.ctx.close();
+    // the sign-in service itself is down (an error page, or no answer): couldn't load with a way on, never an empty list or "all clear"
+    for (const down of ['error page', 'cut']) {
+      t = await open(browser, { path, signInDown: down });
+      const shown = (await t.page.$eval('main', m => m.innerText)).replace(/\s+/g, ' ');
+      check('sign-in down (' + down + ') ' + name + ': says it couldn\'t load and offers a reload', [await visible(t.page, '#couldntLoad'), /couldn't load/.test(shown), await visible(t.page, '#reloadBtn'),
+        /No (jobs|developments|errors|listings)|Nothing to fix|empty/i.test(shown), t.errors], [true, true, true, false, []]);
+      await t.ctx.close();
+    }
   }
   // B6: the Asana card's chip follows the stage it shows (Asana's), not the job's
   const R6b = rowsFor();

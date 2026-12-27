@@ -326,7 +326,7 @@
     $('ndArch').addEventListener('change', function () { f.archived = this.checked; if (S) render(); });
 
     return Promise.all([
-      P.whoAmI().then(function (w) { return global.GVC_SEES.of(w); }, function () { return global.GVC_SEES.of(null); }),
+      P.whoAmI().then(function (w) { if (w && w.checkFailed) throw new Error(global.GVC_SHELL.CANT_CHECK); return global.GVC_SEES.of(w); }),   // a check that failed is never an empty board: it says it couldn't load
       rest('/dev_projects?select=' + COLS),
       // the pipeline is a bonus: a read that fails only says so, and the developments still draw
       rest('/dev_pipeline?select=' + PIPE_COLS + '&gone_at=is.null&order=asana_gid&limit=300').then(function (x) { return x || []; }, function () { pipeFailed = true; return []; })

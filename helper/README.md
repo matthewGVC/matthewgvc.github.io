@@ -5,7 +5,8 @@ A small program that runs on Matt's desktop PC and does the jobs a browser can't
 it saves finished PDFs straight into Drive folders, it makes a job's pieces on request, and it
 runs the daily jobs below. The workspace reaches it at `http://127.0.0.1:47610`. It answers only
 the live workspace's address (and the local preview at `http://localhost:8080`), and only from a
-browser that has been paired with it once (`GET /health` excepted). Its routes are listed at the
+browser that has been paired with it once (`GET /health` excepted). The local preview is answered only with
+`"allowLocalSite": true` in the helper's config, and 20 different wrong pairing codes in 15 minutes lock pairing for a while. Its routes are listed at the
 top of `helper/routes.js`.
 
 ## Daily jobs (`schedule.js`, `runner.js`)
@@ -15,7 +16,7 @@ counts its days in New York whatever the PC says, and after New York's midnight 
 
 DE sync 7:00, Drive folder scan 2:00 (listings, and each linked development's folder into
 `dev_projects.scan`, 0023), Supabase backup 2:30 (every table the helper can read, to `exports/supabase-nightly-<date>/`,
-newest 14 kept; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
+the newest 14 kept, plus one a month for a year; photos are included, and `scripts/restore-backup.js` restores one; `invites`, `google_tokens` and `screen_logins` are left out because the helper's login can't read them), the facts backup 2:45 (below). With `asanaToken`: the Asana read every 30 minutes, a full read at 3:00, People at
 3:15, the team's fact edits written to Asana each minute (below), and the one-minute sync (below). With the Google sign-in: the
 development budgets every hour. Also daily: the ND Pipeline read at 4:30 and the track record at 4:45 (both with `asanaToken`),
 the Follow Up Boss lead counts at 5:00 (with `fub.json`) and the newsletter sign-ups at 5:20 (with `fub.json` and

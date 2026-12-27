@@ -100,6 +100,10 @@ must not be.** Some writes are narrower than "any member":
   (`may_edit_pitch_facts`: owner, admin, marketing, ops, team, helper; not `shared`).
 - A development's details and milestones are the owner's and the helper's to change, directly or through `save_job`;
   admins and marketing may only dismiss an Errors line or link a Drive folder, ops managers only dismiss, and nobody else changes anything (0035, 0058).
+- **Someone leaves the team:** set `members.active = false` and keep the row. If the row is deleted while their `invites` row stays,
+  `claim_member()` lets them back in at their next sign-in. 0059 takes away their kept Drive permission.
+- `helper_pulse()` (0060) is the one function anyone may call without signing in. The hourly check on GitHub (`.github/workflows/watch.yml`) calls it,
+  and it says only whether the desktop app is running and can send its emails.
 - Deleting a listing, pitch, development project, document or photo row is the owner's alone (the photo FILES in storage are added, changed or removed only by the owner and the helper, and only pictures, 0058); `documents` and `photos` are
   written by the owner (the tools) and the helper (0035). `floorplans`, `sync_runs`, `asana_people` and
   `developments` are written by the owner and the helper (the owner alone for `developments`); `de_listings` and
@@ -119,10 +123,10 @@ must not be.** Some writes are narrower than "any member":
   `supabase/undo/0034_undo.sql` and `supabase/undo/0035_undo.sql` are the ways back (owner SQL; the undo files are not migrations).
 
 **Re-running an earlier file.** A migration that defines something a later file replaces puts the old version back when it
-is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0034, 0036, 0040, 0041, 0043, 0045, 0046 and 0052 (the role
+is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0036, 0040, 0041, 0043, 0045, 0046, 0051 and 0052 (the role
 lists, the guards, the write policies, `save_job`, `queue_asana_write`, `add_feedback`, `ask_stage`). Run every later file again after it, in order, ending
-with the newest (0058 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
-`scripts/test-locks-db.js` runs 0058 on top. Never run 0001, 0002 or 0003 alone on
+with the newest (0060 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
+`scripts/test-locks-db.js` runs 0058 on top, `scripts/test-rules-db.js` 0059 and `scripts/test-heartbeat.js` 0060. Never run 0001, 0002 or 0003 alone on
 the live database: they let every signed-in account write, until 0004 and the files after it run again.
 
 **The nightly backup** (`helper/backup.js`) leaves out `invites`, `google_tokens` and `screen_logins`: no signed-in account

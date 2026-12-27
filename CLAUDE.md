@@ -233,7 +233,7 @@ seen it, read it before you change or explain that feature, and keep it current 
 - `showsheet.md`: the Showsheet Generator, the most asked-for change
 
 Always true, whichever file you are in: nothing is written to Follow Up Boss or to the calendar; Asana stays the master of which listings exist, their stage and
-their dates; one request never makes two Asana tasks or projects; nothing in Drive is moved, renamed or deleted by the app; sellers are never printed on a piece; client
+their dates; one request never makes two Asana tasks or projects; no file in Drive is ever deleted by the app; it moves an old version to its piece folder's Archive, and can rename a job's folder to follow Asana; South Street Development Docs is never written to; sellers are never printed on a piece; client
 names and prices never go in the repo, a test, a log or a commit message; the switch and key files in `%USERPROFILE%\.gvc-helper` are made by Matt, and the key files are never opened.
 
 ### Anything that costs money needs a cap

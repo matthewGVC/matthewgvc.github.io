@@ -14,6 +14,10 @@ paths:
 away in the same place (`JP.fold` in `assets/js/job-page/fold.js` remembers what is open while the page is; `ws-collapse.js` folds whole cards). A listing opens on its stages,
 Marketing and Facts; a development on its steps (late and next, `assets/js/job-page/build.js`), Units, Schedule by phase and Budget. An agent sees a development's set facts and its approved pieces, read-only. Everything else is a shut card whose header says its one figure.
 
+**Add a note** in the header opens the "Notes and changes" card at its box. A Copy link button copies inside the tap (an iPhone refuses a copy that starts after a wait) and itself reads Copied (`JP.drive.copy`, `folder.js`).
+The Elliman button is hidden where it would only open "Page not found": the listing has the Errors line M44, or its address is in Elliman's old form (`/sales/detail/`). A development's home kept with its development is never asked for a Drive folder of its own.
+In Prep to List, the control in the stages card reads "Stop this listing"; from Active it is "Take it off the market" (`stage-ask.js`).
+
 ## Making a job's pieces through the desktop helper
 Make or Update on a job page's Marketing card (one row a piece, with when it was made; a click opens the row in place, with its Open, Copy link and the rest; the owner alone sees Make) queues a row in `piece_requests` (migration 0017). Matt's desktop
 helper claims it, lays the piece out and saves the PDF into the job's Drive folder. The list of

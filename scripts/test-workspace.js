@@ -956,7 +956,7 @@ function part(n) {
   await t.ctx.close();
 
   t = await open(browser, { path: '/workspace/job/?listing=nobody-lives-here' });
-  check('job: unknown address', (await text(t.page, '#page')).includes('No job called "nobody-lives-here"'), true);
+  check('job: unknown address', (await text(t.page, '#page')).includes('Nothing here called "nobody-lives-here"'), true);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=nobody-lives-here', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }] });
   check('job: an agent, whom the database gives only live listings in their state, is told that', (await text(t.page, '#outOfScope')).includes('no live listing in your state at this address'), true);
@@ -969,7 +969,7 @@ function part(n) {
     check('job: a link by id opens the listing, under its own address', [(await text(t.page, 'h1')).startsWith('12 Sample L'), await t.page.evaluate(() => location.search + location.hash), t.errors], [true, '?listing=12-sample-lane#factsHost', []]);
     await t.ctx.close();
     t = await open(browser, { rows: R, path: '/workspace/job/?listing=' + UID });
-    check('job: an id nothing has still says so', (await text(t.page, '#page')).includes('No job called'), true);
+    check('job: an id nothing has still says so', (await text(t.page, '#page')).includes('Nothing here called'), true);
     await t.ctx.close();
   }
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b-2026-08-04' });
@@ -1278,7 +1278,7 @@ function part(n) {
     await pg.goto(BASE + '/workspace/job/?listing=100-example-st-residence-4a', { waitUntil: 'networkidle' });
     await pg.waitForTimeout(500);
     check('fold: a job page folds the change log; the stages and the header are no folding cards', await pg.$$eval('.card.cz-head, .card', cs => cs.filter(c => c.querySelector(':scope > .cz-head')).map(c => (c.querySelector('h2') || {}).textContent + ':' + (c.classList.contains('cz-shut') ? 'shut' : 'open'))
-      .filter(x => /^(Stages|Change log|Agents):/.test(x))), ['Change log:shut']);
+      .filter(x => /^(Stages|Notes and changes|Agents):/.test(x))), ['Notes and changes:shut']);
     await ctx.close();
   }
 
@@ -1812,7 +1812,7 @@ function part(n) {
     await tj.page.click('h1');
     check('job menu: a click outside closes it', await tj.page.$eval('#moreMenu', d => d.open), false);
     check('job: Open folder stays a button in the row for an editor', [await tj.page.$$eval('#open', e => e.length), await tj.page.$$eval('#openFolder, #noFolder', e => e.length)], [1, 0]);
-    check('job: the line under the size says a contract closing that has passed is late; the Asana card lists no dates', [/^Contract closing .*, late\./.test(await text(tj.page, '#nowLine')), await visible(tj.page, '#nowLine'), await tj.page.$$eval('#asanaCard .dmk', e => e.length)], [true, true, 0]);
+    check('job: the line under the size says a contract closing that has passed is late; the Asana card lists no dates', [/^The closing was due .* Did it close\?/.test(await text(tj.page, '#nowLine')), await visible(tj.page, '#nowLine'), await tj.page.$$eval('#asanaCard .dmk', e => e.length)], [true, true, 0]);
     check('job menu: no page errors', tj.errors, []);
     await tj.ctx.close();
     tj = await open(browser, { rows: RJ(), path: P2 });

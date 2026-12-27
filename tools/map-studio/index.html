@@ -531,6 +531,7 @@ function shortStreet(s){
 function includeOutliers(){ return $('includeOutliers').checked; }
 
 /* ---------- legend (sidebar) ---------- */
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function renderLegend(){
   const ok=buildings.filter(b=>b.ok);
   const failed=buildings.filter(b=>!b.ok);
@@ -538,14 +539,14 @@ function renderLegend(){
     <div class="sub">${ok.length} located · ${buildings.reduce((n,b)=>n+Math.max(b.units.length,1),0)} units total${failed.length?` · ${failed.length} not found`:''}</div>`;
   buildings.forEach(b=>{
     if(!b.ok) return;
-    const u=b.units.length?`${b.units.length} unit${b.units.length>1?'s':''} · ${b.units.join(', ')}`:'whole building / no unit listed';
+    const u=b.units.length?`${b.units.length} unit${b.units.length>1?'s':''} · ${esc(b.units.join(', '))}`:'whole building / no unit listed';
     html+=`<div class="leg-item">
       <div class="leg-num ${b.outlier?'out':''}">${b.idx}</div>
-      <div class="leg-body"><span class="addr">${b.number} ${b.street}</span><br>
+      <div class="leg-body"><span class="addr">${esc(b.number+' '+b.street)}</span><br>
       <span class="units">${u}</span>${b.outlier?'<br><span class="flag">⚠ distant outlier</span>':''}</div></div>`;
   });
   if(failed.length){
-    html+=`<div class="sub" style="margin-top:12px;color:var(--danger)">Could not locate: ${failed.map(b=>b.number+' '+b.street).join('; ')}</div>`;
+    html+=`<div class="sub" style="margin-top:12px;color:var(--danger)">Could not locate: ${esc(failed.map(b=>b.number+' '+b.street).join('; '))}</div>`;
   }
   html+='</div>';
   $('legendList').innerHTML=html;

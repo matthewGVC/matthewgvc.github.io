@@ -259,6 +259,17 @@ check('failed run with no reason stored', W.asanaHealth({ started_at: '2026-10-2
 check('a 9:30 pm change stays on its own day', W.day('2026-10-13T01:30:00Z'), '2026-10-12');
 check('a plain date is left alone', W.day('2026-10-13'), '2026-10-13');
 check('no date, no NaN', W.fmtDay(null), '');
+{ // a device on Denver time (Matt's PC): a showing still reads on New York's clock and says so; when something synced stays on the reader's own
+  const was = process.env.TZ, ev = (starts_at, o) => W.apptOf(Object.assign({ starts_at, market: 'NYC' }, o));
+  process.env.TZ = 'America/Denver';
+  check('the test really is on Denver time', new Date('2026-12-29T22:30:00Z').getHours(), 15);
+  check('a showing, on a Denver device: 5:30 PM ET, not 3:30', ev('2026-12-29T22:30:00Z'), { day: '2026-12-29', at: '5:30 PM ET' });
+  check('its day is New York\'s too, past midnight there and with no market known', ev('2026-12-30T05:15:00Z', { market: null }), { day: '2026-12-30', at: '12:15 AM ET' });
+  check('summer time as well', ev('2026-07-01T14:00:00Z', { market: 'NJ' }), { day: '2026-07-01', at: '10:00 AM ET' });
+  check('an all-day showing: its day and no time', ev('2026-12-29T05:00:00Z', { all_day: true, market: 'FL' }), { day: '2026-12-29', at: '' });
+  check('a sync time stays on the reader\'s own clock', W.fmtWhen('2026-12-29T22:30:00Z'), 'Tue 29 Dec, 3:30 PM');
+  process.env.TZ = was;
+}
 check('today is the local date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
 check('Monday of a week', W.mondayOf('2026-10-21'), '2026-10-19');
 check('31 Aug minus six months is 28 Feb', W.today(W.addMonths(new Date(2026, 7, 31), -6)), '2026-02-28');

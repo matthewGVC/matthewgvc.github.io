@@ -179,9 +179,18 @@
     return d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
   }
   function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
+  // on the reader's own clock: for when something synced or changed, never for an appointment (apptOf)
   function fmtWhen(iso) {
     var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
     return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()] + ', ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');   // 12-hour, AM / PM
+  }
+  /* a showing or an open house: its day and time where the home is, whatever clock the reader's device is on, said as the Calendar says it
+     (calendar-page.js when): { day: '2026-12-29', at: '5:30 PM ET' }, at '' for an all-day one */
+  var APPT = {};   // one formatter a zone: making one costs far more than using it
+  function apptOf(e) {
+    var zone = MK.timeZone(e.market), f = APPT[zone] || (APPT[zone] = [new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }),
+      new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit' })]), d = new Date(e.starts_at);
+    return { day: f[0].format(d), at: e.all_day ? '' : f[1].format(d).replace(/\u202f/g, ' ') + ' ' + MK.zoneLabel(e.market) };
   }
   var DOLLARS = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });   // made once: toLocaleString makes one each call, and the Overview calls it thousands of times
   function money(n) { return n == null || n === '' || isNaN(n) ? '' : '$' + DOLLARS.format(Number(n)); }
@@ -1066,6 +1075,6 @@
   return { devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
-    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, money: money,
+    chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };
 });

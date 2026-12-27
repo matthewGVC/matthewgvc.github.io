@@ -74,7 +74,7 @@ function rowsFor(over) {
 }
 
 async function open(browser, opts) {
-  const ctx = await browser.newContext(opts.viewport ? { viewport: opts.viewport } : undefined);
+  const ctx = await browser.newContext(Object.assign({}, opts.viewport && { viewport: opts.viewport }, opts.timezone && { timezoneId: opts.timezone }));
   await ctx.route(/mammoth\.browser\.min\.js/, r => r.abort());   // the job page's Word reader: tests never use the network
   for (const name of opts.block || []) await ctx.route('**/assets/js/' + name, r => r.abort());   // a script that didn't arrive
   const page = await ctx.newPage();
@@ -1982,6 +1982,15 @@ function part(n) {
     const calUrls = tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u));   // the past showings that need feedback are section 13's
     check('Overview, agent: exactly one calendar_events read, their own events only, the next two weeks, showings and open houses', [calUrls.length, /agent_ids=cs\.\{katie-cook\}/.test(calUrls[0] || ''), /kind=in\.\(listing_showing,buyer_showing,open_house\)/.test(calUrls[0] || ''), /limit=30/.test(calUrls[0] || ''), /starts_at=gte\./.test(calUrls[0] || '') && /starts_at=lt\./.test(calUrls[0] || '')], [1, true, true, true, true]);
     await tk.ctx.close();
+    { // a device on Denver time reads the showing on New York's clock, as the Calendar does; one with no time says only its day
+      const NYT = (d, h) => { const z = new Date(d + 'T' + h + ':30:00Z'), off = h - +new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' }).format(z); return new Date(+z + off * 36e5).toISOString(); };
+      const RD = Object.assign({}, RA, { calendar_events: [{ id: 'ev1', kind: 'open_house', starts_at: NYT(dayAt(2), 17), all_day: false, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] },
+        { id: 'ev2', kind: 'listing_showing', starts_at: NYT(dayAt(3), 12), all_day: true, market: 'NYC', property_id: 'p2', agent_ids: ['katie-cook'] }] });
+      tk = await open(browser, { rows: RD, members: [KATIE], timezone: 'America/Denver' });
+      const at = (await upLines(tk.page)).map(x => x[1]).filter(x => /Open house|Showing/.test(x));
+      check('Next two weeks, on a Denver device: a showing at its New York time, and an all-day one with no time', [at.length, /, 5:30 PM ET$/.test(at[0] || ''), /\d:\d\d|ET/.test(at[1] || 'none: 1:00'), tk.errors], [2, true, false, []]);
+      await tk.ctx.close();
+    }
     tk = await open(browser, { rows: RA, members: [KATIE], missing: ['calendar_events'] });
     check('Coming up, agent: the showings could not be read: a link to the Calendar, never a silent gap', [await tk.page.$$eval('#up > a.ln[href="calendar/"]', e => e.length), (await text(tk.page, '#up > a.ln[href="calendar/"]')).includes('Open the Calendar'), tk.errors], [1, true, []]);
     await tk.ctx.close();

@@ -18,9 +18,10 @@
 <link rel="stylesheet" href="../../assets/css/tokens.css">
 <link rel="stylesheet" href="../../assets/css/base.css">
 <link rel="stylesheet" href="../../assets/css/components.css">
+<link rel="stylesheet" href="../../assets/css/skeleton.css">
 <style>
 /* To-do: rows live in Supabase (table todos, migration 0003). Team sign-in only. */
-.todo-app{max-width:820px;margin:32px 0 64px}
+.todo-app{max-width:820px;margin:32px 0 64px;--gvc-line:var(--rule)}
 .todo-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-bottom:24px}
 .todo-bar .status{font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
 .todo-bar .status.warn{color:var(--danger)}
@@ -54,11 +55,11 @@
       <span class="status" id="status" role="status"></span>
     </div>
     <div id="sections"></div>
-    <div class="todo-new" id="newSec" hidden>
+    <form class="todo-new" id="newSec" hidden>
       <label class="visually-hidden" for="newSecInput">New section name</label>
       <input type="text" id="newSecInput" placeholder="New section name">
-      <button type="button" class="btn" id="btnNewSec">Add section</button>
-    </div>
+      <button type="submit" class="btn" id="btnNewSec">Add section</button>
+    </form>
   </div>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js" integrity="sha384-HOvlOYPIs/zjoIkWUGXkVmXsjr8GuZLV+Q+rcPwmJOVZVpvTSXQChiN4t9Euv9Vc" crossorigin="anonymous"></script>
@@ -66,6 +67,7 @@
 <script src="../../assets/js/motion.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/skeleton.js"></script>
 <script>
 'use strict';
 const P = window.GVC_PROPS;
@@ -86,19 +88,22 @@ function ensureSignedIn() {
 /* The list is Matt's own: other sign-ins (the team's shared one included) see a note and nothing is read */
 const NOT_YOURS = 'This to-do list is only for Matt. Sign in with his account to see it.';
 function load() {
-  say('Loading…');
+  say('');
+  GVC_SKEL.show($('sections'), 'line', 8);
   return P.whoAmI().then(w => {
     if (w && w.checkFailed) { say('Couldn\'t check your account just now. Reload the page to try again.', 'warn'); return false; }
     if (!w || !GVC_SEES.of(w).tools) { rows = []; render(); say(NOT_YOURS, 'warn'); return false; }
     return true;
   }, () => { say('Couldn\'t check your account just now. Reload the page to try again.', 'warn'); return false; }).then(ok => ok && P.call('/rest/v1/todos?select=*&order=position.asc,created_at.asc').then(r => {
     rows = r || []; render(); say('');
-  })).catch(e => { say(explain(e), 'warn'); });
+  })).catch(e => { say(explain(e), 'warn'); }).then(() => GVC_SKEL.done($('sections')));
 }
 
-function patch(id, fields) {
-  return P.call('/rest/v1/todos?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(fields) })
-    .catch(e => { say(explain(e), 'warn'); return load(); });
+/* the tick shows at once; if it doesn't save, it goes back and the page says so */
+function tick(r, done) {
+  r.done = done; render();
+  return P.call('/rest/v1/todos?id=eq.' + r.id, { method: 'PATCH', body: JSON.stringify({ done: done }) })
+    .then(() => say(''), e => { r.done = !done; render(); say('That tick didn\'t save. ' + explain(e), 'warn'); });
 }
 
 function add(section, body) {
@@ -106,14 +111,15 @@ function add(section, body) {
   return P.call('/rest/v1/todos', {
     method: 'POST', prefer: 'return=representation',
     body: JSON.stringify({ section: section, body: body, position: pos })
-  }).then(r => { rows.push(r[0]); render(); }).catch(e => say(explain(e), 'warn'));
+  }).then(r => { rows.push(r[0]); render(); say(''); return true; })
+    .catch(e => { say('"' + body + '" didn\'t save. ' + explain(e), 'warn'); return false; });
 }
 
 function remove(id) {
   if (!confirm('Delete this item?')) return;
   P.call('/rest/v1/todos?id=eq.' + id, { method: 'DELETE' })
-    .then(() => { rows = rows.filter(r => r.id !== id); render(); })
-    .catch(e => say(explain(e), 'warn'));
+    .then(() => { rows = rows.filter(r => r.id !== id); render(); say(''); })
+    .catch(e => say('That didn\'t delete. ' + explain(e), 'warn'));
 }
 
 function sections() {
@@ -122,9 +128,16 @@ function sections() {
   return order;
 }
 
+const boxOf = name => [...document.querySelectorAll('.todo-add input')].find(i => i.dataset.section === name);
+
+/* the list is drawn again after every change, so what is half typed, and where, is put back */
 function render() {
   const showDone = $('showDone').checked;
   const host = $('sections');
+  const typed = {}, at = document.activeElement;
+  host.querySelectorAll('.todo-add input').forEach(i => { typed[i.dataset.section] = i.value; });
+  const back = at && at.dataset && at.dataset.section ? { name: at.dataset.section, from: at.selectionStart, to: at.selectionEnd } : null;
+  GVC_SKEL.done(host);
   host.innerHTML = '';
   sections().forEach((name, si) => {
     const sec = document.createElement('section');
@@ -139,7 +152,7 @@ function render() {
       const cb = document.createElement('input');
       cb.type = 'checkbox'; cb.checked = r.done;
       cb.setAttribute('aria-label', 'Done: ' + r.body.slice(0, 60));
-      cb.addEventListener('change', () => { r.done = cb.checked; render(); patch(r.id, { done: r.done }); });
+      cb.addEventListener('change', () => tick(r, cb.checked));
       const body = document.createElement('div');
       body.className = 'body'; body.textContent = r.body;
       const del = document.createElement('button');
@@ -153,6 +166,7 @@ function render() {
     form.className = 'todo-add';
     const inp = document.createElement('input');
     inp.type = 'text'; inp.id = 'add' + si; inp.placeholder = 'Add to ' + name;
+    inp.dataset.section = name; inp.value = typed[name] || '';
     inp.setAttribute('aria-label', 'Add to ' + name);
     const btn = document.createElement('button');
     btn.type = 'submit'; btn.className = 'btn'; btn.textContent = 'Add';
@@ -160,12 +174,16 @@ function render() {
     form.addEventListener('submit', ev => {
       ev.preventDefault();
       const v = inp.value.trim();
-      if (v) { inp.value = ''; add(name, v); }
+      if (!v) return;
+      inp.value = '';   // free for the next item while this one saves
+      add(name, v).then(ok => { const box = boxOf(name); if (!ok && box && !box.value) box.value = v; });
     });
     sec.append(h, ul, form);
     host.appendChild(sec);
   });
   $('newSec').hidden = false;
+  const again = back && boxOf(back.name);
+  if (again) { again.focus(); again.setSelectionRange(back.from, back.to); }
 }
 
 function start() {
@@ -184,11 +202,12 @@ document.addEventListener('DOMContentLoaded', () => {
     render();
   });
   $('btnSignIn').addEventListener('click', start);
-  $('btnNewSec').addEventListener('click', () => {
+  $('newSec').addEventListener('submit', ev => {
+    ev.preventDefault();
     const v = $('newSecInput').value.trim();
     if (!v) return;
     const body = prompt('First item in "' + v + '":');
-    if (body && body.trim()) { $('newSecInput').value = ''; add(v, body.trim()); }
+    if (body && body.trim()) add(v, body.trim()).then(ok => { if (ok) $('newSecInput').value = ''; });
   });
   if (P.signedIn()) load();
   else { $('btnSignIn').hidden = false; say('Sign in to see the list.'); }

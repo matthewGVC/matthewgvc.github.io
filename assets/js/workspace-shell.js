@@ -81,7 +81,7 @@
     return '<span class="faces">' + (ids || []).map(function (id) {
       var a = A && A(id);
       if (!a) return '<span class="face-n">' + esc(id) + '</span>';
-      return '<span class="face" title="' + esc(a.name) + '"><img src="' + esc(a.photo) + '" alt="' + esc(a.name) + '" loading="lazy"></span>';
+      return '<span class="face" title="' + esc(a.name) + '"><img src="' + esc(a.face) + '" alt="' + esc(a.name) + '" loading="lazy"></span>';
     }).join('') + '</span>';
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }

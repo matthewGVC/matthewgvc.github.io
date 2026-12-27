@@ -85,7 +85,7 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
   const writes = [];
   const client = {
     select: async (table, match) => table === 'properties' ? props : table === 'dev_projects' ? [{ id: 'lr', label: 'Le Reve' }, { id: 'op', label: 'Opus' }]
-      : [{ gid: 'old', project_gid: 'social' }, { gid: 'p1', project_gid: 'social' }],
+      : [{ gid: 'old', project_gid: 'social', property_id: 'a' }, { gid: 'older', project_gid: 'social', property_id: null, dev_project_id: null }, { gid: 'p1', project_gid: 'social' }],
     upsert: async (table, rows, key) => { writes.push({ table, rows, key }); }
   };
   const posts = [kept, allow.keepPost({ gid: 'p2', name: 'Le Reve reel', memberships: [{ project: { gid: 'social' }, section: { name: 'In Production' } }],
@@ -97,7 +97,21 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
   check('applyPosts: the post row', writes[0].rows[0], { gid: 'p1', project_gid: 'social', kind: 'post', section: 'Posted/Scheduled', name: '555 W59 PHC carousel',
     fields: { tags: ['555 W 59th PHC', 'Le Reve'], format: 'Carousel', stage: 'Completed', link: 'https://www.instagram.com/p/abc/' },
     due_on: '2026-10-01', completed_at: '2026-10-01T15:00:00Z', last_seen: '2026-10-23T12:00:00.000Z', property_id: 'phc', dev_project_id: null });
-  check('applyPosts: a post gone from the project loses its job', writes[1].rows, [{ gid: 'old', project_gid: 'social', kind: 'post', property_id: null, dev_project_id: null }]);
+  check('applyPosts: a post gone from the project loses its job, once', writes[1].rows, [{ gid: 'old', project_gid: 'social', kind: 'post', property_id: null, dev_project_id: null }]);
+
+  // a post that hasn't changed is not written again, as the database gives it back: keys in another order, times as +00:00
+  {
+    const turn = x => (x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).reverse().reduce((o, k) => { o[k] = x[k]; return o; }, {}) : x);
+    const stored = writes[0].rows.map(x => turn(Object.assign({}, x, { fields: turn(x.fields), completed_at: x.completed_at && x.completed_at.replace('Z', '+00:00') })));
+    const again = async cache => {
+      const w = [];
+      const out = await P.applyPosts({ client: { select: async t => (t === 'properties' ? props : t === 'dev_projects' ? [{ id: 'lr', label: 'Le Reve' }] : cache), upsert: async (t, x) => { w.push(...x.map(y => y.gid)); } }, posts, now: new Date('2026-10-23T12:30:00Z') });
+      return [w, out.linked, out.rows.length];
+    };
+    check('applyPosts: nothing changed, nothing written, and the counts are the same', await again(stored), [[], 2, 2]);
+    for (const [k, v] of [['section', 'Ready to Post'], ['name', 'x'], ['due_on', '2026-10-02'], ['completed_at', '2026-10-01T15:00:01+00:00'], ['property_id', null], ['dev_project_id', 'op'], ['fields', { tags: [] }]])
+      check('applyPosts: a stored ' + k + ' that differs is written, that post alone', (await again([Object.assign({}, stored[0], { [k]: v }), stored[1]]))[0], ['p1']);
+  }
 
   // a posted (completed) post stays with the listing it was made for; a new listing at the place never takes it (D166)
   {
@@ -110,7 +124,7 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
     };
     const DONE = { completedAt: '2024-05-01T15:00:00Z' }, was = id => [{ gid: 'x', project_gid: 'social', property_id: id }];
     const kept1 = await go(rows, was('old'), DONE);
-    check('applyPosts: a completed post stays with its own listing, and the read asks for it', [kept1.to, kept1.cols], ['old', 'gid,project_gid,property_id']);
+    check('applyPosts: a completed post stays with its own listing, and the read asks for it', [kept1.to, kept1.cols], ['old', 'gid,project_gid,kind,section,name,fields,due_on,completed_at,property_id,dev_project_id']);
     check('applyPosts: it stays even after its listing\'s address changes', (await go([Object.assign({}, rows[0], { label: '9 Other Rd', core: { address: '9 Other Rd', unit: null }, place_id: 'pl-9' }), rows[1]], was('old'), DONE)).to, 'old');
     check('applyPosts: an open post still goes to the lead deal', (await go(rows, was('old'), {})).to, 'new');
     check('applyPosts: a listing that is gone lets it go again', (await go([rows[1]], was('old'), { completedAt: '2026-10-05T15:00:00Z' })).to, 'new');

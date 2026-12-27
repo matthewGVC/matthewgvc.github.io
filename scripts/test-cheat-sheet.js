@@ -73,6 +73,27 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   await t.page.evaluate(job => window.__render(job), unit({ market: 'NJ', building: null }));
   await t.page.waitForTimeout(150);
   rows = await dl(t.page);
+  /* a full sheet with the empty lines on: everything stays on the page (min-height:0 on .cs-body lets fit() see it), and more than a page can hold says so */
+  const fitOf = (job, words) => t.page.evaluate(([j, w]) => {
+    Object.keys(j.building.facts).forEach(k => { const f = j.building.facts[k]; if (w && f && typeof f === 'object' && typeof f.value === 'string') f.value = w; });
+    const b = document.getElementById('blanks'); if (!b.checked) b.click(); window.__render(j);
+    return new Promise(ok => setTimeout(() => {
+      const page = document.querySelector('.cs').getBoundingClientRect(), foot = document.querySelector('.cs-foot').getBoundingClientRect(), warn = document.getElementById('warnGeneral');
+      const out = [...document.querySelectorAll('.cs-sec dd')].filter(d => { const r = d.getBoundingClientRect(); return r.bottom > foot.top + 1 || r.right > page.right + 1; }).length;
+      ok({ foot: foot.bottom <= page.bottom + 1, out: out, warned: !warn.hidden, shown: warn.closest('details').open });
+    }, 300));
+  }, [job, words]);
+  const line = 'Made-up words for a long fact, ';
+  check('the empty lines, a short sheet: all on the page, no warning', await fitOf(unit({ building }), ''), { foot: true, out: 0, warned: false, shown: false });
+  const long = [2, 4, 6, 8, 10].map(k => line.repeat(k)), seen = [];
+  for (const w of long) seen.push(await fitOf(unit({ building }), w));
+  check('the empty lines, longer and longer facts: the foot is always on the page, and a line past it always warns', seen.map(s => s.foot && (s.out === 0 || (s.warned && s.shown))), long.map(() => true));
+  const huge = await fitOf(unit({ building }), line.repeat(60));
+  check('far too much for one page: the warning shows, opened', [huge.warned, huge.shown], [true, true]);
+  await t.page.evaluate(() => document.getElementById('blanks').click());
+  await t.page.evaluate(job => window.__render(job), unit({ market: 'NJ', building: null }));
+  await t.page.waitForTimeout(150);
+  rows = await dl(t.page);
   check('a null building is none (NJ, FL)', [val('Pets'), val('Price')], [undefined, '$2,250,000']);
   check('no page errors', t.errors, []);
   await t.ctx.close();

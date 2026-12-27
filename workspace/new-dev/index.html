@@ -52,6 +52,8 @@
 <script src="../../assets/js/dev-pipeline.js"></script>
 <script src="../../assets/js/dev-start.js"></script>
 <script src="../../assets/js/dev-ask.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/seek.js"></script>
 <script src="../../assets/js/new-dev-board.js"></script>
 <script>
 /* New Dev: every development at a glance (the board, assets/js/new-dev-board.js) */
@@ -67,6 +69,12 @@
     gate.hidden = true; board.hidden = false;
     // the count beside Errors stays the whole workspace's (the shell keeps it): this page never swaps in the developments' own
     GVC_NEWDEV.mount(board).catch(function () { /* the board says what went wrong */ });
+    // a Google account that isn't on the team reads nothing at all: say that, never "No developments yet"
+    GVC_SHELL.onTeam().then(function (ok) {
+      if (ok !== false) return;
+      board.hidden = true; gate.hidden = false;
+      gate.innerHTML = '<div class="card empty"><b>Not on the team list</b>' + GVC_SHELL.NOT_ON_TEAM + '</div>';
+    });
   }
   if (P.signedIn()) load();
   else {

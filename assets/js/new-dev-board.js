@@ -66,7 +66,7 @@
 
   /* the six-segment lifeline; the current segment carries the next step */
   function lifeline(j) {
-    if (j.stageIdx < 0) return '<div class="nd-line nd-none">Not tracked yet</div>';
+    if (j.stageIdx < 0) return '<div class="nd-line nd-none">No steps entered yet</div>';
     var segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
       if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
@@ -80,15 +80,16 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = { market: '', q: '', archived: false }, S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [];
+    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [];
     host.classList.add('nd');
     host.innerHTML = '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
       '<div class="seg mkt" role="group" aria-label="Market" id="ndMkt" hidden></div>' +
       '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label><a class="b nd-start" id="ndStart" href="../start-development/" hidden>Start a development</a></div>' +
-      '<section class="card nd-link" id="ndLink" hidden><h3>To link <span class="n" id="ndLinkN"></span></h3><ul id="ndLinkL"></ul></section>' +
+      '<section class="card nd-link" id="ndLink" hidden><h3>Links to add <span class="n" id="ndLinkN"></span></h3><ul id="ndLinkL"></ul></section>' +
       '<div id="ndList"></div><p class="nd-foot" id="ndFoot"></p>';
     var $ = function (id) { return host.querySelector('#' + id); };
+    $('ndQ').value = f.q; $('ndArch').checked = f.archived;
     if (SK) SK.show($('ndList'), 'dev', 6);
 
     function rest(path) { return P.call('/rest/v1' + path); }
@@ -143,7 +144,7 @@
       $('ndArchL').hidden = !S.archived;
     }
     function pass(j) {
-      return (!f.market || j.market === f.market) && (!f.q || (j.name + ' ' + (j.dev || '') + ' ' + j.town).toLowerCase().indexOf(f.q) !== -1);
+      return (!f.market || j.market === f.market) && (!f.q || global.GVC_SEEK.match(f.q, [j.name, j.dev || '', j.town].concat((j.homes || []).map(function (h) { return h.name || ''; })).join(' ')));
     }
     var byNext = function (a, b) {
       if (!!b.overdue !== !!a.overdue) return b.overdue ? 1 : -1;
@@ -205,8 +206,8 @@
         '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
         (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
         '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : '<span class="soft">Units not set</span>') + lotHtml(j, lines) + '</div>' +
-        '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completionOn) ? ' <span class="nd-past">passed</span>' : '') + (j.completionFrom ? '<small class="nd-src">From ' + esc(j.completionFrom) + '</small>' : '') : '') + '</div>' +
-        '<div class="nd-err">' + (e ? esc(e + (e === 1 ? ' error' : ' errors')) : '') + '</div></li>';
+        '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completionOn) ? ' <span class="nd-past">date has passed</span>' : '') + (j.completionFrom ? '<small class="nd-src">From ' + esc(j.completionFrom) + '</small>' : '') : '') + '</div>' +
+        '<div class="nd-err">' + (e ? '<a href="../match/">' + e + ' to fix</a>' : '') + '</div></li>';
     }
     /* the one lead sentence after the headline (stage 11d): the counts aren't available, or which active developments on this list
        have a place gone quiet (Task 3's rule); nothing when all is well or nothing could be read */
@@ -269,17 +270,18 @@
       return parts.join('. ') + '.';
     }
     function render() {
+      global.GVC_SEEK.keep(f);
       var shown = jobs.filter(function (j) { return (f.archived || !j.archived) && pass(j); });
       var live = pipe.filter(function (r) {
         return (f.archived || PL.sectionKind(r.section) !== 'archived') && (!S.devStates || S.devStates.indexOf(r.state) !== -1) &&
-          (!f.market || r.state === f.market) && (!f.q || (r.name + ' ' + (r.town || '')).toLowerCase().indexOf(f.q) !== -1);
+          (!f.market || r.state === f.market) && (!f.q || global.GVC_SEEK.match(f.q, r.name + ' ' + (r.town || '')));
       });
       stall = PL.stalled(pipe, new Date());
       $('ndHead').innerHTML = headline(jobs.filter(function (j) { return !f.market || j.market === f.market; }));
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
-      var fed = !!live.length && 'The words in grey are the pipeline list\'s own.';
+      var fed = !!live.length && 'Grey words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
       $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + (fed ? '<p class="nd-stall nd-fed">' + esc(fed) + '</p>' : '') + G.map(function (g) {
         var name = g.code ? MK.name(g.code) : 'No state yet', counts = PL.stateCounts(g);
         var head = oneState ? '' : '<div class="nd-sh"><h2>' + esc(name) + '</h2>' + (counts ? '<span class="nd-sc">' + esc(counts) + '</span>' : '') + '</div>';
@@ -291,7 +293,7 @@
           return list.length ? '<details class="card nd-group" data-group="' + k[0] + '"><summary>' + esc(k[1]) + ' <span class="n">' + list.length + '</span></summary><ul class="nd-rows">' + list.map(function (it) { return itemHtml(it, k[0]); }).join('') + '</ul></details>' : '';
         }).join('');
         return '<div class="nd-state" data-state="' + esc(g.code || '') + '">' + head + under + listedHtml(g.listed) + inPipe + folded + '</div>';
-      }).join('') || '<div class="card empty">' + (jobs.length || listed.length || pipe.length ? 'Nothing matches these filters.' : 'No developments yet.') + '</div>';
+      }).join('') || '<div class="card empty">' + (jobs.length || listed.length || pipe.length ? '<b>Nothing here matches</b>Try part of the name or the town.<button class="b" type="button" data-clear>Show everything</button>' : 'No developments yet.') + '</div>';
       var n = shown.length;
       $('ndFoot').textContent = n + ' development' + (n === 1 ? '' : 's');
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
@@ -315,6 +317,10 @@
       f.market = b.dataset.v; render();
     });
     $('ndQ').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (S) render(); });
+    $('ndList').addEventListener('click', function (e) {
+      if (!e.target.closest('[data-clear]')) return;
+      f.q = ''; f.market = ''; $('ndQ').value = ''; paintMarkets(); render(); $('ndQ').focus();
+    });
     $('ndArch').addEventListener('change', function () { f.archived = this.checked; if (S) render(); });
 
     return Promise.all([

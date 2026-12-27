@@ -38,7 +38,7 @@
     'Never in the name: the town, a zip code, "Apt." or "Unit", or a neighbourhood tag.',
     'A combined unit is written as one (18/19E, 10BCD). In a folder name the / becomes a space (18 19E).',
     'Empty folders aren\'t required. A new place starts with Photos/1 Raw and Floorplan, and the rest are made when first needed.',
-    'Photos: the workspace uses Selects (the short list) when it has photos, then Finals, else Edits.',
+    'Photos: the workspace shows the ones in Selects (the short list). If Selects is empty it shows Finals, and if that is empty too, Edits.',
     'Property Type is exactly one of ' + PROPERTY_TYPES.join(', ') + '.'
   ];
 
@@ -66,11 +66,11 @@
         { name: '84 Diane Dr (Rental)', market: 'NJ', rental: true, path: pathOf({ market: 'NJ', type: 'rental', name: '84 Diane Dr (Rental)' }) },
         { name: '106 CPS - 8A (Rental)', market: 'NYC', rental: true, path: pathOf({ market: 'NYC', type: 'rental', name: '106 CPS - 8A (Rental)' }) }] },
     { id: 'single-build', title: 'Single build', asanaWhere: 'A house inside a development: the house\'s own task, named by its address.', type: 'sfh',
-      rules: ['A single house is its development\'s folder; there is no folder inside it for the house.',
+      rules: ['A single house uses its development\'s folder. Don\'t make another folder inside it for the house.',
         'It also holds the build folders (Architecturals & Site Plan, Finishes, Final Renders).'],
       examples: [{ name: '619 Bradley Ave', market: 'NJ', path: pathOf({ type: 'build', devFolder: NJ_DEV + '/619 Bradley Ave' }) }] },
-    { id: 'multi-build', title: 'Multi-house build', asanaWhere: 'Each house\'s own task, with its number after the address: (House N).', type: 'sfh',
-      rules: ['The development has one folder, and each house has a House N folder inside it.',
+    { id: 'multi-build', title: 'Multi-house build', asanaWhere: 'Each house\'s own task, with its number after the address, like (House 2).', type: 'sfh',
+      rules: ['The development has one folder, and each house has its own folder inside it, like House 2.',
         'The number in the name and the number in the folder match.'],
       examples: [{ name: '315 Forman Ave (House 2)', market: 'NJ', devHouse: true, path: pathOf({ type: 'build', devFolder: NJ_DEV + '/315 Forman Ave', house: '2' }) }] },
     { id: 'development', title: 'Multi-unit development', asanaWhere: 'The Asana project\'s title is the development\'s name; its address is the first line of the project description.', type: 'newdev',
@@ -136,7 +136,7 @@
         (e.projectTitle ? '<span class="gnote">the project is titled ' + esc(e.projectTitle) + '</span>' : '') +
         (e.cityHood ? '<span class="gnote">City/Hood: ' + esc(e.cityHood) + '</span>' : '') +
         '<span class="chip">' + esc(e.market) + '</span></div>' +
-        '<div class="gpath" title="Where it lives on the shared drive">' + esc(e.path) + '</div></div>';
+        '<div class="gpath" title="Where it lives on the shared drive">In Drive: ' + esc(e.path) + '</div></div>';
     }).join('');
     return '<article class="card gcard" id="' + esc(c.id) + '">' +
       '<div class="card-h"><div><h2>' + esc(c.title) + '</h2><p>' + esc(c.asanaWhere) + '</p></div></div>' +

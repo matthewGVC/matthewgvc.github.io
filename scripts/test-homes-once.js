@@ -155,7 +155,7 @@ async function search(page, q) {
       t = await open(browser, who, '');
       const links = (await hrefs(t.page, '#jobs a.pj')).filter(h => !/20-sample/.test(h));
       check(who + ', Overview: each home once', [mine(slugsOf(links)), links.length], [want[0], want[0].length]);
-      if (who === 'marli') check('marli, Overview: their own lots are theirs, not under everyone else\'s jobs', await t.page.$eval('#jobs', e => (/your deals\s+(\d+)/i.exec(e.innerText) || [])[1]), '4');
+      if (who === 'marli') check('marli, Overview: their own lots are theirs, not under everyone else\'s listings', await t.page.$eval('#jobs', e => (/your listings\s+(\d+)/i.exec(e.innerText) || [])[1]), '4');
       if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], [true, '1 listing to fix', '5']);
       if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', [await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], ['1 listing to fix', '4']);
       const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await badge(t.page), 10) : null;

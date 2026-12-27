@@ -50,7 +50,7 @@
 .mline .code.kind{display:block;height:auto;padding:0;background:none;color:var(--ink-soft);font:600 13px/1.4 var(--gvc-font-body)}
 /* everything a line can also do */
 .ovf{position:relative;flex:none}
-.ovf > summary{list-style:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;font-size:20px;color:var(--ink)}
+.ovf > summary{list-style:none;height:40px;padding:0 12px;border-radius:10px;display:grid;place-items:center;cursor:pointer;font-size:14px;color:var(--gvc-link)}
 .ovf > summary::-webkit-details-marker{display:none}
 .ovf > summary:hover,.ovf[open] > summary{background:var(--gvc-surface-2)}
 .ovf > summary:focus-visible{outline:2px solid var(--gvc-focus,var(--sky));outline-offset:1px}
@@ -66,7 +66,7 @@
   .mg{grid-template-columns:minmax(0,1fr)} .mg > .who{padding:16px 0 0}
   .mm li.mline{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
   .mline .act .b{height:44px}
-  .ovf > summary{width:44px;height:44px}
+  .ovf > summary{height:44px}
 }
 @media (max-width:520px){ .mm li.mline{grid-template-columns:minmax(0,1fr)} .mline > .act{justify-content:space-between} }
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -292,24 +292,27 @@
     var st = [], menu = [], main = '', here = EF ? EF.parts(it) : { btn: '', form: '', status: '' };
     if (it.id) (data.drawn = data.drawn || {})[it.id + '|' + it.key] = [fix, inJob, it];
     var ext = function (cls, url, label) { return '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
-    var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null, itText = it.text;
+    var web = function (u) { return /^https:\/\//.test(u || '') ? u : null; }, asanaUrl = web(it.asanaUrl), deUrl = web(it.deUrl);   // only a real web address becomes a link
+    var fixUrl = fix === 'Asana' ? asanaUrl : fix === 'DE' ? deUrl : null, itText = it.text;
     // one button puts it right: here where the page can, else a link to where it is fixed; everything else is behind the three dots
     if (here.btn) main = here.btn;
     if (fix !== 'Roster') {
       var cls = fix === 'Asana' ? 'asana fix' : 'de fix';
       if (fixUrl) { if (main) menu.push(ext('link ' + cls, fixUrl, WHERE[fix])); else main = ext('b sm quiet ' + cls, fixUrl, WHERE[fix]); }
-      else if (!main && !it.link) main = '<span class="fix say">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>';
+      // nowhere to send them outside: one fixed here opens the page it is fixed on, and the rest says where in plain words, never as a dead button
+      else if (!main && !it.link) main = it.href && (WHERE[it.fixAt] || WHERE.Matt) === WHERE.Matt ? '<a class="b sm quiet fix here" href="../' + esc(it.href) + '">Open its page</a>'
+        : '<span class="fix say">' + esc((WHERE[it.fixAt] || WHERE.Matt).replace(/^Fix/, 'To fix')) + '</span>';
     }
     // the listing's Asana task was deleted: a link to it leads nowhere, so the button links the task that took its place
     var gone = it.code === 'M2' && it.id && it.table === 'properties' ? rowOf(it.id) : null;
     if (gone) {
-      menu = []; main = '<span class="fix say">Fix in the workspace</span>';
+      menu = []; main = '<a class="b sm quiet fix here" href="../' + esc(it.href || '') + '">Open its page</a>';
       if (relinked[it.id] || (gone.asana || {}).gid && gone.asana_gid !== gone.asana.gid) { main = ''; st.push('<span class="claim">Linked. This line goes at the next sync</span>'); }
       else if (data.canLink && L) main = '<button class="b sm primary" type="button" data-relink>Link its new task</button>';
     }
     if (it.help != null && guideOk()) menu.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
-    if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', it.asanaUrl, 'Open in Asana'));
-    if (it.deUrl && fix !== 'DE') menu.push(ext('link de', it.deUrl, 'Open on DE'));
+    if (asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', asanaUrl, 'Open in Asana'));
+    if (deUrl && fix !== 'DE') menu.push(ext('link de', deUrl, 'Open on DE'));
     if (it.paste) menu.push('<button class="lnk" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy the link to paste</button>');
     var cl = claimOf(it), waiting = false, fixer = mayFix(it);
     if (cl && cl.fixed_at && !(Date.parse(data.lastSync) > Date.parse(cl.fixed_at))) {
@@ -343,7 +346,7 @@
     if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
     if (it.link && L) {
-      if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a job</button>'; }
+      if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a listing</button>'; }
       menu.push('<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     }
     var full = itText, few = here.btn && EF.brief(it);
@@ -352,7 +355,7 @@
     var about = code + (few ? '<span>' + esc(full) + '</span>' : '') + (it.since ? '<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>' : '') + (it.who && it.who.length ? '<span class="names">' + esc(it.who.join(', ')) + '</span>' : '');
     return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="tx">' +
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) + '</span>' +
-      '<div class="act">' + main + '<details class="ovf"><summary aria-label="' + esc('More for: ' + itText) + '"><i class="ph ph-dots-three" aria-hidden="true"></i></summary><div class="ovf-m"><div class="about">' + about + '</div>' + menu.join('') + '</div></details></div>' +
+      '<div class="act">' + main + '<details class="ovf"><summary aria-label="' + esc('More for: ' + itText) + '">More</summary><div class="ovf-m"><div class="about">' + about + '</div>' + menu.join('') + '</div></details></div>' +
       (st.length ? '<div class="st">' + st.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
       '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + here.form + '<p class="mnote" role="status">' + (here.status || esc(info)) + '</p><p class="msg" role="alert">' + esc(note) + '</p></li>';
@@ -627,7 +630,7 @@
     data.devProjects.forEach(function (d) { devs[d.id] = true; });
     // no count of listings here: the Overview's "N listings need you" leaves out the claimed and the closed, so the two would disagree
     $('title').textContent = groups.some(function (g) { return g.kind === 'job' && !devs[g.id]; }) ? 'Listings to fix' : 'Errors';
-    $('lead').textContent = n ? n + ' error' + (n === 1 ? '' : 's') + ' in all' : 'No errors on jobs';
+    $('lead').textContent = n ? n + ' error' + (n === 1 ? '' : 's') + ' in all' : 'Nothing to fix on our listings';
     // a job with a closing that has gone by comes first; inside a job, that line, then stage and price
     groups.forEach(function (g) { if (g.kind === 'job') g.items = g.items.slice().sort(byRank); });
     // the late closings lead the page, before a person who has left and every other listing; the developments have a card of their own
@@ -636,12 +639,14 @@
     var of = function (test) { return groups.filter(test).map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); };
     var list = of(function (g) { return g.kind === 'left' || (g.kind === 'job' && !devs[g.id]); }), dev = of(function (g) { return g.kind === 'job' && devs[g.id]; });
     $('groups').removeAttribute('aria-busy');
-    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
+    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
     var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
+    // someone who fixes their own listings only: how many of the count are theirs, and whose the rest are
+    if (n && ownOnly && dev.length) $('lead').textContent = (n - count(dev)) + ' for you, ' + count(dev) + ' for Jonathan';
     var block = function (g, i, cut) {
       var many = g.items.length;
       var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
-        : g.kind === 'left' ? '<h3>' + esc(g.who) + ' has left the team</h3><p>Asana still names them as Point Person on ' + many + ' job' + (many === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>' : '';
+        : g.kind === 'left' ? '<h3>' + esc(g.who) + ' has left the team</h3><p>Asana still names them as Point Person on ' + many + ' listing' + (many === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>' : '';
       return '<section class="mg' + (head ? '' : ' solo') + '" data-kind="' + g.kind + '"' + (cut && i >= cut ? ' hidden' : '') + '>' + (head ? '<div class="who">' + head + '</div>' : '') +
         '<ul class="mm">' + g.items.map(function (it) { return line(it, g.kind === 'roster' ? 'Roster' : it.fixAt, g.kind === 'job'); }).join('') + '</ul></section>';
     };
@@ -652,7 +657,7 @@
     $('groups').innerHTML = (list.length ? '<section class="card" id="list" data-collapse="off" aria-label="Listings to fix">' + list.map(function (g, i) { return block(g, i, cut); }).join('') +
         (cut ? '<button class="more-l" type="button" data-all>' + (list.length - cut) + ' more listings</button>' : '') + '</section>' : '') +
       fold('Developments', count(dev) + (ownOnly ? ', for Jonathan' : ''), dev, !ownOnly) +
-      fold('Not linked to a job', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
+      fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
     if (EF) EF.after();
   }
 

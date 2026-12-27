@@ -160,7 +160,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const agnes = await rowOf(p, 'agnes');
     check('one house: Land & plans in progress', agnes.segs[0], 'progress cur');
     check('one house: the house\'s word', agnes.units, 'For sale');
-    check('one house: Errors count takes in its house\'s live lines', agnes.err, '3 errors');
+    check('one house: Errors count takes in its house\'s live lines', agnes.err, '3 to fix');
 
     const union = await rowOf(p, 'union');
     check('no milestones: Not tracked yet, no bars', [union.none, union.segs.length], [true, 0]);
@@ -172,7 +172,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);
     check('headline', await p.evaluate(() => document.getElementById('ndHead').textContent),
       'Overdue work at 1 development. 13 units left across 3 developments. Next: Frame at Casa Test, ' + (d => d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()])(new Date(dayOff(20) + 'T12:00:00')) + '.');
-    check('To link: only active developments ask', await p.evaluate(() => [document.querySelector('#ndLink h3').textContent, ...[...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)]), ['To link 1', 'Reve TestLink the Drive folder']);
+    check('To link: only active developments ask', await p.evaluate(() => [document.querySelector('#ndLink h3').textContent, ...[...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)]), ['Links to add 1', 'Reve TestLink the Drive folder']);
     check('market buttons for the owner', await p.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['All', 'NYC', 'NJ', 'FL']);
     await p.click('#ndMkt button[data-v="FL"]');
     check('FL button narrows the list, and to one state', await p.evaluate(() => [[...document.querySelectorAll('.nd-row')].map(x => x.dataset.slug), [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)]), [['casa', 'reve'], ['FL']]);
@@ -256,7 +256,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     await o.page.waitForFunction(() => window.__ndOut);
     check('ops: market buttons for their states', await o.page.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['Both', 'NJ', 'FL']);
     check('ops: every development listed, in every state', await o.page.evaluate(() => [document.querySelectorAll('.nd-row').length, [...document.querySelectorAll('.nd-state')].map(x => x.dataset.state)]), [6, ['NJ', 'FL']]);
-    check('ops: sees Errors on developments', (await rowOf(o.page, 'agnes')).err, '3 errors');
+    check('ops: sees Errors on developments', (await rowOf(o.page, 'agnes')).err, '3 to fix');
     check('ops: no sync badges', await o.page.evaluate(() => !!document.querySelector('.nd-sync')), false);
     await o.ctx.close();
     o = await open(browser, { member: { name: 'Ops NY', initials: 'ON', role: 'ops', markets: ['NYC'] } });
@@ -411,7 +411,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
       check('homes: a development whose homes are all listings is not drawn; the others are', (await slugs(h.page)).sort(), ['304-union-ln', '610-agnes']);
       check('homes: it is named after its state\'s rows, each by the home still to sell', await listedOf(h.page), [['Now a listing: 619 Bradley Ave, o2 name', ['../job/?listing=b1', '../job/?listing=o2']]]);
       check('homes: it is in no count, and its pipeline line is not drawn', await h.page.evaluate(() => [document.querySelector('.nd-sc').textContent, document.getElementById('ndFoot').textContent, /Pipeline Brad/.test(document.body.textContent)]), ['2 under way, 1 in the pipeline', '2 developments', false]);
-      check('homes: Errors count the folded homes\' lines only', (await rowOf(h.page, '304-union-ln')).err, '2 errors');
+      check('homes: Errors count the folded homes\' lines only', (await rowOf(h.page, '304-union-ln')).err, '2 to fix');
       check('homes: a passed target gives way to a folded home\'s date ahead, with a pipeline line or none', await h.page.evaluate(() => ['304-union-ln', '610-agnes'].map(s => (document.querySelector('.nd-row[data-slug="' + s + '"] .nd-win') || {}).textContent)), ['aiming ' + mon(dayOff(45)), 'aiming ' + mon(dayOff(45))]);
       check('homes: one read for the homes, of the developments named in HOMES and their house listings', h.reads.filter(r => /^properties/.test(r)).map(r => [/or=\(dev_project_id\.in\.\(u,b,o,n\),id\.in\.\(u1,b1\)\)/.test(decodeURIComponent(r)), /asana_section/.test(decodeURIComponent(r)), /core,|price/.test(r)]), [[true, true, false]]);
       check('homes: a two-house lot names its houses, each a link, big enough to tap; the count is not said twice', await h.page.evaluate(() => { const u = document.querySelector('.nd-row[data-slug="304-union-ln"] .nd-units'); return [[...u.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]), [...u.querySelectorAll('a')].every(a => a.getBoundingClientRect().height >= 44), /homes/.test(u.textContent)]; }),

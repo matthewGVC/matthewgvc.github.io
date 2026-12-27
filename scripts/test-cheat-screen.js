@@ -308,7 +308,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     const bar = document.getElementById('csBar'), head = document.querySelector('.cs-head'), ff = document.querySelector('.cs-ff');
     return [[...bar.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]), !!(head.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING), !!(bar.compareDocumentPosition(ff) & Node.DOCUMENT_POSITION_FOLLOWING), bar.querySelector('nav').getAttribute('aria-label')]; }),
     [[['Apartment', '#csApartment'], ['Building', '#csBuilding']], true, true, 'Apartment and building']);
-  check('the Building heading opens the building page by its id (the page itself comes next)', [await p.$eval('#csBuildingLink', a => a.getAttribute('href')), await text(p, '#csBuildingLink')], ['../building/?id=b-1', 'Building page']);
+  check('the Building heading opens the building page by its id (the page itself comes next)', [await p.$eval('#csBuildingLink', a => a.getAttribute('href')), await text(p, '#csBuildingLink')], ['../building/?id=b-1', 'Open the building\'s page']);
   const cur = () => p.$$eval('#csBar a', as => as.filter(a => a.getAttribute('aria-current') === 'true').map(a => a.textContent));
   check('the bar shows the half you are in: Apartment at the top of the page, marked with aria-current and a navy underline', [await cur(), await p.$eval('#csBar a[data-half="apartment"]', a => { const c = getComputedStyle(a); return [c.borderBottomWidth, c.borderBottomColor]; })], [['Apartment'], ['3px', 'rgb(0, 39, 58)']]);
   check('the bar: both tabs are at least 48px tall, and on a wide screen it is at most 320px wide', await p.evaluate(() => [[...document.querySelectorAll('#csBar a')].map(a => Math.round(a.getBoundingClientRect().height) >= 48), document.getElementById('csBar').getBoundingClientRect().width <= 320]), [[true, true], true]);
@@ -399,8 +399,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('a NYC agent: the list is the live NYC deals, and the "Include sold and archived" switch is not drawn', [await names(t.page), await t.page.$eval('#csClosedL', e => e.hidden + ':' + getComputedStyle(e).display)], [['1 Example Tower #4A', '2 Sample Court #2B', '9 Test Row #1'], 'true:none']);   // the computed display too: .cs-sw sets display
   check('a NYC agent: the list says "live now"', await text(t.page, '#csCount'), '3 listings, live now');
   await t.ctx.close();
-  const NOT_LIVE = 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.';
-  for (const [label, slug, why] of [['a sold NYC listing', '3-closed-plaza-5', NOT_LIVE], ['an archived NYC listing', '4-archived-lane-1', NOT_LIVE], ['a New Jersey listing', '12-sample-lane', 'This listing isn\'t in your state.']]) {
+  const NOT_LIVE = 'This listing isn\'t activeAsk Matt or an ops manager if you need something from it.';
+  for (const [label, slug, why] of [['a sold NYC listing', '3-closed-plaza-5', NOT_LIVE], ['an archived NYC listing', '4-archived-lane-1', NOT_LIVE], ['a New Jersey listing', '12-sample-lane', 'This listing isn\'t in your stateAsk Matt or an ops manager if you need something from it.']]) {
     t = await open({ path: '/workspace/cheat-sheet/?listing=' + slug, members: AGENT });
     check('a NYC agent opening ' + label + ' by link: the one line, no sheet, no seller request, the switch never turned on',
       [await text(t.page, '#csMain'), await t.page.$('#csSecs'), t.reads.some(r => /deal_sellers/.test(r)), await t.page.isChecked('#csClosed')], [why, null, false, false]);

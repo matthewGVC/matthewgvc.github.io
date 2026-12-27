@@ -32,7 +32,8 @@
   var upgrades = false, linking = false, allLines = false;
 
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
-  var day = function (W, s) { return W.fmtDay(s); };
+  // a day in this year but half a year away or more says its year: "13 Jan" in December reads as next month
+  var day = function (W, s) { var t = W.fmtDay(s), y = String(s || '').slice(0, 4); return t && t.slice(-4) !== y && Math.abs(Date.parse(s) - Date.parse(W.today())) > 180 * 864e5 ? t + ' ' + y : t; };
   var pctOf = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : null; };
   var meter = function (pct, bad) { return '<span class="meter' + (bad ? ' bad' : '') + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct || 0)).toFixed(1) + '%"></i></span>'; };
   var readable = function (ctx) { return ctx.budget && ctx.budget.budget; };
@@ -161,14 +162,14 @@
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
     // a single house has one filter, "Show late" (the steps card may ask for it, and the same button then reads "Show all"); the others open from one quiet link
     var tools = ctx.sfh ? '<div class="sched-f"><button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button></div>' :
-      '<div class="sched-f"><button class="linkq quiet" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button></div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
+      '<div class="sched-f"><button class="linkq" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button></div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
         return '<button type="button" data-view="' + m + '" aria-pressed="' + (view.mode === m) + '">' + (m === 'gantt' ? 'Timeline' : 'List') + '</button>';
       }).join('') + '</div>' +
       (sections.length > 1 ? '<select class="inp" id="schedSec" aria-label="Phase">' + opt('', 'Every phase', view.section) + sections.map(function (s) { return opt(s, B.sectionLabel(s), view.section); }).join('') + '</select>' : '') +
       '<select class="inp" id="schedS" aria-label="Status">' + opt('all', 'Every status', view.status) + Object.keys(STATUS).map(function (k) { return opt(k, STATUS[k], view.status); }).join('') + '</select>' +
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
-    return '<div class="card" id="schedCard"' + (ctx.slim ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + ' done') + tools +
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + tools +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
   }
 
@@ -190,9 +191,9 @@
     // the last line: the ways to the rest, then when the sheet was read
     var foot = function (ways) {
       return '<div class="fk-foot b-foot">' + (ways || '') + (ctx.canEdit ? '<button class="linkq quiet" type="button" id="budgetChange">Change sheet</button>' : '') +
-        '<span>' + (row.synced_at ? 'Read ' + esc(W.fmtWhen(row.synced_at)) : 'Linked. It shows here within the hour.') + '</span></div>'; };
+        '<span>' + (row.synced_at ? 'Figures as of ' + esc(W.fmtWhen(row.synced_at)) : 'Linked. It shows here within the hour.') + '</span></div>'; };
     var err = row.error ? '<p class="fw" role="alert">' + esc(row.error) + (b ? ' These are the last figures read.' : '') + '</p>' : '';
-    if (!b) return '<div class="card" id="budgetCard" data-open>' + head('Not read yet') + err + foot() + '</div>';
+    if (!b) return '<div class="card" id="budgetCard" data-open>' + head('No figures yet') + err + foot() + '</div>';
     var hasUp = (b.lines || []).some(function (l) { return l.upgrade; }), t = scoped(b);
     var num = function (v) { return Number(v) || 0; };
     // the lines driving an overrun first, the most over at the top; then the most spent (overhaul 1b)
@@ -226,9 +227,9 @@
     if (a.unestimated.length) li.push('No estimate yet: ' + a.unestimated.map(cap).join(', ') + '.');
     if (a.sheetDiff) li.push('The sheet\'s TOTAL row says ' + W.money(a.sheetDiff.sheet) + ' ' + (a.sheetDiff.field === 'actual' ? 'spent' : 'estimated') + '; its lines add up to ' + W.money(a.sheetDiff.sum) + '. This page uses the lines.');
     if (a.missingReceipts) li.push(plural(a.missingReceipts, 'payment') + ' with no receipt linked.');
-    var way = function (key, text) { return '<button class="linkq quiet" type="button"' + JP.fold.attrs(key) + '>' + esc(text) + '</button>'; }, n = plural(pays.length, 'payment');
-    return foot(way('budget-heading', 'Where it is heading' + (li.length ? ', ' + li.length + ' to check' : '')) +
-        (!pays.length ? '' : ctx.sfh ? '<a class="linkq quiet" id="paysLine" href="' + sheet + '" target="_blank" rel="noopener">' + n + (miss ? ', ' + miss + ' with no receipt' : '') + '</a>' : way('budget-pays', n))) +
+    var way = function (key, text) { return '<button class="linkq" type="button"' + JP.fold.attrs(key) + '>' + esc(text) + '</button>'; }, n = plural(pays.length, 'payment');
+    return foot(way('budget-heading', 'Expected final cost' + (li.length ? ', ' + li.length + ' to check' : '')) +
+        (!pays.length ? '' : ctx.sfh ? '<a class="linkq" id="paysLine" href="' + sheet + '" target="_blank" rel="noopener">' + n + (miss ? ', ' + miss + ' with no receipt' : '') + '</a>' : way('budget-pays', n))) +
       JP.fold.panel('budget-heading', heading + (li.length ? '<ul class="at">' + li.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' : ''), false, ' class="pays"') +
       (!pays.length || ctx.sfh ? '' : JP.fold.panel('budget-pays', '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Date</th><th>Category</th><th>Vendor</th><th>Description</th><th class="r">Amount</th><th>Receipt</th></tr></thead><tbody>' +
         pays.slice().sort(function (x, y) { return (y.date || '') < (x.date || '') ? -1 : (y.date || '') > (x.date || '') ? 1 : 0; }).map(function (p) {

@@ -125,14 +125,27 @@
 
   /* CHOOSE holds when it was: another tab hears of a sign-out only when the value changes. After a sign-out Google is asked to show its list of accounts, or it would hand the same one straight back */
   var CHOOSE = 'gvc.signin.choose';
+  /* signing out ends it for the whole browser: this sign-in on the server too (nobody else's, and not this person's on another
+     device), Google's pass for Drive, and what this tab kept of the page */
+  function forgetTab() {
+    session = null; me = null; asking = null;
+    ['gvc.drive.web.token', 'gvc.ws.panel'].forEach(function (k) { try { global.sessionStorage.removeItem(k); } catch (e) { /* no storage */ } });
+  }
   function signOut() {
-    me = null; asking = null; keepSession(null);
+    var was = session || loadSession();
+    forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
+    if (was && was.access_token) {
+      try {   // keepalive: the page reloads straight after
+        fetch(CFG.url + '/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + was.access_token } })
+          .catch(function () { /* offline: signed out here all the same */ });
+      } catch (e) { /* the same */ }
+    }
   }
 
   /* signed out in another tab of this browser: this one goes too, or it would go on showing and saving until its pass ran out */
   if (typeof global.addEventListener === 'function') global.addEventListener('storage', function (e) {
-    if (e.key === CHOOSE && e.newValue) { session = null; me = null; global.location.reload(); }
+    if (e.key === CHOOSE && e.newValue) { forgetTab(); global.location.reload(); }
   });
 
   /* Sign in with Google (overhaul 4b, migration 0020): Supabase sends the person to
@@ -150,9 +163,35 @@
      session. Never their Drive, and nothing of Google's is kept. */
   var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly', GVC_DOMAIN = 'gvcrealestateteam.com';
   function outsiderPage() { return String((global.location && global.location.pathname) || '').indexOf('/workspace/site/') !== -1; }
+  /* A sign-in counts only when this browser asked for it. Each trip to Google carries a one-time mark in the address it comes back
+     to, remembered here for an hour, one key a trip, so two tabs or an answer opened in another tab are fine. Without storage there
+     is nothing to compare, and that sign-in lasts only as long as the page. */
+  var ASK = 'gvc.signin.ask.', MARK = 'signin', ASK_MS = 60 * 60 * 1000;
+  function markTrip() {
+    var mark = randomHex(), L = global.localStorage;
+    try {
+      Object.keys(L).forEach(function (k) { if (k.indexOf(ASK) === 0 && !(Date.now() - L.getItem(k) < ASK_MS)) L.removeItem(k); });
+      L.setItem(ASK + mark, String(Date.now()));
+    } catch (e) { /* no storage */ }
+    return mark;
+  }
+  function ourTrip() {
+    var mark = new URLSearchParams(global.location.search).get(MARK), L, at;
+    try { L = global.localStorage; L.setItem(ASK + 'try', '0'); L.removeItem(ASK + 'try'); } catch (e) { return true; }
+    if (!mark) return false;
+    at = L.getItem(ASK + mark); L.removeItem(ASK + mark);
+    return !!at && Date.now() - at < ASK_MS;
+  }
+  /* the page's own address: without what Google and Supabase added */
+  function plainSearch() {
+    var q = new URLSearchParams(global.location.search), n = 0;
+    [MARK, 'error', 'error_code', 'error_description'].forEach(function (k) { if (q.has(k)) { q.delete(k); n++; } });
+    return n ? (q.toString() ? '?' + q : '') : global.location.search;
+  }
+  function plainAddress() { try { global.history.replaceState(null, '', global.location.pathname + plainSearch()); } catch (e) { /* the address keeps it */ } }
   function googleSignIn(opts) {
     if (outsiderPage()) return siteSignIn();
-    var here = global.location.origin + global.location.pathname + global.location.search;
+    var search = plainSearch(), here = global.location.origin + global.location.pathname + (search ? search + '&' : '?') + MARK + '=' + markTrip();
     var consent = !!(opts && opts.consent), choose = false;
     try { choose = !signedIn() && !!global.localStorage.getItem(CHOOSE); } catch (e) { /* no storage */ }
     global.location.assign(CFG.url + '/auth/v1/authorize?provider=google&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
@@ -198,10 +237,7 @@
   var googleSaid = '';
   function takeGoogleError(h) {
     if (!/[#&]error=/.test(h)) return;
-    var q = new URLSearchParams(global.location.search);
-    ['error', 'error_code', 'error_description'].forEach(function (k) { q.delete(k); });
-    var rest = q.toString();
-    try { global.history.replaceState(null, '', global.location.pathname + (rest ? '?' + rest : '')); } catch (e) { /* the address keeps it */ }
+    plainAddress();
     if (!signedIn()) googleSaid = 'Google didn\'t finish signing you in. Try again.';
   }
   function googleFailed() { return !!googleSaid; }
@@ -213,6 +249,11 @@
     if (h.indexOf('access_token=') === -1) { takeGoogleError(h); return false; }
     var q = new URLSearchParams(h.slice(1));
     if (!q.get('access_token') || !q.get('refresh_token')) return false;
+    if (!ourTrip()) {   // whoever is signed in stays signed in; anyone else is asked to sign in again
+      plainAddress();
+      if (!signedIn()) googleSaid = 'That sign-in didn\'t start in this browser, or it took too long. Sign in again.';
+      return false;
+    }
     keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 }, true);
     try { global.localStorage.removeItem(CHOOSE); } catch (e) { /* no storage */ }
     // Drive's pass for this hour, and the long-lasting permission for the server to keep
@@ -223,7 +264,7 @@
     if (q.get('provider_refresh_token')) Promise.resolve().then(whoReally).catch(function () { /* the server decides */ })
       .then(function () { return driveToken({ action: 'store', refresh_token: q.get('provider_refresh_token') }, q.get('access_token')); })
       .catch(function () { /* asked again next time */ });
-    try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
+    plainAddress();
     return true;
   }
   try { takeGoogleReturn(); } catch (e) { /* not a page */ }

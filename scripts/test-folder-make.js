@@ -317,7 +317,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables(), before = tree(root);
     T.properties.push(NJdeal({ market: 'FL', drive_folder: 'GVC - Florida/Resale/Old', folder_state: 'linked', core: { address: '88 Rent Rd' } }));
     const r = await run(root, T, { market: 'FL', address: '88 Rent Rd', property_id: 'p1' });
-    check('a deal that already has a folder linked: nothing is made', [r.req.status, r.req.message, newOnes(before, tree(root))], ['failed', 'This job already has a folder linked. Nothing was made.', []]);
+    check('a deal that already has a folder linked: nothing is made', [r.req.status, r.req.message, newOnes(before, tree(root))], ['failed', 'This listing already has a folder linked. Nothing was made.', []]);
   }
   {
     const root = drive(), T = baseTables();
@@ -441,7 +441,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const buy = await fresh(OLD, world([lst({ side: 'buy' })])), dev = await fresh(OLD, world([lst({ dev_project_id: 'd1' })])), devPl = await fresh(OLD, world([lst()], { places: [{ id: 'plA', dev_project_id: 'd1' }] }));
       check('refused: our own purchase, a development\'s, a house on a development\'s place', [nothing(buy), nothing(dev)[0], dev.req.message, devPl.req.message], [['failed', [], HOME, 0], 'failed', 'Developments and their houses are made by hand.', 'Developments and their houses are made by hand.']);
       const gone = await fresh(OLD, world([])), none = await fresh(OLD, world([lst()]), { property_id: null });
-      check('refused: a listing that is gone, or a request that names none', [gone.req.message, gone.made, none.req.message, none.made], ['The job isn\'t there any more.', [], 'The job isn\'t there any more.', []]);
+      check('refused: a listing that is gone, or a request that names none', [gone.req.message, gone.made, none.req.message, none.made], ['The listing isn\'t there any more.', [], 'The listing isn\'t there any more.', []]);
       const PIECE = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
       for (const st of ['waiting', 'working']) { const r = await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: st }] })); check('refused while a piece is ' + st, [nothing(r), r.req.message], [['failed', [], HOME, 0], PIECE]); }
       check('a finished piece stops nothing', (await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: 'done' }] }))).req.status, 'done');
@@ -1021,7 +1021,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       // who linked the new row decides whether it is moved
       const hand = async folder => { const T = await withPlace(), f = asanaFake(), root = drive(FILES); T.properties.push(earlier({ place_id: T.places[0].id }));
         const make = syncMakes(T); const sync = async (g, m) => { const r = await make(g, m); const n = newRow(T); n.drive_folder = folder; n.folder_state = 'linked'; T.changes.push({ id: 'h', property_id: n.id, at: '2099-01-01T00:00:00Z', field: 'drive_folder', old_value: null, new_value: folder, source: 'Matt' }); return r; };
-        const r = await go(Q(), T, f, { listing: { sync } }, root); return [r.req.status, newRow(T).drive_folder, /Someone linked this job/.test(r.req.message || '')]; };
+        const r = await go(Q(), T, f, { listing: { sync } }, root); return [r.req.status, newRow(T).drive_folder, /Someone linked this listing/.test(r.req.message || '')]; };
       check('a listing a person linked first keeps that folder, even the shared old one, and the note says so', [await hand(NYB + '/Elsewhere/1'), await hand(HOME)], [['done', NYB + '/Elsewhere/1', true], ['done', HOME, true]]);
 
       // the listing comes late: finishTasks links it from what the request kept

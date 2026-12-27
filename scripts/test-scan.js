@@ -547,7 +547,7 @@ function file(root, rel, date) {
     check('not certain: no town folder', [wg('t1').certain, /no Brielle folder/.test(wg('t1').why), wg('t1').path], [false, true, NJR + '/Brielle/5 Brielle Way']);
     check('not certain: the AI hasn\'t looked yet (a newly staged deal is never certain on its first night)', [wg('a1').certain, /hasn.t looked/.test(wg('a1').why)], [false, true]);
     check('not certain: the AI looked more than 7 days ago (aged out for one night)', [wg('a2').certain, /hasn.t looked/.test(wg('a2').why)], [false, true]);
-    check('"19 Colts Gait Ln" with "19 Colt\'s Gait Ln" on the drive: that folder is offered as its own, and no new one is asked for', [wg('p1') || null, (row9('p1').scan || {}).candidate || null], [null, NJR + '/Colts Neck/19 Colt\'s Gait Ln']);
+    check('not certain: "19 Colts Gait Ln" with "19 Colt\'s Gait Ln" on the drive (the shared check)', [wg('p1').certain, /looks like this one/.test(wg('p1').why), (row9('p1').scan || {}).candidate || null], [false, true, null]);
     check('not certain: a new NYC building', [wg('y2').certain, /new building/.test(wg('y2').why)], [false, true]);
     check('not certain: Florida\'s Resale folder lists nothing (half synced)', [wg('f1').certain, /empty/.test(wg('f1').why)], [false, true]);
     ['s1', 'q1', 'b1', 'd1'].forEach(id => check('no wouldGo for ' + id + ' (not live, a pitch, our own purchase, a development unit: M6 stays), whatever the AI stamp', wg(id), undefined));

@@ -111,7 +111,9 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     let asked = 0;
     const ask = async (p, s) => { asked++; return { lines: notes.concat(['A line Claude invented']) }; };
     const out = await C.notesFeedback({ ask, group: g, at: '2026-12-01T20:00:00Z' });
-    check('only unbarred lines in the notes survive', out.map(x => x.text), ['Liked the light in the kitchen', 'Loved the closets and the quiet street', 'Door code 4455']);
+    check('only unbarred lines in the notes survive', out.map(x => x.text), ['Liked the light in the kitchen', 'Loved the closets and the quiet street']);
+    check('feedback: what they thought of the home stays, who they are goes', (await C.notesFeedback({ ask: async () => ({ lines: ['Loved the light. Relocating to be near their children. Wants a bigger kitchen.', 'Her husband will come back', 'Liked the family room'] }), at: '2026-12-01T20:00:00Z',
+      group: grp('n9', [copy('A', ev('n9', { description: 'Loved the light. Relocating to be near their children. Wants a bigger kitchen.\nHer husband will come back\nLiked the family room' }))]) })).map(x => x.text), ['Loved the light.', 'Wants a bigger kitchen.', 'Liked the family room']);
     check('copies read together, one call', asked, 1);
     check('lines carry a time', out[0].at, '2026-12-01T20:00:00Z');
     check('no notes, no call', await C.notesFeedback({ ask: async () => { throw new Error('should not ask'); }, group: grp('n2', [copy('A', ev('n3', { description: '' }))]) }), []);
@@ -198,6 +200,7 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('401 E 89 - 18/19E: the named unit first', ids('401 E 89 - 18/19E')[0], 'p89-1819E');
     check('401 E 89 - 18/19E: its building, in NYC only', ids('401 E 89 - 18/19E'), ['p89-1819E', 'p89-4A']);
     check('401 E 89 St', ids('401 E 89 St'), ['p89-1819E', 'p89-4A']);
+    check('a hyphen inside a unit stays: PH-2 is not 2', M.candidates(grp('ph', [copy('NYC - Katie', { summary: 'KC - Showing', location: '401 E 89 PH-2' })]), [P('two', '401 East 89th Street', '2', 'NYC'), P('ph2', '401 East 89th Street', 'PH2', 'NYC')], nyc).map(p => p.id)[0], 'ph2');
     check('404 PAS: both its places, the house first', ids('404 PAS'), ['p404', 'p404-9C']);
     check('404 PAS 9C: unit first', ids('404 PAS - 9C')[0], 'p404-9C');
     check('blank location, address in the title', ids('', 'KC - Showing - 404 PAS Client: Pat')[0], 'p404');
@@ -234,6 +237,38 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('no listing deal: the newest deal', M.dealOn(place, [D('b1', 'Live', 'buy', '2025-01-01'), D('b2', 'Prep', 'buy', '2026-02-01')], day).id, 'b2');
     check('several live: the newest', M.dealOn(place, [D('a', 'Live', 'list', '2025-01-01'), D('b', 'In contract', 'list', '2026-05-01')], day).id, 'b');
     check('another place\'s deals are ignored', M.dealOn(place, [{ id: 'x', place_id: 'other', stage: 'Live', side: 'list', created_at: '2026-01-01' }], day), null);
+  }
+
+  /* the kind, settled by the deal and the title (2026-12-27: showings of our own listings were stored as buyer showings) */
+  {
+    const list = { side: 'list' }, buy = { side: 'buy' };
+    check('kind: a showing at a home we list is ours', C.kindFor('buyer_showing', ['KC - Showing - An Agent'], list), 'listing_showing');
+    check('kind: a cancelled showing is still a showing', C.kindFor('other_work', ['Canceled - KC - Showing - An Agent'], list), 'listing_showing');
+    check('kind: a deal with no side is a listing', C.kindFor('buyer_showing', ['GK: Showing'], {}), 'listing_showing');
+    check('kind: on a buyer\'s deal it stays a buyer showing', C.kindFor('buyer_showing', ['KC - Showing'], buy), 'buyer_showing');
+    check('kind: with no deal it stays as sorted', C.kindFor('buyer_showing', ['KC - Showing'], null), 'buyer_showing');
+    check('kind: a final walk-through is never a showing', ['JC - final walk through', 'AG - Final Walkthrough', 'FINALWALKTHROUGH'].map(t => C.kindFor('listing_showing', [t], list)), ['other_work', 'other_work', 'other_work']);
+    check('kind: nor on a buyer\'s deal', C.kindFor('buyer_showing', ['JC - closing'], buy), 'other_work');
+    check('kind: open houses, however written', ['GK: O/H', 'KC - OHBA', 'GK: Open House'].map(t => C.kindFor('listing_showing', [t], list)), ['open_house', 'open_house', 'open_house']);
+    check('kind: a home we sold before that day isn\'t ours', C.kindFor('buyer_showing', ['KC - Showing'], list, false), 'buyer_showing');
+    check('listed: live, sold after the day, sold before it', [{ stage: 'Live' }, { stage: 'Sold', milestones: { closedOn: '2026-12-20' } }, { stage: 'Sold', milestones: { closedOn: '2024-05-01' } }, { stage: 'Off market' }].map(d => M.listedOn(d, '2026-12-10')), [true, true, false, null]);
+    check('kind: a home our records don\'t say we were listing: as sorted, but an open house is one', [C.kindFor('buyer_showing', ['KC - Showing'], list, null), C.kindFor('listing_showing', ['KC - Showing'], list, null), C.kindFor('listing_showing', ['GK: O/H'], list, null)], ['buyer_showing', 'listing_showing', 'open_house']);
+    check('kind: nor when Claude calls it ours', C.kindFor('listing_showing', ['KC - Showing'], list, false), 'buyer_showing');
+    check('kind: getting ready for an open house isn\'t one', ['Open house flyers - 12 Test', 'O/H signs pickup', 'Showing sheets to print'].map(t => C.kindFor('other_work', [t], list, true)), ['other_work', 'other_work', 'other_work']);
+    check('kind: only what the event is, not what it mentions', ['Cleaner before showing', 'KC - Drop off open house signs', 'Private walk-through of the plans'].map(t => C.kindFor('other_work', [t], list)), ['other_work', 'other_work', 'other_work']);
+    check('kind: an open house named after the home', C.kindFor('listing_showing', ['12 Test Open House'], list), 'open_house');
+    check('kind: a meeting stays a meeting', C.kindFor('other_work', ['Meeting with the painter'], list), 'other_work');
+  }
+
+  /* the team's own spellings of an address */
+  {
+    const P = [{ id: 'cg', address: "19 Colt's Gait Lane" }, { id: 'wb', address: '347 West Broadway', unit: '6' }, { id: 'pk', address: '929 Park Avenue', unit: '4C' }];
+    const ids = (title, loc) => M.candidates({ key: 'k', copies: [{ calendar: 'info@gvcrealestateteam.com', event: { summary: title, location: loc || '' } }] }, P, {}).map(p => p.id);
+    check('match: no apostrophe in the title', ids('Landscaper - 19 Colts Gait'), ['cg']);
+    check('match: a curly apostrophe', ids('Landscaper - 19 Colt\u2019s Gait'), ['cg']);
+    check('match: BDWY is Broadway', ids('GK: Open House', '347 W BDWY'), ['wb']);
+    check('match: a unit stuck to the street', ids('Remove paintings', '929 Park-4C'), ['pk']);
+    check('match: another number is another home', ids('Landscaper - 21 Colts Gait'), []);
   }
 
   failures.forEach(f => console.log('FAIL ' + f));

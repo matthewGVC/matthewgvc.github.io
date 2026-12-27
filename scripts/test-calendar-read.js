@@ -329,6 +329,18 @@ const entry = (id, name, extra) => Object.assign({ id, summary: name }, extra ||
   const out2 = await dry.run({ cal: fake(dspec), outDir, now: new Date(2026, 11, 11, 9, 5) });
   check('dry read: a second run in the same minute never overwrites', [out2.files.map(f => path.basename(f)), fs.readdirSync(outDir).length], [['calendar-dry-read-2026-12-11-0905-2.md', 'calendar-sample-2026-12-11-0905-2.jsonl'], 4]);
 
+  check('places: one street however it is typed', [['225 E 79th', '225 E 79 - PHA'], ['347 W Broadway', '347 West Broadway, Unit 6, New York, NY 10013'], ['150 E 61 St - 10C', '150 E 61 - 10C']].map(p => locationsFit(p[0], p[1])), [true, true, true]);
+  check('places: other homes stay apart', [['225 E 70 - PH', '225 E 79 - PH'], ['150 E 61 - 10C', '150 E 61 - 12E'], ['12 W 9', '12 E 9'], ['12 Ocean St', '12 Ocean Ave']].map(p => locationsFit(p[0], p[1])).concat(locationsFit('12 Ocean St', '12 Ocean Street, Brielle')), [false, false, false, false, true]);
+
+  /* blocks that say nothing are not events (2026-12-27: "Elliman NJ (Office)" was 126 of the 338 stored rows) */
+  {
+    const { saysNothing } = require('../helper/calendar/read.js');
+    const says = t => saysNothing({ summary: t });
+    check('coaching: one person\'s own is not a team event, a team session is', ['[DE] A Person/B Person Coaching Call [DE - John]', 'A Person: Coaching Session', 'GVC Team Coaching Session', 'Coaching the new hire on showings'].map(says), [true, true, false, false]);
+    check('says nothing: office markers, busy, home, placeholders, tests', ['Elliman NJ (Office)', '[DE] Elliman NYC (Office) [DE - Katie]', 'KC - Busy', 'GK: BUSY', 'Home', '[Placeholder Item]', 'TEST '].map(says), [true, true, true, true, true, true, true]);
+    check('says something: anything with a subject', ['KC - Showing', 'Test the sound system', 'Office Internet Install', 'Elliman Town Hall', 'Busy week planning', ''].map(says), [false, false, false, false, false, false]);
+  }
+
   /* the read and dry-read files never touch the database or Claude */
   ['read.js', 'dry-read.js', 'copies.js', 'calendars.js'].forEach(f => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'helper', 'calendar', f), 'utf8');

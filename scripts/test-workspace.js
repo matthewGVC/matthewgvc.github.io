@@ -289,7 +289,7 @@ function part(n) {
   await p.waitForFunction(() => document.querySelectorAll('#wsSearchRes a').length === 1);
   check('header search: finds a development', await p.$$eval('#wsSearchRes a', els => els.map(e => e.getAttribute('href'))), ['./job/?dev=619-example-ave']);
   await p.fill('#wsSearchGlobal', 'zzzzz');
-  await p.waitForFunction(() => !document.querySelector('#wsSearchRes a'));
+  await p.waitForFunction(() => !document.querySelector('#wsSearchRes a, #wsSearchRes .skel'));   // the answer, not the loading shapes before it
   check('header search: says so when nothing matches (the owner\'s view searches buildings too, so the line says so)', await text(p, '#wsSearchRes'), 'No job or building matches that.');
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
@@ -366,7 +366,7 @@ function part(n) {
   const pRef = await pillOf(t.page, '#wsFootAsana');
   check('Asana refused: red with the reason in its row', [pRef[0], pRef[3]], ['pill-ok warn', 'Asana refused the token']);
   await t.ctx.close();
-  t = await open(browser, { rows: rowsFor({ sync_state: [{ kind: 'asana-events', checked_at: iso(NOW - 3 * 60e3), ok: true, detail: null }], sync_runs: [{ kind: 'de', started_at: iso(NOW - 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 60e3), ok: false, errors: [{ what: 'token', detail: 'Asana refused the token' }] }] }) });
+  t = await open(browser, { rows: rowsFor({ sync_state: [{ kind: 'asana-events', checked_at: iso(Date.now() - 3 * 60e3), ok: true, detail: null }], sync_runs: [{ kind: 'de', started_at: iso(NOW - 3600e3), ok: true }, { kind: 'asana', started_at: iso(NOW - 60e3), ok: false, errors: [{ what: 'token', detail: 'Asana refused the token' }] }] }) });
   const pRef2 = await pillOf(t.page, '#wsFootAsana');
   check('Asana refused (newest attempt): red with the reason, the pill still says when it last synced', [pRef2[0], pRef2[3], pRef2[1]], ['pill-ok warn', 'Asana refused the token', 'Synced 3 min ago']);
   await t.ctx.close();

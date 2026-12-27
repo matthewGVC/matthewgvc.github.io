@@ -622,7 +622,7 @@ function part(n) {
   await mp.click('dialog.gvc-mlink button[data-id="pw"]').catch(() => {});
   await mp.waitForTimeout(400);
   check('link: a version conflict says so and writes nothing more', [(await text(mp, '#mlMsg')), t.writes.filter(w => !/^PATCH properties/.test(w))],
-    ['Someone changed this job meanwhile. Reload the page and link it again.', []]);
+    ['Someone changed this listing meanwhile. Reload the page and link it again.', []]);
   await t.ctx.close();
 
   /* decision 43, by role: Link to a job is the owner's, admins' and ops managers' (canLink); Mark fixed, Undo and Unclaim keep their roles (canFix);

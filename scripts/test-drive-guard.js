@@ -22,15 +22,15 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 
-const SSDG_SAY = 'This job\'s folder is in South Street Development Docs, which the workspace only reads. Link the job to its GVC folder, then press Make again.';
-const OFF_SAY = 'This job\'s folder isn\'t on a GVC listings drive, so nothing was made. Link the job to its GVC folder, then press Make again.';
+const SSDG_SAY = 'This listing\'s folder is in South Street Development Docs, which the workspace only reads. Link the listing to its GVC folder, then press Make again.';
+const OFF_SAY = 'This listing\'s folder isn\'t on a GVC listings drive, so nothing was made. Link the listing to its GVC folder, then press Make again.';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-guard-drive-'));
 const abs = rel => path.join(root, ...rel.split('/'));
 const mk = rel => fs.mkdirSync(abs(rel), { recursive: true });
 const has = rel => fs.existsSync(abs(rel));
 const junction = (to, at) => fs.symlinkSync(abs(to), abs(at), 'junction');
-const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, root, noun || 'job'); return 'ok'; } catch (e) { return [e.status, e.message]; } };
+const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, root, noun || 'listing'); return 'ok'; } catch (e) { return [e.status, e.message]; } };
 
 (async () => {
   /* ---------- the layouts that are used today still pass ---------- */
@@ -41,9 +41,9 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   check('allowed: another case, back slashes, doubled and trailing slashes', tried('gvc - florida\\\\RESALE//7 Example Way/'), 'ok');
   mk(MK.PITCHES + '/2026-10-01 12 Sample Ln');
   check('a pitch in the pitches folder is allowed', tried(MK.PITCHES + '/2026-10-01 12 Sample Ln', 'pitch'), 'ok');
-  check('a job is not written into the pitches folder', tried(MK.PITCHES + '/2026-10-01 12 Sample Ln'), [403, OFF_SAY]);
+  check('a listing is not written into the pitches folder', tried(MK.PITCHES + '/2026-10-01 12 Sample Ln'), [403, OFF_SAY]);
   mk('GVC - Marketing/Elsewhere');
-  check('a pitch elsewhere on the marketing drive is refused', tried('GVC - Marketing/Elsewhere', 'pitch'), [403, OFF_SAY]);
+  check('a pitch elsewhere on the marketing drive is refused', tried('GVC - Marketing/Elsewhere', 'pitch'), [403, OFF_SAY.replace(/listing(?=\'s| to)/g, 'pitch')]);
 
   /* ---------- South Street Development Docs ---------- */
   mk('South Street Development Docs/1. Projects/1 Example St');

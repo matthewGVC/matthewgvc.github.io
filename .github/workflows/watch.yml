@@ -33,11 +33,12 @@ jobs:
             said=$(curl -sS --max-time 20 -X POST "$url" -H "apikey: $key" -H 'content-type: application/json' -d '{}' 2>/dev/null | tr -d '"[:space:]') || said=''
             case "$said" in ok|mail) break;; esac
           done
-          case "$said" in ok|mail) ;; *) said=quiet;; esac
           before=$(cat told 2>/dev/null || echo ok)
+          # no answer at all is the database's own trouble, unless it lasts to the next hour
+          case "$said:$before" in ok:*|mail:*|quiet:*) ;; *:none|*:quiet) said=quiet;; *) said=none;; esac
           echo "$said" > told
           echo "now: $said, before: $before"
-          if [ "$said" != ok ] && [ "$said" != "$before" ]; then echo "tell=$said" >> "$GITHUB_OUTPUT"; fi
+          if [ "$said" != ok ] && [ "$said" != none ] && [ "$said" != "$before" ]; then echo "tell=$said" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/cache/save@v4
         with:
           path: told

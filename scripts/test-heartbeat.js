@@ -118,7 +118,9 @@ const setup = o => {
     const OK = 'echo \'"ok"\'', QUIET = 'echo \'"quiet"\'';
     check('ok, then quiet: told once, quiet again: not told, ok, quiet: told again', [OK, QUIET, QUIET, QUIET, OK, QUIET].map(a => step(a)[1]), [false, true, false, false, false, true]);
     const MAIL = 'echo \'"mail"\''; step(OK); check('emails stuck: told once, and a real stop after it is told too', [MAIL, MAIL, QUIET, QUIET, OK, MAIL].map(a => step(a)[1]), [true, false, true, false, false, true]);
-    step(OK); check('no answer at all counts as quiet, and an error page does', [step('return 7'), (step(OK), step('echo "<html>no</html>"'))], [[0, true], [0, true]]);
+    const NONE = 'return 7', PAGE = 'echo "<html>no</html>"';
+    step(OK); check('no answer, or an error page, for one hour: not told; two hours running: told once', [NONE, OK, PAGE, NONE, NONE, OK].map(a => step(a)), [[0, false], [0, false], [0, false], [0, true], [0, false], [0, false]]);
+    check('no answer, then quiet: told; quiet, then no answer: not told again', [NONE, QUIET, NONE, QUIET, OK].map(a => step(a)[1]), [false, true, false, false, false]);
     const pub = require('fs').readFileSync(path.join(__dirname, '..', 'assets', 'js', 'supabase-config.js'), 'utf8');
     check('it uses the site\'s own public address and key, and no secret', [pub.includes(yml.match(/https:\/\/[a-z]+\.supabase\.co/)[0]), pub.includes(yml.match(/sb_publishable_[\w-]+/)[0]), /secrets\./.test(yml), /permissions: \{\}/.test(yml)], [true, true, false, true]);
   }

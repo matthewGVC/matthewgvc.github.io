@@ -84,13 +84,13 @@
 
   function refusal(row, link) {
     if (link.type === 'de') {
-      if (row.de_listing_id && row.de_listing_id !== link.id) return 'That job is already linked to DE listing ' + row.de_listing_id + '. A job has one DE listing.';
+      if (row.de_listing_id && row.de_listing_id !== link.id) return 'That listing is already linked to DE listing ' + row.de_listing_id + '. A listing has only one.';
       if (link.kind && row.kind && KIND[link.kind] && KIND[row.kind] && link.kind !== row.kind) {
         return 'This DE listing is a ' + link.kind + ' and that job is a ' + row.kind + ', so they can\'t be linked.';
       }
       return null;
     }
-    if (row.asana_gid && row.asana_gid !== link.gid) return 'That job is already linked to another Asana task. A job has one Asana task.';
+    if (row.asana_gid && row.asana_gid !== link.gid) return 'That listing is already linked to another Asana task. A listing has only one.';
     return null;
   }
 
@@ -106,7 +106,7 @@
     return api.call('/rest/v1/properties?id=eq.' + enc(row.id) + '&version=eq.' + enc(row.version), {
       method: 'PATCH', prefer: 'return=representation', body: JSON.stringify(patch)
     }).then(function (rows) {
-      if (!rows || !rows.length) { var e = new Error('Someone changed this job meanwhile. Reload the page and link it again.'); e.conflict = true; throw e; }
+      if (!rows || !rows.length) { var e = new Error('Someone changed this listing meanwhile. Reload the page and link it again.'); e.conflict = true; throw e; }
       // the job holds the link now; the rest is bookkeeping the next sync also fills in
       var cache = de ? '/rest/v1/de_listings?de_listing_id=eq.' + enc(link.id) : '/rest/v1/asana_tasks?gid=eq.' + enc(link.gid);
       var missed = [], old = row[field] && row[field] !== value ? row[field] : null;
@@ -119,13 +119,13 @@
             note: (old ? 'Relinked' : 'Linked') + (de ? ' to DE by hand' : ' to Asana by hand'), source: 'Matt' }) }).catch(function (e) { missed.push('the change log (' + e.message + ')'); });
         }).then(function () {
           if (!missed.length) return rows[0];
-          var e = new Error('Linked, but ' + missed.join(' and ') + ' didn\'t save. The job keeps the link and the next sync fills in the rest; there\'s nothing to redo.');
+          var e = new Error('Linked, but ' + missed.join(' and ') + ' didn\'t save. The listing keeps the link and the next update fills in the rest; there\'s nothing to redo.');
           e.linked = true; throw e;
         });
     }, function (e) {
       if (e.status !== 409 && WORDS && WORDS.refused(e)) { var no = new Error(WORDS.REFUSED); no.status = e.status; throw no; }
       if (e.status === 409) {
-        var x = new Error('Another job is already linked to this ' + (de ? 'DE listing' : 'Asana task') + '. Reload the page to see it.');
+        var x = new Error('Another listing is already linked to this ' + (de ? 'DE listing' : 'Asana task') + '. Reload the page to see it.');
         x.status = 409; throw x;
       }
       throw e;
@@ -156,7 +156,7 @@
     if (core.listingUrl && String(core.listingUrl).indexOf(old) !== -1) delete core.listingUrl;
     return api.call('/rest/v1/properties?id=eq.' + enc(row.id) + '&version=eq.' + enc(row.version), { method: 'PATCH', prefer: 'return=representation',
       body: JSON.stringify({ de_listing_id: null, de: null, de_status: null, de_stage: null, core: core }) }).then(function (rows) {
-      if (!rows || !rows.length) { var e = new Error('Someone changed this job meanwhile. Reload the page and try again.'); e.conflict = true; throw e; }
+      if (!rows || !rows.length) { var e = new Error('Someone changed this listing meanwhile. Reload the page and try again.'); e.conflict = true; throw e; }
       var missed = [];
       return api.call('/rest/v1/de_listings?de_listing_id=eq.' + enc(old) + '&property_id=eq.' + enc(row.id), { method: 'PATCH', body: JSON.stringify({ property_id: null }) })
         .catch(function (e) { missed.push('the DE copy (' + e.message + ')'); })
@@ -203,15 +203,15 @@
       d.className = 'gvc-link gvc-mlink';
       d.setAttribute('aria-labelledby', 'mlTitle');
       d.style.cssText = 'margin:auto;border:1px solid var(--rule);border-radius:10px;padding:22px 24px;max-width:560px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)';
-      var noun = o.noun || 'job';   // the Errors page's showings pick a listing
-      d.innerHTML = '<h2 id="mlTitle" style="font-size:22px;margin:0 0 4px">' + esc(o.title || 'Link to a job') + '</h2>' +
+      var noun = 'listing';
+      d.innerHTML = '<h2 id="mlTitle" style="font-size:22px;margin:0 0 4px">' + 'Link to a listing' + '</h2>' +
         '<p class="soft" style="margin:0 0 12px;font-size:13.5px" id="mlWhat"></p>' +
         '<input class="inp" id="mlSearch" type="search" placeholder="Search ' + noun + 's" aria-label="Search ' + noun + 's" autocomplete="off" style="width:100%;margin-bottom:10px">' +
         '<div id="mlList" style="max-height:min(50vh,420px);overflow:auto"></div>' +
         '<p id="mlMsg" role="alert" style="min-height:1.2em;color:var(--danger);font-size:13px;margin:10px 0 0"></p>' +
         '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px"><button type="button" class="b" id="mlCancel">Cancel</button></div>';
       var whatEl = d.querySelector('#mlWhat');
-      whatEl.textContent = o.what + (o.tail != null ? o.tail : '. Pick the job it belongs to; the next sync fills the job in from it.');
+      whatEl.textContent = o.what + (o.tail != null ? o.tail : '. Pick the listing it belongs to. Its details fill in at the next update.');
       if (o.raw) whatEl.setAttribute('data-words', 'raw');   // text the team typed stays as written
       var list = d.querySelector('#mlList'), msg = d.querySelector('#mlMsg'), search = d.querySelector('#mlSearch');
       var opener = doc.activeElement, saved = false, busy = false;
@@ -260,7 +260,7 @@
   function openForShowing(event, onPick) {
     var rows = (event.rows || []).filter(function (r) { return (r.side || 'list') === 'list'; });   // listing deals only: a buy-side deal is not where a showing of ours belongs
     return open({ link: { type: 'showing', market: event.market || null, name: event.location || '' }, rows: rows, nameOf: event.nameOf || function (r) { return r.label || addressOf(r) || 'Untitled listing'; },
-      what: event.what || 'A showing', raw: true, title: 'Link to a listing', noun: 'listing', tail: '. Pick the listing it was for.', onPick: onPick });
+      what: event.what || 'A showing', raw: true, tail: '. Pick the listing it was for.', onPick: onPick });
   }
 
   /* ---------- the picker from a job: Link Asana / Link DE ---------- */
@@ -310,7 +310,7 @@
           (de && row.de_listing_id ? '<button type="button" class="b" id="mjUntie" style="margin-right:auto">Unlink from Elliman</button>' : '') +
           '<button type="button" class="b" id="mjCancel">Cancel</button></div>';
         d.querySelector('#mjTitle').textContent = (row[de ? 'de_listing_id' : 'asana_gid'] ? 'Relink ' : 'Link ') + (de ? 'DE' : 'Asana');
-        d.querySelector('#mjWhat').textContent = 'Pick the ' + (de ? 'DE listing' : 'Asana task') + ' for ' + (o.name || 'this job') + '. The next sync fills the job in from it.';
+        d.querySelector('#mjWhat').textContent = 'Pick the ' + (de ? 'DE listing' : 'Asana task') + ' for ' + (o.name || 'this listing') + '. Its details fill in at the next update.';
         d.querySelector('#mjSearch').placeholder = de ? 'Search DE listings' : 'Search Asana tasks';
         var list = d.querySelector('#mjList'), msg = d.querySelector('#mjMsg'), search = d.querySelector('#mjSearch');
         var opener = doc.activeElement, saved = false, busy = false;

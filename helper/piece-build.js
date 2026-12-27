@@ -57,7 +57,7 @@ function createBuilder(o) {
     const spec = Object.prototype.hasOwnProperty.call(PIECES, req.tool) ? PIECES[req.tool] : null;
     if (!spec || !spec.page) throw fail(400, 'The helper can\'t make a ' + req.tool + ' from a job.');
     const table = req.pitch_id ? 'pitches' : 'properties', col = req.pitch_id ? 'pitch_id' : 'property_id';
-    const noun = req.pitch_id ? 'pitch' : 'job';
+    const noun = req.pitch_id ? 'pitch' : 'listing';
     if (spec.owners.indexOf(table) === -1) throw fail(400, 'A pitch doesn\'t have a ' + spec.words + '.');
     const row = (await db.select(table, { id: req[col] }, '*'))[0];
     if (!row) throw fail(404, 'The ' + noun + ' isn\'t there any more.');

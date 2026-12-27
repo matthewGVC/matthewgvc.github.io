@@ -484,8 +484,8 @@ function req(method, p, headers, body) {
   check('piece: another tool is 400', (await pErr({ propertyId: 'p1', tool: 'postcard', state: {} }))[0], 400);
   check('piece: no job named is 400', (await pErr({ tool: 'showsheet', state: {} }))[0], 400);
   check('piece: unknown job is 404', (await pErr({ propertyId: 'zz', tool: 'showsheet', state: {} }))[0], 404);
-  check('piece: no folder', await pErr({ propertyId: 'none', tool: 'showsheet', state: {} }), [409, 'This job has no Drive folder linked.']);
-  check('piece: gone folder', await pErr({ propertyId: 'gone', tool: 'showsheet', state: {} }), [404, 'The job\'s Drive folder isn\'t on this computer.']);
+  check('piece: no folder', await pErr({ propertyId: 'none', tool: 'showsheet', state: {} }), [409, 'This listing has no Drive folder linked.']);
+  check('piece: gone folder', await pErr({ propertyId: 'gone', tool: 'showsheet', state: {} }), [404, 'The listing\'s Drive folder isn\'t on this computer.']);
   check('piece: paperwork path', (await pErr({ propertyId: 'paper', tool: 'showsheet', state: {} }))[0], 403);
   check('piece: a climbing folder is refused', (await pErr({ propertyId: 'climb', tool: 'showsheet', state: {} }))[0], 400);
   check('piece: refused before drawing, nothing written', [renders, countFiles(job('1 Example St'))], [0, 1]);

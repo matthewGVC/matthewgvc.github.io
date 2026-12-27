@@ -61,7 +61,10 @@ function photoCell(p, cls, drop){
   // document too — coerce it rather than trusting what is in the blob
   const num = v => Number.isFinite(+v) ? +v : 50;
   const pos = `${num(p.fx)}% ${num(p.fy)}%`;
-  return `<div class="${cls}" data-drop="${drop}"><img src="${esc(p.src)}" style="object-position:${pos}" alt=""></div>`;
+  // a photo a person marked as virtually staged says so in the page's own words: a label inside the picture is cut off by
+  // the crop. The class trims the strip such a label sits in, so it is never half shown, or printed twice
+  const staged = p.staged === 'yes';
+  return `<div class="${cls}" data-drop="${drop}"><img${staged ? ' class="vs-img"' : ''} src="${esc(p.src)}" style="object-position:${pos}" alt="">${staged ? '<div class="vs-cap">Virtually staged</div>' : ''}</div>`;
 }
 function renderFront(){
   const webId = webIdOf(state.listingUrl);

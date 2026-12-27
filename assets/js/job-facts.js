@@ -253,8 +253,8 @@
        most jobs leave it empty. group = its own closed section on the job page (GROUPS below). */
     { name: 'petPolicy', label: 'Pets', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'subletPolicy', label: 'Subletting', kind: 'long', tier: 'extra', group: 'rules' },
-    { name: 'piedATerre', label: 'Pied-à-terre', kind: 'text', tier: 'extra', group: 'rules', markets: ['NYC'] },
-    { name: 'piedATerreTax', label: 'Pied-à-terre tax', kind: 'text', tier: 'extra', group: 'rules', markets: ['NYC'] },
+    { name: 'piedATerre', label: 'Pied-à-terre', kind: 'text', tier: 'extra', group: 'rules', markets: MK.CODES.filter(MK.piedATerre) },
+    { name: 'piedATerreTax', label: 'Pied-à-terre tax', kind: 'text', tier: 'extra', group: 'rules', markets: MK.CODES.filter(MK.piedATerre) },
     { name: 'llcPurchase', label: 'LLC purchases', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'trustPurchase', label: 'Trust purchases', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'guarantors', label: 'Guarantors', kind: 'text', tier: 'extra', group: 'rules' },

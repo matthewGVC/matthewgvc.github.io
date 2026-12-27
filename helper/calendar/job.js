@@ -236,14 +236,15 @@ async function runCalendar(o) {
     const hasVisitors = /_showing$|^open_house$/.test(kind) || (kind !== v.kind ? false : g.copies.some(c => VISIT.test((eventOf(c) || {}).summary || '')));
     /* a repeating meeting's notes are the same on every date: they are asked about once per series, on the first date
        (only a hash of the notes is kept); a date whose notes were changed is asked about for itself */
-    let notes = [], heard = null;
+    let notes = [], heard = null, kept = false;
     const sKey = seriesOf(g), nHash = sKey ? crypto.createHash('sha1').update(g.copies.map(c => String((eventOf(c) || {}).description || '')).join('\n')).digest('hex').slice(0, 16) : null;
     if (hasVisitors && !(sKey && (seen.notesAsked(sKey, nHash) || notesInRun.has(sKey + nHash)))) {
       if (sKey) notesInRun.add(sKey + nHash);   // dates judged side by side in this run: the first one asks
       try { notes = await C.notesFeedback({ ask, group: g }); if (sKey) heard = [sKey, nHash]; }
       catch (e) { if (!e || !e.unusable) throw e; }   // notes Claude couldn't answer about: the event is stored without feedback lines
     }
-    return { place, agentIds, market, tz, deal, notes, kind, heard };
+    else kept = hasVisitors;   // asked about before, and the notes haven't changed: the lines it has stay
+    return { place, agentIds, market, tz, deal, notes, kind, heard, kept };
   }
   async function judgedWork(g, v, w) {
     /* the stored rows are kept in memory for a day, and a person may have linked this showing to its listing since
@@ -253,7 +254,7 @@ async function runCalendar(o) {
       try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
       catch (e) { /* the copy in memory serves */ }
     }
-    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
+    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? existing.notes_feedback || [] : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
     await store.upsert(row);
     if (w.heard) seen.recordNotes(w.heard[0], w.heard[1]);   // only once stored: a run stopped before this asks about them again
     seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
@@ -503,23 +504,6 @@ async function runCalendar(o) {
     /* ... or while the day's questions are used up: a cancelled or moved showing still comes off that hour */
     if ((!workable(pending, nowMs()).length || spent()) && !over()) await readGoogle();
 
-    /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking (when it is
-       and "Cancelled" are plain facts); the rest of what changed waits in the queue for its question */
-    if (spent()) {
-      const byRow = new Map();
-      loadPending(home).forEach(p => {
-        const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
-        if (row && Date.parse(p.updated) > Date.parse(row.changed_at || 0) && !(byRow.has(row.event_key) && Date.parse(byRow.get(row.event_key).updated) >= Date.parse(p.updated))) byRow.set(row.event_key, p);
-      });
-      await pool(Array.from(byRow), FETCH_PARALLEL, async ([key, p]) => {
-        if (over()) return;
-        const id = await calendarId(p.calendar), e = id && await cal.event(id, p.eventId);
-        if (!e || e.status === 'cancelled' || !e.start) return;   // gone: taken off below
-        const t = Store.timesOf(e, tzOf(store.byKey(key).market));
-        await locked(() => store.patch(key, Object.assign(t, { cancelled: C.CANCELLED.test(e.summary || ''), changed_at: new Date(e.updated || p.updated).toISOString() })));
-      });
-    }
-
     for (let guard = 0; guard < 1000 && !over(); guard++) {
       pending = orderPending(loadPending(home), nowMs());
       if (!pending.length) {
@@ -581,6 +565,29 @@ async function runCalendar(o) {
       } catch (e) { flush(); throw e; }
       flush();
       if (slow) break;
+    }
+
+    /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking. A new time
+       counts once every copy has it (one still at the old time may only be waiting for the office sync), and nothing here takes
+       "cancelled" off: only Claude does. What changed also waits in the queue for its question. */
+    if (spent()) {
+      const rows = new Map();
+      loadPending(home).forEach(p => {
+        const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
+        if (row && Date.parse(p.updated) > Date.parse(row.changed_at || 0)) rows.set(row.event_key, row);
+      });
+      await pool(Array.from(rows.values()), FETCH_PARALLEL, async row => {
+        if (over()) return;
+        let copies;
+        try { copies = await Promise.all((row.copies || []).map(async c => { const id = await calendarId(c.calendar); return id ? cal.event(id, c.eventId) : null; })); }
+        catch (e) { return; }   // Google couldn't say: it stays as it is, and the next run looks again
+        copies = copies.filter(e => e && e.status !== 'cancelled' && e.start);
+        if (!copies.length) return;
+        const times = copies.map(e => Store.timesOf(e, tzOf(row.market))), called = copies.some(e => C.CANCELLED.test(e.summary || ''));
+        const agree = times.every(t => t.starts_at === times[0].starts_at && t.all_day === times[0].all_day);
+        const patch = Object.assign({}, agree ? Object.assign({}, times[0], { changed_at: new Date(Math.max(...copies.map(e => Date.parse(e.updated) || 0))).toISOString() }) : {}, called ? { cancelled: true } : {});
+        if (Object.keys(patch).length) await locked(() => store.patch(row.event_key, patch));
+      });
     }
   } catch (e) {
     memo.stale = true;   // after a failed run the stored rows are read again

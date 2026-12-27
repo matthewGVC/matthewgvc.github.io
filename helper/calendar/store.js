@@ -59,17 +59,18 @@ function at(x, tz) {
    ("Canceled event: Weekly Meeting @ Mon Dec 7, 2026 11am (a@b.com)"). */
 /* An amount is told from a house number, a unit ("PH 10K", "2M"), a year, a time or a lens ("35 mm") by how it is written, or by a
    money word just before it */
-const MONEY_WORD = '(?:offers?|price|priced|ask|asking|rent|bid|budget|sold|listed)(?: (?:of|is|at|for|to|review))?:?';
+const MONEY_WORD = '\\b(?:offers?|counter|price|priced|ask|asking|rent|bid|budget|sold|listed):?' +
+  '(?:\\s(?:on|for)\\s\\d[^,;:]{0,40}?(?=\\s(?:at|for|of)\\s))?(?:\\s(?:of|is|at|for|to|review|accepted|reduced|increased|cut|now|[-\\u2013]))*:?\\s';
 const MONEY = new RegExp([
   '\\$\\s?\\d[\\d,.]*\\s?(?:k|mm?|mil(?:lion)?)?\\b(?:\\/\\w+)?',
-  '\\b\\d+(?:\\.\\d+)?\\s?million\\b', '\\b\\d+\\.\\d+\\s?(?:mm?|mil)\\b', '\\b(?!401k)\\d{3}k\\b',
+  '\\b\\d+(?:\\.\\d+)?\\s?million\\b', '\\b\\d+\\.\\d+\\s?(?:mm?|mil)\\b', '\\b(?:\\d{3}\\s?[-\\u2013]\\s?)?(?!401k)\\d{3}k\\b',
   '\\b\\d{1,3}(?:,\\d{3}){2,}\\b', '\\b\\d{3},\\d{3}\\b(?!\\s?(?:sf|sq|ft|feet))',
-  '(?<=\\b' + MONEY_WORD + '\\s)(?:\\d+(?:\\.\\d+)?\\s?[km]\\b|\\d{6,8}\\b|\\d{1,3},\\d{3}\\b|(?!(?:19|20)\\d\\d\\b)\\d{4,5}(?=\\s*(?:$|[\\/),])))(?:\\/\\w+)?',
-  '(?<=\\b' + MONEY_WORD + '\\b.*\\b(?:at|for|of)\\s)\\d+\\s?[km]\\b'
-].join('|'), 'gi');
+  '(?<=' + MONEY_WORD + ')(?:(?:\\d+(?:\\.\\d+)?\\s?[-\\u2013]\\s?)?\\d+(?:\\.\\d+)?\\s?[km]\\b|\\d{6,8}\\b|\\d{1,3},\\d{3}\\b|' +
+    '(?!(?:19|20)\\d\\d\\b)\\d{3,5}(?!\\s*[-\\u2013]\\s*(?:\\d+[a-z]\\b|ph))(?=\\s*(?:$|[\\/),.;]|[-\\u2013]\\s|per\\b|a month|monthly)))(?:\\/\\w+|\\s(?:per|a) month)?'
+].join('|'), 'gi'), MILLIONS = /\b\d+(?:\.\d+)?\s?MM\b/g;   // "2MM" is money, "35 mm" a lens
 function without(text) {
   /* a meeting link holds long numbers of its own: links stay, without one person's own pass to a webinar (tk=) */
-  return String(text).split(/(\bhttps?:\/\/\S+)/).map((x, i) => (i % 2 ? x.replace(/([?&])tk=[^&\s]*&?/, '$1').replace(/[?&]$/, '') : x.replace(MONEY, ''))).join('');
+  return String(text).split(/(\bhttps?:\/\/\S+)/).map((x, i) => (i % 2 ? x.replace(/([?&])tk=[^&\s]*&?/, '$1').replace(/[?&]$/, '') : x.replace(MILLIONS, '').replace(MONEY, ''))).join('');
 }
 function forTeam(title) {
   const plain = title.replace(/^\s*(?:(?:cancell?ed|updated) event|(?:synced |updated )?invitation|accepted|declined|tentative)\s*:\s*(?=.*\S@\S)/i, '')

@@ -526,6 +526,61 @@ function part(n) {
   await t.page.waitForTimeout(400);
   check('dismiss: conflict refused, nothing logged', [(await text(t.page, '.mline[data-key="M3"] .msg')).includes('Someone changed'), t.writes.some(w => /^POST changes/.test(w))], [true, false]);
   await t.ctx.close();
+  /* a dismissed line, and the way back: Undo straight after, and Dismissed further down (made-up data; the page reads the row again first) */
+  {
+    const HID = { values: { asana: 4750000, de: 4500000 }, reason: 'Checked with the agent', by: 'Pat Example', at: '2026-12-01T12:00:00Z' };
+    const withHid = (more, list) => { const R = rowsFor(), p = R.properties.find(x => x.id === 'p1'); p.match = JSON.parse(JSON.stringify(p.match)); p.match.dismissed = Object.assign({ M3: HID }, more || {}); if (list) p.match.list = list(p.match.list); return R; };
+    const back = '#dismissed .mline[data-key="M3"] [data-back]', did = p => text(p, '#didT');
+    const patchOf = x => { const w = x.writes.filter(y => /^PATCH/.test(y)).pop() || ''; return [w, JSON.parse(w.slice(w.indexOf('{')) || '{}')]; };
+    let R = withHid({ M9: { values: null, reason: 'an old one', by: 'Pat Example', at: '2026-11-01T12:00:00Z' } });
+    t = await open(browser, { path: '/workspace/match/', rows: R });
+    check('dismissed: its own list, with why, who and when; not among the errors; one that is fixed since is not listed', [await t.page.$$eval('#groups .mline[data-key="M3"]', e => e.length), await t.page.$$eval('#dismissed .mline', e => e.length), /Pat Example, 1 Dec.*: Checked with the agent/.test(await text(t.page, '#dismissed .why'))], [0, 1, true]);
+    await t.page.focus(back); await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#did:not([hidden])');
+    let [w, b] = patchOf(t);
+    check('dismissed: Bring back (by keyboard) takes out that one entry alone, version-checked, and logs it', [/id=eq\.p1/.test(w) && /version=eq\.3/.test(w), Object.keys(b), Object.keys(b.match.dismissed), b.match.list.length, t.writes.some(x => /^POST changes .*"new_value":"M3".*brought back.*"source":"match"/.test(x)), await did(t.page), await visible(t.page, '#didUndo')], [true, ['match'], ['M9'], 3, true, 'Back on the list.', false]);
+    await t.ctx.close();
+
+    // the row changed between opening the page and pressing it: what the other person did stays
+    R = withHid(); t = await open(browser, { path: '/workspace/match/', rows: R });
+    { const p = R.properties.find(x => x.id === 'p1'); p.version = 9; p.match.dismissed['M5:closedOn'] = { values: { asana: 'a', de: 'b' }, reason: 'theirs', by: 'Pat Example', at: '2026-12-02T12:00:00Z' }; }
+    await t.page.click(back); await t.page.waitForSelector('#did:not([hidden])'); [w, b] = patchOf(t);
+    check('dismissed: someone else changed the row before: their entry is kept', [/version=eq\.9/.test(w), Object.keys(b.match.dismissed)], [true, ['M5:closedOn']]);
+    await t.ctx.close();
+    t = await open(browser, { path: '/workspace/match/', rows: withHid(), conflict: true });
+    await t.page.click(back); await t.page.waitForSelector('#did:not([hidden])');
+    check('dismissed: someone changes it at the same moment: nothing overwritten or logged, and it says so', [/^Someone changed this listing meanwhile/.test(await did(t.page)), t.writes.some(x => /^POST changes/.test(x)), await visible(t.page, back)], [true, false, true]);
+    await t.ctx.close();
+    // fixed since the page was opened
+    R = withHid(); t = await open(browser, { path: '/workspace/match/', rows: R });
+    { const p = R.properties.find(x => x.id === 'p1'); p.match.list = p.match.list.filter(m => m.key !== 'M3'); }
+    await t.page.click(back); await t.page.waitForSelector('#did:not([hidden])');
+    check('dismissed: fixed since: says so, and it is not an open error', [/^This one is already fixed/.test(await did(t.page)), await t.page.$$eval('.mline[data-key="M3"]', e => e.length)], [true, 0]);
+    await t.ctx.close();
+
+    // Undo straight after Dismiss: on a phone too, still there ten seconds later
+    R = rowsFor(); t = await open(browser, { path: '/workspace/match/', rows: R, viewport: { width: 390, height: 844 } });
+    await tapMenu(t.page, '.mline[data-key="M3"] [data-dismiss]'); await t.page.fill('.mline[data-key="M3"] input.reason', 'by mistake');
+    R.properties.find(x => x.id === 'p1').match.dismissed = { M3: Object.assign({}, HID, { reason: 'by mistake' }) };   // as the database has it once saved
+    await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#didUndo:not([hidden])');
+    check('undo: the button is there after Dismiss, focused, a full tap, inside the screen and above the tabs', await t.page.evaluate(() => { const r = document.getElementById('didUndo').getBoundingClientRect(), n = document.querySelector('.nav').getBoundingClientRect(); return [document.activeElement.id, r.height >= 44, r.right <= innerWidth && r.bottom <= n.top]; }), ['didUndo', true, true]);
+    await t.page.waitForTimeout(10000);
+    check('undo: still there ten seconds later', await visible(t.page, '#didUndo'), true);
+    await t.page.keyboard.press('Enter'); await t.page.waitForFunction(() => document.getElementById('didT').textContent === 'Back on the list.');
+    [w, b] = patchOf(t);
+    check('undo: takes the dismissal out again', [Object.keys(b.match.dismissed), t.errors], [[], []]);
+    await t.ctx.close();
+
+    // an ops manager: their own states' lines only, as in the list above
+    for (const [mk, n] of [['NYC', 1], ['NJ', 0]]) {
+      t = await open(browser, { path: '/workspace/match/', rows: withHid(), members: [{ name: 'Olly Example', initials: 'OE', role: 'ops', market: mk, markets: [mk] }] });
+      check('dismissed, ops ' + mk + ': ' + (n ? 'sees the New York line' : 'does not see a New York line'), await t.page.$$eval('#dismissed .mline', e => e.length), n);
+      await t.ctx.close();
+    }
+    // the desktop app's next read: a dismissal is kept, one that was undone stays undone
+    const MC = require('../assets/js/match-check.js'), L3 = withHid().properties.find(x => x.id === 'p1').match;
+    const kept = MC.merge(L3, L3.list, '2026-12-27T12:00:00Z').match, gone = MC.merge({ list: L3.list, dismissed: {} }, L3.list, '2026-12-27T12:00:00Z').match;
+    check('the desktop app\'s next read keeps a dismissal, and leaves an undone one undone', [Object.keys(kept.dismissed), MC.applyDismissed(kept.list, kept.dismissed).length, Object.keys(gone.dismissed), MC.applyDismissed(gone.list, gone.dismissed).length], [['M3'], 2, [], 3]);
+  }
   /* dismiss when the sign-in can't be read: refused in plain words, never credited to Matt */
   for (const [label, fail] of [['whoAmI fails', () => Promise.reject(new Error('net'))], ['whoAmI says checkFailed', () => Promise.resolve({ checkFailed: true })], ['whoAmI has no name', () => Promise.resolve({ role: 'owner' })]]) {
     t = await open(browser, { path: '/workspace/match/' });

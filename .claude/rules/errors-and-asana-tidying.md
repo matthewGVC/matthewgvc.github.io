@@ -17,8 +17,12 @@ blank when Elliman, a zip typed here and the home's other listings don't all say
 
 ## The Errors page
 `workspace/match/index.html` is one list: each listing on the left, and beside it a short sentence for what is wrong with one button that fixes it. Everything else about a line (its full
-sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its three-dots menu. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
+sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its More button; a link to paste is a **Copy link** button on the line. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
 listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
+
+A dismissed line has a way back: **Undo** in the bar at the foot of the screen (it stays until the next thing is done, never on a timer), and the folded **Dismissed** card, which lists only the lines
+that person could dismiss, drawn by the same rows and states as the list. Both read the row again, take that one key out of `match.dismissed` and save under the version check, so nobody's change is
+overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. The database lets an ops manager write any development's `match`, as Dismiss needs; the page shows them only their own states'.
 
 ## When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself

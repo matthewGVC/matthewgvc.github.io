@@ -25,7 +25,14 @@
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
 #groups > * + *{margin-top:16px}
-#showWrap:not(:empty),#leadWrap:not(:empty){margin-top:16px}
+#showWrap:not(:empty),#goneWrap:not(:empty),#leadWrap:not(:empty){margin-top:16px}
+/* after Dismiss or Bring back: what happened, with Undo. It stays until the next thing is done, never on a timer */
+#did{position:sticky;bottom:16px;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:16px 0 0;padding:8px 8px 8px 16px;border-radius:14px;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);box-shadow:var(--shadow-3);font-size:14px}
+#did[hidden]{display:none}
+#did span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+#did .b{min-height:40px}
+@media (max-width:720px){ #did{bottom:calc(76px + env(safe-area-inset-bottom))} #did .b{min-height:44px} #dismissed .b{min-height:44px} }
+#dismissed .why{display:block;font-size:13px;color:var(--ink-soft)}
 .card-h .n{font-size:14px;color:var(--ink-soft)}
 .mg{display:grid;grid-template-columns:216px minmax(0,1fr);gap:0 28px;border-top:1px solid var(--rule)}
 .mg:first-child,.card-h + .mg{border-top:0}
@@ -137,9 +144,10 @@
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
-  <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="leadWrap"></div>
+  <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="goneWrap"></div><div id="leadWrap"></div>
     <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
     <section class="card" id="leadDoors" aria-labelledby="ld-h" data-collapse="off" hidden></section>
+    <div id="did" hidden><span id="didT" role="status"></span><button class="b sm" type="button" id="didUndo">Undo</button><button class="b sm" type="button" id="didOk">Close</button></div>
   </div>
 </main>
 <script src="../../assets/js/markets.js"></script>
@@ -627,6 +635,7 @@
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
     $('showWrap').innerHTML = showingsHtml(shows);
+    $('goneWrap').innerHTML = goneHtml();
     var devs = {};
     data.devProjects.forEach(function (d) { devs[d.id] = true; });
     // no count of listings here: the Overview's "N listings need you" leaves out the claimed and the closed, so the two would disagree
@@ -673,7 +682,7 @@
     var row = (table === 'dev_projects' ? data.devProjects : data.properties).filter(function (x) { return x.id === id; })[0];
     var item = row && ((row.match || {}).list || []).filter(function (m) { return (m.key || m.code) === key; })[0];
     if (!item) { msg.textContent = 'This mismatch has changed since the page loaded. Reload the page.'; return; }
-    busy = true; msg.textContent = 'Saving…';
+    busy = true; msg.textContent = 'Saving…'; $('did').hidden = true;
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
     // the dismissal carries the person's own name; when it can't be read it is refused, never credited to someone else
     P.whoAmI().then(function (me) {
@@ -691,9 +700,10 @@
         var c = {};
         c[OWNER[table]] = id;
         Object.assign(c, { field: 'match', old_value: key, new_value: null, note: 'Mismatch dismissed: ' + item.text + ' Reason: ' + reason, source: 'match' });
-        return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { busy = false; return load(); }, function (e) {
+        var one = { table: table, id: id, key: key };
+        return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { busy = false; return load().then(function () { said('Dismissed. It is under Dismissed, further down, if you need it again.', one); }); }, function (e) {
           busy = false;
-          return load().then(function () { $('lead').textContent = 'Dismissed, but the change log didn\'t save (' + e.message + '). There\'s nothing to redo.'; });
+          return load().then(function () { said('Dismissed, but the change log didn\'t save (' + e.message + '). There\'s nothing to redo.', one); });
         });
       });
     }).catch(function (e) {
@@ -716,6 +726,65 @@
     if (!r || busy) return;
     msg.textContent = '';
     L.openForJob({ row: r, type: 'asana', name: nameOf(r) }).then(function (ok) { if (ok) { relinked[r.id] = true; load(); } }, function (e) { msg.textContent = e.message; });
+  }
+  /* what just happened, in one line at the foot of the screen; one: the line Undo brings back */
+  var undo = null;
+  function said(t, one) {
+    undo = one || null; $('did').hidden = false; $('didT').textContent = t; $('didUndo').hidden = !undo;
+    (undo ? $('didUndo') : $('didOk')).focus({ preventScroll: true });
+  }
+  $('didOk').addEventListener('click', function () { undo = null; $('did').hidden = true; $('didT').textContent = ''; $('title').tabIndex = -1; $('title').focus({ preventScroll: true }); });
+  $('didUndo').addEventListener('click', function () { if (undo) bringBack(undo, this); });
+  $('goneWrap').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-back]'); if (!b) return;
+    var li = b.closest('.mline'); bringBack({ table: li.dataset.table, id: li.dataset.id, key: li.dataset.key }, b);
+  });
+  /* a dismissed line back on the list: that one entry is taken out of match.dismissed, by its key, from the row as it is now and
+     only if nobody changes it meanwhile (the same version check as Dismiss). The desktop app keeps the entries as the pages leave them */
+  function bringBack(one, b) {
+    if (busy) return;
+    busy = true; b.disabled = true;
+    var at = '/rest/v1/' + one.table + '?id=eq.' + encodeURIComponent(one.id), item = null, END = {};
+    var again = function (t) { busy = false; return load().then(function () { said(t); }); };
+    P.whoAmI().then(function (me) { if (!me || me.checkFailed || !me.name) throw new Error(NO_SIGN_IN); }, function () { throw new Error(NO_SIGN_IN); })
+      .then(function () { return P.call(at + '&select=id,version,match'); })
+      .then(function (rows) {
+        var row = rows && rows[0], match = row && row.match;
+        if (!match || !(match.dismissed || {})[one.key]) return again('This one was already brought back.').then(function () { throw END; });
+        item = (match.list || []).filter(function (m) { return (m.key || m.code) === one.key; })[0] || null;
+        match = JSON.parse(JSON.stringify(match)); delete match.dismissed[one.key];
+        return P.call(at + '&version=eq.' + encodeURIComponent(row.version), { method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ match: match }) });
+      }).then(function (rows) {
+        if (!rows || !rows.length) return again('Someone changed this listing meanwhile, so nothing was saved. The page is up to date now: try again.');
+        var c = {}, t = item ? 'Back on the list.' : 'This one is already fixed, so it isn\'t back on the list. If it goes wrong again, it will show here.';
+        c[OWNER[one.table]] = one.id;
+        Object.assign(c, { field: 'match', old_value: null, new_value: one.key, note: 'Mismatch brought back: ' + (item ? item.text : NAME(one.key.split(':')[0]) + ', already fixed'), source: 'match' });
+        return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { return again(t); }, function (e) { return again(t + ' The change log didn\'t save (' + e.message + '). There\'s nothing to redo.'); });
+      }).catch(function (e) {
+        if (e === END) return;
+        busy = false; b.disabled = false; said('Couldn\'t bring it back: ' + e.message, undo);
+      });
+  }
+  /* the lines this person could dismiss and that are dismissed now: the same rows, homes, states and market as the list above, with
+     only the hidden lines on them. One since fixed, or changed (so back on the list already), isn't one of them */
+  function goneHtml() {
+    var found = {}, only = function (table) { return function (r) {
+      var m = r.match || {}, d = m.dismissed || {}, on = M.applyDismissed(m.list, d), off = (m.list || []).filter(function (x) { return on.indexOf(x) === -1; });
+      off.forEach(function (x) { var k = x.key || x.code; found[table + '|' + r.id + '|' + k] = d[k]; });
+      return Object.assign({}, r, { match: { list: off, dismissed: {} } });
+    }; };
+    var props = data.properties.map(only('properties')), devs = data.devProjects.map(only('dev_projects')), S = data.sees;
+    if (!Object.keys(found).length) return '';
+    var jobs = W.buildJobs({ properties: props, pitches: [], devProjects: devs, changes: [] }, today)
+      .filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && S.inList(j) && S.errorInScope({}, j) && (!market || j.market === market); });
+    var items = W.matchByJob(jobs, [], []).reduce(function (a, g) { return a.concat(g.items); }, []);
+    if (!items.length) return '';
+    return '<section class="card" id="dismissed" data-kind="dismissed"><div class="card-h"><div><h2>Dismissed</h2></div><span class="n">' + items.length + '</span></div><ul class="mm">' + items.map(function (it) {
+      var d = found[it.table + '|' + it.id + '|' + it.key] || {};
+      return '<li class="mline" data-key="' + esc(it.key) + '" data-id="' + esc(it.id) + '" data-table="' + esc(it.table) + '"><span class="tx"><a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' + esc(it.text) +
+        '<span class="why">' + esc((d.by || 'Someone') + (d.at ? ', ' + W.fmtDay(d.at) : '') + ': ') + '<span data-words="raw">' + esc(d.reason || '') + '</span></span></span>' +
+        '<div class="act"><button class="b sm quiet" type="button" data-back aria-label="' + esc('Bring back: ' + it.job + '. ' + it.text) + '">Bring back</button></div></li>';
+    }).join('') + '</ul></section>';
   }
   function asideLine(li) {
     var it = data.links[li.dataset.key], msg = li.querySelector('.msg');

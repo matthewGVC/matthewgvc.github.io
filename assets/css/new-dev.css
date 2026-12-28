@@ -30,9 +30,10 @@ details.nd-group>summary{cursor:pointer;padding:14px 16px;font:700 14px/1.2 var(
 details.nd-group>summary .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
 details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
 .nd-rows{list-style:none;margin:0;padding:0}
-.nd-row{display:grid;grid-template-columns:minmax(150px,1.2fr) minmax(360px,3.4fr) minmax(96px,.8fr) minmax(96px,.7fr) minmax(64px,.5fr);
+.nd-row{position:relative;padding-left:112px!important;display:grid;grid-template-columns:minmax(150px,1.42fr) minmax(360px,3.3fr) minmax(96px,.7fr) minmax(96px,.7fr) minmax(64px,.5fr);
   gap:8px 20px;align-items:start;padding:16px;border-bottom:1px solid var(--gvc-line)}
 .nd-row:last-child{border-bottom:0}
+.nd-row > .pic{position:absolute;left:16px;top:16px;width:80px;height:60px}
 .nd-name a{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}
 .nd-name b{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}   /* one this person can't open: the name, no link */
 .nd-name a:hover{text-decoration:underline;text-underline-offset:3px}
@@ -94,9 +95,8 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
 .nd-build{color:var(--gvc-text-2)}
 .nd-step small{display:block;font-size:12px;color:var(--gvc-text-2)}
 .nd-step.over small{color:var(--gvc-status-error-fg)}
-.nd-step.over,.nd-now .over{color:var(--gvc-status-error-fg)}
+.nd-step.over{color:var(--gvc-status-error-fg)}
 .nd-none{display:block;font-size:13px;color:var(--gvc-text-2);padding-top:2px}
-.nd-now{display:none;margin:6px 0 0;font-size:13px;color:var(--gvc-text)}
 .nd-foot{margin:4px 0 24px;font-size:13px;color:var(--gvc-text-2)}
 
 @media (max-width:1100px){
@@ -110,25 +110,32 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-done{grid-column:1}
   .nd-err{grid-column:3;text-align:left}
 }
-/* phone: a card per development; the lifeline is six dots and the current phase, next and units are written out */
-@media (max-width:699px){
-  .nd-head{font-size:19px}
-  .nd-sh h2{font-size:20px}
-  .nd-pl{grid-template-columns:1fr;gap:4px}
-  .nd-pl-when,.nd-pl-age{justify-content:flex-start;text-align:left}
-  .nd-q{flex:1 1 100%;min-width:0}
-  .nd-row{grid-template-columns:1fr auto;gap:6px 12px}
-  .nd-name{grid-column:1/-1}
-  .nd-life{grid-column:1/-1}
-  .nd-line{display:flex;gap:6px}
-  .nd-seg i{width:10px;height:10px;border-radius:50%}
-  .nd-seg.progress i{background:var(--gvc-accent)}
-  .nd-seg b,.nd-step,.nd-build{display:none}
-  .nd-none{display:none}
-  .nd-now{display:block}
-  .nd-units{grid-column:1}
-  .nd-done{grid-column:1}
-  .nd-err{grid-column:2;grid-row:3;text-align:right}
+/* a phone's list (workspace-phone.css has the photo row, .rs) */
+@media (max-width:720px){
+  .nd{display:flex;flex-direction:column}
+  .nd > .nd-head,.nd > .nd-bar,.nd > .nd-foot{display:none}
+  .nd > .nd-link{order:2;margin:20px 0 0}
+  #ndPhone .ov-chips{display:flex;gap:8px}
+  .nd ul{list-style:none;margin:0;padding:0}
+  .nd .rss{margin-top:4px}
+  .nd .rss li + li .rs-b,.nd-fold li + li .rs-b{border-top:.5px solid var(--gvc-line)}
+  .nd-fix{color:var(--gvc-danger);font-weight:600}
+  .nd-old{font-style:italic}
+  .nd-stall{margin:8px 0;font-size:.9375rem}
+  .nd .nd-lns{margin-top:8px;padding:0 14px}
+  .nd-ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;line-height:1.35}
+  .nd-ln + .nd-ln{border-top:.5px solid var(--gvc-line)}
+  .nd-ln:focus{outline:2px solid var(--gvc-focus);outline-offset:2px;border-radius:6px}
+  .nd-ln > span{min-width:0;overflow-wrap:anywhere}
+  .nd-ln b{font-weight:700}
+  .nd-ln small{display:block;font-size:.9375rem;color:var(--gvc-text-2)}
+  .nd-ln em{flex:none;max-width:45%;text-align:right;font-style:normal;color:var(--gvc-text-2);font-size:.9375rem}
+  .nd-fold{margin:12px 0 0;padding:0 14px}
+  .nd-fold > summary{display:flex;align-items:center;gap:6px;min-height:52px;font-weight:600;cursor:pointer}
+  .nd-fold > summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 auto;border:solid var(--gvc-text-2);border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .nd-fold[open] > summary::after{margin-top:4px;transform:rotate(225deg)}
+  .nd-fold > summary::-webkit-details-marker{display:none}
+  .nd-fold > summary .n{color:var(--gvc-text-2);font-weight:400}
 }
 
 /* the Facts card on a development's page */

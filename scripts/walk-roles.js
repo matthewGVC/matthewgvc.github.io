@@ -96,6 +96,9 @@ function answer(name, params, unknown) {
   }
   if (offset) rows = rows.slice(offset);
   if (limit != null) rows = rows.slice(0, limit);
+  // a column read under another name (cover:de->>cover)
+  const named = [...params].filter(p => p[0] === 'select').map(p => p[1].split(',')).flat().map(s => s.match(/^(\w+):(\w+->>?\w+)$/)).filter(Boolean);
+  if (named.length) rows = rows.map(r => Object.assign({}, r, ...named.map(m => ({ [m[1]]: col(r, m[2]) }))));
   return rows;
 }
 

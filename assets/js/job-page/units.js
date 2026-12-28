@@ -50,7 +50,7 @@
   function houses(rows) {
     return (rows || []).filter(function (r) { return r && r.slug && r.stage !== 'Archived' && r.side !== 'buy'; }).map(function (r) {
       var c = r.core || {};
-      return { deId: r.de_listing_id || null, unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
+      return { deId: r.de_listing_id || null, cover: r.cover || (r.de || {}).cover || null, unit: c.unit || c.address || r.label, beds: c.beds, baths: c.baths, halfBaths: c.halfBaths, sqft: c.sqft,
         price: c.price, closePrice: c.closePrice, rent: r.kind === 'rental', fromAsana: true, over: !!(global.GVC_WS && global.GVC_WS.isArchived(r)),
         word: r.kind === 'rental' && r.stage === 'Live' ? 'For rent' : STAGE[r.stage] || r.stage || '', jobUrl: '../job/?listing=' + encodeURIComponent(r.slug) };
     }).sort(sortUnits);
@@ -100,6 +100,7 @@
     var count = {}; units.forEach(function (u) { count[u.word] = (count[u.word] || 0) + 1; });
     var rowLine = Object.keys(count).sort(function (a, b) { return (ORDER[a] == null ? 3 : ORDER[a]) - (ORDER[b] == null ? 3 : ORDER[b]); })
       .map(function (w) { return count[w] + ' ' + w.toLowerCase(); }).join(', ');
+    if (global.matchMedia && global.matchMedia('(max-width:720px)').matches) return phoneHtml(ctx, units, counted, rowLine);
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(counted ? short(counted, units.length) : rowLine) + '</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th class="u-wide">Beds / baths</th><th class="r u-wide">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +
       units.map(function (u) {
@@ -112,6 +113,19 @@
           '<td>' + (u.jobUrl ? '<a href="' + esc(u.jobUrl) + '">' + I('arrow') + ' Open</a>'
             : u.listingUrl && /^https:\/\//.test(u.listingUrl) ? '<a href="' + esc(u.listingUrl) + '" target="_blank" rel="noopener">' + I('arrow') + 'Elliman</a>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div></div>';
+  }
+
+  /* a phone's: a row each with its photo, all of it one tap; the same words as the table */
+  function phoneHtml(ctx, units, counted, rowLine) {
+    var esc = ctx.esc, ov = ((ctx.row || {}).overview || {}).units || {}, i = counted.indexOf('. ') + 2, note = i > 1 ? counted.slice(i) : '';
+    return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(ov.total > 0 && ov.left != null ? ov.left + ' of ' + ov.total + ' left' : rowLine) + '</span></div><div class="u-rows">' +
+      units.map(function (u) {
+        var n = String(u.unit || ''), home = /^[a-z0-9-]{1,4}$/i.test(n) ? 'Residence ' + n : n || 'Residence', web = !u.jobUrl && /^https:\/\//.test(u.listingUrl || ''), href = u.jobUrl || (web ? u.listingUrl : '');
+        var rooms = [u.beds != null ? u.beds + ' bed' : '', u.baths != null ? u.baths + (u.halfBaths ? '.5' : '') + ' bath' : '', u.sqft ? Number(u.sqft).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');
+        return '<' + (href ? 'a href="' + esc(href) + '"' + (web ? ' target="_blank" rel="noopener"' : '') : 'div') + ' class="rs">' + global.GVC_PHOTO.html({ name: /^Residence \S/.test(home) ? n : home, cover: u.cover }, { w: 240 }) +
+          '<span class="rs-b"><span class="rs-n"><b data-raw>' + esc(home) + '</b><span>' + esc(priced(u)) + '</span></span><small>' + esc([u.word, u.off].filter(Boolean).join('. ')) + '</small>' + (rooms ? '<small>' + esc(rooms) + '</small>' : '') +
+          (web ? '<small class="u-go">Opens Elliman</small>' : '') + '</span></' + (href ? 'a' : 'div') + '>';
+      }).join('') + '</div>' + (note ? '<p class="soft u-note">' + esc(note) + '</p>' : '') + '</div>';
   }
 
   JP.units = { of: of, houses: houses, withOff: withOff, html: html, line: line };

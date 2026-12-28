@@ -209,6 +209,11 @@ async function open(browser, opts) {
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
+  // listing photos: opts.photos = the ones whose small copy exists; every other photo, ours or Elliman's, is a 404
+  if (opts.photos) await page.route(u => /\/public\/covers\/|^https:\/\/media\.elliman\.com\//.test(u.href), async r => {
+    const has = await page.evaluate(l => l.reduce((a, c) => a.concat([240, 480, 960].map(w => GVC_PHOTO.src(c, w))), []), opts.photos).catch(() => []);
+    return has.includes(r.request().url()) ? r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }) : r.fulfill({ status: 404, body: '' });
+  });
   if (opts.noSheetJob) await page.route('**/assets/js/sheet-job.js', r => r.abort());
   if (opts.noShell) await page.route('**/assets/js/workspace-shell.js', r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
@@ -1108,7 +1113,7 @@ function part(n) {
      for the owner and for an agent; and no two carry the same name */
   const cardGaps = pg => pg.evaluate(() => {
     const most = innerWidth <= 720 ? 28 : 24;   // a phone's cards stand a little further apart
-    const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
+    const c = [...document.querySelectorAll('#page .card, #page .ov-ph')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
       .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
     c.forEach(a => {
       const under = c.filter(b => b !== a && b.r.top >= a.r.top + 1 && b.r.left < a.r.right && b.r.right > a.r.left).sort((x, y) => x.r.top - y.r.top)[0];
@@ -1358,6 +1363,28 @@ function part(n) {
   check('phone: the steps card first, then the units, one column', [await t.page.evaluate(() => { const y = id => document.getElementById(id).getBoundingClientRect(), a = y('ovCard'), u = y('unitsCard'), s = y('schedCard'); return [a.bottom <= u.top, u.bottom <= s.top, a.left === s.left]; }),
     await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), t.errors], [[true, true, true], true, []]);
   await t.ctx.close();
+  {
+    const RPH = JSON.parse(JSON.stringify(RHU)), gone = 'https://media.elliman.com/gone.jpg', there = 'https://media.elliman.com/there.jpg';
+    RPH.properties.filter(x => x.dev_project_id === 'd1').forEach((x, i) => { x.stage = i ? 'In contract' : 'Live'; x.de = Object.assign({}, x.de, { cover: i ? there : gone }); x.cover = x.de.cover; });
+    const n = RPH.properties.filter(x => x.dev_project_id === 'd1').length;
+    t = await open(browser, { phone: true, firstVisit: true, photos: [there], rows: RPH, path: '/workspace/job/?dev=619-example-ave' });
+    const p = t.page, see = () => p.evaluate(() => ({ sq: [...document.querySelectorAll('.sqs > .sq, .sqs > .more > .sq')].map(x => x.textContent.trim()), over: document.body.classList.contains('over'),
+      late: (document.querySelector('#ovCard h2') || {}).textContent, shut: document.getElementById('schedCard').classList.contains('cz-shut'), units: document.querySelectorAll('#unitsCard .rs .pic').length, table: document.querySelectorAll('#unitsCard table').length,
+      links: [...document.querySelectorAll('#unitsCard a.rs')].every(a => /job\/\?listing=/.test(a.getAttribute('href'))) }));
+    const v = await see();
+    check('phone, a development: squares, its lists, its homes as rows with a picture or a tile each, the schedule folded', [v.sq.includes('Links'), v.late === 'Late' || v.late === 'Next', v.shut, v.units === n && n > 0, v.table, v.links], [true, true, true, true, 0, true]);
+    await p.waitForFunction(() => { const i = document.getElementById('leadPhoto'); return i && i.complete && i.naturalWidth; }, null, { timeout: 5000 }).catch(() => {});
+    check('phone, a development: the first home\'s photo is gone, so the next one\'s is at the top', await p.evaluate(c => { const i = document.getElementById('leadPhoto'); return !!i && i.src === GVC_PHOTO.src(c, 960) && document.body.classList.contains('over'); }, there), true);
+    check('phone, a development: the photos are tried in turn, one for sale first, our copy before Elliman\'s own', await p.evaluate(([a, b]) => { const c = GVC_WS.coversOf([{ stage: 'Sold', cover: 'x' }, { stage: 'In contract', cover: b }, { stage: 'Live', de: { cover: a } }, { stage: 'Prep', cover: a }]); return c; }, [gone, there]), [gone, there]);
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForSelector('#unitsCard table');
+    check('a computer keeps its own page: the table, the buttons, one steps card, no phases list', await p.evaluate(() => [document.querySelectorAll('.sqs, .ov-ph, #phaseCard').length, !!document.querySelector('#ovCard.card'), document.body.classList.contains('over')]), [0, true, false]);
+    check('phone, a development: no page errors', t.errors, []);
+    await t.ctx.close();
+    t = await open(browser, { phone: true, photos: [], rows: RPH, path: '/workspace/job/?dev=619-example-ave' });
+    await t.page.waitForFunction(() => !document.getElementById('leadPhoto'), null, { timeout: 5000 }).catch(() => {});
+    check('phone, a development: with no photo that loads, no empty box is left, and the page is the plain one', await t.page.evaluate(() => [!!document.getElementById('leadPhoto'), document.body.classList.contains('over'), !!document.getElementById('unitsCard')]), [false, false, true]);
+    await t.ctx.close();
+  }
   t = await open(browser, { phone: true, rows: RF, path: '/workspace/job/?dev=619-example-ave' });
   check('build: no sideways page scroll on a phone', await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await t.ctx.close();

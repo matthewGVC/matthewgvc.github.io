@@ -299,7 +299,7 @@ a.ov-more{display:flex;align-items:center}
   var UP_DAYS = 14;   // Next two weeks
   /* a phone draws the same lists its own way (Matt, 2026-12-28): counts to tap, dates in a strip, listings as photos */
   var SMALL = window.matchMedia('(max-width:720px)'), phone = SMALL.matches;
-  var picOf = function (j, w) { return window.GVC_PHOTO.html({ name: j.name, cover: j.cover }, { w: w || 240 }); };
+  var picOf = function (j, w) { return window.GVC_PHOTO.html({ name: j.name, cover: j.cover, others: j.covers }, { w: w || 240 }); };
 
   $('today').textContent = TODAY.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
   $('si').innerHTML = I('search');

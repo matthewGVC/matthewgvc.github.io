@@ -23,11 +23,14 @@
    live lines' newest read), then the listings of the developments in GVC_WS.HOMES and every house listing (HOME_COLS), so each home shows once (D169):
    folded into its development while its task is in TJ New Dev, and once every home is a listing the development leaves the rows
    and is named after its state's rows ("Now a listing: ..."). That read failing draws the developments as they are.
+   A photo at the start of each row: the first open home's that has one (photo.js), read by itself; that read failing leaves the name or number tile.
+   On a phone (720px and under) the board is a list of its own (phoneHtml): Under way or Pipeline, one at a time, then Paused, Finished and Archived folded;
+   the headline, the search and the filters step aside (the top bar has the search and the +).
    A link to #line-<a pipeline line's id> opens the board at that line. For the owner, admins and
    marketing only (who-sees.js leadWarnings), also the lead counts' state and places (leads.js), for one more sentence after the
    headline: which active developments have a place leads come from gone quiet, or that the counts aren't available. A read
    that fails adds nothing.
-   Needs: markets.js, property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), dev-pipeline.js, skeleton.js, leads.js.
+   Needs: markets.js, property-library.js, who-sees.js, dev-build.js, dev-milestones.js, workspace-data.js (GVC_WS.devJob), dev-pipeline.js, skeleton.js, leads.js, photo.js.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -80,9 +83,12 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [];
+    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {};
+    var PHONE = global.matchMedia('(max-width:720px)');
     host.classList.add('nd');
-    host.innerHTML = '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
+    host.innerHTML = '<div class="ph-only" id="ndPhone" hidden><div class="ov-chips" id="ndTabs" role="group" aria-label="Show"></div>' +
+      '<label class="ov-pick" id="ndPickL" hidden><span id="ndNow"></span><i class="ph ph-caret-up-down" aria-hidden="true"></i><select id="ndPick" aria-label="Market"></select></label></div>' +
+      '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
       '<div class="seg mkt" role="group" aria-label="Market" id="ndMkt" hidden></div>' +
       '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label><a class="b nd-start" id="ndStart" href="../start-development/" hidden>Start a development</a></div>' +
@@ -117,6 +123,7 @@
         var d = devJob(rowOf[j.id], j, today), ls = pipe.filter(function (r) { return r.dev_project_id === j.id && !r.gone_at; });
         // its own town and number of homes first, else its pipeline line's (a lot has a line a house)
         d.town = d.town || ls.map(function (r) { return r.town; }).filter(Boolean)[0] || '';
+        d.cover = (covers[j.id] || [])[0] || null; d.covers = (covers[j.id] || []).slice(1);
         d.lineHomes = d.unitsWord ? 0 : ls.reduce(function (n, r) { return n + (+r.units > 0 ? +r.units : 0); }, 0);
         // a folded home's Est. Listing Date still ahead: the target when the pipeline has none ahead
         return Object.assign(d, { lot: lotOf(rowOf[j.id]), homeEst: (j.homes || []).map(function (h) { return est[h.id]; }).filter(Boolean).sort()[0] || null });
@@ -144,9 +151,12 @@
       $('ndMkt').innerHTML = btns ? btns.map(function (b) { return '<button type="button" aria-pressed="' + (b[0] === f.market) + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') : '';
       $('ndMkt').hidden = !btns;
       $('ndArchL').hidden = !S.archived;
+      $('ndPickL').hidden = !btns;   // the same choice on a phone, as its own list
+      $('ndPick').innerHTML = (btns || []).map(function (b) { return '<option value="' + b[0] + '"' + (b[0] === f.market ? ' selected' : '') + '>' + (b[0] ? esc(MK.name(b[0])) : b[1] + ' markets') + '</option>'; }).join('');
+      var o = $('ndPick').selectedOptions[0]; $('ndNow').textContent = o ? o.textContent : '';
     }
     function pass(j) {
-      return (!f.market || j.market === f.market) && (!f.q || global.GVC_SEEK.match(f.q, [j.name, j.dev || '', j.town, j.market || ''].concat((j.homes || []).map(function (h) { return h.name || ''; })).join(' ')));
+      return (!f.market || j.market === f.market) && (PHONE.matches || !f.q || global.GVC_SEEK.match(f.q, [j.name, j.dev || '', j.town, j.market || ''].concat((j.homes || []).map(function (h) { return h.name || ''; })).join(' ')));
     }
     var byNext = function (a, b) {
       if (!!b.overdue !== !!a.overdue) return b.overdue ? 1 : -1;
@@ -202,14 +212,49 @@
     function rowHtml(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0;
       var town = [j.town, j.market].filter(Boolean).join(', ');
-      return '<li class="nd-row" data-slug="' + esc(j.slug) + '">' +
+      return '<li class="nd-row" data-slug="' + esc(j.slug) + '">' + global.GVC_PHOTO.html({ name: j.name, cover: j.cover, others: j.covers }, { w: 240 }) +
         '<div class="nd-name">' + (S.inScope(j) ? '<a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' : '<b>' + esc(j.name) + '</b>') + (town ? '<small>' + esc(town) + '</small>' : '') + feedHtml(j, lines, group) +
         (S.syncs && global.GVC_SYNCB ? '<div class="nd-sync">' + global.GVC_SYNCB(W.syncOf(j)) + '</div>' : '') + '</div>' +
-        '<div class="nd-life">' + lifeline(j) + '<p class="nd-now">' + esc(j.stage) +
-        (j.next ? ' · <span' + (j.next.overdue ? ' class="over"' : '') + '>' + esc(j.next.label) + (j.next.on ? ', ' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') : '') + '</span>' : '') + '</p></div>' +
+        '<div class="nd-life">' + lifeline(j) + '</div>' +
         '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : '<span class="soft">Units not set</span>') + lotHtml(j, lines) + '</div>' +
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completionOn) ? ' <span class="nd-past">date has passed</span>' : '') + (j.completionFrom ? '<small class="nd-src">From ' + esc(j.completionFrom) + '</small>' : '') : '') + '</div>' +
         '<div class="nd-err">' + (e ? '<a href="../match/">' + e + ' to fix</a>' : '') + '</div></li>';
+    }
+    /* ---------- a phone's list ---------- */
+    function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+    function phoneRow(j, lines, group) {
+      var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
+      var win = n ? '' : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(function (x) { return x && x !== 'Target passed'; })[0] || '';
+      var when = n ? n.label + (n.on ? (n.overdue ? ', due ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && group === 'under' ? 'No steps entered yet' : '';
+      var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
+      var bad = S.syncs ? (W.syncOf(j) || []).filter(function (b) { return b.ok === false; }) : [];
+      var fr = lead && !stall ? PL.freshness(lead, new Date()) : null, tag = S.inScope(j) ? 'a' : 'div';
+      return '<li data-slug="' + esc(j.slug) + '"><' + tag + ' class="rs"' + (tag === 'a' ? ' href="../' + esc(j.href) + '"' : '') + '>' + global.GVC_PHOTO.html({ name: j.name, cover: j.cover, others: j.covers }, { w: 240 }) +
+        '<span class="rs-b"><span class="rs-n"><b data-raw>' + esc(j.name) + '</b></span><small>' + esc([j.town || (j.market ? MK.name(j.market) : ''), j.stageIdx < 0 ? '' : String(j.stage).toLowerCase()].filter(Boolean).join(', ')) + '</small>' +
+        (when ? '<span class="pj-d' + (n && n.overdue ? ' late' : '') + '">' + esc(when) + '</span>' : '') +
+        '<small>' + esc(units) + (e ? ', <span class="nd-fix">' + e + ' to fix</span>' : '') + '</small>' +
+        (bad.length ? '<small class="nm-w">' + esc(bad.map(function (b) { return b.src + ': ' + b.why; }).join('. ')) + '</small>' : '') +
+        (fr && fr.stale ? '<small class="nd-old">' + esc(fr.text) + '</small>' : '') + '</span></' + tag + '></li>';
+    }
+    function phoneLine(r, group) {
+      var small = [r.town || (r.state ? MK.name(r.state) : ''), r.units > 0 ? r.units + (+r.units === 1 ? ' home' : ' homes') : ''].filter(Boolean).join(', '), win = PL.windowWords(r, today);
+      var fr = stall ? null : PL.freshness(r, new Date()), notes = [String(r.section || '').trim(), PL.confirmed(r, new Date()) ? '' : 'Not confirmed', fr && fr.stale ? fr.text : ''].filter(Boolean).join('. ');
+      return '<li class="nd-ln" id="line-' + esc(r.asana_gid) + '" tabindex="-1" data-line="' + esc(r.asana_gid) + '"><span><b data-raw>' + esc(r.name) + '</b>' + (small ? '<small>' + esc(small) + '</small>' : '') + (notes ? '<small>' + esc(notes) + '</small>' : '') +
+        (group !== 'archived' && group !== 'finished' && startIn.indexOf(r.state) !== -1 ? '<a class="nd-go" href="../start-development/?line=' + esc(encodeURIComponent(r.asana_gid)) + '">Start this development<span class="sr">: ' + esc(r.name) + '</span></a>' : '') +
+        '</span><em>' + esc(win ? cap(win) : 'No date') + '</em></li>';
+    }
+    function phoneHtml(G) {
+      var all = function (k) { return G.reduce(function (l, g) { return l.concat(g[k]); }, []); };
+      var under = all('under').sort(function (a, b) { return byNext(a.job, b.job); }), lines = all('pipeline'), on = f.tab === 'pipe' ? 'pipe' : 'under';
+      var item = function (it, group) { return it.job ? phoneRow(it.job, it.lines || [], group) : phoneLine(it.line, group); };
+      $('ndTabs').innerHTML = [['under', 'Under way', under.length], ['pipe', 'Pipeline', lines.length]].map(function (t) { return '<button type="button" data-v="' + t[0] + '" aria-pressed="' + (t[0] === on) + '">' + t[1] + ' ' + t[2] + '</button>'; }).join('');
+      var none = function (w) { return '<div class="empty"><b>Nothing ' + w + '</b>' + (f.market ? '<button class="b" type="button" data-clear>Show every market</button>' : '') + '</div>'; };
+      var body = on === 'under' ? (under.length ? '<ul class="rss" data-turn>' + under.map(function (it) { return item(it, 'under'); }).join('') + '</ul>' : none('is under way')) + listedHtml(all('listed'))
+        : lines.length ? '<ul class="card nd-lns" data-collapse="off">' + lines.map(function (r) { return phoneLine(r, 'pipeline'); }).join('') + '</ul>' : none('is in the pipeline');
+      return body + FOLDED.map(function (k) {
+        var list = all(k[0]);
+        return list.length ? '<details class="card nd-fold" data-group="' + k[0] + '" data-collapse="off"><summary>' + k[1] + ' <span class="n">' + list.length + '</span></summary><ul>' + list.map(function (it) { return item(it, k[0]); }).join('') + '</ul></details>' : '';
+      }).join('');
     }
     /* the one lead sentence after the headline (stage 11d): the counts aren't available, or which active developments on this list
        have a place gone quiet (Task 3's rule); nothing when all is well or nothing could be read */
@@ -244,6 +289,13 @@
       if (!F || !A || !S.can('startDev') || !S.pageAllowed('start-dev')) return Promise.resolve([]);
       return A.readSwitch().then(function (sw) { return F.offered(S.markets).filter(function (m) { return sw.markets.indexOf(m) !== -1; }); });
     }
+    /* a phone's + in the top bar, for whoever has the button */
+    function topAdd() {
+      var s = document.getElementById('wsSearchBtn');
+      if (!startIn.length || !s || document.getElementById('addTop')) return;
+      var t = document.createElement('a'); t.id = 'addTop'; t.className = 'ph-add ph-only'; t.href = '../start-development/'; t.setAttribute('aria-label', 'Start a development');
+      t.innerHTML = '<i class="ph ph-plus" aria-hidden="true"></i>'; s.parentNode.insertBefore(t, s);
+    }
     function headline(list) {
       var lead = leadSentence(list), h = headlineOf(list);
       return lead ? h + ' ' + esc(lead) : h;
@@ -273,10 +325,11 @@
     }
     function render() {
       global.GVC_SEEK.keep(f);
-      var shown = jobs.filter(function (j) { return (f.archived || !j.archived) && pass(j); });
+      var phone = PHONE.matches, arch = f.archived || (phone && S.archived);   // on a phone Archived is a fold of its own, for whoever may show it
+      var shown = jobs.filter(function (j) { return (arch || !j.archived) && pass(j); });
       var live = pipe.filter(function (r) {
-        return (f.archived || PL.sectionKind(r.section) !== 'archived') && (!S.devStates || S.devStates.indexOf(r.state) !== -1) &&
-          (!f.market || r.state === f.market) && (!f.q || global.GVC_SEEK.match(f.q, r.name + ' ' + (r.town || '')));
+        return (arch || PL.sectionKind(r.section) !== 'archived') && (!S.devStates || S.devStates.indexOf(r.state) !== -1) &&
+          (!f.market || r.state === f.market) && (phone || !f.q || global.GVC_SEEK.match(f.q, r.name + ' ' + (r.town || '')));
       });
       stall = PL.stalled(pipe, new Date());
       $('ndHead').innerHTML = headline(jobs.filter(function (j) { return !f.market || j.market === f.market; }));
@@ -284,7 +337,11 @@
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
       var fed = !!live.length && 'Grey words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
-      $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + (fed ? '<p class="nd-stall nd-fed">' + esc(fed) + '</p>' : '') + G.map(function (g) {
+      $('ndPhone').hidden = false;
+      if (phone) {
+        var quiet = leadSentence(jobs.filter(function (j) { return !f.market || j.market === f.market; }));
+        $('ndList').innerHTML = [note, quiet].filter(Boolean).map(function (t) { return '<p class="nd-stall" role="status">' + esc(t) + '</p>'; }).join('') + phoneHtml(G);
+      } else $('ndList').innerHTML = (note ? '<p class="nd-stall" role="status">' + esc(note) + '</p>' : '') + (fed ? '<p class="nd-stall nd-fed">' + esc(fed) + '</p>' : '') + G.map(function (g) {
         var name = g.code ? MK.name(g.code) : 'No state yet', counts = PL.stateCounts(g);
         var head = oneState ? '' : '<div class="nd-sh"><h2>' + esc(name) + '</h2>' + (counts ? '<span class="nd-sc">' + esc(counts) + '</span>' : '') + '</div>';
         var under = g.under.length ? '<section class="card nd-group" data-group="active" data-collapse="off"><h3 class="sr">Under way</h3><ul class="nd-rows">' + g.under.map(function (it) { return itemHtml(it, 'under'); }).join('') + '</ul></section>' : '';
@@ -307,6 +364,7 @@
        already, a search or market that hides the line is cleared first */
     function toLine(again) {
       var id = /^#(line-\d+)$/.exec(global.location.hash || ''), li = id && document.getElementById(id[1]);
+      if (id && !li && PHONE.matches && f.tab !== 'pipe') { f.tab = 'pipe'; render(); li = document.getElementById(id[1]); }
       if (id && !li && again && (f.q || f.market)) { f.q = ''; f.market = ''; $('ndQ').value = ''; paintMarkets(); render(); li = document.getElementById(id[1]); }
       if (!li) return;
       var shut = li.closest('details'); if (shut) shut.open = true;
@@ -321,8 +379,11 @@
     $('ndQ').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (S) render(); });
     $('ndList').addEventListener('click', function (e) {
       if (!e.target.closest('[data-clear]')) return;
-      f.q = ''; f.market = ''; $('ndQ').value = ''; paintMarkets(); render(); $('ndQ').focus();
+      f.q = ''; f.market = ''; $('ndQ').value = ''; paintMarkets(); render(); (PHONE.matches ? $('ndTabs').querySelector('[aria-pressed="true"]') : $('ndQ')).focus();
     });
+    $('ndTabs').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; f.tab = b.dataset.v; render(); $('ndTabs').querySelector('[aria-pressed="true"]').focus(); });
+    $('ndPick').addEventListener('change', function () { f.market = this.value; paintMarkets(); render(); });
+    PHONE.addEventListener('change', function () { if (S) { paintMarkets(); render(); if (global.GVC_WORDS) global.GVC_WORDS.tidy(host); } });
     $('ndArch').addEventListener('change', function () { f.archived = this.checked; if (S) render(); });
 
     return Promise.all([
@@ -336,9 +397,13 @@
       var ids = function (list) { return '(' + list.map(encodeURIComponent).join(',') + ')'; };
       var lots = rows.filter(function (x) { return W.homesOf(x); }).map(function (x) { return x.id; }), own = rows.map(function (x) { return x.house_listing_id; }).filter(Boolean);
       var asks = [lots.length ? 'dev_project_id.in.' + ids(lots) : '', own.length ? 'id.in.' + ids(own) : ''].filter(Boolean);
-      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads(), readStart()]);
+      return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads(), readStart(),
+        // the photos: the open homes' that have one, for sale before the rest; a read that fails leaves the tiles
+        rows.length ? rest('/properties?select=dev_project_id,id,slug,stage,cover:de->>cover&de->>cover=not.is.null&stage=in.(' + encodeURIComponent('Prep,Live,"Accepted offer","In contract"') + ')&or=(dev_project_id.in.' + ids(rows.map(function (x) { return x.id; })) + (own.length ? ',id.in.' + ids(own) : '') + ')&order=slug').then(null, function () { return []; }) : []]);
     }).then(function (r) {
       houses = r[0] || []; leads = r[1]; startIn = r[2]; $('ndStart').hidden = !startIn.length;
+      rows.forEach(function (d) { covers[d.id] = W.coversOf((r[3] || []).filter(function (p) { return p.dev_project_id === d.id || p.id === d.house_listing_id; })); });
+      topAdd();
       build(); paintMarkets(); render();
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
       toLine();

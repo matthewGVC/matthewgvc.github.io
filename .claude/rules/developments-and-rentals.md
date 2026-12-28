@@ -16,7 +16,7 @@ the target window and listing dates, and when Asana last touched it. Money field
 notes are never kept: `helper/asana/allow.js` keeps six fields by their Asana gid and drops every other. Which development a line belongs to
 is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name), or, for a home whose own Asana task moved there, that listing's development, by the same gid; any other gid stays
 unlinked, never matched by guess.
-The New Dev board groups by state and draws the lines in life order, with the pipeline's section word, and says when a line has gone stale
+The New Dev board (a phone has its own list: `phone-and-photos.md`) groups by state and draws the lines in life order, with the pipeline's section word, and says when a line has gone stale
 (`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
 `assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
 

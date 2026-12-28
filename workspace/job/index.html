@@ -417,6 +417,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   .hd.has-ph{display:block}
   .hd h1{font-size:1.75rem;line-height:1.15}
   #page:has(#stagesCard) .hd h1 .pill.own{display:none}   /* the stages say it, just below */
+  #page:has(#phaseCard) .hd h1 .pill.dev{display:none}   /* so do the phases */
   .hd .sub{margin-top:2px;font-size:1rem}
   .jh-price{display:inline;margin:0;font-size:1.0625rem}
   .jh-price b{font:700 1.1875rem/1.5 var(--gvc-font-body);font-variant-numeric:tabular-nums}
@@ -444,7 +445,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   .jp > *:not(:empty){margin-bottom:26px}
   .jp h2,.jp #stagesCard h2{font-size:var(--gvc-heading-size)}
   /* the stages: when it got here and Change above, the list in its own card, every date and what may be asked under it */
-  #stagesCard,#whoCard,#kitCard{padding:0;background:none;border-radius:0;box-shadow:none}
+  #stagesCard,#whoCard,#kitCard,#phaseCard{padding:0;background:none;border-radius:0;box-shadow:none}
   #stagesCard{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
   #stagesCard > *{grid-column:1/-1;order:3}
   #stagesCard > .card-h{display:contents}
@@ -473,7 +474,22 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   .bars .step.cur::before{background:var(--gvc-link);box-shadow:0 0 0 3px var(--gvc-accent-soft),0 0 0 4px var(--gvc-sky)}
   .bars .step:is(.done,.skip){color:var(--gvc-text)}
   .bars .step.cur{font-weight:700}
+  #phaseCard .bars .step::after{border-color:var(--gvc-line)!important}   /* phases overlap: no line of progress between them */
+  .bars .step.some::before{background:linear-gradient(90deg,var(--gvc-sky) 50%,var(--gvc-line-strong) 50%)}
   .bars .sw{display:block;margin-left:auto;color:var(--gvc-text-2);font-size:.9375rem;font-weight:600}
+  /* a development: what is late and what is next, each its own list; its homes with their photos */
+  .ov-ph > section + section{margin-top:26px}
+  .ov-ph .card-h{min-height:44px;margin:0}
+  .ov-ph .card-h h2{margin:0}
+  .ov-ph .linkq{font-size:1rem}
+  .ov-set{padding:0 14px;border-radius:14px;background:var(--gvc-card)}
+  .ov-set .ln{min-height:50px;padding:8px 0;font-size:1rem}
+  .ov-set .ln-v{flex:none}
+  .ov-set .soft{margin:0;padding:14px 0}
+  #schedCard > .card-h{flex-wrap:wrap}
+  #schedCard > .card-h > .meter{order:5;flex:1 0 100%}
+  .u-rows .rs + .rs .rs-b{border-top:.5px solid var(--gvc-line)}
+  .u-note{margin:10px 0 0;font-size:.9375rem}
   /* marketing: the pictures on the page's ground, the rest in a card */
   .kit-pics{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px;margin:0 0 16px}
   .kt-pic{aspect-ratio:3/2}
@@ -737,7 +753,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // the pieces asked of the helper (0017); unreadable (0017 not run yet) means none
         kind === 'listing' || kind === 'pitch' ? requestsOf(row) : Promise.resolve([]),
         // a development's own house listings: where it is and who sells it (overhaul 7a)
-        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,core,de_listing_id,dev_project_id').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'dev' ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=id,slug,label,stage,side,core,de_listing_id,dev_project_id,cover:de->>cover&order=slug').catch(function () { return []; }) : Promise.resolve([]),
         // a development's units as Elliman lists them, at its street (overhaul 7b)
         kind === 'dev' && GVC_DEV_ADDRESSES.unitsAt(row).length ? rest('/de_listings?gvc_listed=is.true&ignored=is.false&select=de_listing_id,kind,last_seen,raw').catch(function () { return []; }) : Promise.resolve([]),
         // a development that is one house (D141): the development's own log, posts and budget too
@@ -984,6 +1000,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var u = cover(), n = JP.photos.count(state.row); if (!u) return '';
     return '<div class="jh-top"><img class="jh-ph" id="leadPhoto" src="' + esc(GVC_PHOTO.src(u, 960) || u) + '" alt="">' + (n && JP.drive.mode(ctx()) !== 'none' ? '<button class="jh-all" type="button" id="allPhotos">' + n + (n === 1 ? ' photo' : ' photos') + '</button>' : '') + '</div>';
   }
+  /* a development's, on a phone: one of its homes', each tried as our small copy and then Elliman's own; one that won't load gives way to the next */
+  function devPics() { return [].concat.apply([], W.coversOf(kind === 'dev' ? state.houses : [state.row]).map(function (u) { return [GVC_PHOTO.src(u, 960), u]; })).filter(function (u) { return /^https:\/\//.test(u); }); }
+  function photoDev() { var u = devPics()[state.picOf === state.row.id ? state.picAt : 0]; return u ? '<div class="jh-top"><img class="jh-ph" id="leadPhoto" src="' + esc(u) + '" alt=""></div>' : ''; }
   /* the homes before and after this one in the list it was opened from (workspace-shell.js keeps it): Back still goes to that list */
   function paintTurn() {
     var old = $('wsTurn'), xs = [], i; if (old) old.remove();
@@ -1215,7 +1234,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     } else if (r.drive_folder && r.folder_state === 'linked') folder = '<button class="b primary" type="button" id="open">Open folder</button>';
     else if (!JP.canEdit && !withDev && r.folder_state !== 'broken') folder = '<span class="soft" id="noFolder">No folder yet</span>';
     var away = function (id, href, words) { return '<a class="b"' + (id ? ' id="' + id + '"' : '') + ' href="' + esc(href) + '" target="_blank" rel="noopener">' + words + '</a>'; };
-    var acts = PHONE.matches && kind === 'listing' && !(dv && !(state.listed || (JP.stageAsk && JP.stageAsk.houseCard(c)))) ? squares() : '<div class="acts">' + folder +
+    var acts = PHONE.matches && kind !== 'pitch' ? squares() : '<div class="acts">' + folder +
       // the Cheat Sheet, only where the market has one, for whoever may open it
       (kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="b" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">Cheat Sheet</a>' : '') +
       // none where it only opens Elliman's "Page not found": an address in its old form, or a listing its site has stopped showing (M44, which clears by itself)
@@ -1227,18 +1246,20 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       links + (state.see.can('addNote') ? '<button class="b" type="button" id="noteGo">Add a note</button>' : '') + '<span id="rebuildHost"></span>' +
       (more.length ? '<details class="more" id="moreMenu"><summary class="b">' + I('more') + 'More</summary><div class="more-pop">' + more.join('') + '</div></details>' : '') +
       seBox() + '</div>';
-    /* a phone's four squares: the folder, the Cheat Sheet, a note, and every other way out and in behind Links */
+    /* a phone's four squares: the folder, the Cheat Sheet (a development's Asana project), a note, and every other way out and in behind Links */
     function squares() {
       var sq = function (icon, word) { return '<i class="ph ph-' + icon + '" aria-hidden="true"></i>' + word; }, on = /id="(open|openFolder)"/.test(folder);
       var f1 = on ? folder.replace('class="b primary"', 'class="sq" aria-label="Open folder"').replace('>Open folder<', '>' + sq('folder-open', 'Folder') + '<') : folder ? '<span class="sq off" id="noFolder">' + sq('folder-open', 'No folder') + '</span>' : '';
-      var out = [];
+      var out = [], proj = JP.slim ? '' : kind === 'dev' ? j.asanaUrl : dv && state.devJob ? state.devJob.asanaUrl : '';
       if (j.listingUrl && /^https:\/\//.test(j.listingUrl) && !/\/sales\/detail\//.test(j.listingUrl) && !W.offElliman(j)) out.push(away('elliman', j.listingUrl, I('arrow') + 'Elliman'));
       if (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url)) out.push(away('seLink', state.streeteasy.url, I('arrow') + 'StreetEasy'));
-      if (dv && state.devJob && state.devJob.asanaUrl && !JP.slim) out.push(away('asanaProject', state.devJob.asanaUrl, I('arrow') + 'Asana'));
-      if (dv && state.budget) out.push(away('budgetOpen', 'https://docs.google.com/spreadsheets/d/' + state.budget.sheet_id + '/edit', I('arrow') + 'Budget'));
+      var cheat = kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat'), pid = kind === 'dev' ? 'asanaLink' : 'asanaProject';
+      if (proj && cheat) { out.push(away(pid, proj, I('arrow') + 'Asana')); proj = ''; }
+      if ((kind === 'dev' || dv) && state.budget) out.push(away('budgetOpen', 'https://docs.google.com/spreadsheets/d/' + state.budget.sheet_id + '/edit', I('arrow') + 'Budget'));
       out = out.concat(more);
       return '<div class="sqs">' + f1 +
-        (window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="sq" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">' + sq('clipboard-text', 'Cheat Sheet') + '</a>' : '') +
+        (proj ? '<a class="sq" id="' + pid + '" href="' + esc(proj) + '" target="_blank" rel="noopener">' + sq('list-checks', 'Asana') + '</a>' : '') +
+        (cheat ? '<a class="sq" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">' + sq('clipboard-text', 'Cheat Sheet') + '</a>' : '') +
         (state.see.can('addNote') ? '<button class="sq" type="button" id="noteGo" aria-label="Add a note">' + sq('note-pencil', 'Note') + '</button>' : '') +
         (out.length ? '<details class="more" id="moreMenu"><summary class="sq">' + sq('link-simple', 'Links') + '</summary><div class="more-pop">' + out.join('') + '</div></details>' : '') + '</div>' +
         '<div class="acts">' + links + '<span id="rebuildHost"></span>' + seBox() + '</div>';
@@ -1260,7 +1281,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if (kind === 'listing') {
       var kit = box('kitHost', JP.kit.html(c, { photos: withDev ? undefined : box('photosHost', JP.photos.html(c)), floorplan: withDev ? undefined : box('fpHost', JP.floorplans.html(c)),
         posts: JP.slim ? undefined : box('postsHost', JP.posts.html(c)), postsWord: JP.posts.word(c), files: dv && !JP.slim ? JP.devFiles.html(dc) : '', filesWord: dv ? JP.devFiles.word(dc) : '' }));
-      var facts = box('factsHost', JP.facts.html(factsCtx())), build = dv ? box('ovHost', JP.build.steps(dc)) : '', plan = dv ? box('schedHost', JP.build.schedule(dc)) + box('budgetHost', JP.build.budget(dc)) : '';
+      var facts = box('factsHost', JP.facts.html(factsCtx())), build = dv ? box('ovHost', JP.build.steps(dc)) : '', plan = dv ? box('schedHost', JP.build.schedule(dc)) + JP.build.phases(dc) + box('budgetHost', JP.build.budget(dc)) : '';
       // a house still being built opens on its build; from its listing on it reads as a listing, with the build after its facts
       main = dv && !two ? [build, plan, kit, facts] : [steps(sa), kit, facts, build, plan];
       if (PHONE.matches && !(dv && !two)) main = [box('askHost'), main[0], box('showingsHost'), kit, whoCard(), box('logHost', JP.log.html(c)), facts, build, plan];
@@ -1276,23 +1297,24 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       main = [pitchCard(), box('piecesHost', JP.kit.piecesHtml(c))];
       rest = [box('logHost', JP.log.html(c)), JP.slim ? '' : box('folderHost', JP.folder.html(c))];
     } else {
-      main = [box('ovHost', JP.build.steps(c)), JP.units.html(c), box('leadsHost'), box('schedHost', JP.build.schedule(c)), box('budgetHost', JP.build.budget(c)), JP.devFiles.card(c), box('devCardHost', JP.devFacts.card(c, devWho()))];
+      main = [box('ovHost', JP.build.steps(c)), JP.units.html(c), box('leadsHost'), box('schedHost', JP.build.schedule(c)), JP.build.phases(c), box('budgetHost', JP.build.budget(c)), JP.devFiles.card(c), box('devCardHost', JP.devFacts.card(c, devWho()))];
       rest = [box('finHost', JP.finishes.html(c)), box('logHost', JP.log.html(c))];
     }
     function whoCard() { var f = JP.agents.faces(c); return !f ? '' : '<div class="card who-c" id="whoCard" data-collapse="off"><h2>Agents</h2>' + f + JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c)) + '</div>'; }
     var agents = kind === 'dev' ? JP.agents.show(devAgents()) : JP.agents.faces(c, dv && !two);
     // while it is being built, the build is the page: its ways out sit beside its name, and its price is with its facts
-    var building = kind === 'dev' || (!!dv && !two), across = !building && isWide(), phoned = PHONE.matches && kind === 'listing' && !building, pic = building ? '' : across ? acrossHtml() : phoned ? photoPhone() : photo(), now = nowWords(), el = phoned ? W.ellimanWord(j) : null;
-    document.body.classList.toggle('over', phoned && !!pic); paintTurn();
+    var building = kind === 'dev' || (!!dv && !two), across = !building && isWide(), phoned = PHONE.matches && kind === 'listing' && !building, onPhone = PHONE.matches && building, pic = onPhone ? photoDev() : building ? '' : across ? acrossHtml() : phoned ? photoPhone() : photo(), now = nowWords(), el = phoned ? W.ellimanWord(j) : null;
+    document.body.classList.toggle('over', (phoned || onPhone) && !!pic); paintTurn();
     var half = JP.askCard && JP.askCard.take();
     page('<div class="hd' + (across ? ' has-wide' : pic ? ' has-ph' : '') + '">' + pic + '<div class="hd-t"><div class="hd-top"><div><h1><span data-name>' + esc(j.name) + '</span> ' + stage + '</h1>' +
-      (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + '</div>' + (phoned ? '' : agents) + (building ? acts : '') + '</div>' +
+      (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + '</div>' + (phoned ? '' : agents) + (building && !onPhone ? acts : '') + '</div>' +
       (kind === 'listing' && !building ? figures() : '') + (el ? '<p class="jh-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</p>' : '') + (kind === 'listing' ? '<p class="jh-now" id="nowLine"' + (now ? '' : ' hidden') + '>' + esc(now) + '</p>' : '') +
-      (building ? '' : acts) + '<p class="soft" id="actMsg" role="status"></p></div></div>' +
+      (building && !onPhone ? '' : acts) + '<p class="soft" id="actMsg" role="status"></p></div></div>' +
       (kind === 'dev' || phoned ? '' : JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c))) +
       '<div class="jp">' + main.concat(rest).join('') + '</div>');
     paintNow();   // the last drawing's question card is gone now, and this one's says so when it is drawn
     if ($('leadPhoto')) $('leadPhoto').addEventListener('error', function () {
+      if (onPhone) { state.picAt = (state.picOf === state.row.id ? state.picAt : 0) + 1; state.picOf = state.row.id; var u = devPics()[state.picAt]; if (u) this.src = u; else render(); return; }
       var full = cover();
       if (phoned && full && this.getAttribute('src') !== full) { this.src = full; return; }   // no small copy of it: Elliman's own
       state.badPhoto = this.getAttribute('src');
@@ -1303,7 +1325,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if ($('askHost')) { JP.askCard.draw(c, { sees: state.see, reload: load, painted: paintNow }); JP.askCard.put(half); }
     if ($('across')) { $('across').addEventListener('click', openPhotos); fillAcross(); }
     else if ($('allPhotos')) $('allPhotos').addEventListener('click', openPhotos);
-    if (phoned && $('moreMenu')) $('moreMenu').addEventListener('toggle', function () {
+    if ((phoned || onPhone) && $('moreMenu')) $('moreMenu').addEventListener('toggle', function () {
       var m = this, pop = m.querySelector('.more-pop'), back = m.querySelector('summary');
       if (m.open) GVC_SHEET.dress(pop, function () { closeMore(); back.focus(); }, 'Links and more'); else GVC_SHEET.undress();
     });

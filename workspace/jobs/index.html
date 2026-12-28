@@ -51,26 +51,10 @@
   .rs-t > label{flex:none}
   .rs-t{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;min-height:44px;margin-top:4px}
   #viewBtn{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 -10px 0 auto;padding:0;border:0;border-radius:50%;background:none;color:var(--gvc-link);font-size:1.5rem;cursor:pointer}
-  .rs{display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:12px;align-items:center;color:var(--gvc-text);line-height:1.35;text-decoration:none}
   .rs:active{opacity:.65}
-  .rs > .pic{width:86px;height:72px}
-  .rs-b{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:10px 0}
-  .rs + .rs .rs-b{border-top:.5px solid var(--gvc-line)}
-  .rs-b > *{grid-column:1 / -1}
-  .rs-n{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
-  .rs-n b{font-weight:700;overflow-wrap:anywhere}
-  .rs-n span,.rs small,.pj-m{color:var(--gvc-text-2);font-size:.9375rem}
-  .rs .pj-d,.rs .rs-el{grid-column:1}
-  .rs .faces{grid-column:2;grid-row:3 / span 2;align-self:end;gap:0;flex-wrap:nowrap}
-  .rs .face{width:26px;height:26px}
-  .rs .face + .face{margin-left:-7px}
   .pj-d,.rs-el{font-size:.9375rem}
-  .rs-el{color:var(--gvc-text-2)}
   .hc .rs-el{font-size:.875rem}
-  .pj-d.late{color:var(--gvc-danger);font-weight:600}
-  .pj-d.soon{color:var(--gvc-warn-ink);font-weight:600}
   .rs-el.soon,.nm-w{color:var(--gvc-warn-ink)}
-  .rs .chip{justify-self:start}
   #pitchCard{display:none}   /* each pitch's own row says when */
 }
 </style>

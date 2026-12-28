@@ -1295,7 +1295,7 @@ function part(n) {
     await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => [...r.cells].map(c => c.textContent.trim()).join(' | '))),
     await t.page.$$eval('#unitsCard tbody a', as => as.map(a => a.getAttribute('href'))), t.errors],
     ['1 for sale, 1 not listed yet',
-      ['House 1 | 4 bd / 3 + 1 half ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
+      ['House 1 | 4 bd / 3.5 ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
       ['../job/?listing=619-example-ave-house-1', '../job/?listing=619-example-ave-house-2'], []]);
   await t.ctx.close();
   /* stage 6, decision 47: a house that is over shows Elliman's close price or nothing; Elliman's own units keep their price */
@@ -2922,7 +2922,7 @@ function part(n) {
     await t.ctx.close();
     t = await seen(OWNER, withSE()); p = t.page;
     check('More, owner with a StreetEasy link saved: "Edit StreetEasy link" joins the menu, before Archive', [await moreOf(p), await text(p, '#seEdit')], [['link', 'linkAsana', 'linkDe', 'seEdit', 'archive'], 'Edit StreetEasy link']);
-    check('More, owner: the StreetEasy listing link stays in the row', await p.$eval('#seLink', a => !a.closest('#moreMenu')), true);
+    check('More, owner: the StreetEasy listing link is in More, so the buttons stay on one row', await p.$eval('#seLink', a => !!a.closest('#moreMenu')), true);
     await openMore(p);
     await p.click('#seEdit');
     check('More, owner: opening the StreetEasy field closes the menu, and the form stays in the row', [await p.$eval('#moreMenu', m => m.open), await p.isVisible('#seForm'), await p.$eval('#seForm', e => !e.closest('#moreMenu'))], [false, true, true]);
@@ -2939,7 +2939,7 @@ function part(n) {
     await t.ctx.close();
     for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in'], [MKT, 'marketing']]) {
       t = await seen(who, withSE()); p = t.page;
-      check('More, ' + label + ': no edit button of any kind (even with a StreetEasy link saved); ' + (who === MKT ? 'Open in Asana alone' : 'no menu is drawn'), [await p.$$eval('#moreMenu .more-pop > *', e => e.map(x => x.id)), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit, #agentsMore', e => e.length), t.errors], [who === MKT ? ['asanaLink'] : [], 0, []]);
+      check('More, ' + label + ': no edit button of any kind (even with a StreetEasy link saved); ' + (who === MKT ? 'StreetEasy and Open in Asana' : 'no menu is drawn for one link'), [await p.$$eval('#moreMenu .more-pop > *', e => e.map(x => x.id)), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit, #agentsMore', e => e.length), t.errors], [who === MKT ? ['seLink', 'asanaLink'] : [], 0, []]);
       await t.ctx.close();
     }
 

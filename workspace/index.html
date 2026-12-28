@@ -51,6 +51,15 @@ a.ov-more{display:flex;align-items:center}
 .ov-ctl .search:focus-within,.ov-ctl .search:has(input:not(:placeholder-shown)){width:220px}
 .ov-ctl .search input::placeholder{color:var(--gvc-text);font:700 13px var(--gvc-font-label);opacity:1}
 .ov-chips{display:flex;flex-wrap:wrap;gap:8px}
+/* half a screen: the search and the sort beside the heading, the choices on the line under them */
+@media (min-width:721px) and (max-width:1199px){
+  .ov-list .card-h{flex-wrap:wrap;gap:12px 8px}
+  .ov-list .card-h h2{margin-right:auto}
+  .ov-ctl{display:contents}
+  .ov-ctl .search{order:1}
+  .ov-sort{order:2}
+  .ov-ctl .ov-chips{order:3;flex:1 1 100%}
+}
 .ov-chips button{min-height:28px;padding:0 10px;border:0;border-radius:99px;background:var(--gvc-paper-2);color:var(--gvc-text-2);font:700 12px var(--gvc-font-label);white-space:nowrap;cursor:pointer}
 .ov-chips button:hover{color:var(--gvc-text)}
 .ov-chips button[aria-pressed="true"]{background:var(--gvc-navy);color:var(--gvc-bone)}
@@ -813,7 +822,7 @@ a.ov-more{display:flex;align-items:center}
   function devLine(devs, open) {
     if (!devs.length) return '';
     if (devs.length === 1) return ln({ icon: 'buildings', name: devs[0].name, text: 'Late step: ' + devs[0].next.label, href: devs[0].href, go: phone });
-    var in1 = '<i class="ph ph-buildings" aria-hidden="true"></i><b>Developments</b><span class="ln-v">' + devs.length + ' with late steps</span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i>';
+    var in1 = '<i class="ph ph-buildings" aria-hidden="true"></i><b>Developments</b><span class="ln-v">' + devs.length + ' late</span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i>';
     return S.pageAllowed('newdev') ? '<a class="ln" href="new-dev/" title="' + esc(devs.map(function (d) { return d.name; }).join(', ')) + '">' + in1 + '</a>'
       : '<details' + (open ? ' open' : '') + '><summary class="ln">' + in1 + '</summary><ul>' + devs.map(function (d) { return '<li><a class="link" href="' + esc(d.href) + '" data-raw>' + esc(d.name) + '</a></li>'; }).join('') + '</ul></details>';
   }

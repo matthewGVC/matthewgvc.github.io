@@ -49,6 +49,31 @@
     return cv.toDataURL('image/jpeg', quality);
   }
 
+  /* A band that fades to white turns light part way down, sometimes through a line of its own title. When y cuts through that
+     line, the crop moves down to the first clear rows under it. Only the band's own marks count: a title line at the page's left
+     margin that starts above y, and the logo in the right corner. Anything in between (a wall, a room's name) keeps y, so
+     nothing of the plan is lost. A row's ground is read at the page's edges. */
+  function pastText(data, W, y, end) {
+    var luma = function (r, x) { var i = (r * W + x) * 4; return .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2]; };
+    var left = Math.floor(W * .08), right = Math.floor(W * .9);
+    // are three rows from r clear of marks, from one x to another (a few stray dots are the picture's own noise)
+    var clear = function (r, from, to) {
+      for (var k = r; k < r + 3; k++) {
+        var ground = Math.min(luma(k, 4), luma(k, W - 5)), hit = 0;
+        for (var x = from; x < to; x++) if (Math.abs(luma(k, x) - ground) > 25) hit++;
+        if (hit > W * .001) return false;
+      }
+      return true;
+    };
+    if (clear(y - 3, 0, left)) return y;   // nothing at the margin: not the title
+    for (var r = y, past = false; r < end; r++) {
+      past = past || clear(r, 0, left);   // the title's own line has ended
+      if (past && !clear(r, left, right)) return y;
+      if (past && clear(r, 0, W)) return r;
+    }
+    return y;
+  }
+
   /* GVC floorplan exports lead with a full-width navy title band; find the
      white gap right below it. Returns 0 when no band is present (a plan that
      was already cropped). */
@@ -71,7 +96,7 @@
       };
       if (darkFrac(2) < .85 || darkFrac(Math.floor(H * 0.015)) < .85) return 0; // no navy band on top
       for (var y = Math.floor(H * 0.02); y < scanH; y += 3) {
-        if (darkFrac(y) < .08) return y; // first white row after the band
+        if (darkFrac(y) < .08) return pastText(data, W, y, Math.min(scanH - 3, y + Math.floor(H * 0.04))); // first light row after the band
       }
     } catch (e) {}
     return 0;

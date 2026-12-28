@@ -130,16 +130,18 @@
         if (b && !e.conflict) b.disabled = false;
       });
     };
+    // Drive has answered: the loading bar becomes the line of words
+    var tell = function (t) { if (now) { now.classList.remove('skel-wait'); now.removeAttribute('data-reading'); now.textContent = t; } };
     JP.drive.folder(ctx).then(function (x) {
       var file = fileOf(x.tree);
-      if (!file) { if (now) now.textContent = 'There is no details doc at the top of the folder.'; return; }
+      if (!file) { tell('There is no details doc at the top of the folder.'); return; }
       var prev = r.details_doc ? { name: r.details_doc.file, size: r.details_doc.size, modified: r.details_doc.modified } : null;
       var isNew = global.GVC_DOC.changed(prev, file);
-      if (now) now.textContent = 'In the folder: ' + file.name + (isNew ? ' (changed since the last read).' : ' (unchanged since the last read).');
+      tell('In the folder: ' + file.name + (isNew ? ' (changed since the last read).' : ' (unchanged since the last read).'));
       if (btn) { btn.disabled = busy; btn.addEventListener('click', function () { go(file); }); }
       if (isNew && ctx.canEdit && !tried[sig(r, file)]) { tried[sig(r, file)] = true; go(file); }
     }, function (e) {
-      if (now) now.textContent = e.timeout ? JP.drive.FAIL : e.message;
+      tell(e.timeout ? JP.drive.FAIL : e.message);
     });
     if (msg && said) msg.textContent = said;
   }

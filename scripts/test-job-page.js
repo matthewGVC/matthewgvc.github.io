@@ -162,11 +162,12 @@ const FAKE_DRIVE = `(function () {
     list: function () { return Promise.resolve([]); },
     listFinishes: function (folder, sub) { log.fin.push(sub); return Promise.resolve(((cfg.finishes || {})[sub]) || []); },
     // cfg.treeHold: the folder read lands only when the test calls window.__releaseTree() (the redraw tests open a menu first;
-    // a timer here lost the race on a busy machine); cfg.noPlan: the live tree has no Floorplan folder
+    // a timer here lost the race on a busy machine); cfg.noPlan: the live tree has no Floorplan folder; cfg.noDoc: no details doc
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
       if (cfg.broken) t = { broken: true };
+      if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
@@ -1556,6 +1557,9 @@ function part(n) {
   /* the details doc: unchanged, so not read on open; Read details doc reads it anyway */
   check('doc: unchanged file not read on open', [await p.evaluate(() => window.__mammothCalls), await p.evaluate(() => window.__driveLog.read.filter(x => /docx$/.test(x)).length),
     (await text(p, '#docNow')).includes('unchanged')], [0, 0, true]);
+  check('doc: the line shows its words, not the loading bar', await p.$eval('#docNow', e => [e.classList.contains('skel-wait'), e.hasAttribute('data-reading'),
+    getComputedStyle(e).animationName, getComputedStyle(e).color !== 'rgba(0, 0, 0, 0)', e.getBoundingClientRect().height > 12]), [false, false, 'none', true, true]);
+  check('no loading line anywhere holds an answer', await p.$$eval('.skel-wait', els => els.map(e => e.textContent.trim()).filter(t => !/…$/.test(t))), []);
   await p.click('#docRead');
   await settle(p);
   s = t.saves.find(x => x.p_set && x.p_set.details_doc) || {};
@@ -1640,6 +1644,25 @@ function part(n) {
     window.__later.forEach(fn => fn());
     return [before, window.__later.length, window.__revoked.length === 1 && window.__revoked[0] === window.__urls[window.__blobs.findIndex(x => x !== 'image/jpeg')]];
   }), [0, 1, true]);
+  await t.ctx.close();
+
+  /* no doc in the folder, and Drive not answering: the line says so in words anyone can see. Make Floorplan pressed while Drive is still
+     being read shows its prompt once Drive answers */
+  const seen = q => q.$eval('#docNow', e => [e.textContent.trim(), getComputedStyle(e).color !== 'rgba(0, 0, 0, 0)' && e.getBoundingClientRect().height > 12]);
+  t = await open(browser, { path: LISTING, drive: { noDoc: true, treeHold: true, design: true }, timeoutMs: 20000 });
+  await t.page.waitForFunction(() => !!window.__releaseTree && !!document.querySelector('#fpMake'));
+  await t.page.click('#fpMake');
+  const early = await t.page.$eval('#fpPrompt', e => !!e.querySelector('.skel-wait'));
+  await t.page.evaluate(() => window.__releaseTree());
+  await t.page.waitForSelector('#fpText', { timeout: 5000 }).catch(() => {});
+  check('prompt: pressed before Drive answers, it comes by itself', [early, await t.page.$$eval('#fpText', e => e.length)], [true, 1]);
+  check('doc: no doc says so, in sight', await seen(t.page), ['There is no details doc at the top of the folder.', true]);
+  await t.ctx.close();
+  t = await open(browser, { path: LISTING, drive: { treeHold: true } });
+  await t.page.waitForFunction(() => { const e = document.getElementById('docNow'); return e && !/^Looking/.test(e.textContent); }, null, { timeout: 5000 }).catch(() => {});
+  check('doc: Drive not answering says so, in sight', await seen(t.page).then(x => [x[0].length > 10 && !/^Looking/.test(x[0]), x[1]]), [true, true]);
+  await t.page.click('#fpMake');
+  check('prompt: pressed after Drive failed, it says why and never waits', await t.page.$eval('#fpPrompt', e => [!!e.querySelector('.fmsg'), !!e.querySelector('.skel-wait')]), [true, false]);
   await t.ctx.close();
 
   /* the doc changed since the last read: read on open, once */

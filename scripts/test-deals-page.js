@@ -361,7 +361,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     if (name === 'desktop') {
       dr = dealReads(t.reads);
       check('a deal makes two requests, the record and then its people', dr.map(x => x.split('?')[0]), ['deal_records', 'deal_parties']);
-      check('the record\'s read, on its URL: this id, still in its file, the sixteen columns, no market filter for the owner', [param(dr[0], 'id'), param(dr[0], 'gone_at'), param(dr[0], 'select'), param(dr[0], 'market')], ['eq.' + D.coop, 'is.null', DEAL_SELECT, null]);
+      check('the record\'s read, on its URL: this id, still in its file or fallen through, the eighteen columns, no market filter for the owner', [param(dr[0], 'id'), param(dr[0], 'or'), param(dr[0], 'select'), param(dr[0], 'market')], ['eq.' + D.coop, '(gone_at.is.null,fell_at.not.is.null)', DEAL_SELECT, null]);
       check('the people\'s read, on its URL: this deal, by position, 100 at most, the twelve columns', [param(dr[1], 'deal_id'), param(dr[1], 'order'), param(dr[1], 'limit'), param(dr[1], 'select')], ['eq.' + D.coop, 'position', '100', PEOPLE_SELECT]);
       check('the tab still says GVC Workspace, and no address is in the page\'s title', [await p.title(), await p.evaluate(() => document.title)], ['GVC Workspace', 'GVC Workspace']);
       check('the heading: the address and apartment; under it the building, co-op, our side', [await texts(p, '.ds-head h1'), await texts(p, '.ds-sub')], [['100 Example St, 4A'], ['Example House \u00b7 Co-op \u00b7 We listed it']]);
@@ -505,7 +505,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check('fell through, ' + who + ': the day and one quiet button, a full tap high, inside a phone\'s width', [await box(t.page), await btn(t.page), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], ['Fell through 2 Dec 2026 Put it back in progress', ['Put it back in progress', false, 44], true]);
       if (SHOTS) await t.page.screenshot({ path: require('path').join(SHOTS, 'fell-' + who + '.png') });
       await t.page.click('#dsBackOn'); await t.page.waitForFunction(() => document.activeElement.tagName === 'H1');
-      check('fell through, ' + who + ': pressed, it asks once and the page is drawn again without it, the title focused', [t.posts, await t.page.evaluate(() => document.activeElement.tagName), /in contract since/.test(await t.page.$eval('.ds-head', h => h.innerText)), t.errors], [[JSON.stringify({ p_id: D.full })], 'H1', true, []]);
+      check('fell through, ' + who + ': pressed, it asks once and the page is drawn again without it, the title focused', [t.posts, await t.page.evaluate(() => document.activeElement.tagName), [await has(t.page, '#dsFell'), await has(t.page, '#dsPrint')], t.errors], [[JSON.stringify({ p_id: D.full })], 'H1', [false, true], []]);
       await t.ctx.close();
     }
     t = await open({ query: '?id=' + D.long, records: FELL() });

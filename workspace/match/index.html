@@ -317,6 +317,7 @@
   function byRank(a, b) { return rank(a) - rank(b); }
   /* one line again, where it stands (EF: what is on its way to Asana changed) */
   function redraw(it) {
+    shutMenus();   // a line drawn again takes its open menu with it, and the page must be let go
     var d = data.drawn[it.id + '|' + it.key], li = d && $('groups').querySelector('.mline[data-id="' + CSS.escape(it.id) + '"][data-key="' + CSS.escape(it.key) + '"]');
     if (!li) return null;
     var box = document.createElement('ul'); box.innerHTML = line(it, d[0], d[1]);
@@ -671,6 +672,7 @@
   });
 
   function render() {
+    shutMenus();
     // Archived jobs are left out, as from the overview's total (tune-up B7)
     // a possible return or a finished development raises no lines here (new developments, 2026-12)
     var S = data.sees, allJobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today)
@@ -728,7 +730,7 @@
     groups = groups.filter(function (g) { return g.kind !== 'job' || g.items.length; });
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
     // what this person can put right: the red count beside Errors in the side panel, and the first half of the line at the top
-    var fixN = function (devOnly) { return jobs.reduce(function (t, j) { return t + ((market && j.market !== market) || (devOnly && j.type !== 'development') ? 0 : (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length); }, 0); }, mine = fixN(false);
+    var fixN = function (devOnly) { return jobs.reduce(function (t, j) { return t + ((market && j.market !== market) || (devOnly && j.type !== 'development') ? 0 : (j.match || []).filter(function (m) { return (!devOnly || m.code !== 'M16') && S.errorToFix(m, j); }).length); }, 0); }, mine = fixN(false);
     if (shell.setErrors) shell.setErrors(mine);
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
@@ -962,17 +964,19 @@
     else if (b.hasAttribute('data-unfix')) claimSet(li, { fixed_at: null });
   });
   // a line's menu shuts when the person looks elsewhere, and only one is open at a time
-  function shutMenus(but) { document.querySelectorAll('.ovf[open]').forEach(function (d) { if (d !== but) d.open = false; }); }
+  function shutMenus(but) {
+    document.querySelectorAll('.ovf[open]').forEach(function (d) { if (d === but) return; d.open = false; if (PHONE.matches) GVC_SHEET.undress(); });   // at once, not at the toggle that follows: focus can't go back to a page still held
+  }
   document.addEventListener('click', function (e) { shutMenus(e.target.closest && !e.target.classList.contains('sh-dim') && e.target.closest('.ovf')); });
   // on a phone it slides up, with a title and a Close button; anything chosen in it puts it away
   document.addEventListener('toggle', function (e) {
     var d = e.target; if (!d.matches || !d.matches('.ovf') || !PHONE.matches) return;
-    if (d.open) GVC_SHEET.dress(d.querySelector('.ovf-m'), function () { d.open = false; d.querySelector('summary').focus(); }, 'More'); else if (!document.querySelector('.ovf[open]')) GVC_SHEET.undress();
+    if (d.open) GVC_SHEET.dress(d.querySelector('.ovf-m'), function () { shutMenus(); d.querySelector('summary').focus(); }, 'More');
   }, true);
-  $('groups').addEventListener('click', function (e) { var b = PHONE.matches && e.target.closest('.ovf-m > button,.ovf-m > a'); if (b) { shutMenus(); GVC_SHEET.undress(); } }, true);
+  $('groups').addEventListener('click', function (e) { var b = PHONE.matches && e.target.closest('.ovf-m > button,.ovf-m > a'); if (b && (!b.hasAttribute('data-aside') || b.dataset.sure)) shutMenus(); }, true);   // Not ours and Ignore ask once more, in the same place
   document.addEventListener('keydown', function (e) {
     var d = e.key === 'Escape' && document.querySelector('.ovf[open]');
-    if (d) { d.open = false; d.querySelector('summary').focus(); }
+    if (d) { shutMenus(); d.querySelector('summary').focus(); }
   });
   $('groups').addEventListener('input', function (e) { if (e.target.matches('input.reason')) typing[lineKey(e.target.closest('.mline'))] = e.target.value; });
   $('groups').addEventListener('keydown', function (e) {

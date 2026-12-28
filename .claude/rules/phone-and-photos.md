@@ -17,6 +17,8 @@ carries `ph-only`.
   (`workspace/more/`) with those, then the footer's links by the footer's own rules, so the footer steps aside. A new tab or footer link needs nothing else. A computer has no More.
 - **Back** shows on every page that isn't a tab: the page you came from, else the tab it belongs to (`GVC_PANEL.back`).
 - **What slides up** (`sheet.js`): `GVC_SHEET.open` for a new one, `GVC_SHEET.dress` for a panel the page already has. Close, Escape, a tap outside or a drag closes it.
+- **Drop-down lists** open in the workspace's own look (`appearance:base-select` in `workspace.css`; `builder.css` and Map Studio have the tools' copy, on screen only, so nothing printed changes). Safari and iPhones keep Apple's list.
+- **Between a phone and a full computer** (721 to 1,440 pixels, half a screen included) every list must hold up: `node scripts/test-widths.js` walks the window through them.
 - **No phone, email or text buttons on an agent's card, on any page.**
 - **The Overview** draws rows on a computer and cards on a phone from the same list (`row()` in `workspace/index.html`). Only a photo is drawn large, never a number. The tile "To fix in Errors"
   counts lines, as the badge on More and the Errors page do; the computer's card names listings. Who has what is for the people who see every listing in their states.

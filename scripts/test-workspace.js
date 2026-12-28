@@ -1934,7 +1934,13 @@ function part(n) {
       }
       // a development's house in an ops manager's own state is theirs to fix; the development's own line stays Jonathan's
       const D = R.dev_projects[0]; D.match = { list: [eline('M12', 'M12:x')], dismissed: {} }; D.house_listing_id = 'h1';
-      R.properties = [Object.assign(more('h1', '7 More St - 1A', [eline('M43', 'M43')]), { market: D.market, dev_project_id: D.id })];
+      const house = R.properties = [Object.assign(more('h1', '7 More St - 1A', [eline('M43', 'M43')]), { market: D.market, dev_project_id: D.id })];
+      // a Point Person who has left has a card of their own: counted once, never against Jonathan's
+      R.properties = [Object.assign({}, house[0], { match: { list: ['a', 'b', 'c'].map(k => eline('M16', 'M16:' + k, { text: 'The Point Person is Pat Sample, who has left the team.' })), dismissed: {} } })];
+      te = await open(browser, { path: '/workspace/match/', rows: R, members: [{ name: 'Ops Sample', initials: 'OS', role: 'ops', market: D.market, markets: [D.market] }], folded: true });
+      check('errors, an ops manager: a house whose Point Person left never turns the developments card\'s count negative', [await text(te.page, '#lead'), await te.page.evaluate(() => [...document.querySelectorAll('#groups > .card')].find(x => /Developments/.test((x.querySelector('h2') || {}).textContent)).querySelector('.n').textContent)], ['3 for you, 1 for Jonathan', '1, for Jonathan']);
+      await te.ctx.close();
+      R.properties = house;
       for (const [mine, lead, words, shut] of [[D.market, '1 for you, 1 for Jonathan', '1 for you, 1 for Jonathan', false], [D.market === 'NYC' ? 'NJ' : 'NYC', 'None for you, 2 for Jonathan', '2, for Jonathan', true]]) {
         te = await open(browser, { path: '/workspace/match/', rows: R, members: [{ name: 'Ops Sample', initials: 'OS', role: 'ops', market: mine, markets: [mine] }], folded: true });
         const card = await te.page.evaluate(() => { const c = [...document.querySelectorAll('#groups > .card')].find(x => /Developments/.test((x.querySelector('h2') || {}).textContent)); return c && [c.querySelector('.n').textContent, c.classList.contains('cz-shut')]; });
@@ -1942,6 +1948,22 @@ function part(n) {
         await te.ctx.close();
       }
     }
+
+    /* a phone's More: Not ours asks once more in the same place; closed, the keyboard is back on its button; a line drawn again while it is open lets the page go */
+    te = await open(browser, { path: '/workspace/match/', rows: handRows(), viewport: { width: 390, height: 812 } });
+    {
+      const m = '.mline[data-key="M2:de:9201"] ', held = () => te.page.evaluate(() => [document.querySelectorAll('.ovf[open]').length, document.querySelectorAll('[inert]').length > 0]);
+      await te.page.$eval(m + '.ovf', d => { for (let e = d.parentElement.closest('details'); e; e = e.parentElement.closest('details')) e.open = true; });
+      await te.page.click(m + '.ovf > summary'); await te.page.waitForTimeout(600);
+      await te.page.click(m + '[data-aside]');
+      check('errors, phone: Not ours asks once more, with More still up', [await held(), await text(te.page, m + '[data-aside]')], [[1, true], 'Sure? Click again']);
+      await te.page.click(m + '.sh-x');
+      check('errors, phone: More closed, the keyboard is back on its button and the page is let go', [await held(), await te.page.evaluate(() => document.activeElement.matches('.ovf > summary'))], [[0, false], true]);
+      await te.page.click(m + '.ovf > summary'); await te.page.waitForTimeout(600);
+      await te.page.selectOption('#mktPick', { index: 0 }); await te.page.evaluate(() => document.querySelector('#mktPick').dispatchEvent(new Event('change', { bubbles: true }))); await te.page.waitForTimeout(200);
+      check('errors, phone: the list drawn again under an open More lets the page go', [await held(), te.errors], [[0, false], []]);
+    }
+    await te.ctx.close();
 
     /* phone, 375 px: no sideways scroll, the key under the cards and still inside the screen when opened */
     te = await open(browser, { path: '/workspace/match/', rows: RE(), viewport: { width: 375, height: 812 }, folded: true });

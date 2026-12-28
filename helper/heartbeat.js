@@ -21,8 +21,9 @@
    Once per problem, and once when it is over. A job that runs once a day is told about at its first failure and is over after two
    good runs, so one that fails every other night is one email; one that runs all day is told after two hours of nothing but failures
    (Asana and Google both have bad minutes) and is over after two good hours. Emails go to Matt alone (gmail.js SENDER), never to
-   weeklyTo, which may one day hold the team. They name the job and when, never what was in it.
-   Its memory is heartbeat.json in the helper's home: { tick, wrote, failing: { job: { since, told, good, goodAt } }, unsent: [emails] }.
+   weeklyTo, which may one day hold the team. They name the job and when, never what was in it, except the team website's update (site):
+   that one waits for a person, so its email says what is waiting (public pages and listings only) and how to say yes, and a new reason is a new email.
+   Its memory is heartbeat.json in the helper's home: { tick, wrote, failing: { job: { since, told, good, goodAt, why } }, unsent: [emails] }.
    When an email can't go (the Gmail sign-in has lapsed) the row says 'unsent', helper_pulse() answers 'mail', and GitHub tells him that.
    ============================================================ */
 'use strict';
@@ -39,7 +40,7 @@ const JOBS = {
   backup: ['the nightly backup', true], backupPart: ['part of the nightly backup (the rest was saved)', true], factsBackup: ['the nightly backup of the listings\' facts', true], de: ['the daily Elliman read', true],
   scan: ['the nightly look through the Drive folders', true], asanaFull: ['the nightly full Asana read', true], people: ['the nightly read of the team\'s contacts in Asana', true],
   leads: ['the daily lead counts', true], newsletter: ['the Delray newsletter sign-ups', true], pipeline: ['the daily new development pipeline read', true],
-  closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
+  site: ['the daily update of the team website', true], closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
   asana: ['reading Asana', false], asanaEvents: ['following changes in Asana', false], asanaWrite: ['sending the team\'s changes to Asana', false],
   watch: ['GitHub\'s hourly check that this PC is running (it has been switched off)', true],
   door: ['a lock on the database (Supabase\'s API settings or a new function may let signed-in people use its web caller)', true],
@@ -65,7 +66,10 @@ function decide(state, results, now, names) {
     if (r.ok === false) {
       const g = failing[k] = f || { since: Math.min(now, Date.parse(r.at) || now), told: false };
       g.good = 0; delete g.goodAt; delete g.goodSince;
-      if (!g.told && (daily || now - g.since >= REPEAT_WAIT_MS)) { g.told = true; broke.push([k, g.since]); }
+      if (k === 'site') {   // each reason names what a person has to look at, so a new one is told as well
+        const why = String(r.error || '');
+        if (!g.told || g.why !== why) { g.told = true; g.why = why; broke.push([k, Date.parse(r.at) || now, why]); }
+      } else if (!g.told && (daily || now - g.since >= REPEAT_WAIT_MS)) { g.told = true; broke.push([k, g.since]); }
     } else if (r.ok === true && f) {
       if (!f.told) { delete failing[k]; return; }
       if (f.goodAt !== r.at) { f.goodAt = r.at; f.good = (f.good || 0) + 1; }
@@ -80,11 +84,16 @@ function decide(state, results, now, names) {
 function email(broke, back, away) {
   const lines = [];
   if (away) lines.push('The workspace\'s desktop app is running again. It was off, offline or stuck from ' + when(away[0]) + ' to ' + when(away[1]) + '. Anything it missed is being caught up now.');
-  broke.forEach(([k, at]) => lines.push('Not working: ' + nameOf(k) + '. It last failed on ' + when(at) + '.'));
+  const web = broke.find(b => b[0] === 'site'), rest = broke.filter(b => b !== web);
+  if (web) {
+    lines.push('The daily update of the team website stopped on ' + when(web[1]) + '. ' + web[2].replace(/ \(code [0-9a-f]{8}\)|(?<=address doesn't) \(\w+\)/g, ''));
+    lines.push('To see it and say yes or no, open Claude Code in the GVC Workspace folder and say: "The team website\'s daily update stopped. Show me what is waiting, and publish it only if I say yes." If someone is still working on it, wait until they\'re done. The update tries again each morning, and you\'ll get another email only if the reason changes.');
+  }
+  rest.forEach(([k, at]) => lines.push('Not working: ' + nameOf(k) + '. It last failed on ' + when(at) + '.'));
   back.forEach(k => lines.push('Working again: ' + nameOf(k) + '. There\'s nothing to do.'));
   const subject = broke.length ? 'Workspace: ' + nameOf(broke[0][0]) + (broke.length > 1 ? ' and ' + (broke.length - 1) + ' more' : '') + (broke.length > 1 ? ' aren\'t working' : ' isn\'t working')
     : away ? 'Workspace: the desktop app is running again' : 'Workspace: ' + nameOf(back[0]) + (back.length > 1 ? ' and ' + (back.length - 1) + ' more are' : ' is') + ' working again';
-  if (broke.length) lines.push('To fix it, open Claude Code in the GVC Workspace folder and say: "The workspace emailed me that something isn\'t working. Please check the helper\'s log and fix it." You won\'t get another email about this until it works again.');
+  if (rest.length) lines.push('To fix it, open Claude Code in the GVC Workspace folder and say: "The workspace emailed me that something isn\'t working. Please check the helper\'s log and fix it." You won\'t get another email about this until it works again.');
   return { subject, html: lines.map(l => '<p style="font:16px/1.5 Georgia,serif;color:#00273A;margin:0 0 14px">' + esc(l) + '</p>').join('') };
 }
 

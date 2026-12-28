@@ -33,7 +33,7 @@
     var out = theirs.filter(function (id) { return has(mine, id) || !has(base, id); }).concat(mine.filter(function (id) { return !has(base, id) && !has(theirs, id); }));
     var stayed = base.filter(function (id) { return has(mine, id); }), now = mine.filter(function (id) { return has(base, id); });
     if (stayed.join() !== now.join()) { var next = mine.filter(function (id) { return has(out, id); }); out = out.map(function (id) { return has(mine, id) ? next.shift() : id; }); }
-    if (mine.length && mine[0] !== stayed[0]) out = [mine[0]].concat(out.filter(function (id) { return id !== mine[0]; }));
+    if (mine.length && mine[0] !== stayed[0] && has(out, mine[0])) out = [mine[0]].concat(out.filter(function (id) { return id !== mine[0]; }));
     return out;
   }
   function catchUp(core) {

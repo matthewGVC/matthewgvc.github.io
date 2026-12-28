@@ -583,6 +583,13 @@ function part(n) {
   check('agents: the lead someone else chose stays, when only a name was taken off here', await listed(), ['marli-silver', 'katie-cook']);
   await t.ctx.close();
 
+  // the lead chosen here was taken off by someone else meanwhile: they stay off
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['john-gasdaska']; r.version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-rm="0"]'); await p.click('#agentsCard [data-add="john-gasdaska"]'); await p.click('#agSave'); await settle(p);
+  check('agents: a lead someone else took off never comes back', await listed(), ['john-gasdaska']);
+  await t.ctx.close();
+
   // the same while Asana's suggestion was being changed: the other person's list is not joined by names only Asana suggested
   t = await open(browser, { path: LISTING, conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['marli-silver']; r.version++; return true; } });
   p = t.page;

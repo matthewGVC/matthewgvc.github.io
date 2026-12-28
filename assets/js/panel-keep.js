@@ -86,7 +86,7 @@
     try {
       if (!key || key !== keyNow()) { drop(); return; }   // signed out, someone else, or View as just changed
       var c = top.cloneNode(true);
-      c.querySelectorAll('#wsMenu,#wsSearchPop,.sh-top,.sh-dim').forEach(function (el) { el.remove(); });
+      c.querySelectorAll('#wsMenu,#wsSearchPop,#wsTurn,#addTop,.sh-top,.sh-dim').forEach(function (el) { el.remove(); });
       c.querySelectorAll('[inert]').forEach(function (el) { el.removeAttribute('inert'); });
       c.querySelector('#wsTitle').textContent = '';
       c.querySelectorAll('[aria-expanded]').forEach(function (el) { el.setAttribute('aria-expanded', 'false'); });

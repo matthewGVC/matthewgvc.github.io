@@ -1021,6 +1021,13 @@
     var m = lineOf(j, 'M44'), on = m && m.values && day(m.values.lastSeen);
     return on ? 'Not on Elliman since ' + fmtDay(on) : '';
   }
+  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since 20 Dec", "Elliman: not linked" (soon: one that needs a look) */
+  function ellimanWord(j) {
+    var off = offElliman(j), w = deLabel(j.deStatus), due = DE_EXPECTED.indexOf(j.stage) !== -1;
+    if (off) return { text: off.replace(/^Not on Elliman/, 'Elliman: gone'), soon: true };
+    if (w) return { text: 'Elliman: ' + w.charAt(0).toLowerCase() + w.slice(1), soon: false };
+    return { text: 'Elliman: ' + (j.deId ? 'no status' : due ? 'not linked' : 'not on it yet'), soon: due };
+  }
   function keyDate(j, today) {
     if (!j) return null;
     var m34 = lineOf(j, 'M34');
@@ -1067,6 +1074,21 @@
     out.late.sort(byOn); out.soon.sort(byOn);
     return out;
   }
+  /* a date in words, the same on the Overview's cards (with its weekday), on a listing's row and on Resell */
+  var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; });
+  function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? fmtWeekday(on) + (on.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + on.slice(0, 4)) : fmtDay(on); }
+  function aheadWords(label, on, today, weekday) {
+    var k = DATE_KEY[label];
+    return (k === 'ccOn' ? 'Closes' : k === 'exclusiveExpiresOn' ? 'Exclusive ends' : label + (k ? '' : ',')) + ' ' + dayWord(on, today, weekday);   // a development's step is a name, so a comma after it
+  }
+  function lateWords(k, step) { return step ? k.label + (k.on ? ' was due ' + fmtDay(k.on) : ' is late') : k.ended ? 'Exclusive ended ' + fmtDay(k.on) : 'Closing was due ' + fmtDay(k.on); }
+  /* a row's one date, { text, tone }: 'late', 'soon' (inside `days`), else '' */
+  function dateLine(j, today, days) {
+    var k = closingDate(j, today); if (!k) return { text: '', tone: '' };
+    var near = (k.kind === 'soon' || k.kind === 'next') && !!k.on && comingUp([j], today, days).soon.some(function (x) { return x.on === k.on; });
+    return { text: k.kind === 'late' ? lateWords(k, j.type === 'development') : k.kind === 'soon' ? aheadWords(k.label, k.on, today) : k.text || '', tone: k.kind === 'late' ? 'late' : near ? 'soon' : '' };
+  }
+  function roomsOf(j) { return String(j.rooms || '').replace(/^0 bd/, 'studio').replace(' bd', ' bed').replace(' ba', ' bath').replace(' · ', ', '); }
   /* "Thu 17 Dec": a date with its weekday, for the Coming up list */
   function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; }
 
@@ -1081,7 +1103,7 @@
     return out;
   }
 
-  return { devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { DATE_KEY: DATE_KEY, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,

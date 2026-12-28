@@ -2,6 +2,10 @@
    JOB PAGE: the Photos card (spec §2.4, S17, D46).
 
      GVC_JP.photos.html(ctx) / wire(host, ctx)
+     GVC_JP.photos.across(ctx, cover, n) → a promise of n of its finished photos ({ path, url }; .total: how many there are), picks first, leaving out the one
+                                    that is `cover` (compared by look: Elliman's copy has no name in common with Drive's file)
+     GVC_JP.photos.small(ctx, path)     → a picture's box; it is read from Drive and painted into the box when it comes
+     GVC_JP.photos.count(row)           → how many finished photos last night's scan counted
 
    Sets from what Photos\ holds, with counts, each matched by
    GVC_DRIVE_RULES.photoSet (old or new name: "2 Edits" or "Edited"): Selects,
@@ -12,7 +16,7 @@
    in Photos\ are a set too, as the Photos tile counts them (folder-health.js).
    The first nine show, and "21 more" opens the rest in place.
    Thumbnails only from JPG / PNG / WebP, read four at a time as
-   they scroll into view, shrunk to 400 px and kept for this page visit. A
+   they scroll into view, shrunk to 640 px and kept for this page visit. A
    file Drive won't serve within the time limit says "Drive hasn't
    downloaded this yet." on its own tile.
 
@@ -31,18 +35,19 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var IMG = /\.(jpe?g|png|webp)$/i;
+  var HERE = (global.document.currentScript || {}).src || global.location.href;
   /* the photo sets in the order shown, by GVC_DRIVE_RULES.photoSet key */
   var SETS = [['selects', 'Selects'], ['finals', 'Finals'], ['edits', 'Edits'], ['staged', 'Virtual Staged'], ['ps', 'PS'],
     ['print', 'Print'], ['web', 'Web'], ['raw', 'Raw']];
   var SET_LABEL = {};
   SETS.forEach(function (s) { SET_LABEL[s[0]] = s[1]; });
-  var LIMIT = 4, WIDTH = 400, FIRST = 9;   // the photos drawn before "21 more"
+  var LIMIT = 4, WIDTH = 640, FIRST = 9;   // the photos drawn before "21 more"
   var every = false;     // "21 more" was pressed
 
   var draft = null;      // { hero, order, msg } unsaved picks, kept across a redraw
   var setKey = null;     // the set shown; null until the folder is read (then the first usable set)
   var thumbs = {};       // path → { url } | { fail }
-  var queue = [], queued = {}, inflight = 0;
+  var queue = [], queued = {}, inflight = 0, waits = {};   // waits: path → who is told when it is here
   var lists = {};        // folder/dir → Promise<entries>
   var missing = {};      // path → true once its folder was read without it
   var ctxNow = null;
@@ -88,8 +93,21 @@
     return lists[key];
   }
 
-  function shrink(file) {
-    return global.createImageBitmap(file).then(function (bmp) {
+  /* the first page of a PDF (a showsheet on its Marketing picture), by pdf.js (assets/vendor/pdfjs 6.5.438), fetched the first time one is wanted */
+  var pdfjs = null;
+  function firstPage(file) {
+    pdfjs = pdfjs || import('../../vendor/pdfjs/pdf.min.mjs').then(function (lib) { lib.GlobalWorkerOptions.workerSrc = new URL('../../vendor/pdfjs/pdf.worker.min.mjs', HERE).href; return lib; });
+    return Promise.all([pdfjs, file.arrayBuffer()]).then(function (x) {
+      var job = x[0].getDocument({ data: x[1] });
+      return job.promise.then(function (d) { return d.getPage(1); }).then(function (p) {
+        var v = p.getViewport({ scale: 1 }), c = global.document.createElement('canvas');
+        v = p.getViewport({ scale: WIDTH / v.width }); c.width = Math.round(v.width); c.height = Math.round(v.height);
+        return p.render({ canvas: c, canvasContext: c.getContext('2d'), viewport: v }).promise.then(function () { job.destroy(); return c; });
+      });
+    });
+  }
+  function shrink(file, path) {
+    return (/\.pdf$/i.test(path || '') ? firstPage(file) : global.createImageBitmap(file)).then(function (bmp) {
       var w = Math.min(WIDTH, bmp.width), h = Math.max(1, Math.round(bmp.height * w / bmp.width));
       var c = global.document.createElement('canvas');
       c.width = w; c.height = h;
@@ -117,11 +135,11 @@
     while (inflight < LIMIT && queue.length) {
       (function (path) {
         inflight++;
-        JP.drive.timed(global.GVC_DRIVE.readJobFile(ctxNow.row.drive_folder, path, { timeoutMs: JP.drive.ms() }).then(shrink)).then(function (url) {
+        JP.drive.timed(global.GVC_DRIVE.readJobFile(ctxNow.row.drive_folder, path, { timeoutMs: JP.drive.ms() }).then(function (f) { return shrink(f, path); })).then(function (url) {
           thumbs[path] = { url: url };
         }, function (e) {
           thumbs[path] = { fail: e && e.timeout ? JP.drive.FAIL : 'Can\'t show this photo.' };
-        }).then(function () { inflight--; paintTile(path); pump(); });
+        }).then(function () { inflight--; paintTile(path); (waits[path] || []).forEach(function (f) { f(thumbs[path]); }); delete waits[path]; pump(); });
       })(queue.shift());
     }
   }
@@ -129,6 +147,58 @@
     if (thumbs[path] || queued[path]) return;
     queued[path] = true; queue.push(path); pump();
   }
+
+  function load(path) { return new Promise(function (res) { if (thumbs[path]) return res(thumbs[path]); (waits[path] = waits[path] || []).push(res); want(path); }); }
+
+  /* ---------- the photos across the top, and the Marketing pictures ---------- */
+  function count(row) { var c = ((((row.scan || {}).health || {}).counts || {}).photos) || {}; return +(c.usable != null ? c.usable : c.edited) || 0; }
+  /* the hero and the picks, then the finished set in name order; never a storage unit, a parking space or a plan */
+  function best(ctx) {
+    ctxNow = ctx;
+    return JP.drive.folder(ctx).then(function (x) {
+      var sets = setsOf(x.tree) || [], counts = {};
+      sets.forEach(function (s) { counts[s.key] = s.count; });
+      var key = global.GVC_DRIVE_RULES.usablePhotos(counts).first, set = sets.filter(function (s) { return s.key === (key || 'loose') && s.count; })[0];
+      return set ? listing(ctx, set.path).then(function (xs) {
+        number(set.path, xs);
+        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')); }).map(function (e) { return set.path + '/' + e.name; })
+          .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+      }).then(function (files) { files.total = set.count; return files; }) : [];
+    }).then(function (files) {
+      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.allowedInJob(p); });
+      all.total = files.total || 0; return all;
+    });
+  }
+  /* what a photo looks like in 64 yes-or-nos (is each patch darker than the one beside it?); null when it can't be read */
+  function look(url) {
+    return new Promise(function (res) {
+      if (!url) return res(null);
+      var im = new global.Image(); im.crossOrigin = 'anonymous';
+      im.onerror = function () { res(null); };
+      im.onload = function () {
+        try {
+          var c = global.document.createElement('canvas'), x, d, out = []; c.width = 9; c.height = 8; x = c.getContext('2d'); x.drawImage(im, 0, 0, 9, 8); d = x.getImageData(0, 0, 9, 8).data;
+          for (var i = 0; i < 72; i++) if (i % 9 < 8) out.push(d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2] < d[i * 4 + 4] + d[i * 4 + 5] + d[i * 4 + 6]);
+          res(out);
+        } catch (e) { res(null); }
+      };
+      im.src = url;
+    });
+  }
+  function alike(a, b) { return !!a && !!b && a.filter(function (v, i) { return v !== b[i]; }).length <= 10; }
+  function across(ctx, cover, n) {
+    return Promise.all([best(ctx), look(cover)]).then(function (r) {
+      var left = r[0].slice(0, 3 * n + 1), got = [];
+      var more = function () {
+        var batch = left.splice(0, n + (cover && !got.length ? 1 : 0) - got.length);
+        if (!batch.length || got.length >= n) { got = got.slice(0, n); got.total = r[0].total; return got; }
+        return Promise.all(batch.map(function (p) { return load(p).then(function (t) { return t.url ? look(t.url).then(function (l) { return alike(l, r[1]) ? null : { path: p, url: t.url }; }) : null; }); }))
+          .then(function (xs) { got = got.concat(xs.filter(Boolean)); return more(); });
+      };
+      return more();
+    });
+  }
+  function small(ctx, path) { ctxNow = ctx; want(path); return thumbHtml(path, ctx.esc); }
 
   /* ---------- the card ---------- */
   function setsOf(tree) {
@@ -343,5 +413,5 @@
     });
   }
 
-  JP.photos = { any: any, html: html, wire: wire, setsOf: setsOf };
+  JP.photos = { any: any, html: html, wire: wire, setsOf: setsOf, count: count, across: across, small: small };
 })(window);

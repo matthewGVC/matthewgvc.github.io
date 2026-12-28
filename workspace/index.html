@@ -125,9 +125,6 @@ a.ov-more{display:flex;align-items:center}
   .ov-top{justify-content:space-between;min-height:44px;margin-top:-2px}
   #mkt{display:none!important}
   #today{font-size:.9375rem}
-  .ov-pick{--ph-d:inline-flex;position:relative;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link);font-weight:600}
-  .ov-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
-  .ov-pick:focus-within{outline:3px solid var(--gvc-focus);outline-offset:2px;border-radius:8px}
   .ov-cards > .card,.ov-list,#makeCard,#since,#whoHas{padding:0;background:none;border-radius:0;box-shadow:none}
   .ov-cards{gap:20px;margin-bottom:20px}
   #needCard h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -143,7 +140,7 @@ a.ov-more{display:flex;align-items:center}
   .nt:only-child{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;font-size:1rem}
   .nts .up-empty{grid-column:1 / -1}
   .dcs{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px;margin:0 -16px;padding:0 16px}
-  .dcs::-webkit-scrollbar,.wh-p::-webkit-scrollbar,.ov-chips::-webkit-scrollbar{display:none}
+  .dcs::-webkit-scrollbar,.wh-p::-webkit-scrollbar{display:none}
   .dcs > *{flex:none;width:min(14.9rem,86vw);scroll-snap-align:start}
   .dc{display:flex;gap:11px;align-items:center;padding:8px;border-radius:14px;background:var(--gvc-card);color:var(--gvc-text);text-decoration:none;line-height:1.3}
   .dc:active{opacity:.65}
@@ -159,30 +156,10 @@ a.ov-more{display:flex;align-items:center}
   .ov-list .card-h{margin:0}
   .ov-ctl{margin:0;display:block}
   .ov-ctl .search{display:none}   /* the search at the top finds everything */
-  .ov-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
-  .ov-chips button{flex:none;min-height:44px;padding:0 13px;border:4px solid transparent;border-width:4px 0;background-clip:padding-box!important;border-radius:22px;background:rgba(0,39,58,.07);color:var(--gvc-text);font:600 .9375rem var(--gvc-font-body)}
-  .ov-chips button[aria-pressed="true"]{color:#fff}
   .ov-list h2{min-height:44px;display:flex;align-items:center}
   .ov-sort{top:0;right:-8px;color:var(--gvc-link)}
   .ov-g{margin:22px 0 8px;padding:0 4px;border:0;font:600 .9375rem/1.3 var(--gvc-font-body);letter-spacing:0;text-transform:none;color:var(--gvc-text-2)}
   .ov-g:first-child{margin-top:12px}
-  .hcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px;margin-top:10px}
-  .hc{position:relative;display:grid;gap:1px;align-content:start;min-width:0;color:var(--gvc-text);line-height:1.3;text-decoration:none}
-  .hc > *{grid-area:auto!important;justify-self:stretch!important;justify-content:flex-start!important}   /* the row's own places for these parts aren't a card's */
-  .hc .pic{aspect-ratio:4/3;margin-bottom:7px;border-radius:12px;transition:transform .3s var(--ph-ease)}
-  .hc:active .pic{transform:scale(.97);transition-duration:.06s}
-  .hc .pic-n{align-content:end;justify-items:start;text-align:left;padding:10px 14px}   /* clear of the faces */
-  .hc-n{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
-  .hc-n b{font-weight:700;overflow-wrap:anywhere}
-  .hc .pj-m{margin:0}
-  .hc .pj-d,.hc .pj-e{text-align:left;font-size:.875rem;line-height:1.35}
-  .hc .pj-d:empty{display:none}
-  .hc .faces{position:absolute;justify-self:end!important;top:8px;right:8px;gap:0;flex-wrap:nowrap}
-  .hc .face,.pj .face{width:26px;height:26px}
-  .hc .face + .face{margin-left:-7px}
-  .hc.big:has(.pic img){grid-column:1 / -1}   /* the first home is a wide card only when it has a photo */
-  .hc.big:has(.pic img) .pic{aspect-ratio:16/10;border-radius:16px}
-  .hc.big:has(.pic img) .hc-n b{font:500 1.375rem/1.2 var(--gvc-font-display);letter-spacing:-.012em}
   .hc-all{width:100%;min-height:50px;margin-top:16px;font-size:1rem;background:rgba(0,39,58,.07)}
   .ov-rest,.ov-rest + .ov-rest,#teamDates > .ov-rest{border:0;margin-top:10px}
   .ov-rest > summary{min-height:52px;padding:0 14px;border-radius:14px;background:var(--gvc-card);font-size:1rem}
@@ -258,7 +235,7 @@ a.ov-more{display:flex;align-items:center}
         <div id="devLate"></div>
       </section>
     </div>
-    <section class="card ov-list" aria-labelledby="pipe-h">
+    <section class="card ov-list" data-turn aria-labelledby="pipe-h">
       <div class="card-h">
         <h2 id="pipe-h">Listings</h2>
         <div class="ov-ctl">
@@ -642,16 +619,10 @@ a.ov-more{display:flex;align-items:center}
   function rowsBox(id, xs, max, keep, foot) { return '<div id="' + id + '" class="ov-rows' + (opened[id] ? ' all' : '') + '">' + rowsIn(xs, max, keep, foot) + '</div>'; }
   function fillRows(id, xs, max, keep, foot) { $(id).className = 'ov-rows' + (opened[id] ? ' all' : ''); $(id).innerHTML = rowsIn(xs, max, keep, foot); }
 
-  /* ---------- a date in words, the same on the cards (with its weekday) and on a listing's row ---------- */
-  var DATE_KEY = {}; Object.keys(W.DATE_LABEL).forEach(function (k) { DATE_KEY[W.DATE_LABEL[k][1]] = k; });
+  /* ---------- a date in words, the same on the cards (with its weekday), on a listing's row and on Resell (workspace-data.js) ---------- */
   var DATE_ICON = { ccOn: 'key', exclusiveOn: 'file-text', exclusiveExpiresOn: 'file-text', listedOn: 'megaphone', estListingOn: 'megaphone', acceptedOfferOn: 'handshake', contractOn: 'signature',
     boardPackageOn: 'users-three', boardInterviewOn: 'users-three', boardApprovedOn: 'users-three', offMarketOn: 'archive' };
-  function dayWord(on, weekday) { return on === today ? 'today' : weekday ? W.fmtWeekday(on) + (on.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + on.slice(0, 4)) : W.fmtDay(on); }
-  function aheadWords(label, on, weekday) {
-    var k = DATE_KEY[label];
-    return (k === 'ccOn' ? 'Closes' : k === 'exclusiveExpiresOn' ? 'Exclusive ends' : label + (k ? '' : ',')) + ' ' + dayWord(on, weekday);   // a development's step is a name, so a comma after it
-  }
-  function lateWords(k, step) { return step ? k.label + (k.on ? ' was due ' + W.fmtDay(k.on) : ' is late') : k.ended ? 'Exclusive ended ' + W.fmtDay(k.on) : 'Closing was due ' + W.fmtDay(k.on); }
+  var DATE_KEY = W.DATE_KEY, lateWords = W.lateWords, dayWord = function (on, weekday) { return W.dayWord(on, today, weekday); }, aheadWords = function (label, on, weekday) { return W.aheadWords(label, on, today, weekday); };
 
   /* ---------- a job's one line ---------- */
   // a missing or broken link, in two or three words anyone can read without hovering; only where this person sees that job's errors
@@ -680,9 +651,8 @@ a.ov-more{display:flex;align-items:center}
   }
   /* the one date a row shows: what is late (said quietly here: Needs you has it in red) or within two weeks, then a job that hasn't moved, then its next date or since when */
   function rowDate(j, under) {
-    var k = W.closingDate(j, today), s = stuckWord(j), text = !k ? '' : k.kind === 'late' ? lateWords(k, j.type === 'development') : k.kind === 'soon' ? aheadWords(k.label, k.on) : k.text;
-    var near = !!k && (k.kind === 'soon' || k.kind === 'next') && !!k.on && W.comingUp([j], today, UP_DAYS).soon.some(function (x) { return x.on === k.on; });
-    if (!s || near || (k && k.kind === 'late')) return '<span class="pj-d ' + (near ? 'soon' : 'soft') + '"' + (s ? ' title="' + esc(s.text + '. ' + s.title) + '"' : '') + '>' + esc(text) + '</span>';
+    var d = W.dateLine(j, today, UP_DAYS), s = stuckWord(j), text = d.text, near = d.tone === 'soon';
+    if (!s || near || d.tone === 'late') return '<span class="pj-d ' + (near ? 'soon' : 'soft') + '"' + (s ? ' title="' + esc(s.text + '. ' + s.title) + '"' : '') + '>' + esc(text) + '</span>';
     return '<span class="pj-d soft pj-q" title="' + esc(s.title + (text ? ' ' + text + '.' : '')) + '">' + esc(s.text) + '</span>';
   }
   // o = { j, chips, meta (words), marks (html), date (html), faces, errs }
@@ -699,7 +669,7 @@ a.ov-more{display:flex;align-items:center}
       (o.faces || '<span class="faces"></span>') +
       (n ? '<span class="pj-e" title="' + n + (n === 1 ? ' thing' : ' things') + ' to fix">' + I('alert') + n + ' to fix</span>' : '<span class="pj-x"></span>') + '<i class="ph ph-caret-right" aria-hidden="true"></i></a>';
   }
-  var roomsOf = function (j) { return String(j.rooms || '').replace(/^0 bd/, 'studio').replace(' bd', ' bed').replace(' ba', ' bath').replace(' · ', ', '); };
+  var roomsOf = W.roomsOf;
   function row(j, g, under, card) {   // under: the heading it stands beneath, which says its stage; card: a phone's photo card, '' for a row
     var w = warnOf(j), rent = W.alsoRentWord(j, shell.rentals), stage = j.phase || j.stage, more = g.live.filter(function (d) { return d !== j; }), chips = '', marks = [];
     // the stage is the heading's to say, except where the heading isn't one or the place has more than one live deal

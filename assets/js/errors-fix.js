@@ -152,7 +152,7 @@
   }
 
   /* ---------- while something is on its way: every 5 seconds for 2 minutes, then every 30, 10 minutes at most ---------- */
-  function openForms() { return !!global.document.querySelector('#groups .fxf:not([hidden]), #groups .dz:not([hidden])'); }
+  function openForms() { return !!global.document.querySelector('.mline .fxf:not([hidden]), #groups .dz:not([hidden])'); }
   function pending() { return Object.keys(kinds).filter(function (k) { return kinds[k].kind === 'waiting' || kinds[k].kind === 'done'; }); }
   function watch() {
     clearTimeout(timer); timer = null;

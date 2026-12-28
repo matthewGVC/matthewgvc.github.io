@@ -1,0 +1,20 @@
+/* "Fix it here" (errors-fix.js): the small form inside a line, and the words that say how it went */
+.mline .fxs.bad{color:var(--danger)}
+.mline .pre{font-size:13px;color:var(--ink-soft)}
+.mline .lnk:disabled{opacity:.6;cursor:not-allowed;text-decoration:none}
+.fxf{margin-top:8px;padding:12px 0 4px;border-top:1px solid var(--rule);max-width:560px}
+.fxf[hidden]{display:none}
+.fxf p{margin:0}
+.fxf .fxq{font-weight:600;color:var(--ink);margin-bottom:8px}
+.fxf .fxg{display:grid;gap:12px}
+.fxf .fxo{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.fxf .fxo > label{flex:0 0 190px;font-weight:600;font-size:13.5px;color:var(--ink)}
+.fxf .fxr{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer}
+.fxf .fxr:only-child{flex:1 1 auto}
+.fxf .fxr input{width:18px;height:18px;margin:0;accent-color:var(--ink)}
+.fxf .inp{flex:0 1 200px;height:44px;font-size:16px}
+.fxf .fxu{font-size:13px;color:var(--ink-soft)}
+.fxf .fxn{margin-top:10px;font-size:13px;color:var(--ink-soft)}
+.fxf .fxb{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.fxf .fxb .b{height:auto;min-height:44px;white-space:normal}
+@media (max-width:720px){ .fxf .fxo{flex-direction:column;align-items:stretch} .fxf .fxo > label{flex:none} .fxf .inp{flex:none;width:100%} .fxf .fxb{flex-direction:column} .fxf .fxb .b{width:100%} .fxf .link{display:inline-flex;align-items:center;min-height:44px} .mline .mnote .link,.mline .mnote .lnk{min-height:44px;margin:-13px 0;display:inline-flex;align-items:center} .fxf .fxu .lnk{min-height:44px} }

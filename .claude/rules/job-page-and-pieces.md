@@ -3,6 +3,8 @@ paths:
   - "workspace/job/**"
   - "assets/js/job-page/**"
   - "assets/js/ws-collapse.js"
+  - "assets/js/errors-fix.js"
+  - "assets/css/errors-fix.css"
   - "assets/js/piece-*.js"
   - "helper/pieces.js"
   - "helper/piece-*.js"
@@ -13,6 +15,11 @@ paths:
 `workspace/job/` says each thing once: a header (photo, price, size, who, and in one line what needs attention now), then cards. What a card leaves out is one click
 away in the same place (`JP.fold` in `assets/js/job-page/fold.js` remembers what is open while the page is; `ws-collapse.js` folds whole cards). A listing opens on its stages,
 Marketing and Facts; a development on its steps (late and next, `assets/js/job-page/build.js`), Units, Schedule by phase and Budget. An agent sees a development's set facts and its approved pieces, read-only. Everything else is a shut card whose header says its one figure.
+
+**Photos across the top** of a computer's page: five, only where Drive is connected and last night's scan counted that many finished ones; anyone else sees one photo beside the name, as before. A piece that is
+made shows as a picture in Marketing (a showsheet's own first page, drawn by `assets/vendor/pdfjs`, loaded only then); one not made yet is a plain row. A phone doesn't read Drive, so there it is an icon.
+**The question card** (`ask-card.js`, a phone only) is the Errors page's own line for an exclusive ending or a closing past its day, with its own form and its own way to Asana (`errors-fix.js`). Only a person who can
+answer it on the Errors page sees it, and "No, it ended" only opens "Take it off the market". It writes nothing itself.
 
 **Add a note** in the header opens the "Notes and changes" card at its box. A Copy link button copies inside the tap (an iPhone refuses a copy that starts after a wait) and itself reads Copied (`JP.drive.copy`, `folder.js`).
 The Elliman button is hidden where it would only open "Page not found": the listing has the Errors line M44, or its address is in Elliman's old form (`/sales/detail/`). A development's home kept with its development is never asked for a Drive folder of its own.

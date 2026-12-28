@@ -1107,13 +1107,14 @@ function part(n) {
   /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
      for the owner and for an agent; and no two carry the same name */
   const cardGaps = pg => pg.evaluate(() => {
+    const most = innerWidth <= 720 ? 28 : 24;   // a phone's cards stand a little further apart
     const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
       .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
     c.forEach(a => {
       const under = c.filter(b => b !== a && b.r.top >= a.r.top + 1 && b.r.left < a.r.right && b.r.right > a.r.left).sort((x, y) => x.r.top - y.r.top)[0];
       const gap = under && Math.round(under.r.top - a.r.bottom);
       const beside = under && c.some(b => b !== a && b.r.bottom > a.r.bottom && b.r.bottom <= under.r.top);   // a longer card next to it sets where the row below starts
-      if (under && (gap < 16 || (gap > 24 && !beside))) bad.push(a.id + ' > ' + under.id + ': ' + gap);
+      if (under && (gap < 16 || (gap > most && !beside))) bad.push(a.id + ' > ' + under.id + ': ' + gap);
     });
     return bad;
   });
@@ -1407,7 +1408,7 @@ function part(n) {
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
   check('folder: the tree is read once for every card', await p.evaluate(() => window.__driveLog.tree), 1);
   /* the marketing track */
-  check('kit: one card, one row per piece (no sign in NYC), then the posts and the checklist', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['photos', 'floorplan', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
+  check('kit: one card, one row per piece (no sign in NYC), then the posts and the checklist; the pictured ones first', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['photos', 'showsheet', 'floorplan', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
   check('kit: no second marketing card', await p.$$eval('#piecesCard, #devFilesCard', e => e.length), 0);
   const kit = async key => (await text(p, '#kitCard [data-kit="' + key + '"]')) || '';
   check('kit: an open row never says its word again, and has no chip', await p.$$eval('#kitCard .kt', rows => [rows.reduce((n, r) => n + r.querySelectorAll('.kt-body .chip, .kt-menu .chip').length, 0),
@@ -1586,14 +1587,14 @@ function part(n) {
   check('Open: an .html piece is never opened as a blob', [await p.evaluate(() => window.__blobs.filter(x => !/^image/.test(x))), await p.evaluate(() => window.__opened),
     await p.evaluate(() => window.__driveLog.read.filter(x => /html$/.test(x)).length), await text(p, '#kitMsg')], [[], [], 0, 'Open it from the folder in File Explorer.']);
   await openKit(p, 'showsheet');
-  await p.evaluate(() => { window.__blobs = []; window.__urls = []; window.__revoked = []; });   // the photos' own thumbnails are read by now
+  await p.evaluate(() => { window.__blobs = []; window.__urls = []; window.__revoked = []; });   // the page's own small pictures are JPEGs, and may still be arriving
   await p.click('#kitCard [data-kit="showsheet"] [data-open]');
   await settle(p);
-  check('Open: a PDF opens as a blob, with noopener', [await p.evaluate(() => window.__blobs.length), await p.evaluate(() => window.__opened)], [1, [['blob:', '_blank', 'noopener']]]);
+  check('Open: a PDF opens as a blob, with noopener', [await p.evaluate(() => window.__blobs.filter(x => x !== 'image/jpeg').length), await p.evaluate(() => window.__opened)], [1, [['blob:', '_blank', 'noopener']]]);
   check('Open: the blob URL is let go after 60 s', await p.evaluate(() => {
     const before = window.__revoked.length;
     window.__later.forEach(fn => fn());
-    return [before, window.__later.length, window.__revoked.length === 1 && window.__revoked[0] === window.__urls[0]];
+    return [before, window.__later.length, window.__revoked.length === 1 && window.__revoked[0] === window.__urls[window.__blobs.findIndex(x => x !== 'image/jpeg')]];
   }), [0, 1, true]);
   await t.ctx.close();
 
@@ -1787,7 +1788,7 @@ function part(n) {
     t = await open(browser, { rows: RA, path: LISTING });
     let p = t.page;
     check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)),
-      ['photos', 'floorplan', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
+      ['floorplan', 'photos', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
     check('kit: the Stages and dates card sits above the Marketing materials card (stage 11b)', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.getElementById('stagesCard'); return !!a && !!b && (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
     check('kit: a piece has its one word, on its row', await p.$$eval('#kitCard [data-kit]', e => ['brochure', 'postcard', 'seller'].map(k => e.filter(x => x.dataset.kit === k)[0].querySelector('.ln-v').textContent.trim())), ['Out of date', '22 Oct', 'Not made']);
     check('kit: the brochure is out of date on its price: the reason, Update (the helper), Open the PDF and Edit', [await line(p, 'brochure'), await text(p, '#kitCard [data-piece-why="brochure"]'), await builds(p, 'brochure'), await acts(p, 'brochure')],
@@ -2201,9 +2202,11 @@ function part(n) {
     t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true, firstVisit: true });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="showsheet"] > button');
-    await p.focus('#kitCard [data-kit="floorplan"] > button');
+    await p.focus('#kitCard [data-kit="showsheet"] > button');
     await p.keyboard.press('Tab');
-    check('rows keyboard: Tab goes to the next row, past what is shut', await active(p), 'showsheet:row');
+    check('rows keyboard: Tab goes to the next row, past what is shut', await active(p), 'floorplan:row');
+    await p.keyboard.press('Shift+Tab');
+    check('rows keyboard: Shift and Tab goes back', await active(p), 'showsheet:row');
     check('rows keyboard: the focused row is marked', await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'), true);
     await p.keyboard.press('Enter');
     check('rows keyboard: Enter opens it in place', [await isOpen(p, 'showsheet'), await p.$eval('#kitCard [data-kit="showsheet"] > button', b => b.getAttribute('aria-expanded'))], [true, 'true']);
@@ -3294,7 +3297,7 @@ function part(n) {
       if (label === 'owner') {
         await p.click('#moreMenu > summary');
         check('phone, owner: with the menu open nothing scrolls sideways, and the menu stays inside the screen', await p.evaluate(() => { const r = document.querySelector('.more-pop').getBoundingClientRect(); return [document.documentElement.scrollWidth <= 376, r.left >= 0, r.right <= 376]; }), [true, true, true]);
-        check('phone, owner: the menu\'s buttons are as tall as the header row\'s own buttons', await p.evaluate(() => { const h = document.querySelector('.acts > a.b, .acts > button.b').getBoundingClientRect().height; return [h >= 44, [...document.querySelectorAll('.more-pop .b')].every(x => x.getBoundingClientRect().height >= h - 0.5)]; }), [true, true]);
+        check('phone, owner: the menu\'s buttons are tall enough for a finger', await p.$$eval('.more-pop .b', b => [b.length > 0, b.every(x => x.getBoundingClientRect().height >= 44)]), [true, true]);
         await p.click('#archive');
         check('phone, owner: Archive\'s first click keeps the menu open, and still nothing scrolls sideways', [await p.$eval('#moreMenu', m => m.open), await p.evaluate(() => document.documentElement.scrollWidth <= 376)], [true, true]);
       }

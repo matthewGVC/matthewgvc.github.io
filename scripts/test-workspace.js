@@ -153,7 +153,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -885,7 +885,7 @@ function part(n) {
   check('job: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
   await spp.click('#moreMenu > summary');
   check('job: phone, the open More menu stays on the screen (no sideways scroll, its box inside 375 px)', await spp.evaluate(() => { const r = document.querySelector('#moreMenu .more-pop').getBoundingClientRect(); return [document.documentElement.scrollWidth <= 376, r.left >= 0, r.right <= 375.5]; }), [true, true, true]);
-  await spp.click('#moreMenu > summary');
+  await spp.keyboard.press('Escape');
   await sphone.close();
 
   /* no em or en dashes in visible text on any /workspace/ page */
@@ -1047,8 +1047,8 @@ function part(n) {
   check('job: agent from the roster', (await text(jp, '#agentsCard')).includes('Elyse B. Gutman'), true);   // Slice 3: the Agents tile moved into the Agents card
   check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
   check('job: DE status in words', (await text(jp, '#factsHost')).includes('Contract signed'), true);
-  check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.filter(e => /, passed$/.test(e.textContent)).map(e => e.textContent.split(',')[0])), ['Prep', 'Accepted offer']);
-  check('job: the first stage, with no day known, reads as done', await jp.$eval('.step', e => e.textContent), 'Pitch, done');
+  check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.map(e => e.querySelector('.sr').textContent).filter(x => /, passed$/.test(x)).map(x => x.split(',')[0])), ['Prep', 'Accepted offer']);
+  check('job: the first stage, with no day known, reads as done', await jp.$eval('.step .sr', e => e.textContent), 'Pitch, done');
   check('job: social posts counted, Did Not Post left out', await text(jp, '#postsCount'), '2 posted, 1 coming');
   check('job: posts newest first, coming above posted', await jp.$$eval('#postsCard .pn', els => els.map(e => e.textContent)), ['Just sold story', 'Reel <b>tour</b>', 'Carousel: the kitchen']);
   check('job: a post links only over https', await jp.$$eval('#postsCard .pn a', as => as.map(a => a.getAttribute('href'))), ['https://www.instagram.com/p/abc/']);
@@ -1342,7 +1342,7 @@ function part(n) {
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.bars .step', { timeout: 5000 }).catch(() => {});
   check('D88 job page: the stage track is the stages it reached, then Off market with why (R3: Asana\'s status is Graveyard, so "lost"), current',
-    await t.page.$$eval('.bars .step', els => els.map(e => e.textContent.split(/, (?:now|passed|done|not yet)/)[0].replace(/ \d+ \w{3}( \d{4})?$/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
+    await t.page.$$eval('.bars .step', els => els.map(e => e.querySelector('.sr').textContent.split(/, (?:now|passed|done|not yet)/)[0].replace(/ \d+ \w{3}( \d{4})?$/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
     ['Pitch', 'Prep', 'Live', 'Off market · lost*']);
   check('R3 job page: the chip beside the name says why too', await t.page.$eval('.hd h1 .pill', c => c.textContent.trim()).catch(() => null), 'Off market · lost');
   check('D88 job page: the Asana card shows Off market', await t.page.$eval('#asanaCard .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market', 'chip off']);
@@ -1533,7 +1533,7 @@ function part(n) {
 
     t = await open(browser, { rows: PL(), path: '/workspace/jobs/' });
     const resell = await t.page.$$eval('#rows tr', trs => trs.map(tr => [tr.querySelector('.nm a').textContent, tr.querySelector('.nm a').getAttribute('href'),
-      [...tr.querySelectorAll('.stg .chip')].map(c => c.textContent), tr.querySelector('.nm small').textContent]));
+      [...tr.querySelectorAll('.stg .chip')].map(c => c.textContent), tr.querySelector('.nm > small').textContent]));
     const r4 = resell.filter(r => r[0] === '404 Place Ave 5C');
     check('resell: one row for the place, opening the sale, both chips, the past deal', r4.map(r => [r[1], r[2], /1 past deal/.test(r[3])]),
       [['../job/?listing=404-sale', ['In contract', 'Rental · Live'], true]]);
@@ -1653,7 +1653,8 @@ function part(n) {
     await tr.ctx.close();
     for (const w of [390, 1280]) {
       tr = await open(browser, { path: '/workspace/jobs/', viewport: { width: w, height: 844 } });
-      check('Resell at ' + w + ': every row says its market; no sideways scroll', await tr.page.evaluate(() => [[...document.querySelectorAll('#rows tr')].every(r => { const c = r.querySelector('[data-label="Market"]'); return c && c.getClientRects().length && /NYC|NJ|FL/.test(c.textContent); }), document.documentElement.scrollWidth <= innerWidth + 1]), [true, true]);
+      if (w === 390) check('Resell at 390: every row says where it is; no sideways scroll', await tr.page.evaluate(() => { const r = [...document.querySelectorAll('#list .rs small')]; return [r.length > 0 && r.every(x => x.textContent.trim()), document.documentElement.scrollWidth <= innerWidth + 1]; }), [true, true]);
+      else check('Resell at ' + w + ': every row says its market; no sideways scroll', await tr.page.evaluate(() => [[...document.querySelectorAll('#rows tr')].every(r => { const c = r.querySelector('[data-label="Market"]'); return c && c.getClientRects().length && /NYC|NJ|FL/.test(c.textContent); }), document.documentElement.scrollWidth <= innerWidth + 1]), [true, true]);
       if (process.env.SHOTS) await tr.page.screenshot({ path: process.env.SHOTS + '/resell-m-' + w + '.png' });
       await tr.ctx.close();
     }
@@ -2985,7 +2986,7 @@ function part(n) {
     check('also for rent, Overview: said once, among the small words, beside the sale\'s own price', [t.metas, asked(t), t.writes, t.errors], [ONE, 1, [], []]);
     check('also for rent, Overview: the count of jobs is the same', await t.page.$$eval('#jobs .pj', e => e.filter(x => /100 Example/.test(x.textContent)).length), 1);
     await t.page.click('#wsSearchBtn'); await t.page.fill('#wsSearchGlobal', 'example st'); await t.page.waitForTimeout(400);
-    check('also for rent, search on the Overview: the same words, and no read of its own', [await t.page.$$eval('#wsSearchRes a', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector('small').textContent)), asked(t)], [['NYC · Accepted offer · Also for rent'], 1]);
+    check('also for rent, search on the Overview: the same words, and no read of its own', [await t.page.$$eval('#wsSearchRes a', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector(':scope > small').textContent)), asked(t)], [['NYC · Accepted offer · Also for rent'], 1]);
     await t.ctx.close();
     t = await see({ members: katie });
     check('also for rent, Overview: an agent who sees the listing', [t.metas.length, asked(t), t.errors], [1, 1, []]);
@@ -3018,7 +3019,7 @@ function part(n) {
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/overview-' + width + '.png', fullPage: true });
       await t.ctx.close();
       t = await open(browser, { path: '/workspace/jobs/', rows: both(), viewport: { width, height: 844 } });
-      check('also for rent, Resell at ' + width + ': under the name, one row', [await t.page.$$eval('#rows td.nm', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector('small').textContent)), asked(t), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), t.errors], [['Testville · Also for rent'], 1, true, []]);
+      check('also for rent, Resell at ' + width + ': under the name, one row', [await t.page.$$eval('#rows td.nm', e => e.filter(x => /100 Example/.test(x.textContent)).map(x => x.querySelector(':scope > small').textContent)), asked(t), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), t.errors], [['Testville · Also for rent'], 1, true, []]);
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/resell-' + width + '.png', fullPage: true });
       await t.ctx.close();
       // Asana has the home as For Rent, so the deal is the rental's
@@ -3085,6 +3086,83 @@ function part(n) {
       for (let i = 0; i < PAGES.length; i += 4) got.push(...await Promise.all(PAGES.slice(i, i + 4).map(x => look(x, down, members))));
       check('sign-in ' + name + ': every page says so, with a way to reload', got, WANT);
     }
+  }
+
+  /* ---------- the listing page and Resell on a phone (redesign, 2026-12-28) ---------- */
+  if (part(19)) {
+    const FX = require('../assets/js/asana-fix.js'), real = Date.now(), PH = { width: 390, height: 844 }, JOB = '/workspace/job/?listing=100-example-st-residence-4a';
+    const plus = n => FX.nyDay(real + n * 864e5), OWN = { name: 'Owner Sample', initials: 'OS', role: 'owner' }, OPS = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] };
+    const AG = { name: 'Agent Sample', initials: 'AG', role: 'team', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Marketing Sample', initials: 'MS', role: 'marketing' };
+    const HR = (code, values, sw) => {
+      const T = rowsFor({ pitches: [], dev_projects: [] }), p = T.properties[0], f = {};
+      FX.KEYS.forEach(k => { f[FX.asanaField(k)] = values[k] || null; });
+      Object.assign(p, { stage: code === 'M34' ? 'In contract' : 'Live', milestones: {}, match: { list: code ? [{ code, key: code, text: 'The ' + code + ' line.', values, fixAt: 'Asana', who: [], since: '2026-12-01' }] : [], dismissed: {} } });
+      p.asana = Object.assign({}, p.asana, { fields: f });
+      T.sync_state = T.sync_state.concat(sw === null ? [] : [{ kind: 'fix-write', checked_at: iso(real), ok: true, detail: sw || 'on:NYC' }]);
+      return T;
+    };
+    const wide = pg => pg.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+    const card = pg => pg.$eval('#askCard', c => [c.querySelector('h2').textContent, [...c.querySelectorAll('.ask-b button')].map(b => b.textContent)]).catch(() => null);
+    const tops = (pg, ids) => pg.evaluate(xs => { const y = xs.map(i => { const e = document.querySelector(i); return e && e.getClientRects().length ? e.getBoundingClientRect().top : null; }); return y.every(v => v !== null) && y.every((v, i) => !i || v > y[i - 1]); }, ids);
+    let t, p;
+
+    /* what is on the page, and in what order */
+    t = await open(browser, { path: JOB, rows: HR('M27', { exclusiveExpiresOn: plus(5) }), members: [OWN], viewport: PH, folded: true }); p = t.page;
+    await p.waitForSelector('#askCard [data-here]', { timeout: 6000 }).catch(() => {});
+    check('phone listing: the four squares', await p.$$eval('.sqs > *', els => els.map(e => (e.querySelector('summary') || e).textContent.trim())), ['Folder', 'Cheat Sheet', 'Note', 'Links']);
+    check('phone listing: the question first, then the stages, the marketing and the facts', await tops(p, ['.sqs', '#askCard', '#stagesCard', '#kitCard', '#factsHost']), true);
+    check('phone listing: every stage has a line of its own, with the current one marked', await p.$$eval('.bars .step', els => { const y = els.map(e => Math.round(e.getBoundingClientRect().top)); return [new Set(y).size === els.length, els.filter(e => e.getAttribute('aria-current') === 'step').length, els.every(e => e.scrollWidth <= e.clientWidth + 1)]; }), [true, 1, true]);
+    check('phone listing: nothing runs sideways, no phone, email or text button on an agent', [await wide(p), await p.$$eval('#agentsHost a[href^="tel:"], #agentsHost a[href^="mailto:"], #agentsHost a[href^="sms:"]', e => e.filter(x => x.getClientRects().length).length), t.errors], [false, 0, []]);
+    check('phone listing: what a finger presses is 44 px tall or more', await p.$$eval('.sqs > *, #askCard button, #allDates, #stagesCard .linkq, #kitCard .kt-row', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map(e => e.id || e.className)), []);
+    await p.click('.sqs summary'); await p.waitForTimeout(400);
+    check('phone listing: Links opens as a sheet with a title and a way to close it', await p.evaluate(() => { const s = document.querySelector('#moreMenu .more-pop'), r = s.getBoundingClientRect(); return [document.querySelector('#moreMenu').open, Math.round(r.bottom) === innerHeight, !!s.querySelector('.sh-top button')]; }), [true, true, true]);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+    check('phone listing: Escape closes the Links sheet', await p.$eval('#moreMenu', m => m.open), false);
+
+    /* the question: its form is the Errors page's own, and one press makes one call */
+    check('question: an exclusive about to end', [(await card(p))[0], (await card(p))[1][0]], ['Is the exclusive being renewed?', 'Yes, renewed']);
+    await p.click('#askCard [data-here]');
+    check('question: Yes opens the new end date, with nothing sent and Save off until a date is typed', [await p.$$eval('#askCard .fxf input[type="date"]', e => e.length), await p.$eval('#askCard [data-heresave]', b => b.disabled), t.writes.filter(x => /ask_fix/.test(x)).length], [1, true, 0]);
+    await p.fill('#askCard .fxf input[type="date"]', plus(95));
+    await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(700);
+    check('question: a date half given is still there after the page reads the listing again', await p.$eval('#askCard .fxf input[type="date"]', i => i.value).catch(() => null), plus(95));
+    await p.click('#askCard [data-heresave]'); await p.waitForTimeout(700);
+    check('question: Save makes the one call the Errors page makes', t.writes.filter(x => /^POST ask_fix /.test(x)).map(x => JSON.parse(x.slice(13))), [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: plus(5), to: plus(95) } } }]);
+    check('question: once sent, it says so and is not asked again', [await p.$$eval('#askCard [data-here]', e => e.length), await p.$$eval('#askCard .fxs', e => e.length), t.errors], [0, 1, []]);
+    await t.ctx.close();
+
+    /* each kind of question, and who is never asked */
+    const ask = async (rows, who, viewport) => { const x = await open(browser, { path: JOB, rows, members: [who], viewport: viewport || PH }); await x.page.waitForTimeout(400); const c = await card(x.page); const e = x.errors; await x.ctx.close(); return e.length ? e : c && c[0]; };
+    check('question: ended, and a closing past its day', await Promise.all([ask(HR('M9', { exclusiveExpiresOn: plus(-5) }), OPS), ask(HR('M34', { ccOn: plus(-5) }), OPS)]), ['Has the exclusive been renewed?', 'Did it close?']);
+    check('question: not for an agent or marketing, not with the switch off or missing, not with nothing to ask, not on a computer', await Promise.all([
+      ask(HR('M27', { exclusiveExpiresOn: plus(5) }), AG), ask(HR('M27', { exclusiveExpiresOn: plus(5) }), MKT), ask(HR('M27', { exclusiveExpiresOn: plus(5) }, 'off'), OWN), ask(HR('M27', { exclusiveExpiresOn: plus(5) }, null), OWN), ask(HR(null, {}), OWN),
+      ask(HR('M27', { exclusiveExpiresOn: plus(5) }), OWN, { width: 1280, height: 900 })]), [null, null, null, null, null, null]);
+
+    /* Resell */
+    t = await open(browser, { path: '/workspace/jobs/', viewport: PH, folded: true }); p = t.page;
+    const rs = () => p.$$eval('#list a[href*="job/"]', els => els.filter(e => e.getClientRects().length).length);
+    check('phone Resell: rows to press, the table put away, the pressed group in navy', [await rs() > 0, await p.isVisible('.tbl'), await p.$$eval('#grps [aria-pressed="true"]', b => b.map(x => getComputedStyle(x).backgroundColor)), await wide(p), t.errors], [true, false, ['rgb(0, 39, 58)'], false, []]);
+    const shown = await p.$$eval('#grps button', bs => bs.map(b => +(/\d+$/.exec(b.textContent.trim()) || [0])[0])), found = [];
+    for (let i = 0; i < shown.length; i++) { await p.locator('#grps button').nth(i).click(); await p.waitForTimeout(120); found.push(await rs()); }
+    check('phone Resell: each group holds as many as it says', found, shown);
+    await p.locator('#grps button').nth(shown.findIndex(n => n > 0)).click();
+    await p.click('#viewBtn'); await p.waitForTimeout(200); await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
+    check('phone Resell: list or photos is remembered', await p.evaluate(() => localStorage.getItem('gvc.resell.cards')), '1');
+    await t.ctx.close();
+
+    /* up and down between the homes of the list one came from */
+    t = await open(browser, { path: '/workspace/', viewport: PH, folded: true }); p = t.page;
+    const hrefs = await p.$$eval('.ov-list a[href*="job/"]', a => a.filter(x => x.getClientRects().length).map(x => x.href));
+    if (hrefs.length > 1) {
+      await p.locator('.ov-list a[href="' + (await p.$$eval('.ov-list a[href*="job/"]', a => a.filter(x => x.getClientRects().length)[0].getAttribute('href'))) + '"]').first().click(); await p.waitForSelector('#wsTurn', { timeout: 6000 }).catch(() => {});
+      const ends = await p.$$eval('#wsTurn > a', e => e.map(x => [x.href, (x.getAttribute('aria-label') || '').split(',')[0]])), only = [...new Set(hrefs)];
+      check('turn: up goes to the last home of the list, down to the second, each by name', ends, [[only[only.length - 1], 'Previous'], [only[1], 'Next']]);
+      await p.click('#wsTurn > a:last-child'); await p.waitForURL(only[1], { timeout: 6000 }).catch(() => {});
+      await p.goBack({ waitUntil: 'networkidle' });
+      check('turn: Back goes to the list, not to the home before', new URL(p.url()).pathname, '/workspace/');
+    }
+    check('turn: no page errors', [hrefs.length > 1, t.errors], [true, []]);
+    await t.ctx.close();
   }
 
   await browser.close();

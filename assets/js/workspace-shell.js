@@ -324,9 +324,17 @@
       ticking = false;
       var h = main && main.querySelector('h1'), r = h && h.getClientRects().length ? h.getBoundingClientRect() : null, away = r ? r.bottom < 52 : global.scrollY > 8;
       top.classList.toggle('scrolled', away);
-      var t = away && r ? h.textContent.trim() : ''; if (t && titleEl.textContent !== t) titleEl.textContent = t;
+      var t = away && r ? (h.querySelector('[data-name]') || h).textContent.trim() : ''; if (t && titleEl.textContent !== t) titleEl.textContent = t;
     }
     global.addEventListener('scroll', function () { if (!ticking && global.innerWidth <= 720) { ticking = true; global.requestAnimationFrame(paintTitle); } }, { passive: true });
+
+    /* a list a person opened a home from ([data-turn]) is kept for this tab, so a phone's page for it can go to the one before and after */
+    doc.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('[data-turn] a[href*="job/?"]'); if (!a) return;
+      var seen = {}, xs = [].map.call(a.closest('[data-turn]').querySelectorAll('a[href*="job/?"]'), function (x) { return [new URL(x.href).search, (x.querySelector('b') || x).textContent.trim()]; })
+        .filter(function (x) { return !seen[x[0]] && (seen[x[0]] = 1); });
+      try { global.sessionStorage.setItem('gvc.turn', JSON.stringify(xs)); } catch (x) { /* private window: no turning */ }
+    }, true);
 
     var shell = { readOnly: true };
     /* the Elliman rentals of homes for sale (GVC_WS.alsoRent), read only when `jobs`, what this person sees, holds a sale it could apply to.

@@ -192,16 +192,16 @@ const setup = o => {
     await db.exec("insert into cron.job (jobname) values ('someone else'); insert into cron.job_run_details select jobid, now() - interval '8 days' from cron.job; insert into cron.job_run_details select jobid, now() from cron.job");
     await db.exec(jobs[1].command); check('its diary keeps a week, and nobody else\'s is touched', await one('select count(*)::int from cron.job_run_details'), 4);
     const sql = read('migrations/' + clock), undo = read('undo/' + clock.slice(0, 4) + '_undo.sql');
-    check('both add-ons, the web caller in the closed schema, and the way back for each', [/create extension if not exists http with schema watch'/.test(sql), /create extension if not exists pg_cron'/.test(sql), /extnamespace = to_regnamespace\('watch'\)\) then execute 'drop extension http cascade'/.test(undo), /drop extension if exists pg_cron'/.test(undo)], [true, true, true, true]);
-    await db.exec(`create type watch.http_header as (field varchar, value varchar);
-      create type watch.http_request as (method varchar, uri varchar, headers watch.http_header[], content_type varchar, content varchar);
-      create function watch.http_header(field varchar, value varchar) returns watch.http_header language sql as $$ select $1, $2 $$;
-      create function watch.http_set_curlopt(a varchar, b varchar) returns boolean language plpgsql as $$ begin if a <> 'CURLOPT_TIMEOUT_MS' then raise exception 'an older build'; end if; return true; end $$;
+    check('the add-ons: each only when it isn\'t there, noted, and the undo takes away only those', [/installed_version is null/.test(sql), /array\['http', 'pg_cron'\]/.test(sql), /added = added \|\| a/.test(sql), /'pg_cron' = any\(mine\).*not exists \(select 1 from cron\.job\).*drop extension if exists pg_cron'/.test(undo), /'http' = any\(mine\).*drop extension if exists http'/.test(undo)], [true, true, true, true, true]);
+    await db.exec(`create schema extensions; create type extensions.http_header as (field varchar, value varchar);
+      create type extensions.http_request as (method varchar, uri varchar, headers extensions.http_header[], content_type varchar, content varchar);
+      create function extensions.http_header(field varchar, value varchar) returns extensions.http_header language sql as $$ select $1, $2 $$;
+      create function extensions.http_set_curlopt(a varchar, b varchar) returns boolean language plpgsql as $$ begin if a <> 'CURLOPT_TIMEOUT_MS' then raise exception 'an older build'; end if; return true; end $$;
       create table watch.calls (n serial, method text, uri text, headers text, body text); create table watch.answer (status int, until text);
-      create function watch.http(q watch.http_request) returns table (status int, headers watch.http_header[]) language plpgsql as $$ begin
+      create function extensions.http(q extensions.http_request) returns table (status int, headers extensions.http_header[]) language plpgsql as $$ begin
         insert into watch.calls (method, uri, headers, body) values (q.method, q.uri, q.headers::text, q.content);
         if (select a.status from watch.answer a) = 0 then raise exception 'could not reach it with %', q.headers::text; end if;
-        return query select a.status, array[row('GitHub-Authentication-Token-Expiration', a.until)::watch.http_header] from watch.answer a; end $$;
+        return query select a.status, array[row('GitHub-Authentication-Token-Expiration', a.until)::extensions.http_header] from watch.answer a; end $$;
       insert into watch.answer values (204, '2099-01-01 12:00:00 UTC');`);
     const beat = async (age, detail) => { await db.exec("set session_replication_role = 'replica'; delete from public.sync_state where kind = 'heartbeat'"); if (age) await db.query("insert into public.sync_state values ('heartbeat', now() - $1::interval, true, $2)", [age, detail || 'running']); await db.exec("set session_replication_role = 'origin'"); };
     const later = t => db.query("update watch.state set looked_at = looked_at - $1::interval, tried_at = tried_at - $1::interval, worked_at = worked_at - $1::interval", [t]);
@@ -239,7 +239,7 @@ const setup = o => {
     await db.exec('delete from watch.calls'); check('the test, for the day it goes live', [await one('select watch.github(true)'), await one('select body from watch.calls')], ['ok', '{"ref":"main","inputs":{"test":"true"}}']);
     await later('2 hours'); check('the timer has stopped: the app hears', await word(), 'stopped');
     // nobody signed in, whatever their role, and no stranger
-    const TRY = ['select * from watch.state', 'select watch.github()', 'select watch.tick()', "update watch.state set is_on = false", 'select * from watch.calls', "select watch.http_header('a', 'b')", 'select * from vault.decrypted_secrets', 'select * from cron.job'];
+    const TRY = ['select * from watch.state', 'select watch.github()', 'select watch.tick()', "update watch.state set is_on = false", 'select * from watch.calls', 'select * from vault.decrypted_secrets', 'select * from cron.job'];
     const shut = {};
     for (const who of ['anon', 'team', 'marketing', 'ops', 'admin', 'owner', 'helper']) {
       await db.exec(`set test.role = '${who === 'anon' ? '' : who}'; set role ${who === 'anon' ? 'anon' : 'authenticated'}`); let got = 0;
@@ -247,7 +247,7 @@ const setup = o => {
       shut[who] = [got, await db.query('select public.watch_clock() w').then(x => x.rows[0].w, () => 'refused')]; await db.exec("reset role; set test.role = ''");
     }
     check('a stranger, an agent and every other sign-in: nothing of it opens, and only the desktop app hears how it is', shut, { anon: [0, 'refused'], team: [0, null], marketing: [0, null], ops: [0, null], admin: [0, null], owner: [0, null], helper: [0, 'stopped'] });
-    await db.exec('drop table watch.calls, watch.answer; drop function watch.http(watch.http_request), watch.http_header(varchar, varchar), watch.http_set_curlopt(varchar, varchar); drop type watch.http_request, watch.http_header');   // the add-on's own, which goes with it
+    await db.exec('drop table watch.calls, watch.answer; drop function extensions.http(extensions.http_request), extensions.http_header(varchar, varchar), extensions.http_set_curlopt(varchar, varchar); drop type extensions.http_request, extensions.http_header');   // the add-on's own, which goes with it
     for (let i = 0; i < 2; i++) await db.exec(read('undo/' + clock.slice(0, 4) + '_undo.sql').replace('delete from vault.secrets', 'delete from vault.decrypted_secrets'));
     check('the clock undone, twice over: the schema, the question and the token are gone, and nothing else in the vault', [await one("select count(*)::int from pg_namespace where nspname = 'watch'"), await db.query('select public.watch_clock()').then(() => 'there', () => 'gone'), await one('select string_agg(name, \',\') from vault.decrypted_secrets'), await one('select string_agg(jobname, \',\') from cron.job')], [0, 'gone', 'something_else', 'someone else']);
 

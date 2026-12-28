@@ -11,8 +11,9 @@
 --   to stop it        update watch.state set is_on = false;      (true starts it again; nothing else changes)
 --   the token         a GitHub token for this repo alone (Actions: read and write), in Supabase's vault under the name github_watch. Nothing here
 --                     returns, stores or raises it; a call that fails leaves one word in watch.state.result.
---   who can reach it  nobody signed in, and no stranger: everything is in the schema `watch`, which no API role may use, the web caller (the
---                     `http` add-on) included. watch.github() takes no address: it knows one, this repo's one workflow.
+--   who can reach it  nobody signed in, and no stranger: everything is in the schema `watch`, which no API role may use. watch.github() takes no
+--                     address: it knows one, this repo's one workflow. The add-on it calls with (`http`) sits in `extensions`, where Supabase puts it
+--                     and lets no one take its rights away; the API opens only `public` and `graphql_public`, so nobody can reach it there.
 --   watch_clock()     the one thing outside it: the desktop app asks once a day whether the clock runs and the token works (helper/heartbeat.js).
 --
 --   Without a token, or with one that has run out, nothing breaks: no call is made or it is refused, and the app tells Matt once (a missing one only
@@ -22,14 +23,6 @@
 -- ============================================================
 create schema if not exists watch;
 revoke all on schema watch from public, anon, authenticated;
-
--- a private Postgres (the tests) has neither add-on
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'http' and extnamespace <> 'watch'::regnamespace) then raise exception 'the http add-on is already here, in another schema: look at who uses it first'; end if;
-  if exists (select 1 from pg_available_extensions where name = 'http' and installed_version is null) then execute 'create extension if not exists http with schema watch'; end if;
-  if exists (select 1 from pg_available_extensions where name = 'pg_cron' and installed_version is null) then execute 'create extension if not exists pg_cron'; end if;
-end $$;
 
 create table if not exists watch.state (
   one        boolean primary key default true check (one),
@@ -42,11 +35,25 @@ create table if not exists watch.state (
   tried_at   timestamptz,                                                    -- the last call to GitHub, or try at one
   result     text not null default 'no token' check (result in ('ok', 'no token', 'refused', 'no answer')),
   worked_at  timestamptz,
-  expires_at timestamptz                                                     -- the token's last day, as GitHub gives it
+  expires_at timestamptz,                                                    -- the token's last day, as GitHub gives it
+  added      text[] not null default '{}'                                    -- the add-ons this file switched on
 );
 alter table watch.state enable row level security;
 revoke all on watch.state from public, anon, authenticated;
 insert into watch.state (one) values (true) on conflict do nothing;
+
+-- the two add-ons, each only if it isn't here, and noted so that the undo takes away no other (a private Postgres, the tests, has neither).
+-- Supabase puts `http` in the schema `extensions` whatever it is told
+do $$
+declare a text;
+begin
+  foreach a in array array['http', 'pg_cron'] loop
+    if exists (select 1 from pg_available_extensions where name = a and installed_version is null) then
+      execute 'create extension ' || a || case when a = 'http' then ' with schema extensions' else '' end;
+      update watch.state set added = added || a;
+    end if;
+  end loop;
+end $$;
 
 -- start the check, or have it open its test issue; says how it went in one word
 create or replace function watch.github(test boolean default false) returns text
@@ -58,15 +65,15 @@ begin
     select btrim(decrypted_secret, E' \t\r\n') into pass from vault.decrypted_secrets where name = 'github_watch' limit 1;
     if coalesce(pass, '') = '' then return 'no token'; end if;
     begin
-      perform watch.http_set_curlopt('CURLOPT_TIMEOUT_MS', '10000');         -- its own limits are 5 seconds in all, and 1 to connect
-      perform watch.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '4000');
+      perform extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '10000');         -- its own limits are 5 seconds in all, and 1 to connect
+      perform extensions.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '4000');
     exception when others then null;   -- an older build knows only some of these
     end;
-    select h.status, h.headers into r from watch.http(row(
+    select h.status, h.headers into r from extensions.http(row(
       'POST', 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/actions/workflows/watch.yml/dispatches',
-      array[watch.http_header('Authorization', 'Bearer ' || pass), watch.http_header('Accept', 'application/vnd.github+json'), watch.http_header('User-Agent', 'workspace-watch')],
+      array[extensions.http_header('Authorization', 'Bearer ' || pass), extensions.http_header('Accept', 'application/vnd.github+json'), extensions.http_header('User-Agent', 'workspace-watch')],
       'application/json', case when test then '{"ref":"main","inputs":{"test":"true"}}' else '{"ref":"main"}' end
-    )::watch.http_request) h;
+    )::extensions.http_request) h;
   exception when others then
     return 'no answer';   -- never the error's own words
   end;

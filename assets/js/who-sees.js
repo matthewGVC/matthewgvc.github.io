@@ -61,6 +61,8 @@
      leadWarnings owner, admin, marketing        the Overview's and the Errors page's warning when a place leads come from goes quiet (stage 11d; the
                                                  lead tables let every team role but shared read the counts, the pages narrow it)
      editLeads    owner                          the list of where leads come from (lead_doors, owner-only), its table on the Errors page and the button to it
+     openLeads    owner, admin, ops              the links from a development's Leads card into Follow Up Boss, an ops manager's in their own markets only:
+                                                 lead_door_names() (0065) gives nobody else the address
      markStage    owner, admin, ops              say on a New York listing's page that it left the market or came back: ask_stage() (0043), which also holds
                                                  an ops manager to a listing in their own markets; Asana is then written by the desktop app, behind a switch
      fixOwnErrors ops                            claim and fix an Errors line on a listing in their own markets: can_fix_error() (0043). The Errors page
@@ -104,7 +106,7 @@
     /* the Errors page's line when the desktop app's questions to Claude were stopped for the day (helper/usage.js) */
     seeUsage: ['owner'],
     /* stage 11d: the lead warning is for the people who can act on it; the list of places is the owner's alone */
-    leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
+    leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: EDITORS,
     /* R3 (0043): a listing's leaving the market or coming back is asked for by the people who edit it; an ops manager also
        claims and fixes the Errors lines of listings in their own markets (the page checks the market, as the database does) */
     markStage: EDITORS, fixOwnErrors: ['ops'],

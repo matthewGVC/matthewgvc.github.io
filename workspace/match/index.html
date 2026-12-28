@@ -376,6 +376,7 @@
     // a link to paste somewhere else is copied from the line itself, before the button that goes there
     if (it.paste) main = '<button class="b sm quiet" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy link</button>' + main;
     var full = itText, few = here.btn && EF.brief(it);
+    if (few && it.offSince) few += ', and not on Elliman since ' + W.fmtDay(it.offSince);
     if (few) itText = few;
     var code = '<span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span>';
     var about = code + (few ? '<span>' + esc(full) + '</span>' : '') + (it.since ? '<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>' : '') + (it.who && it.who.length ? '<span class="names">' + esc(it.who.join(', ')) + '</span>' : '');
@@ -740,7 +741,7 @@
     if (!groups.length && !tests.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
     var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
     // how many of the count are this person's, and whose the rest are: an ops manager's developments are Jonathan's, and a few lines are Matt's own
-    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!ownOnly ? 'Matt' : n - mine === count(dev) ? 'Jonathan' : 'others');
+    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!ownOnly || !count(dev) ? 'Matt' : n - mine === count(dev) ? 'Jonathan' : 'others');
     var block = function (g, i, cut) {
       var many = g.items.length;
       var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
@@ -878,7 +879,7 @@
     var props = data.properties.map(only('properties')), devs = data.devProjects.map(only('dev_projects')), S = data.sees;
     if (!Object.keys(found).length) return '';
     var jobs = W.buildJobs({ properties: props, pitches: [], devProjects: devs, changes: [] }, today)
-      .filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && S.inList(j) && S.errorInScope({}, j) && (!market || j.market === market); });
+      .filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && S.inList(j) && S.errorInScope({}, j) && !GVC_SEES.isTest(j) && (!market || j.market === market); });
     var items = W.matchByJob(jobs, [], []).reduce(function (a, g) { return a.concat(g.items); }, []);
     if (!items.length) return '';
     return '<section class="card" id="dismissed" data-kind="dismissed"><div class="card-h"><div><h2>Dismissed</h2></div><span class="n">' + items.length + '</span></div><ul class="mm">' + items.map(function (it) {

@@ -313,6 +313,9 @@
     return (m.list || []).filter(function (x) { var k = d[x.key || x.code]; return !(k && same(k.values, x.values)); });
   }
 
+  /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
+  function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
+
   function datesOf(ms, today) {
     ms = ms || {};
     return Object.keys(DATE_LABEL).filter(function (k) { return ms[k] && ms[k].on; }).map(function (k) {
@@ -630,7 +633,7 @@
         deStatus: p.de_status || de.status || null, deId: p.de_listing_id || null, listingUrl: core.listingUrl || de.listingUrl || null,
         folder: p.drive_folder || null, folderState: p.folder_state, pitchedOn: pitchedOn,
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
-        dates: datesOf(p.milestones, today), match: match, mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
+        dates: datesOf(p.milestones, today), match: match, offSince: offSinceOf(p.match), mismatches: match.length, asanaUrl: asanaUrlOf(p), asanaGone: !!(p.asana && p.asana.gone), saleRent: saleRentOf(p), agents: namesOf(core), agentIds: (core.agentIds || []).slice(), suggestedAgentIds: (core.suggestedAgentIds || []).slice(), stale: staleOf(p, sheets).stale, stalePieces: staleOf(p, sheets).stalePieces,
         activity: (p.scan && p.scan.weeks) || {}, flags: flags, last: dates.length ? dates[dates.length - 1] : null,
         href: 'job/?listing=' + encodeURIComponent(p.slug), version: p.version,
         closed: CLOSED.indexOf(p.stage) !== -1, archivedWhy: isArchived(p) ? archivedWhy(p, closedOn, movedOn) : null,
@@ -934,7 +937,8 @@
         return { job: j.name, href: j.href, id: m.owner ? m.owner.id : j.id, table: m.owner ? m.owner.table : j.type === 'development' ? 'dev_projects' : j.type === 'pitch' && !j.fromDeal ? 'pitches' : 'properties',
           code: m.code, key: m.key || m.code, text: m.text, since: m.since || null, asanaUrl: (m.owner && m.owner.asanaUrl) || j.asanaUrl || null,
           paste: m.values && typeof m.values.paste === 'string' ? m.values.paste : null,
-          fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice(), help: m.help, toMatt: !!m.toMatt };
+          fixAt: FIX.indexOf(m.fixAt) === -1 ? 'Matt' : m.fixAt, who: (m.who || []).slice(), help: m.help, toMatt: !!m.toMatt,
+          offSince: (m.code === 'M9' && m.values && day(m.values.lastSeen)) || undefined };   // an ended exclusive that has left Elliman too
       });
       if (!items.length) return;
       // the header's "Asana names ..." never lists Matt for a line that goes to him (stage 6, decision 38)
@@ -1021,9 +1025,9 @@
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
   /* "Not on Elliman since 20 Dec" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
-     when the exclusive has ended too, in the same words, for its page */
+     when the exclusive has ended too (offSince, kept when that line is dismissed: it was the exclusive that was answered), in the same words, for its page */
   function offElliman(j) {
-    var on = [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
+    var on = (j && j.offSince) || [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
     return on ? 'Not on Elliman since ' + fmtDay(on) : '';
   }
   /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since 20 Dec", "Elliman: not linked" (soon: one that needs a look) */

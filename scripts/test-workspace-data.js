@@ -878,6 +878,9 @@ check('a one-house development that is a possible return keeps its house as its 
   const m9 = [{ code: 'M9', values: { exclusiveExpiresOn: '2026-09-20' } }];
   check('keyDate: an exclusive that ended on an Active listing (the Errors line M9) is late', kd({ match: m9, dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2026-09-20')] }), ['late', 'Exclusive ended 20 Sep']);
   { const u = W.comingUp([J({ name: 'Ex', match: m9 })], T, 14); check('comingUp: it is among the late ones, marked as ended', u.late.map(l => [l.job.name, l.label, l.on, l.ended]), [['Ex', 'Exclusive ended', '2026-09-20', true]]); }
+  { const v = { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-10' };
+    const [ended] = W.buildJobs({ properties: [{ id: 'q9', slug: 'q9', label: '9 Gone St - 1A', market: 'NYC', stage: 'Live', core: {}, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: v }], dismissed: { M9: { values: v, reason: 'signed' } } } }], pitches: [], devProjects: [], changes: [] }, '2026-12-28');
+    check('offElliman: an ended exclusive answered on Errors still says the listing has left Elliman', [ended.match.length, /^Not on Elliman since /.test(W.offElliman(ended))], [0, true]); }
   check('offElliman: the sentence for the listing\'s page, from its Errors line', [W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })), W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2025-12-10' } }] })), W.offElliman(J({})), W.offElliman(null)],
     ['Not on Elliman since 10 Dec', 'Not on Elliman since 10 Dec 2025', '', '']);
   check('lateDevs: only developments whose next step is overdue', W.lateDevs([J({ name: 'l', match: m9 }), J({ name: 'a', type: 'development', next: { overdue: true } }), J({ name: 'b', type: 'development', next: { overdue: false } }), J({ name: 'c', type: 'development' })]).map(j => j.name), ['a']);

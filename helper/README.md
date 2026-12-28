@@ -486,7 +486,7 @@ exit ends it). Run it from the main repo folder.
   `--write` is one sync after that. Needs `asanaToken` in the helper's config. Each sync puts every deal it
   makes on its place (`place-store.js`), and fills the place of a linked row that has none. Every
   List-Side Lead appears as a deal at the Pitch stage (a lost one, Graveyard, archives; back in Asana,
-  it comes back); a Lead with no street number is listed as not linked on every run instead. A new
+  it comes back); a Lead with no street number is neither made nor listed until it is a listing. A new
   listing at an address whose deals are all Sold, Rented or Off market is a new deal on the same place,
   with the newest earlier deal's blank place facts and the folder of the newest one that has a folder;
   a sale and a rental of one unit share one place. Our own purchases (Buy Side at a development's lot

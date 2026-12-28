@@ -16,6 +16,7 @@
    ============================================================ */
 'use strict';
 const W = require('../../assets/js/workspace-data.js');
+const NAMING = require('../../assets/js/naming.js');
 
 const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
@@ -56,6 +57,12 @@ function homeDates(list, name) {
 }
 function cleanNames(jobs, rows) {
   const flagged = {};
+  // a Lead gets no such line until it is a listing (2026-12-28), so its name is put to the rule here
+  (rows.properties || []).forEach(p => {
+    if (p.stage !== 'Pitch') return;
+    const n = NAMING.ruleName((p.asana || {}).name || p.label, { market: p.market, cityHood: ((p.asana || {}).fields || {})['📍 City/Hood'], rental: p.kind === 'rental', devHouse: !!p.dev_project_id });
+    if (!n || !n.sure || n.town) flagged[p.id] = true;   // a word it read as a town can be a surname
+  });
   [].concat(rows.properties || [], rows.pitches || []).forEach(p => { if (((p.match || {}).list || []).some(m => m.code === 'M30')) flagged[p.id] = true; });
   return jobs.map(j => flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }

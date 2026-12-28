@@ -266,6 +266,8 @@ check('M8: old scan (list of pieces) never checks the postcard', has(M.check(job
   const both = M.check(job(ended), ctx({ now: N, deSeen: seen(at('15')) }));
   check('M9 and M44: an ended exclusive that left Elliman is one line, which says both', [has(both, 'M44').length, has(both, 'M9').map(m => [m.text, m.values])],
     [0, [['Asana\'s exclusive expired on 14 Oct while the listing is Live, and it has not been on Elliman since 15 Oct. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }]]]);
+  { const kept = has(both, 'M9').map(m => Object.assign({}, m)), again = has(M.check(job(Object.assign({ match: { list: kept, dismissed: {} } }, ended)), ctx({ now: N, deSeen: null })), 'M9');
+    check('M9 and M44: Elliman could not be read this time: the line stays as it was, so a dismissal of it holds', again.map(m => [m.text, m.values]), kept.map(m => [m.text, m.values])); }
   check('M44: the exclusive still running: its own line', has(M.check(job({ milestones: { exclusiveExpiresOn: { on: '2026-12-14', planned: true } } }), ctx({ now: N, deSeen: seen(at('15')) })), 'M44').length, 1);
 
   const sheet = JSON.parse(JSON.stringify(job().asana.checklist));
@@ -276,6 +278,9 @@ check('M8: old scan (list of pieces) never checks the postcard', has(M.check(job
   const DEV = 'GVC - New Jersey/New Development/12 Example Ln';
   const house = (folder, over) => { const l = M.check(job(Object.assign({ dev_project_id: 'dv1', asana_gid: '9000000000001', drive_folder: null, folder_state: 'unlinked', scan: { candidate: folder } }, over || {})), ctx({ now: N, devs: [{ id: 'dv1', drive_folder: DEV }] })); return [has(l, 'M18').length, has(l, 'M6').length]; };
   check('M18: the development\'s own folder is never offered as a house\'s', [house(DEV), house(DEV + '/House 1')], [[0, 1], [1, 0]]);
+
+  const m6 = (o) => has(M.check(job(Object.assign({ asana_gid: '9000000000001' }, o)), ctx({ now: N })), 'M6').map(m => !!m.toMatt);
+  check('M6: a folder only Matt can link is Matt\'s own line; one an ops manager can make is not', [m6({ folder_state: 'broken' }), m6({ dev_project_id: 'dv1', drive_folder: null, folder_state: 'unlinked' }), m6({ drive_folder: null, folder_state: 'unlinked' })], [[true], [true], [false]]);
 
   const gone = st => M.checkDeListing({ de_listing_id: '1', gvc_listed: true, raw: { status: st } });
   check('M2: a home already Rented or Sold at Elliman is not asked for in Asana', ['Rented', 'Sold', 'Active'].map(s => !!gone(s)), [false, false, true]);

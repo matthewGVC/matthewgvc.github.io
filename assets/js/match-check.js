@@ -68,6 +68,9 @@
    disagree (a linking problem, not a price one). M11 fires only when Asana
    names an agent who is not among the confirmed ones (a subset is fine).
 
+   No line where there is nothing left to do (2026-12-28): M1 once Elliman itself has stopped showing the listing; M2 for a home
+   Elliman shows as sold, rented or closed; M8's "tick it off" half once there is a deal (Prep and Live only).
+
    Grace periods (globals): Asana ahead of DE 14 days (M1),
    milestone overdue 14 days (M12), file on Drive 7 days (M8), dates 3 days (M5).
    M1 counts its grace from Asana's status date; with none (the
@@ -91,6 +94,7 @@
      M18  No folder is linked, but the nightly scan found one on Drive that looks
           like this job's (scan.candidate, helper/scan.js, the same matching as
           the Link folder suggestions). Takes M6's place; fix in the workspace.
+          Never a development's own folder, for one of its houses (2026-12-28).
           A guess by the AI pass (scan.candidateBy 'ai', D123) says so, with the
           model's reason (candidateWhy): check it before linking.
      M19  Probably the same listing: a DE listing at the job's building with no
@@ -456,7 +460,7 @@
     var now = ctx.now ? +new Date(ctx.now) : Date.now(), d = today(ctx.now);
     if (a && a.relistAt && !isNaN(Date.parse(a.relistAt)) && days(MAP.localDay(a.relistAt), d) <= GRACE_AHEAD) return null;
     if (!ctx.deSeen) {
-      var old = (((ctx.prev || job.match || {}).list) || []).filter(function (m) { return m.code === 'M44'; })[0];
+      var old = (((ctx.prev || job.match || {}).list) || []).filter(function (m) { return (m.code === 'M44' || m.code === 'M9') && m.values && m.values.lastSeen; })[0];   // M9 carries it when the exclusive ended too
       return (old && old.values && old.values.lastSeen) || null;
     }
     var seen = ctx.deSeen.get(job.de_listing_id);
@@ -660,9 +664,9 @@
         add('M35', 'M35', 'No Drive folder is linked. One would go at ' + wg.path + '. ' + (wg.certain ? 'It is being made for you.' : (wg.why ? String(wg.why).replace(/\.?\s*$/, '.') + ' ' : '') + 'Check the place, then press Make its folder.'),
           { path: wg.path, type: wg.type || null, address: wg.address || null, unit: wg.unit || null, town: wg.town || null, why: wg.why || null, certain: !!wg.certain, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
       } else if (!job.drive_folder || job.folder_state === 'unlinked') {
-        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + (job.dev_project_id ? '. Matt links its folder on its page.' : '. On its page, Matt can link its folder, or an ops manager can make one.'), { folder: null, stage: stage }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'No Drive folder is linked, and the listing is ' + stagePhrase(stage) + (job.dev_project_id ? '. Matt links its folder on its page.' : '. On its page, Matt can link its folder, or an ops manager can make one.'), { folder: null, stage: stage }, 'Drive', null, job.dev_project_id ? toMatt(true) : { help: cardOf(job, a) });
       } else if (job.folder_state === 'broken') {
-        add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Matt links it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, { help: cardOf(job, a) });
+        add('M6', 'M6', 'The linked Drive folder can\'t be found any more. Matt links it again on its page.', { folder: job.drive_folder, broken: true }, 'Drive', null, toMatt(true));
       }
     }
     var aDrive = f['🛜 Google Drive Link'] || null;

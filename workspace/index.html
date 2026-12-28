@@ -538,7 +538,7 @@ a.ov-more{display:flex;align-items:center}
     if (data.claims) { live = {}; data.claims.forEach(function (c) { if (c && (c.claimed_at || c.fixed_at)) live[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; }); }
     var n = function (j) {
       return (j.match || []).filter(function (m) {
-        return S.errorInScope(m, j) && !m.toMatt && !(live && live[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
+        return S.errorToFix(m, j) && !(live && live[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
       }).length;
     };
     return theirListings().filter(function (j) { return !j.closed; }).map(function (j) { return [j, n(j)]; }).filter(function (x) { return x[1]; })

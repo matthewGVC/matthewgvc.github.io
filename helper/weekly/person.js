@@ -175,7 +175,7 @@ async function build(rows, who, o) {
   if (S.can('fixOwnErrors') && !S.can('fixErrors')) {
     const taken = {}, SAID = { M9: 1, M34: 1, M27: 1, M28: 1 };   // an exclusive or a closing is a group, or a date ahead, of its own
     (rows.claims || []).forEach(c => { if (c && (c.claimed_at || c.fixed_at)) taken[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; });
-    const open = j => (j.match || []).filter(m => S.errorInScope(m, j) && !m.toMatt && !SAID[m.code] &&
+    const open = j => (j.match || []).filter(m => S.errorToFix(m, j) && !SAID[m.code] &&
       !taken[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
     group('open', 'Still open in Asana', 'Sold or rented. Mark each task complete, unless it is waiting on its commission or a review.',
       all.filter(keep).filter(j => listing(j) && S.inState(j) && (j.match || []).some(m => m.code === 'M28' && S.errorInScope(m, j) && !taken['properties|' + j.id + '|' + (m.key || m.code)])).sort(byName).map(j => Object.assign(name(j), whose(j), taskOf[j.id] ? { href: ASANA + '0/' + taskOf[j.id] } : {})));

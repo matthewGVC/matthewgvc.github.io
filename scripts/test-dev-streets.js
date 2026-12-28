@@ -56,7 +56,7 @@ async function sync(seed, tasks, o) {
   /* ---------- the street list ---------- */
   const tower = dev('sample-tower', '40 Sample Blvd', 'Delray Beach', { label: 'Sample Tower', market: 'FL', facts: { kind: 'multi' } });
   check('a development\'s streets: the list in code, and its own', [DA.ofDev({ slug: 'casa-avenida' }), DA.ofDev(tower), DA.ofDev({ slug: 'x' }), DA.ofDev(null)], [['102 SE 5th Ave'], ['40 Sample Blvd'], [], []]);
-  check('no development given: the list in code', DA.streets(), [{ street: '102 SE 5th Ave', slug: 'casa-avenida' }, { street: '200 E Boca Raton Rd', slug: 'le-reve' }, { street: '77 Ridge Rd', slug: 'opus' }, { street: '298 Westwood Ave', slug: 'westwood' }]);
+  check('no development given: the list in code', DA.streets(), [{ street: '102 SE 5th Ave', slug: 'casa-avenida' }, { street: '200 E Boca Raton Rd', slug: 'le-reve' }, { street: '77 Ridge Rd', slug: 'opus', town: 'North Arlington' }, { street: '298 Westwood Ave', slug: 'westwood' }]);
   check('a building\'s own street is one its units are listed at; a house\'s and an archived one\'s are not',
     DA.streets([tower, dev('9-sample-ct', '9 Sample Ct', 'Rumson'), dev('old-tower', '41 Sample Blvd', 'Delray Beach', { facts: { kind: 'multi' }, archived_at: NOW })]).slice(4), [{ street: '40 Sample Blvd', slug: 'sample-tower', town: 'Delray Beach' }]);
   check('today\'s developments, read with their rows: the same list', DA.streets([{ slug: 'casa-avenida', facts: { kind: 'multi', town: 'Delray Beach' } }, { slug: 'le-reve', facts: null }]), DA.streets());

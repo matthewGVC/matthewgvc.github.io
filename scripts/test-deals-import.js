@@ -106,6 +106,24 @@ const FILES = () => ({
   backup('supabase-backup-future', -30, { deal_records: 0, deal_parties: 0 });
   check('backup: one dated in the future does not count', I.freshBackup(tmp, NOW), false);
 
+  /* ---------- a deal fell through, then its tab holds a new buyer's contract (0065) ---------- */
+  {
+    const files = { P: { 'One': sheet('100 Example Street', '4A', 'Jo Buyer', 1000000).concat([['Signed Contract:', '11/3/2026']]) }, C: { 'Two': sheet('200 Sample Avenue', '2B', 'Lee Buyer', 2000000) } }, db = fakeDb();
+    backup('supabase-backup-fell', 5, { deal_records: 0, deal_parties: 0 });
+    const go = () => I.run(base({ sheets: fakeSheets(files), db, apply: true })), one = () => db.t.deal_records.filter(r => r.source === 'nyc-progress');
+    const buyers = id => db.t.deal_parties.filter(p => p.deal_id === id && p.role === 'purchaser').map(p => p.name);
+    await go(); Object.assign(one()[0], { fell_at: '2026-12-02T03:00:00Z', fell_from: 'p1' });   // 1 December in New York
+    files.P.One[7][1] = 1100000; let n = await go();
+    check('fell through, the same contract: the record is changed in place and keeps its mark', [n.setAside, n.changed, one().length, one()[0].sale_price, !!one()[0].fell_at], [0, 1, 1, 1100000, true]);
+    files.P.One[4][1] = 'Kim Newbuyer'; files.P.One[11][1] = '12/20/2026'; const dry = await I.run(base({ sheets: fakeSheets(files), db }));
+    check('the dry run counts it and writes nothing', [dry.setAside, dry.fresh, one().length], [1, 1, 1]);
+    n = await go(); const [old, now] = one();
+    check('a later contract is a new deal: the first record is set aside whole, still marked, and the tab starts a new one', [n.setAside, n.fresh, n.changed, n.failed, one().length, old.source_tab, !!old.gone_at, old.fell_at, old.contract_date, old.sale_price, buyers(old.id), now.source_tab, now.fell_at || null, now.contract_date, buyers(now.id)],
+      [1, 1, 0, [], 2, 'One (fell through 2026-12-01)', true, '2026-12-02T03:00:00Z', '2026-11-03', 1100000, ['Jo Buyer'], 'One', null, '2026-12-20', ['Kim Newbuyer']]);
+    n = await go(); check('and the next run changes nothing', [n.unchanged, n.gone, n.setAside, one().length], [2, 0, 0, 2]);
+    fs.rmSync(path.join(tmp, 'supabase-backup-fell'), { recursive: true });
+  }
+
   /* ---------- the dry run writes nothing ---------- */
   {
     const db = fakeDb(), sheets = fakeSheets(FILES());

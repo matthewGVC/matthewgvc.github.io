@@ -9,8 +9,8 @@
 --                        deal, because nobody can tell whose sheet it is. Going back into a deal within 2 hours was a wrong move put right,
 --                        so the marks that listing made are cleared; later than that it is a new deal and the old one stays.
 --                        Coming off the market from a deal marks nothing. It can never stop a stage from being saved: a fault is a warning.
---   deal_record_stamp    0040's, and: a change of the mark alone is not a correction (the importer must still be able to change the record), and a
---                        contract date later than the mark means the tab holds a new deal, so the mark goes.
+--   deal_record_stamp    0040's, and: a change of the mark alone is not a correction: the importer must still be able to change the record.
+--                        (When the same tab later holds a new contract, helper/deals/import.js sets the old record aside and starts a new one.)
 --   deal_back(id)        the undo, for the people who read that deal sheet (never the desktop app).
 --   lead_door_names()    0038's, and: a place's Follow Up Boss list address goes to the owner, to admins, and to an ops manager for the places in
 --                        their own markets (it was the owner's alone). Everyone else still gets none. Nothing is written to Follow Up Boss.
@@ -63,10 +63,6 @@ begin
     new.version := old.version + 1;
     v_mark_only := new.fell_at is distinct from old.fell_at
       and to_jsonb(new) - array['fell_at', 'fell_from', 'updated_at', 'updated_by', 'version'] = to_jsonb(old) - array['fell_at', 'fell_from', 'updated_at', 'updated_by', 'version'];
-    if new.fell_at is not null and new.contract_date is distinct from old.contract_date
-       and new.contract_date > (new.fell_at at time zone 'America/New_York')::date then
-      new.fell_at := null; new.fell_from := null;
-    end if;
   end if;
   if public.member_role() = 'owner' and pg_trigger_depth() = 1 and not v_mark_only then new.corrected_at := now(); end if;
   return new;

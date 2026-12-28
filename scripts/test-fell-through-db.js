@@ -72,11 +72,22 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
     check('the undo: the owner, an admin and that market\'s ops manager; nobody else, the desktop app included; never a correction', got, { matthew: Y, helper: N, admin: Y, opsnyc: Y, opsfl: N, mktg: N, agent: N, stranger: N, anon: N });
     check('an unknown record is refused', await ok('matthew', "select public.deal_back('00000000-0000-4000-8000-000000000009')"), false);
   }
+  { // moved to Active by mistake, put back after more than two hours: the mark stays until a person takes it off, and then all is as before
+    const p = await place(), l = await listing(p, 'In contract'), d = await sheet(p, { contract_date: '2026-11-03' }); await to(l, 'Live');
+    await sup("update public.deal_records set fell_at = now() - interval '5 hours' where id = $1", [d]); await to(l, 'In contract'); const kept = await fell(d);
+    await as('opsnyc', 'select public.deal_back($1)', [d]); const r = await rec(d);
+    check('a mistake put right late: still marked, then the button clears it, and the sheet is as it was', [kept, r.fell_at, r.fell_from, r.c, r.corrected_at], [true, null, null, '2026-11-03', null]);
+  }
+  { // a new buyer later: the first record stays marked through every move, and the next one is marked by its own fall only
+    const p = await place(), l = await listing(p, 'In contract'), first = await sheet(p, { contract_date: '2026-09-01' }); await to(l, 'Live');
+    await sup("update public.deal_records set fell_at = '2026-10-01T15:00:00Z' where id = $1", [first]);
+    await to(l, 'Accepted offer'); const second = await sheet(p, { contract_date: '2026-12-10' }); await to(l, 'In contract'); await to(l, 'Sold');
+    check('a new buyer after a deal that fell through: the first record stays marked, the new one is not', [await fell(first), await fell(second)], [true, false]);
+  }
   { // the importer and the owner's corrections
     const p = await place(), l = await listing(p, 'Live'), d = await sheet(p, { contract_date: '2026-11-03', fell_at: '2026-12-01T15:00:00Z', fell_from: l });
-    const imp = (set, a) => as('helper', 'update public.deal_records set ' + set + ' where id = $1 returning id', [d].concat(a || []));
-    await imp("source_hash = 'h2'"); await imp("contract_date = '2026-12-01'"); check('the same tab changed, its contract day no later than the mark: the mark stays', await fell(d), true);
-    await imp("contract_date = '2026-12-20'"); check('a later contract day is a new deal in that tab: the mark goes', [await fell(d), (await rec(d)).fell_from], [false, null]);
+    await as('helper', "update public.deal_records set contract_date = '2026-12-20', source_tab = 'aside', gone_at = now() where id = $1", [d]);
+    check('the import may change a marked record, and never takes the mark off', [await fell(d), (await rec(d)).fell_from === l], [true, true]);
     await as('matthew', 'update public.deal_records set sale_price = 5 where id = $1', [d]); check('the owner\'s own change of a record is still a correction', !!(await rec(d)).corrected_at, true);
     const g = await listing(await place(), 'Live'), e = await sheet(p, { fell_at: '2026-12-01', fell_from: g }); await sup('delete from public.properties where id = $1', [g]);
     check('a listing deleted leaves the deal fallen through', [await fell(e), (await rec(e)).fell_from], [true, null]);

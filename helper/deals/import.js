@@ -22,7 +22,9 @@
 
    One row per tab, known by its file and title. A tab that changed is written again; one no longer in its file is
    marked gone, never deleted; a record the owner has corrected is never touched (if it was marked gone before he
-   corrected it, it stays so). A record's hash is cleared first and written last, so a run that stopped halfway
+   corrected it, it stays so). A tab whose deal fell through (fell_at, 0065) and that now has a contract signed after
+   that day holds a new deal: the old record is set aside for good under its own title, and the tab starts a new one.
+   A record's hash is cleared first and written last, so a run that stopped halfway
    leaves a record the next run does again. The command ends with exit code 1 when a write failed, a tab
    or file could not be read or parsed, or the run stopped early. A record's hash also covers the place and
    building it matched, so a record is written again when the workspace later gains its place.
@@ -84,16 +86,20 @@ function freshBackup(exportsDir, now) {
   });
 }
 
+/* a deal that fell through, and its tab now has another contract date, after New York's day of that: a new deal in the same tab */
+const nyDay = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+const nextDeal = (row, record) => !!(row && row.fell_at && record.contract_date && record.contract_date !== row.contract_date && record.contract_date > nyDay(row.fell_at));
+
 /* o: { sheets, db, ids, apply, exportsDir, now?, sleep?, caps? } → the counts */
 async function run(o) {
   const caps = Object.assign({}, CAPS, o.caps), now = o.now || (() => Date.now());
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const n = { apply: !!o.apply, tablesExist: true, files: 0, tabs: 0, requests: 0, unread: [], unparsed: [], empty: 0, notSheets: 0, titleRefused: 0, parsed: 0,
-    fresh: 0, changed: 0, unchanged: 0, gone: 0, heldBack: 0, failed: [], people: 0, valuesDropped: 0, labelsDropped: 0,
+    fresh: 0, changed: 0, unchanged: 0, gone: 0, setAside: 0, heldBack: 0, failed: [], people: 0, valuesDropped: 0, labelsDropped: 0,
     sides: { list: 0, buy: 0, both: 0, unknown: 0 }, placesMatched: 0, buildingsMatched: 0, stopped: null, written: { records: 0, people: 0 } };
 
   let existing = [];
-  try { existing = await o.db.select(RECORDS, {}, 'id,source,source_tab,source_hash,version,corrected_at,gone_at'); }
+  try { existing = await o.db.select(RECORDS, {}, 'id,source,source_tab,source_hash,version,corrected_at,gone_at,contract_date,fell_at'); }
   catch (e) { if (e && e.status === 404) n.tablesExist = false; else throw plain('The database could not be read.'); }
   if (o.apply && !n.tablesExist) throw plain('The deal tables are not in the database yet: apply the migration first.');
   if (o.apply && !freshBackup(o.exportsDir, now())) throw plain('No backup from the last hour holds the deal tables. Run node helper/backup.js --out <a new folder in exports> first.');
@@ -145,12 +151,16 @@ async function run(o) {
       if (want.record.place_id) n.placesMatched++;
       if (want.record.building_id) n.buildingsMatched++;
 
-      const row = have.get(source + '\n' + tab);
+      let row = have.get(source + '\n' + tab);
       if (row && row.corrected_at) { n.heldBack++; continue; }
       if (row && row.source_hash === want.hash && !row.gone_at) { n.unchanged++; continue; }
+      const aside = nextDeal(row, want.record) ? row : null;
+      if (aside) { n.setAside++; row = null; }
       if (row) n.changed++; else n.fresh++;
       if (!o.apply) continue;
       try {
+        // the old deal keeps its people and its mark and frees the tab's title; a run that stops right here adds the new one next time
+        if (aside) await o.db.update(RECORDS, { id: aside.id }, { source_tab: tab + ' (fell through ' + nyDay(aside.fell_at) + ')', gone_at: aside.gone_at || new Date(now()).toISOString() }, { version: aside.version });
         let dealId, version;
         if (row) {
           // the old hash goes first, so a run that stops anywhere after this line is done again; the version makes a
@@ -193,7 +203,7 @@ function report(n) {
     'files read ' + n.files + ', tabs ' + n.tabs + ', requests to Google ' + n.requests,
     'empty tabs ' + n.empty + ', tabs that are not deal sheets ' + n.notSheets + ', titles refused ' + n.titleRefused,
     'could not be read ' + list(n.unread) + ', could not be parsed ' + list(n.unparsed),
-    'deal sheets parsed ' + n.parsed + ': new ' + n.fresh + ', changed ' + n.changed + ', unchanged ' + n.unchanged + ', held back as corrected ' + n.heldBack + ', gone from their file ' + n.gone,
+    'deal sheets parsed ' + n.parsed + ': new ' + n.fresh + ', changed ' + n.changed + ', unchanged ' + n.unchanged + ', held back as corrected ' + n.heldBack + ', gone from their file ' + n.gone + ', set aside because the tab holds a new deal ' + n.setAside,
     'people rows ' + n.people + '; side: list ' + n.sides.list + ', buy ' + n.sides.buy + ', both ' + n.sides.both + ', unknown ' + n.sides.unknown,
     'matched to a place ' + n.placesMatched + ', to a building ' + n.buildingsMatched,
     'left out: ' + n.valuesDropped + ' values with a private number or word, ' + n.labelsDropped + ' lines not on the kept list',

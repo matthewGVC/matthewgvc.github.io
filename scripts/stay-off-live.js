@@ -9,7 +9,7 @@
 const fs = require('fs'), dns = require('dns'), Module = require('module');
 
 const LOCAL = ['localhost', '127.0.0.1', '[::1]'];
-const LIBRARIES = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];   // public files the pages load; nothing of ours is there
+const LIBRARIES = ['cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com', 'api.mapbox.com'];   // public files the pages load; nothing of ours is there (Mapbox: Map Studio's map code; a search or a map needs a key, and the tests have none)
 const HELPER = 47610;                                                                  // the desktop app the team's PC is really running
 const MARK = '[asked for something live] ';
 
@@ -33,11 +33,19 @@ dns.promises.lookup = function (host) { return allowed(host) ? lookupP.apply(dns
 const RULES = [].concat(['localhost', '127.0.0.1', '[::1]'].map(h => 'MAP ' + h + ':' + HELPER + ' ~NOTFOUND'),
   LOCAL.concat(LIBRARIES).map(h => 'MAP ' + h + ' ' + h), ['MAP * ~NOTFOUND']).join(', ');
 
+/* What nearly every page asks for, answered as a made-up sign-in is answered: a sign-out is heard, nobody is known, and Drive's
+   viewer is an empty page. Set before any of the test's own stand-ins, so the test's always win. */
+const no = { status: 403, contentType: 'application/json', body: '{"code":403,"error_code":"bad_jwt","msg":"a made-up sign-in"}' };
+const STAND_INS = [['**/auth/v1/logout**', { status: 204 }], ['**/auth/v1/user', no], ['**/functions/v1/drive-token', no],
+  ['https://drive.google.com/**', { status: 200, contentType: 'text/html', body: '<title>Drive</title>' }]];
+async function standIn(ctx) { for (const [at, answer] of STAND_INS) await ctx.route(at, r => r.fulfill(answer)); return ctx; }
+
 function watch(ctx) {
   ctx.on('requestfailed', r => {
     const f = r.failure();
     if (!f || !/ERR_NAME_NOT_RESOLVED/.test(f.errorText)) return;
     let u; try { u = new URL(r.url()); } catch (e) { return; }
+    if (+u.port === HELPER) return;   // a PC with no desktop app is an ordinary one: refused, and nothing to list
     tell(r.method() + ' ' + u.host + (/supabase\.co$/.test(u.host) ? u.pathname : ''));   // the path only for our own database: no query, it can hold a token
   });
   return ctx;
@@ -51,8 +59,8 @@ function guard(pw) {
     const b = await launch.call(type, Object.assign({}, o, { args: ((o && o.args) || []).concat('--host-resolver-rules=' + RULES) }));
     const newContext = b.newContext, newPage = b.newPage;
     let within = false;   // newPage makes its own context, sometimes through newContext
-    b.newContext = async function () { const c = await newContext.apply(b, arguments); return within ? c : watch(c); };
-    b.newPage = async function () { within = true; let p; try { p = await newPage.apply(b, arguments); } finally { within = false; } watch(p.context()); return p; };
+    b.newContext = async function () { const c = await newContext.apply(b, arguments); return within ? c : standIn(watch(c)); };
+    b.newPage = async function () { within = true; let p; try { p = await newPage.apply(b, arguments); } finally { within = false; } await standIn(watch(p.context())); return p; };
     return b;
   };
   return pw;

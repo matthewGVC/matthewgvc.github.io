@@ -23,13 +23,15 @@ const DB = 'nothing-real.supabase.co';   // a made-up project: refused by name, 
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   const base = 'http://localhost:' + srv.address().port;
   const code = "(async (o) => { const { chromium } = require('playwright'), b = await chromium.launch(); for (const p of [await b.newPage(), await (await b.newContext()).newPage()]) { await p.goto(o); " +
-    "console.log(await p.evaluate(() => fetch('https://" + DB + "/auth/v1/logout?scope=secret', { method: 'POST' }).then(() => 'reached', () => 'refused'))); " +
+    "console.log(await p.evaluate(() => fetch('https://" + DB + "/storage/v1/object?key=secret', { method: 'POST' }).then(() => 'reached', () => 'refused'))); " +
     "console.log(await p.evaluate(() => fetch('http://localhost:47610/health').then(() => 'reached', () => 'refused'))); " +
     "await p.route('**/rest/v1/**', r => r.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*' }, body: 'stand-in' })); " +
-    "console.log(await p.evaluate(() => fetch('https://" + DB + "/rest/v1/x').then(r => r.text(), () => 'refused'))); } await b.close(); })(" + JSON.stringify(base) + ")";
+    "console.log(await p.evaluate(() => fetch('https://" + DB + "/rest/v1/x').then(r => r.text(), () => 'refused'))); " +
+    "const out = () => p.evaluate(() => fetch('https://" + DB + "/auth/v1/logout?scope=local', { method: 'POST' }).then(r => r.status, () => 'refused')); console.log(await out()); " +
+    "await p.route('**/auth/v1/logout**', r => r.fulfill({ status: 200, body: 'the test' })); console.log(await out()); } await b.close(); })(" + JSON.stringify(base) + ")";
   const child = await new Promise(res => { const c = require('child_process').spawn(process.execPath, ['--require', path.join(__dirname, 'stay-off-live.js'), '-e', code], { cwd: __dirname, env: Object.assign({}, process.env, { NODE_OPTIONS: '' }) }); let out = '', err = ''; c.stdout.on('data', d => out += d); c.stderr.on('data', d => err += d); c.on('close', () => res({ out, err })); });
-  check('a page is refused the database and the real desktop app, and its stand-ins still answer', child.out.trim().split(/\s*\n\s*/), ['refused', 'refused', 'stand-in', 'refused', 'refused', 'stand-in']);
-  check('and it is named, without what it carried', [child.err.includes(G.MARK + 'POST ' + DB + '/auth/v1/logout'), child.err.includes('localhost:47610'), /secret/.test(child.err)], [true, true, false]);
+  check('a page is refused the database and the real desktop app, its stand-ins still answer, a sign-out is heard, and the test\'s own answer wins', child.out.trim().split(/\s*\n\s*/), ['refused', 'refused', 'stand-in', '204', '200', 'refused', 'refused', 'stand-in', '204', '200']);
+  check('and it is named, without what it carried', [child.err.includes(G.MARK + 'POST ' + DB + '/storage/v1/object'), child.err.includes('localhost:47610'), /secret/.test(child.err)], [true, false, false]);
   srv.close();
 
   console.log(passed + ' passed' + (bad.length ? ', ' + bad.length + ' failed\n  FAIL ' + bad.join('\n  FAIL ') : ''));

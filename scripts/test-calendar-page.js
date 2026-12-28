@@ -155,7 +155,7 @@ async function open(browser, opts) {
     rows = rows.slice(off, lim ? off + +lim : undefined);
     (T.__asked = T.__asked || []).push([table, ord, lim, off, u.search]);
     // a properties read that asks for only the deal's agents (core->agentIds) gets them as agent_ids and no core, as the database answers
-    if (table === 'properties' && /core->agentIds/.test(decodeURIComponent(u.search))) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }); delete o.core; return o; });
+    if (table === 'properties' && /core->agentIds/.test(decodeURIComponent(u.search))) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }, /suggested:core/.test(decodeURIComponent(u.search)) ? { suggested: (x.core || {}).suggestedAgentIds || null } : {}); delete o.core; return o; });
     if (table === 'calendar_events' && opts.eventsFail) return r.fulfill({ status: opts.eventsFail, contentType: 'application/json', body: JSON.stringify({ message: 'relation calendar_events does not exist' }) });
     if (table === 'calendar_events' && /starts_at=/.test(u.search)) {
       T.__maxStart = Math.max(T.__maxStart || 0, ...rows.map(x => Date.parse(x.starts_at)));
@@ -733,7 +733,8 @@ function part(n) {
   phoneRows.calendar_events.push(mk('c9', 1, { title: 'C9 called off', kind: 'listing_showing', cancelled: true }));
   const ends = (id, stage, o) => Object.assign({ id, slug: id, label: id + ' Example St', kind: 'rental', market: 'NYC', stage, de: { cover: 'https://example.com/x.jpg' }, core: { agentIds: ['katie-cook'] }, milestones: { exclusiveExpiresOn: { on: et(3, 12, 0).slice(0, 10), planned: true } } }, o);
   phoneRows.properties = phoneRows.properties.concat([ends('71', 'Live'), ends('72', 'Rented'), ends('73', 'Archived'), ends('74', 'Live', { side: 'buy' }),
-    ends('75', 'Live', { core: { agentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(24, 12, 0).slice(0, 10), planned: true } } })]);
+    ends('75', 'Live', { core: { agentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(24, 12, 0).slice(0, 10), planned: true } } }),
+    ends('76', 'Live', { core: { suggestedAgentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(25, 12, 0).slice(0, 10), planned: true } } })]);
   t = await open(browser, { members: OWNER, phone: true, rows: phoneRows });
   p = t.page;
   check('375 px: two weeks of days from this week\'s Sunday, the past ones can\'t be tapped, and today is marked once', await p.$$eval('#cw button', bs => [bs.length, new Date(bs[0].dataset.day + 'T00:00:00Z').getUTCDay(), bs.filter(b => b.classList.contains('now')).length, bs.slice(0, bs.findIndex(b => b.classList.contains('now'))).every(b => b.disabled)]), [14, 0, 1, true]);
@@ -743,7 +744,7 @@ function part(n) {
   check('375 px: an agent\'s own listing dates stay when only their work is shown, with their face', [(await dated()).map(x => x[0]), await p.$$eval('.cal-row.end .cp', e => e[0].children.length)], [['71 Example St'], 3]);
   await p.selectOption('#agent', 'james-huber');
   check('375 px: a listing date past the two weeks is one press away', [(await dated()).length, await p.isVisible('#later')], [0, true]);
-  await p.click('#later'); check('375 px: and it is there after the press', (await dated()).map(x => x[0]), ['75 Example St']);
+  await p.click('#later'); check('375 px: and it is there after the press, with one whose agent Asana only suggests, as on the Overview, faces and all', [(await dated()).map(x => x[0]), await p.$$eval('.cal-row.end .cp', e => e.map(x => x.children.length))], [['75 Example St', '76 Example St'], [3, 3]]);
   await p.selectOption('#agent', '');
   check('375 px: a showing called off is not drawn, as on a computer', await p.$$eval('.cal-row[data-key="c9"]', e => e.length), 0);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });

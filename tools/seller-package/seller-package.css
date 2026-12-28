@@ -56,6 +56,8 @@
 .duo.cut .people{position:absolute;z-index:1;inset:0 0 .36in;display:flex;justify-content:center;align-items:flex-end;gap:0;}
 .duo.cut .people img{width:auto;height:96%;max-width:3.6in;object-fit:contain;object-position:50% 100%;
   filter:drop-shadow(0 0 .12in rgba(0,20,32,.55));}
+/* his cut-out stops at .828 of its square where everyone else's runs to the bottom, so he is let down to stand on the name band like the rest */
+.duo.cut .people img[src$="/karl-brisard.png"]{transform:translateY(17.5%);z-index:-1;}
 .duo.cut .people img + img{margin-left:-.35in;}
 .duo.cut .cap{z-index:2;}
 .about-copy{font:300 9.3pt/14pt var(--body);color:var(--navy);text-align:center;margin-bottom:.22in;}

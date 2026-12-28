@@ -65,6 +65,21 @@ const picture = (page, w, h, side) => page.evaluate(([w, h, side]) => {
     if (process.env.SHOW) console.log(name, 'about', JSON.stringify(about));
     await shot(await page.evaluateHandle(() => document.querySelector('.duo').closest('.pg')).then(h => h.asElement()), 'seller-about-' + name);
   }
+  // Our Team: every agent's picture reaches the name band, whoever is picked
+  const ids = await page.evaluate(() => GVC_ROSTER.map(a => a.id)), floats = [];   // eslint-disable-line no-undef
+  for (const id of ids) {
+    await draw(page, Object.assign(home('fl'), { agents: [id] }));
+    const gap = await page.evaluate(async () => {
+      const im = document.querySelector('.duo.cut .people img'); await im.decode();
+      const c = document.createElement('canvas'), h = c.height = im.naturalHeight, w = c.width = im.naturalWidth, x = c.getContext('2d'); x.drawImage(im, 0, 0);
+      const d = x.getImageData(0, 0, w, h).data; let last = h - 1;
+      for (; last > 0; last--) { let n = 0; for (let i = 0; i < w; i++) if (d[(last * w + i) * 4 + 3] > 200) n++; if (n > w / 5) break; }
+      const b = im.getBoundingClientRect();
+      return document.querySelector('.duo.cut .cap').getBoundingClientRect().top - (b.top + b.height * (last + 1) / h);
+    });
+    if (gap > 1) floats.push(id + ' ' + Math.round(gap));
+  }
+  check('Our Team: nobody floats above the name band', [ids.length > 10, floats], [true, []]);
   const titles = () => page.evaluate(() => pageList().map(p => p.key));   // eslint-disable-line no-undef
   await draw(page, Object.assign(home('nyc'), { agents: ['john-gasdaska'], reviews: [] }));
   const none = await titles();

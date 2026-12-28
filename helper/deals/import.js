@@ -24,8 +24,8 @@
    marked gone, never deleted; a record the owner has corrected is never touched (if it was marked gone before he
    corrected it, it stays so). The record of a deal that fell through (fell_at, 0065) is never changed: when its tab
    holds a new deal the record is set aside whole, for good, and the tab starts a new one (newDeal, below).
-   A record's hash is cleared first and written last, so a run that stopped halfway
-   leaves a record the next run does again. The command ends with exit code 1 when a write failed, a tab
+   A record, its people and its hash are written in one step (save_deal_record, 0066): a run that stopped
+   halfway leaves each record as it was or as it should be, never between. The command ends with exit code 1 when a write failed, a tab
    or file could not be read or parsed, or the run stopped early. A record's hash also covers the place and
    building it matched, so a record is written again when the workspace later gains its place.
 
@@ -168,7 +168,12 @@ async function run(o) {
       if (row && row.fell_at) {
         let was;
         try { was = await o.db.select(PEOPLE, { deal_id: row.id }, 'deal_id,role,name'); } catch (e) { n.failed.push(at); continue; }   // not known who was on it: nothing is written over
-        if (!newDeal(row, want.record, was.filter(p => p.deal_id === row.id), want.people)) { n.kept++; continue; }
+        if (!newDeal(row, want.record, was.filter(p => p.deal_id === row.id), want.people)) {
+          n.kept++;
+          // its tab left the file for a while and is back: only that is put right, so the deal's page has its way back again
+          if (row.gone_at && o.apply) { try { await o.db.update(RECORDS, { id: row.id }, { gone_at: null }, { version: row.version }); } catch (e) { n.failed.push(at); } }
+          continue;
+        }
         aside = row; row = null; n.setAside++;
       }
       if (row) n.changed++; else n.fresh++;
@@ -181,21 +186,8 @@ async function run(o) {
           while (have.has(source + '\n' + title + (k > 1 ? ' #' + k : ''))) k++;   // twice in one day
           await o.db.update(RECORDS, { id: aside.id }, { source_tab: title + (k > 1 ? ' #' + k : ''), gone_at: aside.gone_at || new Date(now()).toISOString() }, { version: aside.version });
         }
-        let dealId, version;
-        if (row) {
-          // the old hash goes first, so a run that stops anywhere after this line is done again; the version makes a
-          // record the owner corrected since the read fail here, before anything of it is touched
-          dealId = row.id;
-          await o.db.update(RECORDS, { id: dealId }, { source_hash: null }, { version: row.version });
-          version = row.version + 1;
-          await o.db.remove(PEOPLE, { deal_id: dealId });
-        } else {
-          const made = await o.db.insert(RECORDS, Object.assign({}, want.record));
-          dealId = made[0].id; version = made[0].version;
-        }
-        if (want.people.length) await o.db.insert(PEOPLE, want.people.map(p => Object.assign({ deal_id: dealId }, p)));
-        // the record's own fields and its hash go last: a run that stops before this line is done again next time
-        await o.db.update(RECORDS, { id: dealId }, Object.assign({}, want.record, { source_hash: want.hash, gone_at: null }), { version });
+        // the record, its people and its hash in one step (0066): all of it or none, and refused if the record was corrected, changed or marked since the read
+        await o.db.rpc('save_deal_record', { p_id: row ? row.id : null, p_version: row ? row.version : null, p_record: Object.assign({}, want.record, { source_hash: want.hash }), p_people: want.people });
         n.written.records++; n.written.people += want.people.length;
       } catch (e) { n.failed.push(at); }
     }

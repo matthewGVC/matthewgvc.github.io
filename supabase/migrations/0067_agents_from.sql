@@ -1,17 +1,17 @@
 -- ============================================================
--- 0065 — WHERE A TRACK RECORD AGENT'S NAME CAME FROM (Matt 2026-12-28; the number is a placeholder until go-live)
+-- 0067 — WHERE A TRACK RECORD AGENT'S NAME CAME FROM (Matt 2026-12-28; the number is a placeholder until go-live)
 --
 --   deal_closings.agents_from   'mls' when nobody had recorded the agent and the name came from the New Jersey sale
 --                               histories behind the NJ Footprint (helper/deals/mls-sales.js); null when it came from
 --                               the deal sheet or Asana, where a person entered it.
 --   replace_deal_closings()     0048's, with the one new column; every limit in it is unchanged.
 --
--- Needs 0048. Safe to run more than once. Back up first. The way back is supabase/undo/0065_undo.sql.
+-- Needs 0048. Safe to run more than once. Back up first. The way back is supabase/undo/0067_undo.sql.
 -- ============================================================
 alter table public.deal_closings add column if not exists agents_from text;
 alter table public.deal_closings drop constraint if exists deal_closings_agents_from;
 alter table public.deal_closings add constraint deal_closings_agents_from check (agents_from is null or (agents_from = 'mls' and agents <> '{}'));
-comment on column public.deal_closings.agents_from is 'mls: nobody had recorded the agent, and the name came from the MLS sale histories (0065). Null: a person entered it.';
+comment on column public.deal_closings.agents_from is 'mls: nobody had recorded the agent, and the name came from the MLS sale histories (0067). Null: a person entered it.';
 
 create or replace function public.replace_deal_closings(rows jsonb, force boolean default false) returns integer
 language plpgsql security definer set search_path = public as $$

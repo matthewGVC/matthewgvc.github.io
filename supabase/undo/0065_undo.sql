@@ -1,33 +1,40 @@
--- The way back from 0065 (owner SQL, never a script). Take helper/deals/mls-sales.js out of the daily rebuild first.
--- The marks are lost; the rows stay, and the next rebuild writes them without the column.
-create or replace function public.replace_deal_closings(rows jsonb, force boolean default false) returns integer
-language plpgsql security definer set search_path = public as $$
-declare n integer; had integer;
+-- ============================================================
+-- 0065 UNDO: deals are no longer marked as fallen through (the marks are lost; the records stay), and a place's Follow Up Boss
+-- list address is the owner's alone again. deal_record_stamp (0040) and lead_door_names (0038) go back word for word.
+--   Run it only once the pages AND the desktop app are back on the older code and the app has been restarted: both ask for fell_at.
+--   Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
+-- ============================================================
+drop trigger if exists properties_deal_fell on public.properties;
+drop function if exists public.mark_deal_fell();
+drop function if exists public.deal_back(uuid);
+
+create or replace function public.deal_record_stamp() returns trigger
+language plpgsql set search_path = public as $$
 begin
-  if public.member_role() is distinct from 'helper' then raise exception 'not allowed' using errcode = '42501'; end if;
-  if rows is null or jsonb_typeof(rows) <> 'array' then raise exception 'the rows must be a list'; end if;
-  lock table public.deal_closings in exclusive mode;
-  n := jsonb_array_length(rows);
-  select count(*) into had from public.deal_closings;
-  if n = 0 then raise exception 'an empty set is refused'; end if;
-  if n > 3000 then raise exception 'more than 3000 rows is refused'; end if;
-  if not coalesce(force, false) and n < had - 20 then raise exception 'the set is shorter by more than 20 rows (% now, % given)', had, n; end if;
-  if exists (select 1 from jsonb_array_elements(rows) r
-              where not public.deal_text_ok(coalesce(r->>'address', '')) or not public.deal_text_ok(coalesce(r->>'unit', ''))
-                 or not public.deal_text_ok(coalesce(r->>'town', ''))) then
-    raise exception 'an address, unit or town holds a private number';
-  end if;
-  delete from public.deal_closings where true;
-  insert into public.deal_closings (market, state, kind, side, address, unit, town, zip, closed_on, price, price_from, agents,
-                                    place_id, building_id, property_id, deal_id, from_list, asana_gids)
-    select x.market, x.state, x.kind, x.side, x.address, x.unit, x.town, x.zip, x.closed_on, x.price, x.price_from, coalesce(x.agents, '{}'),
-           x.place_id, x.building_id, x.property_id, x.deal_id, coalesce(x.from_list, false), coalesce(x.asana_gids, '{}')
-      from jsonb_to_recordset(rows) as x(market text, state text, kind text, side text, address text, unit text, town text, zip text,
-             closed_on date, price numeric, price_from text, agents text[], place_id uuid, building_id uuid, property_id uuid,
-             deal_id uuid, from_list boolean, asana_gids text[]);
-  return n;
+  new.updated_at := now();
+  new.updated_by := auth.uid();
+  if tg_op = 'UPDATE' then new.version := old.version + 1; end if;
+  if public.member_role() = 'owner' and pg_trigger_depth() = 1 then new.corrected_at := now(); end if;
+  return new;
 end $$;
-revoke execute on function public.replace_deal_closings(jsonb, boolean) from public, anon;
-grant  execute on function public.replace_deal_closings(jsonb, boolean) to authenticated;
-alter table public.deal_closings drop constraint if exists deal_closings_agents_from;
-alter table public.deal_closings drop column if exists agents_from;
+
+alter table public.deal_records drop column if exists fell_from;
+alter table public.deal_records drop column if exists fell_at;
+
+create or replace function public.lead_door_names()
+returns table (id uuid, label text, market text, dev_project_id uuid, fub_list_url text, paused boolean, unnamed boolean,
+               last_lead_day date, lead_days_ever integer, usual_gap_days numeric)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.may_read_leads() then
+    raise exception 'Not allowed.' using errcode = '42501';
+  end if;
+  return query
+    select d.id, d.label, d.market, d.dev_project_id,
+           case when public.member_role() = 'owner' then d.fub_list_url end,
+           d.paused, d.unnamed, d.last_lead_day, d.lead_days_ever, d.usual_gap_days
+      from public.lead_doors d
+     order by d.sort, d.id;
+end $$;
+revoke execute on function public.lead_door_names() from public, anon;
+grant  execute on function public.lead_door_names() to authenticated;

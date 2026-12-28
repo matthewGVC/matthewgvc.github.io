@@ -35,7 +35,11 @@ The team's private deal records (D153) live in two tables, `deal_records` and `d
 sheet, with its terms, price and dates, and the buyers, sellers, attorneys and agents on it. Only the owner, admins, ops and the
 helper's account read them, and names never go in a list, a search or an export. Names print in one place only: the
 transaction sheet a person prints from a deal's page (below).
-One page shows them, read-only: `workspace/deals/` (footer link **Track record**; the deal sheets for `GVC_SEES` `readDeals`: the owner, admins and ops
+**A deal that falls through** (migration 0065, Matt, 2026-12-28): when a listing of ours goes from Accepted offer or In contract back to Active, wherever the stage
+was changed, the database marks its in-progress deal sheet (`fell_at`, and `fell_from`, the listing); the record is kept for good, in a last group **Fell through**, and is never matched to a later sale.
+Back in a deal within 2 hours clears the mark; so does the one quiet button on the deal's page (`deal_back`). When the same tab later names another buyer (or none), the import sets the old record aside whole, still marked, and starts a new one; the same buyer signing after that day takes the mark off (`afterTheFall` in `helper/deals/import.js`). Not marked: a rental, a purchase, a deal that ends
+because the listing comes off the market, or any while another listing at that place is in a deal. `node scripts/test-fell-through-db.js` checks it.
+One page shows them, read-only but for that button: `workspace/deals/` (footer link **Track record**; the deal sheets for `GVC_SEES` `readDeals`: the owner, admins and ops
 managers; an ops manager reads their own markets only, on the page and in the database). It opens on the track record (next section);
 `workspace/deals/?view=sheets` finds a deal sheet by address and holds no name or price;
 `workspace/deals/?id=<record id>` is one deal laid out as the paper sheet (`assets/js/deals-page.js`; the labels and words are

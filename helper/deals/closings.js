@@ -5,6 +5,7 @@
      2. Asana's listing tasks (asana_tasks): what closed since, both sides, sales and rentals; and buy-side deals
         under contract
      3. the deal sheets (deal_records, New York): a sale's side, agents, and a price or date the others lack
+        (never one whose deal fell through, 0065: the next sale of that home is not it)
 
      node helper/deals/closings.js --list "<workbook>"            a dry run: what the set would be, in counts
      node helper/deals/closings.js --list "<workbook>" --apply    replaces the sold list, then the set
@@ -303,7 +304,7 @@ function build(o) {
 
   /* step 5: the deal sheets, for closed New York sales */
   const rows = lines.concat(kept), sales = rows.filter(r => r.kind === 'sale' && r.spot.market === 'NYC');
-  const sheets = (o.records || []).filter(d => !d.gone_at && !blank(d.address)).map(d => ({ d, spot: spot('NYC', fix.right({ market: 'NYC', address: d.address }), d.unit, null), price: d.sale_price === null || d.sale_price === undefined ? null : Number(d.sale_price), on: day(d.closing_date) }));
+  const sheets = (o.records || []).filter(d => !d.gone_at && !d.fell_at && !blank(d.address)).map(d => ({ d, spot: spot('NYC', fix.right({ market: 'NYC', address: d.address }), d.unit, null), price: d.sale_price === null || d.sale_price === undefined ? null : Number(d.sale_price), on: day(d.closing_date) }));
   const pairs = [];
   sheets.forEach(s => {
     const here = sales.filter(r => samePlace(r.spot, s.spot)), alsoSheets = sheets.filter(x => samePlace(x.spot, s.spot)).length;
@@ -409,7 +410,7 @@ async function gather(o) {
     properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
-    records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at'),
+    records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
     people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours')
   };
 }

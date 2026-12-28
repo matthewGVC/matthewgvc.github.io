@@ -18,15 +18,17 @@
      sideWords(side)                 'We listed it' | 'We brought the buyer' | 'Both sides' | ''
      kindWords(kind)                 'Co-op' | 'Condo' | ''
      dateWords(rec, fmt)             "Closed 14 Mar 2024" | "Closed" | "In progress, closing 3 Feb 2027" |
-                                     "In progress, in contract since 3 Nov 2026" | "In progress" | '' (a record whose
+                                     "In progress, in contract since 3 Nov 2026" | "In progress" |
+                                     "Fell through 28 Dec 2026" (a marked deal, before anything else) | '' (a record whose
                                      source is neither file says nothing)   (fmt writes a date)
+     fellOn(rec)                     the New York day a deal fell through, '' while it is on
      openWords(rec, fmt)             the same for a record under the list's In progress heading, without repeating it:
                                      "Closing 3 Feb 2027" | "In contract since 3 Nov 2026" | ''
      sourceWords(rec)                "From the closed-deals sheet, tab 12E"
      title(rec)                      the address and apartment; else the building's name; else "No address on the sheet"
      softLine(rec, fmt)              the list's one soft line: side · co-op or condo · the date words (openWords for an in-progress record)
      groups(rows)                    the list's groups, in order: In progress (every in-progress record, whatever its dates),
-                                     each year (newest first), No closing date
+                                     each year (newest first), No closing date, Fell through
      peopleGroups(people, side)      the deal's people laid out by side, from the record's side alone: side 'list' gives Other
                                      side (purchaser's attorney, buyer's agent, purchaser), Our side (seller's attorney,
                                      seller's agent, seller), Building (managing agent, assistant, closing agent; an assistant with an elliman.com or gvcrealestateteam.com email is ours and follows our agent under Our side); 'buy' mirrors
@@ -141,10 +143,16 @@
   function sideWords(side) { return own(SIDE, side); }
   function kindWords(kind) { return own(KIND, kind); }
   function inProgress(rec) { return !!rec && rec.source === PROGRESS; }
+  /* a deal marked as fallen through (0065): New York's day of it, else '' */
+  function fellOn(rec) {
+    var t = rec && rec.fell_at ? Date.parse(rec.fell_at) : NaN;
+    return isNaN(t) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(t));
+  }
 
   function dateWords(rec, fmt) {
     rec = rec || {};
     var f = fmt || function (d) { return String(d); };
+    if (fellOn(rec)) return 'Fell through ' + f(fellOn(rec));
     if (rec.source === 'nyc-closed') return rec.closing_date ? 'Closed ' + f(rec.closing_date) : 'Closed';
     if (!inProgress(rec)) return '';
     if (rec.closing_date) return 'In progress, closing ' + f(rec.closing_date);
@@ -176,27 +184,30 @@
   }
 
   function softLine(rec, fmt) {
-    return [sideWords(rec && rec.side), kindWords(rec && rec.kind), inProgress(rec) ? openWords(rec, fmt) : dateWords(rec, fmt)].filter(Boolean).join(' \u00b7 ');
+    return [sideWords(rec && rec.side), kindWords(rec && rec.kind), inProgress(rec) && !fellOn(rec) ? openWords(rec, fmt) : dateWords(rec, fmt)].filter(Boolean).join(' \u00b7 ');
   }
 
   /* In progress first (every record of the in-progress file, with or without a closing date), then each year of closing,
-     newest first, then the closed file's records with no closing date. Rows keep the order they came in inside a year. */
+     newest first, then the closed file's records with no closing date, then the deals that fell through, newest first. Rows keep the order they came in inside a year. */
   function groups(rows) {
-    var open = [], none = [], years = {}, order = [];
+    var open = [], none = [], fell = [], years = {}, order = [];
     (rows || []).forEach(function (r) {
       var y = r && r.closing_date ? String(r.closing_date).slice(0, 4) : '';
-      if (inProgress(r)) open.push(r);
+      if (fellOn(r)) fell.push(r);
+      else if (inProgress(r)) open.push(r);
       else if (/^\d{4}$/.test(y)) { if (!years[y]) { years[y] = []; order.push(y); } years[y].push(r); }
       else none.push(r);
     });
     var byTitle = function (a, b) { return title(a).localeCompare(title(b), 'en', { numeric: true, sensitivity: 'base' }); };
     open.sort(function (a, b) { return String(b.contract_date || '').localeCompare(String(a.contract_date || '')) || byTitle(a, b); });
     none.sort(byTitle);
+    fell.sort(function (a, b) { return Date.parse(b.fell_at) - Date.parse(a.fell_at) || byTitle(a, b); });
     order.sort().reverse();
     var out = [];
     if (open.length) out.push({ key: 'open', title: 'In progress', rows: open });
     order.forEach(function (y) { out.push({ key: y, title: y, rows: years[y] }); });
     if (none.length) out.push({ key: 'none', title: 'No closing date', rows: none });
+    if (fell.length) out.push({ key: 'fell', title: 'Fell through', rows: fell });
     return out;
   }
 
@@ -410,6 +421,6 @@
     return list.length ? '&market=in.(' + list.join(',') + ')' : null;
   }
 
-  return { TERMS: TERMS, ROLES: ROLES, sideWords: sideWords, kindWords: kindWords, dateWords: dateWords, openWords: openWords, peopleGroups: peopleGroups, contacts: contacts, marketPart: marketPart, sourceWords: sourceWords, title: title,
+  return { TERMS: TERMS, ROLES: ROLES, sideWords: sideWords, kindWords: kindWords, dateWords: dateWords, fellOn: fellOn, openWords: openWords, peopleGroups: peopleGroups, contacts: contacts, marketPart: marketPart, sourceWords: sourceWords, title: title,
     softLine: softLine, groups: groups, matches: matches, termText: termText, headRows: headRows, termRows: termRows, PAIRS: PAIRS, PRINT_HEAD: PRINT_HEAD, PRINT_ORDER: PRINT_ORDER, sheetForPrint: sheetForPrint, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
 });

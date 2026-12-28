@@ -108,11 +108,12 @@ open asks for one place are refused.
   that looks like this one (apostrophes and a trailing town ignored), or several that do.
 - **The quiet Asana step** is off until Matt turns it on, in its own small file
   `%USERPROFILE%\.gvc-helper\folder-asana.json` (never `config.json`):
-  `{ "on": false, "only": [], "tick": false }`. A missing or unreadable file means off. `on` allows every job; `only` lists
+  `{ "on": false, "only": [] }`. A missing or unreadable file means off. `on` allows every job; `only` lists
   the Asana task ids allowed while `on` is false. When allowed, the helper fills the task's "Google Drive Link" field
-  if it is blank, and, only when `tick` is true, ticks "Create New Folder in Teams Files" if nobody but the helper's own
-  Asana account follows that subtask or its task. It never comments, assigns or follows, so nothing notifies anyone. A step it
-  doesn't tick is left open and the Errors line says to tick it. Code: `writeFolderStep` in `asana-write.js`.
+  if it is blank. It never comments, assigns or follows, so nothing notifies anyone. Code: `writeFolderStep` in `asana-write.js`.
+- **The folder step** (migration 0070): once a listing's folder is made and linked here, its "Create New Folder in Teams Files" is looked for in Asana once a
+  minute for half an hour (Asana may still be making the checklist) and ticked through the queue, while ticking is on for its market. Not in Florida, which has no
+  such step. A restart forgets the wait and the step stays open. Code: `waitStep` and `lookSteps` in `folder-make.js`, `findFolderStep` in `asana-write.js`.
 - **Decision 25 (the scan):** after its address matching the nightly scan runs `scan.wouldGo` for each unlinked deal in
   Prep, Live, Accepted offer or In contract that isn't on a development, and stores `{ path, why, certain, ... }` in the
   deal's `scan` (the Errors page's M35 reads it; the stored answer is removed when it stops holding). It is `certain` only
@@ -446,6 +447,12 @@ exit ends it). Run it from the main repo folder.
   - **A blank Listing Status** (migration 0068): one more key, `listingStatus`, only from blank to TJ New Dev, only alone, only while the task sits in that section in its market's project when the app reads it.
     **Its proof** (`status-prove.js`; the test listing's task only, about 5 minutes, at most four writes): into the Graveyard, its status cleared, filled in again, and back to In Prep to List, with the whole task compared after each. It refuses while the desktop app
     answers, or while the test listing's Exclusive Date is blank. New York has no TJ New Dev, so the first real press is watched with `node helper/stage-look.js <task gid> watch`. Tests: `node scripts/test-status-prove.js`, `node scripts/test-blank-status-db.js`.
+  - **A finished step ticked** (migration 0070; Matt, 2026-12-28): one step of a development, or a listing's folder step, one at a time and never in bulk. Rows of field `step`;
+    the app reads the step first and sends one change, its tick. It refuses an approval, a step with an open one under it, one that moved, and an undo of a tick made by hand;
+    60 a day (`step-write-count.json`), rows over 10 minutes old are never sent. **The switch:** `"steps": true` in `fix-write.json`, for the markets that file is on for; the
+    `sync_state` row `step-write` says it to the page. The step's person and its followers may get a notice from Asana. **Its proof** (`step-prove.js`; one step of the test
+    listing that is only Matt's, about 3 minutes, two writes) runs with the app stopped. It can't show a rule of a development's own project, so the first real tick there is
+    watched. Tests: `node scripts/test-steps-db.js`, `test-asana-write.js`, `test-folder-make.js`, `test-step-ask.js`, `test-step-prove.js`.
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
   `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses, and for NYC `sellers.csv`: the sellers and their
   attorneys from `deal_sellers`, stage 7; on this PC only), each

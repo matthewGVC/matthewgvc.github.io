@@ -1057,6 +1057,8 @@ function stepReason(e) {
   return s === 401 || s === 403 ? S.refused : s === 404 ? S.gone : s === 429 ? S.busy : s >= 400 && s < 500 ? S.no : S.away;   // after the write nothing reaches here without its own words
 }
 /* one step row, already claimed → { wrote, completedAt } (completedAt only for a tick that is surely ours), or throws a stop */
+/* the one kind of call writeStepRow writes with, for its proof's gate (step-prove.js) */
+const isStepTick = method => method === 'PUT';
 async function writeStepRow(w, x) {
   const S = STEP.SAY, want = w.value && w.value.done, gid = String(w.task_gid || '');
   if (fixTooOld(w, x.at)) throw stop('Waited too long', S.old);
@@ -1400,7 +1402,7 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, readStepSwitch, STEP_DAILY,
+module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, STEP_DAILY,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,

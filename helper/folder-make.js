@@ -204,8 +204,8 @@ function createMaker(o) {
   const change = (id, field, was, is) => ({ property_id: id, at: now().toISOString(), field, old_value: was, new_value: is, source: 'Helper' });
   const folderChanges = (id, was, is) => [change(id, 'drive_folder', was || null, is)];
 
-  /* the quiet Asana step on a task (the switch ships off): the Drive Link fill (over `replaces`, the old folder's link, too, when it is
-     given), and the tick only when `mayTick` and the file says so */
+  /* the quiet Asana step on a task (the switch ships off): the Drive Link fill, over `replaces`, the old folder's link, too, when it is
+     given */
   async function quiet(req, taskGid, url, replaces) {
     const sw = readSwitch(o.switchFile);
     if (!(sw.on || sw.only.indexOf(String(taskGid)) !== -1)) return null;

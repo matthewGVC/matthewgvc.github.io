@@ -70,7 +70,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     b.start(undefined, look); f.start(undefined, look); d.start(undefined, look); await wait(30);
     const go = async r => { Object.keys(reads).forEach(k => delete reads[k]); adds.forEach(fn => fn(r)); await wait(30); return Object.keys(reads).sort(); };
     await go(NONE);
-    check('three workers, one look, and nothing waiting is no read at all', [adds.length, await go(NONE)], [3, []]);
+    check('four workers, one look, and nothing waiting is no read at all', [adds.length, await go(NONE)], [4, []]);
     check('a piece, a folder, a development: only its own table', [await go(Object.assign({}, NONE, { pieces: true })), await go(Object.assign({}, NONE, { folders: true })), await go(Object.assign({}, NONE, { devs: true }))], [['piece_requests'], ['folder_requests'], ['dev_requests']]);
     check('no answer: pieces and folders read their own at once, as before', (await go(null)).filter(t => t !== 'dev_requests'), ['folder_requests', 'piece_requests']);
     b.stop(); f.stop(); d.stop();

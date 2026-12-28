@@ -146,6 +146,7 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
 
     /* ---------- the Overview ---------- */
     check('the homes are cards, five to start with; More shows the rest', [await p.locator('#jobs .hc').count(), await p.locator('#jobs .hc.big').count()], [5, 1]);
+    check('the first, with a photo, runs the full width', await p.$$eval('#jobs .hc', e => e[0].offsetWidth > e[1].offsetWidth * 1.8), true);
     await p.click('#jobs [data-cards]'); check('and all of them after it', await p.locator('#jobs .hc').count(), 8);
     check('who has what: the owner sees each agent, and the home with none', [await p.isVisible('#whoHas'), /Katie Cook/.test(await p.innerText('#whoHas')), /No agent yet/.test(await p.innerText('#whoHas'))], [true, true, true]);
     check('no call, text or email button on the page', await p.$$eval('main a[href^="tel:"], main a[href^="sms:"], main a[href^="mailto:"]', a => a.length), 0);
@@ -162,6 +163,7 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     await t.ctx.close();
     t = await open(browser, { noPhotos: true }); await t.page.waitForTimeout(300);
     check('photos that aren\'t there: no broken picture, the number shows', await t.page.$$eval('#jobs .hc .pic', e => { const v = e.filter(x => x.getBoundingClientRect().top < innerHeight); return [v.length > 0, v.every(x => !x.querySelector('img') && x.querySelector('.pic-n').textContent.trim() !== '')]; }), [true, true]);
+    check('the first home without a photo is a card like the others', await t.page.$$eval('#jobs .hc', e => Math.abs(e[0].offsetWidth - e[1].offsetWidth) < 2 && e[0].offsetTop === e[1].offsetTop), true);
     await t.ctx.close();
 
     /* ---------- the list keeps what a person picked ---------- */

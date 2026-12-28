@@ -64,7 +64,8 @@
   ];
   // the Live entries mirror the swaps above without the g flag, so tidy acts on a text that holds one
   var LIVE_BANNED = [/^(\s*)Live(\s*)$/, /(·\s*)Live(?![-\w]|\s+[A-Z])/, /^(\s*)Live(\s*·)/, /\b(is|still|to|once|says|it|Prep,) Live(?![-\w]|\s+[A-Z])/];
-  var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/, /\bhas no (AO|CS) Date\./, /\ban AO Date of\b/, /\ba CS Date of\b/].concat(LIVE_BANNED);
+  var BANNED = [/\bDE\b/, /\bhelper\b/i, /🚧/, /\bhas no (AO|CS) Date\./, /\ban AO Date of\b/, /\ba CS Date of\b/,
+    /\bNot tracked yet\b/, /Claude turned the question down \(/].concat(LIVE_BANNED);
 
   // each Errors check by a short name; the code stays in the hover for Matt
   var CHECK = {

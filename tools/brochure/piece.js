@@ -162,7 +162,7 @@ function sanitize(s) {
 }
 window.__piece = {
   get state() { return state; },
-  blank: () => structuredClone(BLANK), sanitize,
+  blank: () => structuredClone(BLANK), sanitize, redraw,
   nextId: () => ++uid,
   ready: () => !!builder,
   /* replace the whole state (sanitized), then draw */

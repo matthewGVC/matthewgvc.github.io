@@ -52,7 +52,7 @@ function sanitize(s) {
 /* what a job mode works through: the deck's own state, drawing and picture intake */
 window.__piece = {
   get state() { return state; },
-  sanitize,
+  sanitize, redraw,
   nextId: () => ++uid,
   ready: () => !!builder,
   /* replace the whole deck (sanitized), then draw */

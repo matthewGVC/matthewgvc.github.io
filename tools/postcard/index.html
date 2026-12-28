@@ -672,7 +672,7 @@ function sanitize(s) {
 }
 window.__piece = {
   get state() { return state; },
-  sanitize, ready: () => !!builder,
+  sanitize, redraw, ready: () => !!builder,
   /* replace the whole card (sanitized), then draw; nothing is saved in this browser */
   set(s) {
     if (!builder) throw new Error('The postcard page has not finished loading.');

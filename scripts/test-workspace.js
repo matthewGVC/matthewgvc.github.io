@@ -539,10 +539,11 @@ function part(n) {
     const R = rowsFor(), m = R.properties.find(x => x.id === 'p1').match;
     m.dismissed = {}; m.list = Array.from({ length: 12 }, (_, i) => Object.assign({}, m.list[0], { key: 'M3:made-up-' + i }));
     t = await open(browser, { path: '/workspace/', rows: R, viewport: { width, height: 900 } });
-    await t.page.waitForSelector('a.pj[href*="100-example"] .pj-e');
-    check('overview at ' + width + ' px: a two-digit count fits', await t.page.$eval('a.pj[href*="100-example"]', a => {
+    const at = 'a:is(.pj,.hc)[href*="100-example"]';   // a card on a phone
+    await t.page.waitForSelector(at + ' .pj-e');
+    check('overview at ' + width + ' px: a two-digit count fits', await t.page.$eval(at, a => {
       const box = e => e.getBoundingClientRect(), e = a.querySelector('.pj-e'), r = document.createRange(); r.selectNodeContents(e);
-      const w = box(r), row = box(a), hits = [...a.querySelectorAll('.pj-n b, .pj-n .chip, .pj-m, .pj-d, .faces > *, .ph-caret-right')].filter(o => { const b = box(o); return b.width && b.left < w.right - 0.5 && b.right > w.left + 0.5 && b.top < w.bottom - 0.5 && b.bottom > w.top + 0.5; }).map(o => o.className || o.tagName);
+      const w = box(r), row = box(a), hits = [...a.querySelectorAll('.pj-n b, .pj-n .chip, .hc-n b, .hc-n .chip, .pj-m, .pj-d, .faces > *, .ph-caret-right')].filter(o => { const b = box(o); return b.width && b.left < w.right - 0.5 && b.right > w.left + 0.5 && b.top < w.bottom - 0.5 && b.bottom > w.top + 0.5; }).map(o => o.className || o.tagName);
       return [e.textContent.trim(), hits, w.right <= row.right + 0.5, e.scrollWidth <= e.clientWidth + 1];
     }), ['12 to fix', [], true, true]);
     await t.ctx.close();
@@ -2062,7 +2063,7 @@ function part(n) {
     tk = await open(browser, { rows: RK() });
     const pick = async k => { await tk.page.click('[data-f="' + k + '"]'); return [await tk.page.$eval('#chips [aria-pressed="true"]', e => e.textContent), await tk.page.$$eval('#jobs h3.ov-g', e => e.length), (await ovNames(tk.page)).length]; };
     check('chips, owner: All first, each group and Archived; no "Only mine" for someone not on the roster', await chipOf(tk.page), ['All 7', 'Prep', 'Active', 'In a deal', 'Developments', 'Pitches', 'Archived']);
-    check('chips: the stage is said on the row only where the heading does not say it', await tk.page.$$eval('#jobs .pj', els => els.filter(e => e.querySelector('.chip')).map(e => e.querySelector('b').textContent + ': ' + e.querySelector('.chip').textContent)), ['100 Example St 4A: In contract', await tk.page.$eval('#jobs .pj[href*="619"]', e => '619 Example Ave: ' + e.querySelector('.chip').textContent)]);
+    check('chips: the stage is said on the row only where the heading does not say it', await tk.page.$$eval('#jobs .pj', els => els.filter(e => e.querySelector('.chip')).map(e => e.querySelector('.pj-n b').textContent + ': ' + e.querySelector('.chip').textContent)), ['100 Example St 4A: In contract', await tk.page.$eval('#jobs .pj[href*="619"]', e => '619 Example Ave: ' + e.querySelector('.chip').textContent)]);
     check('the rows: the date words end on one line down the list, whatever photos and errors a row has', await tk.page.$$eval('#jobs .pj-d', els => new Set(els.map(e => Math.round(e.getBoundingClientRect().right))).size), 1);
     check('chips: one group, its count, no heading', [await pick('live'), await pick('contract'), await pick('dev')], [['Active 3', 0, 3], ['In a deal 1', 0, 1], ['Developments 1', 0, 1]]);
     check('chips: the keyboard stays on the one pressed, and the cards are not cut', [await tk.page.evaluate(() => document.activeElement.dataset.f), (await upLines(tk.page)).length, (await upLines(tk.page, '#need .ln')).length], ['dev', 3, 2]);

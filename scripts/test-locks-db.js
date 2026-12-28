@@ -124,7 +124,7 @@ const STUBS = `
   const file = w => as(w, "insert into storage.objects (bucket_id, name) values ('property-photos', 'b.jpg')");
   check('photo files: the owner and the desktop app', [await file('matthew'), await file('helper')].concat([await file('agent'), await file('mkt'), await file('ops'), await file('adm')].map(x => /^no: /.test(String(x)))), [1, 1, true, true, true, true]);
   check('an agent sees the files of the listings they may open and the developments\'; everyone else all', [(await as('agent', 'select name from storage.objects')).length, (await as('mkt', 'select name from storage.objects')).length], [2, 3]);
-  check('pictures only', (await db.query('select allowed_mime_types a from storage.buckets')).rows.map(r => r.a), [['image/jpeg', 'image/png', 'image/webp']]);
+  check('pictures only', (await db.query('select allowed_mime_types a from storage.buckets where id = $1', ['property-photos'])).rows.map(r => r.a), [['image/jpeg', 'image/png', 'image/webp']]);
 
   // ---------- once a query, not once a row ----------
   check('no read rule asks is_member() row by row', (await db.query("select tablename from pg_policies where schemaname = 'public' and cmd = 'SELECT' and qual = 'is_member()'")).rows, []);

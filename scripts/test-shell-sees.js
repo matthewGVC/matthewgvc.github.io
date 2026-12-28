@@ -70,7 +70,7 @@ const DATA = {
 /* the fixture page: the real scripts in the real order, <main> with contents the gate must never touch */
 function fixture(pageKey) {
   const S = n => '<script src="../../assets/js/' + n + '.js"></script>';
-  return '<!doctype html><html><head><meta charset="utf-8"><title>fixture</title><link rel="stylesheet" href="../../assets/css/workspace.css"></head>' +
+  return '<!doctype html><html><head><meta charset="utf-8"><title>fixture</title><link rel="stylesheet" href="../../assets/css/workspace.css"><link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)"></head>' +
     '<body data-nav="overview"' + (pageKey ? ' data-page="' + pageKey + '"' : '') + ' data-root="../"><main class="wrap"><div id="content">Page contents</div></main>' +
     ['markets', 'words', 'supabase-config', 'property-library', 'roster', 'who-sees', 'drive-rules', 'drive-web', 'drive', 'workspace-data', 'places', 'address-aliases', 'workspace-shell', 'walkthrough', 'calendar-page'].map(S).join('') +
     '<script>window.shell = GVC_SHELL.mount({ noDrive: true });</script></body></html>';
@@ -192,8 +192,9 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
     t = await open(browser, { who, viewport: { width: 390, height: 800 } });
     await go(t, 'overview');
     const bar = await t.page.$eval('.nav', n => ({ inline: n.style.gridTemplateColumns, cols: [].map.call(n.querySelectorAll('a'), a => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }).filter(c => c[2]) }));
-    check(who + ': phone bar: no inline grid, ' + NAVS[who].length + ' tabs in one row, each >= 44px', [bar.inline, bar.cols.length, new Set(bar.cols.map(c => c[1])).size, bar.cols.every(c => c[2] >= 44)], ['', NAVS[who].length, 1, true]);
-    const labels = await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => { const sp = a.querySelector(':scope > span'), r = a.getBoundingClientRect(); return { title: a.title, shown: sp.innerText.replace(/\s+/g, ' ').trim(), fits: sp.scrollWidth <= sp.clientWidth && a.scrollWidth <= a.clientWidth, h: Math.round(r.height) }; }));
+    const BAR = NAVS[who].filter(k => k !== 'match' && k !== 'tools').slice(0, 4).length + 1;   // four at most, and More
+    check(who + ': phone bar: no inline grid, ' + BAR + ' tabs in one row, each >= 44px', [bar.inline, bar.cols.length, new Set(bar.cols.map(c => c[1])).size, bar.cols.every(c => c[2] >= 44)], ['', BAR, 1, true]);
+    const labels = await t.page.$$eval('.nav a', as => as.filter(a => a.getClientRects().length).map(a => { const sp = a.querySelector(':scope > span'), r = a.getBoundingClientRect(); return { title: a.title, shown: sp.innerText.replace(/\s+/g, ' ').trim(), fits: sp.scrollWidth <= sp.clientWidth && a.scrollWidth <= a.clientWidth, h: Math.round(r.height) }; }));
     check(who + ': phone bar: no tab label is cut off (the whole name shows, scrollWidth <= clientWidth), each tab >= 44px tall', labels.filter(l => l.shown !== l.title || !l.fits || l.h < 44), []);
     await t.ctx.close();
   }

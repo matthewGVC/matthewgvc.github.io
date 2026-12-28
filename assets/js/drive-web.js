@@ -136,9 +136,9 @@
       getDirectoryHandle: function (n) { return find(named(n), 'directory'); },
       getFileHandle: function (n) { return find(n, 'file'); } };
   }
-  /* a folder's name as Drive on a PC gives it, with no space at the end: "Photos " is the job's Photos */
-  function named(n) { return String(n || '').replace(/\s+$/, '') || n; }
-  /* f.more: the ids of folders beside it that differ only by that space. They are read as one, so neither's files are hidden */
+  /* a folder's name as Drive on a PC gives it, with no space or full stop at the end: "Photos " is the job's Photos, "1006 Pheasant Ln." is 1006 Pheasant Ln */
+  function named(n) { return String(n || '').replace(/[\s.]+$/, '') || n; }
+  /* f.more: the ids of folders beside it that differ only by that ending. They are read as one, so neither's files are hidden */
   function folderOf(f, path, driveId) {
     return dirHandle(named(f.name), path, function () {
       return Promise.all([f.id].concat(f.more || []).map(function (id) { return children(id, driveId); })).then(function (lists) {
@@ -155,7 +155,7 @@
           var one = all.length > 1 && (f.more || all.some(function (y) { return y.name !== name; }));
           if (!one) { out.push({ dir: { id: x.id, name: name } }); return; }
           if (x !== all[0]) return;
-          var main = all.filter(function (y) { return y.name === name; })[0] || x;   // the one without the space is the one a link opens
+          var main = all.filter(function (y) { return y.name === name; })[0] || x;   // the one without it is the one a link opens
           out.push({ dir: { id: main.id, name: name, more: all.filter(function (y) { return y !== main; }).map(function (y) { return y.id; }) } });
         });
         return out.map(function (o) { return o.dir ? folderOf(o.dir, path + '/' + o.dir.name, driveId) : fileHandle(o.file, path + '/' + o.file.name); });

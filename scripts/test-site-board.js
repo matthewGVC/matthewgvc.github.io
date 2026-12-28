@@ -86,8 +86,8 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
   const ONEOLD = { slug: 'o', label: '80 Test Lane', market: 'NJ', town: '', tasks: [t('Old', { dueOn: off(-40) }), t('Undated one', { dueOn: null }), t('Soon', { dueOn: off(1) })] };
   const foot = (devs, readAt, now) => (S.render({ read_at: readAt, developments: devs }, { today: TODAY, now: now === undefined ? NOW : now }).html.match(/<p class="st-foot">(.*?)<\/p>/) || [])[1];
   check('the foot line wording: singular and plural', [foot([ONEOLD], null), foot([ONE], null)], ['1 item has no date.', '2 items have no date.']);
-  const oldFold = devs => (S.render({ read_at: null, developments: devs }, { today: TODAY, now: NOW }).html.match(/<summary>(.*?)<\/summary>/) || [])[1];
-  check('the older ones fold under Late, singular and plural, and a house with only older ones is late', [oldFold([ONEOLD]), oldFold([ONE]), S.sentence(S.plan([ONEOLD], TODAY), TODAY)], ['1 older item', '3 older items', '1 thing is late at 80 Test Lane. Next: Soon at 80 Test Lane, tomorrow.']);
+  const oldFold = devs => (S.render({ read_at: null, developments: devs }, { today: TODAY, now: NOW }).html.match(/<summary>(.*?)<i /) || [])[1];   // the build's own summary has a class
+  check('the older ones fold under Late, singular and plural, and a house with only older ones is late', [oldFold([ONEOLD]), oldFold([ONE]), S.sentence(S.plan([ONEOLD], TODAY), TODAY)], ['1 over 4 weeks late', '3 over 4 weeks late', '1 thing is late at 80 Test Lane. Next: Soon at 80 Test Lane, tomorrow.']);
   const readLine = (readAt, now) => (S.render({ read_at: readAt, developments: [ONEOLD] }, { today: TODAY, now }).html.match(/<footer class="st-end"><p>(.*?)<\/p>/) || [])[1];
   check('the read line: inside 24 hours is plain; over 24 hours adds "Out of date." in the late colour class; exactly 24 hours is not over; no time says not read yet',
     [readLine('2026-12-16T15:30:00Z', NOW), readLine('2026-12-16T14:59:00Z', NOW), readLine('2026-12-16T15:00:00Z', NOW), readLine('2026-12-17T20:20:00Z', NOW), readLine(null, NOW)],
@@ -165,26 +165,33 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
       const rows = c => [...g(c).querySelectorAll('.st-grp > .st-list > .st-row')].map(r => r.querySelector('.st-name').textContent.replace('Milestone: ', '') + ' | ' + r.querySelector('.st-when').textContent + ' | ' + ((r.querySelector('.st-sec') || {}).textContent || ''));
       return { head: a.querySelector('.st-hh').textContent, old: [a.querySelector('.st-old summary').textContent, a.querySelector('.st-old').open, [...g('late').querySelectorAll('.st-old .st-row .st-name')].map(x => x.textContent)], late: rows('late'), next: rows('next'), done: rows('done'), more: [a.querySelector('.st-more summary').textContent, [...a.querySelectorAll('.st-more .st-name')].map(x => x.textContent)], foot: a.querySelector('.st-foot').textContent,
         doneOneLine: [...g('done').querySelectorAll('.st-grp > .st-list > .st-row')].map(r => { const n = r.querySelector('.st-name').getBoundingClientRect(), w = r.querySelector('.st-when').getBoundingClientRect(); return Math.abs((n.top + n.bottom) / 2 - (w.top + w.bottom) / 2) < 8 && w.left > n.left; }),
-        doneSec: g('done').querySelectorAll('.st-sec').length, lateBorder: getComputedStyle(g('late')).borderLeftWidth, lateBorderCol: getComputedStyle(g('late')).borderLeftColor, glSize: getComputedStyle(g('late').querySelector('.st-gl')).fontSize,
+        doneSec: g('done').querySelectorAll('.st-sec').length, glSize: getComputedStyle(g('late').querySelector('.st-gl')).fontSize,
         secStyle: (e => e && [getComputedStyle(e).fontSize, getComputedStyle(e).fontWeight])(a.querySelector('.st-sec')), doneStyle: [getComputedStyle(g('done').querySelector('.st-name')).fontSize, getComputedStyle(g('done').querySelector('.st-name')).fontWeight],
-        nextH: g('next').getBoundingClientRect().height, doneH: g('done').getBoundingClientRect().height, nextName: getComputedStyle(g('next').querySelector('.st-name')).fontSize,
+        nextLine: [...g('next').querySelectorAll('.st-row')].every(r => { const n = r.querySelector('.st-name').getBoundingClientRect(), w = r.querySelector('.st-when').getBoundingClientRect(); return w.left > n.left + 100 && w.top < n.bottom; }), nextName: getComputedStyle(g('next').querySelector('.st-name')).fontSize,
         diamonds: a.querySelectorAll('.st-ms').length, msRow: a.querySelector('.st-row.ms .st-name').textContent, labels: [...a.querySelectorAll('.st-gl')].map(x => x.textContent),
         lateColour: getComputedStyle(g('late').querySelector('.st-when')).color, lateBg: getComputedStyle(g('late')).backgroundColor, quiet: !!a.querySelector('.st-quiet') };
     });
-    check('house block: name and town', one.head, '10 Test LaneMadeup Town');
+    check('a build\'s line: its name, its town, what is late', one.head, '10 Test LaneMadeup Town6 late');
     check('late rows: name, due and days late, section small', one.late, ['Rough plumbing | due 14 Dec, 3 days late | Plumbing', 'Footings poured | due 1 Dec, 2 weeks late | Framing', 'Lath | due 17 Nov, 4 weeks late | Framing']);
     check('next rows with their section; a milestone is marked and says so for a screen reader', [one.next, one.diamonds, one.msRow], [['Today job | Today | Framing', 'Insulation | Tue 22 Dec | Interior', 'Drywall | Thu 31 Dec | Framing'], 1, 'Milestone: Insulation']);
     check('done rows (3), the word Done dropped (the heading says it), the day right of the name, then "3 more", which opens to them', [one.done, one.more], [['Done a | today | ', 'Done b | Wed 16 Dec | ', 'Done c | Tue 15 Dec | '], ['3 more', ['Done d', 'Done e', 'Done f']]]);
     check('done rows: the name and the day on one line, no section', [one.doneOneLine, one.doneSec], [[true, true, true], 0]);
-    check('the older late items fold under Late and open to their rows', one.old, ['3 older items', false, ['Old punch item', 'Older two', 'Older three']]);
+    check('the older late items fold under Late and open to their rows', one.old, ['3 over 4 weeks late', false, ['Old punch item', 'Older two', 'Older three']]);
     check('the muted foot line: the undated', one.foot, '2 items have no date.');
-    check('group labels in order; Late carries its count', one.labels, ['Late \u00b7 6', 'Next two weeks', 'Done lately']);
-    check('late block: a 6px left border in the alert ink, a 14px label; section labels 14px 600; done text 14px 600 beside next names at 19px', [one.lateBorder, one.lateBorderCol, one.glSize, one.secStyle, one.doneStyle, one.nextName], ['6px', 'rgb(107, 74, 18)', '14px', ['14px', '600'], ['14px', '600'], '19px']);
-    check('next two weeks visibly outweighs done lately (a taller block)', one.nextH > one.doneH * 1.3, true);
-    check('late uses the board\'s alert colours (the amber ground, brown ink)', [one.lateColour, one.lateBg], ['rgb(107, 74, 18)', 'rgb(255, 244, 229)']);
+    check('group labels in order', one.labels, ['Late', 'Next two weeks', 'Done lately']);
+    check('sizes: a 17px label, 15px sections, done at 15px beside next names at 18px', [one.glSize, one.secStyle, one.doneStyle, one.nextName], ['17px', ['15px', '600'], ['15px', '500'], '18px']);
+    check('next: the day sits right of its name, on its line', one.nextLine, true);
+    check('late is said in the alert colour, on the card\'s own ground', [one.lateColour, one.lateBg], ['rgb(140, 58, 43)', 'rgba(0, 0, 0, 0)']);
+    check('only the first build is open, and it has something late; the others say what is late or next', await o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => [x.open, x.querySelector('.st-g').textContent])), [[true, '6 late'], [false, '1 late'], [false, 'Next: Far off, Mon 15 Feb 2027']]);
+    await o.page.focus('.st-house[data-slug="test-late"] > summary'); await o.page.keyboard.press('Enter');
+    check('a folded build opens from the keyboard, and the open one stays open', await o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => x.open)), [true, true, false]);
+    const folds = () => o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => x.open));
+    await o.page.evaluate(() => dispatchEvent(new Event('beforeprint'))); const printing = await folds();
+    await o.page.evaluate(() => dispatchEvent(new Event('afterprint')));
+    check('printing opens every build, and the folded one folds again after', [printing, await folds()], [[true, true, true], [true, true, false]]);
     const q = await o.page.evaluate(() => { const a = document.querySelector('.st-house[data-slug="test-two"]'); return [a.querySelector('.st-quiet').textContent, a.querySelectorAll('.st-grp').length, !!a.querySelector('.st-foot'), !!a.querySelector('.st-town')]; });
     check('a house with nothing due says so, with no groups, no foot and no empty town', q, ['Nothing due in the next two weeks.', 0, false, false]);
-    check('no heading, button, input or link is on the screen (read-only, nothing to tap)', await o.page.evaluate(() => document.querySelectorAll('.st button, .st input, .st a, .st select, .st textarea').length), 0);
+    check('no button, input or link is on the screen (read-only: a build folds, and that is all)', await o.page.evaluate(() => document.querySelectorAll('.st button, .st input, .st a, .st select, .st textarea').length), 0);
     check('no word Asana, no gid, no helper', [/asana|helper/i.test(s.text), /\b\d{13,}\b/.test(s.text)], [false, false]);
     check('no page errors', o.errs, []);
     await o.ctx.close();
@@ -192,7 +199,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     // an old read: the foot says so, in the late colour
     o = await open({ devs: [ONE], readAt: '2026-12-15T20:20:00Z' });
     await fixture(o);
-    check('a schedule read more than a day ago: "Out of date." follows the time, in the alert ink', await o.page.evaluate(() => [document.querySelector('.st-end p').textContent, getComputedStyle(document.querySelector('.st-stale')).color]), ['Schedule updated Tue 15 Dec, 3:20 pm. Out of date.', 'rgb(107, 74, 18)']);
+    check('a schedule read more than a day ago: "Out of date." follows the time, in the alert ink', await o.page.evaluate(() => [document.querySelector('.st-end p').textContent, getComputedStyle(document.querySelector('.st-stale')).color]), ['Schedule updated Tue 15 Dec, 3:20 pm. Out of date.', 'rgb(140, 58, 43)']);
     await o.ctx.close();
 
     // several states: the owner sees every state in the answer; each gets a heading, the title is just Builds
@@ -250,6 +257,12 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     check('no page errors (phone)', o.errs, []);
     await o.ctx.close();
 
+    // nothing late anywhere: the build whose next step is soonest is the open one
+    o = await open({ devs: [QUIET, { slug: 'soon', label: '60 Test Lane', market: 'NJ', town: '', tasks: [t('Frame', { dueOn: off(5) })] }] });
+    await fixture(o);
+    check('nothing late: the build with the soonest step is open', await o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => [x.dataset.slug, x.open, x.querySelector('.st-g').textContent])), [['soon', true, 'Next: Frame, Tue 22 Dec'], ['test-two', false, 'Next: Far off, Mon 15 Feb 2027']]);
+    await o.ctx.close();
+
     // the real page: its head and script order, the shell around it, the screen inside
     for (const view of [{ name: 'phone', w: 390, h: 844 }, { name: 'desktop', w: 1280, h: 900 }]) {
       o = await open({ phone: view.name === 'phone', devs: [ONE, QUIET, LATE2, BARE1, BARE2] });
@@ -262,6 +275,17 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
       check('the real page (' + view.name + '): the screen drew inside the shell, the address stayed, no sideways scroll', [r.h1, r.path, r.sideways], ['New Jersey builds', '/workspace/site/', false]);
       check('the real page (' + view.name + '): no word Asana or helper on screen', /asana|helper/i.test(r.text), false);
       if (view.name === 'desktop') check('the real page (desktop): a centred column, not a stretched one', [r.col <= 640, r.colLeft > 40], [true, true]);
+      check('the real page (' + view.name + '): a site lead\'s page asks for himself and his builds, and nothing else', o.asked.filter(x => !['members', 'my_member', 'claim_member', 'site_board'].includes(x)), []);
+      if (view.name === 'phone') {
+        const top = await o.page.evaluate(() => [getComputedStyle(document.querySelector('.brand')).display, getComputedStyle(document.querySelector('.nav')).display, document.querySelector('.top').getBoundingClientRect().height, getComputedStyle(document.querySelector('.top')).borderBottomWidth]);
+        check('phone: the workspace\'s new top, his account alone in it, no tabs', top, ['none', 'none', 48, '0px']);
+        await o.page.evaluate(() => { document.documentElement.style.fontSize = '200%'; }); await o.page.waitForTimeout(100);
+        check('phone: text at twice its size, no sideways scroll', await o.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+        await o.page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+        await o.page.click('#wsMe'); await o.page.waitForSelector('#wsMenu .sh-top');
+        check('phone: his account slides up, with a way out and Sign out', await o.page.evaluate(() => [!!document.querySelector('#wsMenu .sh-x'), /Sign out/.test(document.querySelector('#wsMenu').innerText)]), [true, true]);
+        await o.page.keyboard.press('Escape');
+      }
       check('the real page (' + view.name + '): no page errors', o.errs, []);
       if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/site-board-' + view.name + '.png', fullPage: true });
       await o.ctx.close();

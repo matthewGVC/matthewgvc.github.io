@@ -115,12 +115,27 @@ const FILES = () => ({
     await go(); Object.assign(one()[0], { fell_at: '2026-12-02T03:00:00Z', fell_from: 'p1' });   // 1 December in New York
     files.P.One[7][1] = 1100000; let n = await go();
     check('fell through, the same contract: the record is changed in place and keeps its mark', [n.setAside, n.changed, one().length, one()[0].sale_price, !!one()[0].fell_at], [0, 1, 1, 1100000, true]);
-    files.P.One[4][1] = 'Kim Newbuyer'; files.P.One[11][1] = '12/20/2026'; const dry = await I.run(base({ sheets: fakeSheets(files), db }));
-    check('the dry run counts it and writes nothing', [dry.setAside, dry.fresh, one().length], [1, 1, 1]);
-    n = await go(); const [old, now] = one();
-    check('a later contract is a new deal: the first record is set aside whole, still marked, and the tab starts a new one', [n.setAside, n.fresh, n.changed, n.failed, one().length, old.source_tab, !!old.gone_at, old.fell_at, old.contract_date, old.sale_price, buyers(old.id), now.source_tab, now.fell_at || null, now.contract_date, buyers(now.id)],
-      [1, 1, 0, [], 2, 'One (fell through 2026-12-01)', true, '2026-12-02T03:00:00Z', '2026-11-03', 1100000, ['Jo Buyer'], 'One', null, '2026-12-20', ['Kim Newbuyer']]);
+    const all = r => [r.source_tab, !!r.fell_at, !!r.gone_at, r.contract_date, r.sale_price, buyers(r.id)];
+    files.P.One[4][1] = 'Joseph Buyer'; n = await go();
+    check('the buyer\'s first name spelled another way: still the same deal', [n.setAside, one().map(all)], [0, [['One', true, false, '2026-11-03', 1100000, ['Joseph Buyer']]]]);
+    const OLD = ['One (fell through 1 Dec 2026)', true, true, '2026-11-03', 1100000, ['Joseph Buyer']];
+    files.P.One[4][1] = 'Kim Newbuyer'; files.P.One[7][1] = 1200000; const before = JSON.stringify(db.t), dry = await I.run(base({ sheets: fakeSheets(files), db }));
+    check('the dry run counts a new buyer and writes nothing', [dry.setAside, dry.fresh, JSON.stringify(db.t) === before], [1, 1, true]);
+    n = await go();
+    check('another buyer, before anything new is signed: the first record is set aside whole, still marked, and the tab starts a new one', [n.setAside, n.fresh, n.changed, n.failed, one().map(all)], [1, 1, 0, [], [OLD, ['One', false, false, '2026-11-03', 1200000, ['Kim Newbuyer']]]]);
+    files.P.One[11][1] = '12/20/2026'; n = await go();
+    check('that buyer signs: their own record takes the date, the first is as it was', [n.setAside, n.changed, one().map(all)], [0, 1, [OLD, ['One', false, false, '2026-12-20', 1200000, ['Kim Newbuyer']]]]);
     n = await go(); check('and the next run changes nothing', [n.unchanged, n.gone, n.setAside, one().length], [2, 0, 0, 2]);
+    // the same buyer again, signed after the fall: one record, and the mark goes. An old date put right is no new signing
+    const last = one()[1]; Object.assign(last, { fell_at: '2026-12-28T15:00:00Z', fell_from: 'p1' });
+    files.P.One[11][1] = '12/21/2026'; n = await go(); const kept = [n.backOn, !!last.fell_at];
+    files.P.One[11][1] = '1/4/2027'; n = await go(); check('the same buyer: a signing before the fall keeps the mark, one after it takes it off, in one record', [kept, n.backOn, n.setAside, last.fell_at, last.fell_from, one().length], [[0, true], 1, 0, null, null, 2]);
+    // the buyer wiped from the tab: what was there is kept
+    Object.assign(last, { fell_at: '2027-01-04T15:00:00Z' }); files.P.One[4][1] = ''; n = await go();
+    check('the buyer wiped from the tab: the record is set aside with its buyer', [n.setAside, one().length, last.source_tab, buyers(last.id)], [1, 3, 'One (fell through 4 Jan 2027)', ['Kim Newbuyer']]);
+    // who was on it can't be read: nothing is written over
+    const now3 = one()[2]; Object.assign(now3, { fell_at: '2027-01-04T15:00:00Z' }); files.P.One[4][1] = 'Lou Third'; const sel = db.select; db.select = async (t, ...a) => { if (t === 'deal_parties') throw new Error('down'); return sel(t, ...a); };
+    n = await go(); db.select = sel; check('the people can\'t be read: that tab is left for the next run', [n.failed, now3.sale_price, one().length], [['nyc-progress #1'], 1200000, 3]);
     fs.rmSync(path.join(tmp, 'supabase-backup-fell'), { recursive: true });
   }
 

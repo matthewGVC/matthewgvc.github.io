@@ -16,6 +16,7 @@
 
    The rules (the plan's numbers, kept here so the test can hold them): only a task with no subtasks of its own is listed;
    what is late and what is next is GVC_DEVBUILD.lateAndNext, the development page's own rule, so both say the same number.
+   Each build is a card that folds: the first is open (one with something late whenever any has), the rest say what is late or next.
    Late = not ticked off and past its due day; the ones over 30 days late sit folded at the group's foot and are counted
    with the rest; Next two weeks =
    not ticked off, due today to 14 days out; Done lately = ticked off in the last 7 days, at most 3; an unticked task with
@@ -180,17 +181,24 @@
   function group(cls, label, rows, extra) {
     return '<section class="st-grp ' + cls + '"><h4 class="st-gl">' + label + '</h4><ul class="st-list">' + rows + '</ul>' + (extra || '') + '</section>';
   }
-  function houseHtml(h, today, lvl) {
-    var out = '<article class="st-house" data-slug="' + esc(h.slug) + '"><header class="st-hh"><h' + lvl + ' class="st-hname">' + esc(h.label) + '</h' + lvl + '>' + (h.town ? '<span class="st-town">' + esc(h.town) + '</span>' : '') + '</header>';
+  var CARET = '<i class="ph ph-caret-down" aria-hidden="true"></i>';
+  /* the line a folded build shows: what is late, else what is next */
+  function glance(h, today) {
+    if (h.lateCount) return '<span class="st-g late">' + h.lateCount + ' late</span>';
+    return '<span class="st-g">' + (h.upcoming ? 'Next: ' + esc(h.upcoming.name) + ', ' + dayWord(h.upcoming.due, today) : 'Nothing coming up') + '</span>';
+  }
+  /* one build, a card that folds: only the first is open, which is one with something late whenever any has */
+  function houseHtml(h, today, lvl, open) {
+    var out = '<details class="st-house card" data-slug="' + esc(h.slug) + '"' + (open ? ' open' : '') + '><summary class="st-hh"><h' + lvl + ' class="st-hname">' + esc(h.label) + '</h' + lvl + '>' + (h.town ? '<span class="st-town">' + esc(h.town) + '</span>' : '') + glance(h, today) + CARET + '</summary>';
     var lateRows = function (list) { return list.map(function (t) { return row(t, 'late', today); }).join(''); };
-    if (h.lateCount) out += group('late', 'Late \u00b7 ' + h.lateCount, lateRows(h.late),
-      h.older.length ? '<details class="st-old"><summary>' + plural(h.older.length, 'older item', 'older items') + '</summary><ul class="st-list">' + lateRows(h.older) + '</ul></details>' : '');
+    if (h.lateCount) out += group('late', 'Late', lateRows(h.late),
+      h.older.length ? '<details class="st-old"><summary>' + h.older.length + ' over 4 weeks late' + CARET + '</summary><ul class="st-list">' + lateRows(h.older) + '</ul></details>' : '');
     if (h.next.length) out += group('next', 'Next two weeks', h.next.map(function (t) { return row(t, 'next', today); }).join(''));
     if (h.done.length) out += group('done', 'Done lately', h.done.map(function (t) { return row(t, 'done', today); }).join(''),
-      h.doneMore ? '<details class="st-old st-more"><summary>' + h.doneMore + ' more</summary><ul class="st-list">' + h.doneRest.map(function (t) { return row(t, 'done', today); }).join('') + '</ul></details>' : '');
+      h.doneMore ? '<details class="st-old st-more"><summary>' + h.doneMore + ' more' + CARET + '</summary><ul class="st-list">' + h.doneRest.map(function (t) { return row(t, 'done', today); }).join('') + '</ul></details>' : '');
     if (!h.lateCount && !h.next.length && !h.done.length) out += '<p class="st-quiet">Nothing due in the next two weeks.</p>';
     if (h.undated) out += '<p class="st-foot">' + plural(h.undated, 'item has', 'items have') + ' no date.</p>';
-    return out + '</article>';
+    return out + '</details>';
   }
 
   /* the whole screen from the board's answer: { read_at, developments } */
@@ -208,7 +216,7 @@
     var html = '<h1 class="st-title">' + esc(title(states, markets)) + '</h1><p class="st-lead" id="stLead">' + esc(sentence(p, today)) + '</p>';
     states.forEach(function (m) {
       var hs = p.houses.filter(function (h) { return h.market === m; }), bare = p.bare.filter(function (h) { return h.market === m; });
-      var inner = hs.map(function (h) { return houseHtml(h, today, lvl); }).join('');
+      var inner = hs.map(function (h) { return houseHtml(h, today, lvl, h === p.houses[0]); }).join('');
       if (bare.length) inner += '<p class="st-bare">No schedule yet: ' + bare.map(function (h) { return esc(h.label); }).join(', ') + '</p>';
       html += several ? '<section class="st-state" data-state="' + esc(m) + '"><h2 class="st-sh"><span>' + esc(stateName(m)) + '</span></h2>' + inner + '</section>' : '<section class="st-state" data-state="' + esc(m) + '"><h2 class="sr">' + esc(stateName(m)) + '</h2>' + inner + '</section>';
     });
@@ -227,6 +235,15 @@
       Promise.resolve().then(P.signOut).then(again, again);
     });
   }
+  /* a printed page has every build in full: the folded ones open for it, then fold again */
+  function printsOpen(host) {
+    var shut = [];
+    global.addEventListener('beforeprint', function () {
+      shut = Array.prototype.filter.call(host.querySelectorAll('details.st-house'), function (d) { return !d.open; });
+      shut.forEach(function (d) { d.open = true; });
+    });
+    global.addEventListener('afterprint', function () { shut.forEach(function (d) { d.open = false; }); shut = []; });
+  }
   function mount(host, o) {
     o = o || {};
     var P = global.GVC_PROPS, SEES = global.GVC_SEES, SK = global.GVC_SKEL, SHELL = global.GVC_SHELL;
@@ -244,6 +261,7 @@
       // the owner, an admin or ops see every state in the answer; View as (and a real site lead) narrows it to the viewer's own
       var out = render(r[1], { today: today, now: o.now, markets: S && S.markets ? S.markets : null });
       host.innerHTML = out.html;
+      printsOpen(host);
       return { today: today, states: out.states, lateCount: out.plan.lateCount, houses: out.plan.houses.length, bare: out.plan.bare.length };
     }).catch(function (e) {
       if (e && e.notListed) notListed(host, P);

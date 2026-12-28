@@ -18,6 +18,8 @@ const AT = 'https://media.elliman.com/', A = AT + 'a.jpg', B = AT + 'b.jpg', JPG
     [['120', 'E75', false], ['19', 'Colt\'s Gait', false], ['347', 'West Broadway', false], ['69', 'W9', false], ['12', 'Way', false], ['Casa', '', true], ['', '', true]]);
   const h = P.html({ name: '1 <b>Bad</b> St', cover: A }, { w: 240 });
   check('a photo: loaded late, sharp on a phone, taken away if it doesn\'t load, silent to a screen reader, and nothing typed is markup', [/loading="lazy"/.test(h), / 2x"/.test(h), /onerror="[^"]*else this\.remove\(\)"/.test(h), /aria-hidden="true"/.test(h), /<b>Bad/.test(h), h.includes('https://db.example/storage/v1/object/public/covers/' + P.file(A, 240))], [true, true, true, true, false, true]);
+  { const m = P.html({ name: 'Casa Avenida', cover: A, others: [B, 'https://x.example/no.jpg'] }, { w: 240 });
+    check('a development: the next home\'s photo is tried when the first has no copy, never another site\'s', [m.indexOf('data-next="' + P.src(B, 240) + '"') > 0, /x\.example/.test(m), /data-next="/.test(h)], [true, false, false]); }
   check('no photo: the tile alone', [/<img/.test(P.html({ name: '12 Sample Ave' })), /<b>12<\/b><small>Sample<\/small>/.test(P.html({ name: '12 Sample Ave' }))], [false, true]);
 
   /* the daily copies */

@@ -4,6 +4,7 @@
      GVC_JP.build.steps(ctx)      → how far along it is: steps done, what is late (longest late first) and what is next
      GVC_JP.build.schedule(ctx)   → the Schedule card: what is finished as one shut row, then each phase as a band with its
                                     open steps (name, day, a bar on a month scale); phases that are late or under way start open
+     GVC_JP.build.phases(ctx)     → a phone's: the six phases as a list ('' while none has started, and on a computer)
      GVC_JP.build.budget(ctx)     → the Budget card: what is over, spent of the whole, the lines with their meters
      GVC_JP.build.wire(host, ctx) → their controls; host holds #schedHost and #budgetHost
 
@@ -39,6 +40,8 @@
   var readable = function (ctx) { return ctx.budget && ctx.budget.budget; };
   var scoped = function (b) { var up = (b.lines || []).some(function (l) { return l.upgrade; }); return B.totals(b, upgrades && up); };
 
+  var PHONE = global.matchMedia ? global.matchMedia('(max-width:720px)') : { matches: false };   // the page redraws when it changes
+
   /* ---------- how far along it is ---------- */
   /* how late, in the words a person would use: "Yesterday" never, "11 days", "3 weeks", "5 months" */
   function howLate(due, today) {
@@ -57,12 +60,17 @@
     var W = ctx.W, esc = ctx.esc, j = ctx.job, today = W.today(), items = ctx.row.schedule ? B.workItems(ctx.row.schedule) : null;
     var line = function (t, word, cls) { return '<div class="ln"><b>' + esc(t.name) + '</b><span class="ln-v' + (cls || '') + '">' + esc(word) + '</span></div>'; };
     var card = function (title, body) { return '<div class="card" id="ovCard" data-collapse="off"><div class="card-h"><div><h2>' + esc(title) + '</h2></div><span class="card-n">' + esc(since(ctx)) + '</span></div>' + body + '</div>'; };
+    var part = function (title, rows, go) { return '<section><div class="card-h"><h2>' + title + '</h2>' + (go || '') + '</div><div class="ov-set">' + rows + '</div></section>'; };
     if (!items || !items.length) {
+      if (PHONE.matches && j.next) return '<div class="ov-ph" id="ovCard">' + part(j.next.overdue ? 'Late' : 'Next', line({ name: j.next.label }, j.next.on ? W.fmtDay(j.next.on) : '', j.next.overdue ? ' late' : '')) + '</div>';
       // no schedule yet: the workspace's own next milestone
       return !j.next ? '' : card(j.next.overdue ? 'Late' : 'Next', '<div>' + line({ name: j.next.label }, j.next.on ? W.fmtDay(j.next.on) : '', j.next.overdue ? ' late' : '') + '</div>');
     }
     // what is behind is late, never next: one rule for every page (dev-build.js lateAndNext)
     var x = B.lateAndNext(items, today), late = x.late, done = items.filter(function (t) { return t.completed; }).length;
+    if (PHONE.matches) return '<div class="ov-ph" id="ovCard">' + (late.length ? part('Late', late.slice(0, 3).map(function (t) { return line(t, day(W, t.dueOn), ' late'); }).join(''),
+      late.length > 3 ? '<button class="linkq" type="button" data-show="late">All ' + late.length + '<span class="sr"> late steps</span></button>' : '') : '') +
+      (!x.ahead.length && late.length ? '' : part('Next', x.ahead.slice(0, 3).map(function (t) { return line(t, day(W, t.dueOn)); }).join('') || '<p class="soft">' + (done === items.length ? 'Every step is done' : 'No dates ahead') + '</p>')) + '</div>';
     var next = !x.ahead.length && late.length ? '' : '<div><div class="lab">Next</div>' + (x.ahead.slice(0, 3).map(function (t) { return line(t, when(W, t.dueOn, today)); }).join('') || '<p class="soft">' + (done === items.length ? 'Every step is done' : 'No dates ahead') + '</p>') + '</div>';
     var body = '<div class="ln-2 nx">' + (late.length ? '<div><div class="lab">Late</div>' + late.slice(0, 3).map(function (t) { return line(t, howLate(t.dueOn, today), ' late'); }).join('') +
       (late.length > 3 ? '<button class="linkq" type="button" data-show="late">' + (late.length - 3) + ' more late</button>' : '') + '</div>' : '') + next + '</div>';
@@ -169,8 +177,21 @@
       '<select class="inp" id="schedS" aria-label="Status">' + opt('all', 'Every status', view.status) + Object.keys(STATUS).map(function (k) { return opt(k, STATUS[k], view.status); }).join('') + '</select>' +
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
+    // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
+    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(all + ' of ' + items.length + ' done') + '</span>' +
+      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + tools +
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
     return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + tools +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
+  }
+
+  /* ---------- a phone's phases ---------- */
+  function phasesHtml(ctx) {
+    var j = ctx.job, esc = ctx.esc, M = global.GVC_DEVMS; if (!PHONE.matches || !M || !j || j.stageIdx < 0) return '';
+    return '<div class="card" id="phaseCard" data-collapse="off"><div class="card-h"><h2>' + esc(j.stage) + '</h2></div><ol class="bars" aria-label="Phases">' + M.phases(ctx.row).map(function (p, i) {
+      var word = { done: 'Done', progress: 'Under way' }[p.state] || '', now = i === j.stageIdx && p.state !== 'done';
+      return '<li class="step ' + (now ? 'cur' : p.state === 'done' ? 'done' : p.state === 'progress' ? 'some' : '') + '"' + (now ? ' aria-current="step"' : '') + '><span>' + esc(p.name) + '</span>' + (word ? '<span class="sw">' + word + '</span>' : '<span class="sr">, not started</span>') + '</li>';
+    }).join('') + '</ol></div>';
   }
 
   /* ---------- Budget: each line's spending against its estimate ---------- */
@@ -328,5 +349,5 @@
     wireBudget();
   }
 
-  JP.build = { steps: stepsHtml, schedule: scheduleHtml, budget: budgetHtml, wire: wire };
+  JP.build = { since: since, steps: stepsHtml, schedule: scheduleHtml, phases: phasesHtml, budget: budgetHtml, wire: wire };
 })(window);

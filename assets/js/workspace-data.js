@@ -445,6 +445,12 @@
   /* one development row → its Job (new developments, 2026-12): the stage is its phase (GVC_DEVMS.stageWord), the
      steps the six phases; next = the earliest open work item (overview.open), else Asana's next milestone, else the
      first open milestone with a date; units from overview.units. Only an active development asks to be linked. */
+  /* the photos of a development's open homes, one for sale first: only an open home's has a small copy (helper/de/cover-copies.js). homes = [{ stage, de: { cover } } or { stage, cover }] */
+  function coversOf(homes) {
+    var n = function (p) { return p.stage === 'Live' ? 0 : 1; };
+    return (homes || []).filter(function (p) { return ['Prep', 'Live', 'Accepted offer', 'In contract'].indexOf(p.stage) !== -1 && (p.cover || (p.de && p.de.cover)); })
+      .sort(function (a, b) { return n(a) - n(b); }).map(function (p) { return p.cover || p.de.cover; }).filter(function (c, i, all) { return all.indexOf(c) === i; });
+  }
   function devJob(d, today) {
     var M = msApi(), ms = d.milestones || {}, flags = [], nm = d.next_milestone || null, ov = d.overview || {}, facts = d.facts || {};
     var status = d.status || 'active';
@@ -668,13 +674,11 @@
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
     });
-    // a development shows the first of its open homes that has a photo: only an open home's has a small copy (helper/de/cover-copies.js)
+    // a development shows one of its homes' photos
     jobs.forEach(function (j) {
       if (j.type !== 'development' || j.cover) return;
-      var h = (rows.properties || []).filter(function (p) {
-        return (p.dev_project_id === j.id || (j.house && p.id === j.house.id)) && p.de && p.de.cover && ['Prep', 'Live', 'Accepted offer', 'In contract'].indexOf(p.stage) !== -1;
-      })[0];
-      j.cover = h ? h.de.cover : null;
+      var all = coversOf((rows.properties || []).filter(function (p) { return p.dev_project_id === j.id || (j.house && p.id === j.house.id); }));
+      j.cover = all[0] || null; j.covers = all.slice(1);
     });
     jobs.forEach(function (j) { j.sync = syncOf(j); });
     return jobs;
@@ -1104,7 +1108,7 @@
   }
 
   return { DATE_KEY: DATE_KEY, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
-    HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
+    HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,
     changeTitle: changeTitle, fieldLabel: fieldLabel, postsOf: postsOf, mayAlsoRent: mayAlsoRent, alsoRentPath: alsoRentPath, alsoRent: alsoRent, alsoRentWord: alsoRentWord, DATE_LABEL: DATE_LABEL };

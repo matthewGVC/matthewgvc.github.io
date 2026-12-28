@@ -76,7 +76,7 @@ async function open(browser, o) {
   await page.route('**/auth/v1/user', r => json(r, 200, { id: 'u1', email: 'x@example.com' }));
   await page.route('http://localhost:47610/**', r => r.abort());
   await page.goto(BASE + (o.path || '/workspace/start-development/') + (o.q || ''), { waitUntil: 'load' });   // an ask still going is read again and again, so the network is never idle
-  await page.waitForFunction(() => document.querySelector('.ws-refuse') || [...document.querySelectorAll('#dsForm, #dsAsk, #gate')].some(e => !e.hidden && e.innerHTML.trim()) || document.querySelector('.nd-state') || document.querySelector('#schedCard'), null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('.ws-refuse') || [...document.querySelectorAll('#dsForm, #dsAsk, #gate')].some(e => !e.hidden && e.innerHTML.trim()) || document.querySelector('.nd-state, .nd .rs') || document.querySelector('#schedCard'), null, { timeout: 15000 });
   await page.waitForTimeout(200);
   return t;
 }
@@ -360,7 +360,9 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('and with its question', await phoneOk(p), FINE);
   await t.ctx.close();
   t = await open(browser, { phone: true, path: '/workspace/new-dev/' });
-  check('the board on a phone: nothing wider than it, the button and links a finger can press', await t.page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll('#ndStart, .nd-go')].every(e => e.getBoundingClientRect().height >= 43.5)]), [false, true]);
+  check('the board on a phone: nothing wider than it, the button and links a finger can press', await t.page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, document.getElementById('addTop').getBoundingClientRect().height >= 43.5]), [false, true]);
+  await t.page.click('#ndTabs [data-v="pipe"]');
+  check('and each "Start this development" in its pipeline', await t.page.evaluate(() => { const l = [...document.querySelectorAll('.nd-go')]; return [l.length > 0, l.every(e => e.getBoundingClientRect().height >= 43.5)]; }), [true, true]);
   await t.ctx.close();
   const said = JSON.stringify(Object.keys(R).map(k => typeof R[k] === 'function' ? R[k]('X') : R[k])) + fs.readFileSync(path.join(REPO, 'assets/js/dev-start.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   check('no "helper", "sync" or "DE" in the sentences', (said.match(/\bhelper\b|\bsync\b|\bDE\b/g) || []), []);

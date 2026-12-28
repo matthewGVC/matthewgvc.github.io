@@ -209,6 +209,11 @@ async function open(browser, opts) {
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
+  // listing photos: opts.photos = the ones whose small copy exists; every other photo, ours or Elliman's, is a 404
+  if (opts.photos) await page.route(u => /\/public\/covers\/|^https:\/\/media\.elliman\.com\//.test(u.href), async r => {
+    const has = await page.evaluate(l => l.reduce((a, c) => a.concat([240, 480, 960].map(w => GVC_PHOTO.src(c, w))), []), opts.photos).catch(() => []);
+    return has.includes(r.request().url()) ? r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }) : r.fulfill({ status: 404, body: '' });
+  });
   if (opts.noSheetJob) await page.route('**/assets/js/sheet-job.js', r => r.abort());
   if (opts.noShell) await page.route('**/assets/js/workspace-shell.js', r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
@@ -1108,7 +1113,7 @@ function part(n) {
      for the owner and for an agent; and no two carry the same name */
   const cardGaps = pg => pg.evaluate(() => {
     const most = innerWidth <= 720 ? 28 : 24;   // a phone's cards stand a little further apart
-    const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
+    const c = [...document.querySelectorAll('#page .card, #page .ov-ph')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
       .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
     c.forEach(a => {
       const under = c.filter(b => b !== a && b.r.top >= a.r.top + 1 && b.r.left < a.r.right && b.r.right > a.r.left).sort((x, y) => x.r.top - y.r.top)[0];
@@ -1358,6 +1363,29 @@ function part(n) {
   check('phone: the steps card first, then the units, one column', [await t.page.evaluate(() => { const y = id => document.getElementById(id).getBoundingClientRect(), a = y('ovCard'), u = y('unitsCard'), s = y('schedCard'); return [a.bottom <= u.top, u.bottom <= s.top, a.left === s.left]; }),
     await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), t.errors], [[true, true, true], true, []]);
   await t.ctx.close();
+  {
+    const RPH = JSON.parse(JSON.stringify(RHU)), gone = 'https://media.elliman.com/gone.jpg', there = 'https://media.elliman.com/there.jpg';
+    RPH.properties.filter(x => x.dev_project_id === 'd1').forEach((x, i) => { x.stage = i ? 'In contract' : 'Live'; x.de = Object.assign({}, x.de, { cover: i ? there : gone }); x.cover = x.de.cover; });
+    const n = RPH.properties.filter(x => x.dev_project_id === 'd1').length;
+    t = await open(browser, { phone: true, firstVisit: true, photos: [there], rows: RPH, path: '/workspace/job/?dev=619-example-ave' });
+    const p = t.page, see = () => p.evaluate(() => ({ sq: [...document.querySelectorAll('.sqs > .sq, .sqs > .more > .sq')].map(x => x.textContent.trim()), over: document.body.classList.contains('over'),
+      late: (document.querySelector('#ovCard h2') || {}).textContent, shut: document.getElementById('schedCard').classList.contains('cz-shut'), units: document.querySelectorAll('#unitsCard .rs .pic').length, table: document.querySelectorAll('#unitsCard table').length,
+      links: document.querySelectorAll('#unitsCard a.rs').length === document.querySelectorAll('#unitsCard .rs').length && [...document.querySelectorAll('#unitsCard a.rs')].every(a => /job\/\?listing=/.test(a.getAttribute('href'))) }));
+    const v = await see();
+    check('phone, a development: squares, its lists, its homes as rows with a picture or a tile each, the schedule folded', [v.sq.includes('Links'), v.late === 'Late' || v.late === 'Next', v.shut, v.units === n && n > 0, v.table, v.links], [true, true, true, true, 0, true]);
+    await p.waitForFunction(() => { const i = document.getElementById('leadPhoto'); return i && i.complete && i.naturalWidth; }, null, { timeout: 5000 }).catch(() => {});
+    check('phone, a development: the first home\'s photo is gone, so the next one\'s is at the top', await p.evaluate(c => { const i = document.getElementById('leadPhoto'); return !!i && i.src === GVC_PHOTO.src(c, 960) && document.body.classList.contains('over'); }, there), true);
+    check('phone, a development: its phase is under its name, as it is in the phases below', await p.evaluate(() => { const h = document.querySelector('#phaseCard h2'), s = document.querySelector('.hd .sub'); return !h || s.textContent.includes(h.textContent === 'Build' ? 'uild' : h.textContent); }), true);
+    check('phone, a development: the photos are tried in turn, one for sale first, our copy before Elliman\'s own', await p.evaluate(([a, b]) => { const c = GVC_WS.coversOf([{ stage: 'Sold', cover: 'x' }, { stage: 'In contract', cover: b }, { stage: 'Live', de: { cover: a } }, { stage: 'Prep', cover: a }]); return c; }, [gone, there]), [gone, there]);
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForSelector('#unitsCard table');
+    check('a computer keeps its own page: the table, the buttons, one steps card, no phases list', await p.evaluate(() => [document.querySelectorAll('.sqs, .ov-ph, #phaseCard').length, !!document.querySelector('#ovCard.card'), document.body.classList.contains('over')]), [0, true, false]);
+    check('phone, a development: no page errors', t.errors, []);
+    await t.ctx.close();
+    t = await open(browser, { phone: true, photos: [], rows: RPH, path: '/workspace/job/?dev=619-example-ave' });
+    await t.page.waitForFunction(() => !document.getElementById('leadPhoto'), null, { timeout: 5000 }).catch(() => {});
+    check('phone, a development: with no photo that loads, no empty box is left, and the page is the plain one', await t.page.evaluate(() => [!!document.getElementById('leadPhoto'), document.body.classList.contains('over'), !!document.getElementById('unitsCard')]), [false, false, true]);
+    await t.ctx.close();
+  }
   t = await open(browser, { phone: true, rows: RF, path: '/workspace/job/?dev=619-example-ave' });
   check('build: no sideways page scroll on a phone', await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await t.ctx.close();
@@ -4496,12 +4524,15 @@ function part(n) {
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
       check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {
+        document.documentElement.style.overflowAnchor = 'none';   // an iPhone doesn't hold the page still by itself when something above grows
         Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
         const out = []; for (const t of ['https://drive.google.com/file/d/X/view', 'G:\\Shared drives\\Sample']) {
           const el = document.createElement('p'); document.querySelector('main').appendChild(el); scrollTo(0, 0);
           await GVC_JP.drive.copy(t, 'ok', el); const seen = () => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; };
-          for (let i = 0; i < 40 && !seen(); i++) await new Promise(r => setTimeout(r, 100));   // the page glides there
-          out.push([el.textContent.includes(t), seen()]); } return out; }), [[true, true], [true, true]]); await x.ctx.close(); }
+          // a card above it loads late: the line stays on the screen; once the person has moved, the page is left where they put it
+          const late = h => { const d = document.createElement('div'); d.style.height = h + 'px'; document.querySelector('main').prepend(d); return new Promise(r => setTimeout(r, 200)); };
+          await new Promise(r => setTimeout(r, 100)); await late(900);
+          const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email

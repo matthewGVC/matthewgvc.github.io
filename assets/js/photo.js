@@ -6,6 +6,7 @@
    but the address it already has, and a new photo has a new name.
 
      GVC_PHOTO.html({ name, cover }, { w: 240, cls, eager })  → the picture in its box, or the street number on a tile. The box's size is the page's.
+     (o.others: more photos, tried in turn when the first has no copy: a development's other homes)
      GVC_PHOTO.src(cover, w)       → the copy's address, or '' when the photo isn't one of Elliman's
      GVC_PHOTO.file(cover, w)      → its file name
      GVC_PHOTO.tile(name)          → { big, small }: '120 E75 - 1C' → 120, E75
@@ -47,9 +48,9 @@
   }
 
   function html(o, opt) {
-    var t = tile(o && o.name), w = opt && opt.w || 240, at = src(o && o.cover, w), at2 = at && w < 960 ? src(o.cover, w * 2) : '';
+    var t = tile(o && o.name), w = opt && opt.w || 240, at = src(o && o.cover, w), at2 = at && w < 960 ? src(o.cover, w * 2) : '', more = at && o.others ? o.others.map(function (c) { return src(c, w); }).filter(Boolean) : [];
     return '<span class="pic' + (opt && opt.cls ? ' ' + opt.cls : '') + '" aria-hidden="true"><span class="pic-n' + (t.word ? ' word' : '') + '" data-raw><b>' + esc(t.big) + '</b>' + (t.small ? '<small>' + esc(t.small) + '</small>' : '') + '</span>' +
-      (at ? '<img src="' + esc(at) + '"' + (at2 ? ' srcset="' + esc(at) + ' 1x, ' + esc(at2) + ' 2x"' : '') + ' alt=""' + (opt && opt.eager ? '' : ' loading="lazy"') + ' decoding="async" onerror="if(this.srcset)this.removeAttribute(\'srcset\');else this.remove()">' : '') + '</span>';
+      (at ? '<img src="' + esc(at) + '"' + (at2 ? ' srcset="' + esc(at) + ' 1x, ' + esc(at2) + ' 2x"' : '') + ' alt=""' + (opt && opt.eager ? '' : ' loading="lazy"') + ' decoding="async" onerror="if(this.srcset)this.removeAttribute(\'srcset\');else if(this.dataset.next){var n=this.dataset.next.split(\' \');this.src=n.shift();this.dataset.next=n.join(\' \')}else this.remove()"' + (more.length ? ' data-next="' + esc(more.join(' ')) + '"' : '') + '>' : '') + '</span>';
   }
 
   return { WIDTHS: WIDTHS, BUCKET: BUCKET, isElliman: isElliman, file: file, src: src, tile: tile, html: html };

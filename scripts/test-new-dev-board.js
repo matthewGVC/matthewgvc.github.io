@@ -97,6 +97,7 @@ async function open(browser, opts) {
     }
     return body([]);
   });
+  await page.route('**/storage/v1/object/public/covers/**', r => r.fulfill({ status: 200, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"/>' }));
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
   await page.goto(BASE + '/scripts/fixtures/new-dev-board.html' + (opts.hash || ''));
   await page.evaluate(() => { window.__nd = GVC_NEWDEV.mount(document.getElementById('ndHost')).then(r => (window.__ndOut = r)); });
@@ -115,8 +116,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     build: (li.querySelector('.nd-build') || {}).textContent || null,
     units: li.querySelector('.nd-units').textContent,
     err: li.querySelector('.nd-err').textContent,
-    town: (li.querySelector('.nd-name small') || {}).textContent || null,
-    now: li.querySelector('.nd-now').textContent
+    town: (li.querySelector('.nd-name small') || {}).textContent || null
   };
 }, slug);
 
@@ -167,7 +167,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('no units: says so', union.units, 'Units not set');
 
     const south = await rowOf(p, 'south');
-    check('308 South: finished (in its state, folded), and Done', [south.state, south.group, south.segs[5], south.now.split(' · ')[0]], ['NJ', 'finished', 'done', 'Done']);
+    check('308 South: finished (in its state, folded), and Done', [south.state, south.group, south.segs[5]], ['NJ', 'finished', 'done']);
 
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);
     check('headline', await p.evaluate(() => document.getElementById('ndHead').textContent),
@@ -182,7 +182,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     await p.fill('#ndQ', '');
     await p.check('#ndArch');
     check('Show archived brings it back, in its own group, in its state', [(await rowOf(p, 'westwood') || {}).group, (await rowOf(p, 'westwood') || {}).state], ['archived', 'NJ']);
-    check('the reads: the developments, the pipeline, then the house by id', o.reads.filter(r => /dev_projects|dev_pipeline|properties/.test(r)).map(r => r.split('?')[0]), ['dev_projects', 'dev_pipeline', 'properties']);
+    check('the reads: the developments, the pipeline, then the house by id and the homes\' photos', o.reads.filter(r => /dev_projects|dev_pipeline|properties/.test(r)).map(r => r.split('?')[0]), ['dev_projects', 'dev_pipeline', 'properties', 'properties']);
     check('the pipeline read asks for the live lines only, in gid order, at most 300', (q => [q.get('gone_at'), q.get('order'), q.get('limit')])(new URLSearchParams(o.reads.find(r => /^dev_pipeline/.test(r)).slice('dev_pipeline'.length))), ['is.null', 'asana_gid', '300']);
     const text = await p.evaluate(() => document.body.innerText);
     check('no "DE" or "helper" shown', /\bDE\b|helper/i.test(text), false);
@@ -382,24 +382,50 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('agent: no errors, nothing drawn it shouldn\'t, with no pipeline rows yet', [await o.page.evaluate(() => [...document.querySelectorAll('.nd-err')].map(x => x.textContent).join('')), await o.page.evaluate(() => document.getElementById('ndArchL').hidden), o.errs], ['', true, []]);
     await o.ctx.close();
 
+    /* ---------- photos ---------- */
+    const COVER = 'https://www.elliman.com/x.jpg';
+    o = await open(browser, { houses: HOUSES.concat([{ id: 'p1', slug: 'casa-a', stage: 'In contract', dev_project_id: 'd1', cover: COVER + '?1' }, { id: 'p2', slug: 'casa-b', stage: 'Live', dev_project_id: 'd1', cover: COVER + '?2' }]) });
+    await o.page.waitForFunction(() => window.__ndOut);
+    check('photos: every row has a picture or a tile; a development shows the photo of a home that is for sale before one in contract', await o.page.evaluate(c => { const im = [...document.querySelectorAll('.nd-row .pic img')]; return [[...document.querySelectorAll('.nd-row')].every(r => !!r.querySelector(':scope > .pic')), im.map(x => x.closest('.nd-row').dataset.slug), im[0].getAttribute('src').endsWith(GVC_PHOTO.file(c, 240))]; }, COVER + '?2'), [true, ['casa'], true]);
+    await o.ctx.close();
+
     /* ---------- phone ---------- */
     o = await open(browser, { phone: true, pipeline: PIPE });
     await o.page.waitForFunction(() => window.__ndOut);
-    const ph = await o.page.evaluate(() => {
-      const li = document.querySelector('.nd-row[data-slug="casa"]'), seg = li.querySelector('.nd-seg i');
+    const list = page => page.evaluate(() => {
+      const vis = e => !!e && e.getClientRects().length > 0, rows = [...document.querySelectorAll('.nd .rs')];
       return {
-        dots: [seg.getBoundingClientRect().width, seg.getBoundingClientRect().height],
-        labels: getComputedStyle(li.querySelector('.nd-seg b')).display,
-        now: getComputedStyle(li.querySelector('.nd-now')).display,
-        nowText: li.querySelector('.nd-now').textContent.split(' · ')[0],
-        sideways: document.documentElement.scrollWidth > window.innerWidth
+        tabs: [...document.querySelectorAll('#ndTabs button')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')),
+        slugs: [...document.querySelectorAll('.nd .rss > li')].map(x => x.dataset.slug), lines: [...document.querySelectorAll('.nd-lns .nd-ln')].map(x => x.dataset.line.slice(-2)),
+        folds: [...document.querySelectorAll('.nd-fold > summary')].map(x => x.textContent), hidden: ['#ndHead', '#ndQ', '#ndMkt', '#ndArch'].map(s => vis(document.querySelector(s))),
+        pics: rows.every(r => r.querySelector('.pic')), wide: document.documentElement.scrollWidth > innerWidth,
+        late: [...document.querySelectorAll('.nd .pj-d.late')].map(x => x.textContent)
       };
     });
-    check('phone: six dots', ph.dots, [10, 10]);
-    check('phone: phase names hidden, current phase written out', [ph.labels, ph.now, ph.nowText], ['none', 'block', 'Selling']);
+    const ph = await list(o.page), units = await o.page.evaluate(() => document.querySelector('.nd [data-slug="casa"] .rs-b').textContent);
+    check('phone: one list at a time, Under way first, the rest folded at the foot', [ph.tabs[0].replace(/ \d+\*$/, '*'), ph.tabs[1].replace(/ \d+$/, ''), ph.folds.map(x => x.replace(/ \d+$/, ''))], ['Under way*', 'Pipeline', ['Paused', 'Finished', 'Archived']]);
+    check('phone: the count on the chip is the rows drawn', +ph.tabs[0].match(/\d+/)[0], ph.slugs.length);
+    check('phone: the headline, the board\'s own search and filters step aside', ph.hidden, [false, false, false, false]);
+    check('phone: every row has its photo or its tile, its phase and what is left', [ph.pics, /selling/.test(units), /left/.test(units)], [true, true, true]);
+    check('phone: a row says its completion, and the pipeline\'s own word for it', [/Completion Q4 2027/.test(units), await o.page.evaluate(() => [...document.querySelectorAll('.nd .rs small')].some(x => /date has passed/.test(x.textContent)) || !document.querySelector('.nd [data-slug="fair"]')), await o.page.evaluate(() => { const w = [...document.querySelectorAll('.nd .rss .rs small')].map(x => x.textContent); return w.some(x => x === 'Active') ; })], [true, true, false]);
+    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, due \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
     if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/new-dev-board-phone.png', fullPage: true });
-    check('phone: no sideways scroll', ph.sideways, false);
-    check('phone: a pipeline line is a stack, one column, each inside the screen', await o.page.evaluate(() => [...document.querySelectorAll('.nd-pl')].map(li => [getComputedStyle(li).gridTemplateColumns.split(' ').length, li.getBoundingClientRect().right <= window.innerWidth])).then(x => [...new Set(x.map(String))]), ['1,true']);
+    check('phone: no sideways scroll', ph.wide, false);
+    await o.page.click('#ndTabs button[data-v="pipe"]');
+    const pp = await list(o.page);
+    check('phone: Pipeline is the unlinked lines alone, never a gone one', [pp.slugs, pp.lines.slice().sort(), +pp.tabs[1].match(/\d+/)[0]], [[], ['01', '02', '09', '10'], 4]);
+    check('phone: a pipeline line says its section, and its date in words', await o.page.evaluate(() => { const l = document.querySelector('.nd-ln[data-line$="02"]'); return [/DD\/Approvals/.test(l.textContent), l.querySelector('em').textContent]; }), [true, 'Target passed']);
+    check('phone: the chip pressed keeps the focus', await o.page.evaluate(() => document.activeElement.dataset.v), 'pipe');
+    await o.page.selectOption('#ndPick', 'FL');
+    check('phone: one market at a time', [(await list(o.page)).lines, await o.page.evaluate(() => document.getElementById('ndNow').textContent)], [['02'], 'Florida']);
+    await o.page.setViewportSize({ width: 1280, height: 900 });
+    await o.page.waitForSelector('.nd-row');
+    for (const w of [721, 900, 1100, 1101, 1201, 1279, 1280, 1311, 1312, 1440]) {
+      await o.page.setViewportSize({ width: w, height: 900 });
+      check('a computer ' + w + ' wide: no row runs past its card', await o.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => r.scrollWidth > r.clientWidth + 1).length), 0);
+    }
+    await o.page.setViewportSize({ width: 1280, height: 900 });
+    check('wider again: the board comes back with the market kept', await o.page.evaluate(() => [document.querySelectorAll('.nd-row').length > 0, document.querySelectorAll('.rs').length, document.querySelector('#ndMkt [aria-pressed="true"]').textContent]), [true, 0, 'FL']);
     check('no page errors (phone)', o.errs, []);
     await o.ctx.close();
     /* ---------- a home shows once (D169): folded in TJ New Dev, taken out once every home is a listing ---------- */
@@ -420,7 +446,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
       check('homes: it is in no count, and its pipeline line is not drawn', await h.page.evaluate(() => [document.querySelector('.nd-sc').textContent, document.getElementById('ndFoot').textContent, /Pipeline Brad/.test(document.body.textContent)]), ['2 under way, 1 in the pipeline', '2 developments', false]);
       check('homes: Errors count the folded homes\' lines only', (await rowOf(h.page, '304-union-ln')).err, '2 to fix');
       check('homes: a passed target gives way to a folded home\'s date ahead, with a pipeline line or none', await h.page.evaluate(() => ['304-union-ln', '610-agnes'].map(s => (document.querySelector('.nd-row[data-slug="' + s + '"] .nd-win') || {}).textContent)), ['aiming ' + mon(dayOff(45)), 'aiming ' + mon(dayOff(45))]);
-      check('homes: one read for the homes, of the developments named in HOMES and their house listings', h.reads.filter(r => /^properties/.test(r)).map(r => [/or=\(dev_project_id\.in\.\(u,b,o,n\),id\.in\.\(u1,b1\)\)/.test(decodeURIComponent(r)), /asana_section/.test(decodeURIComponent(r)), /core,|price/.test(r)]), [[true, true, false]]);
+      check('homes: one read for the homes, of the developments named in HOMES and their house listings', h.reads.filter(r => /^properties/.test(r) && !/cover:/.test(decodeURIComponent(r))).map(r => [/or=\(dev_project_id\.in\.\(u,b,o,n\),id\.in\.\(u1,b1\)\)/.test(decodeURIComponent(r)), /asana_section/.test(decodeURIComponent(r)), /core,|price/.test(r)]), [[true, true, false]]);
       check('homes: a two-house lot names its houses, each a link, big enough to tap; the count is not said twice', await h.page.evaluate(() => { const u = document.querySelector('.nd-row[data-slug="304-union-ln"] .nd-units'); return [[...u.querySelectorAll('a')].map(a => [a.textContent, a.getAttribute('href')]), [...u.querySelectorAll('a')].every(a => a.getBoundingClientRect().height >= 44), /homes/.test(u.textContent)]; }),
         [[['House 1', '../job/?dev=304-union-ln'], ['House 2', '../job/?listing=u2']], true, false]);
       check('homes: "Now a listing" follows the developments under way, before the pipeline, at 14px', await h.page.evaluate(() => [[...document.querySelector('.nd-state').children].map(e => e.dataset.group || e.className), getComputedStyle(document.querySelector('.nd-listed')).fontSize]), [['nd-sh', 'active', 'nd-listed', 'pipeline', 'paused'], '14px']);
@@ -446,6 +472,8 @@ const rowOf = (page, slug) => page.evaluate(s => {
         h = await at({ hash: '#line-99900000000000' + n, phone });
         check('a link to a pipeline line opens its group, scrolls to it and focuses it (' + n + (phone ? ', phone' : '') + ')', await here(h.page), [n, true, true]);
         if (phone && process.env.SHOTS) await h.page.screenshot({ path: process.env.SHOTS + '/new-dev-listed-phone.png', fullPage: true });
+        if (phone) { await h.page.click('#ndTabs [data-v="under"]'); await h.page.waitForSelector('.nd .rss'); }
+        if (phone) check('homes: a two-home lot\'s houses open from the phone\'s list, beside the row and not inside its link', await h.page.evaluate(() => { const l = [...document.querySelectorAll('.nd .rss li > .nd-lot a')]; return [l.length > 0, l.filter(a => !/job\/\?(listing|dev)=./.test(a.getAttribute('href')) || a.getBoundingClientRect().height < 43.5).map(a => a.outerHTML + a.getBoundingClientRect().height), document.querySelectorAll('.nd .rs .nd-lot').length]; }), [true, [], 0]);
         if (phone) check('homes: nothing scrolls sideways on a phone, and the foot link is tall enough to tap', await h.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.nd-listed a')].every(a => a.getBoundingClientRect().height >= 44)]), [true, true]);
         await h.ctx.close();
       }

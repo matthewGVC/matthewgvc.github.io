@@ -92,6 +92,12 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
 
     /* ---------- Back, and the title in the bar ---------- */
     t = await open(browser, {}); p = t.page;
+    check('up and down: a list remembers its rows, not the houses beside one', await p.evaluate(() => {
+      const u = document.createElement('ul'); u.setAttribute('data-turn', '');
+      u.innerHTML = '<li><a class="rs" href="job/?dev=lot"><b>Lot</b></a><div class="nd-lot"><a href="job/?listing=h2">House 2</a></div></li><li><a class="rs" href="job/?dev=b"><b>B</b></a></li>';
+      document.querySelector('main').append(u); const r = u.querySelector('.rs'); r.addEventListener('click', e => e.preventDefault()); r.click(); u.remove();
+      const l = JSON.parse(sessionStorage.getItem('gvc.turn')); sessionStorage.removeItem('gvc.turn'); return l;
+    }), [['?dev=lot', 'Lot'], ['?dev=b', 'B']]);
     check('Back: none on a tab', await p.isVisible('#wsBack'), false);
     await p.click('.nav a[data-nav="more"]'); await p.waitForSelector('#moreList .mo');
     await p.click('#moreList [data-more="platforms"]'); await p.waitForURL('**/platforms/'); await p.waitForSelector('body.who-ready');

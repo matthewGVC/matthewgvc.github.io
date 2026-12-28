@@ -331,7 +331,8 @@
     /* a list a person opened a home from ([data-turn]) is kept for this tab, so a phone's page for it can go to the one before and after */
     doc.addEventListener('click', function (e) {
       var a = e.target.closest && e.target.closest('[data-turn] a[href*="job/?"]'); if (!a) return;
-      var seen = {}, xs = [].map.call(a.closest('[data-turn]').querySelectorAll('a[href*="job/?"]'), function (x) { return [new URL(x.href).search, (x.querySelector('b') || x).textContent.trim()]; })
+      // (a lot's houses, beside their row, are not stops of their own)
+      var seen = {}, xs = [].map.call(a.closest('[data-turn]').querySelectorAll('a[href*="job/?"]:not(.nd-lot a)'), function (x) { return [new URL(x.href).search, (x.querySelector('b') || x).textContent.trim()]; })
         .filter(function (x) { return !seen[x[0]] && (seen[x[0]] = 1); });
       try { global.sessionStorage.setItem('gvc.turn', JSON.stringify(xs)); } catch (x) { /* private window: no turning */ }
     }, true);

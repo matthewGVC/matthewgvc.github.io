@@ -66,6 +66,24 @@ body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;p
 .hc.big:has(.pic img){grid-column:1 / -1}   /* the first home is a wide card only when it has a photo */
 .hc.big:has(.pic img) .pic{aspect-ratio:16/10;border-radius:16px}
 .hc.big:has(.pic img) .hc-n b{font:500 1.375rem/1.2 var(--gvc-font-display);letter-spacing:-.012em}
+/* a photo row (Resell, New Dev) */
+.rs{display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:12px;align-items:center;color:var(--gvc-text);line-height:1.35;text-decoration:none}
+.rs > .pic{width:86px;height:72px}
+.rs-b{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:10px 0}
+.rs + .rs .rs-b{border-top:.5px solid var(--gvc-line)}
+.rs-b > *{grid-column:1 / -1}
+.rs-n{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
+.rs-n b{font-weight:700;overflow-wrap:anywhere}
+.rs-n span,.rs small,.pj-m{color:var(--gvc-text-2);font-size:.9375rem}
+.rs small.nm-w{color:var(--gvc-warn-ink)}
+.rs .pj-d,.rs .rs-el{grid-column:1}
+.rs .faces{grid-column:2;grid-row:3 / span 2;align-self:end;gap:0;flex-wrap:nowrap}
+.rs .face{width:26px;height:26px}
+.rs .face + .face{margin-left:-7px}
+.rs-el{color:var(--gvc-text-2)}
+.rs .chip{justify-self:start}
+.pj-d.late{color:var(--gvc-danger);font-weight:600}
+.pj-d.soon{color:var(--gvc-warn-ink);font-weight:600}
 .ph-title{position:absolute;left:50%;bottom:.75rem;width:46vw;margin-left:-23vw;text-align:center;font-weight:700;font-size:1.0625rem;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
   opacity:0;transform:translateY(6px);transition:opacity .2s,transform .25s var(--ph-ease);pointer-events:none}
 .scrolled .ph-title{opacity:1;transform:none}

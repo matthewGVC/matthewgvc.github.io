@@ -1,13 +1,13 @@
 /* ============================================================
    Every way into the workspace, in a real browser, with Google and the database stood in for: the workspace, a link
    to one listing, an invited person's first time, two tabs at once, an answer that opens in another tab, a tool, the password box,
-   the office TV, the site page, and out again. A person who belongs must never be left at a closed door.
+   the office TV, the site page, a phone that forgets while at Google, and out again. A person who belongs must never be left at a closed door.
 
    BASE=http://localhost:8080 node scripts/test-sign-in-ways.js
    (the rules one by one, with no browser: test-sign-in-return.js)
    ============================================================ */
 'use strict';
-const { chromium } = require('playwright');
+const { chromium, webkit, devices } = require('playwright');
 const BASE = process.env.BASE || 'http://localhost:8080';
 let pass = 0; const failures = [];
 const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) pass++; else failures.push(name + '\n      expected ' + w + '\n      got      ' + g); };
@@ -21,7 +21,7 @@ const PEOPLE = {
 
 /* one person's browser: its tabs share what a browser shares. google: who Google says they are; invited: no place on the team until claimed */
 async function person(browser, o) {
-  const s = Object.assign({ google: 'karl@gvcrealestateteam.com', invited: false, hold: false }, o), ctx = await browser.newContext(), out = [], stored = [];
+  const s = Object.assign({ google: 'karl@gvcrealestateteam.com', invited: false, hold: false }, o), ctx = await browser.newContext(s.device), out = [], stored = [];
   const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
   const who = r => decodeURIComponent(((r.request().headers().authorization || '').split('pass-')[1] || '').split('|')[0]);
   const session = email => ({ access_token: 'pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
@@ -48,8 +48,11 @@ async function person(browser, o) {
   // Supabase sends the person back to the address the page gave, whole, with the session behind the #
   await ctx.route('**/auth/v1/authorize**', r => { const to = new URL(r.request().url()).searchParams.get('redirect_to'), k = session(s.google);
     const back = to + '#access_token=' + encodeURIComponent(k.access_token) + '&refresh_token=' + k.refresh_token + '&expires_in=3600&provider_token=pt&provider_refresh_token=prt';
-    s.back = back;
+    s.back = back; s.trips = (s.trips || 0) + 1;
+    // the browser comes back with nothing it kept: this page, on our own address, stands for the change
+    if (s.trips <= (s.forget || 0)) return r.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(BASE + '/forget?to=' + encodeURIComponent(back)) + ')</script>' });
     return r.fulfill({ contentType: 'text/html', body: s.hold ? 'Google' : '<script>location.replace(' + JSON.stringify(back) + ')</script>' }); });
+  await ctx.route('**/forget?to=*', r => r.fulfill({ contentType: 'text/html', body: '<script>localStorage.clear(); sessionStorage.clear(); location.replace(' + JSON.stringify(new URL(r.request().url()).searchParams.get('to')) + ')</script>' }));
   const tab = async path => { const p = await ctx.newPage(); await p.goto(BASE + path, { waitUntil: 'load' }); return p; };
   return { ctx, s, out, stored, tab };
 }
@@ -103,10 +106,21 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       const them = await person(browser, { hold: true, google: 'katie@gvcrealestateteam.com' }), t = await them.tab('/workspace/');
       await google(t); await t.waitForURL('**/authorize**'); const link = them.s.back; await them.ctx.close();
       const me = await person(browser), p = await me.tab('/workspace/'); await p.close();
-      const q = await me.ctx.newPage(); await q.goto(link); await box(q);
-      check('someone else\'s link: not signed in as them, told plainly, nothing kept', [await q.evaluate(() => GVC_PROPS.signedIn()), await q.locator('dialog.gvc-signin .gvc-signin-msg').innerText(), await addr(q), me.stored], [false, 'That sign-in didn\'t start in this browser, or it took too long. Sign in again.', '/workspace/', []]);
-      await google(q); check('...and one more press lets them in as themself', [await isIn(q), await as(q)], [true, ['Karl Brisard', 'ops']]);
+      const q = await me.ctx.newPage(); await q.goto(link).catch(() => { /* it goes on to Google as it opens */ });
+      check('someone else\'s link: never in as them, only as whoever Google says is here', [await isIn(q), await as(q), await addr(q), me.s.trips], [true, ['Karl Brisard', 'ops'], '/workspace/', 1]);
       await me.ctx.close();
+    },
+    async 'a phone that forgets while at Google'() {
+      const phones = [[webkit, 'iPhone 13'], [chromium, 'Pixel 5']];
+      for (const [engine, name] of phones) {
+        const b = await engine.launch(), it = devices[name];
+        const me = await person(b, { device: it, forget: 1 }), p = await me.tab('/workspace/job/?listing=1-example-st'); await google(p);
+        check(name + ' forgets once: in, on one press, at the address they opened', [await isIn(p), await as(p), await addr(p), me.s.trips], [true, ['Karl Brisard', 'ops'], '/workspace/job/?listing=1-example-st', 2]);
+        const you = await person(b, { device: it, forget: 9 }), q = await you.tab('/workspace/'); await google(q);
+        await q.waitForFunction(() => /couldn.t finish/.test((document.querySelector('dialog.gvc-signin[open] .gvc-signin-msg') || {}).textContent), null, { timeout: 8000 });
+        await q.waitForTimeout(500); check(name + ' forgets every time: two trips, then it says so and stops', [you.s.trips, await q.evaluate(() => GVC_PROPS.signedIn()), await addr(q)], [2, false, '/workspace/']);
+        await b.close();
+      }
     },
     async 'the password box and the office TV'() {
       const me = await person(browser), p = await me.tab('/tools/todo/');

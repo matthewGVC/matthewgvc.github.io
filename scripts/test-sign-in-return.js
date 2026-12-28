@@ -46,13 +46,41 @@ const tick = () => new Promise(r => setTimeout(r, 20));
     check('two tabs asking at once, each finished in a fresh tab', [r1.P.signedIn(), r2.P.signedIn(), b.kept()], [true, true, 'b']);
     const again = b.tab(back(one) + TOK('thief')); check('a mark works once', [b.kept(), again.addr], ['b', '/workspace/']);
   }
-  for (const [name, url] of [['no mark', '/workspace/' + TOK('thief')], ['a made-up mark', '/workspace/?signin=abc' + TOK('thief')], ['an odd mark', '/workspace/?signin=try&p=1' + TOK('thief')]]) {
+  for (const [name, url, end] of [['no mark', '/workspace/' + TOK('thief'), true], ['a made-up mark', '/workspace/?signin=abc' + TOK('thief')], ['an odd mark', '/workspace/?signin=try&p=1' + TOK('thief')]]) {
     const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); b.tab(back(t) + TOK('me'), t.session);
     const x = b.tab(HOME + url); await tick();
     check('someone else\'s link, ' + name + ': whoever is signed in stays, nothing is sent or kept, the address is cleaned',
       [b.kept(), x.session.size, x.calls.length, /thief|signin/.test(x.loc.search + x.loc.hash), x.P.googleFailed && x.P.googleFailed()], ['me', 0, 0, false, false]);
     const b2 = browser(), y = b2.tab(HOME + url);
-    check('and signed out: not signed in, and told to sign in again', [y.P.signedIn(), b2.kept(), y.P.googleFailed()], [false, null, true]);
+    await tick();
+    if (end) check('and signed out: not in, told so, and sent nowhere, or it might never end', [y.went, y.P.signedIn(), b2.kept(), y.session.size, y.calls.length, y.P.googleFailed(), y.loc.hash], [null, false, null, 0, 0, true, '']);
+    else check('and signed out: nothing of theirs is kept or sent, and Google is asked who this is', [y.P.signedIn(), b2.kept(), y.session.size, y.calls.length, y.P.googleFailed(), /thief/.test(y.loc.search + y.loc.hash + y.went), /-again$/.test(back(y))], [false, null, 0, 0, false, false, true]);
+  }
+  {
+    // the browser loses all it kept while the person is at Google: Chrome on an iPhone, 2026-12-28
+    const b = browser(), t = b.tab(HOME + '/workspace/job/?p=12-main'); t.P.googleSignIn(); b.all.clear();
+    const r = b.tab(back(t) + TOK('me')), once = back(r); await tick();
+    check('forgotten at Google: that answer is dropped, and Google asked once more for the same page', [r.P.signedIn(), b.kept(), r.calls.length, /^https:\/\/matthewgvc\.github\.io\/workspace\/job\/\?p=12-main&signin=[0-9a-f]{48}-again$/.test(once)], [false, null, 0, true]);
+    const ok = b.tab(once + TOK('me')); check('the second answer signs them in, at the address they opened', [ok.P.signedIn(), b.kept(), ok.loc.search, [...b.all.keys()].some(k => /ask/.test(k))], [true, 'me', '?p=12-main', false]);
+  }
+  {
+    const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); b.all.clear();
+    const r = b.tab(back(t) + TOK('me')); b.all.clear(); const end = b.tab(back(r) + TOK('me')); await tick();
+    check('forgotten every time: it stops at the second and says so', [end.went, end.P.signedIn(), b.kept(), end.P.googleFailed(), end.loc.search], [null, false, null, true, '']);
+    const thief = b.tab(HOME + '/workspace/?signin=' + '0'.repeat(48) + '-again' + TOK('thief')); await tick();
+    check('a stranger\'s link that says it is the second try is no way in', [thief.went, thief.P.signedIn(), b.kept(), thief.calls.length], [null, false, null, 0]);
+    end.P.googleSignIn(); check('a press after that starts afresh', [/-again/.test(back(end)), b.tab(back(end) + TOK('me')).P.signedIn()], [false, true]);
+    const v = b.tab(HOME + '/workspace/?signin=x' + TOK('thief')); await tick(); check('signed in already: a stranger\'s link sends nobody anywhere', [v.went, b.kept()], [null, 'me']);
+  }
+  {
+    // the site page's own trip keeps its note in the tab
+    const at = HOME + '/workspace/site/', state = t => new URL(t.went).searchParams.get('state'), note = s => '#id_token=note&state=' + s;
+    const b = browser(), t = b.tab(at); await t.P.googleSignIn(); const lost = b.tab(at + note(state(t))); await tick();
+    check('the site page, forgotten at Google: asked once more, nothing sent', [/^[0-9a-f]{48}-again$/.test(state(lost)), lost.calls.length, lost.P.signedIn()], [true, 0, false]);
+    const twice = b.tab(at + note(state(lost))); const said = await twice.P.siteReturned().then(() => '', e => e.message); await tick();
+    const mine = browser(), m = mine.tab(at); await m.P.googleSignIn(); m.answer = () => ({ access_token: 'me', refresh_token: 'r', expires_in: 3600 }); const inn = mine.tab(at + note(state(m)), m.session); inn.answer = m.answer; await tick(); mine.all.set('gvc.props.session', JSON.stringify({ access_token: 'me', refresh_token: 'r', expires_at: Date.now() + 3e6 }));
+    const odd = mine.tab(at + note('strange')); await tick(); check('...and somebody signed in is sent nowhere', [odd.went, mine.kept()], [null, 'me']);
+    check('...and only once', [twice.went, said, twice.calls.length], [null, 'Google didn\'t finish signing you in. Try again.', 0]);
   }
   {
     const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const k = [...b.all.keys()].find(x => /ask/.test(x));

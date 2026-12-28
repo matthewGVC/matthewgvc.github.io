@@ -17,7 +17,7 @@ Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, 
 What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
 - Office markers ("Elliman NJ (Office)"), "Busy", "Home", "Hold", placeholders, "Test" and one person's own coaching call are not events (`saysNothing` in `read.js`).
 - The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we were listing that day is a listing showing (when our records don't say, it stays as sorted); a final walk-through, closing or inspection is never a showing.
-- Addresses match however the team spells them: no apostrophe, "BDWY", "929 Park-4C" (`even` in `match.js`).
+- Addresses match however the team spells them: "BDWY", "929 Park-4C" (`even` in `match.js`), and with or without an apostrophe (the shared rule in `address-aliases.js`).
 - One showing written under two titles, or a meeting invited twice, counts once, even when something else starts at the same time. The row a person linked or wrote feedback on is the one that stays (`decideCluster` in `job.js`).
 - The whole title shows to the whole team, buyers' names and phone numbers included (Matt, 2026-11-05, decision 65). Only money and what an invitation email adds come off (`forTeam` in `store.js`), and an amount is told from a house number, a unit ("10K"), a year or a time.
 - Everyone named at the front of a title ("JG/AG - ...") is on the event.

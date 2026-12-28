@@ -264,12 +264,13 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
 
   /* the team's own spellings of an address */
   {
-    const P = [{ id: 'cg', address: "19 Colt's Gait Lane" }, { id: 'wb', address: '347 West Broadway', unit: '6' }, { id: 'pk', address: '929 Park Avenue', unit: '4C' }];
+    const P = [{ id: 'cg', address: "19 Colt's Gait Lane" }, { id: 'wb', address: '347 West Broadway', unit: '6' }, { id: 'pk', address: '929 Park Avenue', unit: '4C' }, { id: 'sm', address: "80 St Mark's Place", unit: '4C' }];
     const ids = (title, loc) => M.candidates({ key: 'k', copies: [{ calendar: 'info@gvcrealestateteam.com', event: { summary: title, location: loc || '' } }] }, P, {}).map(p => p.id);
     check('match: no apostrophe in the title', ids('Landscaper - 19 Colts Gait'), ['cg']);
     check('match: a curly apostrophe', ids('Landscaper - 19 Colt\u2019s Gait'), ['cg']);
     check('match: BDWY is Broadway', ids('GK: Open House', '347 W BDWY'), ['wb']);
     check('match: a unit stuck to the street', ids('Remove paintings', '929 Park-4C'), ['pk']);
+    check('match: a unit stuck to a street with an apostrophe', [ids("Showing - 80 St Mark's-4C"), ids('Showing - 80 St Mark\u2019s-4C'), ids('Showing - 80 St Marks-4C')], [['sm'], ['sm'], ['sm']]);
     check('match: another number is another home', ids('Landscaper - 21 Colts Gait'), []);
   }
 

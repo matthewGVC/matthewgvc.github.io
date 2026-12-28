@@ -86,15 +86,37 @@ function fitFeats() {
   });
 }
 
-function checkOverflow() {
-  // make room first, so the features and the blurb are only ever flagged when they still spill
+/* With no banner photo the page prints from its text, while the screen keeps the empty banner to drop one on. So the
+   type and the columns are set for the page as it prints, and the empty banner gives up whatever depth that needs. */
+const BARE_MIN = 0.1;            // some of it always stays: it is where a photo is dropped
+let fitsPaper = new Set();       // what fits as it prints, so a screen a little short of room never says it is clipped
+
+function makeRoom() {
+  fitsPaper = new Set();
+  const open = Array.from(document.querySelectorAll('.info.no-top:not(.bare)'));
+  open.forEach(info => info.classList.add('bare'));
   fitFeats();
   fitBlurb();
+  const spilt = el => el.scrollHeight > el.clientHeight + 1;
+  open.forEach(info => {
+    info.querySelectorAll('.info-feats, .info-blurb').forEach(el => { if (!spilt(el) && el.scrollWidth <= el.clientWidth + 1) fitsPaper.add(el); });
+    info.classList.remove('bare');
+    info.style.removeProperty('--band');
+    const band = getComputedStyle(info).getPropertyValue('--band').trim(), text = info.querySelectorAll('.info-feats, .info-blurb');
+    const spills = () => Array.from(text).some(spilt);
+    for (let k = 1 - BAND_STEP; spills() && k >= BARE_MIN - 0.001; k -= BAND_STEP)
+      info.style.setProperty('--band', 'calc(' + band + ' * ' + k.toFixed(2) + ')');
+  });
+}
+
+function checkOverflow() {
+  // make room first, so the features and the blurb are only ever flagged when they still spill
+  makeRoom();
   document.querySelectorAll('.over-flag').forEach(n => n.remove());
   document.querySelectorAll('.is-over').forEach(n => n.classList.remove('is-over'));
 
   // multi-column and grid regions overflow sideways, so both axes matter
-  const over = el => !!el && (el.scrollHeight > el.clientHeight + 1 ||
+  const over = el => !!el && !fitsPaper.has(el) && (el.scrollHeight > el.clientHeight + 1 ||
                               el.scrollWidth > el.clientWidth + 1);
   const hit = {};
   OVER_TARGETS.forEach(t => {

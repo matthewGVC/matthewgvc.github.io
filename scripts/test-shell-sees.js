@@ -70,7 +70,7 @@ const DATA = {
 /* the fixture page: the real scripts in the real order, <main> with contents the gate must never touch */
 function fixture(pageKey) {
   const S = n => '<script src="../../assets/js/' + n + '.js"></script>';
-  return '<!doctype html><html><head><meta charset="utf-8"><title>fixture</title><link rel="stylesheet" href="../../assets/css/workspace.css"></head>' +
+  return '<!doctype html><html><head><meta charset="utf-8"><title>fixture</title><link rel="stylesheet" href="../../assets/css/workspace.css"><link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)"></head>' +
     '<body data-nav="overview"' + (pageKey ? ' data-page="' + pageKey + '"' : '') + ' data-root="../"><main class="wrap"><div id="content">Page contents</div></main>' +
     ['markets', 'words', 'supabase-config', 'property-library', 'roster', 'who-sees', 'drive-rules', 'drive-web', 'drive', 'workspace-data', 'places', 'address-aliases', 'workspace-shell', 'walkthrough', 'calendar-page'].map(S).join('') +
     '<script>window.shell = GVC_SHELL.mount({ noDrive: true });</script></body></html>';
@@ -120,7 +120,7 @@ async function open(browser, o) {
   return { page, ctx, log };
 }
 const go = (t, pageKey) => t.page.goto(BASE + '/workspace/_fixture/index.html' + (pageKey ? '?page=' + pageKey : ''), { waitUntil: 'networkidle' });
-const navIds = page => page.$$eval('.nav a', as => as.map(a => a.dataset.nav));
+const navIds = page => page.$$eval('.nav a:not(.ph-only)', as => as.map(a => a.dataset.nav));
 const mainState = page => page.evaluate(() => { const m = document.querySelector('main'); return { hidden: m.hidden, shown: getComputedStyle(m).display !== 'none', content: document.getElementById('content').textContent }; });
 const refusal = page => page.$eval('.ws-refuse', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => null);
 const REFUSAL = 'This page isn\'t part of your workspace. If you need it, ask Matt. Go to the Overview';
@@ -191,9 +191,10 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
     await t.ctx.close();
     t = await open(browser, { who, viewport: { width: 390, height: 800 } });
     await go(t, 'overview');
-    const bar = await t.page.$eval('.nav', n => ({ inline: n.style.gridTemplateColumns, cols: [].map.call(n.querySelectorAll('a'), a => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }) }));
-    check(who + ': phone bar: no inline grid, ' + NAVS[who].length + ' tabs in one row, each >= 44px', [bar.inline, bar.cols.length, new Set(bar.cols.map(c => c[1])).size, bar.cols.every(c => c[2] >= 44)], ['', NAVS[who].length, 1, true]);
-    const labels = await t.page.$$eval('.nav a', as => as.map(a => { const sp = a.querySelector(':scope > span'), r = a.getBoundingClientRect(); return { title: a.title, shown: sp.innerText.replace(/\s+/g, ' ').trim(), fits: sp.scrollWidth <= sp.clientWidth && a.scrollWidth <= a.clientWidth, h: Math.round(r.height) }; }));
+    const bar = await t.page.$eval('.nav', n => ({ inline: n.style.gridTemplateColumns, cols: [].map.call(n.querySelectorAll('a'), a => { const r = a.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width)]; }).filter(c => c[2]) }));
+    const BAR = NAVS[who].filter(k => k !== 'match' && k !== 'tools').slice(0, 4).length + 1;   // four at most, and More
+    check(who + ': phone bar: no inline grid, ' + BAR + ' tabs in one row, each >= 44px', [bar.inline, bar.cols.length, new Set(bar.cols.map(c => c[1])).size, bar.cols.every(c => c[2] >= 44)], ['', BAR, 1, true]);
+    const labels = await t.page.$$eval('.nav a', as => as.filter(a => a.getClientRects().length).map(a => { const sp = a.querySelector(':scope > span'), r = a.getBoundingClientRect(); return { title: a.title, shown: sp.innerText.replace(/\s+/g, ' ').trim(), fits: sp.scrollWidth <= sp.clientWidth && a.scrollWidth <= a.clientWidth, h: Math.round(r.height) }; }));
     check(who + ': phone bar: no tab label is cut off (the whole name shows, scrollWidth <= clientWidth), each tab >= 44px tall', labels.filter(l => l.shown !== l.title || !l.fits || l.h < 44), []);
     await t.ctx.close();
   }
@@ -214,7 +215,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   // the CSS rule alone (the script's own hidden attribute taken away) still keeps it invisible
   check('before whoAmI: the CSS keeps main invisible without the hidden attribute', await t.page.evaluate(() => { const m = document.querySelector('main'); m.hidden = false; const v = getComputedStyle(m).visibility; m.hidden = true; return v; }), 'hidden');
   release();
-  await t.page.waitForFunction(() => document.querySelectorAll('.nav a').length > 0);
+  await t.page.waitForFunction(() => document.querySelectorAll('.nav a:not(.ph-only)').length > 0);
   check('after whoAmI: the owner\'s tabs, main shown, sync shown', [(await navIds(t.page)).length, (await mainState(t.page)).shown, await t.page.$eval('#wsSyncBox', e => e.hidden)], [7, true, false]);
   check('after whoAmI: main visible, body who-ready', [await t.page.$eval('main', m => getComputedStyle(m).visibility), await t.page.evaluate(() => document.body.classList.contains('who-ready'))], ['visible', true]);
   await t.ctx.close();
@@ -677,7 +678,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   const closed = page => page.evaluate(() => {
     const vis = e => !!e && getComputedStyle(e).display !== 'none' && !e.hidden && e.getBoundingClientRect().width > 0;
     const m = document.querySelector('main'), b = getComputedStyle(document.body), top = document.querySelector('.top');
-    return { navLinks: document.querySelectorAll('.nav a').length, nav: vis(document.querySelector('.nav')), beta: vis(document.querySelector('.beta')), footLinks: vis(document.querySelector('.foot-links')),
+    return { navLinks: document.querySelectorAll('.nav a:not(.ph-only)').length, nav: vis(document.querySelector('.nav')), beta: vis(document.querySelector('.beta')), footLinks: vis(document.querySelector('.foot-links')),
       footText: document.querySelector('.foot').innerText.trim(), padLeft: b.paddingLeft, padBottom: b.paddingBottom, mainLeft: Math.round(m.getBoundingClientRect().left), topFixed: getComputedStyle(top).position === 'fixed',
       me: vis(document.getElementById('wsMe')), sideways: document.documentElement.scrollWidth > window.innerWidth };
   });

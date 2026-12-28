@@ -4,6 +4,7 @@
      GVC_JP.fold.is(key, def)            is it open? def is used until a person opens or shuts it
      GVC_JP.fold.set(key, open)          open or shut it, on the page as well when it is drawn
      GVC_JP.fold.attrs(key, def)         the attributes of its button (any number of buttons may share a key)
+     GVC_JP.held.wait(card) / came(card) a card that is drawn late, once its own data is read: back() holds the note until it has come
      GVC_JP.held.of(el) / back(note)     where the focus is, and back to the same control after a redraw took it away (else to its card)
      GVC_JP.fold.panel(key, html, def, extra)   the part that opens; extra: more attributes, already escaped
 
@@ -39,16 +40,21 @@
     if (!sel) [].some.call(el.attributes, function (a) { if (/^data-/.test(a.name) && a.value) sel = '[' + a.name + '="' + CSS.escape(a.value) + '"]'; return !!sel; });
     return { sel: sel, card: card ? card.id : '' };
   }
+  var waits = '', late = null;
+  function wait(card) { waits = card; late = null; }
+  function came(card) { if (waits !== card) return; var note = late; waits = ''; late = null; back(note); }
   function back(note) {
     var on = doc.activeElement;
     if (!note || (on && on !== doc.body)) return;
-    var card = note.card && doc.getElementById(note.card), can = function (e) { return e && !e.disabled && e.getClientRects().length ? e : null; };
+    var card = note.card && doc.getElementById(note.card);
+    if (!card && note.card && note.card === waits) { late = note; return; }
+    var can = function (e) { return e && !e.disabled && e.getClientRects().length ? e : null; };
     var to = can(note.sel && (card || doc).querySelector(note.sel)) || can(card && card.querySelector('.cz-btn')) || can(card ? card.querySelector('h2') : doc.querySelector('#moreMenu > summary'));
     if (!to) return;
     if (to.tagName === 'H2' && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
     to.focus({ preventScroll: true });
   }
 
-  JP.held = { of: of, back: back };
+  JP.held = { of: of, back: back, wait: wait, came: came };
   JP.fold = { all: all, is: is, set: set, attrs: attrs, panel: panel };
 })(window);

@@ -228,6 +228,7 @@ seen it, read it before you change or explain that feature, and keep it current 
 - `developments-and-rentals.md`: the pipeline, a new home showing once, a home for sale and for rent at once
 - `roles-and-asana-moves.md`: who may see and do what, stage moves and dates sent to Asana, the switches for each market
 - `overview-and-search.md`: the Overview cards, a job that hasn't moved, the search and what is nearby
+- `phone-and-photos.md`: the phone's tabs, More, Back and what slides up, and the small copies of the listing photos
 - `deals-and-cheat-sheet.md`: the Cheat Sheet, sellers, deal records, the track record and its map
 - `weekly-emails.md`: the team's Sunday emails, built and switched off
 - `showsheet.md`: the Showsheet Generator, the most asked-for change

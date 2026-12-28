@@ -67,7 +67,7 @@ async function start(browser, st, viewport) {
 }
 const go = (page, nav, o) => page.goto(BASE + '/workspace/' + (o && o.top ? '_top.html' : '_fx/') + '?nav=' + nav + (o && o.q || ''), { waitUntil: o && o.held ? 'load' : 'networkidle' });
 const panel = page => page.evaluate(() => {
-  const t = document.querySelector('.top'), nav = [...document.querySelectorAll('.nav a')], me = document.getElementById('wsMe');
+  const t = document.querySelector('.top'), nav = [...document.querySelectorAll('.nav a:not(.ph-only)')], me = document.getElementById('wsMe');
   return { panels: document.querySelectorAll('.top').length, tabs: nav.map(a => a.dataset.nav), cur: nav.filter(a => a.hasAttribute('aria-current')).map(a => a.dataset.nav), name: me && me.getAttribute('data-name'),
     count: (nav.filter(a => a.dataset.nav === 'match')[0] || { dataset: {} }).dataset.count || null, sync: (document.getElementById('wsFootSync') || {}).textContent, foot: (f => f && getComputedStyle(f).visibility)(document.querySelector('.foot')), ready: document.body.classList.contains('who-ready'), pad: getComputedStyle(document.body).paddingLeft };
 });
@@ -88,21 +88,21 @@ const holder = () => { let free; const p = new Promise(r => { free = r; }); retu
   await p.addInitScript(() => {   // what the panel's own words and attributes do once the page is up
     window.__changes = [];
     document.addEventListener('DOMContentLoaded', () => { const top = document.querySelector('.top'); window.__top = top; window.__firstTab = document.querySelector('.nav a');
-      window.__was = top && top.innerText + [...top.querySelectorAll('.nav a')].map(a => a.outerHTML).join(); });
+      window.__was = top && top.innerText + [...top.querySelectorAll('.nav a:not(.ph-only)')].map(a => a.outerHTML).join(); });
   });
   await go(p, 'calendar', { held: true });
   let now = await panel(p);
   check('next page, before the database answers: the whole panel, one of it, the highlight moved, the page still waiting, its footer not shown at the top',
     [now.panels, now.tabs, now.cur, now.name, now.count, now.sync, now.ready, now.pad, now.foot], [1, FULL, ['calendar'], 'Matt Bloomfield', '12', before.sync, false, before.pad, 'hidden']);
   free(); await p.waitForSelector('body.who-ready'); await p.waitForLoadState('networkidle');
-  now = await p.evaluate(() => { const top = document.querySelector('.top'); return [top === window.__top, document.querySelector('.nav a') === window.__firstTab, top.innerText + [...top.querySelectorAll('.nav a')].map(a => a.outerHTML).join() === window.__was, getComputedStyle(document.querySelector('main')).visibility]; });
+  now = await p.evaluate(() => { const top = document.querySelector('.top'); return [top === window.__top, document.querySelector('.nav a') === window.__firstTab, top.innerText + [...top.querySelectorAll('.nav a:not(.ph-only)')].map(a => a.outerHTML).join() === window.__was, getComputedStyle(document.querySelector('main')).visibility]; });
   check('once it answers: the same panel, the same tabs, the same words, and the page shows', now, [true, true, true, 'visible']);
   check('the panel still works: its search opens', await p.click('#wsSearchBtn').then(() => p.$$eval('#wsSearchPop', e => e.length)), 1);
 
   /* links from another depth; an open search doesn't come along */
   t.st.hold = null;
   await go(p, 'overview', { top: true });
-  const hrefs = () => p.$$eval('.brand,.nav a', as => as.map(a => new URL(a.href).pathname));
+  const hrefs = () => p.$$eval('.brand,.nav a:not(.ph-only)', as => as.map(a => new URL(a.href).pathname));
   const WANT = ['/workspace/', '/workspace/', '/workspace/jobs/', '/workspace/new-dev/', '/workspace/calendar/', '/workspace/cheat-sheet/', '/workspace/match/', '/workspace/tools/'];
   check('from a page a level up: every link goes where it should, and the open search stayed behind', [await hrefs(), await p.$$eval('#wsSearchPop', e => e.length)], [WANT, 0]);
   await p.click('#wsMe'); await go(p, 'resell');
@@ -181,7 +181,7 @@ const holder = () => { let free; const p = new Promise(r => { free = r; }); retu
 
   t = await start(browser, { who: 'tj' }); p = t.page; await go(p, 'site'); const bar = await p.$eval('.top', e => e.getBoundingClientRect().height);
   [t.st.hold, free] = holder(); await go(p, 'site', { held: true });
-  now = await p.evaluate(() => [document.body.classList.contains('ws-site'), document.querySelectorAll('.nav a').length, document.querySelector('.top').getBoundingClientRect().height]);
+  now = await p.evaluate(() => [document.body.classList.contains('ws-site'), document.querySelectorAll('.nav a:not(.ph-only)').length, document.querySelector('.top').getBoundingClientRect().height]);
   check('TJ\'s page opens with his own bar, no tabs', now, [true, 0, bar]); free(); await t.ctx.close();
 
   /* the real job page marks New Dev for a development and Resell for a listing before anything loads */

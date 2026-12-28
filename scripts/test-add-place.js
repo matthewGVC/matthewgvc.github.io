@@ -803,6 +803,10 @@ function part(n) {
     check('...no: the address stays as typed, and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], ['1 Test St 12C', '', '', false]);
     await p.fill('#apAddress', '1 Test St 12D');
     check('...another address is asked about again', [await text(p, '#apUnitQ'), (await goState(p))[0]], ['Is 12D the unit?', true]);
+    const asked = []; for (const a of ['45 A', '5C East', 'Garden', '18/19E']) { await p.fill('#apAddress', '1 Test St ' + a); asked.push([await text(p, '#apUnitQ'), (await goState(p))[0]]); }
+    check('...and so are a unit in two words, a side of the floor, the garden and two homes joined', asked, [['Is 45A the unit?', true], ['Is 5C East the unit?', true], ['Is Garden the unit?', true], ['Is 18/19E the unit?', true]]);
+    await p.click('#apUnitYes');
+    check('...two homes joined go in with a dash, as a folder\'s name needs', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['1 Test St', '18-19E']);
     await p.fill('#apUnit', ''); await p.fill('#apAddress', '1 Test St #12B'); await p.click('#apUnit'); await p.keyboard.type('12B');
     check('a unit typed in the address, then again in its own box: once, not twice', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['1 Test St', '12B']);
     await p.fill('#apUnit', '4A'); await p.fill('#apAddress', '1 Test St #9Z');

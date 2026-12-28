@@ -123,7 +123,7 @@
     var ph = function (n) { return '<i class="ph ph-' + n + '" aria-hidden="true"></i>'; };
     var NAV = [['overview', 'Overview', 'squares-four', ''], ['resell', 'Resell', 'house-line', 'jobs/'], ['newdev', 'New Dev', 'buildings', 'new-dev/'],
       ['calendar', 'Calendar', 'calendar-blank', 'calendar/'], ['cheat', 'Cheat Sheet', 'clipboard-text', 'cheat-sheet/'],
-      ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/'], ['site', 'Builds', 'hard-hat', 'site/']];
+      ['match', 'Errors', 'warning-circle', 'match/'], ['tools', 'Tools', 'wrench', 'tools/'], ['site', 'Builds', 'hard-hat', 'site/']], MORE = ['more', 'More', 'dots-three-circle', 'more/'];   // More: a phone's last tab (who-sees.js `under`)
     body.classList.add('ws');
 
     // the first Tab stop: straight past the panel to the page
@@ -133,7 +133,7 @@
     if (main) { if (!main.id) main.id = 'wsMain'; main.tabIndex = -1; skip.href = '#' + main.id; }
     body.insertBefore(skip, body.firstChild);
 
-    var markup = function (root) { return '<a class="brand" href="' + root + '">' + LOGO + '<span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span><span class="beta" title="The workspace is still being built">Beta</span></a>' +
+    var markup = function (root) { return '<a class="ph-back ph-only" id="wsBack" href="' + root + '" hidden>' + ph('caret-left') + 'Back</a><span class="ph-title ph-only" id="wsTitle" aria-hidden="true"></span><a class="brand" href="' + root + '">' + LOGO + '<span class="brand-t"><b>GVC Workspace</b><small>The GVC Team</small></span><span class="beta" title="The workspace is still being built">Beta</span></a>' +
       '<button class="search-btn" type="button" id="wsSearchBtn" title="Search any address (Ctrl K)">' + ph('magnifying-glass') + '<span class="search-l">Search any address</span><kbd>Ctrl K</kbd><span class="sr">Search addresses</span></button>' +
       '<nav class="nav" aria-label="Main"></nav>' +   // drawn by drawNav() once whoAmI says who is here
       // the sync rows; on the rail and the phone they fold behind one button with the worst state's dot
@@ -145,9 +145,9 @@
       '<div class="sync-row" id="wsDriveRow">' + ph('google-drive-logo') + '<span class="nm"><b>Drive</b><button class="pill-ok off" type="button" id="wsDrive">Checking</button></span></div>' +
       '<button class="side-btn" type="button" id="wsSync" title="Sync now: Asana, then DE">' + ph('arrows-clockwise') + '<span id="wsSyncL">Sync now</span></button></div>' +
       '<div class="side-foot"><button class="me" type="button" id="wsMe" title="Signed in" aria-haspopup="true"><span class="av" id="wsMeAv">·</span></button></div>'; };
-    var tab = function (n, root, mark) { return '<a href="' + root + n[3] + '"' + mark + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>'; };   // "Cheat" alone on the phone's tab bar
+    var tab = function (n, root, mark, cls) { return '<a' + (cls ? ' class="' + cls + '"' : '') + ' href="' + root + n[3] + '"' + mark + ' title="' + n[1] + '" data-nav="' + n[0] + '">' + ph(n[2]) + '<span>' + n[1].replace(' Sheet', '<span class="nx"> Sheet</span>') + '</span></a>'; };   // "Cheat" alone on the phone's tab bar
     // the panel as this person left it on the last page, already on screen (panel-keep.js); else a new one
-    var KEEP = global.GVC_PANEL, tpl = markup('') + NAV.map(function (n) { return tab(n, '', ''); }).join(''), top = KEEP && KEEP.take(tpl), drawnFor;   // drawnFor: undefined until who is here is known
+    var KEEP = global.GVC_PANEL, tpl = markup('') + NAV.concat([MORE]).map(function (n) { return tab(n, '', ''); }).join(''), top = KEEP && KEEP.take(tpl), drawnFor;   // drawnFor: undefined until who is here is known
     if (!top) {
       top = doc.createElement('header');
       top.className = 'top';
@@ -173,10 +173,28 @@
     var allIds = NAV.map(function (n) { return n[0]; });
     function drawNav(ids) {
       var list = (ids || []).map(function (id) { return NAV.filter(function (n) { return n[0] === id; })[0]; }).filter(Boolean);
+      // on a phone the last tab is More: what is under it is in this list too, for a computer's menu, and steps aside there (.ph-off)
+      var under = sees ? sees.under : null;
+      if (under && list.length) list.push(MORE);
       // the same tabs already there (a kept panel, a second look at who is here) stay as they are
       var there = [].map.call(navEl.children, function (a) { return a.getAttribute('data-nav'); }).join();
-      if (!list.length || there !== list.map(function (n) { return n[0]; }).join()) navEl.innerHTML = list.map(function (n) { return tab(n, root, cur(n[0])); }).join('');
+      if (!list.length || there !== list.map(function (n) { return n[0]; }).join()) navEl.innerHTML = list.map(function (n) { return tab(n, root, cur(n[0]), n === MORE ? 'ph-only' : under && under.indexOf(n[0]) !== -1 ? 'ph-off' : ''); }).join('');
+      body.classList.toggle('has-more', !!(under && list.length));   // More then holds what the footer does
+      if (KEEP) KEEP.back(top, root);
       paintErrors(errCount);
+      if (pageKey === 'more') drawMore(under || []);
+    }
+    /* the More page (workspace/more/): the tabs a phone has no room for, then the footer's links, by the footer's own rules */
+    var FOOT_ICON = { guide: 'text-aa', platforms: 'squares-four', deals: 'trophy', tasks: 'list-checks', askMatt: 'envelope-simple' };
+    function drawMore(under) {
+      var host = doc.getElementById('moreList'); if (!host) return;
+      footLinks();
+      var row = function (href, icon, name, key, n) { return '<a class="mo" href="' + esc(href) + '" data-more="' + key + '"><span class="mo-i">' + ph(icon) + '</span><b>' + esc(name) + '</b>' + (n ? '<span class="mo-n">' + n + '</span>' : '') + ph('caret-right') + '</a>'; };
+      var tabs = NAV.filter(function (n) { return under.indexOf(n[0]) !== -1; }).sort(function (a, b) { return (b[0] === 'match') - (a[0] === 'match'); });
+      var links = [].filter.call(foot.querySelectorAll('.foot-links a'), function (a) { return !a.hidden; });
+      host.innerHTML = (tabs.length ? '<div class="card mo-c">' + tabs.map(function (n) { return row(root + n[3], n[2], n[1], n[0], n[0] === 'match' && errCount ? errCount + ' to fix' : ''); }).join('') + '</div>' : '') +
+        '<div class="card mo-c">' + links.map(function (a) { var k = a.getAttribute('data-foot') || a.id || 'rules'; return row(a.getAttribute('href'), FOOT_ICON[k] || 'book-open', a.textContent, k); }).join('') + '</div>' +
+        '<p class="mo-end">GVC Workspace <span class="beta">Beta</span><br>The GVC Team · Douglas Elliman</p>';
     }
     // the main area stays hidden until we know who is here
     function showMain(on) { if (!main) return; main.hidden = !on; }
@@ -230,7 +248,8 @@
 
     /* the sync rows behind one button (rail and phone) */
     var mini = doc.getElementById('wsSyncMini'), syncBox = doc.getElementById('wsSyncBox');
-    function closeSyncBox() { top.classList.remove('sync-open'); mini.setAttribute('aria-expanded', 'false'); }
+    var behind = function () { if (global.GVC_SHEET) global.GVC_SHEET.undress(); }, small = function () { return global.innerWidth <= 720; };   // a phone's panel is a sheet: closing it frees the page behind, and focus goes back
+    function closeSyncBox() { top.classList.remove('sync-open'); mini.setAttribute('aria-expanded', 'false'); behind(); if (small()) doc.getElementById('wsMe').focus(); }
     mini.addEventListener('click', function (e) {
       e.stopPropagation();
       var open = !top.classList.contains('sync-open');
@@ -246,7 +265,7 @@
     }
     global.addEventListener('resize', placeSyncBox);
     doc.addEventListener('click', function (e) { if (top.classList.contains('sync-open') && !syncBox.contains(e.target)) closeSyncBox(); });
-    doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('sync-open')) { closeSyncBox(); mini.focus(); } });
+    doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('sync-open')) { closeSyncBox(); if (!small()) mini.focus(); } });
     // the worst of the rows on show, on the button's dot and icon
     function paintMini() {
       var rows = ['wsFootSync', 'wsFootAsana', 'wsDrive'].map(function (id) { return doc.getElementById(id); })
@@ -264,10 +283,13 @@
     /* the Errors count beside the nav item: the Errors page sets it, other pages show the last one seen */
     var ERR_KEY = 'gvc.ws.errors', errCount = 0, errKey = null, errSet = false;
     function paintErrors(n) {
-      var a = navEl.querySelector('a[data-nav="match"]');
+      var a = navEl.querySelector('a[data-nav="match"]'), more = navEl.querySelector('a[data-nav="more"]');
       if (!a) return;
-      if (n > 0) { a.setAttribute('data-count', n > 99 ? '99+' : String(n)); a.setAttribute('aria-label', 'Errors, ' + n + ' to fix'); }
-      else { a.removeAttribute('data-count'); a.removeAttribute('aria-label'); }
+      [[a, 'Errors, ' + n + ' to fix'], [more, 'More, ' + n + ' errors to fix']].forEach(function (x) {
+        if (!x[0]) return;
+        if (n > 0) { x[0].setAttribute('data-count', n > 99 ? '99+' : String(n)); x[0].setAttribute('aria-label', x[1]); }
+        else { x[0].removeAttribute('data-count'); x[0].removeAttribute('aria-label'); }
+      });
     }
     // the count is kept for the person signed in, so one person's count never shows for the next
     function errUser(w) {
@@ -288,6 +310,23 @@
         else doc.getElementById('wsSearchGlobal').focus();
       }
     });
+
+    /* a phone's top bar: Back goes where the person came from when that was one of our pages, else where the link says; the page's
+       title is in the bar once the big one has scrolled away */
+    var backEl = doc.getElementById('wsBack'), titleEl = doc.getElementById('wsTitle');
+    backEl.addEventListener('click', function (e) {
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      var from = null; try { from = new URL(doc.referrer); } catch (x) { /* opened by itself */ }
+      if (global.history.length > 1 && from && from.origin === global.location.origin && /\/workspace\//.test(from.pathname) && from.pathname + from.search !== global.location.pathname + global.location.search) { e.preventDefault(); global.history.back(); }
+    });
+    var ticking = false;
+    function paintTitle() {
+      ticking = false;
+      var h = main && main.querySelector('h1'), r = h && h.getClientRects().length ? h.getBoundingClientRect() : null, away = r ? r.bottom < 52 : global.scrollY > 8;
+      top.classList.toggle('scrolled', away);
+      var t = away && r ? h.textContent.trim() : ''; if (t && titleEl.textContent !== t) titleEl.textContent = t;
+    }
+    global.addEventListener('scroll', function () { if (!ticking && global.innerWidth <= 720) { ticking = true; global.requestAnimationFrame(paintTitle); } }, { passive: true });
 
     var shell = { readOnly: true };
     /* the Elliman rentals of homes for sale (GVC_WS.alsoRent), read only when `jobs`, what this person sees, holds a sale it could apply to.
@@ -522,10 +561,10 @@
 
     function closeSearch(refocus) {
       var old = doc.getElementById('wsSearchPop'); if (!old) return;
-      old.remove(); doc.removeEventListener('click', onSearchOutside, true); doc.removeEventListener('keydown', onSearchKey);
+      old.remove(); behind(); doc.removeEventListener('click', onSearchOutside, true); doc.removeEventListener('keydown', onSearchKey);
       if (refocus) doc.getElementById('wsSearchBtn').focus();
     }
-    function onSearchOutside(e) { var m = doc.getElementById('wsSearchPop'); if (m && !m.contains(e.target) && !doc.getElementById('wsSearchBtn').contains(e.target)) closeSearch(false); }
+    function onSearchOutside(e) { var m = doc.getElementById('wsSearchPop'); if (m && !m.contains(e.target) && !doc.getElementById('wsSearchBtn').contains(e.target)) closeSearch(small()); }
     function onSearchKey(e) { if (e.key === 'Escape') closeSearch(true); }
     /* The search itself: an input and its results drawn into host. The header's pop-up and the phone's box on the Overview are both this.
          o = { q, res     the ids of the input and of the results
@@ -615,7 +654,9 @@
       if (own && own.getClientRects().length) { global.scrollTo(0, 0); own.focus(); return; }
       var pop = doc.createElement('div'); pop.className = 'sbox'; pop.id = 'wsSearchPop';
       top.appendChild(pop);
-      searchBox(pop, { q: 'wsSearchGlobal', res: 'wsSearchRes' }).focus(); loadSearchRows();
+      var typeIn = searchBox(pop, { q: 'wsSearchGlobal', res: 'wsSearchRes' });
+      if (global.GVC_SHEET) global.GVC_SHEET.dress(pop, function () { closeSearch(true); }, 'Search');
+      typeIn.focus(); loadSearchRows();
       doc.addEventListener('keydown', onSearchKey); doc.addEventListener('click', onSearchOutside, true);
     });
 
@@ -663,12 +704,12 @@
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');
     function closeMenu(refocus) {
       var old = doc.getElementById('wsMenu'); if (!old) return;
-      old.remove(); me.setAttribute('aria-expanded', 'false');
+      old.remove(); behind(); me.setAttribute('aria-expanded', 'false');
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('click', onOutside, true);
       if (refocus) me.focus();
     }
     function onKey(e) { if (e.key === 'Escape') closeMenu(true); }
-    function onOutside(e) { var m = doc.getElementById('wsMenu'); if (m && !m.contains(e.target) && !me.contains(e.target)) closeMenu(false); }
+    function onOutside(e) { var m = doc.getElementById('wsMenu'); if (m && !m.contains(e.target) && !me.contains(e.target)) closeMenu(small()); }
     me.addEventListener('click', function () {
       if (doc.getElementById('wsMenu')) { closeMenu(false); return; }
       var m = doc.createElement('div'); m.className = 'menu'; m.id = 'wsMenu';
@@ -703,7 +744,15 @@
         if (shell.me.preview) m.appendChild(viewBtn('', 'Back to my view', ''));
         list.forEach(function (x) { m.appendChild(viewBtn(x.key, x.label, x.note)); });
       }
+      // on a phone the sync rows open from here (the owner's, as on a computer)
+      if (!mini.hidden) {
+        var sy = doc.createElement('button'); sy.type = 'button'; sy.className = 'ph-only menu-sync'; sy.id = 'wsMenuSync';
+        sy.innerHTML = '<span class="' + mini.querySelector('.dot').className + '"></span>' + esc(mini.querySelector('.sync-mini-l').textContent);
+        sy.addEventListener('click', function (e) { e.stopPropagation(); closeMenu(false); top.classList.add('sync-open'); mini.setAttribute('aria-expanded', 'true'); if (global.GVC_SHEET) global.GVC_SHEET.dress(syncBox, closeSyncBox, 'Sync'); });
+        m.insertBefore(sy, p.nextSibling);
+      }
       m.appendChild(b); top.appendChild(m);
+      if (global.GVC_SHEET) global.GVC_SHEET.dress(m, function () { closeMenu(true); }, 'Your account');
       me.setAttribute('aria-expanded', 'true');
       doc.addEventListener('keydown', onKey); doc.addEventListener('click', onOutside, true);
     });

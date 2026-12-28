@@ -258,13 +258,13 @@ function part(n) {
       ['100 Example St 4A | NYC', '12 Sample Lane | NJ', '20 Sample Ave 7B | NYC', '619 Example Ave | NJ', '<img src=x onerror="window.__xss=1"> | FL', '90 Pitch St 11B | NYC'].sort());
     check('team sign-in: no sync ticks, no error count, no "No folder" or other warn words on a row, no error link in the header', [await tt.page.$$eval('.pj-sync', e => e.length), await tt.page.$$eval('.pj .pj-e', e => e.length), await tt.page.$$eval('.pj .pj-w', e => e.length), await tt.page.$('#mmTotal')], [0, 0, 0, null]);
     check('team sign-in: no "Last 7 days" (the default rows hold a stage move and a price change the owner is told about)', await tt.page.$('#since'), null);
-    check('team sign-in: the side panel is Overview and Calendar', await tt.page.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Calendar']);
+    check('team sign-in: the side panel is Overview and Calendar', await tt.page.$$eval('.nav a:not(.ph-only)', els => els.map(e => e.textContent)), ['Overview', 'Calendar']);
     await tt.ctx.close();
   }
   check('waiting on others', (await text(p, '#wait')).includes('Real headshot for an agent'), true);
   check('no Google Drive: the header pill offers Connect Drive, no banner (overhaul 2)', [await visible(p, '.banner'), await text(p, '#wsDrive')], [false, 'Connect Drive']);
   check('avatar initials', await text(p, '#wsMe'), 'MB');
-  check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
+  check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a:not(.ph-only)', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
     [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Platforms we use', './platforms/'], ['Track record', './deals/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('the header says Synced N min ago (Overview)', [await text(p, '#wsFootAsana'), await p.$eval('#wsFootAsana', e => e.title), await p.$eval('#wsFootAsana', e => e.className)], ['Synced 1 min ago', 'Synced 1 min ago', 'pill-ok']);
@@ -539,10 +539,12 @@ function part(n) {
     const R = rowsFor(), m = R.properties.find(x => x.id === 'p1').match;
     m.dismissed = {}; m.list = Array.from({ length: 12 }, (_, i) => Object.assign({}, m.list[0], { key: 'M3:made-up-' + i }));
     t = await open(browser, { path: '/workspace/', rows: R, viewport: { width, height: 900 } });
-    await t.page.waitForSelector('a.pj[href*="100-example"] .pj-e');
-    check('overview at ' + width + ' px: a two-digit count fits', await t.page.$eval('a.pj[href*="100-example"]', a => {
+    const at = 'a:is(.pj,.hc)[href*="100-example"]';   // a card on a phone
+    if (width === 390) await t.page.click('#chips [data-f="all"]');   // a phone opens on Active, and this one is in contract
+    await t.page.waitForSelector(at + ' .pj-e');
+    check('overview at ' + width + ' px: a two-digit count fits', await t.page.$eval(at, a => {
       const box = e => e.getBoundingClientRect(), e = a.querySelector('.pj-e'), r = document.createRange(); r.selectNodeContents(e);
-      const w = box(r), row = box(a), hits = [...a.querySelectorAll('.pj-n b, .pj-n .chip, .pj-m, .pj-d, .faces > *, .ph-caret-right')].filter(o => { const b = box(o); return b.width && b.left < w.right - 0.5 && b.right > w.left + 0.5 && b.top < w.bottom - 0.5 && b.bottom > w.top + 0.5; }).map(o => o.className || o.tagName);
+      const w = box(r), row = box(a), hits = [...a.querySelectorAll('.pj-n b, .pj-n .chip, .hc-n b, .hc-n .chip, .pj-m, .pj-d, .faces > *, .ph-caret-right')].filter(o => { const b = box(o); return b.width && b.left < w.right - 0.5 && b.right > w.left + 0.5 && b.top < w.bottom - 0.5 && b.bottom > w.top + 0.5; }).map(o => o.className || o.tagName);
       return [e.textContent.trim(), hits, w.right <= row.right + 0.5, e.scrollWidth <= e.clientWidth + 1];
     }), ['12 to fix', [], true, true]);
     await t.ctx.close();
@@ -853,10 +855,9 @@ function part(n) {
   await spp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   {
-    /* Beta beside the name (Matt, 2026-12-17): on a phone beside the monogram, on a wide screen beside "GVC Workspace", hidden on the narrow rail */
+    /* Beta beside the name (Matt, 2026-12-17): on a phone on the More page (test-phone-frame.js), on a wide screen beside "GVC Workspace", hidden on the narrow rail */
     const beta = () => spp.evaluate(() => { const b = document.querySelector('.brand .beta'); if (!b) return null; const r = b.getBoundingClientRect(), side = document.querySelector('.top').getBoundingClientRect();
       return [b.textContent, getComputedStyle(b).textTransform, r.width > 0, r.right <= side.right + 1]; });
-    check('Beta: on a phone, shown beside the monogram', await beta(), ['Beta', 'none', true, true]);
     await spp.setViewportSize({ width: 1440, height: 900 });
     check('Beta: on a wide screen, shown inside the side panel', await beta(), ['Beta', 'none', true, true]);
     await spp.setViewportSize({ width: 900, height: 900 });
@@ -865,9 +866,8 @@ function part(n) {
   }
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
-  check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet shows whole, on two lines)', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].innerText.replace(/\s+/g, ' ').trim(), r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 'Cheat Sheet', true]);
-  check('phone: with six tabs or fewer "Cheat Sheet" is on one line, and every tab is 44px or more', await spp.evaluate(() => { const nav = document.querySelector('.nav'); nav.lastElementChild.remove(); const a = [...nav.children];
-    return [a.length, a.every(x => x.querySelector('span').getBoundingClientRect().height < 20), a.every(x => x.getBoundingClientRect().width >= 44)]; }), [6, true, true]);
+  check('phone: four tabs and More sit in one row, none cut off, each 44px or more', await spp.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length), r = on.map(a => a.getBoundingClientRect());
+    return [on.map(a => a.title), new Set(r.map(x => Math.round(x.top))).size, on.every(a => a.scrollWidth <= a.clientWidth + 1), r.every(x => x.width >= 44 && x.height >= 44)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], 1, true, true]);
   await spp.setViewportSize({ width: 375, height: 812 });
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -1358,7 +1358,7 @@ function part(n) {
   check('Resell reads the same property columns as the overview', selectOf('assets/js/ws-jobs.js').split(',').sort(), selectOf('workspace/index.html').split(',').sort());
   // the tabs: Overview | Resell | New Dev | Calendar | Cheat Sheet | Errors | Tools
   t = await open(browser, { path: '/workspace/jobs/' });
-  check('tabs: the seven names', await t.page.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
+  check('tabs: the seven names', await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
     [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Calendar', '../calendar/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
   check('Resell: listings, rentals and pitches, no developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim()).sort()),
     ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '90 Pitch St 11B', '<img src=x onerror="window.__xss=1">'].sort());
@@ -1730,8 +1730,8 @@ function part(n) {
       const r = GVC_WALK.offer('overview', { role: 'team' }); localStorage.setItem('gvc.walk.overview', String(GVC_WALK.VERSION)); return r;
     }), false);
     await t.page.click('#wsMe');
-    check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button', b => b.map(x => x.textContent)), ['Show me around', 'Connect Drive', 'Sign out']);   // stage 8 (call 4): for everyone but Matt the Drive button lives in the account menu
-    await t.page.click('#wsMenu button');
+    check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button:not(.sh-x)', b => b.map(x => x.textContent)), ['Show me around', 'Connect Drive', 'Sign out']);   // stage 8 (call 4): for everyone but Matt the Drive button lives in the account menu
+    await t.page.click('#wsMenu button:not(.sh-x)');
     check('tour: …and starts it again', !!(await t.page.$('.walk')), true);
     // offering it counts as seen at once: leaving mid-tour (open a job, reload) must not bring it back each visit
     await t.page.keyboard.press('Escape');
@@ -1774,10 +1774,10 @@ function part(n) {
   /* stage 7 (decision 50): John opens on the Cheat Sheet, once per visit, with the menu there; nobody else's home changes */
   {
     t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
-    check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
+    check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a:not(.ph-only)', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
       ['/workspace/cheat-sheet/', 3, 'Cheat Sheet', '1']);
     // an agent's side panel is whatever GVC_SEES says: Overview, Calendar, Cheat Sheet (NYC), no Errors
-    check('John: the side panel is Overview, Calendar, Cheat Sheet, the order GVC_SEES gives', [await t.page.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a', as => as.map(a => a.dataset.nav))],
+    check('John: the side panel is Overview, Calendar, Cheat Sheet, the order GVC_SEES gives', [await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => a.dataset.nav))],
       [['Overview', 'Calendar', 'Cheat Sheet'], WHO_SEES.of({ name: 'John Gasdaska', role: 'team', market: 'NYC' }, { roster: [{ id: 'john-gasdaska', name: 'John Gasdaska' }] }).nav]);
     await t.page.click('.nav a[data-nav="overview"]');
     await t.page.waitForSelector('#jobs .pj', { state: 'attached' });
@@ -2040,7 +2040,7 @@ function part(n) {
     const k6 = await keyOf(tk.page, '<img src=x onerror="window.__xss=1">');
     check('key date: a date past two weeks still shows on the row, in the quiet colour (the card leaves it out)', [k6.cls, k6.text], ['pj-d soft', 'Listing ' + await fmt(tk.page, dayAt(20))]);
     check('warn words, owner: No folder, Folder moved, none when the links are fine; the error count is on the row', [k2.warn, k3.warn, k1.warn, k1.errs], ['No folder', 'Folder moved', '', '4 to fix']);
-    check('overview: a row is one line: thumb, name, date, meta, faces, errors, and no track, per-row date list, ticks, or construction bar', await tk.page.$$eval('#jobs .pj', els => [els.every(e => e.querySelector('.thumb') && e.querySelector('.pj-n b') && e.querySelector('.pj-d') && e.querySelector('.pj-m')),
+    check('overview: a row is one line: thumb, name, date, meta, faces, errors, and no track, per-row date list, ticks, or construction bar', await tk.page.$$eval('#jobs .pj', els => [els.every(e => e.querySelector('.pic') && e.querySelector('.pj-n b') && e.querySelector('.pj-d') && e.querySelector('.pj-m')),
       els.filter(e => e.querySelector('.track, .dates, .dmk, .pj-sync, .cons, .prog')).length, document.querySelectorAll('.own-end').length]), [true, 0, 0]);
     /* the owner's cards: what is late in Needs you, oldest first and red; every date in the next two weeks beside it */
     const up = await upLines(tk.page);
@@ -2064,7 +2064,7 @@ function part(n) {
     tk = await open(browser, { rows: RK() });
     const pick = async k => { await tk.page.click('[data-f="' + k + '"]'); return [await tk.page.$eval('#chips [aria-pressed="true"]', e => e.textContent), await tk.page.$$eval('#jobs h3.ov-g', e => e.length), (await ovNames(tk.page)).length]; };
     check('chips, owner: All first, each group and Archived; no "Only mine" for someone not on the roster', await chipOf(tk.page), ['All 7', 'Prep', 'Active', 'In a deal', 'Developments', 'Pitches', 'Archived']);
-    check('chips: the stage is said on the row only where the heading does not say it', await tk.page.$$eval('#jobs .pj', els => els.filter(e => e.querySelector('.chip')).map(e => e.querySelector('b').textContent + ': ' + e.querySelector('.chip').textContent)), ['100 Example St 4A: In contract', await tk.page.$eval('#jobs .pj[href*="619"]', e => '619 Example Ave: ' + e.querySelector('.chip').textContent)]);
+    check('chips: the stage is said on the row only where the heading does not say it', await tk.page.$$eval('#jobs .pj', els => els.filter(e => e.querySelector('.chip')).map(e => e.querySelector('.pj-n b').textContent + ': ' + e.querySelector('.chip').textContent)), ['100 Example St 4A: In contract', await tk.page.$eval('#jobs .pj[href*="619"]', e => '619 Example Ave: ' + e.querySelector('.chip').textContent)]);
     check('the rows: the date words end on one line down the list, whatever photos and errors a row has', await tk.page.$$eval('#jobs .pj-d', els => new Set(els.map(e => Math.round(e.getBoundingClientRect().right))).size), 1);
     check('chips: one group, its count, no heading', [await pick('live'), await pick('contract'), await pick('dev')], [['Active 3', 0, 3], ['In a deal 1', 0, 1], ['Developments 1', 0, 1]]);
     check('chips: the keyboard stays on the one pressed, and the cards are not cut', [await tk.page.evaluate(() => document.activeElement.dataset.f), (await upLines(tk.page)).length, (await upLines(tk.page, '#need .ln')).length], ['dev', 3, 2]);
@@ -2162,14 +2162,14 @@ function part(n) {
     /* a phone, 375 px: no sideways scroll, the cards above the listings, everything tall enough to tap */
     tk = await open(browser, { rows: RK(), viewport: { width: 375, height: 844 } });
     const ph = await tk.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, up: document.getElementById('upCard').getBoundingClientRect().top, jobs: document.querySelector('section[aria-labelledby="pipe-h"]').getBoundingClientRect().top,
-      lines: ['need', 'up'].map(id => [...document.querySelectorAll('#' + id + ' .ln')].filter(e => e.offsetParent !== null).length), low: [...document.querySelectorAll('.ov-cards .ln, #chips button, .ov-sort, .pj, .ov-more')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.9).map(e => e.className + ' ' + e.getBoundingClientRect().height), meta: getComputedStyle(document.querySelector('#jobs .pj-m')).display,
-      wide: [...document.querySelectorAll('#jobs .pj, .ov-cards .ln')].filter(e => e.getBoundingClientRect().right > 376).length }));
+      lines: ['#need .nt', '#up .dc'].map(q => [...document.querySelectorAll(q)].filter(e => e.offsetParent !== null).length > 0), low: [...document.querySelectorAll('.nt, .dc, #chips button, .ov-sort, .hc, .pj, .ov-more')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.9).map(e => e.className + ' ' + e.getBoundingClientRect().height), meta: getComputedStyle(document.querySelector('#jobs .hc .pj-m, #jobs .hc .hc-m, #jobs .hc')).display,
+      wide: [...document.querySelectorAll('#jobs .hc, #jobs .pj, .nt')].filter(e => e.getBoundingClientRect().right > 376).length }));
     check('phone, 375 px: no sideways scroll and no row wider than the screen', [ph.scroll <= 376, ph.wide], [true, 0]);
     check('phone, 375 px: the cards sit above the listings', ph.up < ph.jobs, true);
-    check('phone, 375 px: the cards\' lines show, everything to tap is 44px high, and the row keeps its line with the place and the price', [ph.lines, ph.low, ph.meta !== 'none'], [[2, 3], [], true]);
+    check('phone, 375 px: the tiles, the dates and the homes show, and everything to tap is 44px high', [ph.lines, ph.low, ph.meta !== 'none'], [[true, true], [], true]);
     check('phone, 375 px: no page errors', tk.errors, []);
     const boxes = p => p.evaluate(() => [...document.querySelectorAll('main input[type=search], main #wsSearch')].filter(e => e.getClientRects().length).map(e => e.id));
-    check('phone, 390 px: the owner keeps the job list\'s own filter, and has no search box at the top', await boxes(tk.page), ['wsSearch']);
+    check('phone, 390 px: the owner searches from the bar, with no box in the page', [await boxes(tk.page), await tk.page.isVisible('#wsSearchBtn')], [[], true]);
     await tk.ctx.close();
     tk = await open(browser, { rows: RK(), members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], viewport: { width: 390, height: 844 } });
     check('phone, 390 px: an agent has one search box, at the top, and the job list\'s own filter steps aside', await boxes(tk.page), ['wsFindQ']);
@@ -2555,7 +2555,7 @@ function part(n) {
     check('since: the fold opens in place: twenty lines, then "and more" as a link to Resell; the button is gone and the keyboard is on the first opened line',
       [(await lines(t.page)).length, (await lines(t.page))[20], await t.page.$eval('#sinceList > a:last-child', a => a.getAttribute('href')), await visible(t.page, '#sinceList button'), await t.page.evaluate(() => document.activeElement.textContent)],
       [21, 'and more', 'jobs/', false, '4 Many Mews 1 detail updated']);
-    await t.page.fill('#wsSearch', 'many');
+    await t.page.click('#chips button[data-f="all"]');
     check('since: it stays open across a redraw', [(await lines(t.page)).length, await visible(t.page, '#sinceList button')], [21, false]);
     await t.ctx.close();
     t = await open(browser, { rows: MANY(23, true), members: [KATIE] });
@@ -2679,6 +2679,10 @@ function part(n) {
     check('showings line: at most five addresses, then "and more"', (await see(many)).slice(0, 2).map(x => Array.isArray(x) ? [x.length, x[5]] : x), ['7 showings Need feedback', [6, 'and more']]);
     t = await open(browser, { rows: SW(), viewport: { width: 375, height: 812 } });
     check('showings line, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await t.page.click('#need [data-tile="fb"]');
+    check('showings line, 375 px: its tile opens the homes, each a way to its showings', await t.page.$$eval('dialog.sheet .ln', els => [els.length > 0, els.every(e => /#showingsCard$/.test(e.getAttribute('href')))]), [true, true]);
+    await t.ctx.close();
+    t = await open(browser, { rows: SW() });
     await t.page.click('#fbWait summary');
     if (process.env.SHOTS) await (await t.page.$('#needCard')).screenshot({ path: process.env.SHOTS + '/overview-line.png' });
     await t.page.click('#mkt [data-v="NYC"]'); await t.page.click('#mkt [data-v=""]');
@@ -2772,7 +2776,7 @@ function part(n) {
     /* under it, "Last 7 days" keeps its place above the jobs */
     { const R = HOMES(); R.changes = [{ id: 'x1', property_id: 'm2', at: iso(NOW - 864e5), field: 'stage', old_value: 'Prep', new_value: 'Live', source: 'Asana' }];
       t = await open(browser, { rows: R, members: [SYDNEY] });
-      check('to make: the card, then the three cards, then the listings', await t.page.$$eval('#board > *', els => els.map(e => e.id || e.className)), ['makeCard', 'cards', 'card ov-list']);
+      check('to make: the card, then the three cards, then the listings', await t.page.$$eval('#board > *', els => els.filter(e => !e.hidden).map(e => e.id || e.className)), ['makeCard', 'cards', 'card ov-list']);
       await t.ctx.close(); }
     /* a phone */
     t = await open(browser, { rows: HOMES(), members: [SYDNEY], viewport: { width: 375, height: 800 } });
@@ -2973,7 +2977,7 @@ function part(n) {
       return R;
     };
     const asked = t => t.urls.filter(u => /de_listings/.test(u)).length;
-    const see = async o => { const t = await open(browser, Object.assign({ rows: both() }, o)); t.metas = await t.page.$$eval('#jobs .pj', e => e.filter(x => /Also for rent/.test(x.textContent)).map(x => [x.querySelector('b').textContent, x.querySelector('.pj-m').textContent])); return t; };
+    const see = async o => { const t = await open(browser, Object.assign({ rows: both() }, o)); if (t.page.viewportSize().width === 390) await t.page.click('#chips [data-f="all"]'); t.metas = await t.page.$$eval('#jobs .pj', e => e.filter(x => /Also for rent/.test(x.textContent)).map(x => [x.querySelector('.pj-n b').textContent, x.querySelector('.pj-m').textContent])); return t; };
     const ONE = [['100 Example St 4A', 'NYC, $4,500,000, 4 bed, 4 bath, Testville, Also for rent']];
     const katie = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], marli = [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }];
 

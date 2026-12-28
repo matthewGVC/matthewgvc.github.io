@@ -138,6 +138,14 @@ body[data-page]:not(.who-ready) .foot{visibility:hidden}   /* main is out of the
 @keyframes ws-wait{0%,100%{opacity:.55}50%{opacity:1}}
 @media (prefers-reduced-motion: reduce){ body[data-page]:not(.who-ready) main::before{animation:none;opacity:.75} }
 @media print{ .viewas{display:none} }
+.ph-only,.sh-dim{display:none!important}   /* only a phone draws it: workspace-phone.css shows it */
+/* a listing's picture (photo.js): the street number on a tile, and the photo over it once it is there */
+.pic{position:relative;display:block;flex:none;overflow:hidden;border-radius:8px;background:#DCEFF3;color:var(--gvc-navy)}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pic-n{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;gap:1px;container-type:size;line-height:1;text-align:center;font-family:var(--gvc-font-display)}
+.pic-n b{font:500 min(44cqh,30cqw)/1 var(--gvc-font-display);letter-spacing:-.02em}
+.pic-n.word b{font-size:min(30cqh,20cqw)}
+.pic-n small{font:500 min(19cqh,13cqw)/1.05 var(--gvc-font-display);opacity:.8;max-width:94%;overflow:hidden;white-space:nowrap}
 .sbox{position:fixed;top:16px;left:calc(var(--side-w) + 24px);z-index:120;width:min(520px,calc(100vw - var(--side-w) - 48px));background:var(--gvc-card);border-radius:18px;padding:12px;box-shadow:var(--shadow-3);border:1px solid var(--gvc-line)}
 .sbox input{width:100%;font:500 15px var(--gvc-font-body);height:40px;padding:0 12px;border:0;border-radius:10px;background:var(--gvc-surface-2);color:var(--gvc-text);box-shadow:inset 0 0 0 1px var(--control-line);outline:0}
 .sbox input:focus-visible{box-shadow:inset 0 0 0 1px var(--control-line),0 0 0 2px var(--gvc-focus)}
@@ -397,7 +405,6 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--gvc-page);border-top:1px solid var(--gvc-line)}
   .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 12px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
   .nav a > span{display:block;text-align:center;max-width:100%}   /* six tabs or fewer: each as wide as its word needs, so "Cheat Sheet" stays on one line */
-  .nav:has(a:nth-child(7)){grid-auto-columns:1fr}   /* seven (Matt's own, about 55px each at 390px): even widths, and "Cheat Sheet" wraps to two lines rather than being cut to "Cheat" */
   .nav a .ph{font-size:24px}
   .nav a:hover{background:none}
   .nav a[aria-current="page"]{background:none;box-shadow:none;color:var(--gvc-link)}

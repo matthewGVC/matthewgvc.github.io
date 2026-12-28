@@ -148,10 +148,10 @@
 
   function needs(ctx) { var w = writeOf(ctx); return !!ui || !!(w && w.state === 'failed'); }
   function people(ids, plain) {
-    var esc = global.GVC_ESC, who = function (main, small) { return '<span class="who-n"><b>' + esc(main) + '</b>' + (plain ? '' : '<small>' + esc(small) + '</small>') + '</span>'; };
+    var esc = global.GVC_ESC, who = function (main, small) { return '<span class="who-n"><b>' + main + '</b>' + (plain ? '' : '<small>' + esc(small) + '</small>') + '</span>'; };
     var pic = function (id) { var a = agent(id); return a ? '<img src="' + esc(a.face) + '" alt="">' : ''; };
-    return ids.length < 3 ? ids.map(function (id, i) { return '<span class="who-1"><span class="faces">' + pic(id) + '</span>' + who(nameOf(id), i ? 'Agent' : 'Point person') + '</span>'; }).join('')
-      : '<span class="faces">' + ids.slice(0, 4).map(pic).join('') + '</span>' + who(plain ? ids.map(nameOf).join(', ') : nameOf(ids[0]), 'Point person, with ' + (ids.length - 1) + ' more');
+    return ids.length < 3 ? ids.map(function (id, i) { return '<span class="who-1"><span class="faces">' + pic(id) + '</span>' + who(names([id]), i ? 'Agent' : 'Point person') + '</span>'; }).join('')
+      : '<span class="faces">' + ids.slice(0, 4).map(pic).join('') + '</span>' + who(names(plain ? ids : ids.slice(0, 1)), 'Point person, with ' + (ids.length - 1) + ' more');
   }
   function show(ids) { return ids.length ? '<div class="who">' + people(ids, true) + '</div>' : ''; }
   function faces(ctx, plain) {
@@ -159,12 +159,13 @@
     var point = (ctx.row.asana || {}).pointPerson || '';
     if (!ids.length && !ctx.canAgents && !sug.length && !point) return '';   // a reader has nothing to open
     return '<button class="who" type="button" id="agentsBtn"' + JP.fold.attrs('agents', needs(ctx)) + '>' + (ids.length ? people(ids, plain)
-      : ctx.canAgents ? named(sug.length ? 'Confirm the agents' : 'Add the agents', sug.length ? sug.map(nameOf).join(', ') : point)
-      : sug.length ? named(sug.map(nameOf).join(', '), 'Not confirmed yet') : named('No agents yet', point)) + CHEVRON + '</button>';
+      : ctx.canAgents ? named(sug.length ? 'Confirm the agents' : 'Add the agents', sug.length ? names(sug) : global.GVC_ESC(point))
+      : sug.length ? named(names(sug), 'Not confirmed yet') : named('No agents yet', global.GVC_ESC(point))) + CHEVRON + '</button>';
   }
 
   var CHEVRON = '<svg class="who-v" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  function named(main, small) { return '<span class="who-n"><b>' + global.GVC_ESC(main) + '</b>' + (small ? '<small>' + global.GVC_ESC(small) + '</small>' : '') + '</span>'; }
+  function named(main, small) { return '<span class="who-n"><b>' + main + '</b>' + (small ? '<small>' + small + '</small>' : '') + '</span>'; }   // both already escaped
+  function names(ids) { return ids.map(function (id) { return '<span class="nm">' + global.GVC_ESC(nameOf(id)) + '</span>'; }).join(', '); }   // a line breaks between two names, never inside one
 
   function wire(host, ctx) {
     var r = ctx.row, core0 = r.core || {};

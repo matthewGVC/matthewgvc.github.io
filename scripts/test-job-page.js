@@ -249,6 +249,7 @@ async function open(browser, opts) {
     if (table === 'save_deal_sellers') {   // stage 7: the seller and attorney card (0031)
       const body = JSON.parse(r.request().postData() || '{}');
       ssaves.push(body);
+      if (opts.rpcSlow) await new Promise(res => setTimeout(res, opts.rpcSlow));
       if (opts.sellerNotAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
       if (opts.sellerConflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
       const cur = (T.deal_sellers || []).find(x => x.property_id === body.p_property);
@@ -266,6 +267,7 @@ async function open(browser, opts) {
     if (table === 'ask_fix') {   // R9 (0051): the dates form's one call; the answer is the row it added
       const body = JSON.parse(r.request().postData() || '{}');
       fixes.push(body);
+      if (opts.rpcSlow) await new Promise(res => setTimeout(res, opts.rpcSlow));
       if (opts.fixFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.fixFail }) });
       const row = { id: 'fx' + fixes.length, property_id: body.p_id, field: 'fix', asana_field: 'Dates and links', value: body.p_set, asked_by: 'Owner Sample', status: 'waiting', error: null, seen: null, asked_at: new Date().toISOString(), done_at: null };
       (T.asana_writes = T.asana_writes || []).unshift(row);
@@ -709,6 +711,17 @@ function part(n) {
   await t.page.click('#sellersEdit'); await t.page.fill('[data-f="attorney_name"]', 'Someone Else'); await t.page.click('#sellersSave'); await settle(t.page);
   check('sellers: a stale version says someone else changed it, and what was typed stays', [(await text(t.page, '#sellersMsg')).startsWith('Someone else changed this while you were typing. What you typed is still here'), await t.page.inputValue('[data-f="attorney_name"]')], [true, 'Someone Else']);
   await t.ctx.close();
+  // the page draws itself again while a save is on its way: the new card waits with it, and a second press sends nothing
+  for (const no of [false, true]) {
+    t = await open(browser, { path: LISTING, rows: sellerRows(), rpcSlow: 800, sellerConflict: no, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] }); p = t.page;
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Someone Else'); await p.click('#sellersSave');
+    await p.evaluate(() => GVC_JP.redraw());
+    const mid = await p.evaluate(() => { const b = document.querySelector('#sellersSave'), was = [b.disabled, document.querySelector('#sellersMsg').textContent]; b.disabled = false; b.click(); return was; });
+    await p.waitForTimeout(1200);
+    check('sellers: drawn again mid-save (' + (no ? 'refused' : 'saved') + '): Save waits, one save is sent, and the card on the page ends right', [mid, t.ssaves.length, no ? [await p.inputValue('[data-f="attorney_name"]'), await p.isEnabled('#sellersSave'), /^Someone else changed this/.test(await text(p, '#sellersMsg'))] : [/Someone Else/.test(await text(p, '#sellersCard')), await p.$('#sellersSave')], t.errors],
+      [[true, 'Saving…'], 1, no ? ['Someone Else', true, true] : [true, null], []]);
+    await t.ctx.close();
+  }
 
   for (const [who, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }], ['team', { name: 'Nina Newyork', initials: 'NN', role: 'team', market: 'NYC' }]]) {
     t = await open(browser, { path: LISTING, rows: sellerRows(), members: [member] });
@@ -2397,6 +2410,45 @@ function part(n) {
   await p.fill('#showingsCard [data-fbtext]', 'On the row'); await p.click('#showingsCard [data-fbadd]'); await settle(p);
   check('showings form: feedback added on a row meanwhile keeps the half-written form', [await p.isVisible('#shwForm'), await p.inputValue('#shwText')], [true, 'Kept words']);
   await t.ctx.close();
+  // the page draws itself again while a save is on its way: one save, and what comes of it is on the card that is there now
+  for (const no of [false, true]) {
+    t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), rpcSlow: 1500, rpcFail: no ? { add_showing: 'Not allowed.', add_feedback: 'Not allowed.' } : {} }); p = t.page;
+    await p.click('#shwAdd'); await p.fill('#shwText', 'Once only'); await p.click('#shwSave');
+    await p.evaluate(() => GVC_JP.redraw()); await p.waitForSelector('#shwForm:not([hidden])');
+    const mid = await p.evaluate(() => { const b = document.querySelector('#shwSave'), was = [b.disabled, document.querySelector('#shwText').value]; b.disabled = false; b.click(); return was; });
+    await p.waitForTimeout(2200);
+    check('showings form: drawn again mid-save (' + (no ? 'refused' : 'saved') + '): Save waits, one is sent, and the card on the page ends right', [mid, sent(t).length, await p.isVisible('#shwForm'), await card(p, '#shwMsg'), no ? [await p.inputValue('#shwText'), await p.isEnabled('#shwSave')] : await p.evaluate(() => document.activeElement.id)],
+      [[true, 'Once only'], 1, no, no ? 'Not allowed.' : '', no ? ['Once only', true] : 'shwAdd']);
+    const FB = '#showingsCard [data-ev="s-past"] ';
+    await p.fill(FB + '[data-fbtext]', 'Said once'); await p.click(FB + '[data-fbadd]');
+    await p.evaluate(() => GVC_JP.redraw()); await p.waitForSelector(FB + '[data-fbadd]', { state: 'attached' }); await p.$eval(FB + '[data-fbadd]', b => b.click());
+    await p.waitForTimeout(2200);
+    check('showings: feedback, drawn again mid-save (' + (no ? 'refused' : 'saved') + '): sent once; refused, the words and the reason are there', [sent(t).slice(1).map(x => x[0]), await p.inputValue(FB + '[data-fbtext]'), !!(await card(p, FB + '.cal-msg')), t.errors], [['add_feedback'], no ? 'Said once' : '', no, []]);
+    await t.ctx.close();
+  }
+  // the keyboard stays in the card, which comes a moment after the rest of the page
+  t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5), { by_user: 'u1' })] }) }); p = t.page;
+  const at = () => p.evaluate(() => { const a = document.activeElement; return a.id || a.getAttribute('data-fbadd') || a.tagName; });
+  // the calendar read made slow, so an answer or another redraw comes before the card does
+  let slow = 0; await p.route('**/rest/v1/calendar_events*', async r => { if (slow) await new Promise(res => setTimeout(res, slow)); return r.fallback(); });
+  slow = 500; await p.focus('#shwAdd'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(250); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(1200); slow = 0;
+  check('showings: two redraws before the card is read leave the keyboard in it too', await at(), 'shwAdd');
+  const kb = [await at()];
+  await p.fill('#showingsCard [data-ev="s-past"] [data-fbtext]', 'Liked it'); await p.click('#showingsCard [data-ev="s-past"] [data-fbadd]'); await settle(p); kb.push(await at());
+  await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p); kb.push(await at());
+  check('showings: the keyboard stays where it was after a redraw, on the row after its feedback, on Add a showing after a Remove', kb, ['shwAdd', 's-past', 'shwAdd']);
+  await t.ctx.close();
+  for (const no of [true, false]) {
+    t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), rpcSlow: 300, rpcFail: no ? { add_feedback: 'Not allowed.' } : {} }); p = t.page;
+    await p.route('**/rest/v1/calendar_events*', async r => { await new Promise(res => setTimeout(res, 1000)); return r.fallback(); });
+    const FB = '#showingsCard [data-ev="s-past"] ';
+    await p.fill(FB + '[data-fbtext]', 'Said once'); await p.click(FB + '[data-fbadd]');
+    if (no) { await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(1600); check('showings: feedback refused before the redrawn card is there: the words and the reason are on it', [await p.inputValue(FB + '[data-fbtext]'), !!(await card(p, FB + '.cal-msg'))], ['Said once', true]);
+      await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.fill('#shwText', 'Another way'); await p.click('#shwJoin'); await p.waitForTimeout(600);
+      check('showings: sent another way, the row no longer says why the first try was turned down', [sent(t).length, await card(p, FB + '.cal-msg')], [2, '']); }
+    else { await p.waitForTimeout(700); await p.evaluate(s => { const b = document.querySelector(s + '[data-fbadd]'); document.querySelector(s + '[data-fbtext]').value = 'Said once'; b.disabled = false; b.click(); }, FB); await p.waitForTimeout(1500); check('showings: feedback saved and the card not yet read again: another press sends nothing', sent(t).length, 1); }
+    await t.ctx.close();
+  }
   for (const [name, o] of [['marketing', { members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] }], ['an agent not on it', { members: [{ name: 'Elyse', initials: 'EG', role: 'team' }], rosterId: 'elyse-gutman' }],
       ['View as an ops manager', { init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') }], ['View as the listing\'s agent', { init: () => sessionStorage.setItem('gvc.viewas', 'agent-nyc') }]]) {
     t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ calendar_events: SH().calendar_events, showing_feedback: SH().showing_feedback, typed_showings: [typed('w1', etDay(-6))] }) }, o));
@@ -2864,6 +2916,13 @@ function part(n) {
         one.push(await p.$eval('#agentsBtn', b => { const v = b.querySelector('.who-v').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && [...b.querySelectorAll('.who-1 b, .who-1 small')].every(x => { const r = document.createRange(); r.selectNodeContents(x); const q = r.getBoundingClientRect(); return r.getClientRects().length === 1 && q.right <= v.left; }); })); }
       await p.setViewportSize(was);
       check('agents: on a phone each name is on one line, clear of the arrow', one, [true, true]); }
+    for (const [who, label] of [[OPS, 'someone who confirms them'], [MKT, 'a reader']]) { // the agents Asana suggests are a list: it breaks between names only
+      const R = rowsFor(), c = R.properties[0].core; delete c.agentIds; c.suggestedAgentIds = ['john-gasdaska', 'marli-silver', 'katie-cook', 'karen-conlon'];
+      const x = await seen(who, R), names = []; await x.page.setViewportSize({ width: 320, height: 844 });
+      names.push(await x.page.$$eval('#agentsBtn .nm', e => [e.length, e.every(n => n.getClientRects().length === 1)]), await x.page.$eval('#agentsBtn', b => b.scrollWidth <= b.clientWidth), await x.page.$eval('#agentsBtn .who-n', b => b.getBoundingClientRect().height > 40));
+      check('agents: suggested, on a phone, ' + label + ': no name is broken in two', names, [[4, true], true, true]);
+      await x.ctx.close();
+    }
     const shutFirst = await agOpen(); await p.click('#agentsBtn');
     const byFace = [await agOpen(), await p.$eval('#agentsBtn', b => b.getAttribute('aria-expanded'))]; await p.click('#agentsBtn');
     const again = await agOpen(); await openMore(p); await p.click('#agentsMore');
@@ -3137,7 +3196,10 @@ function part(n) {
       t = await open(browser, { rows: RBF, path: '/workspace/job/?dev=619-example-ave', firstVisit: true, phone: true }); p = t.page;
       check('development: no budget sheet: the card starts folded and says so', [await p.$eval('#budgetCard', c => c.classList.contains('cz-shut')), await text(p, '#budgetCard .card-n')], [true, 'No sheet linked']);
       check('development: the two columns of facts are even', await p.$$eval('#devCard .fk-2 > div', e => e.length === 2 && [0, 1].includes(e[0].children.length - e[1].children.length)), true);
-      check('phone: the breadcrumb link is 44px high', await p.$$eval('.crumb a', e => e.length > 0 && e.every(a => a.getBoundingClientRect().height >= 44)), true);
+      const trail = () => p.evaluate(() => { const b = document.getElementById('wsBack'), c = document.querySelector('.crumb a'), seen = e => !!e && e.getClientRects().length > 0; return { back: seen(b), crumb: seen(c), tall: seen(b) && b.getBoundingClientRect().height >= 44, same: !!b && !!c && b.href === c.href }; });
+      check('phone: Back stands in for the breadcrumb: 44px high, and it goes where the breadcrumb goes', await trail(), { back: true, crumb: false, tall: true, same: true });
+      await p.setViewportSize({ width: 1280, height: 900 });
+      check('computer: the breadcrumb is there, and Back is not', (({ back, crumb }) => ({ back, crumb }))(await trail()), { back: false, crumb: true });
       await t.ctx.close();
     }
 
@@ -4247,6 +4309,18 @@ function part(n) {
     const focusId = pg => pg.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.tagName) : null; });
     const shot = async (pg, name) => { if (process.env.SHOTS) await pg.locator('#stagesCard').screenshot({ path: require('path').join(process.env.SHOTS, name + '.png') }); };
     const END = { exclusiveExpiresOn: { from: '2027-06-01', to: '2027-09-01' } };
+
+    /* the page reads the listing again while a change is on its way */
+    for (const no of [false, true]) {
+      t = await see(null, { rpcSlow: 1500, fixFail: no ? 'Try again in a minute.' : '' }); p = t.page;
+      await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01'); await p.click('#datesSave');
+      await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(700);
+      const mid = await p.$$eval('#datesBtn', b => b.map(x => x.disabled));
+      await p.waitForTimeout(1600);
+      check('dates: read again mid-save (' + (no ? 'refused' : 'saved') + '): ' + (no ? 'the form is back with what was typed and the reason' : 'the line says it is on its way'), [mid, t.fixes.length, await isOpen(p) === true, no ? [await p.$eval('#da-exclusiveExpiresOn', i => i.value), !!(await text(p, '#datesErr'))] : await p.$$eval('#datesLine', e => e.map(x => x.dataset.state)), t.errors],
+        [[true], 1, no, no ? ['2027-09-01', true] : ['waiting'], []]);
+      await t.ctx.close();
+    }
 
     /* the form */
     t = await see(); p = t.page;

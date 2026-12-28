@@ -28,8 +28,9 @@
   var PHONE = '(max-width:640px)', FAST_MS = 2 * 60000;
   var FX = function () { return global.GVC_ASANA_FIX; };
   var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
+  var out = null;     // a change on its way, across the page's own reload: { id, set, seen, mine, why }; why: it was refused, and the form that says so isn't open yet
   var st = fresh(null);
-  function fresh(row) { return { row: row, sw: null, rows: [], read: false, seen: {}, mine: {}, draft: null, busy: false, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, rows: [], read: false, seen: {}, mine: {}, draft: null, busy: false, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -173,23 +174,44 @@
   function send(ctx, set) {
     if (st.busy || preview(ctx)) return;
     st.busy = true;
-    var mine = st, off = function (on) { [].slice.call(document.querySelectorAll('#datesAskHost button, #datesLineHost button')).forEach(function (b) { b.disabled = on; }); };
+    var o = out = { id: ctx.row.id, set: set, seen: st.seen, mine: st.mine, why: '' }, gone = function () { return !st.row || st.row.id !== o.id; };
     off(true);
     call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_set: set }) }).then(function (r) {
-      if (st !== mine) return;
+      out = null;
+      if (gone()) return;
       var row = Array.isArray(r) ? r[0] : r;
       st.busy = false; st.since = Date.now(); again = null;
       closeForm(false);
-      if (row && row.id) st.rows = [row].concat(st.rows);
-      paint(ctx);
+      if (row && row.id) { st.added = row; st.rows = withAdded(st.rows); }
+      if (!st.read) return;   // the page is reading the listing again: it draws the line when it has
+      off(false);
+      paint(st.ctx);
       if ($('datesLine')) $('datesLine').focus();
     }, function (e) {
-      if (st !== mine) return;
+      if (gone()) { out = null; return; }
+      o.why = FX().said(e);
       st.busy = false; off(false);
-      // the page drew itself again, or the form was closed, while this was on its way: it comes back as it was typed, with the reason
-      if (!isOpen()) { var typedIn = {}; Object.keys(set).forEach(function (k) { typedIn[k] = set[k].to || ''; }); openForm(ctx, null, typedIn); }
-      if (isOpen()) { step(null); err(FX().said(e)); }
+      refused(st.ctx);
     });
+  }
+  function off(on) { [].slice.call(document.querySelectorAll('#datesAskHost button, #datesLineHost button')).forEach(function (b) { b.disabled = on; }); }
+  /* the change just made is in the list even when the read that filled it began before the save ended */
+  function withAdded(rows) { return st.added && !rows.some(function (x) { return x.id === st.added.id; }) ? [st.added].concat(rows) : rows; }
+  /* the page drew itself again, read the listing again, or the form was closed, while the change was on its way: it comes back as it was typed, with the reason */
+  function refused(ctx) {
+    var o = out;
+    if (!o || !o.why || !st.read) return;
+    out = null;
+    if (!$('datesBtn')) {   // the listing's dates can't be changed any more (another change is on its way, say): the reason goes under the page's buttons
+      if ($('actMsg')) $('actMsg').textContent = 'The dates weren\'t changed. ' + o.why;
+      return;
+    }
+    if (!isOpen()) {
+      var typedIn = {}; Object.keys(o.set).forEach(function (k) { typedIn[k] = o.set[k].to || ''; });
+      st.seen = o.seen; st.mine = o.mine;
+      openForm(ctx, null, typedIn);
+    }
+    if (isOpen()) { step(null); err(o.why); }
   }
   function look(ctx, w) {
     var a = again = { id: ctx.row.id, row: w, since: Date.now(), late: false, ready: false };
@@ -286,7 +308,7 @@
   function readRows(ctx) {
     var mine = st;
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.fix&select=*&order=asked_at.desc&limit=5')
-      .then(function (rows) { if (st === mine) st.rows = rows || []; }, function () { /* unreadable: the line stays as it was */ });
+      .then(function (rows) { if (st === mine) st.rows = withAdded(rows || []); }, function () { /* unreadable: the line stays as it was */ });
   }
   function readSwitch() {
     var mine = st;
@@ -306,17 +328,20 @@
       if (!fits(ctx)) return;
       if (st.row === ctx.row) {
         var draft = st.draft;
+        st.ctx = ctx;
         if (st.read) paint(ctx);
         if (draft && $('datesBtn')) openForm(ctx, null, draft);
+        if (st.busy) off(true);
         return;
       }
       stop();
       // the page read this listing again (something else on it was saved): a form half filled in opens as it was
       var was = st.since, kept = st.row && st.row.id === ctx.row.id && st.draft && !st.busy ? { draft: st.draft, seen: st.seen, mine: st.mine } : null;
-      st = fresh(ctx.row);
+      st = fresh(ctx.row); st.ctx = ctx;
+      st.busy = !!out && out.id === ctx.row.id && !out.why;   // one sent before the page read the listing again is still on its way
       if (looking(ctx)) st.since = was; else again = null;
       var mine = st;
-      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); if (kept && $('datesBtn')) { st.seen = kept.seen; st.mine = kept.mine; openForm(ctx, null, kept.draft); } } });
+      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); if (kept && $('datesBtn')) { st.seen = kept.seen; st.mine = kept.mine; openForm(ctx, null, kept.draft); } refused(ctx); if (st.busy) off(true); } });
     }
   };
 })(window);

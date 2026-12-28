@@ -2209,8 +2209,8 @@ const UNCONFIRMED = ['tvfake'];
     /* the pages read the doors without their names; only the owner gets a list address */
     const names = (await as('matt', 'select * from public.lead_door_names()')).rows;
     check('0038: lead_door_names returns the columns the pages need, no source or tag names', Object.keys(names[0]), ['id', 'label', 'market', 'dev_project_id', 'fub_list_url', 'paused', 'unnamed', 'last_lead_day', 'lead_days_ever', 'usual_gap_days']);
-    check('0038: the owner gets the list address; admin, marketing, ops, a team member and the helper get the same doors with none', [names.map(r => r.fub_list_url), ...await Promise.all(['adminu', 'mktg', 'karl', 'agentu', 'helper'].map(async w => (await as(w, 'select fub_list_url from public.lead_door_names()')).rows.map(r => r.fub_list_url)))],
-      [[null, null, 'https://app.followupboss.com/2/people/list/12'], ...Array(5).fill([null, null, null])]);
+    check('0038, 0065: the owner, an admin and that market\'s ops manager get the list address; marketing, a team member and the helper get the same doors with none', [names.map(r => r.fub_list_url), ...await Promise.all(['adminu', 'mktg', 'karl', 'agentu', 'helper'].map(async w => (await as(w, 'select fub_list_url from public.lead_door_names()')).rows.map(r => r.fub_list_url)))],
+      [1, 1, 0, 1, 0, 0].map(x => [null, null, x ? 'https://app.followupboss.com/2/people/list/12' : null]));
     check('0038: the shared sign-in, a stranger and anon get an error from lead_door_names', await Promise.all(['team', 'stranger', 'anon'].map(w => msg38(w, 'select * from public.lead_door_names()').then(m => m !== null))), [true, true, true]);
     check('0038: the built-in door is in the list and flagged', names.filter(r => r.unnamed).map(r => r.label), ['Not named yet']);
 

@@ -156,8 +156,8 @@ const WHO = {
   none: []
 };
 const REFUSAL = 'This page isn\'t part of your workspace. If you need it, ask Matt. Go to the Overview';
-const LIST_SELECT = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at';
-const DEAL_SELECT = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at';
+const LIST_SELECT = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at,fell_at';
+const DEAL_SELECT = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at,gone_at,fell_at';
 const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phone,email,ours';
 
 (async () => {
@@ -166,7 +166,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     opts = opts || {};
     const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
     const page = await ctx.newPage();
-    const errors = [], reads = [], all = [];
+    const errors = [], reads = [], all = [], posts = [];
     let fail = opts.fail || 0;
     page.on('pageerror', e => errors.push(e.message));
     page.on('request', r => { all.push(r.url()); if (/\/rest\/v1\//.test(r.url())) reads.push(decodeURIComponent(r.url().split('/rest/v1/')[1])); });
@@ -183,6 +183,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
         if (opts.checkFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
         return r.fulfill(json(WHO[opts.who || 'owner']));
       }
+      if (table === 'deal_back') { posts.push(r.request().postData()); if (opts.backFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }); T.deal_records.forEach(x => { if (x.id === JSON.parse(r.request().postData()).p_id) x.fell_at = null; }); return r.fulfill(json(null)); }
       if (table === 'claim_member' || table === 'my_member') return r.fulfill(json(null));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
       if (/^deal_/.test(table) && fail > 0) { fail--; return r.abort(); }
@@ -197,7 +198,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.route('http://localhost:47610/**', r => r.abort());
     await page.goto(BASE + '/workspace/deals/' + (opts.query || (opts.closings ? '' : '?view=sheets')), { waitUntil: opts.hang ? 'domcontentloaded' : 'networkidle' });
     await page.waitForTimeout(opts.hang ? 900 : 250);
-    return { ctx, page, errors, reads, all };
+    return { ctx, page, errors, reads, all, posts };
   };
   // the printed page as a real PDF: how many pages, and each page's size in points
   const pdfOf = async page => {
@@ -229,8 +230,8 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   p = t.page;
   let dr = dealReads(t.reads);
   check('the list makes one request, to the records, and none for people', [dr.length, dr.map(x => x.split('?')[0])], [1, ['deal_records']]);
-  check('the list\'s read, on its URL: the twelve light columns, only rows still in their file, newest closing first, 1,000 at most, no market filter for the owner',
-    [param(dr[0], 'select'), param(dr[0], 'gone_at'), param(dr[0], 'order'), param(dr[0], 'limit'), param(dr[0], 'market')], [LIST_SELECT, 'is.null', 'closing_date.desc.nullslast', '1000', null]);
+  check('the list\'s read, on its URL: the thirteen light columns, only rows still in their file or fallen through, newest closing first, 1,000 at most, no market filter for the owner',
+    [param(dr[0], 'select'), param(dr[0], 'or'), param(dr[0], 'order'), param(dr[0], 'limit'), param(dr[0], 'market')], [LIST_SELECT, '(gone_at.is.null,fell_at.not.is.null)', 'closing_date.desc.nullslast', '1000', null]);
   check('the list\'s read asks for no price, no shares, no terms, no tab title and no person', param(dr[0], 'select').split(',').filter(c => /^(sale_price|shares|terms|source_tab|name|firm|address_line|email|phone|cell|home|office|fax|role|ours|\*)$/.test(c)), []);
   check('the list\'s columns are the ones the page says it reads', await p.evaluate(() => [GVC_DEALS.LIST, GVC_DEALS.DEAL, GVC_DEALS.PEOPLE, GVC_DEALS.CAP]), [LIST_SELECT, DEAL_SELECT, PEOPLE_SELECT, 1000]);
   check('the tab says GVC Workspace, and the one heading is Deal sheets', [await p.title(), await texts(p, 'h1')], ['GVC Workspace', ['Deal sheets']]);
@@ -360,7 +361,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     if (name === 'desktop') {
       dr = dealReads(t.reads);
       check('a deal makes two requests, the record and then its people', dr.map(x => x.split('?')[0]), ['deal_records', 'deal_parties']);
-      check('the record\'s read, on its URL: this id, still in its file, the sixteen columns, no market filter for the owner', [param(dr[0], 'id'), param(dr[0], 'gone_at'), param(dr[0], 'select'), param(dr[0], 'market')], ['eq.' + D.coop, 'is.null', DEAL_SELECT, null]);
+      check('the record\'s read, on its URL: this id, still in its file or fallen through, the eighteen columns, no market filter for the owner', [param(dr[0], 'id'), param(dr[0], 'or'), param(dr[0], 'select'), param(dr[0], 'market')], ['eq.' + D.coop, '(gone_at.is.null,fell_at.not.is.null)', DEAL_SELECT, null]);
       check('the people\'s read, on its URL: this deal, by position, 100 at most, the twelve columns', [param(dr[1], 'deal_id'), param(dr[1], 'order'), param(dr[1], 'limit'), param(dr[1], 'select')], ['eq.' + D.coop, 'position', '100', PEOPLE_SELECT]);
       check('the tab still says GVC Workspace, and no address is in the page\'s title', [await p.title(), await p.evaluate(() => document.title)], ['GVC Workspace', 'GVC Workspace']);
       check('the heading: the address and apartment; under it the building, co-op, our side', [await texts(p, '.ds-head h1'), await texts(p, '.ds-sub')], [['100 Example St, 4A'], ['Example House \u00b7 Co-op \u00b7 We listed it']]);
@@ -491,6 +492,41 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   }
 
   /* ---------- the printed sheet: the fullest usual deal on one page, an overlong one on two, a sparse one set larger ---------- */
+  /* ---------- a deal that fell through (0065) ---------- */
+  {
+    const FELL = () => RECORDS.map(r => Object.assign({}, r)).concat([rec('full', { source: 'nyc-progress', side: 'list', address: '600 Fell Example St', unit: '1', kind: 'coop', contract_date: '2026-11-03', fell_at: '2026-12-02T15:00:00Z' }),
+      rec('long', { source: 'nyc-progress', side: 'list', address: '700 Fell Example St', unit: '2', fell_at: '2026-12-05T15:00:00Z', gone_at: '2026-12-20T00:00:00Z' })]);
+    const box = pg => pg.$eval('#dsFell', b => b.innerText.replace(/\s+/g, ' ').trim()), btn = pg => pg.$eval('#dsBackOn', b => [b.textContent, b.disabled, Math.round(b.getBoundingClientRect().height)]);
+    t = await open({ records: FELL() });
+    check('fell through, the list: a group of their own at the foot, newest first, kept after the tab left its file', [(await texts(t.page, '.dl-year > h2')).slice(-1), await t.page.$$eval('.dl-year', s => [...s[s.length - 1].querySelectorAll('.dl-row b')].map(b => b.textContent)), t.errors], [['Fell through'], ['700 Fell Example St, 2', '600 Fell Example St, 1'], []]);
+    await t.ctx.close();
+    for (const who of ['owner', 'admin', 'ops']) {
+      t = await open({ who, query: '?id=' + D.full, records: FELL(), viewport: { width: 390, height: 844 } });
+      check('fell through, ' + who + ': the day and one quiet button, a full tap high, inside a phone\'s width', [await box(t.page), await btn(t.page), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], ['Fell through 2 Dec 2026 Put it back in progress', ['Put it back in progress', false, 44], true]);
+      if (SHOTS) await t.page.screenshot({ path: require('path').join(SHOTS, 'fell-' + who + '.png') });
+      await t.page.click('#dsBackOn'); await t.page.waitForFunction(() => document.activeElement.tagName === 'H1');
+      check('fell through, ' + who + ': pressed, it asks once and the page is drawn again without it, the title focused', [t.posts, await t.page.evaluate(() => document.activeElement.tagName), [await has(t.page, '#dsFell'), await has(t.page, '#dsPrint')], t.errors], [[JSON.stringify({ p_id: D.full })], 'H1', [false, true], []]);
+      await t.ctx.close();
+    }
+    t = await open({ query: '?id=' + D.long, records: FELL() });
+    check('fell through and gone from its file: the button says what it does then', (await btn(t.page))[0], 'It didn\'t fall through');
+    if (SHOTS) await t.page.screenshot({ path: require('path').join(SHOTS, 'fell-gone.png') });
+    let yes = false; const asked = []; t.page.on('dialog', d => { asked.push(d.message()); return yes ? d.accept() : d.dismiss(); });
+    await t.page.click('#dsBackOn'); const none = t.posts.length; yes = true;
+    await t.page.click('#dsBackOn'); await t.page.waitForSelector('#dsNone');
+    check('...it asks first, sends nothing on a no, and after a yes the page says the deal isn\'t there', [none, asked.length, /come off the deal sheets/.test(asked[0]), t.posts.length, await t.page.$eval('#dsNone b', b => b.textContent), t.errors], [0, 2, true, 1, 'That deal is not in the record.', []]);
+    await t.ctx.close();
+    t = await open({ query: '?id=' + D.full, records: FELL(), backFails: true });
+    await t.page.click('#dsBackOn'); await t.page.waitForFunction(() => document.getElementById('dsFellMsg').textContent);
+    check('fell through, a press that fails: one line, and it can be pressed again', [await t.page.$eval('#dsFellMsg', m => m.textContent), (await btn(t.page))[1]], ['That did not go through. Try again.', false]);
+    await t.ctx.close();
+    t = await open({ query: '?id=' + D.full, records: FELL(), viewAs: 'ops-nyc' });
+    check('fell through, View as: the button is off and says why', [await box(t.page), (await btn(t.page))[1]], ['Fell through 2 Dec 2026 Put it back in progress Preview only', true]);
+    await t.ctx.close();
+    t = await open({ query: '?id=' + D.contract, records: FELL() });
+    check('a deal still on has no such line', await has(t.page, '#dsFell'), false);
+    await t.ctx.close();
+  }
   const sheetOpts = key => ({ query: '?id=' + D[key], records: SHEET_RECORDS, parties: SHEET_PARTIES, viewport: { width: 816, height: 1056 } });
   t = await open(sheetOpts('full'));
   p = t.page;

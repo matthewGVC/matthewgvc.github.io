@@ -162,9 +162,11 @@
 
     var foot = doc.createElement('footer');
     foot.className = 'foot';
-    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/" data-foot="guide">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + 'platforms/" data-foot="platforms">Platforms we use</a><a href="' + root + 'deals/" data-foot="deals" hidden>Track record</a><a href="' + root + '#tasks" data-foot="tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com">Ask Matt</a></nav>' +
+    foot.innerHTML = '<nav class="foot-links" aria-label="More"><a href="' + root + 'guide/" data-foot="guide">How we name and file</a><a href="' + root + '../listing-rules/">Listing rules</a><a href="' + root + 'platforms/" data-foot="platforms">Platforms we use</a><a href="' + root + 'deals/" data-foot="deals" hidden>Track record</a><a href="' + root + '#tasks" data-foot="tasks">Tasks</a><a href="mailto:matthew@gvcrealestateteam.com" id="askMatt">Ask Matt</a><span id="askAt" role="status"></span></nav>' +
       '<span>The GVC Team · Douglas Elliman</span>';
     body.appendChild(foot);
+    // a computer with no mail app opens nothing for an email link: the address itself is shown too
+    foot.querySelector('#askMatt').addEventListener('click', function () { foot.querySelector('#askAt').textContent = 'Email matthew@gvcrealestateteam.com'; });
 
     /* ---------- who is here: the nav, the sync rows and the page gate (stage 8) ---------- */
     var navEl = top.querySelector('.nav'), pageKey = body.dataset.page || '', refuse = null, sees = null;

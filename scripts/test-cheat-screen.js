@@ -65,6 +65,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
       if (table === 'members') return r.fulfill(json(opts.members || [{ name: 'Matt Bloomfield', initials: 'MB', role: 'owner' }]));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
+      if (table === 'places' && opts.failPlaces) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'unavailable' }) });
       if (table === 'buildings' && opts.failBuildings) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'unavailable' }) });
       const eqs = [...u.searchParams].filter(([, v]) => /^eq\./.test(v)).map(([k, v]) => [k, v.slice(3)]);
       // the seller table is read by property id: the mock keys the made-up row by the deal's slug, which is its id here
@@ -343,6 +344,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await p.fill('#csFact', 'zzzz');
   check('find a fact: nothing matches, it says so, both headings go, the seller block stays', [await p.$$eval('#csSecs section:not(.cs-sellers):not([hidden])', s => s.length), await text(p, '#csFactN'), await p.$$eval('#csSecs .cs-hh', h => h.map(x => x.hidden)), await p.isVisible('#csBuilding'), await p.isVisible('#csSellers')],
     [0, 'No fact on this sheet matches that.', [true, true], false, true]);
+  await p.fill('#csFact', 'flip tax');
+  check('find a fact: one nobody has filled in says it is not known yet', await text(p, '#csFactN'), 'Flip tax: not known yet.');
   await p.press('#csFact', 'Escape');
   check('find a fact: Escape brings every line, both headings and the pied-a-terre section back', [await p.$$eval('#csSecs .cs-row:not([hidden])', r => r.length), await p.$eval('#csFact', e => e.value), await p.$$eval('#csSecs .cs-hh', h => h.map(x => x.hidden)), await p.isVisible('#csPied')], [rowsAll, '', [false, false], true]);
   await p.fill('#csFact', 'assessed value');
@@ -500,6 +503,10 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await t.ctx.close();
 
   /* ---------- a phone ---------- */
+  t = await open({ failPlaces: true, path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
+  await t.page.fill('#csFact', 'flip tax');
+  check('find a fact: when the building did not load, it says that and never "not known yet"', await text(t.page, '#csFactN'), 'The building\'s facts didn\'t load. Refresh the page to try again.');
+  await t.ctx.close();
   t = await open({ viewport: { width: 375, height: 800 }, path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
   p = t.page;
   check('phone: no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);

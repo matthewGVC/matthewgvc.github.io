@@ -29,9 +29,9 @@
 /* after Dismiss or Bring back: what happened, with Undo. It stays until the next thing is done, never on a timer */
 #did{position:sticky;bottom:16px;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:16px 0 0;padding:8px 8px 8px 16px;border-radius:14px;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);box-shadow:var(--shadow-3);font-size:14px}
 #did[hidden]{display:none}
-#did span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
-#did .b{min-height:40px}
-@media (max-width:720px){ #did{bottom:calc(76px + env(safe-area-inset-bottom))} #did .b{min-height:44px} #dismissed .b{min-height:44px} }
+#did span{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+#did .b{min-height:40px;flex:none}
+@media (max-width:720px){ #did{flex-wrap:nowrap;gap:8px;bottom:calc(76px + env(safe-area-inset-bottom))} #did .b{min-height:44px} #dismissed .b{min-height:44px} }
 #dismissed .why{display:block;font-size:13px;color:var(--ink-soft)}
 .card-h .n{font-size:14px;color:var(--ink-soft)}
 .mg{display:grid;grid-template-columns:216px minmax(0,1fr);gap:0 28px;border-top:1px solid var(--rule)}

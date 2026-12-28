@@ -110,7 +110,8 @@
   }
   function formHtml(ctx) {
     var F = FX(), esc = ctx.esc;
-    return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p><div class="da-grid">' +
+    return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p>' +
+      (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') + '<div class="da-grid">' +
       keys(ctx).map(function (k) {
         return '<div class="da-f"><label for="da-' + k + '">' + esc(F.label(k, kind(ctx))) + '</label><input class="inp" type="date" id="da-' + k + '" data-key="' + k + '" value="' + esc(st.seen[k] || '') + '"' +
           (F.HINTS[k] ? ' aria-describedby="dah-' + k + '"' : '') + '>' + hint(ctx, k) + '</div>';

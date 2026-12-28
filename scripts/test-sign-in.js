@@ -309,8 +309,11 @@ const P = require('../assets/js/property-library.js');
     let ask4 = await toGoogle();
     check('site page: its own Google sign-in, asking only for a name and email', [ask4.get('client_id').split('-')[0], ask4.get('scope'), ask4.get('response_type'), ask4.get('access_type'), new URL(ask4.get('redirect_uri')).pathname],
       ['753996441136', 'openid email profile', 'id_token', null, '/workspace/site/']);
-    await back4('id_token=note&state=someone-elses');
-    check('site page: an answer this tab never asked for is refused, in plain words, and never sent on', [await sess4(), spent.length, await p4.textContent('#gateMsg')], [null, 0, 'Google didn\'t finish signing you in. Try again.']);
+    await p4.goto(BASE + '/workspace/site/#id_token=note&state=someone-elses').catch(() => { /* it goes on to Google as it opens */ });
+    await p4.waitForURL('https://accounts.google.com/**', { timeout: 5000 });
+    check('site page: an answer this tab never asked for is dropped, and Google asked once more', [spent.length, /^[0-9a-f]{48}-again$/.test(new URL(p4.url()).searchParams.get('state'))], [0, true]);
+    await back4('id_token=note&state=someone-elses-again');
+    check('site page: a second one is refused, in plain words, and never sent on', [await sess4(), spent.length, await p4.textContent('#gateMsg')], [null, 0, 'Google didn\'t finish signing you in. Try again.']);
     ask4 = await toGoogle();
     await back4('error=access_denied&state=' + ask4.get('state'));
     check('site page: closing Google\'s page comes back to the button', [await sess4(), await p4.textContent('#gateMsg')], [null, 'Google didn\'t finish signing you in. Try again.']);

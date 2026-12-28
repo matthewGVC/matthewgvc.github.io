@@ -439,6 +439,26 @@ check('GVC_WS.STAGES is the eight stages in this order (so a new stage fails her
   check('for sale and for rent at once: the rent is a row', [all(Object.assign({}, J, { alsoRent: { rent: 4000, active: true } })).includes('$4,000 a month'), all(J).includes('a month')], [true, false]);
 }
 
+/* the monthly costs of 2026-12-27: what each kind of home prints, and never "$NaN" or "$0" */
+{
+  const job = (market, type, more, kind) => ({ id: 'x', kind: kind || 'sale', stage: 'Live', market, label: '1 Example Pl 2B', core: Object.assign({ address: '1 Example Pl', unit: '2B', propertyType: type, price: 900000 }, more) });
+  const money = s => ((s.find(x => x.title === 'The money') || {}).rows || []).map(r => [r.label, r.text]);
+  const print = j => money(C.sections(j, {})), screen = j => money(C.withRules(C.sections(j, {}), j));
+  const ALL = { maintenance: 2100, commonCharges: '$1,250/mo', taxesMonthly: '980 a month' };
+  check('costs: a co-op and a Condop pay maintenance alone (the taxes are inside it)', ['Co-op', 'Condop'].map(t => print(job('NYC', t, ALL))), [[['Maintenance', '$2,100']], [['Maintenance', '$2,100']]]);
+  check('costs: a condo pays common charges and taxes, read from text too', print(job('NYC', 'Condo', ALL)), [['Common charges', '$1,250'], ['Taxes per month', '$980']]);
+  check('costs: a New Jersey house has its taxes and an HOA, never maintenance', print(job('NJ', 'House', ALL)), [['HOA', '$1,250'], ['Taxes per month', '$980']]);
+  check('costs: nobody filled them in: print leaves them off, the screen says so, only for the costs that home has', ['Co-op', 'Condop', 'Condo'].map(t => [print(job('NYC', t)), screen(job('NYC', t))]),
+    [[[], [['Maintenance', 'Not known yet']]], [[], [['Maintenance', 'Not known yet']]], [[], [['Common charges', 'Not known yet'], ['Taxes per month', 'Not known yet']]]]);
+  check('costs: one of a condo\'s two known: each in its place', screen(job('NYC', 'Condo', { taxesMonthly: 980 })), [['Common charges', 'Not known yet'], ['Taxes per month', '$980']]);
+  check('costs: The money stays right after Details', C.withRules(C.sections(job('NYC', 'Condo'), {}), job('NYC', 'Condo')).map(s => s.title), ['Details', 'The money', 'Board and building rules', 'About the building']);
+  check('costs: a type we don\'t know asks for none; a townhouse asks for its taxes, never common charges', ['Residential', 'Co-op, Condo', 'Townhouse'].map(t => screen(job('NYC', t))), [[], [], [['Taxes per month', 'Not known yet']]]);
+  check('costs: a rental, and a home with no type yet, are not told off for them', [screen(job('NYC', 'Condo', {}, 'rental')), screen(job('NYC', null))], [[], []]);
+  const w = v => C.words({ name: 'commonCharges', kind: 'money', value: v }, {});
+  check('an amount: nothing, $0 and TBD are not known; other words stay as written', [0, '0', '$0', '', null, 'TBD', 'n/a', '-', NaN, -5, '$28,000/yr', 'Included', 'None', '1,250.5', '$1,250 per month'].map(w), ['', '', '', '', '', '', '', '', '', '', '$28,000/yr', 'Included', 'None', '$1,250.5', '$1,250']);
+  check('beds: none is a studio, blank is blank', [0, '0', 1, null].map(v => C.words({ name: 'beds', kind: 'number', value: v }, {})), ['Studio', 'Studio', '1', '']);
+}
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

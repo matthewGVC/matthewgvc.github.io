@@ -9,7 +9,7 @@
                                       Floorplan, Photos and Video: the file found on Drive against Asana's step (the
                                       track). Showsheet, Brochure, Postcard, Seller Package (with its map) and Signage:
                                       the row's word is the piece's (its date · Not made · Out of date; a file saved by hand on
-                                      an open job, its date and "check it") and is never said
+                                      an open job, its date and "may be old") and is never said
                                       again inside: there, one line (made or updated, older versions), what changed, who
                                       ticked it in Asana, then its actions: Make / Update (the helper, 0017:
                                       [data-build], ctx.canAsk, the newest request's state in [data-build-state]), Open
@@ -145,7 +145,7 @@
     var r = requestOf(ctx, tool), open = openRequest(ctx, tool);
     var builtAt = Date.parse((doc && doc.built_at) || ((doc && doc.output) || {}).madeAt || 0) || 0;
     if (open && open.status === 'working') out.line = 'The helper is making it now…';
-    else if (open) out.line = 'Waiting for the helper on Matt\'s desktop (asked ' + timeOf(open.asked_at) + (open.asked_name ? ' by ' + open.asked_name : '') + ')';
+    else if (open) out.line = 'Waiting for the helper (asked ' + timeOf(open.asked_at) + (open.asked_name ? ' by ' + open.asked_name : '') + ')';
     else if (r && r.status === 'failed' && (Date.parse(r.asked_at) || 0) > builtAt) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
     if (s.state !== 'stale' && s.state !== 'none') return out;
@@ -313,8 +313,8 @@
       b.addEventListener('click', function () {
         var doc = docOf(ctx, b.dataset.pieceCopy), url = doc && doc.output && doc.output.url;
         if (!DRIVE_LINK.test(String(url || ''))) return;
-        (global.navigator.clipboard ? global.navigator.clipboard.writeText(url) : Promise.reject(new Error('no clipboard')))
-          .then(function () { say('Drive link copied.'); }, function () { say(url); });
+        var el = document.getElementById('kitMsg');
+        JP.drive.copy(url, 'Copied the Drive link.', el, b).then(function () { if (el) JP.drive.msgs.kit = el.textContent; });
       });
     });
     restoreFocus(host);
@@ -411,7 +411,7 @@
     // saved by hand: nobody can say it is current, and on a finished job nobody sends it
     var unsure = there && !made && !ctx.docsUnread && !ctx.W.isArchived(ctx.row);
     return { title: title, done: done, has: has, html: function (slot) { return row(ctx, { key: key, title: title, stale: stale || (!ctx.slim && !!x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')), off: !has && !asked && !stale,
-      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', check it' : '')), cls: stale && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
+      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', may be old' : '')), cls: stale && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
       body: ctx.slim && !has ? '' : lines + asanaLines(ctx, x, has) }); } };
   }
 
@@ -514,7 +514,7 @@
         if (!had) steps.push({ name: s.name, done: s.done, doneOn: s.doneOn }); else if (!s.done) had.done = false;
       });
       var open = steps.filter(function (s) { return !s.done; }), done = steps.filter(function (s) { return s.done; });
-      last.push(row(ctx, { key: 'checklist', title: 'Checklist', val: done.length + ' of ' + steps.length + ' done', id: 'kitCount', body: '<div class="ck-block"><ul>' + open.concat(done).map(function (s) {
+      last.push(row(ctx, { key: 'checklist', title: 'Marketing checklist', val: done.length + ' of ' + steps.length + ' done', id: 'kitCount', body: '<div class="ck-block"><ul>' + open.concat(done).map(function (s) {
         return '<li class="' + (s.done ? 'done' : '') + '"><span class="bx">' + (s.done ? I('check') : '') + '</span>' + esc(s.name) + '<span class="sr">' + (s.done ? ', done' : ', open') + '</span>' + (s.done && s.doneOn ? '<span class="w">' + esc(dayOf(ctx, s.doneOn)) + '</span>' : '') + '</li>';
       }).join('') + '</ul></div>' }));
     }
@@ -584,7 +584,7 @@
       body.querySelectorAll('[data-copy]').forEach(function (b) {
         b.addEventListener('click', function () {
           var cur = current[b.dataset.copy] || {};
-          JP.drive.copyLink(r, cur.path || null, cur.url || null, msg).then(function () { JP.drive.msgs.kit = msg.textContent; });
+          JP.drive.copyLink(r, cur.path || null, cur.url || null, msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
       var dir = function () { return { drive_folder: r.drive_folder + '/' + photosDir(current.photos) }; };
@@ -596,7 +596,7 @@
       body.querySelectorAll('[data-open-dir]').forEach(function (b) { b.addEventListener('click', openDir); });
       body.querySelectorAll('[data-copy-dir]').forEach(function (b) {
         b.addEventListener('click', function () {
-          JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos)), msg).then(function () { JP.drive.msgs.kit = msg.textContent; });
+          JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos)), msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
       body.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openCur(b.dataset.open); }); });

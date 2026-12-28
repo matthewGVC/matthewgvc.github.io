@@ -91,13 +91,13 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
   const readLine = (readAt, now) => (S.render({ read_at: readAt, developments: [ONEOLD] }, { today: TODAY, now }).html.match(/<footer class="st-end"><p>(.*?)<\/p>/) || [])[1];
   check('the read line: inside 24 hours is plain; over 24 hours adds "Out of date." in the late colour class; exactly 24 hours is not over; no time says not read yet',
     [readLine('2026-12-16T15:30:00Z', NOW), readLine('2026-12-16T14:59:00Z', NOW), readLine('2026-12-16T15:00:00Z', NOW), readLine('2026-12-17T20:20:00Z', NOW), readLine(null, NOW)],
-    ['Schedule last read Wed 16 Dec, 10:30 am', 'Schedule last read Wed 16 Dec, 9:59 am. <span class="st-stale">Out of date.</span>', 'Schedule last read Wed 16 Dec, 10:00 am', 'Schedule last read Thu 17 Dec, 3:20 pm', 'The schedule has not been read yet']);
+    ['Schedule updated Wed 16 Dec, 10:30 am', 'Schedule updated Wed 16 Dec, 9:59 am. <span class="st-stale">Out of date.</span>', 'Schedule updated Wed 16 Dec, 10:00 am', 'Schedule updated Thu 17 Dec, 3:20 pm', 'The schedule isn\'t in yet']);
 
   const P1 = S.plan([ONE, QUIET, BARE1, BARE2], TODAY);
   check('houses: a late one first, then by next due, the no-schedule ones apart', [P1.houses.map(x => x.label), P1.bare.map(x => x.label)], [['10 Test Lane', '20 Test Lane'], ['40 Test Lane', '50 Test Lane']]);
   check('sentence, one house late', S.sentence(P1, TODAY), '6 things are late at 10 Test Lane. Next: Today job at 10 Test Lane, today.');
   const P2 = S.plan([QUIET, LATE2, ONE], TODAY);
-  check('sentence, several houses late', S.sentence(P2, TODAY), '7 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+  check('sentence, several houses late', S.sentence(P2, TODAY), '7 things are late across 2 builds. Next: Today job at 10 Test Lane, today.');
   check('order: both late houses before the quiet one, the one whose next date is sooner first', P2.houses.map(x => x.label), ['10 Test Lane', '30 Test Lane', '20 Test Lane']);
   const P3 = S.plan([QUIET, { slug: 'x', label: '60 Test Lane', market: 'NJ', tasks: [t('Frame', { dueOn: off(5) })] }], TODAY);
   check('sentence, nothing late', S.sentence(P3, TODAY), 'Nothing is late. Next: Frame at 60 Test Lane, ' + 'Tue 22 Dec' + '.');
@@ -156,9 +156,9 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     const out = await fixture(o);
     const s = await shape(o.page);
     check('one state (a site lead\'s): the title, and no state heading; another state\'s house is not drawn', [s.h1, s.states, s.houses], ['New Jersey builds', [], ['10 Test Lane', '30 Test Lane', '20 Test Lane']]);
-    check('the sentence on the page', s.lead, '7 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+    check('the sentence on the page', s.lead, '7 things are late across 2 builds. Next: Today job at 10 Test Lane, today.');
     check('no-schedule houses are one closing line', s.bare, ['No schedule yet: 40 Test Lane, 50 Test Lane']);
-    check('the foot: when it was read, whose it is (a read inside the day is not marked out of date)', s.end, ['Schedule last read Thu 17 Dec, 3:20 pm', 'Kept by James. Something wrong? Tell him.']);
+    check('the foot: when it was read, whose it is (a read inside the day is not marked out of date)', s.end, ['Schedule updated Thu 17 Dec, 3:20 pm', 'Kept by James. Something wrong? Tell him.']);
     check('what the mount reports', [out.houses, out.bare, out.lateCount], [3, 2, 7]);
     const one = await o.page.evaluate(() => {
       const a = document.querySelector('.st-house[data-slug="test-one"]'), g = c => a.querySelector('.st-grp.' + c);
@@ -192,7 +192,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     // an old read: the foot says so, in the late colour
     o = await open({ devs: [ONE], readAt: '2026-12-15T20:20:00Z' });
     await fixture(o);
-    check('a schedule read more than a day ago: "Out of date." follows the time, in the alert ink', await o.page.evaluate(() => [document.querySelector('.st-end p').textContent, getComputedStyle(document.querySelector('.st-stale')).color]), ['Schedule last read Tue 15 Dec, 3:20 pm. Out of date.', 'rgb(107, 74, 18)']);
+    check('a schedule read more than a day ago: "Out of date." follows the time, in the alert ink', await o.page.evaluate(() => [document.querySelector('.st-end p').textContent, getComputedStyle(document.querySelector('.st-stale')).color]), ['Schedule updated Tue 15 Dec, 3:20 pm. Out of date.', 'rgb(107, 74, 18)']);
     await o.ctx.close();
 
     // several states: the owner sees every state in the answer; each gets a heading, the title is just Builds
@@ -202,7 +202,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     check('several states: Builds, a heading per state in New Jersey-first order, its houses and its own no-schedule line under each', [m.h1, m.states, m.houses, m.bare],
       ['Builds', ['New Jersey', 'Florida'], ['10 Test Lane', 'Palm Test'], ['No schedule yet: 40 Test Lane']]);
     check('several states: a house sits under its own state', await o.page.evaluate(() => [...document.querySelectorAll('.st-state')].map(x => x.dataset.state + ':' + [...x.querySelectorAll('.st-hname')].map(y => y.textContent).join())), ['NJ:10 Test Lane', 'FL:Palm Test']);
-    check('several states: the sentence counts every house', m.lead, '7 things are late across 2 houses. Next: Today job at 10 Test Lane, today.');
+    check('several states: the sentence counts every house', m.lead, '7 things are late across 2 builds. Next: Today job at 10 Test Lane, today.');
     await o.ctx.close();
 
     // nothing entered at all

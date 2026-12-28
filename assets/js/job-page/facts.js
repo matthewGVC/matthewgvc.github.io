@@ -217,7 +217,7 @@
     if (mode !== 'both' && !o[mode === 'earlier' ? 'early' : mode]) mode = 'all';   // the last one was dealt with
     var now = JP.fold.is('facts', o.want) ? mode : '', btn = function (id, show, text, cls) {
       return text ? '<button class="linkq' + cls + '" type="button" id="' + id + '" data-show="' + show + '" aria-controls="fold-facts" aria-expanded="' + (now === show) + '">' + text + '</button>' : ''; };
-    return '<div class="fk-foot">' + btn('factsAll', 'all', o.all, '') + btn('factsCheck', 'check', o.check, ' soon') + btn('factsEarly', 'earlier', o.early, '') + btn('factsMissing', 'missing', o.missing ? 'Add a fact' : '', ' quiet') + '</div>';
+    return '<div class="fk-foot">' + btn('factsAll', 'all', o.all, '') + btn('factsCheck', 'check', o.check, ' soon') + btn('factsEarly', 'earlier', o.early, '') + btn('factsMissing', 'missing', o.missing ? 'Add a fact' : '', ' end') + '</div>';
   }
   function panel(html, want, show) { return JP.fold.panel('facts', html, want, ' class="fk-all" data-show="' + (show || mode) + '"'); }
   /* pressing the one that is showing shuts it */
@@ -251,6 +251,7 @@
       early: rest.indexOf('id="earlierFacts"') !== -1 ? 'From the earlier listing' : '', missing: blanksIn(every + rest + more) });
     return '<div class="card" id="factsCard"' + (ctx.dev ? ' data-open' : ' data-collapse="off"') + '><div class="card-h"><div><h2 tabindex="-1">Facts</h2></div>' + (global.GVC_MARKETS && global.GVC_MARKETS.cheatSheet(ctx.row.market) && ctx.row.building && ctx.row.building.id ? '<a class="linkq" id="buildingLink" href="../building/?id=' + encodeURIComponent(ctx.row.building.id) + '">The building</a>' : '') + '</div>' +
       (sum || '<p class="soft" id="noFacts">No facts on file yet.</p>') + foot +
+      (ctx.slim && !ctx.shared ? '<p class="fnote" id="factsWrong">Something wrong here? Tell Matt or an ops manager.</p>' : '') +
       panel((ctx.onElliman ? '<p class="fo" id="onElliman">' + ctx.esc(ctx.onElliman) + '</p>' : '') + every + rest + more, want, open ? 'both' : '') + '</div>';
   }
 

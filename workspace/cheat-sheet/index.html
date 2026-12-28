@@ -27,6 +27,7 @@
 .cs-find .search input,.cs-ff .search input{height:100%}
 .cs-find .cs-sw{box-sizing:border-box;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gvc-text-2);min-height:44px;cursor:pointer}
 .cs-sw input{width:18px;height:18px;accent-color:var(--gvc-navy)}
+.cs-tel{white-space:nowrap}
 .cs-list,.cs-count{grid-column:1 / -1}
 .cs-list{list-style:none;margin:0;padding:0;max-height:min(46vh,420px);overflow:auto;display:grid;gap:2px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .cs-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:10px;background:none;text-align:left;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-text);cursor:pointer}
@@ -144,13 +145,15 @@
 <script src="../../assets/js/workspace-data.js"></script>
 <script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
+<script src="../../assets/js/address-aliases.js"></script>
+<script src="../../assets/js/seek.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script src="../../assets/js/walkthrough.js"></script>
 <script>
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_SKEL'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_SKEL', 'GVC_SEEK'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Cheat Sheet couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Cheat Sheet couldn\'t load', needs: NEEDS });
@@ -173,13 +176,13 @@
   }
 
   /* ---------- the finder ---------- */
-  function hay(r) { var c = r.core || {}; return [r.label, c.address, c.unit, c.neighborhood, c.city, c.town].join(' ').toLowerCase(); }
+  function hay(r) { var c = r.core || {}; return [r.label, c.address, c.unit, c.neighborhood, c.city, c.town].join(' '); }
   function nameOf(r) { return r.label || (r.core && r.core.address) || r.slug; }
   function paintList() {
-    var words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    var ls = C.pick(state.rows, { closed: state.closed }).filter(function (r) { var h = hay(r); return words.every(function (w) { return h.indexOf(w) !== -1; }); });
+    var typed = state.q.trim();
+    var ls = C.pick(state.rows, { closed: state.closed }).filter(function (r) { return GVC_SEEK.match(typed, hay(r)); });
     // buildings (R2, 2d), for the views that have the building page: up to 3, first, once something is typed; the arrow keys and Enter walk them like any entry
-    var blds = !words.length ? [] : state.buildings.filter(function (b) { var h = String(b.label || b.key || '').toLowerCase(); return words.every(function (w) { return h.indexOf(w) !== -1; }); }).slice(0, 3)
+    var blds = !typed ? [] : state.buildings.filter(function (b) { return GVC_SEEK.match(typed, b.label || b.key || ''); }).slice(0, 3)
       .map(function (b) { return { building: true, id: b.id, label: b.label || b.key || 'Building' }; });
     // the listings this person is an agent on come first, under their own heading (the order the arrow keys walk too)
     var own = ls.filter(function (r) { return state.mine[r.id]; }), heads = {}, off = blds.length;
@@ -236,6 +239,11 @@
     return (core.agentIds || []).map(function (id) { return (window.GVC_ROSTER || []).filter(function (p) { return p.id === id; })[0]; }).filter(Boolean);
   }
   function telLink(n) { return '<a href="tel:' + esc(String(n).replace(/[^0-9+]/g, '')) + '">' + esc(n) + '</a>'; }
+  /* phone numbers and emails inside a fact (the front desk, the managing agent) can be tapped, each on one line; t is already escaped */
+  function callable(t) {
+    return t.replace(/\(?\b\d{3}\)?[ .-]\d{3}[ .-]\d{4}\b/g, function (n) { return '<a class="cs-tel" href="tel:' + n.replace(/\D/g, '') + '">' + n + '</a>'; })
+      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, function (m) { return '<a href="mailto:' + m + '">' + m + '</a>'; });
+  }
   function jobHref(slug, hash) { return '../job/?listing=' + encodeURIComponent(slug) + (hash || ''); }
 
   function sellerBlock(job) {
@@ -243,7 +251,7 @@
     var s = state.sellers, body;
     if (s === null) body = '<p>The seller lines couldn\'t load just now.</p>';
     else if (!s) {
-      body = '<p>No seller or attorney on file.' + (S.can('editSellers') ? ' <a href="' + jobHref(job.slug, '#sellersHost') + '" id="csSellerAdd">Add them on the job page</a>.' : '') + '</p>';
+      body = '<p>No seller or attorney on file.' + (S.can('editSellers') ? ' <a href="' + jobHref(job.slug, '#sellersHost') + '" id="csSellerAdd">Add them on the listing\'s page</a>.' : '') + '</p>';
     } else {
       var att = [s.attorney_name, s.attorney_firm].filter(Boolean).map(esc).join('<br>');
       var contact = [s.attorney_phone ? telLink(s.attorney_phone) : '', s.attorney_email ? '<a href="mailto:' + esc(s.attorney_email) + '">' + esc(s.attorney_email) + '</a>' : ''].filter(Boolean).join('<br>');
@@ -257,7 +265,7 @@
   /* one section: its heading, the pied-a-terre line when it carries it, and its rows */
   function secHtml(s) {
     return '<section><h3>' + esc(s.title) + '</h3>' + (s.pied ? '<div class="cs-pied" id="csPied">' + esc(s.pied) + '</div>' : '') +
-      (s.rows.length ? '<dl>' + s.rows.map(function (r) { return '<div class="cs-row"><dt>' + esc(r.label) + '</dt><dd data-raw>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl>' : s.none ? '<p class="cs-unk">' + esc(s.none) + '</p>' : '') + '</section>';
+      (s.rows.length ? '<dl>' + s.rows.map(function (r) { return '<div class="cs-row"><dt>' + esc(r.label) + '</dt><dd data-raw>' + callable(esc(r.text)) + '</dd></div>'; }).join('') + '</dl>' : s.none ? '<p class="cs-unk">' + esc(s.none) + '</p>' : '') + '</section>';
   }
   function sheet(job) {
     var core = job.core || {}, pied = C.piedText(C.piedATerre(core, job)), secs = C.withRules(C.withPied(C.sections(job), pied), job);
@@ -269,15 +277,15 @@
       var mine = secs.filter(function (s) { return s.half === h.key; });
       var extra = h.key === 'apartment' ? sellers : '';
       if (!mine.length && !extra) return null;
-      var link = h.key === 'building' && job.building && job.building.id ? '<a href="../building/?id=' + encodeURIComponent(job.building.id) + '" id="csBuildingLink">Building page</a>' : '';
+      var link = h.key === 'building' && job.building && job.building.id ? '<a href="../building/?id=' + encodeURIComponent(job.building.id) + '" id="csBuildingLink">Open the building\'s page</a>' : '';
       return { key: h.key, html: '<div class="cs-half" id="' + (h.key === 'apartment' ? 'csApartment' : 'csBuilding') + '" data-half="' + h.key + '"><div class="cs-hh"><h2>' + esc(h.title) + '</h2>' + link + '</div>' + mine.map(secHtml).join('') + extra + '</div>' };
     }).filter(Boolean);
     var bar = halves.length > 1 ? '<div class="cs-bar" id="csBar"><nav class="seg" aria-label="Apartment and building"><a href="#csApartment" data-half="apartment" aria-current="true">Apartment</a><a href="#csBuilding" data-half="building">Building</a></nav></div>' : '';
     return '<div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
       (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div>' + bar +
       (secs.length ? '<div class="cs-ff"><label class="search"><i class="ph ph-funnel" aria-hidden="true"></i><input id="csFact" type="search" placeholder="Find a fact: pets, flip tax" aria-label="Find a fact on this sheet" autocomplete="off"></label><span class="cs-ffn" id="csFactN" aria-live="polite"></span></div>' +
-        '<div class="cs-secs" id="csSecs">' + halves.map(function (h) { return h.html; }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the job page</a></div>' + sellers) +
-      '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the job page</a>' +
+        '<div class="cs-secs" id="csSecs">' + halves.map(function (h) { return h.html; }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the listing\'s page</a></div>' + sellers) +
+      '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the listing\'s page</a>' +
       '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>';
   }
 
@@ -353,8 +361,8 @@
     }).then(function (job) {
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }
-      if (job.outOfScope) { say(job.sameState ? 'This listing isn\'t live. Matt and the ops managers open closed and not-yet-live listings.' : 'This listing isn\'t in your state.', ''); return; }
-      if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its job page instead.'); return; }
+      if (job.outOfScope) { say(job.sameState ? 'This listing isn\'t active' : 'This listing isn\'t in your state', 'Ask Matt or an ops manager if you need something from it.'); return; }
+      if (!MK.cheatSheet(job.market)) { say('The Cheat Sheet is for New York listings.', 'Open this one on its own page instead.'); return; }
       state.job = job; $('csFind').classList.add('is-open');
       if (S.archived && C.CLOSED.indexOf(job.stage) !== -1 && !state.closed) { state.closed = true; $('csClosed').checked = true; paintList(); }
       // for sale and for rent at once: its rent sits under the price; a failed read leaves it out

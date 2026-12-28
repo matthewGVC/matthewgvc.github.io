@@ -23,6 +23,8 @@ check('M43\'s line when the records disagree reads Elliman too', W.plain('Asana 
 check('M43 has a short name, and its line reads Elliman', [W.check('M43'), W.plain('Asana has no zip code for this listing. DE says 10021.')], ['No zip code', 'Asana has no zip code for this listing. Elliman says 10021.']);
 check('M45 has a short name', W.check('M45'), 'Doesn\'t match its source');
 check('M35 has a short name, and no check name mentions the helper or DE', [W.check('M35'), Object.keys(W.CHECK).some(c => /\bhelper\b|\bDE\b/i.test(W.CHECK[c]))], ['New folder', false]);
+check('an Asana date field is said in words, with the field\'s own name beside it', ['Asana says Accepted offer but has no AO Date.', 'Asana says In contract but has no CS Date.', 'Asana still has an AO Date of 1 Oct and a CS Date of 2 Nov, but'].map(t => W.plain(t)),
+  ['Asana says Accepted offer but has no accepted offer date (AO Date in Asana).', 'Asana says In contract but has no contract signed date (CS Date in Asana).', 'Asana still has an accepted offer date (AO Date) of 1 Oct and a contract signed date (CS Date) of 2 Nov, but']);
 check('M30 has a short name', W.check('M30'), 'Name rule');
 check('M31 and M32 have short names', [W.check('M31'), W.check('M32')], ['Property Type', 'Folder name']);
 check('every check has a name', Array.from({ length: 35 }, (_, i) => 'M' + (i + 1)).filter(c => !W.CHECK[c]), []);
@@ -51,6 +53,7 @@ check('what a new development usually is there: a house in New Jersey, a buildin
 check('coming to market nearby: New Jersey and Florida only', [MK.comingUp('NYC'), MK.comingUp('NJ'), MK.comingUp('FL'), MK.comingUp('XX'), MK.comingUp()], [false, true, true, false, false]);
 check('a calendar event\'s kind in words', [W.kind('listing_showing'), W.kind('buyer_showing'), W.kind('open_house'), W.kind('other_work'), W.kind('nope')],
   ['Showing', 'Buyer-side showing', 'Open house', 'Other work', 'Other work']);
+check('a stage with no steps, and Claude turning a question down, are rewritten on the page too (a swap needs its BANNED twin)', ['Not tracked yet', 'Claude turned the question down (429: x); nothing asks again until tomorrow'].map(t => [W.BANNED.some(b => b.test(t)), W.BANNED.some(b => b.test(W.plain(t)))]), [[true, false], [true, false]]);
 check('no kind word says DE or helper', Object.values(W.KINDS).some(t => W.BANNED.some(b => b.test(t))), false);
 check('market time zones: all three are New York\'s today, shown as ET', [MK.timeZone('NYC'), MK.timeZone('NJ'), MK.timeZone('FL'), MK.zoneLabel('FL'), MK.timeZone('XX')],
   ['America/New_York', 'America/New_York', 'America/New_York', 'ET', 'America/New_York']);

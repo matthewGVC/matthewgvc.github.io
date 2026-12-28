@@ -351,17 +351,16 @@
     return body ? '<section class="ds-sec ds-people" id="dsPeople"><h2>People</h2>' + body + '</section>' : '';
   }
 
-  /* a deal that fell through says so, with the way back. Once its tab has left the team's file the same button is for a deal that was marked wrongly and has closed since */
+  /* a deal that fell through says so, with the way back, while its tab still holds it. A record set aside has none: with the mark off no page would show it */
   function fellHtml(DS, d, preview) {
     if (!DS.fellOn(d)) return '';
-    return '<div class="ds-fell" id="dsFell"><p>' + esc(DS.dateWords(d, fmt)) + '</p><button class="lnk" type="button" id="dsBackOn"' + (preview ? ' disabled' : '') + (d.gone_at ? ' data-gone' : '') + '>' + (d.gone_at ? 'It didn\'t fall through' : 'Put it back in progress') + '</button>' +
-      (preview ? '<span>Preview only</span>' : '') + '<p class="ds-fell-msg" id="dsFellMsg" role="status"></p></div>';
+    return '<div class="ds-fell" id="dsFell"><p>' + esc(DS.dateWords(d, fmt)) + '</p>' + (d.gone_at ? '' : '<button class="lnk" type="button" id="dsBackOn"' + (preview ? ' disabled' : '') + '>Put it back in progress</button>' +
+      (preview ? '<span>Preview only</span>' : '') + '<p class="ds-fell-msg" id="dsFellMsg" role="status"></p>') + '</div>';
   }
   function wireFell(host, again) {
     var b = host.querySelector('#dsBackOn'), msg = host.querySelector('#dsFellMsg');
     if (!b || b.disabled) return;
     b.addEventListener('click', function () {
-      if (b.hasAttribute('data-gone') && !global.confirm('This deal\'s tab has left the team\'s file, so it will also come off the deal sheets. Go ahead?')) return;
       b.disabled = true; msg.textContent = '';
       global.GVC_PROPS.call('/rest/v1/rpc/deal_back', { method: 'POST', body: JSON.stringify({ p_id: b.closest('[data-deal]').getAttribute('data-deal') }) })
         .then(again, function () { b.disabled = false; msg.textContent = FELL_NO; b.focus(); });

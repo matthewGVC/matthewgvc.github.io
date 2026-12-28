@@ -104,7 +104,7 @@
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(counted ? short(counted, units.length) : rowLine) + '</span></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Unit</th><th class="u-wide">Beds / baths</th><th class="r u-wide">Size</th><th class="r">Price</th><th>Status</th><th></th></tr></thead><tbody>' +
       units.map(function (u) {
-        var baths = (u.baths || 0) + (u.halfBaths ? ' + ' + u.halfBaths + ' half' : '');
+        var baths = (u.baths || 0) + (u.halfBaths > 1 ? ' + ' + u.halfBaths + ' half' : u.halfBaths ? '.5' : '');   // 4.5, as the phone says it
         var rooms = (u.beds != null ? u.beds + ' bd' : '') + (u.baths != null ? ' / ' + baths + ' ba' : ''), size = u.sqft ? Number(u.sqft).toLocaleString('en-US') + ' sq ft' : '';
         // on a phone the rooms and size sit under the unit, so price, status and Open always fit
         return '<tr><td data-sub="' + esc([rooms, size].filter(Boolean).join(' · ')) + '"><b>' + esc(u.unit || '—') + '</b></td><td class="u-wide">' + esc(rooms) + '</td>' +

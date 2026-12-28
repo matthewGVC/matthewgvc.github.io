@@ -60,22 +60,24 @@
 #actMsg:empty{display:none}
 /* the agents, top right: a button that opens their card for a listing, plain for a development */
 .who{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
-button.who{cursor:pointer;flex-wrap:nowrap;padding:8px 14px 8px 12px;border:1px solid var(--gvc-line);border-radius:14px;background:var(--gvc-card)}
+/* a name is never broken in two and a face never squashed: two agents share a line when they fit, or take one each, and the arrow keeps its place at the right */
+button.who{cursor:pointer;position:relative;padding:8px 42px 8px 12px;border:1px solid var(--gvc-line);border-radius:14px;background:var(--gvc-card)}
 button.who:hover{border-color:var(--gvc-link)}
 button.who:hover b{color:var(--gvc-link)}
 .who-v{flex:none;color:var(--gvc-text-2);transition:transform .2s}
+button.who .who-v{position:absolute;right:14px;top:50%;margin-top:-7px}
+button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .who[aria-expanded="true"] .who-v{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.who-v{transition:none}}
 .who-1{display:inline-flex;align-items:center;gap:12px}
-@media (max-width:640px){   /* a name is never broken in two: two agents share a line when they fit, or take one each, and the arrow keeps its corner */
-  button.who{position:relative;flex-wrap:wrap;gap:8px 12px;padding:8px 34px 8px 10px}
+@media (max-width:640px){
+  button.who{gap:8px 12px;padding:8px 34px 8px 10px}
   button.who .who-1{gap:8px}
-  button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
   button.who .faces img{width:38px;height:38px}
-  button.who .who-v{position:absolute;right:12px;top:50%;margin-top:-7px}
+  button.who .who-v{right:12px}
 }
 .who .faces{gap:0;flex-wrap:nowrap}
-.who .faces img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:var(--gvc-paper-2);box-shadow:0 0 0 2px var(--gvc-page)}
+.who .faces img{flex:none;width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:var(--gvc-paper-2);box-shadow:0 0 0 2px var(--gvc-page)}
 .who .faces img + img{margin-left:-8px}
 .who-n .nm{white-space:nowrap}
 .who-n b{display:block;font-size:15px;font-weight:600}
@@ -201,6 +203,7 @@ button.who:hover b{color:var(--gvc-link)}
 .logf{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
 .logf #noteText{flex:1 1 200px}
 .logf select{flex:0 1 auto;max-width:100%}
+@media (min-width:721px){ .logf .b.sm{height:36px} }   /* as tall as the box beside it */
 .path{font-family:var(--mono);font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
 .ck-block{margin-top:14px}
 .ck-block h3{font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
@@ -331,6 +334,7 @@ button.kt-row .ln-go{transition:transform .15s}
 button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{transform:rotate(90deg)}
 .kt-row .ln-v{flex:none;max-width:60%}
 .kt-row > b + .ln-v{margin-left:auto}
+.kit:has(button.kt-row.ln) div.kt-row.ln > .ln-v{margin-right:29px}   /* nothing to open: its words still line up with the rows that have an arrow */
 .kt-in{padding:0 0 16px 38px;overflow-wrap:anywhere}
 .kt-body{display:grid;gap:6px}
 .kt .d{font-size:14px;color:var(--gvc-text-2)}
@@ -356,6 +360,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 .fpm .ver{font-family:var(--serif);font-size:17px;overflow-wrap:anywhere;min-width:0}
 .fpm .ver small{display:block;font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
 .fpm .old{opacity:.6}
+@media (max-width:640px){ .fpm .h{font-size:11px;letter-spacing:0;text-transform:none;overflow-wrap:normal} }
 .th{min-width:0;overflow-wrap:anywhere;font-size:12.5px;color:var(--ink)}
 .th .tg{display:block;font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
 .th .tn{display:block;font-size:12px}

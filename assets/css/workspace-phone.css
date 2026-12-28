@@ -73,7 +73,7 @@ body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;p
 .rs-b{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:10px 0}
 .rs + .rs .rs-b{border-top:.5px solid var(--gvc-line)}
 .rs-b > *{grid-column:1 / -1}
-.rs-n{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
+.rs-n{display:flex;justify-content:space-between;gap:0 8px}
 .rs-n b{font-weight:700;overflow-wrap:anywhere}
 .rs-n span,.rs small,.pj-m{color:var(--gvc-text-2);font-size:.9375rem}
 .rs small.nm-w{color:var(--gvc-warn-ink)}

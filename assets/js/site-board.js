@@ -223,7 +223,7 @@
     var read = board && board.read_at ? readWords(board.read_at) : '';
     var at = board && board.read_at ? Date.parse(board.read_at) : NaN, nowMs = o.now === undefined || o.now === null ? Date.now() : +o.now;
     var stale = !isNaN(at) && !isNaN(nowMs) && nowMs - at > STALE_HOURS * 36e5;
-    html += '<footer class="st-end"><p>' + (read ? 'Schedule updated ' + esc(read) + (stale ? '. <span class="st-stale">Out of date.</span>' : '') : 'The schedule isn\'t in yet') + '</p><p>Kept by James. Something wrong? Tell him.</p></footer>';
+    html += '<footer class="st-end">' + (read ? '<p>Schedule updated ' + esc(read) + (stale ? '. <span class="st-stale">Out of date.</span>' : '') + '</p>' : '') + '<p>Kept by James. Something wrong? Tell him.</p></footer>';
     return { html: html, plan: p, states: states, today: today };
   }
 

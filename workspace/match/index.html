@@ -369,7 +369,7 @@
       if (rs === 'waiting' || rs === 'working') st.unshift('<span class="claim">' + esc(FR.STATES[rs]) + '</span>');
       else if (rs === 'done') {
         st.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');
-        info = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.', res.asana && res.asana.stepOpen ? 'Asana\'s folder step is still open: tick it when you like.' : ''].filter(Boolean).join(' ');
+        info = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.'].filter(Boolean).join(' ');
         itText = itText.replace(' It is being made for you.', '');
       } else {
         if (rs === 'failed') { st.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; itText = itText.replace(' It is being made for you.', ''); }

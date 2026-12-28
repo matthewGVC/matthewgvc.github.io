@@ -57,7 +57,7 @@
 .acts .b.primary{padding:0 16px;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);box-shadow:none}
 .acts .b:focus-visible,.who:focus-visible,.linkq:focus-visible,.kt-row:focus-visible,.g-tog:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
 #actMsg{margin:8px 0 0;font-size:13px}
-#actMsg:empty{display:none}
+#actMsg:empty,#arMsg:empty{display:none}
 /* the agents, top right: a button that opens their card for a listing, plain for a development */
 .who{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
 /* a name is never broken in two and a face never squashed: two agents share a line when they fit, or take one each, and the arrow keeps its place at the right */
@@ -1230,7 +1230,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var links = todo.length ? '<div class="links">' + todo.join('') + '</div>' : '';
     var seCan = state.streeteasy !== undefined && JP.canFacts;
     if (seCan) more.push('<button class="b" type="button" id="seEdit">' + I('link') + (state.streeteasy ? 'Edit StreetEasy link' : 'Link StreetEasy') + '</button>');
-    if (JP.canEdit && kind !== 'pitch' && !closed()) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button>');
+    if (JP.canEdit && kind !== 'pitch' && !closed()) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button><p class="soft" id="arMsg" role="status"></p>');
     // a closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
     if (JP.canEdit && kind !== 'pitch' && closed()) more.push('<p class="soft" id="closedNote">' + esc(closedWords()) + '</p>');
     // an agent's folder is one plain link to it on Drive (Matt, 2026-12-14: "super simple and useful"); the shared sign-in has none
@@ -1426,15 +1426,17 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     });
     if ($('archive')) $('archive').addEventListener('click', function () {
       var btn = this, was = isArchived(), set, chg;
+      // said under the button while its menu is open, where the line under the page's buttons is hidden behind it
+      var say = function (t) { $('arMsg').textContent = $('moreMenu').open ? t : ''; $('actMsg').textContent = $('moreMenu').open ? '' : t; };
       // the first click asks; a second within 5 seconds does it
       if (!btn.dataset.armed) {
         btn.dataset.armed = '1';
         btn.innerHTML = archiveLabel(true);
-        $('actMsg').textContent = was ? 'Click again to put ' + j.name + ' back on the overview and the lists.'
-          : 'Click again to archive ' + j.name + '. It leaves the overview, the lists and the error count; tick "Show archived" on the overview to see it again.';
+        say(was ? 'Click again to put ' + j.name + ' back on the overview and the lists.'
+          : 'Click again to archive ' + j.name + '. It leaves the overview, the lists and the error count; tick "Show archived" on the overview to see it again.');
         setTimeout(function () {
           if (!btn.dataset.armed || btn.disabled) return;
-          delete btn.dataset.armed; btn.innerHTML = archiveLabel(false); $('actMsg').textContent = '';
+          delete btn.dataset.armed; btn.innerHTML = archiveLabel(false); say('');
         }, 5000);
         return;
       }
@@ -1445,7 +1447,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         if (dv) {
           btn.disabled = true;
           return JP.save('dev_projects', dv, set, chg).then(function () { load(); },
-            function (e) { $('actMsg').textContent = e.message; delete btn.dataset.armed; btn.innerHTML = archiveLabel(false); btn.disabled = false; });
+            function (e) { say(e.message); delete btn.dataset.armed; btn.innerHTML = archiveLabel(false); btn.disabled = false; });
         }
       } else {
         // back from Archived goes to Asana's own stage (save_job allows only that), else Prep
@@ -1455,7 +1457,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       }
       btn.disabled = true;
       JP.save(TABLE, r, set, chg).then(function () { load(); },
-        function (e) { $('actMsg').textContent = e.message; delete btn.dataset.armed; btn.innerHTML = archiveLabel(false); btn.disabled = false; });
+        function (e) { say(e.message); delete btn.dataset.armed; btn.innerHTML = archiveLabel(false); btn.disabled = false; });
     });
   }
 

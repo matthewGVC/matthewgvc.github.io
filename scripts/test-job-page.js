@@ -1006,7 +1006,7 @@ function part(n) {
   check('archive: a development offers Archive, with its icon', [await text(p, '#archive'), await p.$$eval('#archive svg, #archive i.ph', e => e.length)], ['Archive', 1]);
   await openMore(p);
   await p.click('#archive');
-  check('archive: the first click only asks', [await text(p, '#archive'), t.saves.length, (await text(p, '#actMsg')).startsWith('Click again to archive')], ['Confirm archive?', 0, true]);
+  check('archive: the first click only asks', [await text(p, '#archive'), t.saves.length, (await text(p, '#arMsg')).startsWith('Click again to archive')], ['Confirm archive?', 0, true]);
   await p.click('#archive');
   await settle(p);
   s = t.saves[0] || {};
@@ -2697,7 +2697,7 @@ function part(n) {
     t.T.folder_requests[0].status = 'working';
     await p.waitForSelector('[data-fstate="working"]');
     check('folder: working follows the request', await text(p, '[data-fstate]'), 'Making the folder');
-    Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', finished_at: new Date().toISOString(), result: { path: 'GVC - New York/Building Information/30 First Ave/2C', url: 'https://drive.google.com/drive/folders/NEW4', asana: { stepOpen: true } } });
+    Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', finished_at: new Date().toISOString(), result: { path: 'GVC - New York/Building Information/30 First Ave/2C', url: 'https://drive.google.com/drive/folders/NEW4' } });
     Object.assign(t.T.properties.find(x => x.id === 'p4'), { drive_folder: 'GVC - New York/Building Information/30 First Ave/2C', folder_state: 'linked' });
     await p.waitForSelector('#folderCard [data-copy-folder]');
     await p.waitForTimeout(300);
@@ -2984,6 +2984,7 @@ function part(n) {
     check('More: a click outside it closes it', await p.$eval('#moreMenu', m => m.open), false);
     await p.click('#moreMenu > summary');
     await p.click('#archive');
+    check('More: Archive says what it does under its own button, inside the menu', await p.evaluate(() => { const m = document.querySelector('#arMsg'), r = m.getBoundingClientRect(), at = document.elementFromPoint(r.left + 5, r.top + r.height / 2); return [/^Click again to archive/.test(m.textContent), at === m, r.top >= document.querySelector('#archive').getBoundingClientRect().bottom - 1, document.querySelector('#actMsg').textContent]; }), [true, true, true, '']);
     check('More: Archive\'s first click only asks, and the menu stays open for the second click', [await text(p, '#archive'), await p.$eval('#moreMenu', m => m.open), t.saves.length], ['Confirm archive?', true, 0]);
     await p.click('h1');
     check('More: a click outside closes it again, and nothing was saved', [await p.$eval('#moreMenu', m => m.open), t.saves.length], [false, 0]);

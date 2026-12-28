@@ -1254,7 +1254,7 @@ function part(n) {
     for (const [status, extra, want] of [
       ['waiting', {}, { chip: 'Waiting to be made', make: false }],
       ['working', {}, { chip: 'Making the folder', make: false }],
-      ['done', { result: { path: 'x', url: null, asana: { stepOpen: true } } }, { chip: 'Made', make: false, msg: ['The Drive link isn\'t ready yet.', 'Asana\'s folder step is still open: tick it when you like.'] }],
+      ['done', { result: { path: 'x', url: null } }, { chip: 'Made', make: false, msg: ['The Drive link isn\'t ready yet.'] }],
       ['failed', { message: 'There\'s already a folder here: GVC - New York/x. Nothing was made.' }, { chip: 'Not made', make: true, msg: ['There\'s already a folder here'] }]]) {
       tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([{ id: 'f0', property_id: 'p2', status: 'done', asked_at: iso(NOW - 9e6), message: 'old' }, Object.assign({ id: 'f1', property_id: 'p2', status, asked_at: iso(NOW - 1e6) }, extra)]) });
       l35 = await line35(tf.page);

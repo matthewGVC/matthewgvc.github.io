@@ -205,7 +205,8 @@
     parts: parts, click: click, busy: function () { return busy; },
     brief: function (it) {
       var row = it.id && C && C.rowOf(it.id), m = row && ((row.match || {}).list || []).filter(function (x) { return (x.key || x.code) === it.key; })[0];
-      return m ? FX().brief(m, C.today) : null;
+      var few = m ? FX().brief(m, C.today) : null, house = /^House \d+: /.exec(it.text || '');   // two homes on one development: the line keeps which one it is
+      return few && house ? house[0] + few : few;
     },
     after: function () {
       var g = again, p = g && g.ready && kinds[g.line];

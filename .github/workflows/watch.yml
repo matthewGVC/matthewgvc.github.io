@@ -36,12 +36,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TEST: ${{ inputs.test }}
+          EVENT: ${{ github.event_name }}
         run: |
           url='https://hoszxrrlfhzbbrzenqvp.supabase.co/rest/v1/rpc/helper_pulse'
           key='sb_publishable__ZPsjdQMlVWh3q3jbGKCEQ_UCvDnear'
           title='Workspace check: please look at the PC'
           issues="repos/$GITHUB_REPOSITORY/issues"
-          before=$(cat told 2>/dev/null || echo ok)
+          before=''; if [ -e told ]; then read -r before since < told || true; fi; before=${before:-ok}
+          # a run that got no answer counts towards the next for half a day, not for the daily run's sake
+          if [ "$before" = none ] && [ $(($(date +%s) - ${since:-0})) -gt 43200 ]; then before=ok; fi
           said=''
           if [ "$TEST" = true ]; then said=quiet; before=ok; else
             for wait in 0 20 60; do
@@ -53,8 +56,10 @@ jobs:
           # no answer at all is the database's own trouble, unless it lasts to the next run; a problem already told stays told
           case "$said:$before" in ok:*|mail:*|quiet:*) ;; *:none|*:quiet) said=quiet;; *:mail) said=mail;; *) said=none;; esac
           echo "now: $said, before: $before"
+          # emails stuck is the database's to tell, which waits for a second look; one blip seen here would leave an issue nobody closes until the next day
+          if [ "$EVENT" = schedule ] && [ "$said" = mail ] && [ "$before" != quiet ] && [ "$before" != mail ]; then exit 0; fi
           # what the next run goes by, if GitHub refuses the issue below
-          echo "$before" > told
+          echo "$before $since" > told
           # only issues this check opened itself: anyone can open one here, under any title
           mine() { gh api "$issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq ".[] | select(.title == \"$title\") | .number"; }
           if [ "$said" = ok ]; then
@@ -74,7 +79,7 @@ jobs:
               for n in $open; do gh api -X POST "$issues/$n/comments" -f body='The check needs another look: is the PC on and signed in?' --silent; echo "commented on issue $n"; done
             fi
           fi
-          echo "$said" > told
+          echo "$said $(date +%s)" > told
       - if: always()
         uses: actions/cache/save@v4
         with:

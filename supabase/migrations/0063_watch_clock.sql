@@ -26,8 +26,8 @@ revoke all on schema watch from public, anon, authenticated;
 do $$
 begin
   if exists (select 1 from pg_extension where extname = 'http' and extnamespace <> 'watch'::regnamespace) then raise exception 'the http add-on is already here, in another schema: look at who uses it first'; end if;
-  if exists (select 1 from pg_available_extensions where name = 'http') then execute 'create extension if not exists http with schema watch'; end if;
-  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then execute 'create extension if not exists pg_cron'; end if;
+  if exists (select 1 from pg_available_extensions where name = 'http' and installed_version is null) then execute 'create extension if not exists http with schema watch'; end if;
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron' and installed_version is null) then execute 'create extension if not exists pg_cron'; end if;
 end $$;
 
 create table if not exists watch.state (
@@ -55,8 +55,11 @@ begin
   begin
     select btrim(decrypted_secret, E' \t\r\n') into pass from vault.decrypted_secrets where name = 'github_watch' limit 1;
     if coalesce(pass, '') = '' then return 'no token'; end if;
-    perform watch.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '4000');   -- its own limits are 1 second and 5
-    perform watch.http_set_curlopt('CURLOPT_TIMEOUT_MS', '10000');
+    begin
+      perform watch.http_set_curlopt('CURLOPT_TIMEOUT_MS', '10000');         -- its own limits are 5 seconds in all, and 1 to connect
+      perform watch.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '4000');
+    exception when others then null;   -- an older build knows only some of these
+    end;
     select h.status, h.headers into r from watch.http(row(
       'POST', 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/actions/workflows/watch.yml/dispatches',
       array[watch.http_header('Authorization', 'Bearer ' || pass), watch.http_header('Accept', 'application/vnd.github+json'), watch.http_header('User-Agent', 'workspace-watch')],

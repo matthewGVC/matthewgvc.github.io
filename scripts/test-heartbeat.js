@@ -130,7 +130,7 @@ const setup = o => {
     const step = (answer, o) => {
       o = o || {}; ['calls', 'refuse', 'who'].forEach(f => fs.rmSync(at(f), { force: true }));
       if (o.refuse) fs.writeFileSync(at('refuse'), o.refuse); if (o.who !== undefined) fs.writeFileSync(at('who'), o.who);
-      const r = spawnSync('bash', ['-eo', 'pipefail', '-c', 'sleep() { :; }\ncurl() { ' + answer + '; }\n' + GH + '\n' + body], { cwd: dir, encoding: 'utf8', env: Object.assign({}, process.env, { GITHUB_REPOSITORY: 'o/r', TEST: o.test ? 'true' : '' }) });
+      const r = spawnSync('bash', ['-eo', 'pipefail', '-c', 'sleep() { :; }\ncurl() { ' + answer + '; }\n' + GH + '\n' + body], { cwd: dir, encoding: 'utf8', env: Object.assign({}, process.env, { GITHUB_REPOSITORY: 'o/r', TEST: o.test ? 'true' : '', EVENT: o.event || 'workflow_dispatch' }) });
       const calls = has('calls') ? fs.readFileSync(at('calls'), 'utf8') : ''; step.calls = calls;
       return (/POST \S+\/issues -f/.test(calls) ? 'M' : '') + (/POST \S+\/7\/comments/.test(calls) ? 'A' : '') + (/PATCH/.test(calls) ? 'C' : '') + (r.status ? '!' : '');
     };
@@ -143,6 +143,10 @@ const setup = o => {
     fresh(); step(QUIET); fs.rmSync(at('open')); check('closed by hand while the app is still off: not opened again', run([QUIET, QUIET, OK]), ['', '', '']);
     fresh(); step(MAIL); fs.rmSync(at('open')); check('...nor after a run that got no answer', run([NONE, MAIL, NONE, OK]), ['', '', '', '']);
     fresh(); step(QUIET); fs.rmSync(at('told')); check('what the last run saw is lost: never a second issue, one comment at most', run([QUIET, QUIET]), ['A', '']);
+    fresh(); check('GitHub\'s own timetable leaves stuck emails to the database, and a stop after one is told; it still sees a stop, and an end', [step(OK), step(MAIL, { event: 'schedule' }), step(QUIET, { event: 'schedule' }), step(MAIL, { event: 'schedule' }), step(OK, { event: 'schedule' })], ['', '', 'M', '', 'C']);
+    fresh(); step(NONE); fs.writeFileSync(at('told'), 'none ' + Math.floor(Date.now() / 1000 - 11 * 3600)); check('no answer now and eleven hours ago: told', step(NONE), 'M');
+    fresh(); step(NONE); fs.writeFileSync(at('told'), 'none ' + Math.floor(Date.now() / 1000 - 23 * 3600)); check('...and a day ago: not yet, but again is', run([NONE, NONE]), ['', 'M']);
+    fresh(); fs.writeFileSync(at('told'), 'quiet\n'); fs.writeFileSync(at('open'), ''); check('what a run before this change kept is still read', run([QUIET, OK]), ['', 'C']);
     fresh(); check('GitHub refuses the issue: that run fails, and the next one tries again', [step(QUIET, { refuse: 'make' }), step(QUIET), step(QUIET)], ['M!', 'M', '']);
     fresh(); check('GitHub won\'t say what is open: that run fails, nothing is opened blind', [step(QUIET, { refuse: 'look' }), step(QUIET)], ['!', 'M']);
     check('it can\'t be closed: that run passes, and the next one closes it', [step(OK, { refuse: 'close' }), has('open'), step(OK), has('open')], ['C', true, 'C', false]);
@@ -192,7 +196,7 @@ const setup = o => {
     await db.exec(`create type watch.http_header as (field varchar, value varchar);
       create type watch.http_request as (method varchar, uri varchar, headers watch.http_header[], content_type varchar, content varchar);
       create function watch.http_header(field varchar, value varchar) returns watch.http_header language sql as $$ select $1, $2 $$;
-      create function watch.http_set_curlopt(a varchar, b varchar) returns boolean language sql as $$ select true $$;
+      create function watch.http_set_curlopt(a varchar, b varchar) returns boolean language plpgsql as $$ begin if a <> 'CURLOPT_TIMEOUT_MS' then raise exception 'an older build'; end if; return true; end $$;
       create table watch.calls (n serial, method text, uri text, headers text, body text); create table watch.answer (status int, until text);
       create function watch.http(q watch.http_request) returns table (status int, headers watch.http_header[]) language plpgsql as $$ begin
         insert into watch.calls (method, uri, headers, body) values (q.method, q.uri, q.headers::text, q.content);

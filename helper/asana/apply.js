@@ -848,12 +848,12 @@ async function writeRun(o, sr, out, now) {
   const byGid = new Map();
   entries.forEach(e => { if (!byGid.has(e.gid) || e.kind === 'listing') byGid.set(e.gid, e); });
   // a full read writes every row (deals/closings.js counts a listing task only when that read saw it); the others only what changed
-  // and one that met a listing's task only in its 🚧 project leaves the listing's line alone. A social post that is on a job is posts.js's
-  // to write, on any read: written here too, it was stored twice each time and a completed post lost the listing it was on
-  const postOnJob = c => !!c && c.kind === 'post' && !!(c.property_id || c.dev_project_id);
+  // and one that met a listing's task only in its 🚧 project leaves the listing's line alone. A social post is posts.js's to write, on any
+  // read: written here too, it was stored twice each time and a completed post lost the listing it was on. One on no job may still become a 🚧 project's
+  const isPost = (c, kind) => !!c && c.kind === 'post' && (kind === 'loose' || !!(c.property_id || c.dev_project_id));
   const rows = Array.from(byGid.values()).filter(r => {
     const c = cache.get(r.gid);
-    if (r.kind === 'dev' && postOnJob(c)) return false;
+    if (r.kind !== 'listing' && isPost(c, r.kind)) return false;
     return run.full || (!sameTask(c, r) && !(c && c.kind === 'listing' && r.kind === 'dev'));
   });
   for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid');

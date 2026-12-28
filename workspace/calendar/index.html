@@ -18,6 +18,56 @@
 <link rel="stylesheet" href="../../assets/css/gvc-brand.css">
 <link rel="stylesheet" href="../../assets/css/workspace.css">
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
+<style>
+/* a phone: two weeks of days with a dot where something is on, then each day's rows with the home's photo */
+@media (max-width:720px){
+  #lead,#mkt,#shows-h{display:none}
+  .cw-h{--ph-d:flex;justify-content:space-between;align-items:center;min-height:44px;color:var(--gvc-text-2)}
+  .cw-h button{min-height:44px;padding:0 0 0 16px;border:0;background:none;color:var(--gvc-link);font:600 1rem var(--gvc-font-body)}
+  .cw{--ph-d:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;margin-bottom:6px}
+  .cw > span{color:var(--gvc-text-2);font-size:.8125rem;font-weight:600}
+  .cw button{position:relative;min-height:50px;padding:0 0 6px;border:0;background:none;color:var(--gvc-text);font:600 1.125rem var(--gvc-font-body)}
+  .cw button b{display:grid;place-items:center;width:36px;height:36px;margin:auto;border-radius:50%;font-weight:inherit}
+  .cw button[aria-pressed="true"] b{background:var(--gvc-navy);color:#fff}
+  .cw button.now:not([aria-pressed="true"]) b{color:var(--gvc-link);font-weight:800}
+  .cw button:disabled{color:var(--gvc-text-2);opacity:.6}
+  .cw .has::after{content:"";position:absolute;left:50%;bottom:3px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--gvc-link)}
+  .cal-bar{margin:0}
+  .cal-bar .r{gap:0 20px}
+  .cal-bar .r,.cal-bar .inp{width:auto}
+  .cal-bar .inp{width:100%;border:0}
+  #calBoard{background:none;padding:0;border-radius:0}
+  .cal-day{display:block;padding:0;border:0;margin-top:14px}
+  .cal-day h2{margin:0 4px 8px;font:600 .9375rem/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
+  .cal-list,.cal-end{border-radius:14px;background:var(--gvc-card);overflow:hidden}
+  .cal-row{border-left:4px solid var(--gvc-sky)}
+  .cal-row.mt{border-left-color:var(--gvc-line-strong)}
+  .cal-row.end{border-left-color:var(--gvc-warn-ink)}
+  .cp{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;min-height:64px;padding:9px 14px 9px 12px;border:0;background:none;color:var(--gvc-text);text-align:left;text-decoration:none;font:inherit;line-height:1.3}
+  .cp:active{background:var(--gvc-surface-2)}
+  .cp .pic{width:56px;height:44px}
+  .cp-i{display:grid;place-items:center;width:56px;height:44px;border-radius:8px;background:var(--gvc-surface-2);color:var(--gvc-text-2);font-size:1.375rem}
+  .cp b{display:block;font-weight:600;overflow-wrap:anywhere}
+  .cp small{color:var(--gvc-text-2);font-size:.9375rem}
+  .cp .faces{gap:0;flex-wrap:nowrap}
+  .cp .face{width:26px;height:26px}
+  .cp .face + .face{margin-left:-7px}
+  .cal-more{padding:0 14px 14px 12px}
+  .cal-more > p{margin:0 0 4px;overflow-wrap:anywhere}
+  .cal-more > a{display:flex;align-items:center;min-height:44px;font-weight:600}
+  .cal-end{margin-top:22px}
+  .cal-end > *{border-top:.5px solid var(--gvc-line)!important}
+  .cal-end > :not([hidden]):not([hidden] ~ *):first-child{border-top:0!important}
+  .cal-end > .b,.cal-end .cal-earlier > .b,.cal-meet > summary{width:100%;min-height:52px;padding:0 14px;border:0;border-radius:0;background:none;box-shadow:none;justify-content:flex-start;color:var(--gvc-text);font:600 1rem var(--gvc-font-body)}
+  .cal-meet > summary .cal-ph{font:inherit}
+  .cal-meet,.cal-earlier{margin:0;padding:0;gap:0}
+  .cal-earlier{justify-items:stretch}
+  .cal-end .cal-day{margin:0;padding:8px 0 0}
+  .cal-end .cal-day h2{margin:0 14px 2px}
+  .cal-end .cal-list{border-radius:0}
+  .cal-end .cal-none,.cal-end .cal-eh{margin:0;padding:12px 14px}
+}
+</style>
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
 </head>
 <body data-nav="calendar" data-page="calendar" data-root="../">
@@ -32,9 +82,12 @@
   </div>
   <div id="gate" hidden></div>
   <div id="board" hidden>
+    <div class="cw-h ph-only"><span id="cwRange"></span><button type="button" id="cwToday" hidden>Today</button></div>
+    <div class="cw ph-only" id="cw" role="group" aria-label="Show from a day"></div>
     <div class="cal-bar">
       <div class="r">
-        <select class="inp" id="agent" aria-label="Agent"><option value="">All agents</option></select>
+        <label class="ov-pick ph-only" id="mktPickL" hidden><span id="mktNow"></span><i class="ph ph-caret-up-down" aria-hidden="true"></i><select id="mktPick" aria-label="Market"></select></label>
+        <label class="ov-pick"><span class="ph-only" id="agentNow" aria-hidden="true"></span><i class="ph ph-caret-up-down ph-only" aria-hidden="true"></i><select class="inp" id="agent" aria-label="Agent"><option value="">All agents</option></select></label>
       </div>
       <button class="b sm" type="button" id="reviewBtn" aria-expanded="false" aria-controls="reviewCard" hidden></button>
     </div>
@@ -46,9 +99,11 @@
     <div class="card" id="calBoard" data-collapse="off">
       <h2 class="cal-ph" id="shows-h">Showings and open houses</h2>
       <div id="days"></div>
+      <div class="cal-end">
       <button class="b" type="button" id="later" hidden>Show two more weeks, meetings too</button>
       <details class="cal-meet" id="meetBox" hidden><summary><span class="cal-ph">Meetings</span> <span class="soft" id="meetN"></span></summary><div id="meetDays"></div></details>
       <div class="cal-earlier" id="earlierBox" hidden><div id="pastDays"></div><button class="b" type="button" id="earlier">Show the last 30 days</button></div>
+      </div>
     </div>
     <section class="card" id="removedCard" data-collapse="off" aria-labelledby="removed-h" hidden>
       <div class="card-h"><div><h2 id="removed-h">Removed from the calendar</h2><p>Feedback on dates that are no longer on the calendar, from the last 90 days.</p></div></div>
@@ -72,6 +127,7 @@
 <script src="../../assets/js/sheet.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
+<script src="../../assets/js/photo.js"></script>
 <script src="../../assets/js/calendar-page.js"></script>
 </body>
 </html>

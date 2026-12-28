@@ -544,6 +544,7 @@ function part(n) {
     ['100 Example St, Residence 4A', '3', '1800', 'Testville', 1, '14 Example St', 'nj', ['john-gasdaska']]);
   check('seller on a listing: photos from the picks', s.photos.length, 3);
   check('seller: Make the map opens Map Studio for this job', await o.page.$eval('#makeMap', a => a.getAttribute('href')), '../map-studio/?listing=100-example-st-4a');
+  check('seller: no label in the facts list runs into its value', await o.page.$$eval('.jf .jl', e => e.filter(l => { const r = document.createRange(), v = l.parentElement.querySelector('.jv'); r.selectNodeContents(l); const a = r.getBoundingClientRect(), b = v.getBoundingClientRect(); return b.left - a.right < 6 && b.top < a.bottom - 2; }).map(l => l.textContent)), []);
   await typeIn(o.page, '[data-f="priceMid"]', '4,350,000');
   await o.page.click('#btnPieceSave');
   await o.page.waitForTimeout(500);

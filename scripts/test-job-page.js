@@ -1794,7 +1794,7 @@ function part(n) {
     await settle(p);
     check('kit: Rebuild asks the helper for the brochure, on this job', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length))),
       [{ tool: 'brochure', property_id: 'p1' }]);
-    check('kit: the row says it waits, the button with it', [/Waiting for the helper on Matt's desktop \(asked .* by Matt Bloomfield\)/.test(await text(p, '#kitCard [data-build-state="brochure"]')),
+    check('kit: the row says it waits, the button with it', [/Waiting for the helper \(asked .* by Matt Bloomfield\)/.test(await text(p, '#kitCard [data-build-state="brochure"]')),
       await builds(p, 'brochure'), /Asked\. The helper makes it; this page shows/.test(await text(p, '#actMsg'))], [true, [['Waiting for the helper', 'brochure', true]], true]);
     check('kit: and the header no longer counts it', await p.$$eval('#rebuildStale', e => e.length), 0);
     const made = Object.assign(v2('brochure', t.T.properties[0]), { built_at: new Date().toISOString() });
@@ -2229,7 +2229,7 @@ function part(n) {
     check('rows poll: the redraw keeps the row open and the focus on it', [await isOpen(p, 'brochure'), await active(p)], [true, 'brochure:row']);
     await p.focus('details.fx summary');
     t.T.piece_requests[0].status = 'waiting';
-    await p.waitForFunction(() => /Waiting for the helper on/.test(document.querySelector('#kitCard [data-build-state="brochure"]').textContent), null, { timeout: 5000 });
+    await p.waitForFunction(() => /Waiting for the helper/.test(document.querySelector('#kitCard [data-build-state="brochure"]').textContent), null, { timeout: 5000 });
     check('rows poll: focus that was outside the card is never moved into it (the page redraw drops it, as it always did)', await p.evaluate(() => !document.activeElement.closest('#kitCard')), true);
     await t.ctx.close();
 

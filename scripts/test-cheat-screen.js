@@ -205,7 +205,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   // a search keeps the same grouping among its matches: one of hers and one that is not
   t = await open({ members: KATIE, props: mine(['2-sample-court-2b', '9-test-row-1']) });
   p = t.page;
-  await p.fill('#csSearch', 'ple');
+  await p.fill('#csSearch', 'mple');
   dr = await drawn(p);
   check('a search matching one of hers and one other keeps the grouping: "Your listings", hers, "All listings", the other', flat(dr), ['Your listings', '2 Sample Court #2B', 'All listings', '1 Example Tower #4A']);
   check('...and the count says 2 listings', await text(p, '#csCount'), '2 listings, live now');
@@ -222,7 +222,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('a search whose matches are none of hers has no headings', flat(await drawn(p)), ['1 Example Tower #4A']);
   await p.fill('#csSearch', 'zzzz');
   check('a search with no match says so, with no heading and no filler card', [await p.$$eval('#csList .cs-gh', e => e.length), await text(p, '#csList'), await p.$('.cs-hello'), (await p.$eval('#csMain', e => e.innerHTML)).trim()], [0, 'No New York listing matches that.', null, '']);
-  await p.fill('#csSearch', 'ple');
+  await p.fill('#csSearch', 'mple');
   await p.press('#csSearch', 'Escape');
   check('Escape clears the search and the grouping comes back whole', flat(await drawn(p)), ['Your listings', '2 Sample Court #2B', '9 Test Row #1', 'All listings', '1 Example Tower #4A']);
   check('no page errors (grouped list)', t.errors, []);
@@ -253,7 +253,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   const tall = await p.evaluate(() => { const l = document.getElementById('csList'), cs = getComputedStyle(l); return { buttons: l.querySelectorAll('button').length, maxH: cs.maxHeight, overflowY: cs.overflowY, clipped: l.scrollHeight > l.clientHeight + 1 }; });
   check('the list has no height limit: all 43 listings are drawn, max-height none, overflow visible, nothing hidden inside a scroll box', [tall.buttons, tall.maxH, tall.overflowY, tall.clipped], [43, 'none', 'visible', false]);
   check('with the list that long the count says 43 listings', await text(p, '#csCount'), '43 listings, live now');
-  await p.fill('#csSearch', 'ple');
+  await p.fill('#csSearch', 'mple');
   await p.press('#csSearch', 'Escape');
   check('and still no height limit once a search was used and cleared', await p.$eval('#csList', l => getComputedStyle(l).maxHeight), 'none');
   await t.ctx.close();
@@ -278,7 +278,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     const l = document.getElementById('csList').getBoundingClientRect();
     return [[...document.querySelectorAll('#csList .cs-gh')].every(h => Math.abs(h.getBoundingClientRect().width - l.width) < 2), [...document.querySelectorAll('#csList button')].every(b => b.getBoundingClientRect().height >= 44)];
   }), [true, true]);
-  await p.fill('#csSearch', 'ple');
+  await p.fill('#csSearch', 'mple');
   check('phone 375px: a search keeps the grouping and there is still no sideways scroll', [await p.evaluate(() => document.documentElement.scrollWidth <= 376), (await drawn(p)).filter(x => x.head).length], [true, 2]);
   check('phone 375px: no page errors', t.errors, []);
   await t.ctx.close();
@@ -488,7 +488,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ path: '/workspace/cheat-sheet/?listing=2-sample-court-2b' });
   p = t.page;
   check('a listing with no place: no "Building page" link, no pied-a-terre line', [await p.$('#csBuildingLink'), await p.$('#csPied')], [null, null]);
-  check('...its own facts still fall in the right half: price and beds in The apartment, property type in The building', await p.evaluate(() => [[...document.querySelectorAll('#csApartment dt')].map(d => d.textContent), [...document.querySelectorAll('#csBuilding dt')].map(d => d.textContent)]), [['Price', 'Beds'], ['Property type']]);
+  check('...its own facts still fall in the right half: price and beds in The apartment, property type in The building', await p.evaluate(() => [[...document.querySelectorAll('#csApartment dt')].map(d => d.textContent), [...document.querySelectorAll('#csBuilding dt')].map(d => d.textContent)]), [['Price', 'Beds', 'Maintenance'], ['Property type']]);
   await t.ctx.close();
   // no listing open: no bar (as no seller block)
   t = await open({});

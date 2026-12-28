@@ -306,11 +306,13 @@
     return done;
   }
 
+  /* as match-check.js backOn: an ended exclusive answered while off Elliman stays answered once Elliman shows it again */
+  function backOn(m, was) { var v = m.values; return m.code === 'M9' && !!v && !!was && !!was.lastSeen && !v.lastSeen && was.exclusiveExpiresOn === v.exclusiveExpiresOn; }
   /* the stored Match result minus what was dismissed at its current values */
   function activeMatch(m) {
     m = m || {};
     var d = m.dismissed || {};
-    return (m.list || []).filter(function (x) { var k = d[x.key || x.code]; return !(k && same(k.values, x.values)); });
+    return (m.list || []).filter(function (x) { var k = d[x.key || x.code]; return !(k && (same(k.values, x.values) || backOn(x, k.values))); });
   }
 
   /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
@@ -673,7 +675,7 @@
       if (!dj || hi === -1) return;
       var h = jobs.splice(hi, 1)[0];
       dj.match = dj.match.concat(h.match.map(function (m) { return Object.assign({}, m, { owner: { id: h.id, table: 'properties' } }); }));
-      dj.mismatches = dj.match.length;
+      dj.mismatches = dj.match.length; dj.offSince = h.offSince;
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
     });

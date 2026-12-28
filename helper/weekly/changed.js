@@ -61,10 +61,10 @@ function cleanNames(jobs, rows) {
   (rows.properties || []).forEach(p => {
     if (p.stage !== 'Pitch') return;
     const n = NAMING.ruleName((p.asana || {}).name || p.label, { market: p.market, cityHood: ((p.asana || {}).fields || {})['📍 City/Hood'], rental: p.kind === 'rental', devHouse: !!p.dev_project_id });
-    if (!n || !n.sure || n.town) flagged[p.id] = true;   // a word it read as a town can be a surname
+    if (!n || !n.sure || n.town) flagged[p.id] = (n && n.sure && n.base) || true;   // a word it read as a town can be a surname: the rule's name without it
   });
   [].concat(rows.properties || [], rows.pitches || []).forEach(p => { if (((p.match || {}).list || []).some(m => m.code === 'M30')) flagged[p.id] = true; });
-  return jobs.map(j => flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
+  return jobs.map(j => flagged[j.id] ? Object.assign({}, j, { name: typeof flagged[j.id] === 'string' ? flagged[j.id] : String(j.name || '').replace(/\s*(?:\s[-\u2013\u2014]|[-\u2013\u2014]\s|,|\().*$/, '') }) : j);
 }
 /* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
 const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);

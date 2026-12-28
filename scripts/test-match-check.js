@@ -734,6 +734,7 @@ const house29 = o => job(Object.assign({ id: 'h1', stage: 'Prep', de_stage: null
 const DEV = { id: 'd1', slug: '366-north-3rd-street', label: '366 North 3rd Street', archived_at: null, house_listing_id: null };
 check('M29: a house at the street of a development', has(M.check(house29(), ctx({ devs: [DEV] })), 'M29').map(m => [m.key, m.text, m.fixAt, m.values]),
   [['M29:d1', 'The development 366 North 3rd Street is at this address too, so it shows twice. Ask Matt to make them one.', 'Matt', { dev: 'd1', label: '366 North 3rd Street' }]]);
+check('M29: the Opus is in North Arlington: 77 Ridge Rd in another town is not it', ['North Arlington', 'Rumson'].map(city => has(M.check(house29({ core: { address: '77 Ridge Rd', unit: null, city } }), ctx({ devs: [{ id: 'd7', slug: 'opus', label: 'The Opus', facts: {} }] })), 'M29').length), [1, 0]);
 check('M29: the development is that one house: nothing', has(M.check(house29(), ctx({ devs: [Object.assign({}, DEV, { house_listing_id: 'h1' })] })), 'M29').length, 0);
 check('M29: a House 1 unit at the street: nothing', has(M.check(house29({ core: { address: '315 Foreman Ave', unit: 'House 1' } }),
   ctx({ devs: [{ id: 'd2', slug: '315-foreman-ave', label: '315 Foreman Ave' }] })), 'M29').length, 0);

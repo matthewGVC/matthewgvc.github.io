@@ -879,7 +879,7 @@
     var props = data.properties.map(only('properties')), devs = data.devProjects.map(only('dev_projects')), S = data.sees;
     if (!Object.keys(found).length) return '';
     var jobs = W.buildJobs({ properties: props, pitches: [], devProjects: devs, changes: [] }, today)
-      .filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && S.inList(j) && S.errorInScope({}, j) && !GVC_SEES.isTest(j) && (!market || j.market === market); });
+      .filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && S.inList(j) && S.errorInScope({}, j) && (!market || j.market === market); });
     var items = W.matchByJob(jobs, [], []).reduce(function (a, g) { return a.concat(g.items); }, []);
     if (!items.length) return '';
     return '<section class="card" id="dismissed" data-kind="dismissed"><div class="card-h"><div><h2>Dismissed</h2></div><span class="n">' + items.length + '</span></div><ul class="mm">' + items.map(function (it) {

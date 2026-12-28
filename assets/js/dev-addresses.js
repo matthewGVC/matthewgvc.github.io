@@ -53,8 +53,10 @@
     return [].concat.apply([], Object.keys(BY_SLUG).map(listed).concat((devs || []).map(ownUnits)));
   }
 
+  function townOf(slug) { return TOWN[slug] || null; }
+
   /* a development's streets, for its page's header (overhaul 7a) */
   function of(slug) { return (BY_SLUG[slug] || []).slice(); }
 
-  return { BY_SLUG: BY_SLUG, streets: streets, of: of, ofDev: ofDev, unitsAt: unitsAt };
+  return { BY_SLUG: BY_SLUG, streets: streets, townOf: townOf, of: of, ofDev: ofDev, unitsAt: unitsAt };
 });

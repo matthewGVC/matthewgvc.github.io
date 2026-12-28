@@ -398,7 +398,8 @@
     return devs.filter(function (d) {
       // the house itself, or another deal on the house's place (a repeat listing), is the same job
       if (!d || d.archived_at || (d.status && d.status !== 'active') || d.house_listing_id === job.id || (d.house_place_id && d.house_place_id === job.place_id)) return false;
-      var f = d.facts || {};
+      var f = d.facts || {}, only = D && D.townOf && D.townOf(d.slug);
+      if (only && L.G && !L.G.sameTown(only, (job.core || {}).city)) return false;   // its street in the code's list is one other towns have too
       if (f.address && f.town && L.G && !L.G.sameTown(f.town, (job.core || {}).city)) return false;   // started from the form (R12): the same street in another town
       var streets = (D && D.ofDev ? D.ofDev(d) : []).concat(/^\d/.test(d.label || '') ? [d.label] : []);
       return streets.some(function (s) { return A.sameStreet(s, mine.address); });
@@ -949,8 +950,10 @@
   /* ---------- dismiss (S10) ---------- */
   function applyDismissed(list, dismissed) {
     var d = dismissed || {};
-    return (list || []).filter(function (m) { var x = d[m.key || m.code]; return !(x && eq(x.values, m.values)); });
+    return (list || []).filter(function (m) { var x = d[m.key || m.code]; return !(x && (eq(x.values, m.values) || backOn(m, x.values))); });
   }
+  /* an ended exclusive answered while the listing was off Elliman (M9 with lastSeen) stays answered once Elliman shows it again */
+  function backOn(m, was) { var v = m.values; return m.code === 'M9' && !!v && !!was && !!was.lastSeen && !v.lastSeen && was.exclusiveExpiresOn === v.exclusiveExpiresOn; }
 
   /* ---------- the stored shape: { list, dismissed } ---------- */
   function merge(prev, list, now) {

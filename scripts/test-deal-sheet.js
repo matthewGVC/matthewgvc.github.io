@@ -78,6 +78,10 @@ const g = DS.groups([
   R('f', { source: 'nyc-progress', closing_date: '2027-02-03' }), R('g', { source: 'nyc-progress' }), R('h', { address: '9 Example St' }), R('i', { source: 'nyc-progress', contract_date: '2026-12-01' })]);
 check('groups: In progress first, then each year newest first, then No closing date', g.map(x => x.title), ['In progress', '2024', '2023', 'No closing date']);
 check('groups: a year keeps the order its rows came in; an in-progress record sits under In progress whatever its dates (newest contract first), never under a year', g.map(x => x.rows.map(r => r.id).join('')), ['iefg', 'ac', 'b', 'hd']);
+const FELL = { source: 'nyc-progress', side: 'list', kind: 'coop', contract_date: '2026-11-03', fell_at: '2026-12-29T03:30:00Z' };
+check('fell through: the New York day it did, before any other date; the soft line too; nothing without a mark', [DS.fellOn(FELL), DS.dateWords(FELL, fmt), DS.softLine(FELL, fmt), DS.fellOn({}), DS.fellOn(null), DS.fellOn({ fell_at: 'x' })],
+  ['2026-12-28', 'Fell through D(2026-12-28)', DS.softLine(Object.assign({}, FELL, { fell_at: null }), fmt).split(' \u00b7 ')[0] + ' \u00b7 Co-op \u00b7 Fell through D(2026-12-28)', '', '', '']);
+check('groups: the deals that fell through come last, newest first, and are not In progress', DS.groups([R('p', { source: 'nyc-progress' }), R('q', Object.assign({}, FELL, { fell_at: '2026-10-01T12:00:00Z' })), R('r', FELL), R('s', {})]).map(x => [x.title, x.rows.map(r => r.id).join('')]), [['In progress', 'p'], ['No closing date', 's'], ['Fell through', 'rq']]);
 check('groups: nothing in, nothing out', [DS.groups([]), DS.groups(null)], [[], []]);
 
 /* ---------- the search: an address, never a person ---------- */

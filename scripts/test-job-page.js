@@ -3407,11 +3407,15 @@ function part(n) {
     t = await seen(OWNER, RL([place('w', 'Casa Avenida\'s website', { fub_list_url: 'javascript:alert(1)' })], days('w', [2, 9]))); p = t.page;
     check('leads card, owner: an address that is not https is never made a link', [await links(p), t.errors], [[], []]);
     await t.ctx.close();
-    for (const [name, who] of [['admin', ADMIN], ['marketing', MKT], ['ops manager', OPS]]) {
+    const both = ['Open Casa Avenida\'s website in Follow Up Boss', 'Open Casa Avenida\'s Facebook form in Follow Up Boss'];   // Matt, 2026-12-28: Jonathan, James and Karl too
+    for (const [name, who, want] of [['admin', ADMIN, both], ['marketing', MKT, []], ['ops manager with no market', OPS, []], ['ops manager there', Object.assign({ market: 'NJ', markets: ['NJ', 'FL'] }, OPS), both]]) {
       t = await seen(who, R2()); p = t.page;
-      check('leads card, ' + name + ': the card, and no link into Follow Up Boss', [await card(p), await links(p), t.errors], ['12 people ' + ok(': 9 from Casa Avenida\'s website and 3 from Casa Avenida\'s Facebook form') + '. Last one on ' + fd(1) + '. ' + CLOSING, [], []]);
+      check('leads card, ' + name + ': the card, and ' + (want.length ? 'the links' : 'no link') + ' into Follow Up Boss', [await card(p), (await links(p)).map(l => l[0]), t.errors], ['12 people ' + ok(': 9 from Casa Avenida\'s website and 3 from Casa Avenida\'s Facebook form') + '. Last one on ' + fd(1) + '. ' + CLOSING, want, []]);
       await t.ctx.close();
     }
+    t = await seen(OWNER, RL([WEB, place('f', 'Casa Avenida\'s Facebook form', { market: 'FL', fub_list_url: FB.fub_list_url })], days('w', [2, 9])), { init: () => sessionStorage.setItem('gvc.viewas', 'ops-nj-fl') }); p = t.page;
+    check('leads card, the owner viewing as an ops manager: the links of their markets', (await links(p)).length, 2);
+    await t.ctx.close();
     t = await seen(SHARED, R2()); p = t.page;
     check('leads card, shared sign-in: no card and no lead request', [await card(p), t.reads.filter(r => /lead_/.test(r))], [null, []]);
     await t.ctx.close();
@@ -4130,8 +4134,8 @@ function part(n) {
     check('deal sheet line: the whole line is the one link, and it reads as a link (underlined)', await p.$$eval('.dsl', l => l.map(x => [x.children.length, x.firstElementChild.tagName, x.firstElementChild.textContent === x.textContent, getComputedStyle(x.firstElementChild).textDecorationLine])), [[1, 'A', true, 'underline'], [1, 'A', true, 'underline']]);
     check('deal sheet line: it sits at the foot of the Stages and dates card', await p.evaluate(() => { const h = document.getElementById('dealSheetHost'); return [h.closest('.card').id, h === h.parentElement.lastElementChild]; }), ['stagesCard', true]);
     check('deal sheet line: one read, of the records at this place only; never the people', [du.length, du.map(u => u.split('?')[0])], [1, ['deal_records']]);
-    check('deal sheet line, on its URL: this place, still in its file, five columns (no name, no price), ten at most, no market filter for the owner',
-      [q(du[0], 'place_id'), q(du[0], 'gone_at'), q(du[0], 'select'), q(du[0], 'limit'), q(du[0], 'market')], ['eq.pl1', 'is.null', 'id,source,side,closing_date,contract_date', '10', null]);
+    check('deal sheet line, on its URL: this place, still in its file or fallen through, seven columns (no name, no price), ten at most, no market filter for the owner',
+      [q(du[0], 'place_id'), q(du[0], 'or'), q(du[0], 'select'), q(du[0], 'limit'), q(du[0], 'market')], ['eq.pl1', '(gone_at.is.null,fell_at.not.is.null)', 'id,source,side,closing_date,contract_date,fell_at,fell_from', '10', null]);
     check('deal sheet line: no name and no price on the page from it', /Pat Sample|1,250,000|1250000/.test(await p.evaluate(() => document.getElementById('stagesCard').innerText + document.getElementById('pastDealHost').innerText)), false);
     await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await p.click('#stagesCard'); await settle(p);
     check('deal sheet line: still there after the page settles, and still one read', [(await lineOf(p)).length, (await pastOf(p)).length, dealUrls(t).length], [1, 1, 1]);
@@ -4163,6 +4167,12 @@ function part(n) {
     check('deal sheet line, the owner viewing as the New York ops manager: drawn and read as theirs', [await lineOf(t.page), await pastOf(t.page), dealUrls(t).map(u => q(u, 'market'))], [WANT, PAST, ['in.(NYC)']]);
     await t.ctx.close();
 
+    { const rows = dealRows(), me = rows.properties[0].id, fell = { source: 'nyc-progress', market: 'NYC', side: 'list', place_id: 'pl1', closing_date: null, contract_date: '2026-10-01', fell_at: '2026-12-01T15:00:00Z' };
+      rows.deal_records.push(Object.assign({ id: DID(4), fell_from: me }, fell), Object.assign({ id: DID(5), fell_from: 'someone-else' }, fell));
+      t = await open(browser, { path: LISTING, rows });
+      check('deal sheet line: a deal of this listing\'s that fell through says so; one of another listing here is past', [(await lineOf(t.page)).map(x => x[0]).sort(), (await pastOf(t.page)).map(x => [x[0], x[1].slice(-1)]).filter(x => x[1] === '5')],
+        [['Deal sheet \u00b7 fell through 1 Dec 2026', WANT[0][0]].sort(), [['Deal sheet \u00b7 we listed it \u00b7 fell through 1 Dec 2026', '5']]]);
+      await t.ctx.close(); }
     t = await open(browser, { path: LISTING, rows: Object.assign(rowsFor(), { deal_records: dealRows().deal_records }) });
     check('deal sheet line: a listing with no place asks for nothing and draws nothing', [await t.page.$('#dealSheetHost'), dealUrls(t)], [null, []]);
     await t.ctx.close();

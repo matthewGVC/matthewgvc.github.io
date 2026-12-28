@@ -7,12 +7,13 @@
      GVC_JP.dealSheet.pastHtml(ctx)    → the other deals' host, empty until there is one
      GVC_JP.dealSheet.wire(ctx)        → reads once per listing, then draws both
      GVC_JP.dealSheet.other(rec, row)  → '' when the record is this listing's own deal, else 'before' (closed before the listing
-                                         began, or closed on the other side: we bought it, now we list it) or 'after' (dated
+                                         began, closed on the other side: we bought it, now we list it, or fell
+                                         through on another listing of this home, 0065) or 'after' (dated
                                          more than 60 days after this listing closed)
        ctx = { kind, row, dev, me, W, esc }
 
    For a person who can readDeals (GVC_SEES: the owner, an admin, an ops manager) and nobody else, on a listing that
-   has a place: one read of deal_records at that place (id, source, side and the two dates only; at most 10; an ops
+   has a place: one read of deal_records at that place (id, source, side, the two dates and the fell-through mark only; at most 10; an ops
    manager's read carries their own markets). Each record found is one quiet line, "Deal sheet \u00b7 closed 14 Mar 2024"
    (the whole line is the link), going to the deal sheet on screen (workspace/deals/). No names, no price. No rows, or a read that failed: nothing
    at all. The host is not drawn and the read is not made for anyone else; it asks ctx.me, so the owner's View as is
@@ -21,7 +22,7 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var COLS = 'id,source,side,closing_date,contract_date';
+  var COLS = 'id,source,side,closing_date,contract_date,fell_at,fell_from';
   var S = { id: null, rows: [], asked: false };
 
   function sees(ctx) { return global.GVC_SEES && ctx.me && !ctx.me.checkFailed && ctx.me.role ? global.GVC_SEES.of(ctx.me) : null; }
@@ -43,6 +44,7 @@
     return /^\d{4}/.test(end) ? (+end.slice(0, 4) - 2) + end.slice(4) : '';
   }
   function other(rec, row) {
+    if (rec.fell_at) return rec.fell_from === row.id ? '' : 'before';   // a deal that fell through belongs to the listing that lost it
     var ours = row.side === 'buy' ? 'buy' : 'list', on = dayOf(rec.closing_date || rec.contract_date), end = closed(row) ? dayOf((row.milestones || {}).closedOn) : '';
     if (on && end && Date.parse(on) - Date.parse(end) > 60 * 864e5) return 'after';
     if (rec.source !== 'nyc-closed') return '';
@@ -78,7 +80,7 @@
     var DS = global.GVC_DEAL_SHEET, who = sees(ctx), mp = DS.marketPart(who);
     S.asked = true;
     if (mp === null) return;
-    global.GVC_PROPS.call('/rest/v1/deal_records?place_id=eq.' + encodeURIComponent(ctx.row.place_id) + '&gone_at=is.null&select=' + COLS + '&limit=10' + mp).then(function (rows) {
+    global.GVC_PROPS.call('/rest/v1/deal_records?place_id=eq.' + encodeURIComponent(ctx.row.place_id) + '&or=(gone_at.is.null,fell_at.not.is.null)&select=' + COLS + '&limit=10' + mp).then(function (rows) {
       if (S.id !== id) return;
       S.rows = (rows || []).filter(function (r) { return r && DS.isId(r.id); }).slice(0, 10)
         .sort(function (a, b) { return String(b.closing_date || b.contract_date || '').localeCompare(String(a.closing_date || a.contract_date || '')); });

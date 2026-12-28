@@ -1,0 +1,100 @@
+/* A deal that falls through, and who gets a place's Follow Up Boss list (supabase/migrations/0065_deal_fell_through.sql and its undo), in a
+   local Postgres with every migration on it. Nothing live is read.   node scripts/test-fell-through-db.js */
+'use strict';
+const fs = require('fs'), path = require('path'), { PGlite } = require('@electric-sql/pglite');
+const DIR = path.join(__dirname, '../supabase/migrations'), UNDO = fs.readFileSync(path.join(__dirname, '../supabase/undo/0065_undo.sql'), 'utf8');
+let pass = 0; const failures = [];
+const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) pass++; else failures.push(name + '\n      expected ' + w + '\n      got      ' + g); };
+
+(async () => {
+  const STUBS = fs.readFileSync(path.join(__dirname, 'test-locks-db.js'), 'utf8').match(/const STUBS = `([\s\S]*?)`;/)[1];
+  const db = new PGlite(), id = {}; await db.exec(STUBS);
+  const PEOPLE = { matthew: ['owner'], helper: ['helper'], admin: ['admin'], opsnyc: ['ops', ['NYC']], opsfl: ['ops', ['FL']], mktg: ['marketing'], agent: ['team', ['NYC']], stranger: null };
+  for (const k of Object.keys(PEOPLE)) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
+  for (const f of files) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
+  const SQL = fs.readFileSync(path.join(DIR, files.find(f => f.startsWith('0065_'))), 'utf8'); await db.exec(SQL);
+  for (const k of Object.keys(PEOPLE)) if (PEOPLE[k]) await db.query('insert into public.members (user_id, name, initials, role, markets, active) values ($1, $2, \'XX\', $3, $4, true) on conflict (user_id) do update set role = excluded.role, markets = excluded.markets, active = true', [id[k], k, PEOPLE[k][0], PEOPLE[k][1] || null]);
+
+  const sup = async (q, a) => (await db.query(q, a || [])).rows;
+  const as = async (who, q, a) => {
+    await db.exec('begin; set local role ' + (who === 'anon' ? 'anon' : 'authenticated')); await db.query("select set_config('request.jwt.claim.sub', $1, true)", [id[who] || '']);
+    try { const r = (await db.query(q, a || [])).rows; await db.exec('commit'); return r; } catch (e) { await db.exec('rollback'); throw e; }
+  };
+  const ok = (who, q, a) => as(who, q, a).then(() => true, () => false);
+
+  /* ---------- a listing, its place and its sheets ---------- */
+  let n = 0;
+  const place = async () => { n++; return (await sup("insert into public.places (market, key, slug, address) values ('NYC', $1, $1, $1) returning id", ['pl' + n]))[0].id; };
+  const listing = async (pl, stage, more) => { n++; const r = Object.assign({ slug: 's' + n, label: 'L' + n, market: 'NYC', kind: 'sale', side: 'list', stage, place_id: pl }, more), k = Object.keys(r);
+    return (await sup('insert into public.properties (' + k.join() + ') values (' + k.map((_, i) => '$' + (i + 1)).join() + ') returning id', k.map(x => r[x])))[0].id; };
+  const sheet = async (pl, more) => { n++; const r = Object.assign({ source: 'nyc-progress', source_tab: 't' + n, side: 'list', place_id: pl }, more), k = Object.keys(r);
+    return (await sup('insert into public.deal_records (' + k.join() + ') values (' + k.map((_, i) => '$' + (i + 1)).join() + ') returning id', k.map(x => r[x])))[0].id; };
+  const rec = async d => (await sup('select fell_at, fell_from, corrected_at, version, contract_date::text c from public.deal_records where id = $1', [d]))[0];
+  const fell = async d => !!(await rec(d)).fell_at;
+  const to = (l, stage, who) => as(who || 'helper', 'update public.properties set stage = $2 where id = $1 returning stage', [l, stage]);
+
+  { // the mark, by whoever moves the stage
+    const p = await place(), l = await listing(p, 'In contract'), a = await sheet(p), both = await sheet(p, { side: 'both' }), buy = await sheet(p, { side: 'buy' }), none = await sheet(p, { side: null }), closed = await sheet(p, { source: 'nyc-closed' }),
+      gone = await sheet(p, { gone_at: '2026-01-01' }), other = await sheet(await place());
+    await to(l, 'Live');
+    check('In contract to Active: the open list-side sheets at the place are marked; a purchase, no side, a closed one, one gone from the file and another place are not', [await fell(a), await fell(both), await fell(buy), await fell(none), await fell(closed), await fell(gone), await fell(other)], [true, true, false, false, false, false, false]);
+    const r = await rec(a); check('it names the listing, and is no correction', [r.fell_from === l, r.corrected_at, r.version], [true, null, 2]);
+    await to(l, 'Accepted offer'); check('back into a deal soon after: a wrong move put right, so the marks go', [await fell(a), (await rec(a)).fell_from, await fell(both)], [false, null, false]);
+    await to(l, 'Live', 'matthew'); check('the owner\'s own move marks too, from Accepted offer, and marks no correction', [await fell(a), (await rec(a)).corrected_at], [true, null]);
+    await sup("update public.deal_records set fell_at = now() - interval '3 hours' where id = $1", [a]); await to(l, 'In contract');
+    check('later than two hours it is a new deal: the old one stays fallen through', [await fell(a), await fell(both)], [true, false]);
+    const next = await sheet(p); await to(l, 'Live'); check('and when the new one falls through as well, only it gets today', [Date.now() - Date.parse((await rec(a)).fell_at) > 3600e3, await fell(next)], [true, true]);
+  }
+  { // what marks nothing
+    const got = [];
+    for (const [from, stage, more] of [['Live', 'Off market'], ['In contract', 'Sold'], ['In contract', 'Off market'], ['Accepted offer', 'In contract'], ['Prep', 'Live'], ['In contract', 'Live', { kind: 'rental' }], ['In contract', 'Live', { side: 'buy' }]]) {
+      const p = await place(), l = await listing(p, from, more), d = await sheet(p); await to(l, stage); got.push([(await sup('select stage from public.properties where id = $1', [l]))[0].stage === stage, await fell(d)]);
+    }
+    check('every other move, a rental and a purchase mark nothing, and are saved', got, Array(7).fill([true, false]));
+    const p = await place(), l = await listing(p, 'In contract'), m = await listing(p, 'Accepted offer'), d = await sheet(p);
+    await to(l, 'Live'); check('another listing at the place still in a deal: nothing is marked', await fell(d), false);
+    await to(m, 'Live'); check('once that one goes back too, it is', await fell(d), true);
+    const q = await listing(null, 'In contract'); check('a listing with no place is saved', (await to(q, 'Live'))[0].stage, 'Live');
+    const p1 = await place(), p2 = await place(), s = await listing(p1, 'In contract'), old = await sheet(p1);
+    await sup("update public.properties set stage = 'Live', place_id = $2 where id = $1", [s, p2]); check('stage and place changed in one save: the sheet at the old place is marked', await fell(old), true);
+  }
+  { // a fault never stops a stage
+    const p = await place(), l = await listing(p, 'In contract'); await sheet(p);
+    await db.exec("create function public.boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$; create trigger boom before update on public.deal_records for each row execute function public.boom()");
+    check('a fault in the mark: the stage is still saved', (await to(l, 'Live'))[0].stage, 'Live');
+    await db.exec('drop trigger boom on public.deal_records; drop function public.boom()');
+  }
+  { // the undo button, by role
+    const p = await place(), got = {};
+    for (const who of Object.keys(PEOPLE).concat('anon')) { const d = await sheet(p, { fell_at: '2026-12-01' }), can = await ok(who, 'select public.deal_back($1)', [d]); got[who] = [can, await fell(d), (await rec(d)).corrected_at]; }
+    const Y = [true, false, null], N = [false, true, null];
+    check('the undo: the owner, an admin and that market\'s ops manager; nobody else, the desktop app included; never a correction', got, { matthew: Y, helper: N, admin: Y, opsnyc: Y, opsfl: N, mktg: N, agent: N, stranger: N, anon: N });
+    check('an unknown record is refused', await ok('matthew', "select public.deal_back('00000000-0000-4000-8000-000000000009')"), false);
+  }
+  { // the importer and the owner's corrections
+    const p = await place(), l = await listing(p, 'Live'), d = await sheet(p, { contract_date: '2026-11-03', fell_at: '2026-12-01T15:00:00Z', fell_from: l });
+    const imp = (set, a) => as('helper', 'update public.deal_records set ' + set + ' where id = $1 returning id', [d].concat(a || []));
+    await imp("source_hash = 'h2'"); await imp("contract_date = '2026-12-01'"); check('the same tab changed, its contract day no later than the mark: the mark stays', await fell(d), true);
+    await imp("contract_date = '2026-12-20'"); check('a later contract day is a new deal in that tab: the mark goes', [await fell(d), (await rec(d)).fell_from], [false, null]);
+    await as('matthew', 'update public.deal_records set sale_price = 5 where id = $1', [d]); check('the owner\'s own change of a record is still a correction', !!(await rec(d)).corrected_at, true);
+    const g = await listing(await place(), 'Live'), e = await sheet(p, { fell_at: '2026-12-01', fell_from: g }); await sup('delete from public.properties where id = $1', [g]);
+    check('a listing deleted leaves the deal fallen through', [await fell(e), (await rec(e)).fell_from], [true, null]);
+  }
+  { // Follow Up Boss lists
+    const doors = [['FL one', 'FL', 'https://app.followupboss.com/2/people/list/1'], ['NYC one', 'NYC', 'https://app.followupboss.com/2/people/list/2']];
+    for (const [i, x] of doors.entries()) await sup('insert into public.lead_doors (label, market, fub_list_url, sort) values ($1, $2, $3, $4)', x.concat(i + 1));
+    const got = {}; for (const who of ['matthew', 'admin', 'opsnyc', 'opsfl', 'mktg', 'agent', 'helper']) got[who] = (await as(who, 'select fub_list_url u from public.lead_door_names()')).map(r => (r.u || '-').slice(-1)).join('');
+    check('a list address: the owner and admins get all, an ops manager their own market\'s, everyone else none (the unnamed place has none)', got, { matthew: '-12', admin: '-12', opsnyc: '--2', opsfl: '-1-', mktg: '---', agent: '---', helper: '---' });
+    check('a stranger and anon are refused', [await ok('stranger', 'select * from public.lead_door_names()'), await ok('anon', 'select * from public.lead_door_names()')], [false, false]);
+  }
+  check('nobody calls the mark itself', [await ok('matthew', 'select public.mark_deal_fell()'), await ok('anon', 'select public.mark_deal_fell()')], [false, false]);
+  await db.exec(UNDO); await db.exec(UNDO);
+  const left = async () => [(await sup("select count(*)::int n from information_schema.columns where table_name = 'deal_records' and column_name like 'fell%'"))[0].n, (await sup("select count(*)::int n from pg_proc where proname in ('mark_deal_fell', 'deal_back')"))[0].n];
+  const p = await place(), l = await listing(p, 'In contract'), d = await sheet(p); await to(l, 'Live');
+  check('the undo, twice: nothing of it is left, a stage still saves, the owner\'s correction still stamps, an admin gets no address', [await left(), (await sup('select stage from public.properties where id = $1', [l]))[0].stage,
+    !!(await as('matthew', 'update public.deal_records set sale_price = 1 where id = $1 returning corrected_at', [d]))[0].corrected_at, (await as('admin', 'select fub_list_url u from public.lead_door_names()')).filter(r => r.u).length], [[0, 0], 'Live', true, 0]);
+  await db.exec(SQL); await db.exec(SQL); check('and the file goes on again, twice', await left(), [2, 2]);
+
+  console.log(pass + ' passed, ' + failures.length + ' failed'); failures.forEach(f => console.log('FAIL ' + f)); process.exit(failures.length ? 1 : 0);
+})().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

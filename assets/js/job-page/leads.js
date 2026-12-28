@@ -10,7 +10,8 @@
    One short card: how many people came in on their own in the last 30 days, most from which place, and the day of the last
    one. The sentences are leads.js's (cardText); this file decides who may see the card, reads the counts and draws it.
    Who: the owner, admins and marketing on every development; an ops manager on every development the page already opens;
-   an agent on a development they sell a listing of. Never the shared sign-in. The links into Follow Up Boss are the owner's.
+   an agent on a development they sell a listing of. Never the shared sign-in. The links into Follow Up Boss: the owner, admins,
+   and an ops manager for places in their own markets (openLeads; lead_door_names, 0065).
    A read that fails, or any state but "on", draws nothing: never "no one yet". Counts only; nothing from a person.
    The page redraws now and then, so the reads are kept for a minute per development.
    ============================================================ */
@@ -60,8 +61,8 @@
         return { label: p.label, n: n };
       });
       body = '<p>' + esc(LD.cardText({ mode: d.mode, readDay: d.st.readDay, total: total, byDoor: byDoor, placeCount: d.mine.length, lastDay: newest })) + '</p>';
-      if (owner) {
-        links = d.mine.filter(function (p) { return /^https:\/\//.test(p.listUrl); }).map(function (p) {
+      if (ctx.see.can('openLeads')) {
+        links = d.mine.filter(function (p) { return /^https:\/\//.test(p.listUrl) && (ctx.see.markets === null || ctx.see.markets.indexOf(p.market) !== -1); }).map(function (p) {
           return '<li><a class="link" href="' + esc(p.listUrl) + '" target="_blank" rel="noopener">Open ' + esc(p.label) + ' in Follow Up Boss</a></li>';
         }).join('');
         if (links) body += '<ul class="ld-links">' + links + '</ul>';

@@ -1,5 +1,6 @@
 /* ============================================================
-   THE TRACK RECORD AND THE DEAL SHEETS (workspace/deals/, stage R5). Three views, all read-only:
+   THE TRACK RECORD AND THE DEAL SHEETS (workspace/deals/, stage R5). Three views, read-only but for one button: a deal marked as
+   fallen through (0065) can be put back (deal_back):
      ./               the track record: every closed deal, counted and totalled, by year, building, town or agent
      ./?view=sheets   the deal sheets, found by address
      ./?id=           one deal laid out the way the paper deal sheet is
@@ -21,7 +22,7 @@
      the track record   deal_closings, the columns in TRACK below, 1,000 a page and three pages at most (past that it says
                 the total is partial), and the buildings' names. For an agent and marketing: team_track_record() alone, read the same way.
      the map    team_deal_points(): an address's key and where it is, nothing about its deals (assets/js/track-map.js draws it)
-     the list   deal_records, the twelve light columns in LIST below: no price, no terms, no person. Newest 1,000.
+     the list   deal_records, the thirteen light columns in LIST below: no price, no terms, no person. Newest 1,000.
      one deal   that record (DEAL below), and only when it came back, its deal_parties (PEOPLE below).
    The id in the address must be shaped like a uuid or nothing is read.
 
@@ -43,8 +44,11 @@
   var CAP = 1000, PAGES = 3;
   var TRACK = 'id,market,state,kind,side,address,unit,town,closed_on,price,agents,building_id,deal_id';
   var FOLD_AT = 30, FEW = 12;
-  var LIST = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at';
-  var DEAL = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at';
+  var LIST = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at,fell_at';
+  var DEAL = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at,gone_at,fell_at';
+  var KEPT = '&or=(gone_at.is.null,fell_at.not.is.null)';   // a deal that fell through stays in the record after its tab leaves the team's file (0065)
+  function kept(r) { return !r.gone_at || !!r.fell_at; }
+  var FELL_NO = 'That did not go through. Try again.';
   var PEOPLE = 'role,position,name,firm,address,office,cell,home,fax,phone,email,ours';
 
   var esc = function (s) { return global.GVC_ESC ? global.GVC_ESC(s) : String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -60,7 +64,7 @@
       if (me && me.checkFailed) return { failed: '' };
       if (!me || !me.role || !global.GVC_SEES) return null;
       var S = global.GVC_SEES.of(me);
-      return S.can('readTrack') && S.pageAllowed('deals') ? S : null;
+      return S.can('readTrack') && S.pageAllowed('deals') ? Object.assign({}, S, { preview: !!me.preview }) : null;
     }, function (e) { return { failed: e && e.signIn ? e.message : '', signIn: !!(e && e.signIn) }; });
   }
 
@@ -301,8 +305,8 @@
       return Promise.resolve({ view: 'list', rows: 0 });
     }
     global.GVC_SKEL.show(host, 'row', 8);
-    return rest('/deal_records?select=' + LIST + '&gone_at=is.null&order=closing_date.desc.nullslast&limit=' + CAP + mp).then(function (rows) {
-      rows = (rows || []).filter(function (r) { return r && !r.gone_at && (S.markets === null || S.markets.indexOf(r.market) !== -1); }).slice(0, CAP);
+    return rest('/deal_records?select=' + LIST + KEPT + '&order=closing_date.desc.nullslast&limit=' + CAP + mp).then(function (rows) {
+      rows = (rows || []).filter(function (r) { return r && kept(r) && (S.markets === null || S.markets.indexOf(r.market) !== -1); }).slice(0, CAP);
       host.removeAttribute('aria-busy');
       host.innerHTML = listHtml(DS, rows);
       wireSearch(host, DS, rows);
@@ -347,7 +351,23 @@
     return body ? '<section class="ds-sec ds-people" id="dsPeople"><h2>People</h2>' + body + '</section>' : '';
   }
 
-  function dealHtml(DS, d, people, from) {
+  /* a deal that fell through says so, with the way back. Once its tab has left the team's file the same button is for a deal that was marked wrongly and has closed since */
+  function fellHtml(DS, d, preview) {
+    if (!DS.fellOn(d)) return '';
+    return '<div class="ds-fell" id="dsFell"><p>' + esc(DS.dateWords(d, fmt)) + '</p><button class="lnk" type="button" id="dsBackOn"' + (preview ? ' disabled' : '') + '>' + (d.gone_at ? 'It didn\'t fall through' : 'Put it back in progress') + '</button>' +
+      (preview ? '<span>Preview only</span>' : '') + '<p class="ds-fell-msg" id="dsFellMsg" role="status"></p></div>';
+  }
+  function wireFell(host, again) {
+    var b = host.querySelector('#dsBackOn'), msg = host.querySelector('#dsFellMsg');
+    if (!b || b.disabled) return;
+    b.addEventListener('click', function () {
+      b.disabled = true; msg.textContent = '';
+      global.GVC_PROPS.call('/rest/v1/rpc/deal_back', { method: 'POST', body: JSON.stringify({ p_id: b.closest('[data-deal]').getAttribute('data-deal') }) })
+        .then(again, function () { b.disabled = false; msg.textContent = FELL_NO; b.focus(); });
+    });
+  }
+
+  function dealHtml(DS, d, people, from, preview) {
     var t = d.terms && typeof d.terms === 'object' ? d.terms : {};
     var named = has(d.address);   // the building's name is the title when there is no address: it is not said twice
     var building = has(d.property_name) ? String(d.property_name).trim() : has(t.propertyName) ? String(t.propertyName).trim() : '';
@@ -355,8 +375,8 @@
     var w = writers(), head = DS.headRows(d, w), terms = DS.termRows(d, w), ppl = peopleHtml(DS, people, d.side);
     var source = DS.sourceWords(d), fixed = d.corrected_at ? 'Corrected by Matt' : '';
     var title = DS.title(has(d.address) || has(d.property_name) ? d : Object.assign({}, d, { property_name: building }));
-    return '<article class="ds dl-screen" id="dsMain"><a class="ds-back" id="dsBack" href="' + (from === 'record' ? './">Back to the track record' : '?view=sheets">Back to the deal sheets') + '</a>' +
-      '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + '</div>' +
+    return '<article class="ds dl-screen" id="dsMain" data-deal="' + esc(d.id) + '"><a class="ds-back" id="dsBack" href="' + (from === 'record' ? './">Back to the track record' : '?view=sheets">Back to the deal sheets') + '</a>' +
+      '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + fellHtml(DS, d, preview) + '</div>' +
         '<div class="ds-print"><button class="b" type="button" id="dsPrint">Print the transaction sheet</button>' +
         '<p class="ds-hint">Choose Save as PDF to send it. Set Margins to None.</p></div></header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
@@ -419,14 +439,15 @@
       host.querySelector('#dlRetry').addEventListener('click', function () { deal(host, S, id, from); });
       return { view: 'failed' };
     };
-    return rest('/deal_records?id=eq.' + encodeURIComponent(id) + '&gone_at=is.null&select=' + DEAL + mp).then(function (rows) {
-      var d = (rows || []).filter(function (r) { return r && String(r.id).toLowerCase() === id.toLowerCase() && !r.gone_at && (S.markets === null || S.markets.indexOf(r.market) !== -1); })[0];
+    return rest('/deal_records?id=eq.' + encodeURIComponent(id) + KEPT + '&select=' + DEAL + mp).then(function (rows) {
+      var d = (rows || []).filter(function (r) { return r && String(r.id).toLowerCase() === id.toLowerCase() && kept(r) && (S.markets === null || S.markets.indexOf(r.market) !== -1); })[0];
       if (!d) return missing(host);
       // the people are asked for only once the record itself came back for this person
       return rest('/deal_parties?deal_id=eq.' + encodeURIComponent(id) + '&order=position&limit=100&select=' + PEOPLE).then(function (people) {
         host.removeAttribute('aria-busy');
-        host.innerHTML = dealHtml(DS, d, people || [], from);
+        host.innerHTML = dealHtml(DS, d, people || [], from, S.preview);
         wirePrint(host);
+        wireFell(host, function () { return deal(host, S, id, from).then(function () { var h = host.querySelector('#dsMain h1, #dsNone b'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }); });
         if (from === 'record') wireBack(host);
         return { view: 'deal' };
       }, failed);

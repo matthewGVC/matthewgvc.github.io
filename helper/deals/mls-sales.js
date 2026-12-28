@@ -7,7 +7,7 @@
      COLS, MATCH        the one small read of Elliman's sold New Jersey rows (about 100, once a morning), which hold the address and no day
      add(o)             → { rows: the new ones, matched, left: [{ date, town, why }] }. Pure, and it changes one thing in o.rows: an agent
                         or a side nobody had recorded is filled in on a deal that is already there.
-        Both kinds of filling, and every added row, are marked agents_from 'mls', to tell them from a name a person entered.
+        An agent filled in, or named on an added row, is marked agents_from 'mls', to tell it from a name a person entered; a side is not marked.
         o = { rows, history, elliman, same(a, b), alike(a, b), ours(row), idsOf(names), placeOf(row) }
 
    A sale counts only when both sources agree on its price and town and only one address fits. It is never added when the record may
@@ -76,6 +76,7 @@ function add(o) {
     if (!a.home && record.some(r => r.state === 'closed' && r.closed_on === a.h.date && town(r.town) === town(a.h.town))) return skip('the record has a sale in that town that day');
     if (!a.home) return skip(a.fits ? 'more than one address fits' : 'no address');
     if (asks.some(b => b !== a && b.e === a.e)) return skip('its address fits another sale too');
+    if (record.some(r => Number(r.price) === a.h.price && same(r, a.home))) return skip('the record has this home');   // the same home at the same price is one sale, however far apart the two dates
     const all = record.concat(rows).filter(r => !r.closed_on || days(r.closed_on, a.h.date) <= SAME_HOME);
     if (all.some(r => same(r, a.home))) return skip('the record has this home');
     if (all.some(r => alike(r, a.home))) return skip('the record has one much like it');

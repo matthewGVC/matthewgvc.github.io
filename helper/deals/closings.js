@@ -411,6 +411,9 @@ async function gather(o) {
   const list = o.lines || await read(client, 'deal_sold_list', {}, 'market,address,unit,town,zip,price,closed_on');
   if (!list.length) throw plain('the sold list has not been imported yet');
   const R = require('../roster.js');
+  // without either source the sales only the MLS has would drop off the record, too few to trip the 20-row guard
+  const history = MLS.history(), elliman = await read(client, 'de_listings', MLS.MATCH, MLS.COLS);
+  if (!(history || []).length || !elliman.length) throw plain('the New Jersey sales from the MLS could not be read');
   // the map's zips only put a slip right: without them the set is still built
   const points = await client.select('deal_points', {}, 'key,zip').catch(() => []);
   return {
@@ -421,12 +424,12 @@ async function gather(o) {
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
     people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours'),
-    history: MLS.history(), elliman: await read(client, 'de_listings', MLS.MATCH, MLS.COLS)
+    history, elliman
   };
 }
 
 const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
-const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '') + (c.mls ? '; ' + c.mls + ' from the MLS' : '');
+const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '') + '; ' + c.mls + ' from the MLS';
 /* an error in words that can be logged: the database's own message may quote a row, so only its two counts are ever taken from it */
 function whyOf(e) {
   if (e && e.plain) return e.message;

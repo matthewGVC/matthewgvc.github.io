@@ -71,11 +71,14 @@
   // more that only may be a unit: "45 A" (a letter on its own, so after a street name only: "200 E 57 N" is a street), "5C East", "18/19E" (two homes joined), "Garden"
   var APART = /^(\d\S*\s+\S.*?),?\s+#?(\d{1,3})\s+([A-Z])$/i, SIDE = /^(\d\S*\s+\S.*?),?\s+#?(\d{1,3}[A-Z]{1,2}\s+(?:east|west|north|south|front|rear))$/i;
   var JOINED = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]?[\/-]\d{1,3}[A-Z]{0,2})$/i, GARDEN = /^(\d\S*\s+\S.*?)\s+(garden(?:\s+(?:apt|apartment|unit|level))?\.?)$/i, NUMBERED = /\d(?:st|nd|rd|th)?$/i;
+  // a street's name may also end in its side or a letter: "Central Park West", "Avenue U", "Hudson Yards"
+  var NAMED = /^\d\S*\s+(?:\S.*\s(?:east|west|north|south)|ave(?:nue)?\.?\s+[A-Z]|\S.*\syards)$/i;
+  function aStreet(s) { return STREET_WORD.test(s) || NUMBERED.test(s) || NAMED.test(s); }
   function mayBe(s) {
     var m = APART.exec(s), out = function (street, unit) { return ROAD.test(street) ? null : { address: street, unit: unit }; };
-    if (m) return STREET_WORD.test(m[1]) || NUMBERED.test(m[1]) ? out(m[1], m[2] + m[3]) : null;
+    if (m) return aStreet(m[1]) ? out(m[1], m[2] + m[3]) : null;
     if ((m = SIDE.exec(s))) return ORDINAL.test(m[2].split(' ')[0]) ? null : out(m[1], m[2]);
-    if ((m = GARDEN.exec(s))) return STREET_WORD.test(m[1]) ? out(m[1], m[2]) : null;
+    if ((m = GARDEN.exec(s))) return aStreet(m[1]) ? out(m[1], m[2]) : null;
     m = LAST.exec(s) || JOINED.exec(s);
     return m && !ORDINAL.test(m[2]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1])) ? out(m[1], m[2]) : null;
   }

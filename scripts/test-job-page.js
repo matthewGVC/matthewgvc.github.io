@@ -2429,12 +2429,24 @@ function part(n) {
   // the keyboard stays in the card, which comes a moment after the rest of the page
   t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5), { by_user: 'u1' })] }) }); p = t.page;
   const at = () => p.evaluate(() => { const a = document.activeElement; return a.id || a.getAttribute('data-fbadd') || a.tagName; });
-  await p.focus('#shwAdd'); await p.evaluate(() => GVC_JP.redraw()); await settle(p);
+  // the calendar read made slow, so an answer or another redraw comes before the card does
+  let slow = 0; await p.route('**/rest/v1/calendar_events*', async r => { if (slow) await new Promise(res => setTimeout(res, slow)); return r.fallback(); });
+  slow = 500; await p.focus('#shwAdd'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(250); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(1200); slow = 0;
+  check('showings: two redraws before the card is read leave the keyboard in it too', await at(), 'shwAdd');
   const kb = [await at()];
   await p.fill('#showingsCard [data-ev="s-past"] [data-fbtext]', 'Liked it'); await p.click('#showingsCard [data-ev="s-past"] [data-fbadd]'); await settle(p); kb.push(await at());
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p); kb.push(await at());
   check('showings: the keyboard stays where it was after a redraw, on the row after its feedback, on Add a showing after a Remove', kb, ['shwAdd', 's-past', 'shwAdd']);
   await t.ctx.close();
+  for (const no of [true, false]) {
+    t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), rpcSlow: 300, rpcFail: no ? { add_feedback: 'Not allowed.' } : {} }); p = t.page;
+    await p.route('**/rest/v1/calendar_events*', async r => { await new Promise(res => setTimeout(res, 1000)); return r.fallback(); });
+    const FB = '#showingsCard [data-ev="s-past"] ';
+    await p.fill(FB + '[data-fbtext]', 'Said once'); await p.click(FB + '[data-fbadd]');
+    if (no) { await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(1600); check('showings: feedback refused before the redrawn card is there: the words and the reason are on it', [await p.inputValue(FB + '[data-fbtext]'), !!(await card(p, FB + '.cal-msg'))], ['Said once', true]); }
+    else { await p.waitForTimeout(700); await p.evaluate(s => { const b = document.querySelector(s + '[data-fbadd]'); document.querySelector(s + '[data-fbtext]').value = 'Said once'; b.disabled = false; b.click(); }, FB); await p.waitForTimeout(1500); check('showings: feedback saved and the card not yet read again: another press sends nothing', sent(t).length, 1); }
+    await t.ctx.close();
+  }
   for (const [name, o] of [['marketing', { members: [{ name: 'Sydney', initials: 'S', role: 'marketing' }] }], ['an agent not on it', { members: [{ name: 'Elyse', initials: 'EG', role: 'team' }], rosterId: 'elyse-gutman' }],
       ['View as an ops manager', { init: () => sessionStorage.setItem('gvc.viewas', 'ops-nyc') }], ['View as the listing\'s agent', { init: () => sessionStorage.setItem('gvc.viewas', 'agent-nyc') }]]) {
     t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ calendar_events: SH().calendar_events, showing_feedback: SH().showing_feedback, typed_showings: [typed('w1', etDay(-6))] }) }, o));
@@ -4298,10 +4310,10 @@ function part(n) {
       t = await see(null, { rpcSlow: 1500, fixFail: no ? 'Try again in a minute.' : '' }); p = t.page;
       await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01'); await p.click('#datesSave');
       await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(700);
-      const mid = await p.$$eval('#datesBtn', b => b.every(x => x.disabled));
+      const mid = await p.$$eval('#datesBtn', b => b.map(x => x.disabled));
       await p.waitForTimeout(1600);
       check('dates: read again mid-save (' + (no ? 'refused' : 'saved') + '): ' + (no ? 'the form is back with what was typed and the reason' : 'the line says it is on its way'), [mid, t.fixes.length, await isOpen(p) === true, no ? [await p.$eval('#da-exclusiveExpiresOn', i => i.value), !!(await text(p, '#datesErr'))] : await p.$$eval('#datesLine', e => e.map(x => x.dataset.state)), t.errors],
-        [true, 1, no, no ? ['2027-09-01', true] : ['waiting'], []]);
+        [[true], 1, no, no ? ['2027-09-01', true] : ['waiting'], []]);
       await t.ctx.close();
     }
 

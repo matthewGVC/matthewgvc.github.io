@@ -162,7 +162,7 @@
         now.lock(false); now.close();
         // the save went in, but it can't be shown: said outside the form, which has closed, so nobody writes it twice
         var unseen = function () { var n = now.el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; };
-        return now.read().then(function () { var b = now.el('#shwAdd'); if (!now.typedOk()) unseen(); else if (b) b.focus(); }, unseen);
+        return now.read().then(function () { var b = now.el('#shwAdd'); if (!now.typedOk()) unseen(); else if (b) back('#shwAdd'); }, unseen);
       }, function (err) { now.lock(false); now.msg((err && err.message) || 'That didn\'t save.'); });
     }
     function save(separate) {
@@ -247,12 +247,13 @@
     }
     now = { close: closeForm, read: read, lock: lock, msg: msg, el: el, typedOk: function () { return typedOk; } };
     JP.held.wait('showingsCard');   // the card comes after the calendar is read: the keyboard goes back to it then, not to the page's More
-    var here = function () { setTimeout(function () { JP.held.came('showingsCard'); }, 0); };   // after ws-collapse.js has given the card its button
+    var here = function () { setTimeout(function () { if (host.isConnected) JP.held.came('showingsCard'); }, 0); };   // after ws-collapse.js has given the card its button
     // a deal whose calendar can't be read (no reading role, or the read failed) has no card
     read().catch(function () { host.innerHTML = ''; }).then(here);
     CAL.wire(host, function (key) {
-      if (key) delete half.boxes[key];
-      return now.read().catch(function () { /* the old card stays */ })
+      var box = key && now.el('.cal-detail[data-ev="' + CSS.escape(key) + '"] [data-fbtext]');   // emptied of what was saved; anything typed since stays
+      if (box && box.value) half.boxes[key] = box.value; else if (key) delete half.boxes[key];
+      return now.read().catch(function () { var n = now.el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; })
         .then(function () { back(key ? '[data-fbadd="' + CSS.escape(key) + '"]' : ''); });
     });
   }

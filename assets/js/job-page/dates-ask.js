@@ -200,8 +200,12 @@
   /* the page drew itself again, read the listing again, or the form was closed, while the change was on its way: it comes back as it was typed, with the reason */
   function refused(ctx) {
     var o = out;
-    if (!o || !o.why || !st.read || !$('datesBtn')) return;
+    if (!o || !o.why || !st.read) return;
     out = null;
+    if (!$('datesBtn')) {   // the listing's dates can't be changed any more (another change is on its way, say): the reason goes under the page's buttons
+      if ($('actMsg')) $('actMsg').textContent = 'The dates weren\'t changed. ' + o.why;
+      return;
+    }
     if (!isOpen()) {
       var typedIn = {}; Object.keys(o.set).forEach(function (k) { typedIn[k] = o.set[k].to || ''; });
       st.seen = o.seen; st.mine = o.mine;

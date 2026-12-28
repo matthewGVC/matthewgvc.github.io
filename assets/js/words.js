@@ -45,6 +45,7 @@
     [/\bthe helper\b/g, 'Matt\'s computer'],
     [/\bThe helper\b/g, 'Matt\'s computer'],
     [/🚧 ?/g, ''],
+    [/\bNot tracked yet\b/g, 'No steps entered yet'],   // a development's stage while none of its steps has a date
     // an Asana field's short name: what it means first, then the name to look for there
     [/\bhas no AO Date\./g, 'has no accepted offer date (AO Date in Asana).'], [/\bhas no CS Date\./g, 'has no contract signed date (CS Date in Asana).'],
     [/\ban AO Date of\b/g, 'an accepted offer date (AO Date) of'], [/\ba CS Date of\b/g, 'a contract signed date (CS Date) of'],

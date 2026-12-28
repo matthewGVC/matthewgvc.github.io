@@ -34,7 +34,14 @@ never an Errors line, in no count and in no email (Matt, 2026-12-22: "not an err
 are kept since 2026-10-21, so a listing whose price had already moved by then counts from that day. One read, 1,000 rows at most; a failed read flags nobody. A development's last finished step is
 `overview.lastDone`, written by the Asana sync (`lastDoneOf` in `helper/dev-overview.js`).
 
+## A list's own search and its filters
+The Overview, Resell and New Dev lists match what is typed with `GVC_SEEK.match` (`assets/js/seek.js`): "555 West 59th St" finds "555 W59", a house or street number is
+only ever that number, and a home finds the development it is in. It reads a street name only through `GVC_ADDR.full` (`address-aliases.js`), never its own way. The filters are kept
+with the page in the browser's history (`GVC_SEEK.keep` and `kept`), so Back from a listing brings the list back as it was left; opening the page fresh starts clean. A list with nothing in it says so and
+offers **Show everything**. Test: `node scripts/test-seek.js`, and "Back" in `scripts/test-workspace.js`.
+
 ## The search, and what is coming to market nearby
+An address is found however it is written (`assets/js/seek.js`, fetched on the first search). Signed out, there is no search button.
 One function draws every workspace search (`searchBox` in `assets/js/workspace-shell.js`): the pop-up behind Ctrl K and the header's button, and, on an agent's phone
 (720px and under), the box that opens the Overview. For a person whose New Dev board shows New Jersey or Florida (`comingUp` in `assets/js/markets.js`), a search of three
 letters or more ends with up to four pipeline lines within 10 miles, nearest first; a line whose own

@@ -25,7 +25,14 @@
 #keyList li{display:grid;grid-template-columns:1fr;gap:3px}
 #keyList .code{font-weight:600;color:var(--ink)}
 #groups > * + *{margin-top:16px}
-#showWrap:not(:empty),#leadWrap:not(:empty){margin-top:16px}
+#showWrap:not(:empty),#goneWrap:not(:empty),#leadWrap:not(:empty){margin-top:16px}
+/* after Dismiss or Bring back: what happened, with Undo. It stays until the next thing is done, never on a timer */
+#did{position:sticky;bottom:16px;z-index:30;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:16px 0 0;padding:8px 8px 8px 16px;border-radius:14px;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);box-shadow:var(--shadow-3);font-size:14px}
+#did[hidden]{display:none}
+#did span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+#did .b{min-height:40px}
+@media (max-width:720px){ #did{bottom:calc(76px + env(safe-area-inset-bottom))} #did .b{min-height:44px} #dismissed .b{min-height:44px} }
+#dismissed .why{display:block;font-size:13px;color:var(--ink-soft)}
 .card-h .n{font-size:14px;color:var(--ink-soft)}
 .mg{display:grid;grid-template-columns:216px minmax(0,1fr);gap:0 28px;border-top:1px solid var(--rule)}
 .mg:first-child,.card-h + .mg{border-top:0}
@@ -39,7 +46,7 @@
 .mm li.mline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:11px 0;font-size:15px}
 .mline > .tx{min-width:0;overflow-wrap:anywhere}
 .mline > .st,.mline > .dz,.mline > .fxf,.mline > .mnote,.mline > .msg{grid-column:1 / -1}
-.mline > .act{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-height:38px}
+.mline > .act{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;min-height:38px}
 .mline .act .b{height:36px;white-space:nowrap}
 .mline .act a.b{text-decoration:none}
 .mline .act .quiet{background:transparent;box-shadow:inset 0 0 0 1px var(--control-line);color:var(--ink)}
@@ -50,7 +57,7 @@
 .mline .code.kind{display:block;height:auto;padding:0;background:none;color:var(--ink-soft);font:600 13px/1.4 var(--gvc-font-body)}
 /* everything a line can also do */
 .ovf{position:relative;flex:none}
-.ovf > summary{list-style:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;cursor:pointer;font-size:20px;color:var(--ink)}
+.ovf > summary{list-style:none;height:40px;padding:0 12px;border-radius:10px;display:grid;place-items:center;cursor:pointer;font-size:14px;color:var(--gvc-link)}
 .ovf > summary::-webkit-details-marker{display:none}
 .ovf > summary:hover,.ovf[open] > summary{background:var(--gvc-surface-2)}
 .ovf > summary:focus-visible{outline:2px solid var(--gvc-focus,var(--sky));outline-offset:1px}
@@ -66,7 +73,7 @@
   .mg{grid-template-columns:minmax(0,1fr)} .mg > .who{padding:16px 0 0}
   .mm li.mline{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
   .mline .act .b{height:44px}
-  .ovf > summary{width:44px;height:44px}
+  .ovf > summary{height:44px}
 }
 @media (max-width:520px){ .mm li.mline{grid-template-columns:minmax(0,1fr)} .mline > .act{justify-content:space-between} }
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -131,15 +138,16 @@
       <h1 id="title">Errors</h1>
       <p id="lead"></p>
     </div>
-    <div class="seg mkt" role="group" aria-label="Market" id="mkt">
+    <div class="seg mkt" role="group" aria-label="Market" id="mkt" hidden>
       <button type="button" aria-pressed="true" data-v="">All</button><button type="button" aria-pressed="false" data-v="NYC">NYC</button><button type="button" aria-pressed="false" data-v="NJ">NJ</button><button type="button" aria-pressed="false" data-v="FL">FL</button>
     </div>
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
-  <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="leadWrap"></div>
+  <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="goneWrap"></div><div id="leadWrap"></div>
     <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
     <section class="card" id="leadDoors" aria-labelledby="ld-h" data-collapse="off" hidden></section>
+    <div id="did" hidden><span id="didT" role="status"></span><button class="b sm" type="button" id="didUndo">Undo</button><button class="b sm" type="button" id="didOk">Close</button></div>
   </div>
 </main>
 <script src="../../assets/js/markets.js"></script>
@@ -220,7 +228,7 @@
       // who claimed or fixed what (0011); missing before the migration: no claim buttons then
       rest('/match_claims?select=*').catch(function () { return null; }),
       rest('/sync_runs?select=started_at&ok=is.true&order=started_at.desc&limit=1').catch(function () { return []; }),
-      P.whoAmI().catch(function () { return {}; }),
+      P.whoAmI().then(function (w) { if (w && w.checkFailed) throw new Error(GVC_SHELL.CANT_CHECK); return w; }),   // a check that failed is never "nothing to fix": the page says it couldn't load
       // showings the calendar couldn't match (stage 10, M40): never the title, so it is not even read; a cancelled one is left out; null before migration 0032
       rest('/calendar_events?select=id,starts_at,all_day,location,market,agent_ids&property_id=is.null&cancelled=is.false&kind=in.(listing_showing,open_house)&starts_at=gte.' +
         encodeURIComponent(new Date(Date.now() - 30 * 864e5).toISOString()) + '&order=starts_at.asc&limit=500').catch(function () { return null; }),
@@ -270,9 +278,9 @@
       usageNote();
       leads();
     }, function (e) {
-      if (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message)) {
-        console.warn('Errors page: a table or column it reads is missing, so a database migration (0006 onward) has not been applied.', e.message);
-        gate('The workspace\'s database isn\'t set up yet', 'Ask Matt. Nothing is lost; this page fills in once it is.');
+      if (e.status && !e.reach && e.status !== 401 && e.status !== 403) {   // the database answered with a fault: its own words help nobody here
+        console.warn('Errors page: the database refused a read (a passing fault, or a migration that has not been applied):', e.message);
+        gate('The Errors page couldn\'t load', 'Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.', 'Reload the page'); $('gateBtn').onclick = function () { window.location.reload(); };
       } else failed(e);
     });
   }
@@ -286,31 +294,33 @@
     var d = data.drawn[it.id + '|' + it.key], li = d && $('groups').querySelector('.mline[data-id="' + CSS.escape(it.id) + '"][data-key="' + CSS.escape(it.key) + '"]');
     if (!li) return null;
     var box = document.createElement('ul'); box.innerHTML = line(it, d[0], d[1]);
-    var now = box.firstChild; li.replaceWith(now); return now;
+    var now = box.firstChild; li.replaceWith(now); keepReason(now); return now;
   }
   function line(it, fix, inJob) {
     var st = [], menu = [], main = '', here = EF ? EF.parts(it) : { btn: '', form: '', status: '' };
     if (it.id) (data.drawn = data.drawn || {})[it.id + '|' + it.key] = [fix, inJob, it];
     var ext = function (cls, url, label) { return '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener">' + esc(label) + ' ↗</a>'; };
-    var fixUrl = fix === 'Asana' ? it.asanaUrl : fix === 'DE' ? it.deUrl : null, itText = it.text;
+    var web = function (u) { return /^https:\/\//.test(u || '') ? u : null; }, asanaUrl = web(it.asanaUrl), deUrl = web(it.deUrl);   // only a real web address becomes a link
+    var fixUrl = fix === 'Asana' ? asanaUrl : fix === 'DE' ? deUrl : null, itText = it.text;
     // one button puts it right: here where the page can, else a link to where it is fixed; everything else is behind the three dots
     if (here.btn) main = here.btn;
     if (fix !== 'Roster') {
       var cls = fix === 'Asana' ? 'asana fix' : 'de fix';
       if (fixUrl) { if (main) menu.push(ext('link ' + cls, fixUrl, WHERE[fix])); else main = ext('b sm quiet ' + cls, fixUrl, WHERE[fix]); }
-      else if (!main && !it.link) main = '<span class="fix say">' + esc(WHERE[it.fixAt] || 'Fix in the workspace') + '</span>';
+      // nowhere to send them outside: one fixed here opens the page it is fixed on, and the rest says where in plain words, never as a dead button
+      else if (!main && !it.link) main = it.href && (WHERE[it.fixAt] || WHERE.Matt) === WHERE.Matt ? '<a class="b sm quiet fix here" href="../' + esc(it.href) + '">Open its page</a>'
+        : '<span class="fix say">' + esc((WHERE[it.fixAt] || WHERE.Matt).replace(/^Fix/, 'To fix')) + '</span>';
     }
     // the listing's Asana task was deleted: a link to it leads nowhere, so the button links the task that took its place
     var gone = it.code === 'M2' && it.id && it.table === 'properties' ? rowOf(it.id) : null;
     if (gone) {
-      menu = []; main = '<span class="fix say">Fix in the workspace</span>';
+      menu = []; main = '<a class="b sm quiet fix here" href="../' + esc(it.href || '') + '">Open its page</a>';
       if (relinked[it.id] || (gone.asana || {}).gid && gone.asana_gid !== gone.asana.gid) { main = ''; st.push('<span class="claim">Linked. This line goes at the next sync</span>'); }
       else if (data.canLink && L) main = '<button class="b sm primary" type="button" data-relink>Link its new task</button>';
     }
     if (it.help != null && guideOk()) menu.push('<a class="link" href="../guide/' + (it.help ? '#' + esc(it.help) : '') + '">How we name and file</a>');
-    if (it.asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', it.asanaUrl, 'Open in Asana'));
-    if (it.deUrl && fix !== 'DE') menu.push(ext('link de', it.deUrl, 'Open on DE'));
-    if (it.paste) menu.push('<button class="lnk" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy the link to paste</button>');
+    if (asanaUrl && fix !== 'Roster' && fix !== 'Asana') menu.push(ext('link asana', asanaUrl, 'Open in Asana'));
+    if (deUrl && fix !== 'DE') menu.push(ext('link de', deUrl, 'Open on DE'));
     var cl = claimOf(it), waiting = false, fixer = mayFix(it);
     if (cl && cl.fixed_at && !(Date.parse(data.lastSync) > Date.parse(cl.fixed_at))) {
       waiting = true;
@@ -343,16 +353,18 @@
     if (data.sees.view !== 'owner') itText = itText.replace(/ Matt fixes it in Asana\./, '');   // Jonathan and ops fix it themselves: the button beside the line says where
     // a line that belongs to no job: tie it to one, or set it aside (tune-up A)
     if (it.link && L) {
-      if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a job</button>'; }
+      if (data.canLink) { if (main) menu.unshift(main.replace('b sm quiet ', 'link ')); main = '<button class="b sm primary" type="button" data-link>Link to a listing</button>'; }
       menu.push('<button class="lnk" type="button" data-aside>' + (it.link.type === 'de' ? 'Not ours' : 'Ignore') + '</button>');
     }
+    // a link to paste somewhere else is copied from the line itself, before the button that goes there
+    if (it.paste) main = '<button class="b sm quiet" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy link</button>' + main;
     var full = itText, few = here.btn && EF.brief(it);
     if (few) itText = few;
     var code = '<span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span>';
     var about = code + (few ? '<span>' + esc(full) + '</span>' : '') + (it.since ? '<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>' : '') + (it.who && it.who.length ? '<span class="names">' + esc(it.who.join(', ')) + '</span>' : '');
     return '<li class="mline' + (waiting ? ' waiting' : '') + '" data-key="' + esc(it.key) + '" data-id="' + esc(it.id || '') + '" data-table="' + esc(it.table || '') + '"><span class="tx">' +
       (inJob ? '' : it.href ? '<a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' : it.job && fix !== 'Roster' ? '<b>' + esc(it.job) + '</b>. ' : '') + esc(itText) + '</span>' +
-      '<div class="act">' + main + '<details class="ovf"><summary aria-label="' + esc('More for: ' + itText) + '"><i class="ph ph-dots-three" aria-hidden="true"></i></summary><div class="ovf-m"><div class="about">' + about + '</div>' + menu.join('') + '</div></details></div>' +
+      '<div class="act">' + main + '<details class="ovf"><summary aria-label="' + esc('More for: ' + itText) + '">More</summary><div class="ovf-m"><div class="about">' + about + '</div>' + menu.join('') + '</div></details></div>' +
       (st.length ? '<div class="st">' + st.join('') + '</div>' : '') +
       (it.id ? '<div class="dz" hidden><input class="inp reason" maxlength="200" placeholder="One line: why this is fine" aria-label="Reason for dismissing">' +
       '<button class="b sm primary" type="button" data-confirm>Dismiss</button><button class="b sm" type="button" data-cancel>Cancel</button></div>' : '') + here.form + '<p class="mnote" role="status">' + (here.status || esc(info)) + '</p><p class="msg" role="alert">' + esc(note) + '</p></li>';
@@ -623,11 +635,12 @@
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
     $('showWrap').innerHTML = showingsHtml(shows);
+    $('goneWrap').innerHTML = goneHtml();
     var devs = {};
     data.devProjects.forEach(function (d) { devs[d.id] = true; });
     // no count of listings here: the Overview's "N listings need you" leaves out the claimed and the closed, so the two would disagree
     $('title').textContent = groups.some(function (g) { return g.kind === 'job' && !devs[g.id]; }) ? 'Listings to fix' : 'Errors';
-    $('lead').textContent = n ? n + ' error' + (n === 1 ? '' : 's') + ' in all' : 'No errors on jobs';
+    $('lead').textContent = n ? n + ' error' + (n === 1 ? '' : 's') + ' in all' : 'Nothing to fix on our listings';
     // a job with a closing that has gone by comes first; inside a job, that line, then stage and price
     groups.forEach(function (g) { if (g.kind === 'job') g.items = g.items.slice().sort(byRank); });
     // the late closings lead the page, before a person who has left and every other listing; the developments have a card of their own
@@ -636,12 +649,14 @@
     var of = function (test) { return groups.filter(test).map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); };
     var list = of(function (g) { return g.kind === 'left' || (g.kind === 'job' && !devs[g.id]); }), dev = of(function (g) { return g.kind === 'job' && devs[g.id]; });
     $('groups').removeAttribute('aria-busy');
-    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on jobs' : '') + '</b></div>'; return; }
+    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
     var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
+    // someone who fixes their own listings only: how many of the count are theirs, and whose the rest are
+    if (n && ownOnly && dev.length) $('lead').textContent = (n - count(dev)) + ' for you, ' + count(dev) + ' for Jonathan';
     var block = function (g, i, cut) {
       var many = g.items.length;
       var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
-        : g.kind === 'left' ? '<h3>' + esc(g.who) + ' has left the team</h3><p>Asana still names them as Point Person on ' + many + ' job' + (many === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>' : '';
+        : g.kind === 'left' ? '<h3>' + esc(g.who) + ' has left the team</h3><p>Asana still names them as Point Person on ' + many + ' listing' + (many === 1 ? '' : 's') + '. Change the Point Person in Asana.</p>' : '';
       return '<section class="mg' + (head ? '' : ' solo') + '" data-kind="' + g.kind + '"' + (cut && i >= cut ? ' hidden' : '') + '>' + (head ? '<div class="who">' + head + '</div>' : '') +
         '<ul class="mm">' + g.items.map(function (it) { return line(it, g.kind === 'roster' ? 'Roster' : it.fixAt, g.kind === 'job'); }).join('') + '</ul></section>';
     };
@@ -652,8 +667,17 @@
     $('groups').innerHTML = (list.length ? '<section class="card" id="list" data-collapse="off" aria-label="Listings to fix">' + list.map(function (g, i) { return block(g, i, cut); }).join('') +
         (cut ? '<button class="more-l" type="button" data-all>' + (list.length - cut) + ' more listings</button>' : '') + '</section>' : '') +
       fold('Developments', count(dev) + (ownOnly ? ', for Jonathan' : ''), dev, !ownOnly) +
-      fold('Not linked to a job', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
+      fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
     if (EF) EF.after();
+    // a reason half typed on one line stays through whatever is done on another
+    $('groups').querySelectorAll('.mline').forEach(keepReason);
+  }
+  var typing = {};   // the reasons being typed: line → what is in its box
+  function keepReason(li) { var k = lineKey(li), i = li.querySelector('input.reason'); if (i && k in typing) { i.value = typing[k]; li.querySelector('.dz').hidden = false; } }
+  function lineKey(li) { return [li.dataset.table, li.dataset.id, li.dataset.key].join('|'); }
+  function shutReason(li) {
+    delete typing[lineKey(li)];
+    li.querySelector('.dz').hidden = true; li.querySelector('.msg').textContent = ''; li.querySelector('.ovf > summary').focus();
   }
 
   /* dismiss: a one-line reason, stored on the job's match.dismissed[key] with the values it was dismissed at */
@@ -666,8 +690,8 @@
     var table = li.dataset.table, id = li.dataset.id, key = li.dataset.key;
     var row = (table === 'dev_projects' ? data.devProjects : data.properties).filter(function (x) { return x.id === id; })[0];
     var item = row && ((row.match || {}).list || []).filter(function (m) { return (m.key || m.code) === key; })[0];
-    if (!item) { msg.textContent = 'This mismatch has changed since the page loaded. Reload the page.'; return; }
-    busy = true; msg.textContent = 'Saving…';
+    if (!item) { msg.textContent = 'This line has changed since the page loaded. Reload the page.'; return; }
+    busy = true; msg.textContent = 'Saving…'; $('did').hidden = true;
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
     // the dismissal carries the person's own name; when it can't be read it is refused, never credited to someone else
     P.whoAmI().then(function (me) {
@@ -681,13 +705,15 @@
       return P.call('/rest/v1/' + table + '?id=eq.' + encodeURIComponent(id) + '&version=eq.' + encodeURIComponent(row.version), {
         method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ match: match })
       }).then(function (rows) {
-        if (!rows || !rows.length) throw new Error('Someone changed this job meanwhile. Reload the page and dismiss it again.');
+        if (!rows || !rows.length) throw new Error('Someone changed this listing meanwhile. Reload the page and dismiss it again.');
         var c = {};
         c[OWNER[table]] = id;
-        Object.assign(c, { field: 'match', old_value: key, new_value: null, note: 'Mismatch dismissed: ' + item.text + ' Reason: ' + reason, source: 'match' });
-        return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { busy = false; return load(); }, function (e) {
+        Object.assign(c, { field: 'match', old_value: key, new_value: null, note: 'Dismissed: ' + item.text + ' Reason: ' + reason, source: 'match' });
+        delete typing[lineKey(li)];
+        var one = { table: table, id: id, key: key };
+        return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { busy = false; return load().then(function () { said('Dismissed. It is under Dismissed, further down, if you need it again.', one); }); }, function (e) {
           busy = false;
-          return load().then(function () { $('lead').textContent = 'Dismissed, but the change log didn\'t save (' + e.message + '). There\'s nothing to redo.'; });
+          return load().then(function () { said('Dismissed, but the change log didn\'t save (' + e.message + '). There\'s nothing to redo.', one); });
         });
       });
     }).catch(function (e) {
@@ -710,6 +736,65 @@
     if (!r || busy) return;
     msg.textContent = '';
     L.openForJob({ row: r, type: 'asana', name: nameOf(r) }).then(function (ok) { if (ok) { relinked[r.id] = true; load(); } }, function (e) { msg.textContent = e.message; });
+  }
+  /* what just happened, in one line at the foot of the screen; one: the line Undo brings back */
+  var undo = null;
+  function said(t, one) {
+    undo = one || null; $('did').hidden = false; $('didUndo').disabled = false; $('didT').textContent = t; $('didUndo').hidden = !undo;
+    (undo ? $('didUndo') : $('didOk')).focus({ preventScroll: true });
+  }
+  $('didOk').addEventListener('click', function () { undo = null; $('did').hidden = true; $('didT').textContent = ''; $('title').tabIndex = -1; $('title').focus({ preventScroll: true }); });
+  $('didUndo').addEventListener('click', function () { if (undo) bringBack(undo, this); });
+  $('goneWrap').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-back]'); if (!b) return;
+    var li = b.closest('.mline'); bringBack({ table: li.dataset.table, id: li.dataset.id, key: li.dataset.key }, b);
+  });
+  /* a dismissed line back on the list: that one entry is taken out of match.dismissed, by its key, from the row as it is now and
+     only if nobody changes it meanwhile (the same version check as Dismiss). The desktop app keeps the entries as the pages leave them */
+  function bringBack(one, b) {
+    if (busy) return;
+    busy = true; b.disabled = true;
+    var at = '/rest/v1/' + one.table + '?id=eq.' + encodeURIComponent(one.id), item = null, END = {};
+    var again = function (t) { busy = false; return load().then(function () { said(t); }); };
+    P.whoAmI().then(function (me) { if (!me || me.checkFailed || !me.name) throw new Error(NO_SIGN_IN); }, function () { throw new Error(NO_SIGN_IN); })
+      .then(function () { return P.call(at + '&select=id,version,match'); })
+      .then(function (rows) {
+        var row = rows && rows[0], match = row && row.match;
+        if (!match || !(match.dismissed || {})[one.key]) return again('This one was already brought back.').then(function () { throw END; });
+        item = (match.list || []).filter(function (m) { return (m.key || m.code) === one.key; })[0] || null;
+        match = JSON.parse(JSON.stringify(match)); delete match.dismissed[one.key];
+        return P.call(at + '&version=eq.' + encodeURIComponent(row.version), { method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ match: match }) });
+      }).then(function (rows) {
+        if (!rows || !rows.length) return again('Someone changed this listing meanwhile, so nothing was saved. The page is up to date now: try again.');
+        var c = {}, t = item ? 'Back on the list.' : 'This one is already fixed, so it isn\'t back on the list. If it goes wrong again, it will show here.';
+        c[OWNER[one.table]] = one.id;
+        Object.assign(c, { field: 'match', old_value: null, new_value: one.key, note: 'Brought back: ' + (item ? item.text : NAME(one.key.split(':')[0]) + ', already fixed'), source: 'match' });
+        return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify(c) }).then(function () { return again(t); }, function (e) { return again(t + ' The change log didn\'t save (' + e.message + '). There\'s nothing to redo.'); });
+      }).catch(function (e) {
+        if (e === END) return;
+        busy = false; b.disabled = false; said('Couldn\'t bring it back: ' + e.message, one === undo ? one : null);
+      });
+  }
+  /* the lines this person could dismiss and that are dismissed now: the same rows, homes, states and market as the list above, with
+     only the hidden lines on them. One since fixed, or changed (so back on the list already), isn't one of them */
+  function goneHtml() {
+    var found = {}, only = function (table) { return function (r) {
+      var m = r.match || {}, d = m.dismissed || {}, on = M.applyDismissed(m.list, d), off = (m.list || []).filter(function (x) { return on.indexOf(x) === -1; });
+      off.forEach(function (x) { var k = x.key || x.code; found[table + '|' + r.id + '|' + k] = d[k]; });
+      return Object.assign({}, r, { match: { list: off, dismissed: {} } });
+    }; };
+    var props = data.properties.map(only('properties')), devs = data.devProjects.map(only('dev_projects')), S = data.sees;
+    if (!Object.keys(found).length) return '';
+    var jobs = W.buildJobs({ properties: props, pitches: [], devProjects: devs, changes: [] }, today)
+      .filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && S.inList(j) && S.errorInScope({}, j) && (!market || j.market === market); });
+    var items = W.matchByJob(jobs, [], []).reduce(function (a, g) { return a.concat(g.items); }, []);
+    if (!items.length) return '';
+    return '<section class="card" id="dismissed" data-kind="dismissed"><div class="card-h"><div><h2>Dismissed</h2></div><span class="n">' + items.length + '</span></div><ul class="mm">' + items.map(function (it) {
+      var d = found[it.table + '|' + it.id + '|' + it.key] || {};
+      return '<li class="mline" data-key="' + esc(it.key) + '" data-id="' + esc(it.id) + '" data-table="' + esc(it.table) + '"><span class="tx"><a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' + esc(it.text) +
+        '<span class="why">' + esc((d.by || 'Someone') + (d.at ? ', ' + W.fmtDay(d.at) : '') + ': ') + '<span data-words="raw">' + esc(d.reason || '') + '</span></span></span>' +
+        '<div class="act"><button class="b sm quiet" type="button" data-back aria-label="' + esc('Bring back: ' + it.job + '. ' + it.text) + '">Bring back</button></div></li>';
+    }).join('') + '</ul></section>';
   }
   function asideLine(li) {
     var it = data.links[li.dataset.key], msg = li.querySelector('.msg');
@@ -753,11 +838,11 @@
     if (EF && was && EF.click(b, li, was[2])) return;
     if (b.hasAttribute('data-copy')) {
       var v = b.dataset.copy;
-      (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Select the link to copy it'; });
+      (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () { b.textContent = 'Copied'; }, function () { window.prompt('Copy this link:', v); });
     } else if (b.hasAttribute('data-dismiss')) {
-      b.closest('details').open = false; li.querySelector('.dz').hidden = false; li.querySelector('input.reason').focus();
+      b.closest('details').open = false; li.querySelector('.dz').hidden = false; li.querySelector('input.reason').focus(); typing[lineKey(li)] = li.querySelector('input.reason').value;
     } else if (b.hasAttribute('data-cancel')) {
-      li.querySelector('.dz').hidden = true; li.querySelector('.msg').textContent = ''; li.querySelector('.ovf > summary').focus();
+      shutReason(li);
     } else if (b.hasAttribute('data-confirm')) dismiss(li);
     else if (b.hasAttribute('data-make')) makeFolder(li);
     else if (b.hasAttribute('data-claim')) claimSet(li, { claimed_at: new Date().toISOString() });
@@ -772,7 +857,9 @@
     var d = e.key === 'Escape' && document.querySelector('.ovf[open]');
     if (d) { d.open = false; d.querySelector('summary').focus(); }
   });
+  $('groups').addEventListener('input', function (e) { if (e.target.matches('input.reason')) typing[lineKey(e.target.closest('.mline'))] = e.target.value; });
   $('groups').addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && e.target.closest('.dz')) { e.preventDefault(); shutReason(e.target.closest('.mline')); return; }
     if (e.key === 'Enter' && e.target.classList.contains('reason')) { e.preventDefault(); dismiss(e.target.closest('.mline')); }
   });
 

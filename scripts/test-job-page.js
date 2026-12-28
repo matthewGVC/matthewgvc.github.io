@@ -4825,6 +4825,7 @@ function part(n) {
     await go(sched(), '/workspace/job/?dev=619-example-ave', { members: JAMES });
     let v = await see();
     check('schedule, an ops manager: next is the next step ahead, never an optional or late one', [v.next, /Close on Property/.test(v.body), v.body.includes('Roofing crew booked'), t.errors], ['Set up LLC for property', true, true, []]);
+    check('schedule: what is late starts with the longest late, as the Overview\'s "First late step" says', v.late, ['Close on Property', 'Roofing']);
     await t.ctx.close();
     await go(sched(), '/workspace/job/?dev=619-example-ave', { members: MARLI });
     v = await see();

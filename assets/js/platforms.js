@@ -248,7 +248,7 @@
       'Licensed music for videos.', '', 'No renewal since; Artlist is used instead.')
   ];
 
-  var FUB_WORDS = { yes: 'Feeds Follow Up Boss', past: 'Used to feed Follow Up Boss', 'in': 'Works inside Follow Up Boss' };
+  var FUB_WORDS = { yes: 'Sends leads to Follow Up Boss', past: 'Used to send leads to Follow Up Boss', 'in': 'Works inside Follow Up Boss' };
 
   function groupOf(id) { return GROUPS.filter(function (g) { return g[0] === id; })[0] || null; }
   function inGroup(id) { return LIST.filter(function (x) { return x.group === id; }); }

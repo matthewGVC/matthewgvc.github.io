@@ -49,7 +49,7 @@ const list = page => page.evaluate(sel => {
 
 /* the same button on another page of the same family (every listing's page, say) is pressed once a person and size */
 const family = n => /^(job|dev)-/.test(n) ? 'job' : /^cheat/.test(n) ? 'cheat' : n;
-const mark = (w, b) => [w.who, w.size, b.id === 'wsMe' || /Search jobs|Sign out|Show me around|View as/i.test(b.words + (b.way || []).map(x => x.words || x).join()) ? 'every page' : family(w.page || w.name), kindOf(b), (b.way || []).map(x => String(x.words || x).replace(/\d+/g, '#')).join('>')].join('|');
+const mark = (w, b) => [w.who, w.size, b.id === 'wsMe' || /Search addresses|Sign out|Show me around|View as/i.test(b.words + (b.way || []).map(x => x.words || x).join()) ? 'every page' : family(w.page || w.name), kindOf(b), (b.way || []).map(x => String(x.words || x).replace(/\d+/g, '#')).join('>')].join('|');
 const kindOf = b => [b.tag, b.cls, b.id, b.words.replace(/\d+/g, '#').slice(0, 24)].join('|');
 /* where that button is now: a page that draws in another order must not have a different one pressed */
 const where = async (page, b) => { const x = (await list(page).catch(() => [])).filter(y => kindOf(y) === kindOf(b))[0]; return x ? x.i : b.i; };

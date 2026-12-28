@@ -23,7 +23,6 @@
 
   // the Cheat Sheet's columns (workspace/cheat-sheet/index.html): what buildJobs reads of a listing
   var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
-  var UNK_MAX = 4;   // the muted line names this many unknown facts, then "and 3 more": it stays one quiet line
   // the order a buyer asks in: these come first in a section's unknown line, the rest follow in the model's order
   var ASKED = ['flipTax', 'maxFinancing', 'petPolicy', 'subletPolicy', 'storage', 'bikes'];
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,7 +54,7 @@
     unk = unk.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return rank(a.r) - rank(b.r) || a.i - b.i; }).map(function (x) { return x.r; });
     return '<section class="bd-sec' + (sec.title === 'Building costs' ? ' is-costs' : '') + '" data-sec="' + esc(sec.title) + '"><h2>' + esc(sec.title) + '</h2>' +
       (known.length ? '<dl>' + known.map(function (r) { return '<div class="bd-row" data-name="' + esc(r.name) + '"><dt>' + esc(r.label) + '</dt><dd>' + esc(r.text) + '</dd></div>'; }).join('') + '</dl>' : '') +
-      (unk.length ? '<p class="bd-unk">Not known yet: ' + esc(unk.slice(0, UNK_MAX).map(function (r) { return lower(r.label); }).join(', ') + (unk.length > UNK_MAX ? ', and ' + (unk.length - UNK_MAX) + ' more' : '')) + '</p>' : '') + '</section>';
+      (unk.length ? '<p class="bd-unk">Not known yet: ' + esc(unk.map(function (r) { return lower(r.label); }).join(', ')) + '</p>' : '') + '</section>';
   }
 
   // "Co-op · 1931 · 14 stories · 120 units": the known ones among the four, in that order
@@ -86,8 +85,8 @@
       }).join('') + '</ul></section>' : '';
     var sub = subLine(secs);
     var html = '<div class="bd" id="bdMain"><header class="bd-head"><h1>' + esc(building.label || building.key || 'Building') + '</h1>' + (sub ? '<p class="bd-sub" id="bdSub">' + esc(sub) + '</p>' : '') + '</header>' +
-      (knownN ? secs.map(sectionHtml).join('') + hereHtml + beforeHtml + (S.can('editFacts') ? '<p class="bd-edit" id="bdEdit">To change a fact, open one of the listings above.</p>' : '')
-        : hereHtml + '<p class="bd-empty" id="bdNoFacts">' + (S.can('editFacts') ? 'Nothing on file yet. Open one of its listings and add what you learn: flip tax, financing, pets.' : 'Nothing on file for this building yet.') + '</p>' + beforeHtml) + '</div>';
+      (knownN ? secs.map(sectionHtml).join('') + hereHtml + beforeHtml + (S.can('editFacts') ? '<p class="bd-edit" id="bdEdit">To change a fact, open a listing above and change it on that listing\'s page.</p>' : '')
+        : hereHtml + '<p class="bd-empty" id="bdNoFacts">' + (S.can('editFacts') ? 'Nothing on file yet. Open one of its listings and add what you learn: flip tax, financing, pets.' : 'Nothing on file for this building yet. If you learn something, tell your ops manager.') + '</p>' + beforeHtml) + '</div>';
     return { html: html, known: knownN, unknown: unkN, here: live.length, before: before.length };
   }
 

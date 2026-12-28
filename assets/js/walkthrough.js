@@ -30,17 +30,19 @@
   var STEPS = {
     overview: [
       // optional: an agent's phone opens on this box; it isn't shown on a computer
-      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', noPage: 'newdev', text: 'Type an address or a building to find a job.' },
-      { id: 'findNear', target: '#wsFind', views: ['agent'], page: 'newdev', optional: true, title: 'Search', text: 'Type an address or a town to find a job, and what is coming to market nearby.' },
+      { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', noPage: 'newdev', text: 'Type an address or a building to find a listing.' },
+      { id: 'findNear', target: '#wsFind', views: ['agent'], page: 'newdev', optional: true, title: 'Search', text: 'Type an address or a town to find a listing, and what is coming to market nearby.' },
       // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
       { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
       { id: 'toMake', target: '#makeCard', optional: true, title: 'What to make next', text: 'Each listing\'s next piece, and whether its facts can go on it.' },
       { id: 'needs', target: '#needCard', title: 'Needs you', text: 'What is late, showings waiting for feedback, and what there is to fix. Click a line to open it.' },
-      { id: 'coming', target: '#upCard', title: 'Next two weeks', text: 'The dates ahead. Click a line to open its job.' },
-      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your deals first', text: 'The deals you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
-      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every job', text: 'By stage, in the order a deal moves. Each line shows the next date, and a red mark when something needs fixing. Click one to open its page.' },
-      { id: 'search', target: '#wsSearch', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a job', text: 'Type an address or a unit.' },
-      { id: 'searchOwn', target: '#wsSearch', views: ['agent'], optional: true, title: 'Find a job', text: 'Type an address or a unit.' },   // not on a phone, where the search box at the top does this
+      { id: 'coming', target: '#upCard', title: 'Next two weeks', text: 'The dates ahead. Click a line to open its listing.' },
+      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your listings first', text: 'The listings you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every listing and development', text: 'By stage, in the order a deal moves. Each line shows the next date, and how many things there are to fix. Click one to open its page.' },
+      { id: 'search', target: '#wsSearch', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a listing', text: 'Type an address or a unit.' },
+      { id: 'searchOwn', target: '#wsSearch', views: ['agent'], optional: true, title: 'Find a listing', text: 'Type an address or a unit.' },   // not on a phone, where the search box at the top does this
+      { id: 'newDev', target: '.nav a[href$="new-dev/"]', page: 'newdev', optional: true, title: 'New Dev', text: 'Every development: how far the build is, and how many homes are left.' },
+      { id: 'cheat', target: '.nav a[href$="cheat-sheet/"]', optional: true, title: 'Cheat Sheet', text: 'A New York listing\'s facts and its building\'s rules on one page, for when a buyer asks.' },
       { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read or add showing feedback.' },
       { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read it.' },
       { id: 'errors', target: '.nav a[href$="match/"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
@@ -49,13 +51,13 @@
     // a listing's page, in page order, top to bottom
     job: [
       { id: 'stages', target: '#stagesCard', title: 'Where it stands', text: 'The stage it is in, since when, and what is next. All dates opens every date the deal has, done or planned.' },
-      { id: 'kit', target: '#kitHost', title: 'Marketing', text: 'Every piece for this job, one line each, and when it was made. Click a line to open its file or copy its Drive link.' },
+      { id: 'kit', target: '#kitHost', title: 'Marketing', text: 'Every piece for this listing, one line each, and when it was made. Click a line to open its file or copy its Drive link.' },
       { id: 'facts', target: '#factsHost', title: 'The facts', can: 'editFacts', text: 'All facts opens the whole list, and Add a fact only the empty ones. Click a value to change it. The zip and the lot size go on to Asana too; building facts change for every unit in the building.' },
       { id: 'sellers', target: '#sellersHost', title: 'Seller and attorney', can: 'editSellers', text: 'Type who is selling and who their attorney is, for New York listings. It shows on the Cheat Sheet and is never printed.' },
       { id: 'factsRead', target: '#factsHost', title: 'The facts', cannot: 'editFacts', text: 'Price, size and the rest. All facts opens the whole list. To change one, ask Jonathan or your ops manager.' },
       { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
       { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },
-      { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this job.' }
+      { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this page.' }
     ],
     // the screen Cheat Sheet (stage 7): a step whose target isn't drawn (no listing picked yet, no seller block for the shared sign-in) is skipped
     cheat: [
@@ -63,7 +65,7 @@
       { id: 'closed', target: '#csClosedL', views: ['owner', 'full', 'ops'], title: 'Sold and archived', text: 'The list shows New York listings that are live now. Tick this to include the sold and archived ones.' },
       { id: 'halves', target: '#csBar', title: 'Apartment and building', text: 'Two halves: this apartment\'s own numbers, and the building\'s costs, rules and keys, the same for every apartment in it. Tap one to jump to it.' },
       { id: 'sellers', target: '#csSellers', title: 'Seller and attorney', can: 'readSellers', text: 'Who is selling and who their attorney is. For the team to read on screen only: it is never printed.' },
-      { id: 'jobLink', target: '#csJobLink', title: 'Change a fact', text: 'This page only reads. To change a fact, open the listing\'s job page.' },
+      { id: 'jobLink', target: '#csJobLink', title: 'Change a fact', text: 'This page only reads. To change a fact, open the listing\'s own page.' },
       { id: 'print', target: '#csPrint', title: 'Print', text: 'Opens the one-page printed sheet for this listing.' }
     ],
     // a development's page: a step whose card this development doesn't have is skipped
@@ -77,7 +79,7 @@
       { id: 'milestones', target: '#devCardHost', views: ['agent', 'shared'], title: 'Facts and milestones', text: 'Where it is and what it is. All facts and milestones opens the rest, with the day each step happened.' },
       { id: 'notes', target: '#logHost', title: 'Notes', views: ['owner', 'full', 'ops'], text: 'Add a note for the team. Every change made here is listed below it.' },
       { id: 'notesOwn', target: '#logHost', title: 'Notes', views: ['agent'], text: 'Add a note for the team.' },
-      { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this job.' }
+      { id: 'notesRead', target: '#logHost', title: 'Notes', views: ['shared'], text: 'The team\'s notes on this page.' }
     ]
   };
 

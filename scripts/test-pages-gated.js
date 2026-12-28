@@ -54,7 +54,7 @@ const WHO = {
   marketing: { name: 'Sydney Test', initials: 'ST', role: 'marketing' },
   site: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'], site: true }   // 0041: the members read is empty for him, my_member answers
 };
-const REFUSAL = 'This page isn\'t part of your workspace. Go to the Overview';
+const REFUSAL = 'This page isn\'t part of your workspace. If you need it, ask Matt. Go to the Overview';
 
 async function openPage(browser, who, p) {
   const ctx = await browser.newContext();

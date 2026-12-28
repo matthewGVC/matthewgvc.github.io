@@ -5,7 +5,7 @@
      - this file, on the PC: every ten minutes it leaves one row in sync_state (kind 'heartbeat'; the database stamps the time), and it emails Matt when a job
        keeps failing, and when the app is back after a long silence;
      - .github/workflows/watch.yml, on GitHub: it asks the database once an hour whether that row is fresh (helper_pulse(),
-       which answers 'ok', 'quiet' or 'mail' and nothing else) and fails once when it isn't, which makes GitHub email Matt.
+       which answers 'ok', 'quiet' or 'mail' and nothing else) and opens one issue assigned to him when it isn't, which makes GitHub email Matt.
      Each watches the other: once a day this file asks GitHub whether that hourly check is still switched on (GitHub switches one off
      after 60 days without a change to the repo), and a "no" is told like any failing job.
    The beat comes from the runner's own tick, so an app that is running but stuck in one job goes quiet too.

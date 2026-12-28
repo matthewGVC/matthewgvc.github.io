@@ -188,7 +188,7 @@
       f + '{padding:12px 20px;border-bottom:1px solid var(--ui-rule);font-size:13px}' +
       f + ' h3{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ui-ink-soft)}' +
       f + ' .jf{padding:5px 0;border-top:1px solid var(--ui-rule)}' + f + ' .jf:first-of-type{border-top:0}' +
-      f + ' .jl{display:inline-block;min-width:118px;color:var(--ui-ink-soft)}' + f + ' .jv{font-weight:600;color:var(--navy)}' +
+      f + ' .jl{display:inline-block;box-sizing:border-box;min-width:118px;padding-right:8px;color:var(--ui-ink-soft)}' + f + ' .jv{font-weight:600;color:var(--navy)}' +
       f + ' .chip{display:inline-block;margin-left:6px;padding:0 6px;border:1px solid var(--ui-rule);border-radius:9px;font-size:11px}' +
       f + ' .jfo,' + f + ' .jfe{color:var(--ui-ink-soft);font-size:12px;margin-top:2px}' + f + ' .jfw{font-size:12px;margin-top:2px;font-weight:600}' +
       f + ' .jfw::before{content:"\\26A0  "}' + f + ' .jfe label{margin-left:8px}' +

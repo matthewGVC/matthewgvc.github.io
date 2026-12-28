@@ -80,7 +80,7 @@
     var DS = global.GVC_DEAL_SHEET, who = sees(ctx), mp = DS.marketPart(who);
     S.asked = true;
     if (mp === null) return;
-    global.GVC_PROPS.call('/rest/v1/deal_records?place_id=eq.' + encodeURIComponent(ctx.row.place_id) + '&or=(gone_at.is.null,fell_at.not.is.null)&select=' + COLS + '&limit=10' + mp).then(function (rows) {
+    global.GVC_PROPS.call('/rest/v1/deal_records?place_id=eq.' + encodeURIComponent(ctx.row.place_id) + '&or=(gone_at.is.null,fell_at.not.is.null)&select=' + COLS + '&order=fell_at.desc.nullsfirst&limit=10' + mp).then(function (rows) {
       if (S.id !== id) return;
       S.rows = (rows || []).filter(function (r) { return r && DS.isId(r.id); }).slice(0, 10)
         .sort(function (a, b) { return String(b.closing_date || b.contract_date || '').localeCompare(String(a.closing_date || a.contract_date || '')); });

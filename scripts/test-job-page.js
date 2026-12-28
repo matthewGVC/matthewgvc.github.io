@@ -4528,7 +4528,7 @@ function part(n) {
         const out = []; for (const t of ['https://drive.google.com/file/d/X/view', 'G:\\Shared drives\\Sample']) {
           const el = document.createElement('p'); document.querySelector('main').appendChild(el); scrollTo(0, 0);
           await GVC_JP.drive.copy(t, 'ok', el); const seen = () => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; };
-          for (let i = 0; i < 40 && !seen(); i++) await new Promise(r => setTimeout(r, 100));   // the page glides there
+          for (let i = 0; i < 100 && !seen(); i++) await new Promise(r => setTimeout(r, 100));   // the page glides there, slowly while every test runs at once
           out.push([el.textContent.includes(t), seen()]); } return out; }), [[true, true], [true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }

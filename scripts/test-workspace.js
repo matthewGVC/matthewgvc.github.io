@@ -864,8 +864,10 @@ function part(n) {
     check('Beta: hidden on the narrow rail with the name', await spp.$eval('.brand .beta', b => b.getBoundingClientRect().width), 0);
     await spp.setViewportSize({ width: 375, height: 812 });
   }
-  await spp.waitForSelector('#list .rs');   // the page draws its rows again for the new width a moment after the window changes
-  check('Resell: phone, rows as cards with no sideways scroll', [await spp.$$eval('#list .rs', e => e.length > 0 && e.every(x => getComputedStyle(x).display === 'grid')), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
+  /* it failed twice in the full run on 2026-12-28 and never alone: given 10 seconds to come right, and it says what it saw if it doesn't */
+  const rowsAre = await spp.evaluate(async () => { const at = () => { const e = [...document.querySelectorAll('#list .rs')]; return e.length > 0 && e.every(x => getComputedStyle(x).display === 'grid') ? true : [e.length, [...new Set(e.map(x => getComputedStyle(x).display))].join(), innerWidth].join(' '); };
+    for (let i = 0; i < 100 && at() !== true; i++) await new Promise(r => setTimeout(r, 100)); return at(); });
+  check('Resell: phone, rows as cards with no sideways scroll', [rowsAre, await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.isVisible('.tbl')], [true, true, false]);
   check('phone: four tabs and More sit in one row, none cut off, each 44px or more', await spp.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length), r = on.map(a => a.getBoundingClientRect());
     return [on.map(a => a.title), new Set(r.map(x => Math.round(x.top))).size, on.every(a => a.scrollWidth <= a.clientWidth + 1), r.every(x => x.width >= 44 && x.height >= 44)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], 1, true, true]);

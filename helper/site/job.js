@@ -58,7 +58,14 @@ async function waiting(framer, seen) {
 const bare = l => l.replace(/ #\w*$/, '');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const codeOf = list => (list.length ? require('crypto').createHash('sha256').update(list.join('\n')).digest('hex').slice(0, 8) : '');
-const some = w => w.slice(0, 8).map(bare).join(', ') + (w.length > 8 ? ' and ' + (w.length - 8) + ' more' : '');
+/* one waiting line in words a person can act on: these reach Matt's email */
+const KINDS = { Property: 'home', Blog: 'blog post', 'Team Members': 'team member', Locations: 'location', FAQs: 'question', Testimonials: 'testimonial' };
+const said = l => {
+  const m = /^(new|gone|edited) (.+?)\/(.*)$/.exec(bare(l)), p = /^(added|removed|modified) (.*)$/.exec(l);
+  if (m) return ({ new: 'a new ', gone: 'a removed ', edited: 'a changed ' })[m[1]] + (KINDS[m[2]] || m[2] + ' entry') + ' (' + m[3].replace(/-/g, ' ') + ')';
+  return p ? (p[1] === 'modified' ? 'an edited' : p[1] === 'added' ? 'a new' : 'a removed') + ' page (' + p[2] + ')' : l;
+};
+const some = w => w.slice(0, 8).map(said).join(', ') + (w.length > 8 ? ' and ' + (w.length - 8) + ' more' : '');
 
 async function newest(framer) { for await (const x of framer.listDeployments(1)) return x.id; return ''; }
 
@@ -69,7 +76,7 @@ const isBehind = info => !info.production || !info.staging || info.staging.deplo
 async function others(framer, state, yes, w) {
   const info = await framer.getPublishInfo(), id = await newest(framer);
   const why = [];
-  if (w.length && codeOf(w) !== yes.waiting) why.push('changes are waiting in Framer, someone\'s edits or an update of ours that didn\'t finish: ' + some(w) + '. A person has to look at them first (code ' + codeOf(w) + ').');
+  if (w.length && codeOf(w) !== yes.waiting) why.push('these are waiting to be published, someone\'s edits or an update of ours that didn\'t finish: ' + some(w) + '. A person has to look at them first (code ' + codeOf(w) + ').');
   /* with no test address, Framer's publish goes straight to the real one */
   if (!info.staging) return 'Framer shows no test address for it, so a new version would go straight to the real one.';
   const behind = isBehind(info);

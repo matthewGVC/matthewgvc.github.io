@@ -55,7 +55,7 @@ const st = h => JSON.parse(fs.readFileSync(path.join(h, 'site-run.json'), 'utf8'
   check('the next day, with nothing new: nothing is written or published', [r.ok, r.added, f.log], [true, 0, ['closed']]);
 
   f = site({ changed: ['/about'] }); r = await go(f, home());
-  check('someone\'s waiting edits stop it, by name, before any write', [/waiting in Framer.*added \/about/.test(r.aborted), f.log], [true, ['closed']]);
+  check('someone\'s waiting edits stop it, by name, before any write', [/waiting to be published.*new page \(\/about\)/.test(r.aborted), f.log], [true, ['closed']]);
   f = site({ versions: ['old', 'theirs'] }); h = home(); r = await go(f, h);
   check('so does a version on the test address only', [/holds a version.*theirs/.test(r.aborted), f.log], [true, ['closed']]);
   check('a person\'s yes to that version, and to no other, lets it on', [(await go(site({ versions: ['old', 'theirs'] }), home(), { staged: 'other' })).ok, (await go(f, home(), { staged: 'theirs' })).ok], [false, true]);
@@ -80,13 +80,13 @@ const st = h => JSON.parse(fs.readFileSync(path.join(h, 'site-run.json'), 'utf8'
   /* Framer names no edits to its lists (the real site, 2026-12-28), so ours are found by comparing with what was last published */
   f = site({ quiet: true }); h = home(); r = await go(f, h); check('with a Framer that names no list edits, a run still goes live', [r.ok, f.live], [true, 'v1']);
   f.blog.push('Half written'); f.log.length = 0; r = await go(f, h, Object.assign({}, another, next(6)));
-  check('...and a blog post someone added since isn\'t published with ours', [/new Blog\/half-written/.test(r.aborted), f.log], [true, ['closed']]);
+  check('...and a blog post someone added since isn\'t published with ours', [/new blog post \(half written\)/.test(r.aborted), f.log], [true, ['closed']]);
   f = site({ quiet: true }); h = home(); was = f.homes.addItems; f.homes.addItems = async a => { await was(a); throw new Error('Connection closed'); }; await go(f, h); f.homes.addItems = was;
-  r = await go(f, h, next(6)); check('a home written but never published isn\'t called a success the next day', [r.ok, /new Property\/2-test/.test(r.aborted), f.live], [false, true, 'old']);
+  r = await go(f, h, next(6)); check('a home written but never published isn\'t called a success the next day', [r.ok, /new home \(2 test/.test(r.aborted), f.live], [false, true, 'old']);
   r = await go(f, h, { byHand: true, waiting: /code (\w+)/.exec(r.aborted)[1] }); check('...and a person\'s yes publishes it', [r.ok, f.live], [true, 'v1']);
-  f = site({ quiet: true }); was = f.homes.addItems; f.homes.addItems = async a => { await was(a); f.blog.push('Mine'); }; r = await go(f, home()); check('a blog post added while we write stops it', [/new Blog\/mine/.test(r.threw), f.live], [true, 'old']);
+  f = site({ quiet: true }); was = f.homes.addItems; f.homes.addItems = async a => { await was(a); f.blog.push('Mine'); }; r = await go(f, home()); check('a blog post added while we write stops it', [/new blog post \(mine\)/.test(r.threw), f.live], [true, 'old']);
   f = site({ quiet: true }); r = await go(f, home(), { look: async () => { f.items[1].fieldData.Price = { type: 'string', value: 'x' }; return '<!-- Published x -->'; } }); check('so does a home of ours changed after our check', [/during the update/.test(r.threw), f.log.includes('publish')], [true, false]);
-  f = site({ quiet: true }); h = home(); await go(f, h); f.blog.push('Theirs'); f.versions.push('person'); f.live = 'person'; r = await go(f, h, Object.assign({}, another, next(6))); check('list edits a person published themselves, or made after, wait for a yes', [/new Blog\/theirs/.test(r.aborted), f.live], [true, 'person']);
+  f = site({ quiet: true }); h = home(); await go(f, h); f.blog.push('Theirs'); f.versions.push('person'); f.live = 'person'; r = await go(f, h, Object.assign({}, another, next(6))); check('list edits a person published themselves, or made after, wait for a yes', [/new blog post \(theirs\)/.test(r.aborted), f.live], [true, 'person']);
   r = await go(f, h, { byHand: true, waiting: /code (\w+)/.exec(r.aborted)[1] }); const after = await go(f, h, Object.assign({}, another, next(7))); check('...and after the yes the daily run goes on by itself', [r.ok, after.ok, after.added], [true, true, 1]);
   f = site({ quiet: true }); h = home(); await go(f, h); f.versions.push('person'); f.live = 'person'; r = await go(f, h, Object.assign({}, another, next(6))); check('a page a person published, with no list edit, doesn\'t stop it', [r.ok, r.added], [true, 1]);
   f = site({ quiet: true }); h = home(); r = await go(f, h, { look: async () => '<!-- Published Nov 6 -->' }); f.live = 'old'; r = await go(f, h, next(6));
@@ -95,10 +95,10 @@ const st = h => JSON.parse(fs.readFileSync(path.join(h, 'site-run.json'), 'utf8'
   /* no record, or a broken one, of what was last published: nothing is taken for granted */
   for (const [n, text] of [['missing', null], ['broken', '{"vers']]) {
     f = site({ quiet: true }); h = home(); await go(f, h, { only: 'write', byHand: true }); fs.rmSync(path.join(h, 'site-seen.json')); if (text) fs.writeFileSync(path.join(h, 'site-seen.json'), text);
-    r = await go(f, h, Object.assign({ bare: !text }, next(6))); check('with the record ' + n + ', a home written but not published still isn\'t a success', [/are waiting in Framer/.test(r.aborted), f.live], [true, 'old']);
+    r = await go(f, h, Object.assign({ bare: !text }, next(6))); check('with the record ' + n + ', a home written but not published still isn\'t a success', [/waiting to be published/.test(r.aborted), f.live], [true, 'old']);
   }
   f = site({ quiet: true, failed: true }); h = home(); await go(f, h); fs.rmSync(path.join(h, 'site-seen.json')); f.blog.push('Half written'); r = await go(f, h, Object.assign({ bare: true }, next(6)));
-  check('nor is a post published because the record is gone while a version of ours waits', [/are waiting/.test(r.aborted), f.live], [true, 'old']);
+  check('nor is a post published because the record is gone while a version of ours waits', [/waiting to be published/.test(r.aborted), f.live], [true, 'old']);
 
   /* a person steps the real address back, at every moment */
   const o2 = {}; f = site(o2); h = home(); await go(f, h); f.changed.length = 0; o2.failed = true; await go(f, h, Object.assign({}, another, next(6))); o2.failed = false; f.live = 'old';
@@ -112,7 +112,7 @@ const st = h => JSON.parse(fs.readFileSync(path.join(h, 'site-run.json'), 'utf8'
 
   /* someone at work in Framer while we are */
   f = site(); was = f.homes.addItems; f.homes.addItems = async a => { await was(a); f.changed.push('/about'); }; r = await go(f, home());
-  check('a page edited while we write stops it before publishing', [/during the update: added \/about/.test(r.threw), f.live, f.log.includes('publish')], [true, 'old', false]);
+  check('a page edited while we write stops it before publishing', [/during the update: a new page \(\/about\)/.test(r.threw), f.live, f.log.includes('publish')], [true, 'old', false]);
   f = site(); r = await go(f, home(), { look: async () => { f.changed.push('/about'); return '<!-- Published x -->'; } });
   check('so does one edited after our check', [/during the update/.test(r.threw), f.log.includes('publish')], [true, false]);
   f = site(); r = await go(f, home(), { look: async () => { f.versions.push('theirs'); return '<!-- Published x -->'; } });

@@ -40,6 +40,14 @@ const setup = o => {
     s.x.t += HOUR; await h2.beat({}, ['asana']); check('a job switched off since is forgotten, its email with it', JSON.parse(fs.readFileSync(path.join(s.home, H.FILE), 'utf8')).failing.backup, undefined);
   }
   {
+    const s = setup(), h = s.make(), stop = why => Object.assign(bad(s.x.t), { error: why });
+    await h.beat({ site: stop('The team website was not updated: these are waiting to be published: a new blog post (spring news). A person has to look at them first (code 1a2b3c4d).') });
+    check('the website\'s update says what is waiting and how to say yes, without its code', [s.sent.length, /a new blog post \(spring news\)/.test(s.sent[0].html), /publish it only if I say yes/.test(s.sent[0].html), /1a2b3c4d/.test(s.sent[0].html), /Not working/.test(s.sent[0].html)], [1, true, true, false, false]);
+    s.x.t += 11 * MIN; await h.beat({ site: stop('The team website was not updated: these are waiting to be published: a new blog post (spring news). A person has to look at them first (code 1a2b3c4d).') }); check('...once', s.sent.length, 1);
+    s.x.t += 11 * MIN; await h.beat({ site: stop('10 homes would come off') }); check('...and again when the reason is a new one', [s.sent.length, /10 homes would come off/.test(s.sent[1].html)], [2, true]);
+    s.x.t += 11 * MIN; await s.make().beat({ site: stop('10 homes would come off') }); check('...but not after a restart', s.sent.length, 2);
+  }
+  {
     const s = setup(), h = s.make();
     const from = s.x.t; for (; s.x.t < from + 115 * MIN; s.x.t += MIN) await h.beat({ asana: bad(from) });
     check('a job that runs all day: a bad spell under two hours is not an email', s.sent.length, 0);

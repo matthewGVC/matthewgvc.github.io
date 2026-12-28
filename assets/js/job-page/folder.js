@@ -400,6 +400,9 @@
       (past ? '<p class="fnote" data-earlier-here>Earlier here: ' + past + '</p>' : '');
   }
 
+  /* where the folder is, in words: "200 Fresh St, 3C" (its last two folders; a home's own year folder with the home) */
+  function nameOf(r) { return String(r.drive_folder).split('/').slice(1).slice(-2).join(', ') || String(r.drive_folder); }
+
   function html(ctx) {
     var r = ctx.row, m = mode(ctx), esc = ctx.esc;
     var body;
@@ -408,13 +411,14 @@
     else if (m === 'scan') body = scanBody(ctx);
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="folderCard"><div class="card-h"><div><h2>Folder</h2></div>' + (r.drive_folder && r.folder_state !== 'broken' ? '' : '<span class="card-n' + (r.drive_folder ? ' soon' : '') + '">' + (r.drive_folder ? 'Moved or renamed' : 'None yet') + '</span>') + '</div>' +
-      (r.drive_folder ? '<div class="path">' + esc(gPath(r)) + '</div><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button></div>' : '') + earlierHtml(ctx) + mismatchLines(ctx) +
+      (r.drive_folder ? '<p class="soft" data-folder-name>' + esc(nameOf(r)) + '</p><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button></div>' : '') + earlierHtml(ctx) + (JP.stepAsk && ctx.kind === 'listing' ? '<div id="folderStep">' + JP.stepAsk.folder(ctx) + '</div>' : '') + mismatchLines(ctx) +
       '<div id="folderBody">' + body + '</div>' + (ctx.canFolder && ctx.kind === 'listing' ? '<div class="fmk" id="folderMake">' + makeHtml(ctx) + '</div>' : '') + '<p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
   }
 
   function wire(host, ctx) {
     var msg = host.querySelector('#folderMsg');
     if (ctx.canFolder && ctx.kind === 'listing') wireMake(host, ctx);
+    if (JP.stepAsk) JP.stepAsk.wireFolder(host, ctx);
     host.querySelectorAll('[data-copy-folder]').forEach(function (b) {
       b.addEventListener('click', function () { copyLink(ctx.row, null, null, msg, b).then(function () { msgs.folder = msg.textContent; }); });
     });

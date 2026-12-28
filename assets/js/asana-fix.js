@@ -76,6 +76,11 @@
     cap: 'that is all the changes for today. Change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
     refused: 'Asana refused the change. Tell Matt', no: 'Asana did not accept the change', busy: 'Asana is busy. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Try again', unsaved: 'Asana did not save it. Try again', maybe: 'Asana did not answer. Check Asana'
+  }, SAID: {   // the database's refusals (ask_step, undo_step)
+    'switched off': 'This is switched off right now. Change it in Asana instead.', 'busy': 'This step is on its way to Asana already.',
+    'done already': 'It is done already. Reload the page to see it.', 'too many': 'That is a lot of steps in an hour. Try again later, or tick it in Asana.',
+    'too late': 'This can\'t be undone from here any more. Change it in Asana.', 'not your market': 'You can mark steps done in your own market.',
+    'not this step': 'This step can\'t be marked done here. Change it in Asana.', 'not allowed': 'You can\'t change this from here.'
   } };
   var KEYS = Object.keys(T), DATES = KEYS.filter(function (k) { return T[k].date; });
   var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = 6;
@@ -272,9 +277,11 @@
   var HINTS = { ccOn: 'The day you expect to close.', closedOn: 'Only once it has closed.' };
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
 
-  function said(e) {
+  function stepSaid(e) { return said(e, STEP.SAID); }
+  function said(e, list) {
     var m = String((e && e.message) || '');
-    for (var k in SAID) if (own(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
+    list = list || SAID;
+    for (var k in list) if (own(list, k) && m.indexOf(k) !== -1) return list[k];
     return WORDS && WORDS.refused(e) ? WORDS.REFUSED : NOT_SENT;
   }
   function shown(k, v) { return T[k].date ? words(v) : String(v); }
@@ -366,5 +373,5 @@
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
     has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

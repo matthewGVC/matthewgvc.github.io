@@ -31,7 +31,7 @@
   var FB_COLS = 'id,event_key,property_id,text,by_initials,by_user,created_at';
   var TYPED_COLS = 'id,event_key,property_id,shown_on,shown_by,separate,by_initials,by_user,created_at';
   var OURS = 'listing_showing', BAD_DAY = 'Pick a day in the last 60 days.', EMPTY = 'Say who showed it, or what they said.';
-  var half = { id: null, form: null, boxes: {} };   // boxes: { event key: text }
+  var half = { id: null, form: null, boxes: {}, busy: false, say: '' };   // boxes: { event key: text }; busy: a save is on its way, whichever drawing of the card sent it; say: why the last one was refused
   var now = null;   // the card on the page: a save that began on an earlier drawing of it ends here
 
   function dateWords(e) {
@@ -45,8 +45,8 @@
     var CAL = global.GVC_CAL, S = global.GVC_SHOWINGS, P = global.GVC_PROPS, esc = ctx.esc, row = ctx.row, id = encodeURIComponent(row.id);
     var unit = !!row.dev_project_id && !ctx.dev && !ctx.lot;   // ctx.lot: a house on a two-home lot is a listing of its own
     var deal = { agentIds: (row.core && row.core.agentIds) || [] };
-    var list = [], fbs = [], fbOk = true, typedOk = true, who = null, busy = false;
-    if (half.id !== row.id) half = { id: row.id, form: null, boxes: {} };
+    var list = [], fbs = [], fbOk = true, typedOk = true, who = null;
+    if (half.id !== row.id) half = { id: row.id, form: null, boxes: {}, busy: false, say: '' };
 
     function today() { return S.dayOf(Date.now(), row.market); }
     function preview() { return !!(who && who.me && who.me.preview); }
@@ -95,7 +95,7 @@
       var gone = fbs.filter(function (x) { return !keys[x.event_key] && !/^typed:/.test(x.event_key); });
       var lost = !typedOk && !unit && !list.length;
       if (!list.length && !gone.length && !lost && !mayWrite() && !wouldWrite()) { host.innerHTML = ''; return; }
-      var kept = half.form, at = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
+      var kept = half.form, why = half.say, at = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
       var ahead = function (e) { return !e.typed && Date.parse(e.ends_at || e.starts_at) >= at; };
       var next = list.filter(ahead).sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
       var past = list.filter(function (e) { return !ahead(e); });
@@ -111,7 +111,7 @@
         (next.length ? '<h3 class="cal-sub">Coming up</h3>' + ul(next) : '') +
         (past.length ? '<h3 class="cal-sub">Past</h3>' + ul(past) : '') +
         (gone.length ? '<h3 class="cal-sub">Removed from the calendar</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
-      if (kept && el('#shwForm')) openForm(kept);
+      if (kept && el('#shwForm')) { openForm(kept); msg(why); lock(half.busy); }
       [].slice.call(host.querySelectorAll('.cal-detail')).forEach(function (d) {
         var box = d.querySelector('[data-fbtext]'), was = half.boxes[d.getAttribute('data-ev')];
         if (box && was) box.value = was;
@@ -131,12 +131,12 @@
       same();
     }
     function closeForm() {
-      half.form = null;
+      half.form = null; half.say = '';
       var f = el('#shwForm'); if (!f) return;
       f.hidden = true; el('#shwAdd').hidden = false;
       el('#shwBy').value = ''; el('#shwText').value = ''; msg('');
     }
-    function msg(s) { var m = el('#shwMsg'); if (m) m.textContent = s || ''; }
+    function msg(s) { var m = el('#shwMsg'); half.say = s || ''; if (m) m.textContent = half.say; }
     // the first showing of ours already on that day, in time order, or null
     function already(day) {
       return list.filter(function (e) { return e.kind === OURS && !e.cancelled && e.day === day; })
@@ -152,18 +152,18 @@
       return e;
     }
     function lock(on) {
-      busy = on;
+      half.busy = on;
       ['#shwSave', '#shwJoin', '#shwOther', '#shwCancel'].forEach(function (s) { var b = el(s); if (b) b.disabled = on; });
     }
     function send(fn, body) {
-      if (busy) return;
+      if (half.busy) return;
       lock(true); msg('');
       P.call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body) }).then(function () {
-        lock(false); now.close();
+        now.lock(false); now.close();
         // the save went in, but it can't be shown: said outside the form, which has closed, so nobody writes it twice
-        var unseen = function () { var n = el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; };
-        return now.read().then(function () { var b = el('#shwAdd'); if (!typedOk) unseen(); else if (b) b.focus(); }, unseen);
-      }, function (err) { lock(false); msg((err && err.message) || 'That didn\'t save.'); });
+        var unseen = function () { var n = now.el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; };
+        return now.read().then(function () { var b = now.el('#shwAdd'); if (!now.typedOk()) unseen(); else if (b) back('#shwAdd'); }, unseen);
+      }, function (err) { now.lock(false); now.msg((err && err.message) || 'That didn\'t save.'); });
     }
     function save(separate) {
       var day = el('#shwDay').value, t = today();
@@ -191,9 +191,11 @@
       if (again) return;   // the second half of a double-click never confirms
       btn.disabled = true;
       P.call('/rest/v1/rpc/remove_showing', { method: 'POST', body: JSON.stringify({ p_id: btn.getAttribute('data-shrm') }) })
-        .then(function () { return read().catch(function () { say.textContent = 'Removed. Reload the page to see it.'; }); },
+        .then(function () { return now.read().then(function () { back('#shwAdd'); }, function () { say.textContent = 'Removed. Reload the page to see it.'; }); },
           function (err) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = was; say.textContent = (err && err.message) || 'That didn\'t save.'; });
     }
+    // the control that was pressed went with the redraw: the keyboard goes to this one, else to the card, once ws-collapse.js has given it its button
+    function back(sel) { setTimeout(function () { JP.held.back({ card: 'showingsCard', sel: sel }); }, 0); }
     function showUpdate() {
       var u = S.ownerUpdate({ address: row.label, list: list, feedback: fbs, now: Date.now() }), box = el('#shwUpBox');
       box.hidden = false; el('#shwUp').hidden = true;
@@ -243,10 +245,17 @@
         return CAL.identity().then(function (w) { who = w; draw(); });
       });
     }
-    now = { close: closeForm, read: read };
+    now = { close: closeForm, read: read, lock: lock, msg: msg, el: el, typedOk: function () { return typedOk; } };
+    JP.held.wait('showingsCard');   // the card comes after the calendar is read: the keyboard goes back to it then, not to the page's More
+    var here = function () { setTimeout(function () { if (host.isConnected) JP.held.came('showingsCard'); }, 0); };   // after ws-collapse.js has given the card its button
     // a deal whose calendar can't be read (no reading role, or the read failed) has no card
-    read().catch(function () { host.innerHTML = ''; });
-    CAL.wire(host, function (key) { if (key) delete half.boxes[key]; return now.read().catch(function () { /* the old card stays */ }); });
+    read().catch(function () { host.innerHTML = ''; }).then(here);
+    CAL.wire(host, function (key) {
+      var box = key && now.el('.cal-detail[data-ev="' + CSS.escape(key) + '"] [data-fbtext]');   // emptied of what was saved; anything typed since stays
+      if (box && box.value) half.boxes[key] = box.value; else if (key) delete half.boxes[key];
+      return now.read().catch(function () { var n = now.el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; })
+        .then(function () { back(key ? '[data-fbadd="' + CSS.escape(key) + '"]' : ''); });
+    });
   }
 
   JP.showings = { html: function () { return ''; }, wire: wire };

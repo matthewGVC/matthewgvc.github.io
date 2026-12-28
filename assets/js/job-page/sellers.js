@@ -21,8 +21,8 @@
   var FIELDS = [['sellers', 'Seller names'], ['attorney_name', 'Attorney'], ['attorney_firm', 'Firm'], ['attorney_phone', 'Phone'], ['attorney_email', 'Email']];
   var LABEL = {}; FIELDS.forEach(function (f) { LABEL[f[0]] = f[1]; });
   var CONFLICT = 'Someone else changed this while you were typing. What you typed is still here: press Save again to use it.';
-  // draft: the boxes typed in ({ field: text }); base: what was stored when Edit was pressed, or last shown to the person; go: paints the card that is on the page now
-  function clean(id) { return { id: id, data: null, log: [], editing: false, draft: {}, base: null, msg: '', loaded: false, failed: false, go: null }; }
+  // draft: the boxes typed in ({ field: text }); base: what was stored when Edit was pressed, or last shown to the person; sending: a save is on its way, whichever drawing of the card sent it; go: paints the card that is on the page now
+  function clean(id) { return { id: id, data: null, log: [], editing: false, draft: {}, base: null, msg: '', sending: false, loaded: false, failed: false, go: null }; }
   var S = clean(null);
 
   function shown(ctx) {
@@ -49,6 +49,8 @@
     return FIELDS.filter(function (f) { var k = f[0]; return k in S.draft && (now[k] || '') !== (was[k] || '') && (now[k] || '') !== S.draft[k].trim(); }).map(function (f) { return [f[1], now[f[0]] || 'nothing']; });
   }
 
+  function hold(host) { ['#sellersSave', '#sellersCancel'].forEach(function (s) { var b = host.querySelector(s); if (b) b.disabled = S.sending; }); }
+
   function paint(host, ctx) {
     var esc = ctx.esc, body = host.querySelector('#sellersBody'), btn = host.querySelector('#sellersEdit');
     if (!body) return;
@@ -66,6 +68,7 @@
           : '<input class="inp" data-f="' + f[0] + '" value="' + esc(val(f[0])) + '"' + (f[0] === 'attorney_email' ? ' type="email"' : '') + '>') + '</label>';
       }).join('') + '<div style="display:flex;gap:8px"><button class="b primary sm" type="button" id="sellersSave">Save</button><button class="b sm" type="button" id="sellersCancel">Cancel</button></div>' +
         '<p class="fmsg" id="sellersMsg" role="alert">' + esc(S.msg) + '</p></div>';
+      hold(host);
       return;
     }
     var rows = FIELDS.filter(function (f) { return d[f[0]]; });
@@ -115,18 +118,21 @@
   }
 
   function save(host, ctx) {
+    if (S.sending) return;
     var mine = S, d = S.data || {}, set = {}, msg = host.querySelector('#sellersMsg'), theirs = clash();
     var go = function () { if (S === mine) S.go(); };
     if (theirs.length) { S.base = S.data; S.msg = say(theirs); go(); return; }
     Object.keys(S.draft).forEach(function (k) { var v = S.draft[k].trim(); if (v !== (d[k] || '')) set[k] = v; });
     if (!Object.keys(set).length) { S.editing = false; S.draft = {}; S.msg = ''; go(); return; }
-    var b = host.querySelector('#sellersSave'); if (b) b.disabled = true;
-    if (msg) msg.textContent = 'Saving…';
+    S.sending = true; S.msg = 'Saving…'; hold(host);
+    if (msg) msg.textContent = S.msg;
     var body = { p_property: ctx.row.id, p_version: d.version || 0, p_set: set };
     global.GVC_PROPS.call('/rest/v1/rpc/save_deal_sellers', { method: 'POST', body: JSON.stringify(body) }).then(function () {
+      mine.sending = false;
       if (S !== mine) return;
       S.editing = false; S.draft = {}; S.msg = 'Saved.'; return read(ctx);
     }, function (e) {
+      mine.sending = false;
       if (S !== mine) return;
       S.msg = explain(e);
       if (/conflict/.test(String((e && e.message) || ''))) return read(ctx).then(function () { var t = clash(); S.base = S.data; if (t.length) S.msg = say(t); });

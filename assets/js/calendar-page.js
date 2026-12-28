@@ -115,10 +115,13 @@
     var ask = { listing_showing: 'How did the showing go?', buyer_showing: 'How did the showing go?', open_house: 'How did the open house go?' }[ev.kind] || 'How did it go?';
     var box = canAdd(who, ev, deal) && !ev.cancelled
       ? '<div class="cal-add"><input class="inp" type="text" maxlength="2000" data-fbtext placeholder="' + ask + '" aria-label="Add feedback">' +
-        '<button class="b sm primary" type="button" data-fbadd="' + esc(ev.event_key) + '">Add feedback</button></div><p class="cal-msg" role="alert"></p>' : '';
+        '<button class="b sm primary" type="button" data-fbadd="' + esc(ev.event_key) + '">Add feedback</button></div><p class="cal-msg" role="alert">' + esc(refused[ev.event_key] || '') + '</p>' : '';
     return '<div class="cal-detail" data-ev="' + esc(ev.event_key) + '">' +
       (notes || mine ? '<ul class="cal-fl">' + notes + mine + '</ul>' : lines === null ? '' : '<p class="soft cal-none">No feedback yet.</p>') + box + '</div>';
   }
+  // feedback on its way, by its event, until the card has been read again: a card drawn again meanwhile has a new button, and a press on it must not send the words twice.
+  // refused: why the last try was turned down, for a card that is drawn after the answer came
+  var adding = {}, refused = {};
   function wire(host, done) {
     host.addEventListener('click', function (e) {
       var rm = e.target.closest('[data-rm]'), add = e.target.closest('[data-fbadd]');
@@ -129,9 +132,16 @@
       } else if (add) {
         var box = add.closest('.cal-add'), input = box.querySelector('[data-fbtext]'), text = input.value.trim();
         if (!text) { say(add, { message: 'Write the feedback first.' }); return; }
-        add.disabled = true;
-        P.call('/rest/v1/rpc/add_feedback', { method: 'POST', body: JSON.stringify({ p_event_key: add.getAttribute('data-fbadd'), p_text: text }) })
-          .then(function () { return done(add.getAttribute('data-fbadd')); }, function (err) { add.disabled = false; say(add, err); });
+        var key = add.getAttribute('data-fbadd');
+        if (adding[key]) return;
+        adding[key] = true; delete refused[key]; add.disabled = true;
+        var free = function () { delete adding[key]; }, there = function () { return document.querySelector('[data-fbadd="' + CSS.escape(key) + '"]') || add; };
+        P.call('/rest/v1/rpc/add_feedback', { method: 'POST', body: JSON.stringify({ p_event_key: key, p_text: text }) })
+          .then(function () {
+            var i = there().closest('.cal-add').querySelector('[data-fbtext]');
+            if (i.value.trim() === text) i.value = '';   // saved: what is typed after it stays
+            Promise.resolve(done(key)).then(free, free);
+          }, function (err) { free(); add.disabled = false; refused[key] = wordsOf(err); say(there(), err); });
       }
     });
     host.addEventListener('keydown', function (e) {
@@ -141,10 +151,12 @@
       }
     });
   }
+  function wordsOf(err) {
+    return global.GVC_WORDS && GVC_WORDS.refused(err) ? 'Only the owner, admins, ops managers and the showing\'s agents can add feedback.' : (err && err.message) || 'That didn\'t save.';
+  }
   function say(el, err) {
     var w = el.closest('.cal-detail'), m = w && w.querySelector('.cal-msg');
-    var words = global.GVC_WORDS && GVC_WORDS.refused(err) ? 'Only the owner, admins, ops managers and the showing\'s agents can add feedback.' : (err && err.message) || 'That didn\'t save.';
-    if (m) m.textContent = words;
+    if (m) m.textContent = wordsOf(err);
   }
 
   /* feedback of events that are no longer on the calendar and never had a deal */

@@ -943,7 +943,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '<button class="linkq" type="button" id="allDates"' + JP.fold.attrs('dates') + '>All dates</button></div>' +
       '<ol class="bars" aria-label="Stages">' + j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
-        return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? ', passed' : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span></li>';
+        return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? (i ? ', passed' : ', done') : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span></li>';
       }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' + (after && !over && j.asanaUrl && !JP.slim ? '<a class="linkq" id="moveOn" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">Moved on? Change the stage in Asana</a>' : '') +
       (ask ? '<div id="stageLineHost" role="status" aria-live="polite">' + ask.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(ask.msg) + '</p>' : '') +
       JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + '</div>';

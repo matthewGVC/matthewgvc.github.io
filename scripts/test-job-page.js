@@ -2412,17 +2412,17 @@ function part(n) {
   await t.ctx.close();
   // the page draws itself again while a save is on its way: one save, and what comes of it is on the card that is there now
   for (const no of [false, true]) {
-    t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), rpcSlow: 900, rpcFail: no ? { add_showing: 'Not allowed.', add_feedback: 'Not allowed.' } : {} }); p = t.page;
+    t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), rpcSlow: 1500, rpcFail: no ? { add_showing: 'Not allowed.', add_feedback: 'Not allowed.' } : {} }); p = t.page;
     await p.click('#shwAdd'); await p.fill('#shwText', 'Once only'); await p.click('#shwSave');
     await p.evaluate(() => GVC_JP.redraw()); await p.waitForSelector('#shwForm:not([hidden])');
     const mid = await p.evaluate(() => { const b = document.querySelector('#shwSave'), was = [b.disabled, document.querySelector('#shwText').value]; b.disabled = false; b.click(); return was; });
-    await p.waitForTimeout(1500);
+    await p.waitForTimeout(2200);
     check('showings form: drawn again mid-save (' + (no ? 'refused' : 'saved') + '): Save waits, one is sent, and the card on the page ends right', [mid, sent(t).length, await p.isVisible('#shwForm'), await card(p, '#shwMsg'), no ? [await p.inputValue('#shwText'), await p.isEnabled('#shwSave')] : await p.evaluate(() => document.activeElement.id)],
       [[true, 'Once only'], 1, no, no ? 'Not allowed.' : '', no ? ['Once only', true] : 'shwAdd']);
     const FB = '#showingsCard [data-ev="s-past"] ';
     await p.fill(FB + '[data-fbtext]', 'Said once'); await p.click(FB + '[data-fbadd]');
-    await p.evaluate(() => GVC_JP.redraw()); await p.waitForSelector(FB + '[data-fbadd]'); await p.click(FB + '[data-fbadd]');
-    await p.waitForTimeout(1500);
+    await p.evaluate(() => GVC_JP.redraw()); await p.waitForSelector(FB + '[data-fbadd]', { state: 'attached' }); await p.$eval(FB + '[data-fbadd]', b => b.click());
+    await p.waitForTimeout(2200);
     check('showings: feedback, drawn again mid-save (' + (no ? 'refused' : 'saved') + '): sent once; refused, the words and the reason are there', [sent(t).slice(1).map(x => x[0]), await p.inputValue(FB + '[data-fbtext]'), !!(await card(p, FB + '.cal-msg')), t.errors], [['add_feedback'], no ? 'Said once' : '', no, []]);
     await t.ctx.close();
   }

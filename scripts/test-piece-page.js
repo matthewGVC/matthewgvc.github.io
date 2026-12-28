@@ -427,7 +427,7 @@ function part(n) {
   const bare = async (n, blurb) => {
     const rows = rowsFor(), c = rows.properties[0].core;
     c.interiorFeatures = Array.from({ length: n - 1 }, (_, i) => 'Feature number ' + (i + 1)); c.facts.interiorFeatures = rec(c.interiorFeatures, 'DE');
-    rows.documents = [{ property_id: 'p1', tool: 'brochure', version: 2, state: { images: [{ id: 1, path: 'Photos/Edited/03.jpg', role: 'gallery', name: '03.jpg' }], description: 'A made-up home. '.repeat(blurb) } }];
+    rows.documents = [{ property_id: 'p1', tool: 'brochure', version: 2, state: { images: ['01', '02', '03'].map((n, i) => ({ id: i + 1, path: 'Photos/Edited/' + n + '.jpg', role: i ? 'gallery' : 'hero', name: n + '.jpg' })), blurb: 'A made-up home. '.repeat(blurb) } }];
     const t = await open(browser, { path: BRO, rows }), look = () => t.page.evaluate(() => { const i = document.querySelector('.info'), f = i.querySelector('.info-feats'), b = i.querySelector('.info-blurb');
       return { top: i.className, two: f.classList.contains('two'), pt: b.style.fontSize, fits: [f, b].every(e => e.scrollHeight <= e.clientHeight + 1), warn: !document.querySelector('#warnFeats').hidden || !document.querySelector('#warnBlurb').hidden, h: i.querySelector('.info-tr').offsetHeight }; });
     const screen = await look(); await t.page.emulateMedia({ media: 'print' }); const print = await look(); await t.ctx.close(); return { screen, print };

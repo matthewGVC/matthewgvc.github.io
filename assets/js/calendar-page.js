@@ -431,7 +431,7 @@
   // the grid's first day: this week's Sunday
   function gridStart() { var t = nyToday(); return dayAt(t, -new Date(t + 'T00:00:00Z').getUTCDay()); }
   function listingDates(today, last) {
-    var jobs = jobList.filter(function (j) { return j.type !== 'development' && S.inList(j) && (!f.market || j.market === f.market) && (!f.agent || (j.agentIds || []).indexOf(f.agent) !== -1); });
+    var jobs = jobList.filter(function (j) { return j.type !== 'development' && !j.closed && S.inList(j) && (!f.market || j.market === f.market) && (!f.agent || (j.agentIds || []).indexOf(f.agent) !== -1); });
     return global.GVC_WS.comingUp(jobs, today, Math.round((Date.parse(last) - Date.parse(today)) / 864e5)).soon.filter(function (x) { return x.label === 'Contract closing' || global.GVC_WS.DATE_KEY[x.label] === 'exclusiveExpiresOn'; });
   }
   /* the two weeks, then the days from the one tapped: shows and dates on each */

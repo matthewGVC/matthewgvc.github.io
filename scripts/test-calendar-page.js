@@ -731,9 +731,12 @@ function part(n) {
   const phoneRows = richRows();
   phoneRows.calendar_events.push(mk('m5', 2, { title: 'M5 ' + 'x'.repeat(90), kind: 'other_work', location: 'y'.repeat(120) }), mk('m6', 2, { title: 'M6 link', kind: 'other_work', location: 'https://us02web.zoom.us/j/' + '1'.repeat(80) + '?pwd=' + 'z'.repeat(80) }));
   phoneRows.calendar_events.push(mk('c9', 1, { title: 'C9 called off', kind: 'listing_showing', cancelled: true }));
+  const ends = (id, stage) => ({ id, slug: id, label: id + ' Example St', kind: 'rental', market: 'NYC', stage, core: { agentIds: ['katie-cook'] }, milestones: { exclusiveExpiresOn: { on: et(3, 12, 0).slice(0, 10), planned: true } } });
+  phoneRows.properties = phoneRows.properties.concat([ends('71', 'Live'), ends('72', 'Rented')]);
   t = await open(browser, { members: OWNER, phone: true, rows: phoneRows });
   p = t.page;
   check('375 px: two weeks of days from this week\'s Sunday, the past ones can\'t be tapped, and today is marked once', await p.$$eval('#cw button', bs => [bs.length, new Date(bs[0].dataset.day + 'T00:00:00Z').getUTCDay(), bs.filter(b => b.classList.contains('now')).length, bs.slice(0, bs.findIndex(b => b.classList.contains('now'))).every(b => b.disabled)]), [14, 0, 1, true]);
+  check('375 px: an exclusive\'s last day is on the list for an open listing, never for a finished one', await p.$$eval('.cal-row.end .cp > span > b', e => e.map(x => x.textContent)), ['71 Example St']);
   check('375 px: a showing called off is not drawn, as on a computer', await p.$$eval('.cal-row[data-key="c9"]', e => e.length), 0);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });
   await p.click('#meetBox > summary');

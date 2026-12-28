@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GVC Workspace</title>
+<meta name="description" content="Where the rest of the workspace is, on a phone.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../../assets/logos/monogram.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" sizes="32x32" href="../../assets/logos/monogram-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="../../assets/logos/apple-touch-icon-180.png">
+<script src="../../assets/js/panel-keep.js"></script>
+<!-- Self-hosted STATIC fonts. See assets/css/fonts.css. -->
+<link rel="stylesheet" href="../../assets/css/fonts.css">
+<link rel="stylesheet" href="../../assets/css/tokens.css">
+<link rel="stylesheet" href="../../assets/css/base.css">
+<link rel="stylesheet" href="../../assets/vendor/phosphor/style.css">
+<link rel="stylesheet" href="../../assets/css/gvc-brand.css">
+<link rel="stylesheet" href="../../assets/css/workspace.css">
+<link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
+</head>
+<body data-nav="more" data-page="more" data-root="../">
+<script>window.GVC_PANEL && GVC_PANEL.draw()</script>
+<main class="wrap">
+  <div class="page-h"><h1>More</h1></div>
+  <div id="moreList"></div>
+</main>
+<script src="../../assets/js/markets.js"></script>
+<script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/supabase-config.js"></script>
+<script src="../../assets/js/property-library.js"></script>
+<script src="../../assets/js/roster.js"></script>
+<script src="../../assets/js/who-sees.js"></script>
+<script src="../../assets/js/drive-rules.js"></script>
+<script src="../../assets/js/drive-web.js"></script>
+<script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/dev-milestones.js"></script>
+<script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
+<script src="../../assets/js/sheet.js"></script>
+<script src="../../assets/js/workspace-shell.js"></script>
+<script>
+/* a phone's More tab: the shell draws the rows (workspace-shell.js drawMore), by who is here (who-sees.js `under`) */
+(function () {
+  var P = window.GVC_PROPS, host = document.getElementById('moreList');
+  if (!window.matchMedia('(max-width:720px)').matches) return window.location.replace('../');   // a computer has every tab in its own panel
+  var shell = GVC_SHELL.mount({ noDrive: true });
+  function say(title, text, button) { host.innerHTML = '<div class="card empty"><b>' + title + '</b>' + text + (button ? '<button class="b primary" type="button" id="gateBtn">' + button + '</button>' : '') + '</div>'; }
+  function check() { GVC_SHELL.onTeam().then(function (ok) { if (!ok) say(ok === null ? 'Couldn\'t check your account' : 'Not on the team list', ok === null ? GVC_SHELL.CANT_CHECK : GVC_SHELL.NOT_ON_TEAM); }); }
+  if (P.signedIn()) return check();
+  say('Sign in', 'For the GVC team.', 'Sign in');
+  document.getElementById('gateBtn').addEventListener('click', function () { P.askSignIn('Sign in to open the workspace.').then(function (ok) { if (ok) { shell.paintMe(); check(); } }); });
+})();
+</script>
+</body>
+</html>

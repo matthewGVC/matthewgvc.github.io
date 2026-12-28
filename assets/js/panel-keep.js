@@ -9,6 +9,7 @@
    A page without them works: its panel is drawn by the shell alone.
 
      GVC_PANEL.draw()                 puts the kept panel in, only when it is this person's (see keyNow)
+     GVC_PANEL.back(top, root)        shows a phone's Back, or hides it on a page that is one of its tabs
      GVC_PANEL.take(tpl)              → the drawn panel, for the shell to take over; null when there is none, or when it was
                                       kept from another version of the shell's markup (tpl), which is removed
      GVC_PANEL.keep(top, root, tpl, key)   called as the page is left; key is who the panel was drawn for
@@ -56,11 +57,22 @@
       top.querySelectorAll('a[href]').forEach(function (a) { a.setAttribute('href', root + a.getAttribute('href').slice(was.root.length)); });
       var here = top.querySelector('.nav a[data-nav="' + (body.dataset.nav || '-') + '"]');
       if (here) here.setAttribute('aria-current', 'page');
+      if (top.querySelector('.nav a[data-nav="more"]')) body.classList.add('has-more');
+      back(top, root);
       body.classList.add('ws'); if (was.site) body.classList.add('ws-site');
       body.insertBefore(top, body.firstChild);
       if (was.scroll) top.scrollTop = was.scroll;
       drawn = top; drawnTpl = was.tpl;
     } catch (e) { drop(); }
+  }
+
+  /* a phone's Back: on any page that isn't one of its tabs. It leads to More for a page kept there, else to the tab this page belongs to */
+  function back(top, root) {
+    var b = top.querySelector('#wsBack'), d = global.document.body.dataset, tab = function (k) { return k && top.querySelector('.nav a[data-nav="' + k + '"]'); };
+    if (!b) return;
+    var own = tab(d.page), home = tab(d.nav), under = home && home.classList.contains('ph-off');
+    b.hidden = !d.page || !tab('more') || !!(own && !own.classList.contains('ph-off'));
+    b.setAttribute('href', under || !home || home === own ? root + 'more/' : home.getAttribute('href'));
   }
 
   function take(tpl) {
@@ -74,7 +86,8 @@
     try {
       if (!key || key !== keyNow()) { drop(); return; }   // signed out, someone else, or View as just changed
       var c = top.cloneNode(true);
-      c.querySelectorAll('#wsMenu,#wsSearchPop').forEach(function (el) { el.remove(); });
+      c.querySelectorAll('#wsMenu,#wsSearchPop,.sh-top,.sh-dim').forEach(function (el) { el.remove(); });
+      c.querySelector('#wsTitle').textContent = '';
       c.querySelectorAll('[aria-expanded]').forEach(function (el) { el.setAttribute('aria-expanded', 'false'); });
       c.querySelectorAll('[aria-current]').forEach(function (el) { el.removeAttribute('aria-current'); });
       c.querySelector('#wsSyncBox').removeAttribute('style');
@@ -83,5 +96,5 @@
     } catch (e) { drop(); }
   }
 
-  global.GVC_PANEL = { draw: draw, take: take, keep: keep, keyOf: keyOf };
+  global.GVC_PANEL = { draw: draw, take: take, keep: keep, keyOf: keyOf, back: back };
 })(window);

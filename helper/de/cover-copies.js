@@ -21,7 +21,7 @@ const TYPES = /^image\/(jpeg|png|webp)\b/i;
 /* the photo's bytes as a data address, or null. Elliman's storage calls its photos application/octet-stream, so the bytes say what it is. */
 async function fetchPhoto(url, doFetch) {
   const r = await (doFetch || fetch)(url, { redirect: 'manual', signal: AbortSignal.timeout(20000) });
-  if (r.status !== 200 || Number(r.headers.get('content-length') || 0) > BYTES) return null;
+  if (r.status !== 200 || Number(r.headers.get('content-length') || 0) > BYTES) { if (r.body && r.body.cancel) await r.body.cancel().catch(() => {}); return null; }   // an answer nobody reads would hold its connection open
   const b = Buffer.from(await r.arrayBuffer());
   if (!b.length || b.length > BYTES) return null;
   const type = b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.slice(1, 4).toString() === 'PNG' ? 'image/png' : b.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : null;

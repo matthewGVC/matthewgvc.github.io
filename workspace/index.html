@@ -65,11 +65,12 @@ a.ov-more{display:flex;align-items:center}
 .ov-rest > summary{cursor:pointer;min-height:48px;display:flex;align-items:center;gap:8px;font:600 14px var(--gvc-font-body);color:var(--gvc-text)}
 .ov-rest > summary span{font-weight:500;color:var(--gvc-text-2)}
 .ov-rest[open] > summary > .ln-go{transform:rotate(90deg)}
-.pj{display:grid;grid-template-columns:36px minmax(0,1fr) auto 74px 78px 16px;column-gap:14px;align-items:center;min-height:58px;padding:8px 0;color:var(--gvc-text);text-decoration:none}
+.pj{display:grid;grid-template-columns:64px minmax(0,1fr) auto 74px 78px 16px;column-gap:14px;align-items:center;min-height:64px;padding:8px 0;color:var(--gvc-text);text-decoration:none}
 .pj + .pj{border-top:1px solid var(--gvc-line)}
 .pj:hover b{color:var(--gvc-link)}
 .pj > *{min-width:0}
-.pj .thumb{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--gvc-paper-2);color:var(--gvc-navy);font-size:21px}
+.pj > .pic{width:64px;height:48px}
+.pj:hover > .pic img{filter:brightness(1.04)}
 .pj-n{display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap}
 .pj-n b{font:600 15px/1.3 var(--gvc-font-body);overflow-wrap:anywhere;max-width:100%}   /* it wraps: the end of a name is the house or unit that tells two jobs apart */
 .pj-m{display:block;margin-top:2px;font-size:13px;line-height:1.35;color:var(--gvc-text-2);overflow-wrap:anywhere}
@@ -109,8 +110,8 @@ a.ov-more{display:flex;align-items:center}
   .ov-sort{position:absolute;top:6px;right:8px;width:44px;height:44px}
   .ov-cards details li a{display:flex;align-items:center;min-height:44px}
   /* the name, the facts and the date under each other; the count and the photos keep the right edge */
-  .pj{grid-template-columns:36px minmax(0,1fr) auto 16px;column-gap:12px;padding:12px 0}
-  .pj .thumb{grid-row:1 / span 3;align-self:start}
+  .pj{grid-template-columns:72px minmax(0,1fr) auto 16px;column-gap:12px;padding:12px 0}
+  .pj > .pic{width:72px;height:60px;grid-row:1 / span 3;align-self:start}
   .pj-t{display:contents}
   .pj-m{grid-column:2 / -1}
   .pj-d{grid-column:2;grid-row:3;text-align:left;margin-top:2px;font-size:13px}
@@ -119,7 +120,92 @@ a.ov-more{display:flex;align-items:center}
   .pj-e{grid-column:3;grid-row:1;align-self:start;justify-content:flex-end;margin-top:2px}
   .pj > .ph{grid-column:4;grid-row:1;align-self:start;margin-top:3px}
 }
-@media (prefers-reduced-motion:reduce){ .ov-ctl .search{transition:none} }
+@media (max-width:720px){
+  /* the phone's own order, on the page's ground: only lists sit in a white card */
+  .ov-top{justify-content:space-between;min-height:44px;margin-top:-2px}
+  #mkt{display:none!important}
+  #today{font-size:.9375rem}
+  .ov-pick{--ph-d:inline-flex;position:relative;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link);font-weight:600}
+  .ov-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+  .ov-pick:focus-within{outline:3px solid var(--gvc-focus);outline-offset:2px;border-radius:8px}
+  .ov-cards > .card,.ov-list,#makeCard,#since,#whoHas{padding:0;background:none;border-radius:0;box-shadow:none}
+  .ov-cards{gap:20px;margin-bottom:20px}
+  #needCard h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ov-h{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+  .ov-h .link{--ph-d:inline-flex;min-height:44px;font-size:1rem}
+  .ov-cards h2,#since h2,#whoHas h2{margin:0;min-height:44px;display:flex;align-items:center}
+  #since,#whoHas{margin-top:20px}
+  .nts{display:grid;grid-template-columns:repeat(auto-fit,minmax(4.7rem,1fr));gap:8px}
+  .nt{display:grid;gap:3px;align-content:start;min-height:84px;padding:10px 10px 11px;border:0;border-radius:14px;background:var(--gvc-card);color:var(--gvc-text);font:600 .8125rem/1.2 var(--gvc-font-body);text-align:left;text-decoration:none;cursor:pointer;transition:transform .25s var(--ph-ease)}
+  .nt b{font:500 1.625rem/1.05 var(--gvc-font-display);letter-spacing:-.02em}
+  .nt b.late{color:var(--gvc-danger)}
+  .nt:active{transform:scale(.95);transition-duration:.05s}
+  .nt:only-child{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px;font-size:1rem}
+  .nts .up-empty{grid-column:1 / -1}
+  .dcs{display:flex;gap:10px;overflow-x:auto;scrollbar-width:none;scroll-snap-type:x proximity;scroll-padding:16px;margin:0 -16px;padding:0 16px}
+  .dcs::-webkit-scrollbar,.wh-p::-webkit-scrollbar,.ov-chips::-webkit-scrollbar{display:none}
+  .dcs > *{flex:none;width:min(14.9rem,86vw);scroll-snap-align:start}
+  .dc{display:flex;gap:11px;align-items:center;padding:8px;border-radius:14px;background:var(--gvc-card);color:var(--gvc-text);text-decoration:none;line-height:1.3}
+  .dc:active{opacity:.65}
+  .dc .pic{width:56px;height:52px}
+  .dc > span:last-child{display:grid;min-width:0}
+  .dc b{font-size:.9375rem}
+  .dc > span > small{font-size:.875rem;color:var(--gvc-text-2);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .dcs > .ln{padding:8px 14px;border-radius:14px;background:var(--gvc-card)}
+  #up:not(.dcs),#sinceList,.ov-rest .ov-rows,.ov-list .pipe,#makeCard .mk,.wh-l{margin:0;padding:0 14px;border-radius:14px;background:var(--gvc-card)}
+  #tasks,#devLate:not(:empty){margin-top:10px;padding:0 14px;border:0;border-radius:14px;background:var(--gvc-card)}
+  .ov-cards .ln,#teamDates .ln,#since .ln{min-height:52px;font-size:1rem;padding:9px 0}
+  .ln-b,.ln-v,.pj-m,.pj .pj-d{font-size:.875rem}
+  .ov-list .card-h{margin:0}
+  .ov-ctl{margin:0;display:block}
+  .ov-ctl .search{display:none}   /* the search at the top finds everything */
+  .ov-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:4px 16px}
+  .ov-chips button{position:relative;flex:none;min-height:36px;padding:0 13px;border-radius:18px;background:rgba(0,39,58,.07);color:var(--gvc-text);font:600 .9375rem var(--gvc-font-body)}
+  .ov-chips button::after{content:"";position:absolute;inset:-4px 0}
+  .ov-chips button[aria-pressed="true"]{color:#fff}
+  .ov-list h2{min-height:44px;display:flex;align-items:center}
+  .ov-sort{top:0;right:-8px;color:var(--gvc-link)}
+  .ov-g{margin:22px 0 8px;padding:0 4px;border:0;font:600 .9375rem/1.3 var(--gvc-font-body);letter-spacing:0;text-transform:none;color:var(--gvc-text-2)}
+  .ov-g:first-child{margin-top:12px}
+  .hcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px;margin-top:10px}
+  .hc{position:relative;display:grid;gap:1px;align-content:start;min-width:0;color:var(--gvc-text);line-height:1.3;text-decoration:none}
+  .hc > *{grid-area:auto!important;justify-self:stretch!important;justify-content:flex-start!important}   /* the row's own places for these parts aren't a card's */
+  .hc .pic{aspect-ratio:4/3;margin-bottom:7px;border-radius:12px;transition:transform .3s var(--ph-ease)}
+  .hc:active .pic{transform:scale(.97);transition-duration:.06s}
+  .hc-n{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+  .hc-n b{font-weight:700;overflow-wrap:anywhere}
+  .hc .pj-m{margin:0}
+  .hc .pj-d,.hc .pj-e{text-align:left;font-size:.875rem;line-height:1.35}
+  .hc .pj-d:empty{display:none}
+  .hc .faces{position:absolute;justify-self:end!important;top:8px;right:8px;gap:0;flex-wrap:nowrap}
+  .hc .face,.pj .face{width:26px;height:26px}
+  .hc .face + .face{margin-left:-7px}
+  .hc.big{grid-column:1 / -1}
+  .hc.big .pic{aspect-ratio:16/10;border-radius:16px}
+  .hc.big .pic:not(:has(img)){aspect-ratio:3/1}   /* a number is never drawn as large as a photo */
+  .hc.big .hc-n b{font:500 1.375rem/1.2 var(--gvc-font-display);letter-spacing:-.012em}
+  .hc-all{width:100%;min-height:50px;margin-top:16px;font-size:1rem;background:rgba(0,39,58,.07)}
+  .ov-rest,.ov-rest + .ov-rest,#teamDates > .ov-rest{border:0;margin-top:10px}
+  .ov-rest > summary{min-height:52px;padding:0 14px;border-radius:14px;background:var(--gvc-card);font-size:1rem}
+  .ov-rest > summary .ln-go{margin-left:auto}
+  #tasks .ov-rest > summary{padding:0}
+  .pl-in .pic{width:54px;height:44px}
+  .pl-in > span:not(.pic){flex:1;min-width:0}
+  dialog .card{padding:0 14px}
+  dialog .ln{min-height:62px;padding:9px 0;font-size:1rem}
+  .wh{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;padding:12px 0}
+  .wh + .wh{border-top:.5px solid var(--gvc-line)}
+  .wh .face{width:44px;height:44px}
+  .wh > div > small{display:block;font-size:.875rem;color:var(--gvc-text-2)}
+  .wh-0{display:grid;place-items:center;font-weight:700}
+  .wh-p{display:flex;gap:6px;margin:6px -14px 0 0;overflow-x:auto;scrollbar-width:none}
+  .wh-p a{flex:none}
+  .wh-p .pic{width:56px;height:46px;border-radius:7px}
+  #makeCard{margin-bottom:28px}
+  .mk-r{padding:12px 0}
+  .mk-r + .mk-r::before{left:0;right:0}
+}
+@media (prefers-reduced-motion:reduce){ .ov-ctl .search,.nt,.hc .pic{transition:none} }
 /* To make next: marketing's opening list. One listing a row: what it is, its next piece in bold, and whether its facts can go on it */
 #makeCard{margin-bottom:20px}
 .mk-when,.mk-note{font-size:13px;color:var(--gvc-text-2)}
@@ -140,13 +226,14 @@ a.ov-more{display:flex;align-items:center}
 .mk-f.check,.mk-f.missing{color:var(--gvc-status-error-fg)}
 @media (max-width:860px){ .mk-r{grid-template-columns:minmax(0,1fr)} }
 </style>
+<link rel="stylesheet" href="../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
 </head>
 <body data-nav="overview" data-page="overview" data-root="./" data-walk="overview">
 <script>window.GVC_PANEL && GVC_PANEL.draw()</script>
 <main class="wrap">
   <div class="page-h">
     <h1>Overview</h1>
-    <div class="ov-top"><div class="seg mkt" role="group" aria-label="Market" id="mkt" hidden></div><span id="today"></span></div>
+    <div class="ov-top"><div class="seg mkt" role="group" aria-label="Market" id="mkt" hidden></div><span id="today"></span><label class="ov-pick ph-only" id="mktPickL" hidden><span id="mktNow"></span><i class="ph ph-caret-up-down" aria-hidden="true"></i><select id="mktPick" aria-label="Market"></select></label></div>
   </div>
 
   <div id="gate" hidden></div>
@@ -160,7 +247,7 @@ a.ov-more{display:flex;align-items:center}
         <div id="need" class="ov-rows"></div>
       </section>
       <section class="card" id="upCard" aria-labelledby="up-h">
-        <h2 id="up-h">Next two weeks</h2>
+        <div class="ov-h"><h2 id="up-h">Next two weeks</h2><a class="link ph-only" id="calLink" href="calendar/" hidden>Calendar</a></div>
         <div id="up" class="ov-rows"></div>
         <details id="tasks" hidden>
           <summary class="ln"><i class="ph ph-check-square" aria-hidden="true"></i><b>Tasks</b><span class="ln-v" id="tcount"></span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i></summary>
@@ -185,6 +272,7 @@ a.ov-more{display:flex;align-items:center}
       <div id="archived"></div>
       <div id="teamDates"></div>
     </section>
+    <section class="card ph-only" id="whoHas" aria-labelledby="who-h" hidden></section>
   </div>
 </main>
 <script src="../assets/js/markets.js"></script>
@@ -205,6 +293,7 @@ a.ov-more{display:flex;align-items:center}
 <script src="../assets/js/dev-build.js"></script>
 <script src="../assets/js/dev-milestones.js"></script>
 <script src="../assets/js/workspace-data.js"></script>
+<script src="../assets/js/photo.js"></script>
 <script src="../assets/js/since.js"></script>
 <script src="../assets/js/stuck.js"></script>
 <script src="../assets/js/showings.js"></script>
@@ -215,21 +304,25 @@ a.ov-more{display:flex;align-items:center}
 <script src="../assets/js/address-aliases.js"></script>
 <script src="../assets/js/seek.js"></script>
 <script src="../assets/js/skeleton.js"></script>
+<script src="../assets/js/sheet.js"></script>
 <script src="../assets/js/workspace-shell.js"></script>
 <script src="../assets/js/walkthrough.js"></script>
 <script>
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK', 'GVC_PHOTO'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The overview couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The overview couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
-  var f = Object.assign({ market: '', q: '', show: 'all', sort: 'stage' }, GVC_SEEK.kept());   // Back from a listing brings the list back as it was left
+  var kept = GVC_SEEK.kept() || {}, f = Object.assign({ market: '', q: '', show: 'all', sort: 'stage' }, kept);   // Back from a listing brings the list back as it was left
   var data = null, shell = null, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
   var TODAY = new Date(), today = W.today(TODAY);
   var UP_DAYS = 14;   // Next two weeks
+  /* a phone draws the same lists its own way (Matt, 2026-12-28): counts to tap, dates in a strip, listings as photos */
+  var SMALL = window.matchMedia('(max-width:720px)'), phone = SMALL.matches;
+  var picOf = function (j, w) { return window.GVC_PHOTO.html({ name: j.name, cover: j.cover }, { w: w || 240 }); };
 
   $('today').textContent = TODAY.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
   $('si').innerHTML = I('search');
@@ -312,7 +405,7 @@ a.ov-more{display:flex;align-items:center}
       stuckFrom(r[6], r[10]);
       try {
         if (first) { GVC_SKEL.done($('jobs')); GVC_SKEL.done($('need')); GVC_SKEL.done($('up')); }
-        applyView(); home(); forgetLook(); render(); tasks(); if (first) toTasks(); leadWarn(); GVC_USAGE.show($('usageNote'), { can: S.can('seeUsage'), call: P.call, signedOutOnly: true }); showWaits();
+        applyView(); home(); forgetLook(); if (first) openOn(); render(); tasks(); if (first) toTasks(); leadWarn(); GVC_USAGE.show($('usageNote'), { can: S.can('seeUsage'), call: P.call, signedOutOnly: true }); showWaits();
         shell.readRentals(jobsNow()).then(function (some) { if (some) render(); });   // "Also for rent" (GVC_WS.alsoRent)
       } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
@@ -403,9 +496,20 @@ a.ov-more{display:flex;align-items:center}
     if (!btns) f.market = '';
     $('mkt').innerHTML = btns ? btns.map(function (b) { return '<button type="button" aria-pressed="' + (b[0] === f.market) + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') : '';
     $('mkt').hidden = !btns;
+    $('mktPickL').hidden = !btns;   // the same choice on a phone, as its own list
+    $('mktPick').innerHTML = (btns || []).map(function (b) { return '<option value="' + b[0] + '"' + (b[0] === f.market ? ' selected' : '') + '>' + (b[0] ? esc(GVC_MARKETS.name(b[0])) : b[1] + ' markets') + '</option>'; }).join('');
+    paintPick();
+    $('calLink').hidden = !S.pageAllowed('calendar');
     var one = (S.view === 'ops' || S.view === 'agent') && mk && mk.length === 1 ? mk[0] : '';
     manyMarkets = !one;
     document.querySelector('h1').textContent = 'Overview' + (one ? ', ' + GVC_MARKETS.name(one) : '');
+  }
+
+  function paintPick() { var o = $('mktPick').selectedOptions[0]; $('mktNow').textContent = o ? o.textContent : ''; }
+  /* a phone opens on what is for sale; an agent on their own, as on a computer. A list left on something else comes back as it was */
+  function openOn() {
+    if (!phone || S.view === 'agent' || kept.show || f.q) return;
+    if (built().some(function (j) { return keep(j) && !j.closed && inMarket(j) && groupOf(j) === 'live'; })) f.show = 'live';
   }
 
   // our own purchases never show; a development's own house listing shows on its development,
@@ -510,11 +614,13 @@ a.ov-more{display:flex;align-items:center}
     var h = '<h2 id="since-h">Last 7 days</h2>' + rowsBox('sinceList', fd.top.concat(fd.rest).map(function (l) {
       return { icon: SINCE_ICON[l.kind] || 'pencil-simple', name: l.name, text: l.text, href: l.href };
     }), SN.TOP, '', fd.over ? (S.pageAllowed('resell') ? '<a class="ov-more x5" href="jobs/">and more</a>' : '<p class="up-empty x5">and more</p>') : '');
-    if (!el) { el = document.createElement('section'); el.id = 'since'; el.className = 'card'; el.setAttribute('aria-labelledby', 'since-h'); $('cards').appendChild(el); }
+    if (!el) { el = document.createElement('section'); el.id = 'since'; el.className = 'card'; el.setAttribute('aria-labelledby', 'since-h'); sinceAt(el); }
     el.innerHTML = h;
     sinceSig.has = true;
   }
 
+  // beside the other cards; on a phone after the listings
+  function sinceAt(el) { if (phone) BOARD.insertBefore(el, $('whoHas')); else $('cards').appendChild(el); }
   var SINCE_ICON = { 'new': 'plus-circle', finished: 'flag-checkered', stage: 'arrow-circle-right', phase: 'arrow-circle-right', done: 'check-circle', completion: 'calendar-check',
     price: 'tag', piece: 'file-plus', agents: 'users', date: 'calendar-blank', detail: 'pencil-simple' };
 
@@ -555,7 +661,6 @@ a.ov-more{display:flex;align-items:center}
     if (has('de')) return ['No Elliman link', 'Not matched to an Elliman listing yet.'];
     return null;
   }
-  function iconOf(j) { return j.type === 'development' ? 'buildings' : j.type === 'pitch' ? 'handshake' : j.type === 'rental' ? 'key' : 'house-line'; }
   /* a job that hasn't moved (stuck.js): a few quiet words in the date's place, never an error and never counted */
   var still = null;
   function stuckFrom(stageRows, rows) {
@@ -579,15 +684,21 @@ a.ov-more{display:flex;align-items:center}
     return '<span class="pj-d soft pj-q" title="' + esc(s.title + (text ? ' ' + text + '.' : '')) + '">' + esc(s.text) + '</span>';
   }
   // o = { j, chips, meta (words), marks (html), date (html), faces, errs }
+  function cardHtml(o, big) {   // a phone's: the photo, and the same words under it
+    var j = o.j, n = o.errs;
+    return '<a class="hc' + (big ? ' big' : '') + '" href="' + esc(j.href) + '">' + picOf(j, big ? 480 : 240) + (o.faces || '') + '<span class="hc-n"><b data-raw>' + esc(j.name) + '</b>' + o.chips + '</span>' +
+      '<span class="pj-m">' + o.meta.filter(Boolean).map(esc).concat(o.marks || []).join(', ') + '</span>' + o.date + (n ? '<span class="pj-e">' + n + ' to fix</span>' : '') + '</a>';
+  }
   function rowHtml(o) {
     var j = o.j, n = o.errs;
-    return '<a class="pj' + (o.quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '"><span class="thumb"><i class="ph ph-' + iconOf(j) + '" aria-hidden="true"></i></span>' +
+    if (o.card) return cardHtml(o, o.card === 'big');
+    return '<a class="pj' + (o.quiet ? ' quiet' : '') + '" href="' + esc(j.href) + '">' + picOf(j) +
       '<span class="pj-t"><span class="pj-n"><b>' + esc(j.name) + '</b>' + o.chips + '</span> <span class="pj-m">' + o.meta.filter(Boolean).map(esc).concat(o.marks || []).join(', ') + '</span></span> ' + o.date +
       (o.faces || '<span class="faces"></span>') +
       (n ? '<span class="pj-e" title="' + n + (n === 1 ? ' thing' : ' things') + ' to fix">' + I('alert') + n + ' to fix</span>' : '<span class="pj-x"></span>') + '<i class="ph ph-caret-right" aria-hidden="true"></i></a>';
   }
   var roomsOf = function (j) { return String(j.rooms || '').replace(/^0 bd/, 'studio').replace(' bd', ' bed').replace(' ba', ' bath').replace(' · ', ', '); };
-  function row(j, g, under) {   // under: the heading it stands beneath, which says its stage
+  function row(j, g, under, card) {   // under: the heading it stands beneath, which says its stage; card: a phone's photo card, '' for a row
     var w = warnOf(j), rent = W.alsoRentWord(j, shell.rentals), stage = j.phase || j.stage, more = g.live.filter(function (d) { return d !== j; }), chips = '', marks = [];
     // the stage is the heading's to say, except where the heading isn't one or the place has more than one live deal
     if (more.length || !(under === stage || (under === 'Active' && stage === 'Live') || (under === 'Pitches' && stage === 'Pitch')))
@@ -595,7 +706,7 @@ a.ov-more{display:flex;align-items:center}
     if (rent) marks.push('<span>' + esc(rent) + '</span>');
     if (w) marks.push('<span class="pj-w" title="' + esc(w[1]) + '">' + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>');
     if ((j.stale || []).length) marks.push('<span class="stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' out of date: ' + x.words.join(', '); }).join('; ')) + '">Marketing out of date</span>');
-    return rowHtml({ j: j, chips: chips, marks: marks, date: rowDate(j, under), errs: errsOf(g), faces: (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '',
+    return rowHtml({ j: j, card: card, chips: chips, marks: marks, date: rowDate(j, under), errs: errsOf(g), faces: (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '',
       quiet: j.stage === 'Not won' || (j.type === 'development' && j.stageIdx < 0 && !j.next),
       meta: [(manyMarkets && !f.market) || (j.ownListing && !S.inState(j)) || /every market$/.test(under) ? j.market : '', j.type === 'rental' ? 'Rental' : '', j.price, roomsOf(j), j.place,
         j.type === 'development' && j.work ? j.work.done + ' of ' + j.work.total + ' steps done' : ''] });
@@ -639,10 +750,16 @@ a.ov-more{display:flex;align-items:center}
     return '<div class="empty"><b>No listings here</b>' + (data.properties.length + data.pitches.length + data.devProjects.length
       ? (f.q ? 'Nothing here matches "' + esc(f.q) + '".' : 'Nothing matches what is picked above.') + '<button class="b" type="button" data-clear>Show everything</button>' : 'Listings show here once the first one is read in.') + '</div>';
   }
+  var CARDS = 5;   // photos a phone opens on: one large and two pairs, or three pairs
   function section(title, rs, key) {
     // one group picked on the chips: the chip says which, and how many
     var head = f.show === 'all' || S.view === 'agent' ? '<h3 class="ov-g" data-g="' + key + '">' + esc(title) + ' <span>' + rs.length + '</span></h3>' : '';
-    return rs.length ? head + '<div class="pipe">' + rs.map(function (g) { return row(g.lead, g, key === 'own' ? '' : title); }).join('') + '</div>' : '';
+    // photos for the homes; a development, a pitch and everything at once are rows
+    var cards = phone && !f.q && (key === 'own' || (f.show === key && ['prep', 'live', 'contract'].indexOf(key) !== -1)), all = key === 'own' || opened['cards-' + key],
+      lead1 = rs.length > 2 && !!GVC_PHOTO.src(rs[0].lead.cover, 480), first = lead1 ? CARDS : CARDS + 1;   // only a photo is drawn large, never a number
+    if (rs.length && cards) return head + '<div class="hcs">' + (all ? rs : rs.slice(0, first)).map(function (g, i) { return row(g.lead, g, key === 'own' ? '' : title, !i && lead1 ? 'big' : 'small'); }).join('') + '</div>' +
+      (all || rs.length <= first ? '' : '<button class="b ghost hc-all" type="button" data-cards="' + key + '">See all ' + rs.length + '</button>');
+    return rs.length ? head + '<div class="pipe">' + rs.map(function (g) { return row(g.lead, g, key === 'own' ? '' : title, ''); }).join('') + '</div>' : '';
   }
   function list(rs) {
     if (!rs.length) return empty();
@@ -669,8 +786,9 @@ a.ov-more{display:flex;align-items:center}
   function chips(js, n) {
     var has = function (t) { return js.some(function (j) { return j.type === t; }); }, at = document.activeElement, held = at && $('chips').contains(at) ? at.dataset.f : '';
     var btn = function (k, word, on) { return '<button type="button" data-f="' + k + '" aria-pressed="' + on + '">' + word + (on && k !== 'mine' ? ' ' + n : '') + '</button>'; };
-    $('chips').innerHTML = [['all', 'All', true], ['prep', 'Prep', true], ['live', 'Active', true], ['contract', 'In a deal', true], ['dev', 'Developments', has('development')], ['pitch', 'Pitches', has('pitch')], ['archived', 'Archived', S.archived]]
-      .filter(function (c) { return c[2] || f.show === c[0]; }).map(function (c) { return btn(c[0], c[1], f.show === c[0]); }).join('') + (f.myId && !narrow() ? btn('mine', 'Only mine', !!f.mine) : '');
+    var order = [['all', 'All', true], ['prep', 'Prep', true], ['live', 'Active', true], ['contract', 'In a deal', true], ['dev', 'Developments', has('development')], ['pitch', 'Pitches', has('pitch')], ['archived', 'Archived', S.archived]];
+    if (phone && S.view !== 'agent') order = [order[2], order[3], order[1]].concat(order.slice(4), [order[0]]);   // a phone opens on Active, so that chip is the first
+    $('chips').innerHTML = order.filter(function (c) { return c[2] || f.show === c[0]; }).map(function (c) { return btn(c[0], c[1], f.show === c[0]); }).join('') + (f.myId && !narrow() ? btn('mine', 'Only mine', !!f.mine) : '');
     if (held) (at = $('chips').querySelector('[data-f="' + held + '"]')) && at.focus();
   }
 
@@ -678,7 +796,11 @@ a.ov-more{display:flex;align-items:center}
   var KIND_WORD = { listing_showing: 'Showing', buyer_showing: 'Buyer showing', open_house: 'Open house' }, KIND_ICON = { listing_showing: 'eye', buyer_showing: 'eye', open_house: 'door-open' };
   var SHOWS = 4;   // lines a card opens on
   var lateLine = function (l) { return { icon: 'calendar-x', name: l.job.name, text: lateWords(l), cls: 'late', href: l.job.href }; };
-  var soonLine = function (l) { return { icon: l.job.type === 'development' ? 'buildings' : DATE_ICON[DATE_KEY[l.label]] || 'calendar-blank', name: l.job.name, text: aheadWords(l.label, l.on, true), href: l.job.href, sort: l.on + ' ' }; };
+  var soonLine = function (l) { return { icon: l.job.type === 'development' ? 'buildings' : DATE_ICON[DATE_KEY[l.label]] || 'calendar-blank', name: l.job.name, text: aheadWords(l.label, l.on, true), href: l.job.href, sort: l.on + ' ', job: l.job, day: dayWord(l.on, true), what: whatOf(l.label) }; };
+  function whatOf(label) { var k = DATE_KEY[label]; return k === 'ccOn' ? 'Closing' : k === 'exclusiveExpiresOn' ? 'Exclusive ends' : label; }
+  var cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  // one date on a phone: the listing's photo, the day, and what it is
+  function dateCard(x) { return '<a class="dc" href="' + esc(x.href) + '">' + picOf(x.job || { name: x.name }) + '<span><b>' + esc(cap(x.day)) + '</b><small>' + esc(x.what) + '</small><small data-raw>' + esc(x.job ? x.name : 'Not linked to a listing') + '</small></span></a>'; }
   function cards(deals) {
     var agent = S.view === 'agent', cu = W.comingUp(deals, today, UP_DAYS);
     var mineOf = function (list) { return agent ? list.filter(function (x) { return S.isMine(x.job || x); }) : list; };
@@ -691,12 +813,13 @@ a.ov-more{display:flex;align-items:center}
       var j = e.property_id && byId[e.property_id], t = W.apptOf(e), on = t.day, at = t.at, word = KIND_WORD[e.kind] || 'Showing';
       if (on < ny) return;
       var day = (on === ny ? 'today' : dayWord(on, true)) + (at ? ', ' + at : '');
-      soon.push({ icon: KIND_ICON[e.kind] || 'eye', name: j ? j.name : word, text: j ? word + ' ' + day : 'Not linked to a listing, ' + day, href: j ? j.href : 'calendar/', sort: on + ' ' + new Date(e.starts_at).toISOString() });
+      soon.push({ icon: KIND_ICON[e.kind] || 'eye', name: j ? j.name : word, text: j ? word + ' ' + day : 'Not linked to a listing, ' + day, href: j ? j.href : 'calendar/', job: j, day: day, what: word, sort: on + ' ' + new Date(e.starts_at).toISOString() });
     });
     soon.sort(function (a, b) { return a.sort < b.sort ? -1 : a.sort > b.sort ? 1 : 0; });
     // an agent whose showings couldn't be read still gets the way to them; never a silent gap
     var gap = agent && data.showings == null && S.pageAllowed('calendar') ? '<a class="ln" href="calendar/"><i class="ph ph-eye" aria-hidden="true"></i><span><b>Showings and open houses</b> <span class="ln-b">Open the Calendar</span></span></a>' : '';
-    fillRows('up', soon, SHOWS, gap, soon.length || gap ? '' : '<p class="up-empty">No listing dates or showings.</p>');
+    if (phone && soon.length) { $('up').className = 'dcs'; $('up').innerHTML = soon.map(dateCard).join('') + gap; }
+    else fillRows('up', soon, SHOWS, gap, soon.length || gap ? '' : '<p class="up-empty">No listing dates or showings.</p>');
     var devWas = $('devLate').querySelector('details');
     $('devLate').innerHTML = devLine(mineOf(cu.devLate), !!devWas && devWas.open);
     // the rest of the team's dates, one closed line under an agent's list
@@ -718,12 +841,49 @@ a.ov-more{display:flex;align-items:center}
     var fb = waits && window.GVC_SHOWINGS_LINE ? GVC_SHOWINGS_LINE.html(waits.filter(function (x) { return inMarket(x.job); }), esc) : '', fix = fixLine(late);
     // undefined: not read yet, so nothing is said; null: the read failed, which is never "none"
     var none = late.length || fb || fix || waits === undefined ? '' : '<p class="up-empty">' + (waits ? 'No closing or exclusive is late, and no showing feedback to give.' : 'Couldn\'t check showings.') + '</p>';
+    if (phone) return tiles(late, none);
     fillRows('need', late.map(lateLine), SHOWS - (fb ? 1 : 0), fb, fix + none);
     var fold = $('need').querySelector('details');
     if (!fold) return;
     fold.open = waitsOpen;   // a redraw (a search, a sort, a market) leaves the fold as the person had it
     fold.addEventListener('toggle', function () { if (fold.isConnected) waitsOpen = fold.open; });
   }
+  /* a phone's Needs you: how many of each, and a tap for the list */
+  function tiles(late, none) {
+    var ended = late.filter(function (l) { return l.ended; }), closing = late.filter(function (l) { return !l.ended; }), fb = (waits || []).filter(function (x) { return inMarket(x.job); });
+    var n = fb.reduce(function (t, x) { return t + x.n; }, 0), fix = 0, tile = function (k, num, words, red) { return num ? '<button class="nt" type="button" data-tile="' + k + '"><b' + (red ? ' class="late"' : '') + '>' + num + '</b>' + words + '</button>' : ''; };
+    try { fix = toFix().reduce(function (t, j) { return t + errN(j); }, 0); } catch (e) { fix = null; } // lines, as the Errors page and its tab count them; a count that failed still leaves the way there
+    $('need').className = 'nts';
+    $('need').innerHTML = tile('ended', ended.length, (ended.length === 1 ? 'Exclusive' : 'Exclusives') + ' to renew', true) + tile('closing', closing.length, (closing.length === 1 ? 'Closing' : 'Closings') + ' overdue', true) +
+      tile('fb', n, (n === 1 ? 'Showing needs' : 'Showings need') + ' feedback') + (fix || fix === null ? '<a class="nt" id="mmTotal" href="match/"><b>' + (fix || '') + '</b>' + (fix === null ? 'Open Errors' : 'To fix in Errors') + '</a>' : '') +
+      (waits === null && !none ? '<p class="up-empty">Couldn\'t check showings.</p>' : none);
+    sheets = { ended: ['Exclusives to renew', ended.map(lateLine)], closing: ['Closings overdue', closing.map(lateLine)],
+      fb: ['Showings that need feedback', fb.map(function (x) { return { job: x.job, name: x.job.name, text: x.n + (x.n === 1 ? ' showing' : ' showings'), href: x.job.href + '#showingsCard' }; })] };
+  }
+  var sheets = {};
+  // a line in a phone's list: the photo in the icon's place
+  function picLine(x) { return '<a class="ln pl-in" href="' + esc(x.href) + '">' + picOf(x.job || { name: x.name }) + '<span><b data-raw>' + esc(x.name) + '</b> <span class="ln-b' + (x.cls ? ' ' + x.cls : '') + '">' + esc(x.text) + '</span></span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i></a>'; }
+  $('need').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tile]'), s = b && sheets[b.dataset.tile]; if (!s) return;
+    GVC_SHEET.open({ title: s[0], html: '<div class="card">' + s[1].map(picLine).join('') + '</div>' });
+  });
+
+  /* Who has what: a phone's, for the people who see every listing in their states. The homes each agent is on, most first */
+  function whoHas(js) {
+    var el = $('whoHas'), by = {}, none = [], on = phone && (S.view === 'owner' || S.view === 'full' || S.view === 'ops');
+    el.hidden = !on; if (!on) { el.innerHTML = ''; return; }
+    js = js.filter(function (j) { return (j.type === 'listing' || j.type === 'rental') && S.inState(j) && (groupOf(j) === 'live' || groupOf(j) === 'contract'); });
+    js.forEach(function (j) { if (!(j.agentIds || []).length) none.push(j); (j.agentIds || []).forEach(function (a) { (by[a] = by[a] || []).push(j); }); });
+    var line = function (face, name, list) {
+      var d = list.filter(function (j) { return groupOf(j) === 'contract'; }).length, a = list.length - d;
+      return '<div class="wh">' + face + '<div><b>' + esc(name) + '</b><small>' + [a ? a + ' active' : '', d ? d + ' in a deal' : ''].filter(Boolean).join(', ') + '</small><div class="wh-p">' +
+        list.map(function (j) { return '<a href="' + esc(j.href) + '" aria-label="' + esc(j.name) + '">' + picOf(j) + '</a>'; }).join('') + '</div></div></div>';
+    };
+    var people = (window.GVC_ROSTER || []).filter(function (p) { return by[p.id]; }).sort(function (a, b) { return by[b.id].length - by[a.id].length || (a.name < b.name ? -1 : 1); });
+    el.hidden = !people.length && !none.length;
+    el.innerHTML = '<h2 id="who-h">Who has what</h2><div class="wh-l">' + people.map(function (p) { return line(window.GVC_FACES([p.id]), p.name, by[p.id]); }).join('') + (none.length ? line('<span class="faces"><span class="face wh-0">?</span></span>', 'No agent yet', none) : '') + '</div>';
+  }
+
   function showWaits() {
     if (!S || !window.GVC_SHOWINGS_LINE) { waits = null; return needs(lateNow); }
     GVC_SHOWINGS_LINE.load({ call: P.call, S: S, rosterId: rosterId, jobs: built(), houses: data.devProjects.map(function (d) { return d.house_listing_id; }).filter(Boolean) })
@@ -743,6 +903,7 @@ a.ov-more{display:flex;align-items:center}
     chips(here, rs.length);
     cards(here);
     try { since(); } catch (e) { noSince(); }   // a failure in the card takes the card away, never the board
+    try { whoHas(here); } catch (e) { $('whoHas').hidden = true; }
     toMake();
   }
 
@@ -843,6 +1004,15 @@ a.ov-more{display:flex;align-items:center}
     this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
     f.market = b.dataset.v; if (data) render();
   });
+  $('mktPick').addEventListener('change', function () { f.market = this.value; paintPick(); $('mkt').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.v === f.market); }); if (data) render(); });
+  $('jobs').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-cards]'); if (!b) return;
+    var shown = $('jobs').querySelectorAll('.hc').length;
+    opened['cards-' + b.dataset.cards] = true; render();
+    var next = $('jobs').querySelectorAll('.hc')[shown]; if (next) next.focus({ preventScroll: true });   // the keyboard goes on to the first one it opened
+  });
+  // turned on its side, or a window made narrow: the other way of drawing it
+  SMALL.addEventListener('change', function () { phone = SMALL.matches; if (!data) return; if (!phone && f.show === 'live' && !kept.show) f.show = 'all'; else openOn(); if ($('since')) sinceAt($('since')); render(); });
   $('wsSearch').value = f.q; $('srt').value = f.sort; $('srt').parentNode.classList.toggle('on', f.sort !== 'stage');
   $('wsSearch').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (data) render(); });
   BOARD.addEventListener('click', function (e) {

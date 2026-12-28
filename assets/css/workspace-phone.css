@@ -1,0 +1,128 @@
+/* ============================================================
+   GVC Workspace on a phone (720px and under), approved by Matt on 2026-12-28 ("phone looks good, go for it").
+   Linked after everything else on each workspace page with media="screen and (max-width:720px)", so a computer never uses it.
+   One light ground, no bands of colour, small quiet tops: the page's title is large in the page, and small in the bar once it scrolls away.
+     .ph-only   drawn on a phone alone          .ph-off   a tab that steps aside for More
+     .sh-top    the top of anything that slides up (sheet.js)
+   Colours are set once, here, as the workspace's own tokens. Sizes are rem, so a person's larger text makes everything larger.
+   ============================================================ */
+:root{
+  --gvc-page:#F4F5F5;--gvc-side:var(--gvc-page);--gvc-text-2:#546974;--gvc-muted:#546974;--gvc-line:#E0E4E6;--gvc-line-strong:#B9C4C9;
+  --gvc-surface-2:#EDF0F1;--gvc-paper-2:#E9EDEE;--gvc-link:#00718A;--gvc-danger:#B0321F;--gvc-warn-ink:#8A5300;
+  --gvc-font-body:'Nunito Sans',system-ui,sans-serif;
+  --gvc-title-size:2.0625rem;--gvc-title-weight:500;--gvc-title-tracking:-.022em;
+  --gvc-heading-size:1.3125rem;--gvc-heading-weight:500;
+  --ph-glass:rgba(244,245,245,.88);--ph-ease:cubic-bezier(.32,.72,0,1);--ph-foot:env(safe-area-inset-bottom,0px);--ph-bar:3rem;
+  --r-l:14px;--shadow-1:none;
+}
+html{background:var(--gvc-page);-webkit-text-size-adjust:100%;scroll-padding-top:calc(var(--ph-bar) + 8px)}
+body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;padding-bottom:calc(3.75rem + var(--ph-foot))}
+.ph-only:not([hidden]){display:var(--ph-d,block)!important}
+.ph-off,.ph-no{display:none!important}
+
+/* ---------- the bar at the top ---------- */
+.ws:not(.ws-site) .top{height:var(--ph-bar);padding:0 6px;gap:0;background:none;border:0}
+.ws:not(.ws-site) .top::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--ph-glass);border-bottom:.5px solid var(--gvc-line);
+  -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);opacity:0;transition:opacity .2s}
+.top.scrolled::before{opacity:1!important}
+.has-more .brand{display:none}
+.ph-back{--ph-d:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 10px 0 4px;border-radius:10px;color:var(--gvc-link);font-weight:600;font-size:1.0625rem;text-decoration:none}
+.ph-back .ph{font-size:1.5rem}
+.ph-back:active{opacity:.5}
+.ph-title{position:absolute;left:50%;bottom:.75rem;width:46vw;margin-left:-23vw;text-align:center;font-weight:700;font-size:1.0625rem;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+  opacity:0;transform:translateY(6px);transition:opacity .2s,transform .25s var(--ph-ease);pointer-events:none}
+.scrolled .ph-title{opacity:1;transform:none}
+.search-btn{margin-left:auto;border-radius:50%;color:var(--gvc-link);font-size:1.5rem}
+.search-btn:active,.me:active{background:var(--gvc-paper-2)}
+.sync-mini{display:none}
+.me{position:relative;border-radius:50%}
+.me .av{position:relative;width:32px;height:32px;background:var(--gvc-sky);color:var(--gvc-navy);font-size:13px}
+/* something behind in the sync: a dot on the account button, and its words in the menu */
+.top:has(#wsSyncMini:not([hidden]) .dot.bad) .me .av::after{content:"";position:absolute;right:-2px;top:-2px;width:11px;height:11px;border-radius:50%;background:var(--gvc-warn-ink);border:2px solid var(--gvc-page)}
+
+/* ---------- the tabs ---------- */
+.nav{padding:0 4px var(--ph-foot);background:var(--ph-glass);-webkit-backdrop-filter:blur(24px) saturate(1.7);backdrop-filter:blur(24px) saturate(1.7);border-top:.5px solid var(--gvc-line);grid-auto-columns:1fr}
+.nav a{--ph-d:flex;min-height:3.5rem;font-size:min(.72rem,14px);font-weight:600;color:var(--gvc-text-2);transition:transform .2s var(--ph-ease)}
+.nav a .ph{font-size:26px}
+.nav a > span{white-space:nowrap}
+.nav a:active{transform:scale(.93)}
+.nav a[aria-current="page"],.nav:has(.ph-off[aria-current="page"]) a[data-nav="more"]{color:var(--gvc-link);font-weight:700}
+.nav a[aria-current="page"]::before{display:none}
+.nav a[data-count]::after{top:3px;left:calc(50% + 5px);font:700 11px/17px var(--gvc-font-body);min-width:18px;padding:0 5px}
+
+/* ---------- the page ---------- */
+.wrap{padding:0 16px}
+.page-h{display:block;margin-bottom:12px}
+.page-h h1{margin:0;line-height:1.1}
+.page-h p{font-size:.9375rem;margin-top:4px}
+.crumb{display:none}   /* Back does this */
+.has-more .foot{display:none}   /* on the More page instead */
+.card{border-radius:14px}
+h2{line-height:1.2}
+.chip,.lbl,.eyebrow,.side-label{letter-spacing:0}
+.lbl,.eyebrow{text-transform:none;font-size:.875rem;font-weight:600}
+.b{min-height:44px;height:auto;border-radius:12px}
+.b:active{transform:scale(.96);opacity:.75}
+.b.primary{color:#fff}
+a.ln:active,button.ln:active,a.mo:active,a.pj:active{background:var(--gvc-surface-2)}
+.inp,.search,.search input,input,select,textarea{font-size:16px!important}   /* smaller, and an iPhone zooms the page when it is tapped */
+
+/* ---------- what slides up ---------- */
+.sh-dim{position:fixed;inset:0;z-index:110;background:rgba(0,20,30,.42);animation:ph-dim .3s}
+.sh-dim:has(+ .menu),.sync-open .sh-dim:has(+ .side-sync){display:block!important}
+.menu,.top.sync-open .side-sync,dialog.sheet{position:fixed;inset:auto 0 0 0!important;width:auto;max-width:none;max-height:85dvh;margin:0;padding:0 0 calc(12px + var(--ph-foot));border:0;border-radius:20px 20px 0 0;
+  background:var(--gvc-page);color:var(--gvc-text);overflow:auto;overscroll-behavior:contain;box-shadow:none;animation:ph-up .42s var(--ph-ease);transition:transform .3s var(--ph-ease)}
+dialog.sheet{width:100%}
+dialog.sheet:not([open]){display:none}
+dialog.sheet::backdrop{background:rgba(0,20,30,.42);animation:ph-dim .3s}
+.sh-top{position:sticky;top:0;z-index:2;padding:22px 60px 12px 20px;background:inherit;touch-action:none;cursor:grab}
+.sh-top b{display:block;font:500 1.375rem/1.2 var(--gvc-font-display);letter-spacing:-.012em}
+.sh-grab{position:absolute;top:8px;left:50%;width:36px;height:5px;margin-left:-18px;border-radius:3px;background:#CBD3D7}
+.menu .sh-top .sh-x,.sh-x{position:absolute;right:12px;top:12px;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:none;display:grid;place-items:center;color:var(--gvc-text-2);font-size:20px;cursor:pointer}
+.sh-x::before{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--gvc-paper-2);z-index:-1}
+.sh-b{padding:0 16px 8px}
+@keyframes ph-up{from{transform:translateY(100%)}}
+@keyframes ph-dim{from{opacity:0}}
+/* the account */
+.menu p{padding:0 20px 12px;font-size:.9375rem}
+.menu button:not(.sh-x){min-height:52px;padding:12px 20px;border-radius:0;background:var(--gvc-card);font-size:1.0625rem;border-top:1px solid var(--gvc-line)}
+.menu .menu-h{padding:20px 20px 8px;margin:0;border:0;text-transform:none;letter-spacing:0;font:600 .9375rem/1.3 var(--gvc-font-body)}
+.menu button small{font-size:.875rem}
+.menu-sync{--ph-d:flex;align-items:center;gap:10px}
+.menu-sync .dot{width:9px;height:9px;border-radius:50%;background:var(--gvc-line-strong)}
+.menu-sync .dot.ok{background:var(--gvc-good)}
+.menu-sync .dot.bad{background:var(--gvc-warn-ink)}
+.top.sync-open .side-label{display:none}
+.top.sync-open .sync-row{padding:12px 20px;font-size:1rem;min-height:52px}
+.top.sync-open .pill-ok,.top.sync-open .sync-why{font-size:.875rem}
+.top.sync-open .side-btn{margin:12px 20px 4px;min-height:50px;font-size:1rem;border-radius:12px}
+/* the search takes the whole screen, and its box stays above the keyboard */
+.sbox{inset:0!important;width:auto;border:0;border-radius:0;padding:0 16px;background:var(--gvc-page);box-shadow:none;display:flex;flex-direction:column;animation:ph-dim .2s}
+.sbox .sh-top{position:relative;padding:14px 48px 10px 0;touch-action:auto;cursor:auto}
+.sbox .sh-grab{display:none}
+.sbox .sh-x{right:-6px;top:4px}
+.sbox input{height:48px;flex:none;border-radius:12px;background:var(--gvc-card)}
+.sbox .sres{flex:1;max-height:none;margin:12px -16px 0;padding-bottom:var(--ph-foot)}
+.sbox .sres a{min-height:52px;padding:10px 16px;border-radius:0;font-size:1.0625rem;justify-content:center}
+.sbox .sres a[aria-selected="true"]{background:var(--gvc-paper-2);color:var(--gvc-text)}
+.sbox .sres a[aria-selected="true"] small{color:var(--gvc-text-2)}
+.sres a small{font-size:.875rem}
+.sres .sgroup{text-transform:none;letter-spacing:0;font:600 .9375rem/1.3 var(--gvc-font-body);padding:12px 16px 4px}
+.find-l{border-radius:12px;height:48px}
+
+/* ---------- More ---------- */
+.mo-c{padding:0;overflow:hidden}
+.mo-c + .mo-c{margin-top:18px}
+.mo{position:relative;display:flex;align-items:center;gap:12px;min-height:52px;padding:9px 14px;color:var(--gvc-text);text-decoration:none}
+.mo + .mo::before{content:"";position:absolute;top:0;right:0;left:56px;border-top:.5px solid var(--gvc-line)}
+.mo b{flex:1;font-weight:600}
+.mo > .ph{color:var(--gvc-text-2);font-size:1rem}
+.mo-i{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:#DCEFF3;color:var(--gvc-navy);font-size:19px}
+.mo-n{color:var(--gvc-danger);font-weight:600}
+.mo-end{padding:20px 4px;color:var(--gvc-text-2);font-size:.875rem;line-height:1.7}
+.mo-end .beta{display:inline-block}
+
+@media (max-height:480px){ html{scroll-padding-top:8px} .ws:not(.ws-site) .top{position:relative} }
+@media (prefers-reduced-transparency:reduce){ .ws:not(.ws-site) .top::before,.nav{background:var(--gvc-page);-webkit-backdrop-filter:none;backdrop-filter:none} }
+@media (prefers-contrast:more){ :root{--gvc-text-2:var(--gvc-navy);--gvc-muted:var(--gvc-navy);--gvc-line:var(--gvc-navy)} }
+@media (prefers-reduced-motion:reduce){ .top *,.top::before,.menu,.side-sync,.sbox,dialog.sheet,.sh-dim,dialog.sheet::backdrop{animation:none!important;transition:none!important} }

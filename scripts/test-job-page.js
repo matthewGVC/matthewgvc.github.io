@@ -1915,7 +1915,16 @@ function part(n) {
     await settle(t.page);
     check('kit: Rebuild 2 stale asks for both in one click', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length)).tool),
       ['brochure', 'postcard-listed']);
+    // the brochure is done first, the postcard a while later: the message still names the brochure
+    t.T.documents = [v2('brochure', t.T.properties[0]), v2('postcard-listed', t.T.properties[0])];
+    t.T.documents[0].built_from.cut = [{ what: 'The last features are cut off on page 3.', fix: 'Shorten the features list.' }];
+    t.T.piece_requests.filter(q => q.tool === 'brochure')[0].status = 'done';
+    await t.page.waitForTimeout(500);
+    t.T.piece_requests.filter(q => q.tool === 'postcard-listed')[0].status = 'done';
+    await t.page.waitForTimeout(900);
+    check('kit: two asked at once, the one that finished first is still named', await text(t.page, '#actMsg'), 'Made, but not everything fits on the brochure. See its row under Marketing.');
     await t.ctx.close();
+    R2.documents = [v2('brochure', R2.properties[0], { facts: { price: 1 } }), v2('postcard-listed', R2.properties[0], { facts: { price: 1 } })];
     delete R2.piece_requests;   // the next pages open with nothing asked
     R2.documents.filter(d => d.tool === 'brochure')[0].built_from.cut = [{ what: 'The last features are cut off on page 3.', fix: 'Shorten the features list.' }];
     t = await open(browser, { rows: R2, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });

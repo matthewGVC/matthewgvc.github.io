@@ -910,16 +910,17 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   function follow() {
     var open = function () { return (state.requests || []).some(function (q) { return q.status === 'waiting' || q.status === 'working'; }); };
     if (following || !state.row || !open()) return;
+    var asked = [];   // every piece waited for since this began: several can finish at different times
     following = setInterval(function () {
       if (!state.row) { clearInterval(following); following = null; return; }
       requestsOf(state.row).then(function (rows) {
+        (state.requests || []).forEach(function (q) { if (/^(waiting|working)$/.test(q.status) && asked.indexOf(q.id) === -1) asked.push(q.id); });
         var before = JSON.stringify((state.requests || []).map(function (q) { return [q.id, q.status]; }));
         state.requests = rows || [];
         var after = JSON.stringify(state.requests.map(function (q) { return [q.id, q.status]; }));
         if (open()) { if (before !== after) render(); return; }
         clearInterval(following); following = null;
-        // one finished: its record is new. A PDF with text cut off says so here too, where Make was pressed
-        var asked = JSON.parse(before).filter(function (q) { return q[1] === 'waiting' || q[1] === 'working'; }).map(function (q) { return q[0]; });
+        // the last one finished: their records are new. A PDF with text cut off says so here too, where Make was pressed
         var made = state.requests.filter(function (q) { return q.status === 'done' && asked.indexOf(q.id) !== -1; }).map(function (q) { return q.tool; });
         Promise.resolve(load()).then(function () {
           var cut = (state.docs || []).filter(function (d) { return made.indexOf(d.tool) !== -1 && GVC_PIECEJOB.cutWords(d); });

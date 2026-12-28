@@ -643,13 +643,17 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     await go(Object.assign({}, half, { listings: run.listings.filter(t => t !== both), devs: [{ project: { gid: DEV, name: '🚧 x' }, tasks: [both] }] }), 150);
     check('lines: a listing read only in its development project stays a listing', db.T.asana_tasks.find(x => x.gid === both.gid).kind, 'listing');
 
-    // a social post that is also in a 🚧 project keeps its line and the job it is on, on either read (posts.js writes it, and a completed post goes by that job)
+    // a social post that is also in a 🚧 project, or whose name says a development (the loose list), keeps its line and the job it is on, on either read (posts.js writes it, and a completed post goes by that job)
     const dev = run.devs.find(d => d.tasks.length), t0 = dev.tasks[0], post = db.T.asana_tasks.find(x => x.gid === t0.gid);
     Object.assign(post, { kind: 'post', property_id: db.T.properties[0].id, dev_project_id: null });
     const kept = () => [post.kind, post.property_id === db.T.properties[0].id];
     await go(half, 180); const onHalf = kept(); await go(run, 210);
+    const named = Object.assign({}, run, { devs: [], loose: [{ gid: t0.gid, name: t0.name, projectGid: DEV }] });
+    check('lines: so does one read on the loose list, and it isn\'t written', [(await go(Object.assign({}, named, { full: false }), 215)).includes(t0.gid), (await go(named, 218)).includes(t0.gid), kept()], [false, false, ['post', true]]);
     check('lines: a post also read in a development project stays a post, on its job', [onHalf, kept()], [['post', true], ['post', true]]);
-    Object.assign(post, { property_id: null }); await go(half, 240);
+    Object.assign(post, { property_id: null });
+    check('lines: a post on no job, on the loose list, isn\'t written either', [await go(Object.assign({}, named, { full: false }), 230), post.kind], [[], 'post']);
+    await go(half, 240);
     check('lines: one that is on no job any more is the development\'s again', post.kind, 'dev');
   }
 

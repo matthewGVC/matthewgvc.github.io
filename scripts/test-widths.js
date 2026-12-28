@@ -141,6 +141,44 @@ async function walk(page, name, max, each) {
     check('a listing\'s page: the More list opens inside the window at every computer width', out, []);
     await job.ctx.close();
 
+    /* every drop-down opens in the workspace's own look, inside the window, and works by the keys as the browser's own does */
+    for (const [url, w, h, sel] of [['/workspace/', 502, 800, '#mktPick'], ['/workspace/', 1200, 800, '#srt'], ['/workspace/jobs/', 502, 800, '#srtPick'], ['/workspace/calendar/', 1200, 480, '#agent'], ['/workspace/match/', 502, 800, '#mktPick']]) {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', url, []);
+      await page.setViewportSize({ width: w, height: h });
+      await page.waitForTimeout(900);
+      const box = await page.locator(sel).boundingBox(), was = await page.$eval(sel, e => e.selectedIndex);
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.waitForTimeout(250);
+      const seen = await page.evaluate(s => {
+        const e = document.querySelector(s), p = getComputedStyle(e, '::picker(select)'), o = [...e.options].map(x => x.getBoundingClientRect());
+        return { open: e.matches(':open'), round: p.borderRadius, tall: Math.min(...o.map(r => r.height)) >= 40, inside: o[0].top >= 0 && o[0].left >= 0 && o[0].right <= innerWidth, font: /Raleway|Nunito|gvc/i.test(getComputedStyle(e.options[0]).fontFamily) };
+      }, sel);
+      await page.keyboard.press('ArrowDown'); await page.keyboard.press('Escape');
+      const shut = await page.$eval(sel, e => [e.matches(':open'), e.selectedIndex]);
+      await page.keyboard.press('Space'); await page.waitForTimeout(150); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+      check(url + ' ' + sel + ' at ' + w + ': the list has the workspace\'s look, Escape leaves the choice alone, the arrow and Enter change it', [seen, shut, await page.$eval(sel, e => [e.matches(':open'), e.selectedIndex])],
+        [{ open: true, round: '14px', tall: true, inside: true, font: true }, [false, was], [false, was + 1]]);
+      await ctx.close();
+    }
+
+    /* a long choice stays on one line in the closed box, and the phone's see-through picker is no wider than its words */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/calendar/', []);
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await page.waitForTimeout(900);
+      const one = await page.evaluate(() => {
+        const e = document.querySelector('#agent'); e.style.width = '170px';
+        const o = e.options[0]; o.textContent = 'Harbor Residences on the Waterfront at Point Pleasant Beach'; e.selectedIndex = 0;
+        return e.scrollHeight <= e.clientHeight + 1;
+      });
+      check('a long choice stays on one line in a closed drop-down', one, true);
+      await page.reload(); await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(900);
+      check('the phone Calendar\'s agent picker is no wider than its words', await page.evaluate(() => {
+        const e = document.querySelector('#agent'); return e.offsetWidth <= e.closest('.ov-pick').offsetWidth + 1;
+      }), true);
+      await ctx.close();
+    }
+
     /* the phone's one late development: a card of its own, with no line over it and an arrow, as Tasks has */
     const ph = await R.open(browser, 'owner', 'phone', '/workspace/', []);
     check('phone Overview: the late development\'s card has an arrow and no line along its top', await ph.page.evaluate(() => {

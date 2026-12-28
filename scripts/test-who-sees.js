@@ -320,6 +320,16 @@ check('errors: a pitch the agent is suggested on shows no line', P.katie.errorIn
 check('errors: a sold unit\'s line is false for agent and shared', [P.katie.errorInScope(line({}), flUnitSold), P.shared.errorInScope(line({}), flUnitSold)], [false, false]);
 check('errors: ops see every line in their state', [P.ayuen.errorInScope(line({}), nycLive), P.ayuen.errorInScope(line({}), njListing), P.james.errorInScope(line({}), njListing)], [true, false, true]);
 check('errors: owner, admin, marketing see all', [P.matt, P.jonathan, P.sydney].map(w => w.errorInScope(line({}), njListing)), [true, true, true]);
+{
+  const own = line({}), matts = line({ toMatt: true }), at = line({ fixAt: 'Matt' }), test = Object.assign({}, nycLive, { name: '1 Test St - 1A' });
+  const each = (l, j) => [P.matt, P.jonathan, P.sydney, P.ayuen, P.james, P.katie].map(w => w.errorToFix(l, j));
+  check('red count: a New York listing\'s line: not New Jersey\'s ops manager, not an agent', each(own, nycLive), [true, true, true, true, false, false]);
+  check('red count: a line that is Matt\'s own counts for Matt alone', [each(matts, nycLive), each(at, nycLive)], [[true, false, false, false, false, false], [true, false, false, false, false, false]]);
+  check('red count: a development\'s own line is Jonathan\'s, never an ops manager\'s', each(own, flDev), [true, true, true, false, false, false]);
+  check('red count: a house folded into its development is its own ops manager\'s', each(line({ owner: { id: 'h', table: 'properties' } }), flDev).slice(3, 5), [false, true]);
+  check('red count: the test listing counts for nobody, and is still listed for the owner', [P.matt.errorToFix(own, test), P.matt.errorInScope(own, test)], [false, true]);
+  check('red count: no job, no count', P.matt.errorToFix(own, null), false);
+}
 check('errors: shared and null role none', [P.shared.errorInScope(line({}), nycLive), P.nullRole.errorInScope(line({}), nycLive)], [false, false]);
 check('errors: loose line (no job) for owner', P.matt.errorInScope(line({ market: 'NJ' }), null), true);
 check('errors: loose line only with the ops person\'s market', [P.james.errorInScope(line({ market: 'NJ' }), null), P.ayuen.errorInScope(line({ market: 'NJ' }), null), P.ayuen.errorInScope(line({}), null)], [true, false, false]);

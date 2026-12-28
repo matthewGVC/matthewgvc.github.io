@@ -100,6 +100,7 @@
 
     function rest(path) { return P.call('/rest/v1' + path); }
     function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
+    function fixN(j) { return (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length; }   // only what this person can put right: the red count beside Errors
     /* a two-home lot's houses: { all: their numbers, links: those this person may open }; an agent may not list a closed one */
     function lotOf(row) {
       return { all: W.lotHomes(row, houses).map(function (h) { return h.n; }), links: W.lotHomes(row, houses, { open: S.view === 'agent' }) };
@@ -137,7 +138,7 @@
         var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); });
         // one home, or one still to sell: the name and the link are that home's
         var unsold = homes.filter(function (l) { return !over(l); }), one = homes.length === 1 ? homes[0] : unsold.length === 1 ? unsold[0] : null;
-        return { id: j.id, market: j.market, town: j.town, name: one ? one.name : j.name, dev: j.name, href: one ? one.href : j.href, errors: errN(j),
+        return { id: j.id, market: j.market, town: j.town, name: one ? one.name : j.name, dev: j.name, href: one ? one.href : j.href, errors: fixN(j),
           sold: !unsold.length };
       }).sort(function (a, b) { return a.name.localeCompare(b.name); });
       jobs = kept;
@@ -410,7 +411,7 @@
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
       toLine();
       // the side panel's Errors count, as the Errors page counts: live developments only
-      return { jobs: jobs, errors: jobs.filter(function (j) { return W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, listed.reduce(function (n, j) { return n + j.errors; }, 0)) };
+      return { jobs: jobs, errors: jobs.filter(function (j) { return W.isLiveDev(j); }).reduce(function (n, j) { return n + fixN(j); }, listed.reduce(function (n, j) { return n + j.errors; }, 0)) };
     }, function (e) {
       if (SK) SK.done($('ndList'));
       // the shell's plain line (a dropped connection or a fault in the page's code is never shown as code); what the database said still is

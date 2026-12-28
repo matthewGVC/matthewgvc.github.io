@@ -4,7 +4,7 @@
    ============================================================ */
 'use strict';
 const fs = require('fs'), os = require('os'), path = require('path');
-const P = require('../helper/weekly/person.js'), T = require('../helper/weekly/team.js');
+const P = require('../helper/weekly/person.js'), T = require('../helper/weekly/team.js'), CH = require('../helper/weekly/changed.js');
 const { due } = require('../helper/schedule.js');
 const { teamWeeklyJobs } = require('../helper/runner.js');
 let pass = 0, fail = 0;
@@ -92,6 +92,17 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const nj = o => prop(Object.assign({ id: 'z', slug: 'z', label: '12 Zinc Ct - Smith', market: 'NJ', core: { agentIds: ['ned-nj'] } }, o)), rule = { code: 'M30', key: 'M30', text: 'x', values: {} };
   const cutName = await make(JIM, { properties: [nj({ match: { list: [rule] } }), nj({ id: 'y', slug: 'y', label: '14 Zinc Ct - 3B' })] });
   check('a name after an address is cut (it can be a seller\'s); a unit stays', [/Smith/.test(cutName.html), /12 Zinc Ct</.test(cutName.html), /14 Zinc Ct - 3B/.test(cutName.html)], [false, true, true]);
+  const leadName = await make(JIM, { properties: [nj({ stage: 'Pitch', milestones: { pitchedOn: { on: '2026-12-22', planned: false } } })] });
+  check('a Lead\'s name after its address is cut too, with no Errors line to say so', /Smith/.test(leadName.html), false);
+  check('cleanNames: a Lead\'s owner is cut in every state, a unit stays', CH.cleanNames([{ id: 'a', name: '12 Zinc St - Smith' }, { id: 'b', name: '12 Zinc Ct - Smith' }, { id: 'c', name: '14 E57 - 3B' }],
+    { properties: [{ id: 'a', stage: 'Pitch', market: 'NYC', label: '12 Zinc St - Smith' }, { id: 'b', stage: 'Pitch', market: 'NJ', label: '12 Zinc Ct - Smith' }, { id: 'c', stage: 'Pitch', market: 'NYC', label: '14 E57 - 3B' }] }).map(j => j.name), ['12 Zinc St', '12 Zinc Ct', '14 E57 - 3B']);
+  const lead = n => CH.cleanNames([{ id: 'a', name: n }], { properties: [{ id: 'a', stage: 'Pitch', market: 'NJ', label: n }] })[0].name;
+  check('cleanNames: however the name is joined on', ['12 Zinc Ct- Smith', '12 Zinc Ct \u2013 Smith', '12 Zinc Ct -Smith', '12 Zinc Ct (Smith)', '12 Zinc Ct, Smith', '12-14 Zinc Ct - Smith', '12 Zinc Ct\u2013Smith', '12 Zinc Ct-Smith', '12 Zinc Ct Smith', '12 Zinc Ct / Smith', '12 Zinc Ct: Smith'].map(lead), ['12 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct', '12-14 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct', '12 Zinc Ct']);
+  const nyc = n => CH.cleanNames([{ id: 'a', name: n }], { properties: [{ id: 'a', stage: 'Pitch', market: 'NYC', label: n }] })[0].name;
+  check('cleanNames: a New York street with no type is whole', ['347 West Broadway - Smith', '1 Central Park West - Smith', '200 Central Park South - Smith', '400 Park Avenue South - Smith', '404 E76 - Smith'].map(nyc), ['347 West Broadway', '1 CPW', '200 CPS', '400 PAS', '404 E76']);
+  check('cleanNames: a name first is no address; a street with no type keeps one word', ['Smith - 12 Zinc Ct', '1150 Fifth - Smith', '1150 Fifth Smith'].map(lead), ['A lead', '1150 Fifth', '1150 Fifth']);
+  check('cleanNames: a listing keeps its house and its unit', CH.cleanNames([{ id: 'a', name: '315 Zinc Ave (House 2) (old)' }, { id: 'b', name: '12 Zinc Ct, Unit 3B' }], { properties: ['a', 'b'].map(id => ({ id, stage: 'Live', match: { list: [rule] } })) }).map(j => j.name), ['315 Zinc Ave (House 2) (old)', '12 Zinc Ct, Unit 3B']);
+  check('cleanNames: a unit stays when the town goes', /3B/.test(CH.cleanNames([{ id: 'a', name: '12 Zinc Ave - 3B, Sampleton' }], { properties: [{ id: 'a', stage: 'Pitch', market: 'NJ', label: '12 Zinc Ave - 3B, Sampleton', asana: { fields: { '\ud83d\udccd City/Hood': 'Sampleton' } } }] })[0].name), true);
   const openTask = await make(JIM, { properties: [nj({ label: '12 Zinc Ct', stage: 'Sold', match: { list: [{ code: 'M28', key: 'M28', text: 'x', values: {} }] } })], devProjects: [] });
   check('an ops manager hears of a sold listing whose task is still open', [groups(openTask).map(g => g[0]), names({ sections: [{ key: 'q', rows: group(openTask, 'open').rows }] }, 'q')], [['open'], ['12 Zinc Ct']]);
   check('and of a fact marketing waits for', group(await make(JIM, { properties: [nj({ label: '12 Zinc Ct', core: { agentIds: ['ned-nj'], beds: null } })] }), 'fix').rows.map(r => r.text), ['No beds, so marketing can\'t start']);

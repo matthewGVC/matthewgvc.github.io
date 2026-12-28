@@ -140,6 +140,22 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
       ['pieces', '', 'folders', 'folders', '', 'writes', 'writes', '', 'devs', 'devs', '', 'devs', '']);
     const ago = m => new Date(Date.now() - m * 60000).toISOString();
     check('a rename counts for 15 minutes, another change never', [await one('changes', { field: 'label', at: ago(1) }), await one('changes', { field: 'asana name', at: ago(14) }), await one('changes', { field: 'label', at: ago(16) }), await one('changes', { field: 'stage', at: ago(1) })], ['named', 'named', '', '']);
+    /* the same kept read, on real versions: every answer is compared with the table itself after each kind of write */
+    await db.exec("create table public.kept_try (id text primary key, n int, facts jsonb); insert into public.kept_try select 'k' || lpad(i::text, 3, '0'), i, '{}' from generate_series(1, 300) i");
+    const real = { fetch: async (url, o) => {
+      const u = new URL(url), q = u.searchParams, ok = body => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => body });
+      if (u.pathname === '/auth/v1/token') return ok({ access_token: 't', refresh_token: 'r', expires_in: 3600 });
+      const cols = q.get('select').split(',').map(k => (k === 'xmin' ? 'xmin::text' : k)).join(), many = q.get('id') && q.get('id').slice(4, -1).split(',');
+      asked.push(q.get('select')); return ok((await db.query('select ' + cols + ' from public.kept_try' + (many ? ' where id = any($1)' : '') + ' order by id limit 1000 offset ' + q.get('offset'), many ? [many] : [])).rows);
+    } }, asked = [], kc = createClient(CFG, real), same = async () => { asked.length = 0; const k = await kc.select('kept_try', null, null, { keep: true }); return JSON.stringify(k) === JSON.stringify((await db.query('select * from public.kept_try order by id')).rows) && asked.length; };
+    const after = async sql => { await db.exec(sql); return same(); };
+    check('real versions: the first read, then nothing changed', [await same(), await same()], [1, 1]);
+    check('an update, one by a function, an insert, a delete, one made again, a save of the same value, a save undone', [
+      await after("update public.kept_try set n = -1 where id = 'k007'"),
+      await after("create function public.kept_do() returns void language sql as $$ update public.kept_try set facts = '{\"a\":1}' where n between 20 and 25 $$; select public.kept_do()"),
+      await after("insert into public.kept_try values ('k999', 1, null)"), await after("delete from public.kept_try where id = 'k010'"),
+      await after("delete from public.kept_try where id = 'k011'; insert into public.kept_try values ('k011', 5, null)"), await after("update public.kept_try set n = n where id = 'k012'"),
+      await after("begin; update public.kept_try set n = 99 where id = 'k013'; rollback")], [2, 2, 2, 1, 2, 2, 1]);
     await db.exec(fs.readFileSync(UNDO, 'utf8')); check('the undo takes it away', (await db.query("select count(*)::int n from pg_proc where proname = 'helper_look'")).rows[0].n, 0);
   }
 

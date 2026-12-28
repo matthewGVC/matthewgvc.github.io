@@ -509,12 +509,8 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       await t.ctx.close();
     }
     t = await open({ query: '?id=' + D.long, records: FELL() });
-    check('fell through and gone from its file: the button says what it does then', (await btn(t.page))[0], 'It didn\'t fall through');
+    check('fell through and gone from its file: the day, and no button (with the mark off no page would show it)', [await box(t.page), await has(t.page, '#dsBackOn'), t.errors], ['Fell through 5 Dec 2026', false, []]);
     if (SHOTS) await t.page.screenshot({ path: require('path').join(SHOTS, 'fell-gone.png') });
-    let yes = false; const asked = []; t.page.on('dialog', d => { asked.push(d.message()); return yes ? d.accept() : d.dismiss(); });
-    await t.page.click('#dsBackOn'); const none = t.posts.length; yes = true;
-    await t.page.click('#dsBackOn'); await t.page.waitForSelector('#dsNone');
-    check('...it asks first, sends nothing on a no, and after a yes the page says the deal isn\'t there', [none, asked.length, /come off the deal sheets/.test(asked[0]), t.posts.length, await t.page.$eval('#dsNone b', b => b.textContent), t.errors], [0, 2, true, 1, 'That deal is not in the record.', []]);
     await t.ctx.close();
     t = await open({ query: '?id=' + D.full, records: FELL(), backFails: true });
     await t.page.click('#dsBackOn'); await t.page.waitForFunction(() => document.getElementById('dsFellMsg').textContent);

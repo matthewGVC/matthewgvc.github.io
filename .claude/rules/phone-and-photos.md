@@ -9,7 +9,7 @@ paths:
 # The phone, and the listing photos (Matt, 2026-12-28)
 
 **One site.** A phone (720px and under) gets the same pages, data, counts and saves as a computer; only the look changes. `workspace-phone.css` is the last
-stylesheet on every workspace page but `site/` and `tv/`, with `media="screen and (max-width:720px)"`, so a computer and a printed page never use it. What only a phone draws
+stylesheet on every workspace page but `tv/` (TJ's `site/` page has it too, with no tabs and his account alone in the bar), with `media="screen and (max-width:720px)"`, so a computer and a printed page never use it. What only a phone draws
 carries `ph-only`.
 
 - **Light and small at the top.** No navy bands and no large headline blocks. The page's title is large in the page, then small in the bar once it has scrolled away.

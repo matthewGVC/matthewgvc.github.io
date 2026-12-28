@@ -1066,7 +1066,7 @@ function part(n) {
   check('job: the Asana card no longer lists dates, and the stages card sits directly under the header', [await jp.$$eval('#asanaCard .dmk, #asanaCard .dates', els => els.length), await jp.evaluate(() => { const c = document.getElementById('stagesCard'); const h = document.querySelector('.hd').getBoundingClientRect(), s = c.getBoundingClientRect(); return s.top >= h.bottom - 1 && ![...document.querySelectorAll('.jp .card')].some(e => e !== c && e.getClientRects().length && e.getBoundingClientRect().top < s.top && e.id !== 'agentsCard'); })], [0, true]);
   check('job: its mismatches', await jp.$$eval('#asanaCard .mm li', els => els.length), 3);
   check('job: DE listing link', await jp.$eval('a.b[href^="https://www.elliman.com"]', a => a.target), '_blank');
-  check('job: folder path shown', (await text(jp, '.path')).includes('G:\\Shared drives\\GVC - New York\\Building Information\\100 Example St\\4A'), true);
+  check('job: the folder is named in plain words, never by its G:\\ path', [await text(jp, '#folderCard [data-folder-name]'), (await text(jp, '#folderCard')).includes('G:\\')], ['100 Example St, 4A', false]);
   // Open folder: the folder on drive.google.com in a new tab (Matt, 10-30); File Explorer only without a Drive link
   const helperJson = (body, status) => r => r.fulfill({ status: status || 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body });
   await t.ctx.route('https://drive.google.com/**', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<title>Drive</title>' }));

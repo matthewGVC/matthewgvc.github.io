@@ -278,6 +278,16 @@ async function open(browser, opts) {
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'ask_step' || table === 'undo_step') {   // 0070: a finished step ticked in Asana, or the tick taken back
+      const body = JSON.parse(r.request().postData() || '{}'), all = T.asana_writes = T.asana_writes || [];
+      writes.push('POST ' + table + ' ' + JSON.stringify(body));
+      if (opts.stepFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.stepFail }) });
+      const was = all.find(x => x.id === body.p_write), undo = table === 'undo_step';
+      const row = { id: 'st' + (all.length + 1), property_id: undo ? was.property_id : null, dev_project_id: undo ? was.dev_project_id : body.p_dev, task_gid: undo ? was.task_gid : body.p_gid, field: 'step', value: { done: !undo },
+        asana_field: undo ? was.asana_field : T.dev_projects[0].schedule.tasks.find(x => x.gid === body.p_gid).name, asked_by: 'Owner Sample', status: 'waiting', error: null, seen: undo ? was.seen : null, asked_at: new Date().toISOString(), done_at: null };
+      all.unshift(row);
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
@@ -330,7 +340,7 @@ async function open(browser, opts) {
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'matt@example.com' }) }));
   await page.route('http://localhost:47610/**', r => r.abort());
-  await page.addInitScript(() => { window.__jobPollMs = 100; });
+  await page.addInitScript(() => { window.__jobPollMs = 100; window.__stepPollMs = 100; });
   // opts.noSettle: don't wait for the page to go quiet (a redraw test opens a menu before the folder read lands)
   await page.goto(BASE + opts.path, opts.noSettle ? {} : { waitUntil: 'networkidle' });
   if (!opts.noSettle) await page.waitForTimeout(300);
@@ -361,7 +371,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -2692,8 +2702,8 @@ function part(n) {
     await p.waitForSelector('#folderCard [data-copy-folder]');
     await p.waitForTimeout(300);
     check('folder: made, the page shows the folder: Open folder is on, Copy Drive link is on the card', [await p.$eval('#open', b => b.disabled), await p.$$eval('#folderCard [data-copy-folder]', e => e.map(x => x.textContent.trim()))], [false, ['Copy Drive link']]);
-    check('folder: made, its note and Asana\'s open step stay on the card; the link is there so no "isn\'t ready"', await p.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)),
-      ['Made it.', 'Asana\'s folder step is still open: tick it when you like.']);
+    check('folder: made, its note stays on the card, and nothing is said of Asana\'s own step; the link is there so no "isn\'t ready"', await p.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)),
+      ['Made it.']);
     check('folder: Make its folder is gone once the folder is linked', await fbtn(p), null);
     await t.ctx.close();
 
@@ -2719,15 +2729,15 @@ function part(n) {
     check('folder: a 409 shows the open request and says it was already asked', [await text(p, '[data-fstate]'), await p.$eval('#folderMake .fnote', e => [e.textContent, e.getAttribute('role')]), await p.$('#folderMake .fmsg'), t.T.folder_requests.length], ['Waiting to be made', ['This folder was already asked for. Here is where it stands.', 'status'], null, 1]);
     await t.ctx.close();
 
-    // a finished request on a linked deal: the Drive link isn't ready yet, Asana's step is open; three days on, only the folder
+    // a finished request on a linked deal: the Drive link isn't ready yet; three days on, only the folder
     const withReq = (finished, result) => Object.assign(rowsFor(), { folder_requests: [{ id: 'fq5', property_id: 'p1', status: 'done', asked_at: iso(finished - 6e4), finished_at: iso(finished), message: null, result }] });
-    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null, asana: { stepOpen: true } }) });
-    check('folder: made with no link yet says so, and Asana\'s step is open', await t.page.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)), ['The Drive link isn\'t ready yet.', 'Asana\'s folder step is still open: tick it when you like.']);
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null }) });
+    check('folder: made with no link yet says so', await t.page.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)), ['The Drive link isn\'t ready yet.']);
     await t.ctx.close();
-    t = await open(browser, { path: LISTING, rows: withReq(NOW - 10 * 864e5, { path: 'x', url: null, asana: { stepOpen: true } }) });
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 10 * 864e5, { path: 'x', url: null }) });
     check('folder: a request finished ten days ago leaves no notes', await t.page.$('#folderMake [data-fnote], #folderMake [data-fstate]'), null);
     await t.ctx.close();
-    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null, asana: { stepOpen: true } }), members: [{ name: 'Katie', initials: 'KC', role: 'team' }] });
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null }), members: [{ name: 'Katie', initials: 'KC', role: 'team' }] });
     check('folder: a teammate who cannot make folders sees none of it', await t.page.$('#folderMake'), null);
     await t.ctx.close();
 
@@ -3731,7 +3741,7 @@ function part(n) {
             await x.ctx.close();
           }
           return out;
-        })(), [[0, 2, 0], [0, 1, 0], [0, 1, 0]]);
+        })(), [[0, 3, 0], [0, 1, 0], [0, 2, 0]]);
       check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 10 minutes old still draws it (a margin for a slow run)',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
           await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);
@@ -5084,6 +5094,71 @@ function part(n) {
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
+  /* ---------- a finished step, marked done in Asana (0070) ---------- */
+  if (part(35)) {
+    const now = Date.now(), DEV = '/workspace/job/?dev=619-example-ave', SWITCH = { kind: 'step-write', checked_at: iso(now), ok: true, detail: 'on:NYC,NJ,FL' };
+    const R = o => { const X = rowsFor(), k = (gid, name, days, parentGid, completed) => ({ gid, name, dueOn: ymd(now + days * 864e5), completed: !!completed, section: '3. Construction', parentGid: parentGid || null });
+      X.dev_projects[0].schedule = { tasks: [k('b1', 'Framing', 5), k('s1', 'Roofing', -5, 'b1'), k('s2', 'Stairs', 9, 'b1'), k('s3', 'Demolition', -30, 'b1', true), k('t1', 'Certificate of occupancy', 40)] };
+      X.sync_state = o && o.off ? [] : [SWITCH]; X.sync_runs = [{ kind: 'asana', started_at: iso(now - 20 * 60000) }]; X.asana_writes = (o && o.rows) || []; return X; };
+    const ROW = x => Object.assign({ id: 'old', property_id: null, dev_project_id: 'd1', task_gid: 's1', field: 'step', asana_field: 'Roofing', value: { done: true }, asked_by: 'Owner Sample', status: 'done', error: null, seen: { completedAt: iso(now - 6e4) }, asked_at: iso(now - 7e4), done_at: iso(now - 6e4) }, x);
+    const circles = () => p.$$eval('#schedCard .st-tick', e => e.map(b => b.textContent)), lines = () => p.$$eval('#schedCard .st-line', e => e.map(x => x.textContent.trim()));
+    const focused = () => p.evaluate(() => { const a = document.activeElement; return a.dataset.step || a.className || a.tagName; });
+    const snap = async w => { if (process.env.SHOTS) await p.locator('#schedCard').screenshot({ path: process.env.SHOTS + '/step-' + w + '.png' }); };
+
+    t = await open(browser, { path: DEV, rows: R() }); p = t.page;
+    check('steps: an open step has its circle, a done one and a phase have none', [await circles(), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], []]);
+    await snap('circles');
+    await p.click('[data-step="s1"]');
+    check('steps: it asks first, and says who may hear of it', [await lines(), await p.evaluate(() => document.activeElement.getAttribute('role'))], [['Mark this done in Asana? Its person and anyone following it may get a notice.Mark it doneCancel'], 'group']);
+    await snap('asks');
+    await p.click('[data-step-no]');
+    check('steps: Cancel sends nothing and goes back to the circle', [await lines(), await focused(), t.writes.length], [[], 's1', 0]);
+    await p.click('[data-step="s1"]'); await p.click('[data-step-yes]'); await p.waitForSelector('#schedCard .st-line[role="status"]');
+    check('steps: one press, one ask, and it says where it is', [t.writes, await lines(), await p.$eval('[data-step="s1"]', b => b.disabled)], [['POST ask_step {"p_dev":"d1","p_gid":"s1"}'], ['Going to Asana'], true]);
+    Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()), seen: { completedAt: iso(Date.now()) } });
+    await p.waitForSelector('#schedCard .st-said');
+    check('steps: done in Asana: the counts follow, and Undo is beside it', [await text(p, '#schedCard .st-said'), await circles(), await text(p, '#schedCard .card-n'), await text(p, '#ovCard h2')], ['Done in Asana: Roofing Undo: Roofing', ['Mark done: Stairs', 'Mark done: Certificate of occupancy'], '2 of 4 done', '2 of 4 steps done']);
+    await snap('done');
+    await p.click('.st-said [data-step-undo]'); await settle(p);
+    check('steps: Undo asks for that tick, and says so above the shut band of finished steps', [t.writes[1], await text(p, '#schedCard .st-said')], ['POST undo_step {"p_write":"st1"}', 'RoofingTaking the tick off in Asana']);
+    Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()) });
+    await p.waitForFunction(() => /Open again/.test((document.querySelector('.st-said') || {}).textContent || ''));
+    check('steps: undone: the step is open again', [await circles(), await text(p, '#schedCard .card-n'), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], '1 of 4 done', []]);
+    await t.ctx.close();
+
+    t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
+    await p.click('[data-step="s2"]'); await p.click('[data-step-yes]'); await p.waitForSelector('.st-bad');
+    check('steps: a refusal is one plain sentence, with the step still open', [await text(p, '.st-bad'), await circles().then(c => c.length)], ['That is a lot of steps in an hour. Try again later, or tick it in Asana.', 3]);
+    await t.ctx.close();
+    t = await open(browser, { path: DEV, rows: R({ rows: [ROW({ id: 'f', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), ROW({ asked_at: iso(now - 9e4), done_at: iso(now - 8e4) })] }) }); p = t.page;
+    await p.click('[data-phase="__finished"]');
+    check('steps: an Undo that failed says why, under Finished steps', (await lines()).slice(-1), ['Asana could not be updated: someone has changed it in Asana since. Change it there.']);
+    await t.ctx.close();
+
+    for (const [name, o] of [['switched off', { rows: R({ off: true }) }], ['an agent', { rows: R(), members: [{ user_id: 'u1', email: 'x@example.com', name: 'Avery Agent', role: 'team', market: 'NJ', markets: ['NJ'], agent_id: null, active: true }] }], ['marketing', { rows: R(), members: [{ user_id: 'u1', email: 'x@example.com', name: 'Morgan Marketing', role: 'marketing', market: null, markets: null, agent_id: null, active: true }] }]]) {
+      t = await open(browser, Object.assign({ path: DEV }, o)); p = t.page;
+      check('steps: no circle: ' + name, [!!(await p.$('#schedCard .g-row, #schedCard .g-tog')), await circles(), t.errors], [true, [], []]); await t.ctx.close();
+    }
+
+    // a phone, a finger's width
+    t = await open(browser, { path: DEV, rows: R() }); p = t.page; await p.setViewportSize({ width: 375, height: 812 }); await settle(p);
+    const shut = await p.$('#schedCard.cz-shut .cz-btn'); if (shut) await shut.click();
+    for (const b of await p.$$('#schedCard .g-tog[aria-expanded="false"]:not([data-phase="__finished"])')) await b.click();
+    await p.click('[data-step="s1"]');
+    check('steps on a phone: the circle and both buttons are 44 px, and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('#schedCard .st-tick, #schedCard .st-line button')].filter(b => { const r = b.getBoundingClientRect(); return r.height < 43.5 || (b.className === 'st-tick' && r.width < 43.5); }).length, document.documentElement.scrollWidth <= innerWidth + 1]), [0, true]);
+    await snap('phone');
+    await t.ctx.close();
+
+    // a listing's Folder card
+    const L = rowsFor(); L.sync_state = [SWITCH]; L.asana_writes = [ROW({ property_id: 'p1', dev_project_id: null, task_gid: 'f1', asana_field: 'Create New Folder in Teams Files' })];
+    t = await open(browser, { path: LISTING, rows: L }); p = t.page;
+    check('steps: the Folder card says what was ticked, and names the folder in words', [await text(p, '#folderStep'), /^[A-Z]:|\\/.test(await text(p, '#folderCard [data-folder-name]')), t.errors], ['Ticked in Asana: Create New Folder in Teams FilesUndo: Create New Folder in Teams Files', false, []]);
+    if (process.env.SHOTS) await p.locator('#folderCard').screenshot({ path: process.env.SHOTS + '/step-folder.png' });
+    await p.click('#folderStep [data-step-undo]'); await settle(p);
+    check('steps: and its Undo works', [t.writes.filter(w => /undo_step/.test(w)), await text(p, '#folderStep')], [['POST undo_step {"p_write":"old"}'], 'Taking the tick off in Asana']);
+    await t.ctx.close();
+  }
+
   await browser.close();
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');

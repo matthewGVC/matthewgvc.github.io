@@ -122,14 +122,16 @@ function onlyStarters(abs) {
   return !bad;
 }
 
-/* where a switch file lives, and what it says: { on, only, tick }, never throws (missing or unreadable means off) */
+/* where a switch file lives, and what it says: { on, only }, never throws (missing or unreadable means off) */
 function readSwitch(file) {
-  const off = { on: false, only: [], tick: false };
+  const off = { on: false, only: [] };
   try {
     const j = JSON.parse(fs.readFileSync(typeof file === 'function' ? file() : file, 'utf8'));
-    return { on: j.on === true, only: Array.isArray(j.only) ? j.only.map(String) : [], tick: j.tick === true };
+    return { on: j.on === true, only: Array.isArray(j.only) ? j.only.map(String) : [] };
   } catch (e) { return off; }
 }
+
+const STEP_EVERY_MS = 60000, STEP_WAIT_MS = 30 * 60000;   // the wait for Asana's checklist
 
 function createMaker(o) {
   const db = o.db;
@@ -202,16 +204,46 @@ function createMaker(o) {
   const change = (id, field, was, is) => ({ property_id: id, at: now().toISOString(), field, old_value: was, new_value: is, source: 'Helper' });
   const folderChanges = (id, was, is) => [change(id, 'drive_folder', was || null, is)];
 
-  /* the quiet Asana step on a task (the switch ships off): the Drive Link fill (over `replaces`, the old folder's link, too, when it is
-     given), and the tick only when `mayTick` and the file says so */
-  async function quiet(req, taskGid, url, mayTick, replaces) {
+  /* the quiet Asana step on a task (the switch ships off): the Drive Link fill, over `replaces`, the old folder's link, too, when it is
+     given */
+  async function quiet(req, taskGid, url, replaces) {
     const sw = readSwitch(o.switchFile);
     if (!(sw.on || sw.only.indexOf(String(taskGid)) !== -1)) return null;
     try {
       const call = o.call && o.call();
       if (!call) return { skipped: 'No Asana token.' };
-      return await o.writeFolderStep(call, Object.assign({ taskGid, url, tick: mayTick && sw.tick }, replaces ? { replaces } : {}));
+      return await o.writeFolderStep(call, Object.assign({ taskGid, url }, replaces ? { replaces } : {}));
     } catch (e) { log('folder request ' + req.id + ': the Asana step failed: ' + e.message); return { error: String(e.message).slice(0, 200) }; }
+  }
+
+  /* the listing's "Create New Folder in Teams Files" (0070): its folder is made and linked, so the step is really done. Asana may still be making the
+     checklist, so the wait is kept here: one read of the task's steps a minute, for half an hour, and no read of the database. A restart forgets it and
+     the step stays open, which harms nothing. The tick is a row of the queue (queue_folder_step), sent and undone like every other. */
+  const steps = new Map();
+  let stepping = false;
+  const stepsOn = market => { const sw = o.stepSwitch && o.stepSwitch(); return !!sw && sw.on === true && sw.markets.indexOf(market) !== -1; };
+  function waitStep(p, url) {
+    if (!url || !p || !p.asana_gid || MK.asanaAdds({ market: p.market, side: 'list', asana: { fields: { '🗓️ Exclusive Date': '' } } }, 'Prep') === false || !stepsOn(p.market)) return;
+    steps.set(p.id, { gid: String(p.asana_gid), url, market: p.market, until: now().getTime() + STEP_WAIT_MS, next: 0 });
+  }
+  async function lookSteps() {
+    if (stepping || !steps.size) return;
+    stepping = true;
+    try {
+      for (const [id, s] of steps) {
+        const t = now().getTime();
+        if (t > s.until || !stepsOn(s.market)) { steps.delete(id); continue; }
+        if (t < s.next) continue;
+        s.next = t + STEP_EVERY_MS;
+        try {
+          const call = o.call && o.call(), r = call ? await o.findFolderStep(call, { taskGid: s.gid, url: s.url }) : { no: 'no Asana token' };
+          if (r.wait) continue;
+          if (r.step) await db.rpc('queue_folder_step', { p_property: id, p_gid: r.step.gid, p_name: r.step.name });
+          else log('the folder step of listing ' + id + ' is left as it is: ' + r.no);
+          steps.delete(id);
+        } catch (e) { log('the folder step of listing ' + id + ' could not be looked at: ' + e.message); }   // asked again in a minute
+      }
+    } finally { stepping = false; }
   }
 
   const linkOf = p => { try { return o.driveLink(path.resolve(root, ...FF.slashes(p).split('/')), true) || null; } catch (e) { return null; } };
@@ -403,7 +435,8 @@ function createMaker(o) {
     if (row) { const x = await linkRow(row, finalPath); linked = x.linked; notes.push.apply(notes, x.notes); }
 
     // ---- Asana, the quiet way (the switch ships off)
-    const asana = row && row.asana_gid ? await quiet(req, row.asana_gid, url, true) : null;
+    const asana = row && row.asana_gid ? await quiet(req, row.asana_gid, url) : null;
+    if (linked) waitStep(row, url);
     return { path: finalPath, url, place_id: placeId, asana, linked, notes, base, baseUrl: base ? linkOf(base) : null, olderFolder: older };
   }
 
@@ -451,7 +484,8 @@ function createMaker(o) {
     const asanaStep = async r => {
       // Asana's Drive Link, over the old folder's; an id still unknown writes nothing
       const old = r.from || r.base, replaces = old ? linkOf(old) : null;
-      const asana = !row.asana_gid ? null : !r.url || (old && !replaces) ? { skipped: 'No Drive link yet, so Asana\'s Drive Link was not changed.' } : await quiet(req, row.asana_gid, r.url, false, replaces);
+      const asana = !row.asana_gid ? null : !r.url || (old && !replaces) ? { skipped: 'No Drive link yet, so Asana\'s Drive Link was not changed.' } : await quiet(req, row.asana_gid, r.url, replaces);
+      waitStep(row, r.url);
       return { path: r.path, url: r.url, place_id: row.place_id || null, asana, notes: [] };
     };
     if (onIt(row)) {
@@ -553,14 +587,16 @@ function createMaker(o) {
      Drive Link filled when it was left out of the create call, and the result a done row carries */
   async function finish(req, row, folder, sentLink) {
     const notes = await keepPerson(req, row);
+    let ours = !!folder.path;
     if (folder.path && !(linkedAlready(row) && FF.norm(row.drive_folder) === FF.norm(folder.path))) {
       const x = await linkRow(row, folder.path, {
         may: async r => !linkedAlready(r) || ((await db.select('changes', { property_id: r.id, field: 'drive_folder' }, 'at,source', { order: 'at.desc', limit: 1 }))[0] || {}).source === 'Asana',
         patch: () => (folder.base ? { scan: scanOf(folder.url || null, { earlierUrl: folder.baseUrl || null }) } : {})
       });
-      notes.push.apply(notes, x.notes);
+      notes.push.apply(notes, x.notes); ours = x.linked === true;
     }
-    const asana = !sentLink && folder.url ? await quiet(req, req.task_gid, folder.url, false) : null;
+    const asana = !sentLink && folder.url ? await quiet(req, req.task_gid, folder.url) : null;
+    if (ours) waitStep(row, folder.url);
     return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder, townLeftOut: folder.townLeftOut };
   }
   const doneRow = (r, extra) => Object.assign({ status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
@@ -782,9 +818,9 @@ function createMaker(o) {
   }
 
   return {
-    runOne, runAll, recover, make, finishTasks, listing: LS,
+    runOne, runAll, recover, make, finishTasks, lookSteps, listing: LS,
     /* look (look.js): the app's one look for all its workers, in place of a timer of its own */
-    start(ms, look) { recover().then(() => runAll()); if (look) { look.add(r => (!r || r.folders ? runAll() : null)); return null; } timer = setInterval(() => runAll(), ms || EVERY_MS); return timer; },
+    start(ms, look) { recover().then(() => runAll()); if (look) { look.add(r => (!r || r.folders ? runAll() : null)); look.add(() => lookSteps()); return null; } timer = setInterval(() => { runAll(); lookSteps(); }, ms || EVERY_MS); return timer; },
     stop() { clearInterval(timer); }
   };
 }
@@ -799,7 +835,8 @@ function startMaker(cfg, look) {
     driveLink: (abs, isFolder) => require('./drive-link.js').driveLink(abs, isFolder),
     switchFile: () => path.join(require('./config.js').home(), 'folder-asana.json'),   // its own small file, never config.json
     call: () => AW.folderCaller(cfg),
-    writeFolderStep: AW.writeFolderStep,
+    writeFolderStep: AW.writeFolderStep, findFolderStep: AW.findFolderStep,
+    stepSwitch: () => AW.readStepSwitch(AW.fixSwitchFile(home)),
     log: m => console.log(new Date().toISOString() + ' ' + m),
     // a listing is made only while start-listing.json says on for the request's market (read at use, never cached)
     listing: {

@@ -137,7 +137,8 @@ function maker(root, T, o) {
     driveLink: abs => (o.noLink ? null : 'https://drive.google.com/drive/folders/' + 'id' + path.basename(abs).replace(/\W/g, '') + '0123456789'),
     switchFile: o.switchFile || path.join(root, 'no-switch-file.json'),
     call: o.callFn || (() => (o.noCall ? null : (() => { throw new Error('the fake call must not be used directly'); }))),
-    writeFolderStep: o.realStep ? require('../helper/asana-write.js').writeFolderStep : async (call, a) => { steps.push(a); return o.step || { wrote: true, ticked: false, stepOpen: true, notes: [] }; },
+    writeFolderStep: o.realStep ? require('../helper/asana-write.js').writeFolderStep : async (call, a) => { steps.push(a); return o.step || { wrote: true, notes: [] }; },
+    findFolderStep: o.find, stepSwitch: o.stepSwitch,
     listing: o.listing
   });
   return { m, db, logs, steps };
@@ -540,12 +541,12 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     }
     /* Asana's Drive Link */
     {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-swf-')), sw = path.join(dir, 'folder-asana.json'); fs.writeFileSync(sw, JSON.stringify({ on: true, only: [], tick: true }));
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-swf-')), sw = path.join(dir, 'folder-asana.json'); fs.writeFileSync(sw, JSON.stringify({ on: true, only: [] }));
       const DF = '🛜 Google Drive Link';
       const go = async (filled, o, T0) => { const calls = [], call = async (m, p, b) => { calls.push(m); if (/subtasks/.test(p)) return [{ gid: 's', name: 'Create New Folder in Teams Files', completed: false }]; if (m === 'GET' && filled === 'down') throw new Error('Asana couldn\'t be reached'); return m === 'GET' ? { custom_fields: [{ gid: 'f', name: DF, resource_subtype: 'text', text_value: filled }] } : (calls.put = b, {}); };
         const r = await fresh(OLD, T0 || world([lst()]), null, Object.assign({ switchFile: sw, realStep: true, callFn: () => call }, o)); return [r.req.status, calls.join(), calls.put ? Object.values(calls.put.data.custom_fields)[0] : null]; };
-      check('Asana: a field that is blank, or holds the old folder, gets the new link: two reads and one write, never the tick', [await go(''), await go(url(HOME) + '?usp=sharing')], Array(2).fill(['done', 'GET,PUT,GET', url(FRESH)]));
-      check('Asana: a field that holds another folder is left', await go('https://drive.google.com/drive/folders/someoneelse99'), ['done', 'GET,GET', null]);
+      check('Asana: a field that is blank, or holds the old folder, gets the new link: one read and one write', [await go(''), await go(url(HOME) + '?usp=sharing')], Array(2).fill(['done', 'GET,PUT', url(FRESH)]));
+      check('Asana: a field that holds another folder is left', await go('https://drive.google.com/drive/folders/someoneelse99'), ['done', 'GET', null]);
       check('Asana: no answer is a note, not a failure', await go('down'), ['done', 'GET', null]);
       check('Asana: with no Drive id nothing is asked or written', await go('', { noLink: true }), ['done', '', null]);
       check('Asana: a listing with no task', await go('', null, world([lst({ asana_gid: null })])), ['done', '', null]);
@@ -562,40 +563,53 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const put = j => fs.writeFileSync(sw, JSON.stringify(j));
     const dealT = () => { const T = baseTables(); T.properties.push(NJdeal({ market: 'FL', label: '9 Palm Way', asana_gid: 'g1' })); T.places.push(Object.assign({}, placeRow, { market: 'FL' })); return T; };
     const cases = [
-      ['on:false, only:[]', { on: false, only: [], tick: false }, false],
-      ['on:true', { on: true, only: [], tick: false }, true],
-      ['on:false, only:[another gid]', { on: false, only: ['g9'], tick: false }, false],
-      ['on:false, only:[this gid]', { on: false, only: ['g1'], tick: false }, true]
+      ['on:false, only:[]', { on: false, only: [] }, false],
+      ['on:true', { on: true, only: [] }, true],
+      ['on:false, only:[another gid]', { on: false, only: ['g9'] }, false],
+      ['on:false, only:[this gid]', { on: false, only: ['g1'] }, true]
     ];
     for (const [what, j, runs] of cases) {
       put(j);
       const T = dealT(), r = await run(drive(), T, { market: 'FL', address: '9 Palm Way', property_id: 'p1' }, { switchFile: sw });
       check('switch ' + what + ': the Asana step ' + (runs ? 'runs' : 'never runs'), [r.req.status, r.steps.length], ['done', runs ? 1 : 0]);
-      if (runs) check('switch ' + what + ': it is given the task, the link and tick:false', [r.steps[0].taskGid, /^https/.test(r.steps[0].url), r.steps[0].tick], ['g1', true, false]);
+      if (runs) check('switch ' + what + ': it is given the task and the link', [r.steps[0].taskGid, /^https/.test(r.steps[0].url)], ['g1', true]);
       if (!runs) check('switch ' + what + ': the result has no Asana note', r.req.result.asana, null);
     }
-    put({ on: false, only: ['g1'], tick: true });
-    const t1 = await run(drive(), dealT(), { market: 'FL', address: '9 Palm Way', property_id: 'p1' }, { switchFile: sw });
-    check('tick:true with this gid in only: the step is told it may tick', t1.steps[0].tick, true);
-    put({ on: true, only: [], tick: false });
-    const t2 = await run(drive(), dealT(), { market: 'FL', address: '9 Palm Way', property_id: 'p1' }, { switchFile: sw });
-    check('tick:false with on:true: never ticks', t2.steps[0].tick, false);
     // the file is re-read on each request
     const root = drive(), T = dealT(), mk2 = maker(root, T, { switchFile: sw });
-    put({ on: false, only: [], tick: false });
+    put({ on: false, only: [] });
     request(T, { market: 'FL', address: '9 Palm Way', property_id: 'p1' });
     await mk2.m.runOne();
     const first = mk2.steps.length;
     T.properties[0].drive_folder = null; T.properties[0].folder_state = 'unlinked';
-    put({ on: true, only: [], tick: false });
+    put({ on: true, only: [] });
     request(T, { market: 'FL', address: '9 Palm Way', property_id: 'p1' });
     await mk2.m.runOne();
     check('the switch file is re-read on each request (off, then on)', [first, mk2.steps.length], [0, 1]);
-    check('a missing or unreadable folder-asana.json means off', [readSwitch(path.join(dir, 'nope.json')), (fs.writeFileSync(path.join(dir, 'bad.json'), '{oops'), readSwitch(path.join(dir, 'bad.json')))], [{ on: false, only: [], tick: false }, { on: false, only: [], tick: false }]);
-    // a step that left the subtask open: the result carries it; a request with no deal writes nothing to Asana
-    put({ on: true, only: [], tick: false });
-    const open = await run(drive(), dealT(), { market: 'FL', address: '9 Palm Way', property_id: 'p1' }, { switchFile: sw, step: { wrote: true, ticked: false, stepOpen: true, notes: ['x'] } });
-    check('a step that left the subtask open: the result says so', open.req.result.asana.stepOpen, true);
+    check('a missing or unreadable folder-asana.json means off', [readSwitch(path.join(dir, 'nope.json')), (fs.writeFileSync(path.join(dir, 'bad.json'), '{oops'), readSwitch(path.join(dir, 'bad.json')))], [{ on: false, only: [] }, { on: false, only: [] }]);
+    // the folder step (0070): once the folder is made, linked and in Asana's Drive Link, the step is looked for, once a minute, until Asana has made it
+    put({ on: true, only: [] });
+    {
+      const SW = { on: true, markets: ['NYC', 'NJ'] }, home = (m, o) => { const T = dealT(); Object.assign(T.properties[0], { market: m }, o); T.places[0].market = m; return T; };
+      const rig = async (T, ans, o) => {
+        const asked = [], clock = { t: Date.parse('2026-12-28T17:00:00Z') };
+        const r = await run(drive(), T, Object.assign({ market: T.properties[0].market, address: '9 Palm Way', town: 'Rumson', property_id: 'p1' }, (o || {}).req), Object.assign({ switchFile: sw, callFn: () => (() => {}), now: () => new Date(clock.t),
+          stepSwitch: () => (o && o.sw) || SW, find: async (c, a) => { asked.push(a.taskGid); const x = ans[Math.min(asked.length, ans.length) - 1]; if (x === 'down') throw new Error('Asana couldn\'t be reached'); return x; } }, o));
+        const rpc = []; r.db.rpc = async (n, a) => { rpc.push([n, a]); return { id: 'w1' }; };
+        return { r, asked, rpc, look: async min => { clock.t += min * 60000; await r.m.lookSteps(); }, reads: () => r.db.reads.length };
+      };
+      const HIT = { step: { gid: '77', name: 'Create New Folder in Teams Files' } };
+      let g = await rig(home('NYC'), [{ wait: true }, 'down', HIT]); const before = g.reads();
+      check('folder step: nothing is ticked while the folder is being made', [g.r.req.status, g.asked.length, g.rpc.length], ['done', 0, 0]);
+      await g.look(0); await g.look(0.25); check('folder step: asked at once, then once a minute', g.asked, ['g1']);
+      await g.look(1); await g.look(1); await g.look(1); await g.look(1);
+      check('folder step: Asana away is asked again; once the step is there it is queued once, and the wait ends', [g.asked.length, g.rpc], [3, [['queue_folder_step', { p_property: 'p1', p_gid: '77', p_name: 'Create New Folder in Teams Files' }]]]);
+      check('folder step: the wait reads nothing from the database', g.reads() - before, 0);
+      g = await rig(home('NYC'), [{ wait: true }]); for (let i = 0; i < 40; i++) await g.look(1); check('folder step: after half an hour it stops asking', [g.asked.length, g.rpc.length], [30, 0]);
+      g = await rig(home('NYC'), [{ no: 'more than one open folder step' }]); await g.look(0); await g.look(1); check('folder step: a doubt is left alone at once', [g.asked.length, g.rpc.length], [1, 0]);
+      for (const [what, T, o] of [['Florida has no checklist', home('FL'), { sw: { on: true, markets: ['NYC', 'NJ', 'FL'] } }], ['the switch is off', home('NYC'), { sw: { on: false, markets: [] } }], ['a market the switch leaves out', home('NYC'), { sw: { on: true, markets: ['NJ'] } }],
+        ['a listing with no Asana task', home('NYC', { asana_gid: null }), {}], ['no Drive link yet', home('NYC'), { noLink: true }]]) { g = await rig(T, [HIT], o); await g.look(0); await g.look(1); check('folder step: never looked for: ' + what, [g.r.req.status, g.asked.length], ['done', 0]); }
+    }
     const nodeal = await run(drive(), baseTables(), { market: 'FL', address: '12 Plain Ln' }, { switchFile: sw });
     check('a request with no deal writes nothing to Asana', [nodeal.steps.length, nodeal.req.status, nodeal.req.result && nodeal.req.result.asana], [0, 'done', null]);
     check('the maker names no Asana verb', /asana\.com|'(PUT|POST)'|\/stories/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'folder-make.js'), 'utf8')), false);
@@ -604,7 +618,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
   /* ---------- a request to start a listing (0044, R6): switch off or a market it does not name, a folder only; on, the six steps ---------- */
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fstart-')), sw = path.join(dir, 'folder-asana.json');
-    fs.writeFileSync(sw, JSON.stringify({ on: true, only: [], tick: true }));
+    fs.writeFileSync(sw, JSON.stringify({ on: true, only: [] }));
     fs.writeFileSync(path.join(dir, 'start-listing.json'), JSON.stringify({ on: true, markets: ['NYC', 'NJ', 'FL'] }));   // a file this maker is never handed (no `listing`)
     const root = drive(), T = baseTables(), before = tree(root);
     const r = await run(root, T, { market: 'NYC', address: '1 Test St', unit: '4A', start_listing: true, point_person: 'some-agent', step: null, task_gid: null, listing_id: null }, { switchFile: sw });
@@ -697,9 +711,9 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // ---- with the folder switch on, the Drive link goes in the create call and is not filled again
     {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fsw-')), swf = path.join(dir, 'folder-asana.json');
-      fs.writeFileSync(swf, JSON.stringify({ on: true, only: [], tick: true }));
+      fs.writeFileSync(swf, JSON.stringify({ on: true, only: [] }));
       const T = tables(), fake = asanaFake(), r = await go(REQ(), T, fake, { maker: { switchFile: swf } });
-      check('listing: folder-asana on: the link is in the create call and is not filled again, and nothing is ticked', [r.req.status, fake.posts()[0][2].data.custom_fields.fL === r.req.result.url, fake.puts().length], ['done', true, 0]);
+      check('listing: folder-asana on: the link is in the create call and is not filled again', [r.req.status, fake.posts()[0][2].data.custom_fields.fL === r.req.result.url, fake.puts().length], ['done', true, 0]);
       const T2 = tables(), f2 = asanaFake(), r2 = await go(REQ(), T2, f2, { maker: { switchFile: swf, noLink: true } });
       check('listing: no link ready at the post: the create call has none and there is nothing to fill afterwards', [r2.req.status, f2.posts()[0][2].data.custom_fields.fL, f2.puts().length], ['done', undefined, 0]);
     }
@@ -1151,14 +1165,14 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       // the listing appears: done with the path and link from `result`, the folder linked, whatever the age; never synced; the Drive Link fill only
       for (const [what, age] of [['at 5 minutes', '10:05'], ['a day later', '10:05']]) {
         const T2 = tables(), f2 = asanaFake({ tasks: { gA: { gid: 'gA', custom_fields: [{ gid: 'fL', name: DF, resource_subtype: 'text', text_value: null }] } } });
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fsw-')), swf = path.join(dir, 'folder-asana.json'); fs.writeFileSync(swf, JSON.stringify({ on: true, only: [], tick: true }));
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-fsw-')), swf = path.join(dir, 'folder-asana.json'); fs.writeFileSync(swf, JSON.stringify({ on: true, only: [] }));
         const w2 = MAKER(drive(), T2, f2, { maker: { now: () => new Date(what === 'at 5 minutes' ? '2026-12-20T' + age + ':00Z' : '2026-12-21T' + age + ':00Z'), switchFile: swf } });
         T2.folder_requests.push(base()); T2.properties.push({ id: 'lp', asana_gid: 'gA', place_id: 'pl9', drive_folder: null, folder_state: 'unlinked', version: 1, market: 'NYC' });
         await w2.m.recover(); const o2 = await w2.m.finishTasks();
         const q = T2.folder_requests[0];
-        check('finishTasks ' + what + ': the listing is there: done with listing_id, step listing, the path and link kept on the request; the folder linked; the Drive Link filled (two reads, one write); no sync, no post',
+        check('finishTasks ' + what + ': the listing is there: done with listing_id, step listing, the path and link kept on the request; the folder linked; the Drive Link filled (one read, one write); no sync, no post',
           [o2.length, q.status, q.step, q.listing_id, q.result.path, q.result.url, T2.properties[0].drive_folder, f2.calls.map(c => c[0]).sort().join(), f2.posts().length, w2.sync.calls.length],
-          [1, 'done', 'listing', 'lp', NYB + '/1 Test St/4A', 'https://drive.example/f/1', NYB + '/1 Test St/4A', 'GET,GET,PUT', 0, 0]);
+          [1, 'done', 'listing', 'lp', NYB + '/1 Test St/4A', 'https://drive.example/f/1', NYB + '/1 Test St/4A', 'GET,PUT', 0, 0]);
       }
       const T3 = tables(), f3 = asanaFake(), w3 = MAKER(drive(), T3, f3, { maker: at('10:05') });
       T3.folder_requests.push(base()); T3.properties.push({ id: 'lp', asana_gid: 'gA', place_id: 'pl9', drive_folder: NYB + '/Elsewhere/1', folder_state: 'linked', version: 1, market: 'NYC' });

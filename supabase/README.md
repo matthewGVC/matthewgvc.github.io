@@ -56,7 +56,7 @@ uses it standalone. The Buyer Package does not use it.
 | `dev_budgets` | A development's pro-forma sheet link and what the helper keeps of it (D112). Owner, admin and the helper write it (`may_see_budgets`); owner, admin, ops and the helper read it (`may_read_budgets`; the shared sign-in lost it in 0034). | 0015 |
 | `piece_requests` | The queue of pieces to make from a job. Make or Update adds a row; the desktop helper claims the oldest waiting row and marks it done or failed. | 0017 |
 | `invites` | Who may sign in with Google: GVC email, name, role, market and, from 0034, `markets` (the states they will work; `claim_member()` copies it to the member). Only the owner reads it; changed by SQL. `claim_member()` turns a first sign-in into a `members` row. | 0020 |
-| `asana_writes` | The queue of fact edits for Asana from the owner, admins and ops managers (marketing and team add notes only); the helper writes each and marks it done or failed. | 0021 |
+| `asana_writes` | The queue of fact edits for Asana from the owner, admins and ops managers (marketing and team add notes only); the helper writes each and marks it done or failed. A row belongs to a listing or, for a development's step, to a development (`dev_project_id`, 0070); steps are asked for only through `ask_step`, `undo_step` and `queue_folder_step`. | 0021, 0070 |
 | `google_tokens` | The lasting Drive permission from each Google sign-in. Row security on and no rule: only the `drive-token` edge function reads it. | 0022 |
 | `lead_doors` | The places leads come from: a label, a market, a development and the Follow Up Boss source and tag names. Read by the owner and the helper (a list's address also goes to admins, and to ops for their markets, through `lead_door_names()`, 0065); the owner edits through `save_lead_door()` and `delete_lead_door()`. | 0038 |
 | `lead_days` | Per place per day, how many people came in. Counts only: no name, no person's id. Read by owner, admin, marketing, ops, team and helper (`may_read_leads`), never the shared sign-in. | 0038 |
@@ -130,9 +130,9 @@ must not be.** Some writes are narrower than "any member":
 **Re-running an earlier file.** A migration that defines something a later file replaces puts the old version back when it
 is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0036, 0038, 0040, 0041, 0043, 0045, 0046, 0051 and 0052 (the role
 lists, the guards, the write policies, `save_job`, `queue_asana_write`, `add_feedback`, `ask_stage`, `lead_door_names`, `deal_record_stamp`). Run every later file again after it, in order, ending
-with the newest (0069 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
+with the newest (0070 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
 `scripts/test-locks-db.js` runs 0058 on top, `scripts/test-rules-db.js` 0059, `scripts/test-heartbeat.js` 0060 and 0063, and
-`scripts/test-photo.js` 0062, `scripts/test-look.js` 0064, `scripts/test-fell-through-db.js` 0065, 0066 and 0069, `scripts/test-agents-from.js` 0067, `scripts/test-blank-status-db.js` 0068. Never run 0001, 0002 or 0003 alone on
+`scripts/test-photo.js` 0062, `scripts/test-look.js` 0064, `scripts/test-fell-through-db.js` 0065, 0066 and 0069, `scripts/test-agents-from.js` 0067, `scripts/test-blank-status-db.js` 0068, `scripts/test-steps-db.js` 0070. Never run 0001, 0002 or 0003 alone on
 the live database: they let every signed-in account write, until 0004 and the files after it run again.
 
 **The nightly backup** (`helper/backup.js`) leaves out `invites`, `google_tokens` and `screen_logins`: no signed-in account

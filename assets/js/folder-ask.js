@@ -32,7 +32,7 @@
 (function (global) {
   'use strict';
   var FR = function () { return global.GVC_FOLDER_REQUEST; }, P = function () { return global.GVC_PROPS; };
-  var NO_LINK = 'The Drive link isn\'t ready yet.', STEP = 'Asana\'s folder step is still open: tick it when you like.';
+  var NO_LINK = 'The Drive link isn\'t ready yet.';
 
   var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
 
@@ -64,7 +64,7 @@
     var res = result(req);
     if (req.status === 'failed') return [req.message || 'The folder wasn\'t made.'];
     if (req.status !== 'done') return [];
-    return [req.message, res.url ? '' : NO_LINK, res.asana && res.asana.stepOpen ? STEP : ''].filter(Boolean);
+    return [req.message, res.url ? '' : NO_LINK].filter(Boolean);
   }
   function get(id) {
     return P().call('/rest/v1/folder_requests?id=eq.' + encodeURIComponent(id) + '&select=*&limit=1').then(function (r) { return (r && r[0]) || null; }, function () { return null; });
@@ -115,5 +115,5 @@
       throw e;
     });
   }
-  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, backMarkets: backMarkets, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK, STEP: STEP };
+  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, backMarkets: backMarkets, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK };
 })(window);

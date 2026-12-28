@@ -54,3 +54,6 @@ Every page is a full load, so the panel as it was left is kept for the tab and d
 that same panel over and checks everything in it as before (`node scripts/test-panel-keep.js`). It is drawn only for the person and the View as it was kept for. A new workspace page
 needs both lines the others have: the script ahead of the styles, and `GVC_PANEL.draw()` first thing in the body. What a page adds to the panel must be safe to keep, and an open
 menu or box is left behind (`keep`). The logo is drawn in the shell itself (`LOGO`), because an image file blinked: if `assets/logos/monogram.svg` changes, change it there too.
+
+## The big lists are kept in the tab
+The Overview, Listings and Errors draw from `GVC_PROPS.allListings()` and `latestChanges()` (`assets/js/property-library.js`): the first page in a tab reads the rows, and each one after asks for ids and versions (`xmin`) and then only the rows that changed. The rows sit in that tab under the person's id, go at sign-out, and a listing hidden from someone goes at the next page. A page that needs another column adds it to the one shared wording there, never a second read. A list with another table's rows inside, or `select=*`, is never kept. `scripts/test-kept-lists.js` and `scripts/test-kept-pages.js` check it.

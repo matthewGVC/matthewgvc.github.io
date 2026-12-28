@@ -88,7 +88,7 @@ function createRunner(o) {
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)), Object.keys(o.jobs));   // heartbeat.js: never throws
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, site: !!o.jobs.site, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -201,6 +201,12 @@ function leadsJobs(cfg, client, opts) {
 function newsletterJobs(cfg) {
   const home = cfg.home || require('./config.js').home(), N = require('./mailerlite/newsletter.js');
   return N.ready(home) ? { newsletter: () => N.run({ home }) } : {};
+}
+
+/* the team website (helper/site/job.js): only with its key file and its own switch; one run a New York day, kept in site-run.json */
+function siteJobs(cfg, client) {
+  const home = cfg.home || require('./config.js').home(), T = require('./site/job.js');
+  return T.ready(home) ? { site: () => T.run({ client, home }) } : {};
 }
 
 /* the pipeline job (stage R1): with the Asana token, like the Asana jobs; opts.fetch is a test's stand-in for Asana */
@@ -329,6 +335,7 @@ async function startRunner(cfg, look) {
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
       ...newsletterJobs(cfg),
+      ...siteJobs(cfg, client),
       ...pipelineJobs(cfg, client),
       ...closingsJobs(cfg, client),
       ...weeklyJobs(cfg, client),
@@ -344,4 +351,4 @@ async function startRunner(cfg, look) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, siteJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

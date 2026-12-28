@@ -1,6 +1,6 @@
 /* ============================================================
-   TEAM WEBSITE IN FRAMER — reads the site's homes and, on a test copy only,
-   writes a plan (plan.js) into them, over Framer's Server API (npm framer-api,
+   TEAM WEBSITE IN FRAMER — reads the site's homes and writes
+   a plan (plan.js) into them, over Framer's Server API (npm framer-api,
    which replaced the tool Framer shut down in December 2026).
 
      open(project, key) → a connection (close with .disconnect()); project is the
@@ -10,8 +10,8 @@
         reads the site itself, compares, and stops before the first write if
         plan.js holds it; ok is what a person has said yes to (see hold there)
 
-   Only the test copy (COPY) can be written, by the id the connection itself was
-   opened with, until Matt has seen the copy and said yes to the real site. There is no publish in this file at all.
+   Only the real site (SITE; Matt's yes, 2026-12-28) and the test copy (COPY) can
+   be written, by the id the connection itself was opened with. Publishing is job.js's.
    The key is one Matt makes in the project's settings (API Keys); it is passed
    in, never printed or saved by this file.
    ============================================================ */
@@ -20,6 +20,7 @@
 const P = require('./plan.js');
 
 const COPY = 'yCnr4mq1kRR7YjzcV9FA';   // "GVC - Test copy 2026-12-28"
+const SITE = 'uVeeUtuw8ntxEyesqkde';   // "GVC", gvcrealestateteam.com
 const COLLECTION = 'Property';
 /* the site's field names, as they are in Framer ("VIsible" is Framer's own spelling) */
 const F = { title: 'Title', category: 'Property Category', type: 'Property Type', place: 'Neighborhood', description: 'Description',
@@ -74,9 +75,9 @@ async function read(framer) {
 }
 
 async function write(framer, plan, ok, now) {
-  if (openedAs.get(framer) !== COPY) throw new Error('That isn\'t the test copy. Nothing was written.');
-  const info = await framer.getProjectInfo();
-  if (!/test copy/i.test(info.name)) throw new Error('That project isn\'t named as a test copy. Nothing was written.');
+  const project = openedAs.get(framer);
+  if (project !== SITE && project !== COPY) throw new Error('That is neither the team website nor its test copy. Nothing was written.');
+  if (/test copy/i.test((await framer.getProjectInfo()).name) !== (project === COPY)) throw new Error('That project\'s name doesn\'t match which one it should be. Nothing was written.');
   const items = await read(framer), diff = P.compare(items, plan), why = P.hold(items, diff, plan, ok, now);
   if (why) throw new Error('Held, nothing was written: ' + why);
   const col = await named(framer, COLLECTION), by = await fieldsOf(col);
@@ -121,4 +122,4 @@ async function write(framer, plan, ok, now) {
   return { added: added.length, removed: diff.remove.length, updated: updates.length };
 }
 
-module.exports = { open, read, write, COPY, F, FEATURES };
+module.exports = { open, read, write, SITE, COPY, F, FEATURES };

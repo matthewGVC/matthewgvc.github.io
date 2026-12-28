@@ -108,7 +108,7 @@ const setup = o => {
     s.x.shut = true; await day('off'); await day('off'); await day('open'); await day('open'); check('shut again; then a function lets it out: one each', s.sent.length, 3); s.sent.length = 3;
     s.x.clock = undefined; await h.beat({}); check('a database without the clock says nothing', s.sent.length, 3);
   }
-  check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
+  check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'site', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
 
   // ---------- the runner: a beat each tick, and one log line when a job's luck changes ----------
   {

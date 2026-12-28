@@ -119,10 +119,12 @@ const refused = p => p.then(() => 'written', e => e.message);
   const f = await copy(), diff = P.compare(await S.read(f), plan);
   check('the site is read into the plan\'s shape', [diff.add.length, diff.update.length, diff.remove.length, diff.update[0].set.listed.to], [2, 2, 1, '']);
   const other = await S.open('abcdefghij0123456789', 'k', async () => fakeSite('Test copy')), odd = await copy('GVC site'), loose = fakeSite('Test copy');
-  check('any project but the test copy is refused, whatever its name', [await refused(S.write(other, plan, null, at)), await refused(S.write(loose, plan, null, at)), other.log.length + loose.log.length],
-    ['That isn\'t the test copy. Nothing was written.', 'That isn\'t the test copy. Nothing was written.', 0]);
+  check('any project but the site and its test copy is refused, whatever its name', [await refused(S.write(other, plan, null, at)), await refused(S.write(loose, plan, null, at)), other.log.length + loose.log.length],
+    ['That is neither the team website nor its test copy. Nothing was written.', 'That is neither the team website nor its test copy. Nothing was written.', 0]);
+  const real = await S.open(S.SITE, 'k', async () => fakeSite('GVC')), mixed = await S.open(S.SITE, 'k', async () => fakeSite('GVC - Test copy'));
+  check('the real site is written, and not while its name says test copy', [(await S.write(real, plan, null, at)).added, /name doesn't match/.test(await refused(S.write(mixed, plan, null, at))), mixed.log.length], [2, true, 0]);
   check('an address or a disguised id doesn\'t open', [await refused(S.open('abcdefghij01234567%38', 'k', async () => loose)), await refused(S.open('https://framer.com/projects/abcdefghij0123456789', 'k', async () => loose))].map(x => /isn't a Framer/.test(x)), [true, true]);
-  check('a project not named a test copy is refused', [/isn't named/.test(await refused(S.write(odd, plan, null, at))), odd.log.length], [true, 0]);
+  check('a project not named a test copy is refused', [/name doesn't match/.test(await refused(S.write(odd, plan, null, at))), odd.log.length], [true, 0]);
   check('a test copy is written', await S.write(f, plan, null, at), { added: 2, removed: 1, updated: 2 });
   const add = f.log.find(l => l[0] === 'add')[1][1].fieldData;
   check('a new home claims no garage, garden or security, and no listed day', [S.FEATURES.map(n => add['f:' + n].value), add['f:Date'].value], [[true, false, false, false, false], null]);

@@ -66,8 +66,29 @@ function fitBlurb() {
   });
 }
 
+/* Features shares its column with The Details and the QR, so a longer list runs out of room. The list goes to
+   two columns first; if that isn't enough the banner photo gives up depth, a little at a time and never more
+   than a quarter of it. Past that the "Features clipped" warning says so. */
+const BAND_MIN = 0.75, BAND_STEP = 0.05;
+
+function fitFeats() {
+  document.querySelectorAll('.info').forEach(info => {
+    const list = info.querySelector('.info-feats');
+    info.style.removeProperty('--band');
+    if (!list) return;
+    list.classList.remove('two');
+    const spills = () => list.scrollHeight > list.clientHeight + 1;
+    if (!spills()) return;
+    list.classList.add('two');
+    const band = getComputedStyle(info).getPropertyValue('--band').trim();
+    for (let k = 1 - BAND_STEP; spills() && k >= BAND_MIN - 0.001; k -= BAND_STEP)
+      info.style.setProperty('--band', 'calc(' + band + ' * ' + k.toFixed(2) + ')');
+  });
+}
+
 function checkOverflow() {
-  // shrink to fit first, so the blurb is only ever flagged when even 8pt spills
+  // make room first, so the features and the blurb are only ever flagged when they still spill
+  fitFeats();
   fitBlurb();
   document.querySelectorAll('.over-flag').forEach(n => n.remove());
   document.querySelectorAll('.is-over').forEach(n => n.classList.remove('is-over'));

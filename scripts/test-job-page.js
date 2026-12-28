@@ -4524,6 +4524,7 @@ function part(n) {
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
       check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {
+        document.documentElement.style.overflowAnchor = 'none';   // an iPhone doesn't hold the page still by itself when something above grows
         Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
         const out = []; for (const t of ['https://drive.google.com/file/d/X/view', 'G:\\Shared drives\\Sample']) {
           const el = document.createElement('p'); document.querySelector('main').appendChild(el); scrollTo(0, 0);

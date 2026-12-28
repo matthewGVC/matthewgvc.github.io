@@ -11,7 +11,7 @@ function check(name, got, want) {
 const DAY = '2026-01-05T14:00:00Z';
 const row = (id, street, o, raw) => Object.assign({ de_listing_id: id, kind: 'sale', feed: 'featured', last_seen: DAY, gvc_listed: null, ignored: false, property_id: null,
   raw: Object.assign({ street, unit: '', city: 'New York', state: 'NY', status: 'Active', price: 1000000, beds: '2', baths: '1', halfBaths: null, sqft: '0',
-    openHouses: [], priceChangePercent: null, listingUrl: 'https://www.elliman.com/listing/x/' + id }, raw) }, o);
+    openHouses: [], priceChangePercent: null, listingUrl: 'https://www.elliman.com/listing/x/' + id, cover: 'https://example.com/a.jpg' }, raw) }, o);
 const rows = [
   row('1000001', '1 TEST ST', { property_id: 'a' }, { unit: '1A' }),
   row('1000002', '2 Test St', { property_id: 'b' }),
@@ -30,8 +30,8 @@ const jobs = [{ id: 'a', stage: 'Accepted offer', core: { propertyType: 'Co-op',
 const plan = P.wanted(rows, jobs, new Date('2026-01-05T12:00:00Z'));
 
 check('only ours, and not over in our own records', plan.homes.map(h => h.title), ['1 Test St 1A', '5 Test St', '6 Test St', '7 Test St']);
-check('each home left out says why', plan.left.map(l => l.why), ['sold in the workspace', 'another brokerage\'s listing (the team has the buyer)',
-  'a second copy on Elliman, set aside in the workspace', 'its exclusive ended 2026-01-03, and Elliman has dropped it',
+check('each home left out says why', plan.left.map(l => l.why), ['a second copy on Elliman, set aside in the workspace', 'another brokerage\'s listing (the team has the buyer)',
+  'sold in the workspace', 'its exclusive ended 2026-01-03, and Elliman has dropped it',
   'an older Elliman copy of a listing already shown', 'sold in the workspace']);
 check('an accepted offer is not given away', [plan.homes[0].badge, /accepted/i.test(JSON.stringify(plan.homes))], ['', false]);
 check('no client or note leaves', /Nobody Real|private note/.test(JSON.stringify(plan)), false);
@@ -54,16 +54,38 @@ check('only the changed price is listed', d.prices, ['7 Test St']);
 check('text we don\'t have is never blanked', 'description' in d.update[1].set, false);
 check('the report prints no price', /\$\d|1,000,000|1,100,000/.test(P.report(d, plan)), false);
 check('a fingerprint compares like the price', P.compare([{ id: 'i7', slug: '7-test-st-new-york', priceMark: P.mark('$1,000,000') }], plan).prices, []);
-rows[0].raw.cover = 'https://example.com/a.jpg';
 check('a home with no photo gets one, and one with a photo keeps it', [true, false].map(noPhoto => 'cover' in P.compare([Object.assign({}, site[0], { noPhoto })], P.wanted(rows, jobs)).update[0].set), [true, false]);
-const at = new Date('2026-01-05T20:00:00Z'), held = (p, s, x) => P.hold(s || site, Object.assign({}, d, x), p, at);
+const at = new Date('2026-01-05T20:00:00Z'), held = (p, s, x, ok) => P.hold(s || site, Object.assign({}, d, x), p, ok, at);
 check('a good run is not held', held(plan), '');
 check('an empty Elliman read is held', /came back empty/.test(held(P.wanted([], jobs, at))), true);
 check('an empty or short workspace read is held', [/without 5 of/.test(held(P.wanted(rows, [], at))), /without 1 of/.test(held(P.wanted(rows, jobs.filter(j => j.id !== 'c'), at)))], [true, true]);
-check('an old read is held', /last read on/.test(P.hold(site, d, plan, new Date('2026-01-20T20:00:00Z'))), true);
+check('an old read is held', /last read on/.test(P.hold(site, d, plan, null, new Date('2026-01-20T20:00:00Z'))), true);
+check('a clock behind the read is held', /last read on/.test(P.hold(site, d, plan, null, new Date('2025-12-05T20:00:00Z'))), true);
 check('an empty read of the site is held', /own list came back empty/.test(held(plan, [])), true);
 check('more than three off at once is held, three are not', [/4 homes would come off/.test(held(plan, null, { remove: [1, 2, 3, 4] })), held(plan, null, { remove: [1, 2, 3] })], [true, '']);
-check('a home we know nothing about is kept, not removed', ((x) => [x.remove.length, x.kept])(P.compare([{ id: 'z', slug: 'z', title: 'Unknown', link: '' }], plan)), [0, ['Unknown']]);
+check('a home we know nothing about is kept, not removed', ((x) => [x.remove.length, x.kept])(P.compare([{ id: 'z', slug: 'z', title: 'Unknown', link: '' }], plan)), [0, ['Unknown: we have no record of it']]);
+const six = [1, 2, 3, 4, 5, 6];
+check('many adds, price changes or rewrites at once are held, and any big price move', [{ add: six }, { prices: six }, { rewrites: six }, { swings: [1] }].map(x => /needs a person/.test(held(plan, null, x))), [true, true, true, true]);
+check('a yes counts only for its own kind and its exact number', [held(plan, null, { remove: six }, { remove: 6 }), /6 homes would come off/.test(held(plan, null, { remove: six }, { remove: 5 })),
+  /6 homes would come off/.test(held(plan, null, { remove: six }, { add: 6 })), /would be added/.test(held(plan, null, { remove: six, add: six }, { remove: 6 }))], ['', true, true, true]);
+check('a price that jumps is a swing, a small cut is not', [d.swings, P.compare([Object.assign({}, site[2], { price: '$10,000,000' })], plan).swings], [[], ['7 Test St']]);
+
+/* one listing, seen on the latest read or not, against a site that has its page or doesn't */
+function one(o, raw, job, page) {
+  const p = P.wanted([row('1000050', '50 Test St', Object.assign({ property_id: job ? 'z' : null }, o), raw), row('1000099', '99 Test St', { gvc_listed: true })], job ? [Object.assign({ id: 'z', core: {} }, job)] : [], at);
+  const c = P.compare(page ? [Object.assign({ id: 'p', slug: '50-test-st-new-york', title: '50 Test St', location: 'New York, NY', badge: 'Open House', price: '$900,000', link: 'https://www.elliman.com/listing/x/1000050' }, page)] : [], p);
+  return { add: c.add.some(h => h.listing === '1000050'), off: c.remove.length, kept: c.kept.length, set: c.update[0] ? Object.keys(c.update[0].set) : [], price: c.prices.length };
+}
+const GONE = { last_seen: '2026-01-03T14:00:00Z' }, LONG = { last_seen: '2025-12-01T14:00:00Z' }, live = { stage: 'Live' };
+check('gone from Elliman and not linked: the page stays, untouched', one(GONE, {}, null, {}), { add: false, off: 0, kept: 1, set: [], price: 0 });
+check('a status we don\'t know: the page stays', ['', 'Expired'].map(status => one({}, { status }, live, {}).kept), [1, 1]);
+check('gone but live with us: price and status are left alone, blanks are filled', one(GONE, {}, live, {}), { add: false, off: 0, kept: 0, set: ['bedrooms', 'bathrooms'], price: 0 });
+check('gone but live with us gets a page; back in Prep, or long gone, does not', [one(GONE, {}, live).add, one(GONE, {}, { stage: 'Prep' }).add, one(LONG, {}, live).add], [true, false, false]);
+check('a home not known to be ours, or with no price or photo, gets no page', [one({}, {}, null).add, one({ gvc_listed: true }, {}, null).add, one({}, { price: null }, live).add, one({}, { cover: '' }, live).add], [false, true, false, false]);
+check('a read with no town, or no details at all, changes nothing', [one({}, { city: '' }, live, {}), one({ raw: null }, {}, live, {})].map(x => [x.off, x.kept, x.set.length]), [[0, 1, 0], [0, 1, 0]]);
+const ends = on => ({ stage: 'Live', milestones: { exclusiveExpiresOn: { on } } });
+check('an ended exclusive still on Elliman stays; its last day in New York still counts', [one({}, {}, ends('2026-01-01'), {}).off, one(GONE, {}, ends('2026-01-01'), {}).off, one(GONE, {}, ends('2026-01-05'), {}).off], [0, 1, 0]);
+check('the same address twice: the newer listing shows, and neither page comes off', ((p) => [p.homes.map(h => h.listing), p.left.length, p.unsure.length])(P.wanted([row('1000060', '6 Test St'), row('1000061', '6 Test St')], [], at)), [['1000061'], 0, 1]);
 /* Elliman's page losing every home but one takes nothing down */
 const short = P.wanted(rows.map(r => ['1000006', '1000011'].includes(r.de_listing_id) ? r : Object.assign({}, r, { last_seen: '2026-01-04T14:00:00Z' })), jobs, at);
 check('a short Elliman page takes no live listing down', short.homes.map(h => h.title), plan.homes.map(h => h.title));
@@ -82,26 +104,32 @@ function fakeSite(name) {
   const homes = { id: 'p', name: 'Property', getFields: async () => fields, getItems: async () => items, addItems: async a => log.push(['add', a]), removeItems: async a => log.push(['remove', a]) };
   return { log, getProjectInfo: async () => ({ name }), getCollections: async () => [homes, list('Property Category', ['Resale', 'New Development']), list('Property Type', ['Co-op']), list('Neighborhood', ['New York City', 'New Jersey', 'Florida'])] };
 }
+const copy = async name => S.open(S.COPY, 'k', async () => fakeSite(name || 'Test copy'));
 const refused = p => p.then(() => 'written', e => e.message);
 
 (async () => {
-  const f = fakeSite('Test copy'), ok = { now: at }, diff = P.compare(await S.read(f), plan);
+  const f = await copy(), diff = P.compare(await S.read(f), plan);
   check('the site is read into the plan\'s shape', [diff.add.length, diff.update.length, diff.remove.length, diff.update[0].set.listed.to], [2, 2, 1, '']);
-  const real = fakeSite('Test copy'), odd = fakeSite('GVC site');
-  check('the real site is refused', [await refused(S.write(real, S.LIVE, plan, ok)), real.log.length], ['That is the real team website. Nothing was written.', 0]);
-  check('a project not named a test copy is refused', [/isn't named/.test(await refused(S.write(odd, 'x', plan, ok))), odd.log.length], [true, 0]);
-  check('a test copy is written', await S.write(f, 'x', plan, ok), { added: 2, removed: 1, updated: 2 });
+  const other = await S.open('abcdefghij0123456789', 'k', async () => fakeSite('Test copy')), odd = await copy('GVC site'), loose = fakeSite('Test copy');
+  check('any project but the test copy is refused, whatever its name', [await refused(S.write(other, plan, null, at)), await refused(S.write(loose, plan, null, at)), other.log.length + loose.log.length],
+    ['That isn\'t the test copy. Nothing was written.', 'That isn\'t the test copy. Nothing was written.', 0]);
+  check('an address or a disguised id doesn\'t open', [await refused(S.open('abcdefghij01234567%38', 'k', async () => loose)), await refused(S.open('https://framer.com/projects/abcdefghij0123456789', 'k', async () => loose))].map(x => /isn't a Framer/.test(x)), [true, true]);
+  check('a project not named a test copy is refused', [/isn't named/.test(await refused(S.write(odd, plan, null, at))), odd.log.length], [true, 0]);
+  check('a test copy is written', await S.write(f, plan, null, at), { added: 2, removed: 1, updated: 2 });
   const add = f.log.find(l => l[0] === 'add')[1][1].fieldData;
   check('a new home claims no garage, garden or security, and no listed day', [S.FEATURES.map(n => add['f:' + n].value), add['f:Date'].value], [[true, false, false, false, false], null]);
   check('filters and lists get the site\'s own ids', [add['f:Bedroom Count'].value, add['f:Price Point'].value, add['f:Neighborhood'].value], ['case:Studio', 'case:Up to $1M', 'id:New York City']);
   check('the page address of a kept home is never written', f.log.filter(l => l[0] === 'set').some(l => 'slug' in l[2]), false);
-  const broken = fakeSite('Test copy'), many = fakeSite('Test copy'), four = Object.assign({}, plan, { homes: plan.homes.filter(h => h.listing !== '1000001' && h.listing !== '1000007'),
-    left: plan.left.concat(['1000001', '1000007'].map(listing => ({ listing, why: 'x' }))) });
-  check('the write itself refuses a bad read', [/^Held/.test(await refused(S.write(broken, 'x', P.wanted(rows, [], at), ok))), broken.log.length], [true, 0]);
-  check('a yes to a number of removals never waves a bad read through', /^Held/.test(await refused(S.write(broken, 'x', P.wanted([], jobs, at), { now: at, removals: 1 }))), true);
-  check('three removals go through', (await S.write(many, 'x', four, ok)).removed, 3);
-  const bad = fakeSite('Test copy'); plan.homes[1].bedBand = '3';
-  check('a missing filter option stops the run before any write', [/has no "3"/.test(await refused(S.write(bad, 'x', plan, ok))), bad.log.length], [true, 0]);
+  const broken = await copy(), many = await copy();
+  const four = Object.assign({}, plan, { homes: plan.homes.filter(h => h.listing !== '1000001' && h.listing !== '1000007'), left: plan.left.concat(['1000001', '1000007', '1000077'].map(listing => ({ listing, why: 'x' }))) });
+  site.push({ id: 'i77', slug: 'x', title: '77 Test St', price: '', link: 'https://www.elliman.com/listing/x/1000077' });
+  const lots = await copy();
+  check('the write itself refuses a bad read', [/^Held/.test(await refused(S.write(broken, P.wanted(rows, [], at), null, at))), broken.log.length], [true, 0]);
+  check('a yes to a number of removals never waves a bad read through', /^Held/.test(await refused(S.write(broken, P.wanted([], jobs, at), { remove: 1 }, at))), true);
+  check('three removals go through', (await S.write(many, four, null, at)).removed, 3);
+  check('four removals are held until a person says yes to four', [/4 homes would come off/.test(await refused(S.write(lots, four, { remove: 3 }, at))), lots.log.length, (await S.write(lots, four, { remove: 4 }, at)).removed], [true, 0, 4]);
+  const bad = await copy(); plan.homes[1].bedBand = '3';
+  check('a missing filter option stops the run before any write', [/has no "3"/.test(await refused(S.write(bad, plan, null, at))), bad.log.length], [true, 0]);
 
   if (failures.length) { console.log(pass + ' passed, ' + failures.length + ' failed\n  ✗ ' + failures.join('\n  ✗ ')); process.exit(1); }
   console.log(pass + ' passed');

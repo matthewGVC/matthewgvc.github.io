@@ -231,6 +231,7 @@ seen it, read it before you change or explain that feature, and keep it current 
 - `phone-and-photos.md`: the phone's tabs, More, Back and what slides up, and the small copies of the listing photos
 - `deals-and-cheat-sheet.md`: the Cheat Sheet, sellers, deal records, the track record and its map
 - `weekly-emails.md`: the team's Sunday emails, built and switched off
+- `team-website.md`: the listings on the team's public website, built, not yet allowed to write to it
 - `showsheet.md`: the Showsheet Generator, the most asked-for change
 
 Always true, whichever file you are in: nothing is written to Follow Up Boss or to the calendar; Asana stays the master of which listings exist, their stage and

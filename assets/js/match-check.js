@@ -120,7 +120,8 @@
      M27  Live and the exclusive ends within the next 14 days (M9 once passed).
      A finished deal (Sold, Rented, or Off market in Graveyard) gets only M1 and M28 (Matt, 2026-12-15).
      M28  Sold or Rented while Asana's listing task is still open (Matt, 2026-10-30:
-          held until the team confirms each deal is finished, but listed meanwhile).
+          held until the team confirms each deal is finished, but listed meanwhile). Not once its
+          Listing Status says Complete, ticked or not (Matt, 2026-12-28): Post-Closing keeps the line.
      M29  Listed twice (Matt, 11-03, D141): a listing with no unit at a development's
           street (its name, or GVC_DEV_ADDRESSES), unless the development is that one
           house (dev_projects.house_listing_id, 0024), or the job is another deal on that
@@ -129,7 +130,7 @@
           are left out. Key M29:<dev id>.
      M30  A name the helper can't fix (stage 2, decision 38): Asana's task name, read by
           GVC_NAME.ruleName, isn't one the rule is sure of (the reason is in the line). Runs for
-          a Pitch deal and our own purchase too; not for no stage, Archived, an imported past
+          our own purchase too; not for a Lead (Pitch: narrowed 2026-12-28), no stage, Archived, an imported past
           deal (core.history, stage 4: a finished record, no checks at all) or an Elliman-only
           unit. A name the rule can fix gives no line: the helper's name fix does that. fixAt Asana, goes to Matt.
 
@@ -157,7 +158,8 @@
      M44  Gone from Elliman (2026-12-22): an open listing (Live, Accepted offer, In contract) whose own Elliman row (de_listing_id, so it was there
           once) was last seen more than 3 days ago, while the feed itself was read in the last 36 hours. A development's unit with no Asana task is
           checked too. Not in the 14 days after the workspace sent it back to Prep to relist (asana.relistAt). With deSeen not known, a line already
-          stored stays and none is made. While it stands, M1 never says what Elliman "still" shows. Values { lastSeen }. fixAt DE.
+          stored stays and none is made. While it stands, M1 never says what Elliman "still" shows. When the
+          exclusive has ended too, M9 says both and this line is left out. Values { lastSeen }. fixAt DE.
      M45  Doesn't match its source (2026-12-27): a check of the signed papers and the public record found Asana wrong or blank, and only a person can
           change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
@@ -428,6 +430,16 @@
     return seen >= (ctx.now ? +new Date(ctx.now) : Date.now()) - DE_SEEN_DAYS * 864e5;
   }
 
+  /* has Elliman stopped showing this listing: its row is older than 7 days in a feed that is itself being read. What it last said is then out of date,
+     so nothing "still says" it (M1). With the read failed (deSeen null), gone unless the line is already stored: a failed read makes no new line */
+  function goneFromElliman(job, ctx, prev) {
+    if (ctx.deSeen === null) return !stillAtElliman(job, ctx, prev);
+    var seen = ctx.deSeen && ctx.deSeen.get(job.de_listing_id), now = ctx.now ? +new Date(ctx.now) : Date.now();
+    return !!seen && !isNaN(Date.parse(seen)) && now - feedReadAt(ctx.deSeen) <= FEED_HOURS * 36e5 && !stillAtElliman(job, ctx, prev);
+  }
+
+  function samePath(a, b) { var p = function (s) { return String(s || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase(); }; return !!p(a) && p(a) === p(b); }
+
   /* M44: the day Elliman last showed an open listing that has since gone from its feed, else null */
   var newestOf = typeof WeakMap === 'function' ? new WeakMap() : null;
   function feedReadAt(seen) {   // when the feed itself was last read: its newest row (worked out once a run)
@@ -460,10 +472,10 @@
     var core = job.core || {}, ms = job.milestones || {}, stage = job.stage;
     var now = today(ctx.now), out = [];
     out.waiting = {};
-    // M30 first: a name the rule can't read is checked for every deal with a stage, Pitch and purchases included,
-    // except an Elliman-only unit (no Asana task, so no name)
+    // M30 first: a name the rule can't read is checked for every deal once it is past a Lead, purchases included, except an
+    // Elliman-only unit (no Asana task, so no name). A Lead is often named for its owner until it is a listing (2026-12-28; it was checked too)
     var past = !!core.history;   // an imported past deal: a finished record, no Errors lines (stage 4, decision 31)
-    if (stage && stage !== 'Archived' && !past && a && !graveyard(a) && !libs().G.ellimanOnly(job)) {
+    if (stage && stage !== 'Archived' && stage !== 'Pitch' && !past && a && !graveyard(a) && !libs().G.ellimanOnly(job)) {
       var NM = libs().N;
       var rn = NM && NM.ruleName(a.name, { market: job.market, cityHood: (a.fields || {})['📍 City/Hood'], rental: job.kind === 'rental', devHouse: !!job.dev_project_id });
       if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Asana', since: null,
@@ -522,7 +534,7 @@
         if (moved) {   // the workspace sent it back to Prep on purpose, so it is Elliman that lags
           if (days(moved, now) > GRACE_AHEAD && stillAtElliman(job, ctx, prev)) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(moved, now) + '; DE still says ' + deStage + '. ' + FIX1, vals, 'DE', moved);
         } else if (deAhead) add('M1', 'M1', 'DE says ' + deStage + '; Asana still says ' + stage + '. Change its Listing Status in Asana.', vals, 'Asana');
-        else if (asanaAhead && off) { /* Elliman shows nothing now, so it "still says" nothing: M44 is the line */ }
+        else if (asanaAhead && (off || goneFromElliman(job, ctx, prev))) { /* Elliman shows nothing now, so it "still says" nothing: M44 is the line while the listing is open */ }
         else if (asanaAhead && since) {
           if (days(since, now) > GRACE_AHEAD) add('M1', 'M1', 'Asana says ' + stage + ' since ' + fmtDay(since, now) + '; DE still says ' + deStage + '. ' + FIX1, vals, 'DE', since);
         } else if (asanaAhead) {
@@ -635,6 +647,8 @@
     /* M6: no folder while Prep or later; Asana's Drive Link points elsewhere */
     if (PREP_ON.indexOf(stage) !== -1) {
       var cand = scan && typeof scan.candidate === 'string' && scan.candidate ? scan.candidate : null;
+      // House 1 / House 2 on a development: the development's own folder is not the house's, so it is never offered as it
+      if (cand && job.dev_project_id && (ctx.devs || []).some(function (d) { return d && d.id === job.dev_project_id && d.house_listing_id !== job.id && samePath(d.drive_folder, cand); })) cand = null;
       if ((!job.drive_folder || job.folder_state === 'unlinked') && cand) {
         if (scan.candidateBy === 'ai') {
           var why = typeof scan.candidateWhy === 'string' ? scan.candidateWhy.replace(/\.\s*$/, '') : '';
@@ -691,7 +705,7 @@
         var ticked = mine.some(function (s) { return s.done; }), here = mine.some(function (s) { return s.done && !KIT.tickedBefore(s, fresh); }), file = found[ps[0]] || firstSeen(byKey && KIT.realFiles(byKey[ps[0]], ps[0])), label = PIECE_LABEL[ps[0]], many = /s$/.test(label);
         if (here && !file) {
           add('M8', 'M8:' + ps[0], '\'' + mine[0].name + '\' is ticked off in Asana, but there ' + (many ? 'are' : 'is') + ' no ' + label + ' in the folder. Add ' + (many ? 'them' : 'it') + ', or untick the step.', { piece: ps[0], step: mine[0].name, ticked: true, file: null }, 'Drive');
-        } else if (!ticked && file && days(file, now) > GRACE_FILE) {
+        } else if (!ticked && file && days(file, now) > GRACE_FILE && (stage === 'Prep' || stage === 'Live')) {   // once there is a deal, a step nobody ticked holds nothing up
           add('M8', 'M8:' + ps[0], 'The ' + label + (many ? ' have' : ' has') + ' been in the folder since ' + fmtDay(file, now) + '. Tick off \'' + mine[0].name + '\' in Asana.',
             { piece: ps[0], step: mine[0].name, ticked: false, file: file }, 'Asana', file);
         }
@@ -701,7 +715,10 @@
     /* M9: exclusive expired while Live */
     var exp = msOn('exclusiveExpiresOn');
     if (stage === 'Live' && exp && exp < now) {
-      add('M9', 'M9', 'Asana\'s exclusive expired on ' + fmtDay(exp, now) + ' while the listing is Live. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: exp }, 'Asana');
+      // gone from Elliman as well: one thing to settle, so one line, and M44 comes back by itself if the exclusive is extended and Elliman still doesn't show it
+      if (off) for (var o9 = out.length - 1; o9 >= 0; o9--) if (out[o9].code === 'M44') out.splice(o9, 1);
+      add('M9', 'M9', 'Asana\'s exclusive expired on ' + fmtDay(exp, now) + ' while the listing is Live' + (off ? ', and it has not been on Elliman since ' + fmtDay(off, now) : '') + '. Extend it in Asana or confirm it ended.',
+        off ? { exclusiveExpiresOn: exp, lastSeen: off } : { exclusiveExpiresOn: exp }, 'Asana');
     }
     /* M27: the exclusive ends within 14 days while Live (a heads-up before M9) */
     var expOn = ms.exclusiveExpiresOn && ms.exclusiveExpiresOn.on ? day(ms.exclusiveExpiresOn.on) : null;
@@ -768,7 +785,8 @@
       }
 
       /* M28: Sold or Rented while the listing task is still open */
-      if ((stage === 'Sold' || stage === 'Rented') && !a.completed && !a.gone) {
+      // not once its Listing Status is Complete: the deal is finished, and New Jersey rarely ticks the task (Matt, 2026-12-28; it replaces 2026-12-15)
+      if ((stage === 'Sold' || stage === 'Rented') && !a.completed && !a.gone && !/^\W*complete\W*$/i.test(String(a.status || ''))) {
         var closed28 = msOn('closedOn');
         add('M28', 'M28', /post.?closing/i.test(String(a.status || ''))
           ? (closed28 ? 'Closed on ' + fmtDay(closed28, now) + ' and still Post-Closing in Asana. ' : 'Still Post-Closing in Asana. ')
@@ -918,6 +936,7 @@
   }
   function checkDeListing(row) {
     if (!row || !row.gvc_listed || row.property_id || noAsanaRental(row)) return null;
+    if (/^(sold|rented|closed)$/i.test(String((row.raw && row.raw.status) || '').trim())) return null;   // over and done before anyone linked it: nothing to make in Asana
     return { code: 'M2', key: 'M2:de:' + row.de_listing_id, text: 'On DE, not in Asana.',
       values: { deListingId: row.de_listing_id, listingUrl: (row.raw && row.raw.listingUrl) || null, courtesy: row.courtesy || null },
       fixAt: 'Asana', who: [], since: day(row.checked_at) || null };

@@ -145,7 +145,7 @@ async function build(rows, who, o) {
   const write = (what, about, line, rows) => boss.length && rows.length ? { text: 'Email ' + bossName + ' ' + (rows.length === 1 ? what : 'about ' + (rows.length === 2 ? 'both' : 'all ' + rows.length)), href: 'mailto:' + boss.map(p => p.email).join(',') + '?subject=' + encodeURIComponent(about + ': ' + rows.map(r => r.name).join(', ')) + '&body=' + encodeURIComponent(rows.map(r => r.name + ': ' + line).join('\r\n')) } : null;
   const step = (text, rows) => ops ? rows.map(r => Object.assign(r, { act: { text, href: r.href } })) : rows;
   /* an agent asked about an exclusive is told when the home has left Elliman's site too: it changes the answer (an ops manager has it under Details to fix) */
-  const left = j => agent && (j.match || []).some(m => m.code === 'M44') ? { then: 'It has left Elliman\'s site too, so say if it\'s still for sale.' } : {};
+  const left = j => agent && (j.match || []).some(m => m.code === 'M44' || (m.code === 'M9' && m.values && m.values.lastSeen)) ? { then: 'It has left Elliman\'s site too, so say if it\'s still for sale.' } : {};
   const inWeek = d => d >= today && d <= SHOW.addDays(today, 7);
   const overdue = marketing ? [] : live.filter(j => listing(j) && inDeal(j)).map(j => ({ j, k: W.closingDate(j, today) })).filter(x => x.k && x.k.on && x.k.on < today && x.k.label === 'Contract closing').sort((a, b) => a.k.on < b.k.on ? 1 : -1);   // newest first: the one somebody can still answer from memory
   /* whose listing it is, by first name, for the ops manager who has to ask them */

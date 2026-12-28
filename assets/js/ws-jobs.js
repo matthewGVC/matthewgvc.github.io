@@ -102,7 +102,7 @@
       paintMarkets(); heads();
       $('gate').hidden = true; $('board').hidden = false; render();
       shell.readRentals(built().filter(mine)).then(function (some) { if (some) render(); });   // "Also for rent" (GVC_WS.alsoRent)
-      // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
+      // the count beside Errors in the side panel: the error lines this person can fix, as the Errors page counts them
       shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
     }, function (e) {
       if (e.status && !e.reach && e.status !== 401 && e.status !== 403) { console.warn('The database refused a read (a passing fault, or a migration that has not been applied):', e.message); gate('The listings couldn\'t load', 'Nothing is lost. Try again in a moment; if it keeps happening, tell Matt.', 'Reload the page'); $('gateBtn').onclick = function () { window.location.reload(); }; }
@@ -111,7 +111,7 @@
   }
   // scope is applied to built jobs, never to raw rows
   function built(opts) { return W.buildJobs(data, today, opts).filter(S.inList); }
-  function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
+  function errN(j) { return (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length; }
   // the past deals a place counts are only those this person may list
   var visCache = null;
   function visibleRows() {

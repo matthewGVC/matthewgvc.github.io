@@ -13,8 +13,7 @@
        sync_runs.totals.unlinked ([{ gid, name, why, market }], always there on
        a good run (ok) that read listings, never on a failed one) is what the Match page lists as "Asana task not
        linked"; tasks cached as ignored are left out of it. It also lists, as 'no job yet', every
-       List-Side task at Prep to In contract that no job or pitch holds, as 'no street number'
-       every List-Side Lead whose name has none, and a Lead that no job holds for what still
+       List-Side task at Prep to In contract that no job or pitch holds, and a Lead that no job holds for what still
        keeps it out ('same address', 'more than one job at this address'), the cached ones an
        incremental run didn't read again included. A task Matt links
        to a job there (properties.asana_gid, tune-up A) is found by that stored
@@ -65,7 +64,7 @@
      unlinked List-Side task at Pitch (every Lead, with or without a pitch date: a
      deal at the Pitch stage, never a pitches row) → In contract, and our own
      purchase at Prep → In contract, checked again every run, and only with a
-     street number (else it is listed as unlinked, "no street number"). Several deals
+     street number (else it is listed as unlinked, "no street number"; a Lead with none is left out until it has one). Several deals
      at one address: a task is refused as "same address" only while a deal of its
      kind there is live (L.matchTask). A task first met as a
      candidate already Sold / Rented is cached as ignored: that decision is kept
@@ -745,8 +744,8 @@ async function writeRun(o, sr, out, now) {
     }
     if (st.stage === 'Off market') { if (!off.recent) return; }   // older: left out, not remembered (D88)
     else if (st.stage !== 'Pitch' && ACTIVE.indexOf(st.stage) === -1) { entry.ignored = true; return; }   // first met Sold / Rented: never a job, remembered
-    // never guessed from a name with no street number (as on the plan): listed for Matt instead
-    if (!L.hasNumber(t.name)) { out.unlinked.push({ gid: t.gid, name: t.name, why: 'no street number' }); return; }
+    // never guessed from a name with no street number (as on the plan): listed for Matt instead, except a Lead, which often has no address yet
+    if (!L.hasNumber(t.name)) { if (st.stage !== 'Pitch') out.unlinked.push({ gid: t.gid, name: t.name, why: 'no street number' }); return; }
     // every Lead is a deal at the Pitch stage, with or without a pitch date (decision 4)
     return linkOrCreate(t, st.stage, 'listing', null, entry);
   }
@@ -773,7 +772,7 @@ async function writeRun(o, sr, out, now) {
     if (hit) out.unlinked.push({ gid: e.gid, name: t.name, why: 'same address', propertyId: hit.id });
   });
   /* a List-Side task at Prep to In contract that no job or pitch holds: listed as "no job yet" (a Lead
-     with no street number as "no street number", never made, decision 4, and one with a number as what
+     with no street number is not listed, nor made, until it has one; one with a number, as what
      keeps it out: "same address" while a deal of its kind there is live, L.matchTask), whether
      or not this run read it again (an incremental run skips unchanged tasks, so a task unlinked by hand,
      or one not on the link plan, would otherwise sit unreported; 404 Park S - 6A, 2026-10-21).
@@ -797,7 +796,7 @@ async function writeRun(o, sr, out, now) {
     }
     if (!MAP.isGvcListing(t)) return;
     const m = stage === 'Pitch' && L.hasNumber(t.name) ? L.matchTask(Object.assign({}, t, { market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }), { properties: props, pitches }, 'listing') : {};
-    const why = ACTIVE.indexOf(stage) !== -1 ? 'no job yet' : stage !== 'Pitch' ? null : !L.hasNumber(t.name) ? 'no street number'
+    const why = ACTIVE.indexOf(stage) !== -1 ? 'no job yet' : stage !== 'Pitch' || !L.hasNumber(t.name) ? null
       : m.taken ? 'same address' : m.tie ? 'more than one job at this address' : 'no job yet';
     if (why) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null },
       m.taken ? { propertyId: m.taken } : {}));

@@ -139,7 +139,7 @@ async function search(page, q) {
     check('job page: that read failing only leaves the line out', [await sub(t.page), t.errs], [['304 Union Ln (House 2)', [], 'Red Bank, New Jersey'], []]);
     await t.ctx.close();
     /* ---------- the book as each person sees it (the plan's section 4) ---------- */
-    const badge = page => page.$eval('.nav a[href$="match/"]', a => a.getAttribute('data-count'));   // the error lines this person sees, beside Errors in the menu
+    const badge = page => page.$eval('.nav a[href$="match/"]', a => a.getAttribute('data-count'));   // the error lines this person can fix, beside Errors in the menu
     const mine = list => list.filter(s => s !== '20-sample-ave'), U = '304-union-ln', B = '619-bradley-ave', O2 = '405-old-bridge-rd-house-2';
     const SEES = {   // the Overview, Resell, New Dev's rows, its foot
       matt: [[U, O2, B], [O2, B], [U], 'Now a listing: 405 Old Bridge Rd (House 2), 619 Bradley Ave'],
@@ -156,8 +156,8 @@ async function search(page, q) {
       const links = (await hrefs(t.page, '#jobs a.pj')).filter(h => !/20-sample/.test(h));
       check(who + ', Overview: each home once', [mine(slugsOf(links)), links.length], [want[0], want[0].length]);
       if (who === 'marli') check('marli, Overview: their own lots are theirs, not under everyone else\'s listings', await t.page.$eval('#jobs', e => (/your listings\s+(\d+)/i.exec(e.innerText) || [])[1]), '4');
-      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], [true, '1 listing to fix', '5']);
-      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', [await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], ['1 listing to fix', '4']);
+      if (who === 'ayuen') check('ayuen, Overview: a listed home elsewhere says its state, and is not one that needs them', [await t.page.$eval('#jobs a.pj[href*="619-bradley-ave"]', a => /\bNJ\b/.test(a.textContent)), await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], [true, '1 listing to fix', '1']);
+      if (who === 'james') check('james, Overview: a listed home of theirs counts among those that need them; a folded one does not', [await t.page.$eval('#mmTotal', e => e.textContent), await badge(t.page)], ['1 listing to fix', '3']);
       const total = ['matt', 'jonathan', 'marketing'].includes(who) ? parseInt(await badge(t.page), 10) : null;
       if (process.env.SHOTS && (who === 'matt' || who === 'marli')) for (const w of [1280, 390]) { await t.page.setViewportSize({ width: w, height: 900 }); await t.page.waitForTimeout(150); await t.page.screenshot({ path: process.env.SHOTS + '/ov-' + who + '-' + w + '.png', fullPage: true }); }
       check(who + ', Overview: no page errors', t.errs, []);

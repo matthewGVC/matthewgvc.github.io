@@ -420,7 +420,7 @@ const looseDev = W.looseMatch({ deListings: [
     { de_listing_id: '9404', kind: 'sale', gvc_listed: true, property_id: null, raw: { street: '5801 N Ocean Blvd', unit: '204', state: 'FL' } }],
   devStreets: DA.streets() }, MC);
 check('loose: DE listings at a development street are left out; others stay', looseDev.map(l => l.item.link.id), ['9404']);
-check('dev addresses: Casa Avenida, Le Reve, Westwood', DA.streets().map(s => s.slug), ['casa-avenida', 'le-reve', 'westwood']);
+check('dev addresses: Casa Avenida, Le Reve, the Opus, Westwood', DA.streets().map(s => s.slug), ['casa-avenida', 'le-reve', 'opus', 'westwood']);
 // deepen M19: a DE line a job's "probably the same listing" line names says so (and keeps Link to a job / Not ours)
 const looseM19 = W.looseMatch({ deListings: [{ de_listing_id: '9302', kind: 'rental', gvc_listed: true, property_id: null, raw: { street: '52 E 4TH ST', unit: '10', state: 'NY' } }],
   claims: { '9302': '52 E4, 10FL' } }, MC);

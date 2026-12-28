@@ -30,6 +30,7 @@
   var BY_SLUG = {
     'casa-avenida': ['102 SE 5th Ave'],
     'le-reve': ['200 E Boca Raton Rd'],
+    'opus': ['77 Ridge Rd'],   // 77-85 Ridge Road, North Arlington; Elliman writes "77 Ridge" too, which sameStreet reads as the same
     'westwood': ['298 Westwood Ave']
   };
 

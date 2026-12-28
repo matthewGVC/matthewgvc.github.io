@@ -1020,9 +1020,10 @@
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
-  /* "Not on Elliman since 20 Dec" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js) in the same words, for its page */
+  /* "Not on Elliman since 20 Dec" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
+     when the exclusive has ended too, in the same words, for its page */
   function offElliman(j) {
-    var m = lineOf(j, 'M44'), on = m && m.values && day(m.values.lastSeen);
+    var on = [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
     return on ? 'Not on Elliman since ' + fmtDay(on) : '';
   }
   /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since 20 Dec", "Elliman: not linked" (soon: one that needs a look) */

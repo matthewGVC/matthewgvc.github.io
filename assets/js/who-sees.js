@@ -29,6 +29,8 @@
      inState(job) in one of the person's own states (narrower than inList, which keeps an ops manager another state's listed development home, D169),
      isMine(job), inScope(job) (page access), inList(job) (every list, count, search; an agent lists only their devStates' developments, D155),
      eventInScope(ev, job), errorInScope(line, job)
+     errorToFix(line, job) an Errors line this person sees AND can put right: what the red count beside Errors counts (2026-12-28). The owner: every line but the test listing's.
+               Anyone else: never one that is Matt's own (toMatt, or fixed at 'Matt'); an ops manager: a listing's line in their own markets, never a development's own
      steps(tasks) a development's schedule as this person may see it: an agent (and the shared view) gets it without the steps about buying the land and
                setting up the company (Matt, 2026-12-22: "Not for agents"): the Purchase / Acquisition section, and in any other section a step
                naming an LLC, a bank account, checks or a HUD, each with the steps under it. Everyone else gets the list as it is.
@@ -124,6 +126,8 @@
 
   /* our test listing (one real Asana task, for sync tests): in no list, count or search but the owner's. Its own link still opens */
   var TEST_LISTING = /^1 Test St\b/i;
+
+  function isTest(job) { return !!job && TEST_LISTING.test(job.name || ''); }
 
   function has(list, x) { return !!list && list.indexOf(x) !== -1; }
 
@@ -259,7 +263,7 @@
 
     function inList(job) {
       if (closed || !job) return false;
-      if (view !== 'owner' && TEST_LISTING.test(job.name || '')) return false;
+      if (view !== 'owner' && isTest(job)) return false;
       // another state's unit shows on its development's own page; a home that is a listing of its own (D169) stays with an ops manager, who listed it as a development
       if (job.devProjectId && !marketOk(job.market) && !(view === 'ops' && job.ownListing)) return false;
       if (!marketOk(job.market) && !exception(job)) return false;
@@ -289,6 +293,15 @@
       return marketOk(line.market);
     }
 
+    function errorToFix(line, job) {
+      if (!job || isTest(job) || !errorInScope(line, job)) return false;
+      if (view === 'owner') return true;
+      if (line.toMatt || line.fixAt === 'Matt') return false;
+      if (can(who, 'fixErrors')) return true;
+      var table = line.owner ? line.owner.table : job.type === 'development' ? 'dev_projects' : 'properties';
+      return can(who, 'fixOwnErrors') && table === 'properties' && marketOk(job.market);
+    }
+
     return {
       view: view, markets: markets, nav: nav, under: under, pages: pages,
       pageAllowed: function (key) { return has(pages, key); },
@@ -297,7 +310,7 @@
       errors: errors, leads: leads, devStates: devStates,
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
-      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, mayEdit: mayEdit,
+      isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit,
       steps: steps, seesStep: seesStep, devRows: devRows
     };
   }
@@ -318,5 +331,5 @@
     { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
-  return { of: of, isLive: isLive, can: can, CAPS: CAPS, PREVIEWS: PREVIEWS };
+  return { of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

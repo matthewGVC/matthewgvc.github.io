@@ -133,7 +133,7 @@
     };
     return { kind: 'directory', name: name, _path: path, url: id ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(id) : undefined,
       values: function () { return iterate(kids); },
-      getDirectoryHandle: function (n) { return find(n, 'directory'); },
+      getDirectoryHandle: function (n) { return find(named(n), 'directory'); },
       getFileHandle: function (n) { return find(n, 'file'); } };
   }
   /* a folder's name as Drive on a PC gives it, with no space at the end: "Photos " is the job's Photos */
@@ -142,17 +142,21 @@
   function folderOf(f, path, driveId) {
     return dirHandle(named(f.name), path, function () {
       return Promise.all([f.id].concat(f.more || []).map(function (id) { return children(id, driveId); })).then(function (lists) {
-        var xs = [].concat.apply([], lists), dirs = {}, used = {}, out = [];
+        var xs = [].concat.apply([], lists), byName = Object.create(null), used = Object.create(null), out = [];
+        xs.forEach(function (x) { if (x.mimeType === FOLDER) (byName[named(x.name)] = byName[named(x.name)] || []).push(x); });
         xs.forEach(function (x) {
           if (x.mimeType !== FOLDER) {
             var n = x.name;   // two folders read as one may each have an 01.jpg: the second is "01 (2).jpg", so both can be opened
+            if (f.more && used[n] && global.GVC_DRIVE_RULES.isJunk(n)) return;   // a second .DS_Store stays out of sight
             if (f.more) for (var i = 2; used[n]; i++) n = x.name.replace(/(\.[^.]*)?$/, ' (' + i + ')$1');
             used[n] = true; out.push({ file: Object.assign({}, x, { name: n }) }); return;
           }
-          var name = named(x.name), d = dirs[name], spaced = x.name !== name;
-          if (!d || !(spaced || d.spaced)) { dirs[name] = d = { id: x.id, name: name, spaced: spaced }; out.push({ dir: d }); return; }
-          // the one without the space is the one a link opens
-          d.more = (d.more || []).concat(!spaced && d.spaced ? d.id : x.id); if (!spaced && d.spaced) { d.id = x.id; }
+          var name = named(x.name), all = byName[name];
+          var one = all.length > 1 && (f.more || all.some(function (y) { return y.name !== name; }));
+          if (!one) { out.push({ dir: { id: x.id, name: name } }); return; }
+          if (x !== all[0]) return;
+          var main = all.filter(function (y) { return y.name === name; })[0] || x;   // the one without the space is the one a link opens
+          out.push({ dir: { id: main.id, name: name, more: all.filter(function (y) { return y !== main; }).map(function (y) { return y.id; }) } });
         });
         return out.map(function (o) { return o.dir ? folderOf(o.dir, path + '/' + o.dir.name, driveId) : fileHandle(o.file, path + '/' + o.file.name); });
       });

@@ -18,9 +18,11 @@ const FILES = {   // folder id → its children
   d1: [{ id: 'f1', name: 'ACTIVE LISTINGS & DEALS', mimeType: F }],
   f1: [{ id: 'f2', name: '1 Test St', mimeType: F }],
   f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'f6', name: 'Floorplan ', mimeType: F }, { id: 'f7', name: 'Offers ', mimeType: F }, { id: 'f8', name: 'Photos ', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
-  f3: [{ id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z' }],
+  f3: [{ id: 'r1', name: '1 Raw', mimeType: F }, { id: 'j1', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z' }],
   f6: [{ id: 'g1', name: 'plan.png', mimeType: 'image/png', size: '3', modifiedTime: '2026-11-02T10:00:00.000Z' }],
-  f8: [{ id: 'p2', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-03T10:00:00.000Z' }, { id: 'p3', name: 'b.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-03T10:00:00.000Z' }],
+  r1: [{ id: 'w1', name: 'one.jpg', mimeType: 'image/jpeg', size: '3' }],
+  r2: [{ id: 'w2', name: 'two.jpg', mimeType: 'image/jpeg', size: '3' }],
+  f8: [{ id: 'r2', name: '1 Raw', mimeType: F }, { id: 'j2', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p2', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-03T10:00:00.000Z' }, { id: 'p3', name: 'b.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-03T10:00:00.000Z' }],
   f7: [{ id: 'c2', name: 'offer.pdf', mimeType: 'application/pdf', size: '5' }],
   f4: [{ id: 'c1', name: 'contract.pdf', mimeType: 'application/pdf', size: '5' }]
 };
@@ -78,7 +80,10 @@ async function page(browser, who, token, server) {
     await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Floorplan/plan.png').then(f => f.text(), e => e.message)), t.asked.some(a => a.includes("'f7' in parents"))], [true, ['Floorplan', 'Paperwork', 'Paperwork', 'Photos'], 'abc', false]);
   check('"Photos" and "Photos " side by side: one Photos with the files of both, each opened as itself, and the plain one is what a link opens', [tree.children.filter(c => c.name === 'Photos').map(c => [c.children.map(x => x.name).sort(), /f3$/.test(c.url)]),
     await p.evaluate(() => Promise.all(['a.jpg', 'a (2).jpg', 'b.jpg'].map(n => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/' + n).then(() => n, e => e.message)))), ['p1', 'p2', 'p3'].map(i => t.asked.some(a => a.includes('/files/' + i + ' media')))],
-    [[[['a (2).jpg', 'a.jpg', 'b.jpg'], true]], ['a.jpg', 'a (2).jpg', 'b.jpg'], [true, true, true]]);
+    [[[['1 Raw', 'a (2).jpg', 'a.jpg', 'b.jpg'], true]], ['a.jpg', 'a (2).jpg', 'b.jpg'], [true, true, true]]);
+  check('a folder inside both is one too, junk stays out, and a path saved with the space still opens', [
+    await p.evaluate(() => GVC_DRIVE.listJob('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/1 Raw').then(x => x.map(f => f.name), e => e.message)), JSON.stringify(tree).includes('DS_Store'),
+    await p.evaluate(() => GVC_DRIVE_WEB.root().then(r => r.getDirectoryHandle('GVC - New York')).then(d => d.getDirectoryHandle('ACTIVE LISTINGS & DEALS ')).then(d => d.name, e => e.message))], [['one.jpg', 'two.jpg'], false, 'ACTIVE LISTINGS & DEALS']);
   check('a paperwork file is refused before Google is asked', await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Contracts/contract.pdf').then(() => 'read', e => 'refused')), 'refused');
   check('a missing job folder is "broken", as with the local folder', await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/Gone St').then(t => t.broken)), true);
   check('Google is only ever asked to read', t.asked.every(a => !/POST|PATCH|DELETE/.test(a)), true);

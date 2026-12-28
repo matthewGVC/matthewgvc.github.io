@@ -44,3 +44,5 @@ stores and prints, and `.vs-img` / `.vs-cap`. The picture loses its bottom 12%, 
 The first agent is the point person sent to Asana. If someone else saves the agents meanwhile, `merged` (`assets/js/job-page/agents.js`) keeps both people's
 changes and asks for a second look before saving. A rental with no rent of its own reads its price as the rent, only when it is small enough to be a month's
 (`rentFrom`, `assets/js/job-facts.js`); a sale price never prints as a rent, nor a rent as a sale price (`node scripts/test-rent.js`).
+
+A folder whose name in Drive ends in a space ("Photos ") is read as "Photos" by the pages (`folderOf` in `assets/js/drive-web.js`), as Drive on a PC already does; two that differ only by that space are read as one, with the files of both. Nothing in Drive is renamed (`node scripts/test-drive-web.js`).

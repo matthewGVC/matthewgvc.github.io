@@ -181,6 +181,7 @@
   function group(cls, label, rows, extra) {
     return '<section class="st-grp ' + cls + '"><h4 class="st-gl">' + label + '</h4><ul class="st-list">' + rows + '</ul>' + (extra || '') + '</section>';
   }
+  var CARET = '<i class="ph ph-caret-down" aria-hidden="true"></i>';
   /* the line a folded build shows: what is late, else what is next */
   function glance(h, today) {
     if (h.lateCount) return '<span class="st-g late">' + h.lateCount + ' late</span>';
@@ -188,13 +189,13 @@
   }
   /* one build, a card that folds: only the first is open, which is one with something late whenever any has */
   function houseHtml(h, today, lvl, open) {
-    var out = '<details class="st-house card" data-slug="' + esc(h.slug) + '"' + (open ? ' open' : '') + '><summary class="st-hh"><h' + lvl + ' class="st-hname">' + esc(h.label) + '</h' + lvl + '>' + (h.town ? '<span class="st-town">' + esc(h.town) + '</span>' : '') + glance(h, today) + '<i class="ph ph-caret-down" aria-hidden="true"></i></summary>';
+    var out = '<details class="st-house card" data-slug="' + esc(h.slug) + '"' + (open ? ' open' : '') + '><summary class="st-hh"><h' + lvl + ' class="st-hname">' + esc(h.label) + '</h' + lvl + '>' + (h.town ? '<span class="st-town">' + esc(h.town) + '</span>' : '') + glance(h, today) + CARET + '</summary>';
     var lateRows = function (list) { return list.map(function (t) { return row(t, 'late', today); }).join(''); };
     if (h.lateCount) out += group('late', 'Late', lateRows(h.late),
-      h.older.length ? '<details class="st-old"><summary>' + plural(h.older.length, 'older item', 'older items') + '</summary><ul class="st-list">' + lateRows(h.older) + '</ul></details>' : '');
+      h.older.length ? '<details class="st-old"><summary>' + h.older.length + ' over a month late' + CARET + '</summary><ul class="st-list">' + lateRows(h.older) + '</ul></details>' : '');
     if (h.next.length) out += group('next', 'Next two weeks', h.next.map(function (t) { return row(t, 'next', today); }).join(''));
     if (h.done.length) out += group('done', 'Done lately', h.done.map(function (t) { return row(t, 'done', today); }).join(''),
-      h.doneMore ? '<details class="st-old st-more"><summary>' + h.doneMore + ' more</summary><ul class="st-list">' + h.doneRest.map(function (t) { return row(t, 'done', today); }).join('') + '</ul></details>' : '');
+      h.doneMore ? '<details class="st-old st-more"><summary>' + h.doneMore + ' more' + CARET + '</summary><ul class="st-list">' + h.doneRest.map(function (t) { return row(t, 'done', today); }).join('') + '</ul></details>' : '');
     if (!h.lateCount && !h.next.length && !h.done.length) out += '<p class="st-quiet">Nothing due in the next two weeks.</p>';
     if (h.undated) out += '<p class="st-foot">' + plural(h.undated, 'item has', 'items have') + ' no date.</p>';
     return out + '</details>';

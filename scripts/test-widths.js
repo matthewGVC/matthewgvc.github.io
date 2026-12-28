@@ -5,7 +5,7 @@
 
    Matt, 2026-12-28: in a half-screen window a development's name was squeezed to one letter a line. The other tests
    only looked at a phone and at a full computer. This one opens the pages that hold lists on made-up rows with long names,
-   steps and prices, walks the window from 600 to 1,300 pixels (the menu is open from 1,101, small below it), and fails if
+   steps and prices, walks the window from 600 to 1,440 pixels (the menu is open from 1,101, small below it), and fails if
    at any width: a word is cut across lines, words stand in a thin column, a row is unusually tall, or the page scrolls sideways.
    ============================================================ */
 'use strict';
@@ -55,6 +55,10 @@ const ROWS = {
       agent_ids: AG, place_id: null, property_id: 'meadowlark', notes_feedback: [], read_at: new Date().toISOString() }
   ]
 };
+/* TJ's page asks one question, site_board(): walk-roles.js has no answer for it, so this test gives one */
+const step = (name, n, o) => Object.assign({ name, section: 'Framing', parent: false, startOn: null, dueOn: day(n), completed: false, completedAt: null, milestone: false }, o);
+const SITE = [{ slug: 'quarry', label: '4100 Old Quarry Bridge Road', market: 'NJ', town: 'Point Pleasant Beach', tasks: [
+  step('Permit issuance from the borough building department, second submission', -12), step('Order the windows and the exterior doors', 3), step('Footings poured', -5, { completed: true, completedAt: at(-1, '15') })] }];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-widths-'));
 for (const k in ROWS) fs.writeFileSync(path.join(dir, k + '.json'), JSON.stringify(ROWS[k]));
 process.env.BACKUP = dir; delete process.env.COVERS;
@@ -78,7 +82,7 @@ function squeezed(MAX) {
     if (lines.length > t.split(/[\s\-\/]+/).length) out.push('cut across lines: ' + t.slice(0, 40));
     else if (lines.length > 3 && wide < 110) out.push('a thin column: ' + t.slice(0, 40));
   }
-  main.querySelectorAll('.pj,.ln,.nd-row,.cal-row,.rs').forEach(e => { const h = Math.round(e.getBoundingClientRect().height); if (h > MAX) out.push('tall, ' + h + ': ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)); });
+  main.querySelectorAll('.pj,.ln,.nd-row,.cal-row,.rs,.st-row').forEach(e => { const h = Math.round(e.getBoundingClientRect().height); if (h > MAX) out.push('tall, ' + h + ': ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)); });
   main.querySelectorAll('.tbl-wrap').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('a table wider than its card'); });
   if (document.documentElement.scrollWidth > W + 1) out.push('scrolls sideways by ' + (document.documentElement.scrollWidth - W));
   return out;
@@ -87,7 +91,7 @@ const STEP = 20;
 async function walk(page, name, max, each) {
   const bad = {};
   let small = null;
-  for (let w = 1300; w >= 600; w -= STEP) {
+  for (let w = 1440; w >= 600; w -= STEP) {
     await page.setViewportSize({ width: w, height: 900 });
     const s = w <= 720;
     await page.waitForTimeout(small !== s ? 700 : 60);   // past the phone's width the page draws itself again
@@ -95,7 +99,7 @@ async function walk(page, name, max, each) {
     if (each) await each(w);
     for (const x of await page.evaluate(squeezed, max)) (bad[x.replace(/\d+: /, ': ')] = bad[x.replace(/\d+: /, ': ')] || []).push(w);
   }
-  check(name + ': nothing squeezed, cut or tall from 600 to 1,300 pixels', Object.keys(bad).map(k => k + ' at ' + bad[k][bad[k].length - 1] + ' to ' + bad[k][0]), []);
+  check(name + ': nothing squeezed, cut or tall from 600 to 1,440 pixels', Object.keys(bad).map(k => k + ' at ' + bad[k][bad[k].length - 1] + ' to ' + bad[k][0]), []);
 }
 
 (async () => {
@@ -104,12 +108,16 @@ async function walk(page, name, max, each) {
   // [who, page, what must be on it, the tallest a row may be, open the folded parts]
   const PAGES = [
     ['owner', '/workspace/', '.pj', 130], ['agent-nyc', '/workspace/', '.pj', 130], ['owner', '/workspace/jobs/', 'main a[href*="meadowlark"]', 130],
-    ['owner', '/workspace/new-dev/', '.nd-row', 260], ['owner', '/workspace/match/', '#groups', 220], ['owner', '/workspace/calendar/', '.cal-row', 160, true],
-    ['site', '/workspace/site/', 'main', 260], ['owner', '/workspace/job/?dev=harbor', '#jobName, h1', 260]
+    ['owner', '/workspace/new-dev/', '.nd-row', 260], ['owner', '/workspace/match/', '#groups .mline', 220], ['owner', '/workspace/calendar/', '.cal-row', 160, true],
+    ['site', '/workspace/site/', '.st-row', 260, true], ['owner', '/workspace/job/?dev=harbor', '#jobName, h1', 260]
   ];
   try {
     for (const [who, url, sel, max, folds] of PAGES) {
       const log = [], { ctx, page } = await R.open(browser, who, 'desk', url, log), name = who + ' ' + url;
+      if (who === 'site') {
+        await page.route('**/rest/v1/rpc/site_board', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ read_at: new Date().toISOString(), developments: SITE }) }));
+        await page.reload({ waitUntil: 'networkidle' });
+      }
       check(name + ': the page drew its rows', await page.waitForSelector(sel, { state: 'attached', timeout: 8000 }).then(() => true, () => false), true);
       if (folds) await openAll(page);
       await walk(page, name, max);

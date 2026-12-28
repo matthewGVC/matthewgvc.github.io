@@ -43,4 +43,4 @@ carries `ph-only`.
 `node scripts/run-tests.js test-phone-frame.js test-photo.js` checks all of this.
 
 ## Between a phone and a full screen
-A half-screen window (721 to about 1,300 pixels; the menu is icons up to 1,100) is a real size: Matt works in one. A name keeps its room there, and a long date or step wraps or goes under it. `node scripts/test-widths.js` walks the lists, the Calendar, Resell's table and a job's page from 600 to 1,300 pixels on long made-up names; a new list goes into its `PAGES`.
+A half-screen window (721 to about 1,300 pixels; the menu is icons up to 1,100) is a real size: Matt works in one. A name keeps its room there, and a long date or step wraps or goes under it. `node scripts/test-widths.js` walks the lists, the Calendar, Resell's table and a job's page from 600 to 1,440 pixels on long made-up names; a new list goes into its `PAGES`.

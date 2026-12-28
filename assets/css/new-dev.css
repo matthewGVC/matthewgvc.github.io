@@ -111,6 +111,8 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-units{grid-column:3}
   .nd-done{grid-column:1}
   .nd-err{grid-column:3;text-align:left}
+}
+@media (min-width:721px){
   /* a sixth of the line is too narrow for words: the step and the counts go under all six, each on its own line */
   .nd-seg{display:contents}
   .nd-seg > i{grid-row:1}

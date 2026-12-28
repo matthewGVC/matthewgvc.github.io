@@ -120,6 +120,7 @@
         plans: s.floorplans.filter(function (f) { return pathOf[f.id]; }).map(function (f) { var p = pathOf[f.id]; return { path: p.path, modified: p.modified, version: p.version, render: p.render }; })
       };
     },
+    cut: function () { return B.cut(); },
     paper: function () { return B.state.paper || 'letter'; }
   });
 })();

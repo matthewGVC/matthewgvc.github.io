@@ -139,6 +139,7 @@ function checkOverflow() {
   $('#warnBlurb').hidden = !hit['#warnBlurb'];
   $('#warnFeats').hidden = !hit['#warnFeats'];
   $('#warnAddr').hidden = !addrOver;
+  return { blurb: hit['#warnBlurb'], feats: hit['#warnFeats'], addr: addrOver };
 }
 
 const DRAG_THRESHOLD = 4;

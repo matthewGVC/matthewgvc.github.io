@@ -166,7 +166,7 @@ const typeIn = async (page, field, value) => {
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 2;
-const PART_OF = [1, 2, 1, 2, 1, 2];
+const PART_OF = [1, 2, 1, 2, 1, 2, 2];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -674,6 +674,17 @@ function part(n) {
     check('on its own: an ownership that is stored is kept', o.own, 'new-con');
     check('on its own: no page errors', errs, []);
     await p.close();
+  }
+  /* ---------- features the sheet has no room for: still made, and its record says how many were left off ---------- */
+  if (part(6)) {
+    t = await open(browser, {});
+    check('cut: a sheet that fits records nothing', 'cut' in (await payload(t)).builtFrom, false);
+    await t.page.evaluate(() => { const s = JSON.parse(JSON.stringify(window.__sheet.state)); s.residence.features = Array.from({ length: 120 }, (x, i) => 'Feature number ' + (i + 1)); window.__sheet.state = s; });
+    const cut = (await payload(t)).builtFrom.cut || [];
+    check('cut: too many features, said with how many', [cut.length, /^\d+ feature lines did not fit and are left off the sheet\.$/.test((cut[0] || {}).what)], [1, true]);
+    check('cut: the same number the panel gives', (await text(t.page, '#featNote') || '').split(' ')[0], ((cut[0] || {}).what || '').split(' ')[0]);
+    check('cut: no page errors', t.errors, []);
+    await t.ctx.close();
   }
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   await browser.close();

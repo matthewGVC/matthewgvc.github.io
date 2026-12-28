@@ -293,6 +293,11 @@ check('DE links with a port, a query or a fragment are trusted', ['https://www.e
   ['https://www.elliman.com:443/a', 'https://elliman.com?x=1', 'https://elliman.com#a']);
 check('the brochure drops an old outside link when the job has no DE link', J.fill('brochure', { listingUrl: 'https://evil.example/old' }, job({ core: { listingUrl: 'https://evil.example/x' } }), {}).state.listingUrl, '');
 
+const CUT = { built_from: { cut: [{ what: 'A is cut off.', fix: 'Shorten A.' }, { what: 'B is long.', fix: '' }] } };
+check('a PDF with text cut off: what, and how to put it right for whoever may', [J.cutWords(CUT, true), J.cutWords(CUT, false)],
+  ['Check this PDF before you send it. A is cut off. B is long. Shorten A. Then make it again.', 'Check this PDF before you send it. A is cut off. B is long.']);
+check('one that fits, or none: nothing', [J.cutWords({ built_from: { v: 2 } }, true), J.cutWords(null, true), J.cutWords({ built_from: { cut: [] } })], ['', '', '']);
+
 if (failures.length) {
   console.log(pass + ' passed, ' + failures.length + ' failed\n');
   failures.forEach(f => console.log('  FAIL ' + f));

@@ -126,6 +126,7 @@
         map: mapFrom()
       };
     },
+    cut: function () { return B.cut(); },
     paper: function () { return 'letter'; }
   });
 })();

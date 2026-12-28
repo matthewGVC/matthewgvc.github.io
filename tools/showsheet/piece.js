@@ -144,6 +144,13 @@ if (!JOB_MODE) GVC_PROPBAR.mount(Object.assign({ host: $('#propBar'), tool: 'sho
 window.__sheet = {
   get state(){ return state; },
   set state(s){ state = s; hydrateForm(); render(); },
+  /* what the sheet had no room for, once it has been drawn again: [{ what, fix }], kept with a made PDF (piece-mode.js) */
+  cut(){
+    render();
+    return new Promise(r => { const go = () => setTimeout(r, 0); if(document.hidden) go(); else requestAnimationFrame(go); }).then(() => cutFeatures
+      ? [{ what: `${cutFeatures} feature line${cutFeatures > 1 ? 's' : ''} did not fit and ${cutFeatures > 1 ? 'are' : 'is'} left off the sheet.`, fix: 'Shorten the list, or make The Residence smaller under Text & floorplan size.' }]
+      : []);
+  },
   blankUnit, hydrateForm, render, LIBRARY, renderTray, syncDropZones, normFpView, toast, edited,
   fileToImage, reencode, floorplanHeaderY, trimRect, setFloorplanFile, printSheet, ESSENTIALS: () => ESSENTIALS
 };

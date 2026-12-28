@@ -95,6 +95,7 @@
     },
     printable: function () { return clone(B.state); },
     builtCtx: function () { return { photos: B.state.photos.map(function (p) { return fileOf[keyOf(p.name, p.url)] || { path: null, dropped: true }; }) }; },
+    cut: function () { return B.cut(); },
     paper: function () { return B.state.bleed === 'trim' ? 'trim' : 'bleed'; }
   });
 })();

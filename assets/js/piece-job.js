@@ -21,6 +21,7 @@
      GVC_PIECEJOB.lockedKeys(tool, row) → [{ key, field, home, message }]  the piece's inputs to lock
      GVC_PIECEJOB.applyEdits(tool, row, edits, { noRebuild }) → { set: { core }, changes }
      GVC_PIECEJOB.builtFrom(tool, state, row, ctx) → the v2 snapshot (plan §10)
+     GVC_PIECEJOB.cutWords(doc, canFix)  what the made PDF had no room for, in a sentence, or ''
      GVC_PIECEJOB.photosFor(tool, row, editedPaths) → [paths] | null (unknown)
      GVC_PIECEJOB.pickFloorplans(files)  every image of the newest version, one per level (the files
                                          GVC_SHEETJOB.planFiles keeps: never Design/, only Unbranded/
@@ -356,6 +357,15 @@
     }, ctx.clock === 'google' ? { clock: 'google' } : {});   // its file dates are Google's, not G:'s
   }
 
+  /* what a made PDF had no room for (built_from.cut, [{ what, fix }], as the piece's own page found it), in words. canFix: this
+     person may make it again, so the way to put it right is said too; anyone else reads what is wrong with it. '' when it all fits */
+  function cutWords(doc, canFix) {
+    var cut = (((doc || {}).built_from || {}).cut || []).filter(function (c) { return c && c.what; });
+    if (!cut.length) return '';
+    var say = function (k) { return cut.map(function (c) { return c[k]; }).filter(Boolean).join(' '); };
+    return 'Check this PDF before you send it. ' + say('what') + (canFix ? ' ' + (say('fix') ? say('fix') + ' ' : '') + 'Then make it again.' : '');
+  }
+
   /* ---------- files ---------- */
 
   function byName(a, b) { a = a.split('/').pop().toLowerCase(); b = b.split('/').pop().toLowerCase(); return a < b ? -1 : a > b ? 1 : 0; }
@@ -469,7 +479,7 @@
 
   return {
     stagedHint: stagedHint, askStaged: askStaged, unanswered: unanswered,
-    TOOLS: TOOLS, FIELDS: FIELDS, value: value, fill: fill, factEdits: factEdits, lockedKeys: lockedKeys, applyEdits: applyEdits, builtFrom: builtFrom,
+    TOOLS: TOOLS, FIELDS: FIELDS, value: value, fill: fill, factEdits: factEdits, lockedKeys: lockedKeys, applyEdits: applyEdits, builtFrom: builtFrom, cutWords: cutWords,
     photosFor: photosFor, pickFloorplans: pickFloorplans, planSets: planSets, pitchPhotos: pitchPhotos, mapAddresses: mapAddresses,
     label: function (t) { return LABEL[t] || t; }, note: function (t) { return NOTE[t]; }, maxAgents: function (t) { return MAX_AGENTS[t] || 0; },
     agents: agents, joinUnit: joinUnit, PITCH_FACTS: PITCH_FACTS, LINKED: LINKED, linkOf: linkOf

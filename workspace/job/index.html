@@ -918,7 +918,13 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         var after = JSON.stringify(state.requests.map(function (q) { return [q.id, q.status]; }));
         if (open()) { if (before !== after) render(); return; }
         clearInterval(following); following = null;
-        load();   // one finished: its record is new
+        // one finished: its record is new. A PDF with text cut off says so here too, where Make was pressed
+        var asked = JSON.parse(before).filter(function (q) { return q[1] === 'waiting' || q[1] === 'working'; }).map(function (q) { return q[0]; });
+        var made = state.requests.filter(function (q) { return q.status === 'done' && asked.indexOf(q.id) !== -1; }).map(function (q) { return q.tool; });
+        Promise.resolve(load()).then(function () {
+          var cut = (state.docs || []).filter(function (d) { return made.indexOf(d.tool) !== -1 && GVC_PIECEJOB.cutWords(d); });
+          if (cut.length) $('actMsg').textContent = 'Made, but not everything fits on the ' + cut.map(function (d) { return JP.kit.nameOf(d.tool); }).join(' or the ') + '. See its row under Marketing.';
+        });
       });
     }, window.__jobPollMs || 5000);
   }

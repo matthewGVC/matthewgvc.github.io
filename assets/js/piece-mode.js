@@ -41,6 +41,8 @@
        printable()            → that state with what it prints inline (the helper)
        builtCtx()             → { photos, plans, map } for built_from
        paper()                → 'letter' | 'half' | 'a5' | null
+       cut()                  → [{ what, fix }] what doesn't fit on it as drawn, by the page's own warnings (or a
+                                promise of it); kept with the made PDF as built_from.cut
        afterLay(canEdit)             the tool's own panel tweaks (read-only agents…)
      optional (the Showsheet):
        ids                    the bar's element ids, when the page has its own (jobBar, jobMsg…)
@@ -294,6 +296,8 @@
       if (got) html += '<div class="jb-b"><a class="btn sm" data-get href="' + esc(got) + '" target="_blank" rel="noopener">Get PDF</a></div>';
       html += '<div class="jb-n">Read only: only the owner account saves this ' + esc(lower()) + '. Print still works.</div>';
     }
+    var cut = madeHere() ? J.cutWords(M.doc, M.canEdit || M.canAsk) : '';
+    if (cut) html += '<div class="jb-r" data-cut>' + esc(cut) + '</div>';
     var rw = requestWords();
     if (rw) html += '<div class="jb-r" data-request="' + esc(M.request.status) + '">' + esc(rw) + '</div>';
     html += banner(s) + '<p id="' + ID.msg + '" role="status"></p>';
@@ -702,7 +706,7 @@
             M.request = r;
             if (r && r.status === 'done') {
               return reloadDoc().then(function () {
-                say('Made: the PDF is in the ' + NOUN + '\'s folder.');
+                say(J.cutWords(M.doc) ? 'Made, but not all of it fits: see above.' : 'Made: the PDF is in the ' + NOUN + '\'s folder.');
                 M.request = null; drawAll(); done(r);
               });
             }
@@ -764,13 +768,24 @@
     if (!M.row) return { why: 'The ' + NOUN + ' couldn\'t be read.' };
     var why = notReady();
     if (why) return { why: why };
-    return {
-      state: A.printable(),
-      storable: storable(),
-      builtFrom: RU.builtFrom(A.state(), M.row, Object.assign({}, A.builtCtx(), { via: 'helper', paper: A.paper() || null, clock: M.clock })),
-      paper: A.paper() || null
-    };
+    return cutNow().then(function (cut) {
+      return {
+        state: A.printable(),
+        storable: storable(),
+        builtFrom: Object.assign(RU.builtFrom(A.state(), M.row, Object.assign({}, A.builtCtx(), { via: 'helper', paper: A.paper() || null, clock: M.clock })), cut.length ? { cut: cut } : {}),
+        paper: A.paper() || null
+      };
+    });
   };
+  /* what the page itself says doesn't fit, measured once its own type has loaded. The PDF is made either way, so a check that
+     breaks or never answers doesn't stop it */
+  function cutNow() {
+    if (!A.cut) return Promise.resolve([]);
+    var capped = function (p) { return Promise.race([p, new Promise(function (r) { setTimeout(r, 10000); })]); };
+    return capped((document.fonts && document.fonts.ready) || Promise.resolve())
+      .then(function () { return capped(Promise.resolve(A.cut())); })
+      .then(function (c) { return Array.isArray(c) ? c : []; }, function () { return []; });
+  }
   /* the agents a piece prints, shown and not changed here; none on the job is none on the piece */
   function agentList(ids) {
     var page = '<a href="' + esc(jobHref()) + '">' + NOUN + ' page</a>';

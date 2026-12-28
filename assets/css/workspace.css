@@ -47,7 +47,7 @@ a{color:inherit}
 :focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px;border-radius:6px}
 main:focus{outline:none}
 .mono{font-family:var(--mono)}
-.lbl{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.lbl{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 .soft{color:var(--gvc-text-2)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .grow{flex:1;min-width:0}
@@ -67,19 +67,19 @@ body.ws{padding-left:var(--side-w)}
 .brand small{display:block;font-size:12px;color:var(--gvc-muted)}
 /* Beta (Matt, 2026-12-17: "its just not there yet"): a quiet pill beside the name; the narrow rail hides it with the name, a phone shows it beside the monogram */
 .beta{flex:none;align-self:flex-start;margin-top:1px;padding:2px 7px;border-radius:999px;border:1px solid color-mix(in srgb,var(--gvc-sky-text) 35%,transparent);
-  background:color-mix(in srgb,var(--gvc-sky) 12%,transparent);color:var(--gvc-sky-text);font:700 10px/1.4 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase}
+  background:color-mix(in srgb,var(--gvc-sky) 12%,transparent);color:var(--gvc-text-2);font:700 12px/1.3 var(--gvc-font-label)}
 .search-btn{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;border:0;background:var(--gvc-card);
   box-shadow:inset 0 0 0 1px var(--gvc-line);color:var(--gvc-text-2);cursor:pointer;font:500 13px var(--gvc-font-body);text-align:left}
 .search-btn:hover{color:var(--gvc-text);box-shadow:inset 0 0 0 1px var(--gvc-line-strong)}
 .search-btn .search-l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.search-btn kbd{font:700 11px var(--gvc-font-label);color:var(--gvc-muted);border:1px solid var(--gvc-line);border-radius:5px;padding:1px 5px}
+.search-btn kbd{font:700 12px var(--gvc-font-label);color:var(--gvc-muted);border:1px solid var(--gvc-line);border-radius:5px;padding:1px 5px}
 .nav{display:flex;flex-direction:column;gap:2px}
 .nav a{position:relative;display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:8px;color:var(--gvc-text-2);font-weight:500;text-decoration:none}
 .nav a:hover{background:var(--gvc-surface-2);color:var(--gvc-text)}
 .nav a .ph{font-size:17px}
 .nav a[aria-current="page"]{background:var(--gvc-card);color:var(--gvc-text);box-shadow:0 1px 2px rgb(0 39 58 / .06),inset 0 0 0 1px var(--gvc-line)}
-.nav a[data-count]::after{content:attr(data-count);margin-left:auto;font:800 11px/1 var(--gvc-font-label);background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg);padding:3px 6px;border-radius:99px}
-.side-label{font:800 11px/1.2 var(--gvc-font-label);color:var(--gvc-muted);letter-spacing:.08em;text-transform:uppercase;padding:0 12px 4px}
+.nav a[data-count]::after{content:attr(data-count);margin-left:auto;font:800 12px/1 var(--gvc-font-label);background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg);padding:3px 6px;border-radius:99px}
+.side-label{font:800 12px/1.2 var(--gvc-font-label);color:var(--gvc-muted);letter-spacing:.08em;text-transform:uppercase;padding:0 12px 4px}
 .side-sync{display:flex;flex-direction:column;gap:2px}
 .sync-row{display:flex;align-items:flex-start;gap:8px;padding:6px 12px;border-radius:8px;font-size:12.5px;line-height:1.3}
 .sync-row > .ph{font-size:15px;color:var(--gvc-muted);margin-top:1px}
@@ -111,7 +111,7 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .me{display:grid;grid-template-columns:30px minmax(0,1fr);column-gap:12px;align-items:center;width:100%;padding:8px;border-radius:10px;border:1px solid var(--gvc-line);
   background:var(--gvc-card);cursor:pointer;text-align:left;color:var(--gvc-text)}
 .me:hover{background:var(--gvc-surface-2)}
-.me .av{grid-column:1;grid-row:1 / 3;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);font:800 11px/1 var(--gvc-font-label);letter-spacing:.04em}
+.me .av{grid-column:1;grid-row:1 / 3;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);font:800 12px/1 var(--gvc-font-label);letter-spacing:.04em}
 .me::before{grid-column:2;content:attr(data-name);font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .me::after{grid-column:2;content:attr(data-role);font-size:12px;color:var(--gvc-muted)}
 .me:not([data-role])::after,.me[data-role=""]::after{display:none}
@@ -122,7 +122,7 @@ button.pill-ok:not(.warn):not(.off){text-decoration:none;cursor:default}
 .menu p{padding:8px 12px;font-size:13px;color:var(--gvc-text-2)}
 .menu button{display:block;width:100%;text-align:left;font:500 14px var(--gvc-font-body);padding:10px 12px;border:0;background:none;border-radius:8px;cursor:pointer;color:var(--gvc-text)}
 .menu button:hover{background:var(--gvc-surface-2)}
-.menu .menu-h{padding:10px 12px 2px;border-top:1px solid var(--gvc-line);margin-top:4px;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.menu .menu-h{padding:10px 12px 2px;border-top:1px solid var(--gvc-line);margin-top:4px;font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 .menu button small{display:block;font-size:12px;color:var(--gvc-text-2)}
 .menu button[aria-current="true"]{background:var(--gvc-accent-soft)}
 .menu{max-height:calc(100vh - 96px);overflow:auto}
@@ -152,7 +152,7 @@ body[data-page]:not(.who-ready) .foot{visibility:hidden}   /* main is out of the
 .sres .snote{padding-top:4px;font-size:12px}
 /* the search that opens an agent's phone (workspace-shell.js drawFind): the first thing on the Overview, its answers in the page, never over it */
 .find{display:none}
-.sres .sgroup{padding:8px 12px 2px;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.sres .sgroup{padding:8px 12px 2px;font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 
 /* the banner (Drive lost on this computer) and the footer */
 .banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:16px 32px 0;padding:12px 16px;border-radius:var(--r-m);font-size:14px;background:var(--gvc-status-late-bg);color:var(--gvc-text);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
@@ -173,7 +173,7 @@ body[data-page]:not(.who-ready) .foot{visibility:hidden}   /* main is out of the
 .page-h h1{line-height:1.15;margin-top:4px}
 .page-h p{margin-top:4px;color:var(--gvc-text-2);font-size:15px;max-width:68ch}
 .page-h p a{color:var(--gvc-link)}
-.eyebrow{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.eyebrow{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 
 /* cards: one surface, one radius, one inner edge */
 .card{background:var(--gvc-card);border-radius:var(--r-l);box-shadow:var(--shadow-1);padding:16px;min-width:0}
@@ -205,7 +205,7 @@ body[data-page]:not(.who-ready) .foot{visibility:hidden}   /* main is out of the
 .chip.off{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line-strong);color:var(--gvc-text-2)}
 .chip.stale{background:var(--gvc-status-late-bg);color:var(--gvc-status-late-fg);box-shadow:inset 0 0 0 1px var(--gvc-status-late-line)}
 .chip.made{background:transparent;box-shadow:inset 0 0 0 1px var(--gvc-line);color:var(--gvc-text-2)}
-.chip.de{font-size:11px;height:20px;padding:0 6px}
+.chip.de{font-size:12px;height:20px;padding:0 6px}
 .chip.dot::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .chip:empty{display:none}
 
@@ -228,7 +228,7 @@ a.tap{display:inline-flex;align-items:center}
 /* tables: hairlines only, caps heads, numbers right-aligned; wide ones scroll in their card */
 .tbl-wrap{overflow-x:auto}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}
-.tbl th{text-align:left;font:800 11px/1 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);padding:12px 12px 10px;white-space:nowrap;border-bottom:1px solid var(--gvc-line);background:none}
+.tbl th{text-align:left;font:800 12px/1 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-text-2);padding:12px 12px 10px;white-space:nowrap;border-bottom:1px solid var(--gvc-line);background:none}
 .tbl th .sortb{all:unset;cursor:pointer;font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit;display:inline-flex;align-items:center;gap:4px}
 .tbl th .sortb:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:3px;border-radius:2px}
 .tbl th .sortb .arr{opacity:.45;letter-spacing:0}
@@ -254,7 +254,7 @@ a.tap{display:inline-flex;align-items:center}
   .tbl-card .tbl td.r{text-align:left}
   .tbl-card .tbl td:empty{display:none}
   .tbl-card .tbl td.empty{flex:1 0 100%}
-  .tbl-card .tbl td[data-label]:not(.stg)::before{content:attr(data-label);display:block;margin-bottom:2px;font:800 10px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+  .tbl-card .tbl td[data-label]:not(.stg)::before{content:attr(data-label);display:block;margin-bottom:2px;font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
   .tbl-card .tbl td.hide-900[data-label="Market"]{display:block}   /* the market stays on a phone: it tells two jobs apart */
   .tbl-card .tbl td.nm{min-width:0}
   .tbl-card .tbl td.nm > a{display:flex;align-items:center;min-height:40px}   /* the way into a job: a full-size tap target */
@@ -283,8 +283,8 @@ h2.cz-head,h3.cz-head{display:flex;align-items:center;gap:12px}
 /* a job's Asana / Drive / Elliman badges: small squares with a tick, a cross or a ring */
 .tbl .nm .nm-w{color:var(--gvc-status-error-fg)}
 .syncb{display:inline-flex;gap:4px;flex-wrap:wrap;vertical-align:middle}
-.sb{display:inline-flex;align-items:center;gap:4px;height:20px;font:700 11px/1 var(--gvc-font-label);border-radius:6px;padding:0 6px;white-space:nowrap;background:var(--gvc-surface-2);color:var(--gvc-muted)}
-.sb i{font-style:normal;font-weight:800;font-size:11px}
+.sb{display:inline-flex;align-items:center;gap:4px;height:20px;font:700 12px/1 var(--gvc-font-label);border-radius:6px;padding:0 6px;white-space:nowrap;background:var(--gvc-surface-2);color:var(--gvc-muted)}
+.sb i{font-style:normal;font-weight:800;font-size:12px}
 .sb.ok{background:var(--gvc-status-done-bg);color:var(--gvc-status-done-fg)}
 .sb.no{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 /* confirmed agents as headshots: side by side, never overlapping */
@@ -299,13 +299,13 @@ h2.cz-head,h3.cz-head{display:flex;align-items:center;gap:12px}
 .step::before{content:"";position:absolute;top:11px;left:-50%;right:50%;height:3px;border-radius:2px;background:var(--gvc-line-strong);z-index:0}
 .step:first-child::before{display:none}
 .step.done::before,.step.cur::before{background:var(--gvc-accent)}
-.step .dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--gvc-line-strong);background:var(--gvc-card);display:flex;align-items:center;justify-content:center;font:700 11px var(--gvc-font-label);position:relative;z-index:1}
+.step .dot{width:24px;height:24px;border-radius:50%;border:2px solid var(--gvc-line-strong);background:var(--gvc-card);display:flex;align-items:center;justify-content:center;font:700 12px var(--gvc-font-label);position:relative;z-index:1}
 .step.done .dot{background:var(--gvc-primary-bg);border-color:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
 .step.cur .dot{background:var(--gvc-accent);border-color:var(--gvc-accent);color:var(--gvc-navy);box-shadow:0 0 0 4px color-mix(in srgb,var(--gvc-accent) 25%,transparent)}
 .step.cur{color:var(--gvc-text);font-weight:800}
 .step.skip .dot{border-style:dashed}
 .step.skip{text-decoration:line-through;text-decoration-color:var(--gvc-line-strong)}
-.step .d{font:400 11px var(--gvc-font-body);color:var(--gvc-text-2);text-decoration:none}
+.step .d{font:400 12px var(--gvc-font-body);color:var(--gvc-text-2);text-decoration:none}
 
 /* fields */
 .inp{font:500 14px var(--gvc-font-body);height:36px;border:0;border-radius:10px;padding:0 12px;background:var(--gvc-surface-2);color:var(--gvc-text);min-width:0;box-shadow:inset 0 0 0 1px var(--control-line)}
@@ -322,6 +322,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 
 /* empty / error: one line that says what will appear and how */
 .empty{display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 16px;color:var(--gvc-text-2);font-size:14px;line-height:1.5}
+.empty a.link{min-height:44px}
 .empty b{display:block;font:400 19px/1.3 var(--gvc-font-display);color:var(--gvc-text)}
 
 /* a mismatch line (Errors page, job page) */
@@ -338,7 +339,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
 .walk-tip{position:fixed;background:var(--gvc-card);color:var(--gvc-text);border-radius:18px;padding:16px 16px 12px;box-shadow:var(--shadow-3)}
 .walk-tip h3{margin:4px 0;font:400 20px/1.25 var(--gvc-font-display)}
 .walk-tip p{margin:0 0 16px;font-size:14px;line-height:1.45;color:var(--gvc-text-2)}
-.walk-of{font:800 11px var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-link)}
+.walk-of{font:800 12px var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-link)}
 .walk-b{display:flex;gap:8px;align-items:center}
 .walk-b .b[hidden]{display:none}   /* no Back on the first step: hidden must beat .b's inline-flex */
 .walk-arrow{position:absolute;top:-7px;width:14px;height:14px;background:var(--gvc-card);transform:rotate(45deg)}
@@ -357,7 +358,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .nav a{justify-content:center;padding:10px}
   .nav a > span{display:none}
   .nav a .ph{font-size:22px}
-  .nav a[data-count]::after{position:absolute;top:2px;right:2px;margin:0;font-size:10px;padding:2px 5px;box-shadow:0 0 0 2px var(--gvc-side)}
+  .nav a[data-count]::after{position:absolute;top:2px;right:2px;margin:0;font-size:12px;padding:2px 5px;box-shadow:0 0 0 2px var(--gvc-side)}
   .sync-mini{display:flex;width:44px;height:40px}
   .sync-mini:hover{background:var(--gvc-surface-2)}
   .side-sync{display:none}
@@ -394,7 +395,7 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .top.sync-open .side-sync{left:8px;right:8px;top:56px !important;width:auto}   /* under the top bar, whatever the rail set */
   .nav{position:fixed;left:0;right:0;bottom:0;z-index:60;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:0;
     padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--gvc-page);border-top:1px solid var(--gvc-line)}
-  .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 11px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
+  .nav a{flex-direction:column;gap:2px;padding:4px 0;border-radius:0;font:700 12px/1.2 var(--gvc-font-label);color:var(--gvc-muted);min-height:48px;justify-content:center}
   .nav a > span{display:block;text-align:center;max-width:100%}   /* seven tabs on a phone (about 55px each at 390px): "Cheat Sheet" wraps to two lines rather than being cut to "Cheat" */
   .nav a .ph{font-size:24px}
   .nav a:hover{background:none}
@@ -430,6 +431,11 @@ input[type="checkbox"]{accent-color:var(--gvc-navy);width:16px;height:16px}
   .foot{padding:16px 16px 24px;flex-direction:column;align-items:flex-start;margin-top:24px}
   .foot .foot-links a{display:inline-flex;align-items:center;min-height:44px}
 }
+/* a short window (a computer at 200% zoom, a phone on its side): the top bar scrolls away with the page, so the two bars never take a third of it */
+@media (max-width:720px) and (max-height:480px){
+  html{scroll-padding-top:8px}
+  .top{position:relative}
+}
 /* ---------- a site lead (0041), and the owner previewing him: no nav at all ----------
    The shell puts body.ws-site on his pages. No rail, no tab bar, no Beta, no footer links; the top is one slim bar (the monogram
    and the account button), at every width, so the page's column has no empty gutter and no bottom padding left for a bar. */
@@ -460,7 +466,7 @@ body.ws.ws-site{padding-left:0;padding-bottom:0}
 .cal-day{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:0 24px;padding:20px 0;border-top:1px solid var(--rule)}
 .cal-day:first-child{border-top:0;padding-top:4px}
 .cal-dh{margin:0;display:grid;grid-template-columns:auto;justify-items:start;align-content:start;gap:2px;font-weight:400}
-.cal-dow{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.cal-dow{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 .cal-dom{font:400 40px/1 var(--gvc-font-display);letter-spacing:-.02em;color:var(--gvc-text);font-variant-numeric:lining-nums;min-width:1.6em}
 .cal-mon{font-size:13px;color:var(--gvc-text-2)}
 .cal-dh.today .cal-dow{color:var(--gvc-text)}
@@ -490,8 +496,8 @@ a.cal-loc{color:var(--gvc-link)}
 .cancelled .cal-ttl{text-decoration:line-through;color:var(--gvc-text-2)}
 .cal-meta{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin-top:4px;font-size:13px;color:var(--ink-soft)}
 /* the kind is a small caps label here, not a pill: the title already says what the date is */
-.cal-meta .chip.made{box-shadow:none;padding:0;height:auto;font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
-.cal-meta .chip.stale{height:20px;font-size:11px}
+.cal-meta .chip.made{box-shadow:none;padding:0;height:auto;font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
+.cal-meta .chip.stale{height:20px;font-size:12px}
 .cal-place{font-weight:600;color:var(--gvc-link);text-decoration:none}
 a.cal-place:hover{text-decoration:underline;text-underline-offset:3px}
 span.cal-place{color:var(--gvc-text-2)}
@@ -515,7 +521,7 @@ span.cal-place{color:var(--gvc-text-2)}
 .cal-msg{font-size:13px;color:var(--danger);margin:0}
 .cal-msg:empty{display:none}
 .cal-empty{padding:32px 16px}
-.cal-sub{font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:16px 0 4px}
+.cal-sub{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:16px 0 4px}
 #showingsHost:empty{display:none}
 #showingsCard .cal-list .cal-main{grid-template-columns:minmax(0,1fr) auto}
 #showingsCard .cal-time{grid-column:1 / -1;padding-top:0;font-size:13px;line-height:1.35}
@@ -530,7 +536,7 @@ span.cal-place{color:var(--gvc-text-2)}
 #showingsCard .cal-list{margin-bottom:8px}
 #showingsCard .cal-row:not(.cancelled) .cal-time{color:var(--gvc-text)}
 /* a showing written down on the listing (stage 11d): the form, the same-day question, the owner update */
-#showingsCard .cal-meta .shw-wait{height:20px;font-size:11px}
+#showingsCard .cal-meta .shw-wait{height:20px;font-size:12px}
 #shwNote{margin:0 0 12px}
 #shwNote:empty{display:none}
 .shw-new,.shw-up{margin:0 0 12px}

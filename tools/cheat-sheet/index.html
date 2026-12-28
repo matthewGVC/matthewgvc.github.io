@@ -28,7 +28,7 @@
 .cs-team{text-align:right;font:400 calc(8pt * var(--cs-scale))/1.45 var(--body);}
 .cs-team b{font:700 calc(8.2pt * var(--cs-scale)) var(--sans);}
 .cs-only{margin-top:.04in;font:800 calc(7pt * var(--cs-scale)) var(--sans);letter-spacing:.16em;text-transform:uppercase;}
-.cs-body{flex:1;columns:2;column-gap:.32in;margin-top:.16in;}
+.cs-body{flex:1;min-height:0;columns:2;column-gap:.32in;margin-top:.16in;}
 .cs-half{break-after:avoid;break-inside:avoid;margin:0 0 .08in;padding-top:.05in;border-top:1.6pt solid var(--navy);font:400 calc(17pt * var(--cs-scale))/1.1 var(--serif);}
 /* a half's heading and its first section are one block, so a heading never sits alone at the foot of a column */
 .cs-first{break-inside:avoid;}
@@ -58,12 +58,12 @@
         <div class="sec-in">
           <div class="field">
             <label>Listing</label>
-            <select id="pick"><option value="">Sign in to see the listings</option></select>
+            <select id="pick"><option value="">Pick a listing</option></select>
           </div>
           <label class="cs-check"><input type="checkbox" id="closed"> Include sold and archived</label>
           <label class="cs-check"><input type="checkbox" id="blanks"> Print the empty lines, to fill in by hand</label>
-          <a id="jobLink" hidden>Change a fact on the job page</a>
-          <div class="sec-note">Every line comes from the job's Facts card. Change it there and this sheet follows.</div>
+          <a id="jobLink" hidden>Change a fact on the listing's page</a>
+          <div class="sec-note">Every line comes from the Facts card on the listing's page. Change it there and this sheet follows.</div>
         </div>
       </details>
       <details class="ed-sec">
@@ -171,7 +171,8 @@ function fit(page) {
   while (over() && s > 0.78) { s = Math.round((s - 0.04) * 100) / 100; cs.style.setProperty('--cs-scale', s); }
   const still = over();
   warn.hidden = !still;
-  warn.textContent = still ? 'Too much for one page: the last lines run past the page edge. Shorten the longest facts on the job page.' : '';
+  warn.textContent = still ? 'Too much for one page: the last lines run past the page edge. ' + (state.blanks ? 'Untick "Print the empty lines", or shorten' : 'Shorten') + ' the longest facts on the listing\'s page.' : '';
+  if (still) warn.closest('details').open = true;   // a warning nobody opens is no warning
 }
 
 function draw() { if (builder) builder.rebuild(); }

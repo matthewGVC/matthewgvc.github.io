@@ -155,7 +155,7 @@ const WHO = {
   unknown: [{ name: 'Nobody Known', initials: 'NK', role: 'nonsense' }],
   none: []
 };
-const REFUSAL = 'This page isn\'t part of your workspace. Go to the Overview';
+const REFUSAL = 'This page isn\'t part of your workspace. If you need it, ask Matt. Go to the Overview';
 const LIST_SELECT = 'id,source,market,side,address,unit,property_name,kind,closing_date,contract_date,place_id,gone_at';
 const DEAL_SELECT = 'id,source,source_tab,market,side,address,unit,property_name,kind,sale_price,shares,closing_date,contract_date,terms,place_id,corrected_at';
 const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phone,email,ours';

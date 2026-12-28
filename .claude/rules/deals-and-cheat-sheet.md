@@ -27,6 +27,9 @@ Cheat Sheet's own search find it; Ctrl K puts a building first only when the wor
 listings `GVC_SEES.inList` leaves for that person, so an agent sees nothing from a closed listing, neither the Before list nor
 a fact taken from one; `GVC_CHEAT.buildingRows` builds its facts.
 
+A monthly cost the home should have (`GVC_FACTS.costsFor`: a co-op's or Condop's maintenance, a condo's common charges and taxes) that nobody has filled in reads
+"Not known yet" on screen and is left off the print. An amount brought in as text ("$1,250/mo") is read as a number; $0 and "TBD" are not known; other words stay as written.
+
 ## Deal records
 The team's private deal records (D153) live in two tables, `deal_records` and `deal_parties` (migration 0040): one row per deal
 sheet, with its terms, price and dates, and the buyers, sellers, attorneys and agents on it. Only the owner, admins, ops and the

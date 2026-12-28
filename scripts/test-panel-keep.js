@@ -131,9 +131,9 @@ const holder = () => { let free; const p = new Promise(r => { free = r; }); retu
   /* markup from an older version of the shell */
   await go(p, 'resell');
   await go(p, 'none', { held: true });
-  await p.addInitScript(() => { const k = 'gvc.ws.panel', v = sessionStorage.getItem(k); if (v && window.name === 'old') { const o = JSON.parse(v); o.tpl = 'older'; o.html = o.html.replace('Search every job', 'Old words'); sessionStorage.setItem(k, JSON.stringify(o)); window.name = ''; } });
+  await p.addInitScript(() => { const k = 'gvc.ws.panel', v = sessionStorage.getItem(k); if (v && window.name === 'old') { const o = JSON.parse(v); o.tpl = 'older'; o.html = o.html.replace('Search any address', 'Old words'); sessionStorage.setItem(k, JSON.stringify(o)); window.name = ''; } });
   await p.evaluate(() => { window.name = 'old'; }); await go(p, 'calendar'); now = await panel(p);
-  check('a panel kept from another version of the shell is replaced', [now.panels, now.tabs, (await p.textContent('.search-l'))], [1, FULL, 'Search every job']);
+  check('a panel kept from another version of the shell is replaced', [now.panels, now.tabs, (await p.textContent('.search-l'))], [1, FULL, 'Search any address']);
 
   /* ---------- whose panel ---------- */
   // View as: the change itself, then page to page as that person, then back
@@ -165,11 +165,11 @@ const holder = () => { let free; const p = new Promise(r => { free = r; }); retu
 
   // signed out through the menu
   p.on('dialog', d => d.accept()); await p.click('#wsMe'); await Promise.all([p.waitForNavigation(), p.click('#wsMenu button:last-child')]); await p.waitForLoadState('networkidle'); now = await panel(p);
-  check('signed out: no tabs, no name, nothing kept', [now.tabs, now.name, await kept(p)], [[], 'Not signed in', false]);
+  check('signed out: no tabs, no name, nothing kept', [now.tabs, now.name, await kept(p)], [[], 'Sign in', false]);
   await go(p, 'calendar'); check('and none on the next page', [(await panel(p)).tabs, await kept(p)], [[], false]);
   // signed out in another tab while this one sits open
   await p.evaluate(s => localStorage.setItem('gvc.props.session', s), session('katie')); await go(p, 'overview'); await p.evaluate(() => localStorage.removeItem('gvc.props.session')); await go(p, 'calendar'); now = await panel(p);
-  check('signed out in another tab: nothing is drawn', [now.tabs, now.name, await kept(p)], [[], 'Not signed in', false]);
+  check('signed out in another tab: nothing is drawn', [now.tabs, now.name, await kept(p)], [[], 'Sign in', false]);
   check('no errors on any page', t.errors, []); await t.ctx.close();
 
   /* ---------- the phone, and TJ's page ---------- */

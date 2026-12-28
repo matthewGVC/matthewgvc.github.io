@@ -89,8 +89,8 @@
       <label class="search"><i class="ph ph-magnifying-glass" aria-hidden="true"></i><span class="sr">Find a platform</span><input id="q" type="search" placeholder="Find a platform or a person" autocomplete="off"></label>
       <div class="pl-filter" role="group" aria-label="Show">
         <button type="button" data-f="all" aria-pressed="true">All</button>
-        <button type="button" data-f="fub" aria-pressed="false">Feeds Follow Up Boss</button>
-        <button type="button" data-f="likely" aria-pressed="false">Not confirmed</button>
+        <button type="button" data-f="fub" aria-pressed="false">Sends leads to Follow Up Boss</button>
+        <button type="button" data-f="likely" aria-pressed="false">Use not confirmed</button>
       </div>
     </div>
     <div class="pl-layout">
@@ -110,6 +110,7 @@
 <script src="../../assets/js/drive.js"></script>
 <script src="../../assets/js/dev-milestones.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/platforms.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script>
@@ -133,9 +134,8 @@
   }
   function tags(x) {
     var t = [];
-    if (x.fub === 'yes') t.push('<span class="chip live dot">Feeds Follow Up Boss</span>');
-    else if (x.fub === 'in') t.push('<span class="chip live">In Follow Up Boss</span>');
-    if (!x.seen) t.push('<span class="chip off">Not confirmed</span>');
+    if (x.fub === 'yes') t.push('<span class="chip live dot">Sends leads to Follow Up Boss</span>');
+    if (!x.seen) t.push('<span class="chip off">Use not confirmed</span>');
     return t.join('');
   }
   function row(x) {
@@ -153,7 +153,7 @@
   function draw() {
     var all = PL.LIST, feeds = all.filter(function (x) { return x.fub === 'yes'; }).length, likely = all.filter(function (x) { return !x.seen; }).length;
     var live = all.filter(function (x) { return x.group !== 'old'; }).length;
-    $('sum').textContent = live + ' platforms the team works in today, ' + feeds + ' of them feeding Follow Up Boss. ' + likely + ' come with Elliman or an MLS and aren\'t confirmed yet. Open any one for who uses it and a link to it.';
+    $('sum').textContent = live + ' platforms the team works in today, ' + feeds + ' of them sending leads to Follow Up Boss. ' + likely + ' come with Elliman or an MLS, and we haven\'t confirmed the team uses them. Open any one for who uses it and a link to it.';
     $('groups').innerHTML = PL.GROUPS.map(function (g) {
       var items = PL.inGroup(g[0]);
       return '<section class="pl-group" id="g-' + g[0] + '" aria-labelledby="h-' + g[0] + '"><div class="pl-gh"><h2 id="h-' + g[0] + '">' + esc(g[1]) + '</h2><p>' + esc(g[2]) + '</p><span class="n">' + items.length + '</span></div>' +

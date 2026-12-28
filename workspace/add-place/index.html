@@ -26,7 +26,7 @@
 .ap-row .inp{width:100%}
 .ap-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,160px);gap:12px}
 .ap-hint{font-size:13px;color:var(--ink-soft);margin:0}
-.ap-path{font-family:var(--gvc-font-mono);font-size:12px;line-height:1.55;color:var(--ink);background:var(--paper-2);border-radius:10px;padding:12px;overflow-wrap:anywhere;min-height:44px}
+.ap-path{font-family:var(--gvc-font-mono);font-size:12px;line-height:1.55;color:var(--ink);border-left:3px solid var(--rule);padding:4px 12px;overflow-wrap:anywhere}
 .ap-path.soft{font-family:var(--gvc-font-body);font-size:14px;color:var(--ink-soft)}
 .ap-state{font-size:15px;color:var(--ink);margin:0}
 .ap-state.bad{color:var(--danger)}
@@ -271,8 +271,8 @@
     if (canStart()) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         mine.map(function (c) { return '<button type="button" id="apMkt' + c + '" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
-    var what = !canStart() ? (!onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for just a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
-        '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + !f.only + '">A new listing</button><button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Just a folder</button></div></div>';
+    var what = !canStart() ? (!onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for only a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
+        '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + !f.only + '">A new listing</button><button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Only a Drive folder</button></div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
         '<button type="button" id="apSale" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" id="apRental" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
     var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="' + (house ? 'For example 12 Elm St' : 'For example 153 E57') + '" value="' + esc(f.address) + '"></label>' +
@@ -508,7 +508,7 @@
 
   var wired = false;
   function show(me, markets) {
-    if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner, admins and ops managers', 'Ask Matt or the ops manager to add it.');
+    if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner, admins and ops managers', 'Ask Matt or your ops manager to add it.');
     preview = !!me.preview;
     mine = MK.CODES.filter(function (c) { return GVC_SEES.can(me, 'folders', c); });
     if (!f.market && mine.length === 1) f.market = mine[0];

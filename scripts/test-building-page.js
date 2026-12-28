@@ -6,7 +6,7 @@
    nothing from a closed listing (not the Before list, not a fact taken from one), the owner sees Before with a year; no seller,
    attorney, buyer, price or offer text anywhere in the page even though the made-up rows carry a price (and the seller table is
    never read); a building with no facts; a malformed id makes no request at all; an id that matches nothing; 390 px wide with no
-   sideways scroll; and the "To change a fact, open one of the listings above." line for owner, admin and ops only.
+   sideways scroll; and the "To change a fact, open a listing above and change it on that listing\'s page." line for owner, admin and ops only.
    Made-up buildings, listings, sellers and prices only; Supabase is mocked by request interception.
 
      BASE=http://localhost:8097 node scripts/test-building-page.js
@@ -115,15 +115,15 @@ const WHO = {
   check('the "Not known yet" line has at least 4.5:1 contrast on the page ground', col >= 4.5, true);
   const unk = await texts(p, '.bd-unk');
   check('unknown facts are quiet: one muted "Not known yet:" line per section, never a row of their own', [unk.filter(x => /^Not known yet: /.test(x)).length >= 3, await p.$$eval('dd', d => d.filter(x => /Not known yet/.test(x.textContent)).length), await p.$$eval('.bd-row', r => r.filter(x => /Not known yet/.test(x.textContent)).length)], [true, 0, 0]);
-  check('a long unknown list names four and says how many more', unk.some(x => /^Not known yet: [^,]+(, [^,]+){3}, and \d+ more$/.test(x)) && unk.every(x => (x.match(/,/g) || []).length <= 4), true);
-  check('the unknown line names what a buyer asks first (subletting, bike storage is known here) and leaves none past four', unk.filter(x => /subletting/.test(x)).map(x => x.indexOf('subletting') < 30), [true]);
+  check('a long unknown list names every one, never "and 4 more"', [unk.some(x => (x.match(/,/g) || []).length > 4), unk.some(x => /and \d+ more/.test(x))], [true, false]);
+  check('the unknown line names what a buyer asks first (subletting, bike storage is known here) first', unk.filter(x => /subletting/.test(x)).map(x => x.indexOf('subletting') < 30), [true]);
   check('that line is lower-cased and lists the section\'s unknown facts (pets are known, subletting is not)', [unk.some(x => /^Not known yet: .*subletting/.test(x)), unk.some(x => /pets/.test(x))], [true, false]);
   check('Here now: the live listings (Prep, Live, In contract), by apartment, with no Pitch and no buy-side deal, each with its job page and Cheat Sheet', [
     await texts(p, '#bdHere .bd-unit b'), await p.$$eval('#bdHere .bd-unit', a => a.map(x => x.getAttribute('href'))), await p.$$eval('#bdHere .bd-cs', a => a.map(x => x.getAttribute('href')))],
     [['4A', '6D', '12E'], ['../job/?listing=ex-4a', '../job/?listing=ex-6d', '../job/?listing=ex-12e'], ['../cheat-sheet/?listing=ex-4a', '../cheat-sheet/?listing=ex-6d', '../cheat-sheet/?listing=ex-12e']]);
   check('Here now says the stage in the workspace words (Live reads Active)', await texts(p, '#bdHere .bd-unit small'), ['In contract', 'Prep', 'Active']);
   check('Before (the owner): the closed apartment and the year of its closing', await texts(p, '#bdBefore li'), ['5C 2024']);
-  check('the owner sees the one editing line, and the page has no input or button to edit with', [await texts(p, '#bdEdit'), await p.$$eval('.bd input,.bd textarea,.bd select,.bd button', e => e.length)], [['To change a fact, open one of the listings above.'], 0]);
+  check('the owner sees the one editing line, and the page has no input or button to edit with', [await texts(p, '#bdEdit'), await p.$$eval('.bd input,.bd textarea,.bd select,.bd button', e => e.length)], [['To change a fact, open a listing above and change it on that listing\'s page.'], 0]);
   const html = await p.content();
   check('no seller, attorney, buyer, offer or price anywhere in the page, though the rows hold a price', [TEXT_SELLER.test(await bodyText(p)), PRICE_WORDS.some(w => html.includes(w)), /Valet|99 |888,000|900,000/.test(await bodyText(p))], [false, false, false]);
   check('only buildings, places, properties and the member check were read: never the seller table, and the other building\'s listing is not asked for', [t.reads.some(x => /deal_sellers|deal_seller_changes/.test(x)), (await bodyText(p)).includes('Other Place')], [false, false]);
@@ -181,7 +181,7 @@ const WHO = {
   check('with no facts, Our listings here now comes before the nothing-on-file line, and there is no edit line', [await p.$eval('#bdHere', e => !!(e.compareDocumentPosition(document.getElementById('bdNoFacts')) & Node.DOCUMENT_POSITION_FOLLOWING)), await p.$('#bdEdit')], [true, null]);
   await t.ctx.close();
   t = await open({ query: '?id=' + B2, who: 'agent' });
-  check('with no facts, an agent (who may not edit) reads the plain line', await texts(t.page, '#bdNoFacts'), ['Nothing on file for this building yet.']);
+  check('with no facts, an agent (who may not edit) reads the plain line', await texts(t.page, '#bdNoFacts'), ['Nothing on file for this building yet. If you learn something, tell your ops manager.']);
   await t.ctx.close();
   t = await open({ query: '?id=' + B2 });
   p = t.page;

@@ -17,8 +17,12 @@ blank when Elliman, a zip typed here and the home's other listings don't all say
 
 ## The Errors page
 `workspace/match/index.html` is one list: each listing on the left, and beside it a short sentence for what is wrong with one button that fixes it. Everything else about a line (its full
-sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its three-dots menu. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
+sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its More button; a link to paste is a **Copy link** button on the line. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
 listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
+
+A dismissed line has a way back: **Undo** in the bar at the foot of the screen (it stays until the next thing is done, never on a timer), and the folded **Dismissed** card, which lists only the lines
+that person could dismiss, drawn by the same rows and states as the list. Both read the row again, take that one key out of `match.dismissed` and save under the version check, so nobody's change is
+overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. An ops manager's covers other states' developments too, as their list does (Matt, 2026-12-14).
 
 Every line's own words say what is wrong, what to do and where ("... Change the Original Price in Asana to ..."), say "listing" and never "job", and never print a link: the link to copy is
 `values.paste`, for the field in `values.field`. Claims and dismissals go by a line's key and values, so changing its words is safe and changing its values brings a dismissed line back.

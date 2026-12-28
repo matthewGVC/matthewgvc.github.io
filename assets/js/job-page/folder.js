@@ -13,7 +13,7 @@
      GVC_JP.drive.link(row, file, stored) → Promise<Drive link | null>: the
                               helper's POST /drive-link, else the stored link
      GVC_JP.drive.gPath(row, file)  the G: path of the folder or a file in it
-     GVC_JP.drive.copy(text, ok, el) copies, saying so in el
+     GVC_JP.drive.copy(text, ok, el, btn) copies, saying so in el and on the button
      GVC_JP.folder.html(ctx) / wire(host, ctx)   the card
      GVC_JP.folder.freshNext(ctx)                will it offer Start a fresh folder once this listing is back in Prep
 
@@ -93,18 +93,42 @@
   function gPath(row, file) {
     return 'G:\\Shared drives\\' + String(row.drive_folder).split('/').join('\\') + (file ? '\\' + String(file).split('/').join('\\') : '');
   }
-  function copy(text, ok, el) {
-    var say = function (t) { if (el) el.textContent = t; };
-    return (global.navigator.clipboard ? global.navigator.clipboard.writeText(text) : Promise.reject()).then(function () { say(ok); },
-      function () { say(text); });
+  /* the copy starts inside the tap, with the text still to come: an iPhone refuses one that begins after a wait */
+  function put(text) {
+    var c = global.navigator.clipboard, plain = function () { return text.then(function (t) { return c.writeText(t); }); };
+    if (!c) return text.then(function () { throw new Error('no clipboard'); });
+    if (!global.ClipboardItem || !c.write) return plain();
+    try {
+      return c.write([new global.ClipboardItem({ 'text/plain': text.then(function (t) { return new global.Blob([t], { type: 'text/plain' }); }) })]).catch(plain);
+    } catch (e) { return plain(); }
+  }
+  /* the button itself says it worked: the line that says so can be off the screen */
+  function flash(btn) {
+    var word = btn && btn.lastChild;
+    if (!word || word.nodeType !== 3 || btn.hasAttribute('data-copied')) return;
+    var was = word.nodeValue;
+    btn.setAttribute('data-copied', ''); word.nodeValue = 'Copied';
+    global.setTimeout(function () { word.nodeValue = was; btn.removeAttribute('data-copied'); }, 2500);
+  }
+  /* text: a string or a promise of one; ok: the words that say it worked, or a function that gives them; btn: the button pressed */
+  function copy(text, ok, el, btn) {
+    var p = Promise.resolve(text), doc = global.document;
+    return put(p).then(function () { if (el) el.textContent = typeof ok === 'function' ? ok() : ok; flash(btn); },
+      function () {
+        return p.then(function (t) {
+          if (!el) return;
+          el.textContent = 'This browser didn\'t copy it. Select it and copy it, or press and hold it on a phone: ';
+          if (!DRIVE_URL.test(t)) { el.appendChild(doc.createTextNode(t)); return; }
+          var a = doc.createElement('a'); a.className = 'link'; a.href = t; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; a.style.overflowWrap = 'anywhere'; el.appendChild(a);
+        });
+      });
   }
   /* copy a Drive link: the helper's, else the stored one, else the G: path */
-  function copyLink(row, file, stored, el) {
+  function copyLink(row, file, stored, el, btn) {
     if (el) el.textContent = 'Finding the Drive link…';
-    return link(row, file, stored).then(function (u) {
-      if (u) return copy(u, 'Copied the Drive link.', el);
-      return copy(gPath(row, file), 'No Drive link known yet, so the folder path was copied instead.', el);
-    });
+    var known = false;
+    return copy(link(row, file, stored).then(function (u) { known = !!u; return u || gPath(row, file); }),
+      function () { return known ? 'Copied the Drive link.' : 'No Drive link known yet, so the folder path was copied instead.'; }, el, btn);
   }
   /* open a folder on drive.google.com in a new tab (Matt, 10-30); File Explorer only when no Drive link is known.
      The tab opens at the click, before the link is found, so the browser doesn't block it as a pop-up. */
@@ -381,7 +405,7 @@
     var msg = host.querySelector('#folderMsg');
     if (ctx.canFolder && ctx.kind === 'listing') wireMake(host, ctx);
     host.querySelectorAll('[data-copy-folder]').forEach(function (b) {
-      b.addEventListener('click', function () { copyLink(ctx.row, null, null, msg).then(function () { msgs.folder = msg.textContent; }); });
+      b.addEventListener('click', function () { copyLink(ctx.row, null, null, msg, b).then(function () { msgs.folder = msg.textContent; }); });
     });
     if (mode(ctx) !== 'live') return;
     folder(ctx).then(function (x) {

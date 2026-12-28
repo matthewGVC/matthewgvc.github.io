@@ -106,6 +106,14 @@ const shownIds = page => page.$$eval('.pl', n => n.filter(e => e.offsetParent !=
   check('no tab is lit', await p.$$eval('.nav a[aria-current="page"]', n => n.length), 0);
   await t.ctx.close();
 
+  /* the search at the top works here and on Builds, as on every page (both pages once left out places.js, so every search failed) */
+  for (const at of ['/workspace/platforms/', '/workspace/site/']) {
+    t = await open(browser, { path: at });
+    await t.page.click('#wsSearchBtn'); await t.page.fill('#wsSearchPop input', 'zzzz'); await t.page.waitForTimeout(600);
+    check(at + ': the search answers', [/couldn.t load/i.test(await t.page.$eval('#wsSearchPop', e => e.textContent)), /No job|Nothing matches/.test(await t.page.$eval('#wsSearchPop', e => e.textContent)), t.errors], [false, true, []]);
+    await t.ctx.close();
+  }
+
   /* every person on the team may open it; the shared sign-in gets the shell's refusal */
   for (const role of ['admin', 'marketing', 'ops', 'team']) {
     t = await open(browser, { role });

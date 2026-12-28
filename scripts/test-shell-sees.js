@@ -123,7 +123,7 @@ const go = (t, pageKey) => t.page.goto(BASE + '/workspace/_fixture/index.html' +
 const navIds = page => page.$$eval('.nav a', as => as.map(a => a.dataset.nav));
 const mainState = page => page.evaluate(() => { const m = document.querySelector('main'); return { hidden: m.hidden, shown: getComputedStyle(m).display !== 'none', content: document.getElementById('content').textContent }; });
 const refusal = page => page.$eval('.ws-refuse', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => null);
-const REFUSAL = 'This page isn\'t part of your workspace. Go to the Overview';
+const REFUSAL = 'This page isn\'t part of your workspace. If you need it, ask Matt. Go to the Overview';
 async function search(t, q) {
   await t.page.keyboard.press('Control+k');
   await t.page.fill('#wsSearchGlobal', q);
@@ -359,7 +359,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   hrefs = await search(t, 'example');
   check('Ctrl K, an NYC agent: three buildings first under a small "Buildings" label, then the jobs, 8 results in all', [hrefs.length, hrefs.slice(0, 3).map(h => /building\/\?id=0b1d0000/.test(h)), hrefs.slice(3).filter(h => /job\/\?listing=/.test(h)).length, (await grouped(t.page))[0]], [8, [true, true, true], 5, 'Buildings']);
   check('Ctrl K: the building rows say Building, and the label is drawn once, above the first', [await t.page.$$eval('#wsSearchRes a small', s => s.slice(0, 3).map(x => x.textContent)), (await grouped(t.page)).filter(x => x === 'Buildings').length], [['Building', 'Building', 'Building'], 1]);
-  check('Ctrl K: the placeholder, the label and the empty line cover buildings for this view', [await holder(t.page), (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent))], [['Search a job or a building: address, unit, town', 'Search a job or a building'], 'No job or building matches that.']);
+  check('Ctrl K: the placeholder, the label and the empty line cover buildings for this view', [await holder(t.page), (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent))], [['Search an address, building or town', 'Search an address, building or town'], 'Nothing matches that. Try just the street or the town.']);
   check('Ctrl K: words that only sit inside a building\'s name: the listing first, the building after it, under its label', [(await search(t, '1')).map(h => /building\//.test(h)), await grouped(t.page)], [[false, true], ['a:1 Example Court', 'Buildings', 'a:Example Tower 1']]);
   await search(t, 'example');
   check('Ctrl K: the buildings were read once for the page, capped at 500, and not again for the next search', [t.log.urls.filter(u => /^buildings/.test(u)).length, /limit=500/.test(t.log.urls.filter(u => /^buildings/.test(u))[0] || '')], [1, true]);
@@ -384,8 +384,8 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
     t = await open(browser, { who, tables: { buildings: [1, 2].map(BLD), properties: [prop('f1', 'example-f', '1 Example Beach', who === 'nicole' ? 'FL' : 'NYC', 'Live')] } });
     await go(t, 'overview');
     hrefs = await search(t, 'example');
-    check('Ctrl K, ' + who + ' (a view with no building page): no building offered, the old words, and no buildings read', [hrefs.filter(h => /building\//.test(h)).length, await holder(t.page), t.log.urls.filter(u => /^buildings/.test(u)).length], [0, ['Search any job: address, unit, town', 'Search any job'], 0]);
-    check('Ctrl K, ' + who + ': the empty line is the old one', (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent)), 'No job matches that.');
+    check('Ctrl K, ' + who + ' (a view with no building page): no building offered, the old words, and no buildings read', [hrefs.filter(h => /building\//.test(h)).length, await holder(t.page), t.log.urls.filter(u => /^buildings/.test(u)).length], [0, ['Search an address or town', 'Search an address or town'], 0]);
+    check('Ctrl K, ' + who + ': the empty line says what to try', (await search(t, 'zzzz'), await t.page.$eval('#wsSearchRes', e => e.textContent)), 'Nothing matches that. Try just the street or the town.');
     await t.ctx.close();
   }
   t = await open(browser, { who: 'matt', tables: MANY });
@@ -782,7 +782,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   await t.page.click('#wsSearchBtn');
   check('phone: the header\'s search button goes to that box, never a second one', [await t.page.$('#wsSearchPop'), await t.page.evaluate(() => document.activeElement.id)], [null, 'wsFindQ']);
   f = await find(t, 'zzzz');
-  check('phone: nothing found says so', f, { heads: [], rows: [], note: ['No job matches that.'] });
+  check('phone: nothing found says so', f, { heads: [], rows: [], note: ['Nothing matches that. Try just the street or the town.'] });
   check('phone: no page errors', t.log.errors, []);
   await t.ctx.close();
 
@@ -800,7 +800,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   f = await find(t, 'brielle');
   check('phone: but has no pipeline lines, and the pipeline is never read', [f.rows, asked(t)], [[], 0]);
   f = await find(t, 'palm');
-  check('phone: and finds no development, in any state (D155)', f, { heads: [], rows: [], note: ['No job or building matches that.'] });
+  check('phone: and finds no development, in any state (D155)', f, { heads: [], rows: [], note: ['Nothing matches that. Try just the street or the town.'] });
   await t.ctx.close();
 
   t = await open(browser, { who: 'nina', tables });

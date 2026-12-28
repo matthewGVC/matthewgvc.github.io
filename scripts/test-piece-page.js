@@ -427,14 +427,16 @@ function part(n) {
   const bare = async (n, blurb) => {
     const rows = rowsFor(), c = rows.properties[0].core;
     c.interiorFeatures = Array.from({ length: n - 1 }, (_, i) => 'Feature number ' + (i + 1)); c.facts.interiorFeatures = rec(c.interiorFeatures, 'DE');
-    rows.documents = [{ property_id: 'p1', tool: 'brochure', version: 2, state: { images: ['01', '02', '03'].map((n, i) => ({ id: i + 1, path: 'Photos/Edited/' + n + '.jpg', role: i ? 'gallery' : 'hero', name: n + '.jpg' })), blurb: typeof blurb === 'string' ? blurb : 'A made-up home. '.repeat(blurb) } }];
+    c.description = (typeof blurb === 'string' ? blurb : 'A made-up home. '.repeat(blurb)).trim(); c.facts.description = rec(c.description, 'Asana');   // the listing's own words win over the saved ones
+    rows.documents = [{ property_id: 'p1', tool: 'brochure', version: 2, state: { images: ['01', '02', '03'].map((n, i) => ({ id: i + 1, path: 'Photos/Edited/' + n + '.jpg', role: i ? 'gallery' : 'hero', name: n + '.jpg' })) } }];
     const t = await open(browser, { path: BRO, rows }), look = () => t.page.evaluate(() => { const i = document.querySelector('.info'), f = i.querySelector('.info-feats'), b = i.querySelector('.info-blurb');
-      return { top: i.className, two: f.classList.contains('two'), pt: b.style.fontSize, fits: [f, b].every(e => e.scrollHeight <= e.clientHeight + 1), warn: !document.querySelector('#warnFeats').hidden || !document.querySelector('#warnBlurb').hidden, h: i.querySelector('.info-tr').offsetHeight }; });
+      return { words: b.textContent.length, top: i.className, two: f.classList.contains('two'), pt: b.style.fontSize, fits: [f, b].every(e => e.scrollHeight <= e.clientHeight + 1), warn: !document.querySelector('#warnFeats').hidden || !document.querySelector('#warnBlurb').hidden, h: i.querySelector('.info-tr').offsetHeight }; });
     const screen = await look(); await t.page.emulateMedia({ media: 'print' }); const print = await look(); await t.ctx.close(); return { screen, print };
   };
   const few = await bare(12, 60), many = await bare(3, 2);
   const wide = await bare(3, 'https://example.com/' + 'a'.repeat(160));
   check('brochure, no banner photo: an address too wide for its column still says it is clipped', wide.screen.warn, true);
+  check('brochure, no banner photo: the long blurb is really on the page', few.screen.words > 900, true);
   check('brochure, no banner photo: twelve features and a long blurb print in one column at full size, and the screen shows the same', [few.screen, few.print].map(x => [x.top, x.two, x.pt, x.fits, x.warn]), Array(2).fill(['info no-top', false, '10.5pt', true, false]));
   check('...the empty banner stays on screen to drop a photo on, shallower, and never prints', [few.screen.h > 0 && few.screen.h < many.screen.h, few.print.h], [true, 0]);
   // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)

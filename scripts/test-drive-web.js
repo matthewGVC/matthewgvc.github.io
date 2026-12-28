@@ -17,12 +17,14 @@ const F = 'application/vnd.google-apps.folder';
 const FILES = {   // folder id → its children
   d1: [{ id: 'f1', name: 'ACTIVE LISTINGS & DEALS', mimeType: F }],
   f1: [{ id: 'f2', name: '1 Test St', mimeType: F }],
-  f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
+  f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'f6', name: 'Floorplan ', mimeType: F }, { id: 'f7', name: 'Offers ', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
   f3: [{ id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z' }],
+  f6: [{ id: 'g1', name: 'plan.png', mimeType: 'image/png', size: '3', modifiedTime: '2026-11-02T10:00:00.000Z' }],
+  f7: [{ id: 'c2', name: 'offer.pdf', mimeType: 'application/pdf', size: '5' }],
   f4: [{ id: 'c1', name: 'contract.pdf', mimeType: 'application/pdf', size: '5' }]
 };
 const META = {   // files.get answers, for a pasted folder link (ids as long as Google's)
-  f2linkedfold: { id: 'f2linkedfold', name: '1 Test St', mimeType: F, parents: ['f1'], driveId: 'd1' },
+  f2linkedfold: { id: 'f2linkedfold', name: '1 Test St ', mimeType: F, parents: ['f1'], driveId: 'd1' },
   f1: { id: 'f1', name: 'ACTIVE LISTINGS & DEALS', mimeType: F, parents: ['d1'], driveId: 'd1' },
   f5abcdefghij: { id: 'f5abcdefghij', name: 'brochure.pdf', mimeType: 'application/pdf', parents: ['f1'], driveId: 'd1' }
 };
@@ -70,6 +72,9 @@ async function page(browser, who, token, server) {
     JSON.stringify(tree).includes('contract.pdf'), t.asked.some(a => a.includes("'f4' in parents")), t.asked.some(a => / media$/.test(a))], [true, true, false, false, false]);
   const file = await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/a.jpg').then(f => f.text()));
   check('a photo is read through Google', file, 'abc');
+  // "Floorplan " in Drive is "Floorplan" on a PC, which drops the space at the end
+  check('a folder named with a space at the end is that folder, and paperwork named so stays shut', [JSON.stringify(tree).includes('"plan.png"'), tree.children.filter(c => c.kind === 'directory').map(c => c.name).sort(),
+    await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Floorplan/plan.png').then(f => f.text(), e => e.message)), t.asked.some(a => a.includes("'f7' in parents"))], [true, ['Contracts', 'Floorplan', 'Offers', 'Photos'], 'abc', false]);
   check('a paperwork file is refused before Google is asked', await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Contracts/contract.pdf').then(() => 'read', e => 'refused')), 'refused');
   check('a missing job folder is "broken", as with the local folder', await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/Gone St').then(t => t.broken)), true);
   check('Google is only ever asked to read', t.asked.every(a => !/POST|PATCH|DELETE/.test(a)), true);

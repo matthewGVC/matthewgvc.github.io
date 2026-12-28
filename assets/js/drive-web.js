@@ -136,11 +136,13 @@
       getDirectoryHandle: function (n) { return find(n, 'directory'); },
       getFileHandle: function (n) { return find(n, 'file'); } };
   }
+  /* a folder's name as Drive on a PC gives it, with no space at the end: "Photos " is the job's Photos */
+  function named(n) { return String(n || '').replace(/\s+$/, '') || n; }
   function folderOf(f, path, driveId) {
-    return dirHandle(f.name, path, function () {
+    return dirHandle(named(f.name), path, function () {
       return children(f.id, driveId).then(function (xs) {
         return xs.map(function (x) {
-          var p = path + '/' + x.name;
+          var p = path + '/' + (x.mimeType === FOLDER ? named(x.name) : x.name);
           return x.mimeType === FOLDER ? folderOf(x, p, driveId) : fileHandle(x, p);
         });
       });
@@ -163,7 +165,7 @@
       var names = [];
       function up(x, n) {
         if (x.id === f.driveId) return Promise.resolve();   // the shared drive itself
-        names.unshift(x.name);
+        names.unshift(named(x.name));
         var parent = (x.parents || [])[0];
         if (!parent || parent === f.driveId || n > 15) return Promise.resolve();
         return get('/files/' + encodeURIComponent(parent), F).then(function (q) { return up(q, n + 1); });

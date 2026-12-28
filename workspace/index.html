@@ -405,7 +405,7 @@ a.ov-more{display:flex;align-items:center}
         applyView(); home(); forgetLook(); if (first) openOn(); render(); tasks(); if (first) toTasks(); leadWarn(); GVC_USAGE.show($('usageNote'), { can: S.can('seeUsage'), call: P.call, signedOutOnly: true }); showWaits();
         shell.readRentals(jobsNow()).then(function (some) { if (some) render(); });   // "Also for rent" (GVC_WS.alsoRent)
       } catch (e) { return failed(e); }
-      // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
+      // the count beside Errors in the side panel: the error lines this person can fix, as the Errors page counts them
       shell.setErrors(errLines());   // live developments only, as the Errors page
       $('gate').hidden = true; $('board').hidden = false;
       if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
@@ -469,7 +469,7 @@ a.ov-more{display:flex;align-items:center}
   // scope is applied to built jobs, never to raw rows
   function built(opts) { return W.buildJobs(data, today, opts).filter(S.inList); }
   // one job's error lines this person may see (an agent: only on their own jobs)
-  function errLines(which) { return built().filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && (!which || which(j)); }).reduce(function (n, j) { return n + errN(j); }, 0); }
+  function errLines(which) { return built().filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && (!which || which(j)); }).reduce(function (n, j) { return n + (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length; }, 0); }   // only what this person can put right (who-sees.js)
   function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
   function errsOf(g) {
     var deals = g.live.indexOf(g.lead) === -1 ? [g.lead].concat(g.live) : g.live;
@@ -547,7 +547,7 @@ a.ov-more{display:flex;align-items:center}
     if (data.claims) { live = {}; data.claims.forEach(function (c) { if (c && (c.claimed_at || c.fixed_at)) live[c.owner_table + '|' + c.owner_id + '|' + c.key] = true; }); }
     var n = function (j) {
       return (j.match || []).filter(function (m) {
-        return S.errorInScope(m, j) && !m.toMatt && !(live && live[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
+        return S.errorToFix(m, j) && !(live && live[(m.owner ? m.owner.table : 'properties') + '|' + (m.owner ? m.owner.id : j.id) + '|' + (m.key || m.code)]);
       }).length;
     };
     return theirListings().filter(function (j) { return !j.closed; }).map(function (j) { return [j, n(j)]; }).filter(function (x) { return x[1]; })
@@ -560,7 +560,7 @@ a.ov-more{display:flex;align-items:center}
     if (!S.pageAllowed('match')) return [];
     if (!S.can('fixErrors')) return needsYou();
     return built().filter(function (j) {
-      return (j.type !== 'development' || W.isLiveDev(j)) && inMarket(j) && (j.match || []).some(function (m) { return S.errorInScope(m, j) && (!m.toMatt || S.view === 'owner'); });
+      return (j.type !== 'development' || W.isLiveDev(j)) && inMarket(j) && (j.match || []).some(function (m) { return S.errorToFix(m, j); });
     });
   }
   /* the one line at the foot of Needs you; what is already named above it isn't counted again */

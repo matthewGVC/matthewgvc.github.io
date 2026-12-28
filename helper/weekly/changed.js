@@ -16,6 +16,7 @@
    ============================================================ */
 'use strict';
 const W = require('../../assets/js/workspace-data.js');
+const NAMING = require('../../assets/js/naming.js');
 
 const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
@@ -54,10 +55,23 @@ function homeDates(list, name) {
   });
   return out;
 }
+/* a Lead's address and nothing after it, for one the naming rule can't read: what stands before the join when the rule reads that, else up to the street's type, or New York's E57; with neither, the number and one word */
+const STREET = /^\d[\d-]*[A-Z]?\s+(?:[EW]\s?\d+(?:st|nd|rd|th)?\b|(?:[^\s,()\/:\u2013\u2014-]+\s+){1,4}?(?:st|street|ave?|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|way|blvd|boulevard|ter|terrace|cir|circle|pkwy|parkway|hwy|highway|sq|square|row|loop|trl|trail)\b)/i;
+const leadName = (n, market) => { const s = String(n || '').trim(), h = NAMING.ruleName(s.split(/\s+[-\u2013\u2014]|[-\u2013\u2014]\s|[,(]/)[0].trim(), { market });
+  if (h && h.sure && !h.town) return h.base;
+  const m = STREET.exec(s) || /^\d[\d-]*[A-Z]?\s+[^\s,()\/:\u2013\u2014-]+/i.exec(s); return m ? m[0] : 'A lead'; };
 function cleanNames(jobs, rows) {
-  const flagged = {};
+  const flagged = {}, leads = {};
   [].concat(rows.properties || [], rows.pitches || []).forEach(p => { if (((p.match || {}).list || []).some(m => m.code === 'M30')) flagged[p.id] = true; });
-  return jobs.map(j => flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
+  // a Lead gets no such line until it is a listing (2026-12-28), so its name is put to the rule here
+  (rows.properties || []).forEach(p => {
+    if (p.stage !== 'Pitch') return;
+    const name = (p.asana || {}).name || p.label;
+    const n = NAMING.ruleName(name, { market: p.market, cityHood: ((p.asana || {}).fields || {})['📍 City/Hood'], rental: p.kind === 'rental', devHouse: !!p.dev_project_id });
+    if (!n || !n.sure) leads[p.id] = leadName(name, p.market); else if (n.town) leads[p.id] = n.base;   // a word it read as a town can be a surname: the rule's name without it
+  });
+  return jobs.map(j => leads[j.id] ? Object.assign({}, j, { name: leads[j.id] })
+    : flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }
 /* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
 const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);

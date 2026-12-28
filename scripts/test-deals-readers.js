@@ -24,6 +24,7 @@ const ALLOWED = [
   'supabase/migrations/0050_team_track_record.sql',   // the same deals for agents and marketing, with no price to give
   'supabase/migrations/0057_deal_address_fixes.sql',  // the addresses put right by hand: the table, not the addresses
   'supabase/migrations/0067_agents_from.sql',        // whether an agent's name came from the MLS, and the same rebuild with that column
+  'supabase/migrations/0069_mark_taken_off.sql',   // a mark taken off is remembered
   'supabase/migrations/0066_whole_deal_records.sql',   // the mark kept on a record set aside, and the import's one write
   'supabase/migrations/0065_deal_fell_through.sql',   // the mark on a deal that fell through, and its undo
   'helper/deals/address-fixes.js', // reads that list

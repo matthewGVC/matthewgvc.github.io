@@ -20,6 +20,9 @@ blank when Elliman, a zip typed here and the home's other listings don't all say
 sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its More button; a link to paste is a **Copy link** button on the line. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
 listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
 
+A home whose Asana task sits in TJ New Dev with no Listing Status (M10) has one button, **Set it to TJ New Dev** (`listingStatus` in `assets/js/asana-fix.js`; migration 0068). It is the only status the workspace writes on a task that is already there, only into a blank, only
+alone, and only while the task is in that very section: Asana moves a task to the section its status names, and a section can bring a checklist and emails. `helper/status-prove.js` is the proof, on the test listing.
+
 A dismissed line has a way back: **Undo** in the bar at the foot of the screen (it stays until the next thing is done, never on a timer), and the folded **Dismissed** card, which lists only the lines
 that person could dismiss, drawn by the same rows and states as the list. Both read the row again, take that one key out of `match.dismissed` and save under the version check, so nobody's change is
 overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. An ops manager's covers other states' developments too, as their list does (Matt, 2026-12-14).
@@ -30,6 +33,14 @@ Every line's own words say what is wrong, what to do and where ("... Change the 
 **Asana doesn't match its source** (M45) is for what a check against signed papers or the public record found wrong in Asana. Its rows are in `source_findings` (migration 0061), added by hand after such a
 check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
 Asana is never written. Wrong closing dates are kept off it.
+
+## What is not an error, and what the red number counts (2026-12-28)
+The red number beside Errors, and the phone's "To fix in Errors", count only what that person can put right (`errorToFix` in `assets/js/who-sees.js`): a line that is Matt's own counts for Matt alone, and a
+development's own line never counts for an ops manager. The owner's counts everything. The page still lists every line a person may see and says whose the rest are. Our test listing (1 Test St - 1A) counts for nobody and has a card of its own.
+
+Left off on purpose, each with its reason in `match-check.js`: a Sold or Rented listing whose Listing Status is Complete, ticked or not (M28; Post-Closing keeps its line); a Lead's name (M30) and a Lead with no street number on the
+unlinked list, until it is a listing; "tick it off" for a piece once there is a deal (M8); "still Live at Elliman" for one Elliman has stopped showing (M1); a home Elliman shows as Rented or Sold (M2).
+An ended exclusive that has also left Elliman is one line, M9, which says both (`values.lastSeen`). A development's own folder is never offered as the folder of one of its houses (M18).
 
 ## When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself

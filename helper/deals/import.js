@@ -90,14 +90,16 @@ function freshBackup(exportsDir, now) {
    (a person does, on the deal's page). It asks one thing: does the tab hold a new deal now? Yes when its buyers are written any differently, or when it
    has a contract signed after New York's day of the fall: the old record is set aside whole and the tab starts one of its own. A buyer's name wiped, a
    price edited: not yet, and nothing is written. Whether two names are one person is never guessed at: a wrong yes would write over the old deal,
-   where the same buyer coming back, or a name spelled again, only makes a second record. */
+   where the same buyer coming back, or a name spelled again, only makes a second record.
+   A mark taken off again (fell_before, 0069: a new offer within 2 hours, or the button) may have been right after all: once the tab's buyers are
+   written any differently the record gets its mark back and is set aside too, and while they are blank nothing is written. A new contract alone says nothing there: the deal is on. */
 const nyDay = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
 const dayWords = d => { const p = d.split('-'); return +p[2] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+p[1] - 1] + ' ' + p[0]; };
 const buyers = people => (people || []).filter(p => p.role === 'purchaser').map(p => String(p.name || '').trim()).filter(Boolean).sort();
 function newDeal(row, record, was, now) {
   const b = buyers(now);
   return (b.length > 0 && JSON.stringify(b) !== JSON.stringify(buyers(was))) ||
-    (!!record.contract_date && record.contract_date !== row.contract_date && record.contract_date > nyDay(row.fell_at));
+    (!!row.fell_at && !!record.contract_date && record.contract_date !== row.contract_date && record.contract_date > nyDay(row.fell_at));
 }
 
 /* o: { sheets, db, ids, apply, exportsDir, now?, sleep?, caps? } → the counts */
@@ -109,7 +111,7 @@ async function run(o) {
     sides: { list: 0, buy: 0, both: 0, unknown: 0 }, placesMatched: 0, buildingsMatched: 0, stopped: null, written: { records: 0, people: 0 } };
 
   let existing = [];
-  try { existing = await o.db.select(RECORDS, {}, 'id,source,source_tab,source_hash,version,corrected_at,gone_at,contract_date,fell_at'); }
+  try { existing = await o.db.select(RECORDS, {}, 'id,source,source_tab,source_hash,version,corrected_at,gone_at,contract_date,fell_at,fell_before'); }
   catch (e) { if (e && e.status === 404) n.tablesExist = false; else throw plain('The database could not be read.'); }
   if (o.apply && !n.tablesExist) throw plain('The deal tables are not in the database yet: apply the migration first.');
   if (o.apply && !freshBackup(o.exportsDir, now())) throw plain('No backup from the last hour holds the deal tables. Run node helper/backup.js --out <a new folder in exports> first.');
@@ -165,26 +167,28 @@ async function run(o) {
       if (row && row.corrected_at) { n.heldBack++; continue; }
       if (row && row.source_hash === want.hash && !row.gone_at) { n.unchanged++; continue; }
       let aside = null;
-      if (row && row.fell_at) {
+      if (row && (row.fell_at || row.fell_before)) {
         let was;
         try { was = await o.db.select(PEOPLE, { deal_id: row.id }, 'deal_id,role,name'); } catch (e) { n.failed.push(at); continue; }   // not known who was on it: nothing is written over
-        if (!newDeal(row, want.record, was.filter(p => p.deal_id === row.id), want.people)) {
+        was = was.filter(p => p.deal_id === row.id);
+        const wiped = buyers(want.people).length === 0 && buyers(was).length > 0;   // the next buyer may be on the way: nothing is written over the last one
+        if (newDeal(row, want.record, was, want.people)) { aside = row; row = null; n.setAside++; }
+        else if (row.fell_at || wiped) {
           n.kept++;
           // its tab left the file for a while and is back: only that is put right, so the deal's page has its way back again
           if (row.gone_at && o.apply) { try { await o.db.update(RECORDS, { id: row.id }, { gone_at: null }, { version: row.version }); } catch (e) { n.failed.push(at); } }
           continue;
         }
-        aside = row; row = null; n.setAside++;
       }
       if (row) n.changed++; else n.fresh++;
       if (!o.apply) continue;
       try {
         // the old deal keeps its people and its mark and frees the tab's title; a run that stops right here adds the new one next time
         if (aside) {
-          const title = tab + ' (fell through ' + dayWords(nyDay(aside.fell_at)) + ')';
+          const fell = aside.fell_at || aside.fell_before, title = tab + ' (fell through ' + dayWords(nyDay(fell)) + ')';
           let k = 1;
           while (have.has(source + '\n' + title + (k > 1 ? ' #' + k : ''))) k++;   // twice in one day
-          await o.db.update(RECORDS, { id: aside.id }, { source_tab: title + (k > 1 ? ' #' + k : ''), gone_at: aside.gone_at || new Date(now()).toISOString() }, { version: aside.version });
+          await o.db.update(RECORDS, { id: aside.id }, { source_tab: title + (k > 1 ? ' #' + k : ''), gone_at: aside.gone_at || new Date(now()).toISOString(), fell_at: fell, fell_before: null }, { version: aside.version });
         }
         // the record, its people and its hash in one step (0066): all of it or none, and refused if the record was corrected, changed or marked since the read
         await o.db.rpc('save_deal_record', { p_id: row ? row.id : null, p_version: row ? row.version : null, p_record: Object.assign({}, want.record, { source_hash: want.hash }), p_people: want.people });

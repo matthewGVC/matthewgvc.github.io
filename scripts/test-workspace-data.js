@@ -420,7 +420,7 @@ const looseDev = W.looseMatch({ deListings: [
     { de_listing_id: '9404', kind: 'sale', gvc_listed: true, property_id: null, raw: { street: '5801 N Ocean Blvd', unit: '204', state: 'FL' } }],
   devStreets: DA.streets() }, MC);
 check('loose: DE listings at a development street are left out; others stay', looseDev.map(l => l.item.link.id), ['9404']);
-check('dev addresses: Casa Avenida, Le Reve, Westwood', DA.streets().map(s => s.slug), ['casa-avenida', 'le-reve', 'westwood']);
+check('dev addresses: Casa Avenida, Le Reve, the Opus, Westwood', DA.streets().map(s => s.slug), ['casa-avenida', 'le-reve', 'opus', 'westwood']);
 // deepen M19: a DE line a job's "probably the same listing" line names says so (and keeps Link to a job / Not ours)
 const looseM19 = W.looseMatch({ deListings: [{ de_listing_id: '9302', kind: 'rental', gvc_listed: true, property_id: null, raw: { street: '52 E 4TH ST', unit: '10', state: 'NY' } }],
   claims: { '9302': '52 E4, 10FL' } }, MC);
@@ -878,6 +878,14 @@ check('a one-house development that is a possible return keeps its house as its 
   const m9 = [{ code: 'M9', values: { exclusiveExpiresOn: '2026-09-20' } }];
   check('keyDate: an exclusive that ended on an Active listing (the Errors line M9) is late', kd({ match: m9, dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2026-09-20')] }), ['late', 'Exclusive ended 20 Sep']);
   { const u = W.comingUp([J({ name: 'Ex', match: m9 })], T, 14); check('comingUp: it is among the late ones, marked as ended', u.late.map(l => [l.job.name, l.label, l.on, l.ended]), [['Ex', 'Exclusive ended', '2026-09-20', true]]); }
+  { const v = { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-10' };
+    const [ended] = W.buildJobs({ properties: [{ id: 'q9', slug: 'q9', label: '9 Gone St - 1A', market: 'NYC', stage: 'Live', core: {}, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: v }], dismissed: { M9: { values: v, reason: 'signed' } } } }], pitches: [], devProjects: [], changes: [] }, '2026-12-28');
+    check('offElliman: an ended exclusive answered on Errors still says the listing has left Elliman', [ended.match.length, /^Not on Elliman since /.test(W.offElliman(ended))], [0, true]);
+    const row = { id: 'q9', slug: 'q9', label: '9 Gone St', market: 'NJ', stage: 'Live', core: {}, dev_project_id: 'dq', match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: v }], dismissed: { M9: { values: v, reason: 'signed' } } } };
+    const [folded] = W.buildJobs({ properties: [row], pitches: [], devProjects: [{ id: 'dq', slug: 'dq', label: '9 Gone St', market: 'NJ', status: 'active', house_listing_id: 'q9', facts: {} }], changes: [] }, '2026-12-28').filter(j => j.type === 'development');
+    check('offElliman: a development that shows its house says so too', /^Not on Elliman since /.test(W.offElliman(folded)), true);
+    const m = l => ({ list: [{ code: 'M9', key: 'M9', text: 'x', values: l }], dismissed: { M9: { values: v } } });
+    check('an ended exclusive answered while off Elliman stays answered once it is back; a new end date asks again', [{ exclusiveExpiresOn: '2026-12-01' }, { exclusiveExpiresOn: '2026-12-20' }].map(l => [W.activeMatch(m(l)).length, MC.applyDismissed(m(l).list, m(l).dismissed).length]), [[0, 0], [1, 1]]); }
   check('offElliman: the sentence for the listing\'s page, from its Errors line', [W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })), W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2025-12-10' } }] })), W.offElliman(J({})), W.offElliman(null)],
     ['Not on Elliman since 10 Dec', 'Not on Elliman since 10 Dec 2025', '', '']);
   check('lateDevs: only developments whose next step is overdue', W.lateDevs([J({ name: 'l', match: m9 }), J({ name: 'a', type: 'development', next: { overdue: true } }), J({ name: 'b', type: 'development', next: { overdue: false } }), J({ name: 'c', type: 'development' })]).map(j => j.name), ['a']);

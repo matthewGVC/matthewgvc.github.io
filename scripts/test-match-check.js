@@ -253,6 +253,42 @@ check('M8: postcard file 8 days old, step open, nightly scan → fires',
   [['M8:postcard', 'Asana']]);
 check('M8: old scan (list of pieces) never checks the postcard', has(M.check(job({ asana: { checklist: baseSteps.concat([withPostcard]) }, scan: { found: { floorplan: '2026-08-19', showsheet: '2026-08-24' }, pieces: ['floorplan', 'showsheet'] } }), ctx()), 'M8').length, 0);
 
+/* ---------- the Errors clean-up (2026-12-28) ---------- */
+{
+  const N = '2026-10-20T16:00:00Z', at = d => '2026-10-' + d + 'T16:00:00Z', seen = (d, feed) => new Map([['900001', d], ['900009', feed || N]]);
+  const off = o => job(Object.assign({ stage: 'Off market', asana: { statusSince: '2026-09-01', status: 'TOTM', section: 'TOTM', stageFromStatus: 'Off market', stageFromSection: 'Off market' } }, o || {}));
+  const m1 = (deSeen, o) => has(M.check(off(o), ctx({ now: N, deSeen })), 'M1').length;
+  check('M1: Off market and Elliman stopped showing it: nothing says "still Live"', [m1(seen(at('05'))), m1(seen(N))], [0, 1]);
+  check('M1: the whole feed is old: nobody can say it is gone, so the line stays', m1(seen(at('05'), at('17'))), 1);
+  check('M1: last seen could not be read: a stored line stays, none is made', [m1(null), m1(null, { match: { list: [{ code: 'M1', key: 'M1', fixAt: 'DE', values: {} }], dismissed: {} } })], [0, 1]);
+
+  const ended = { milestones: { listedOn: { on: '2026-09-01', planned: false }, exclusiveExpiresOn: { on: '2026-10-14', planned: false } } };
+  const both = M.check(job(ended), ctx({ now: N, deSeen: seen(at('15')) }));
+  check('M9 and M44: an ended exclusive that left Elliman is one line, which says both', [has(both, 'M44').length, has(both, 'M9').map(m => [m.text, m.values])],
+    [0, [['Asana\'s exclusive expired on 14 Oct while the listing is Live, and it has not been on Elliman since 15 Oct. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }]]]);
+  { const kept = has(both, 'M9').map(m => Object.assign({}, m)), again = has(M.check(job(Object.assign({ match: { list: kept, dismissed: {} } }, ended)), ctx({ now: N, deSeen: null })), 'M9');
+    check('M9 and M44: Elliman could not be read this time: the line stays as it was, so a dismissal of it holds', again.map(m => [m.text, m.values]), kept.map(m => [m.text, m.values])); }
+  check('M44: the exclusive still running: its own line', has(M.check(job({ milestones: { exclusiveExpiresOn: { on: '2026-12-14', planned: true } } }), ctx({ now: N, deSeen: seen(at('15')) })), 'M44').length, 1);
+
+  const sheet = JSON.parse(JSON.stringify(job().asana.checklist));
+  sheet[0].steps[1].done = false; sheet[0].steps[1].doneOn = null;
+  const tick = stage => has(M.check(job({ stage, asana: { checklist: sheet }, scan: { found: { floorplan: '2026-08-19', showsheet: '2026-09-01' } } }), ctx({ now: N })), 'M8').map(m => m.key);
+  check('M8: "tick it off" only before there is a deal', ['Prep', 'Live', 'Accepted offer', 'In contract'].map(tick), [['M8:showsheet'], ['M8:showsheet'], [], []]);
+
+  const DEV = 'GVC - New Jersey/New Development/12 Example Ln';
+  const house = (folder, over) => { const l = M.check(job(Object.assign({ dev_project_id: 'dv1', asana_gid: '9000000000001', drive_folder: null, folder_state: 'unlinked', scan: { candidate: folder } }, over || {})), ctx({ now: N, devs: [{ id: 'dv1', drive_folder: DEV }] })); return [has(l, 'M18').length, has(l, 'M6').length]; };
+  check('M18: the development\'s own folder is never offered as a house\'s', [house(DEV), house(DEV + '/House 1')], [[0, 1], [1, 0]]);
+
+  const m6 = (o) => has(M.check(job(Object.assign({ asana_gid: '9000000000001' }, o)), ctx({ now: N })), 'M6').map(m => !!m.toMatt);
+  check('M6: a folder only Matt can link is Matt\'s own line; one an ops manager can make is not', [m6({ folder_state: 'broken' }), m6({ dev_project_id: 'dv1', drive_folder: null, folder_state: 'unlinked' }), m6({ drive_folder: null, folder_state: 'unlinked' })], [[true], [true], [false]]);
+
+  const gone = st => M.checkDeListing({ de_listing_id: '1', gvc_listed: true, raw: { status: st } });
+  check('M2: a home already Rented or Sold at Elliman is not asked for in Asana', ['Rented', 'Sold', 'Active'].map(s => !!gone(s)), [false, false, true]);
+
+  const done = status => has(M.check(job({ stage: 'Sold', de_stage: null, asana: { status } }), ctx({ now: N })), 'M28').length;
+  check('M28: Complete in Asana though not ticked: nothing; Post-Closing keeps its line', [done('Complete'), done('Post-Closing')], [0, 1]);
+}
+
 /* ---------- M9: exclusive expired while Live ---------- */
 check('M9: expired', has(M.check(job({ milestones: { listedOn: { on: '2026-09-01', planned: false }, exclusiveExpiresOn: { on: '2026-10-01', planned: false } } }), ctx()), 'M9')
   .map(m => m.text), ['Asana\'s exclusive expired on 1 Oct while the listing is Live. Extend it in Asana or confirm it ended.']);
@@ -698,6 +734,7 @@ const house29 = o => job(Object.assign({ id: 'h1', stage: 'Prep', de_stage: null
 const DEV = { id: 'd1', slug: '366-north-3rd-street', label: '366 North 3rd Street', archived_at: null, house_listing_id: null };
 check('M29: a house at the street of a development', has(M.check(house29(), ctx({ devs: [DEV] })), 'M29').map(m => [m.key, m.text, m.fixAt, m.values]),
   [['M29:d1', 'The development 366 North 3rd Street is at this address too, so it shows twice. Ask Matt to make them one.', 'Matt', { dev: 'd1', label: '366 North 3rd Street' }]]);
+check('M29: the Opus is in North Arlington: 77 Ridge Rd in another town is not it', ['North Arlington', 'Rumson'].map(city => has(M.check(house29({ core: { address: '77 Ridge Rd', unit: null, city } }), ctx({ devs: [{ id: 'd7', slug: 'opus', label: 'The Opus', facts: {} }] })), 'M29').length), [1, 0]);
 check('M29: the development is that one house: nothing', has(M.check(house29(), ctx({ devs: [Object.assign({}, DEV, { house_listing_id: 'h1' })] })), 'M29').length, 0);
 check('M29: a House 1 unit at the street: nothing', has(M.check(house29({ core: { address: '315 Foreman Ave', unit: 'House 1' } }),
   ctx({ devs: [{ id: 'd2', slug: '315-foreman-ave', label: '315 Foreman Ave' }] })), 'M29').length, 0);
@@ -728,7 +765,7 @@ check('M30: a name the rule cannot read gets a line', m30(named('444 Spruce - C6
   [['M30', "Asana's name \"444 Spruce - C609\" doesn't follow the naming rule (the street has no street type at the end). Matt fixes it in Asana.", { name: '444 Spruce - C609' }, 'Asana']]);
 check('M30: a name the helper will fix gets none', m30(named('200 E 57 - 17A')).length, 0);
 check('M30: a rule name gets none', m30(named('400 E59 - 3H')).length, 0);
-check('M30: a Lead gets M30 too', m30(named('444 Spruce - C609', { stage: 'Pitch' })).length, 1);
+check('M30: a Lead gets none until it is a listing', m30(named('444 Spruce - C609', { stage: 'Pitch' })).length, 0);
 check('M30: our own purchase gets M30 too', m30(named('444 Spruce - C609', { side: 'buy' })).length, 1);
 check('M30: an archived deal gets none', m30(named('444 Spruce - C609', { stage: 'Archived' })).length, 0);
 check('M30: a job with no stage gets none', m30(named('444 Spruce - C609', { stage: null })).length, 0);
@@ -878,7 +915,7 @@ check('TOTM: the same listing taken off to relist keeps M30, M31 and M32', ['M30
   const sold = fin({ stage: 'Sold', asana: Object.assign({}, job().asana, { status: 'Complete', completed: true, stageFromStatus: 'Sold', stageFromSection: 'Sold' }) });
   check('Sold: no M6 or other lines, M1 kept while Elliman still says Live', [has(sold, 'M6').length, sold.every(m => ['M1', 'M28'].indexOf(m.code) !== -1)], [0, true]);
   const rented = fin({ stage: 'Rented', kind: 'rental', asana: Object.assign({}, job().asana, { status: 'Complete', completed: false, stageFromStatus: 'Rented', stageFromSection: 'Rented' }) });
-  check('Rented with the task still open: M28 kept, nothing outside M1 and M28', [has(rented, 'M28').length, rented.every(m => ['M1', 'M28'].indexOf(m.code) !== -1)], [1, true]);
+  check('Rented, Complete in Asana though its task is open: no M28, nothing outside M1', [has(rented, 'M28').length, rented.every(m => m.code === 'M1')], [0, true]);
   const gone = M.check(lost(), ctx());
   check('Off market in Graveyard: nothing outside M1 and M28', gone.every(m => ['M1', 'M28'].indexOf(m.code) !== -1), true);
   check('Off market to relist (TOTM) keeps its checks', M.check(lost('TOTM'), ctx()).some(m => ['M1', 'M28'].indexOf(m.code) === -1), true);

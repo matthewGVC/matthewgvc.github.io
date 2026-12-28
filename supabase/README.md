@@ -130,9 +130,9 @@ must not be.** Some writes are narrower than "any member":
 **Re-running an earlier file.** A migration that defines something a later file replaces puts the old version back when it
 is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0036, 0038, 0040, 0041, 0043, 0045, 0046, 0051 and 0052 (the role
 lists, the guards, the write policies, `save_job`, `queue_asana_write`, `add_feedback`, `ask_stage`, `lead_door_names`, `deal_record_stamp`). Run every later file again after it, in order, ending
-with the newest (0067 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
+with the newest (0069 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
 `scripts/test-locks-db.js` runs 0058 on top, `scripts/test-rules-db.js` 0059, `scripts/test-heartbeat.js` 0060 and 0063, and
-`scripts/test-photo.js` 0062, `scripts/test-look.js` 0064, `scripts/test-fell-through-db.js` 0065 and 0066, `scripts/test-agents-from.js` 0067. Never run 0001, 0002 or 0003 alone on
+`scripts/test-photo.js` 0062, `scripts/test-look.js` 0064, `scripts/test-fell-through-db.js` 0065, 0066 and 0069, `scripts/test-agents-from.js` 0067, `scripts/test-blank-status-db.js` 0068. Never run 0001, 0002 or 0003 alone on
 the live database: they let every signed-in account write, until 0004 and the files after it run again.
 
 **The nightly backup** (`helper/backup.js`) leaves out `invites`, `google_tokens` and `screen_logins`: no signed-in account

@@ -376,6 +376,7 @@
     // a link to paste somewhere else is copied from the line itself, before the button that goes there
     if (it.paste) main = '<button class="b sm quiet" type="button" data-copy="' + esc(it.paste) + '" title="' + esc(it.paste) + '">Copy link</button>' + main;
     var full = itText, few = here.btn && EF.brief(it);
+    if (few && it.offSince) few += ', and not on Elliman since ' + W.fmtDay(it.offSince);
     if (few) itText = few;
     var code = '<span class="code" title="' + esc(it.code + (KEY[it.code] ? ': ' + KEY[it.code] : '')) + '">' + esc(it.code === 'roster' ? 'Roster' : NAME(it.code)) + '</span>';
     var about = code + (few ? '<span>' + esc(full) + '</span>' : '') + (it.since ? '<span class="when">Since ' + esc(W.fmtDay(it.since)) + '</span>' : '') + (it.who && it.who.length ? '<span class="names">' + esc(it.who.join(', ')) + '</span>' : '');
@@ -397,7 +398,7 @@
   }
   // what this person can still do something about: not one somebody has claimed, or marked fixed since the last sync (one still wrong after it is asked again), nor one on its way to Asana
   function todo(it) { var c = claimOf(it); return mayFix(it) && !(c && (c.fixed_at ? !(Date.parse(data.lastSync) > Date.parse(c.fixed_at)) : c.claimed_at)) && !(EF && /data-state="(waiting|done)"/.test(EF.parts(it).status)); }
-  function phoneHtml(list, dev, loose, roster, ownOnly) {
+  function phoneHtml(list, dev, loose, roster, ownOnly, tests) {
     var A = byAsk(list), B = byAsk(dev), queue = A.concat(B).reduce(function (l, q) { return l.concat(q.items); }, []).filter(todo);
     var here = function (it) { return EF && EF.parts(it).btn ? 0 : 1; };
     queue = queue.map(function (it, i) { return [here(it), i, it]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
@@ -411,7 +412,7 @@
     };
     var part = function (title, qs) { var h = qs.join(''); return h ? '<h2 class="eg-h">' + title + '</h2><section class="card egs" data-collapse="off">' + h + '</section>' : ''; };
     return html + part('Listings', A.map(function (q) { return fold(q, 'l' + q.code); })) + part('Developments' + (ownOnly ? ', for Jonathan' : ''), B.map(function (q) { return fold(q, 'd' + q.code); })) +
-      part('Also here', [fold({ q: 'Not linked to a listing', items: loose.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'loose'), fold({ q: 'Roster', items: roster.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'roster', 'Roster')]);
+      part('Also here', [fold({ q: 'Not linked to a listing', items: loose.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'loose'), fold({ q: 'Roster', items: roster.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'roster', 'Roster'), fold({ q: 'Our test listing', items: (tests || []).reduce(function (l, g) { return l.concat(g.items); }, []) }, 'test')]);
   }
   /* the open question's own two answers, where the form behind Fix it here has them: each opens it on that answer */
   var ANS = { M34: ['Yes, it closed', 'Not yet'], M9: ['Yes, renewed', 'No, it ended'], M27: ['Yes, renewed', 'No, it ends'] };
@@ -427,7 +428,7 @@
 
   var SHOWN = 6, all = false;   // the listings drawn before "N more listings"; once opened they stay open
   function guideOk() { return !!(data && data.sees && data.sees.pageAllowed && data.sees.pageAllowed('guide')); }
-  var GVC_SEES_NONE = { errors: 'none', markets: [], can: function () { return false; }, inList: function () { return false; }, errorInScope: function () { return false; }, eventInScope: function () { return false; } };
+  var GVC_SEES_NONE = { errors: 'none', markets: [], can: function () { return false; }, inList: function () { return false; }, errorInScope: function () { return false; }, errorToFix: function () { return false; }, eventInScope: function () { return false; } };
   var MKT_KEY = 'gvc.errors.market', market = '';
   try { market = localStorage.getItem(MKT_KEY) || ''; } catch (e) { /* no storage */ }
   function paintMarket() { $('mkt').querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === market)); }); }
@@ -685,12 +686,16 @@
     $('mktPick').innerHTML = [].slice.call($('mkt').querySelectorAll('button:not([hidden])')).map(function (b) { return '<option value="' + b.dataset.v + '"' + (b.dataset.v === market ? ' selected' : '') + '>' + (b.dataset.v ? esc(GVC_MARKETS.name(b.dataset.v)) : b.textContent + ' markets') + '</option>'; }).join('');
     $('mktNow').textContent = ($('mktPick').selectedOptions[0] || {}).textContent || '';
     jobs = jobs.filter(function (j) { return S.errorInScope({}, j); });
+    // the test listing is work for nobody: it keeps its lines, in a card of its own that no count takes in (2026-12-28)
+    var tests = jobs.filter(GVC_SEES.isTest);
+    jobs = jobs.filter(function (j) { return !GVC_SEES.isTest(j); });
     var drift = M && window.GVC_ROSTER ? M.rosterDrift(window.GVC_ROSTER, data.people, window.GVC_ROSTER_INACTIVE) : [];
     // lines with no job: loose Elliman and Asana lines carry their market; roster notes are drift (every-state views only)
     var loose = (data.loose || []).filter(function (l) { return S.errorInScope({ market: l.item.link && l.item.link.market }, null); });
     drift = drift.filter(function (d) { return S.errorInScope({ drift: true }, null); });
     // the jobs' errors first, the same count as the overview's; then what belongs to no job yet
     var groups = W.matchByJob(jobs, drift, loose), n = W.overviewStats(jobs).mismatches;
+    tests = W.matchByJob(tests.filter(function (j) { return !market || j.market === market; }), [], []);
     // one market at a time (overhaul 1a): the jobs of that market only; what belongs to no job shows under All
     if (market) {
       var inMkt = {};
@@ -713,7 +718,9 @@
     });
     groups = groups.filter(function (g) { return g.kind !== 'job' || g.items.length; });
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
-    if (shell.setErrors) shell.setErrors(n);   // the count beside Errors in the side panel
+    // what this person can put right: the red count beside Errors in the side panel, and the first half of the line at the top
+    var mine = jobs.reduce(function (t, j) { return t + (market && j.market !== market ? 0 : (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length); }, 0);
+    if (shell.setErrors) shell.setErrors(mine);
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
     $('showWrap').innerHTML = showingsHtml(shows);
@@ -731,10 +738,10 @@
     var of = function (test) { return groups.filter(test).map(function (g, i) { return [g, i]; }).sort(function (a, b) { return late(a[0]) - late(b[0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); };
     var list = of(function (g) { return g.kind === 'left' || (g.kind === 'job' && !devs[g.id]); }), dev = of(function (g) { return g.kind === 'job' && devs[g.id]; });
     $('groups').removeAttribute('aria-busy');
-    if (!groups.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
+    if (!groups.length && !tests.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
     var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
-    // someone who fixes their own listings only: how many of the count are theirs, and whose the rest are
-    if (n && ownOnly && dev.length) $('lead').textContent = (n - count(dev)) + ' for you, ' + count(dev) + ' for Jonathan';
+    // how many of the count are this person's, and whose the rest are: an ops manager's developments are Jonathan's, and a few lines are Matt's own
+    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!ownOnly || !count(dev) ? 'Matt' : n - mine === count(dev) ? 'Jonathan' : 'others');
     var block = function (g, i, cut) {
       var many = g.items.length;
       var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
@@ -747,12 +754,12 @@
     };
     var kind = function (k) { return groups.filter(function (g) { return g.kind === k; }); }, cut = !all && list.length > SHOWN + 1 ? SHOWN : 0;
     if (PHONE.matches) {
-      $('groups').innerHTML = phoneHtml(list, dev, kind('loose'), kind('roster'), ownOnly);
+      $('groups').innerHTML = phoneHtml(list, dev, kind('loose'), kind('roster'), ownOnly, tests);
       var top = $('groups').querySelector('.ask .mline'), tw = top && data.drawn[top.dataset.id + '|' + top.dataset.key]; if (tw) answers(top, tw[2]);
     } else $('groups').innerHTML = (list.length ? '<section class="card" id="list" data-collapse="off" aria-label="Listings to fix">' + list.map(function (g, i) { return block(g, i, cut); }).join('') +
         (cut ? '<button class="more-l" type="button" data-all>' + (list.length - cut) + ' more listings</button>' : '') + '</section>' : '') +
       fold('Developments', count(dev) + (ownOnly ? ', for Jonathan' : ''), dev, !ownOnly) +
-      fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false);
+      fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false) + fold('Our test listing', String(count(tests)), tests, false);
     if (EF) EF.after();
     // a reason half typed on one line stays through whatever is done on another
     $('groups').querySelectorAll('.mline').forEach(keepReason);

@@ -195,6 +195,8 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     [['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person'], []]);
   const zf = fs.readFileSync(path.join(helperDir, 'zip-fill.js'), 'utf8');
   check('zip-fill.js is not a writer: no Asana address, no asanaCall and no write verb (asana-backfill.js writes for it)', [/app\.asana\.com|\basanaCall\b/.test(zf), writeVerb(zf), writers.indexOf('zip-fill.js')], [false, false, -1]);
+  const sp = fs.readFileSync(path.join(helperDir, 'status-prove.js'), 'utf8');
+  check('status-prove.js is not a writer either', [/app\.asana\.com|\basanaCall\b/.test(sp), writeVerb(sp), writers.indexOf('status-prove.js')], [false, false, -1]);
   const proof = path.join(helperDir, 'start-prove.js');
   if (fs.existsSync(proof)) {
     const ps = fs.readFileSync(proof, 'utf8');

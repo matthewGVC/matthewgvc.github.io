@@ -812,7 +812,7 @@ const FIX_STATE = { at: 0 };       // when the fix switch's word last went to sy
 const FIX_LOOKED = new Set();      // half-done rows this run of the app has already asked Asana about once
 const VALUE_FIELDS = ['name', 'type', 'resource_subtype', 'enum_options.name', 'enum_options.enabled', 'enum_value.name', 'multi_enum_values.name',
   'text_value', 'display_value', 'number_value', 'date_value'].map(f => 'custom_fields.' + f).join(',');
-const FIX_READ = '?opt_fields=name,memberships.project.gid,' + VALUE_FIELDS;
+const FIX_READ = '?opt_fields=name,completed,memberships.project.gid,memberships.section.name,' + VALUE_FIELDS;
 
 function fixSwitchFile(home) { return path.join(home || require('./config.js').home(), 'fix-write.json'); }
 /* read strictly, as start-listing.json is: { on, markets } */
@@ -956,12 +956,20 @@ async function writeFixRow(w, x) {
   const p = w.property_id ? (await x.db.select('properties', { id: w.property_id }, 'id,market,kind,stage,dev_project_id,asana_gid,asana', { limit: 1 }))[0] : null;
   if (!p || !w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', FIX_SAY.link);
   // ask_fix refused these when it was asked; the listing may have changed since
-  if (p.stage === 'Archived' || FIX.underDev(p)) throw stop('The listing is archived, or a home still under its development', FIX_SAY.fit);
+  const status = !!w.value && FIX.has('listingStatus') && 'listingStatus' in w.value;   // a blank Listing Status (0068): the one change a home under its development takes
+  if (p.stage === 'Archived' || (!status && FIX.underDev(p))) throw stop('The listing is archived, or a home still under its development', FIX_SAY.fit);
   if (!x.sw.on || x.sw.markets.indexOf(p.market) === -1) throw stop('Changing dates is switched off for this market', FIX_SAY.dark);
   const project = x.listings[p.market], at = '/tasks/' + encodeURIComponent(w.task_gid) + FIX_READ;
   const task = await x.call('GET', at);
   if (!project || !((task && task.memberships) || []).some(m => m && m.project && String(m.project.gid) === String(project))) throw stop('The Asana task is not in its market\'s listings project', FIX_SAY.link);
   if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', FIX_SAY.duplicate);
+  // Asana moves a task to the section its status names: only the status of the section it is in at this moment, into a blank, and nothing with it
+  if (status) {
+    const v = w.value.listingStatus || {}, inside = task.memberships.find(m => m && m.project && String(m.project.gid) === String(project));
+    if (Object.keys(w.value).length !== 1 || v.to !== FIX.NEW_DEV || v.from !== null || MAP.norm(inside.section && inside.section.name) !== MAP.norm(FIX.NEW_DEV)) throw stop('Not a blank status in the TJ New Dev section', FIX_SAY.fit);
+    // finished, or in another state's listings too, whose own sections would answer to the status as well
+    if (task.completed || task.memberships.some(m => m && m !== inside && m.project && Object.values(x.listings).map(String).includes(String(m.project.gid)))) throw stop('The Asana task is complete, or in two listings projects', FIX_SAY.fit);
+  }
   const parts = fixParts(w, task), todo = parts.filter(q => !sameIn(q.field, q.now, q.to)), newer = {};
   if (!todo.length) return { wrote: false, kind: p.kind };
   for (const q of todo) {
@@ -986,6 +994,16 @@ async function writeFixRow(w, x) {
   let old = false;
   try { old = fixParts(w, again).every(q => sameIn(q.field, q.now, parts.find(o => o.k === q.k).now)); } catch (e) { /* the task changed shape */ }
   throw old ? stop('Asana did not save it', FIX_SAY.unsaved) : stop('Asana holds something else after the change was sent', FIX_SAY.maybe);
+}
+/* for helper/status-prove.js alone (0068): the test listing's Listing Status cleared, or filled with the name of the section it is in. It takes no
+   other task and no other section, so no listing of the team's can reach it. The status is sent the way writeFixRow sends it. */
+const PROOF_TASK = '1221427282771698', PROOF_PROJECT = '1209188026968555', PROOF_SECTION = 'Graveyard';
+async function proofStatus(call, fill) {
+  const at = '/tasks/' + PROOF_TASK + FIX_READ, task = await call('GET', at), field = findField(task && task.custom_fields, STAGE_FIELD);
+  const inside = ((task && task.memberships) || []).find(m => m && m.project && String(m.project.gid) === PROOF_PROJECT);
+  if (!field || !/^1 Test St - 1A( |$)/.test(String(task.name || '')) || !inside || !MAP.norm(inside.section && inside.section.name).includes(MAP.norm(PROOF_SECTION))) throw new Error('The test listing is not in the Graveyard section');
+  if (fill !== (plainOf(field, valueOf(field)) === null)) throw new Error('The test listing\'s status is not as this step expects');
+  await call('PUT', at, { data: { custom_fields: { [field.gid]: fill ? valueFor(field, PROOF_SECTION) : null } } });
 }
 /* ---------- a new listing's Asana task (R6 part 2: the header says the rules) ---------- */
 const LINK = require('./asana/link.js');
@@ -1282,5 +1300,5 @@ async function syncOneTask(o) {
 module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
-  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
+  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,
   creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS, POINT_FIELD };

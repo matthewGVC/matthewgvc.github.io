@@ -1635,7 +1635,7 @@ function part(n) {
     const rowNames = async pg => (await pg.$$eval('#rows tr .nm a', els => els.map(a => a.textContent.trim()))).sort();
     let tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
     check('Resell, ops in Florida: Florida\'s jobs only, no market buttons, no sync badges', [await rowNames(tr.page), await tr.page.$eval('#mkt', e => e.hidden), await tr.page.$$eval('.pj-sync', e => e.length)], [['<img src=x onerror="window.__xss=1">'], true, 0]);
-    check('Resell, ops in Florida: the Errors count is the line on the NJ development (ops see every state\'s development lines)', await tr.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '1');
+    check('Resell, ops in Florida: no Errors count: the only line is the NJ development\'s own, which is Jonathan\'s', await tr.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
     await tr.ctx.close();
     tr = await open(browser, { path: '/workspace/jobs/', members: [{ name: 'James Fitzgerald', initials: 'JF', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
     check('Resell, James: NJ and FL, Both · NJ · FL', [await rowNames(tr.page), await tr.page.$$eval('#mkt button', b => b.map(x => x.textContent))], [['12 Sample Lane', '<img src=x onerror="window.__xss=1">'].sort(), ['Both', 'NJ', 'FL']]);
@@ -1748,7 +1748,7 @@ function part(n) {
     t = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
     check('ops home (one state): no market buttons, the state in the title, the whole state (not only theirs)', [await t.page.$eval('#mkt', e => e.hidden), await t.page.$eval('h1', e => e.textContent), await t.page.$$eval('[data-f="mine"][aria-pressed="true"]', e => e.length)], [true, 'Overview, Florida', 0]);
     check('ops home (one state): their state\'s deals and every state\'s developments, nothing of another state\'s listings', (await ovNames(t.page)).sort(), ['619 Example Ave', '<img src=x onerror="window.__xss=1">']);
-    check('ops home (one state): the cards, Tasks and the error count stay; no sync cards, ticks or sync notes', [await visible(t.page, '#needCard') && await visible(t.page, '#upCard'), await visible(t.page, '#tasks'), await badge(t.page) === '1', await t.page.$('#asCard'), await t.page.$('#deCard'), await t.page.$$eval('.pj-sync', e => e.length)], [true, true, true, null, null, 0]);
+    check('ops home (one state): the cards and Tasks stay; no sync cards, ticks or sync notes, and no error count, as no line is theirs to fix', [await visible(t.page, '#needCard') && await visible(t.page, '#upCard'), await visible(t.page, '#tasks'), await badge(t.page), await t.page.$('#asCard'), await t.page.$('#deCard'), await t.page.$$eval('.pj-sync', e => e.length)], [true, true, null, null, null, 0]);
     await t.ctx.close();
     // James covers New Jersey and Florida: Both · NJ · FL, never New York
     t = await open(browser, { members: [{ name: 'James Fitzgerald', initials: 'JF', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] });
@@ -1756,7 +1756,7 @@ function part(n) {
     check('ops, two states (James): NJ and FL deals and the development, not New York', (await ovNames(t.page)).sort(), ['12 Sample Lane', '619 Example Ave', '<img src=x onerror="window.__xss=1">']);
     await t.page.click('#mkt [data-v="FL"]');
     check('ops, two states (James): FL narrows to Florida\'s', await ovNames(t.page), ['<img src=x onerror="window.__xss=1">']);
-    check('ops, two states (James): the Errors count beside the nav is NJ and FL lines only (the development\'s one)', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), '1');
+    check('ops, two states (James): no Errors count: the one line in NJ and FL is a development\'s own', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
     await t.ctx.close();
     t = await open(browser, { members: [{ name: 'Karl Brisard', initials: 'KB', role: 'ops', market: 'FL' }] });
     check('ops, Florida (Karl): only Florida, one state, no buttons', [await t.page.$eval('#mkt', e => e.hidden), (await ovNames(t.page)).length], [true, 2]);
@@ -1917,6 +1917,19 @@ function part(n) {
         const dots = await te.page.$$('#list .ovf > summary');
         await dots[0].click(); await dots[1].click({ force: true });
         check('errors list, ' + label + ': one menu open at a time; Escape shuts it', [await te.page.$$eval('.ovf[open]', e => e.length), (await te.page.keyboard.press('Escape'), await te.page.$$eval('.ovf[open]', e => e.length)), te.errors], [1, 0, []]);
+        await te.ctx.close();
+      }
+    }
+
+    /* the red number is what this person can fix, and the test listing is in no count (2026-12-28) */
+    {
+      const R = RE(), one = R.properties.find(x => x.id === 'p2'), more = (id, label, list) => Object.assign({}, one, { id, slug: id, label, core: { address: label.split(' - ')[0], unit: '1A' }, asana_gid: null, de_listing_id: null, place_id: null, match: { list, dismissed: {} } });
+      R.properties = [more('a1', '5 More St - 1A', [eline('M34', 'M34', { values: { ccOn: '2026-07-31' } }), eline('M30', 'M30', { toMatt: true })]), more('t1', '1 Test St - 1A', [eline('M34', 'M34', { values: { ccOn: '2026-07-31' } })])];
+      R.dev_projects.forEach(d => { d.match = { list: [], dismissed: {} }; });
+      for (const [label, m, lead, red, card] of [['owner', undefined, /^2 errors in all/, '2', true], ['admin', { name: 'Ada Min', initials: 'AM', role: 'admin' }, /^1 for you, 1 for Matt$/, '1', false]]) {
+        te = await open(browser, { path: '/workspace/match/', rows: R, members: m ? [m] : undefined, folded: true });
+        const heads = await te.page.$$eval('#groups > .card h2', l => l.map(h => h.textContent));
+        check('errors, ' + label + ': the line at the top and the red number count what they can fix; the test listing has a card of its own', [lead.test(await text(te.page, '#lead')), await te.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), heads.some(h => /Our test listing/.test(h)), te.errors], [true, red, card, []]);
         await te.ctx.close();
       }
     }
@@ -2610,7 +2623,7 @@ function part(n) {
       return R;
     };
     t = await open(browser, { rows: NR(), members: [AYUEN] });
-    check('needs you, ops: the listings to fix, at the foot of the card and linked to Errors; the count of errors is in the menu', [await text(t.page, '#mmTotal'), await t.page.$eval('#mmTotal', a => a.getAttribute('href')), await t.page.$eval('#need', b => b.lastElementChild.id), await badge(t.page)], ['5 listings to fix', 'match/', 'mmTotal', '15']);
+    check('needs you, ops: the listings to fix, at the foot of the card and linked to Errors; the count of errors they can fix is in the menu', [await text(t.page, '#mmTotal'), await t.page.$eval('#mmTotal', a => a.getAttribute('href')), await t.page.$eval('#need', b => b.lastElementChild.id), await badge(t.page)], ['5 listings to fix', 'match/', 'mmTotal', '11']);
     check('needs you, ops: one small read of the live claims, never who claimed', t.urls.filter(u => /match_claims/.test(u)),
       ['GET /rest/v1/match_claims?select=owner_table,owner_id,key,claimed_at,fixed_at&or=(claimed_at.not.is.null,fixed_at.not.is.null)&order=updated_at.desc&limit=200']);
     await t.page.fill('#wsSearch', 'zzzz');
@@ -2622,10 +2635,10 @@ function part(n) {
     await t.ctx.close();
     { const R = rowsFor({ changes: [] }); R.properties[3].match = M(line('M7:drive'));
       t = await open(browser, { rows: R, members: [KARL] });
-      check('needs you, ops with one: "1 listing to fix"', [await text(t.page, '#mmTotal'), await badge(t.page), await t.page.evaluate(() => window.__xss || null)], ['1 listing to fix', '2', null]);
+      check('needs you, ops with one: "1 listing to fix"', [await text(t.page, '#mmTotal'), await badge(t.page), await t.page.evaluate(() => window.__xss || null)], ['1 listing to fix', '1', null]);
       await t.ctx.close(); }
     t = await open(browser, { rows: rowsFor(), members: [KARL] });
-    check('needs you, ops with none: no line to fix, and it says nothing needs them; the development\'s line still counts beside Errors', [await text(t.page, '#mmTotal'), await text(t.page, '#need'), await badge(t.page)], [null, 'No closing or exclusive is late, and no showing feedback to give.', '1']);
+    check('needs you, ops with none: no line to fix, and it says nothing needs them; and the development\'s own line, which is Jonathan\'s, is no number beside Errors', [await text(t.page, '#mmTotal'), await text(t.page, '#need'), await badge(t.page)], [null, 'No closing or exclusive is late, and no showing feedback to give.', null]);
     await t.ctx.close();
     t = await open(browser, { rows: NR() });
     check('needs you: the owner\'s is every job with a line (closed deals, his own and claimed ones too), no claims read, and the menu has every line', [await text(t.page, '#mmTotal'), t.reads.filter(x => / match_claims$/.test(x)).length, await badge(t.page)], ['11 listings and 1 development to fix', 0, '16']);
@@ -2635,7 +2648,7 @@ function part(n) {
     check('needs you: a count that throws leaves the way to Errors, and the board draws', [await text(t.page, '#mmTotal'), await t.page.$eval('#mmTotal', a => a.getAttribute('href')), await t.page.$$eval('#jobs a.pj', e => e.length) > 0, await t.page.$('#couldntLoad'), t.errors], ['Open Errors', 'match/', true, null, []]);
     await t.ctx.close();
     t = await open(browser, { rows: NR(), members: [{ name: 'Ada Min', initials: 'AM', role: 'admin' }] });
-    check('needs you: an admin\'s leaves out the listing whose only lines are Matt\'s own; the menu has every line', [await text(t.page, '#mmTotal'), await badge(t.page)], ['10 listings and 1 development to fix', '16']);
+    check('needs you: an admin\'s leaves out the listing whose only lines are Matt\'s own, and so does the number in the menu', [await text(t.page, '#mmTotal'), await badge(t.page)], ['10 listings and 1 development to fix', '13']);
     await t.ctx.close();
   }
 
@@ -2945,6 +2958,20 @@ function part(n) {
     check('fix here: an ops manager in their market has it; marketing, off, unsaid, stale and another market do not',
       [await n({ who: OPS }), await n({ who: MKT }), await n({ sw: { detail: 'off' } }), await n({ sw: null }), await n({ sw: { checked_at: iso(real - 16 * 60e3) } }), await n({ sw: { detail: 'on:NJ' } })], [1, 0, 0, 0, 0, 0]);
     check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } }), 0);
+    // a blank Listing Status on a home still under its development: the one change it takes (0068)
+    t = await see({ prop: { dev_project_id: 'd9', stage: 'Prep', market: 'NJ' }, asana: { section: '🏗️TJ New Dev' }, sw: { detail: 'on:NYC,NJ' }, list: [L('M10', { missing: ['Listing Status'] })] }); p = t.page;
+    check('fix here: a blank Listing Status has its button', await has(p, li('M10') + ' [data-here]'), 1);
+    await p.click(li('M10') + ' [data-here]'); if (await has(p, li('M10') + ' .fxf:not([hidden]) [data-heresave]')) await p.click(li('M10') + ' [data-heresave]'); await p.waitForTimeout(150);
+    check('fix here: ...which asks for that status alone', [asks(t), t.errors], [P1({ listingStatus: { from: null, to: 'TJ New Dev' } }), []]); await shot(p, 'fix-status'); await t.ctx.close();
+    { // two homes on one development: each line says which house it is, short words or not, and each button asks for its own
+      const T = RS({ prop: { dev_project_id: 'd9', stage: 'Prep', market: 'NJ', label: '304 Sample Ln' }, asana: { section: '🏗️TJ New Dev' }, sw: { detail: 'on:NYC,NJ' }, list: [L('M10', { missing: ['Listing Status'] })] }), one = T.properties[0];
+      T.properties.push(Object.assign(JSON.parse(JSON.stringify(one)), { id: 'p1b', slug: '304-sample-ln-house-2', label: '304 Sample Ln - House 2', asana_gid: '9902', asana: Object.assign({}, one.asana, { gid: '9902' }), core: Object.assign({}, one.core, { address: '304 Sample Ln', unit: 'House 2' }) }));
+      one.core = Object.assign({}, one.core, { address: '304 Sample Ln', unit: '' }); T.dev_projects = [{ id: 'd9', slug: '304-sample-ln', label: '304 Sample Ln', market: 'NJ', house_listing_id: 'p1', facts: { homes: 2 }, milestones: {} }];
+      t = await see(null, { rows: T }); p = t.page; const l2 = '.mline[data-id="p1b"]';
+      check('fix here: two homes on one development each say which house they are', (await p.$$eval('.mline[data-key="M10"] [data-here]', b => b.map(x => x.closest('.mline').textContent))).map(s => (/House \d: No Listing Status in Asana/.exec(s) || [''])[0]).sort(), ['House 1: No Listing Status in Asana', 'House 2: No Listing Status in Asana']);
+      await p.click(l2 + ' [data-here]'); await p.click(l2 + ' [data-heresave]'); await p.waitForTimeout(150);
+      check('fix here: ...and House 2\'s button asks for House 2', [asks(t), t.errors], [[{ p_id: 'p1b', p_set: { listingStatus: { from: null, to: 'TJ New Dev' } } }], []]); await t.ctx.close();
+    }
     check('fix here: the page loads as today when its two reads fail', await (async () => { const x = await see(M9, { missing: ['asana_writes', 'sync_state'] }); const v = [await has(x.page, li('M9')), await has(x.page, '[data-here]'), x.errors]; await x.ctx.close(); return v; })(), [1, 0, []]);
 
     /* View as */

@@ -308,7 +308,8 @@ async function startRunner(cfg) {
     onTick: () => usage.tick(client.rowsRead(), m => console.log(m)),
     pollWaiting: asanaWritePoll(cfg, client) || undefined,
     jobs: {
-      de: () => require('./de-sync.js').syncNow({ cfg, client }),
+      // then the small copies of the open listings' photos (de/cover-copies.js), which never change how the read itself went
+      de: () => require('./de-sync.js').syncNow({ cfg, client }).then(async r => { await require('./de/cover-copies.js').after(client, r); return r; }),
       ...asanaJobs(cfg, client),
       ...budgetJobs(cfg, client),
       ...calendarJobs(cfg, client, usage),

@@ -400,7 +400,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
         ['Print the transaction sheet', 'button', true, 'ds-headline', 'Choose Save as PDF to send it. Set Margins to None.', 'ds-hint']);
       for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
         await p.setViewportSize(vp);
-        check('the print button reads as the page\'s one action at ' + vp.width + ' wide: 44px tall, a navy 1px outline, navy words, no fill, the workspace\'s capsule', await p.$eval('#dsPrint', b => { const c = getComputedStyle(b); return [Math.round(b.getBoundingClientRect().height), c.borderTopWidth, c.borderTopColor, c.color, c.backgroundColor, c.borderTopLeftRadius]; }), [44, '1px', 'rgb(0, 39, 58)', 'rgb(0, 39, 58)', 'rgba(0, 0, 0, 0)', '999px']);
+        check('the print button reads as the page\'s one action at ' + vp.width + ' wide: 44px tall, a navy 1px outline, navy words, no fill, the corners of the workspace\'s buttons', await p.$eval('#dsPrint', b => { const c = getComputedStyle(b); return [Math.round(b.getBoundingClientRect().height), c.borderTopWidth, c.borderTopColor, c.color, c.backgroundColor, c.borderTopLeftRadius]; }), [44, '1px', 'rgb(0, 39, 58)', 'rgb(0, 39, 58)', 'rgba(0, 0, 0, 0)', vp.width > 720 ? '999px' : '12px']);
       }
       await p.setViewportSize({ width: 1280, height: 900 });
       check('on a wide screen the button sits right of the title', await p.evaluate(() => { const b = document.getElementById('dsPrint').getBoundingClientRect(), h = document.querySelector('.ds-head h1').getBoundingClientRect(), hd = document.querySelector('.ds-head').getBoundingClientRect(); return [b.left >= h.right - 1, Math.round(hd.right - b.right)]; }), [true, 0]);

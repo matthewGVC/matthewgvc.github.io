@@ -10,6 +10,7 @@
      BASE=http://localhost:8096 node scripts/walk-roles.js [--who owner,agent-nyc] [--page overview,job] [--size desk,phone] [--out exports/walk-<stamp>]
 
    BACKUP=exports/supabase-backup-...   which backup to read (default: the newest in exports/)
+   COVERS=<folder>                      small photos to answer the `covers` bucket with (default: none, so each listing shows its number)
    ============================================================ */
 'use strict';
 const fs = require('fs');
@@ -42,6 +43,7 @@ function table(name) {
 const WHO = {
   'owner':     { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' },
   'admin':     { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' },
+  'marketing': { name: 'Maya Marketing', initials: 'MM', role: 'marketing' },
   'ops-nyc':   { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] },
   'ops-nj-fl': { name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] },
   'agent-nyc': { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] },
@@ -126,6 +128,10 @@ async function open(browser, who, size, urlPath, log) {
     return json(200, rows);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'someone@example.com' }) }));
+  await page.route('**/storage/v1/object/public/covers/**', r => {
+    const f = process.env.COVERS && path.join(process.env.COVERS, path.basename(new URL(r.request().url()).pathname));
+    return f && fs.existsSync(f) ? r.fulfill({ status: 200, contentType: 'image/webp', body: fs.readFileSync(f) }) : r.fulfill({ status: 404, body: '' });
+  });
   await page.route('**/functions/v1/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
   await page.route('http://localhost:47610/**', r => r.abort());
   await page.route('http://127.0.0.1:47610/**', r => r.abort());
@@ -143,6 +149,7 @@ if (require.main === module) (async () => {
   const pick = (mk, stage) => (props.filter(p => p.market === mk && p.stage === stage && !p.dev_project_id)[0] || {}).slug;
   const PAGES = {
     overview: () => '/workspace/',
+    more: () => '/workspace/more/',
     resell: () => '/workspace/jobs/',
     newdev: () => '/workspace/new-dev/',
     calendar: () => '/workspace/calendar/',

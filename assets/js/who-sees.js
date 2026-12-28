@@ -10,6 +10,8 @@
      view      'owner' | 'full' (admin, marketing) | 'ops' | 'agent' (team) | 'shared' | 'site' | 'none'
      markets   null = every state (owner, admin, marketing, shared only); [] = none
      nav       side-panel tab ids: overview resell newdev calendar cheat match tools, and site (a site lead's only tab, 0041)
+     under     the tabs a phone keeps under its More tab, always some of nav: Errors, Tools, and what is past the first four; null = no More tab
+               (a site lead, nobody). More itself is a page (`more`), never in nav
      pages     page keys the person may open: nav ids plus job, guide, platforms (every person) and add-place (owner, admin, ops)
                and building (R2: a New York building's page, for exactly the views that have cheat; never a tab of its own)
                and start-dev (R12: Start a development, for who can('startDev') in New Jersey or Florida; reached from New Dev, never a tab)
@@ -194,7 +196,12 @@
       nav = ['site'];
     }
 
+    // a phone's tab bar holds four of these and More (Matt, 2026-12-28)
+    var rest = nav.filter(function (k) { return k !== 'match' && k !== 'tools'; });
+    var under = closed ? null : nav.filter(function (k) { return rest.indexOf(k) === -1 || rest.indexOf(k) > 3; });
+
     var pages = nav.slice();
+    if (!closed) pages.push('more');
     if (has(nav, 'cheat')) pages.push('building');   // a building's page (R2): for exactly the views that have the Cheat Sheet (NYC); not in the nav
     if (!closed) pages.push('job');
     if (view === 'owner' || view === 'full' || view === 'ops') pages.push('guide');
@@ -279,7 +286,7 @@
     }
 
     return {
-      view: view, markets: markets, nav: nav, pages: pages,
+      view: view, markets: markets, nav: nav, under: under, pages: pages,
       pageAllowed: function (key) { return has(pages, key); },
       syncs: view === 'owner', tools: view === 'owner', make: view === 'owner',
       archived: view === 'owner' || view === 'full' || view === 'ops',

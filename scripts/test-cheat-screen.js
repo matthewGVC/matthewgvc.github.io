@@ -332,7 +332,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('the fact filter says what it finds in few words, and the whole placeholder fits at 375px', await (async () => { await p.setViewportSize({ width: 375, height: 800 }); const r = await p.$eval('#csFact', i => { const c = getComputedStyle(i), cv = document.createElement('canvas').getContext('2d'); cv.font = c.fontWeight + ' ' + c.fontSize + ' ' + c.fontFamily; return [i.placeholder, cv.measureText(i.placeholder).width <= i.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight)]; }); await p.setViewportSize({ width: 1400, height: 900 }); return r; })(), ['Find a fact: pets, flip tax', true]);
   check('the job-page link goes to its Facts card', await p.$eval('#csJobLink', a => a.getAttribute('href')), '../job/?listing=1-example-tower-4a#factsHost');
   check('read-only: no inputs but the two searches and the switch', await p.$$eval('main input, main textarea, main select', els => els.map(e => e.id).sort()), ['csClosed', 'csFact', 'csSearch']);
-  check('the menu is there, with Cheat Sheet marked', [await p.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await p.$eval('.nav a[aria-current="page"]', a => a.textContent.trim())],
+  check('the menu is there, with Cheat Sheet marked', [await p.$$eval('.nav a:not(.ph-only)', as => as.map(a => a.textContent.trim())), await p.$eval('.nav a[aria-current="page"]', a => a.textContent.trim())],
     [['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools'], 'Cheat Sheet']);
 
   /* find-a-fact, the list steps aside, the empty page */
@@ -395,7 +395,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
     t = await open({ path: '/workspace/cheat-sheet/?listing=1-example-tower-4a', members: [member] });
     check(label + ': opening a NYC listing by link is refused; no sheet, no seller lines, no seller request',
       [await t.page.$eval('main', e => e.hidden), ((await text(t.page, '.ws-refuse')) || '').startsWith(REFUSAL), await t.page.isVisible('#csSellers'), t.reads.some(r => /deal_sellers|properties/.test(r)), TEXT_SELLER.test(await bodyText(t.page))], [true, true, false, false, false]);
-    check(label + ': no Cheat Sheet in the menu', await t.page.$$eval('.nav a', as => as.some(a => a.textContent.trim() === 'Cheat Sheet')), false);
+    check(label + ': no Cheat Sheet in the menu', await t.page.$$eval('.nav a:not(.ph-only)', as => as.some(a => a.textContent.trim() === 'Cheat Sheet')), false);
     await t.ctx.close();
   }
 
@@ -510,7 +510,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ viewport: { width: 375, height: 800 }, path: '/workspace/cheat-sheet/?listing=1-example-tower-4a' });
   p = t.page;
   check('phone: no sideways scroll', await p.evaluate(() => document.documentElement.scrollWidth <= 376), true);
-  check('phone: the seven tabs are one row, none wider than its seventh of the screen', await p.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1)]; }), [1, true, true]);
+  check('phone: the tabs are one row, More last with Cheat Sheet under it, no name cut off', await p.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length); return [new Set(on.map(a => Math.round(a.getBoundingClientRect().top))).size, on.length, on[on.length - 1].title, on.every(a => a.scrollWidth <= a.clientWidth + 1)]; }), [1, 5, 'More', true]);
   check('phone: the search is at the top, one column, tap targets 44px', await p.evaluate(() => {
     const s = document.getElementById('csSearch').getBoundingClientRect(), main = document.getElementById('csMain').getBoundingClientRect(), b = document.querySelector('#csPrint').getBoundingClientRect();
     return [s.top < main.top, Math.round(main.left) === Math.round(document.getElementById('csFind').getBoundingClientRect().left), b.height >= 44];

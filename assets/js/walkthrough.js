@@ -33,19 +33,19 @@
       { id: 'find', target: '#wsFind', views: ['agent'], optional: true, title: 'Search', noPage: 'newdev', text: 'Type an address or a building to find a listing.' },
       { id: 'findNear', target: '#wsFind', views: ['agent'], page: 'newdev', optional: true, title: 'Search', text: 'Type an address or a town to find a listing, and what is coming to market nearby.' },
       // optional: drawn only for some people (market buttons: every-state views and James); missing() skips them
-      { id: 'market', target: '#mkt', optional: true, title: 'Your market', text: 'Tap a state to see only that one. The first button shows them all.' },
+      { id: 'market', target: '#mkt', phone: '#mktPickL', optional: true, title: 'Your market', text: 'Pick a state to see only that one. The first choice shows them all.' },
       { id: 'toMake', target: '#makeCard', optional: true, title: 'What to make next', text: 'Each listing\'s next piece, and whether its facts can go on it.' },
-      { id: 'needs', target: '#needCard', title: 'Needs you', text: 'What is late, showings waiting for feedback, and what there is to fix. Click a line to open it.' },
-      { id: 'coming', target: '#upCard', title: 'Next two weeks', text: 'The dates ahead. Click a line to open its listing.' },
-      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your listings first', text: 'The listings you are an agent on come first, then the team\'s, by stage. Each line shows the next date. Click one to open its page.' },
-      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every listing and development', text: 'By stage, in the order a deal moves. Each line shows the next date, and how many things there are to fix. Click one to open its page.' },
-      { id: 'search', target: '#wsSearch', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a listing', text: 'Type an address or a unit.' },
+      { id: 'needs', target: '#needCard', title: 'Needs you', text: 'What is late, showings waiting for feedback, and what there is to fix. Click any of it to see more.' },
+      { id: 'coming', target: '#upCard', title: 'Next two weeks', text: 'The dates ahead. Click one to open its listing.' },
+      { id: 'ownFirst', target: '#jobs', views: ['agent'], title: 'Your listings first', text: 'The listings you are an agent on come first, then the team\'s, by stage. Each one shows its next date. Click one to open its page.' },
+      { id: 'jobs', target: '#jobs', views: ['owner', 'full', 'ops', 'shared'], title: 'Every listing and development', text: 'Pick a stage above the list. Each one shows its next date, and how many things there are to fix. Click one to open its page.' },
+      { id: 'search', target: '#wsSearch', phone: '#wsSearchBtn', views: ['owner', 'full', 'ops', 'shared'], title: 'Find a listing', text: 'Type an address or a unit.' },
       { id: 'searchOwn', target: '#wsSearch', views: ['agent'], optional: true, title: 'Find a listing', text: 'Type an address or a unit.' },   // not on a phone, where the search box at the top does this
       { id: 'newDev', target: '.nav a[href$="new-dev/"]', page: 'newdev', optional: true, title: 'New Dev', text: 'Every development: how far the build is, and how many homes are left.' },
-      { id: 'cheat', target: '.nav a[href$="cheat-sheet/"]', optional: true, title: 'Cheat Sheet', text: 'A New York listing\'s facts and its building\'s rules on one page, for when a buyer asks.' },
+      { id: 'cheat', target: '.nav a[href$="cheat-sheet/"]', phone: '.nav a[data-nav="more"]', optional: true, title: 'Cheat Sheet', text: 'A New York listing\'s facts and its building\'s rules on one page, for when a buyer asks.' },
       { id: 'calendar', target: '.nav a[href$="calendar/"]', views: ['owner', 'full', 'ops', 'agent'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read or add showing feedback.' },
       { id: 'calendarRead', target: '.nav a[href$="calendar/"]', views: ['shared'], title: 'Calendar', text: 'Showings and open houses first, with meetings one tap below. Open a row to read it.' },
-      { id: 'errors', target: '.nav a[href$="match/"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
+      { id: 'errors', target: '.nav a[href$="match/"]', phone: '.nav a[data-nav="more"]', views: ['owner', 'full', 'ops'], title: 'Errors', text: 'Where Asana, Drive and Elliman disagree. Each line says what to fix and where.' },
       { id: 'account', target: '#wsMe', title: 'Your account', text: 'Sign out here. "Show me around" brings this tour back.' }
     ],
     // a listing's page, in page order, top to bottom
@@ -101,8 +101,13 @@
     });
   }
   function shown(el) { return !!(el && !el.hidden && el.getClientRects().length); }
+  /* a step may name a phone's place for the same thing (`phone`); the first of its places on screen is the one */
+  function find(s) {
+    if (!doc.querySelector(s.target)) return null;   // not this person's (no Cheat Sheet, say): More is no place for it either
+    return [].concat(s.target, s.phone || []).map(function (q) { return doc.querySelector(q); }).filter(shown)[0] || null;
+  }
   function missing(page, who) {
-    return forWho(page, who).filter(function (s) { return !s.optional && !shown(doc.querySelector(s.target)); }).map(function (s) { return s.id; });
+    return forWho(page, who).filter(function (s) { return !s.optional && !find(s); }).map(function (s) { return s.id; });
   }
 
   var layer = null;
@@ -122,7 +127,7 @@
   }
 
   function start(page, who) {
-    var steps = forWho(page, who).filter(function (s) { return shown(doc.querySelector(s.target)); });
+    var steps = forWho(page, who).filter(find);
     if (!steps.length) return false;
     if (layer) close(page);
     layer = doc.createElement('div');
@@ -137,7 +142,8 @@
     var i = 0;
     var hole = layer.querySelector('.walk-hole'), tip = layer.querySelector('.walk-tip'), arrow = layer.querySelector('.walk-arrow');
     function paint() {
-      var s = steps[i], el = doc.querySelector(s.target);
+      var s = steps[i], el = find(s);
+      if (!el) return close(page);   // the window changed shape and the thing is gone
       unfold(el);
       el.scrollIntoView({ block: 'center', behavior: 'instant' });
       var r = el.getBoundingClientRect(), pad = 6, vw = global.innerWidth, vh = global.innerHeight;
@@ -147,7 +153,7 @@
       layer.querySelector('.walk-n').textContent = i + 1;
       layer.querySelector('.walk-of').textContent = 'Step ' + (i + 1) + ' of ' + steps.length;
       tip.querySelector('h3').textContent = s.title;
-      tip.querySelector('p').textContent = s.text;
+      tip.querySelector('p').textContent = s.text + (el.matches('.nav a[data-nav="more"]') ? ' It is under More.' : '');
       layer.querySelector('[data-w=back]').hidden = i === 0;
       layer.querySelector('[data-w=next]').textContent = i === steps.length - 1 ? 'Done' : 'Next';
       // the tip under the target when it fits, else above; its arrow points at the target

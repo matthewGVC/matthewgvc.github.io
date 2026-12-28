@@ -19,6 +19,8 @@
      await db.count('properties')
      await db.listBucket('property-photos')  → every file path, folders walked
      await db.download('property-photos', path) → Buffer
+     await db.upload('covers', path, buffer, type)   → a new file (one already there is left as it is)
+     await db.removeFiles('covers', [paths])         → only from the small-photo bucket, whose copies can be made again
      await db.rpc('save_piece_build', { p_request, … })  → the function's answer (its first row)
      await db.remove('piece_requests', { id })          → the rows deleted (never without a match)
      await db.select('calendar_events', {}, 'event_key', { where: ['starts_at=gt.2027-12-13T00:00:00.000Z'] })
@@ -67,7 +69,7 @@ function createClient(cfg, opts) {
     const r = await doFetch(base + path, {
       method,
       headers: Object.assign({ apikey: cfg.publishableKey, authorization: 'Bearer ' + t, 'content-type': 'application/json' }, headers || {}),
-      body: body === undefined ? undefined : JSON.stringify(body)
+      body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body)
     });
     if (!r.ok) {
       let detail = ''; try { detail = (await r.json()).message || ''; } catch (e) { /* no body */ }
@@ -167,6 +169,17 @@ function createClient(cfg, opts) {
     return Buffer.from(await r.arrayBuffer());
   }
 
+  /* a file into a bucket; the browser may keep it for a year, since a changed photo has another name */
+  async function upload(bucket, path, body, type) {
+    try { await request('POST', '/storage/v1/object/' + bucket + '/' + path.split('/').map(encodeURIComponent).join('/'), body, { 'content-type': type, 'cache-control': 'max-age=31536000' }); }
+    catch (e) { if (e.status !== 409 && !/already exists/i.test(e.message)) throw e; }
+  }
+
+  async function removeFiles(bucket, paths) {
+    if (bucket !== 'covers') throw new Error('The helper clears files from the small-photo bucket only.');
+    for (let i = 0; i < paths.length; i += 100) await request('DELETE', '/storage/v1/object/' + bucket, { prefixes: paths.slice(i, i + 100) });
+  }
+
   /* rows matching every key (0017: finished piece requests the helper clears) */
   async function remove(table, match, opts) {
     const where = (opts && opts.where) || [];
@@ -182,7 +195,7 @@ function createClient(cfg, opts) {
     return Array.isArray(out) ? out[0] : out;
   }
 
-  return { ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, rpc };
+  return { ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
 }
 
 module.exports = { createClient, ConflictError };

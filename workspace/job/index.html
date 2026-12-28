@@ -65,6 +65,7 @@ button.who:hover b{color:var(--gvc-link)}
 .who .faces{gap:0;flex-wrap:nowrap}
 .who .faces img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:var(--gvc-paper-2);box-shadow:0 0 0 2px var(--gvc-page)}
 .who .faces img + img{margin-left:-8px}
+.who-n .nm{white-space:nowrap}
 .who-n b{display:block;font-size:15px;font-weight:600}
 .who-n small{display:block;font-size:14px;color:var(--gvc-text-2)}
 #fold-agents{margin-bottom:20px}
@@ -395,6 +396,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 @media (max-width:640px){ .dsl a{display:inline-flex;align-items:center;min-height:44px} .dsl{margin-top:4px} }
 @media print{#dealSheetHost,#pastDealHost{display:none !important}}
 </style>
+<link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
 </head>
 <body data-nav="resell" data-root="../" data-page="job">
 <script>/* the tab this job belongs to (a development under New Dev, the rest under Resell), before the panel is drawn */
@@ -420,6 +422,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/dev-milestones.js"></script>
 <script src="../../assets/js/workspace-data.js"></script>
+<script src="../../assets/js/sheet.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>
 <script src="../../assets/js/folder-link.js"></script>

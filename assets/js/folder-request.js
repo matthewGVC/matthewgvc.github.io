@@ -68,6 +68,20 @@
   // a last word shaped like a unit, never an ordinal ("200 E 57th"), nor a road's own number ("123 Route 35N"); digits alone only after a street word
   var LAST = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]{1,2}|[PT]H[A-Z0-9]{0,3}|(?:PH|[A-Z])-[A-Z0-9]{1,4}|\d{1,4})$/i, ORDINAL = /^\d+(ST|ND|RD|TH)$/i, ROAD = /\b(route|rt|rte|highway|hwy|us|state|county|road no|(?:state|county)\s+(?:road|rd))\.?$/i;
   var STREET_WORD = /\b(st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square|plaza|plz|trail|trl|broadway)\.?(?:\s+(?:[nsew]|north|south|east|west))?$/i;
+  // more that only may be a unit: "45 A" (a letter on its own, so after a street name only: "200 E 57 N" is a street), "5C East", "18/19E" (two homes joined), "Garden"
+  var APART = /^(\d\S*\s+\S.*?),?\s+#?(\d{1,3})\s+([A-Z])$/i, SIDE = /^(\d\S*\s+\S.*?),?\s+#?(\d{1,3}[A-Z]{1,2}\s+(?:east|west|north|south|front|rear))$/i;
+  var JOINED = /^(\d\S*\s+\S.*?)\s+(\d{1,3}[A-Z]?[\/-]\d{1,3}[A-Z]{0,2})$/i, GARDEN = /^(\d\S*\s+\S.*?)\s+(garden(?:\s+(?:apt|apartment|unit|level))?\.?)$/i, NUMBERED = /\d(?:st|nd|rd|th)?$/i;
+  // a street's name may also end in its side or a letter: "Central Park West", "Avenue U", "Hudson Yards"
+  var NAMED = /^\d\S*\s+(?:\S.*\s(?:east|west|north|south)|ave(?:nue)?\.?\s+[A-Z]|\S.*\syards)$/i;
+  function aStreet(s) { return STREET_WORD.test(s) || NUMBERED.test(s) || NAMED.test(s); }
+  function mayBe(s) {
+    var m = APART.exec(s), out = function (street, unit) { return ROAD.test(street) ? null : { address: street, unit: unit }; };
+    if (m) return aStreet(m[1]) ? out(m[1], m[2] + m[3]) : null;
+    if ((m = SIDE.exec(s))) return ORDINAL.test(m[2].split(' ')[0]) ? null : out(m[1], m[2]);
+    if ((m = GARDEN.exec(s))) return aStreet(m[1]) ? out(m[1], m[2]) : null;
+    m = LAST.exec(s) || JOINED.exec(s);
+    return m && !ORDINAL.test(m[2]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1])) ? out(m[1], m[2]) : null;
+  }
   function homeTyped(o) {
     o = o || {};
     var out = { address: tidy(o.address), unit: tidy(o.unit), town: tidy(o.town), clash: '', maybe: null };
@@ -78,9 +92,7 @@
     if (unit) {
       if (out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
       out.address = street; out.unit = out.unit || unit; out.town = out.town || town;
-    } else if (!out.unit && (m = LAST.exec(out.address)) && !ORDINAL.test(m[2]) && !ROAD.test(m[1]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1]))) {
-      out.maybe = { address: m[1], unit: m[2] };
-    }
+    } else if (!out.unit) out.maybe = mayBe(out.address);
     return out;
   }
   function readings(h) {

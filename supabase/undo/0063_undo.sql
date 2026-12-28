@@ -2,7 +2,8 @@
 -- 0063 UNDO: the database no longer keeps the time for the outside check; GitHub's own timetable is all that is left. To pause it instead:
 --   update watch.state set is_on = false;
 -- Then delete the token at GitHub (Settings > Developer settings > Fine-grained tokens): this takes away only the copy kept here.
--- The add-ons go only if 0063 switched them on: a later timer of someone else's keeps pg_cron, and anything built on http stops this file.
+-- The add-ons go only if 0063 switched them on: a later timer of someone else's keeps pg_cron. Before running this, look for
+-- a later function that calls extensions.http: the database doesn't know it needs the add-on, and would let it go.
 -- ============================================================
 do $$
 declare mine text[] := '{}';

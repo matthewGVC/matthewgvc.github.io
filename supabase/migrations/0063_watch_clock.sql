@@ -118,17 +118,19 @@ language sql stable set search_path = pg_catalog, pg_temp as $$
   select exists (select 1 from pg_extension where extname = 'pg_graphql')
       or exists (select 1 from pg_proc p where p.pronamespace in (to_regnamespace('public'), to_regnamespace('graphql_public'))
                     and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
-                    and p.prosrc ~* '\mhttp(_[a-z]+)*\s*\(')
+                    -- its whole text (a body kept as `begin atomic` isn't in prosrc), less its comments
+                    and case when p.prokind in ('f', 'p') then regexp_replace(pg_get_functiondef(p.oid), '--[^\n]*', '', 'g') end ~* '\mhttp(_[a-z]+)*"?\s*\(')
 $$;
 revoke execute on function watch.opened() from public, anon, authenticated;
 
 -- for the desktop app alone: 'open' (the above), 'ok', 'off', 'stopped', 'no token', 'refused', 'no answer' (two days of it), 'expiring' (two weeks left)
--- or 'waiting' (its first week, before any token has worked); null for anyone else
+-- or 'waiting' (its first week, before any token has worked, or its first hour); null for anyone else
 create or replace function public.watch_clock() returns text
 language sql stable security definer set search_path = public as $$
   select case
     when watch.opened() then 'open'
     when not is_on then 'off'
+    when looked_at is null and began_at > now() - interval '1 hour' then 'waiting'
     when looked_at is null or looked_at < now() - interval '1 hour' then 'stopped'
     when result = 'no token' and worked_at is null and began_at > now() - interval '7 days' then 'waiting'
     when result in ('no token', 'refused') then result

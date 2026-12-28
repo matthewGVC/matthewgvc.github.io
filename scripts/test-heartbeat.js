@@ -212,6 +212,7 @@ const setup = o => {
     // one look a quarter of an hour after the last: S started the check, - nothing
     const look = async (age, detail) => { await later('15 minutes'); await db.exec('delete from watch.calls'); await beat(age, detail); await db.exec('select watch.tick()'); return 'S'.repeat(await one('select count(*)::int from watch.calls')) || '-'; };
     const looks = async list => { const o = []; for (const a of list) o.push(await look.apply(null, [].concat(a))); return o; };
+    check('it has only just begun: no fault yet', await word(), 'waiting'); await db.exec("update watch.state set began_at = now() - interval '2 hours'");
     check('it has never looked: the app hears that', await word(), 'stopped');
     check('no token yet: no call, no error, and the app hears why', [await looks(['5 minutes', '3 hours']), await word()], [['-', '-'], 'waiting']);
     await db.exec("update watch.state set began_at = now() - interval '8 days'"); check('...as a fault only after a week', await word(), 'no token');
@@ -241,10 +242,12 @@ const setup = o => {
     await db.exec('update watch.state set is_on = true'); check('and on again', await look('1 minute'), 'S');
     await db.exec('delete from watch.calls'); check('the test, for the day it goes live', [await one('select watch.github(true)'), await one('select body from watch.calls')], ['ok', '{"ref":"main","inputs":{"test":"true"}}']);
     const opens = async (make, drop) => { await db.exec(make); const w = await word(); await db.exec(drop); return w; };
-    check('a function of ours that uses the web caller, open to a signed-in person: said; closed to them, or only naming an address: not', [
+    check('a function of ours that uses the web caller, open to a signed-in person: said; closed to them, or only naming it in an address or a comment: not', [
       await opens('create function public.f() returns int language sql security definer as $$ select status from extensions.http(null::extensions.http_request) $$; grant execute on function public.f() to authenticated', 'select 1'),
       await opens('revoke execute on function public.f() from public, anon, authenticated', 'drop function public.f()'),
-      await opens("create function public.g() returns text language sql as $$ select 'https://example.com (http)'::text $$", 'drop function public.g()')], ['open', 'expiring', 'expiring']);
+      await opens("create function public.g() returns text language sql as $$ select 'https://example.com (http)'::text $$", 'drop function public.g()'),
+      await opens("create function public.g() returns int language plpgsql as $$ begin -- plain http (not https)\n return 1; end $$", 'drop function public.g()'),
+      await opens('create function public.g() returns int language sql begin atomic select status from "extensions"."http"(null::extensions.http_request); end', 'drop function public.g()')], ['open', 'expiring', 'expiring', 'expiring', 'open']);
     await later('2 hours'); check('the timer has stopped: the app hears', await word(), 'stopped');
     // nobody signed in, whatever their role, and no stranger
     const TRY = ['select * from watch.state', 'select watch.github()', 'select watch.tick()', "update watch.state set is_on = false", 'select * from watch.calls', 'select * from vault.decrypted_secrets', 'select * from cron.job'];

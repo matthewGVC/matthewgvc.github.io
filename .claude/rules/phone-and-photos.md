@@ -26,6 +26,11 @@ carries `ph-only`.
   the board's does, in words: the headline stays on a computer, and Asana, Drive and Elliman are named only when a link is missing; `.rs` (a photo row) is in `workspace-phone.css`, shared with Resell and a development's homes.
 - **A development's page** on a phone: a home's photo at the top, the four squares, Late and Next as two lists with their days, its homes as photo rows, the schedule folded behind its bar, and the
   six phases as a list (`JP.build.phases`). An agent has no bar.
+- **Calendar** on a phone is two weeks of days from this week's Sunday (`phoneDays` in `assets/js/calendar-page.js`); a tapped day lists from there on. A showing is its home's photo, and a contract closing or an
+  exclusive's last day sits on its day, for open listings only. A cancelled date is left out, as on a computer.
+- **Errors** on a phone asks one question at a time (`phoneHtml` in `workspace/match/index.html`), the rest folded by the question; the questions and their order are `ASK` in `assets/js/words.js`, so a new check needs one there.
+  It holds every line the computer's page does. Its answers only open the form behind Fix it here; none sends anything the computer can't.
+- **Cheat Sheet** on a phone lists homes with their photos, and a home's facts in sets. **Tools** lists the ones marked `data-easy` in `workspace/tools/index.html` first.
 - **Up and down** on a listing's page go through the list it was opened from (`data-turn` on the list; `gvc.turn` for that tab only). Back still goes to the list.
 - **The tour**: a step may name a phone's place too (`phone:`); the first one on screen is used.
 

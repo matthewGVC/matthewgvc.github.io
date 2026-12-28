@@ -8,6 +8,7 @@
      - the account menu, the search and a tile's list slide up: Close, Escape, a tap outside and a drag close them, and focus goes back
      - the Overview: number tiles with the card's own counts, photo cards five at a time, who has what for those who see every listing
      - no call, text or email button anywhere on it; no sideways scroll at 320, 375 and 390, nor with text at twice its size
+     - Errors asks one question at a time and loses no line of the computer's; the Cheat Sheet's homes have photos; Tools puts the ones that suit a phone first
      - the tour finds every step's place on a phone
 
      node scripts/run-tests.js test-phone-frame.js
@@ -196,6 +197,43 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     t = await open(browser, { who: 'agent', path: '/workspace/job/?listing=home-1' });
     check('Back on a listing opened by itself: an agent\'s Overview, for they have no Resell', await t.page.$eval('#wsBack', a => new URL(a.href).pathname), '/workspace/');
     await t.ctx.close();
+
+    /* ---------- Errors, the Cheat Sheet and Tools ---------- */
+    const li = (code, o) => Object.assign({ code, key: code, text: 'What ' + code + ' says.', values: {}, fixAt: 'Asana', who: [], since: day(-9) }, o || {});
+    const ER = () => { const R = ROWS(), has = (i, list) => Object.assign(R.properties[i], { asana_gid: 'g' + i, asana: { gid: 'g' + i, name: R.properties[i].label }, match: { list, dismissed: {} } });
+      has(0, [li('M34', { values: { ccOn: day(-10) } }), li('M43')]); has(1, [li('M9', { values: { exclusiveExpiresOn: day(-3) } }), li('M30')]); has(2, [li('M34', { values: { ccOn: day(-2) } })]); has(7, [li('M43')]);
+      R.sync_state = [{ kind: 'fix-write', checked_at: new Date().toISOString(), ok: true, detail: 'on:NYC,NJ,FL' }]; return R; };
+    const linesOf = q => q.$$eval('#groups .mline', e => e.map(x => x.dataset.id + ' ' + x.dataset.key).sort());
+    for (const who of ['owner', 'marketing', 'ops', 'opsFL']) {
+      t = await open(browser, { who, path: '/workspace/match/', rows: ER(), vp: { width: 1440, height: 900 } }); await t.page.waitForSelector('#groups .mline');
+      const all = await linesOf(t.page); await t.ctx.close();
+      t = await open(browser, { who, path: '/workspace/match/', rows: ER() }); p = t.page; await p.waitForSelector('.ask');
+      check(who + ': Errors on a phone has every line the computer has, each once', await linesOf(p), all);
+      check(who + ': Errors: nothing sideways, no page errors', [await wide(p) <= 0, t.errors], [true, []]);
+      if (who === 'owner') {
+        const at = () => p.evaluate(() => [document.querySelector('.ask .job').textContent, document.querySelector('#askH').textContent]);
+        const first = await at(); check('Errors: the first question is about the exclusive, with its two answers', [first, await p.$$eval('.ask .act > .b:not(.quiet)', e => e.filter(x => x.getClientRects().length).map(x => x.textContent.trim()).slice(0, 2))], [['2 Example St - 1A', 'Was the exclusive renewed?'], ['Yes, renewed', 'No, it ended']]);
+        await p.click('.ask [data-skip]'); const next = await at();
+        check('Errors: Skip goes to the next question and puts the reader on it; the one skipped is in its list', [next[1], await p.evaluate(() => document.activeElement.id), await p.$$eval('.eg[data-q="lM9"] .mline', e => e.length)], ['Did it close?', 'askH', 1]);
+        await p.click('.ask [data-ans]');
+        check('Errors: Not yet opens the form on the new expected closing, and nothing is saved', [await p.$eval('.ask .fxf', f => f.hidden), await p.$eval('.ask .fxf input[type="radio"]:checked', i => i.value), await p.$eval('.ask [data-heresave]', b => b.disabled)], [false, '1', true]);
+        await p.click('.ask [data-hereoff]'); for (let i = 0; i < 8; i++) await p.click('.ask [data-skip]');
+        check('Errors: skipping goes round, never to an empty page', (await at()).every(Boolean), true);
+        await p.selectOption('#mktPick', 'FL'); check('Errors: one market at a time', [await linesOf(p), await p.textContent('#mktNow')], [['p8 M43'], 'Florida']);
+      }
+      await t.ctx.close();
+    }
+    t = await open(browser, { who: 'agent', path: '/workspace/cheat-sheet/' }); p = t.page; await p.waitForSelector('#csList button');
+    check('Cheat Sheet: each home once, New York\'s only, with its photo or its number', await p.$$eval('#csList button', b => [b.length, b.filter(x => x.querySelectorAll('.pic').length === 1).length]), [7, 7]);
+    await p.click('#csList button'); await p.waitForSelector('.cs-head h2');
+    check('Cheat Sheet: a home open: the page keeps its title for a screen reader, nothing sideways, no page errors', [await p.$eval('h1', h => [h.textContent, getComputedStyle(h).display !== 'none', h.getClientRects().length > 0]), await wide(p) <= 0, t.errors], [['Cheat Sheet', true, true], true, []]);
+    await t.ctx.close();
+    for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+      t = await open(browser, { path: '/workspace/tools/', vp }); p = t.page;
+      check('Tools at ' + vp.width + ': every tool once' + (vp.width < 721 ? ', the ones that suit a phone first' : ', and no phone list'), await p.evaluate(() => { const on = [...document.querySelectorAll('.tool')].filter(a => a.getClientRects().length).map(a => a.getAttribute('href')), all = new Set([...document.querySelectorAll('.tools:not(#easy) .tool')].map(a => a.getAttribute('href')));
+        return [on.length === all.size && new Set(on).size === all.size, [...document.querySelectorAll('.tl-h')].filter(h => h.getClientRects().length)[0].textContent]; }), [true, vp.width < 721 ? 'Easy on a phone' : 'Listing marketing']);
+      await t.ctx.close();
+    }
 
     /* ---------- the tour ---------- */
     for (const who of ['owner', 'agent', 'opsFL']) {

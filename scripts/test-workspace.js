@@ -258,13 +258,13 @@ function part(n) {
       ['100 Example St 4A | NYC', '12 Sample Lane | NJ', '20 Sample Ave 7B | NYC', '619 Example Ave | NJ', '<img src=x onerror="window.__xss=1"> | FL', '90 Pitch St 11B | NYC'].sort());
     check('team sign-in: no sync ticks, no error count, no "No folder" or other warn words on a row, no error link in the header', [await tt.page.$$eval('.pj-sync', e => e.length), await tt.page.$$eval('.pj .pj-e', e => e.length), await tt.page.$$eval('.pj .pj-w', e => e.length), await tt.page.$('#mmTotal')], [0, 0, 0, null]);
     check('team sign-in: no "Last 7 days" (the default rows hold a stage move and a price change the owner is told about)', await tt.page.$('#since'), null);
-    check('team sign-in: the side panel is Overview and Calendar', await tt.page.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Calendar']);
+    check('team sign-in: the side panel is Overview and Calendar', await tt.page.$$eval('.nav a:not(.ph-only)', els => els.map(e => e.textContent)), ['Overview', 'Calendar']);
     await tt.ctx.close();
   }
   check('waiting on others', (await text(p, '#wait')).includes('Real headshot for an agent'), true);
   check('no Google Drive: the header pill offers Connect Drive, no banner (overhaul 2)', [await visible(p, '.banner'), await text(p, '#wsDrive')], [false, 'Connect Drive']);
   check('avatar initials', await text(p, '#wsMe'), 'MB');
-  check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
+  check('nav: Overview, Resell, New Dev, Calendar, Cheat Sheet, Errors, Tools', await p.$$eval('.nav a:not(.ph-only)', els => els.map(e => e.textContent)), ['Overview', 'Resell', 'New Dev', 'Calendar', 'Cheat Sheet', 'Errors', 'Tools']);
   check('footer: links to the rest of the site', await p.$$eval('.foot .foot-links a', els => els.map(e => [e.textContent, e.getAttribute('href')])),
     [['How we name and file', './guide/'], ['Listing rules', './../listing-rules/'], ['Platforms we use', './platforms/'], ['Track record', './deals/'], ['Tasks', './#tasks'], ['Ask Matt', 'mailto:matthew@gvcrealestateteam.com']]);
   check('the header says Synced N min ago (Overview)', [await text(p, '#wsFootAsana'), await p.$eval('#wsFootAsana', e => e.title), await p.$eval('#wsFootAsana', e => e.className)], ['Synced 1 min ago', 'Synced 1 min ago', 'pill-ok']);
@@ -853,10 +853,9 @@ function part(n) {
   await spp.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"m@x"}' }));
   await spp.goto(BASE + '/workspace/jobs/', { waitUntil: 'networkidle' });
   {
-    /* Beta beside the name (Matt, 2026-12-17): on a phone beside the monogram, on a wide screen beside "GVC Workspace", hidden on the narrow rail */
+    /* Beta beside the name (Matt, 2026-12-17): on a phone on the More page (test-phone-frame.js), on a wide screen beside "GVC Workspace", hidden on the narrow rail */
     const beta = () => spp.evaluate(() => { const b = document.querySelector('.brand .beta'); if (!b) return null; const r = b.getBoundingClientRect(), side = document.querySelector('.top').getBoundingClientRect();
       return [b.textContent, getComputedStyle(b).textTransform, r.width > 0, r.right <= side.right + 1]; });
-    check('Beta: on a phone, shown beside the monogram', await beta(), ['Beta', 'none', true, true]);
     await spp.setViewportSize({ width: 1440, height: 900 });
     check('Beta: on a wide screen, shown inside the side panel', await beta(), ['Beta', 'none', true, true]);
     await spp.setViewportSize({ width: 900, height: 900 });
@@ -865,9 +864,8 @@ function part(n) {
   }
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
-  check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet shows whole, on two lines)', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].innerText.replace(/\s+/g, ' ').trim(), r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 'Cheat Sheet', true]);
-  check('phone: with six tabs or fewer "Cheat Sheet" is on one line, and every tab is 44px or more', await spp.evaluate(() => { const nav = document.querySelector('.nav'); nav.lastElementChild.remove(); const a = [...nav.children];
-    return [a.length, a.every(x => x.querySelector('span').getBoundingClientRect().height < 20), a.every(x => x.getBoundingClientRect().width >= 44)]; }), [6, true, true]);
+  check('phone: four tabs and More sit in one row, none cut off, each 44px or more', await spp.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length), r = on.map(a => a.getBoundingClientRect());
+    return [on.map(a => a.title), new Set(r.map(x => Math.round(x.top))).size, on.every(a => a.scrollWidth <= a.clientWidth + 1), r.every(x => x.width >= 44 && x.height >= 44)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], 1, true, true]);
   await spp.setViewportSize({ width: 375, height: 812 });
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -1355,7 +1353,7 @@ function part(n) {
   check('Resell reads the same property columns as the overview', selectOf('assets/js/ws-jobs.js').split(',').sort(), selectOf('workspace/index.html').split(',').sort());
   // the tabs: Overview | Resell | New Dev | Calendar | Cheat Sheet | Errors | Tools
   t = await open(browser, { path: '/workspace/jobs/' });
-  check('tabs: the seven names', await t.page.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
+  check('tabs: the seven names', await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => [a.textContent.trim(), a.getAttribute('href'), a.getAttribute('aria-current')])),
     [['Overview', '../', null], ['Resell', '../jobs/', 'page'], ['New Dev', '../new-dev/', null], ['Calendar', '../calendar/', null], ['Cheat Sheet', '../cheat-sheet/', null], ['Errors', '../match/', null], ['Tools', '../tools/', null]]);
   check('Resell: listings, rentals and pitches, no developments', await t.page.$$eval('#rows .nm a', as => as.map(a => a.textContent.trim()).sort()),
     ['100 Example St 4A', '12 Sample Lane', '20 Sample Ave 7B', '90 Pitch St 11B', '<img src=x onerror="window.__xss=1">'].sort());
@@ -1771,10 +1769,10 @@ function part(n) {
   /* stage 7 (decision 50): John opens on the Cheat Sheet, once per visit, with the menu there; nobody else's home changes */
   {
     t = await open(browser, { members: [{ name: 'John Gasdaska', initials: 'JG', role: 'team', market: 'NYC' }] });
-    check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
+    check('John: the Overview sends him to the Cheat Sheet, menu and all', [new URL(t.page.url()).pathname, await t.page.$$eval('.nav a:not(.ph-only)', as => as.length), await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), await t.page.evaluate(() => sessionStorage.getItem('gvc.home.done'))],
       ['/workspace/cheat-sheet/', 3, 'Cheat Sheet', '1']);
     // an agent's side panel is whatever GVC_SEES says: Overview, Calendar, Cheat Sheet (NYC), no Errors
-    check('John: the side panel is Overview, Calendar, Cheat Sheet, the order GVC_SEES gives', [await t.page.$$eval('.nav a', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a', as => as.map(a => a.dataset.nav))],
+    check('John: the side panel is Overview, Calendar, Cheat Sheet, the order GVC_SEES gives', [await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => a.textContent.trim())), await t.page.$$eval('.nav a:not(.ph-only)', as => as.map(a => a.dataset.nav))],
       [['Overview', 'Calendar', 'Cheat Sheet'], WHO_SEES.of({ name: 'John Gasdaska', role: 'team', market: 'NYC' }, { roster: [{ id: 'john-gasdaska', name: 'John Gasdaska' }] }).nav]);
     await t.page.click('.nav a[data-nav="overview"]');
     await t.page.waitForSelector('#jobs .pj', { state: 'attached' });

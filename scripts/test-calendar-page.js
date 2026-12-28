@@ -247,7 +247,7 @@ function part(n) {
   t = await open(browser, { members: OWNER });
   p = t.page;
   check('the nav: Calendar sits between New Dev and the Cheat Sheet, with its icon, and is current',
-    await p.$$eval('.nav a', as => as.map(a => [a.textContent.trim(), a.getAttribute('aria-current'), a.querySelector('i').className])),
+    await p.$$eval('.nav a:not(.ph-only)', as => as.map(a => [a.textContent.trim(), a.getAttribute('aria-current'), a.querySelector('i').className])),
     [['Overview', null, 'ph ph-squares-four'], ['Resell', null, 'ph ph-house-line'], ['New Dev', null, 'ph ph-buildings'], ['Calendar', 'page', 'ph ph-calendar-blank'],
       ['Cheat Sheet', null, 'ph ph-clipboard-text'], ['Errors', null, 'ph ph-warning-circle'], ['Tools', null, 'ph ph-wrench']]);
   check('market tabs come from the markets list, and start on the member\'s own market',
@@ -739,7 +739,7 @@ function part(n) {
   }), [true, []]);
   check('375 px: a row\'s title has the whole line, with the faces up beside the time', await p.$$eval('.cal-row', rs => rs.filter(r => r.querySelector('.cal-side') && r.querySelector('.cal-side').getClientRects().length && r.querySelector('.cal-what').getClientRects().length).map(r => { const b = s => r.querySelector(s).getBoundingClientRect(); return b('.cal-side').bottom <= b('.cal-what').top + 1 && b('.cal-what').width > r.getBoundingClientRect().width * 0.8; }).every(Boolean)), true);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375.png' });
-  check('375 px: seven tabs along the bottom, Calendar current', await p.$$eval('.nav a', as => [as.length, as.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.textContent.trim())]), [7, ['Calendar']]);
+  check('375 px: four tabs and More along the bottom, Calendar current', await p.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length); return [on.map(a => a.title), on.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.title)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], ['Calendar']]);
   check('375 px: Meetings is open, with its rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('.cal-row[data-key="m6"]')], [true, true]);
   check('375 px: the touch targets are 40 px or more (filters, Meetings, both Show buttons, feedback count, titles and links)',
     await p.$$eval('#agent, #mkt button, #meetBox > summary, #later, #earlier, .cal-n, button.cal-t, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);

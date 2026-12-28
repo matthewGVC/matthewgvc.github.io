@@ -49,6 +49,7 @@ function createRunner(o) {
     if (k === 'asanaFull') last.asana = at;
     try {
       const r = await o.jobs[k]();
+      if (r && r.ok && /^(Already|Not before)/.test(r.skipped || '')) return;   // its day is done or not yet begun: that says nothing new, good or bad
       // a job can finish without throwing yet say it did not finish: an abort (a DE run its checks stopped), or ok
       // false (an Asana read that was partial, a budget read where every sheet failed)
       const notOk = r && (r.ok === false || (r.report && r.report.ok === false));
@@ -62,6 +63,8 @@ function createRunner(o) {
     // one line in the log when a job starts failing and one when it works again, never one a minute
     const failed = !results[k].ok, was = !!(before && !before.ok);
     if (failed !== was) console.log(new Date().toLocaleString() + ' ' + k + (failed ? ' failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200) : ' works again'));
+    // the website's update can stop for a new reason while an old one stands, and each names what a person has to look at
+    else if (k === 'site' && failed && before.error !== results[k].error) console.log(new Date().toLocaleString() + ' site failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200));
   }
 
   /* the 15-second look (stage 5, decision 39): one cheap read for a waiting edit to Asana; if one waits and nothing
@@ -88,7 +91,7 @@ function createRunner(o) {
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)), Object.keys(o.jobs));   // heartbeat.js: never throws
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, site: !!o.jobs.site, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -201,6 +204,12 @@ function leadsJobs(cfg, client, opts) {
 function newsletterJobs(cfg) {
   const home = cfg.home || require('./config.js').home(), N = require('./mailerlite/newsletter.js');
   return N.ready(home) ? { newsletter: () => N.run({ home }) } : {};
+}
+
+/* the team website (helper/site/job.js): only with its key file and its own switch; one run a New York day, kept in site-run.json */
+function siteJobs(cfg, client, exportsDir) {
+  const home = cfg.home || require('./config.js').home(), T = require('./site/job.js');
+  return T.ready(home) ? { site: () => T.run({ client, home, keep: T.keeper('daily', exportsDir || require('./config.js').MAIN_EXPORTS, true) }) } : {};
 }
 
 /* the pipeline job (stage R1): with the Asana token, like the Asana jobs; opts.fetch is a test's stand-in for Asana */
@@ -329,6 +338,7 @@ async function startRunner(cfg, look) {
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
       ...newsletterJobs(cfg),
+      ...siteJobs(cfg, client, exportsDir),
       ...pipelineJobs(cfg, client),
       ...closingsJobs(cfg, client),
       ...weeklyJobs(cfg, client),
@@ -344,4 +354,4 @@ async function startRunner(cfg, look) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, siteJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

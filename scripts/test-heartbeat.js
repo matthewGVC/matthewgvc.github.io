@@ -40,6 +40,14 @@ const setup = o => {
     s.x.t += HOUR; await h2.beat({}, ['asana']); check('a job switched off since is forgotten, its email with it', JSON.parse(fs.readFileSync(path.join(s.home, H.FILE), 'utf8')).failing.backup, undefined);
   }
   {
+    const s = setup(), h = s.make(), stop = why => Object.assign(bad(s.x.t), { error: why });
+    await h.beat({ site: stop('The team website was not updated: these are waiting to be published: a new blog post (spring news). A person has to look at them first (code 1a2b3c4d).') });
+    check('the website\'s update says what is waiting and how to say yes, without its code', [s.sent.length, /a new blog post \(spring news\)/.test(s.sent[0].html), /publish it only if I say yes/.test(s.sent[0].html), /1a2b3c4d/.test(s.sent[0].html), /Not working/.test(s.sent[0].html)], [1, true, true, false, false]);
+    s.x.t += 11 * MIN; await h.beat({ site: stop('The team website was not updated: these are waiting to be published: a new blog post (spring news). A person has to look at them first (code 1a2b3c4d).') }); check('...once', s.sent.length, 1);
+    s.x.t += 11 * MIN; await h.beat({ site: stop('10 homes would come off') }); check('...and again when the reason is a new one', [s.sent.length, /10 homes would come off/.test(s.sent[1].html)], [2, true]);
+    s.x.t += 11 * MIN; await s.make().beat({ site: stop('10 homes would come off') }); check('...but not after a restart', s.sent.length, 2);
+  }
+  {
     const s = setup(), h = s.make();
     const from = s.x.t; for (; s.x.t < from + 115 * MIN; s.x.t += MIN) await h.beat({ asana: bad(from) });
     check('a job that runs all day: a bad spell under two hours is not an email', s.sent.length, 0);
@@ -108,7 +116,7 @@ const setup = o => {
     s.x.shut = true; await day('off'); await day('off'); await day('open'); await day('open'); check('shut again; then a function lets it out: one each', s.sent.length, 3); s.sent.length = 3;
     s.x.clock = undefined; await h.beat({}); check('a database without the clock says nothing', s.sent.length, 3);
   }
-  check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
+  check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'site', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
 
   // ---------- the runner: a beat each tick, and one log line when a job's luck changes ----------
   {
@@ -117,6 +125,9 @@ const setup = o => {
     console.log = m => said.push(m);
     try { for (let i = 0; i < 3; i++) await r.tick(new Date(Date.now() + i * 31 * MIN)); broken = false; for (let i = 3; i < 5; i++) await r.tick(new Date(Date.now() + i * 31 * MIN)); } finally { console.log = real; }
     check('the runner beats each tick with what it knows', [beats.length, beats[1].asana.ok, beats[4].asana.ok], [5, false, true]);
+    let day = 0; const daily = createRunner({ last: { de: new Date(), scan: new Date(), backup: new Date(), site: new Date(0) }, jobs: { site: async () => { if (!day++) throw new Error('stopped'); return { ok: true, skipped: 'Already run today.' }; } } });
+    console.log = () => {}; try { await daily.tick(new Date()); await daily.tick(new Date(Date.now() + 24 * HOUR)); } finally { console.log = real; }
+    check('a run that only says its day is done isn\'t a good run, so nothing reads as working again', [day, daily.lastRuns().site.ok], [2, false]);
     check('and logs the change, not each minute', said.map(m => m.replace(/^.*?(asana .*)$/, '$1')), ['asana failed: no net', 'asana works again']);
   }
 

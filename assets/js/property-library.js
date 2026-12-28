@@ -174,9 +174,10 @@
      is nothing to compare, and that sign-in lasts only as long as the page.
      A browser can lose what it kept while the person is at Google (Chrome on an iPhone did, 2026-12-28), so an answer that can't
      be matched is thrown away and the page asks Google once more by itself. AGAIN, in that trip's address and nowhere else, makes
-     it the last: it can only stop another try, never let an answer in. */
+     it the last: it can only stop another try, never let an answer in. An answer with no mark at all is never tried again:
+     if addresses came back without theirs, nothing would end it. */
   var ASK = 'gvc.signin.ask.', MARK = 'signin', ASK_MS = 60 * 60 * 1000, AGAIN = '-again';
-  function lastTry(s) { return String(s || '').slice(-AGAIN.length) === AGAIN; }
+  function lastTry(s) { return !s || s.slice(-AGAIN.length) === AGAIN; }
   function markTrip() {
     var mark = randomHex(), L;
     try {

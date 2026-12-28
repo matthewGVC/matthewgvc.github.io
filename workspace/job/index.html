@@ -263,7 +263,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .more > summary{list-style:none;cursor:pointer}
 .more > summary::-webkit-details-marker{display:none}
 .more-pop{position:absolute;left:0;top:calc(100% + 6px);z-index:30;display:grid;gap:6px;min-width:230px;padding:8px;background:var(--gvc-card);border-radius:var(--r-m);box-shadow:var(--shadow-2)}
-.hd-top .more-pop{left:auto;right:0}   /* a development's buttons are at the right edge */
+.more-pop.flip,.hd-top .more-pop{left:auto;right:0}   /* a development's buttons are at the right edge */
 .more-pop .b{width:100%;justify-content:flex-start}
 /* on a phone the menu opens in the page, under its button, so it can never run off the screen */
 @media (max-width:640px){ .more[open]{flex-basis:100%} .more-pop{position:static;margin-top:6px;padding:0;min-width:0;box-shadow:none;max-width:22rem} }
@@ -1331,6 +1331,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if ((phoned || onPhone) && $('moreMenu')) $('moreMenu').addEventListener('toggle', function () {
       var m = this, pop = m.querySelector('.more-pop'), back = m.querySelector('summary');
       if (m.open) GVC_SHEET.dress(pop, function () { closeMore(); back.focus(); }, 'Links and more'); else GVC_SHEET.undress();
+    });
+    // a computer: the list opens from its button's left, or from its right where that would pass the window's edge
+    else if ($('moreMenu')) $('moreMenu').addEventListener('toggle', function () {
+      var pop = this.querySelector('.more-pop');
+      pop.classList.remove('flip');
+      if (this.open && pop.getBoundingClientRect().right > document.documentElement.clientWidth - 8) pop.classList.add('flip');
     });
     if ($('noteGo')) $('noteGo').addEventListener('click', function () {
       var card = $('logCard'), box = $('noteText'), shut = card && card.querySelector('.cz-btn[aria-expanded="false"]');

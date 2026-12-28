@@ -27,24 +27,24 @@ const done = { done: true, on: day(-90), source: 'Asana', auto: true, evidence: 
 const AG = ['jonathan-conlon', 'katie-cook', 'john-gasdaska'];
 const LONG = 'Marketing email to the brokerage community and every past buyer - Harbor';
 const home = (id, label, o) => Object.assign({ id, slug: id, label, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', status: 'active', schema_version: 1, version: 1, folder_state: 'linked',
-  core: { address: label, price: 12675000, agentIds: AG, facts: {} }, units: [], extras: {}, scan: { found: {}, pieces: {} }, match: { list: [], dismissed: {} },
+  core: { address: label, price: 12675000, agentIds: AG, facts: {}, listingUrl: 'https://www.elliman.com/listing/example/1' }, units: [], extras: {}, scan: { found: {}, pieces: {} }, match: { list: [], dismissed: {} },
   de: { beds: 4, baths: 3, halfBaths: 1, sqft: 1750, price: 12675000, neighborhood: 'Upper East Side and Carnegie Hill', status: 'Active' },
   milestones: { listedOn: { on: day(-170), planned: false }, exclusiveExpiresOn: { on: day(4), planned: false } }, updated_at: at(-1, '12'), created_at: at(-200, '12') }, o);
 const dev = (id, label, o) => Object.assign({ id, slug: id, label, market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 8, town: 'Point Pleasant Beach' }, milestones: {}, overview: {}, next_milestone: {}, match: { list: [], dismissed: {} } }, o);
 const sold = { agreement: done, renders: done, finishes: done, floorplans: done, branding: done, listingAgreement: done, websiteLive: done, showingAssets: done, listedUnits: done };
 const FIX = [{ code: 'M12', key: 'M12:1', text: LONG + ' is open in Asana and was due.', values: { task: LONG }, since: day(-2) }];
 const ROWS = {
-  members: [], changes: [], buildings: [], todos: [], places: [], pitches: [], piece_requests: [], dev_requests: [], folder_requests: [], documents: [], floorplans: [], photos: [], streeteasy: [], de_listings: [], asana_tasks: [], asana_people: [],
+  members: [], changes: [], buildings: [], todos: [], places: [], pitches: [], piece_requests: [], dev_requests: [], folder_requests: [], documents: [], floorplans: [], photos: [], streeteasy: [{ property_id: 'meadowlark', url: 'https://streeteasy.com/building/example/33e' }], de_listings: [], asana_tasks: [], asana_people: [],
   asana_writes: [], building_changes: [], showing_feedback: [], typed_showings: [], dev_budgets: [], dev_pipeline: [], developments: [], lead_days: [], lead_doors: [], lead_state: [], match_claims: [], sync_runs: [],
   sync_state: ['asana', 'de', 'drive'].map(kind => ({ kind, checked_at: new Date().toISOString(), ok: true, detail: '' })),
   properties: [
     home('meadowlark', '1200 Meadowlark Boulevard South - PH 32/33E', { match: { list: FIX, dismissed: {} } }),
-    home('thistle', '77 Thistle Ln', { market: 'NJ', stage: 'Prep', core: { address: '77 Thistle Ln', price: 4995000, agentIds: ['marli-silver'], facts: {} }, milestones: { estListingOn: { on: day(30), planned: true } } }),
+    home('thistle', '77 Thistle Ln', { market: 'NJ', stage: 'Prep', core: { address: '77 Thistle Ln', price: 4995000, agentIds: ['marli-silver', 'nicole-melveney'], facts: {} }, milestones: { estListingOn: { on: day(30), planned: true } } }),
     home('harbor-a', 'Harbor Residences - Unit 101 Garden', { market: 'FL', dev_project_id: 'harbor' })
   ],
   dev_projects: [
     dev('harbor', 'Harbor Residences', { market: 'FL', milestones: sold, match: { list: FIX, dismissed: {} }, next_milestone: { key: 'x', name: LONG, dueOn: day(1) },
-      overview: { steps: { done: 102, total: 148 }, units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: LONG, on: day(1) }] } }),
+      overview: { steps: { done: 102, total: 148 }, units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: LONG, on: day(1) }, { label: 'Pick the lobby lights', on: day(-9) }] } }),
     dev('quarry', '4100 Old Quarry Bridge Road', { milestones: { agreement: done, groundbreaking: done }, next_milestone: { key: 'y', name: 'Permit Issuance', dueOn: day(-150) },
       overview: { steps: { done: 50, total: 107 }, open: [{ label: 'Permit Issuance', on: day(-150) }, { label: 'Order the windows', on: day(-20) }] } })
   ],
@@ -84,6 +84,16 @@ function squeezed(MAX) {
   }
   main.querySelectorAll('.pj,.ln,.nd-row,.cal-row,.rs,.st-row').forEach(e => { const h = Math.round(e.getBoundingClientRect().height); if (h > MAX) out.push('tall, ' + h + ': ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)); });
   main.querySelectorAll('.tbl-wrap').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('a table wider than its card'); });
+  // the look audit's faults (2026-12-28), each at every width
+  const seen = e => e.checkVisibility() && e.getBoundingClientRect().width > 0, mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; };
+  main.querySelectorAll('.nd-seg > b').forEach(e => { if (seen(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible') out.push('a phase cut short: ' + e.textContent); });
+  main.querySelectorAll('.kit > div').forEach(col => { const r = [...col.querySelectorAll('.kt-row.ln > .ln-v')].filter(seen).map(e => e.getBoundingClientRect().right); if (r.length && Math.max(...r) - Math.min(...r) > 1.5) out.push('marketing words out of line'); });
+  main.querySelectorAll('#unitsCard td.u-wide,#unitsCard td:last-child').forEach(e => { const g = document.createRange(); g.selectNodeContents(e); if (seen(e) && g.getBoundingClientRect().height > 26) out.push('a unit\'s words on two lines'); });
+  if (W > 720) {
+    const h = main.querySelector('.page-h h1'), g = main.querySelector('.page-h > .seg'), l = main.querySelector('#pipe-h');
+    if (h && g && seen(g) && Math.abs(mid(h) - mid(g)) > 8) out.push('the market switch isn\'t level with the title');
+    if (l) ['.ov-ctl .search', '.ov-sort'].forEach(q => { const e = main.querySelector(q); if (e && seen(e) && Math.abs(mid(e) - mid(l)) > 12) out.push('the Listings heading and ' + q + ' on different lines'); });
+  }
   if (document.documentElement.scrollWidth > W + 1) out.push('scrolls sideways by ' + (document.documentElement.scrollWidth - W));
   return out;
 }
@@ -176,6 +186,41 @@ async function walk(page, name, max, each) {
       check('the phone Calendar\'s agent picker is no wider than its words', await page.evaluate(() => {
         const e = document.querySelector('#agent'); return e.offsetWidth <= e.closest('.ov-pick').offsetWidth + 1;
       }), true);
+      await ctx.close();
+    }
+
+    /* a listing with every button it can have: one row, with Elliman and StreetEasy first in More */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=meadowlark', []), rows = [];
+      for (const w of [1440, 1280, 900]) {
+        await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(80);
+        rows.push(await page.evaluate(() => { const b = [...document.querySelectorAll('.acts > .b,.acts > details > summary')].filter(e => e.offsetWidth), m = document.querySelectorAll('#moreMenu .more-pop > *'); return [new Set(b.map(e => Math.round(e.getBoundingClientRect().top))).size, b.length > 2, m[0].id, m[1].id]; }));
+      }
+      check('a listing\'s buttons stand on one row, and the first two in More are Elliman and StreetEasy', rows, rows.map(() => [1, true, 'elliman', 'seLink']));
+      await ctx.close();
+    }
+
+    /* two agents by name in a listing's heading: their faces stay round and their names whole */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=thistle', []), bad = [];
+      for (const w of [460, 400, 340, 300, 260]) {   // the room beside the photo, from a full window to half a screen
+        await page.evaluate(w => { document.querySelector('button.who').parentElement.style.width = w + 'px'; }, w);
+        const r = await page.evaluate(() => { const b = document.querySelector('button.who'); return !b ? 'no agents' : [...b.querySelectorAll('img')].filter(e => Math.abs(e.offsetWidth - e.offsetHeight) > 1).length + [...b.querySelectorAll('b,small')].filter(e => e.offsetHeight > 30).length || ''; });
+        if (r) bad.push(w + ': ' + r);
+      }
+      check('two agents in a listing\'s heading keep round faces and whole names', bad, []);
+      await ctx.close();
+    }
+
+    /* a short window scrolls the menu; it never squashes it */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/', []);
+      await page.setViewportSize({ width: 1280, height: 480 });
+      await page.waitForTimeout(600);
+      check('a short window: the search box keeps its height, and the account button can be scrolled to', await page.evaluate(() => {
+        const t = document.querySelector('.top'), me = document.querySelector('#wsMe'); me.scrollIntoView();
+        const b = me.getBoundingClientRect(); return [document.querySelector('.search-btn').offsetHeight >= 36, t.scrollHeight > t.clientHeight, b.bottom <= innerHeight + 1];
+      }), [true, true, true]);
       await ctx.close();
     }
 

@@ -26,7 +26,10 @@
 .nd-link li span{font-size:12px;color:var(--gvc-text-2)}
 
 .nd-group{padding:0;margin:0 0 16px;overflow:hidden}
-details.nd-group>summary{cursor:pointer;padding:14px 16px;font:700 14px/1.2 var(--gvc-font-label);color:var(--gvc-text);list-style-position:inside}
+details.nd-group>summary{cursor:pointer;padding:14px 16px;font:700 14px/1.2 var(--gvc-font-label);color:var(--gvc-text);list-style:none;display:flex;align-items:center;gap:6px}
+details.nd-group>summary::-webkit-details-marker{display:none}
+details.nd-group>summary::after{content:"";width:8px;height:8px;margin:-4px 4px 0 auto;border:solid var(--gvc-text-2);border-width:0 2px 2px 0;transform:rotate(45deg)}
+details.nd-group[open]>summary::after{margin-top:4px;transform:rotate(225deg)}
 details.nd-group>summary .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}
 details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
 .nd-rows{list-style:none;margin:0;padding:0}
@@ -116,7 +119,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   /* a sixth of the line is too narrow for words: the step and the counts go under all six, each on its own line */
   .nd-seg{display:contents}
   .nd-seg > i{grid-row:1}
-  .nd-seg > b{grid-row:2}
+  .nd-seg > b{grid-row:2;white-space:normal;overflow:visible}
   .nd-seg > :is(.nd-step,.nd-build){grid-column:1 / -1}
   .nd-step small{display:inline;margin-left:8px}
 }

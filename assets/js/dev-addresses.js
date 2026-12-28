@@ -30,10 +30,13 @@
   var BY_SLUG = {
     'casa-avenida': ['102 SE 5th Ave'],
     'le-reve': ['200 E Boca Raton Rd'],
+    'opus': ['77 Ridge Rd'],   // 77-85 Ridge Road, North Arlington; Elliman writes "77 Ridge" too, which sameStreet reads as the same
     'westwood': ['298 Westwood Ave']
   };
 
-  function listed(slug) { return of(slug).map(function (s) { return { street: s, slug: slug }; }); }
+  var TOWN = { opus: 'North Arlington' };   // a street other towns have too: only a home in this one is the development's
+
+  function listed(slug) { return of(slug).map(function (s) { var x = { street: s, slug: slug }; if (TOWN[slug]) x.town = TOWN[slug]; return x; }); }
   function own(dev) { var f = (dev && dev.facts) || {}; return String(f.address || '').trim(); }
   /* the street in its own facts, as one its units are listed at */
   function ownUnits(dev) {
@@ -50,8 +53,10 @@
     return [].concat.apply([], Object.keys(BY_SLUG).map(listed).concat((devs || []).map(ownUnits)));
   }
 
+  function townOf(slug) { return TOWN[slug] || null; }
+
   /* a development's streets, for its page's header (overhaul 7a) */
   function of(slug) { return (BY_SLUG[slug] || []).slice(); }
 
-  return { BY_SLUG: BY_SLUG, streets: streets, of: of, ofDev: ofDev, unitsAt: unitsAt };
+  return { BY_SLUG: BY_SLUG, streets: streets, townOf: townOf, of: of, ofDev: ofDev, unitsAt: unitsAt };
 });

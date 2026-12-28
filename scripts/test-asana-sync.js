@@ -769,7 +769,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   wF6.tasks[NJ].push(clone(find(wF6, '9000000000901'), '9000000000906', 'Pitch Road Lead', { modified_at: LATER }));
   const oF6 = await applyRun({ client: dF6, run: await read(wF6, { full: false, since: '2026-10-20T12:30:00.000Z' }), now: NOW });
   check('F6 no street number: no job, no pitch', [dF6.T.properties.some(p => p.asana_gid === '9000000000905'), dF6.T.pitches.some(p => p.asana_gid === '9000000000906')], [false, false]);
-  check('F6 no street number: listed as unlinked, with why', oF6.unlinked.filter(u => /^900000000090[56]$/.test(u.gid)).map(u => u.why), ['no street number', 'no street number']);
+  check('F6 no street number: the listing is listed as unlinked, with why; the Lead is not', oF6.unlinked.filter(u => /^900000000090[56]$/.test(u.gid)).map(u => [u.gid, u.why]), [['9000000000905', 'no street number']]);
   check('F6 the stored list names it, with its market (for the Match page\'s job picker)', (dF6.T.sync_runs.slice(-1)[0].totals.unlinked || []).find(u => u.gid === '9000000000905'), { gid: '9000000000905', name: 'Sample Penthouse', why: 'no street number', market: 'NYC' });
 
   // A1. Link by hand (tune-up A): a job Matt linked to the task on the Match page is found by its stored asana_gid,
@@ -1008,10 +1008,10 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   dPD = pdDb();
   const oPD4 = await pdApply(dPD, [pdTask('g-pd4', 'Spring St, Red Bank', 'Lead')]);
   const oPD4b = await pdApply(dPD, [], { full: false });
-  check('PD a Lead with no street number is listed, never made, on the first run and on a later run that did not read it',
+  check('PD a Lead with no street number is neither made nor listed, on the first run and on a later run that did not read it',
     [dPD.T.properties.length, oPD4.unlinked.filter(u => u.gid === 'g-pd4').map(u => u.why), oPD4b.unlinked.filter(u => u.gid === 'g-pd4').map(u => u.why),
       (dPD.T.sync_runs.slice(-1)[0].totals.unlinked || []).filter(u => u.gid === 'g-pd4').map(u => [u.why, u.market])],
-    [0, ['no street number'], ['no street number'], [['no street number', 'NJ']]]);
+    [0, [], [], []]);
 
   dPD = pdDb({ asana_tasks: [{ gid: 'g-pd6', project_gid: NJ, kind: 'listing', name: '6 Oak Ln, Rumson', ignored: true }] });
   await pdApply(dPD, [pdTask('g-pd6', '6 Oak Ln, Rumson', 'Lead')]);

@@ -39,6 +39,6 @@ check('buildings are offered only where New York is in view', [['NYC', 'NJ'], ['
 
 check('a row\'s second line', [T.soft(row({}), fmt), T.soft(row({ market: 'NJ', town: 'Brielle', side: 'buy' }), fmt), T.soft(row({ kind: 'rental', side: 'buy' }), fmt), T.soft(row({ side: null, closed_on: null }), fmt), T.soft(row({ state: 'contract', side: 'buy', closed_on: null }), fmt)],
   ['We listed it \u00b7 2020-05-01', 'Brielle \u00b7 We brought the buyer \u00b7 2020-05-01', 'We brought the tenant \u00b7 2020-05-01', 'No date', '']);
-check('New Jersey and Florida say they are not checked, only when they are in view', [T.unchecked([row({})]), T.unchecked([row({ market: 'NJ' })]), T.unchecked([row({ market: 'FL' }), row({ market: 'NJ' })]), T.unchecked([row({ market: 'NJ', kind: 'rental' })])], ['', 'New Jersey comes from the team\'s sold list and is not checked yet.', 'New Jersey and Florida come from the team\'s sold list and are not checked yet.', '']);
+check('New Jersey and Florida say they are not checked, only when they are in view', [T.unchecked([row({})]), T.unchecked([row({ market: 'NJ' })]), T.unchecked([row({ market: 'FL' }), row({ market: 'NJ' })]), T.unchecked([row({ market: 'NJ', kind: 'rental' })])], ['', 'New Jersey sales are not checked with the agents yet.', 'New Jersey and Florida sales are not checked with the agents yet.', '']);
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

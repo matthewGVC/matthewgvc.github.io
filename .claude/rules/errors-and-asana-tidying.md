@@ -31,6 +31,14 @@ Every line's own words say what is wrong, what to do and where ("... Change the 
 check, one for a listing's field: what Asana held then (`had`), what the paper says, what to put. The line shows only while Asana still holds `had`, so it goes by itself once Asana is changed, and it emails nobody.
 Asana is never written. Wrong closing dates are kept off it.
 
+## What is not an error, and what the red number counts (2026-12-28)
+The red number beside Errors, and the phone's "To fix in Errors", count only what that person can put right (`errorToFix` in `assets/js/who-sees.js`): a line that is Matt's own counts for Matt alone, and a
+development's own line never counts for an ops manager. The owner's counts everything. The page still lists every line a person may see and says whose the rest are. Our test listing (1 Test St - 1A) counts for nobody and has a card of its own.
+
+Left off on purpose, each with its reason in `match-check.js`: a Sold or Rented listing whose Listing Status is Complete, ticked or not (M28; Post-Closing keeps its line); a Lead's name (M30) and a Lead with no street number on the
+unlinked list, until it is a listing; "tick it off" for a piece once there is a deal (M8); "still Live at Elliman" for one Elliman has stopped showing (M1); a home Elliman shows as Rented or Sold (M2).
+An ended exclusive that has also left Elliman is one line, M9, which says both (`values.lastSeen`). A development's own folder is never offered as the folder of one of its houses (M18).
+
 ## When Asana is tidied
 Deleting, merging or moving a task in Asana never loses or doubles a listing (D167). A task missing from the 03:00 read is asked about by itself
 (`helper/asana/ask.js`, free, at most 60 questions a night and 40 for the pipeline), and its listing is marked gone only when Asana says it is deleted or out of

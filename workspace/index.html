@@ -409,7 +409,7 @@ a.ov-more{display:flex;align-items:center}
         shell.readRentals(jobsNow()).then(function (some) { if (some) render(); });   // "Also for rent" (GVC_WS.alsoRent)
       } catch (e) { return failed(e); }
       // the count beside Errors in the side panel: the error lines this person sees, as the Errors page counts them
-      shell.setErrors(built().filter(function (j) { return j.type !== 'development' || W.isLiveDev(j); }).reduce(function (n, j) { return n + errN(j); }, 0));   // live developments only, as the Errors page
+      shell.setErrors(errLines());   // live developments only, as the Errors page
       $('gate').hidden = true; $('board').hidden = false;
       if (window.GVC_WALK && !redirected) setTimeout(function () { GVC_WALK.offer('overview', who); }, 400);   // not on the way to someone's own home (its tour is offered there)
     }, function (e) {
@@ -472,6 +472,7 @@ a.ov-more{display:flex;align-items:center}
   // scope is applied to built jobs, never to raw rows
   function built(opts) { return W.buildJobs(data, today, opts).filter(S.inList); }
   // one job's error lines this person may see (an agent: only on their own jobs)
+  function errLines(which) { return built().filter(function (j) { return (j.type !== 'development' || W.isLiveDev(j)) && (!which || which(j)); }).reduce(function (n, j) { return n + errN(j); }, 0); }
   function errN(j) { return (j.match || []).filter(function (m) { return S.errorInScope(m, j); }).length; }
   function errsOf(g) {
     var deals = g.live.indexOf(g.lead) === -1 ? [g.lead].concat(g.live) : g.live;
@@ -507,9 +508,10 @@ a.ov-more{display:flex;align-items:center}
 
   function paintPick() { var o = $('mktPick').selectedOptions[0]; $('mktNow').textContent = o ? o.textContent : ''; }
   /* a phone opens on what is for sale; an agent on their own, as on a computer. A list left on something else comes back as it was */
+  var picked = !!kept.show, byUs = false;   // picked: this person chose what the list shows, so nothing here changes it. byUs: a phone opened it on Active
   function openOn() {
-    if (!phone || S.view === 'agent' || kept.show || f.q) return;
-    if (built().some(function (j) { return keep(j) && !j.closed && inMarket(j) && groupOf(j) === 'live'; })) f.show = 'live';
+    if (!phone || S.view === 'agent' || picked || f.q || f.show !== 'all') return;
+    if (built().some(function (j) { return keep(j) && !j.closed && inMarket(j) && groupOf(j) === 'live'; })) { f.show = 'live'; byUs = true; }
   }
 
   // our own purchases never show; a development's own house listing shows on its development,
@@ -852,7 +854,7 @@ a.ov-more{display:flex;align-items:center}
   function tiles(late, none) {
     var ended = late.filter(function (l) { return l.ended; }), closing = late.filter(function (l) { return !l.ended; }), fb = (waits || []).filter(function (x) { return inMarket(x.job); });
     var n = fb.reduce(function (t, x) { return t + x.n; }, 0), fix = 0, tile = function (k, num, words, red) { return num ? '<button class="nt" type="button" data-tile="' + k + '"><b' + (red ? ' class="late"' : '') + '>' + num + '</b>' + words + '</button>' : ''; };
-    try { fix = toFix().reduce(function (t, j) { return t + errN(j); }, 0); } catch (e) { fix = null; } // lines, as the Errors page and its tab count them; a count that failed still leaves the way there
+    try { fix = S.pageAllowed('match') ? errLines(inMarket) : 0; } catch (e) { fix = null; } // the lines the Errors page lists for this person, as the tab counts them; a count that failed still leaves the way there
     $('need').className = 'nts';
     $('need').innerHTML = tile('ended', ended.length, (ended.length === 1 ? 'Exclusive' : 'Exclusives') + ' to renew', true) + tile('closing', closing.length, (closing.length === 1 ? 'Closing' : 'Closings') + ' overdue', true) +
       tile('fb', n, (n === 1 ? 'Showing needs' : 'Showings need') + ' feedback') + (fix || fix === null ? '<a class="nt" id="mmTotal" href="match/"><b>' + (fix || '') + '</b>' + (fix === null ? 'Open Errors' : 'To fix in Errors') + '</a>' : '') +
@@ -1012,18 +1014,19 @@ a.ov-more{display:flex;align-items:center}
     var next = $('jobs').querySelectorAll('.hc')[shown]; if (next) next.focus({ preventScroll: true });   // the keyboard goes on to the first one it opened
   });
   // turned on its side, or a window made narrow: the other way of drawing it
-  SMALL.addEventListener('change', function () { phone = SMALL.matches; if (!data) return; if (!phone && f.show === 'live' && !kept.show) f.show = 'all'; else openOn(); if ($('since')) sinceAt($('since')); render(); });
+  SMALL.addEventListener('change', function () { phone = SMALL.matches; if (phone) { f.q = ''; $('wsSearch').value = ''; }   // its box isn't on a phone
+    if (!data) return; if (!phone && byUs) { f.show = 'all'; byUs = false; } else openOn(); if ($('since')) sinceAt($('since')); render(); });
   $('wsSearch').value = f.q; $('srt').value = f.sort; $('srt').parentNode.classList.toggle('on', f.sort !== 'stage');
   $('wsSearch').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (data) render(); });
   BOARD.addEventListener('click', function (e) {
     if (!e.target.closest('[data-clear]')) return;
-    f.q = ''; f.show = 'all'; f.market = ''; f.mine = false; $('wsSearch').value = '';
+    f.q = ''; f.show = 'all'; f.market = ''; f.mine = false; picked = true; byUs = false; $('wsSearch').value = ''; $('mktPick').value = ''; paintPick();
     $('mkt').querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', !x.dataset.v); });
-    render(); $('wsSearch').focus();
+    render(); (phone ? $('chips').querySelector('button') : $('wsSearch')).focus();
   });
   $('chips').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b || !data) return;
-    if (b.dataset.f === 'mine') f.mine = !f.mine; else f.show = b.dataset.f;
+    if (b.dataset.f === 'mine') f.mine = !f.mine; else { f.show = b.dataset.f; picked = true; byUs = false; }
     render();
   });
   $('srt').addEventListener('change', function () { f.sort = this.value; this.parentNode.classList.toggle('on', f.sort !== 'stage'); if (data) render(); });

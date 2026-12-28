@@ -59,6 +59,13 @@ const ids = (who, fn) => all.filter(j => P[who][fn](j)).map(j => j.id);
 
 // the test listing is in nobody's lists but the owner's; its own link still opens for the people of its market
 const testHome = job({ id: 't', name: '1 Test St - 1A', type: 'listing', market: 'NYC', stage: 'Prep' }), nearly = job({ id: 't2', name: '1 Testament St', type: 'listing', market: 'NYC', stage: 'Prep' });
+/* a phone's tabs: what sits under More (R: the redesign, 2026-12-28), always part of nav, and the More page for all but the site lead and nobody */
+{
+  const seen = { owner: { name: 'M', role: 'owner' }, admin: { name: 'J', role: 'admin' }, ops: { name: 'A', role: 'ops', market: 'NYC' }, fl: { name: 'K', role: 'ops', market: 'FL' }, agent: { name: 'C', role: 'team', market: 'NYC' }, both: { name: 'B', role: 'team', market: 'NYC', markets: ['NYC', 'FL'] }, shared: { name: 'T', role: 'shared' }, site: { name: 'S', role: 'site', market: 'NJ' }, none: null };
+  const got = {}; Object.keys(seen).forEach(k => { const v = of(seen[k], { roster }); got[k] = [v.under, v.pageAllowed('more'), !v.under || (v.under.every(x => v.nav.includes(x)) && v.nav.length - v.under.length <= 4), v.nav.includes('more')]; });
+  check('a phone: under More, at most four tabs beside it, More never in the menu', got, { owner: [['cheat', 'match', 'tools'], true, true, false], admin: [['cheat', 'match'], true, true, false], ops: [['cheat', 'match'], true, true, false], fl: [['match'], true, true, false],
+    agent: [[], true, true, false], both: [[], true, true, false], shared: [[], true, true, false], site: [null, false, true, false], none: [null, false, true, false] });
+}
 check('test listing: in the owner\'s lists only', Object.keys(P).filter(n => P[n].inList(testHome)), ['matt']);
 check('test listing: its own link still opens', [P.ayuen.inScope(testHome), P.jonathan.inScope(testHome)], [true, true]);
 check('test listing: a street that only starts the same is a real one', P.ayuen.inList(nearly), true);

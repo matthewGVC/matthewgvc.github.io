@@ -1,0 +1,30 @@
+---
+paths:
+  - "assets/css/workspace-phone.css"
+  - "assets/js/{sheet,photo,panel-keep,workspace-shell}.js"
+  - "workspace/more/**"
+  - "helper/de/cover-copies.js"
+  - "scripts/test-{phone-frame,photo,shell-sees,panel-keep}.js"
+---
+# The phone, and the listing photos (Matt, 2026-12-28)
+
+**One site.** A phone (720px and under) gets the same pages, data, counts and saves as a computer; only the look changes. `workspace-phone.css` is the last
+stylesheet on every workspace page but `site/` and `tv/`, with `media="screen and (max-width:720px)"`, so a computer and a printed page never use it. What only a phone draws
+carries `ph-only`.
+
+- **Light and small at the top.** No navy bands and no large headline blocks. The page's title is large in the page, then small in the bar once it has scrolled away.
+- **Tabs.** Four at most, then More. `under` in `assets/js/who-sees.js` says what sits under More: Errors, Tools and anything past the first four. More is a page
+  (`workspace/more/`) with those, then the footer's links by the footer's own rules, so the footer steps aside. A new tab or footer link needs nothing else. A computer has no More.
+- **Back** shows on every page that isn't a tab: the page you came from, else the tab it belongs to (`GVC_PANEL.back`).
+- **What slides up** (`sheet.js`): `GVC_SHEET.open` for a new one, `GVC_SHEET.dress` for a panel the page already has. Close, Escape, a tap outside or a drag closes it.
+- **No phone, email or text buttons on an agent's card, on any page.**
+- **The Overview** draws rows on a computer and cards on a phone from the same list (`row()` in `workspace/index.html`). Only a photo is drawn large, never a number. Who has what
+  is for the people who see every listing in their states.
+- **The tour**: a step may name a phone's place too (`phone:`); the first one on screen is used.
+
+**Photos.** Elliman's photos are up to 1.8 MB, so a list never loads one. After a good 7:00 Elliman read, `helper/de/cover-copies.js` puts copies 240, 480 and 960 wide in the public
+`covers` bucket (migration 0062), and `GVC_PHOTO.html` draws them. A copy that isn't there leaves the street number, never a broken picture.
+- Only photos already public on Elliman's own site go in, and only the desktop app may list, add or clear. Copies are cleared when a listing closes or its photo changes.
+- Caps: 60 photos a run, 5 MB each, one try, stop after 10 failures. 18 photos take 1.5 MB of the free plan's 1 GB.
+
+`node scripts/run-tests.js test-phone-frame.js test-photo.js` checks all of this.

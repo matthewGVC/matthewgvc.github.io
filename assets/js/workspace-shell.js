@@ -248,7 +248,8 @@
 
     /* the sync rows behind one button (rail and phone) */
     var mini = doc.getElementById('wsSyncMini'), syncBox = doc.getElementById('wsSyncBox');
-    function closeSyncBox() { top.classList.remove('sync-open'); mini.setAttribute('aria-expanded', 'false'); }
+    var behind = function () { if (global.GVC_SHEET) global.GVC_SHEET.undress(); }, small = function () { return global.innerWidth <= 720; };   // a phone's panel is a sheet: closing it frees the page behind, and focus goes back
+    function closeSyncBox() { top.classList.remove('sync-open'); mini.setAttribute('aria-expanded', 'false'); behind(); if (small()) doc.getElementById('wsMe').focus(); }
     mini.addEventListener('click', function (e) {
       e.stopPropagation();
       var open = !top.classList.contains('sync-open');
@@ -264,7 +265,7 @@
     }
     global.addEventListener('resize', placeSyncBox);
     doc.addEventListener('click', function (e) { if (top.classList.contains('sync-open') && !syncBox.contains(e.target)) closeSyncBox(); });
-    doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('sync-open')) { closeSyncBox(); mini.focus(); } });
+    doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && top.classList.contains('sync-open')) { closeSyncBox(); if (!small()) mini.focus(); } });
     // the worst of the rows on show, on the button's dot and icon
     function paintMini() {
       var rows = ['wsFootSync', 'wsFootAsana', 'wsDrive'].map(function (id) { return doc.getElementById(id); })
@@ -560,10 +561,10 @@
 
     function closeSearch(refocus) {
       var old = doc.getElementById('wsSearchPop'); if (!old) return;
-      old.remove(); doc.removeEventListener('click', onSearchOutside, true); doc.removeEventListener('keydown', onSearchKey);
+      old.remove(); behind(); doc.removeEventListener('click', onSearchOutside, true); doc.removeEventListener('keydown', onSearchKey);
       if (refocus) doc.getElementById('wsSearchBtn').focus();
     }
-    function onSearchOutside(e) { var m = doc.getElementById('wsSearchPop'); if (m && !m.contains(e.target) && !doc.getElementById('wsSearchBtn').contains(e.target)) closeSearch(false); }
+    function onSearchOutside(e) { var m = doc.getElementById('wsSearchPop'); if (m && !m.contains(e.target) && !doc.getElementById('wsSearchBtn').contains(e.target)) closeSearch(small()); }
     function onSearchKey(e) { if (e.key === 'Escape') closeSearch(true); }
     /* The search itself: an input and its results drawn into host. The header's pop-up and the phone's box on the Overview are both this.
          o = { q, res     the ids of the input and of the results
@@ -703,12 +704,12 @@
     me.setAttribute('aria-haspopup', 'true'); me.setAttribute('aria-expanded', 'false');
     function closeMenu(refocus) {
       var old = doc.getElementById('wsMenu'); if (!old) return;
-      old.remove(); me.setAttribute('aria-expanded', 'false');
+      old.remove(); behind(); me.setAttribute('aria-expanded', 'false');
       doc.removeEventListener('keydown', onKey); doc.removeEventListener('click', onOutside, true);
       if (refocus) me.focus();
     }
     function onKey(e) { if (e.key === 'Escape') closeMenu(true); }
-    function onOutside(e) { var m = doc.getElementById('wsMenu'); if (m && !m.contains(e.target) && !me.contains(e.target)) closeMenu(false); }
+    function onOutside(e) { var m = doc.getElementById('wsMenu'); if (m && !m.contains(e.target) && !me.contains(e.target)) closeMenu(small()); }
     me.addEventListener('click', function () {
       if (doc.getElementById('wsMenu')) { closeMenu(false); return; }
       var m = doc.createElement('div'); m.className = 'menu'; m.id = 'wsMenu';

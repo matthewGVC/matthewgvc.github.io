@@ -49,7 +49,7 @@
   function html(o, opt) {
     var t = tile(o && o.name), w = opt && opt.w || 240, at = src(o && o.cover, w), at2 = at && w < 960 ? src(o.cover, w * 2) : '';
     return '<span class="pic' + (opt && opt.cls ? ' ' + opt.cls : '') + '" aria-hidden="true"><span class="pic-n' + (t.word ? ' word' : '') + '" data-raw><b>' + esc(t.big) + '</b>' + (t.small ? '<small>' + esc(t.small) + '</small>' : '') + '</span>' +
-      (at ? '<img src="' + esc(at) + '"' + (at2 ? ' srcset="' + esc(at) + ' 1x, ' + esc(at2) + ' 2x"' : '') + ' alt=""' + (opt && opt.eager ? '' : ' loading="lazy"') + ' decoding="async" onerror="this.remove()">' : '') + '</span>';
+      (at ? '<img src="' + esc(at) + '"' + (at2 ? ' srcset="' + esc(at) + ' 1x, ' + esc(at2) + ' 2x"' : '') + ' alt=""' + (opt && opt.eager ? '' : ' loading="lazy"') + ' decoding="async" onerror="if(this.srcset)this.removeAttribute(\'srcset\');else this.remove()">' : '') + '</span>';
   }
 
   return { WIDTHS: WIDTHS, BUCKET: BUCKET, isElliman: isElliman, file: file, src: src, tile: tile, html: html };

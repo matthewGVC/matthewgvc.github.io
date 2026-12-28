@@ -72,7 +72,7 @@
     if (!b) return;
     var own = tab(d.page), home = tab(d.nav), under = home && home.classList.contains('ph-off');
     b.hidden = !d.page || !tab('more') || !!(own && !own.classList.contains('ph-off'));
-    b.setAttribute('href', under || !home || home === own ? root + 'more/' : home.getAttribute('href'));
+    b.setAttribute('href', under || !d.nav ? root + 'more/' : home ? home.getAttribute('href') : root);   // a tab this person hasn't got (an agent's Resell): the Overview
   }
 
   function take(tpl) {
@@ -87,6 +87,7 @@
       if (!key || key !== keyNow()) { drop(); return; }   // signed out, someone else, or View as just changed
       var c = top.cloneNode(true);
       c.querySelectorAll('#wsMenu,#wsSearchPop,.sh-top,.sh-dim').forEach(function (el) { el.remove(); });
+      c.querySelectorAll('[inert]').forEach(function (el) { el.removeAttribute('inert'); });
       c.querySelector('#wsTitle').textContent = '';
       c.querySelectorAll('[aria-expanded]').forEach(function (el) { el.setAttribute('aria-expanded', 'false'); });
       c.querySelectorAll('[aria-current]').forEach(function (el) { el.removeAttribute('aria-current'); });

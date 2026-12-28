@@ -116,8 +116,13 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
       check(name + ': on the screen, edge to edge, with a Close button', [Math.round(box.x), Math.round(box.width), await p.isVisible(panel + ' .sh-x')], [0, 390, true]);
       await p.click(panel + ' .sh-x'); await p.waitForTimeout(400);
       check(name + ': Close closes it, and focus goes back', [await at(), await p.evaluate(s => document.activeElement === document.querySelector(s), opener)], [0, true]);
-      await p.click(opener); await p.waitForSelector(panel); await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-      check(name + ': Escape closes it', await at(), 0);
+      await p.click(opener); await p.waitForSelector(panel);
+      check(name + ': the page behind can\'t be reached while it is up, and the focus is in it', await p.evaluate(s => [document.querySelector('main').inert, document.querySelector('.nav').inert, document.querySelector(s).contains(document.activeElement)], panel), [true, true, true]);
+      await p.keyboard.press('Escape'); await p.waitForTimeout(400);
+      check(name + ': Escape closes it, and the page can be used again', [await at(), await p.$$eval('[inert]', e => e.length)], [0, 0]);
+      if (name === 'search') continue;   // it fills the screen: there is no outside
+      await p.click(opener); await p.waitForSelector(panel); await p.waitForTimeout(350); await p.mouse.click(195, 30); await p.waitForTimeout(400);
+      check(name + ': a tap outside closes it, and focus goes back', [await at(), await p.evaluate(s => document.activeElement === document.querySelector(s), opener)], [0, true]);
     }
     const sheet = () => p.locator('dialog.sheet').count();
     const tile = p.locator('#need [data-tile]').first(), n = parseInt(await tile.innerText(), 10);
@@ -153,11 +158,35 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     check('photos that aren\'t there: no broken picture, the number shows', await t.page.$$eval('#jobs .hc .pic', e => { const v = e.filter(x => x.getBoundingClientRect().top < innerHeight); return [v.length > 0, v.every(x => !x.querySelector('img') && x.querySelector('.pic-n').textContent.trim() !== '')]; }), [true, true]);
     await t.ctx.close();
 
+    /* ---------- the list keeps what a person picked ---------- */
+    t = await open(browser, {}); p = t.page;
+    const on = () => p.$$eval('#chips button[aria-pressed="true"]', b => b.map(x => x.dataset.f)), turn = async w => { await p.setViewportSize({ width: w, height: 844 }); await p.waitForTimeout(200); };
+    check('a phone opens on Active', await on(), ['live']);
+    await turn(1000); check('made wide with nothing picked: every listing, as a computer opens', await on(), ['all']);
+    await turn(390); await p.click('#chips button[data-f="all"]'); await turn(1000); await turn(390);
+    check('turned over and back, the list a person picked stays', await on(), ['all']);
+    await p.selectOption('#mktPick', 'NJ'); await p.waitForSelector('[data-clear]'); await p.click('[data-clear]');
+    check('Show everything puts the market back too', [await p.$eval('#mktPick', s => s.value), await p.textContent('#mktNow')], ['', await p.$eval('#mktPick option', o => o.textContent)]);
+    await t.ctx.close();
+    const LINES = ROWS(); LINES.properties[2].match = { list: [{ code: 'M1', key: 'M1', text: 'No folder.', fixAt: 'Drive', who: [], since: day(-1) }], dismissed: {} };
+    LINES.pitches = [{ id: 'q1', slug: 'pitch-1', label: '55 Example St', market: 'NYC', outcome: 'open', pitched_on: day(-5), core: { address: '55 Example St' }, match: { list: [{ code: 'M1', key: 'M1', text: 'No folder.', fixAt: 'Drive', who: [], since: day(-1) }], dismissed: {} } }];
+    for (const who of ['owner', 'marketing', 'ops']) {
+      t = await open(browser, { who, rows: LINES }); p = t.page;
+      check(who + ': the tile counts the lines the badge on More does', [await p.$eval('#mmTotal b', b => b.textContent) === await p.$eval('.nav a[data-nav="more"]', a => a.dataset.count), +(await p.$eval('#mmTotal b', b => b.textContent)) > 0], [true, true]);
+      await t.ctx.close();
+    }
+    t = await open(browser, { who: 'agent', path: '/workspace/job/?listing=home-1' });
+    check('Back on a listing opened by itself: an agent\'s Overview, for they have no Resell', await t.page.$eval('#wsBack', a => new URL(a.href).pathname), '/workspace/');
+    await t.ctx.close();
+
     /* ---------- the tour ---------- */
     for (const who of ['owner', 'agent', 'opsFL']) {
       t = await open(browser, { who }); p = t.page;
       const W = WHO[who];
       check(who + ': every step of the tour has its place on a phone', await p.evaluate(w => window.GVC_WALK.missing('overview', w), W), []);
+      const told = []; await p.evaluate(w => window.GVC_WALK.start('overview', w), W);
+      for (let i = 0; i < 20 && await p.locator('.walk').count(); i++) { told.push(await p.textContent('.walk h3')); await p.click('.walk [data-w=next]'); }
+      check(who + ': the tour speaks of the Cheat Sheet and Errors only to those who have them', [told.includes('Cheat Sheet'), told.includes('Errors')], [who !== 'opsFL', who !== 'agent']);
       await t.ctx.close();
     }
   } catch (e) { failures.push('  - stopped: ' + e.stack); }

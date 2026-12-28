@@ -102,7 +102,10 @@
   }
   function shown(el) { return !!(el && !el.hidden && el.getClientRects().length); }
   /* a step may name a phone's place for the same thing (`phone`); the first of its places on screen is the one */
-  function find(s) { return [].concat(s.target, s.phone || []).map(function (q) { return doc.querySelector(q); }).filter(shown)[0] || null; }
+  function find(s) {
+    if (!doc.querySelector(s.target)) return null;   // not this person's (no Cheat Sheet, say): More is no place for it either
+    return [].concat(s.target, s.phone || []).map(function (q) { return doc.querySelector(q); }).filter(shown)[0] || null;
+  }
   function missing(page, who) {
     return forWho(page, who).filter(function (s) { return !s.optional && !find(s); }).map(function (s) { return s.id; });
   }

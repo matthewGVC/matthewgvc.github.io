@@ -1728,8 +1728,8 @@ function part(n) {
       const r = GVC_WALK.offer('overview', { role: 'team' }); localStorage.setItem('gvc.walk.overview', String(GVC_WALK.VERSION)); return r;
     }), false);
     await t.page.click('#wsMe');
-    check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button', b => b.map(x => x.textContent)), ['Show me around', 'Connect Drive', 'Sign out']);   // stage 8 (call 4): for everyone but Matt the Drive button lives in the account menu
-    await t.page.click('#wsMenu button');
+    check('tour: Show me around is in the account menu', await t.page.$$eval('#wsMenu button:not(.sh-x)', b => b.map(x => x.textContent)), ['Show me around', 'Connect Drive', 'Sign out']);   // stage 8 (call 4): for everyone but Matt the Drive button lives in the account menu
+    await t.page.click('#wsMenu button:not(.sh-x)');
     check('tour: …and starts it again', !!(await t.page.$('.walk')), true);
     // offering it counts as seen at once: leaving mid-tour (open a job, reload) must not bring it back each visit
     await t.page.keyboard.press('Escape');
@@ -2038,7 +2038,7 @@ function part(n) {
     const k6 = await keyOf(tk.page, '<img src=x onerror="window.__xss=1">');
     check('key date: a date past two weeks still shows on the row, in the quiet colour (the card leaves it out)', [k6.cls, k6.text], ['pj-d soft', 'Listing ' + await fmt(tk.page, dayAt(20))]);
     check('warn words, owner: No folder, Folder moved, none when the links are fine; the error count is on the row', [k2.warn, k3.warn, k1.warn, k1.errs], ['No folder', 'Folder moved', '', '4 to fix']);
-    check('overview: a row is one line: thumb, name, date, meta, faces, errors, and no track, per-row date list, ticks, or construction bar', await tk.page.$$eval('#jobs .pj', els => [els.every(e => e.querySelector('.thumb') && e.querySelector('.pj-n b') && e.querySelector('.pj-d') && e.querySelector('.pj-m')),
+    check('overview: a row is one line: thumb, name, date, meta, faces, errors, and no track, per-row date list, ticks, or construction bar', await tk.page.$$eval('#jobs .pj', els => [els.every(e => e.querySelector('.pic') && e.querySelector('.pj-n b') && e.querySelector('.pj-d') && e.querySelector('.pj-m')),
       els.filter(e => e.querySelector('.track, .dates, .dmk, .pj-sync, .cons, .prog')).length, document.querySelectorAll('.own-end').length]), [true, 0, 0]);
     /* the owner's cards: what is late in Needs you, oldest first and red; every date in the next two weeks beside it */
     const up = await upLines(tk.page);
@@ -2160,14 +2160,14 @@ function part(n) {
     /* a phone, 375 px: no sideways scroll, the cards above the listings, everything tall enough to tap */
     tk = await open(browser, { rows: RK(), viewport: { width: 375, height: 844 } });
     const ph = await tk.page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, up: document.getElementById('upCard').getBoundingClientRect().top, jobs: document.querySelector('section[aria-labelledby="pipe-h"]').getBoundingClientRect().top,
-      lines: ['need', 'up'].map(id => [...document.querySelectorAll('#' + id + ' .ln')].filter(e => e.offsetParent !== null).length), low: [...document.querySelectorAll('.ov-cards .ln, #chips button, .ov-sort, .pj, .ov-more')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.9).map(e => e.className + ' ' + e.getBoundingClientRect().height), meta: getComputedStyle(document.querySelector('#jobs .pj-m')).display,
-      wide: [...document.querySelectorAll('#jobs .pj, .ov-cards .ln')].filter(e => e.getBoundingClientRect().right > 376).length }));
+      lines: ['#need .nt', '#up .dc'].map(q => [...document.querySelectorAll(q)].filter(e => e.offsetParent !== null).length > 0), low: [...document.querySelectorAll('.nt, .dc, #chips button, .ov-sort, .hc, .pj, .ov-more')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.9).map(e => e.className + ' ' + e.getBoundingClientRect().height), meta: getComputedStyle(document.querySelector('#jobs .hc .pj-m, #jobs .hc .hc-m, #jobs .hc')).display,
+      wide: [...document.querySelectorAll('#jobs .hc, #jobs .pj, .nt')].filter(e => e.getBoundingClientRect().right > 376).length }));
     check('phone, 375 px: no sideways scroll and no row wider than the screen', [ph.scroll <= 376, ph.wide], [true, 0]);
     check('phone, 375 px: the cards sit above the listings', ph.up < ph.jobs, true);
-    check('phone, 375 px: the cards\' lines show, everything to tap is 44px high, and the row keeps its line with the place and the price', [ph.lines, ph.low, ph.meta !== 'none'], [[2, 3], [], true]);
+    check('phone, 375 px: the tiles, the dates and the homes show, and everything to tap is 44px high', [ph.lines, ph.low, ph.meta !== 'none'], [[true, true], [], true]);
     check('phone, 375 px: no page errors', tk.errors, []);
     const boxes = p => p.evaluate(() => [...document.querySelectorAll('main input[type=search], main #wsSearch')].filter(e => e.getClientRects().length).map(e => e.id));
-    check('phone, 390 px: the owner keeps the job list\'s own filter, and has no search box at the top', await boxes(tk.page), ['wsSearch']);
+    check('phone, 390 px: the owner searches from the bar, with no box in the page', [await boxes(tk.page), await tk.page.isVisible('#wsSearchBtn')], [[], true]);
     await tk.ctx.close();
     tk = await open(browser, { rows: RK(), members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], viewport: { width: 390, height: 844 } });
     check('phone, 390 px: an agent has one search box, at the top, and the job list\'s own filter steps aside', await boxes(tk.page), ['wsFindQ']);
@@ -2553,7 +2553,7 @@ function part(n) {
     check('since: the fold opens in place: twenty lines, then "and more" as a link to Resell; the button is gone and the keyboard is on the first opened line',
       [(await lines(t.page)).length, (await lines(t.page))[20], await t.page.$eval('#sinceList > a:last-child', a => a.getAttribute('href')), await visible(t.page, '#sinceList button'), await t.page.evaluate(() => document.activeElement.textContent)],
       [21, 'and more', 'jobs/', false, '4 Many Mews 1 detail updated']);
-    await t.page.fill('#wsSearch', 'many');
+    await t.page.click('#chips button[data-f="all"]');
     check('since: it stays open across a redraw', [(await lines(t.page)).length, await visible(t.page, '#sinceList button')], [21, false]);
     await t.ctx.close();
     t = await open(browser, { rows: MANY(23, true), members: [KATIE] });
@@ -2677,6 +2677,10 @@ function part(n) {
     check('showings line: at most five addresses, then "and more"', (await see(many)).slice(0, 2).map(x => Array.isArray(x) ? [x.length, x[5]] : x), ['7 showings Need feedback', [6, 'and more']]);
     t = await open(browser, { rows: SW(), viewport: { width: 375, height: 812 } });
     check('showings line, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+    await t.page.click('#need [data-tile="fb"]');
+    check('showings line, 375 px: its tile opens the homes, each a way to its showings', await t.page.$$eval('dialog.sheet .ln', els => [els.length > 0, els.every(e => /#showingsCard$/.test(e.getAttribute('href')))]), [true, true]);
+    await t.ctx.close();
+    t = await open(browser, { rows: SW() });
     await t.page.click('#fbWait summary');
     if (process.env.SHOTS) await (await t.page.$('#needCard')).screenshot({ path: process.env.SHOTS + '/overview-line.png' });
     await t.page.click('#mkt [data-v="NYC"]'); await t.page.click('#mkt [data-v=""]');

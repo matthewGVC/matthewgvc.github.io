@@ -8,7 +8,7 @@
 
      keep(client, opts)  → { made, had, cleared, failed, left }
 
-   Caps: PHOTOS a run, BYTES a photo, one try each, and STOP failures end the run. The rest wait for the next day.
+   Caps: PHOTOS a run, BYTES a photo, one try each, 30 seconds to make a photo's copies, and STOP failures in a row end the run. The rest wait for the next day.
    ============================================================ */
 'use strict';
 
@@ -30,17 +30,21 @@ async function fetchPhoto(url, doFetch) {
 
 /* one photo at each width, as WebP (never made larger than it is) */
 async function shrink(page, data) {
-  const out = await page.evaluate(async ({ data, widths }) => {
+  const out = await page.evaluate(async ({ data, widths, max }) => {
     const img = new Image(); img.src = data; await img.decode();
     return Promise.all(widths.map(async w => {
       const k = Math.min(1, w / img.naturalWidth), c = document.createElement('canvas');
       c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, c.width, c.height);
-      return c.toDataURL('image/webp', 0.76);
+      const good = c.toDataURL('image/webp', 0.76);
+      return good.length * 3 / 4 < max ? good : c.toDataURL('image/webp', 0.5);   // the bucket takes 300 KB a file
     }));
-  }, { data, widths: PHOTO.WIDTHS });
+  }, { data, widths: PHOTO.WIDTHS, max: 290000 });
   return out.map(u => { if (!/^data:image\/webp;base64,/.test(u)) throw new Error('no WebP copy'); return Buffer.from(u.split(',')[1], 'base64'); });
 }
+
+/* a photo the browser never finishes with doesn't hold up the desktop app */
+function soon(p) { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('too slow')), 30000); })]).finally(() => clearTimeout(t)); }
 
 async function keep(client, opts) {
   const o = opts || {}, out = { made: 0, had: 0, cleared: 0, failed: 0, left: 0 };
@@ -53,19 +57,19 @@ async function keep(client, opts) {
   const want = [...covers].filter(u => files(u).some(f => !there.has(f)));
   out.had = covers.size - want.length;
 
-  let browser = null, page = null, tried = 0;
+  let browser = null, page = null, tried = 0, inRow = 0;
   try {
     for (const u of want) {
-      if (tried >= PHOTOS || out.failed >= STOP) { out.left++; continue; }
+      if (tried >= PHOTOS || inRow >= STOP) { out.left++; continue; }
       tried++;
       try {
         const data = await fetchPhoto(u, o.fetch);
-        if (!data) { out.failed++; continue; }
+        if (!data) { out.failed++; inRow++; continue; }
         if (!page && !o.shrink) { browser = await require('playwright').chromium.launch(); page = await browser.newPage(); }
-        const made = await (o.shrink || (d => shrink(page, d)))(data), names = files(u);
+        const made = await (o.shrink || (d => soon(shrink(page, d))))(data), names = files(u);
         for (let i = 0; i < names.length; i++) if (!there.has(names[i])) await client.upload(PHOTO.BUCKET, names[i], made[i], 'image/webp');
-        out.made++;
-      } catch (e) { out.failed++; }
+        out.made++; inRow = 0;
+      } catch (e) { out.failed++; inRow++; }
     }
   } finally { if (browser) await browser.close(); }
 

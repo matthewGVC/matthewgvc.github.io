@@ -668,10 +668,12 @@
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
     });
-    // a development shows the first of its homes that has a photo
+    // a development shows the first of its open homes that has a photo: only an open home's has a small copy (helper/de/cover-copies.js)
     jobs.forEach(function (j) {
       if (j.type !== 'development' || j.cover) return;
-      var h = (rows.properties || []).filter(function (p) { return (p.dev_project_id === j.id || (j.house && p.id === j.house.id)) && p.de && p.de.cover; })[0];
+      var h = (rows.properties || []).filter(function (p) {
+        return (p.dev_project_id === j.id || (j.house && p.id === j.house.id)) && p.de && p.de.cover && ['Prep', 'Live', 'Accepted offer', 'In contract'].indexOf(p.stage) !== -1;
+      })[0];
       j.cover = h ? h.de.cover : null;
     });
     jobs.forEach(function (j) { j.sync = syncOf(j); });

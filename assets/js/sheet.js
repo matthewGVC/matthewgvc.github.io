@@ -5,6 +5,8 @@
      GVC_SHEET.dress(el, close, title)   gives a panel the page already has (the account menu, the search, the sync rows) its title, its
                                          Close button and the drag. On a computer that top is not drawn, and the panel is as it was.
 
+     GVC_SHEET.undress()          when that panel closes: the page behind it can be used again.
+
    It closes by its Close button, a tap outside, Escape, or a drag down. A drag follows the finger and may be taken back.
    ============================================================ */
 (function (global) {
@@ -50,12 +52,30 @@
     el.style.animation = 'none'; el.style.transform = el.style.transform || 'translateY(0)'; void el.offsetHeight; el.style.transform = 'translateY(100%)';
   }
 
+  /* a dressed panel is a dialog while it is up on a phone: the page behind it can't be reached until undress() */
+  var held = null;
+  function undress() {
+    if (!held) return;
+    held.off.forEach(function (x) { x.inert = false; }); ['role', 'aria-modal', 'aria-label', 'tabindex'].forEach(function (a) { held.el.removeAttribute(a); }); held = null;
+  }
+  function hold(el, title) {
+    undress();
+    if (global.innerWidth > 720) return;
+    held = { el: el, off: [] };
+    for (var x = el; x.parentElement && x !== doc.body; x = x.parentElement) [].forEach.call(x.parentElement.children, function (s) {
+      if (s === x || s.inert || s.classList.contains('sh-dim') || /^(SCRIPT|STYLE|LINK)$/.test(s.tagName)) return;
+      s.inert = true; held.off.push(s);
+    });
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', title || ''); el.setAttribute('tabindex', '-1');
+    el.focus({ preventScroll: true });
+  }
+
   function dress(el, close, title) {
     var old = el.querySelector(':scope > .sh-top'), was = el.previousElementSibling; if (old) old.remove();
     el.parentNode.querySelectorAll(':scope > .sh-dim').forEach(function (d) { if (d !== was) d.remove(); });
     if (!was || !was.classList.contains('sh-dim')) { was = doc.createElement('div'); was.className = 'sh-dim'; el.parentNode.insertBefore(was, el); }   // the dark behind it, which also takes the tap outside
     el.style.animation = ''; el.style.transform = '';
-    var t = topOf(title, close); el.insertBefore(t, el.firstChild); drag(t, el, close);
+    var t = topOf(title, close); el.insertBefore(t, el.firstChild); drag(t, el, close); hold(el, title);
   }
 
   function open(o) {
@@ -64,12 +84,12 @@
     d.setAttribute('aria-label', o.title || '');
     if (o.node) box.appendChild(o.node); else box.innerHTML = o.html || '';
     d.append(t, box); doc.body.appendChild(d);
-    d.addEventListener('click', function (e) { if (e.target === d) leave(d, shut); });   // the dark around it
+    d.addEventListener('click', function (e) { if (e.target === d && e.clientY < d.getBoundingClientRect().top) leave(d, shut); });   // the dark above it, not its own edge
     d.addEventListener('cancel', function (e) { e.preventDefault(); leave(d, shut); });
     d.addEventListener('close', function () { d.remove(); if (o.onClose) o.onClose(); });
     drag(t, d, shut); d.showModal();
     return d;
   }
 
-  global.GVC_SHEET = { open: open, dress: dress };
+  global.GVC_SHEET = { open: open, dress: dress, undress: undress };
 })(window);

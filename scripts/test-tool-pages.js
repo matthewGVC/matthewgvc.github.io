@@ -25,7 +25,7 @@ function check(name, got, want) {
       const f = path.join(dir, e.name);
       if (e.isDirectory()) walk(f);
       else if (/\.(js|html)$/.test(e.name)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => {
-        if (/\$\s?[23](\.\d)?\s?(B\b|\+?\s?billion)|\b[56]0\+? years/i.test(l)) typed.push(path.relative(ROOT, f).replace(/\\/g, '/') + ':' + (i + 1));
+        if (/\$\s?[23](\.\d)?\s?(B\b|\+?\s?billion)|\b(20\+|[56]0\+?) years/i.test(l)) typed.push(path.relative(ROOT, f).replace(/\\/g, '/') + ':' + (i + 1));
       });
     }
   })(path.join(ROOT, 'tools'));
@@ -106,6 +106,7 @@ function check(name, got, want) {
   {
     const n = await open('nyc-pitch'), p = n.page, dirty = () => p.evaluate(() => GVC_UNSAVED.isDirty());
     check('pitch: opened and left alone, nothing to lose', await dirty(), false);
+    check('pitch: the testimonials page gives the team\'s years as everywhere else', /throughout our 50\+ years of combined experience in real estate/.test(await p.textContent('#pages')), true);
     await p.click('#rosterPick button >> nth=0'); await p.waitForTimeout(200);
     check('pitch: an agent picked is work to lose', await dirty(), true);
     await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));

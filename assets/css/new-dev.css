@@ -106,6 +106,19 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-pl{grid-template-columns:minmax(140px,1.4fr) minmax(200px,2fr)}
   .nd-pl-age{grid-column:1/-1;justify-content:flex-start;text-align:left}
 }
+/* a computer's row: every part at one height, and an arrow, because the whole row opens the development (Matt, 2026-12-28) */
+@media (min-width:721px){
+  .nd-row:has(.nd-name a){padding-right:44px}
+  .nd-row:has(.nd-name a)::after{content:"";position:absolute;right:20px;top:calc(50% - 4px);width:8px;height:8px;border:solid var(--gvc-muted);border-width:2px 2px 0 0;transform:rotate(45deg)}
+  .nd-name a::after{content:"";position:absolute;inset:0}
+  .nd-row:hover:has(.nd-name a){background:var(--gvc-surface-2)}
+  .nd-units a,.nd-err a,.nd-lot a,.nd-row [title]{position:relative;z-index:1}
+}
+@media (min-width:1312px){
+  .nd-row{align-items:center}
+  .nd-row > .pic{top:calc(50% - 30px)}
+  .nd-units,.nd-done,.nd-err{padding-top:0}
+}
 @media (max-width:1311px){   /* a row with its picture needs this much for one line beside the side panel and a scrollbar */
   .nd-row{grid-template-columns:minmax(140px,1fr) minmax(280px,3fr) minmax(90px,.8fr);}
   /* the name takes the whole first line, so the pipeline's words (section, target, age) sit on one line under the name and town, not wrapped in a narrow column beside the lifeline */

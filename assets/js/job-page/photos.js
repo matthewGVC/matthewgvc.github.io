@@ -29,7 +29,7 @@
    file is gone shows "Missing on Drive" and stays until removed. A photo is
    never shown by its file name (Matt, 11-03): "Photo 3" is its place in its
    folder in name order (the order the pieces use), with its thumbnail;
-   without Drive here, its set's name ("Edits photo").
+   without Drive here, its set's name ("Edited photo").
    ============================================================ */
 (function (global) {
   'use strict';
@@ -54,13 +54,13 @@
   var nums = {};         // path → its place in its folder, in name order ("Photo 3")
 
   function base(p) { return String(p || '').split('/').pop(); }
-  /* a photo in plain words: its place in its folder once read, else its set's name ("Edits photo"),
+  /* a photo in plain words: its place in its folder once read, else its set's name ("Edited photo"),
      else the folder it is in */
   function label(path) {
     if (nums[path]) return 'Photo ' + nums[path];
     var dir = String(path || '').split('/').slice(-2, -1)[0];
     var set = dir && SET_LABEL[global.GVC_DRIVE_RULES.photoSet(dir)];
-    if (set) return set + ' photo';
+    if (set) return ({ Edits: 'Edited', Finals: 'Final', Selects: 'Selected' }[set] || set) + ' photo';
     return dir && !/^photos$/i.test(dir) ? dir.charAt(0).toUpperCase() + dir.slice(1).toLowerCase() + ' photo' : 'Photo';
   }
   function number(dir, entries) {

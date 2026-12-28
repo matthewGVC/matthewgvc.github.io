@@ -187,8 +187,8 @@ function part(n) {
   /* a script that didn't arrive (Jonathan, 2026-12-17, 69 W9 - 12E): each page says so in plain words with a reload link, never a code message and never
      the loading shapes for good; with the shell itself missing, the page's own inline line says the same */
   const SAID = (title) => title + ' couldn\'t loadPart of the page didn\'t arrive. Reload the page';
-  for (const [title, path, script] of [['The overview', '/workspace/', 'workspace-data.js'], ['The jobs', '/workspace/jobs/', 'workspace-data.js'], ['The Errors page', '/workspace/match/', 'match-check.js'],
-    ['The developments', '/workspace/new-dev/', 'new-dev-board.js'], ['The overview', '/workspace/', 'workspace-shell.js'], ['The jobs', '/workspace/jobs/', 'workspace-shell.js']]) {
+  for (const [title, path, script] of [['The overview', '/workspace/', 'workspace-data.js'], ['The listings', '/workspace/jobs/', 'workspace-data.js'], ['The Errors page', '/workspace/match/', 'match-check.js'],
+    ['The developments', '/workspace/new-dev/', 'new-dev-board.js'], ['The overview', '/workspace/', 'workspace-shell.js'], ['The listings', '/workspace/jobs/', 'workspace-shell.js']]) {
     t = await open(browser, { path, block: [script] });
     const said = await text(t.page, '#couldntLoad');
     check(title + ' (' + path + ') with ' + script + ' missing: plain words and a reload link, no code message, no loading shapes left',
@@ -416,7 +416,7 @@ function part(n) {
   check('the database refuses a read: plain message, a way on, no migration numbers', [/^The overview couldn't load.*Reload the page$/s.test(await text(t.page, '#gate')), /migration|\b000\d\b/i.test(await text(t.page, '#gate'))], [true, false]);
   await t.ctx.close();
   t = await open(browser, { rows: rowsFor({ properties: [], pitches: [], dev_projects: [], changes: [], todos: [] }) });
-  check('empty database', [(await text(t.page, '#jobs')).includes('ready but empty'), await p.evaluate(() => 1).catch(() => 1), t.errors], [true, 1, []]);
+  check('empty database', [(await text(t.page, '#jobs')).includes('Listings show here once the first one is read in.'), await p.evaluate(() => 1).catch(() => 1), t.errors], [true, 1, []]);
   check('empty: no NaN anywhere on the board', (await text(t.page, '#board')).includes('NaN'), false);
   // the account menu works from the keyboard
   await t.page.click('#wsMe');
@@ -580,13 +580,14 @@ function part(n) {
     // Undo works each time, not only the first; and a Bring back that fails never offers Undo for another line
     R = rowsFor(); t = await open(browser, { path: '/workspace/match/', rows: R });
     const p1 = R.properties.find(x => x.id === 'p1');
+    t.page.on('request', r => { if (r.method() === 'PATCH') p1.match.dismissed = JSON.parse(r.postData()).match.dismissed; });   // the row holds what was saved, as the database does
     for (const turn of ['first', 'second']) {
       await tapMenu(t.page, '.mline[data-key="M3"] [data-dismiss]'); await t.page.fill('.mline[data-key="M3"] input.reason', turn);
-      p1.match.dismissed = { M3: HID }; await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#didUndo:not([hidden])');
+      await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#didUndo:not([hidden])');
       check('undo: can be pressed, the ' + turn + ' time', await t.page.evaluate(() => [document.getElementById('didUndo').disabled, document.activeElement.id]), [false, 'didUndo']);
       const sent = t.writes.length; await t.page.keyboard.press('Enter'); await t.page.waitForFunction(() => document.getElementById('didT').textContent === 'Back on the list.');
       check('undo: saves, the ' + turn + ' time', t.writes.length - sent, 2);
-      p1.match.dismissed = {}; await t.page.evaluate(() => document.getElementById('didOk').click());
+      await t.page.evaluate(() => document.getElementById('didOk').click());
     }
     await t.ctx.close();
     R = withHid();
@@ -1363,7 +1364,7 @@ function part(n) {
   check('New Dev: the board, developments only', await t.page.$$eval('.nd-row .nd-name a', as => as.map(a => a.textContent.trim())), ['619 Example Ave']);
   check('New Dev: the six phases, the headline and the footer', [await t.page.$$eval('.nd-row .nd-seg b', bs => bs.map(b => b.textContent)), await t.page.$eval('#ndHead', e => e.textContent.length > 0), await t.page.$eval('#ndFoot', e => e.textContent)],
     [['Land & plans', 'Design', 'Launch', 'Selling', 'Build', 'Done'], true, '1 development']);
-  check('New Dev: its Errors line counted', await t.page.$eval('.nd-row .nd-err', e => e.textContent), '1 error');
+  check('New Dev: its Errors line counted', await t.page.$eval('.nd-row .nd-err', e => e.textContent), '1 to fix');
   check('New Dev: the page never swaps its own count in beside Errors (the shell keeps the whole workspace\'s)', await t.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), null);
   check('New Dev: the tab is current', await t.page.$eval('.nav a[aria-current="page"]', a => a.textContent.trim()), 'New Dev');
   check('New Dev: no page errors', t.errors, []);
@@ -1502,7 +1503,7 @@ function part(n) {
     const r404 = await rowsNamed(t.page, '404 Place Ave 5C');
     check('one row for a sale and a rental, with both chips', [r404.length, r404[0] && r404[0].chips], [1, ['In contract', 'Rental · Live']]);
     check('the row opens the sale', r404[0] && r404[0].href, 'job/?listing=404-sale');
-    check('the row\'s errors count every live deal on it', r404[0] && r404[0].right, '2 errors');
+    check('the row\'s errors count every live deal on it', r404[0] && r404[0].right, '2 to fix');
     check('no group heading for a stage that only a purchase has (Off market is under Archived)', (await ovGroups(t.page)).map(g => g[0]).includes('other'), false);
     check('a Lead with no pitch date reads Lead in the date column', (await rowsNamed(t.page, '90 Lead St')).map(r => [r.chips, r.note, r.href]),
       [[[], 'Lead', 'job/?listing=90-lead']]);
@@ -1701,11 +1702,11 @@ function part(n) {
     check('tour: not by itself under a test browser', await t.page.$('.walk'), null);
     await t.page.evaluate(() => GVC_WALK.start('overview', { role: 'team' }));
     check('tour: numbered, with a pointer (an agent\'s Overview tour opens on Needs you)', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk-n', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)],
-      ['Step 1 of 8', '1', 'Needs you']);
+      ['Step 1 of 7', '1', 'Needs you']);
     await t.page.click('.walk [data-w=next]');
     check('tour: then Next two weeks', await t.page.$eval('.walk h3', e => e.textContent), 'Next two weeks');
     await t.page.click('.walk [data-w=next]');
-    check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 3 of 8', 'Your listings first']);
+    check('tour: Next moves on, to the agent\'s own deals', [await t.page.$eval('.walk-of', e => e.textContent), await t.page.$eval('.walk h3', e => e.textContent)], ['Step 3 of 7', 'Your listings first']);
     check('tour: the Overview\'s steps, in order (Needs you, then Next two weeks, after the market buttons)', await t.page.evaluate(() => GVC_WALK.STEPS.overview.map(x => x.id)),
       ['find', 'findNear', 'market', 'toMake', 'needs', 'coming', 'ownFirst', 'jobs', 'search', 'searchOwn', 'newDev', 'cheat', 'calendar', 'calendarRead', 'errors', 'account']);
     check('tour: only the people with New Dev are told about homes coming to market nearby', await t.page.evaluate(() => ['NYC', 'NJ', 'FL'].map(m => GVC_WALK.steps('overview', { name: 'X', role: 'team', market: m }).map(s => s.id).filter(id => /^find/.test(id)))), [['find'], ['findNear'], ['findNear']]);
@@ -2048,9 +2049,9 @@ function part(n) {
     check('Overview: search with nothing found says so, and no group headings', [(await (async () => { await tk.page.fill('#wsSearch', 'zzzzz'); return text(tk.page, '#jobs'); })()).includes('No listings here'), (await ovGroups(tk.page)).length], [true, 0]);
     check('Overview: "Show everything" there brings the whole list back and empties the search', [await (async () => { await tk.page.click('#jobs [data-clear]'); return tk.page.inputValue('#wsSearch'); })(), (await ovNames(tk.page)).length > 1], ['', true]);
     /* Back from a listing: the search and the chip are as they were left */
-    await tk.page.click('[data-f="live"]'); await tk.page.fill('#wsSearch', '100 example');
+    await tk.page.click('[data-f="live"]'); await tk.page.fill('#wsSearch', '20 sample');
     { const was = await ovNames(tk.page); await tk.page.goto(BASE + '/workspace/guide/', { waitUntil: 'networkidle' }); await tk.page.goBack({ waitUntil: 'networkidle' }); await tk.page.waitForSelector('#jobs .pj');
-      check('Overview: Back brings the list back as it was left (the search and the chip)', [was.length > 0, await ovNames(tk.page), await tk.page.inputValue('#wsSearch'), await tk.page.$eval('[data-f="live"]', e => e.getAttribute('aria-pressed'))], [true, was, '100 example', 'true']); }
+      check('Overview: Back brings the list back as it was left (the search and the chip)', [was.length > 0, await ovNames(tk.page), await tk.page.inputValue('#wsSearch'), await tk.page.$eval('[data-f="live"]', e => e.getAttribute('aria-pressed'))], [true, was, '20 sample', 'true']); }
     await tk.ctx.close();
 
     /* the chips above the list: one group at a time, the pressed one says how many */

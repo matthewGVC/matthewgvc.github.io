@@ -104,7 +104,7 @@ const STUBS = `
   const show = (w, e, l) => as(w, 'select public.link_showing($1, $2)', [E[e], L[l]]);
   check('a showing tied to a listing: the listing is theirs, before and after', [ok(await show('ops', 'njFree', 'nj')), ok(await show('ops', 'njFree', 'ny')), ok(await show('ops', 'nyTied', 'nj')), ok(await show('opsNy', 'nyFree', 'ny')), ok(await show('adm', 'nyFree', 'ny'))], [true, false, false, true, true]);
 
-  const word = (w, e) => as(w, "select public.add_feedback($1, 'nice')", [e]), add = (w, l) => as(w, "select public.add_showing($1, current_date, '', 'nice', false)", [L[l]]);
+  const word = (w, e) => as(w, "select public.add_feedback($1, 'nice')", [e]), add = (w, l) => as(w, "select public.add_showing($1, (now() at time zone 'America/New_York')::date, '', 'nice', false)", [L[l]]);
   check('a loose showing of another market is not theirs to take', ok(await show('ops', 'nyFree', 'nj')), false);
   check('one with no market is', ok(await show('ops', 'noMarket', 'nj')), true);
   check('a showing written down, and what was said', [ok(await add('ops', 'nj')), ok(await add('ops', 'ny')), ok(await add('adm', 'ny')), ok(await word('ops', 'njTied')), ok(await word('ops', 'njFree')), ok(await word('ops', 'nyTied')), ok(await word('ops', 'nyFree')), ok(await word('opsNy', 'nyFree'))], [true, false, true, true, true, false, false, true]);

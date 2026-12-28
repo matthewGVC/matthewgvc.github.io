@@ -1248,10 +1248,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var ways = [];
     if (j.listingUrl && /^https:\/\//.test(j.listingUrl) && !/\/sales\/detail\//.test(j.listingUrl) && !W.offElliman(j)) ways.push(away('elliman', j.listingUrl, I('arrow') + 'Elliman'));
     if (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url)) ways.push(away('seLink', state.streeteasy.url, I('arrow') + 'StreetEasy'));
-    if (!PHONE.matches || kind === 'pitch') more = ways.concat(more);
+    // a menu for one link would only hide it
+    var lone = !more.length && ways.length === 1 ? ways[0].replace(I('arrow'), '') : '';
+    if (!lone && (!PHONE.matches || kind === 'pitch')) more = ways.concat(more);
     var acts = PHONE.matches && kind !== 'pitch' ? squares() : '<div class="acts">' + folder +
       // the Cheat Sheet, only where the market has one, for whoever may open it
-      (kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="b" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">Cheat Sheet</a>' : '') +
+      (kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="b" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">Cheat Sheet</a>' : '') + lone +
       (kind === 'dev' && asana ? away('asanaLink', j.asanaUrl, 'Asana') : '') +
       (dv && state.devJob && state.devJob.asanaUrl && !JP.slim ? away('asanaProject', state.devJob.asanaUrl, 'Asana') : '') +
       ((kind === 'dev' || dv) && state.budget ? away('budgetOpen', 'https://docs.google.com/spreadsheets/d/' + state.budget.sheet_id + '/edit', 'Budget') : '') +

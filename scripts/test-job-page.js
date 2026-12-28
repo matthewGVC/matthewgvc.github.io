@@ -1295,7 +1295,7 @@ function part(n) {
     await t.page.$$eval('#unitsCard tbody tr', rs => rs.map(r => [...r.cells].map(c => c.textContent.trim()).join(' | '))),
     await t.page.$$eval('#unitsCard tbody a', as => as.map(a => a.getAttribute('href'))), t.errors],
     ['1 for sale, 1 not listed yet',
-      ['House 1 | 4 bd / 3 + 1 half ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
+      ['House 1 | 4 bd / 3.5 ba | 3,100 sq ft | $2,400,000 | For sale | Open', 'House 2 |  |  | $2,500,000 | Not listed yet | Open'],
       ['../job/?listing=619-example-ave-house-1', '../job/?listing=619-example-ave-house-2'], []]);
   await t.ctx.close();
   /* stage 6, decision 47: a house that is over shows Elliman's close price or nothing; Elliman's own units keep their price */
@@ -2939,7 +2939,7 @@ function part(n) {
     await t.ctx.close();
     for (const [who, label] of [[AGENT, 'agent'], [SHARED, 'shared sign-in'], [MKT, 'marketing']]) {
       t = await seen(who, withSE()); p = t.page;
-      check('More, ' + label + ': no edit button of any kind (even with a StreetEasy link saved); ' + (who === MKT ? 'Open in Asana alone' : 'no menu is drawn'), [await p.$$eval('#moreMenu .more-pop > *', e => e.map(x => x.id)), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit, #agentsMore', e => e.length), t.errors], [who === MKT ? ['asanaLink'] : [], 0, []]);
+      check('More, ' + label + ': no edit button of any kind (even with a StreetEasy link saved); ' + (who === MKT ? 'StreetEasy and Open in Asana' : 'no menu is drawn for one link'), [await p.$$eval('#moreMenu .more-pop > *', e => e.map(x => x.id)), await p.$$eval('#link, #linkAsana, #linkDe, #archive, #seEdit, #agentsMore', e => e.length), t.errors], [who === MKT ? ['seLink', 'asanaLink'] : [], 0, []]);
       await t.ctx.close();
     }
 

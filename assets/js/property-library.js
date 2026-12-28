@@ -554,7 +554,7 @@
     try { var x = JSON.parse(global.sessionStorage.getItem(k)); return x && Array.isArray(x.rows) && Math.abs(Date.now() - x.at) < KEPT_FOR ? x : null; } catch (e) { return null; }
   }
   function writeKept(k, x) {
-    if (!k || !session) return;   // signed out while it was read
+    if (!session) return;   // signed out while it was read
     try { global.sessionStorage.setItem(k, JSON.stringify(x)); } catch (e) { try { global.sessionStorage.removeItem(k); } catch (e2) { /* no storage */ } }
   }
   function forgetKept() {
@@ -566,7 +566,8 @@
   function kept(path) {
     if (/[?&]select=([^&]*(\(|%28)|\*)/i.test(path)) return rest(path);   // another table's rows inside, or every column: a row's version doesn't speak for those
     return keptAt(path).then(function (k) {
-      var had = k && readKept(k);
+      if (!k) return rest(path);   // nobody's name on the pass: nothing is kept
+      var had = readKept(k);
       var whole = function () {
         return rest(picks(path)).then(function (rows) {
           rows = rows || [];
@@ -590,6 +591,10 @@
       });
     }).catch(function (e) { if (e && (e.signIn || e.reach)) throw e; return rest(path); });
   }
+
+  /* what the Overview, Listings and Errors draw: one wording, so the three share one kept copy. The server gives 1,000 changes at most */
+  function allListings() { return kept('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,photo_order,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'); }
+  function latestChanges() { return kept('/changes?select=id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,note,source&order=at.desc&limit=2000'); }
 
   /* ---------------- properties ---------------- */
 
@@ -1137,7 +1142,7 @@
     unitDisplay: unitDisplay, unitOf: unitOf,
     /* for tools with a table of their own (New Development): the one
        authenticated request path, and the photo shrink + content hash */
-    call: call, kept: kept, shrink: shrink, hashOf: hashOf,
+    call: call, kept: kept, allListings: allListings, latestChanges: latestChanges, shrink: shrink, hashOf: hashOf,
     /* the signed-in session's access token, refreshed when it has run out: the Calendar page hands it to
        the helper so the helper can ask Supabase who is asking (the owner's review list, stage 10) */
     accessToken: function () { return fresh().then(function (s) { return s.access_token; }); }

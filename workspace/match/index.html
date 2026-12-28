@@ -233,7 +233,7 @@
   }
   function read() {
     return Promise.all([
-      rest('/properties?select=id,slug,label,core,kind,market,side,stage,stage_source,de,de_status,de_listing_id,drive_folder,folder_state,asana_gid,asana,milestones,match,version,dev_project_id,place_id,scan,created_at&stage=not.is.null'),
+      P.allListings(),
       // the columns this page reads (the Errors lines, the house fold, live or not, the dismiss write's version)
       rest('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,match,folder_state,drive_folder,asana_project_gid,milestones,facts,version'),
       rest('/asana_people?select=name,section,title,past,de_bio_url,de_profile_url,seen_at'),

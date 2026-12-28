@@ -84,9 +84,9 @@
   function read() {
     return Promise.all([
       P.whoAmI().then(function (w) { if (w && w.checkFailed) throw new Error(GVC_SHELL.CANT_CHECK); return GVC_SEES.of(w); }),   // a check that failed is never an empty list: the page says it couldn't load
-      rest('/properties?select=id,slug,label,core,kind,market,stage,stage_source,de,de_status,de_stage,de_listing_id,dev_project_id,drive_folder,folder_state,scan,photo_order,asana_gid,asana,milestones,match,version,place_id,side,created_at&stage=not.is.null'),
+      P.allListings(),
       rest('/pitches?select=*'), rest('/dev_projects?select=id,slug,label,market,status,archived_at,house_listing_id,match,folder_state,drive_folder,asana_project_gid,homes:facts->homes'),   // the house fold and the Errors count only
-      rest('/changes?select=id,property_id,pitch_id,dev_project_id,at,field,old_value,new_value,note,source&order=at.desc&limit=2000'),
+      P.latestChanges(),
       // unreadable (0012 not run yet) means no counts, never a broken list
       rest('/asana_tasks?kind=eq.post&property_id=not.is.null&select=property_id,dev_project_id,completed_at,due_on,fields').catch(function () { return []; })
     ]).then(function (r) {

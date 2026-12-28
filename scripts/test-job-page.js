@@ -2922,7 +2922,7 @@ function part(n) {
     await t.ctx.close();
     t = await seen(OWNER, withSE()); p = t.page;
     check('More, owner with a StreetEasy link saved: "Edit StreetEasy link" joins the menu, before Archive', [await moreOf(p), await text(p, '#seEdit')], [['link', 'linkAsana', 'linkDe', 'seEdit', 'archive'], 'Edit StreetEasy link']);
-    check('More, owner: the StreetEasy listing link stays in the row', await p.$eval('#seLink', a => !a.closest('#moreMenu')), true);
+    check('More, owner: the StreetEasy listing link is in More, so the buttons stay on one row', await p.$eval('#seLink', a => !!a.closest('#moreMenu')), true);
     await openMore(p);
     await p.click('#seEdit');
     check('More, owner: opening the StreetEasy field closes the menu, and the form stays in the row', [await p.$eval('#moreMenu', m => m.open), await p.isVisible('#seForm'), await p.$eval('#seForm', e => !e.closest('#moreMenu'))], [false, true, true]);

@@ -27,14 +27,14 @@ const done = { done: true, on: day(-90), source: 'Asana', auto: true, evidence: 
 const AG = ['jonathan-conlon', 'katie-cook', 'john-gasdaska'];
 const LONG = 'Marketing email to the brokerage community and every past buyer - Harbor';
 const home = (id, label, o) => Object.assign({ id, slug: id, label, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', status: 'active', schema_version: 1, version: 1, folder_state: 'linked',
-  core: { address: label, price: 12675000, agentIds: AG, facts: {} }, units: [], extras: {}, scan: { found: {}, pieces: {} }, match: { list: [], dismissed: {} },
+  core: { address: label, price: 12675000, agentIds: AG, facts: {}, listingUrl: 'https://www.elliman.com/listing/example/1' }, units: [], extras: {}, scan: { found: {}, pieces: {} }, match: { list: [], dismissed: {} },
   de: { beds: 4, baths: 3, halfBaths: 1, sqft: 1750, price: 12675000, neighborhood: 'Upper East Side and Carnegie Hill', status: 'Active' },
   milestones: { listedOn: { on: day(-170), planned: false }, exclusiveExpiresOn: { on: day(4), planned: false } }, updated_at: at(-1, '12'), created_at: at(-200, '12') }, o);
 const dev = (id, label, o) => Object.assign({ id, slug: id, label, market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 8, town: 'Point Pleasant Beach' }, milestones: {}, overview: {}, next_milestone: {}, match: { list: [], dismissed: {} } }, o);
 const sold = { agreement: done, renders: done, finishes: done, floorplans: done, branding: done, listingAgreement: done, websiteLive: done, showingAssets: done, listedUnits: done };
 const FIX = [{ code: 'M12', key: 'M12:1', text: LONG + ' is open in Asana and was due.', values: { task: LONG }, since: day(-2) }];
 const ROWS = {
-  members: [], changes: [], buildings: [], todos: [], places: [], pitches: [], piece_requests: [], dev_requests: [], folder_requests: [], documents: [], floorplans: [], photos: [], streeteasy: [], de_listings: [], asana_tasks: [], asana_people: [],
+  members: [], changes: [], buildings: [], todos: [], places: [], pitches: [], piece_requests: [], dev_requests: [], folder_requests: [], documents: [], floorplans: [], photos: [], streeteasy: [{ property_id: 'meadowlark', url: 'https://streeteasy.com/building/example/33e' }], de_listings: [], asana_tasks: [], asana_people: [],
   asana_writes: [], building_changes: [], showing_feedback: [], typed_showings: [], dev_budgets: [], dev_pipeline: [], developments: [], lead_days: [], lead_doors: [], lead_state: [], match_claims: [], sync_runs: [],
   sync_state: ['asana', 'de', 'drive'].map(kind => ({ kind, checked_at: new Date().toISOString(), ok: true, detail: '' })),
   properties: [
@@ -190,6 +190,17 @@ async function walk(page, name, max, each) {
       check('the phone Calendar\'s agent picker is no wider than its words', await page.evaluate(() => {
         const e = document.querySelector('#agent'); return e.offsetWidth <= e.closest('.ov-pick').offsetWidth + 1;
       }), true);
+      await ctx.close();
+    }
+
+    /* a listing with every button it can have: one row, with Elliman and StreetEasy first in More */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=meadowlark', []), rows = [];
+      for (const w of [1440, 1280, 900]) {
+        await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(80);
+        rows.push(await page.evaluate(() => { const b = [...document.querySelectorAll('.acts > .b,.acts > details > summary')].filter(e => e.offsetWidth), m = document.querySelectorAll('#moreMenu .more-pop > *'); return [new Set(b.map(e => Math.round(e.getBoundingClientRect().top))).size, b.length > 2, m[0].id, m[1].id]; }));
+      }
+      check('a listing\'s buttons stand on one row, and the first two in More are Elliman and StreetEasy', rows, rows.map(() => [1, true, 'elliman', 'seLink']));
       await ctx.close();
     }
 

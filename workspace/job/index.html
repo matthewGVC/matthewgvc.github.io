@@ -511,6 +511,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 @media (prefers-reduced-motion:reduce){ .sq,.sqs .more-pop{animation:none!important;transition:none!important} }
 /* a finger needs 44px */
 @media (max-width:720px){
+  .logf .b.sm{min-height:0;height:40px}
   .acts .b,.kt .b,.kt .b.sm,.jp .b.sm,.more-pop .b,.fk-foot .linkq{min-height:44px}
   .fk-foot .linkq{margin:0}
   .ft .fe{min-height:44px}
@@ -1242,12 +1243,15 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     } else if (r.drive_folder && r.folder_state === 'linked') folder = '<button class="b primary" type="button" id="open">Open folder</button>';
     else if (!JP.canEdit && !withDev && r.folder_state !== 'broken') folder = '<span class="soft" id="noFolder">No folder yet</span>';
     var away = function (id, href, words) { return '<a class="b"' + (id ? ' id="' + id + '"' : '') + ' href="' + esc(href) + '" target="_blank" rel="noopener">' + words + '</a>'; };
+    /* the listing on Elliman and StreetEasy: first in More, so a computer's buttons stay on one row (Matt, 2026-12-28). None where it only opens
+       Elliman's "Page not found": an address in its old form, or a listing its site has stopped showing (M44, which clears by itself) */
+    var ways = [];
+    if (j.listingUrl && /^https:\/\//.test(j.listingUrl) && !/\/sales\/detail\//.test(j.listingUrl) && !W.offElliman(j)) ways.push(away('elliman', j.listingUrl, I('arrow') + 'Elliman'));
+    if (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url)) ways.push(away('seLink', state.streeteasy.url, I('arrow') + 'StreetEasy'));
+    if (!PHONE.matches || kind === 'pitch') more = ways.concat(more);
     var acts = PHONE.matches && kind !== 'pitch' ? squares() : '<div class="acts">' + folder +
       // the Cheat Sheet, only where the market has one, for whoever may open it
       (kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat') ? '<a class="b" id="cheatLink" href="../cheat-sheet/?listing=' + encodeURIComponent(r.slug) + '">Cheat Sheet</a>' : '') +
-      // none where it only opens Elliman's "Page not found": an address in its old form, or a listing its site has stopped showing (M44, which clears by itself)
-      (j.listingUrl && /^https:\/\//.test(j.listingUrl) && !/\/sales\/detail\//.test(j.listingUrl) && !W.offElliman(j) ? away('elliman', j.listingUrl, 'Elliman') : '') +
-      (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url) ? away('seLink', state.streeteasy.url, 'StreetEasy') : '') +
       (kind === 'dev' && asana ? away('asanaLink', j.asanaUrl, 'Asana') : '') +
       (dv && state.devJob && state.devJob.asanaUrl && !JP.slim ? away('asanaProject', state.devJob.asanaUrl, 'Asana') : '') +
       ((kind === 'dev' || dv) && state.budget ? away('budgetOpen', 'https://docs.google.com/spreadsheets/d/' + state.budget.sheet_id + '/edit', 'Budget') : '') +
@@ -1258,9 +1262,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     function squares() {
       var sq = function (icon, word) { return '<i class="ph ph-' + icon + '" aria-hidden="true"></i>' + word; }, on = /id="(open|openFolder)"/.test(folder);
       var f1 = on ? folder.replace('class="b primary"', 'class="sq" aria-label="Open folder"').replace('>Open folder<', '>' + sq('folder-open', 'Folder') + '<') : folder ? '<span class="sq off" id="noFolder">' + sq('folder-open', 'No folder') + '</span>' : '';
-      var out = [], proj = JP.slim ? '' : kind === 'dev' ? j.asanaUrl : dv && state.devJob ? state.devJob.asanaUrl : '';
-      if (j.listingUrl && /^https:\/\//.test(j.listingUrl) && !/\/sales\/detail\//.test(j.listingUrl) && !W.offElliman(j)) out.push(away('elliman', j.listingUrl, I('arrow') + 'Elliman'));
-      if (state.streeteasy && /^https:\/\/streeteasy\.com\//.test(state.streeteasy.url)) out.push(away('seLink', state.streeteasy.url, I('arrow') + 'StreetEasy'));
+      var out = ways.slice(), proj = JP.slim ? '' : kind === 'dev' ? j.asanaUrl : dv && state.devJob ? state.devJob.asanaUrl : '';
       var cheat = kind === 'listing' && window.GVC_MARKETS.cheatSheet(r.market) && state.see.pageAllowed('cheat'), pid = kind === 'dev' ? 'asanaLink' : 'asanaProject';
       if (proj && cheat) { out.push(away(pid, proj, I('arrow') + 'Asana')); proj = ''; }
       if ((kind === 'dev' || dv) && state.budget) out.push(away('budgetOpen', 'https://docs.google.com/spreadsheets/d/' + state.budget.sheet_id + '/edit', I('arrow') + 'Budget'));

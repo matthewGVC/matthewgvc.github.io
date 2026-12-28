@@ -993,6 +993,16 @@ async function writeFixRow(w, x) {
   try { old = fixParts(w, again).every(q => sameIn(q.field, q.now, parts.find(o => o.k === q.k).now)); } catch (e) { /* the task changed shape */ }
   throw old ? stop('Asana did not save it', FIX_SAY.unsaved) : stop('Asana holds something else after the change was sent', FIX_SAY.maybe);
 }
+/* for helper/status-prove.js alone (0066): the test listing's Listing Status cleared, or filled with the name of the section it is in. It takes no
+   other task and no other section, so no listing of the team's can reach it. The status is sent the way writeFixRow sends it. */
+const PROOF_TASK = '1221427282771698', PROOF_PROJECT = '1209188026968555', PROOF_SECTION = 'Graveyard';
+async function proofStatus(call, fill) {
+  const at = '/tasks/' + PROOF_TASK + FIX_READ, task = await call('GET', at), field = findField(task && task.custom_fields, STAGE_FIELD);
+  const inside = ((task && task.memberships) || []).find(m => m && m.project && String(m.project.gid) === PROOF_PROJECT);
+  if (!field || !/^1 Test St - 1A( |$)/.test(String(task.name || '')) || !inside || !MAP.norm(inside.section && inside.section.name).includes(MAP.norm(PROOF_SECTION))) throw new Error('The test listing is not in the Graveyard section');
+  if (fill !== (plainOf(field, valueOf(field)) === null)) throw new Error('The test listing\'s status is not as this step expects');
+  await call('PUT', at, { data: { custom_fields: { [field.gid]: fill ? valueFor(field, PROOF_SECTION) : null } } });
+}
 /* ---------- a new listing's Asana task (R6 part 2: the header says the rules) ---------- */
 const LINK = require('./asana/link.js');
 const NY = require('./fub/counts.js');
@@ -1288,5 +1298,5 @@ async function syncOneTask(o) {
 module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
-  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, FIX_SAY, FIX_DAILY, readCount, writeCount,
+  readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,
   creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS, POINT_FIELD };

@@ -53,24 +53,34 @@ async function fieldsOf(col) {
   return by;
 }
 
-/* a linked list's entries, { name → id } */
-async function entries(framer, field) {
+/* a linked list's entries, { name → id } to write with, or { slug → name } to read with: Framer takes an id and answers with the slug */
+async function entries(framer, field, reading) {
   const c = (await framer.getCollections()).find(x => x.id === field.collectionId);
   if (!c) throw new Error('The list behind "' + field.name + '" is gone from the site.');
   const text = (await c.getFields()).find(f => f.type === 'string'), out = {};
-  for (const i of await c.getItems()) { const v = i.fieldData[text.id]; if (v && v.value) out[v.value] = i.id; }
+  for (const i of await c.getItems()) { const v = i.fieldData[text.id]; if (v && v.value) { if (reading) out[i.slug] = v.value; else out[v.value] = i.id; } }
+  return out;
+}
+
+/* { 'Blog/our-news': print } for every entry on every list that isn't a draft. Framer's own list of what is waiting leaves changes to
+   lists out (seen on the real site, 2026-12-28), so job.js compares these instead. Only a hash is kept: no price or word */
+async function prints(framer) {
+  const plain = v => (Array.isArray(v) ? v.map(a => (a && a.fieldData ? cells(a.fieldData) : plain(a))) : v && typeof v === 'object' ? [String(v.url || '').split('?')[0] || JSON.stringify(v), v.altText || ''] : v == null ? '' : v);
+  const cells = d => Object.keys(d).sort().map(k => [k, plain(d[k] && d[k].value)]).filter(x => x[1] !== '');
+  const out = {};
+  for (const c of await framer.getCollections()) for (const i of await c.getItems()) if (!i.draft) out[c.name + '/' + i.slug] = require('crypto').createHash('sha256').update(JSON.stringify(cells(i.fieldData))).digest('hex').slice(0, 8);
   return out;
 }
 
 async function read(framer) {
   const col = await named(framer, COLLECTION), by = await fieldsOf(col);
-  const flip = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
-  const cats = flip(await entries(framer, by[F.category])), types = flip(await entries(framer, by[F.type]));
+  const cats = await entries(framer, by[F.category], true), types = await entries(framer, by[F.type], true);
   return (await col.getItems()).map(i => {
+    const onList = (list, n) => { if (v(n) && !list[v(n)]) throw new Error('The site gives "' + v(n) + '" for ' + n + ', which isn\'t on its list.'); return list[v(n)] || ''; };
     const v = n => { const e = i.fieldData[by[n].id]; return e && e.value != null ? e.value : ''; };
     return { id: i.id, slug: i.slug || '', title: v(F.title), location: v(F.location), badge: v(F.badge), price: v(F.price), bedrooms: v(F.bedrooms),
       bathrooms: v(F.bathrooms), squareFeet: v(F.squareFeet), description: v(F.description), link: v(F.link), listed: v(F.listed),
-      category: cats[v(F.category)] || '', type: types[v(F.type)] || '', noPhoto: !v(F.photo) };
+      category: onList(cats, F.category), type: onList(types, F.type), noPhoto: !v(F.photo) };
   });
 }
 
@@ -122,4 +132,4 @@ async function write(framer, plan, ok, now) {
   return { added: added.length, removed: diff.remove.length, updated: updates.length };
 }
 
-module.exports = { open, read, write, SITE, COPY, F, FEATURES };
+module.exports = { open, read, write, prints, COLLECTION, SITE, COPY, F, FEATURES };

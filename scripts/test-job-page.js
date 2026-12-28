@@ -2858,6 +2858,12 @@ function part(n) {
     t = await seen(OPS); p = t.page;
     await p.evaluate(() => GVC_JP.fold.set('agents', false));
     const agOpen = () => p.isVisible('#agentsCard');
+    { // on a phone a name stays in one piece, and the arrow never sits on one
+      const was = p.viewportSize(), one = [];
+      for (const w of [390, 320]) { await p.setViewportSize({ width: w, height: 844 });
+        one.push(await p.$eval('#agentsBtn', b => { const v = b.querySelector('.who-v').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && [...b.querySelectorAll('.who-1 b, .who-1 small')].every(x => { const r = document.createRange(); r.selectNodeContents(x); const q = r.getBoundingClientRect(); return r.getClientRects().length === 1 && q.right <= v.left; }); })); }
+      await p.setViewportSize(was);
+      check('agents: on a phone each name is on one line, clear of the arrow', one, [true, true]); }
     const shutFirst = await agOpen(); await p.click('#agentsBtn');
     const byFace = [await agOpen(), await p.$eval('#agentsBtn', b => b.getAttribute('aria-expanded'))]; await p.click('#agentsBtn');
     const again = await agOpen(); await openMore(p); await p.click('#agentsMore');

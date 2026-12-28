@@ -411,6 +411,18 @@ function part(n) {
   await o.page.waitForTimeout(500);
   check('rental brochure: a changed price is an edit to rent', ((o.saves[0] || {}).p_changes || []).map(c => [c.field, c.new_value]), [['rent', 9800]]);
   await o.ctx.close();
+  // a longer Features list makes its own room (fit.js): two columns, then a shallower banner photo; past that the warning says so
+  const room = async n => {
+    const rows = rowsFor(), c = rows.properties[0].core;
+    c.interiorFeatures = Array.from({ length: n - 1 }, (_, i) => 'Feature number ' + (i + 1)); c.facts.interiorFeatures = rec(c.interiorFeatures, 'DE');
+    const t = await open(browser, { path: BRO, rows });
+    const got = await t.page.evaluate(() => { const i = document.querySelector('.info'), f = i.querySelector('.info-feats'), foot = i.querySelector('.info-qr').getBoundingClientRect(), pg = i.closest('.page').getBoundingClientRect();
+      return [f.children.length, f.classList.contains('two'), f.scrollHeight <= f.clientHeight + 1, document.querySelector('#warnFeats').hidden, foot.bottom < pg.bottom]; });
+    await t.ctx.close(); return got;
+  };
+  check('brochure: three features with a price and a QR all print', await room(3), [3, true, true, true, true]);
+  check('brochure: fourteen features all print', await room(14), [14, true, true, true, true]);
+  check('brochure: a list no page could hold still says so', (await room(40)).slice(0, 4), [40, true, false, false]);
   // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)
   o = await open(browser, { path: BRO, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   check('brochure: the shared account is read only, no Make PDF', [!!(await o.page.$('#btnPiecePdf')), !!(await o.page.$('#btnPieceSave')), /Read only/.test(await text(o.page, '#pieceBar'))], [false, false, true]);

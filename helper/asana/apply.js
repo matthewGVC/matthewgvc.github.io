@@ -122,6 +122,7 @@ const DR = require('../../assets/js/drive-rules.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
 const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
+const { sameTask } = require('./same-task.js');
 const { knownHomes } = require('./homes.js');
 const DA = require('../../assets/js/dev-addresses.js');
 const GP = require('../../assets/js/places.js');
@@ -846,7 +847,9 @@ async function writeRun(o, sr, out, now) {
      in batches with one column list each (PostgREST can't touch a row twice in one batch) ---------- */
   const byGid = new Map();
   entries.forEach(e => { if (!byGid.has(e.gid) || e.kind === 'listing') byGid.set(e.gid, e); });
-  const rows = Array.from(byGid.values());
+  // a full read writes every row (deals/closings.js counts a listing task only when that read saw it); the others only what changed
+  // and one that met a listing's task only in its 🚧 project leaves the listing's line alone
+  const rows = Array.from(byGid.values()).filter(r => { const c = cache.get(r.gid); return run.full || (!sameTask(c, r) && !(c && c.kind === 'listing' && r.kind === 'dev')); });
   for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid');
 }
 

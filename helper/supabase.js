@@ -72,9 +72,9 @@ function createClient(cfg, opts) {
       body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body)
     });
     if (!r.ok) {
-      let detail = ''; try { detail = (await r.json()).message || ''; } catch (e) { /* no body */ }
+      let detail = '', code; try { const j = await r.json(); detail = j.message || ''; code = j.code; } catch (e) { /* no body */ }
       const e = new Error(method + ' ' + path.split('?')[0] + ' failed (' + r.status + ')' + (detail ? ': ' + detail : ''));
-      e.status = r.status;
+      e.status = r.status; e.code = code;
       throw e;
     }
     return r;
@@ -195,7 +195,14 @@ function createClient(cfg, opts) {
     return Array.isArray(out) ? out[0] : out;
   }
 
-  return { ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
+  /* true when the API refuses a whole schema by name, as it must `extensions` (0063: the web-calling add-on is kept away by that alone);
+     false when it answers for it in any other way; no clear answer throws */
+  async function schemaShut(name) {
+    try { await request('GET', '/rest/v1/nothing_here', undefined, { 'accept-profile': name }); return false; }
+    catch (e) { if (e.code === 'PGRST106') return true; if ((e.status === 404 || e.status === 403) && /^(PGRST|42)/.test(e.code || '')) return false; throw e; }
+  }
+
+  return { schemaShut, ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
 }
 
 module.exports = { createClient, ConflictError };

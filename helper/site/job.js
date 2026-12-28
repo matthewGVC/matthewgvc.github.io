@@ -19,7 +19,7 @@
    in keyOf, never printed); site-on.json, { "on": true }, the daily job's switch; site-run.json, { day, ended, bad, version, live }:
    the last day it ran, whether that run ended well and what stopped it, and the last version we made and the last one we put live
    (while those differ, the next run publishes again even with nothing new to write) and `tried`, the last one we moved to the real
-   address, whether or not it was seen there; site-seen.json, { version, lists }, a print of every entry on the site's lists as of the
+   address, whether or not it was seen there, and `over`, what the real address showed when we made ours; site-seen.json, { version, lists }, a print of every entry on the site's lists as of the
    newest version; site-run.lock, while a run is on. One daily run a day, whatever happens to it.
    A copy of the site's homes is kept beside the report before each write (exports\team-site, not in git: it holds prices). */
 'use strict';
@@ -27,6 +27,7 @@ const fs = require('fs'), path = require('path');
 const P = require('./plan.js'), S = require('./framer.js');
 
 const KEY_FILE = 'framer.json', ON_FILE = 'site-on.json', RUN_FILE = 'site-run.json', SEEN_FILE = 'site-seen.json', LOCK_FILE = 'site-run.lock';
+const AT = [7, 30];   // this computer's clock, as schedule.js
 const PAGE = '/property/', ADDRESS = 'www.gvcrealestateteam.com', READY_MS = 10 * 60 * 1000, SHOWN_MS = 3 * 60 * 1000, RUN_MS = 25 * 60 * 1000;
 
 const homeDir = () => process.env.GVC_HELPER_HOME || path.join(require('os').homedir(), '.gvc-helper');
@@ -50,8 +51,8 @@ async function read(client) {
    published (`seen`), which Framer doesn't name. An entry's print is in its line, so a second edit to the same one shows too */
 async function waiting(framer, seen) {
   const c = await framer.getChangedPaths(), pages = ['added', 'removed', 'modified'].flatMap(k => (c[k] || []).map(p => k + ' ' + p));
-  if (!seen) return pages.sort();
-  const now = await S.prints(framer), was = seen.lists;
+  if (seen === false) return pages.sort();   // the test copy is never published
+  const now = await S.prints(framer), was = (seen && seen.lists) || {};   // no record: everything on the lists counts as waiting
   return pages.concat([...new Set([...Object.keys(was), ...Object.keys(now)])].filter(k => was[k] !== now[k]).map(k => (!was[k] ? 'new ' : !now[k] ? 'gone ' : 'edited ') + k + ' #' + (now[k] || ''))).sort();
 }
 const bare = l => l.replace(/ #\w*$/, '');
@@ -61,6 +62,7 @@ const some = w => w.slice(0, 8).map(bare).join(', ') + (w.length > 8 ? ' and ' +
 
 async function newest(framer) { for await (const x of framer.listDeployments(1)) return x.id; return ''; }
 
+const shows = info => (info.production ? info.production.deploymentTime : 0);   // when the version on the real address was made, which says which one it is
 const isBehind = info => !info.production || !info.staging || info.staging.deploymentTime > info.production.deploymentTime;
 
 /* '' or why the site can't be touched: something nobody has said yes to would go live with ours */
@@ -71,7 +73,9 @@ async function others(framer, state, yes, w) {
   /* with no test address, Framer's publish goes straight to the real one */
   if (!info.staging) return 'Framer shows no test address for it, so a new version would go straight to the real one.';
   const behind = isBehind(info);
-  const ours = state.version && ![state.live, state.tried].includes(state.version) ? state.version : '';   // once moved to the real address, a later step back to an older version was a person's
+  /* a version of ours that never reached the real address, while that still shows what it showed when we made it. Once we moved it
+     there, or the real address changed, a step back to an older version was a person's */
+  const ours = state.version && ![state.live, state.tried].includes(state.version) && state.over === shows(info) ? state.version : '';
   if (behind && !(id && [yes.staged, ours].includes(id))) why.push('the test address holds a version the real address doesn\'t (' + (id || 'unknown') + '), someone\'s or an update of ours that didn\'t finish: a person has to look at it first.');
   return why.join(' Also, ');
 }
@@ -96,8 +100,9 @@ async function publish(framer, o) {
   const was = await shown();
   if (!was) throw new Error('Could not read which version ' + ADDRESS + ' shows. Nothing was published.');
   if (!same(await waiting(framer, o.seen), o.waiting) || await newest(framer) !== o.newest) throw new Error('Someone changed or published the site in Framer during the update. Nothing was published.');
+  const over = shows(await framer.getPublishInfo());
   const made = await framer.publish(), id = made.deployment.id;
-  o.made(id);
+  o.made(id, over);
   if ((made.hostnames || []).some(h => h.hostname === ADDRESS && h.deploymentId === id)) throw new Error('Framer put the new version straight on ' + ADDRESS + ', before it was checked. Look at the real site now.');
   let d = await framer.getDeployment(id);
   for (let t = 0, w = 1000; d.status === 'pending' || d.status === 'optimizing'; w = Math.min(w * 2, 10000)) {
@@ -106,6 +111,7 @@ async function publish(framer, o) {
   }
   if (d.status !== 'ready') throw new Error('Framer could not prepare the new version. The real site is as it was.');
   for await (const i of framer.getDeploymentIssues(id)) if (i.severity === 'error') throw new Error('Framer found a fault in the new version: ' + i.message + ' The real site is as it was.');
+  if (shows(await framer.getPublishInfo()) !== over) throw new Error('Someone changed the version on ' + ADDRESS + ' while ours was being prepared. Theirs was left as it is.');
   if (await newest(framer) !== id) throw new Error('Someone published the site while ours was being prepared. Ours was not put on the real address.');
   o.tried(id);   // before the call, because its answer can be lost
   const hosts = (await framer.deploy(id)).map(h => h.hostname);
@@ -129,6 +135,8 @@ function lock(home) {
 /* o.only: 'look' (nothing written), 'copy' (the test copy), 'write' (the real lists, not published) or none for the whole run */
 async function run(o) {
   const home = o.home || homeDir(), at = o.now || new Date(), daily = !o.only && !o.byHand, state = json(home, RUN_FILE) || {};
+  /* a restart in the small hours is not its turn: it comes after the morning's Elliman read, and has one run a day */
+  if (daily && at.getHours() * 60 + at.getMinutes() < AT[0] * 60 + AT[1]) return { ok: true, skipped: 'Not before 7:30.' };
   if (daily && state.day === nyDay(at)) return state.ended ? { ok: true, skipped: 'Already run today.' } : { ok: false, aborted: state.bad || 'Today\'s update of the team website stopped before it finished.' };
   const unlock = lock(home), note = d => save(home, Object.assign(state, d));
   try {
@@ -151,13 +159,9 @@ async function work(o, home, at, state, note) {
 
 async function steps(o, framer, home, at, state, note, log, copy) {
   const { rows, jobs } = await read(o.client), last = copy ? '' : await newest(framer);
-  /* the lists as last published. When the real address already shows the newest version and it isn't the one we remember, a person
-     published it, their list edits with it, so that is where we start from now */
-  let seen = copy ? null : json(home, SEEN_FILE);
-  if (!copy && (!seen || seen.version !== last) && last && !isBehind(await framer.getPublishInfo())) {
-    seen = { version: last, lists: await S.prints(framer) };
-    if (o.only !== 'look') save(home, seen, SEEN_FILE);
-  }
+  /* the lists as last published by us. A person may have published since, but Framer can't say which list edits went out with it and
+     which came after, so the record is never brought up to date by itself: whatever differs waits for a yes */
+  const seen = copy ? false : json(home, SEEN_FILE);
   const before = await waiting(framer, seen);
   const plan = P.wanted(rows, jobs, at), items = await S.read(framer), diff = P.compare(items, plan);
   const stop = P.hold(items, diff, plan, o.ok, at), foreign = copy ? '' : await others(framer, state, { staged: o.staged, waiting: o.waiting }, before);
@@ -178,23 +182,27 @@ async function steps(o, framer, home, at, state, note, log, copy) {
   if (odd.length) throw new Error('Someone edited the site in Framer during the update: ' + some(odd) + '. Nothing was published.');
   if (!change && !now.length && !o.staged && (state.version || '') === (state.live || '')) { log('team website: nothing to change'); return Object.assign({ ok: true }, did); }
   const lists = await S.prints(framer);
-  const p = await publish(framer, { pause: o.pause, look: o.look, waiting: now, newest: last, seen, tried: id => note({ tried: id }), made: id => { note({ version: id }); save(home, { version: id, lists }, SEEN_FILE); } });
+  const p = await publish(framer, { pause: o.pause, look: o.look, waiting: now, newest: last, seen, tried: id => note({ tried: id }), made: (id, over) => { note({ version: id, over }); save(home, { version: id, lists }, SEEN_FILE); } });
   note({ live: p.version });
   log('team website: ' + did.added + ' added, ' + did.removed + ' removed, ' + did.updated + ' updated, live');
   return Object.assign({ ok: true }, did, p);
 }
 
-module.exports = { run, ready, others, publish, waiting, keyOf };
+/* keeps each report, and the homes as they were before a write, in the exports folder (they hold prices); the daily run keeps only days with something to say */
+const keeper = (what, dirOf, quiet) => k => {
+  if (quiet && !(k.diff.add.length + k.diff.remove.length + k.diff.update.length)) return '';
+  const dir = path.join(dirOf, 'team-site', new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '-' + what);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'changes.txt'), k.report); fs.writeFileSync(path.join(dir, 'before.json'), JSON.stringify(k, null, 1));
+  return dir;
+};
+
+module.exports = { run, ready, others, publish, waiting, keyOf, keeper };
 
 if (require.main === module) {
   const [what, ...rest] = process.argv.slice(2), arg = n => { const i = rest.indexOf(n); return i === -1 ? '' : rest[i + 1] || ''; };
   const { loadConfig, MAIN_EXPORTS } = require('../config.js');
-  const keep = k => {
-    const dir = path.join(MAIN_EXPORTS, 'team-site', new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '-' + what);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'changes.txt'), k.report); fs.writeFileSync(path.join(dir, 'before.json'), JSON.stringify(k, null, 1));
-    console.log(k.report + '\nSaved in ' + dir);
-  };
+  const keep = k => console.log(k.report + '\nSaved in ' + keeper(what, MAIN_EXPORTS)(k));
   (async () => {
     if (!['look', 'copy', 'write', 'now'].includes(what)) throw new Error('Say one of: look, copy, write, now.');
     const ok = Object.fromEntries(arg('--ok').split(',').filter(Boolean).map(x => { const [k, n] = x.split('='); return [k, Number(n)]; }));

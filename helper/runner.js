@@ -62,6 +62,8 @@ function createRunner(o) {
     // one line in the log when a job starts failing and one when it works again, never one a minute
     const failed = !results[k].ok, was = !!(before && !before.ok);
     if (failed !== was) console.log(new Date().toLocaleString() + ' ' + k + (failed ? ' failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200) : ' works again'));
+    // the website's update can stop for a new reason while an old one stands, and each names what a person has to look at
+    else if (k === 'site' && failed && before.error !== results[k].error) console.log(new Date().toLocaleString() + ' site failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200));
   }
 
   /* the 15-second look (stage 5, decision 39): one cheap read for a waiting edit to Asana; if one waits and nothing
@@ -204,9 +206,9 @@ function newsletterJobs(cfg) {
 }
 
 /* the team website (helper/site/job.js): only with its key file and its own switch; one run a New York day, kept in site-run.json */
-function siteJobs(cfg, client) {
+function siteJobs(cfg, client, exportsDir) {
   const home = cfg.home || require('./config.js').home(), T = require('./site/job.js');
-  return T.ready(home) ? { site: () => T.run({ client, home }) } : {};
+  return T.ready(home) ? { site: () => T.run({ client, home, keep: T.keeper('daily', exportsDir || require('./config.js').MAIN_EXPORTS, true) }) } : {};
 }
 
 /* the pipeline job (stage R1): with the Asana token, like the Asana jobs; opts.fetch is a test's stand-in for Asana */
@@ -335,7 +337,7 @@ async function startRunner(cfg, look) {
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
       ...newsletterJobs(cfg),
-      ...siteJobs(cfg, client),
+      ...siteJobs(cfg, client, exportsDir),
       ...pipelineJobs(cfg, client),
       ...closingsJobs(cfg, client),
       ...weeklyJobs(cfg, client),

@@ -734,7 +734,7 @@ function part(n) {
   t = await open(browser, { members: OWNER, phone: true, rows: phoneRows });
   p = t.page;
   check('375 px: two weeks of days from this week\'s Sunday, the past ones can\'t be tapped, and today is marked once', await p.$$eval('#cw button', bs => [bs.length, new Date(bs[0].dataset.day + 'T00:00:00Z').getUTCDay(), bs.filter(b => b.classList.contains('now')).length, bs.slice(0, bs.findIndex(b => b.classList.contains('now'))).every(b => b.disabled)]), [14, 0, 1, true]);
-  check('375 px: a showing called off is never shown as if it were on', await p.$$eval('.cal-row[data-key="c9"] small', e => e.every(x => x.textContent.startsWith('Cancelled'))), true);
+  check('375 px: a showing called off is not drawn, as on a computer', await p.$$eval('.cal-row[data-key="c9"]', e => e.length), 0);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });
   await p.click('#meetBox > summary');
   await p.click('.cal-row[data-key="m5"] [data-tog]');

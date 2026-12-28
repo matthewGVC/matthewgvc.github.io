@@ -408,9 +408,9 @@
   function phoneRow(e) {
     var d = e.property_id && deals[e.property_id], mine = fbBy[e.event_key] || [], n = mine.length + (e.notes_feedback || []).length, on = !!open[e.event_key], meet = isMeeting(e);
     var kind = meet ? '' : GVC_WORDS.kind(e.kind), at = when(e);
-    return '<li class="cal-row' + (meet ? ' mt' : '') + (e.cancelled ? ' cancelled' : '') + '" data-key="' + esc(e.event_key) + '"><button class="cp" type="button" data-tog aria-expanded="' + on + '">' +
+    return '<li class="cal-row' + (meet ? ' mt' : '') + '" data-key="' + esc(e.event_key) + '"><button class="cp" type="button" data-tog aria-expanded="' + on + '">' +
       (d ? global.GVC_PHOTO.html({ name: d.label, cover: d.cover }, { w: 240 }) : '<span class="cp-i"><i class="ph ph-' + (meet ? 'users-three' : 'eye') + '" aria-hidden="true"></i></span>') +
-      '<span><b data-words="raw">' + esc(d ? d.label : e.title) + '</b><small>' + (e.cancelled ? 'Cancelled, ' : '') + esc([kind, kind ? at.replace('All day', 'all day') : at].filter(Boolean).join(', ')) + (n ? ', ' + n + ' feedback' : '') + '</small></span>' +
+      '<span><b data-words="raw">' + esc(d ? d.label : e.title) + '</b><small>' + esc([kind, kind ? at.replace('All day', 'all day') : at].filter(Boolean).join(', ')) + (n ? ', ' + n + ' feedback' : '') + '</small></span>' +
       ((e.agent_ids || []).length ? GVC_FACES(e.agent_ids) : '') + '</button><div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? phoneMore(e, mine, d) : '') + '</div></li>';
   }
   // under a row: what the calendar calls it, the ways out, then its feedback

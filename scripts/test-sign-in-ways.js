@@ -50,7 +50,7 @@ async function person(browser, o) {
     const back = to + '#access_token=' + encodeURIComponent(k.access_token) + '&refresh_token=' + k.refresh_token + '&expires_in=3600&provider_token=pt&provider_refresh_token=prt';
     s.back = back; s.trips = (s.trips || 0) + 1;
     // the browser comes back with nothing it kept: this page, on our own address, stands for the change
-    if (s.trips <= (s.forget || 0)) return r.fulfill({ status: 302, headers: { location: BASE + '/forget?to=' + encodeURIComponent(back) } });
+    if (s.trips <= (s.forget || 0)) return r.fulfill({ contentType: 'text/html', body: '<script>location.replace(' + JSON.stringify(BASE + '/forget?to=' + encodeURIComponent(back)) + ')</script>' });
     return r.fulfill({ contentType: 'text/html', body: s.hold ? 'Google' : '<script>location.replace(' + JSON.stringify(back) + ')</script>' }); });
   await ctx.route('**/forget?to=*', r => r.fulfill({ contentType: 'text/html', body: '<script>localStorage.clear(); sessionStorage.clear(); location.replace(' + JSON.stringify(new URL(r.request().url()).searchParams.get('to')) + ')</script>' }));
   const tab = async path => { const p = await ctx.newPage(); await p.goto(BASE + path, { waitUntil: 'load' }); return p; };

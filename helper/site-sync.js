@@ -4,7 +4,7 @@
    report. It never writes to or publishes the site.
 
      node helper/site-sync.js --site <site-items.json> [--out <folder>]
-     The saved copy is helper/site/framer.js read()'s list; that file also holds the write, which takes only the test copy.
+     The saved copy is helper/site/framer.js read()'s list; that file also holds the write, which only helper/site/job.js uses.
 
    Report: <main checkout>\exports\team-site\<date-time>\changes.txt, with
    plan.json beside it (the homes as the site would show them; exports\ is not

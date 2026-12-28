@@ -61,11 +61,9 @@
       return hit / n;
     };
     if (marks(y) <= .004 || marks(y - 3) <= .004) return y;
-    var margin = false;
-    for (var r = y - 3; r < end; r++) {
-      margin = margin || marks(r, Math.floor(W * .08)) > 0;
-      if (r >= y && marks(r) < .001 && marks(r + 1) < .001 && marks(r + 2) < .001) return margin ? r : y;
-    }
+    var edge = Math.floor(W * .08), clear = function (r, to) { return marks(r, to) < .001 && marks(r + 1, to) < .001 && marks(r + 2, to) < .001; };
+    if (clear(y - 3, edge)) return y;   // nothing at the margin: not the title
+    for (var r = y; r < end; r++) if (clear(r, edge)) return clear(r) ? r : y;   // where the title's own line ends; something beside or right under it keeps y
     return y;
   }
 

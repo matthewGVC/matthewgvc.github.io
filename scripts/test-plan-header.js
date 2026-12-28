@@ -54,6 +54,9 @@ function check(name, got, want) {
       out.room = await cropOf(x => { fade(x); label(x, 420, y - 3, y + 9); walls(x, 160); });
       out.roomAt = await cropOf(x => { fade(x); label(x, 420, y, y + 12); walls(x, 160); });
       out.edgeAt = await cropOf(x => { fade(x); label(x, 30, y, y + 12); walls(x, 160); });
+      // a room's name right under the title's line, and one beside it
+      out.under = await cropOf(x => { fade(x); words(x, y - 6, y + 9, '#00273a'); label(x, 420, y + 11, y + 23); walls(x, 160); });
+      out.beside = await cropOf(x => { fade(x); words(x, y - 6, y + 9, '#00273a'); label(x, 420, y + 5, y + 23); walls(x, 160); });
       out.below = await cropOf(x => { fade(x); walls(x, y + 6); });
       out.sharp = await cropOf(x => { x.fillStyle = '#00273a'; x.fillRect(0, 0, W, 100); walls(x, 130); });
       out.none = await cropOf(x => walls(x, 60));
@@ -65,7 +68,7 @@ function check(name, got, want) {
     check('so does a white one', r.white, y + 9);
     check('a title that ends above the cut changes nothing', r.above, y);
     check('a drawing that starts above the cut is not cut further', r.drawing, y);
-    check('a room\'s name in the fade is never cut further', [r.room, r.roomAt, r.edgeAt], [y, y, y]);
+    check('a room\'s name in the fade is never cut further', [r.room, r.roomAt, r.edgeAt, r.under, r.beside], [y, y, y, y, y]);
     check('nor one that starts just below it', r.below, y);
     check('a sharp band is cut at its edge', r.sharp >= 100 && r.sharp <= 102, true);
     check('no band, no cut', r.none, 0);

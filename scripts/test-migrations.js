@@ -3470,7 +3470,7 @@ const UNCONFIRMED = ['tvfake'];
     /* the SQL's lists are asana-fix.js's */
     const sqlFields = Object.fromEntries([...SQL50.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]));
     const list = v => [...((new RegExp(v + '\\s+text\\[\\] := array\\[([^\\]]*)\\]').exec(SQL50) || [])[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1]);
-    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.filter(k => k !== 'listingStatus').map(k => [k, A(k)])));   // that one came with 0066: test-blank-status-db.js
+    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.filter(k => k !== 'listingStatus').map(k => [k, A(k)])));   // that one came with 0068: test-blank-status-db.js
     check('0051: so are the dates that may not be ahead, those that may be cleared, and those a rental lacks', [list('v_past'), list('v_clear'), list('v_sale')], ['past', 'clear', 'sale'].map(w => FX.DATES.filter(k => FX.TABLE[k][w])));
     check('0051: every refusal the SQL gives has its words', [...new Set([...SQL50.slice(SQL50.indexOf('function public.ask_fix'), SQL50.indexOf('revoke execute on function public.ask_fix')).matchAll(/raise exception '([^']+)'/g)].map(m => m[1]))].filter(m => m !== 'not allowed' && !FX.SAID[m]), []);
     check('0051: two asks at the same instant take turns (read in the SQL: this database has one connection)', /pg_advisory_xact_lock\(hashtext\('ask_fix:' \|\| p_id::text\)\)/.test(SQL50), true);

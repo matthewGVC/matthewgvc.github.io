@@ -170,6 +170,9 @@ const FILES = () => ({
     s = await off(t => { t[AT.price][1] = 2000000; t[AT.signed][1] = '12/20/2026'; });
     check('mark taken off, the same buyer signs at a new price: the one record goes on', [s.n.setAside, s.n.changed, s.recs()], [0, 1, [['One', false, false, '2026-12-20', 2000000, ['Jo Buyer']]]]);
     s.tab[AT.buyer][1] = 'Kim Newbuyer'; await s.go(); check('...and another buyer later still sets it aside', s.recs().map(r => [r[0], r[1], r[5][0]]), [[OLD, true, 'Jo Buyer'], ['One', false, 'Kim Newbuyer']]);
+    s = await off(t => { t[AT.buyer][1] = ''; t[AT.price][1] = 2000000; });
+    check('mark taken off, then the buyer is wiped: nothing is written', [s.n.kept, s.n.changed, s.recs()], [1, 0, [['One', false, false, '2026-11-03', 1000000, ['Jo Buyer']]]]);
+    s.tab[AT.buyer][1] = 'Kim Newbuyer'; await s.go(); check('...and the next buyer sets the old record aside whole', s.recs().map(r => [r[0], r[1], r[4], r[5][0]]), [[OLD, true, 1000000, 'Jo Buyer'], ['One', false, 2000000, 'Kim Newbuyer']]);
     s = await off(() => {}); check('mark taken off, the tab as it was: nothing is written', [s.n.unchanged, s.recs().length, s.first.version], [1, 1, 2]);
     s = await start('Jo Buyer'); s.first.fell_at = null; s.tab[AT.buyer][1] = 'Kim Newbuyer'; await s.go(); check('never marked: a name put right is written in place, as ever', s.recs().map(r => [r[0], r[5][0]]), [['One', 'Kim Newbuyer']]);
     // its people can't be read: nothing is written

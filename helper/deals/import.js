@@ -92,7 +92,7 @@ function freshBackup(exportsDir, now) {
    price edited: not yet, and nothing is written. Whether two names are one person is never guessed at: a wrong yes would write over the old deal,
    where the same buyer coming back, or a name spelled again, only makes a second record.
    A mark taken off again (fell_before, 0069: a new offer within 2 hours, or the button) may have been right after all: once the tab's buyers are
-   written any differently the record gets its mark back and is set aside too. A new contract alone says nothing there: the deal is on. */
+   written any differently the record gets its mark back and is set aside too, and while they are blank nothing is written. A new contract alone says nothing there: the deal is on. */
 const nyDay = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
 const dayWords = d => { const p = d.split('-'); return +p[2] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+p[1] - 1] + ' ' + p[0]; };
 const buyers = people => (people || []).filter(p => p.role === 'purchaser').map(p => String(p.name || '').trim()).filter(Boolean).sort();
@@ -170,8 +170,10 @@ async function run(o) {
       if (row && (row.fell_at || row.fell_before)) {
         let was;
         try { was = await o.db.select(PEOPLE, { deal_id: row.id }, 'deal_id,role,name'); } catch (e) { n.failed.push(at); continue; }   // not known who was on it: nothing is written over
-        if (newDeal(row, want.record, was.filter(p => p.deal_id === row.id), want.people)) { aside = row; row = null; n.setAside++; }
-        else if (row.fell_at) {
+        was = was.filter(p => p.deal_id === row.id);
+        const wiped = buyers(want.people).length === 0 && buyers(was).length > 0;   // the next buyer may be on the way: nothing is written over the last one
+        if (newDeal(row, want.record, was, want.people)) { aside = row; row = null; n.setAside++; }
+        else if (row.fell_at || wiped) {
           n.kept++;
           // its tab left the file for a while and is back: only that is put right, so the deal's page has its way back again
           if (row.gone_at && o.apply) { try { await o.db.update(RECORDS, { id: row.id }, { gone_at: null }, { version: row.version }); } catch (e) { n.failed.push(at); } }

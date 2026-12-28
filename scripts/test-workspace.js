@@ -2953,7 +2953,7 @@ function part(n) {
     { // two homes on one development: each line says which house it is, short words or not, and each button asks for its own
       const T = RS({ prop: { dev_project_id: 'd9', stage: 'Prep', market: 'NJ', label: '304 Sample Ln' }, asana: { section: '🏗️TJ New Dev' }, sw: { detail: 'on:NYC,NJ' }, list: [L('M10', { missing: ['Listing Status'] })] }), one = T.properties[0];
       T.properties.push(Object.assign(JSON.parse(JSON.stringify(one)), { id: 'p1b', slug: '304-sample-ln-house-2', label: '304 Sample Ln - House 2', asana_gid: '9902', core: Object.assign({}, one.core, { address: '304 Sample Ln', unit: 'House 2' }) }));
-      one.core = Object.assign({}, one.core, { address: '304 Sample Ln', unit: '' }); T.dev_projects = [{ id: 'd9', slug: '304-sample-ln', label: '304 Sample Ln', market: 'NJ', house_listing_id: 'p1', milestones: {} }];
+      one.core = Object.assign({}, one.core, { address: '304 Sample Ln', unit: '' }); T.dev_projects = [{ id: 'd9', slug: '304-sample-ln', label: '304 Sample Ln', market: 'NJ', house_listing_id: 'p1', facts: { homes: 2 }, milestones: {} }];
       t = await see(null, { rows: T }); p = t.page; const l2 = '.mline[data-id="p1b"]';
       check('fix here: two homes on one development each say which house they are', (await p.$$eval('.mline[data-key="M10"] [data-here]', b => b.map(x => x.closest('.mline').textContent))).map(s => (/House \d: No Listing Status in Asana/.exec(s) || [''])[0]).sort(), ['House 1: No Listing Status in Asana', 'House 2: No Listing Status in Asana']);
       await p.click(l2 + ' [data-here]'); await p.click(l2 + ' [data-heresave]'); await p.waitForTimeout(150);

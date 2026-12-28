@@ -106,6 +106,10 @@ const st = h => JSON.parse(fs.readFileSync(path.join(h, 'site-run.json'), 'utf8'
   f = site(); h = home(); await go(f, h); f.changed.length = 0; f.log.length = 0; r = await go(f, h, Object.assign({}, another, next(6), { pause: async () => { f.live = 'old'; } }));
   check('...and while ours is being prepared', [/Someone changed the version/.test(r.threw), f.live, f.log.includes('deploy')], [true, 'old', false]);
 
+  { f = site(); h = home(); await go(f, h); f.changed.length = 0; f.log.length = 0; let read = 0;   // the step back lands after the run's checks, while it writes
+    const g = f.getPublishInfo.bind(f); f.getPublishInfo = async () => { if (++read === 3) f.live = 'old'; return g(); };
+    r = await go(f, h, Object.assign({}, another, next(6))); check('...and while the lists are being written', [/Someone changed the version|holds a version/.test(r.threw || r.aborted), f.live, f.log.includes('deploy')], [true, 'old', false]); }
+  f = site(); h = home(); await go(f, h, { now: new Date(2026, 0, 5, 23) }); r = await go(f, h, { now: new Date(2026, 0, 6, 7, 30) }); check('a restart late in the evening leaves the next morning its run', [r.ok, r.skipped], [true, undefined]);
   f = site(); h = home(); r = await go(f, h, { now: new Date(2026, 0, 5, 1) }); check('a restart in the small hours leaves the day\'s run its turn', [r.skipped, (await go(f, h)).added], ['Not before 7:30.', 1]);
   const kept = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-kept-')); f = site(); h = home(); await go(f, h, { keep: J.keeper('daily', kept, true) }); await go(f, h, Object.assign(next(6), { keep: J.keeper('daily', kept, true) }));
   const dirs = fs.readdirSync(path.join(kept, 'team-site')); check('the homes as they were are kept before a write, and nothing on a day with no change', [dirs.length, JSON.parse(fs.readFileSync(path.join(kept, 'team-site', dirs[0], 'before.json'), 'utf8')).items.length], [1, 1]);

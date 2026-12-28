@@ -125,6 +125,9 @@ const setup = o => {
     console.log = m => said.push(m);
     try { for (let i = 0; i < 3; i++) await r.tick(new Date(Date.now() + i * 31 * MIN)); broken = false; for (let i = 3; i < 5; i++) await r.tick(new Date(Date.now() + i * 31 * MIN)); } finally { console.log = real; }
     check('the runner beats each tick with what it knows', [beats.length, beats[1].asana.ok, beats[4].asana.ok], [5, false, true]);
+    let day = 0; const daily = createRunner({ last: { de: new Date(), scan: new Date(), backup: new Date(), site: new Date(0) }, jobs: { site: async () => { if (!day++) throw new Error('stopped'); return { ok: true, skipped: 'Already run today.' }; } } });
+    console.log = () => {}; try { await daily.tick(new Date()); await daily.tick(new Date(Date.now() + 24 * HOUR)); } finally { console.log = real; }
+    check('a run that only says its day is done isn\'t a good run, so nothing reads as working again', [day, daily.lastRuns().site.ok], [2, false]);
     check('and logs the change, not each minute', said.map(m => m.replace(/^.*?(asana .*)$/, '$1')), ['asana failed: no net', 'asana works again']);
   }
 

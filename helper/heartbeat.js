@@ -86,7 +86,7 @@ function email(broke, back, away) {
   if (away) lines.push('The workspace\'s desktop app is running again. It was off, offline or stuck from ' + when(away[0]) + ' to ' + when(away[1]) + '. Anything it missed is being caught up now.');
   const web = broke.find(b => b[0] === 'site'), rest = broke.filter(b => b !== web);
   if (web) {
-    lines.push('The daily update of the team website stopped on ' + when(web[1]) + '. ' + web[2].replace(/ \((code )?[0-9a-z]{8,10}\)/g, ''));
+    lines.push('The daily update of the team website stopped on ' + when(web[1]) + '. ' + web[2].replace(/ \(code [0-9a-f]{8}\)|(?<=address doesn't) \(\w+\)/g, ''));
     lines.push('To see it and say yes or no, open Claude Code in the GVC Workspace folder and say: "The team website\'s daily update stopped. Show me what is waiting, and publish it only if I say yes." If someone is still working on it, wait until they\'re done. The update tries again each morning, and you\'ll get another email only if the reason changes.');
   }
   rest.forEach(([k, at]) => lines.push('Not working: ' + nameOf(k) + '. It last failed on ' + when(at) + '.'));

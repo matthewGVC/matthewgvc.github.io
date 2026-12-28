@@ -31,7 +31,7 @@ const AT = [7, 30];   // this computer's clock, as schedule.js
 const PAGE = '/property/', ADDRESS = 'www.gvcrealestateteam.com', READY_MS = 10 * 60 * 1000, SHOWN_MS = 3 * 60 * 1000, RUN_MS = 25 * 60 * 1000;
 
 const homeDir = () => process.env.GVC_HELPER_HOME || path.join(require('os').homedir(), '.gvc-helper');
-const nyDay = d => d.toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const pcDay = d => d.toLocaleDateString('en-CA');   // the day its 7:30 belongs to: late evening here is already tomorrow in New York
 const json = (home, f) => { try { return JSON.parse(fs.readFileSync(path.join(home, f), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { return null; } };
 const ready = home => { try { return fs.existsSync(path.join(home, KEY_FILE)) && (json(home, ON_FILE) || {}).on === true; } catch (e) { return false; } };
 function keyOf(home, which) {
@@ -100,16 +100,16 @@ const page = async u => {
   return r.text();
 };
 
-/* o.waiting and o.newest: what was checked; anything else by now is someone's, and stops it */
+/* o.waiting, o.newest and o.over (what the real address showed): as they were when the run began; anything else by now is someone's, and stops it */
 async function publish(framer, o) {
   const pause = o.pause || (ms => new Promise(r => setTimeout(r, ms))), get = o.look || page;
   const shown = async () => { const m = /<!-- Published ([^>]+?) -->/.exec(await get('https://' + ADDRESS + '/?v=' + Date.now())); return m ? m[1] : ''; };
   const was = await shown();
   if (!was) throw new Error('Could not read which version ' + ADDRESS + ' shows. Nothing was published.');
   if (!same(await waiting(framer, o.seen), o.waiting) || await newest(framer) !== o.newest) throw new Error('Someone changed or published the site in Framer during the update. Nothing was published.');
-  const over = shows(await framer.getPublishInfo());
+  if (shows(await framer.getPublishInfo()) !== o.over) throw new Error('Someone changed the version on ' + ADDRESS + ' during the update. Nothing was published.');
   const made = await framer.publish(), id = made.deployment.id;
-  o.made(id, over);
+  o.made(id);
   if ((made.hostnames || []).some(h => h.hostname === ADDRESS && h.deploymentId === id)) throw new Error('Framer put the new version straight on ' + ADDRESS + ', before it was checked. Look at the real site now.');
   let d = await framer.getDeployment(id);
   for (let t = 0, w = 1000; d.status === 'pending' || d.status === 'optimizing'; w = Math.min(w * 2, 10000)) {
@@ -118,7 +118,7 @@ async function publish(framer, o) {
   }
   if (d.status !== 'ready') throw new Error('Framer could not prepare the new version. The real site is as it was.');
   for await (const i of framer.getDeploymentIssues(id)) if (i.severity === 'error') throw new Error('Framer found a fault in the new version: ' + i.message + ' The real site is as it was.');
-  if (shows(await framer.getPublishInfo()) !== over) throw new Error('Someone changed the version on ' + ADDRESS + ' while ours was being prepared. Theirs was left as it is.');
+  if (shows(await framer.getPublishInfo()) !== o.over) throw new Error('Someone changed the version on ' + ADDRESS + ' while ours was being prepared. Theirs was left as it is.');
   if (await newest(framer) !== id) throw new Error('Someone published the site while ours was being prepared. Ours was not put on the real address.');
   o.tried(id);   // before the call, because its answer can be lost
   const hosts = (await framer.deploy(id)).map(h => h.hostname);
@@ -144,10 +144,10 @@ async function run(o) {
   const home = o.home || homeDir(), at = o.now || new Date(), daily = !o.only && !o.byHand, state = json(home, RUN_FILE) || {};
   /* a restart in the small hours is not its turn: it comes after the morning's Elliman read, and has one run a day */
   if (daily && at.getHours() * 60 + at.getMinutes() < AT[0] * 60 + AT[1]) return { ok: true, skipped: 'Not before 7:30.' };
-  if (daily && state.day === nyDay(at)) return state.ended ? { ok: true, skipped: 'Already run today.' } : { ok: false, aborted: state.bad || 'Today\'s update of the team website stopped before it finished.' };
+  if (daily && state.day === pcDay(at)) return state.ended ? { ok: true, skipped: 'Already run today.' } : { ok: false, aborted: state.bad || 'Today\'s update of the team website stopped before it finished.' };
   const unlock = lock(home), note = d => save(home, Object.assign(state, d));
   try {
-    if (daily) note({ day: nyDay(at), ended: false, bad: '' });   // written first, so a crash can't start it again the same day
+    if (daily) note({ day: pcDay(at), ended: false, bad: '' });   // written first, so a crash can't start it again the same day
     const r = await work(o, home, at, state, note);
     if (daily) note({ ended: !!r.ok, bad: r.aborted || '' });
     return r;
@@ -165,7 +165,7 @@ async function work(o, home, at, state, note) {
 }
 
 async function steps(o, framer, home, at, state, note, log, copy) {
-  const { rows, jobs } = await read(o.client), last = copy ? '' : await newest(framer);
+  const { rows, jobs } = await read(o.client), last = copy ? '' : await newest(framer), over = copy ? 0 : shows(await framer.getPublishInfo());   // read before anything else: a change on the real address from here on is someone's
   /* the lists as last published by us. A person may have published since, but Framer can't say which list edits went out with it and
      which came after, so the record is never brought up to date by itself: whatever differs waits for a yes */
   const seen = copy ? false : json(home, SEEN_FILE);
@@ -189,7 +189,7 @@ async function steps(o, framer, home, at, state, note, log, copy) {
   if (odd.length) throw new Error('Someone edited the site in Framer during the update: ' + some(odd) + '. Nothing was published.');
   if (!change && !now.length && !o.staged && (state.version || '') === (state.live || '')) { log('team website: nothing to change'); return Object.assign({ ok: true }, did); }
   const lists = await S.prints(framer);
-  const p = await publish(framer, { pause: o.pause, look: o.look, waiting: now, newest: last, seen, tried: id => note({ tried: id }), made: (id, over) => { note({ version: id, over }); save(home, { version: id, lists }, SEEN_FILE); } });
+  const p = await publish(framer, { pause: o.pause, look: o.look, waiting: now, newest: last, over, seen, tried: id => note({ tried: id }), made: id => { note({ version: id, over }); save(home, { version: id, lists }, SEEN_FILE); } });
   note({ live: p.version });
   log('team website: ' + did.added + ' added, ' + did.removed + ' removed, ' + did.updated + ' updated, live');
   return Object.assign({ ok: true }, did, p);

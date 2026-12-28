@@ -49,6 +49,7 @@ function createRunner(o) {
     if (k === 'asanaFull') last.asana = at;
     try {
       const r = await o.jobs[k]();
+      if (r && r.ok && /^(Already|Not before)/.test(r.skipped || '')) return;   // its day is done or not yet begun: that says nothing new, good or bad
       // a job can finish without throwing yet say it did not finish: an abort (a DE run its checks stopped), or ok
       // false (an Asana read that was partial, a budget read where every sheet failed)
       const notOk = r && (r.ok === false || (r.report && r.report.ok === false));

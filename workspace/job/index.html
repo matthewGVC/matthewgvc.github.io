@@ -631,7 +631,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   function closeMore() { var m = $('moreMenu'); if (!m || !m.open) return; m.open = false; if (window.GVC_SHEET) GVC_SHEET.undress(); }
 
   function rest(path) { return P.call('/rest/v1' + path); }
-  function page(html) { if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
+  function page(html) { closeMore(); if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
   // why GVC_SEES refused the page: no usable sign-in (view 'none'), a state that isn't the person's, or a listing that isn't live (closed, archived, a pitch or still in prep) that only
   // the owner, admins and ops managers open (who-sees.js: an agent and the shared sign-in see live deals only)
   function scopeReason(see, job) {
@@ -646,6 +646,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   }
   /* the page couldn't draw: the shell's one plain line (a fault in the page's own code or a dropped connection says so; the code message goes to the console) */
   function couldntLoad(e) {
+    closeMore();
     if (window.GVC_SKEL) GVC_SKEL.done($('page'));
     GVC_SHELL.couldntLoad({ host: $('page'), title: 'This page couldn\'t load', e: e, needs: NEEDS, style: 'margin-top:20px' });
   }
@@ -1163,7 +1164,6 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if (at) setTimeout(function () { JP.held.back(at); }, 0);   // after ws-collapse.js has given the cards their buttons
   }
   function draw() {
-    closeMore();   // its sheet goes with the page it is on
     JP.kit.remember();   // the marketing tiles are redrawn below: focus goes back to the tile that held it
     var r = state.row, j = state.job, c = ctx();
     var dv = state.dev, dc = dv ? devCtx() : null;
@@ -1291,6 +1291,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       (building ? '' : acts) + '<p class="soft" id="actMsg" role="status"></p></div></div>' +
       (kind === 'dev' || phoned ? '' : JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c))) +
       '<div class="jp">' + main.concat(rest).join('') + '</div>');
+    paintNow();   // the last drawing's question card is gone now, and this one's says so when it is drawn
     if ($('leadPhoto')) $('leadPhoto').addEventListener('error', function () {
       var full = cover();
       if (phoned && full && this.getAttribute('src') !== full) { this.src = full; return; }   // no small copy of it: Elliman's own

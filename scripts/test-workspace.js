@@ -3140,6 +3140,13 @@ function part(n) {
     check('question: nor when the page is drawn again before Asana has it', [await p.$$eval('#askCard [data-here]', e => e.length), await p.$$eval('#askCard .fxs', e => e.length)], [0, 1]);
     await t.ctx.close();
 
+    t = await open(browser, { path: JOB, rows: HR('M9', { exclusiveExpiresOn: plus(-5) }), members: [OPS], viewport: PH, folded: true }); p = t.page;
+    await p.waitForSelector('#askCard', { timeout: 6000 }).catch(() => {});
+    const now = () => p.evaluate(() => [!!document.querySelector('#askCard'), !document.querySelector('#nowLine').hidden && /renewed/.test(document.querySelector('#nowLine').textContent)]);
+    const onPhone = await now(); await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForTimeout(500);
+    check('question: asked once on a phone, and by the line under the name when the window is a computer\'s', [onPhone, await now()], [[true, false], [false, true]]);
+    await t.ctx.close();
+
     /* each kind of question, and who is never asked */
     const ask = async (rows, who, viewport) => { const x = await open(browser, { path: JOB, rows, members: [who], viewport: viewport || PH }); await x.page.waitForTimeout(400); const c = await card(x.page); const e = x.errors; await x.ctx.close(); return e.length ? e : c && c[0]; };
     check('question: ended, and a closing past its day', await Promise.all([ask(HR('M9', { exclusiveExpiresOn: plus(-5) }), OPS), ask(HR('M34', { ccOn: plus(-5) }), OPS)]), ['Has the exclusive been renewed?', 'Did it close?']);

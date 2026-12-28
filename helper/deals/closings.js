@@ -6,6 +6,7 @@
         under contract
      3. the deal sheets (deal_records, New York): a sale's side, agents, and a price or date the others lack
         (never one whose deal fell through, 0065: the next sale of that home is not it)
+     4. New Jersey sales by TJ, Marli and James since July 2024 that none of those has, from the MLS (mls-sales.js, 0067)
 
      node helper/deals/closings.js --list "<workbook>"            a dry run: what the set would be, in counts
      node helper/deals/closings.js --list "<workbook>" --apply    replaces the sold list, then the set
@@ -48,6 +49,7 @@ const C = require('../fub/counts.js');
 const { addrOf, saleRentOf, isDuplicate } = require('../asana/link.js');
 const { findPlace } = require('../place-store.js');
 const { keyOf } = require('../../assets/js/track-map.js');
+const MLS = require('./mls-sales.js');
 
 const NEAR = 60, AFTER_CONTRACT = 270, SHEET_YEAR = 366;   // days
 const MAX_ROWS = 3000, STALE_DAYS = 3, RUN_FILE = 'closings-run.json', AT = [4, 45];
@@ -355,6 +357,7 @@ function build(o) {
     else if (closedRow && row.kind === 'sale' && soldAt > 0 && soldOn && row.closed_on && near(soldOn, row.closed_on)) { row.price = soldAt; row.price_from = 'elliman'; }
     const fromSheet = d ? idsOf(people.get(d.id) || []) : [], fromTasks = ts.reduce((x, t) => x.concat(t.agents.filter(i => x.indexOf(i) === -1)), []);
     row.agents = (fromSheet.length ? fromSheet : fromTasks.length ? fromTasks : p.agentIds || []).filter(i => rosterIds.has(i));
+    row.agents_from = null;   // 'mls' when nobody had recorded one and the name came from there (step 6)
     // the workspace may still have the home under the spelling that was put right
     const spelt = [row.address, l.typed || t0.typed].filter((x, i, all) => x && all.indexOf(x) === i), firstOf = f => spelt.reduce((got, x) => got || f(x), null);
     const place = firstOf(x => findPlace(cache, { core: { address: x, unit: row.unit || '', city: matched }, market }));
@@ -367,6 +370,12 @@ function build(o) {
     return row;
   }
   const out = rows.map(r => finish(r, 'closed')).concat(underway.map(r => finish(r, 'contract')));
+  /* step 6: the New Jersey sales neither the list nor Asana has (mls-sales.js) */
+  const at = r => spot(r.market, r.address, r.unit, r.town), likeOf = r => ({ spot: at(r), kind: r.kind, on: null });
+  const more = MLS.add({ rows: out, history: o.history, elliman: o.elliman, idsOf, ours: r => ours({ spot: at(r), gone_id: null }), same: (a, b) => samePlace(at(a), at(b)), alike: (a, b) => lookAlike(likeOf(a), likeOf(b)),
+    placeOf: r => { const p = findPlace(cache, { core: { address: r.address, unit: r.unit || '', city: r.town }, market: r.market }); return p ? p.id : null; } });
+  out.push(...more.rows);
+  counts.mls = more.rows.length; counts.mlsLeft = more.left.length;
   const mark = r => [r.market, r.state, r.closed_on || '9999', r.address, r.unit || '', r.kind, String(r.price), r.asana_gids.join()].join('|');
   out.sort((a, b) => (mark(a) < mark(b) ? -1 : mark(a) > mark(b) ? 1 : 0));
 
@@ -380,7 +389,7 @@ function build(o) {
     byMarket: { NYC: n(r => r.market === 'NYC'), NJ: n(r => r.market === 'NJ'), FL: n(r => r.market === 'FL') }, bySide: { list: n(r => r.side === 'list'), buy: n(r => r.side === 'buy'), both: n(r => r.side === 'both'), none: n(r => !r.side) },
     joined: lines.reduce((s, r) => s + r.tasks.length, 0), tasksAlone: kept.length, sheets: n(r => r.deal_id), noPrice: n(r => closedRows(r) && r.kind === 'sale' && r.price === null), noAgent: n(r => !r.agents.length), noDate: n(r => closedRows(r) && !r.closed_on),
     held: held.length, why });
-  return { rows: out, counts, held, groups, closePairs, twice, gaps: kept.filter(r => r.kind === 'sale' && r.on && r.on <= lastDay).reduce((l, r) => l.concat(r.tasks.map(t => t.gid)), []).sort(byGid) };
+  return { rows: out, counts, mlsLeft: more.left, held, groups, closePairs, twice, gaps: kept.filter(r => r.kind === 'sale' && r.on && r.on <= lastDay).reduce((l, r) => l.concat(r.tasks.map(t => t.gid)), []).sort(byGid) };
 }
 
 /* ---------------- running it ---------------- */
@@ -402,6 +411,9 @@ async function gather(o) {
   const list = o.lines || await read(client, 'deal_sold_list', {}, 'market,address,unit,town,zip,price,closed_on');
   if (!list.length) throw plain('the sold list has not been imported yet');
   const R = require('../roster.js');
+  // without either source the sales only the MLS has would drop off the record, too few to trip the 20-row guard
+  const history = MLS.history(), elliman = await read(client, 'de_listings', MLS.MATCH, MLS.COLS);
+  if (!(history || []).length || !elliman.length) throw plain('the New Jersey sales from the MLS could not be read');
   // the map's zips only put a slip right: without them the set is still built
   const points = await client.select('deal_points', {}, 'key,zip').catch(() => []);
   return {
@@ -411,12 +423,13 @@ async function gather(o) {
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
-    people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours')
+    people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours'),
+    history, elliman
   };
 }
 
 const WHY_LINE = why => Object.keys(why).map(k => why[k] + ' ' + k).join('; ');
-const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '');
+const oneLine = c => c.rows + ' deals (' + c.sales + ' sales, ' + c.rentals + ' rentals, ' + c.contract + ' under contract), ' + c.held + ' held' + (c.held ? ': ' + WHY_LINE(c.why) : '') + (c.notSeen ? '; ' + c.notSeen + ' no longer in Asana' : '') + (c.duplicates ? '; ' + c.duplicates + ' marked [Duplicate]' : '') + (c.twice ? '; ' + c.twice + ' typed twice in the sold list, counted once' : '') + '; ' + c.mls + ' from the MLS';
 /* an error in words that can be logged: the database's own message may quote a row, so only its two counts are ever taken from it */
 function whyOf(e) {
   if (e && e.plain) return e.message;

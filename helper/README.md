@@ -288,6 +288,8 @@ A new sold list goes in by hand (`pip install openpyxl` once):
 
 A held task is one it was not sure of: correct its name, closing date or Deal Side in Asana and the next morning's run takes it.
 `node helper/deals/closings.js now` builds the set by hand and lists what is held. Test: `node scripts/test-closings.js`.
+New Jersey sales by TJ, Marli and James since July 2024 that neither the sold list nor Asana has come from the MLS (`deals/mls-sales.js`, migration 0067): the day, price, town, agent and side
+from the file behind the NJ Footprint, the address from Elliman's sold rows, and only when the two agree. The log line counts them. Test: `node scripts/test-mls-sales.js`.
 A sale typed twice in the sold list (same home, day and price) is counted once, and the log line says so.
 
 **The map's points** (migration 0056: `deals/points.js`). The same morning run looks up any address it has not asked about yet, 25 a day at most, and keeps the answer

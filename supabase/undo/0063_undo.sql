@@ -17,6 +17,7 @@ begin
 end $$;
 drop function if exists public.watch_clock();
 drop function if exists watch.tick();
+drop function if exists watch.opened();
 drop function if exists watch.github(boolean);
 drop table if exists watch.state;
 drop schema if exists watch;

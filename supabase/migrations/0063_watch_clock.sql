@@ -13,7 +13,8 @@
 --                     returns, stores or raises it; a call that fails leaves one word in watch.state.result.
 --   who can reach it  nobody signed in, and no stranger: everything is in the schema `watch`, which no API role may use. watch.github() takes no
 --                     address: it knows one, this repo's one workflow. The add-on it calls with (`http`) sits in `extensions`, where Supabase puts it
---                     and lets no one take its rights away; the API opens only `public` and `graphql_public`, so nobody can reach it there.
+--                     and lets no one take its rights away; the API opens only `public` and `graphql_public`, so nobody can reach it there. The app
+--                     checks both halves of that once a day: the API's (helper/supabase.js schemaShut) and watch.opened() here.
 --   watch_clock()     the one thing outside it: the desktop app asks once a day whether the clock runs and the token works (helper/heartbeat.js).
 --
 --   Without a token, or with one that has run out, nothing breaks: no call is made or it is refused, and the app tells Matt once (a missing one only
@@ -111,11 +112,22 @@ end $$;
 
 revoke execute on function watch.github(boolean), watch.tick() from public, anon, authenticated;
 
--- for the desktop app alone: 'ok', 'off', 'stopped', 'no token', 'refused', 'no answer' (two days of it), 'expiring' (two weeks left)
+-- could a signed-in person get at the web caller? Through a function of ours that uses it, or GraphQL, which would show `extensions` too
+create or replace function watch.opened() returns boolean
+language sql stable set search_path = pg_catalog, pg_temp as $$
+  select exists (select 1 from pg_extension where extname = 'pg_graphql')
+      or exists (select 1 from pg_proc p where p.pronamespace in (to_regnamespace('public'), to_regnamespace('graphql_public'))
+                    and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+                    and p.prosrc ~* '\mhttp(_[a-z]+)*\s*\(')
+$$;
+revoke execute on function watch.opened() from public, anon, authenticated;
+
+-- for the desktop app alone: 'open' (the above), 'ok', 'off', 'stopped', 'no token', 'refused', 'no answer' (two days of it), 'expiring' (two weeks left)
 -- or 'waiting' (its first week, before any token has worked); null for anyone else
 create or replace function public.watch_clock() returns text
 language sql stable security definer set search_path = public as $$
   select case
+    when watch.opened() then 'open'
     when not is_on then 'off'
     when looked_at is null or looked_at < now() - interval '1 hour' then 'stopped'
     when result = 'no token' and worked_at is null and began_at > now() - interval '7 days' then 'waiting'

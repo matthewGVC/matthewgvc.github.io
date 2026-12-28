@@ -96,13 +96,16 @@ const setup = o => {
   {
     const s = setup(), said = [], h = s.make(), h2 = H.createHeartbeat; let one = null;
     const day = async w => { s.x.clock = w; for (let i = 0; i < 24; i++) { s.x.t += HOUR; await one.beat({}); } };
-    one = h2({ home: s.home, now: () => s.x.t, log: m => said.push(m), fetch: async () => { throw new Error('offline'); }, mail: { ready: () => true, send: async m => { s.sent.push(m); } }, client: { upsert: async () => {}, rpc: async () => s.x.clock } });
+    one = h2({ home: s.home, now: () => s.x.t, log: m => said.push(m), fetch: async () => { throw new Error('offline'); }, mail: { ready: () => true, send: async m => { s.sent.push(m); } }, client: { upsert: async () => {}, rpc: async () => s.x.clock, schemaShut: async n => { if (n !== 'extensions' || s.x.shut === undefined) throw new Error('no answer'); return s.x.shut; } } });
     await day('ok'); await day('off'); await day('waiting'); check('the outside check\'s clock is well, switched off on purpose, or waiting for its first token: no email', s.sent.length, 0);
     for (let i = 0; i < 5; i++) await day('no token');
     check('its token is missing: one email, however many days it lasts, and the word is in the log', [s.sent.map(m => m.subject), said.includes('heartbeat: the outside check\'s clock says: no token')], [['Workspace: the outside check that emails you when this PC is off (it may need a new GitHub token) isn\'t working'], true]);
     await day('ok'); await day('ok'); await day('ok'); check('and one when it works', s.sent.length, 2);
     await day('refused'); await day('expiring'); check('refused, then about to run out: one more', s.sent.length, 3);
     await day('off'); check('switched off while it was failing: forgotten, no email', [s.sent.length, JSON.parse(fs.readFileSync(path.join(s.home, H.FILE), 'utf8')).failing], [3, {}]);
+    s.sent.length = 0; s.x.shut = true; await day('off'); await day('waiting'); check('the web caller is out of reach: no email', s.sent.length, 0);
+    s.x.shut = false; await day('off'); await day('off'); check('`extensions` is opened to the API: one email', s.sent.map(m => /a lock on the database/.test(m.subject)), [true]);
+    s.x.shut = true; await day('off'); await day('off'); await day('open'); await day('open'); check('shut again; then a function lets it out: one each', s.sent.length, 3); s.sent.length = 3;
     s.x.clock = undefined; await h.beat({}); check('a database without the clock says nothing', s.sent.length, 3);
   }
   check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
@@ -237,6 +240,11 @@ const setup = o => {
     await db.exec('update watch.state set is_on = false'); check('switched off: it does nothing, and says off', [await looks(['1 minute', '3 hours']), await word()], [['-', '-'], 'off']);
     await db.exec('update watch.state set is_on = true'); check('and on again', await look('1 minute'), 'S');
     await db.exec('delete from watch.calls'); check('the test, for the day it goes live', [await one('select watch.github(true)'), await one('select body from watch.calls')], ['ok', '{"ref":"main","inputs":{"test":"true"}}']);
+    const opens = async (make, drop) => { await db.exec(make); const w = await word(); await db.exec(drop); return w; };
+    check('a function of ours that uses the web caller, open to a signed-in person: said; closed to them, or only naming an address: not', [
+      await opens('create function public.f() returns int language sql security definer as $$ select status from extensions.http(null::extensions.http_request) $$; grant execute on function public.f() to authenticated', 'select 1'),
+      await opens('revoke execute on function public.f() from public, anon, authenticated', 'drop function public.f()'),
+      await opens("create function public.g() returns text language sql as $$ select 'https://example.com (http)'::text $$", 'drop function public.g()')], ['open', 'expiring', 'expiring']);
     await later('2 hours'); check('the timer has stopped: the app hears', await word(), 'stopped');
     // nobody signed in, whatever their role, and no stranger
     const TRY = ['select * from watch.state', 'select watch.github()', 'select watch.tick()', "update watch.state set is_on = false", 'select * from watch.calls', 'select * from vault.decrypted_secrets', 'select * from cron.job'];

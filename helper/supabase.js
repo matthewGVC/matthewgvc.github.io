@@ -195,7 +195,14 @@ function createClient(cfg, opts) {
     return Array.isArray(out) ? out[0] : out;
   }
 
-  return { ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
+  /* true when the API refuses a whole schema by name, as it must `extensions` (0063: the web-calling add-on is kept away by that alone);
+     false when it answers for it in any other way; no clear answer throws */
+  async function schemaShut(name) {
+    try { await request('GET', '/rest/v1/nothing_here', undefined, { 'accept-profile': name }); return false; }
+    catch (e) { if (e.status === 406 && /Invalid schema/.test(e.message)) return true; if (e.status === 404 || e.status === 403) return false; throw e; }
+  }
+
+  return { schemaShut, ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
 }
 
 module.exports = { createClient, ConflictError };

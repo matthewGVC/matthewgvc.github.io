@@ -8,7 +8,8 @@
        'ok', 'quiet' or 'mail' and nothing else) and opens one issue assigned to him when it isn't, which makes GitHub email Matt. The
        database starts it when the answer changes (0063); GitHub's own timetable, which it often skips, stays as a second chance.
      Each watches the other: once a day this file asks GitHub whether that check is still switched on (GitHub switches one off
-     after 60 days without a change to the repo) and the database whether its clock runs and its GitHub token works (watch_clock()).
+     after 60 days without a change to the repo) and the database whether its clock runs and its GitHub token works (watch_clock()),
+     and that nobody signed in can reach the add-on the clock calls GitHub with.
      A "no" is told like any failing job, and the log has the word it gave.
    The beat comes from the runner's own tick, so an app that is running but stuck in one job goes quiet too.
 
@@ -41,6 +42,7 @@ const JOBS = {
   closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
   asana: ['reading Asana', false], asanaEvents: ['following changes in Asana', false], asanaWrite: ['sending the team\'s changes to Asana', false],
   watch: ['GitHub\'s hourly check that this PC is running (it has been switched off)', true],
+  door: ['a lock on the database (Supabase\'s API settings or a new function may let signed-in people use its web caller)', true],
   watchClock: ['the outside check that emails you when this PC is off (it may need a new GitHub token)', true],
   budget: ['reading the budget sheets', false], calendar: ['reading the calendar', false], driveFollow: ['renaming Drive folders after Asana', false]
 };
@@ -52,7 +54,7 @@ function decide(state, results, now, names) {
   const was = state && typeof state === 'object' ? state : {}, failing = {}, broke = [], back = [];
   const away = !was.tick || now < was.tick || now - was.tick >= QUIET_MS;   // off, or the clock moved: a failure nobody was told about starts its two hours again
   Object.keys(was.failing || {}).forEach(k => {
-    const own = k === 'watch' || k === 'watchClock' || k === 'backupPart';
+    const own = k === 'watch' || k === 'watchClock' || k === 'door' || k === 'backupPart';
     if ((away && !was.failing[k].told) || (names && !own && names.indexOf(k) === -1)) return;   // a job switched off since is nobody's problem
     failing[k] = Object.assign({}, was.failing[k]);
   });
@@ -105,12 +107,16 @@ function createHeartbeat(o) {
       const j = await (await get(WATCH_URL, { headers: { 'user-agent': 'workspace-helper' }, signal: AbortSignal.timeout(10000) })).json();
       if (j && typeof j.state === 'string') watch.watch = { at, ok: j.state === 'active' };
     } catch (e) { /* tomorrow */ }
+    let w = null, shut = null;
+    try { shut = await soon(o.client.schemaShut('extensions')); } catch (e) { /* tomorrow */ }
     try {
-      const w = await soon(o.client.rpc('watch_clock'));
+      w = await soon(o.client.rpc('watch_clock'));
       if (w === 'off' || w === 'waiting') { delete watch.watchClock; if (state.failing) delete state.failing.watchClock; }   // on purpose, or no token yet in its first week: nothing to tell
-      else if (typeof w === 'string') watch.watchClock = { at, ok: w === 'ok' };
+      else if (typeof w === 'string' && w !== 'open') watch.watchClock = { at, ok: w === 'ok' };
       if (typeof w === 'string' && w !== 'ok') log('heartbeat: the outside check\'s clock says: ' + w);
     } catch (e) { /* tomorrow */ }
+    if (w === 'open' || shut === false) watch.door = { at, ok: false };
+    else if (typeof w === 'string' && shut === true) watch.door = { at, ok: true };
   }
 
   async function beat(results, names) {

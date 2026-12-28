@@ -33,10 +33,10 @@ dns.promises.lookup = function (host) { return allowed(host) ? lookupP.apply(dns
 const RULES = [].concat(['localhost', '127.0.0.1', '[::1]'].map(h => 'MAP ' + h + ':' + HELPER + ' ~NOTFOUND'),
   LOCAL.concat(LIBRARIES).map(h => 'MAP ' + h + ' ' + h), ['MAP * ~NOTFOUND']).join(', ');
 
-/* What nearly every page asks for, answered as a made-up sign-in is answered: a sign-out is heard, nobody is known, and Drive's
-   viewer is an empty page. Set before any of the test's own stand-ins, so the test's always win. */
+/* What nearly every page asks for, answered as a made-up sign-in is answered: a sign-out is heard, Drive's pass is
+   refused, and Drive's viewer is an empty page. Who is signed in can't be said just now: a refusal would set the page renewing. Set before any of the test's own stand-ins, so the test's always win. */
 const no = { status: 403, contentType: 'application/json', body: '{"code":403,"error_code":"bad_jwt","msg":"a made-up sign-in"}' };
-const STAND_INS = [['**/auth/v1/logout**', { status: 204 }], ['**/auth/v1/user', no], ['**/functions/v1/drive-token', no],
+const STAND_INS = [['**/auth/v1/logout**', { status: 204 }], ['**/auth/v1/user', { status: 503, contentType: 'application/json', body: '{}' }], ['**/functions/v1/drive-token', no],
   ['https://drive.google.com/**', { status: 200, contentType: 'text/html', body: '<title>Drive</title>' }]];
 async function standIn(ctx) { for (const [at, answer] of STAND_INS) await ctx.route(at, r => r.fulfill(answer)); return ctx; }
 

@@ -128,7 +128,7 @@
   /* signing out ends it for the whole browser: this sign-in on the server too (nobody else's, and not this person's on another
      device), Google's pass for Drive, and what this tab kept of the page */
   function forgetTab() {
-    session = null; me = null; asking = null;
+    session = null; me = null; asking = null; forgetKept();
     ['gvc.drive.web.token', 'gvc.ws.panel'].forEach(function (k) { try { global.sessionStorage.removeItem(k); } catch (e) { /* no storage */ } });
   }
   /* resolves once the server has heard, or after a few seconds: a page waits for it before it reloads. This tab is signed out at once */
@@ -451,7 +451,7 @@
           if (!session || session.refresh_token !== spent) { if (session) return session; throw signInError('You were signed out. Sign in again.'); }
           if (r.ok && r.body.access_token) return keepSession(r.body);
           if (!refusedSession(r.status, r.body)) throw reachError(CANT_SIGN_IN);
-          keepSession(null);
+          keepSession(null); forgetKept();
           throw signInError('You were signed out. Sign in again.');
         });
     });
@@ -539,6 +539,57 @@
   }
 
   var rest = function (path, opts) { return call('/rest/v1' + path, opts); };
+
+  /* ---------------- the big lists, kept in this tab ---------------- */
+
+  /* A page opened again asks for what changed, not for every listing again (the database's monthly traffic, 2026-12-28).
+     kept('/properties?select=…')  each row's id and version (xmin: new at every write, whoever makes it), then the rows whose version is
+                                   new. The answer is the list as it is now, only what this person may see, in the order asked for.
+     The rows sit in this tab's own storage under the person's id and go with it, at sign-out too. Whatever goes wrong, the plain
+     read is made instead. The path names its columns and has no offset. */
+  var KEPT = 'gvc.kept.', KEPT_FOR = 12 * 3600 * 1000;
+  function whoIs(s) { try { return JSON.parse(global.atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (e) { return ''; } }
+  function keptAt(path) { return fresh().then(function (s) { var id = whoIs(s); return id ? KEPT + id + '.' + path : ''; }); }
+  function readKept(k) {
+    try { var x = JSON.parse(global.sessionStorage.getItem(k)); return x && Array.isArray(x.rows) && Math.abs(Date.now() - x.at) < KEPT_FOR ? x : null; } catch (e) { return null; }
+  }
+  function writeKept(k, x) {
+    if (!k || !session) return;   // signed out while it was read
+    try { global.sessionStorage.setItem(k, JSON.stringify(x)); } catch (e) { try { global.sessionStorage.removeItem(k); } catch (e2) { /* no storage */ } }
+  }
+  function forgetKept() {
+    try { Object.keys(global.sessionStorage).filter(function (k) { return k.indexOf(KEPT) === 0; }).forEach(function (k) { global.sessionStorage.removeItem(k); }); } catch (e) { /* no storage */ }
+  }
+  var bare = function (r) { var c = Object.assign({}, r); delete c.xmin; return c; };
+  var picks = function (path, cols) { return path.replace(/([?&]select=)([^&]*)/, function (m, a, b) { return a + (cols || b) + ',xmin'; }); };
+  if (!signedIn()) forgetKept();   // signed out since, from another tab or on the server
+  function kept(path) {
+    if (/[?&]select=([^&]*(\(|%28)|\*)/i.test(path)) return rest(path);   // another table's rows inside, or every column: a row's version doesn't speak for those
+    return keptAt(path).then(function (k) {
+      var had = k && readKept(k);
+      var whole = function () {
+        return rest(picks(path)).then(function (rows) {
+          rows = rows || [];
+          if (rows.every(function (r) { return r.id && r.xmin; })) writeKept(k, { at: Date.now(), rows: rows });
+          return rows.map(bare);
+        });
+      };
+      if (!had) return whole();
+      return rest(picks(path, 'id')).then(function (now) {
+        var old = {}, by = {};
+        had.rows.forEach(function (r) { old[r.id] = r; });
+        var news = now.filter(function (r) { return !old[r.id] || old[r.id].xmin !== r.xmin; }).map(function (r) { return r.id; });
+        if (news.length > 60 || news.length * 2 > now.length + 1) return whole();
+        return (news.length ? rest(picks(path) + '&id=in.(' + news.map(encodeURIComponent).join(',') + ')') : Promise.resolve([])).then(function (got) {
+          got.forEach(function (r) { by[r.id] = r; });
+          var isNew = {}; news.forEach(function (id) { isNew[id] = true; });
+          var rows = now.map(function (r) { return isNew[r.id] ? by[r.id] : old[r.id]; }).filter(Boolean);   // gone between the two reads: left out
+          writeKept(k, { at: had.at, rows: rows });
+          return rows.map(bare);
+        });
+      });
+    }).catch(function (e) { if (e && (e.signIn || e.reach)) throw e; return rest(path); });
+  }
 
   /* ---------------- properties ---------------- */
 
@@ -1086,7 +1137,7 @@
     unitDisplay: unitDisplay, unitOf: unitOf,
     /* for tools with a table of their own (New Development): the one
        authenticated request path, and the photo shrink + content hash */
-    call: call, shrink: shrink, hashOf: hashOf,
+    call: call, kept: kept, shrink: shrink, hashOf: hashOf,
     /* the signed-in session's access token, refreshed when it has run out: the Calendar page hands it to
        the helper so the helper can ask Supabase who is asking (the owner's review list, stage 10) */
     accessToken: function () { return fresh().then(function (s) { return s.access_token; }); }

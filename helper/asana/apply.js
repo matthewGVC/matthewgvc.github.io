@@ -183,7 +183,7 @@ async function applyRun(o) {
 async function writePeople(client, people, now) {
   const rows = people.map(p => ({ gid: p.gid, name: p.name, section: p.section, title: p.title, state: p.state, team: p.team || [],
     de_bio_url: p.deBioUrl, de_profile_url: p.deProfileUrl, past: !!p.past, seen_at: now }));
-  for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_people', rows.slice(i, i + 500), 'gid');
+  for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_people', rows.slice(i, i + 500), 'gid', { quiet: true });
 }
 
 /* the allowlisted snapshot kept on the job; both stages kept for M14 (D69),
@@ -269,14 +269,16 @@ function settleKept(kept, t, stage, ms, now) {
 
 async function writeRun(o, sr, out, now) {
   const { client, run } = o;
-  const props = await client.select('properties');
-  const pitches = await client.select('pitches');
-  const devs = await client.select('dev_projects');
-  const cacheRows = await client.select('asana_tasks');
+  // keep: read every half hour, so only what changed is asked for (supabase.js)
+  const keep = { keep: true };
+  const props = await client.select('properties', null, null, keep);
+  const pitches = await client.select('pitches', null, null, keep);
+  const devs = await client.select('dev_projects', null, null, keep);
+  const cacheRows = await client.select('asana_tasks', null, null, keep);
   if (!o.plan && !cacheRows.length) { out.stopped = true; out.errors.push({ what: 'no plan', detail: NO_PLAN }); return; }
 
   // one run's places and buildings (place-store.js): a place made here is pushed into it
-  const places = { places: await client.select('places'), buildings: await client.select('buildings') };
+  const places = { places: await client.select('places', null, null, keep), buildings: await client.select('buildings', null, null, keep) };
   const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
   const readNow = new Set(run.listings.map(t => t.gid));
   cacheRows.forEach(c => { if (goneLine(c) && readNow.has(c.gid)) c.ignored = false; });   // the task is back: its line was set aside by the rule below, not by a person
@@ -856,7 +858,7 @@ async function writeRun(o, sr, out, now) {
     if (r.kind !== 'listing' && isPost(c, r.kind)) return false;
     return run.full || (!sameTask(c, r) && !(c && c.kind === 'listing' && r.kind === 'dev'));
   });
-  for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid');
+  for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid', { quiet: true });
 }
 
 module.exports = { applyRun, snapshotOf, WHY_FRESH_MS };

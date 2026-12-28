@@ -141,8 +141,10 @@ function createBuilder(o) {
   return {
     runOne, runAll, recover, clean, build,
     poke() { runAll().catch(() => {}); return { ok: true }; },
-    start(ms) {
+    /* look (look.js): the app's one look for all its workers, in place of a timer of its own */
+    start(ms, look) {
       recover().then(() => runAll());
+      if (look) { look.add(r => { clean(); return !r || r.pieces ? runAll() : null; }); return null; }
       timer = setInterval(() => { runAll(); clean(); }, ms || EVERY_MS);
       return timer;
     },
@@ -151,7 +153,7 @@ function createBuilder(o) {
 }
 
 let current = null;
-function startBuilder(cfg) {
+function startBuilder(cfg, look) {
   const db = require('./supabase.js').createClient(cfg);
   if (!db.ready()) return null;
   current = createBuilder({
@@ -164,7 +166,7 @@ function startBuilder(cfg) {
     treeOf: (abs, depth) => require('./scan.js').treeOf(abs, depth),
     log: m => console.log(new Date().toISOString() + ' ' + m)
   });
-  current.start();
+  current.start(undefined, look);
   return current;
 }
 function poke() {

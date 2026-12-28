@@ -271,7 +271,7 @@ async function writeRows(o, run, out, now) {
   const groups = new Map();
   cache.forEach(e => { const k = Object.keys(e).sort().join(','); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
   for (const g of groups.values()) {
-    for (let i = 0; i < g.length; i += 500) await client.upsert('de_listings', g.slice(i, i + 500), 'de_listing_id');
+    for (let i = 0; i < g.length; i += 500) await client.upsert('de_listings', g.slice(i, i + 500), 'de_listing_id', { quiet: true });
   }
 }
 

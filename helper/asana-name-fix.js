@@ -144,7 +144,7 @@ async function fixNames(o) {
   const now = o.now ? new Date(o.now) : new Date(), today = dayOf(now);
   if (now.getTime() < quietUntil) return out;
   const call = asanaCall({ token: cfg.asanaToken, fetch: o.fetch });
-  const props = (await db.select('properties', null, SLIM_COLS)).map(slim);
+  const props = (await db.select('properties', null, SLIM_COLS, { keep: true })).map(slim);
   const rowOf = new Map(props.filter(p => p && p.asana_gid).map(p => [String(p.asana_gid), p]));
   const plan = planFixes(props, { skip: cfg.nameFixSkip });
   const held = f => { const s = skippedOn.get(f.gid); return s && s.day === today && s.from === norm(f.from); };

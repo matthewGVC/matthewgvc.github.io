@@ -171,8 +171,13 @@
   function outsiderPage() { return String((global.location && global.location.pathname) || '').indexOf('/workspace/site/') !== -1; }
   /* A sign-in counts only when this browser asked for it. Each trip to Google carries a one-time mark in the address it comes back
      to, remembered here for an hour, one key a trip, so two tabs or an answer opened in another tab are fine. Without storage there
-     is nothing to compare, and that sign-in lasts only as long as the page. */
-  var ASK = 'gvc.signin.ask.', MARK = 'signin', ASK_MS = 60 * 60 * 1000;
+     is nothing to compare, and that sign-in lasts only as long as the page.
+     A browser can lose what it kept while the person is at Google (Chrome on an iPhone did, 2026-12-28), so an answer that can't
+     be matched is thrown away and the page asks Google once more by itself. AGAIN, in that trip's address and nowhere else, makes
+     it the last: it can only stop another try, never let an answer in. An answer with no mark at all is never tried again:
+     if addresses came back without theirs, nothing would end it. */
+  var ASK = 'gvc.signin.ask.', MARK = 'signin', ASK_MS = 60 * 60 * 1000, AGAIN = '-again';
+  function lastTry(s) { return !s || s.slice(-AGAIN.length) === AGAIN; }
   function markTrip() {
     var mark = randomHex(), L;
     try {
@@ -186,6 +191,7 @@
     var mark = new URLSearchParams(global.location.search).get(MARK), L, at;
     try { L = global.localStorage; L.getItem(ASK); } catch (e) { return true; }
     if (!mark) return false;
+    if (lastTry(mark)) mark = mark.slice(0, -AGAIN.length);
     at = L.getItem(ASK + mark); L.removeItem(ASK + mark);
     return !!at && Date.now() - at < ASK_MS;
   }
@@ -197,8 +203,8 @@
   }
   function plainAddress() { try { global.history.replaceState(null, '', global.location.pathname + plainSearch()); } catch (e) { /* the address keeps it */ } }
   function googleSignIn(opts) {
-    if (outsiderPage()) return siteSignIn();
-    var search = plainSearch(), here = global.location.origin + global.location.pathname + (search ? search + '&' : '?') + MARK + '=' + markTrip();
+    if (outsiderPage()) return siteSignIn(opts && opts.again);
+    var search = plainSearch(), here = global.location.origin + global.location.pathname + (search ? search + '&' : '?') + MARK + '=' + markTrip() + (opts && opts.again ? AGAIN : '');
     var consent = !!(opts && opts.consent), choose = false;
     try { choose = !signedIn() && !!global.localStorage.getItem(CHOOSE); } catch (e) { /* no storage */ }
     global.location.assign(CFG.url + '/auth/v1/authorize?provider=google&scopes=' + encodeURIComponent(DRIVE_SCOPE) +
@@ -209,8 +215,8 @@
      made for another visit is refused; the state proves the answer belongs to this tab's own ask. */
   var SITE_ASK = 'gvc.site.ask';
   function randomHex() { return Array.prototype.map.call(global.crypto.getRandomValues(new Uint8Array(24)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''); }
-  function siteSignIn() {
-    var ask = { nonce: randomHex(), state: randomHex() };
+  function siteSignIn(again) {
+    var ask = { nonce: randomHex(), state: randomHex() + (again === true ? AGAIN : '') };
     return global.crypto.subtle.digest('SHA-256', new TextEncoder().encode(ask.nonce)).then(function (buf) {
       var hashed = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
       try { global.sessionStorage.setItem(SITE_ASK, JSON.stringify(ask)); } catch (e) { throw new Error('This browser is blocking what signing in needs. Try another browser.'); }
@@ -225,6 +231,8 @@
     if (!q.get('id_token') && !q.get('error')) return Promise.resolve(null);
     try { global.history.replaceState(null, '', global.location.pathname + global.location.search); } catch (e) { /* the address keeps the fragment */ }
     try { ask = JSON.parse(global.sessionStorage.getItem(SITE_ASK) || 'null'); global.sessionStorage.removeItem(SITE_ASK); } catch (e) { /* no storage: refused below */ }
+    // forgotten while at Google: asked once more, as googleSignIn's return is
+    if (q.get('id_token') && !(ask && q.get('state') === ask.state) && !lastTry(q.get('state')) && !signedIn()) return siteSignIn(true).then(function () { return new Promise(function () { /* leaving for Google */ }); });
     if (!ask || !q.get('id_token') || q.get('state') !== ask.state) return Promise.reject(new Error('Google didn\'t finish signing you in. Try again.'));
     return auth('token?grant_type=id_token', { provider: 'google', id_token: q.get('id_token'), nonce: ask.nonce }, 15000).catch(function () { return { ok: false }; }).then(function (r) {
       if (!r.ok || !r.body.access_token) throw new Error('We couldn\'t sign you in just now. Try again, or ask James.');
@@ -256,9 +264,12 @@
     if (h.indexOf('access_token=') === -1) { takeGoogleError(h); return false; }
     var q = new URLSearchParams(h.slice(1));
     if (!q.get('access_token') || !q.get('refresh_token')) return false;
-    if (!ourTrip()) {   // whoever is signed in stays signed in; anyone else is asked to sign in again
+    if (!ourTrip()) {   // whoever is signed in stays signed in; anyone else goes to Google once more, then is asked to
+      var last = lastTry(new URLSearchParams(global.location.search).get(MARK));
       plainAddress();
-      if (!signedIn()) googleSaid = 'That sign-in didn\'t start in this browser, or it took too long. Sign in again.';
+      if (signedIn()) return false;
+      if (last) googleSaid = 'We couldn\'t finish signing you in. Sign in again, and ask Matt if it keeps happening.';
+      else googleSignIn({ again: true });
       return false;
     }
     keepSession({ access_token: q.get('access_token'), refresh_token: q.get('refresh_token'), expires_in: +q.get('expires_in') || 3600 }, true);

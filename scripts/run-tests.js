@@ -13,6 +13,9 @@
    gives each test BASE=<that server>. Each test's output is kept and shown only if it
    fails. The times go to exports/test-runs/<date-time>.json, one new file per run.
 
+   No test reaches anything live: scripts/stay-off-live.js is loaded into each one, and an address it
+   refused is listed at the end. Run a test through this file, not by itself, to have that guard.
+
    Which test covers which file is worked out from the tests themselves (scripts/run-tests-map.js):
    the files a test requires or names, the pages it opens and the scripts and styles
    those pages load. A changed file no test reaches is listed as "not covered".
@@ -22,6 +25,7 @@
 const fs = require('fs'), path = require('path'), http = require('http'), os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const deps = require('./run-tests-map.js');
+const ASKED = '[asked for something live] ', GUARD = path.join(__dirname, 'stay-off-live.js').replace(/\\/g, '/');
 
 const ROOT = path.join(__dirname, '..');
 const PORTS = [8150, 8199];
@@ -173,7 +177,7 @@ function runOne(job, env) {
 (async () => {
   const { srv, port } = await listen();
   const BASE = 'http://localhost:' + port;
-  const env = Object.assign({}, process.env, { BASE, GVC_TEST_RUN: '1' });
+  const env = Object.assign({}, process.env, { BASE, GVC_TEST_RUN: '1', NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --require "' + GUARD + '"').trim() });
   console.log('Running ' + pick.length + ' test(s) as ' + jobs.length + ' jobs, ' + JOBS + ' at a time (' + BROWSERS + ' browser tests at most), server ' + BASE + '\n');
   const t0 = Date.now(), results = [], queue = jobs.slice();
   let running = 0, browsers = 0;
@@ -202,6 +206,12 @@ function runOne(job, env) {
   const checks = results.reduce((s, r) => s + (r.checks || 0), 0);
   console.log('\n' + (failed.length ? failed.length + ' FAILED: ' + failed.map(r => r.name).join(', ') : 'All ' + results.length + ' passed') +
     '. ' + checks + ' checks. ' + (wall / 1000).toFixed(0) + 's wall clock (' + (sum / 1000).toFixed(0) + 's if run one after another).');
+  const live = {};
+  for (const r of results) for (const l of r.out.split('\n')) if (l.startsWith(ASKED)) (live[l.slice(ASKED.length).trim()] = live[l.slice(ASKED.length).trim()] || new Set()).add(r.name);
+  if (Object.keys(live).length) {
+    console.log('\nAsked for something live (refused; give the test a stand-in):');
+    for (const k of Object.keys(live).sort()) console.log('  ' + k + '   <- ' + [...live[k]].sort().join(', '));
+  }
   try {
     const dir = path.join(ROOT, 'exports', 'test-runs'); fs.mkdirSync(dir, { recursive: true });
     const d = new Date(), stamp = d.toISOString().slice(0, 19).replace('T', '-').replace(/:/g, '');

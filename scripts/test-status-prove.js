@@ -69,7 +69,7 @@ const OUT = 'move Graveyard', HOME = 'move In Prep to List', CLEAR = { cfS: null
   await stops('the first move refused', { fail: { 1: 400 } }, 'step 2', 1, /did not go through/);
   await stops('a subtask after the first move', { after: (st, n) => { if (n === 1) sub(st); } }, 'step 2', 1, /A new subtask: Order photos \(Pat\)/);
   await stops('clearing the status moves the task', { after: (st, n) => { if (n === 2) st.section = 's1'; } }, 'step 3', 2, /The section is/);
-  await stops('clearing gives no clear answer', { fail: { 2: 'throw' }, lands: [2] }, 'step 3', 2, /no clear answer/);
+  await stops('clearing gives no clear answer', { fail: { 2: 'throw' }, lands: [2] }, 'step 3', 2, /no clear answer[\s\S]*Asana now shows it in 🪦 Graveyard, status \(none\), 1 subtask/);
   await stops('the fill builds a checklist', { after: (st, n) => { if (n === 3) sub(st); } }, 'step 4', 3, /must not go live/);
   await stops('the fill adds a follower', { after: (st, n) => { if (n === 3) st.followers.push({ gid: 'u5', name: 'Sam' }); } }, 'step 4', 3, /A new follower: Sam/);
   await stops('the fill moves the task', { after: (st, n) => { if (n === 3) st.section = 's2'; } }, 'step 4', 3, /The section is/);

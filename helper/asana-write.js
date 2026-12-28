@@ -812,7 +812,7 @@ const FIX_STATE = { at: 0 };       // when the fix switch's word last went to sy
 const FIX_LOOKED = new Set();      // half-done rows this run of the app has already asked Asana about once
 const VALUE_FIELDS = ['name', 'type', 'resource_subtype', 'enum_options.name', 'enum_options.enabled', 'enum_value.name', 'multi_enum_values.name',
   'text_value', 'display_value', 'number_value', 'date_value'].map(f => 'custom_fields.' + f).join(',');
-const FIX_READ = '?opt_fields=name,memberships.project.gid,memberships.section.name,' + VALUE_FIELDS;
+const FIX_READ = '?opt_fields=name,completed,memberships.project.gid,memberships.section.name,' + VALUE_FIELDS;
 
 function fixSwitchFile(home) { return path.join(home || require('./config.js').home(), 'fix-write.json'); }
 /* read strictly, as start-listing.json is: { on, markets } */
@@ -966,7 +966,9 @@ async function writeFixRow(w, x) {
   // Asana moves a task to the section its status names: only the status of the section it is in at this moment, into a blank, and nothing with it
   if (status) {
     const v = w.value.listingStatus || {}, inside = task.memberships.find(m => m && m.project && String(m.project.gid) === String(project));
-    if (Object.keys(w.value).length !== 1 || v.to !== FIX.NEW_DEV || v.from !== null || !FIX.inNewDev({ asana: { section: inside.section && inside.section.name } })) throw stop('Not a blank status in the TJ New Dev section', FIX_SAY.fit);
+    if (Object.keys(w.value).length !== 1 || v.to !== FIX.NEW_DEV || v.from !== null || MAP.norm(inside.section && inside.section.name) !== MAP.norm(FIX.NEW_DEV)) throw stop('Not a blank status in the TJ New Dev section', FIX_SAY.fit);
+    // finished, or in another state's listings too, whose own sections would answer to the status as well
+    if (task.completed || task.memberships.some(m => m && m !== inside && m.project && Object.values(x.listings).map(String).includes(String(m.project.gid)))) throw stop('The Asana task is complete, or in two listings projects', FIX_SAY.fit);
   }
   const parts = fixParts(w, task), todo = parts.filter(q => !sameIn(q.field, q.now, q.to)), newer = {};
   if (!todo.length) return { wrote: false, kind: p.kind };

@@ -97,7 +97,11 @@ async function prove(o) {
   async function step(words, allow, write, want, names) {
     say(words + ', at ' + clock().toISOString().slice(0, 19).replace('T', ' ') + ' UTC.');
     may = allow;
-    try { await write(); } catch (e) { result.found.push('It did not go through, or gave no clear answer: ' + AW.fullReason(e)); return false; } finally { may = null; }
+    try { await write(); } catch (e) { result.found.push('It did not go through, or gave no clear answer: ' + AW.fullReason(e)); may = null;
+      // it may have landed all the same: say where the task is now, reading only
+      try { const r = await read(); result.found.push('Asana now shows it in ' + (r.section || 'no section') + ', status ' + (r.status || '(none)') + ', ' + r.subtasks.length + ' subtask(s)'); } catch (x) { result.found.push('Where the task is now could not be read'); }
+      return false;
+    } finally { may = null; }
     let at = 0, rec = null, pair = null;
     for (const s of LOOKS) {
       await sleep((s - at) * 1000); at = s;

@@ -67,7 +67,7 @@
 .ovf-m .about{padding:8px 12px;font-size:13px;color:var(--ink-soft);border-bottom:1px solid var(--gvc-line);margin-bottom:4px}
 .ovf-m .about span{display:block}
 .ovf-m .code{display:block;height:auto;padding:0;background:none;white-space:normal;font:600 13px/1.4 var(--gvc-font-body);color:var(--ink)}
-.ovf-m > .lnk,.ovf-m > .link{display:flex;align-items:center;width:100%;min-height:40px;padding:0 12px;border-radius:8px;font-size:14px;color:var(--ink);text-align:left;text-decoration:none}
+.mline .ovf-m > .lnk,.ovf-m > .link{display:flex;align-items:center;width:100%;min-height:40px;padding:0 12px;border-radius:8px;font-size:14px;color:var(--ink);text-align:left;text-decoration:none}
 .ovf-m > .lnk:hover,.ovf-m > .link:hover{background:var(--gvc-surface-2);text-decoration:none}
 .more-l{display:block;margin-top:4px;min-height:44px;background:none;border:0;padding:0;font:600 15px var(--gvc-font-body);color:var(--gvc-link);cursor:pointer}
 .more-l:hover{text-decoration:underline;text-underline-offset:3px}
@@ -76,6 +76,7 @@
   .mm li.mline{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
   .mline .act .b{height:44px}
   .ovf > summary{height:44px}
+  .mline .dz .inp{flex:1 1 100%}
 }
 @media (max-width:520px){ .mm li.mline{grid-template-columns:minmax(0,1fr)} .mline > .act{justify-content:space-between} }
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -138,10 +139,16 @@
   .eg .mline > .tx:first-child{grid-column:1 / -1}
   .eg .mline > .act{grid-column:1 / -1;justify-content:space-between}
   #groups .mline .job{display:block;padding:10px 0;margin:-10px 0 -8px}
-  .ovf-m{max-width:calc(100vw - 48px)}
+  /* More slides up, as everything else does on a phone (sheet.js) */
+  .ovf-m{position:fixed;inset:auto 0 0 0;z-index:120;width:auto;max-height:85dvh;padding:0 0 calc(12px + var(--ph-foot));border:0;border-radius:20px 20px 0 0;background:var(--gvc-page);box-shadow:none;overflow:auto;overscroll-behavior:contain;animation:ph-up .42s var(--ph-ease);transition:transform .3s var(--ph-ease)}
+  .ovf-m:focus{outline:none}
+  .ovf[open] > .sh-dim{display:block!important}
+  .ovf-m .about{padding:4px 20px 14px;margin:0;border:0;font-size:.9375rem}
+  .ovf-m .code{font-size:1rem}
+  .mline .ovf-m > .lnk,.ovf-m > .link{min-height:52px;padding:10px 20px;border-top:.5px solid var(--gvc-line);border-radius:0;background:var(--gvc-card);color:var(--gvc-text);font:600 1.0625rem/1.3 var(--gvc-font-body)}
   #groups ~ div:not(:empty),#groups ~ section{margin-top:12px}
 }
-@media (prefers-reduced-motion:reduce){ .eg > summary .ph{transition:none} }
+@media (prefers-reduced-motion:reduce){ .eg > summary .ph{transition:none} .ovf-m{animation:none!important;transition:none!important} }
 </style>
 <link rel="stylesheet" href="../../assets/css/errors-fix.css">
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
@@ -889,9 +896,14 @@
     return '<section class="card" id="dismissed" data-kind="dismissed"><div class="card-h"><div><h2>Dismissed</h2></div><span class="n">' + items.length + '</span></div><ul class="mm">' + items.map(function (it) {
       var d = found[it.table + '|' + it.id + '|' + it.key] || {};
       return '<li class="mline" data-key="' + esc(it.key) + '" data-id="' + esc(it.id) + '" data-table="' + esc(it.table) + '"><span class="tx"><a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' + esc(it.text) +
-        '<span class="why">' + esc((d.by || 'Someone') + (d.at ? ', ' + W.fmtDay(d.at) : '') + ': ') + '<span data-words="raw">' + esc(d.reason || '') + '</span></span></span>' +
+        '<span class="why">' + esc((d.by || 'Someone') + (d.at ? ', ' + W.fmtDay(d.at) : '') + ': ') + '<span data-words="raw">' + esc(ownWords(d)) + '</span></span></span>' +
         '<div class="act"><button class="b sm quiet" type="button" data-back aria-label="' + esc('Bring back: ' + it.job + '. ' + it.text) + '">Bring back</button></div></li>';
     }).join('') + '</ul></section>';
+  }
+  // why it was dismissed, without the "(Matt, 10-30)" some reasons end with: the line starts with who and when
+  function ownWords(d) {
+    var t = String(d.reason || ''), i = d.by ? t.indexOf(' (' + d.by) : -1, end = i === -1 ? null : /^(?:, [\d-]+)?\)/.exec(t.slice(i + 2 + d.by.length));
+    return end ? t.slice(0, i) + t.slice(i + 2 + d.by.length + end[0].length) : t;
   }
   function asideLine(li) {
     var it = data.links[li.dataset.key], msg = li.querySelector('.msg');
@@ -951,7 +963,13 @@
   });
   // a line's menu shuts when the person looks elsewhere, and only one is open at a time
   function shutMenus(but) { document.querySelectorAll('.ovf[open]').forEach(function (d) { if (d !== but) d.open = false; }); }
-  document.addEventListener('click', function (e) { shutMenus(e.target.closest && e.target.closest('.ovf')); });
+  document.addEventListener('click', function (e) { shutMenus(e.target.closest && !e.target.classList.contains('sh-dim') && e.target.closest('.ovf')); });
+  // on a phone it slides up, with a title and a Close button; anything chosen in it puts it away
+  document.addEventListener('toggle', function (e) {
+    var d = e.target; if (!d.matches || !d.matches('.ovf') || !PHONE.matches) return;
+    if (d.open) GVC_SHEET.dress(d.querySelector('.ovf-m'), function () { d.open = false; d.querySelector('summary').focus(); }, 'More'); else if (!document.querySelector('.ovf[open]')) GVC_SHEET.undress();
+  }, true);
+  $('groups').addEventListener('click', function (e) { var b = PHONE.matches && e.target.closest('.ovf-m > button,.ovf-m > a'); if (b) { shutMenus(); GVC_SHEET.undress(); } }, true);
   document.addEventListener('keydown', function (e) {
     var d = e.key === 'Escape' && document.querySelector('.ovf[open]');
     if (d) { d.open = false; d.querySelector('summary').focus(); }

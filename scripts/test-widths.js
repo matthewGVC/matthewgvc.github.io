@@ -200,6 +200,38 @@ async function walk(page, name, max, each) {
       await ctx.close();
     }
 
+    /* the Cheat Sheet's list: an address is never cut or wrapped, and nothing is drawn under the last row */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/cheat-sheet/', []), bad = [];
+      await page.waitForSelector('.cs-list button');
+      for (const w of [1440, 1101, 900, 721]) {
+        await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(80);
+        const r = await page.evaluate(() => { const b = [...document.querySelectorAll('.cs-list button')], last = [...document.querySelectorAll('.cs-list li')].pop();
+          return b.filter(e => { const n = e.querySelector('span'), s = e.querySelector('small'); return n.offsetHeight > 26 || n.scrollWidth > n.clientWidth && s.querySelector('i') && s.querySelector('i').offsetWidth > 1 || n.getBoundingClientRect().right > s.getBoundingClientRect().left + 1 || s.getBoundingClientRect().right > e.getBoundingClientRect().right; }).length || (getComputedStyle(last).boxShadow === 'none' ? '' : 'line under the last'); });
+        if (r) bad.push(w + ': ' + r);
+      }
+      check('the Cheat Sheet\'s list keeps each address whole, with no line under the last row', bad, []);
+      await ctx.close();
+    }
+
+    /* Errors: in half a screen the address stands over its sentences; on a phone More slides up, and what is chosen in it puts it away */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/match/', []), over = [];
+      await page.waitForSelector('.mg .mline');
+      for (const w of [1440, 1100, 800]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(80);
+        over.push(await page.evaluate(() => { const g = document.querySelector('.mg'); return g.querySelector('.who').getBoundingClientRect().bottom <= g.querySelector('.mline').getBoundingClientRect().top + 1; })); }
+      check('Errors: the address is beside its sentences on a full screen, over them in half of one', over, [false, true, true]);
+      await page.click('.ovf > summary');
+      check('Errors: what More offers starts where the words above it do', await page.evaluate(() => { const m = document.querySelector('.ovf[open] .ovf-m'), x = e => { const r = document.createRange(); r.selectNodeContents(e); return Math.round(r.getBoundingClientRect().left); }; const a = x(m.querySelector('.code')); return [...m.querySelectorAll(':scope > .lnk')].map(e => x(e) - a); }).then(l => l.length > 1 && l.every(d => Math.abs(d) <= 1)), true);
+      await ctx.close();
+      const p = await R.open(browser, 'owner', 'phone', '/workspace/match/', []);
+      await p.page.click('.ask .ovf > summary'); await p.page.waitForTimeout(600);
+      const up = await p.page.evaluate(() => { const r = document.querySelector('.ovf[open] .ovf-m').getBoundingClientRect(); return [Math.round(r.left), Math.round(innerWidth - r.right), Math.round(innerHeight - r.bottom), !!document.querySelector('.ovf-m .sh-x')]; });
+      await p.page.click('.ask .ovf-m [data-dismiss]'); await p.page.waitForTimeout(200);
+      check('Errors on a phone: More slides up over the whole width; Dismiss puts it away and asks why', [up, await p.page.evaluate(() => [document.querySelectorAll('.ovf[open],[inert]').length, document.activeElement.classList.contains('reason')])], [[0, 0, 0, true], [0, true]]);
+      await p.ctx.close();
+    }
+
     /* two agents by name in a listing's heading: their faces stay round and their names whole */
     {
       const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=thistle', []), bad = [];

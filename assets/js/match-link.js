@@ -218,8 +218,8 @@
       var done = function (ok) { d.close(); d.remove(); if (opener && opener.focus && opener.isConnected) opener.focus(); resolve(ok); };
       var lock = function (on) { d.querySelectorAll('#mlCancel, #mlSearch, button[data-id]').forEach(function (b) { b.disabled = on; }); };
       var btn = function (r) {
-        return '<button type="button" class="b" data-id="' + esc(r.id) + '" style="display:flex;width:100%;justify-content:space-between;gap:10px;margin-bottom:6px;white-space:normal;text-align:left">' +
-          '<span>' + esc(nameOf(r)) + '</span><span class="soft" style="font-size:12px">' + esc([r.stage, r.market].filter(Boolean).join(' · ')) + '</span></button>';
+        return '<button type="button" class="b lk" data-id="' + esc(r.id) + '">' +
+          '<span>' + esc(nameOf(r)) + '</span><span class="soft">' + esc([r.stage, r.market].filter(Boolean).join(' · ')) + '</span></button>';
       };
       var draw = function () {
         var t = search.value, s = filter(c.same, t, nameOf), rest = filter(c.rest, t, nameOf), html = '';
@@ -282,7 +282,7 @@
         var street = raw.street ? String(raw.street).trim() : '';
         c = { link: { type: 'de', id: x.de_listing_id, kind: x.kind || null, market: row.market || null, street: street, unit: raw.unit || null },
           title: [street, raw.unit].filter(Boolean).join(' ') || 'DE listing ' + x.de_listing_id,
-          sub: [raw.city, raw.status, 'DE ' + x.de_listing_id].filter(Boolean).join(' · '), street: street, current: x.de_listing_id === row.de_listing_id };
+          sub: [raw.city, raw.status === 'ActiveUnderContract' ? 'Contract signed' : raw.status, 'DE ' + x.de_listing_id].filter(Boolean).join(' · '), street: street, current: x.de_listing_id === row.de_listing_id };
       }
       c.same = !!(addr && c.street && A && A.sameStreet(c.street, addr));
       c.near = !!(no(addr) && no(c.street) === no(addr));   // the same house number, on a street written another way (12 Elm Ln, 12 Elm Avenue)
@@ -319,8 +319,8 @@
         var draw = function () {
           var t = search.value.trim().toLowerCase(), shown = all.filter(function (c) { return !t || (c.title + ' ' + c.sub).toLowerCase().indexOf(t) !== -1; }).slice(0, 80);
           list.innerHTML = shown.length ? shown.map(function (c) {
-            return '<button type="button" class="b" data-i="' + all.indexOf(c) + '" style="display:flex;width:100%;justify-content:space-between;gap:10px;margin-bottom:6px;white-space:normal;text-align:left"' + (c.current ? ' disabled' : '') + '>' +
-              '<span>' + esc(c.title) + (c.current ? ' (linked now)' : c.same ? ' · same street' : '') + '</span><span class="soft" style="font-size:12px">' + esc(c.sub) + '</span></button>';
+            return '<button type="button" class="b lk" data-i="' + all.indexOf(c) + '"' + (c.current ? ' disabled' : '') + '>' +
+              '<span>' + esc(c.title) + (c.current ? ' (linked now)' : c.same ? ' · same street' : '') + '</span><span class="soft">' + esc(c.sub) + '</span></button>';
           }).join('') : '<p class="soft">' + (t ? 'Nothing has that in its name.' : 'Nothing to link.') + '</p>';
         };
         var save = function (go) {

@@ -33,6 +33,8 @@
       .replace(/\(?\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b\)?/gi, '')
       .replace(/\b(\d+[a-z]?(?:-[a-z0-9]+)*-[a-z]{2,}[a-z0-9-]*)\b/g, function (m) { return (names && names[m]) || (m.split('-').length > 2 && !/-old$/.test(m) ? placeOf(m) : m); })   // "6-month" and "2-family" are words, not places
       .replace(/\(?#?\b\d{7,}\b\)?/g, '')
+      .replace(/\b20\d\d-\d\d-\d\d\b/g, function (d) { return global.GVC_WS.fmtDay(d) || d; })          // "2026-11-05" is "5 Nov"
+      .replace(/\b(?:propertyType|yearBuilt|buildingUnits|halfBaths|maxFinancing|flipTax|taxesMonthly|listingUrl)\b/g, function (f) { return global.GVC_WS.fieldLabel(f).toLowerCase(); })
       .replace(/\bthe helper\b/gi, 'the workspace').replace(/\bDE\b/g, 'Elliman')
       .replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ').replace(/[:\s]+$/, '').replace(/^(\w[\w ]*) set to$/, '$1 changed').trim();   // what it was set to was only an id
   }

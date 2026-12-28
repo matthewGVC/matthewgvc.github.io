@@ -141,9 +141,9 @@
   .cs-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;padding:4px 16px;border-radius:14px;background:var(--gvc-card);box-shadow:var(--shadow-1)}
   .cs-list li:not(.cs-gh,.cs-none){box-shadow:0 1px 0 var(--gvc-line)}
   .cs-list button{flex-direction:row;align-items:center;gap:12px;min-height:50px;padding:8px;font-size:15px}
-  .cs-list button > span{flex:none;white-space:nowrap}
-  .cs-list button small{display:flex;flex:1 1 0;min-width:0;justify-content:flex-end;font-size:13px;white-space:nowrap}
-  .cs-list button small i{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+  .cs-list button > span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cs-list button small{display:flex;flex:1 0 auto;justify-content:flex-end;font-size:13px;white-space:nowrap}
+  .cs-list button small i{flex:1 1 0;width:0;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:pre}
   .cs-list button::after{content:"";flex:none;width:7px;height:7px;margin-right:4px;border:solid currentColor;border-width:2px 2px 0 0;opacity:.55;transform:rotate(45deg)}
   .cs-gh,.cs-none{padding-left:8px}
   .cs-list li:not(.cs-gh):last-child,.cs-list li:not(.cs-gh):has(+ .cs-gh){box-shadow:none}

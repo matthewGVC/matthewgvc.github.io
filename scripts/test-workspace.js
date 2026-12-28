@@ -1996,7 +1996,7 @@ function part(n) {
     check('Resell: no column chosen sorts by stage in the order a deal moves (Prep, Active, In contract), pitches last, then by name; the footer says so', [await names(tr.page), await text(tr.page, '#sortedBy')],
       [['<img src=x onerror="window.__xss=1">', '12 Sample Lane', '20 Sample Ave 7B', '100 Example St 4A', '90 Pitch St 11B'], 'Sorted by stage']);
     const wn = await warns(tr.page);
-    check('Resell, owner: a warn line under a job with a missing or broken link, saying which', [wn.map(x => x[0]).sort(), (wn.find(x => x[0] === '20 Sample Ave 7B') || [0, ''])[1].includes('Drive: No Drive folder linked'), (wn.find(x => x[0] === '12 Sample Lane') || [0, ''])[1].includes('Drive:')],
+    check('Resell, owner: a warn line under a job with a missing or broken link, saying which', [wn.map(x => x[0]).sort(), (wn.find(x => x[0] === '20 Sample Ave 7B') || [0, ''])[1].includes('Drive: No folder linked'), (wn.find(x => x[0] === '12 Sample Lane') || [0, ''])[1].includes('Drive:')],
       [['12 Sample Lane', '20 Sample Ave 7B', '<img src=x onerror="window.__xss=1">'].sort(), true, true]);
     check('Resell, owner: none on a job with every link fine, none on a pitch', [wn.some(x => x[0] === '100 Example St 4A'), wn.some(x => x[0] === '90 Pitch St 11B')], [false, false]);
     await tr.page.click('thead th button[data-sort="price"]');

@@ -215,15 +215,15 @@ const WHO = {
   /* ---------- phone: 390 wide, nothing sideways, long unbroken words wrap; desktop: a centred column ---------- */
   t = await open({ viewport: { width: 390, height: 844 }, query: '?id=' + B3 });
   p = t.page;
-  let m = await p.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.bd *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).length, tap: [...document.querySelectorAll('.bd a')].map(a => Math.round(a.getBoundingClientRect().height)) }));
+  let m = await p.evaluate(() => ({ sideways: document.documentElement.scrollWidth > window.innerWidth, over: [...document.querySelectorAll('.bd *')].filter(e => e.getBoundingClientRect().right > window.innerWidth + 1).length, tap: [...document.querySelectorAll('.bd a')].filter(a => a.offsetWidth).map(a => Math.round(a.getBoundingClientRect().height)) }));
   check('phone (390): no sideways scroll and nothing past the right edge, even with long unbroken words', [m.sideways, m.over], [false, 0]);
   check('phone: every link in the page is at least 44 px tall', m.tap.filter(h => h < 44), []);
   await t.ctx.close();
   for (const [name, vp] of [['phone', { width: 390, height: 844 }], ['desktop', { width: 1280, height: 900 }]]) {
     t = await open({ viewport: vp });
     p = t.page;
-    m = await p.evaluate(() => { const b = document.querySelector('.bd').getBoundingClientRect(), mn = document.querySelector('main').getBoundingClientRect(); return { sideways: document.documentElement.scrollWidth > window.innerWidth, col: Math.round(b.width), centred: Math.abs((b.left - mn.left) - (mn.right - b.right)) <= 2, h1: Math.round(parseFloat(getComputedStyle(document.querySelector('.bd h1')).fontSize)) }; });
-    check('the real page at ' + name + ': no sideways scroll, a single column no wider than 720', [m.sideways, m.col <= 720], [false, true]);
+    m = await p.evaluate(() => { const b = document.querySelector('.bd').getBoundingClientRect(), lefts = new Set([...document.querySelectorAll('.bd-sec')].map(e => Math.round(e.getBoundingClientRect().left))).size, back = document.querySelector('#bdBack').offsetWidth > 0, mn = document.querySelector('main').getBoundingClientRect(); return { lefts, back, sideways: document.documentElement.scrollWidth > window.innerWidth, col: Math.round(b.width), centred: Math.abs((b.left - mn.left) - (mn.right - b.right)) <= 2, h1: Math.round(parseFloat(getComputedStyle(document.querySelector('.bd h1')).fontSize)) }; });
+    check('the real page at ' + name + ': no sideways scroll; one column on a phone, two and the way back to the Cheat Sheet on a computer', [m.sideways, m.lefts, m.back], name === 'phone' ? [false, 1, false] : [false, 2, true]);
     if (name === 'desktop') check('desktop: the column is centred in the page', m.centred, true);
     check('the real page at ' + name + ': no page errors', t.errors, []);
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/building-page-' + name + '.png', fullPage: true });

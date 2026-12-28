@@ -695,7 +695,7 @@
     var listing = j.type === 'listing' || j.type === 'rental';
     return [
       { src: 'Asana', ok: !!j.asanaUrl && !j.asanaGone, why: !j.asanaUrl ? 'No Asana task linked' : j.asanaGone ? 'The Asana task is gone' : 'Linked to its Asana task' },
-      { src: 'Drive', ok: j.folderState === 'linked', why: j.folderState === 'linked' ? 'Drive folder linked' : j.folderState === 'broken' ? 'The Drive folder moved or was renamed' : 'No Drive folder linked' },
+      { src: 'Drive', ok: j.folderState === 'linked', why: j.folderState === 'linked' ? 'Folder linked' : j.folderState === 'broken' ? 'The folder moved or was renamed' : 'No folder linked' },
       { src: 'DE', ok: !listing || j.side === 'buy' ? null : j.deId ? true : DE_EXPECTED.indexOf(j.stage) === -1 ? null : false,
         why: !listing || j.side === 'buy' ? 'Not on DE' : j.deId ? 'Matched to its DE listing' : DE_EXPECTED.indexOf(j.stage) === -1 ? 'Not on DE yet' : 'Not matched to a DE listing' }
     ];
@@ -818,7 +818,7 @@
     if (kind === 'long' || kind === 'list') return b ? label + ' changed' : label + ' cleared';
     if (kind === 'link') return b ? label + (a ? ' changed' : ' set') : label + ' cleared';
     if (!b) return c.new_value !== null && c.new_value !== undefined && c.new_value !== '' ? label + ' changed' : label + ' cleared';
-    if (!a) return label + ' set to ' + b;
+    if (!a || a === b) return label + ' set to ' + b;   // saved again as it was: "1963 → 1963" says nothing
     return label + ' ' + a + ' → ' + b;
   }
 
@@ -903,6 +903,11 @@
     'no street number': 'its name has no street number, so it is never guessed',
     'no job yet': 'no listing is linked to it yet, so check whether it should be one'
   };
+  // who a listing's page names: our own firm goes without saying, its agent doesn't
+  function courtesyLine(c) {
+    var t = String(c || '').trim(), own = /^douglas elliman\b/i.test(t), who = own ? t.replace(/^douglas elliman[^:]*:?\s*/i, '') : t;
+    return !who ? '' : own ? ' Its agent on DE: ' + who + '.' : ' DE shows: ' + who + '.';
+  }
   function looseMatch(o, M) {
     var out = [], ign = {}, held = {}, claims = o.claims || {};   // claims: { DE id: job name } from the jobs' M19 lines
     (o.ignoredGids || []).concat(o.linkedGids || []).forEach(function (g) { ign[g] = true; });
@@ -916,7 +921,7 @@
       var raw = r.raw || {}, street = raw.street ? String(raw.street).trim() : null, unit = street && raw.unit ? String(raw.unit).trim() : null;
       out.push({ fixAt: m.fixAt, who: m.who || [], item: { job: (street ? readable(street) + (unit ? ' ' + unit : '') + ' · ' : '') + 'DE listing ' + r.de_listing_id, href: null, id: null, table: null, code: m.code, key: m.key,
         text: m.text + (claims[r.de_listing_id] ? ' Probably the same listing as ' + claims[r.de_listing_id] + ': see that listing\'s line.' : '') +
-          (r.courtesy ? ' DE shows: ' + r.courtesy + '.' : ''), since: m.since || null, asanaUrl: null, paste: null,
+          courtesyLine(r.courtesy), since: m.since || null, asanaUrl: null, paste: null,
         deUrl: web(m.values && m.values.listingUrl),
         link: { type: 'de', id: r.de_listing_id, kind: r.kind || null, market: (MK.byState(raw.state) || {}).code || null, street: street, unit: unit } } });
     });

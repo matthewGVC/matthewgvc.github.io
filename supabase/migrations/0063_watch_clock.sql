@@ -2,7 +2,9 @@
 -- 0063: THE CLOCK FOR THE OUTSIDE CHECK (2026-12-28)
 --
 --   GitHub starts its own scheduled check (.github/workflows/watch.yml) late or not at all, so the database keeps the time. Every 15 minutes
---   watch.tick() looks at helper_pulse() (0060) and starts that check only when the desktop app stops or comes back: one issue, one email.
+--   watch.tick() looks at helper_pulse() (0060) and starts that check when the desktop app stops or comes back: one issue, one email. Each change starts it three
+--   times, 15 minutes apart, because one run may get no answer or fail to close the issue; the check itself never tells the same thing twice.
+--   Once a day it is started anyway, which proves the token and closes an issue left open.
 --
 --   when it tells     'quiet' already means two hours of silence, so a restart or a go-live never counts: he hears 2 hours to 2 hours 15 after
 --                     the last sign of life, plus GitHub's own minute or so. 'mail' (the app can't send its emails) must be seen twice running.
@@ -10,7 +12,7 @@
 --   the token         a GitHub token for this repo alone (Actions: read and write), in Supabase's vault under the name github_watch. Nothing here
 --                     returns, stores or raises it; a call that fails leaves one word in watch.state.result.
 --   who can reach it  nobody signed in, and no stranger: everything is in the schema `watch`, which no API role may use, the web caller (the
---                     `http` add-on) included. watch.github() takes no address: the two it knows are this repo's one workflow.
+--                     `http` add-on) included. watch.github() takes no address: it knows one, this repo's one workflow.
 --   watch_clock()     the one thing outside it: the desktop app asks once a day whether the clock runs and the token works (helper/heartbeat.js).
 --
 --   Without a token, or with one that has run out, nothing breaks: no call is made or it is refused, and the app tells Matt once.
@@ -23,6 +25,7 @@ revoke all on schema watch from public, anon, authenticated;
 -- a private Postgres (the tests) has neither add-on
 do $$
 begin
+  if exists (select 1 from pg_extension where extname = 'http' and extnamespace <> 'watch'::regnamespace) then raise exception 'the http add-on is already here, in another schema: look at who uses it first'; end if;
   if exists (select 1 from pg_available_extensions where name = 'http') then execute 'create extension if not exists http with schema watch'; end if;
   if exists (select 1 from pg_available_extensions where name = 'pg_cron') then execute 'create extension if not exists pg_cron'; end if;
 end $$;
@@ -31,6 +34,7 @@ create table if not exists watch.state (
   one        boolean primary key default true check (one),
   is_on      boolean not null default true,
   told       text not null default 'ok' check (told in ('ok', 'stopped')),   -- what GitHub was last started for
+  again      smallint not null default 0,                                    -- starts still to make for it
   seen       text not null default 'ok',                                     -- the last look's answer
   looked_at  timestamptz,
   tried_at   timestamptz,                                                    -- the last call to GitHub, or try at one
@@ -42,23 +46,21 @@ alter table watch.state enable row level security;
 revoke all on watch.state from public, anon, authenticated;
 insert into watch.state (one) values (true) on conflict do nothing;
 
--- start the check ('start'; 'test' opens its test issue), or only ask whether the token still works ('ask'); says how it went in one word
-create or replace function watch.github(what text) returns text
+-- start the check, or have it open its test issue; says how it went in one word
+create or replace function watch.github(test boolean default false) returns text
 language plpgsql set search_path = pg_catalog, pg_temp as $$
 declare
-  base constant text := 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/actions/workflows/watch.yml';
   pass text; r record; until text;
 begin
-  if what not in ('start', 'test', 'ask') then return 'refused'; end if;
   begin
     select btrim(decrypted_secret, E' \t\r\n') into pass from vault.decrypted_secrets where name = 'github_watch' limit 1;
     if coalesce(pass, '') = '' then return 'no token'; end if;
+    perform watch.http_set_curlopt('CURLOPT_CONNECTTIMEOUT_MS', '4000');   -- its own limits are 1 second and 5
+    perform watch.http_set_curlopt('CURLOPT_TIMEOUT_MS', '10000');
     select h.status, h.headers into r from watch.http(row(
-      case when what = 'ask' then 'GET' else 'POST' end,
-      case when what = 'ask' then base else base || '/dispatches' end,
+      'POST', 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/actions/workflows/watch.yml/dispatches',
       array[watch.http_header('Authorization', 'Bearer ' || pass), watch.http_header('Accept', 'application/vnd.github+json'), watch.http_header('User-Agent', 'workspace-watch')],
-      case when what = 'ask' then null else 'application/json' end,
-      case what when 'ask' then null when 'test' then '{"ref":"main","inputs":{"test":"true"}}' else '{"ref":"main"}' end
+      'application/json', case when test then '{"ref":"main","inputs":{"test":"true"}}' else '{"ref":"main"}' end
     )::watch.http_request) h;
   exception when others then
     return 'no answer';   -- never the error's own words
@@ -84,18 +86,18 @@ begin
   want := case when pulse = 'ok' then 'ok' when pulse = 'quiet' or s.seen <> 'ok' then 'stopped' else s.told end;
   -- a refused token is tried once an hour, not every look
   if s.result = 'refused' and s.tried_at > now() - interval '55 minutes' then return; end if;
-  if want <> s.told then
-    got := watch.github('start');
-    if got = 'ok' then update watch.state set told = want; end if;
-  elsif s.result <> 'ok' or s.tried_at is null or s.tried_at < now() - interval '1 day' then
-    got := watch.github('ask');
-  else
-    return;
+  if want = s.told then
+    if (pulse = 'ok') <> (want = 'ok') then return; end if;   -- emails stuck at one look: wait for the next
+    if s.again = 0 and s.result = 'ok' and s.tried_at > now() - interval '1 day' then return; end if;
   end if;
-  update watch.state set tried_at = now(), result = got, worked_at = case when got = 'ok' then now() else worked_at end;
+  got := watch.github();
+  update watch.state set tried_at = now(), result = got;
+  if got = 'ok' then
+    update watch.state set worked_at = now(), told = want, again = case when want <> s.told then 2 else greatest(s.again - 1, 0) end;
+  end if;
 end $$;
 
-revoke execute on function watch.github(text), watch.tick() from public, anon, authenticated;
+revoke execute on function watch.github(boolean), watch.tick() from public, anon, authenticated;
 
 -- for the desktop app alone: 'ok', 'off', 'stopped', 'no token', 'refused', 'no answer' (two days of it) or 'expiring' (two weeks left); null for anyone else
 create or replace function public.watch_clock() returns text
@@ -115,8 +117,8 @@ grant  execute on function public.watch_clock() to authenticated;
 -- every 15 minutes; the timer's own diary keeps a week
 do $$
 begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+  if to_regnamespace('cron') is not null then
     perform cron.schedule('watch-clock', '7,22,37,52 * * * *', 'select watch.tick()');
-    perform cron.schedule('watch-clock-diary', '40 9 * * *', $q$delete from cron.job_run_details where end_time < now() - interval '7 days'$q$);
+    perform cron.schedule('watch-clock-diary', '40 9 * * *', $q$delete from cron.job_run_details where end_time < now() - interval '7 days' and jobid in (select jobid from cron.job where jobname like 'watch-clock%')$q$);
   end if;
 end $$;

@@ -102,6 +102,7 @@ const setup = o => {
     check('its token is missing: one email, however many days it lasts, and the word is in the log', [s.sent.map(m => m.subject), said.includes('heartbeat: the outside check\'s clock says: no token')], [['Workspace: the outside check that emails you when this PC is off (it may need a new GitHub token) isn\'t working'], true]);
     await day('ok'); await day('ok'); await day('ok'); check('and one when it works', s.sent.length, 2);
     await day('refused'); await day('expiring'); check('refused, then about to run out: one more', s.sent.length, 3);
+    await day('off'); check('switched off while it was failing: forgotten, no email', [s.sent.length, JSON.parse(fs.readFileSync(path.join(s.home, H.FILE), 'utf8')).failing], [3, {}]);
     s.x.clock = undefined; await h.beat({}); check('a database without the clock says nothing', s.sent.length, 3);
   }
   check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
@@ -176,23 +177,33 @@ const setup = o => {
     const clock = fs.readdirSync(path.join(__dirname, '..', 'supabase', 'migrations')).find(f => /_watch_clock\.sql$/.test(f)), PASS = 'github_pat_STANDIN';
     await db.exec(`create schema vault; create table vault.decrypted_secrets (name text, decrypted_secret text); create table vault.secrets (name text);
       alter default privileges in schema public grant all on functions to anon, authenticated;
+      create schema cron; create table cron.job (jobid serial, jobname text unique, schedule text, command text); create table cron.job_run_details (jobid int, end_time timestamptz);
+      create function cron.schedule(a text, b text, c text) returns int language sql as $$ insert into cron.job (jobname, schedule, command) values (a, b, c) on conflict (jobname) do update set schedule = b, command = c returning jobid $$;
+      create function cron.unschedule(i int) returns boolean language sql as $$ delete from cron.job where jobid = i returning true $$;
       create function public.member_role() returns text language sql stable as $$ select nullif(current_setting('test.role', true), '') $$;`);
     for (let i = 0; i < 2; i++) await db.exec(read('migrations/' + clock));
+    const one = async (q, p) => Object.values((await db.query(q, p)).rows[0])[0];
+    const jobs = (await db.query('select jobname, schedule, command from cron.job order by jobname')).rows;
+    check('the timer: every 15 minutes, once each however often this runs', [jobs.map(j => j.jobname), jobs[0].schedule, jobs[0].command], [['watch-clock', 'watch-clock-diary'], '7,22,37,52 * * * *', 'select watch.tick()']);
+    await db.exec("insert into cron.job (jobname) values ('someone else'); insert into cron.job_run_details select jobid, now() - interval '8 days' from cron.job; insert into cron.job_run_details select jobid, now() from cron.job");
+    await db.exec(jobs[1].command); check('its diary keeps a week, and nobody else\'s is touched', await one('select count(*)::int from cron.job_run_details'), 4);
+    const sql = read('migrations/' + clock), undo = read('undo/' + clock.slice(0, 4) + '_undo.sql');
+    check('both add-ons, the web caller in the closed schema, and the way back for each', [/create extension if not exists http with schema watch'/.test(sql), /create extension if not exists pg_cron'/.test(sql), /extnamespace = to_regnamespace\('watch'\)\) then execute 'drop extension http cascade'/.test(undo), /drop extension if exists pg_cron'/.test(undo)], [true, true, true, true]);
     await db.exec(`create type watch.http_header as (field varchar, value varchar);
       create type watch.http_request as (method varchar, uri varchar, headers watch.http_header[], content_type varchar, content varchar);
       create function watch.http_header(field varchar, value varchar) returns watch.http_header language sql as $$ select $1, $2 $$;
+      create function watch.http_set_curlopt(a varchar, b varchar) returns boolean language sql as $$ select true $$;
       create table watch.calls (n serial, method text, uri text, headers text, body text); create table watch.answer (status int, until text);
       create function watch.http(q watch.http_request) returns table (status int, headers watch.http_header[]) language plpgsql as $$ begin
         insert into watch.calls (method, uri, headers, body) values (q.method, q.uri, q.headers::text, q.content);
         if (select a.status from watch.answer a) = 0 then raise exception 'could not reach it with %', q.headers::text; end if;
         return query select a.status, array[row('GitHub-Authentication-Token-Expiration', a.until)::watch.http_header] from watch.answer a; end $$;
       insert into watch.answer values (204, '2099-01-01 12:00:00 UTC');`);
-    const one = async (q, p) => Object.values((await db.query(q, p)).rows[0])[0];
     const beat = async (age, detail) => { await db.exec("set session_replication_role = 'replica'; delete from public.sync_state where kind = 'heartbeat'"); if (age) await db.query("insert into public.sync_state values ('heartbeat', now() - $1::interval, true, $2)", [age, detail || 'running']); await db.exec("set session_replication_role = 'origin'"); };
     const later = t => db.query("update watch.state set looked_at = looked_at - $1::interval, tried_at = tried_at - $1::interval, worked_at = worked_at - $1::interval", [t]);
     const word = async () => { await db.exec("set test.role = 'helper'; set role authenticated"); const w = await one('select public.watch_clock() w'); await db.exec("reset role; set test.role = ''"); return w; };
-    // one look a quarter of an hour after the last: S started the check, A asked about the token, - nothing
-    const look = async (age, detail) => { await later('15 minutes'); await db.exec('delete from watch.calls'); await beat(age, detail); await db.exec('select watch.tick()'); return (await db.query('select method m from watch.calls')).rows.map(x => x.m === 'POST' ? 'S' : 'A').join('') || '-'; };
+    // one look a quarter of an hour after the last: S started the check, - nothing
+    const look = async (age, detail) => { await later('15 minutes'); await db.exec('delete from watch.calls'); await beat(age, detail); await db.exec('select watch.tick()'); return 'S'.repeat(await one('select count(*)::int from watch.calls')) || '-'; };
     const looks = async list => { const o = []; for (const a of list) o.push(await look.apply(null, [].concat(a))); return o; };
     check('it has never looked: the app hears that', await word(), 'stopped');
     check('no token yet: no call, no error, and the app hears why', [await looks(['5 minutes', '3 hours']), await word()], [['-', '-'], 'no token']);
@@ -200,28 +211,28 @@ const setup = o => {
     check('the token arrives during a stop: started then', [await look('3 hours'), await word()], ['S', 'ok']);
     const call = (await db.query('select method, uri, headers, body from watch.calls')).rows[0];
     check('the one call: this repo\'s own check, on main, with the token trimmed', [call.method, call.uri, call.body, /Bearer github_pat_STANDIN[^\w\s]/.test(call.headers)], ['POST', 'https://api.github.com/repos/matthewGVC/matthewgvc.github.io/actions/workflows/watch.yml/dispatches', '{"ref":"main"}', true]);
-    check('a long stop is one start; its end is one more; then quiet', await looks(['4 hours', '5 hours', null, '1 minute', '11 minutes', '5 minutes']), ['-', '-', '-', 'S', '-', '-']);
+    check('a stop is three starts in all, in case a run got no answer, however long it lasts; so is its end, in case one couldn\'t close the issue', await looks(['4 hours', '5 hours', null, '9 hours', '1 minute', '11 minutes', '5 minutes', '5 minutes']), ['S', 'S', '-', '-', 'S', 'S', 'S', '-']);
     check('a restart or a go-live, up to two hours: nothing', await looks(['30 minutes', '119 minutes', '1 minute']), ['-', '-', '-']);
-    check('emails stuck at one look: nothing; at two: told; then a real stop is the same one', await looks([['5 minutes', 'unsent'], '5 minutes', ['5 minutes', 'unsent'], ['5 minutes', 'unsent'], '3 hours', '1 minute']), ['-', '-', '-', 'S', '-', 'S']);
-    await later('1 day'); check('once a day it asks whether the token still works', await looks(['5 minutes', '5 minutes']), ['A', '-']);
+    check('emails stuck at one look: nothing; at two: told; then a real stop is the same one', await looks([['5 minutes', 'unsent'], '5 minutes', ['5 minutes', 'unsent'], ['5 minutes', 'unsent'], '3 hours', '3 hours', '3 hours', '1 minute', '3 hours', '1 minute', '1 minute', '1 minute', '1 minute']), ['-', '-', '-', 'S', 'S', 'S', '-', 'S', 'S', 'S', 'S', 'S', '-']);
+    await later('1 day'); check('once a day it is started anyway, which proves the token and closes what was left open; never on one stuck email', await looks([['5 minutes', 'unsent'], '5 minutes', '5 minutes']), ['-', 'S', '-']);
     await db.exec('update watch.answer set status = 401'); await later('1 day');
-    check('the token has run out: tried once an hour, and the app hears', [await looks(['5 minutes', '5 minutes', '3 hours', '3 hours', '3 hours', '3 hours']), await word()], [['A', '-', '-', '-', 'S', '-'], 'refused']);
+    check('the token has run out: tried once an hour, and the app hears', [await looks(['5 minutes', '5 minutes', '3 hours', '3 hours', '3 hours', '3 hours']), await word()], [['S', '-', '-', '-', 'S', '-'], 'refused']);
     await db.exec('update watch.answer set status = 0'); await later('1 hour');
     // a call that raises takes its own row back, but not its number
     const tries = async () => Number(await one('select last_value from watch.calls_n_seq')), before = await tries(); await looks(['3 hours', '3 hours']);
     check('GitHub can\'t be reached: tried again at each look, no error, and not yet a worry', [await tries() - before, await word()], [2, 'ok']);
     await db.exec("update watch.state set worked_at = now() - interval '49 hours'"); check('...but it is after two days', await word(), 'no answer');
-    const kept = JSON.stringify((await db.query('select * from watch.state')).rows) + JSON.stringify(await one("select watch.github('start')"));
+    const kept = JSON.stringify((await db.query('select * from watch.state')).rows) + JSON.stringify(await one('select watch.github()'));
     check('a failed call leaves one word, never the token or the error', [kept.includes('no answer'), /STANDIN|Bearer|could not/.test(kept)], [true, false]);
     await db.exec('update watch.answer set status = 200'); check('GitHub is back: told then', [await look('3 hours'), await word()], ['S', 'ok']);
     await db.exec("update watch.answer set until = (now() + interval '10 days')::text"); await later('1 day'); await look('3 hours'); check('the token has under two weeks left', await word(), 'expiring');
-    await db.exec("update watch.answer set until = 'nonsense'"); await later('1 day'); check('a date it can\'t read is no error', await look('3 hours'), 'A');
+    await db.exec("update watch.answer set until = 'nonsense'"); await later('1 day'); check('a date it can\'t read is no error', await look('3 hours'), 'S');
     await db.exec('update watch.state set is_on = false'); check('switched off: it does nothing, and says off', [await looks(['1 minute', '3 hours']), await word()], [['-', '-'], 'off']);
     await db.exec('update watch.state set is_on = true'); check('and on again', await look('1 minute'), 'S');
-    await db.exec('delete from watch.calls'); check('it knows two things to send and one to ask; anything else is no call', [await one("select watch.github('https://example.com')"), await one('select count(*)::int from watch.calls'), await one("select watch.github('test')"), await one('select body from watch.calls')], ['refused', 0, 'ok', '{"ref":"main","inputs":{"test":"true"}}']);
+    await db.exec('delete from watch.calls'); check('the test, for the day it goes live', [await one('select watch.github(true)'), await one('select body from watch.calls')], ['ok', '{"ref":"main","inputs":{"test":"true"}}']);
     await later('2 hours'); check('the timer has stopped: the app hears', await word(), 'stopped');
     // nobody signed in, whatever their role, and no stranger
-    const TRY = ['select * from watch.state', "select watch.github('ask')", 'select watch.tick()', "update watch.state set is_on = false", 'select * from watch.calls', "select watch.http_header('a', 'b')", 'select * from vault.decrypted_secrets'];
+    const TRY = ['select * from watch.state', 'select watch.github()', 'select watch.tick()', "update watch.state set is_on = false", 'select * from watch.calls', "select watch.http_header('a', 'b')", 'select * from vault.decrypted_secrets', 'select * from cron.job'];
     const shut = {};
     for (const who of ['anon', 'team', 'marketing', 'ops', 'admin', 'owner', 'helper']) {
       await db.exec(`set test.role = '${who === 'anon' ? '' : who}'; set role ${who === 'anon' ? 'anon' : 'authenticated'}`); let got = 0;
@@ -229,9 +240,9 @@ const setup = o => {
       shut[who] = [got, await db.query('select public.watch_clock() w').then(x => x.rows[0].w, () => 'refused')]; await db.exec("reset role; set test.role = ''");
     }
     check('a stranger, an agent and every other sign-in: nothing of it opens, and only the desktop app hears how it is', shut, { anon: [0, 'refused'], team: [0, null], marketing: [0, null], ops: [0, null], admin: [0, null], owner: [0, null], helper: [0, 'stopped'] });
-    await db.exec('drop table watch.calls, watch.answer; drop function watch.http(watch.http_request), watch.http_header(varchar, varchar); drop type watch.http_request, watch.http_header');   // the add-on's own, which goes with it
+    await db.exec('drop table watch.calls, watch.answer; drop function watch.http(watch.http_request), watch.http_header(varchar, varchar), watch.http_set_curlopt(varchar, varchar); drop type watch.http_request, watch.http_header');   // the add-on's own, which goes with it
     for (let i = 0; i < 2; i++) await db.exec(read('undo/' + clock.slice(0, 4) + '_undo.sql').replace('delete from vault.secrets', 'delete from vault.decrypted_secrets'));
-    check('the clock undone, twice over: the schema, the question and the token are gone, and nothing else in the vault', [await one("select count(*)::int from pg_namespace where nspname = 'watch'"), await db.query('select public.watch_clock()').then(() => 'there', () => 'gone'), await one('select string_agg(name, \',\') from vault.decrypted_secrets')], [0, 'gone', 'something_else']);
+    check('the clock undone, twice over: the schema, the question and the token are gone, and nothing else in the vault', [await one("select count(*)::int from pg_namespace where nspname = 'watch'"), await db.query('select public.watch_clock()').then(() => 'there', () => 'gone'), await one('select string_agg(name, \',\') from vault.decrypted_secrets'), await one('select string_agg(jobname, \',\') from cron.job')], [0, 'gone', 'something_else', 'someone else']);
 
     await db.exec(read('undo/' + file.slice(0, 4) + '_undo.sql')); check('undone', await db.query('select public.helper_pulse()').then(() => 'there', () => 'gone'), 'gone');
   }

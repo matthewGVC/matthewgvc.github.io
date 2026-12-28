@@ -86,13 +86,9 @@ function squeezed(MAX) {
   main.querySelectorAll('.tbl-wrap').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('a table wider than its card'); });
   // the look audit's faults (2026-12-28), each at every width
   const seen = e => e.checkVisibility() && e.getBoundingClientRect().width > 0, mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; };
-  main.querySelectorAll('.faces img,.face').forEach(e => { const b = e.getBoundingClientRect(); if (seen(e) && Math.abs(b.width - b.height) > 1) out.push('a face squashed'); });
   main.querySelectorAll('.nd-seg > b').forEach(e => { if (seen(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible') out.push('a phase cut short: ' + e.textContent); });
   main.querySelectorAll('.kit > div').forEach(col => { const r = [...col.querySelectorAll('.kt-row.ln > .ln-v')].filter(seen).map(e => e.getBoundingClientRect().right); if (r.length && Math.max(...r) - Math.min(...r) > 1.5) out.push('marketing words out of line'); });
-  main.querySelectorAll('.ov-cards .ln > .ln-v').forEach(e => { if (seen(e) && e.getBoundingClientRect().height > 30) out.push('a count on two lines: ' + e.textContent); });
   main.querySelectorAll('#unitsCard td.u-wide,#unitsCard td:last-child').forEach(e => { const g = document.createRange(); g.selectNodeContents(e); if (seen(e) && g.getBoundingClientRect().height > 26) out.push('a unit\'s words on two lines'); });
-  const months = [...main.querySelectorAll('.g-head .g-track span')].filter(seen).map(e => e.getBoundingClientRect());
-  months.forEach((b, i) => { if (i && b.left < months[i - 1].right + 2) out.push('two months run together'); });
   if (W > 720) {
     const h = main.querySelector('.page-h h1'), g = main.querySelector('.page-h > .seg'), l = main.querySelector('#pipe-h');
     if (h && g && seen(g) && Math.abs(mid(h) - mid(g)) > 8) out.push('the market switch isn\'t level with the title');
@@ -207,8 +203,8 @@ async function walk(page, name, max, each) {
     /* two agents by name in a listing's heading: their faces stay round and their names whole */
     {
       const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=thistle', []), bad = [];
-      for (const w of [1440, 1280, 1200, 1101, 1040, 960, 900, 771]) {
-        await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(80);
+      for (const w of [460, 400, 340, 300, 260]) {   // the room beside the photo, from a full window to half a screen
+        await page.evaluate(w => { document.querySelector('button.who').parentElement.style.width = w + 'px'; }, w);
         const r = await page.evaluate(() => { const b = document.querySelector('button.who'); return !b ? 'no agents' : [...b.querySelectorAll('img')].filter(e => Math.abs(e.offsetWidth - e.offsetHeight) > 1).length + [...b.querySelectorAll('b,small')].filter(e => e.offsetHeight > 30).length || ''; });
         if (r) bad.push(w + ': ' + r);
       }

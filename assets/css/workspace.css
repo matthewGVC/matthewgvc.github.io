@@ -350,7 +350,7 @@ input[type="checkbox"]::before{content:"";width:5px;height:9px;margin-top:-2px;b
 input[type="checkbox"]:checked{background:var(--gvc-link);box-shadow:none}
 input[type="checkbox"]:checked::before{opacity:1}
 input[type="checkbox"]:disabled{opacity:.5;cursor:default}
-@media (forced-colors:active){ input[type="checkbox"]{appearance:auto} }
+@media (forced-colors:active){ input[type="checkbox"]{appearance:auto} input[type="checkbox"]::before{display:none} }
 
 /* empty / error: one line that says what will appear and how */
 .empty{display:grid;justify-items:center;text-align:center;gap:8px;padding:32px 16px;color:var(--gvc-text-2);font-size:14px;line-height:1.5}

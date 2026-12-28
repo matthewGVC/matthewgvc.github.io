@@ -956,7 +956,7 @@ async function writeFixRow(w, x) {
   const p = w.property_id ? (await x.db.select('properties', { id: w.property_id }, 'id,market,kind,stage,dev_project_id,asana_gid,asana', { limit: 1 }))[0] : null;
   if (!p || !w.task_gid || String(p.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', FIX_SAY.link);
   // ask_fix refused these when it was asked; the listing may have changed since
-  const status = !!w.value && FIX.has('listingStatus') && 'listingStatus' in w.value;   // a blank Listing Status (0066): the one change a home under its development takes
+  const status = !!w.value && FIX.has('listingStatus') && 'listingStatus' in w.value;   // a blank Listing Status (0068): the one change a home under its development takes
   if (p.stage === 'Archived' || (!status && FIX.underDev(p))) throw stop('The listing is archived, or a home still under its development', FIX_SAY.fit);
   if (!x.sw.on || x.sw.markets.indexOf(p.market) === -1) throw stop('Changing dates is switched off for this market', FIX_SAY.dark);
   const project = x.listings[p.market], at = '/tasks/' + encodeURIComponent(w.task_gid) + FIX_READ;
@@ -995,7 +995,7 @@ async function writeFixRow(w, x) {
   try { old = fixParts(w, again).every(q => sameIn(q.field, q.now, parts.find(o => o.k === q.k).now)); } catch (e) { /* the task changed shape */ }
   throw old ? stop('Asana did not save it', FIX_SAY.unsaved) : stop('Asana holds something else after the change was sent', FIX_SAY.maybe);
 }
-/* for helper/status-prove.js alone (0066): the test listing's Listing Status cleared, or filled with the name of the section it is in. It takes no
+/* for helper/status-prove.js alone (0068): the test listing's Listing Status cleared, or filled with the name of the section it is in. It takes no
    other task and no other section, so no listing of the team's can reach it. The status is sent the way writeFixRow sends it. */
 const PROOF_TASK = '1221427282771698', PROOF_PROJECT = '1209188026968555', PROOF_SECTION = 'Graveyard';
 async function proofStatus(call, fill) {

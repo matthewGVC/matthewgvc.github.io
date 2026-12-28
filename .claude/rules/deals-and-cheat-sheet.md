@@ -37,7 +37,7 @@ helper's account read them, and names never go in a list, a search or an export.
 transaction sheet a person prints from a deal's page (below).
 **A deal that falls through** (migration 0065, Matt, 2026-12-28): when a listing of ours goes from Accepted offer or In contract back to Active, wherever the stage
 was changed, the database marks its in-progress deal sheet (`fell_at`, and `fell_from`, the listing); the record is kept for good, in a last group **Fell through**, and is never matched to a later sale.
-Back in a deal within 2 hours clears the mark; so does the one quiet button on the deal's page (`deal_back`). When the same tab later names another buyer (or none), the import sets the old record aside whole, still marked, and starts a new one; the same buyer signing after that day takes the mark off (`afterTheFall` in `helper/deals/import.js`). Not marked: a rental, a purchase, a deal that ends
+Back in a deal within 2 hours clears the mark; so does the one quiet button on the deal's page (`deal_back`), there while its tab still holds it. The import (run by hand) never changes a marked record and never takes the mark off: when its tab names buyers written any differently, or it has a contract signed after that day, it sets the record aside whole, still marked, and starts a new one; anything else is left alone. A mark taken off again is remembered (`fell_before`, 0069): if the tab then names buyers written any differently, that record is marked again and set aside too. It never guesses whether two names are one person (`newDeal` in `helper/deals/import.js`). A record, its people and its hash are one write (`save_deal_record`, 0066), refused whole for a marked or corrected record. Not marked: a rental, a purchase, a deal that ends
 because the listing comes off the market, or any while another listing at that place is in a deal. `node scripts/test-fell-through-db.js` checks it.
 One page shows them, read-only but for that button: `workspace/deals/` (footer link **Track record**; the deal sheets for `GVC_SEES` `readDeals`: the owner, admins and ops
 managers; an ops manager reads their own markets only, on the page and in the database). It opens on the track record (next section);
@@ -62,11 +62,12 @@ records (`readDeals`). Agents and marketing (`readTrack`) see it without prices:
 (migration 0050), which has no price, day, deal under contract or deal sheet in its columns, so nothing is hidden by the page alone; never add one
 of those to it. The rows are `deal_closings` (migration 0048), one per closed deal and per buyer's deal under contract, built whole by
 `helper/deals/closings.js` from the team's sold list ("All Sold", imported by hand into `deal_sold_list`), Asana's listing tasks and the
-deal sheets, and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
+deal sheets, and the New Jersey sales by TJ, Marli and James since July 2024 that only the MLS has (`helper/deals/mls-sales.js`, Matt, 2026-12-28; an agent's name
+taken from there is marked `agents_from` 'mls', migration 0067), and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
 3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice; the fix is made in Asana or in the sold
 list, never in the table. Asana's own price is never used, and no price shows for a rental. The sums and words are
 `assets/js/track-record.js`, where `UNCHECKED` holds the markets whose list nobody has confirmed. A new sold list:
-`node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`,
+`node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`, `node scripts/test-mls-sales.js`,
 `node scripts/test-track-record.js`, `node scripts/test-deals-page.js`.
 The page opens with every year folded (**Expand all** / **Collapse all**) and a map above the list; a place chosen on the map narrows the list, and a search clears it.
 The map is our own drawing (`assets/js/track-map.js`, outlines in `assets/js/deal-map-data.js`, made by `scripts/destination-map/mkdealmap.py`): no map service is called.

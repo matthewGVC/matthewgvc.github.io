@@ -1,5 +1,5 @@
 /* ============================================================
-   The proof of filling in a blank Listing Status, on the test listing (helper/status-prove.js; 0066).
+   The proof of filling in a blank Listing Status, on the test listing (helper/status-prove.js; 0068).
      node scripts/test-status-prove.js
    Asana is a made-up stand-in: nothing leaves this PC. The proof itself is run by a person, never by this test.
    ============================================================ */

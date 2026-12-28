@@ -288,6 +288,8 @@ A new sold list goes in by hand (`pip install openpyxl` once):
 
 A held task is one it was not sure of: correct its name, closing date or Deal Side in Asana and the next morning's run takes it.
 `node helper/deals/closings.js now` builds the set by hand and lists what is held. Test: `node scripts/test-closings.js`.
+New Jersey sales by TJ, Marli and James since July 2024 that neither the sold list nor Asana has come from the MLS (`deals/mls-sales.js`, migration 0067): the day, price, town, agent and side
+from the file behind the NJ Footprint, the address from Elliman's sold rows, and only when the two agree. The log line counts them. Test: `node scripts/test-mls-sales.js`.
 A sale typed twice in the sold list (same home, day and price) is counted once, and the log line says so.
 
 **The map's points** (migration 0056: `deals/points.js`). The same morning run looks up any address it has not asked about yet, 25 a day at most, and keeps the answer
@@ -441,7 +443,7 @@ exit ends it). Run it from the main repo folder.
     see an email, or a rule that acts only at another stage. **Order of a run:** as `stage-prove.js` above: backup, stop the app, the proof, look at the task and
     the two inboxes, start the app, read `helper.log`. A box it says it left filled is cleared by hand in Asana. Tests: `node scripts/test-asana-write.js`,
     `node scripts/test-asana-fix.js`, `node scripts/test-fix-prove.js` (a made-up Asana; no network).
-  - **A blank Listing Status** (migration 0066): one more key, `listingStatus`, only from blank to TJ New Dev, only alone, only while the task sits in that section in its market's project when the app reads it.
+  - **A blank Listing Status** (migration 0068): one more key, `listingStatus`, only from blank to TJ New Dev, only alone, only while the task sits in that section in its market's project when the app reads it.
     **Its proof** (`status-prove.js`; the test listing's task only, about 5 minutes, at most four writes): into the Graveyard, its status cleared, filled in again, and back to In Prep to List, with the whole task compared after each. It refuses while the desktop app
     answers, or while the test listing's Exclusive Date is blank. New York has no TJ New Dev, so the first real press is watched with `node helper/stage-look.js <task gid> watch`. Tests: `node scripts/test-status-prove.js`, `node scripts/test-blank-status-db.js`.
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
@@ -548,6 +550,19 @@ Start again: `Start-ScheduledTask "GVC Helper"`. Remove: `powershell -ExecutionP
 
 `node scripts/run-tests.js` runs the tests that cover what changed (`--all` for every one; `CLAUDE.md`, "Running the tests").
 By hand, `test-piece-build.js` lays out and draws real pages only with `BASE=http://localhost:8080`.
+
+## The team website's daily update (`site/job.js`)
+
+Each day at 7:30 on the PC's clock, once `framer.json` (Matt's two keys) and `site-on.json` (`{ "on": true }`, made by hand) are in the helper's home. To rest it, take
+`site-on.json` away and restart the helper. The rules are in `.claude/rules/team-website.md`. Everything by hand runs from the repo folder:
+
+- `node helper/site/job.js look`: what it would change, what is waiting in Framer, and the code for that exact list. Writes nothing.
+- `node helper/site/job.js now`: the whole run. `--ok remove=10` says yes to that number, `--waiting <code>` to that list, `--staged <id>` to that version on the test address.
+- **After an email that it stopped:** run `look`. If everything it names is right to go live, run `now` with the code it gives; if it is someone's unfinished work, wait for them.
+- **To go back to an older version:** put it on the domain in Framer. The job sees that and stops until a person says yes.
+- `site-run.json` and `site-seen.json` in the helper's home are its memory; leave them alone. Each run that changes something keeps the homes as they were in `exports\team-site`.
+
+Tests: `node scripts/test-site-job.js`, `node scripts/test-site-plan.js`.
 
 ## What costs money: the guard (`helper/usage.js`)
 

@@ -944,7 +944,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { ccOn: '2027-02-02' } });
     r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
     check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
-    // a blank Listing Status (0066): only TJ New Dev, only in that section, only alone, only into a blank
+    // a blank Listing Status (0068): only TJ New Dev, only in that section, only alone, only into a blank
     { const HOME = P7({ market: 'NJ', stage: 'Prep', dev_project_id: 'd1', asana: { section: '🏗️TJ New Dev' } }), NJ = '{"on":true,"markets":["NJ"]}', S1 = { listingStatus: { from: null, to: 'TJ New Dev' } }, TJ = '🏗️TJ New Dev';
       const tryIt = async (o, value) => { const x = fake(Object.assign({ project: 'P-NJ', section: TJ }, o)); const y = await go(x, [fr(value || S1)], { json: NJ, prop: HOME }); return [y.row.status, y.row.error || null, y.calls, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)]; };
       check('a blank status: one read, one write of it alone, on a home still under its development', await tryIt(), ['done', null, 'GET PUT', [{ 'g-listingStatus': 'opt-TJ New Dev' }], ['Listing Status set to TJ New Dev, in Asana']]);

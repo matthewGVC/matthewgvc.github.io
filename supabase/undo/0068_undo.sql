@@ -1,13 +1,6 @@
 -- ============================================================
--- 0066: A BLANK LISTING STATUS, FILLED IN FROM THE ERRORS PAGE (question 15; Matt, 2026-12-28)
---
---   ask_fix() is 0051's, and takes one more key, listingStatus: only from blank to "TJ New Dev", never beside another change, and only for a
---   listing whose task sits in Asana's TJ New Dev section (a home still under its development too, which every other change still refuses).
---   Any other status could move the task to another section, and a section can bring a checklist and emails. The desktop app
---   (writeFixRow in helper/asana-write.js) asks the same of Asana itself just before it writes. Who may ask is as it was.
---
--- Needs 0051. Safe to run more than once; run it again after running 0051 again. Back up first (node helper/backup.js).
--- The way back is supabase/undo/0066_undo.sql: until the pages are back on the older code, the button then says "That can't be saved here."
+-- 0068 UNDO: ask_fix() as 0051 made it, word for word: a blank Listing Status can no longer be filled in from the workspace.
+--   Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================
 create or replace function public.ask_fix(p_id uuid, p_set jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -21,8 +14,7 @@ declare
     'ccOn',               '🗓️ CC Date',
     'closedOn',           '🗓️ Closing Date',
     'zip',                '📍 Zip',
-    'listingUrl',         '🛜 Elliman Link',
-    'listingStatus',      'Listing Status');
+    'listingUrl',         '🛜 Elliman Link');
   v_past    text[] := array['acceptedOfferOn', 'contractOn', 'closedOn'];          -- today or earlier
   v_clear   text[] := array['acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn'];  -- may be cleared
   v_sale    text[] := array['ccOn'];                                               -- never on a rental
@@ -43,7 +35,6 @@ declare
   v_end     text;
   v_detail  text;
   v_row     jsonb;
-  v_status  boolean := false;   -- a blank Listing Status (0066)
 begin
   -- 1. who
   select role, name, markets into v_role, v_name, v_markets from public.members where user_id = auth.uid() and active;
@@ -52,7 +43,7 @@ begin
   if not found then raise exception 'not this listing'; end if;
   if v_role = 'ops' and (v_p.market = any (v_markets)) is not true then raise exception 'not your market'; end if;
 
-  -- 2. the keys: one to six of the nine, each { from, to } and nothing else, each a word or null
+  -- 2. the keys: one to six of the eight, each { from, to } and nothing else, each a word or null
   if p_set is null or jsonb_typeof(p_set) <> 'object' or p_set = '{}'::jsonb or (select count(*) from jsonb_object_keys(p_set)) > 6 then
     raise exception 'bad value';
   end if;
@@ -64,23 +55,12 @@ begin
     end if;
   end loop;
 
-  -- a blank Listing Status: alone, and only to TJ New Dev (Asana moves a task to the section its status names)
-  if p_set ? 'listingStatus' then
-    v_status := true;
-    if (select count(*) from jsonb_object_keys(p_set)) <> 1 or (p_set -> 'listingStatus' ->> 'to') is distinct from 'TJ New Dev'
-       or (p_set -> 'listingStatus' ->> 'from') is not null then
-      raise exception 'bad value';
-    end if;
-  end if;
-
   -- 3. which listings: ours to sell or rent, not archived, with a live Asana task that has been read since it was linked; never a
-  -- home still under its development (Prep in Asana's TJ New Dev section, or in none: D169; Asana's own name for it starts with an emoji),
-  -- but for a blank status, which is only for a task in that very section
+  -- home still under its development (Prep in Asana's TJ New Dev section, or in none: D169; Asana's own name for it starts with an emoji)
   if v_p.market is null or coalesce(v_p.side, '') = 'buy' or coalesce(v_p.stage, 'Archived') = 'Archived' or coalesce(v_p.asana_gid, '') = ''
      or (v_p.asana ->> 'gid') is distinct from v_p.asana_gid or (v_p.asana ->> 'gone') is not null
      or coalesce(v_p.asana ->> 'name', '') ~* '\[\s*duplicate\s*\]'
-     or (v_status and coalesce(v_p.asana ->> 'section', '') not ilike '%TJ New Dev%')
-     or (not v_status and v_p.dev_project_id is not null and v_p.stage = 'Prep' and coalesce(nullif(v_p.asana ->> 'section', ''), 'TJ New Dev') ilike '%TJ New Dev%') then
+     or (v_p.dev_project_id is not null and v_p.stage = 'Prep' and coalesce(nullif(v_p.asana ->> 'section', ''), 'TJ New Dev') ilike '%TJ New Dev%') then
     raise exception 'not this listing';
   end if;
   v_held := coalesce(v_p.asana -> 'fields', '{}'::jsonb);
@@ -118,9 +98,7 @@ begin
       continue;
     end if;
     if v_to is not distinct from (v_chg ->> 'from') then raise exception 'bad value'; end if;
-    if v_key = 'listingStatus' then
-      continue;   -- step 2 has looked at it
-    elsif v_key = 'zip' then
+    if v_key = 'zip' then
       if v_to is null or v_to !~ '^[0-9]{5}$' then raise exception 'bad value'; end if;
     elsif v_key = 'listingUrl' then
       if v_to is null or v_to !~ '^https://www\.elliman\.com/[^[:space:]]*$' or (v_chg ->> 'from') is not null then raise exception 'bad value'; end if;

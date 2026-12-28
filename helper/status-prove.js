@@ -1,5 +1,5 @@
 /* ============================================================
-   STATUS PROVE: filling in a blank Listing Status, proven on the test listing before the Errors page's button is let loose (question 15, 0066).
+   STATUS PROVE: filling in a blank Listing Status, proven on the test listing before the Errors page's button is let loose (question 15, 0068).
 
    A script that writes to Asana by hand, so a person runs it, with the desktop app stopped and after a backup.
 

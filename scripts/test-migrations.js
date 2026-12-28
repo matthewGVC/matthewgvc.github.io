@@ -3615,7 +3615,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0051: run inside one transaction and rolled back, it leaves nothing', await sig50() === s50u, true);
     let b50 = null; try { await db.exec(SQL50); } catch (e) { b50 = e.message; }
     check('0051: it applies again after the undo', [b50, await sig50() === s50], [null, true]);
-    await db.exec(fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0066_/.test(x))), 'utf8'));   // the newest ask_fix goes back on top
+    await db.exec(fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8'));   // the newest ask_fix goes back on top
     check('0051: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
     // with nothing but 0051's own lines taken out, each rebuilt body is the older one: no other line moved
     const added = (now, was) => { const a = now.split('\n'), b = was.split('\n'); let i = 0; const extra = []; a.forEach(l => { if (l === b[i]) i++; else extra.push(l); }); return [i === b.length, extra.length > 0]; };

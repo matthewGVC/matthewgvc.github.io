@@ -1,4 +1,4 @@
-/* A blank Listing Status filled in from the Errors page: ask_fix() as supabase/migrations/0066_blank_listing_status.sql leaves it, and its undo, in a
+/* A blank Listing Status filled in from the Errors page: ask_fix() as supabase/migrations/0068_blank_listing_status.sql leaves it, and its undo, in a
    local Postgres with every migration on it. The page's half is test-asana-fix.js, the desktop app's test-asana-write.js. Nothing live is read.
      node scripts/test-blank-status-db.js */
 'use strict';
@@ -12,7 +12,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const PEOPLE = { matthew: ['owner'], helper: ['helper'], admin: ['admin'], opsnj: ['ops', ['NJ', 'FL']], opsnyc: ['ops', ['NYC']], mktg: ['marketing'], agent: ['team', ['NJ']] };
   for (const k of Object.keys(PEOPLE)) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort(); for (const f of files) await db.exec(read(path.join(DIR, f)));
-  const SQL = read(path.join(DIR, files.find(f => f.startsWith('0066_')))), UNDO = read(path.join(__dirname, '../supabase/undo/0066_undo.sql')), OLD = read(path.join(DIR, files.find(f => f.startsWith('0051_'))));
+  const SQL = read(path.join(DIR, files.find(f => f.startsWith('0068_')))), UNDO = read(path.join(__dirname, '../supabase/undo/0068_undo.sql')), OLD = read(path.join(DIR, files.find(f => f.startsWith('0051_'))));
   for (const k of Object.keys(PEOPLE)) await db.query("insert into public.members (user_id, name, initials, role, markets, active) values ($1, $2, 'XX', $3, $4, true) on conflict (user_id) do update set role = excluded.role, markets = excluded.markets, active = true", [id[k], k, PEOPLE[k][0], PEOPLE[k][1] || null]);
   await db.query("insert into public.sync_state (kind, checked_at, ok, detail) values ('fix-write', now(), true, 'on:NYC,NJ,FL') on conflict (kind) do update set checked_at = now(), ok = true, detail = excluded.detail");
   const dev = (await db.query("insert into public.dev_projects (slug, label) values ('s-dev', 'S Dev') returning id")).rows[0].id;

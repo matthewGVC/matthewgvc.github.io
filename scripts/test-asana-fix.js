@@ -68,7 +68,7 @@ const sw = (detail, age, ok) => ({ kind: 'fix-write', ok: ok !== false, detail, 
 check('the switch: its market, fresh, and nothing else', [FX.isOn(sw('on:NYC'), 'NYC', NOW), FX.isOn(sw('on:NYC,NJ', 14), 'NJ', NOW), FX.isOn(sw('on:NYC'), 'NJ', NOW), FX.isOn(sw('on:NYC', 16), 'NYC', NOW),
   FX.isOn(sw('off'), 'NYC', NOW), FX.isOn(sw('on'), 'NYC', NOW), FX.isOn(sw('on:NYC', 0, false), 'NYC', NOW), FX.isOn(null, 'NYC', NOW)], [true, true, false, false, false, false, false, false]);
 
-/* ---------- a blank Listing Status (0066) ---------- */
+/* ---------- a blank Listing Status (0068) ---------- */
 {
   const at = (section, status, o) => row({ [F.listingStatus]: status }, { row: Object.assign({ dev_project_id: 'd1', stage: 'Prep', market: 'NJ' }, o), asana: { section } }), NEW = '🏗️TJ New Dev', home = at(NEW, null);
   const line = missing => ({ code: 'M10', key: 'M10', values: { missing } }), offers = (r, m) => { const o = FX.offerOf(line(m || ['Listing Status']), r, TODAY); return o && o.options.map(x => [x.label, x.set]); }, SET = { listingStatus: 'TJ New Dev' };

@@ -13,7 +13,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   for (const k of Object.keys(PEOPLE)) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
   for (const f of files) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
-  const SQL = fs.readFileSync(path.join(DIR, files.find(f => f.startsWith('0065_'))), 'utf8'); await db.exec(SQL);
+  const file = n => fs.readFileSync(path.join(DIR, files.find(f => f.startsWith(n))), 'utf8'), SQL = file('0065_') + file('0066_') + file('0069_'), UNDO69 = fs.readFileSync(path.join(__dirname, '../supabase/undo/0069_undo.sql'), 'utf8'), UNDO66 = fs.readFileSync(path.join(__dirname, '../supabase/undo/0066_undo.sql'), 'utf8'); await db.exec(SQL);
   for (const k of Object.keys(PEOPLE)) if (PEOPLE[k]) await db.query('insert into public.members (user_id, name, initials, role, markets, active) values ($1, $2, \'XX\', $3, $4, true) on conflict (user_id) do update set role = excluded.role, markets = excluded.markets, active = true', [id[k], k, PEOPLE[k][0], PEOPLE[k][1] || null]);
 
   const sup = async (q, a) => (await db.query(q, a || [])).rows;
@@ -84,6 +84,43 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
     await to(l, 'Accepted offer'); const second = await sheet(p, { contract_date: '2026-12-10' }); await to(l, 'In contract'); await to(l, 'Sold');
     check('a new buyer after a deal that fell through: the first record stays marked, the new one is not', [await fell(first), await fell(second)], [true, false]);
   }
+  { // set aside for the next buyer, then the listing is back in a deal within 2 hours (0066)
+    const run = async () => { const p = await place(), l = await listing(p, 'In contract'), d = await sheet(p); await to(l, 'Live'); await as('helper', "update public.deal_records set gone_at = now(), source_tab = source_tab || ' (fell through)' where id = $1", [d]);
+      const next = await sheet(p); await to(l, 'Accepted offer'); return [await fell(d), await fell(next)]; };
+    check('a record set aside keeps its mark when the next offer comes within 2 hours', await run(), [true, false]);
+    await db.exec(UNDO66); const before = await run(); await db.exec(file('0066_') + file('0069_')); check('...which 0065 alone took off, and 0066\'s undo puts back as it was', before, [false, false]);
+    const fn = s => s.replace(/\r\n/g, '\n').match(/create or replace function public\.mark_deal_fell[\s\S]*?end \$\$;/)[0];
+    const bk = s => s.replace(/\r\n/g, '\n').match(/create or replace function public\.deal_back[\s\S]*?end \$\$;/)[0];
+    check('0066\'s undo is 0065\'s two functions word for word', [fn(UNDO66) === fn(file('0065_')), bk(UNDO66) === bk(file('0065_'))], [true, true]);
+    const pl = await place(), kept = await sheet(pl, { fell_at: '2026-12-01T15:00:00Z' }), aside = await sheet(pl, { fell_at: '2026-12-01T15:00:00Z', gone_at: '2026-12-02T15:00:00Z' });
+    for (const d of [kept, aside]) await as('matthew', 'select public.deal_back($1)', [d]);
+    check('the button takes the mark off a sheet still in its file, never off one set aside', [await fell(kept), await fell(aside)], [false, true]);
+  }
+  { // a mark taken off is remembered (0069)
+    const at = async d => (await sup('select fell_at, fell_before from public.deal_records where id = $1', [d]))[0], T = '2026-12-01T15:00:00.000Z', iso = x => x && new Date(x).toISOString();
+    const pl = await place(), l = await listing(pl, 'In contract'), d = await sheet(pl); await to(l, 'Live'); const one = await at(d); await to(l, 'Accepted offer'); const two = await at(d);
+    check('a new offer within 2 hours: the mark goes and its time is kept', [!!one.fell_at, one.fell_before, two.fell_at, iso(two.fell_before) === iso(one.fell_at)], [true, null, null, true]);
+    await to(l, 'Live'); const three = await at(d); check('fell through again: marked afresh, the old time gone', [!!three.fell_at, three.fell_before], [true, null]);
+    const b = await sheet(await place(), { fell_at: T }); await as('matthew', 'select public.deal_back($1)', [b]); const back = await at(b); check('the button keeps it too, and is no correction', [back.fell_at, iso(back.fell_before), (await rec(b)).corrected_at], [null, T, null]);
+    await as('helper', 'update public.deal_records set fell_at = fell_before, fell_before = null, gone_at = now() where id = $1', [b]); check('the import may mark it again and set it aside', [iso((await at(b)).fell_at), (await at(b)).fell_before], [T, null]);
+    const f66 = (s, n) => s.replace(/\r\n/g, '\n').match(new RegExp('create or replace function public\\.' + n + '[\\s\\S]*?end \\$\\$;'))[0];
+    check('0069\'s undo is 0066\'s two functions and 0065\'s stamp word for word', [['mark_deal_fell', '0066_'], ['deal_back', '0066_'], ['deal_record_stamp', '0065_']].map(x => f66(UNDO69, x[0]) === f66(file(x[1]), x[0])), [true, true, true]);
+  }
+  { // the import's one write (0066)
+    const pl = await place(), R = o => JSON.stringify(Object.assign({ source: 'nyc-progress', source_tab: 'save me', market: 'NYC', side: 'list', address: '1 Example St', unit: '1', property_name: null, kind: 'coop', sale_price: 1000000, shares: 350, closing_date: null, contract_date: '2026-11-03', terms: { a: 1 }, place_id: pl, building_id: null, source_hash: 'h1' }, o));
+    const P = (...names) => JSON.stringify(names.map((x, i) => ({ role: 'purchaser', position: i + 1, name: x, firm: null, address: null, office: null, cell: null, home: null, fax: null, phone: null, email: null, ours: false })));
+    const save = (d, v, r, p, who) => as(who || 'helper', 'select public.save_deal_record($1, $2, $3, $4) id', [d, v, r, p]).then(x => x[0].id, e => 'refused: ' + e.message.slice(0, 40));
+    const whole = async d => { const r = (await sup('select source_tab, address, sale_price::text p, contract_date::text c, terms, place_id, source_hash h, version v, corrected_at, gone_at, fell_at from public.deal_records where id = $1', [d]))[0]; return JSON.stringify([r, (await sup('select name from public.deal_parties where deal_id = $1 order by position', [d])).map(x => x.name)]); };
+    const d = await save(null, null, R(), P('Jo Buyer', 'Al Buyer'));
+    check('a new record: every field, its people and its hash', JSON.parse(await whole(d)), [{ source_tab: 'save me', address: '1 Example St', p: '1000000', c: '2026-11-03', terms: { a: 1 }, place_id: pl, h: 'h1', v: 2, corrected_at: null, gone_at: null, fell_at: null }, ['Jo Buyer', 'Al Buyer']]);
+    await sup('update public.deal_records set gone_at = now() where id = $1', [d]);
+    await save(d, 3, R({ sale_price: null, contract_date: null, source_hash: 'h2' }), P('Kim New')); const two = await whole(d);
+    check('changed: blanks are written as blanks, the people are replaced, and it is in its file again', JSON.parse(two), [{ source_tab: 'save me', address: '1 Example St', p: null, c: null, terms: { a: 1 }, place_id: pl, h: 'h2', v: 4, corrected_at: null, gone_at: null, fell_at: null }, ['Kim New']]);
+    const no = async (...a) => [String(await save(...a)).slice(0, 7), await whole(d) === two];
+    check('refused whole: an old version, another tab\'s title, a private number among the people, anyone but the desktop app', [await no(d, 3, R(), P('X')), await no(d, 4, R({ source_tab: 'another' }), P('X')), await no(d, 4, R(), P('X', '123-45-6789')), await no(d, 4, R(), P('X'), 'matthew'), await no(d, 4, R(), P('X'), 'admin'), await no(d, 4, R(), P('X'), 'agent'), await no(null, null, R(), P('X'))], Array(7).fill(['refused', true]));
+    for (const col of ['fell_at', 'corrected_at']) { await sup('update public.deal_records set ' + col + ' = now() where id = $1', [d]); const was = await whole(d), v = JSON.parse(was)[0].v; check('refused whole once ' + col + ' is set', [String(await save(d, v, R(), P('X'))).slice(0, 7), await whole(d) === was], ['refused', true]); await sup('update public.deal_records set ' + col + ' = null where id = $1', [d]); }
+    check('anon can\'t call it', await ok('anon', "select public.save_deal_record(null, null, '{}', '[]')"), false);
+  }
   { // the importer and the owner's corrections
     const p = await place(), l = await listing(p, 'Live'), d = await sheet(p, { contract_date: '2026-11-03', fell_at: '2026-12-01T15:00:00Z', fell_from: l });
     await as('helper', "update public.deal_records set contract_date = '2026-12-20', source_tab = 'aside', gone_at = now() where id = $1", [d]);
@@ -100,12 +137,12 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
     check('a stranger and anon are refused', [await ok('stranger', 'select * from public.lead_door_names()'), await ok('anon', 'select * from public.lead_door_names()')], [false, false]);
   }
   check('nobody calls the mark itself', [await ok('matthew', 'select public.mark_deal_fell()'), await ok('anon', 'select public.mark_deal_fell()')], [false, false]);
-  await db.exec(UNDO); await db.exec(UNDO);
-  const left = async () => [(await sup("select count(*)::int n from information_schema.columns where table_name = 'deal_records' and column_name like 'fell%'"))[0].n, (await sup("select count(*)::int n from pg_proc where proname in ('mark_deal_fell', 'deal_back')"))[0].n];
+  await db.exec(UNDO69); await db.exec(UNDO69); await db.exec(UNDO66); await db.exec(UNDO); await db.exec(UNDO);
+  const left = async () => [(await sup("select count(*)::int n from information_schema.columns where table_name = 'deal_records' and column_name like 'fell%'"))[0].n, (await sup("select count(*)::int n from pg_proc where proname in ('mark_deal_fell', 'deal_back', 'save_deal_record')"))[0].n];
   const p = await place(), l = await listing(p, 'In contract'), d = await sheet(p); await to(l, 'Live');
   check('the undo, twice: nothing of it is left, a stage still saves, the owner\'s correction still stamps, an admin gets no address', [await left(), (await sup('select stage from public.properties where id = $1', [l]))[0].stage,
     !!(await as('matthew', 'update public.deal_records set sale_price = 1 where id = $1 returning corrected_at', [d]))[0].corrected_at, (await as('admin', 'select fub_list_url u from public.lead_door_names()')).filter(r => r.u).length], [[0, 0], 'Live', true, 0]);
-  await db.exec(SQL); await db.exec(SQL); check('and the file goes on again, twice', await left(), [2, 2]);
+  await db.exec(SQL); await db.exec(SQL); check('and the file goes on again, twice', await left(), [3, 3]);
 
   console.log(pass + ' passed, ' + failures.length + ' failed'); failures.forEach(f => console.log('FAIL ' + f)); process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.log('FAIL ' + e.stack); process.exit(1); });

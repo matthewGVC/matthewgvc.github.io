@@ -12,7 +12,7 @@
    ============================================================ */
 'use strict';
 
-const EVERY_MS = 15 * 1000;
+const EVERY_MS = 15 * 1000, WAIT_MS = 10 * 1000;   // an answer that takes longer is none, so one hung question never holds up the workers
 const KEYS = ['pieces', 'folders', 'devs', 'writes', 'named'];
 
 function createLook(o) {
@@ -26,8 +26,10 @@ function createLook(o) {
     try {
       let r = null;
       const asked = clock();
-      try { r = await o.db.rpc('helper_look'); }
+      let late;
+      try { r = await Promise.race([o.db.rpc('helper_look'), new Promise(res => { late = setTimeout(() => res(null), o.wait || WAIT_MS); })]); }
       catch (e) { if (e.status === 404 && !told) { told = true; log('The one look is not in the database yet (0064): each worker looks for itself.'); } }
+      finally { clearTimeout(late); }
       last = r && KEYS.every(k => typeof r[k] === 'boolean') ? r : null;
       at = asked;
       for (const fn of workers) {

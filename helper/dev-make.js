@@ -48,7 +48,7 @@ const { linked, under, slashes } = require('./fresh-folder.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const T = 'dev_requests';
-const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000, SAY_MS = 60 * 1000, SAME_MS = 5 * 60 * 1000;   // a new word within the minute, the same one every 5 (a page believes it for 15)
+const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000, SAY_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000;   // a new word within the minute, the same one every 3 (a page believes it for 15)
 const TRIES = 8, LONGEST_WAIT = 10 * 60 * 1000;   // a save that keeps failing: 30 s, 1 min, 2 min … 10 min between tries, then no more
 const LOOK_COLS = 'id,status,step,check_asked_at,checked_at,started_at,asked_at', LOOK_CAP = 200;
 const REFUSED = [400, 401, 403, 404, 409, 422, 429];   // Asana answered and made nothing

@@ -107,7 +107,7 @@ function createClient(cfg, opts) {
   /* opts.keep: a table read again and again (the Asana sync, every half hour) is kept here, and only what changed is asked for. First
      each row's key and version (xmin: Postgres gives a row a new one at every write, whoever makes it), then the rows whose version is new;
      a key that has gone is a row that was deleted. So the answer is the table as it is now, at about a tenth of the traffic. A copy is
-     thrown away after a day, in case a column was added. The backup never uses it. */
+     thrown away after a day, or once a row comes back with other columns (adding one writes no row: restart the app after a migration). The backup never uses it. */
   const kept = new Map(), KEPT_MS = 24 * 3600 * 1000, KEPT_ASK = 50;
   async function selectKept(table, match, cols, opts) {
     const o = Object.assign({}, opts, { keep: false }), key = KEY[table] || 'id', what = cols || '*';
@@ -127,6 +127,8 @@ function createClient(cfg, opts) {
       (await select(table, match, what + ',xmin', { where: (o.where || []).concat(key + '=in.(' + news.slice(i, i + KEPT_ASK).join(',') + ')') }))
         .forEach(r => got.set(String(r[key]), open(r)));
     }
+    const shape = r => Object.keys(r).sort().join(), one = had.rows.values().next().value, two = got.values().next().value;
+    if (one && two && shape(one.row) !== shape(two.row)) return whole();   // a column came or went: the kept rows are the old shape
     const m = new Map(), fresh = new Set(news);
     now.forEach(r => { const k = String(r[key]), x = fresh.has(k) ? got.get(k) : had.rows.get(k); if (x) m.set(k, x); });   // deleted between the two reads: gone
     kept.set(id, { at: had.at, rows: m });

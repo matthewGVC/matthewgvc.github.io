@@ -276,7 +276,7 @@ const WORKSPACE_KEYS = ['agentIds', 'lotSize', 'zip', 'county', 'mapsUrl', 'list
 const STAGE_FIELD = 'Listing Status';
 const STAGE_OLD_MS = 10 * 60000;   // a stage row older than this is failed, never written
 const STAGE_SAY_MS = 60000;        // a switch's new word goes to sync_state at most this often
-const SAME_SAY_MS = 5 * 60000;     // and the same word again this often (a page believes it for 15 minutes)
+const SAME_SAY_MS = 3 * 60000;     // and the same word again this often (a page believes it for 15 minutes, and a long job can hold a minute's run up)
 const tooSoon = (state, at, word) => !!state.at && Math.abs(at.getTime() - state.at) < (state.said === word ? SAME_SAY_MS : STAGE_SAY_MS);
 const STAGE_OLD_READ = 50;         // the old-row read's cap (a handful of rows at most are ever there)
 const WHY_TRIES = 3;               // keepWhy's tries on a version conflict

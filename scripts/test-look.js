@@ -57,6 +57,10 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     l.add(() => { throw new Error('one'); }); l.add(async () => { throw new Error('two'); }); l.add(() => seen.push('last'));
     await l.look(); await wait(0); check('a worker that fails stops nobody else', [seen, said.slice(1)], [[null, 'last'], ['a look failed: one', 'a look failed: two']]);
   }
+  {
+    let n = 0; const seen = [], l = createLook({ db: { rpc: () => { n++; return new Promise(() => {}); } }, wait: 20 }); l.add(r => seen.push(r));
+    await l.look(); await l.look(); check('a question that never comes back: each looks for itself, and the next look asks again', [n, seen], [2, [null, null]]);
+  }
   /* ---------- the workers ---------- */
   {
     const reads = {}, db = { select: async t => { reads[t] = (reads[t] || 0) + 1; return []; }, update: async () => [], upsert: async () => [], remove: async () => [] };
@@ -101,6 +105,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     const mine = await c.select('properties', null, null, K); mine[0].facts.a.push('mine'); mine[0].n = 'mine'; check('a caller changing its rows never changes the kept ones', await read(), true);
     for (let i = 20; i < 260; i++) a.write('properties', 'p' + String(i).padStart(4, '0'), { n: 0 }); check('many changed: the whole table again', [await read(), a.log[2][1]], [true, '*,xmin']);
     a.log.length = 0; await c.select('properties'); check('a plain read (the backup\'s) is always the whole table', a.log.map(x => x.slice(1)), [['*', 1000], ['*', 202]]);
+    T.properties.forEach(r => { r.added = null; }); a.write('properties', 'p0300', { n: 9 }); check('a column added since: the whole table again', [await read(), a.log[a.log.length - 2][1]], [true, '*,xmin']);
     const real = Date.now; Date.now = () => real() + 25 * 3600 * 1000; const old = [await read(), a.log[0][1]]; Date.now = real; check('a day later it is read whole again', old, [true, '*,xmin']);
     T.asana_tasks.push({ gid: '1', kind: 'post', xmin: '1' }, { gid: '2', kind: 'deal', xmin: '2' });
     const post = () => c.select('asana_tasks', { kind: 'post' }, 'gid,kind', K); await post(); T.asana_tasks[1].kind = 'post'; T.asana_tasks[1].xmin = '3';

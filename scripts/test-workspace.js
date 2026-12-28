@@ -2945,6 +2945,11 @@ function part(n) {
     check('fix here: an ops manager in their market has it; marketing, off, unsaid, stale and another market do not',
       [await n({ who: OPS }), await n({ who: MKT }), await n({ sw: { detail: 'off' } }), await n({ sw: null }), await n({ sw: { checked_at: iso(real - 16 * 60e3) } }), await n({ sw: { detail: 'on:NJ' } })], [1, 0, 0, 0, 0, 0]);
     check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } }), 0);
+    // a blank Listing Status on a home still under its development: the one change it takes (0066)
+    t = await see({ prop: { dev_project_id: 'd9', stage: 'Prep', market: 'NJ' }, asana: { section: '🏗️TJ New Dev' }, sw: { detail: 'on:NYC,NJ' }, list: [L('M10', { missing: ['Listing Status'] })] }); p = t.page;
+    check('fix here: a blank Listing Status has its button', await has(p, li('M10') + ' [data-here]'), 1);
+    await p.click(li('M10') + ' [data-here]'); if (await has(p, li('M10') + ' .fxf:not([hidden]) [data-heresave]')) await p.click(li('M10') + ' [data-heresave]'); await p.waitForTimeout(150);
+    check('fix here: ...which asks for that status alone', [asks(t), t.errors], [P1({ listingStatus: { from: null, to: 'TJ New Dev' } }), []]); await shot(p, 'fix-status'); await t.ctx.close();
     check('fix here: the page loads as today when its two reads fail', await (async () => { const x = await see(M9, { missing: ['asana_writes', 'sync_state'] }); const v = [await has(x.page, li('M9')), await has(x.page, '[data-here]'), x.errors]; await x.ctx.close(); return v; })(), [1, 0, []]);
 
     /* View as */

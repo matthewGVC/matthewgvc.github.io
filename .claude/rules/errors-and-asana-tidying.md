@@ -20,6 +20,9 @@ blank when Elliman, a zip typed here and the home's other listings don't all say
 sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its More button; a link to paste is a **Copy link** button on the line. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
 listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
 
+A home whose Asana task sits in TJ New Dev with no Listing Status (M10) has one button, **Set it to TJ New Dev** (`listingStatus` in `assets/js/asana-fix.js`; migration 0066). It is the only status the workspace ever writes, only into a blank, only
+alone, and only while the task is in that very section: Asana moves a task to the section its status names, and a section can bring a checklist and emails. `helper/status-prove.js` is the proof, on the test listing.
+
 A dismissed line has a way back: **Undo** in the bar at the foot of the screen (it stays until the next thing is done, never on a timer), and the folded **Dismissed** card, which lists only the lines
 that person could dismiss, drawn by the same rows and states as the list. Both read the row again, take that one key out of `match.dismissed` and save under the version check, so nobody's change is
 overwritten; a line fixed since isn't put back, and it says so. A dismissal is found by its key, never by its words. An ops manager's covers other states' developments too, as their list does (Matt, 2026-12-14).

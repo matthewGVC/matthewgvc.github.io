@@ -441,6 +441,9 @@ exit ends it). Run it from the main repo folder.
     see an email, or a rule that acts only at another stage. **Order of a run:** as `stage-prove.js` above: backup, stop the app, the proof, look at the task and
     the two inboxes, start the app, read `helper.log`. A box it says it left filled is cleared by hand in Asana. Tests: `node scripts/test-asana-write.js`,
     `node scripts/test-asana-fix.js`, `node scripts/test-fix-prove.js` (a made-up Asana; no network).
+  - **A blank Listing Status** (migration 0066): one more key, `listingStatus`, only from blank to TJ New Dev, only alone, only while the task sits in that section in its market's project when the app reads it.
+    **Its proof** (`status-prove.js`; the test listing's task only, about 5 minutes, at most four writes): into the Graveyard, its status cleared, filled in again, and back to In Prep to List, with the whole task compared after each. It refuses while the desktop app
+    answers, or while the test listing's Exclusive Date is blank. New York has no TJ New Dev, so the first real press is watched with `node helper/stage-look.js <task gid> watch`. Tests: `node scripts/test-status-prove.js`, `node scripts/test-blank-status-db.js`.
 - Facts backup (stage 5, decisions 40-41; `facts-backup.js`): every night at 2:45, one dated folder
   `exports\facts-backup\<YYYY-MM-DD>\` of CSV files per market (buildings, units or houses, and for NYC `sellers.csv`: the sellers and their
   attorneys from `deal_sellers`, stage 7; on this PC only), each

@@ -922,6 +922,9 @@ function part(n) {
   check('showings: no page errors', t.errors, []);
   check('showings: the section is drawn beside the job errors, with its count and code', [await visible(mp, '#showings'), await text(mp, '#showings .card-h h2'), await text(mp, '#showings .card-h .n'),
     await mp.$$eval('#showings .mline .code', els => els.map(e => e.title.slice(0, 3)))], [true, 'Showings we couldn\'t match', '3', ['M40', 'M40', 'M40']]);
+  { const was = mp.viewportSize(); await mp.setViewportSize({ width: 390, height: 800 });
+    check('match: on a phone, a showing with several agents wraps and the page never scrolls sideways', await mp.evaluate(() => { const c = document.querySelector('#showings .mline .code'), t = c.textContent; c.textContent = t + ', Sample Longname, Another Longname'; const D = document.documentElement, r = D.scrollWidth <= D.clientWidth + 1; c.textContent = t; return r; }), true);
+    await mp.setViewportSize(was); }
   check('showings: the section links to the showing card on How we name and file', await mp.$eval('#showings .card-h a.link', a => [a.textContent, a.getAttribute('href')]), ['How we write showings on the calendar', '../guide/#showing']);
   const sl = await shownLines(mp);
   check('showings: place as written, day and time in ET, the calendar\'s agent', [sl[0].includes('DE office 3A'), sl[0].includes('Tuesday, December 15, 2:30 PM ET'), sl[0].includes('Elyse'), sl[0].includes('Link to a listing')], [true, true, true, true]);

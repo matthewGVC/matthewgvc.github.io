@@ -129,6 +129,7 @@ const setup = o => {
     fresh(); check('no answer, or an error page, once: nothing; twice running: one issue', run([NONE, OK, PAGE, NONE, NONE, OK]), ['', '', '', 'M', '', 'C']);
     fresh(); check('no answer, then quiet: one issue; quiet, then no answer: nothing more', run([NONE, QUIET, NONE, QUIET, OK]), ['', 'M', '', '', 'C']);
     fresh(); step(QUIET); fs.rmSync(at('open')); check('closed by hand while the app is still off: not opened again', run([QUIET, QUIET, OK]), ['', '', '']);
+    fresh(); step(MAIL); fs.rmSync(at('open')); check('...nor after a run that got no answer', run([NONE, MAIL, NONE, OK]), ['', '', '', '']);
     fresh(); step(QUIET); fs.rmSync(at('told')); check('what the last run saw is lost: the open issue still counts', step(QUIET), '');
     fresh(); check('GitHub refuses the issue: that run fails, and the next one tries again', [step(QUIET, { refuse: 'make' }), step(QUIET), step(QUIET)], ['M!', 'M', '']);
     fresh(); check('GitHub won\'t say what is open: that run fails, nothing is opened blind', [step(QUIET, { refuse: 'look' }), step(QUIET)], ['!', 'M']);
@@ -137,7 +138,8 @@ const setup = o => {
     fresh(); check('the test: an issue while all is well, and the next run closes it', [step(OK, { test: true }), step(OK), step(OK)], ['M', 'C', '']);
     fresh(); step(QUIET); const made = step.calls.split('\n').find(l => /POST/.test(l));
     check('the issue goes to matthewGVC alone, and says nothing about the team, a listing or the app', made, 'api -X POST repos/o/r/issues -f title=Workspace check: please look at the PC -f assignees[]=matthewGVC -f body=The check needs a look: is the PC on and signed in? This closes by itself when the check passes again. --jq .assignees[].login');
-    check('it looks only at issues it opened itself', /issues\?state=open&creator=github-actions%5Bbot%5D/.test(step.calls), true);
+    check('it looks only at issues it opened itself, under its own title', [/issues\?state=open&creator=github-actions%5Bbot%5D/.test(step.calls), step.calls.includes('select(.title == "Workspace check: please look at the PC")')], [true, true]);
+    check('GitHub hands it its own pass, and whether this is the test', [yml.includes('GH_TOKEN: ${{ github.token }}'), yml.includes('TEST: ${{ inputs.test }}')], [true, true]);
     const pub = require('fs').readFileSync(path.join(__dirname, '..', 'assets', 'js', 'supabase-config.js'), 'utf8');
     check('it uses the site\'s own public address and key, no secret, and may touch nothing but issues', [pub.includes(yml.match(/https:\/\/[a-z]+\.supabase\.co/)[0]), pub.includes(yml.match(/sb_publishable_[\w-]+/)[0]), /secrets\./.test(yml), /\npermissions:\n  issues: write\nconcurrency/.test(yml)], [true, true, false, true]);
   }

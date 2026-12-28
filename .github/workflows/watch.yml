@@ -48,8 +48,8 @@ jobs:
               case "$said" in ok|mail) break;; esac
             done
           fi
-          # no answer at all is the database's own trouble, unless it lasts to the next run
-          case "$said:$before" in ok:*|mail:*|quiet:*) ;; *:none|*:quiet) said=quiet;; *) said=none;; esac
+          # no answer at all is the database's own trouble, unless it lasts to the next run; a problem already told stays told
+          case "$said:$before" in ok:*|mail:*|quiet:*) ;; *:none|*:quiet) said=quiet;; *:mail) said=mail;; *) said=none;; esac
           echo "now: $said, before: $before"
           # what the next run goes by, if GitHub refuses the issue below
           echo "$before" > told

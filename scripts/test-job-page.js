@@ -2719,15 +2719,15 @@ function part(n) {
     check('folder: a 409 shows the open request and says it was already asked', [await text(p, '[data-fstate]'), await p.$eval('#folderMake .fnote', e => [e.textContent, e.getAttribute('role')]), await p.$('#folderMake .fmsg'), t.T.folder_requests.length], ['Waiting to be made', ['This folder was already asked for. Here is where it stands.', 'status'], null, 1]);
     await t.ctx.close();
 
-    // a finished request on a linked deal: the Drive link isn't ready yet, Asana's step is open; three days on, only the folder
+    // a finished request on a linked deal: the Drive link isn't ready yet; three days on, only the folder
     const withReq = (finished, result) => Object.assign(rowsFor(), { folder_requests: [{ id: 'fq5', property_id: 'p1', status: 'done', asked_at: iso(finished - 6e4), finished_at: iso(finished), message: null, result }] });
-    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null, asana: { stepOpen: true } }) });
-    check('folder: made with no link yet says so, and Asana\'s step is open', await t.page.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)), ['The Drive link isn\'t ready yet.', 'Asana\'s folder step is still open: tick it when you like.']);
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null }) });
+    check('folder: made with no link yet says so', await t.page.$$eval('#folderMake [data-fnote]', e => e.map(x => x.textContent)), ['The Drive link isn\'t ready yet.']);
     await t.ctx.close();
-    t = await open(browser, { path: LISTING, rows: withReq(NOW - 10 * 864e5, { path: 'x', url: null, asana: { stepOpen: true } }) });
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 10 * 864e5, { path: 'x', url: null }) });
     check('folder: a request finished ten days ago leaves no notes', await t.page.$('#folderMake [data-fnote], #folderMake [data-fstate]'), null);
     await t.ctx.close();
-    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null, asana: { stepOpen: true } }), members: [{ name: 'Katie', initials: 'KC', role: 'team' }] });
+    t = await open(browser, { path: LISTING, rows: withReq(NOW - 3600e3, { path: 'x', url: null }), members: [{ name: 'Katie', initials: 'KC', role: 'team' }] });
     check('folder: a teammate who cannot make folders sees none of it', await t.page.$('#folderMake'), null);
     await t.ctx.close();
 

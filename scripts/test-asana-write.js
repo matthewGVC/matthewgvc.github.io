@@ -1083,6 +1083,74 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('a half-done fix row is not among the ones the runner puts back to waiting', AW.WORKSPACE_KEYS.indexOf('fix'), -1); }
   }
 
+  /* ---------- a finished step ticked, and its tick taken back (0070) ---------- */
+  {
+    const S = require('../assets/js/asana-fix.js').STEP.SAY, T0 = '2026-12-28T17:00:00.000Z', FOLD = 'Create New Folder in Teams Files';
+    let k = 0;
+    // one row through the whole run. o: { task, subs, row, dev, prop, sw, put(world) → an answer, or throws, count, twice }
+    const go = async o => {
+      o = o || {}; k++;
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-step-')), folder = !!o.prop, clock = { t: Date.parse(T0) };
+      fs.writeFileSync(path.join(dir, 'fix-write.json'), JSON.stringify(o.sw || { on: true, markets: ['NYC', 'NJ', 'FL'], steps: true })); if (o.count !== undefined) fs.writeFileSync(path.join(dir, 'step-write-count.json'), o.count);
+      const row = Object.assign({ id: 's' + k, property_id: folder ? 'p1' : null, dev_project_id: folder ? null : 'd1', task_gid: '55', field: 'step', asana_field: 'Pour the slab', value: { done: true }, seen: null, asked_by: 'Matt', status: 'waiting', asked_at: '2026-12-28T16:59:50Z' }, o.row);
+      const world = Object.assign({ gid: '55', name: folder ? FOLD : 'Pour the slab', completed: false, completed_at: null, completed_by: null, resource_subtype: 'default_task', num_subtasks: 0, parent: folder ? { gid: '900' } : null, memberships: folder ? [] : [{ project: { gid: '700' } }] }, o.task);
+      const db = fakeDb([row], [Object.assign({ id: 'p1', market: 'NYC', asana_gid: '900' }, o.prop)]), sel = db.select, words = [], calls = [], up = db.upsert;
+      db.upsert = async (t, r, key) => { if (r[0].kind === 'step-write') { words.push(r[0].detail); return r; } return up(t, r, key); };
+      db.select = async (t, m, c, x) => (t === 'dev_projects' ? (o.dev === null ? [] : [Object.assign({ id: 'd1', market: 'NJ', archived_at: null, asana_project_gid: '700', schedule: { tasks: [{ gid: '55', parentGid: null }, { gid: '56', parentGid: '50' }] } }, o.dev)]) : sel(t, m, c, x));
+      const land = done => Object.assign(world, { completed: done, completed_at: done ? new Date(clock.t + 400).toISOString() : null, completed_by: done ? { gid: 'me' } : null });
+      const fetch = async (url, init) => {
+        const u = url.replace('https://app.asana.com/api/1.0', ''), body = init.body ? JSON.parse(init.body) : null; calls.push([init.method, u.split('?')[0], body]);
+        const res = (data, status) => ({ ok: !status || status < 400, status: status || 200, headers: { get: () => null }, json: async () => ({ data }) });
+        if (u === '/users/me' || u.startsWith('/users/me?')) return res({ gid: 'me' });
+        if (/\/subtasks\?/.test(u)) return res(o.subs || []);
+        if (init.method !== 'GET') { if (o.put) return o.put({ world, land, res, clock }); land(body.data.completed); return res(JSON.parse(JSON.stringify(world))); }
+        if (o.gone) return res(null, 404);
+        if (o.deaf && calls.some(c => c[0] === 'PUT')) throw new Error('no answer');
+        return res(JSON.parse(JSON.stringify(world)));
+      };
+      const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {} });
+      const out = await run(); if (o.twice) await run();
+      return { row, world, calls, words, out, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
+    };
+    const said = r => [r.row.status, r.row.error, r.writes.length];
+    let r = await go({ twice: true });
+    check('step: a development\'s step is ticked: one write of `completed` and nothing else, once', [r.row.status, r.writes, r.n, r.row.seen], ['done', [['/tasks/55', { data: { completed: true } }]], 1, { completedAt: '2026-12-28T17:00:00.400Z' }]);
+    check('step: the switch\'s word says its markets', r.words[0], 'on:NYC,NJ,FL');
+    r = await go({ prop: {} }); check('step: a listing\'s folder step', [r.row.status, r.writes.length], ['done', 1]);
+    r = await go({ row: { task_gid: '56' }, task: { gid: '56', parent: { gid: '50' }, memberships: [] } }); check('step: one inside a phase, under the phase the schedule names', said(r), ['done', null, 1]);
+    r = await go({ task: { completed: true, completed_at: 'x' } }); check('step: ticked already: done, nothing sent, nothing to take back', [said(r), r.row.seen, r.n], [['done', null, 0], null, null]);
+    r = await go({ task: { num_subtasks: 2 }, subs: [{ completed: true }, { completed: true }] }); check('step: its smaller steps all done', said(r), ['done', null, 1]);
+
+    const NO = [['a smaller step open', { task: { num_subtasks: 2 }, subs: [{ completed: true }, { completed: false }] }, S.open], ['its smaller steps not all read', { task: { num_subtasks: 2 }, subs: [{ completed: true }] }, S.open], ['an approval', { task: { resource_subtype: 'approval' } }, S.approval],
+      ['moved out of the development\'s project', { task: { memberships: [{ project: { gid: '701' } }] } }, S.wrong], ['now under another step', { task: { parent: { gid: '50' } } }, S.wrong], ['under another phase', { row: { task_gid: '56' }, task: { gid: '56', parent: { gid: '51' } } }, S.wrong],
+      ['not in the schedule', { row: { task_gid: '57' } }, S.wrong], ['an archived development', { dev: { archived_at: 'x' } }, S.wrong], ['no such development', { dev: null }, S.wrong], ['a step of another listing', { prop: { asana_gid: '901' } }, S.wrong], ['another step of the listing', { prop: {}, task: { name: 'Take photos' } }, S.wrong],
+      ['both a listing and a development', { row: { property_id: 'p1' } }, S.wrong], ['no yes or no', { row: { value: { done: 'yes' } } }, S.wrong], ['a market the switch leaves out', { sw: { on: true, markets: ['NYC'], steps: true } }, S.dark], ['deleted in Asana', { gone: true }, S.gone],
+      ['over ten minutes old', { row: { asked_at: '2026-12-28T16:49:00Z' } }, S.old], ['half-done for ten minutes', { row: { status: 'working', asked_at: '2026-12-28T16:49:00Z' } }, S.maybe], ['the day\'s sixty are used', { count: '{"day":"2026-12-28","n":60}' }, S.cap], ['a damaged count', { count: 'oops' }, S.count]];
+    for (const [what, o, why] of NO) check('step refused, nothing sent: ' + what, said(await go(o)), ['failed', why, 0]);
+    for (const sw of [{ on: true, markets: ['NJ'] }, { on: true, markets: ['NJ'], steps: 'true' }, { on: false, markets: ['NJ'], steps: true }]) { r = await go({ sw }); check('step: switched off: left waiting, Asana not asked ' + JSON.stringify(sw), [r.row.status, r.calls.length, r.words], ['waiting', 0, []]); }
+    r = await go({ row: { status: 'working' } }); check('step: a half-done row is never sent again', [r.row.status, r.calls.length], ['working', 0]);
+
+    const undo = { row: { value: { done: false }, seen: { completedAt: '2026-12-28T16:00:00.000Z' } } }, mine = { completed: true, completed_at: '2026-12-28T16:00:00.000Z', completed_by: { gid: 'me' } };
+    r = await go(Object.assign({ task: mine }, undo)); check('undo: the app\'s own tick comes off', [said(r), r.writes[0][1], r.world.completed], [['done', null, 1], { data: { completed: false } }, false]);
+    r = await go(Object.assign({ task: Object.assign({}, mine, { completed_at: '2026-12-28T16:30:00.000Z' }) }, undo)); check('undo: unticked and ticked again by hand since: left', said(r), ['failed', S.hand, 0]);
+    r = await go(Object.assign({ task: Object.assign({}, mine, { completed_by: { gid: 'james' } }) }, undo)); check('undo: ticked by somebody else: left', said(r), ['failed', S.hand, 0]);
+    r = await go({ task: mine, row: { value: { done: false } } }); check('undo: with nothing kept to know the tick by: left', said(r), ['failed', S.hand, 0]);
+    r = await go(undo); check('undo: off already: done, nothing sent', said(r), ['done', null, 0]);
+
+    r = await go({ put: ({ land }) => { land(true); throw new Error('cut off'); } }); check('no answer, but it is there: done, and the tick is known as ours', [said(r), r.row.seen], [['done', null, 1], { completedAt: '2026-12-28T17:00:00.400Z' }]);
+    r = await go({ put: ({ world, res }) => { Object.assign(world, { completed: true, completed_at: '2026-12-28T16:59:30.000Z' }); return res(null, 500); } }); check('no clear answer, and ticked at another moment: done, with no Undo', [said(r), r.row.seen], [['done', null, 1], null]);
+    r = await go({ put: ({ res }) => res(null, 500) }); check('an error and it is not there: not saved', said(r), ['failed', S.unsaved, 1]);
+    r = await go({ deaf: true, put: () => { throw new Error('cut off'); } }); check('no answer at all: Check Asana', said(r), ['failed', S.maybe, 1]);
+    r = await go({ put: ({ res }) => res(null, 403) }); check('refused outright', said(r), ['failed', S.refused, 1]);
+    check('every reason starts small, ends without a full stop and names nothing of the insides', Object.values(S).filter(s => !/^([a-z]|Asana)/.test(s) || /\.$/.test(s) || /helper|\bDE\b|row|task gid/i.test(s)), []);
+
+    // the folder step looked for (it only reads)
+    const L = id => 'https://drive.google.com/drive/folders/' + id, look = async (subs, link) => { const seen = []; const a = await AW.findFolderStep(async (m, p) => { seen.push(m); return /subtasks/.test(p) ? subs : { custom_fields: [{ gid: 'f', name: '🛜 Google Drive Link', text_value: link }] }; }, { taskGid: '900', url: L('new1234567890') }); return [Object.keys(a)[0], a.step || null, seen.every(m => m === 'GET')]; };
+    const st = (gid, done) => ({ gid, name: FOLD, completed: !!done }), LINK = L('new1234567890') + '?usp=sharing';
+    check('folder step looked for: there', await look([{ gid: '1', name: 'Take photos' }, st('77')], LINK), ['step', { gid: '77', name: FOLD }, true]);
+    check('...not there yet, done already, two of them, another folder\'s link, a blank link', [await look([{ gid: '1', name: 'Take photos' }], LINK), await look([st('77', true)], LINK), await look([st('77'), st('78')], LINK), await look([st('77')], L('old1234567890')), await look([st('77')], null)].map(x => x[0]), ['wait', 'no', 'no', 'no', 'no']);
+  }
+
   /* ---------- stage 9: the folder step (writeFolderStep), with a fake call that fails on any comment ---------- */
   {
     const DF = '🛜 Google Drive Link', URL = 'https://drive.google.com/drive/folders/abc1234567890';

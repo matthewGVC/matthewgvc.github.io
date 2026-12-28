@@ -13,7 +13,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   for (const k of Object.keys(PEOPLE)) id[k] = (await db.query('insert into auth.users (email, email_confirmed_at) values ($1, now()) returning id', [k + '@gvcrealestateteam.com'])).rows[0].id;
   const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f)).sort();
   for (const f of files) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
-  const SQL = fs.readFileSync(path.join(DIR, files.find(f => f.startsWith('0065_'))), 'utf8'); await db.exec(SQL);
+  const file = n => fs.readFileSync(path.join(DIR, files.find(f => f.startsWith(n))), 'utf8'), SQL = file('0065_') + file('0066_'), UNDO66 = fs.readFileSync(path.join(__dirname, '../supabase/undo/0066_undo.sql'), 'utf8'); await db.exec(SQL);
   for (const k of Object.keys(PEOPLE)) if (PEOPLE[k]) await db.query('insert into public.members (user_id, name, initials, role, markets, active) values ($1, $2, \'XX\', $3, $4, true) on conflict (user_id) do update set role = excluded.role, markets = excluded.markets, active = true', [id[k], k, PEOPLE[k][0], PEOPLE[k][1] || null]);
 
   const sup = async (q, a) => (await db.query(q, a || [])).rows;
@@ -83,6 +83,14 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
     await sup("update public.deal_records set fell_at = '2026-10-01T15:00:00Z' where id = $1", [first]);
     await to(l, 'Accepted offer'); const second = await sheet(p, { contract_date: '2026-12-10' }); await to(l, 'In contract'); await to(l, 'Sold');
     check('a new buyer after a deal that fell through: the first record stays marked, the new one is not', [await fell(first), await fell(second)], [true, false]);
+  }
+  { // set aside for the next buyer, then the listing is back in a deal within 2 hours (0066)
+    const run = async () => { const p = await place(), l = await listing(p, 'In contract'), d = await sheet(p); await to(l, 'Live'); await as('helper', "update public.deal_records set gone_at = now(), source_tab = source_tab || ' (fell through)' where id = $1", [d]);
+      const next = await sheet(p); await to(l, 'Accepted offer'); return [await fell(d), await fell(next)]; };
+    check('a record set aside keeps its mark when the next offer comes within 2 hours', await run(), [true, false]);
+    await db.exec(UNDO66); const before = await run(); await db.exec(file('0066_')); check('...which 0065 alone took off, and 0066\'s undo puts back as it was', before, [false, false]);
+    const fn = s => s.replace(/\r\n/g, '\n').match(/create or replace function public\.mark_deal_fell[\s\S]*?end \$\$;/)[0];
+    check('0066\'s undo is 0065\'s function word for word', fn(UNDO66) === fn(file('0065_')), true);
   }
   { // the importer and the owner's corrections
     const p = await place(), l = await listing(p, 'Live'), d = await sheet(p, { contract_date: '2026-11-03', fell_at: '2026-12-01T15:00:00Z', fell_from: l });

@@ -54,6 +54,7 @@ function fakeDb(o) {
   const match = m => r => Object.keys(m).every(k => r[k] === m[k]);
   // the database as the helper's account meets it (migration 0040): a corrected record and its people are closed to it.
   // A closed update or delete changes no row and raises nothing; a closed insert is an error that quotes the row.
+  const taken = r => t.deal_records.some(x => x.id !== r.id && x.source === r.source && x.source_tab === r.source_tab);   // unique (source, source_tab)
   const corrected = dealId => t.deal_records.some(r => r.id === dealId && r.corrected_at);
   return { t, writes,
     select: async table => {
@@ -65,6 +66,7 @@ function fakeDb(o) {
       writes.push('insert ' + table);
       if (o.refusePeople && table === 'deal_parties' && list.some(r => o.refusePeople(r))) throw new Error('row refused: ' + JSON.stringify(list[0]));
       if (table === 'deal_parties' && list.some(r => corrected(r.deal_id))) throw new Error('new row violates row-level security: ' + JSON.stringify(list[0]));
+      if (table === 'deal_records' && list.some(r => taken(r))) throw new Error('duplicate key value violates unique constraint');
       const made = list.map(r => Object.assign({ id: 'id' + next++, version: 1, corrected_at: null, gone_at: null, source_hash: null }, r));
       t[table].push(...made);
       return made.map(r => Object.assign({}, r));
@@ -106,36 +108,63 @@ const FILES = () => ({
   backup('supabase-backup-future', -30, { deal_records: 0, deal_parties: 0 });
   check('backup: one dated in the future does not count', I.freshBackup(tmp, NOW), false);
 
-  /* ---------- a deal fell through, then its tab holds a new buyer's contract (0065) ---------- */
+  /* ---------- a deal that fell through: its record is never changed (0065) ---------- */
   {
-    const files = { P: { 'One': sheet('100 Example Street', '4A', 'Jo Buyer', 1000000).concat([['Signed Contract:', '11/3/2026']]) }, C: { 'Two': sheet('200 Sample Avenue', '2B', 'Lee Buyer', 2000000) } }, db = fakeDb();
-    backup('supabase-backup-fell', 5, { deal_records: 0, deal_parties: 0 });
-    const go = () => I.run(base({ sheets: fakeSheets(files), db, apply: true })), one = () => db.t.deal_records.filter(r => r.source === 'nyc-progress');
-    const buyers = id => db.t.deal_parties.filter(p => p.deal_id === id && p.role === 'purchaser').map(p => p.name);
-    await go(); Object.assign(one()[0], { fell_at: '2026-12-02T03:00:00Z', fell_from: 'p1' });   // 1 December in New York
-    files.P.One[7][1] = 1100000; let n = await go();
-    check('fell through, the same contract: the record is changed in place and keeps its mark', [n.setAside, n.changed, one().length, one()[0].sale_price, !!one()[0].fell_at], [0, 1, 1, 1100000, true]);
-    const all = r => [r.source_tab, !!r.fell_at, !!r.gone_at, r.contract_date, r.sale_price, buyers(r.id)];
-    files.P.One[4][1] = 'Joseph Buyer'; n = await go();
-    check('the buyer\'s first name spelled another way: still the same deal', [n.setAside, one().map(all)], [0, [['One', true, false, '2026-11-03', 1100000, ['Joseph Buyer']]]]);
-    const OLD = ['One (fell through 1 Dec 2026)', true, true, '2026-11-03', 1100000, ['Joseph Buyer']];
-    files.P.One[4][1] = 'Kim Newbuyer'; files.P.One[7][1] = 1200000; const before = JSON.stringify(db.t), dry = await I.run(base({ sheets: fakeSheets(files), db }));
-    check('the dry run counts a new buyer and writes nothing', [dry.setAside, dry.fresh, JSON.stringify(db.t) === before], [1, 1, true]);
-    n = await go();
-    check('another buyer, before anything new is signed: the first record is set aside whole, still marked, and the tab starts a new one', [n.setAside, n.fresh, n.changed, n.failed, one().map(all)], [1, 1, 0, [], [OLD, ['One', false, false, '2026-11-03', 1200000, ['Kim Newbuyer']]]]);
-    files.P.One[11][1] = '12/20/2026'; n = await go();
-    check('that buyer signs: their own record takes the date, the first is as it was', [n.setAside, n.changed, one().map(all)], [0, 1, [OLD, ['One', false, false, '2026-12-20', 1200000, ['Kim Newbuyer']]]]);
-    n = await go(); check('and the next run changes nothing', [n.unchanged, n.gone, n.setAside, one().length], [2, 0, 0, 2]);
-    // the same buyer again, signed after the fall: one record, and the mark goes. An old date put right is no new signing
-    const last = one()[1]; Object.assign(last, { fell_at: '2026-12-28T15:00:00Z', fell_from: 'p1' });
-    files.P.One[11][1] = '12/21/2026'; n = await go(); const kept = [n.backOn, !!last.fell_at];
-    files.P.One[11][1] = '1/4/2027'; n = await go(); check('the same buyer: a signing before the fall keeps the mark, one after it takes it off, in one record', [kept, n.backOn, n.setAside, last.fell_at, last.fell_from, one().length], [[0, true], 1, 0, null, null, 2]);
-    // the buyer wiped from the tab: what was there is kept
-    Object.assign(last, { fell_at: '2027-01-04T15:00:00Z' }); files.P.One[4][1] = ''; n = await go();
-    check('the buyer wiped from the tab: the record is set aside with its buyer', [n.setAside, one().length, last.source_tab, buyers(last.id)], [1, 3, 'One (fell through 4 Jan 2027)', ['Kim Newbuyer']]);
-    // who was on it can't be read: nothing is written over
-    const now3 = one()[2]; Object.assign(now3, { fell_at: '2027-01-04T15:00:00Z' }); files.P.One[4][1] = 'Lou Third'; const sel = db.select; db.select = async (t, ...a) => { if (t === 'deal_parties') throw new Error('down'); return sel(t, ...a); };
-    n = await go(); db.select = sel; check('the people can\'t be read: that tab is left for the next run', [n.failed, now3.sale_price, one().length], [['nyc-progress #1'], 1200000, 3]);
+    const NAMES = [];   // every case: [old buyer, new buyer, 'new' | 'back' when the new one signs after the fall]
+    for (const [a, b] of [['Wei Chen', 'Amy Chen'], ['Pat Roe Revocable Trust', 'Lou Doe Revocable Trust'], ['Alpha Holdings LLC', 'Zeta Holdings LLC'], ['Alpha L.L.C.', 'Zeta L.L.C.'], ['Pat Roe, as Trustee', 'Lou Doe, as Trustee'], ['Pat Roe, Esq.', 'Lou Doe, Esq.'],
+      ['Pat Roe IV', 'Lou Doe IV'], ['Doe, Jane', 'Roe, Jane'], ['Pat Roe Sr.', 'Pat Roe Jr.'], ['J Chen', 'Jane Chen'], ['Pat Roe and Lou Roe', 'Pat Roe and Sam Doe'], ['Pat Roe', 'Pat Roe LLC'], ['', 'Kim New']]) NAMES.push([a, b, 'new']);
+    for (const [a, b] of [['Kim Buyer', 'Kimberly Buyer'], ['Pat Roe', 'PAT ROE'], ['Sam O\'Example', 'Sam O\u2019Example'], ['Pat Roe and Lou Doe', 'Lou Doe & Pat Roe'], ['Pat Roe', 'Pat Roe and Lou Doe'], ['Pat Q. Roe', 'Pat Roe'], ['Alpha Holdings, LLC', 'Alpha Holdings L.L.C.']]) NAMES.push([a, b, 'back']);
+
+    const FELL = '2026-12-02T03:00:00Z';   // 1 December in New York
+    const start = async (buyer, o) => {
+      backup('supabase-backup-fell', 5, { deal_records: 0, deal_parties: 0 });
+      const files = { P: { One: sheet('1 Example St', '1', buyer, 1000000).concat([['Signed Contract:', '11/3/2026']]) }, C: {} }, db = fakeDb(o);
+      const go = x => I.run(base(Object.assign({ sheets: fakeSheets(files), db, apply: true }, x)));
+      await go(); Object.assign(db.t.deal_records[0], { fell_at: FELL, fell_from: 'p1' });
+      const who = id => db.t.deal_parties.filter(p => p.deal_id === id && p.role === 'purchaser').map(p => p.name);
+      return { db, files, go, tab: files.P.One, first: db.t.deal_records[0], recs: () => db.t.deal_records.map(r => [r.source_tab, !!r.fell_at, !!r.gone_at, r.contract_date, r.sale_price, who(r.id)]) };
+    };
+    const AT = { buyer: 4, price: 7, signed: 11 }, OLD = 'One (fell through 1 Dec 2026)';
+    check('the made-up sheet has its rows where this test writes them', await start('Jo Buyer').then(s => [s.tab[AT.buyer][0], s.tab[AT.price][0], s.tab[AT.signed][0]]), ['Purchaser(s):', 'Sales Price:', 'Signed Contract:']);
+
+    for (const [a, b, want] of NAMES) {
+      const s = await start(a), was = JSON.stringify(s.recs()[0].slice(3));
+      s.tab[AT.buyer][1] = b; s.tab[AT.price][1] = 2000000; let n = await s.go();
+      const one = [n.setAside, n.kept, JSON.stringify(s.recs()[0].slice(3)) === was, s.recs()[0][1]];
+      s.tab[AT.signed][1] = '12/20/2026'; n = await s.go(); const r = s.recs();
+      if (want === 'new') check('another buyer, "' + a + '" then "' + b + '": the first record keeps every fact and its mark, signed or not', [one, r.length, r[0].slice(0, 3), JSON.stringify(r[0].slice(3)) === was, r[1]],
+        [[1, 0, true, true], 2, [OLD, true, true], true, ['One', false, false, '2026-12-20', 2000000, [b]]]);
+      else check('the same buyer, "' + a + '" then "' + b + '": left alone until a contract signed after the fall, then one record with no mark', [one, n.backOn, r], [[0, 1, true, true], 1, [['One', false, false, '2026-12-20', 2000000, [b]]]]);
+    }
+
+    let s = await start('Jo Buyer'), n;
+    s.tab[AT.price][1] = 5; n = await s.go(); s.tab[AT.signed][1] = '12/1/2026'; const same = await s.go();
+    check('the price edited, or a contract dated the day it fell: nothing of the record changes', [n.kept, same.kept, s.recs()], [1, 1, [['One', true, false, '2026-11-03', 1000000, ['Jo Buyer']]]]);
+    s.tab[AT.buyer][1] = ''; n = await s.go(); check('the buyer wiped: still nothing', [n.kept, s.recs().length, s.recs()[0][5]], [1, 1, ['Jo Buyer']]);
+    s.tab[AT.buyer][1] = 'Kim Newbuyer'; const before = JSON.stringify(s.db.t); n = await s.go({ apply: false });
+    check('the dry run counts the new buyer and writes nothing', [n.setAside, n.fresh, JSON.stringify(s.db.t) === before], [1, 1, true]);
+    n = await s.go(); n = await s.go(); check('set aside once; the next run changes nothing', [n.unchanged, n.gone, n.setAside, s.recs().length], [1, 0, 0, 2]);
+
+    // the same tab again, the same day: a title of its own, and the third buyer gets a record
+    Object.assign(s.db.t.deal_records[1], { fell_at: FELL }); s.tab[AT.buyer][1] = 'Lou Third'; n = await s.go();
+    check('fell through twice in a day: both are kept, and the third buyer is in', [n.failed, s.recs().map(r => [r[0], r[1], r[5][0]])], [[], [[OLD, true, 'Jo Buyer'], [OLD + ' #2', true, 'Kim Newbuyer'], ['One', false, 'Lou Third']]]);
+
+    // a stop at any write, then another run: the fallen deal is whole, and the new buyer is in one record
+    for (let stop = 1; stop <= 4; stop++) {
+      s = await start('Jo Buyer'); s.tab[AT.buyer][1] = 'Kim Newbuyer'; const real = {}; let k = 0;
+      for (const f of ['insert', 'update', 'remove']) { real[f] = s.db[f]; s.db[f] = async (...a) => { if (++k === stop) throw new Error('down'); return real[f](...a); }; }
+      n = await s.go(); const failed = n.failed.length; Object.assign(s.db, real); await s.go();
+      check('stopped at write ' + stop + ', then run again: nothing of the fallen deal is lost', [failed, s.recs()], [1, [[OLD, true, true, '2026-11-03', 1000000, ['Jo Buyer']], ['One', false, false, '2026-11-03', 1000000, ['Kim Newbuyer']]]]);
+    }
+    for (let stop = 1; stop <= 4; stop++) {   // the same buyer, back on: a stop anywhere, then another run
+      s = await start('Jo Buyer'); s.tab[AT.signed][1] = '12/20/2026'; const real = {}; let k = 0;
+      for (const f of ['insert', 'update', 'remove']) { real[f] = s.db[f]; s.db[f] = async (...a) => { if (++k === stop) throw new Error('down'); return real[f](...a); }; }
+      n = await s.go(); const failed = n.failed.length; Object.assign(s.db, real); await s.go();
+      check('back on, stopped at write ' + stop + ', then run again: one whole record', [failed, s.recs()], [1, [['One', false, false, '2026-12-20', 1000000, ['Jo Buyer']]]]);
+    }
+    // its people can't be read: nothing is written
+    s = await start('Jo Buyer'); s.tab[AT.buyer][1] = 'Kim Newbuyer'; const sel = s.db.select; s.db.select = async (t, ...a) => { if (t === 'deal_parties') throw new Error('down'); return sel(t, ...a); };
+    n = await s.go(); s.db.select = sel; check('its people can\'t be read: that tab waits for the next run', [n.failed, s.recs()], [['nyc-progress #1'], [['One', true, false, '2026-11-03', 1000000, ['Jo Buyer']]]]);
     fs.rmSync(path.join(tmp, 'supabase-backup-fell'), { recursive: true });
   }
 

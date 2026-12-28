@@ -86,20 +86,37 @@ function freshBackup(exportsDir, now) {
   });
 }
 
-/* A deal that fell through, and its tab has changed since: a new deal in the same tab, the same deal come back, or neither?
-   Another buyer, or the buyer wiped, is a new deal from that moment, signed or not: nothing of the old one is written over. The same buyer with
-   a contract signed after New York's day of the fall is the same deal, back on. A record that never named a buyer goes by that date alone. */
+/* A DEAL THAT FELL THROUGH. Its record is what the deal was, so this import never changes a fact or a person of it. When its tab changes, one of three:
+     new    the tab holds another deal: the old record is set aside whole and the tab starts one of its own. Another buyer's name is enough, signed or
+            not; a tab that names no buyer needs a contract signed after New York's day of the fall
+     back   clearly the same buyer, with a contract signed after that day: the mark comes off and the record follows its tab again
+     kept   anything else, a buyer's name wiped included: nothing is written
+   Any doubt about a name is "new": that keeps both records, where taking two people for one would write over the first. */
 const nyDay = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
 const dayWords = d => { const p = d.split('-'); return +p[2] + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+p[1] - 1] + ' ' + p[0]; };
-const SUFFIX = /[\s,.]+(llc|inc|corp|co|ltd|lp|llp|trust|jr|sr|ii|iii)\.?$/i;
-/* each buyer by their last name: a first name spelled another way is the same buyer */
+const words = s => (String(s || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f.'\u2018\u2019]/g, '').match(/[\p{L}\p{N}]+/gu) || []);
+const COMPANY = /^(llc|inc|corp|corporation|co|company|ltd|lp|llp|pllc|trust|trusts|trustee|trustees|estate|holdings|partners|partnership|properties|realty|group|foundation|bank|fund)$/;
+const TITLE = /^(mr|mrs|ms|dr|esq|md|phd)$/;
+/* the buyers of a list of people: a person as { first, last }, anything else (a company, a trust, "Doe, Jane", one word) as { whole } */
 function buyers(people) {
-  return (people || []).filter(p => p.role === 'purchaser' && p.name).map(p => { let s = String(p.name).trim(); while (SUFFIX.test(s)) s = s.replace(SUFFIX, ''); return (s.toLowerCase().match(/[\p{L}\p{N}'-]+/gu) || []).pop(); }).filter(Boolean);
+  const out = [];
+  (people || []).filter(p => p.role === 'purchaser').forEach(p => {
+    const company = words(p.name).some(w => COMPANY.test(w));
+    (company ? [p.name] : String(p.name || '').split(/\s+and\s+|[&;/\n]/i)).forEach(part => {
+      const w = words(part).filter(x => !TITLE.test(x));
+      if (w.length) out.push(company || w.length < 2 || String(part).includes(',') ? { whole: w.join(' ') } : { whole: w.join(' '), first: w[0], last: w.slice(1).filter(x => x.length > 1).join(' ') });
+    });
+  });
+  return out;
 }
+/* one person written two ways: the same words, or the same last name with a first name cut short ("Kim", "Kimberly"; three letters at least) */
+const sameBuyer = (a, b) => a.whole === b.whole || !!(a.last && a.last === b.last && Math.min(a.first.length, b.first.length) > 2 && (a.first.startsWith(b.first) || b.first.startsWith(a.first)));
 function afterTheFall(row, record, was, now) {
   const a = buyers(was), b = buyers(now), later = !!record.contract_date && record.contract_date !== row.contract_date && record.contract_date > nyDay(row.fell_at);
-  if (a.length && !a.some(n => b.includes(n))) return 'new';
-  return !later ? null : a.length ? 'back' : 'new';
+  if (!b.length) return later ? 'new' : 'kept';
+  const all = (x, y) => x.every(p => y.some(q => sameBuyer(p, q)));
+  if (!a.length || !(all(a, b) || all(b, a))) return 'new';   // a husband or wife added or left off is the same deal; one swapped for another is not
+  return later ? 'back' : 'kept';
 }
 
 /* o: { sheets, db, ids, apply, exportsDir, now?, sleep?, caps? } → the counts */
@@ -107,7 +124,7 @@ async function run(o) {
   const caps = Object.assign({}, CAPS, o.caps), now = o.now || (() => Date.now());
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const n = { apply: !!o.apply, tablesExist: true, files: 0, tabs: 0, requests: 0, unread: [], unparsed: [], empty: 0, notSheets: 0, titleRefused: 0, parsed: 0,
-    fresh: 0, changed: 0, unchanged: 0, gone: 0, setAside: 0, backOn: 0, heldBack: 0, failed: [], people: 0, valuesDropped: 0, labelsDropped: 0,
+    fresh: 0, changed: 0, unchanged: 0, gone: 0, setAside: 0, backOn: 0, kept: 0, heldBack: 0, failed: [], people: 0, valuesDropped: 0, labelsDropped: 0,
     sides: { list: 0, buy: 0, both: 0, unknown: 0 }, placesMatched: 0, buildingsMatched: 0, stopped: null, written: { records: 0, people: 0 } };
 
   let existing = [];
@@ -171,20 +188,25 @@ async function run(o) {
         let was;
         try { was = await o.db.select(PEOPLE, { deal_id: row.id }, 'deal_id,role,name'); } catch (e) { n.failed.push(at); continue; }   // not known who was on it: nothing is written over
         const what = afterTheFall(row, want.record, was.filter(p => p.deal_id === row.id), want.people);
-        if (what === 'new') { aside = row; row = null; n.setAside++; }
-        if (what === 'back') { back = true; n.backOn++; }
+        if (what === 'kept') { n.kept++; continue; }
+        if (what === 'new') { aside = row; row = null; n.setAside++; } else { back = true; n.backOn++; }
       }
       if (row) n.changed++; else n.fresh++;
       if (!o.apply) continue;
       try {
         // the old deal keeps its people and its mark and frees the tab's title; a run that stops right here adds the new one next time
-        if (aside) await o.db.update(RECORDS, { id: aside.id }, { source_tab: tab + ' (fell through ' + dayWords(nyDay(aside.fell_at)) + ')', gone_at: aside.gone_at || new Date(now()).toISOString() }, { version: aside.version });
+        if (aside) {
+          const title = tab + ' (fell through ' + dayWords(nyDay(aside.fell_at)) + ')';
+          let k = 1;
+          while (have.has(source + '\n' + title + (k > 1 ? ' #' + k : ''))) k++;   // twice in one day
+          await o.db.update(RECORDS, { id: aside.id }, { source_tab: title + (k > 1 ? ' #' + k : ''), gone_at: aside.gone_at || new Date(now()).toISOString() }, { version: aside.version });
+        }
         let dealId, version;
         if (row) {
           // the old hash goes first, so a run that stops anywhere after this line is done again; the version makes a
           // record the owner corrected since the read fail here, before anything of it is touched
           dealId = row.id;
-          await o.db.update(RECORDS, { id: dealId }, { source_hash: null }, { version: row.version });
+          await o.db.update(RECORDS, { id: dealId }, back ? { source_hash: null, fell_at: null, fell_from: null } : { source_hash: null }, { version: row.version });
           version = row.version + 1;
           await o.db.remove(PEOPLE, { deal_id: dealId });
         } else {
@@ -193,7 +215,7 @@ async function run(o) {
         }
         if (want.people.length) await o.db.insert(PEOPLE, want.people.map(p => Object.assign({ deal_id: dealId }, p)));
         // the record's own fields and its hash go last: a run that stops before this line is done again next time
-        await o.db.update(RECORDS, { id: dealId }, Object.assign({}, want.record, { source_hash: want.hash, gone_at: null }, back ? { fell_at: null, fell_from: null } : {}), { version });
+        await o.db.update(RECORDS, { id: dealId }, Object.assign({}, want.record, { source_hash: want.hash, gone_at: null }), { version });
         n.written.records++; n.written.people += want.people.length;
       } catch (e) { n.failed.push(at); }
     }
@@ -221,7 +243,7 @@ function report(n) {
     'files read ' + n.files + ', tabs ' + n.tabs + ', requests to Google ' + n.requests,
     'empty tabs ' + n.empty + ', tabs that are not deal sheets ' + n.notSheets + ', titles refused ' + n.titleRefused,
     'could not be read ' + list(n.unread) + ', could not be parsed ' + list(n.unparsed),
-    'deal sheets parsed ' + n.parsed + ': new ' + n.fresh + ', changed ' + n.changed + ', unchanged ' + n.unchanged + ', held back as corrected ' + n.heldBack + ', gone from their file ' + n.gone + ', set aside because the tab holds a new deal ' + n.setAside + ', back on ' + n.backOn,
+    'deal sheets parsed ' + n.parsed + ': new ' + n.fresh + ', changed ' + n.changed + ', unchanged ' + n.unchanged + ', held back as corrected ' + n.heldBack + ', gone from their file ' + n.gone + ', set aside because the tab holds a new deal ' + n.setAside + ', back on ' + n.backOn + ', left as they were when they fell through ' + n.kept,
     'people rows ' + n.people + '; side: list ' + n.sides.list + ', buy ' + n.sides.buy + ', both ' + n.sides.both + ', unknown ' + n.sides.unknown,
     'matched to a place ' + n.placesMatched + ', to a building ' + n.buildingsMatched,
     'left out: ' + n.valuesDropped + ' values with a private number or word, ' + n.labelsDropped + ' lines not on the kept list',

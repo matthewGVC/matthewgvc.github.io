@@ -103,6 +103,10 @@
     return out.sort(function (a, b) { return a.at - b.at; });
   }
 
+  /* a finished step marked done in Asana (step-ask.js) */
+  function saidOf(ctx) { return JP.stepAsk ? JP.stepAsk.said(ctx) : ''; }
+  function asks(part, ctx, t) { return JP.stepAsk ? JP.stepAsk[part](ctx, t) : ''; }
+
   function gantt(ctx, rows, today) {
     var esc = ctx.esc, W = ctx.W, open = rows.filter(function (t) { return !t.completed; }), last = open.map(function (t) { return t.dueOn || ''; }).sort().pop() || today;
     // from the start of this month to the last day ahead; what began before starts at the left edge, and what was due before has no bar: its day and colour say it
@@ -110,7 +114,7 @@
     var pos = function (d) { return Math.max(0, Math.min(99, (Date.parse(d) - t0) / span * 100)); };
     // a long schedule names its quarters (or half-years), so no two month names ever touch
     var ticks = '', m = new Date(t0), nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 9 ? 3 : 1, first = true;
-    for (; m.getTime() < t0 + span * 0.95; m.setUTCMonth(m.getUTCMonth() + 1)) {
+    for (; m.getTime() < t0 + span * 0.88; m.setUTCMonth(m.getUTCMonth() + 1)) {
       var mo = m.getUTCMonth();
       if (!first && mo % every) continue;
       if (first && every > 1 && mo % every === every - 1) { first = false; continue; }   // the next name would touch it
@@ -122,8 +126,8 @@
       // the bar's colour is the step's status; what is finished needs none
       if (t.dueOn && s !== 'done' && Date.parse(t.dueOn) >= t0) bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
       var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
-      return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
-        '</div><div class="g-due">' + esc(word) + '<span class="sr">, ' + esc(full) + '</span></div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div></div>';
+      return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + asks('mark', ctx, t) + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
+        '</div><div class="g-due">' + esc(word) + '<span class="sr">, ' + esc(full) + '</span></div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + '</div>';
     };
     var band = function (key, name, word, late, shut, body) {
       return '<div class="g-ph' + (late ? ' late' : '') + '" role="listitem"><button type="button" class="g-tog" data-phase="' + esc(key) + '" aria-expanded="' + !shut + '"><b>' + esc(name) + '</b><span class="' + (late ? 'late' : '') + '">' + esc(word) +
@@ -179,9 +183,9 @@
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
     // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
     if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(all + ' of ' + items.length + ' done') + '</span>' +
-      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + tools +
+      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
-    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + tools +
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
   }
 
@@ -291,6 +295,7 @@
     function wireSchedule() {
       var card = $('schedCard');
       if (!card) return;
+      if (JP.stepAsk && ctx.row.schedule) JP.stepAsk.wire(card, ctx, redrawSchedule);
       card.querySelectorAll('[data-phase]').forEach(function (b) {
         b.addEventListener('click', function () {
           view.shut[b.dataset.phase] = b.getAttribute('aria-expanded') === 'true'; redrawSchedule();

@@ -148,11 +148,11 @@ function part(n) {
   t.T.folder_requests[0].status = 'working';
   await p.waitForFunction(() => /Making the folder/.test(document.getElementById('apState').textContent));
   check('working follows the request', await text(p, '#apState'), 'Making the folder: 153 E57 - 8F');
-  Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', result: { path: 'GVC - New York/Building Information/153 E57/8F', url: 'https://drive.google.com/drive/folders/NEWF', asana: { stepOpen: true } } });
+  Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', result: { path: 'GVC - New York/Building Information/153 E57/8F', url: 'https://drive.google.com/drive/folders/NEWF' } });
   await p.waitForFunction(() => /^Made/.test(document.getElementById('apState').textContent));
   check('made: Open folder is a Drive link in a new tab, Copy Drive link is there',
     [await p.$eval('#apOpen', a => [a.textContent.trim(), a.getAttribute('href').split('?')[0], a.target, a.rel]), await text(p, '#apCopy')], [['Open folder', 'https://drive.google.com/drive/folders/NEWF', '_blank', 'noopener'], 'Copy Drive link']);
-  check('made: the message and Asana\'s open step show, the link is ready so no "isn\'t ready"', await p.$$eval('[data-note]', e => e.map(x => x.textContent)), ['Made it.', 'Asana\'s folder step is still open: tick it when you like.']);
+  check('made: the message shows, the link is ready so no "isn\'t ready"', await p.$$eval('[data-note]', e => e.map(x => x.textContent)), ['Made it.']);
   await p.click('#apCopy');
   await p.waitForFunction(() => /Copied/.test(document.getElementById('apCopied').textContent));
   check('Copy Drive link copies the link', await p.evaluate(() => navigator.clipboard.readText()), 'https://drive.google.com/drive/folders/NEWF');

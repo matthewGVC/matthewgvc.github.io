@@ -38,7 +38,7 @@
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
-               can('folders', market), can('startDev', market): in that market; with no market, in any.
+               can('folders', market), can('startDev', market), can('tickSteps', market): in that market; with no market, in any.
 
    Capabilities. Every page and script that needs to know whether a person may act asks can(); none keeps a role
    list of its own. Each row is the database's own rule (the migration that enforces it is named), so the button is
@@ -116,6 +116,8 @@
     fixInAsana: EDITORS,
     /* R12 (0054): a new development, and its Asana project */
     startDev: EDITORS,
+    /* 0070: a finished step ticked in Asana (and a tick taken back), an ops manager in their own markets */
+    tickSteps: EDITORS,
     /* R5: the private deal tables (0040) */
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the Overview's "To make next" card */
@@ -143,7 +145,7 @@
   /* `market` is for folders (R11) and startDev (R12) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }

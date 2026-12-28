@@ -400,7 +400,7 @@
   }
   // what this person can still do something about: not one somebody has claimed, or marked fixed since the last sync (one still wrong after it is asked again), nor one on its way to Asana
   function todo(it) { var c = claimOf(it); return mayFix(it) && !(c && (c.fixed_at ? !(Date.parse(data.lastSync) > Date.parse(c.fixed_at)) : c.claimed_at)) && !(EF && /data-state="(waiting|done)"/.test(EF.parts(it).status)); }
-  function phoneHtml(list, dev, loose, roster, ownOnly, tests) {
+  function phoneHtml(list, dev, loose, roster, devTheirs, tests) {
     var A = byAsk(list), B = byAsk(dev), queue = A.concat(B).reduce(function (l, q) { return l.concat(q.items); }, []).filter(todo);
     var here = function (it) { return EF && EF.parts(it).btn ? 0 : 1; };
     queue = queue.map(function (it, i) { return [here(it), i, it]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
@@ -413,7 +413,7 @@
       return l.length ? '<details class="eg" data-q="' + esc(name) + '"' + (openQ[name] ? ' open' : '') + '><summary><b>' + esc(q.q) + '</b><span class="n">' + l.length + '</span><i class="ph ph-caret-down" aria-hidden="true"></i></summary><ul class="mm">' + l.map(function (it) { return line(it, fix || it.fixAt, false); }).join('') + '</ul></details>' : '';
     };
     var part = function (title, qs) { var h = qs.join(''); return h ? '<h2 class="eg-h">' + title + '</h2><section class="card egs" data-collapse="off">' + h + '</section>' : ''; };
-    return html + part('Listings', A.map(function (q) { return fold(q, 'l' + q.code); })) + part('Developments' + (ownOnly ? ', for Jonathan' : ''), B.map(function (q) { return fold(q, 'd' + q.code); })) +
+    return html + part('Listings', A.map(function (q) { return fold(q, 'l' + q.code); })) + part('Developments' + (devTheirs ? ', for Jonathan' : ''), B.map(function (q) { return fold(q, 'd' + q.code); })) +
       part('Also here', [fold({ q: 'Not linked to a listing', items: loose.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'loose'), fold({ q: 'Roster', items: roster.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'roster', 'Roster'), fold({ q: 'Our test listing', items: (tests || []).reduce(function (l, g) { return l.concat(g.items); }, []) }, 'test')]);
   }
   /* the open question's own two answers, where the form behind Fix it here has them: each opens it on that answer */
@@ -721,7 +721,7 @@
     groups = groups.filter(function (g) { return g.kind !== 'job' || g.items.length; });
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
     // what this person can put right: the red count beside Errors in the side panel, and the first half of the line at the top
-    var mine = jobs.reduce(function (t, j) { return t + (market && j.market !== market ? 0 : (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length); }, 0);
+    var fixN = function (devOnly) { return jobs.reduce(function (t, j) { return t + ((market && j.market !== market) || (devOnly && j.type !== 'development') ? 0 : (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length); }, 0); }, mine = fixN(false);
     if (shell.setErrors) shell.setErrors(mine);
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
@@ -742,8 +742,10 @@
     $('groups').removeAttribute('aria-busy');
     if (!groups.length && !tests.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
     var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
-    // how many of the count are this person's, and whose the rest are: an ops manager's developments are Jonathan's, and a few lines are Matt's own
-    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!ownOnly || !count(dev) ? 'Matt' : n - mine === count(dev) ? 'Jonathan' : 'others');
+    // how many of the count are this person's, and whose the rest are: a development's own lines are Jonathan's (a house of it in an ops manager's state is theirs), and a few lines are Matt's own
+    var devMine = ownOnly ? fixN(true) : 0, devRest = ownOnly ? count(dev) - devMine : 0;
+    var devWords = !devRest ? '' : devMine ? devMine + ' for you, ' + devRest + ' for Jonathan' : count(dev) + ', for Jonathan';
+    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!devRest ? 'Matt' : n - mine === devRest ? 'Jonathan' : 'others');
     var block = function (g, i, cut) {
       var many = g.items.length;
       var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
@@ -756,11 +758,11 @@
     };
     var kind = function (k) { return groups.filter(function (g) { return g.kind === k; }); }, cut = !all && list.length > SHOWN + 1 ? SHOWN : 0;
     if (PHONE.matches) {
-      $('groups').innerHTML = phoneHtml(list, dev, kind('loose'), kind('roster'), ownOnly, tests);
+      $('groups').innerHTML = phoneHtml(list, dev, kind('loose'), kind('roster'), devRest && !devMine, tests);
       var top = $('groups').querySelector('.ask .mline'), tw = top && data.drawn[top.dataset.id + '|' + top.dataset.key]; if (tw) answers(top, tw[2]);
     } else $('groups').innerHTML = (list.length ? '<section class="card" id="list" data-collapse="off" aria-label="Listings to fix">' + list.map(function (g, i) { return block(g, i, cut); }).join('') +
         (cut ? '<button class="more-l" type="button" data-all>' + (list.length - cut) + ' more listings</button>' : '') + '</section>' : '') +
-      fold('Developments', count(dev) + (ownOnly ? ', for Jonathan' : ''), dev, !ownOnly) +
+      fold('Developments', devWords || String(count(dev)), dev, !ownOnly || devMine > 0) +
       fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false) + fold('Our test listing', String(count(tests)), tests, false);
     if (EF) EF.after();
     // a reason half typed on one line stays through whatever is done on another

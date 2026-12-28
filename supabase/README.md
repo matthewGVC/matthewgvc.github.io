@@ -125,7 +125,7 @@ must not be.** Some writes are narrower than "any member":
 **Re-running an earlier file.** A migration that defines something a later file replaces puts the old version back when it
 is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0036, 0040, 0041, 0043, 0045, 0046, 0051 and 0052 (the role
 lists, the guards, the write policies, `save_job`, `queue_asana_write`, `add_feedback`, `ask_stage`). Run every later file again after it, in order, ending
-with the newest (0060 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
+with the newest (0061 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
 `scripts/test-locks-db.js` runs 0058 on top, `scripts/test-rules-db.js` 0059 and `scripts/test-heartbeat.js` 0060. Never run 0001, 0002 or 0003 alone on
 the live database: they let every signed-in account write, until 0004 and the files after it run again.
 

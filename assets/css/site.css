@@ -21,7 +21,7 @@
 .st-house > :last-child:not(summary){margin-bottom:16px}
 .st summary{list-style:none;cursor:pointer}
 .st summary::-webkit-details-marker{display:none}
-.st-hh{position:relative;display:flex;flex-wrap:wrap;gap:2px 12px;padding:14px 48px 14px 16px;min-height:44px}
+.st-hh{position:relative;display:flex;flex-wrap:wrap;gap:2px 12px;padding:14px 3rem 14px 16px;min-height:44px}
 .st-hh:active,.st-old summary:active{background:var(--gvc-surface-2)}
 .st-hh:focus-visible,.st-old summary:focus-visible{outline:2px solid var(--gvc-accent);outline-offset:-2px}
 .st-hname{font:500 1.375rem/1.2 var(--gvc-font-display);letter-spacing:-.012em;margin:0;flex:1 0 100%;overflow-wrap:anywhere}

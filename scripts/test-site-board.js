@@ -87,7 +87,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
   const foot = (devs, readAt, now) => (S.render({ read_at: readAt, developments: devs }, { today: TODAY, now: now === undefined ? NOW : now }).html.match(/<p class="st-foot">(.*?)<\/p>/) || [])[1];
   check('the foot line wording: singular and plural', [foot([ONEOLD], null), foot([ONE], null)], ['1 item has no date.', '2 items have no date.']);
   const oldFold = devs => (S.render({ read_at: null, developments: devs }, { today: TODAY, now: NOW }).html.match(/<summary>(.*?)<i /) || [])[1];   // the build's own summary has a class
-  check('the older ones fold under Late, singular and plural, and a house with only older ones is late', [oldFold([ONEOLD]), oldFold([ONE]), S.sentence(S.plan([ONEOLD], TODAY), TODAY)], ['1 over a month late', '3 over a month late', '1 thing is late at 80 Test Lane. Next: Soon at 80 Test Lane, tomorrow.']);
+  check('the older ones fold under Late, singular and plural, and a house with only older ones is late', [oldFold([ONEOLD]), oldFold([ONE]), S.sentence(S.plan([ONEOLD], TODAY), TODAY)], ['1 over 4 weeks late', '3 over 4 weeks late', '1 thing is late at 80 Test Lane. Next: Soon at 80 Test Lane, tomorrow.']);
   const readLine = (readAt, now) => (S.render({ read_at: readAt, developments: [ONEOLD] }, { today: TODAY, now }).html.match(/<footer class="st-end"><p>(.*?)<\/p>/) || [])[1];
   check('the read line: inside 24 hours is plain; over 24 hours adds "Out of date." in the late colour class; exactly 24 hours is not over; no time says not read yet',
     [readLine('2026-12-16T15:30:00Z', NOW), readLine('2026-12-16T14:59:00Z', NOW), readLine('2026-12-16T15:00:00Z', NOW), readLine('2026-12-17T20:20:00Z', NOW), readLine(null, NOW)],
@@ -176,7 +176,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     check('next rows with their section; a milestone is marked and says so for a screen reader', [one.next, one.diamonds, one.msRow], [['Today job | Today | Framing', 'Insulation | Tue 22 Dec | Interior', 'Drywall | Thu 31 Dec | Framing'], 1, 'Milestone: Insulation']);
     check('done rows (3), the word Done dropped (the heading says it), the day right of the name, then "3 more", which opens to them', [one.done, one.more], [['Done a | today | ', 'Done b | Wed 16 Dec | ', 'Done c | Tue 15 Dec | '], ['3 more', ['Done d', 'Done e', 'Done f']]]);
     check('done rows: the name and the day on one line, no section', [one.doneOneLine, one.doneSec], [[true, true, true], 0]);
-    check('the older late items fold under Late and open to their rows', one.old, ['3 over a month late', false, ['Old punch item', 'Older two', 'Older three']]);
+    check('the older late items fold under Late and open to their rows', one.old, ['3 over 4 weeks late', false, ['Old punch item', 'Older two', 'Older three']]);
     check('the muted foot line: the undated', one.foot, '2 items have no date.');
     check('group labels in order', one.labels, ['Late', 'Next two weeks', 'Done lately']);
     check('sizes: a 17px label, 15px sections, done at 15px beside next names at 18px', [one.glSize, one.secStyle, one.doneStyle, one.nextName], ['17px', ['15px', '600'], ['15px', '500'], '18px']);
@@ -185,6 +185,10 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
     check('only the first build is open, and it has something late; the others say what is late or next', await o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => [x.open, x.querySelector('.st-g').textContent])), [[true, '6 late'], [false, '1 late'], [false, 'Next: Far off, Mon 15 Feb 2027']]);
     await o.page.focus('.st-house[data-slug="test-late"] > summary'); await o.page.keyboard.press('Enter');
     check('a folded build opens from the keyboard, and the open one stays open', await o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => x.open)), [true, true, false]);
+    const folds = () => o.page.evaluate(() => [...document.querySelectorAll('.st-house')].map(x => x.open));
+    await o.page.evaluate(() => dispatchEvent(new Event('beforeprint'))); const printing = await folds();
+    await o.page.evaluate(() => dispatchEvent(new Event('afterprint')));
+    check('printing opens every build, and the folded one folds again after', [printing, await folds()], [[true, true, true], [true, true, false]]);
     const q = await o.page.evaluate(() => { const a = document.querySelector('.st-house[data-slug="test-two"]'); return [a.querySelector('.st-quiet').textContent, a.querySelectorAll('.st-grp').length, !!a.querySelector('.st-foot'), !!a.querySelector('.st-town')]; });
     check('a house with nothing due says so, with no groups, no foot and no empty town', q, ['Nothing due in the next two weeks.', 0, false, false]);
     check('no button, input or link is on the screen (read-only: a build folds, and that is all)', await o.page.evaluate(() => document.querySelectorAll('.st button, .st input, .st a, .st select, .st textarea').length), 0);

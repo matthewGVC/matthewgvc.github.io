@@ -1109,6 +1109,11 @@ function part(n) {
   check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), /estimate|\$/.test(await text(t.page, '#ovCard') + await text(t.page, '#schedCard')),
     await text(t.page, '#ovCard h2'), await t.page.$$eval('#ovCard .meter', e => e.length), await t.page.$$eval('#ovCard .lab', e => e.map(x => x.textContent))], [true, null, false, 'Next steps', 0, ['Late', 'Next']]);   // the count of steps and its bar are the builders' (build.js, stage 11b)
   await t.ctx.close();
+  for (const [as, sees] of [['agent-nj', false], ['ops-nj-fl', true]]) {   // the owner's own sign-in can read the budget: View as leaves it off for a role that can't
+    t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: rowsFor(), init: `sessionStorage.setItem('gvc.viewas', '${as}')` });
+    check('build: View as ' + as + ', the budget ' + (sees ? 'shows' : 'is left off'), await t.page.evaluate(() => [!!document.getElementById('schedCard'), !!document.getElementById('budgetCard'), !!document.getElementById('budgetOpen')]), [true, sees, sees]);
+    await t.ctx.close();
+  }
   /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
      for the owner and for an agent; and no two carry the same name */
   const cardGaps = pg => pg.evaluate(() => {

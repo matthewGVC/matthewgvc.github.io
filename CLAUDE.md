@@ -177,10 +177,11 @@ which use `fetch`.)
 
 **You (Claude) start the server yourself** from the project folder. Use whatever is available:
 ```bash
-python -m http.server 8080        # if Python is installed (most common)
+python -m http.server 8080 --bind localhost  # if Python is installed (most common)
 # or
-npx serve -l 8080                 # if Node.js is installed
+npx serve -l tcp://localhost:8080             # if Node.js is installed
 ```
+Keep the `localhost` part of the command: without it, any other device on the same network can open the whole folder.
 Then open **http://localhost:8080** in the browser (it opens the workspace; the workspace pages
 need a team sign-in, and the tools under `tools/` open only for Matt's sign-in, except the printed Cheat Sheet: a teammate previewing a tool
 locally signs in as Matt or runs it through Playwright, which the gate lets through). For the showsheet specifically, open

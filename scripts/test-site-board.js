@@ -1,7 +1,7 @@
 /* ============================================================
    The site screen (assets/js/site-board.js, assets/css/site.css, workspace/site/), plan R1b section 2c.
 
-     BASE=http://localhost:8096 node scripts/test-site-board.js   (python -m http.server 8096 from the repo)
+     BASE=http://localhost:8096 node scripts/test-site-board.js   (python -m http.server 8096 --bind localhost from the repo)
      SHOTS=<dir>  also saves site-board-phone.png and site-board-desktop.png from the real page
 
    Part one is pure (no browser): the buckets, the 30-day cut-off, parents hidden, the undated and older counts, the order of

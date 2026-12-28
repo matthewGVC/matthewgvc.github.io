@@ -5,7 +5,7 @@
    return (a closing price, a seller, a calendar title) and checks they are never drawn. Photos are mocked too
    (https://photos.test/...). Run with the site served:
 
-     python -m http.server 8080          (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      BASE=http://localhost:8080 node scripts/test-tv.js
 
    The clock is the test's own (page.clock): it follows the reel by stepping time until #tv[data-at] changes.

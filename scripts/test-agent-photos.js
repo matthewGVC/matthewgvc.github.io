@@ -2,7 +2,7 @@
    Render every agent's photo in every layout that prints one, and fail on
    any photo that is missing, broken or too coarse to print.
 
-     python -m http.server 8080          (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      cd scripts && npm install           (once - playwright)
      node scripts/test-agent-photos.js
 

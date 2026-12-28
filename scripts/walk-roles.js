@@ -6,7 +6,7 @@
    live database and nothing is written anywhere. The sellers' tables are private and
    are always answered empty.
 
-     python -m http.server 8096            (in the checkout)
+     python -m http.server 8096 --bind localhost  (in the checkout)
      BASE=http://localhost:8096 node scripts/walk-roles.js [--who owner,agent-nyc] [--page overview,job] [--size desk,phone] [--out exports/walk-<stamp>]
 
    BACKUP=exports/supabase-backup-...   which backup to read (default: the newest in exports/)

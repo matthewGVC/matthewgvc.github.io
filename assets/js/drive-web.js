@@ -138,13 +138,23 @@
   }
   /* a folder's name as Drive on a PC gives it, with no space at the end: "Photos " is the job's Photos */
   function named(n) { return String(n || '').replace(/\s+$/, '') || n; }
+  /* f.more: the ids of folders beside it that differ only by that space. They are read as one, so neither's files are hidden */
   function folderOf(f, path, driveId) {
     return dirHandle(named(f.name), path, function () {
-      return children(f.id, driveId).then(function (xs) {
-        return xs.map(function (x) {
-          var p = path + '/' + (x.mimeType === FOLDER ? named(x.name) : x.name);
-          return x.mimeType === FOLDER ? folderOf(x, p, driveId) : fileHandle(x, p);
+      return Promise.all([f.id].concat(f.more || []).map(function (id) { return children(id, driveId); })).then(function (lists) {
+        var xs = [].concat.apply([], lists), dirs = {}, used = {}, out = [];
+        xs.forEach(function (x) {
+          if (x.mimeType !== FOLDER) {
+            var n = x.name;   // two folders read as one may each have an 01.jpg: the second is "01 (2).jpg", so both can be opened
+            if (f.more) for (var i = 2; used[n]; i++) n = x.name.replace(/(\.[^.]*)?$/, ' (' + i + ')$1');
+            used[n] = true; out.push({ file: Object.assign({}, x, { name: n }) }); return;
+          }
+          var name = named(x.name), d = dirs[name], spaced = x.name !== name;
+          if (!d || !(spaced || d.spaced)) { dirs[name] = d = { id: x.id, name: name, spaced: spaced }; out.push({ dir: d }); return; }
+          // the one without the space is the one a link opens
+          d.more = (d.more || []).concat(!spaced && d.spaced ? d.id : x.id); if (!spaced && d.spaced) { d.id = x.id; }
         });
+        return out.map(function (o) { return o.dir ? folderOf(o.dir, path + '/' + o.dir.name, driveId) : fileHandle(o.file, path + '/' + o.file.name); });
       });
     }, f.id);
   }

@@ -133,16 +133,32 @@
     };
     return { kind: 'directory', name: name, _path: path, url: id ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(id) : undefined,
       values: function () { return iterate(kids); },
-      getDirectoryHandle: function (n) { return find(n, 'directory'); },
+      getDirectoryHandle: function (n) { return find(named(n), 'directory'); },
       getFileHandle: function (n) { return find(n, 'file'); } };
   }
+  /* a folder's name as Drive on a PC gives it, with no space or full stop at the end: "Photos " is the job's Photos, "1006 Pheasant Ln." is 1006 Pheasant Ln */
+  function named(n) { return String(n || '').replace(/[\s.]+$/, '') || n; }
+  /* f.more: the ids of folders beside it that differ only by that ending. They are read as one, so neither's files are hidden */
   function folderOf(f, path, driveId) {
-    return dirHandle(f.name, path, function () {
-      return children(f.id, driveId).then(function (xs) {
-        return xs.map(function (x) {
-          var p = path + '/' + x.name;
-          return x.mimeType === FOLDER ? folderOf(x, p, driveId) : fileHandle(x, p);
+    return dirHandle(named(f.name), path, function () {
+      return Promise.all([f.id].concat(f.more || []).map(function (id) { return children(id, driveId); })).then(function (lists) {
+        var xs = [].concat.apply([], lists), byName = Object.create(null), used = Object.create(null), out = [];
+        xs.forEach(function (x) { if (x.mimeType === FOLDER) (byName[named(x.name)] = byName[named(x.name)] || []).push(x); });
+        xs.forEach(function (x) {
+          if (x.mimeType !== FOLDER) {
+            var n = x.name;   // two folders read as one may each have an 01.jpg: the second is "01 (2).jpg", so both can be opened
+            if (f.more && used[n] && global.GVC_DRIVE_RULES.isJunk(n)) return;   // a second .DS_Store stays out of sight
+            if (f.more) for (var i = 2; used[n]; i++) n = x.name.replace(/(\.[^.]*)?$/, ' (' + i + ')$1');
+            used[n] = true; out.push({ file: Object.assign({}, x, { name: n }) }); return;
+          }
+          var name = named(x.name), all = byName[name];
+          var one = all.length > 1 && (f.more || all.some(function (y) { return y.name !== name; }));
+          if (!one) { out.push({ dir: { id: x.id, name: name } }); return; }
+          if (x !== all[0]) return;
+          var main = all.filter(function (y) { return y.name === name; })[0] || x;   // the one without it is the one a link opens
+          out.push({ dir: { id: main.id, name: name, more: all.filter(function (y) { return y !== main; }).map(function (y) { return y.id; }) } });
         });
+        return out.map(function (o) { return o.dir ? folderOf(o.dir, path + '/' + o.dir.name, driveId) : fileHandle(o.file, path + '/' + o.file.name); });
       });
     }, f.id);
   }
@@ -163,7 +179,7 @@
       var names = [];
       function up(x, n) {
         if (x.id === f.driveId) return Promise.resolve();   // the shared drive itself
-        names.unshift(x.name);
+        names.unshift(named(x.name));
         var parent = (x.parents || [])[0];
         if (!parent || parent === f.driveId || n > 15) return Promise.resolve();
         return get('/files/' + encodeURIComponent(parent), F).then(function (q) { return up(q, n + 1); });

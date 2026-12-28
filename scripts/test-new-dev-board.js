@@ -420,7 +420,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: one market at a time', [(await list(o.page)).lines, await o.page.evaluate(() => document.getElementById('ndNow').textContent)], [['02'], 'Florida']);
     await o.page.setViewportSize({ width: 1280, height: 900 });
     await o.page.waitForSelector('.nd-row');
-    for (const w of [721, 900, 1100, 1101, 1201, 1279, 1280, 1440]) {
+    for (const w of [721, 900, 1100, 1101, 1201, 1279, 1280, 1311, 1312, 1440]) {
       await o.page.setViewportSize({ width: w, height: 900 });
       check('a computer ' + w + ' wide: no row runs past its card', await o.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => r.scrollWidth > r.clientWidth + 1).length), 0);
     }

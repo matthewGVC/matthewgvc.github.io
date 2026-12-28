@@ -22,6 +22,8 @@
        whenever the helper has its Asana token (and its own account).
        opts.closings = true adds the daily track record (4:45, helper/deals/closings.js, stage R5); it reads what the
        Asana reads stored, so the runner passes it with the Asana token.
+       opts.site = true adds the team website's daily update (7:30, after the 7:00 Elliman read; helper/site/job.js); the runner
+       leaves it off unless framer.json and site-on.json are in the helper's home.
        opts.weekly = true adds the Sunday email (Sundays 18:00, overhaul step
        3); without the helper's Gmail sign-in the runner leaves it off.
        opts.teamWeekly = true adds the team's weekly emails (stage 13, helper/weekly/team.js): Sundays 18:00 in New York, whatever
@@ -41,6 +43,7 @@ const LEADS_TIMES = { leads: [5, 0] };                         // after the 3:00
 const NEWSLETTER_TIMES = { newsletter: [5, 20] };              // after the leads read 5:00; only under opts.newsletter
 const PIPELINE_TIMES = { pipeline: [4, 30] };                  // after the 3:00 and 3:15 Asana reads, before leads 5:00; only under opts.pipeline
 const CLOSINGS_TIMES = { closings: [4, 45] };                  // after every Asana read, so a PC that was off overnight reads Asana first; only under opts.closings
+const SITE_TIMES = { site: [7, 30] };                          // after the Elliman read 7:00; only under opts.site
 const ASANA_EVERY_MS = 30 * 60 * 1000;                        // the plain read, all day
 const BUDGET_EVERY_MS = 60 * 60 * 1000;                       // the pro-forma sheets, all day
 const ASANA_WRITE_EVERY_MS = 55 * 1000;                       // the team's edits to Asana, each minute
@@ -74,7 +77,7 @@ function teamWeeklySlot(now) {   // when this Sunday's slot opened, or null outs
 
 function due(now, last, opts) {
   const withAsana = !!(opts && opts.asana);
-  const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {}, opts && opts.factsBackup ? FACTS_BACKUP_TIMES : {}, opts && opts.leads ? LEADS_TIMES : {}, opts && opts.pipeline ? PIPELINE_TIMES : {}, opts && opts.closings ? CLOSINGS_TIMES : {}, opts && opts.newsletter ? NEWSLETTER_TIMES : {});
+  const slots = Object.assign({}, TIMES, withAsana ? ASANA_TIMES : {}, opts && opts.factsBackup ? FACTS_BACKUP_TIMES : {}, opts && opts.leads ? LEADS_TIMES : {}, opts && opts.pipeline ? PIPELINE_TIMES : {}, opts && opts.closings ? CLOSINGS_TIMES : {}, opts && opts.newsletter ? NEWSLETTER_TIMES : {}, opts && opts.site ? SITE_TIMES : {});
   const out = Object.keys(slots).filter(k => {
     const slot = lastSlot(now, slots[k][0], slots[k][1]);
     return !(last && last[k]) || new Date(last[k]) < slot;

@@ -309,7 +309,7 @@
     // a fact nobody has filled in has no line on the sheet: looked for by name, it says so
     var unknown = words.length && !n && state.job ? [].concat.apply([], C.sections(state.job, { blanks: true }).map(function (s) { return s.rows; }))
       .filter(function (r) { return r.blank && words.every(function (w) { return r.label.toLowerCase().indexOf(w) !== -1; }); })[0] : null;
-    $('csFactN').textContent = !words.length ? '' : n ? n + ' of ' + total + ' facts' : unknown ? unknown.label + ': not known yet.' : 'No fact on this sheet matches that.';
+    $('csFactN').textContent = !words.length ? '' : n ? n + ' of ' + total + ' facts' : unknown && state.job.buildingLost ? 'The building\'s facts didn\'t load. Refresh the page to try again.' : unknown ? unknown.label + ': not known yet.' : 'No fact on this sheet matches that.';
     markHalf();
   }
   $('csMain').addEventListener('input', function (e) { if (e.target.id === 'csFact') filterFacts(); });
@@ -360,7 +360,7 @@
       // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version }
       return rest('/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)').then(function (pl) {
         var b = pl && pl[0] && pl[0].buildings; if (b && typeof b === 'object') job.building = b; return job;
-      }, function () { return job; });
+      }, function () { job.buildingLost = true; return job; });
     }).then(function (job) {
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }

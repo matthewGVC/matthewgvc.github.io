@@ -4406,9 +4406,16 @@ function part(n) {
 
     // a changed zip on its way: the Asana value is named as the old one, with nothing left for the person to do
     { const own = { core: { facts: { zip: { value: '10001', source: 'Matt', bySource: { Asana: '10002', Matt: '10001' } } } } };
-      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]'))]; await x.ctx.close(); return r; };
+      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]')), /1 to check with Elliman/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close(); return r; };
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
-        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false], [null, true]]); }
+        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]); }
+    // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
+    { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
+      check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+        const out = []; for (const t of ['https://drive.google.com/file/d/X/view', 'G:\\Shared drives\\Sample']) {
+          const el = document.createElement('p'); document.querySelector('main').appendChild(el); scrollTo(0, 0);
+          await GVC_JP.drive.copy(t, 'ok', el); await new Promise(r => setTimeout(r, 100)); const b = el.getBoundingClientRect(); out.push([el.textContent.includes(t), b.top >= 0 && b.top < innerHeight]); } return out; }), [[true, true], [true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email

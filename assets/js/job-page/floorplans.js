@@ -99,7 +99,7 @@
   }
 
   function wire(host, ctx) {
-    var r = ctx.row, P = global.GVC_PROPS, files = null, waiting = false;   // waiting: Make Floorplan was pressed before Drive answered
+    var r = ctx.row, P = global.GVC_PROPS, files = null, broke = '', waiting = false;   // waiting: Make Floorplan was pressed before Drive answered
     var redraw = function () { host.innerHTML = html(ctx); wire(host, ctx); };
     var paint = function () {
       var b = host.querySelector('#fpBody'), m = JP.drive.mode(ctx);
@@ -120,9 +120,10 @@
     if (JP.drive.mode(ctx) === 'live') {
       JP.drive.folder(ctx).then(function (x) { files = x.health.pieces.floorplan; paint(); if (waiting) prompt(); }, function (e) {
         var b = host.querySelector('#fpBody'), box = host.querySelector('#fpPrompt');
+        broke = '<p class="fmsg" role="alert">' + ctx.esc(e.timeout ? JP.drive.FAIL : e.message) + '</p>';
         if (waiting && box) box.innerHTML = '';   // the reason shows above
         waiting = false;
-        if (b) b.innerHTML = '<p class="fmsg" role="alert">' + ctx.esc(e.timeout ? JP.drive.FAIL : e.message) + '</p>';
+        if (b) b.innerHTML = broke;
       });
     }
     var mk = host.querySelector('#fpMake');
@@ -130,6 +131,7 @@
     function prompt() {
       var box = host.querySelector('#fpPrompt'), esc = ctx.esc;
       var live = JP.drive.mode(ctx) === 'live';
+      if (broke) { box.innerHTML = broke; return; }   // Drive didn't answer: say it here too, never wait for good
       waiting = live && files === null;
       if (waiting) { box.innerHTML = '<p class="soft skel-wait" data-reading>Reading the folder…</p>'; return; }
       var known = live ? files : (((r.scan || {}).pieces || {}).floorplan || []);

@@ -41,7 +41,7 @@ function check(name, got, want) {
       };
       const fade = x => { const g = x.createLinearGradient(0, 0, 0, 140); g.addColorStop(0, '#0a9cc4'); g.addColorStop(1, '#fff'); x.fillStyle = g; x.fillRect(0, 0, W, 140); };
       // a line of lettering: short upright strokes, top to bottom
-      const words = (x, top, bottom, color) => { x.fillStyle = color; for (let i = 30; i < 270; i += 12) x.fillRect(i, top, 3, bottom - top); };
+      const words = (x, top, bottom, color) => { x.fillStyle = color; for (let i = 33; i < 273; i += 8) x.fillRect(i, top, 3, bottom - top); };   // between the pixels the first cut samples (every 8th)
       const walls = (x, top) => { x.fillStyle = '#00273a'; x.fillRect(250, top, 6, 500); x.fillRect(740, top, 6, 500); };
       const out = { plain: await cropOf(fade) };
       const y = out.plain;
@@ -50,10 +50,15 @@ function check(name, got, want) {
       out.above = await cropOf(x => { fade(x); words(x, y - 20, y - 4, '#00273a'); walls(x, 160); });
       out.drawing = await cropOf(x => { fade(x); walls(x, y - 4); });
       // a room's name in the fade, away from the page's margin, and one at the margin that starts at the cut
-      const label = (x, left, top, bottom) => { x.fillStyle = '#00273a'; for (let i = left; i < left + 90; i += 12) x.fillRect(i, top, 3, bottom - top); };
-      out.room = await cropOf(x => { fade(x); label(x, 420, y - 3, y + 9); walls(x, 160); });
-      out.roomAt = await cropOf(x => { fade(x); label(x, 420, y, y + 12); walls(x, 160); });
-      out.edgeAt = await cropOf(x => { fade(x); label(x, 30, y, y + 12); walls(x, 160); });
+      const label = (x, left, top, bottom) => { x.fillStyle = '#00273a'; for (let i = left; i < left + 90; i += 8) x.fillRect(i, top, 3, bottom - top); };
+      out.room = await cropOf(x => { fade(x); label(x, 425, y - 3, y + 9); walls(x, 160); });
+      out.roomAt = await cropOf(x => { fade(x); label(x, 425, y, y + 12); walls(x, 160); });
+      out.edgeAt = await cropOf(x => { fade(x); label(x, 33, y, y + 12); walls(x, 160); });
+      // the logo in the right corner, ending a little lower than the title
+      out.logo = await cropOf(x => { fade(x); words(x, y - 6, y + 9, '#00273a'); label(x, 905, y - 30, y + 14); walls(x, 160); });
+      // a room's name right under the title's line, and one beside it
+      out.under = await cropOf(x => { fade(x); words(x, y - 6, y + 9, '#00273a'); label(x, 425, y + 11, y + 23); walls(x, 160); });
+      out.beside = await cropOf(x => { fade(x); words(x, y - 6, y + 9, '#00273a'); label(x, 425, y + 5, y + 23); walls(x, 160); });
       out.below = await cropOf(x => { fade(x); walls(x, y + 6); });
       out.sharp = await cropOf(x => { x.fillStyle = '#00273a'; x.fillRect(0, 0, W, 100); walls(x, 130); });
       out.none = await cropOf(x => walls(x, 60));
@@ -63,9 +68,10 @@ function check(name, got, want) {
     check('a fading band alone is cut where it turns light', y > 20 && y < 140, true);
     check('a dark line the cut ran through comes off whole', r.dark, y + 9);
     check('so does a white one', r.white, y + 9);
+    check('the logo in the right corner goes with the title', r.logo, y + 14);
     check('a title that ends above the cut changes nothing', r.above, y);
     check('a drawing that starts above the cut is not cut further', r.drawing, y);
-    check('a room\'s name in the fade is never cut further', [r.room, r.roomAt, r.edgeAt], [y, y, y]);
+    check('a room\'s name in the fade is never cut further', [r.room, r.roomAt, r.edgeAt, r.under, r.beside], [y, y, y, y, y]);
     check('nor one that starts just below it', r.below, y);
     check('a sharp band is cut at its edge', r.sharp >= 100 && r.sharp <= 102, true);
     check('no band, no cut', r.none, 0);

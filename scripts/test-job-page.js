@@ -1661,6 +1661,8 @@ function part(n) {
   t = await open(browser, { path: LISTING, drive: { treeHold: true } });
   await t.page.waitForFunction(() => { const e = document.getElementById('docNow'); return e && !/^Looking/.test(e.textContent); }, null, { timeout: 5000 }).catch(() => {});
   check('doc: Drive not answering says so, in sight', await seen(t.page).then(x => [x[0].length > 10 && !/^Looking/.test(x[0]), x[1]]), [true, true]);
+  await t.page.click('#fpMake');
+  check('prompt: pressed after Drive failed, it says why and never waits', await t.page.$eval('#fpPrompt', e => [!!e.querySelector('.fmsg'), !!e.querySelector('.skel-wait')]), [true, false]);
   await t.ctx.close();
 
   /* the doc changed since the last read: read on open, once */

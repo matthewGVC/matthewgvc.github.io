@@ -123,7 +123,7 @@
     global.GVC_PROPS.call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: a.row.id, p_set: p }) }).then(function (r) {
       var w = Array.isArray(r) ? r[0] : r;
       busy = false; again = null; since = Date.now();
-      if (w && w.id) C.rows = [w].concat(C.rows || []);
+      if (w && w.id) (C.rows = C.rows || []).unshift(w);   // the page's own list: it hands the same one back when it draws again
       draw(it, true);
       watch();
     }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); if (b.isConnected) b.focus(); });
@@ -169,7 +169,7 @@
     }
     read().then(function (rows) {
       if (C !== was || busy) return watch();
-      if (rows) C.rows = rows;
+      if (rows) { C.rows = C.rows || []; C.rows.splice.apply(C.rows, [0, C.rows.length].concat(rows)); }
       var ids = {};
       pending().forEach(function (k) {
         var p = kinds[k], a = about(p.it), is = a && a.line && a.line.kind;

@@ -101,7 +101,7 @@ button.who:hover b{color:var(--gvc-link)}
 .linkq.quiet{color:var(--gvc-text-2);font-weight:400}
 /* the stages: thin bars */
 .bars{list-style:none;display:flex;gap:6px;margin:0;padding:0}
-.bars .step{display:block;flex:1 1 0;min-width:0;font:600 13px/1.3 var(--gvc-font-body);color:var(--gvc-text-2);text-decoration:none}
+.bars .step{display:block;flex:1 1 0;min-width:0;overflow-wrap:anywhere;font:600 13px/1.3 var(--gvc-font-body);color:var(--gvc-text-2);text-decoration:none}
 .bars .step::before{display:block;position:static;height:6px;margin-bottom:8px;border-radius:9px;background:var(--gvc-paper-2)}
 .bars .step:is(.done,.cur,.skip)::before{background:var(--gvc-accent)}
 .bars .step.cur{color:var(--gvc-text);font-weight:800}
@@ -425,7 +425,6 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   .jh-el{margin:0;font-size:1rem;color:var(--gvc-text-2)}
   .jh-el.soon{color:var(--gvc-warn-ink)}
   .jh-now{margin-top:8px}
-  #page:has(#askCard) #nowLine{display:none}
   .sqs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin:14px 0 0}
   .sq{display:grid;justify-items:center;align-content:center;gap:4px;width:100%;min-height:60px;padding:8px 2px;border:0;border-radius:12px;background:var(--gvc-card);color:var(--gvc-link);font:600 .8125rem/1.2 var(--gvc-font-body);text-align:center;text-decoration:none;cursor:pointer;transition:transform .25s var(--ph-ease)}
   .sq .ph{font-size:1.5rem}
@@ -450,7 +449,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   #stagesCard > *{grid-column:1/-1;order:3}
   #stagesCard > .card-h{display:contents}
   #stagesCard > .card-h > div:first-child{display:flex;align-items:center;order:1;grid-column:1;min-height:44px}
-  #stagesCard > #moveOn{order:1;grid-column:2;margin:0;font-size:1rem}
+  #stagesCard > .card-h > #moveOn{order:1;grid-column:2;margin:0;font-size:1rem}
   #stagesCard > .bars{order:2}
   #stagesCard > .card-h > #allDates{order:4;grid-column:1;justify-self:start;margin:0;font-size:1rem}
   #stagesCard > .card-h > .sa{order:4;grid-column:1/-1;justify-self:start}
@@ -503,6 +502,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 .dsl + .dsl{margin-top:0}
 .dsl a{color:var(--gvc-link);font-weight:600;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 .dsl a:hover{text-decoration-thickness:2px}
+@media (min-width:641px) and (max-width:720px){ #stagesCard .sa-sheet{left:0;right:auto} }
 @media (max-width:640px){ .dsl a{display:inline-flex;align-items:center;min-height:44px} .dsl{margin-top:4px} }
 @media print{#dealSheetHost,#pastDealHost{display:none !important}}
 </style>
@@ -597,7 +597,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP'];
+  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP', 'GVC_PHOTO'];
   if (!window.GVC_SHELL) return void (function (h) { h.innerHTML = '<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>This page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })(document.getElementById('page'));
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: document.getElementById('page'), title: 'This page couldn\'t load', needs: NEEDS, style: 'margin-top:20px' });
   var P = window.GVC_PROPS, W = window.GVC_WS, F = window.GVC_FACTS, JP = window.GVC_JP, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
@@ -621,12 +621,14 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     // "Connect Drive" inside a card is the same sign-in as the side panel's button
     if (e.target.closest && e.target.closest('button[data-connect-drive]')) { shell.driveClick(); return; }
     var m = document.getElementById('moreMenu');
-    if (m && m.open && !m.contains(e.target)) m.open = false;
+    if (m && m.open && (!m.contains(e.target) || e.target.classList.contains('sh-dim'))) closeMore();
   });
   document.addEventListener('keydown', function (e) {
     var m = document.getElementById('moreMenu');
-    if (e.key === 'Escape' && m && m.open) { m.open = false; m.querySelector('summary').focus(); }
+    if (e.key === 'Escape' && m && m.open) { closeMore(); m.querySelector('summary').focus(); }
   });
+  /* closed, and on a phone the page behind its sheet can be used again at once: its own toggle event comes too late for a focus() */
+  function closeMore() { var m = $('moreMenu'); if (!m || !m.open) return; m.open = false; if (window.GVC_SHEET) GVC_SHEET.undress(); }
 
   function rest(path) { return P.call('/rest/v1' + path); }
   function page(html) { if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
@@ -951,7 +953,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var over = r.stage === 'Sold' || r.stage === 'Rented', closedAt = over && Number((r.core || {}).closePrice) > 0 ? Number(r.core.closePrice) : null, small = '';
     if (closedAt) small = (rental ? 'a month' : '') + (money != null && Number(money) !== closedAt ? (rental ? ', ' : '') + 'asked ' + W.money(money) : '');
     else if (money != null) small = (rental ? 'a month' : '') + (over ? (rental ? ', asked' : 'asked') : '');
-    var rooms = JP.facts.bedsBaths(pick), size = [PHONE.matches ? '' : rooms, sqftOf(pick('sqft')) ? sqftOf(pick('sqft')).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');
+    var rooms = JP.facts.bedsBaths(pick), size = [PHONE.matches && !state.dev ? '' : rooms, sqftOf(pick('sqft')) ? sqftOf(pick('sqft')).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');
     if (part === 'rooms') return rooms;   // a phone says them beside the neighborhood
     var rent = kind === 'listing' && JP.alsoRent ? JP.alsoRent.html(ctx()) : '';
     return (closedAt || money != null || rent ? '<p class="jh-price" id="price">' + (closedAt || money != null ? '<b>' + esc(W.money(closedAt || money)) + '</b> ' : '') + (small ? '<span>' + esc(small) + '</span> ' : '') + rent + '</p>' : '') +
@@ -964,7 +966,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var j = state.job, k = W.keyDate(j, today), say = [];
     // Errors has its own line for it (M9), which this page doesn't read: the same day, said the same way
     var ends = (j.dates || []).filter(function (d) { return d.key === 'exclusiveExpiresOn'; })[0];
-    if (k && k.kind === 'late') say.push(k.ended ? k.text + '. Has it been renewed?' : 'The closing was due ' + W.fmtDay(k.on) + '. Did it close?');
+    if ($('askCard')) { /* a phone's card asks it */ }
+    else if (k && k.kind === 'late') say.push(k.ended ? k.text + '. Has it been renewed?' : 'The closing was due ' + W.fmtDay(k.on) + '. Did it close?');
     else if (ends && ends.on < today && ['Live', 'Accepted offer'].indexOf(j.stage) !== -1) say.push('Exclusive ended ' + W.fmtDay(ends.on) + '. Has it been renewed?');
     if (JP.alsoRent) say.push(JP.alsoRent.warn(ctx()));
     if (!PHONE.matches) say.push(W.offElliman(j));   // a phone has its own line for it
@@ -978,7 +981,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   /* a phone's: edge to edge, our own small copy of it (Elliman's when there is none), and how many there are, which opens them */
   function photoPhone() {
     var u = cover(), n = JP.photos.count(state.row); if (!u) return '';
-    return '<div class="jh-top"><img class="jh-ph" id="leadPhoto" src="' + esc(GVC_PHOTO.src(u, 960) || u) + '" alt="">' + (n ? '<button class="jh-all" type="button" id="allPhotos">' + n + (n === 1 ? ' photo' : ' photos') + '</button>' : '') + '</div>';
+    return '<div class="jh-top"><img class="jh-ph" id="leadPhoto" src="' + esc(GVC_PHOTO.src(u, 960) || u) + '" alt="">' + (n && JP.drive.mode(ctx()) !== 'none' ? '<button class="jh-all" type="button" id="allPhotos">' + n + (n === 1 ? ' photo' : ' photos') + '</button>' : '') + '</div>';
   }
   /* the homes before and after this one in the list it was opened from (workspace-shell.js keeps it): Back still goes to that list */
   function paintTurn() {
@@ -1116,12 +1119,13 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var own = j.steps.filter(function (s) { return on(s) && listed.indexOf(W.day(on(s))) === -1; });
     var all = (own.length ? '<ul class="sd" id="stageDays">' + own.map(function (s) { return '<li><span class="k">' + esc(word(s)) + '</span><span class="v">' + esc(W.fmtDayYear(on(s))) + '</span></li>'; }).join('') + '</ul>' : '') +
       dates + (JP.dealSheet ? JP.dealSheet.html(ctx()) : '');
-    return '<div class="card" id="stagesCard" data-collapse="off"><div class="card-h"><div><h2>' + esc(here ? word(here) : W.stageWord(state.row.stage, j.kind, state.row.asana)) + (since ? ' <span class="h-s">since ' + esc(W.fmtDay(since)) + '</span>' : '') + '</h2></div>' +
+    var move = after && !over && j.asanaUrl && !JP.slim ? '<a class="linkq" id="moveOn" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + (PHONE.matches ? '<span aria-hidden="true">Change</span><span class="sr">Moved on? Change the stage in Asana</span>' : 'Moved on? Change the stage in Asana') + '</a>' : '';
+    return '<div class="card" id="stagesCard" data-collapse="off"><div class="card-h"><div><h2>' + esc(here ? word(here) : W.stageWord(state.row.stage, j.kind, state.row.asana)) + (since ? ' <span class="h-s">since ' + esc(W.fmtDay(since)) + '</span>' : '') + '</h2></div>' + (PHONE.matches ? move : '') +   // in the order they are seen and tabbed to
       (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '<button class="linkq" type="button" id="allDates"' + JP.fold.attrs('dates') + '>All dates</button></div>' +
       '<ol class="bars" aria-label="Stages">' + j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
         return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? (i ? ', passed' : ', done') : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span><span class="sn" aria-hidden="true">' + esc(s === 'Live' ? 'Active' : word(s)) + '</span>' + (on(s) ? '<span class="sw" aria-hidden="true">' + esc(W.fmtDay(on(s))) + '</span>' : '') + '</li>';
-      }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' + (after && !over && j.asanaUrl && !JP.slim ? '<a class="linkq" id="moveOn" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">' + (PHONE.matches ? '<span aria-hidden="true">Change</span><span class="sr">Moved on? Change the stage in Asana</span>' : 'Moved on? Change the stage in Asana') + '</a>' : after && !over && JP.slim && !JP.shared ? '<p class="fnote" id="moveOnAsk">Moved on? Tell Matt or an ops manager.</p>' : '') +
+      }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' + (PHONE.matches ? '' : move) + (after && !over && JP.slim && !JP.shared ? '<p class="fnote" id="moveOnAsk">Moved on? Tell Matt or an ops manager.</p>' : '') +
       (ask ? '<div id="stageLineHost" role="status" aria-live="polite">' + ask.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(ask.msg) + '</p>' : '') +
       JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + '</div>';
   }
@@ -1159,6 +1163,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if (at) setTimeout(function () { JP.held.back(at); }, 0);   // after ws-collapse.js has given the cards their buttons
   }
   function draw() {
+    closeMore();   // its sheet goes with the page it is on
     JP.kit.remember();   // the marketing tiles are redrawn below: focus goes back to the tile that held it
     var r = state.row, j = state.job, c = ctx();
     var dv = state.dev, dc = dv ? devCtx() : null;
@@ -1274,7 +1279,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       main = [box('ovHost', JP.build.steps(c)), JP.units.html(c), box('leadsHost'), box('schedHost', JP.build.schedule(c)), box('budgetHost', JP.build.budget(c)), JP.devFiles.card(c), box('devCardHost', JP.devFacts.card(c, devWho()))];
       rest = [box('finHost', JP.finishes.html(c)), box('logHost', JP.log.html(c))];
     }
-    function whoCard() { var f = JP.agents.faces(c); return '<div class="card who-c" id="whoCard" data-collapse="off"><h2>Agents</h2>' + f + JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c)) + '</div>'; }
+    function whoCard() { var f = JP.agents.faces(c); return !f ? '' : '<div class="card who-c" id="whoCard" data-collapse="off"><h2>Agents</h2>' + f + JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c)) + '</div>'; }
     var agents = kind === 'dev' ? JP.agents.show(devAgents()) : JP.agents.faces(c, dv && !two);
     // while it is being built, the build is the page: its ways out sit beside its name, and its price is with its facts
     var building = kind === 'dev' || (!!dv && !two), across = !building && isWide(), phoned = PHONE.matches && kind === 'listing' && !building, pic = building ? '' : across ? acrossHtml() : phoned ? photoPhone() : photo(), now = nowWords(), el = phoned ? W.ellimanWord(j) : null;
@@ -1294,12 +1299,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (this.closest('#across')) return render();   // a fifth from the folder takes its place
       this.parentNode.classList.remove('has-ph'); this.remove();
     });
-    if ($('askHost')) { JP.askCard.draw(c, { sees: state.see, reload: load }); JP.askCard.put(half); }
+    if ($('askHost')) { JP.askCard.draw(c, { sees: state.see, reload: load, painted: paintNow }); JP.askCard.put(half); }
     if ($('across')) { $('across').addEventListener('click', openPhotos); fillAcross(); }
     else if ($('allPhotos')) $('allPhotos').addEventListener('click', openPhotos);
     if (phoned && $('moreMenu')) $('moreMenu').addEventListener('toggle', function () {
       var m = this, pop = m.querySelector('.more-pop'), back = m.querySelector('summary');
-      if (m.open) GVC_SHEET.dress(pop, function () { m.open = false; back.focus(); }, 'Links and more'); else GVC_SHEET.undress();
+      if (m.open) GVC_SHEET.dress(pop, function () { closeMore(); back.focus(); }, 'Links and more'); else GVC_SHEET.undress();
     });
     if ($('noteGo')) $('noteGo').addEventListener('click', function () {
       var card = $('logCard'), box = $('noteText'), shut = card && card.querySelector('.cz-btn[aria-expanded="false"]');
@@ -1307,7 +1312,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (box) { box.scrollIntoView({ block: 'center' }); box.focus({ preventScroll: true }); }
     });
     if ($('agentsMore')) $('agentsMore').addEventListener('click', function () {
-      $('moreMenu').open = false; JP.fold.set('agents', true); $('agentsHost').scrollIntoView({ block: 'nearest' });
+      closeMore(); JP.fold.set('agents', true); $('agentsHost').scrollIntoView({ block: 'nearest' });
       var b = $('agentsHost').querySelector('button,input'); if (b) b.focus();
     });
     if (kind === 'listing' || kind === 'pitch') paintRebuild(JP.kit.judgeAll(c, (r.scan && r.scan.pieces) || {}, false));
@@ -1350,7 +1355,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       var seMsg = function (t) { $('actMsg').textContent = t; };
       var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
       $('seEdit').addEventListener('click', function () {
-        if ($('moreMenu')) $('moreMenu').open = false;
+        closeMore();
         $('seForm').hidden = false; $('seEdit').hidden = true;
         $('seUrl').value = state.seText = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
       });

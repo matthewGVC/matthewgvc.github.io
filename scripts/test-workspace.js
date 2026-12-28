@@ -864,8 +864,8 @@ function part(n) {
     check('Beta: hidden on the narrow rail with the name', await spp.$eval('.brand .beta', b => b.getBoundingClientRect().width), 0);
     await spp.setViewportSize({ width: 375, height: 812 });
   }
-  check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
-    await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
+  check('Resell: phone, rows as cards with no sideways scroll', [await spp.$$eval('#list .rs', e => e.length > 0 && e.every(x => getComputedStyle(x).display === 'grid')), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
+    await spp.isVisible('.tbl')], [true, true, false]);
   check('phone: four tabs and More sit in one row, none cut off, each 44px or more', await spp.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length), r = on.map(a => a.getBoundingClientRect());
     return [on.map(a => a.title), new Set(r.map(x => Math.round(x.top))).size, on.every(a => a.scrollWidth <= a.clientWidth + 1), r.every(x => x.width >= 44 && x.height >= 44)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], 1, true, true]);
   await spp.setViewportSize({ width: 375, height: 812 });
@@ -3117,7 +3117,14 @@ function part(n) {
     await p.click('.sqs summary'); await p.waitForTimeout(400);
     check('phone listing: Links opens as a sheet with a title and a way to close it', await p.evaluate(() => { const s = document.querySelector('#moreMenu .more-pop'), r = s.getBoundingClientRect(); return [document.querySelector('#moreMenu').open, Math.round(r.bottom) === innerHeight, !!s.querySelector('.sh-top button')]; }), [true, true, true]);
     await p.keyboard.press('Escape'); await p.waitForTimeout(400);
-    check('phone listing: Escape closes the Links sheet', await p.$eval('#moreMenu', m => m.open), false);
+    const free = () => p.evaluate(() => [document.querySelector('#moreMenu').open, document.querySelectorAll('[inert]').length]);
+    check('phone listing: Escape closes the Links sheet, and the focus goes back to Links', [await free(), await p.evaluate(() => document.activeElement.matches('#moreMenu > summary'))], [[false, 0], true]);
+    await p.click('.sqs summary'); await p.waitForTimeout(400); await p.mouse.click(195, 60); await p.waitForTimeout(400);
+    check('phone listing: a tap on the dark above the Links sheet closes it', await free(), [false, 0]);
+    await p.click('.sqs summary'); await p.waitForTimeout(400); await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(700);
+    check('phone listing: the page drawn again under the open sheet leaves nothing locked', await free(), [false, 0]);
+    check('phone listing: Tab goes through the stages in the order they are seen', await p.evaluate(() => { const y = [...document.querySelectorAll('#stagesCard a, #stagesCard button')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().top)); return y.length > 1 && y.every((v, i) => !i || v >= y[i - 1] - 2); }), true);
+    await p.waitForSelector('#askCard [data-here]', { timeout: 6000 }).catch(() => {});
 
     /* the question: its form is the Errors page's own, and one press makes one call */
     check('question: an exclusive about to end', [(await card(p))[0], (await card(p))[1][0]], ['Is the exclusive being renewed?', 'Yes, renewed']);
@@ -3129,6 +3136,8 @@ function part(n) {
     await p.click('#askCard [data-heresave]'); await p.waitForTimeout(700);
     check('question: Save makes the one call the Errors page makes', t.writes.filter(x => /^POST ask_fix /.test(x)).map(x => JSON.parse(x.slice(13))), [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: plus(5), to: plus(95) } } }]);
     check('question: once sent, it says so and is not asked again', [await p.$$eval('#askCard [data-here]', e => e.length), await p.$$eval('#askCard .fxs', e => e.length), t.errors], [0, 1, []]);
+    await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(700);
+    check('question: nor when the page is drawn again before Asana has it', [await p.$$eval('#askCard [data-here]', e => e.length), await p.$$eval('#askCard .fxs', e => e.length)], [0, 1]);
     await t.ctx.close();
 
     /* each kind of question, and who is never asked */
@@ -3148,6 +3157,23 @@ function part(n) {
     await p.locator('#grps button').nth(shown.findIndex(n => n > 0)).click();
     await p.click('#viewBtn'); await p.waitForTimeout(200); await p.reload({ waitUntil: 'networkidle' }); await p.waitForTimeout(300);
     check('phone Resell: list or photos is remembered', await p.evaluate(() => localStorage.getItem('gvc.resell.cards')), '1');
+    await t.ctx.close();
+
+    /* a home Elliman stopped showing reads the same on both; a deal's row says its stage; the phone's search finds a home by its agent */
+    const GONE = () => { const T = HR('M44', { lastSeen: '2026-12-20' }); T.properties[0].de_status = 'Active'; T.properties[0].core = Object.assign({}, T.properties[0].core, { agentIds: ['jonathan-conlon'] }); return T; };
+    for (const v of [PH, { width: 1280, height: 900 }]) {
+      t = await open(browser, { path: '/workspace/jobs/', rows: GONE(), members: [OWN], viewport: v, folded: true }); p = t.page;
+      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /gone/i.test(x))), [v === PH ? 'Elliman: gone since 20 Dec' : 'Gone since 20 Dec']);
+      if (v === PH) {
+        const who = await p.evaluate(() => (GVC_AGENT('jonathan-conlon') || {}).name || '');
+        await p.click('#wsSearchBtn'); await p.fill('#wsSearchPop input[type="search"]', who.split(' ').pop()); await p.waitForTimeout(500);
+        check('phone search: a home by its agent', [!!who, await p.$$eval('#wsSearchPop [role="option"] b', e => e.some(x => /100 Example/.test(x.textContent)))], [true, true]);
+      }
+      await t.ctx.close();
+    }
+    t = await open(browser, { path: '/workspace/jobs/', rows: HR('M34', { ccOn: plus(-5) }), members: [OWN], viewport: PH, folded: true }); p = t.page;
+    await p.click('#grps button[data-v="contract"]');
+    check('phone Resell: a deal says which stage it is at', await p.$$eval('#list .rs[href*="100-example"] .rs-b > small', e => e.map(x => x.textContent.split(',')[0])), ['In contract']);
     await t.ctx.close();
 
     /* up and down between the homes of the list one came from */

@@ -1,6 +1,12 @@
 /* "Fix it here" (errors-fix.js): the small form inside a line, and the words that say how it went */
 .mline .fxs.bad{color:var(--danger)}
 .mline .pre{font-size:13px;color:var(--ink-soft)}
+.mline .msg{font-size:13px;color:var(--danger);margin-top:4px}
+.mline .msg:empty{display:none}
+.mline .lnk.do{font-weight:600}
+.mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
+@media (max-width:720px){ .mline .lnk{min-height:44px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
+.mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 .mline .lnk:disabled{opacity:.6;cursor:not-allowed;text-decoration:none}
 .fxf{margin-top:8px;padding:12px 0 4px;border-top:1px solid var(--rule);max-width:560px}
 .fxf[hidden]{display:none}

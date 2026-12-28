@@ -5,7 +5,7 @@
    drawn only for a person who can answer that line there, while the market's switch is on. "No, it ended" opens "Take it off the market" in the
    stages card (stage-ask.js), where that is offered; it sends nothing itself. Anyone else keeps the sentence under the name.
 
-     GVC_JP.askCard.draw(ctx, { sees, reload })   into #askHost, once per draw of the page. What the database says is read once per listing.
+     GVC_JP.askCard.draw(ctx, { sees, reload, painted })   into #askHost, once per draw of the page; painted() after each change of it. What the database says is read once per listing.
      GVC_JP.askCard.take() / .put(node)           an answer half given is carried over a redraw of the page
    ============================================================ */
 (function (global) {
@@ -35,7 +35,8 @@
       return;
     }
     var it = { id: row.id, key: m.key || m.code, table: 'properties' };
-    function paint() {
+    function paint() { var el = card(); if (o.painted) o.painted(); return el; }
+    function card() {
       var p = EF.parts(it), off = $('stageAskBtn'), no = w.no && row.stage === 'Live' && off && !off.disabled;
       if (!p.btn && !p.status) { host.innerHTML = ''; return null; }
       host.innerHTML = '<div class="card mline" id="askCard" data-collapse="off"><h2>' + ctx.esc(w.q) + '</h2><p class="ask-s">' + ctx.esc(w.say) + '</p>' + (p.status ? '<p class="ask-l">' + p.status + '</p>' : '') +

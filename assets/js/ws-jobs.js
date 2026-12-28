@@ -37,7 +37,7 @@
     stage: function (j) { var i = (W.STAGES || []).indexOf(j.stage); return i === -1 ? 999 : i; },
     price: function (j) { return num(j.price); },
     agents: function (j) { return (agentsOf[j.id] || []).join(', ').toLowerCase(); },
-    de: function (j) { return W.deLabel(j.deStatus) || ''; },
+    de: function (j) { return deWord(j); },
     posts: function (j) { var p = postsBy[j.id]; return p ? p.posted.length : 0; }   // as the cell shows it
   };
   function heads() {
@@ -145,6 +145,8 @@
     return '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + (more || '') +
       '<div class="track"><i class="' + (j.chip === 'contract' ? 'c' : '') + '" style="width:' + pctv + '%"></i></div>';
   }
+  /* Elliman's status, or since when it has not shown a home it had (M44): the last status it gave is out of date then */
+  function deWord(j) { return W.offElliman(j).replace(/^Not on Elliman/, 'Gone') || W.deLabel(j.deStatus) || ''; }
   function rows(all, js) { return GVC_PLACES.shown(all, js, visibleRows()); }
   function pass(j) {
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || ''].concat(agentsOf[j.id] || []).join(' ')));
@@ -179,7 +181,7 @@
   }
   function phoneRow(g, card) {
     var j = g.lead, pitch = j.type === 'pitch', d = pitch ? { text: j.pitchedOn ? 'Pitched ' + W.fmtDay(j.pitchedOn) : '', tone: '' } : W.dateLine(j, today), el = pitch ? null : W.ellimanWord(j);
-    var what = [!f.market && !(S.markets && S.markets.length === 1) && !j.place ? j.market : '', j.type === 'rental' ? 'Rental' : '', W.roomsOf(j).replace(/^s/, 'S'), j.place, W.alsoRentWord(j, shell.rentals), g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(', ');
+    var g1 = groupOf(j), what = [g1 === 'contract' || g1 === 'other' ? j.phase || j.stage : '', !f.market && !(S.markets && S.markets.length === 1) && !j.place ? j.market : '', j.type === 'rental' ? 'Rental' : '', W.roomsOf(j).replace(/^s/, 'S'), j.place, W.alsoRentWord(j, shell.rentals), g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(', ');
     var more = g.live.filter(function (x) { return x !== j; }).map(function (x) { return '<span class="chip ' + x.chip + '">' + esc(GVC_PLACES.dealWord(x)) + '</span>'; }).join('');
     var faces = (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '', pic = GVC_PHOTO.html({ name: j.name, cover: j.cover }, { w: 240 });
     var name = '<b data-raw>' + esc(j.name) + '</b>', tail = (d.text ? '<span class="pj-d ' + d.tone + '">' + esc(d.text) + '</span>' : '') + (el ? '<span class="rs-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</span>' : '') + (S.syncs ? warnOf(j) : '');
@@ -226,7 +228,7 @@
         td('price', j.price ? esc(j.price) : '<span class="soft">Not set</span>', 'price') +
         td('agents', (j.agentIds || []).length ? window.GVC_FACES(j.agentIds) : ag.length ? '<span class="soft">' + esc(ag.join(', ')) + ' (from Asana)</span>' : '<span class="soft">Not set</span>') +
         td('posts', j.type === 'pitch' ? '' : postsCell(postsBy[j.id]), 'posts') +
-        td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(W.deLabel(j.deStatus) || 'Not on DE') + '</span>' : '') + '</tr>';
+        td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(deWord(j) || 'Not on DE') + '</span>' : '') + '</tr>';
     }).join('') : '<tr><td colspan="' + cols().length + '" class="empty">' + (all.length ? '<b>Nothing here matches</b>A home in a development is under <a class="link" href="../new-dev/">New Dev</a>. <button class="b" type="button" data-clear>Show everything</button>' : '<b>No listings yet</b>' + (S.can('folders') ? '<a class="link" href="../add-place/">Add a property/building</a>' : 'They show here once one is started.')) + '</td></tr>';
     $('count').textContent = rs.length + ' of ' + rows(all, all).length + ' listings';
     var tl = W.taskFlags(all);

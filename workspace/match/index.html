@@ -79,18 +79,12 @@
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .mline .dz[hidden]{display:none}
 .mline .dz .inp{flex:1;min-width:0}
-.mline .msg{font-size:13px;color:var(--danger);margin-top:4px}
-.mline .msg:empty{display:none}
 .mline .mnote{font-size:13px;color:var(--ink-soft);margin-top:4px}
 .mline .mnote:empty{display:none}
 /* who is dealing with it (0011): claimed, fixed and waiting for a sync, or still wrong */
 .mline .claim{font:700 12px var(--gvc-font-label);border-radius:999px;padding:2px 8px;background:var(--paper-2);color:var(--ink)}
 .mline .claim.still{background:var(--gvc-status-error-bg);color:var(--gvc-status-error-fg)}
 .mline.waiting > .tx, .mline.waiting > .st{opacity:.62}
-.mline .lnk.do{font-weight:600}
-.mline .lnk{background:none;border:0;padding:0;font:inherit;font-size:13px;color:var(--gvc-link);cursor:pointer}
-@media (max-width:720px){ .mline .lnk{min-height:44px;display:inline-flex;align-items:center} }   /* phone: each action is a full tap */
-.mline .lnk:hover{text-decoration:underline;text-underline-offset:2px}
 /* where leads come from (stage 11d): the owner's list, on the job lists' table that folds into blocks on a phone */
 #leadDoors{margin-top:24px}
 #leadDoors .card-h .b{flex:none}

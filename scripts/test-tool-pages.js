@@ -107,9 +107,9 @@ function check(name, got, want) {
     const n = await open('nyc-pitch'), p = n.page, dirty = () => p.evaluate(() => GVC_UNSAVED.isDirty());
     check('pitch: opened and left alone, nothing to lose', await dirty(), false);
     check('pitch: the testimonials page gives the team\'s years as everywhere else', /throughout our 50\+ years of combined experience in real estate/.test(await p.textContent('#pages')), true);
+    await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
     await p.click('#rosterPick button >> nth=0'); await p.waitForTimeout(200);
     check('pitch: an agent picked is work to lose', await dirty(), true);
-    await p.evaluate(() => document.querySelectorAll('details').forEach(d => { d.open = true; }));
     const state = () => p.evaluate(() => { const b = [...document.querySelectorAll('#revPick input')]; return [b.filter(x => x.checked).length, b.filter(x => !x.checked && !x.disabled).length > 0, document.querySelectorAll('#pages .quote').length]; });
     check('pitch: with three testimonials ticked a fourth can\'t be', await state(), [3, false, 3]);
     await p.click('#revPick input:checked'); await p.waitForTimeout(200);

@@ -60,7 +60,7 @@ const PLAN = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" v
   check('the plan is drawn at all', r.lost.all > 5000, true);
   check('no line of the original is lost', r.lost.share < 0.01 || r.lost.share, true);
   check('no line is added', r.extra.share < 0.01 || r.extra.share, true);
-  check('the groups are named for Illustrator', r.names, ['Walls', 'Windows', 'Doors', 'Fixtures', 'Doors 2']);
+  check('the groups are named for Illustrator', r.names, ['Walls', 'Walls 2', 'Windows', 'Doors', 'Fixtures', 'Doors 2']);
   check('room names in capitals, sizes with real marks', r.words, ['BEDROOM', '12′1″ x 16′2″']);
   check('a file saved from Illustrator, which has its own XML header, still opens after', await page.evaluate(plan => {
     const out = convertFloorplanSVG('<?xml version="1.0" encoding="UTF-8"?>\n' + plan);

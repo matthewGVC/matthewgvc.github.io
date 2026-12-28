@@ -304,8 +304,8 @@ function part(n) {
   await p.click('[data-mkt="NYC"]');
   check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 20), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
     ['Add a property/building', 'Starts a new listing', 'Add a property/building', ['Market', 'What to add', 'Sale or rental', 'Address', 'Unit', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
-  check('on: under the Address and Unit row come how to write an address, the matches, then what is already here', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 5).map(x => x.id); }), await text(p, '#apHow')],
-    [['apHow', 'apSug', 'apHere', 'apBack'], 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.']);
+  check('on: under the Address and Unit row come how to write an address, the matches, then what is already here', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 6).map(x => x.id); }), await text(p, '#apHow')],
+    [['apUnitAsk', 'apHow', 'apSug', 'apHere', 'apBack'], 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.']);
   check('on: with more than the point person missing, the button gives no reason yet', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   check('on: the point person list starts unchosen and offers only people of that market or every market, each an agent Asana can name',
     await p.$$eval('#apLead option', (o, mk) => [o[0].value, o[0].textContent, o.length > 2, [...o].slice(1).every(x => { const a = window.GVC_AGENT(x.value); return a && (!a.market || a.market === mk) && Object.values(window.GVC_ROSTER_INITIALS).includes(a.id) && x.textContent === a.name; })], 'NYC'), ['', 'Choose an agent', true, true]);

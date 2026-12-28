@@ -576,7 +576,7 @@ function part(n) {
   t = await open(browser, { documents: [FRESH], drive: { staged: true } }); p = t.page;
   check('staged: the file name only raises the question, and nothing is printed for it', [(await ask()).length, /name says it is virtually staged/.test((await ask())[0]), await cap()], [1, true, []]);
   check('staged: the desktop app stops while nobody has answered', /^Is "01 Virtually Staged.jpg" virtually staged\? Open the Showsheet/.test((await payload(t)).why || ''), true);
-  await p.click('#imgList .vs-ask.open button');
+  await p.click('#imgList .vs-ask.open button'); await p.waitForSelector('#sheetFront .vs-cap', { timeout: 3000 }).catch(() => {});   // the sheet is drawn on the next frame
   check('staged: yes: the words are on the photo, and it counts as unsaved work', [await cap(), await ask(), await p.evaluate(() => GVC_UNSAVED.isDirty())], [['Virtually staged'], [], true]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/sheet-staged.png' });
   await p.evaluate(() => GVC_PIECEMODE.saveSheet());

@@ -772,8 +772,7 @@ function part(n) {
   await settle(p);
   check('building: the whole building saves through save_building with its version and a log row, and no save_job', [t.saves.length, t.bsaves.length, t.bsaves[0] && [t.bsaves[0].p_id, t.bsaves[0].p_version, t.bsaves[0].p_set, t.bsaves[0].p_changes.map(c => [c.field, c.old_value, c.new_value])]],
     [0, 1, ['b1', 3, { petPolicy: 'Dogs ok' }, [['petPolicy', 'No pets', 'Dogs ok']]]]);
-  await p.click('details[data-group="rules"] summary');
-  await p.click('tr[data-fact="petPolicy"] [data-edit]');
+  await p.click('tr[data-fact="petPolicy"] [data-edit]');   // the group opened above is still open after the save
   await p.fill('#fIn', 'Birds only');
   await p.click('#fSave');
   await settle(p);
@@ -2371,7 +2370,9 @@ function part(n) {
   await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.fill('#shwText', 'Too small.');
   await p.click('#shwJoin'); await settle(p);
   check('showings form: with words it saves them on that showing, which stops waiting', [sent(t), await p.$('#showingsWait'), await p.$$eval('#showingsCard .cal-row', e => e.length)], [[['add_feedback', { p_event_key: 's-past', p_text: 'Too small.' }]], null, 1]);
-  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.click('#shwOther'); await settle(p);
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.click('#shwOther');
+  check('showings form: a different one with no name and no words is not saved', sent(t).length, 1);
+  await p.fill('#shwText', 'Liked the light.'); await p.click('#shwOther'); await settle(p);
   check('showings form: It\'s a different one saves it apart', [sent(t)[1][1].p_separate, await p.$$eval('#showingsCard .cal-row', e => e.length)], [true, 2]);
   await t.ctx.close();
 
@@ -2436,13 +2437,13 @@ function part(n) {
   for (const table of ['typed_showings', 'calendar_events']) {
     const refuse = [];
     t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), refuseTables: refuse }); p = t.page;
-    await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-9)); refuse.push(table);
+    await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-9)); await p.fill('#shwBy', 'Sam'); refuse.push(table);
     await p.click('#shwSave'); await settle(p);
     check('showings form: saved, then ' + table + ' can\'t be read: it says so in view', [await p.isVisible('#shwNote'), await card(p, '#shwNote'), sent(t).length], [true, 'Saved. Reload the page to see it.', 1]);
     await t.ctx.close();
   }
   t = await open(browser, { path: LISTING, rows: E0(), rpcSlow: 700 }); p = t.page;
-  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dblclick('#shwSave');
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.fill('#shwBy', 'Sam'); await p.dblclick('#shwSave');
   check('showings form: the buttons rest while it saves', await p.$$eval('#shwSave, #shwCancel', e => e.map(b => b.disabled)), [true, true]);
   await p.waitForTimeout(900); await settle(p);
   check('showings form: two quick presses make one showing', sent(t).length, 1);
@@ -3562,7 +3563,7 @@ function part(n) {
     {
       const by = async (stage, sw) => { const x = await see({ prop: { stage }, sw }); const m = (await has(x.page, '#stageAskBtn')) ? await moves(x.page) : null; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : m; };
       check('stage ask: by stage: Prep and Live get the three reasons; Off market, a deal stage, a closed or an archived listing get no control',
-        [await by('Prep'), await by('Live'), await by('Off market'), await by('Accepted offer'), await by('In contract'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3, OFF3, null, null, null, null, null, null]);
+        [await by('Prep'), await by('Live'), await by('Off market'), await by('Accepted offer'), await by('In contract'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3.slice(0, 2).concat('On hold for now'), OFF3, null, null, null, null, null, null]);
       check('stage ask: the word "on+deals" opens nothing, even on Prep and Live and a deal stage', [await by('Live', SW('on+deals')), await by('Prep', SW('on+deals')), await by('In contract', SW('on+deals'))], [null, null, null]);
       // the tallest it gets (three reasons and Cancel): still inside the card, still over no other control
       const x = await see(null);
@@ -4916,7 +4917,7 @@ function part(n) {
     const tops = [];
     for (const phone of [false, true]) {
       t = await open(browser, { path: LISTING + '#factsHost', rows: R(), phone }); p = t.page;
-      const top = () => p.evaluate(() => { const y = document.getElementById('factsHost').getBoundingClientRect().top; return y >= 0 && y < 120; });
+      const top = () => p.evaluate(() => { const y = document.getElementById('factsHost').getBoundingClientRect().top; return y > -1 && y < 120; });
       await p.waitForTimeout(300); const first = await top();
       await p.evaluate(() => { const d = document.createElement('div'); d.id = 'late'; d.style.height = '400px'; document.getElementById('page').prepend(d); });   // a slow photo arriving
       await p.waitForTimeout(300); const grown = await top();

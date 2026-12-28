@@ -107,13 +107,14 @@ function tick(r, done) {
     .then(() => { r.saved = done; say(''); }, e => { r.done = r.saved; render(); say('That tick didn\'t save. ' + explain(e), 'warn'); });
 }
 
-function add(section, body) {
+/* again: the unsaved line this is another try of; it stays on the page until the item is in */
+function add(section, body, again) {
   const pos = rows.reduce((m, r) => Math.max(m, r.position), 0) + 1;
   return P.call('/rest/v1/todos', {
     method: 'POST', prefer: 'return=representation',
     body: JSON.stringify({ section: section, body: body, position: pos })
-  }).then(r => { rows.push(r[0]); render(); say(''); })
-    .catch(e => { failed.push({ section: section, body: body }); render(); say('"' + body + '" didn\'t save. ' + explain(e), 'warn'); });
+  }).then(r => { rows.push(r[0]); failed = failed.filter(x => x !== again); render(); say(''); })
+    .catch(e => { if (again) again.busy = false; else failed.push({ section: section, body: body }); render(); say('"' + body + '" didn\'t save. ' + explain(e), 'warn'); });
 }
 
 function remove(id) {
@@ -170,12 +171,12 @@ function render() {
       body.className = 'body'; body.textContent = f.body;
       const drop = () => { failed = failed.filter(x => x !== f); render(); };
       const again = document.createElement('button');
-      again.type = 'button'; again.className = 'btn'; again.textContent = 'Not saved. Try again';
-      again.addEventListener('click', () => { drop(); add(f.section, f.body); });
+      again.type = 'button'; again.className = 'btn'; again.textContent = f.busy ? 'Saving\u2026' : 'Not saved. Try again'; again.disabled = !!f.busy;
+      again.addEventListener('click', () => { f.busy = true; render(); add(f.section, f.body, f); });
       const del = document.createElement('button');
       del.type = 'button'; del.className = 'del'; del.textContent = '×';
       del.setAttribute('aria-label', 'Remove the item that didn\'t save');
-      del.addEventListener('click', drop);
+      del.disabled = !!f.busy; del.addEventListener('click', drop);
       li.append(body, again, del);
       ul.appendChild(li);
     });

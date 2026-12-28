@@ -504,15 +504,17 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       t = await open({ who, query: '?id=' + D.full, records: FELL(), viewport: { width: 390, height: 844 } });
       check('fell through, ' + who + ': the day and one quiet button, a full tap high, inside a phone\'s width', [await box(t.page), await btn(t.page), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], ['Fell through 2 Dec 2026 Put it back in progress', ['Put it back in progress', false, 44], true]);
       if (SHOTS) await t.page.screenshot({ path: require('path').join(SHOTS, 'fell-' + who + '.png') });
-      await t.page.click('#dsBackOn'); await t.page.waitForSelector('#dsFell', { state: 'detached' });
+      await t.page.click('#dsBackOn'); await t.page.waitForFunction(() => document.activeElement.tagName === 'H1');
       check('fell through, ' + who + ': pressed, it asks once and the page is drawn again without it, the title focused', [t.posts, await t.page.evaluate(() => document.activeElement.tagName), /in contract since/.test(await t.page.$eval('.ds-head', h => h.innerText)), t.errors], [[JSON.stringify({ p_id: D.full })], 'H1', true, []]);
       await t.ctx.close();
     }
     t = await open({ query: '?id=' + D.long, records: FELL() });
     check('fell through and gone from its file: the button says what it does then', (await btn(t.page))[0], 'It didn\'t fall through');
     if (SHOTS) await t.page.screenshot({ path: require('path').join(SHOTS, 'fell-gone.png') });
-    await t.page.click('#dsBackOn'); await t.page.waitForSelector('#dsMain', { state: 'detached' });
-    check('...and then the page says the deal isn\'t there, with no error', [t.posts.length, t.errors], [1, []]);
+    let yes = false; const asked = []; t.page.on('dialog', d => { asked.push(d.message()); return yes ? d.accept() : d.dismiss(); });
+    await t.page.click('#dsBackOn'); const none = t.posts.length; yes = true;
+    await t.page.click('#dsBackOn'); await t.page.waitForSelector('#dsNone');
+    check('...it asks first, sends nothing on a no, and after a yes the page says the deal isn\'t there', [none, asked.length, /come off the deal sheets/.test(asked[0]), t.posts.length, await t.page.$eval('#dsNone b', b => b.textContent), t.errors], [0, 2, true, 1, 'That deal is not in the record.', []]);
     await t.ctx.close();
     t = await open({ query: '?id=' + D.full, records: FELL(), backFails: true });
     await t.page.click('#dsBackOn'); await t.page.waitForFunction(() => document.getElementById('dsFellMsg').textContent);

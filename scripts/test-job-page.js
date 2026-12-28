@@ -3416,6 +3416,9 @@ function part(n) {
     t = await seen(OWNER, RL([WEB, place('f', 'Casa Avenida\'s Facebook form', { market: 'FL', fub_list_url: FB.fub_list_url })], days('w', [2, 9])), { init: () => sessionStorage.setItem('gvc.viewas', 'ops-nj-fl') }); p = t.page;
     check('leads card, the owner viewing as an ops manager: the links of their markets', (await links(p)).length, 2);
     await t.ctx.close();
+    t = await seen(Object.assign({}, OPS, { market: 'NJ', markets: ['NJ'] }), RL([WEB, place('f', 'Casa Avenida\'s Facebook form', { market: 'FL', fub_list_url: FB.fub_list_url })], days('w', [2, 9]))); p = t.page;
+    check('leads card, an ops manager: no link to a place in a market that isn\'t theirs', (await links(p)).map(l => l[0]), [both[0]]);
+    await t.ctx.close();
     t = await seen(SHARED, R2()); p = t.page;
     check('leads card, shared sign-in: no card and no lead request', [await card(p), t.reads.filter(r => /lead_/.test(r))], [null, []]);
     await t.ctx.close();

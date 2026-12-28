@@ -354,13 +354,14 @@
   /* a deal that fell through says so, with the way back. Once its tab has left the team's file the same button is for a deal that was marked wrongly and has closed since */
   function fellHtml(DS, d, preview) {
     if (!DS.fellOn(d)) return '';
-    return '<div class="ds-fell" id="dsFell"><p>' + esc(DS.dateWords(d, fmt)) + '</p><button class="lnk" type="button" id="dsBackOn"' + (preview ? ' disabled' : '') + '>' + (d.gone_at ? 'It didn\'t fall through' : 'Put it back in progress') + '</button>' +
+    return '<div class="ds-fell" id="dsFell"><p>' + esc(DS.dateWords(d, fmt)) + '</p><button class="lnk" type="button" id="dsBackOn"' + (preview ? ' disabled' : '') + (d.gone_at ? ' data-gone' : '') + '>' + (d.gone_at ? 'It didn\'t fall through' : 'Put it back in progress') + '</button>' +
       (preview ? '<span>Preview only</span>' : '') + '<p class="ds-fell-msg" id="dsFellMsg" role="status"></p></div>';
   }
   function wireFell(host, again) {
     var b = host.querySelector('#dsBackOn'), msg = host.querySelector('#dsFellMsg');
     if (!b || b.disabled) return;
     b.addEventListener('click', function () {
+      if (b.hasAttribute('data-gone') && !global.confirm('This deal\'s tab has left the team\'s file, so it will also come off the deal sheets. Go ahead?')) return;
       b.disabled = true; msg.textContent = '';
       global.GVC_PROPS.call('/rest/v1/rpc/deal_back', { method: 'POST', body: JSON.stringify({ p_id: b.closest('[data-deal]').getAttribute('data-deal') }) })
         .then(again, function () { b.disabled = false; msg.textContent = FELL_NO; b.focus(); });
@@ -377,8 +378,8 @@
     var title = DS.title(has(d.address) || has(d.property_name) ? d : Object.assign({}, d, { property_name: building }));
     return '<article class="ds dl-screen" id="dsMain" data-deal="' + esc(d.id) + '"><a class="ds-back" id="dsBack" href="' + (from === 'record' ? './">Back to the track record' : '?view=sheets">Back to the deal sheets') + '</a>' +
       '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + fellHtml(DS, d, preview) + '</div>' +
-        '<div class="ds-print"><button class="b" type="button" id="dsPrint">Print the transaction sheet</button>' +
-        '<p class="ds-hint">Choose Save as PDF to send it. Set Margins to None.</p></div></header>' +
+        (d.fell_at ? '' : '<div class="ds-print"><button class="b" type="button" id="dsPrint">Print the transaction sheet</button>' +
+        '<p class="ds-hint">Choose Save as PDF to send it. Set Margins to None.</p></div>') + '</header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
       (ppl || terms.length ? '<div class="ds-cols">' + ppl +
         (terms.length ? '<section class="ds-sec ds-terms" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') + '</div>' : '') +

@@ -548,6 +548,19 @@ Start again: `Start-ScheduledTask "GVC Helper"`. Remove: `powershell -ExecutionP
 `node scripts/run-tests.js` runs the tests that cover what changed (`--all` for every one; `CLAUDE.md`, "Running the tests").
 By hand, `test-piece-build.js` lays out and draws real pages only with `BASE=http://localhost:8080`.
 
+## The team website's daily update (`site/job.js`)
+
+Each day at 7:30 on the PC's clock, once `framer.json` (Matt's two keys) and `site-on.json` (`{ "on": true }`, made by hand) are in the helper's home. To rest it, take
+`site-on.json` away and restart the helper. The rules are in `.claude/rules/team-website.md`. Everything by hand runs from the repo folder:
+
+- `node helper/site/job.js look`: what it would change, what is waiting in Framer, and the code for that exact list. Writes nothing.
+- `node helper/site/job.js now`: the whole run. `--ok remove=10` says yes to that number, `--waiting <code>` to that list, `--staged <id>` to that version on the test address.
+- **After an email that it stopped:** run `look`. If everything it names is right to go live, run `now` with the code it gives; if it is someone's unfinished work, wait for them.
+- **To go back to an older version:** put it on the domain in Framer. The job sees that and stops until a person says yes.
+- `site-run.json` and `site-seen.json` in the helper's home are its memory; leave them alone. Each run that changes something keeps the homes as they were in `exports\team-site`.
+
+Tests: `node scripts/test-site-job.js`, `node scripts/test-site-plan.js`.
+
 ## What costs money: the guard (`helper/usage.js`)
 
 On 2026-12-12 the calendar job asked Claude about 25,000 questions in a day and a half and read its whole table every minute. The

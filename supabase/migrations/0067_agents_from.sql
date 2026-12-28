@@ -1,5 +1,5 @@
 -- ============================================================
--- 0067 — WHERE A TRACK RECORD AGENT'S NAME CAME FROM (Matt 2026-12-28; the number is a placeholder until go-live)
+-- 0067 — WHERE A TRACK RECORD AGENT'S NAME CAME FROM (Matt 2026-12-28)
 --
 --   deal_closings.agents_from   'mls' when nobody had recorded the agent and the name came from the New Jersey sale
 --                               histories behind the NJ Footprint (helper/deals/mls-sales.js); null when it came from

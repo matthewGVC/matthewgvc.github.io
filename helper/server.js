@@ -162,7 +162,7 @@ function startWhenBound(cfg, start, log) {
 }
 
 /* The start-up line: the daily jobs that are really switched on (runner.js's startRunner wires them).
-   on = { budget, calendar, leads, newsletter, mail }: whether the Google budget sign-in, the calendar sign-in, the Follow Up Boss key file,
+   on = { budget, calendar, leads, newsletter, site, mail }: whether the Google budget sign-in, the calendar sign-in, the Follow Up Boss key file,
    the newsletter's switch with both its keys, and the mail sign-in exist. */
 function dailyJobsLine(cfg, on) {
   on = on || {};
@@ -173,6 +173,7 @@ function dailyJobsLine(cfg, on) {
   if (on.calendar) jobs.push('the calendar read once an hour');
   if (on.leads) jobs.push('the leads read 5:00 (counts only)');
   if (on.newsletter) jobs.push('the newsletter sign-ups 5:20');
+  if (on.site) jobs.push('the team website 7:30');
   if (cfg.driveFollowsNames === true) jobs.push('Drive following Asana renames every minute');
   if (on.mail) jobs.push('the Sunday email 18:00');
   else off.push('the Sunday email off until node helper/mail/sign-in.js');
@@ -196,6 +197,7 @@ if (require.main === module) {
       calendar: ready(() => require('./calendar/google.js').createCalendar(cfg).ready()),
       leads: ready(() => require('./runner.js').leadsReady(cfg)),
       newsletter: ready(() => { const N = require('./mailerlite/newsletter.js'), home = cfg.home || require('./config.js').home(); return N.isOn(home); }),
+      site: ready(() => require('./site/job.js').ready(cfg.home || require('./config.js').home())),
       mail: ready(() => require('./mail/gmail.js').createMail(cfg).ready()),
       teamWeekly: ready(() => { const T = require('./weekly/team.js'); return T.setting(T.homeOf(cfg)).on && require('./mail/gmail.js').createMail(cfg).ready(); })
     }) : 'No helper account yet: daily jobs off.');

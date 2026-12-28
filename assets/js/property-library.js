@@ -589,7 +589,7 @@
           return rows.map(bare);
         });
       });
-    }).catch(function (e) { if (e && (e.signIn || e.reach)) throw e; return rest(path); });
+    }).catch(function (e) { if (e && (e.signIn || e.reach || e.status >= 500)) throw e; return rest(path); });   // the database is in trouble: call() has tried again already
   }
 
   /* what the Overview, Listings and Errors draw: one wording, so the three share one kept copy. The server gives 1,000 changes at most */

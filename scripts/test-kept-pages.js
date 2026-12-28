@@ -26,10 +26,16 @@ async function tab(browser, who) {
     if (r.request().headers().authorization !== 'Bearer ' + me) return r.fulfill({ status: 401, contentType: 'application/json', body: '{"message":"no"}' });
     if (t === 'members') return json(r, [PEOPLE[as.who]]);
     if (!T[t]) return json(r, []);
+    if (r.request().method() === 'POST') { T[t].push(wrote(Object.assign({ id: 'n' + v, at: new Date().toISOString(), pitch_id: null, dev_project_id: null, old_value: null, new_value: null, note: null }, JSON.parse(r.request().postData())))); return json(r, []); }
+    if (r.request().method() === 'PATCH') {
+      const row = T[t].find(x => 'eq.' + x.id === q.get('id') && (!q.get('version') || 'eq.' + x.version === q.get('version'))); if (!row) return json(r, []);
+      Object.assign(row, JSON.parse(r.request().postData())); if (t === 'properties') row.version++; return json(r, [wrote(row)]);
+    }
     const kept = /(^|,)xmin(,|$)/.test(q.get('select') || ''); let rows = T[t].filter(x => !hidden(as.who, x.property_id || x.id));
     if (q.get('field') && q.get('field') !== 'eq.price') rows = [];
     if (/^in\./.test(q.get('id') || '')) { const ids = q.get('id').slice(4, -1).split(','); rows = rows.filter(x => ids.includes(x.id)); }
     if (/at\.desc/.test(q.get('order') || '')) rows = rows.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    if (!kept && /at\.desc/.test(q.get('order') || '') && /limit=2000/.test(u.search)) asks.push([t, 'whole', rows.length]);
     if (kept) asks.push([t, q.get('select') === 'id,xmin' ? 'versions' : 'rows', rows.length]);
     return json(r, rows.map(x => (q.get('select') === 'id,xmin' ? { id: x.id, xmin: x.xmin } : kept ? x : Object.assign({}, x, { xmin: undefined }))));
   });
@@ -59,19 +65,28 @@ async function tab(browser, who) {
     check(name + ': no page errors', [used.errors.splice(0), f.errors], [[], []]); await f.ctx.close();
   };
   await used.read(PAGES[0]); check('the first page reads the rows', used.asks.filter(a => a[1] === 'rows').map(a => a[0]).sort(), ['changes', 'properties']);
-  for (const p of PAGES) { await used.read(p); check('then versions only: ' + p, [used.asks.some(a => a[0] === 'properties'), used.asks.filter(a => a[1] === 'rows')], [true, []]); }
+  for (const p of PAGES) { await used.read(p); check('then versions only: ' + p, used.asks.map(a => a[0] + ' ' + a[1]).sort(), (/match/.test(p) ? [] : ['changes versions']).concat('properties versions')); }
   await like('nothing changed', 'u1');
 
   const p2 = T.properties[1]; wrote(p2).core.address = '777 Renamed Ave'; p2.label = '777 Renamed Ave'; p2.de.price = 3333333; T.changes.push(wrote({ id: 'cs', property_id: 'p2', pitch_id: null, dev_project_id: null, at: new Date().toISOString(), field: 'price', old_value: 1, new_value: 3333333, note: null, source: 'DE' }));
   const listings = await used.read(PAGES[1]); check('a save shows on the next page at once', [/777 Renamed Ave/.test(listings), /\b2 Sample St/.test(listings)], [true, false]);
   await like('after a save', 'u1');
 
+  // a save made on a page: Dismiss, on Errors; the page reads again, and the line stays dismissed on every page after
+  await used.read(PAGES[2]); const line = '.mline[data-key="M7:drive"]', before = await used.page.locator(line).count(), pg = used.page;
+  await pg.locator(line).first().evaluate(li => li.querySelector('[data-dismiss]').click()); await pg.locator(line).first().locator('input.reason').fill('Fine as it is'); await pg.locator(line).first().locator('[data-confirm]').click();
+  await pg.waitForFunction(() => document.querySelector('#did') && !document.querySelector('#did').hidden, null, { timeout: 10000 });
+  const live = () => pg.evaluate(() => Array.from(document.querySelectorAll('.mline[data-key="M7:drive"]')).filter(x => !x.closest('#dismissed')).length);
+  const at = await live(); await used.read(PAGES[2]); check('Dismiss on the page: the line goes at once, and is still gone on the next page', [at, await live(), T.properties.filter(p => p.match.dismissed['M7:drive']).length], [before - 1, before - 1, 1]);
+  await like('after Dismiss on the page', 'u1');
+
   hidden = (who, id) => id === 'p3' || (who === 'u2' && Number(id.slice(1)) > 8);
   check('a listing hidden from them is gone, no row changed', /\b3 Sample St/.test(await used.read(PAGES[1])), false);
   await like('after a listing is hidden', 'u1');
 
-  for (const k of ['agent-nyc', 'marketing', 'ops-nj-fl']) { await used.viewAs(k); await like('View as ' + k, 'u1', k); }
-  await used.viewAs(null); await like('View as off again', 'u1');
+  const own = await used.read(PAGES[0]);
+  for (const k of ['agent-nyc', 'marketing', 'ops-nj-fl']) { await used.viewAs(k); check('View as ' + k + ' draws something else', (await used.read(PAGES[0])) !== own, true); await like('View as ' + k, 'u1', k); }
+  await used.viewAs(null); check('View as off: their own Overview again', (await used.read(PAGES[0])) === own, true); await like('View as off again', 'u1');
 
   await used.signIn('u2'); await like('someone else signed in on the same tab', 'u2');
   hidden = () => true; check('their access taken away: no listing is left', /Sample St|Renamed/.test(await used.read(PAGES[1])), false);

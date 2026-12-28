@@ -17,6 +17,7 @@ function tab(rows, x) {
     const u = new URL(url); if (x.refused && /token/.test(u.pathname)) return res(400, { error_code: 'refresh_token_not_found', msg: 'no' });
     if (!/\/rest\/v1\/(properties|changes)$/.test(u.pathname)) return res(200, '{}');
     const q = u.searchParams, cols = q.get('select').split(',');
+    if (x.down) { x.log.push(['down', 0]); return res(503, { message: 'down' }); }
     if (x.noVersions && cols.includes('xmin')) return res(400, { message: 'column xmin does not exist' });
     let out = rows.filter(r => x.sees(x.who, r));
     if (q.get('id')) { const ids = q.get('id').slice(4, -1).split(','); out = out.filter(r => ids.includes(r.id)); }
@@ -29,7 +30,7 @@ function tab(rows, x) {
   x.page = () => {
     if (x.gone) local.delete(KEY); else local.set(KEY, JSON.stringify({ access_token: jwt(x.who), refresh_token: 'r', expires_at: x.old ? 0 : Date.now() + 9e8 })); x.log.length = 0;
     const w = { location: { origin: 'https://x', pathname: '/workspace/', search: '', hash: '', assign() {}, reload() {} }, history: { replaceState() {} }, navigator: { onLine: true }, console, atob, Date: x.Date || Date,
-      localStorage: store(local), sessionStorage: store(tabStore, true), URLSearchParams, URL, setTimeout, clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, addEventListener() {}, fetch };
+      localStorage: store(local), sessionStorage: store(tabStore, true), URLSearchParams, URL, setTimeout: (f, ms) => setTimeout(f, x.quick ? 1 : ms), clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, addEventListener() {}, fetch };
     w.GVC_SUPABASE = { url: 'https://db', publishableKey: 'k' }; w.window = w; vm.createContext(w); vm.runInContext(SRC, w); return w.GVC_PROPS;
   };
   x.keys = () => [...tabStore.keys()].filter(k => /^gvc\.kept\./.test(k)).length;
@@ -67,6 +68,7 @@ const make = n => Array.from({ length: n }, (_, i) => row('p' + i, i)), plain = 
   {
     const rows = make(10), f = tab(rows, { full: true }); await f.page().kept(Q); check('the tab\'s storage is full: read whole each time', [(await f.page().kept(Q)).length, f.log[0][0], f.keys()], [10, 'id,n,xmin', 0]);
     const w = tab(rows), wp = w.page(); await wp.kept('/properties?select=*'); await wp.kept('/properties?select=id,documents(tool)'); check('every column, or another table\'s rows inside: never kept', [w.keys(), w.log.map(l => l[0])], [0, ['*', 'id,documents(tool)']]);
+    const d = tab(rows); await d.page().kept(Q); d.quick = d.down = true; const said = await d.page().kept(Q).then(() => 'rows', e => e.status || 'reach'); check('the database is down: said once its tries are done, not all of them twice', [said !== 'rows', d.log.length], [true, 3]);
     const n = tab(rows, { noVersions: true }); check('no versions to be had: the plain read', [(await n.page().kept(Q)).length, n.log], [10, [['id,n', 10]]]);
   }
   {

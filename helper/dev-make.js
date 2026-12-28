@@ -48,7 +48,7 @@ const { linked, under, slashes } = require('./fresh-folder.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const T = 'dev_requests';
-const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000, SAY_MS = 60 * 1000;
+const EVERY_MS = 15 * 1000, IDLE_MS = 60 * 1000, SAY_MS = 60 * 1000, SAME_MS = 5 * 60 * 1000;   // a new word within the minute, the same one every 5 (a page believes it for 15)
 const TRIES = 8, LONGEST_WAIT = 10 * 60 * 1000;   // a save that keeps failing: 30 s, 1 min, 2 min … 10 min between tries, then no more
 const LOOK_COLS = 'id,status,step,check_asked_at,checked_at,started_at,asked_at', LOOK_CAP = 200;
 const REFUSED = [400, 401, 403, 404, 409, 422, 429];   // Asana answered and made nothing
@@ -612,7 +612,8 @@ function createDevMaker(o) {
   return {
     runAll, poke() { runAll(); return { ok: true }; },
     look,
-    start(every) { runAll(); timer = setInterval(look, every || EVERY_MS); return timer; },
+    /* look (look.js): the app's one look; an ask that is waiting, half done or to be checked again is worked at once */
+    start(every, one) { runAll(); if (one) { one.add(r => (!r ? look() : r.devs && !running ? runAll() : null)); return null; } timer = setInterval(look, every || EVERY_MS); return timer; },
     stop() { clearInterval(timer); }
   };
 }
@@ -623,9 +624,9 @@ function switchSayer(db, file, now, everyMs) {
   let at = -Infinity, was = null;
   return async () => {
     const t = +now(), word = switchWord(readDevSwitch(file)) || 'off';
-    if (t - at < gap || (word === 'off' && was === 'off')) return false;
+    if (t - at < (word === was && gap ? Math.max(gap, SAME_MS - gap) : gap) || (word === 'off' && was === 'off')) return false;
     at = t;
-    try { await db.upsert('sync_state', [{ kind: 'start-dev', checked_at: new Date(t).toISOString(), ok: true, detail: word }], 'kind'); was = word; return true; }
+    try { await db.upsert('sync_state', [{ kind: 'start-dev', checked_at: new Date(t).toISOString(), ok: true, detail: word }], 'kind', { quiet: true }); was = word; return true; }
     catch (e) { at = -Infinity; return false; }
   };
 }
@@ -645,7 +646,7 @@ function startDevMaker(cfg, x) {
   const say = switchSayer(db, file, () => new Date(), x.sayMs === undefined ? SAY_MS / 2 : x.sayMs);   // the timer is the minute; a tick a moment early still counts
   say();
   const timer = setInterval(say, x.sayEvery || SAY_MS);
-  m.start(x.every);
+  m.start(x.every, x.look);
   return { files: [file, countFile], poke: m.poke, stop() { clearInterval(timer); m.stop(); } };
 }
 

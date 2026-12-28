@@ -185,7 +185,10 @@ module.exports = { startServer, startWhenBound, route, healthAsana, dailyJobsLin
 if (require.main === module) {
   require('./routes.js');
   const cfg = loadConfig();
-  require('./runner.js').startRunner(cfg).then(r => {
+  // one look every 15 seconds for all of them (look.js, 0064)
+  let look = null;
+  try { look = require('./look.js').startLook(cfg); } catch (e) { console.log('The one look failed to start, so each worker looks for itself: ' + e.message); }
+  require('./runner.js').startRunner(cfg, look).then(r => {
     runner = r;
     const ready = f => { try { return !!f(); } catch (e) { return false; } };
     console.log(r ? dailyJobsLine(cfg, {
@@ -198,11 +201,11 @@ if (require.main === module) {
     }) : 'No helper account yet: daily jobs off.');
   }, e => console.log('Daily jobs failed to start: ' + e.message));
   // 0017: the job pieces asked for on the job page, made here (piece-build.js)
-  try { console.log(require('./piece-build.js').startBuilder(cfg) ? 'Piece requests on: every 15 seconds.' : 'No helper account yet: piece requests off.'); }
+  try { console.log(require('./piece-build.js').startBuilder(cfg, look) ? 'Piece requests on: every 15 seconds.' : 'No helper account yet: piece requests off.'); }
   catch (e) { console.log('Piece requests failed to start: ' + e.message); }
   // 0033: the property folders asked for on the job page, the Add a property page, the Errors page or by the scan (folder-make.js)
-  try { console.log(require('./folder-make.js').startMaker(cfg) ? 'Folder requests on: every 15 seconds.' : 'No helper account yet: folder requests off.'); }
+  try { console.log(require('./folder-make.js').startMaker(cfg, look) ? 'Folder requests on: every 15 seconds.' : 'No helper account yet: folder requests off.'); }
   catch (e) { console.log('Folder requests failed to start: ' + e.message); }
   // 0054: the developments asked for on Start a development, or Make its Asana project (dev-make.js)
-  startWhenBound(cfg, c => require('./dev-make.js').startDevMaker(c), m => console.log(m));
+  startWhenBound(cfg, c => require('./dev-make.js').startDevMaker(c, { look }), m => console.log(m));
 }

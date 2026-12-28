@@ -104,7 +104,8 @@ function createRunner(o) {
     usage: () => (o.usage ? o.usage() : null),
     start: () => {
       tick(); timer = setInterval(() => tick(), 60000);
-      if (o.pollWaiting) pollTimer = setInterval(() => poll(), o.pollEvery || POLL_EVERY_MS);
+      if (o.pollWaiting && o.look) o.look.add(r => (!r || r.writes ? poll() : null));   // the app's one look (look.js), in place of a timer of its own
+      else if (o.pollWaiting) pollTimer = setInterval(() => poll(), o.pollEvery || POLL_EVERY_MS);
       return timer;
     },
     stop: () => { clearInterval(timer); clearInterval(pollTimer); }
@@ -138,7 +139,7 @@ function asanaJobs(cfg, client, syncNow, opts) {
       for (const k of require('./asana-write.js').WORKSPACE_KEYS) await client.update('asana_writes', { status: 'working', field: k }, { status: 'waiting' }).catch(() => {});
     }
     let r = null, failed = null;
-    try { r = await require('./asana-write.js').writeWaiting({ db: client, cfg, fetch: opts && opts.fetch }); } catch (e) { failed = e; }
+    try { r = await require('./asana-write.js').writeWaiting({ db: client, cfg, fetch: opts && opts.fetch, nothingWaits: opts && opts.look ? () => opts.look.none('writes') : undefined }); } catch (e) { failed = e; }
     // the name fix (off unless asanaNameFix is true): its failure never fails or hides the edits' result
     if (cfg.asanaNameFix === true) {
       let names;
@@ -217,9 +218,21 @@ function closingsJobs(cfg, client) {
   return { closings: () => require('./deals/closings.js').run({ client, cfg, home }) };
 }
 
-/* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true */
-function driveFollowJobs(cfg, client) {
-  return cfg.driveFollowsNames === true ? { driveFollow: () => require('./drive-follow.js').run({ cfg, db: client }) } : {};
+/* a renamed Asana task renames its Drive folder in place: only when the config says driveFollowsNames: true;
+   with the app's one look (look.js) it reads only when a rename is new, or 9 minutes after its last read: the look speaks for the last 15,
+   so none is missed. After a run that did not end well it always reads */
+const FOLLOW_REST_MS = 9 * 60 * 1000;
+function driveFollowJobs(cfg, client, look, run) {
+  if (cfg.driveFollowsNames !== true) return {};
+  const go = run || (() => require('./drive-follow.js').run({ cfg, db: client }));
+  let at = 0;
+  return { driveFollow: async () => {
+    if (look && at && Math.abs(Date.now() - at) < FOLLOW_REST_MS && look.none('named')) return { renamed: [], flagged: [] };
+    at = 0;
+    const r = await go(), now = Date.now();
+    if (!(r && r.aborted)) at = now;
+    return r;
+  } };
 }
 
 /* the Sunday email, only once the helper holds its Gmail sign-in (helper/mail/sign-in.js) */
@@ -279,7 +292,7 @@ function lastBackup(exportsDir) {
   return null;
 }
 
-async function startRunner(cfg) {
+async function startRunner(cfg, look) {
   const client = require('./supabase.js').createClient(cfg);
   if (!client.ready()) return null;
   let last = {};
@@ -307,10 +320,11 @@ async function startRunner(cfg) {
     usage: () => usage.status(),
     onTick: () => usage.tick(client.rowsRead(), m => console.log(m)),
     pollWaiting: asanaWritePoll(cfg, client) || undefined,
+    look: look || undefined,
     jobs: {
       // then the small copies of the open listings' photos (de/cover-copies.js), which never change how the read itself went
       de: () => require('./de-sync.js').syncNow({ cfg, client }).then(async r => { await require('./de/cover-copies.js').after(client, r); return r; }),
-      ...asanaJobs(cfg, client),
+      ...asanaJobs(cfg, client, null, { look }),
       ...budgetJobs(cfg, client),
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
@@ -319,7 +333,7 @@ async function startRunner(cfg) {
       ...closingsJobs(cfg, client),
       ...weeklyJobs(cfg, client),
       ...teamWeeklyJobs(cfg, client),
-      ...driveFollowJobs(cfg, client),
+      ...driveFollowJobs(cfg, client, look),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
       // the copy off this PC is made only once Matt has run helper/backup-key.js (backup-copy.js)
@@ -330,4 +344,4 @@ async function startRunner(cfg) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, teamWeeklyJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

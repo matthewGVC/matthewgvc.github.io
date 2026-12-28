@@ -808,10 +808,10 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const st = { at: 0 }, d = fakeDb([], props()), h = home(ON), go = now => AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: h, now, stageState: st });
       await go('2026-12-18T15:00:00.000Z'); await go('2026-12-18T15:00:15.000Z'); await go('2026-12-18T15:00:59.000Z');
       check('sync_state: said once in a minute, on the kind key, ok true, the word on', d.said, [['sync_state', [{ kind: 'stage-write', checked_at: '2026-12-18T15:00:00.000Z', ok: true, detail: 'on' }], 'kind']]);
-      fs.writeFileSync(path.join(h, 'stage-write.json'), STRAY); await go('2026-12-18T15:01:00.000Z');
-      fs.unlinkSync(path.join(h, 'stage-write.json')); await go('2026-12-18T15:02:01.000Z');
-      check('sync_state: the word follows the file: a stray deals key still says on, then off', d.said.slice(1).map(x => [x[1][0].detail, x[1][0].ok, x[1][0].checked_at]), [['on', true, '2026-12-18T15:01:00.000Z'], ['off', true, '2026-12-18T15:02:01.000Z']]);
-      fs.writeFileSync(path.join(h, 'stage-write.json'), '{"on":true,"back":true}'); await go('2026-12-18T15:03:01.000Z');
+      fs.writeFileSync(path.join(h, 'stage-write.json'), STRAY); await go('2026-12-18T15:01:00.000Z'); await go('2026-12-18T15:05:00.000Z');
+      fs.unlinkSync(path.join(h, 'stage-write.json')); await go('2026-12-18T15:06:01.000Z');
+      check('sync_state: the word follows the file: a stray deals key still says on (the same word every five minutes), then off', d.said.slice(1).map(x => [x[1][0].detail, x[1][0].ok, x[1][0].checked_at]), [['on', true, '2026-12-18T15:05:00.000Z'], ['off', true, '2026-12-18T15:06:01.000Z']]);
+      fs.writeFileSync(path.join(h, 'stage-write.json'), '{"on":true,"back":true}'); await go('2026-12-18T15:07:01.000Z');
       check('sync_state: a file that says back is said as on+back, and that word is one the page knows', [d.said[d.said.length - 1][1][0].detail, MOVES.isOn('on+back'), MOVES.isOn('on+back', 'back-active')], ['on+back', true, true]);
       check('sync_state: every word said is one the page and ask_stage know, or off (the start-listing row has its own words, held below)', d.said.filter(x => x[1][0].kind !== FRQ.START_KIND).map(x => x[1][0].detail).every(x => x === 'off' || MOVES.isOn(x)), true);
       const none = fakeDb([], []); await AW.writeWaiting({ db: none, cfg: {}, fetch: () => { throw new Error('asked'); }, home: h, stageState: { at: 0 } });
@@ -830,9 +830,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('start switch: the word is on: and the markets, and there is no word for off', [AW.startWord({ on: true, markets: ['NYC'] }), AW.startWord({ on: true, markets: ['NYC', 'NJ'] }), AW.startWord({ on: false, markets: ['NYC'] }), AW.startWord(null)], ['on:NYC', 'on:NYC,NJ', null, null]);
       const T0 = new Date('2026-12-18T15:00:00.000Z'), at = s => new Date(T0.getTime() + s * 1000);
       const d = fakeDb([], []), st = { at: 0 }, on = rd('{"on":true,"markets":["NYC","NJ"]}');
-      const wrote = [await AW.sayStartSwitch(d, on, at(0), st), await AW.sayStartSwitch(d, on, at(30), st), await AW.sayStartSwitch(d, on, at(60), st)];
-      check('start switch: said once a minute on its own memory, one row on the kind key', [wrote, d.said], [[true, false, true],
-        [['sync_state', [{ kind: 'start-listing', checked_at: '2026-12-18T15:00:00.000Z', ok: true, detail: 'on:NYC,NJ' }], 'kind'], ['sync_state', [{ kind: 'start-listing', checked_at: '2026-12-18T15:01:00.000Z', ok: true, detail: 'on:NYC,NJ' }], 'kind']]]);
+      const wrote = [await AW.sayStartSwitch(d, on, at(0), st), await AW.sayStartSwitch(d, on, at(30), st), await AW.sayStartSwitch(d, on, at(299), st), await AW.sayStartSwitch(d, on, at(300), st), await AW.sayStartSwitch(d, rd('{"on":true,"markets":["NYC"]}'), at(330), st), await AW.sayStartSwitch(d, rd('{"on":true,"markets":["NYC"]}'), at(360), st)];
+      check('start switch: the same word every five minutes, a new one within the minute, on its own memory, one row on the kind key', [wrote, d.said.slice(0, 2), d.said[2][1][0].detail], [[true, false, false, true, false, true],
+        [['sync_state', [{ kind: 'start-listing', checked_at: '2026-12-18T15:00:00.000Z', ok: true, detail: 'on:NYC,NJ' }], 'kind'], ['sync_state', [{ kind: 'start-listing', checked_at: '2026-12-18T15:05:00.000Z', ok: true, detail: 'on:NYC,NJ' }], 'kind']], 'on:NYC']);
       check('start switch: the page reads that row as those markets while it is fresh, and as none once it is 15 minutes old',
         [FRQ.startMarkets(d.said[0][1][0], at(60)), FRQ.startMarkets(d.said[0][1][0], at(15 * 60)), FRQ.startMarkets({ kind: 'start-listing', ok: true, detail: 'on', checked_at: T0.toISOString() }, T0), FRQ.startMarkets({ kind: 'start-listing', ok: false, detail: 'on:NYC', checked_at: T0.toISOString() }, T0)], [['NYC', 'NJ'], [], [], []]);
       const none = fakeDb([], []), stOff = { at: 0 };

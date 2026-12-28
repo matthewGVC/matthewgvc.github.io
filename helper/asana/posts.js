@@ -94,9 +94,9 @@ function devFor(tag, devs) {
 async function applyPosts(o) {
   const { client, posts } = o;
   const now = (o.now || new Date()).toISOString();
-  const props = await client.select('properties', {}, 'id,label,stage,units,core,side,kind,place_id,created_at');
+  const props = await client.select('properties', {}, 'id,label,stage,units,core,side,kind,place_id,created_at', { keep: true });
   const devs = await client.select('dev_projects', {}, 'id,label');
-  const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,kind,section,name,fields,due_on,completed_at,property_id,dev_project_id');
+  const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,kind,section,name,fields,due_on,completed_at,property_id,dev_project_id', { keep: true });
   const had = new Map(cached.filter(c => c.property_id).map(c => [c.gid, props.find(p => p.id === c.property_id)]));
   const unlinked = new Set();
   const rows = posts.map(p => {
@@ -115,7 +115,7 @@ async function applyPosts(o) {
   const line = new Map(cached.map(c => [c.gid, c])), changed = rows.filter(r => !sameTask(line.get(r.gid), r));   // each post was written again every half hour
   // two writes: one upsert must send the same columns on every row
   for (const set of [changed, gone]) {
-    for (let i = 0; i < set.length; i += 500) await client.upsert('asana_tasks', set.slice(i, i + 500), 'gid');
+    for (let i = 0; i < set.length; i += 500) await client.upsert('asana_tasks', set.slice(i, i + 500), 'gid', { quiet: true });
   }
   return { linked: rows.filter(r => r.property_id || r.dev_project_id).length, unlinked: [...unlinked].sort(), rows };
 }

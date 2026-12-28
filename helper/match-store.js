@@ -43,7 +43,7 @@ function matchUpdate(row, list, now, owner, runId) {
 
 async function latestPeople(client) {
   let rows;
-  try { rows = await client.select('asana_people'); } catch (e) { return []; }
+  try { rows = await client.select('asana_people', null, null, { keep: true }); } catch (e) { return []; }
   rows = rows || [];
   const latest = rows.reduce((m, r) => (r.seen_at && r.seen_at > m ? r.seen_at : m), '');
   return rows.filter(r => (r.seen_at || '') === latest);
@@ -51,12 +51,12 @@ async function latestPeople(client) {
 
 /* the developments M29 looks at: live ones only (a possible return or a finished one is no twin, 0036); a failed read leaves M29 out, never the run */
 async function devRows(client) {
-  try { return ((await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts')) || []).filter(d => !d.status || d.status === 'active'); } catch (e) { return []; }
+  try { return ((await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts', { keep: true })) || []).filter(d => !d.status || d.status === 'active'); } catch (e) { return []; }
 }
 
 /* the DE listings M19 looks at, and when each was last seen: null when the read failed (M19 is then left out, never the run) */
 async function deRows(client) {
-  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw')) || []; } catch (e) { return null; }
+  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw', { keep: true })) || []; } catch (e) { return null; }
 }
 
 /* what a check against the sources found wrong in Asana (M45); null when it can't be read, the table not being there yet included */

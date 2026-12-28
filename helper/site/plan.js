@@ -4,15 +4,20 @@
 
      wanted(deRows, jobs) → { homes, left }
         homes: one entry per home the site should show; left: [{ title, why }]
-        A home shows when it is a sale on Elliman's latest read, isn't ignored,
-        isn't another brokerage's (gvc_listed false: the team has the buyer) and
-        its listing isn't closed, off market or archived in the workspace.
+        A home shows when it is a sale Elliman has given us, isn't ignored, isn't
+        another brokerage's (gvc_listed false: the team has the buyer) and our own
+        records don't say it is over: closed, off market, archived, or gone from
+        Elliman after its exclusive ended. Dropping off Elliman's page alone never
+        takes a home down (the coordinator's rule, 2026-12-28).
      (a home with noPhoto set gets Elliman's main photo)
-     compare(items, plan) → { add, remove, update, same, prices }
+     compare(items, plan) → { add, remove, update, same, prices, kept }
         items: the site's current homes [{ id, slug, title, badge, location, link, price | priceMark, ... }]
         Matched by Elliman's listing id in the item's link, then by address, so a
         unit Elliman renames keeps its page address. Text the workspace doesn't
-        have is never blanked: it stays as the site has it.
+        have is never blanked, and a home nothing is known about is kept (kept).
+     hold(items, diff, plan, now?) → '' or why nothing may be written: an empty or
+        old read, a listing missing from the workspace's list, or more than
+        MOST_REMOVED homes coming off at once
      report(diff, plan) → plain text, with no price in it
 
    Only what Elliman shows the public leaves here: no stage name (an accepted
@@ -26,6 +31,8 @@ const SHOWN = ['Active', 'ComingSoon'].concat(CONTRACT);
 const PLACE = { NY: 'nyc', NJ: 'nj', FL: 'fl' };
 const TYPES = { 'condo': 'Condo', 'co-op': 'Co-op', 'condop': 'Co-op', 'townhouse': 'Townhouse', 'house': 'Single-Family Home',
   'single-family home': 'Single-Family Home', 'single family': 'Single-Family Home', 'commercial': 'Commercial' };
+const MOST_REMOVED = 3;        // more than this coming off in one run waits for a person
+const OLD_READ_DAYS = 3;
 const NEW_WITHIN = 2;          // built this many years ago or less reads as New Development, as the old update had it
 
 const txt = v => (v == null ? '' : String(v).trim());
@@ -91,21 +98,33 @@ function wanted(deRows, jobs, now) {
   const sales = (deRows || []).filter(d => d.kind === 'sale' && d.feed === 'featured' && d.raw);
   const day = d => txt(d.last_seen).slice(0, 10);
   const latest = sales.map(day).sort().pop() || '';
-  const homes = [], left = [], seen = new Set();
+  const today = (now || new Date()).toISOString().slice(0, 10);
+  const homes = [], left = [], seen = new Set(), missing = new Set(), shown = new Map();
+  const current = new Set(sales.filter(d => day(d) === latest).map(d => d.property_id).filter(Boolean));
+  sales.sort((a, b) => day(b).localeCompare(day(a)));
   for (const d of sales) {
     const job = byId.get(d.property_id) || null, h = home(d, job, year);
+    const gone = day(d) !== latest, ends = job && job.milestones && job.milestones.exclusiveExpiresOn;
+    if (d.property_id && !job) missing.add(d.property_id);
     let why = '';
     if (d.ignored) why = 'a second copy on Elliman, set aside in the workspace';
     else if (d.gvc_listed === false) why = 'another brokerage\'s listing (the team has the buyer)';
-    else if (job && CLOSED.indexOf(job.stage) !== -1) why = 'closed, off market or archived in the workspace';
-    else if (day(d) !== latest) why = 'not on Elliman since ' + day(d);
+    else if (job && CLOSED.indexOf(job.stage) !== -1) why = job.stage.toLowerCase() + ' in the workspace';
+    else if (gone && ends && ends.on && ends.on < today) why = 'its exclusive ended ' + ends.on + ', and Elliman has dropped it';
+    else if (gone && !job) why = 'gone from Elliman since ' + day(d) + ', and not a listing in the workspace';
+    else if (gone && (current.has(d.property_id) || day(d) < shown.get(d.property_id))) why = 'an older Elliman copy of a listing already shown';
     else if (SHOWN.indexOf(d.raw.status) === -1) why = 'Elliman gives it a status the site doesn\'t show';
     else if (seen.has(h.slug)) why = 'the same address twice on Elliman';
     if (why) { left.push({ title: h.title, listing: h.listing, why }); continue; }
-    seen.add(h.slug); homes.push(h);
+    seen.add(h.slug); homes.push(h); if (job && !shown.has(job.id)) shown.set(job.id, day(d));
+  }
+  /* a sold listing has no row left in Elliman's read: our own record says why it comes off */
+  for (const j of jobs || []) {
+    const id = txt(j.de_listing_id);
+    if (id && CLOSED.indexOf(j.stage) !== -1 && !sales.some(d => String(d.de_listing_id) === id)) left.push({ title: j.label, listing: id, why: j.stage.toLowerCase() + ' in the workspace' });
   }
   homes.sort((a, b) => a.title.localeCompare(b.title));
-  return { homes, left, latest };
+  return { homes, left, latest, missing: Array.from(missing) };
 }
 
 /* the fields compared, and the words a person reads for each */
@@ -116,7 +135,7 @@ const SAYS = Object.assign({ cover: 'a main photo', listed: 'the wrong "Listed" 
 function compare(items, plan) {
   const left = (items || []).filter(i => i.slug), taken = new Set();
   const find = h => left.find(i => !taken.has(i.id) && idIn(i.link) === h.listing) || left.find(i => !taken.has(i.id) && i.slug === h.slug);
-  const out = { add: [], remove: [], update: [], same: [], prices: [] };
+  const out = { add: [], remove: [], update: [], same: [], prices: [], kept: [] };
   for (const h of plan.homes) {
     const it = find(h);
     /* a new home with no year built goes under Resale, or it would show on neither of the site's two lists */
@@ -138,16 +157,20 @@ function compare(items, plan) {
   for (const i of left) {
     if (taken.has(i.id)) continue;
     const l = plan.left.find(x => x.listing === idIn(i.link));
-    out.remove.push({ id: i.id, title: i.title, why: l ? l.why : 'not on Elliman\'s list for the team' });
+    if (l) out.remove.push({ id: i.id, title: i.title, why: l.why });
+    else out.kept.push(i.title);
   }
   return out;
 }
 
-/* A read that came back short must never empty the site. */
-function safe(items, diff, plan) {
-  const now = (items || []).filter(i => i.slug).length;
-  if (!plan.homes.length) return 'Elliman\'s list came back empty, so nothing would be changed.';
-  if (now && diff.remove.length > now / 2) return 'More than half the site\'s homes would come off (' + diff.remove.length + ' of ' + now + '), so a person has to say yes first.';
+/* One bad or empty read must never take pages down, whoever runs it: write() in framer.js asks this again itself. */
+function hold(items, diff, plan, now) {
+  const age = (Date.parse((now || new Date()).toISOString().slice(0, 10)) - Date.parse(plan.latest || 0)) / 864e5;
+  if (!plan.homes.length) return 'Elliman\'s list came back empty.';
+  if (!(age <= OLD_READ_DAYS)) return 'Elliman was last read on ' + plan.latest + '.';
+  if (plan.missing.length) return 'The workspace\'s list came back without ' + plan.missing.length + ' of its listings.';
+  if (!items.filter(i => i.slug).length) return 'The site\'s own list came back empty.';
+  if (diff.remove.length > MOST_REMOVED) return diff.remove.length + ' homes would come off at once; more than ' + MOST_REMOVED + ' needs a person to say yes to that number.';
   return '';
 }
 
@@ -163,8 +186,9 @@ function report(diff, plan) {
     const k = Object.keys(u.set).filter(x => x !== 'badge');
     return k.length ? u.home.title + ': ' + k.map(x => SAYS[x] + (u.set[x].from && WORDS[x] ? ' (' + say(u.set[x].from) + ' to ' + say(u.set[x].to) + ')' : '')).join(', ') : '';
   }).filter(Boolean));
+  if (diff.kept.length) list('Kept, though we have no record of them', diff.kept);
   list('Still without a description', plan.homes.filter(h => !h.description).map(h => h.title));
   return L.join('\n') + '\n';
 }
 
-module.exports = { wanted, compare, safe, report, badge, priceBand, bedBand, street, slugOf, idIn, mark, WORDS };
+module.exports = { wanted, compare, hold, report, badge, priceBand, mark, MOST_REMOVED };

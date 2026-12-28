@@ -20,7 +20,7 @@ const P = require('./site/plan.js');
 async function read(client) {
   const rows = await client.select('de_listings', { kind: 'sale', feed: 'featured' },
     'de_listing_id,kind,feed,last_seen,gvc_listed,ignored,property_id,raw');
-  const jobs = await client.select('properties', { side: 'list' }, 'id,label,stage,core');
+  const jobs = await client.select('properties', { side: 'list' }, 'id,label,stage,core,de_listing_id,milestones');
   return { rows, jobs };
 }
 
@@ -29,7 +29,7 @@ async function main(argv) {
   if (!arg('--site')) throw new Error('Say which saved copy of the site to compare with: --site <file>.');
   const items = JSON.parse(fs.readFileSync(arg('--site'), 'utf8'));
   const { rows, jobs } = await read(createClient(loadConfig()));
-  const plan = P.wanted(rows, jobs), diff = P.compare(items, plan), stop = P.safe(items, diff, plan);
+  const plan = P.wanted(rows, jobs), diff = P.compare(items, plan), stop = P.hold(items, diff, plan);
   const out = arg('--out') || path.join(MAIN_EXPORTS, 'team-site', new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'));
   fs.mkdirSync(out, { recursive: true });
   const text = P.report(diff, plan) + (stop ? '\nHeld: ' + stop + '\n' : '');

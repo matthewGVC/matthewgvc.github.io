@@ -5,7 +5,10 @@
 
      open(project, key) → a connection (close with .disconnect())
      read(framer)       → [{ id, slug, title, ... }], the shape plan.compare takes
-     write(framer, project, diff) → { added, removed, updated }
+     write(framer, project, plan, ok?) → { added, removed, updated }
+        reads the site itself, compares, and stops before the first write if
+        plan.js holds it; ok.removals is the exact number of homes a person has
+        said may come off, the only hold that can be waved through
 
    The real site is refused here in code (LIVE) until Matt has seen the test
    copy and said yes. There is no publish in this file at all.
@@ -13,6 +16,8 @@
    in, never printed or saved by this file.
    ============================================================ */
 'use strict';
+
+const P = require('./plan.js');
 
 const LIVE = 'uVeeUtuw8ntxEyesqkde';
 const COLLECTION = 'Property';
@@ -65,10 +70,14 @@ async function read(framer) {
   });
 }
 
-async function write(framer, project, diff) {
+async function write(framer, project, plan, ok) {
   if (!project || String(project).indexOf(LIVE) !== -1) throw new Error('That is the real team website. Nothing was written.');
   const info = await framer.getProjectInfo();
   if (!/test copy/i.test(info.name)) throw new Error('That project isn\'t named as a test copy. Nothing was written.');
+  const now = await read(framer), diff = P.compare(now, plan);
+  const agreed = ok && ok.removals === diff.remove.length;
+  const why = P.hold(now, agreed ? Object.assign({}, diff, { remove: [] }) : diff, plan, ok && ok.now);
+  if (why) throw new Error('Held, nothing was written: ' + why);
   const col = await named(framer, COLLECTION), by = await fieldsOf(col);
   const lists = { category: await entries(framer, by[F.category]), type: await entries(framer, by[F.type]), place: await entries(framer, by[F.place]) };
   const cases = {};

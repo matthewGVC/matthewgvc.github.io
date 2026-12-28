@@ -43,6 +43,7 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .st-bad{color:var(--gvc-danger)}
 .st-said{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-bottom:10px;font-size:14px}
 #folderStep .st-line{padding:8px 0 0}
+.st-said .st-line{padding:0;font-size:inherit}
 .g-due{color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
 .s-late .g-due{color:var(--gvc-danger);font-weight:600}
 .s-done .g-name,.s-done .g-due{color:var(--gvc-text-2)}

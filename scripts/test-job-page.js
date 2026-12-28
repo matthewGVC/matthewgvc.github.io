@@ -5109,7 +5109,7 @@ function part(n) {
     check('steps: an open step has its circle, a done one and a phase have none', [await circles(), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], []]);
     await snap('circles');
     await p.click('[data-step="s1"]');
-    check('steps: it asks first, and says who may hear of it', [await lines(), await p.evaluate(() => document.activeElement.textContent)], [['Mark this done in Asana? Its person and anyone following it may get a notice.Mark it doneCancel'], 'Mark it done']);
+    check('steps: it asks first, and says who may hear of it', [await lines(), await p.evaluate(() => document.activeElement.getAttribute('role'))], [['Mark this done in Asana? Its person and anyone following it may get a notice.Mark it doneCancel'], 'group']);
     await snap('asks');
     await p.click('[data-step-no]');
     check('steps: Cancel sends nothing and goes back to the circle', [await lines(), await focused(), t.writes.length], [[], 's1', 0]);
@@ -5120,7 +5120,7 @@ function part(n) {
     check('steps: done in Asana: the counts follow, and Undo is beside it', [await text(p, '#schedCard .st-said'), await circles(), await text(p, '#schedCard .card-n'), await text(p, '#ovCard h2')], ['Done in Asana: Roofing Undo: Roofing', ['Mark done: Stairs', 'Mark done: Certificate of occupancy'], '2 of 4 done', '2 of 4 steps done']);
     await snap('done');
     await p.click('.st-said [data-step-undo]'); await settle(p);
-    check('steps: Undo asks for that tick', t.writes[1], 'POST undo_step {"p_write":"st1"}');
+    check('steps: Undo asks for that tick, and says so above the shut band of finished steps', [t.writes[1], await text(p, '#schedCard .st-said')], ['POST undo_step {"p_write":"st1"}', 'RoofingTaking the tick off in Asana']);
     Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()) });
     await p.waitForFunction(() => /Open again/.test((document.querySelector('.st-said') || {}).textContent || ''));
     check('steps: undone: the step is open again', [await circles(), await text(p, '#schedCard .card-n'), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], '1 of 4 done', []]);

@@ -400,8 +400,11 @@
       (past ? '<p class="fnote" data-earlier-here>Earlier here: ' + past + '</p>' : '');
   }
 
-  /* where the folder is, in words: "200 Fresh St, 3C" (its last two folders; a home's own year folder with the home) */
-  function nameOf(r) { return String(r.drive_folder).split('/').slice(1).slice(-2).join(', ') || String(r.drive_folder); }
+  /* where the folder is, in words: "200 Fresh St, 3C" (its last two folders, and one more for a home's own year folder: "200 Fresh St, 3C, 2026 listing") */
+  function nameOf(r) {
+    var s = String(r.drive_folder).split('/').slice(1), year = global.GVC_DRIVE_RULES.LISTING_FOLDER.test(s[s.length - 1] || '');
+    return s.slice(year ? -3 : -2).join(', ') || String(r.drive_folder);
+  }
 
   function html(ctx) {
     var r = ctx.row, m = mode(ctx), esc = ctx.esc;

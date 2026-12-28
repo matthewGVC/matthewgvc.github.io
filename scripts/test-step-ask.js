@@ -15,7 +15,8 @@ function page(o) {
   const calls = [], drawn = { n: 0 }, w = { document: { querySelector: () => null, getElementById: () => null }, GVC_ASANA_FIX: FX, __stepPollMs: 15, GVC_JP: { redraw: () => { drawn.n++; } }, setTimeout, clearTimeout, Promise };
   w.GVC_PROPS = { call: (p, init) => { calls.push([p, init]);
     if (/\/rpc\//.test(p)) return o.refuse ? Promise.reject(new Error(o.refuse)) : Promise.resolve(o.answer);
-    return Promise.resolve(/sync_state/.test(p) ? [o.sw === undefined ? { kind: 'step-write', ok: true, checked_at: ago(1), detail: 'on:NYC,NJ' } : o.sw].filter(Boolean) : /sync_runs/.test(p) ? [{ started_at: o.read || ago(20) }] : JSON.parse(JSON.stringify(o.rows || []))); } };
+    const ans = (/sync_state/.test(p) ? [o.sw === undefined ? { kind: 'step-write', ok: true, checked_at: ago(1), detail: 'on:NYC,NJ' } : o.sw].filter(Boolean) : /sync_runs/.test(p) ? [{ started_at: o.read || ago(20) }] : JSON.parse(JSON.stringify(o.rows || [])));
+    return /asana_writes/.test(p) && o.hold ? o.hold.then(() => ans) : Promise.resolve(ans); } };
   w.window = w; vm.runInNewContext(SRC, w);
   return { A: w.GVC_JP.stepAsk, calls, drawn };
 }
@@ -68,6 +69,23 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   check('an Undo that failed says why, on the finished step', /could not be updated: someone has changed it/.test(p.A.under(p.c, T)), true);
   p = await open({ rows: [tick({ status: 'waiting', asked_at: ago(12), done_at: null })] }); const m = p.calls.length; await wait(50);
   check('after ten minutes it says to check Asana and stops asking', [/Check Asana/.test(p.A.under(p.c, p.t[0])), p.calls.length], [true, m]);
+
+  // the step sits among the finished ones, in a shut band: how its Undo goes is said at the top of the card
+  const fin = () => dev({ row: { id: 'd1', market: 'NJ', schedule: { tasks: [{ gid: '5', name: 'Pour', completed: true }] } } }), back = tick({ id: 'w2', status: 'waiting', value: { done: false }, asked_at: ago(0), done_at: null });
+  const u = { answer: back, rows: [tick({})] }; p = await open(u, fin()); await press(p, 'data-step-undo:w1');
+  check('Undo: the top of the card says it is on its way, once', [/Taking the tick off/.test(p.A.said(p.c)), p.A.under(p.c, T)], [true, '']);
+  u.rows = [tick({ id: 'w2', status: 'failed', value: { done: false }, error: 'someone has changed it in Asana since. Change it there', asked_at: ago(0), done_at: ago(0) }), tick({})]; await wait(60);
+  check('and why, when it fails', /could not be updated: someone has changed it/.test(p.A.said(p.c)), true);
+  p = await open({ refuse: 'too late', rows: [tick({})] }, fin()); await press(p, 'data-step-undo:w1');
+  check('and when the database refuses', /role="alert"/.test(p.A.said(p.c)), true);
+
+  // a second step asked for while the first one's read is still out
+  let let2; const slow = { answer: row, rows: [] }; p = await open(slow, dev({ row: { id: 'd1', market: 'NJ', schedule: { tasks: [{ gid: '5', name: 'Pour', completed: false }, { gid: '6', name: 'Frame', completed: false }] } } }));
+  press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
+  slow.hold = new Promise(r => { let2 = r; }); slow.rows = [row]; await wait(40);
+  slow.answer = tick({ id: 'w9', task_gid: '6', status: 'waiting', seen: null, asked_at: ago(0), done_at: null }); press(p, 'data-step:6'); await press(p, 'data-step-yes:6');
+  let2(); await wait(5);
+  check('an older read never drops a newer ask', /Going to Asana/.test(p.A.under(p.c, p.t[1])), true);
 
   const home = { table: 'properties', kind: 'listing', esc, me: { role: 'ops' }, see: { can: () => true }, row: { id: 'p1', market: 'NYC' } }, F = { asana_field: 'Create New Folder in Teams Files', task_gid: '77' };
   p = page({ rows: [tick(F)] }); p.A.wireFolder({ querySelectorAll: () => [] }, home); await wait(5);

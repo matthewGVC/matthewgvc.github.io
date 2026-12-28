@@ -204,7 +204,6 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .logf #noteText{flex:1 1 200px}
 .logf select{flex:0 1 auto;max-width:100%}
 @media (min-width:721px){ .logf .b.sm{height:36px} }   /* as tall as the box beside it */
-.path{font-family:var(--mono);font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
 .ck-block{margin-top:14px}
 .ck-block h3{font-family:var(--sans-display);font-weight:800;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-soft);margin-bottom:4px}
 .ck-block ul{list-style:none;margin:0;padding:0}
@@ -1158,7 +1157,6 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   }
 
   /* S13: the folder's Drive link, from the helper, else last night's scan, else the G: path (GVC_JP.drive) */
-  function gPath() { return JP.drive.gPath(state.row); }
 
   /* a save or a read draws the page again: the focus goes back to the control it was on, else to that card. Kept from the last one focused, as a
      button switched off while it saves has already lost it; a click on nothing in particular lets it go */

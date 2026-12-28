@@ -27,7 +27,7 @@
   function going(w) { return !!w && (w.status === 'waiting' || w.status === 'working'); }
   /* a page can hold both, a house and its development: each keeps its own state */
   function unit() {
-  var st = { row: null, rows: [], on: false, read: false, open: null, busy: null, msg: {}, last: null, timer: null };
+  var st = { row: null, rows: [], on: false, read: false, open: null, busy: null, msg: {}, last: null, undoing: null, timer: null };
   function ready(ctx) { return st.row === ctx.row && st.read && may(ctx); }
   function newest(gid) { return st.rows.filter(function (w) { return String(w.task_gid) === String(gid); })[0] || null; }
   function lastDone(gid) {
@@ -60,14 +60,19 @@
   }
   function under(ctx, t) {
     if (!isDev(ctx) || !ready(ctx)) return '';
-    if (t.completed) { var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + standing(ctx, t.gid) : standing(ctx, t.gid); }
+    if (t.completed) { if (st.undoing === t.gid && standing(ctx, t.gid)) return ''; var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + standing(ctx, t.gid) : standing(ctx, t.gid); }
     if (st.open !== t.gid) return standing(ctx, t.gid);
-    return '<div class="st-line" role="group" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
+    return '<div class="st-line" role="group" tabindex="-1" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
       '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' + (st.msg[t.gid] ? standing(ctx, t.gid) : '');
   }
   function said(ctx) {
-    if (!isDev(ctx) || !ready(ctx) || !st.last) return '';
+    if (!isDev(ctx) || !ready(ctx)) return '';
+    if (st.undoing) {   // the step is among the finished ones, in a shut band: how its Undo goes is said up here
+      var how = standing(ctx, st.undoing), of = lastDone(st.undoing);
+      if (how) return '<div class="st-said">' + (of ? '<span>' + ctx.esc(of.asana_field) + '</span>' : '') + how + '</div>';
+    }
+    if (!st.last) return '';
     var w = st.last, u = w.value.done ? undoable(w.task_gid) : null;
     return '<div class="st-said" role="status" tabindex="-1">' + ctx.esc((w.value.done ? 'Done in Asana: ' : 'Open again in Asana: ') + w.asana_field) + (u ? ' ' + undoBtn(ctx, u) : '') + '</div>';
   }
@@ -84,7 +89,7 @@
   function begin(ctx, redraw) {
     if (st.timer) clearTimeout(st.timer);
     var kept = st.row && st.row.id === ctx.row.id ? st : {};
-    st = { row: ctx.row, rows: [], on: false, read: false, open: kept.open || null, busy: kept.busy || null, msg: kept.msg || {}, last: kept.last || null, timer: null };
+    st = { row: ctx.row, rows: [], on: false, read: false, open: kept.open || null, busy: kept.busy || null, msg: kept.msg || {}, last: kept.last || null, undoing: kept.undoing || null, timer: null };
     var mine = st;
     Promise.all([reads(ctx), call('/rest/v1/sync_state?kind=eq.' + STEP().KIND + '&select=kind,checked_at,ok,detail'),
       isDev(ctx) ? call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1') : []]).then(function (r) {
@@ -108,12 +113,14 @@
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
     var on = st.rows.filter(function (w) { return going(w) && age(w.asked_at) < 10 * MIN; });
     if (!on.length) return;
-    var mine = st;
+    var mine = st, had;
     st.timer = setTimeout(function () {
       if (st !== mine) return;
+      had = mine.rows.slice();
       reads(ctx).then(function (rows) {
         if (st !== mine) return;
-        mine.rows = rows || [];
+        rows = rows || [];
+        mine.rows = mine.rows.filter(function (w) { return had.indexOf(w) === -1 && !rows.some(function (x) { return x.id === w.id; }); }).concat(rows);   // asked while this read was out: kept
         var done = on.map(function (w) { return mine.rows.filter(function (x) { return x.id === w.id; })[0]; }).filter(function (w) { return w && !going(w); });
         done.filter(function (w) { return w.status === 'done'; }).forEach(function (w) { mine.last = w; if (isDev(ctx)) lay(ctx, w); });
         if (done.length || !on.some(function (w) { return age(w.asked_at) < 10 * MIN; })) { if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw(); }
@@ -125,10 +132,10 @@
   function send(ctx, gid, fn, args, redraw) {
     if (st.busy || preview(ctx)) return Promise.resolve();
     var mine = st;
-    st.busy = gid; delete st.msg[gid]; st.last = null; redraw();
+    st.busy = gid; delete st.msg[gid]; st.last = null; st.undoing = fn === 'undo_step' ? gid : null; redraw();
     return call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args) }).then(function (w) {
       w = Array.isArray(w) ? w[0] : w;
-      if (st !== mine) { st.busy = null; if (JP.redraw) JP.redraw(); return; }
+      if (st !== mine) { st.busy = null; st.row = null; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
       mine.busy = null; mine.open = null;
       if (w) mine.rows.unshift(w);
       redraw(); follow(ctx, redraw); land(ctx);
@@ -137,7 +144,7 @@
     });
   }
   /* the button that was pressed is gone: a keyboard or a screen reader goes on from what was said */
-  function land(ctx) { var x = global.document.querySelector((isDev(ctx) ? '#schedCard' : '#folderStep') + ' .st-line[tabindex]'); if (x) x.focus({ preventScroll: true }); }
+  function land(ctx) { var x = global.document.querySelector((isDev(ctx) ? '#schedCard' : '#folderStep') + ' .st-line[role="status"], ' + (isDev(ctx) ? '#schedCard' : '#folderStep') + ' .st-line[role="alert"]'); if (x) x.focus({ preventScroll: true }); }
   function wireUndo(host, ctx, redraw) {
     host.querySelectorAll('[data-step-undo]').forEach(function (b) {
       b.addEventListener('click', function () {
@@ -155,7 +162,7 @@
       b.addEventListener('click', function () {
         var gid = b.dataset.step, shut = st.open === gid;
         st.open = shut ? null : gid; delete st.msg[gid]; redraw();
-        to(shut || preview(ctx) ? '[data-step="' + gid + '"]' : '[data-step-yes]');
+        to(shut || preview(ctx) ? '[data-step="' + gid + '"]' : '.st-line[role="group"]');   // the question, not its button: a held Enter answers nothing
       });
     });
     host.querySelectorAll('[data-step-no]').forEach(function (b) { b.addEventListener('click', function () { var gid = st.open; st.open = null; redraw(); to('[data-step="' + gid + '"]'); }); });
@@ -168,7 +175,7 @@
     var w = st.rows[0], gid = w && w.task_gid;
     if (!w) return '';
     var u = undoable(gid);
-    return (u ? line('Ticked in Asana: ' + ctx.esc(u.asana_field), undoBtn(ctx, u)) : '') + (going(w) || st.msg[gid] || (w.status === 'failed' && !w.value.done) ? standing(ctx, gid) : '');
+    return (st.last && st.last.value.done === false ? line('Open again in Asana: ' + ctx.esc(st.last.asana_field), '', 'status') : '') + (u ? line('Ticked in Asana: ' + ctx.esc(u.asana_field), undoBtn(ctx, u)) : '') + (going(w) || st.msg[gid] || (w.status === 'failed' && !w.value.done) ? standing(ctx, gid) : '');
   }
   function wireFolder(host, ctx) {
     if (isDev(ctx) || ctx.kind !== 'listing' || !may(ctx)) return;

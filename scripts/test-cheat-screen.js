@@ -488,7 +488,7 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   t = await open({ path: '/workspace/cheat-sheet/?listing=2-sample-court-2b' });
   p = t.page;
   check('a listing with no place: no "Building page" link, no pied-a-terre line', [await p.$('#csBuildingLink'), await p.$('#csPied')], [null, null]);
-  check('...its own facts still fall in the right half: price and beds in The apartment, property type in The building', await p.evaluate(() => [[...document.querySelectorAll('#csApartment dt')].map(d => d.textContent), [...document.querySelectorAll('#csBuilding dt')].map(d => d.textContent)]), [['Price', 'Beds'], ['Property type']]);
+  check('...its own facts still fall in the right half: price and beds in The apartment, property type in The building', await p.evaluate(() => [[...document.querySelectorAll('#csApartment dt')].map(d => d.textContent), [...document.querySelectorAll('#csBuilding dt')].map(d => d.textContent)]), [['Price', 'Beds', 'Maintenance'], ['Property type']]);
   await t.ctx.close();
   // no listing open: no bar (as no seller block)
   t = await open({});

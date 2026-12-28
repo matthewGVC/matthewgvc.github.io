@@ -838,7 +838,7 @@ function part(n) {
   check('guide lines: no page errors', t.errors, []);
   check('guide lines: M30 reads Fix in Asana, names Matt, and links to its card', [(await text(mp, '.mline[data-key="M30"] a.fix')).trim(), (await text(mp, '.mline[data-key="M30"] .ovf-m .names')).includes('Matt'),
     await mp.$eval('.mline[data-key="M30"] a[href*="guide/"]', a => [a.textContent, a.getAttribute('href'), a.target])], ['Fix in Asana ↗', true, ['How we name and file', '../guide/#nyc-unit', '']]);
-  check('guide lines: M32 reads Fix on Drive', (await text(mp, '.mline[data-key="M32:p1"] .fix')).trim(), 'Fix on Drive');
+  check('guide lines: M32 reads To fix on Drive', (await text(mp, '.mline[data-key="M32:p1"] .fix')).trim(), 'To fix on Drive');
   check('guide lines: none of M30, M31, M32 reads Fix in the workspace', (await text(mp, '.mg')).includes('Fix in the workspace'), false);
   check('guide lines: the card header never says Asana names Matt', (await text(mp, '.mg[data-kind="job"] .who')).includes('Asana names'), false);
   await t.ctx.close();
@@ -856,9 +856,9 @@ function part(n) {
     /* Beta beside the name (Matt, 2026-12-17): on a phone beside the monogram, on a wide screen beside "GVC Workspace", hidden on the narrow rail */
     const beta = () => spp.evaluate(() => { const b = document.querySelector('.brand .beta'); if (!b) return null; const r = b.getBoundingClientRect(), side = document.querySelector('.top').getBoundingClientRect();
       return [b.textContent, getComputedStyle(b).textTransform, r.width > 0, r.right <= side.right + 1]; });
-    check('Beta: on a phone, shown beside the monogram', await beta(), ['Beta', 'uppercase', true, true]);
+    check('Beta: on a phone, shown beside the monogram', await beta(), ['Beta', 'none', true, true]);
     await spp.setViewportSize({ width: 1440, height: 900 });
-    check('Beta: on a wide screen, shown inside the side panel', await beta(), ['Beta', 'uppercase', true, true]);
+    check('Beta: on a wide screen, shown inside the side panel', await beta(), ['Beta', 'none', true, true]);
     await spp.setViewportSize({ width: 900, height: 900 });
     check('Beta: hidden on the narrow rail with the name', await spp.$eval('.brand .beta', b => b.getBoundingClientRect().width), 0);
     await spp.setViewportSize({ width: 375, height: 812 });
@@ -2026,14 +2026,14 @@ function part(n) {
     const k2 = await keyOf(tk.page, '20 Sample Ave 7B');
     check('key date, soon: the next date ahead, in its planned wording', [k2.cls, k2.text], ['pj-d soon', 'Board interview ' + await fmt(tk.page, dayAt(3))]);
     const k3 = await keyOf(tk.page, '12 Sample Lane');
-    check('key date, soft: nothing to act on says how long it has been active, the heading having said Active', [k3.cls, k3.text], ['pj-d soft', 'Since ' + await fmt(tk.page, dayAt(-20))]);
+    check('key date, soft: nothing to act on says how long it has been active, in full', [k3.cls, k3.text], ['pj-d soft', 'Active since ' + await fmt(tk.page, dayAt(-20))]);
     const k4 = await keyOf(tk.page, '90 Pitch St 11B');
     check('key date: a pitch nobody has touched says for how long, with the day it was pitched behind it', [k4.cls, /^No change in \d+ days$/.test(k4.text), (await tk.page.$eval('.pj-q', e => e.title)).includes('Pitched ' + await fmt(tk.page, '2026-08-04'))], ['pj-d soft pj-q', true, true]);
     const k5 = await keyOf(tk.page, '619 Example Ave');
     check('key date, next: a development shows its next step', [k5.cls, k5.text.startsWith('Next: Permits')], ['pj-d soon', true]);
     const k6 = await keyOf(tk.page, '<img src=x onerror="window.__xss=1">');
     check('key date: a date past two weeks still shows on the row, in the quiet colour (the card leaves it out)', [k6.cls, k6.text], ['pj-d soft', 'Listing ' + await fmt(tk.page, dayAt(20))]);
-    check('warn words, owner: No folder, Folder moved, none when the links are fine; the error count is on the row', [k2.warn, k3.warn, k1.warn, k1.errs], ['No folder', 'Folder moved', '', '4 errors']);
+    check('warn words, owner: No folder, Folder moved, none when the links are fine; the error count is on the row', [k2.warn, k3.warn, k1.warn, k1.errs], ['No folder', 'Folder moved', '', '4 to fix']);
     check('overview: a row is one line: thumb, name, date, meta, faces, errors, and no track, per-row date list, ticks, or construction bar', await tk.page.$$eval('#jobs .pj', els => [els.every(e => e.querySelector('.thumb') && e.querySelector('.pj-n b') && e.querySelector('.pj-d') && e.querySelector('.pj-m')),
       els.filter(e => e.querySelector('.track, .dates, .dmk, .pj-sync, .cons, .prog')).length, document.querySelectorAll('.own-end').length]), [true, 0, 0]);
     /* the owner's cards: what is late in Needs you, oldest first and red; every date in the next two weeks beside it */
@@ -2110,7 +2110,7 @@ function part(n) {
     const a2 = await keyOf(tk.page, '20 Sample Ave 7B'), a5 = await keyOf(tk.page, '55 Other St'), a1 = await keyOf(tk.page, '100 Example St 4A');
     check('warn words, agent: none on any job, their own included (the warn words are Errors lines)', [a2.warn, a5.warn, a1.warn], ['', '', '']);
     check('error counts, agent: none on a job that is not theirs (the owner sees 4 on 100 Example St)', [a1.errs, a2.errs, await tk.page.$$eval('#jobs .pj-e', e => e.length)], ['', '', 0]);
-    check('the cards, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page)).map(x => x[0]), (await text(tk.page, '#up .ln')).includes('Open house'), await text(tk.page, '#need')], [['20 Sample Ave 7B', '20 Sample Ave 7B'], true, 'Nothing needs you.']);
+    check('the cards, agent: their own showing from the Calendar and their own date; no red line for another agent\'s late closing', [(await upLines(tk.page)).map(x => x[0]), (await text(tk.page, '#up .ln')).includes('Open house'), await text(tk.page, '#need')], [['20 Sample Ave 7B', '20 Sample Ave 7B'], true, 'No closing or exclusive is late, and no showing feedback to give.']);
     check('agent: the rest of the team\'s dates are one closed line under the list, late ones first', [await text(tk.page, '#teamDates summary'), await tk.page.$eval('#teamDates details', d => d.open), (await upLines(tk.page, '#teamDates .ln')).map(x => x[0] + '|' + x[2])],
       ['The rest of the team\'s dates 3', false, ['100 Example St 4A|true', '55 Other St|true', '55 Other St|false']]);
     const calUrls = tk.urls.filter(u => /calendar_events/.test(u) && !/kind=eq\.listing_showing/.test(u));   // the past showings that need feedback are section 13's
@@ -2438,7 +2438,7 @@ function part(n) {
 
     /* the owner: the whole book, newest first, one line a listing */
     t = await open(browser, { rows: SR() });
-    check('since, owner: one line a listing, newest first, three before the fold and the rest behind it, under "Last 7 days"', [await lines(t.page), await every(t.page), await head(t.page), await text(t.page, '#sinceList button')], [OWNER_LINES.slice(0, 3), OWNER_LINES, 'Last 7 days', '2 more']);
+    check('since, owner: one line a listing, newest first, three before the fold and the rest behind it, under "Last 7 days"', [await lines(t.page), await every(t.page), await head(t.page), await text(t.page, '#sinceList button')], [OWNER_LINES.slice(0, 3), OWNER_LINES, 'Last 7 days', 'Show 2 more']);
     check('since: the last of the three cards, once',
       await t.page.evaluate(() => { const s = document.getElementById('since'); return [s.parentNode.id, s.previousElementSibling.id, s.nextElementSibling, s.tagName, s.classList.contains('card'), document.querySelectorAll('#since').length]; }),
       ['cards', 'upCard', null, 'SECTION', true, 1]);
@@ -2542,7 +2542,7 @@ function part(n) {
     /* three lines, then a fold that stays open; never more than twenty */
     const MANY = (n, mine) => { const R = rowsFor({ changes: [] }); for (let i = 0; i < n; i++) { const id = 'm' + String(i).padStart(2, '0'); R.properties.push(L(id, (i + 1) + ' Many Mews', mine ? { core: { address: (i + 1) + ' Many Mews', agentIds: ['katie-cook'] } } : {})); R.changes.push(ch(id, 'beds', 1 + i / 100)); } return R; };
     t = await open(browser, { rows: MANY(23), viewport: { width: 375, height: 812 } });
-    check('since, 23 listings changed: three lines and "17 more"', [(await lines(t.page)).length, (await lines(t.page))[0], await text(t.page, '#sinceList button'), await visible(t.page, '#sinceList button')], [3, '1 Many Mews 1 detail updated', '17 more', true]);
+    check('since, 23 listings changed: three lines and "Show 17 more"', [(await lines(t.page)).length, (await lines(t.page))[0], await text(t.page, '#sinceList button'), await visible(t.page, '#sinceList button')], [3, '1 Many Mews 1 detail updated', 'Show 17 more', true]);
     check('since, on a phone: every line and the fold are at least 44px high, and nothing scrolls sideways',
       [await t.page.$$eval('#sinceList a, #sinceList button', els => els.filter(e => e.offsetParent).map(e => Math.round(e.getBoundingClientRect().height)).filter(h => h < 44)), await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)], [[], true]);
     await t.page.click('#sinceList button');
@@ -2557,10 +2557,10 @@ function part(n) {
     check('since, a person with no Resell page: "and more" is plain text', [(await lines(t.page))[20], await t.page.$$eval('#sinceList > a:last-child', e => e.length)], ['and more', 0]);
     await t.ctx.close();
     t = await open(browser, { rows: MANY(6) });
-    check('since, six: "3 more", and no "and more" behind it', [await text(t.page, '#sinceList button'), (await every(t.page)).length, (await lines(t.page)).length], ['3 more', 6, 3]);
+    check('since, six: "3 more", and no "and more" behind it', [await text(t.page, '#sinceList button'), (await every(t.page)).length, (await lines(t.page)).length], ['Show 3 more', 6, 3]);
     await t.ctx.close();
     t = await open(browser, { rows: MANY(4) });
-    check('since, four: always three, then the rest', [(await lines(t.page)).length, await text(t.page, '#sinceList button')], [3, '1 more']);
+    check('since, four: always three, then the rest', [(await lines(t.page)).length, await text(t.page, '#sinceList button')], [3, 'Show 1 more']);
     await t.ctx.close();
     t = await open(browser, { rows: MANY(3) });
     check('since, three: no fold', [(await lines(t.page)).length, await t.page.$('#sinceList button')], [3, null]);

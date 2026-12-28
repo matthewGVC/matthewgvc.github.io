@@ -577,7 +577,7 @@ function part(n) {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
     check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier',
-      await p.$$eval('#calBoard > *', els => els.map(e => e.id)), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox']);
+      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox']);
     check('the first part\'s heading', await text(p, '#shows-h'), 'Showings and open houses');
     check('the first part holds only showings, buyer-side showings and open houses, day by day', await inDays(p), ['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing']);
     check('rows in the first part keep their kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Buyer-side showing', 'Open house', 'Showing']);
@@ -730,21 +730,25 @@ function part(n) {
 
   const phoneRows = richRows();
   phoneRows.calendar_events.push(mk('m5', 2, { title: 'M5 ' + 'x'.repeat(90), kind: 'other_work', location: 'y'.repeat(120) }), mk('m6', 2, { title: 'M6 link', kind: 'other_work', location: 'https://us02web.zoom.us/j/' + '1'.repeat(80) + '?pwd=' + 'z'.repeat(80) }));
+  phoneRows.calendar_events.push(mk('c9', 1, { title: 'C9 called off', kind: 'listing_showing', cancelled: true }));
   t = await open(browser, { members: OWNER, phone: true, rows: phoneRows });
   p = t.page;
+  check('375 px: two weeks of days from this week\'s Sunday, the past ones can\'t be tapped, and today is marked once', await p.$$eval('#cw button', bs => [bs.length, new Date(bs[0].dataset.day + 'T00:00:00Z').getUTCDay(), bs.filter(b => b.classList.contains('now')).length, bs.slice(0, bs.findIndex(b => b.classList.contains('now'))).every(b => b.disabled)]), [14, 0, 1, true]);
+  check('375 px: a showing called off is never shown as if it were on', await p.$$eval('.cal-row[data-key="c9"] small', e => e.every(x => x.textContent.startsWith('Cancelled'))), true);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });
   await p.click('#meetBox > summary');
-  await p.click('.cal-row[data-key="m5"] .cal-t');
+  await p.click('.cal-row[data-key="m5"] [data-tog]');
   check('375 px, Meetings open: no sideways scroll, nothing wider than the screen', await p.evaluate(() => {
     const W = document.documentElement.clientWidth, out = [];
     document.querySelectorAll('body *').forEach(e => { const r = e.getBoundingClientRect(); if (r.width && (r.right > W + 0.5 || r.left < -0.5) && !e.closest('.seg')) out.push(e.tagName + '.' + e.className); });
     return [document.documentElement.scrollWidth <= 376, out];
   }), [true, []]);
-  check('375 px: a row\'s title has the whole line, with the faces up beside the time', await p.$$eval('.cal-row', rs => rs.filter(r => r.querySelector('.cal-side') && r.querySelector('.cal-side').getClientRects().length && r.querySelector('.cal-what').getClientRects().length).map(r => { const b = s => r.querySelector(s).getBoundingClientRect(); return b('.cal-side').bottom <= b('.cal-what').top + 1 && b('.cal-what').width > r.getBoundingClientRect().width * 0.8; }).every(Boolean)), true);
+  check('375 px: a row is its photo or sign, its name with the kind and time under it, then the faces, none over another', await p.$$eval('.cal-row .cp', rs => rs.filter(r => r.getClientRects().length).map(r => { const x = [...r.children].map(e => e.getBoundingClientRect()); return x.length >= 2 && x.every((b, i) => !i || b.left >= x[i - 1].right - 1); }).reduce((a, b) => [a[0] + 1, a[1] && b], [0, true])).then(r => [r[0] > 3, r[1]]), [true, true]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375.png' });
   check('375 px: four tabs and More along the bottom, Calendar current', await p.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length); return [on.map(a => a.title), on.filter(a => a.getAttribute('aria-current') === 'page').map(a => a.title)]; }), [['Overview', 'Resell', 'New Dev', 'Calendar', 'More'], ['Calendar']]);
   check('375 px: Meetings is open, with its rows', [await p.$eval('#meetBox', e => e.open), await p.isVisible('.cal-row[data-key="m6"]')], [true, true]);
   check('375 px: the touch targets are 40 px or more (filters, Meetings, both Show buttons, feedback count, titles and links)',
-    await p.$$eval('#agent, #mkt button, #meetBox > summary, #later, #earlier, .cal-n, button.cal-t, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
+    await p.$$eval('#agent, #mktPick, #cw button, #meetBox > summary, #later, #earlier, .cal-row .cp, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
   check('no em or en dash shown', (await p.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
   await t.ctx.close();
 

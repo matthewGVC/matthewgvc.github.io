@@ -200,6 +200,9 @@ function check(name, got, want) {
     await p.waitForFunction(() => document.querySelectorAll('.todo-sec').length === 2, null, { timeout: 3000 }).catch(() => {});
     check('to-do: Enter in the new section\'s name adds it', [await p.$$eval('.todo-sec h2', e => e.map(x => x.textContent)), await status(), errors], [['Work', 'Errands'], '', []]);
     check('to-do: a save that worked leaves the one that didn\'t', await p.$$eval('.todo-item.unsaved .body', e => e.map(x => x.textContent)), ['Third']);
+    down = true; await p.click('.todo-item.unsaved .btn'); await p.waitForFunction(() => /didn't save/.test(document.getElementById('status').textContent), null, { timeout: 3000 }).catch(() => {});
+    check('to-do: Try again that fails too leaves the one line, ready to try once more', await p.$$eval('.todo-item.unsaved .btn', e => e.map(b => [b.textContent, b.disabled])), [['Not saved. Try again', false]]);
+    down = false;
     await p.click('.todo-item.unsaved .btn'); await p.waitForFunction(() => !document.querySelector('.todo-item.unsaved'), null, { timeout: 3000 }).catch(() => {});
     check('to-do: Try again saves it, once', (await items()).filter(t => t === 'Third').length + ' ' + await p.$$eval('.todo-item.unsaved', e => e.length), '1 0');
     await ctx.close();

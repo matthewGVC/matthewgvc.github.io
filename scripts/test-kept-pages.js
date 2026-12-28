@@ -33,7 +33,7 @@ async function tab(browser, who) {
     if (kept) asks.push([t, q.get('select') === 'id,xmin' ? 'versions' : 'rows', rows.length]);
     return json(r, rows.map(x => (q.get('select') === 'id,xmin' ? { id: x.id, xmin: x.xmin } : kept ? x : Object.assign({}, x, { xmin: undefined }))));
   });
-  await page.route('**/auth/v1/user', r => json(r, { id: as.who, email: as.who + '@example.com' }));
+  await page.route('**/auth/v1/**', r => json(r, /\/user$/.test(new URL(r.request().url()).pathname) ? { id: as.who, email: as.who + '@example.com' } : {}));
   await page.route('http://localhost:47610/**', r => r.abort());
   await page.route('http://127.0.0.1:47610/**', r => r.abort());
   const signIn = w => { as.who = w; return page.evaluate(s => localStorage.setItem('gvc.props.session', s), JSON.stringify({ access_token: jwt(w), refresh_token: 'r', expires_at: Date.now() + 1e8 })); };

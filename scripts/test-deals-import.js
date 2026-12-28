@@ -110,11 +110,8 @@ const FILES = () => ({
 
   /* ---------- a deal that fell through: its record is never changed (0065) ---------- */
   {
-    const NAMES = [];   // every case: [old buyer, new buyer, 'new' | 'back' when the new one signs after the fall]
-    for (const [a, b] of [['Wei Chen', 'Amy Chen'], ['Pat Roe Revocable Trust', 'Lou Doe Revocable Trust'], ['Alpha Holdings LLC', 'Zeta Holdings LLC'], ['Alpha L.L.C.', 'Zeta L.L.C.'], ['Pat Roe, as Trustee', 'Lou Doe, as Trustee'], ['Pat Roe, Esq.', 'Lou Doe, Esq.'],
-      ['Pat Roe IV', 'Lou Doe IV'], ['Doe, Jane', 'Roe, Jane'], ['Pat Roe Sr.', 'Pat Roe Jr.'], ['J Chen', 'Jane Chen'], ['Pat Roe and Lou Roe', 'Pat Roe and Sam Doe'], ['Pat Roe', 'Pat Roe LLC'], ['', 'Kim New']]) NAMES.push([a, b, 'new']);
-    for (const [a, b] of [['Kim Buyer', 'Kimberly Buyer'], ['Pat Roe', 'PAT ROE'], ['Sam O\'Example', 'Sam O\u2019Example'], ['Pat Roe and Lou Doe', 'Lou Doe & Pat Roe'], ['Pat Roe', 'Pat Roe and Lou Doe'], ['Pat Q. Roe', 'Pat Roe'], ['Alpha Holdings, LLC', 'Alpha Holdings L.L.C.']]) NAMES.push([a, b, 'back']);
-
+    const NAMES = [['Wei Chen', 'Amy Chen'], ['Paul Kim', 'Paula Kim'], ['John A. Smith', 'John B. Smith'], ['Mr. Lee', 'Mrs. Lee'], ['Pat Roe Revocable Trust', 'Lou Doe Revocable Trust'], ['Alpha Holdings LLC', 'Zeta Holdings LLC'], ['PHD 200 Example LLC', 'MS 200 Example LLC'], ['Doe, Jane', 'Roe, Jane'],
+      ['Pat Roe Sr.', 'Pat Roe Jr.'], ['Pat Roe and Lou Roe', 'Pat Roe and Sam Doe'], ['Pat Roe', 'Pat Roe LLC'], ['Kim Buyer', 'Kimberly Buyer'], ['', 'Kim New'], ['Jo Buyer', 'TBD']];   // [old buyer, new buyer]: any difference at all
     const FELL = '2026-12-02T03:00:00Z';   // 1 December in New York
     const start = async (buyer, o) => {
       backup('supabase-backup-fell', 5, { deal_records: 0, deal_parties: 0 });
@@ -127,14 +124,15 @@ const FILES = () => ({
     const AT = { buyer: 4, price: 7, signed: 11 }, OLD = 'One (fell through 1 Dec 2026)';
     check('the made-up sheet has its rows where this test writes them', await start('Jo Buyer').then(s => [s.tab[AT.buyer][0], s.tab[AT.price][0], s.tab[AT.signed][0]]), ['Purchaser(s):', 'Sales Price:', 'Signed Contract:']);
 
-    for (const [a, b, want] of NAMES) {
+    for (const [a, b] of NAMES) {
       const s = await start(a), was = JSON.stringify(s.recs()[0].slice(3));
-      s.tab[AT.buyer][1] = b; s.tab[AT.price][1] = 2000000; let n = await s.go();
-      const one = [n.setAside, n.kept, JSON.stringify(s.recs()[0].slice(3)) === was, s.recs()[0][1]];
-      s.tab[AT.signed][1] = '12/20/2026'; n = await s.go(); const r = s.recs();
-      if (want === 'new') check('another buyer, "' + a + '" then "' + b + '": the first record keeps every fact and its mark, signed or not', [one, r.length, r[0].slice(0, 3), JSON.stringify(r[0].slice(3)) === was, r[1]],
-        [[1, 0, true, true], 2, [OLD, true, true], true, ['One', false, false, '2026-12-20', 2000000, [b]]]);
-      else check('the same buyer, "' + a + '" then "' + b + '": left alone until a contract signed after the fall, then one record with no mark', [one, n.backOn, r], [[0, 1, true, true], 1, [['One', false, false, '2026-12-20', 2000000, [b]]]]);
+      s.tab[AT.buyer][1] = b; s.tab[AT.price][1] = 2000000; const n = await s.go(), one = [n.setAside, s.recs().length, JSON.stringify(s.recs()[0].slice(3)) === was];
+      s.tab[AT.signed][1] = '12/20/2026'; await s.go(); const r = s.recs();
+      check('"' + a + '" then "' + b + '": the first record keeps every fact and its mark, before the new contract and after', [one, r.length, r[0].slice(0, 3), JSON.stringify(r[0].slice(3)) === was, r[1]], [[1, 2, true], 2, [OLD, true, true], true, ['One', false, false, '2026-12-20', 2000000, [b]]]);
+    }
+    for (const who of ['Jo Buyer', 'TBD']) {   // the very same words: another "TBD", or the same buyer back on
+      const s = await start(who); s.tab[AT.signed][1] = '12/20/2026'; s.tab[AT.price][1] = 2000000; const n = await s.go();
+      check('the same words with a contract signed after the fall, "' + who + '": a new record, and the first is whole', [n.setAside, s.recs()], [1, [[OLD, true, true, '2026-11-03', 1000000, [who]], ['One', false, false, '2026-12-20', 2000000, [who]]]]);
     }
 
     let s = await start('Jo Buyer'), n;
@@ -155,12 +153,6 @@ const FILES = () => ({
       for (const f of ['insert', 'update', 'remove']) { real[f] = s.db[f]; s.db[f] = async (...a) => { if (++k === stop) throw new Error('down'); return real[f](...a); }; }
       n = await s.go(); const failed = n.failed.length; Object.assign(s.db, real); await s.go();
       check('stopped at write ' + stop + ', then run again: nothing of the fallen deal is lost', [failed, s.recs()], [1, [[OLD, true, true, '2026-11-03', 1000000, ['Jo Buyer']], ['One', false, false, '2026-11-03', 1000000, ['Kim Newbuyer']]]]);
-    }
-    for (let stop = 1; stop <= 4; stop++) {   // the same buyer, back on: a stop anywhere, then another run
-      s = await start('Jo Buyer'); s.tab[AT.signed][1] = '12/20/2026'; const real = {}; let k = 0;
-      for (const f of ['insert', 'update', 'remove']) { real[f] = s.db[f]; s.db[f] = async (...a) => { if (++k === stop) throw new Error('down'); return real[f](...a); }; }
-      n = await s.go(); const failed = n.failed.length; Object.assign(s.db, real); await s.go();
-      check('back on, stopped at write ' + stop + ', then run again: one whole record', [failed, s.recs()], [1, [['One', false, false, '2026-12-20', 1000000, ['Jo Buyer']]]]);
     }
     // its people can't be read: nothing is written
     s = await start('Jo Buyer'); s.tab[AT.buyer][1] = 'Kim Newbuyer'; const sel = s.db.select; s.db.select = async (t, ...a) => { if (t === 'deal_parties') throw new Error('down'); return sel(t, ...a); };

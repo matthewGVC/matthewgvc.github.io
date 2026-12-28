@@ -99,7 +99,7 @@ function makeRoom() {
   fitBlurb();
   const spilt = el => el.scrollHeight > el.clientHeight + 1;
   open.forEach(info => {
-    info.querySelectorAll('.info-feats, .info-blurb').forEach(el => { if (!spilt(el)) fitsPaper.add(el); });
+    info.querySelectorAll('.info-feats, .info-blurb').forEach(el => { if (!spilt(el) && el.scrollWidth <= el.clientWidth + 1) fitsPaper.add(el); });
     info.classList.remove('bare');
     info.style.removeProperty('--band');
     const band = getComputedStyle(info).getPropertyValue('--band').trim(), text = info.querySelectorAll('.info-feats, .info-blurb');

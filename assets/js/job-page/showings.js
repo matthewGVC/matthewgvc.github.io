@@ -175,7 +175,7 @@
     }
     function join(key) {
       var text = el('#shwText').value.trim();
-      if (text) { send('add_feedback', { p_event_key: key, p_text: text }); return; }
+      if (text) { CAL.forget(key); send('add_feedback', { p_event_key: key, p_text: text }); return; }
       closeForm();
       var d = [].slice.call(host.querySelectorAll('.cal-detail')).filter(function (x) { return x.getAttribute('data-ev') === key; })[0];
       var box = d && d.querySelector('[data-fbtext]');

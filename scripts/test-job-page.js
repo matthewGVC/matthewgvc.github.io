@@ -2443,7 +2443,9 @@ function part(n) {
     await p.route('**/rest/v1/calendar_events*', async r => { await new Promise(res => setTimeout(res, 1000)); return r.fallback(); });
     const FB = '#showingsCard [data-ev="s-past"] ';
     await p.fill(FB + '[data-fbtext]', 'Said once'); await p.click(FB + '[data-fbadd]');
-    if (no) { await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(1600); check('showings: feedback refused before the redrawn card is there: the words and the reason are on it', [await p.inputValue(FB + '[data-fbtext]'), !!(await card(p, FB + '.cal-msg'))], ['Said once', true]); }
+    if (no) { await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(1600); check('showings: feedback refused before the redrawn card is there: the words and the reason are on it', [await p.inputValue(FB + '[data-fbtext]'), !!(await card(p, FB + '.cal-msg'))], ['Said once', true]);
+      await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.fill('#shwText', 'Another way'); await p.click('#shwJoin'); await p.waitForTimeout(600);
+      check('showings: sent another way, the row no longer says why the first try was turned down', [sent(t).length, await card(p, FB + '.cal-msg')], [2, '']); }
     else { await p.waitForTimeout(700); await p.evaluate(s => { const b = document.querySelector(s + '[data-fbadd]'); document.querySelector(s + '[data-fbtext]').value = 'Said once'; b.disabled = false; b.click(); }, FB); await p.waitForTimeout(1500); check('showings: feedback saved and the card not yet read again: another press sends nothing', sent(t).length, 1); }
     await t.ctx.close();
   }

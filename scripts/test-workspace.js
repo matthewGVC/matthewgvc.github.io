@@ -540,6 +540,7 @@ function part(n) {
     m.dismissed = {}; m.list = Array.from({ length: 12 }, (_, i) => Object.assign({}, m.list[0], { key: 'M3:made-up-' + i }));
     t = await open(browser, { path: '/workspace/', rows: R, viewport: { width, height: 900 } });
     const at = 'a:is(.pj,.hc)[href*="100-example"]';   // a card on a phone
+    if (width === 390) await t.page.click('#chips [data-f="all"]');   // a phone opens on Active, and this one is in contract
     await t.page.waitForSelector(at + ' .pj-e');
     check('overview at ' + width + ' px: a two-digit count fits', await t.page.$eval(at, a => {
       const box = e => e.getBoundingClientRect(), e = a.querySelector('.pj-e'), r = document.createRange(); r.selectNodeContents(e);
@@ -2775,7 +2776,7 @@ function part(n) {
     /* under it, "Last 7 days" keeps its place above the jobs */
     { const R = HOMES(); R.changes = [{ id: 'x1', property_id: 'm2', at: iso(NOW - 864e5), field: 'stage', old_value: 'Prep', new_value: 'Live', source: 'Asana' }];
       t = await open(browser, { rows: R, members: [SYDNEY] });
-      check('to make: the card, then the three cards, then the listings', await t.page.$$eval('#board > *', els => els.map(e => e.id || e.className)), ['makeCard', 'cards', 'card ov-list']);
+      check('to make: the card, then the three cards, then the listings', await t.page.$$eval('#board > *', els => els.filter(e => !e.hidden).map(e => e.id || e.className)), ['makeCard', 'cards', 'card ov-list']);
       await t.ctx.close(); }
     /* a phone */
     t = await open(browser, { rows: HOMES(), members: [SYDNEY], viewport: { width: 375, height: 800 } });
@@ -2976,7 +2977,7 @@ function part(n) {
       return R;
     };
     const asked = t => t.urls.filter(u => /de_listings/.test(u)).length;
-    const see = async o => { const t = await open(browser, Object.assign({ rows: both() }, o)); t.metas = await t.page.$$eval('#jobs .pj', e => e.filter(x => /Also for rent/.test(x.textContent)).map(x => [x.querySelector('b').textContent, x.querySelector('.pj-m').textContent])); return t; };
+    const see = async o => { const t = await open(browser, Object.assign({ rows: both() }, o)); if (t.page.viewportSize().width === 390) await t.page.click('#chips [data-f="all"]'); t.metas = await t.page.$$eval('#jobs .pj', e => e.filter(x => /Also for rent/.test(x.textContent)).map(x => [x.querySelector('.pj-n b').textContent, x.querySelector('.pj-m').textContent])); return t; };
     const ONE = [['100 Example St 4A', 'NYC, $4,500,000, 4 bed, 4 bath, Testville, Also for rent']];
     const katie = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }], marli = [{ name: 'Marli Silver', initials: 'MS', role: 'team', market: 'NJ' }];
 

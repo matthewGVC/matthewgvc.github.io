@@ -566,6 +566,8 @@ function part(n) {
   await t.page.click('.cal-row[data-key="k2"] [data-fbadd]');
   await t.page.waitForTimeout(300);
   check('a refused add says why, in plain words', await text(t.page, '.cal-row[data-key="k2"] .cal-msg'), 'Only the owner, admins, ops managers and the showing\'s agents can add feedback.');
+  await t.page.fill('.cal-row[data-key="k2"] [data-fbtext]', 'x, again');
+  check('a refused add: the reason goes once the words are changed', await text(t.page, '.cal-row[data-key="k2"] .cal-msg'), '');
   await t.ctx.close();
   }
 

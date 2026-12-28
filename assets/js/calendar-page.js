@@ -144,12 +144,18 @@
           }, function (err) { free(); add.disabled = false; refused[key] = wordsOf(err); say(there(), err); });
       }
     });
+    host.addEventListener('input', function (e) { if (e.target.matches && e.target.matches('[data-fbtext]')) forget(e.target.closest('.cal-detail').getAttribute('data-ev')); });
     host.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-fbtext]')) {
         e.preventDefault();
         var b = e.target.closest('.cal-add').querySelector('[data-fbadd]'); if (b) b.click();
       }
     });
+  }
+  function forget(key) {   // the words are being written again, or went another way: why they were turned down no longer holds
+    if (!refused[key]) return;
+    delete refused[key];
+    document.querySelectorAll('.cal-detail').forEach(function (d) { if (d.getAttribute('data-ev') === key) { var m = d.querySelector('.cal-msg'); if (m) m.textContent = ''; } });
   }
   function wordsOf(err) {
     return global.GVC_WORDS && GVC_WORDS.refused(err) ? 'Only the owner, admins, ops managers and the showing\'s agents can add feedback.' : (err && err.message) || 'That didn\'t save.';
@@ -179,7 +185,7 @@
   }
 
   global.GVC_CAL = { joinLabel: joinLabel, when: when, dayKey: dayKey, dayKeyAt: dayKeyAt, dayWords: dayWords, zoneOf: zoneOf, identity: identity, loadFeedback: loadFeedback,
-    canAdd: canAdd, canRemove: canRemove, detailHtml: detailHtml, wire: wire, removedHtml: removedHtml, shortDay: shortDay };
+    canAdd: canAdd, canRemove: canRemove, detailHtml: detailHtml, wire: wire, forget: forget, removedHtml: removedHtml, shortDay: shortDay };
 
   /* ============================================================
      the page

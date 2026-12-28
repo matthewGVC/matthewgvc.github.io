@@ -49,6 +49,11 @@ function check(name, got, want) {
       out.white = await cropOf(x => { fade(x); words(x, y - 6, y + 9, '#fff'); walls(x, 160); });
       out.above = await cropOf(x => { fade(x); words(x, y - 20, y - 4, '#00273a'); walls(x, 160); });
       out.drawing = await cropOf(x => { fade(x); walls(x, y - 4); });
+      // a room's name in the fade, away from the page's margin, and one at the margin that starts at the cut
+      const label = (x, left, top, bottom) => { x.fillStyle = '#00273a'; for (let i = left; i < left + 90; i += 12) x.fillRect(i, top, 3, bottom - top); };
+      out.room = await cropOf(x => { fade(x); label(x, 420, y - 3, y + 9); walls(x, 160); });
+      out.roomAt = await cropOf(x => { fade(x); label(x, 420, y, y + 12); walls(x, 160); });
+      out.edgeAt = await cropOf(x => { fade(x); label(x, 30, y, y + 12); walls(x, 160); });
       out.below = await cropOf(x => { fade(x); walls(x, y + 6); });
       out.sharp = await cropOf(x => { x.fillStyle = '#00273a'; x.fillRect(0, 0, W, 100); walls(x, 130); });
       out.none = await cropOf(x => walls(x, 60));
@@ -60,6 +65,7 @@ function check(name, got, want) {
     check('so does a white one', r.white, y + 9);
     check('a title that ends above the cut changes nothing', r.above, y);
     check('a drawing that starts above the cut is not cut further', r.drawing, y);
+    check('a room\'s name in the fade is never cut further', [r.room, r.roomAt, r.edgeAt], [y, y, y]);
     check('nor one that starts just below it', r.below, y);
     check('a sharp band is cut at its edge', r.sharp >= 100 && r.sharp <= 102, true);
     check('no band, no cut', r.none, 0);

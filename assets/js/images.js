@@ -49,18 +49,23 @@
     return cv.toDataURL('image/jpeg', quality);
   }
 
-  /* A band that fades to white turns light part way down, sometimes through a line of its own title. When y cuts through
-     lettering, the crop moves down to the first clear rows under that line. Lettering ends within a few rows; a plan's drawing
-     that already starts there doesn't, so y then stays and no wall is cut off. A row's ground is read at the page's edges. */
+  /* A band that fades to white turns light part way down, sometimes through a line of its own title. When y cuts through that
+     line, the crop moves down to the first clear rows under it. Only the title counts: lettering that starts above y, at the
+     page's left margin, and ends within a few rows. Anything else there (a wall, a room's name) keeps y, so nothing of the plan
+     is lost. A row's ground is read at the page's edges. */
   function pastText(data, W, y, end) {
     var luma = function (r, x) { var i = (r * W + x) * 4; return .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2]; };
-    var marks = function (r) {
+    var marks = function (r, to) {
       var ground = Math.min(luma(r, 4), luma(r, W - 5)), hit = 0, n = 0;
-      for (var x = 0; x < W; x += 2) { if (Math.abs(luma(r, x) - ground) > 25) hit++; n++; }
+      for (var x = 0; x < (to || W); x += 2) { if (Math.abs(luma(r, x) - ground) > 25) hit++; n++; }
       return hit / n;
     };
-    if (marks(y) <= .004) return y;
-    for (var r = y; r < end; r++) if (marks(r) < .001 && marks(r + 1) < .001 && marks(r + 2) < .001) return r;
+    if (marks(y) <= .004 || marks(y - 3) <= .004) return y;
+    var margin = false;
+    for (var r = y - 3; r < end; r++) {
+      margin = margin || marks(r, Math.floor(W * .08)) > 0;
+      if (r >= y && marks(r) < .001 && marks(r + 1) < .001 && marks(r + 2) < .001) return margin ? r : y;
+    }
     return y;
   }
 

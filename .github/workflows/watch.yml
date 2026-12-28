@@ -1,53 +1,77 @@
-# Is the workspace's desktop app still running? Asked once an hour, from outside the PC it runs on, because a PC that is off can't say so.
-# When the app has been silent for two hours, or can't send its own emails, this run fails ONCE, and GitHub emails whoever last changed
-# the schedule below: Matt. The runs after that pass quietly until something changes; the app itself emails when it returns (helper/heartbeat.js).
+# Is the workspace's desktop app still running? Asked about once an hour, from outside the PC it runs on, because a PC that is off can't say so.
+# When the app has been silent for two hours, or can't send its own emails, this opens ONE issue assigned to matthewGVC, and GitHub emails
+# him. It closes the issue when the app is back. A run fails only when it couldn't do that; GitHub then emails whoever last changed the
+# schedule below. GitHub starts these late, or skips one, when it is busy, so nothing here counts on the hour.
+# Everything here can be read by anyone, issues included: say nothing about the team, a listing or what stopped.
 # It holds no password. helper_pulse() (supabase/migrations/0060) answers 'ok', 'quiet' or 'mail' to anyone, and the key is the site's public one.
+# To try it: Actions > Workspace watch > Run workflow, with "test" ticked. That opens the issue; the next ordinary run closes it.
 name: Workspace watch
 on:
   schedule:
     - cron: '23 * * * *'
   workflow_dispatch:
-permissions: {}
+    inputs:
+      test:
+        description: Open a test issue
+        type: boolean
+        default: false
+permissions:
+  issues: write
 concurrency:
   group: watch
 jobs:
-  the-desktop-app:
-    name: "The workspace's desktop app has stopped, or can't send email: check that Matt's PC is on and signed in"
+  check:
+    name: Workspace check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - id: last
-        uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v4
         with:
           path: told
           key: watch-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: watch-
-      - id: ask
-        shell: bash
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST: ${{ inputs.test }}
         run: |
           url='https://hoszxrrlfhzbbrzenqvp.supabase.co/rest/v1/rpc/helper_pulse'
           key='sb_publishable__ZPsjdQMlVWh3q3jbGKCEQ_UCvDnear'
-          said=''
-          for wait in 0 20 60; do
-            sleep "$wait"
-            said=$(curl -sS --max-time 20 -X POST "$url" -H "apikey: $key" -H 'content-type: application/json' -d '{}' 2>/dev/null | tr -d '"[:space:]') || said=''
-            case "$said" in ok|mail) break;; esac
-          done
+          title='Workspace check: please look at the PC'
+          issues="repos/$GITHUB_REPOSITORY/issues"
           before=$(cat told 2>/dev/null || echo ok)
-          # no answer at all is the database's own trouble, unless it lasts to the next hour
+          said=''
+          if [ "$TEST" = true ]; then said=quiet; before=ok; else
+            for wait in 0 20 60; do
+              sleep "$wait"
+              said=$(curl -sS --max-time 20 -X POST "$url" -H "apikey: $key" -H 'content-type: application/json' -d '{}' 2>/dev/null | tr -d '"[:space:]') || said=''
+              case "$said" in ok|mail) break;; esac
+            done
+          fi
+          # no answer at all is the database's own trouble, unless it lasts to the next run
           case "$said:$before" in ok:*|mail:*|quiet:*) ;; *:none|*:quiet) said=quiet;; *) said=none;; esac
-          echo "$said" > told
           echo "now: $said, before: $before"
-          if [ "$said" != ok ] && [ "$said" != none ] && [ "$said" != "$before" ]; then echo "tell=$said" >> "$GITHUB_OUTPUT"; fi
-      - uses: actions/cache/save@v4
+          # what the next run goes by, if GitHub refuses the issue below
+          echo "$before" > told
+          # only issues this check opened itself: anyone can open one here, under any title
+          mine() { gh api "$issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" --jq ".[] | select(.title == \"$title\") | .number"; }
+          if [ "$said" = ok ]; then
+            # looked for on every good run, so one that couldn't be closed is closed by the next
+            open=$(mine) || open=''
+            for n in $open; do
+              if gh api -X PATCH "$issues/$n" -f state=closed -f state_reason=completed --silent; then echo "closed issue $n"; else echo "issue $n is still open"; fi
+            done
+          elif [ "$said" != none ] && [ "$said" != "$before" ]; then
+            open=$(mine)
+            if [ -z "$open" ]; then
+              who=$(gh api -X POST "$issues" -f title="$title" -f 'assignees[]=matthewGVC' -f body='The check needs a look: is the PC on and signed in? This closes by itself when the check passes again.' --jq '.assignees[].login')
+              if [ "$who" != matthewGVC ]; then echo 'The issue is open, but nobody was told.'; exit 1; fi
+              echo 'opened an issue'
+            fi
+          fi
+          echo "$said" > told
+      - if: always()
+        uses: actions/cache/save@v4
         with:
           path: told
           key: watch-${{ github.run_id }}-${{ github.run_attempt }}
-      - if: steps.ask.outputs.tell == 'quiet'
-        run: |
-          echo 'The desktop app has not checked in for two hours or more.'
-          exit 1
-      - if: steps.ask.outputs.tell == 'mail'
-        run: |
-          echo 'The desktop app is running, but it cannot send email. Its Gmail sign-in may have lapsed.'
-          exit 1

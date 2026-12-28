@@ -108,21 +108,38 @@ const setup = o => {
   // ---------- GitHub's watch: its own script, with curl stood in for ----------
   {
     const yml = fs.readFileSync(path.join(__dirname, '..', '.github', 'workflows', 'watch.yml'), 'utf8').replace(/\r\n/g, '\n');
-    const body = yml.slice(yml.indexOf('        run: |\n') + 15, yml.indexOf('      - uses: actions/cache/save')).split('\n').map(l => l.slice(10)).join('\n');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-watch-'));
-    const step = answer => {
-      fs.writeFileSync(path.join(dir, 'out'), '');
-      const r = spawnSync('bash', ['-c', 'sleep() { :; }\ncurl() { ' + answer + '; }\n' + body], { cwd: dir, encoding: 'utf8', env: Object.assign({}, process.env, { GITHUB_OUTPUT: 'out' }) });
-      return [r.status, /tell=/.test(fs.readFileSync(path.join(dir, 'out'), 'utf8'))];
+    const body = yml.slice(yml.indexOf('        run: |\n') + 15, yml.indexOf('      - if: always()')).split('\n').map(l => l.slice(10)).join('\n');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-watch-')), at = f => path.join(dir, f), has = f => fs.existsSync(at(f));
+    // GitHub stood in for: 'open' is there while the issue is; 'refuse' makes it say no to one kind of call; every call is kept
+    const GH = `gh() { echo "$*" >> calls; case "$*" in *PATCH*) k=close;; *POST*) k=make;; *) k=look;; esac
+      [ "$(cat refuse 2>/dev/null)" = $k ] && return 1
+      case $k in look) if [ -e open ]; then echo 7; fi;; close) rm -f open;; make) touch open; cat who 2>/dev/null || echo matthewGVC;; esac; }`;
+    // what one run did: M made an issue, C closed one, ! failed
+    const step = (answer, o) => {
+      o = o || {}; ['calls', 'refuse', 'who'].forEach(f => fs.rmSync(at(f), { force: true }));
+      if (o.refuse) fs.writeFileSync(at('refuse'), o.refuse); if (o.who !== undefined) fs.writeFileSync(at('who'), o.who);
+      const r = spawnSync('bash', ['-eo', 'pipefail', '-c', 'sleep() { :; }\ncurl() { ' + answer + '; }\n' + GH + '\n' + body], { cwd: dir, encoding: 'utf8', env: Object.assign({}, process.env, { GITHUB_REPOSITORY: 'o/r', TEST: o.test ? 'true' : '' }) });
+      const calls = has('calls') ? fs.readFileSync(at('calls'), 'utf8') : ''; step.calls = calls;
+      return (/POST/.test(calls) ? 'M' : '') + (/PATCH/.test(calls) ? 'C' : '') + (r.status ? '!' : '');
     };
-    const OK = 'echo \'"ok"\'', QUIET = 'echo \'"quiet"\'';
-    check('ok, then quiet: told once, quiet again: not told, ok, quiet: told again', [OK, QUIET, QUIET, QUIET, OK, QUIET].map(a => step(a)[1]), [false, true, false, false, false, true]);
-    const MAIL = 'echo \'"mail"\''; step(OK); check('emails stuck: told once, and a real stop after it is told too', [MAIL, MAIL, QUIET, QUIET, OK, MAIL].map(a => step(a)[1]), [true, false, true, false, false, true]);
-    const NONE = 'return 7', PAGE = 'echo "<html>no</html>"';
-    step(OK); check('no answer, or an error page, for one hour: not told; two hours running: told once', [NONE, OK, PAGE, NONE, NONE, OK].map(a => step(a)), [[0, false], [0, false], [0, false], [0, true], [0, false], [0, false]]);
-    check('no answer, then quiet: told; quiet, then no answer: not told again', [NONE, QUIET, NONE, QUIET, OK].map(a => step(a)[1]), [false, true, false, false, false]);
+    const OK = 'echo \'"ok"\'', QUIET = 'echo \'"quiet"\'', MAIL = 'echo \'"mail"\'', NONE = 'return 7', PAGE = 'echo "<html>no</html>"';
+    const run = list => list.map(a => step(a)), fresh = () => ['told', 'open'].forEach(f => fs.rmSync(at(f), { force: true }));
+    check('ok, then quiet: one issue, however long it lasts; closed when it is back; the next stop is a new one', run([OK, QUIET, QUIET, QUIET, OK, OK, QUIET]), ['', 'M', '', '', 'C', '', 'M']);
+    fresh(); check('emails stuck, then a real stop: still the one issue', run([OK, MAIL, MAIL, QUIET, OK]), ['', 'M', '', '', 'C']);
+    fresh(); check('no answer, or an error page, once: nothing; twice running: one issue', run([NONE, OK, PAGE, NONE, NONE, OK]), ['', '', '', 'M', '', 'C']);
+    fresh(); check('no answer, then quiet: one issue; quiet, then no answer: nothing more', run([NONE, QUIET, NONE, QUIET, OK]), ['', 'M', '', '', 'C']);
+    fresh(); step(QUIET); fs.rmSync(at('open')); check('closed by hand while the app is still off: not opened again', run([QUIET, QUIET, OK]), ['', '', '']);
+    fresh(); step(QUIET); fs.rmSync(at('told')); check('what the last run saw is lost: the open issue still counts', step(QUIET), '');
+    fresh(); check('GitHub refuses the issue: that run fails, and the next one tries again', [step(QUIET, { refuse: 'make' }), step(QUIET), step(QUIET)], ['M!', 'M', '']);
+    fresh(); check('GitHub won\'t say what is open: that run fails, nothing is opened blind', [step(QUIET, { refuse: 'look' }), step(QUIET)], ['!', 'M']);
+    check('it can\'t be closed: that run passes, and the next one closes it', [step(OK, { refuse: 'close' }), has('open'), step(OK), has('open')], ['C', true, 'C', false]);
+    fresh(); check('opened, but assigned to nobody: that run fails, and there is still one issue', [step(QUIET, { who: '' }), step(QUIET)], ['M!', '']);
+    fresh(); check('the test: an issue while all is well, and the next run closes it', [step(OK, { test: true }), step(OK), step(OK)], ['M', 'C', '']);
+    fresh(); step(QUIET); const made = step.calls.split('\n').find(l => /POST/.test(l));
+    check('the issue goes to matthewGVC alone, and says nothing about the team, a listing or the app', made, 'api -X POST repos/o/r/issues -f title=Workspace check: please look at the PC -f assignees[]=matthewGVC -f body=The check needs a look: is the PC on and signed in? This closes by itself when the check passes again. --jq .assignees[].login');
+    check('it looks only at issues it opened itself', /issues\?state=open&creator=github-actions%5Bbot%5D/.test(step.calls), true);
     const pub = require('fs').readFileSync(path.join(__dirname, '..', 'assets', 'js', 'supabase-config.js'), 'utf8');
-    check('it uses the site\'s own public address and key, and no secret', [pub.includes(yml.match(/https:\/\/[a-z]+\.supabase\.co/)[0]), pub.includes(yml.match(/sb_publishable_[\w-]+/)[0]), /secrets\./.test(yml), /permissions: \{\}/.test(yml)], [true, true, false, true]);
+    check('it uses the site\'s own public address and key, no secret, and may touch nothing but issues', [pub.includes(yml.match(/https:\/\/[a-z]+\.supabase\.co/)[0]), pub.includes(yml.match(/sb_publishable_[\w-]+/)[0]), /secrets\./.test(yml), /\npermissions:\n  issues: write\nconcurrency/.test(yml)], [true, true, false, true]);
   }
 
   // ---------- helper_pulse() ----------

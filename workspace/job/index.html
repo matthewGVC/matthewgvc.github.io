@@ -55,6 +55,13 @@ button.who:hover b{color:var(--gvc-link)}
 .who[aria-expanded="true"] .who-v{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.who-v{transition:none}}
 .who-1{display:inline-flex;align-items:center;gap:12px}
+@media (max-width:640px){   /* a name is never broken in two: two agents share a line when they fit, or take one each, and the arrow keeps its corner */
+  button.who{position:relative;flex-wrap:wrap;gap:8px 12px;padding:8px 34px 8px 10px}
+  button.who .who-1{gap:8px}
+  button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
+  button.who .faces img{width:38px;height:38px}
+  button.who .who-v{position:absolute;right:12px;top:50%;margin-top:-7px}
+}
 .who .faces{gap:0;flex-wrap:nowrap}
 .who .faces img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:var(--gvc-paper-2);box-shadow:0 0 0 2px var(--gvc-page)}
 .who .faces img + img{margin-left:-8px}

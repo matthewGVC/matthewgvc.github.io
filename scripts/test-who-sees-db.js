@@ -680,6 +680,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;
   const callable = fns.filter(f => f.sd && f.auth_x && f.ret !== 'trigger');
   check('audit: no security definer function can be run by anon but helper_pulse(), which says ok or quiet (0060; is_member() aside: it returns false)', fns.filter(f => f.sd && f.anon_x && f.ret !== 'trigger' && f.proname !== 'is_member').map(f => f.proname + '(' + f.args + ')'), ['helper_pulse()']);   // is_member() (0004) is the one left open to anon: it returns false for them
+  check('audit: no function a person or a stranger can run uses the database\'s web caller (0063)', (await sup('select watch.opened() o')).rows[0].o, false);
   check('audit: tv_board is security definer, run by authenticated, not by anon', callable.filter(f => f.proname === 'tv_board').length === 1 && !fns.filter(f => f.proname === 'tv_board')[0].anon_x, true);
   // the people-facing writers each refuse a non-member and the shared sign-in when called
   const rw = [['save_job', 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['properties', ap.live, 1, '{"core":{}}', '[]']],

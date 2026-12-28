@@ -7,7 +7,7 @@
      BASE=http://127.0.0.1:8094 node scripts/test-cheat-sheet.js
 
    Needs the static server running from the repo root first:
-     python -m http.server 8094
+     python -m http.server 8094 --bind localhost
    ============================================================ */
 'use strict';
 

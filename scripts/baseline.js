@@ -2,7 +2,7 @@
    REGRESSION BASELINE — pictures of the printed tools listed in VARIANTS below, to compare
    against after a shared file changes (docs/workspace-plan.md §11, on Matt's machine only; `docs/` is not in git).
 
-     python -m http.server 8080            (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      node scripts/baseline.js              render → exports/baseline/<date>/ (--force replaces it)
      node scripts/baseline.js --compare 2026-10-28
                                            render again into a temp folder and

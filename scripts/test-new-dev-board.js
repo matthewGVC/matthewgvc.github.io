@@ -1,7 +1,7 @@
 /* ============================================================
    The New Dev board (assets/js/new-dev-board.js, assets/css/new-dev.css), in its fixture page.
 
-     BASE=http://localhost:8096 node scripts/test-new-dev-board.js   (python -m http.server 8096 from the repo)
+     BASE=http://localhost:8096 node scripts/test-new-dev-board.js   (python -m http.server 8096 --bind localhost from the repo)
 
    Fakes the session and the database as the workspace tests do, then checks: the state groups and their counts, the lines
    from Jonathan's pipeline (stage R1: made-up names only; lighter rows, section word, freshness, windows, the stalled and failed

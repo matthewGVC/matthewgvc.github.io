@@ -1,7 +1,7 @@
 /* ============================================================
    A development's Facts card (assets/js/job-page/dev-facts.js), in the New Dev fixture page.
 
-     BASE=http://localhost:8096 node scripts/test-dev-facts.js   (python -m http.server 8096 from the repo)
+     BASE=http://localhost:8096 node scripts/test-dev-facts.js   (python -m http.server 8096 --bind localhost from the repo)
 
    Pure checks of the out-of-date rule, then the card: where each fact came from, the out-of-date note,
    diligence on one line, edit controls for the owner only, a hidden card where the page is slim, saving a

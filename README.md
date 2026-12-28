@@ -7,7 +7,7 @@ Static site, no build step. GSAP via CDN on the tool pages that animate.
 
 ## Local preview
 
-    python -m http.server 8080
+    python -m http.server 8080 --bind localhost
     # open http://localhost:8080 (it opens the workspace)
 
 ## Workspace

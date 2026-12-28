@@ -11,7 +11,7 @@
      BASE=http://localhost:8080 node scripts/test-piece-page.js
 
    Needs the static server running from the repo root first:
-     python -m http.server 8080
+     python -m http.server 8080 --bind localhost
    A full run takes about a minute; give it a timeout of at least 180s.
    ============================================================ */
 'use strict';

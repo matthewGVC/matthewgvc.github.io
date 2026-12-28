@@ -2,7 +2,7 @@
    Drag photos around every builder that has a photo tray and fail if the
    gestures misbehave.
 
-     python -m http.server 8080          (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      cd scripts && npm install           (once - playwright)
      node scripts/dnd-local.js                   brochure, seller, buyer, showsheet
      node scripts/dnd-local.js brochure          one tool

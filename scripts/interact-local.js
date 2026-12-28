@@ -1,7 +1,7 @@
 /* ============================================================
    Click through every editor control on every tool and fail on any error.
 
-     python -m http.server 8080          (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      cd scripts && npm install           (once - playwright)
      node scripts/interact-local.js              all tools
      node scripts/interact-local.js brochure     one tool (comma-separated for several)

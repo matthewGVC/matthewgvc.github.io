@@ -3,7 +3,7 @@
    Supabase and the desktop helper are mocked by request interception (made-up events, agents
    and feedback; nothing real, nothing sent to Google). Run with the site served:
 
-     python -m http.server 8080          (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      BASE=http://localhost:8080 node scripts/test-calendar-page.js
 
    Also writes exports/calendar-page-<date>.png (the page with the stub data) when SHOT=1.

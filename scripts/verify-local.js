@@ -1,7 +1,7 @@
 /* ============================================================
    Load every page on the local site and fail if any of them is broken.
 
-     python -m http.server 8080          (from the repo root)
+     python -m http.server 8080 --bind localhost  (from the repo root)
      cd scripts && npm install           (once — playwright)
      node scripts/verify-local.js
 

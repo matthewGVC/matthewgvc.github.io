@@ -8,7 +8,7 @@
      print.pdf      the printed output, Chromium, preferCSSPageSize
    and reports the PDF page count and any sideways scroll at 375px.
 
-     python -m http.server 8080                         (from the repo root, first)
+     python -m http.server 8080 --bind localhost  (from the repo root, first)
      node .claude/skills/gvc-design-review/scripts/save-review-captures.js <slug> [path]
 
    <slug> is a tool folder (tools/<slug>/); pass a path such as /workspace/tools/ for

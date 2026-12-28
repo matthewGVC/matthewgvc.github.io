@@ -1,7 +1,7 @@
 /* ============================================================
    The shared skeleton loader (assets/js/skeleton.js, assets/css/skeleton.css).
 
-     BASE=http://localhost:8080 node scripts/test-skeleton.js   (python -m http.server 8080 from the repo)
+     BASE=http://localhost:8080 node scripts/test-skeleton.js   (python -m http.server 8080 --bind localhost from the repo)
 
    Shows placeholders, marks the host busy, says "Loading" once to a screen reader, hides the shapes from it,
    pulses only when motion is allowed, and clears cleanly.

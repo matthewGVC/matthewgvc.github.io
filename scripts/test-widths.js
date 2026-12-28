@@ -161,6 +161,24 @@ async function walk(page, name, max, each) {
       await ctx.close();
     }
 
+    /* a long choice stays on one line in the closed box, and the phone's see-through picker is no wider than its words */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/calendar/', []);
+      await page.setViewportSize({ width: 1200, height: 800 });
+      await page.waitForTimeout(900);
+      const one = await page.evaluate(() => {
+        const e = document.querySelector('#agent'); e.style.width = '170px';
+        const o = e.options[0]; o.textContent = 'Harbor Residences on the Waterfront at Point Pleasant Beach'; e.selectedIndex = 0;
+        return e.scrollHeight <= e.clientHeight + 1;
+      });
+      check('a long choice stays on one line in a closed drop-down', one, true);
+      await page.reload(); await page.setViewportSize({ width: 360, height: 800 }); await page.waitForTimeout(900);
+      check('the phone Calendar\'s agent picker is no wider than its words', await page.evaluate(() => {
+        const e = document.querySelector('#agent'); return e.offsetWidth <= e.closest('.ov-pick').offsetWidth + 1;
+      }), true);
+      await ctx.close();
+    }
+
     /* the phone's one late development: a card of its own, with no line over it and an arrow, as Tasks has */
     const ph = await R.open(browser, 'owner', 'phone', '/workspace/', []);
     check('phone Overview: the late development\'s card has an arrow and no line along its top', await ph.page.evaluate(() => {

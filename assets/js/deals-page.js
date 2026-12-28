@@ -53,19 +53,21 @@
   function raw(tag, cls, text) { return '<' + tag + (cls ? ' class="' + cls + '"' : '') + ' data-raw>' + esc(text) + '</' + tag + '>'; }
   function has(v) { return v !== null && v !== undefined && String(v).trim() !== ''; }
 
-  /* who is here, and may they read: resolves with their GVC_SEES answer, or null (nothing drawn, nothing read) */
+  /* who is here, and may they read: resolves with their GVC_SEES answer, null (nothing drawn, nothing read), or { failed: a plain line }
+     when the account check itself didn't answer: nothing read, and the page says so */
   function gate() {
     return global.GVC_PROPS.whoAmI().then(function (me) {
-      if (!me || me.checkFailed || !me.role || !global.GVC_SEES) return null;
+      if (me && me.checkFailed) return { failed: '' };
+      if (!me || !me.role || !global.GVC_SEES) return null;
       var S = global.GVC_SEES.of(me);
       return S.can('readTrack') && S.pageAllowed('deals') ? S : null;
-    }, function () { return null; });
+    }, function (e) { return { failed: e && e.signIn ? e.message : '', signIn: !!(e && e.signIn) }; });
   }
 
   function printLine(text) { return '<p class="dl-print">' + esc(text) + '</p>'; }
   function writers() { return { money: global.GVC_WS.money, date: fmt }; }
-  function failedHtml(what) {
-    return '<div class="card empty dl-screen" id="dlFailed" role="alert"><b>' + esc(what) + '</b>Check your connection, then try again.<div><button class="b" type="button" id="dlRetry">Try again</button></div></div>';
+  function failedHtml(what, why) {
+    return '<div class="card empty dl-screen" id="dlFailed" role="alert"><b>' + esc(what) + '</b>' + esc(why || 'Check your connection, then try again.') + '<div><button class="b" type="button" id="dlRetry">Try again</button></div></div>';
   }
 
   /* ---------- the track record ---------- */
@@ -442,6 +444,13 @@
     return gate().then(function (S) {
       if (!S) { host.removeAttribute('data-view'); host.innerHTML = ''; return { view: 'none' }; }
       var one = id !== null && id !== undefined;
+      if (S.failed !== undefined) {
+        host.removeAttribute('data-view'); host.removeAttribute('aria-busy');
+        host.innerHTML = failedHtml(one ? 'That deal couldn\'t load.' : view === 'sheets' ? 'The deal records couldn\'t load.' : 'The track record couldn\'t load.', S.failed);
+        // signed out: a reload brings the page's own sign-in
+        host.querySelector('#dlRetry').addEventListener('click', function () { if (S.signIn) global.location.reload(); else mount(host, id, view, from); });
+        return { view: 'failed' };
+      }
       if (!S.can('readDeals')) return one || view === 'sheets' ? notHere(host) : track(host, S);
       if (one) return deal(host, S, String(id), from);
       return view === 'sheets' ? list(host, S) : track(host, S);

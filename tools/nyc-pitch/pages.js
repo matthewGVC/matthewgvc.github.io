@@ -187,7 +187,7 @@ function pgDivider(n, p) {
 function pgMap(n) {
   const body =
     '<div class="map-wrap"' + (state.map ? ' data-pos="map"' : '') + '>' + (state.map
-      ? '<img src="' + state.map.url + '" alt="" style="object-position:' + posFor('map').x + '% ' + posFor('map').y + '%">'
+      ? '<img src="' + esc(state.map.url) + '" alt="" style="object-position:' + posFor('map').x + '% ' + posFor('map').y + '%">'
       : '<div class="empty-note on-white">Drop a map export<br>in the Photos panel</div>') + '</div>';
   return P.page({ deck:DECK, n, of:OF, site:SITE, title:'Where We Have Sold', body });
 }
@@ -198,7 +198,7 @@ function pgVideos(n) {
     '<div class="vids">' +
       '<div class="vids-copy">' + VIDEO_COPY[MARKET].map(t => '<p>' + t + '</p>').join('') + '</div>' +
       '<div class="vids-list">' + chosenVideos().map(v => {
-        const code = v.qr ? '<img src="' + v.qr + '" alt="">' : qrSvg(v.url);
+        const code = v.qr ? '<img src="' + esc(v.qr) + '" alt="">' : qrSvg(v.url);
         return '<div class="vid">' +
           '<img src="' + v.photo + '" alt="">' +
           '<div class="vqr' + (code ? '' : ' todo') + '">' + (code || 'Video<br>link<br>needed') + '</div>' +

@@ -148,7 +148,7 @@
     if (!color) return color;
     var c = color.trim().toLowerCase();
     if (c === "#000000" || c === "#000" || c === "black" ||
-        c === "#828282" || c === "#900" || c === "#990000") {
+        c === "#828282" || c === "#777777" || c === "#900" || c === "#990000") {
       return GVC_NAVY;
     }
     return color; // white, none, etc. pass through unchanged

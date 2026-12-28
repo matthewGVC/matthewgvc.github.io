@@ -135,7 +135,7 @@ body.dir{--pw:24.4in;--ph:18.4in;}
         </div>
       </details>
 
-      <details class="ed-sec">
+      <details class="ed-sec" id="warnSec">
         <summary>Warnings</summary>
         <div class="sec-in"><div class="warn" id="warnGeneral" hidden></div></div>
       </details>
@@ -224,9 +224,13 @@ function agentBlock(a) {
     (phone ? '<div class="sg-ph">M ' + esc(phone) + '</div>' : '') + (String(a.email || '').trim() ? '<div class="sg-em">' + esc(a.email.trim()) + '</div>' : '') + '</div>';
 }
 /* the QR for a link: the team's site when the link is blank, not a web link, or too long for a QR */
-let qrTooLong = false;
+let qrTooLong = false, qrNotLink = false;
 function qrFor(raw) {
-  const link = /^https?:\/\//i.test(String(raw || '').trim()) ? String(raw).trim() : TEAM_SITE;
+  const typed = String(raw || '').trim();
+  /* an address typed without https:// ("www.example.com/home") is still that address */
+  const whole = /^https?:\/\//i.test(typed) ? typed : /^([a-z0-9-]+\.)+[a-z][a-z0-9-]+([\/?#:]\S*)?$/i.test(typed) ? 'https://' + typed : '';
+  const link = whole || TEAM_SITE;
+  qrNotLink = !!typed && !whole;
   const svg = window.GVC_QR_URL(link);
   qrTooLong = !svg && link !== TEAM_SITE;
   return svg || window.GVC_QR_URL(TEAM_SITE);
@@ -260,13 +264,20 @@ function checkWarnings() {
     if (over) msgs.push('A name or email is wider than the sign. Pick one agent, or ask for a shorter line.');
     if (!state.agents.length) msgs.push('Pick an agent for the sign.');
     if (!String(state.qrUrl || '').trim()) msgs.push('The QR points at the team\'s site. Paste the listing link to point it at the listing.');
+    if (qrNotLink) msgs.push('That QR link isn\'t a web address, so the QR points at the team\'s site.');
     if (qrTooLong) msgs.push('That link is too long for a QR, so the QR points at the team\'s site. Use the listing\'s short link.');
   }
   if (!OFFICE[state.market]) msgs.push('No office number on file for this market: the sign prints the website alone.');
   const box = $('#warnGeneral');
   box.innerHTML = msgs.map(m => '<div class="warn-item">' + esc(m) + '</div>').join('');
   box.hidden = !msgs.length;
+  /* the QR isn't the link that was typed: say so without waiting for the section to be opened */
+  const wrong = state.kind === 'for-sale' && (qrNotLink || qrTooLong);
+  if (wrong && !linkWarned && document.activeElement === $('#fQr')) return;   // still being typed
+  if (wrong && !linkWarned) $('#warnSec').open = true;
+  linkWarned = wrong;
 }
+let linkWarned = false;
 
 let builder = null;
 const repaint = [];
@@ -280,6 +291,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const qr = $('#fQr');
   qr.value = state.qrUrl || '';
   qr.addEventListener('input', () => { state.qrUrl = qr.value; persist(); redraw(); });
+  qr.addEventListener('blur', () => setTimeout(checkWarnings, 0));
   repaint.push(P.segPick($('#kindPick'), 'kind', () => state.kind, v => { state.kind = v; syncSize(); persist(); redraw(); }));
   repaint.push(P.segPick($('#arrowPick'), 'arrow', () => state.arrow, v => { state.arrow = v; persist(); redraw(); }));
   repaint.push(P.segPick($('#marketPick'), 'market', () => state.market, v => { state.market = v; syncSize(); persist(); redraw(); }));

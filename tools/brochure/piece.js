@@ -135,7 +135,7 @@ function sanitize(s) {
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   const ROLE_OK = ROLES.map(r => r[0]);
   base.images = base.images.filter(im => obj(im) && typeof im.url === 'string' && INLINE.test(im.url) && Number.isFinite(+im.id))
-    .map(im => ({ id: +im.id, name: str(im.name), url: im.url, ar: num(im.ar, 1.5), role: ROLE_OK.indexOf(im.role) !== -1 ? im.role : 'auto' }));
+    .map(im => ({ id: +im.id, name: str(im.name), url: im.url, ar: num(im.ar, 1.5), role: ROLE_OK.indexOf(im.role) !== -1 ? im.role : 'auto', staged: im.staged === 'yes' || im.staged === 'no' ? im.staged : '' }));
   base.floorplans = base.floorplans.filter(f => obj(f) && typeof f.url === 'string' && INLINE.test(f.url) && Number.isFinite(+f.id))
     .map(f => ({ id: +f.id, name: str(f.name), url: f.url, label: str(f.label), zoom: num(f.zoom, 1), tx: num(f.tx, 0), ty: num(f.ty, 0) }));
   const cell = c => {

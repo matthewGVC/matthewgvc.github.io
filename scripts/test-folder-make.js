@@ -317,7 +317,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables(), before = tree(root);
     T.properties.push(NJdeal({ market: 'FL', drive_folder: 'GVC - Florida/Resale/Old', folder_state: 'linked', core: { address: '88 Rent Rd' } }));
     const r = await run(root, T, { market: 'FL', address: '88 Rent Rd', property_id: 'p1' });
-    check('a deal that already has a folder linked: nothing is made', [r.req.status, r.req.message, newOnes(before, tree(root))], ['failed', 'This job already has a folder linked. Nothing was made.', []]);
+    check('a deal that already has a folder linked: nothing is made', [r.req.status, r.req.message, newOnes(before, tree(root))], ['failed', 'This listing already has a folder linked. Nothing was made.', []]);
   }
   {
     const root = drive(), T = baseTables();
@@ -441,7 +441,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const buy = await fresh(OLD, world([lst({ side: 'buy' })])), dev = await fresh(OLD, world([lst({ dev_project_id: 'd1' })])), devPl = await fresh(OLD, world([lst()], { places: [{ id: 'plA', dev_project_id: 'd1' }] }));
       check('refused: our own purchase, a development\'s, a house on a development\'s place', [nothing(buy), nothing(dev)[0], dev.req.message, devPl.req.message], [['failed', [], HOME, 0], 'failed', 'Developments and their houses are made by hand.', 'Developments and their houses are made by hand.']);
       const gone = await fresh(OLD, world([])), none = await fresh(OLD, world([lst()]), { property_id: null });
-      check('refused: a listing that is gone, or a request that names none', [gone.req.message, gone.made, none.req.message, none.made], ['The job isn\'t there any more.', [], 'The job isn\'t there any more.', []]);
+      check('refused: a listing that is gone, or a request that names none', [gone.req.message, gone.made, none.req.message, none.made], ['The listing isn\'t there any more.', [], 'The listing isn\'t there any more.', []]);
       const PIECE = 'A piece is being made for this listing. Nothing was changed. Try again when it is done.';
       for (const st of ['waiting', 'working']) { const r = await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: st }] })); check('refused while a piece is ' + st, [nothing(r), r.req.message], [['failed', [], HOME, 0], PIECE]); }
       check('a finished piece stops nothing', (await fresh(OLD, world([lst()], { piece_requests: [{ id: 'q', property_id: 'pA', status: 'done' }] }))).req.status, 'done');
@@ -980,6 +980,27 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('another home is linked to the same folder', stop(held), ['failed', 'This folder holds other homes too: ' + HOME + '. Nothing was made. Ask Matt to make this one by hand.', [], 0]);
       const live = await go2([earlier({ stage: 'Live', core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES), pitchSt = await go2([earlier({ stage: 'Pitch', core: { address: '1 Test Street', unit: '4A' } })], FILES);
       check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.taken]);
+      // the unit typed in the address: the same home, so never a second listing, task or folder (2026-12-27)
+      const here = () => [earlier({ stage: 'Live', core: { address: '1 Test St', unit: '4A' } })], typed = [];
+      for (const a of ['1 Test St #4A', '1 Test St, #4A', '1 Test St - 4A', '1 Test St Apt 4A', '1 Test St, Residence 4A', '1 Test St 4A']) typed.push(stop(await go2(here(), FILES, { address: a, unit: null })));
+      check('the unit typed in the address: the listing already exists, however it was typed', typed, Array(6).fill(['failed', S.taken, [], 0]));
+      const kept = await go2([earlier({ stage: 'Live', core: { address: '1 Test St 4A' } })], FILES);
+      check('...and the other way round: a listing kept with its unit in the address', stop(kept), ['failed', S.taken, [], 0]);
+      check('two different units in one ask: nothing is made', stop(await go2([], FILES, { address: '1 Test St #9Z', unit: '4A' })), ['failed', 'The address says unit 9Z and the unit says 4A. Nothing was made. Ask again with one unit.', [], 0]);
+      const fresh4 = await go2([], [], { address: '1 Test St #4A', unit: null });
+      check('a new home typed that way: its folder and its task are the usual ones', [fresh4.req.status, fresh4.req.result.path, fresh4.fake.posts().length, fresh4.fake.posts()[0][2].data.name], ['done', NYB + '/1 Test St/4A', 1, '1 Test St - 4A']);
+      // what must still be made, with the unit typed in the address
+      const T4A = { address: '1 Test St #4A', unit: null };
+      const relist = await go2([earlier({ place_id: 'here' })], FILES, T4A);
+      check('a home sold before, listed again: its own listing, the old one untouched', [relist.req.status, relist.n.drive_folder, relist.fake.posts().length, relist.oldSame, relist.gone], ['done', FRESH, 1, true, []]);
+      const twoKinds = await go2([earlier({ stage: 'Live', place_id: 'here' })], FILES, Object.assign({ type: 'rental' }, T4A));
+      check('for sale and for rent at once: the rental is made beside the live sale', [twoKinds.req.status, twoKinds.n.drive_folder, twoKinds.fake.posts().length, twoKinds.oldSame], ['done', HOME + '/2026 rental', 1, true]);
+      const NJH = x => Object.assign({ market: 'NJ', address: '12 Elm St (House 2)', unit: null, town: 'Red Bank' }, x || {});
+      const house1 = earlier({ id: 'h1', market: 'NJ', stage: 'Live', core: { address: '12 Elm St (House 1)', city: 'Red Bank' }, drive_folder: NJR + '/Red Bank/12 Elm St (House 1)' });
+      const h2 = await go2([house1], [NJR + '/Red Bank/12 Elm St (House 1)'], NJH()), h1 = await go2([house1], [NJR + '/Red Bank/12 Elm St (House 1)'], NJH({ address: '12 Elm St (House 1)' }));
+      check('House 2 beside a live House 1 is not taken for it; House 1 again is', [h2.req.message !== S.taken, h1.req.message], [true, S.taken]);
+      const farTown = await go2([earlier({ id: 'aw', market: 'NJ', stage: 'Live', core: { address: '12 Elm St', city: 'Wall' }, asana: { name: '12 Elm St', fields: { '📍 City/Hood': 'Wall' } }, drive_folder: NJR + '/Wall/12 Elm St' })], [NJR + '/Wall/12 Elm St', NJR + '/Red Bank'], NJH({ address: '12 Elm St' }));
+      check('the same address in another town is another home', [farTown.req.status, farTown.fake.posts().length, farTown.oldSame], ['done', 1, true]);
       const NJQ = { market: 'NJ', address: '19 Colts Gait Ln', unit: null, town: 'Colts Neck' };
       const other = await go2([], ['file:' + NJR + '/Wall/19 Colts Gait Ln/a.pdf', NJR + '/Colts Neck/1 A St'], NJQ);
       check('a similar folder that may be another home', [stop(other)[0], /^There is a folder that looks like this home: /.test(other.req.message), other.made, other.fake.posts().length], ['failed', true, [], 0]);
@@ -1000,7 +1021,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       // who linked the new row decides whether it is moved
       const hand = async folder => { const T = await withPlace(), f = asanaFake(), root = drive(FILES); T.properties.push(earlier({ place_id: T.places[0].id }));
         const make = syncMakes(T); const sync = async (g, m) => { const r = await make(g, m); const n = newRow(T); n.drive_folder = folder; n.folder_state = 'linked'; T.changes.push({ id: 'h', property_id: n.id, at: '2099-01-01T00:00:00Z', field: 'drive_folder', old_value: null, new_value: folder, source: 'Matt' }); return r; };
-        const r = await go(Q(), T, f, { listing: { sync } }, root); return [r.req.status, newRow(T).drive_folder, /Someone linked this job/.test(r.req.message || '')]; };
+        const r = await go(Q(), T, f, { listing: { sync } }, root); return [r.req.status, newRow(T).drive_folder, /Someone linked this listing/.test(r.req.message || '')]; };
       check('a listing a person linked first keeps that folder, even the shared old one, and the note says so', [await hand(NYB + '/Elsewhere/1'), await hand(HOME)], [['done', NYB + '/Elsewhere/1', true], ['done', HOME, true]]);
 
       // the listing comes late: finishTasks links it from what the request kept

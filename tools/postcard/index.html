@@ -56,6 +56,10 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
 .pc-ph{position:relative;overflow:hidden;background:var(--ui-ink-soft);cursor:grab;touch-action:none;}
 .pc-ph.empty{display:flex;align-items:center;justify-content:center;cursor:default;}
 .pc-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;-webkit-user-drag:none;pointer-events:none;}
+.vs-img{object-view-box:inset(0 0 12% 0);}   /* the strip along the foot where a staging company's own label sits */
+.vs-cap{position:absolute;right:.14in;bottom:calc(var(--bl) + .14in);z-index:3;padding:.055in .11in;background:rgba(0,39,58,.88);
+  font:800 7.5pt/1 var(--sans);letter-spacing:.13em;text-transform:uppercase;color:#fff;white-space:nowrap;pointer-events:none;}
+.f-band .vs-cap{right:calc(var(--bl) + .14in);bottom:.14in;}   /* the band is under this photo, so its foot isn't the card's edge */
 .pc-ph.over{outline:3px solid var(--sky);outline-offset:-3px;}
 
 /* the team's lines on every front */
@@ -99,7 +103,8 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
 .pc-left{position:absolute;left:calc(var(--bl) + var(--safe));top:calc(var(--bl) + .3in);bottom:calc(var(--bl) + .26in);
   width:4.62in;display:flex;flex-direction:column;}
 .pc-back .pc-kick{font-size:18.5pt;}
-.pc-back .pc-msg{margin-top:.12in;}
+/* a message too long for the back is what gives way: the disclaimer and the logos never leave the card */
+.pc-back .pc-msg{margin-top:.12in;min-height:0;overflow:hidden;}
 .pc-back .pc-msg p:last-child{margin-bottom:0;}
 .pc-agents{display:flex;flex-direction:column;gap:.1in;margin-top:.14in;}
 .pc-ag{display:flex;gap:.16in;align-items:flex-start;min-width:0;flex:1;}
@@ -152,6 +157,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
 .ph-row b{display:block;font:800 10px var(--sans);letter-spacing:.06em;color:var(--navy);}
 .ph-row i{display:block;font:400 9.5px var(--ui-mono);font-style:normal;color:var(--ui-ink-soft);margin-top:2px;overflow-wrap:anywhere;}
 .ph-acts{display:flex;gap:6px;}
+.ph-row .vs-ask{grid-column:1/-1;}
 </style>
 <style id="pagesize">@page{size:9.21in 6.21in;margin:0;}</style>
 </head>
@@ -231,6 +237,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
           <div class="field">
             <label>Message</label>
             <textarea id="fMessage" rows="7" placeholder="A blank line starts a new paragraph. **Two asterisks** make a word bold."></textarea>
+            <div class="warn" id="warnMessage" role="status" hidden></div>
           </div>
           <div class="field">
             <label>Sign-off</label>
@@ -256,6 +263,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
             <div class="d-sub">or click to choose. The first is the main photo.</div>
           </div>
           <input type="file" id="photoFile" accept="image/*" multiple hidden>
+          <div class="warn" id="warnPhotos" role="status" hidden></div>
           <div id="photoList"></div>
           <div class="sec-note">Drag a photo on the card to move it in its frame. Drop a photo straight onto a frame to replace it.</div>
         </div>
@@ -266,7 +274,7 @@ body.trim{--pw:9in;--ph:6in;--bl:0in;}
         <div class="sec-in"><div id="rosterPick"></div></div>
       </details>
 
-      <details class="ed-sec">
+      <details class="ed-sec" id="warnSec">
         <summary>Warnings</summary>
         <div class="sec-in"><div class="warn" id="warnGeneral" hidden></div></div>
       </details>
@@ -377,8 +385,8 @@ function addrCaps(withStreet) {
 function photoSlot(i) {
   const ph = state.photos[i];
   if (!ph) return '<div class="pc-ph empty" data-slot="' + i + '"><span class="pc-stamp">Photo needed</span></div>';
-  return '<div class="pc-ph" data-slot="' + i + '"><img src="' + ph.url + '" alt="" ' +
-    'style="object-position:' + ph.x + '% ' + ph.y + '%"></div>';
+  return '<div class="pc-ph" data-slot="' + i + '"><img' + (ph.staged === 'yes' ? ' class="vs-img"' : '') + ' src="' + ph.url + '" alt="" ' +
+    'style="object-position:' + ph.x + '% ' + ph.y + '%">' + (ph.staged === 'yes' ? '<div class="vs-cap">Virtually staged</div>' : '') + '</div>';
 }
 
 function frontPanel() {
@@ -464,14 +472,24 @@ function syncSize() {
 }
 
 /* ---------- warnings ---------- */
+function showWarn(sel, msgs) {
+  const box = $(sel);
+  box.innerHTML = msgs.map(m => '<div class="warn-item">' + esc(m) + '</div>').join('');
+  box.hidden = !msgs.length;
+}
+let lastWarnings = '';
 function checkWarnings() {
   const msgs = [];
   const over = sel => [...document.querySelectorAll(sel)].some(el => P.overflowing(el));
-  if (over('.pc-panel .pc-msg')) msgs.push('The message is longer than the front panel holds. Shorten it, or it will be cut off.');
-  if (over('.pc-band .words')) msgs.push('The front band text is too long. Shorten the headline or address.');
   const left = document.querySelector('.pc-left');
-  if (left && P.overflowing(left)) msgs.push('The back has more than fits. Shorten the message or the call to action, or pick one agent.');
-  if (!state.photos.length) msgs.push('No photo yet: drop one into Photos.');
+  /* on the back the message is what gives way, whatever made it too full */
+  const cut = over('.pc-panel .pc-msg') ? 'This message is too long for the card, so the end is cut off. Shorten it.' :
+    over('.pc-back .pc-msg') || (left && P.overflowing(left)) ? 'The back has more than fits, so the end of the message is cut off. Shorten the message or the call to action, or pick one agent.' : '';
+  /* said under the message, where it is being typed, and with the rest when that section is closed */
+  showWarn('#warnMessage', cut ? [cut] : []);
+  if (cut) msgs.push(cut);
+  if (over('.pc-band .words')) msgs.push('The front band text is too long. Shorten the headline or address.');
+  if (!state.photos.length) msgs.push(JOB_MODE ? 'No photo yet. Pick photos on the job page, or drop one onto the card.' : 'No photo yet: drop one into Photos.');
   if (state.layout === 'band' && state.photos.length > 1) msgs.push('Full photo uses the main photo only.');
   state.agents.map(id => window.GVC_AGENT(id)).filter(Boolean).forEach(a => {
     if (!String(a.email || '').trim()) msgs.push(a.name + ' has no email on file in the roster, so none prints.');
@@ -479,9 +497,10 @@ function checkWarnings() {
   state.photos.forEach((ph, i) => {
     if (ph.w && ph.w < 1800) msgs.push('Photo ' + (i + 1) + ' is only ' + ph.w + ' px wide and may print soft.');
   });
-  const box = $('#warnGeneral');
-  box.innerHTML = msgs.map(m => '<div class="warn-item">' + esc(m) + '</div>').join('');
-  box.hidden = !msgs.length;
+  showWarn('#warnGeneral', msgs);
+  /* a new warning opens the section; closed by hand, it stays closed until the warnings change */
+  if (msgs.length && msgs.join() !== lastWarnings) $('#warnSec').open = true;
+  lastWarnings = msgs.join();
 }
 
 /* ---------- photos ---------- */
@@ -497,17 +516,20 @@ async function addFiles(files, slot) {
       else state.photos.push(ph);
     } catch (e) { /* not an image we can read */ }
   }
-  state.photos = state.photos.filter(Boolean).slice(0, 2);
+  const read = state.photos.filter(Boolean);
+  state.photos = read.slice(0, 2);
   GVC_UNSAVED.touch();
   paintPhotoList(); redraw();
+  if (read.length > 2) showWarn('#warnPhotos', ['The card holds two photos, so ' + (read.length === 3 ? 'one was' : (read.length - 2) + ' were') + ' left out. Remove one to add another.']);
 }
 
 function paintPhotoList() {
   const host = $('#photoList');
   host.innerHTML = '';
+  showWarn('#warnPhotos', []);
   state.photos.forEach((ph, i) => {
     const row = document.createElement('div');
-    row.className = 'ph-row';
+    row.className = 'ph-row'; row.dataset.id = i;
     row.innerHTML = '<img src="' + ph.url + '" alt=""><div><b>' + (i === 0 ? 'Main photo' : 'Second photo') + '</b><i>' + esc(ph.name) + '</i></div>' +
       '<div class="ph-acts">' +
         (i === 1 ? '<button type="button" class="btn sm ghost" data-act="swap">Make main</button>' : '') +
@@ -641,7 +663,7 @@ function sanitize(s) {
   const num = (v, d) => Number.isFinite(+v) && v !== '' && v !== null ? +v : d;
   base.photos = (Array.isArray(given.photos) ? given.photos : [])
     .filter(p => p && typeof p === 'object' && typeof p.url === 'string' && INLINE.test(p.url)).slice(0, 2)
-    .map(p => ({ url: p.url, name: String(p.name == null ? '' : p.name), x: num(p.x, 50), y: num(p.y, 50), w: num(p.w, 0) }));
+    .map(p => ({ url: p.url, name: String(p.name == null ? '' : p.name), x: num(p.x, 50), y: num(p.y, 50), w: num(p.w, 0), staged: p.staged === 'yes' || p.staged === 'no' ? p.staged : '' }));
   base.agents = base.agents.filter(a => typeof a === 'string').slice(0, 2);
   if (base.kind !== 'sale') base.kind = 'sold';
   if (base.layout !== 'band') base.layout = 'panel';

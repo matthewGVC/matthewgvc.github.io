@@ -49,6 +49,46 @@ Object.values((data && data.regions) || {}).forEach(region => {
   });
 });
 
+/* ---------- the tool itself, on a page made of stand-ins (no browser): the map as drawn, and switching county ---------- */
+{
+  const els = {}, el = id => els[id] || (els[id] = { value: '', innerHTML: '', textContent: '', files: [], on: {}, addEventListener(t, f) { this.on[t] = f; } });
+  let ready, render, pages;
+  global.document = { addEventListener: (t, f) => { ready = f; }, getElementById: el, querySelectorAll: () => [], body: { classList: { toggle() {} } } };
+  global.window = Object.assign(global, { addEventListener() {}, Builder: { init: o => { render = o.render; pages = o.pages; return { state: { pages }, rebuild() {}, setPages() {} }; } } });
+  require('../tools/destination-guide/destination-guide.js');
+  ready();
+  const mapPage = () => { for (let i = 0; i < pages; i++) { const p = { dataset: {} }; render(p, i); if (p.dataset.key === 'map') return p.innerHTML; } };
+  const go = id => el('regionPick').on.click({ target: { closest: () => ({ dataset: { region: id } }) } });
+  const type = (id, v) => { el(id).value = v; el(id).on.input(); };
+
+  Object.values(data.regions).forEach(region => {
+    go(region.id);
+    const html = mapPage(), at = html.indexOf('<svg class="map-inset"'), main = html.slice(0, at < 0 ? undefined : at), W = region.map.tall ? 380 : 650;
+    const pins = [...main.matchAll(/class="map-pin cat-[^>]*translate\(([\d.-]+) ([\d.-]+)\)">.*?<text y="1">(\d+)/g)].map(m => ({ x: +m[1], y: +m[2], id: m[3] }));
+    const panels = html.split('<svg class="map-inset"').slice(1).map(s => ({ s: s.slice(0, s.indexOf('</svg>')), n: /x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(s).slice(1).map(Number) }));
+    check(panels.length === (region.map.insets || [region.map.inset]).length, region.id + ': a zoom panel is missing');
+    const shown = pins.length + panels.reduce((n, p) => n + (p.s.match(/class="map-pin cat-/g) || []).length, 0);
+    check(shown === region.pois.length, region.id + ': ' + shown + ' of ' + region.pois.length + ' places are numbered on the map');
+    panels.forEach(({ s, n: [x, y, w, h] }) => {
+      const under = pins.filter(p => p.x > x - 9 && p.x < x + w + 9 && p.y > y - 9 && p.y < y + h + 9).map(p => p.id);
+      check(!under.length, region.id + ': a zoom panel covers place ' + under.join(', '));
+      check(x >= 14 && x + w <= W - 14, region.id + ': a zoom panel runs off the edge the page trims');
+      [...s.matchAll(/<text class="map-town( is-major)?[^"]*" x="([\d.-]+)" y="[\d.-]+" text-anchor="(\w+)">([^<]+)/g)].forEach(t => {
+        const wide = t[4].length * (t[1] ? 6.7 : 5.6), left = +t[2] - (t[3] === 'start' ? 0 : t[3] === 'end' ? wide : wide / 2);
+        check(left >= 0 && left + wide <= w, region.id + ': "' + t[4] + '" is cut off in its zoom panel');
+      });
+      [...s.matchAll(/class="map-pin cat-[^>]*translate\([\d.-]+ ([\d.-]+)\)">.*?<text y="1">(\d+)/g)].forEach(p => check(+p[1] <= h - 26, region.id + ': place ' + p[2] + ' sits on its zoom panel\'s title'));
+    });
+  });
+
+  const [one, two] = Object.keys(data.regions);
+  go(one); type('guideTitle', 'Typed here'); type('welcomeCopy', 'One.\n\nTwo.');
+  go(two);
+  check(el('guideTitle').value === data.regions[two].title, 'another county starts from its own words');
+  go(one);
+  check(el('guideTitle').value === 'Typed here' && el('welcomeCopy').value === 'One.\n\nTwo.', 'switching county and back lost what was typed');
+}
+
 if (errors.length) {
   console.error(errors.join('\n'));
   process.exit(1);

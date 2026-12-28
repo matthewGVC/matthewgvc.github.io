@@ -23,3 +23,17 @@ Make or Update on a job page's Marketing card (one row a piece, with when it was
 helper claims it, lays the piece out and saves the PDF into the job's Drive folder. The list of
 pieces it can make is `helper/pieces.js`; the layout is `helper/piece-build.js` and `helper/pdf/lay.js`.
 Nothing is rebuilt by itself.
+
+## What is half typed stays
+Every save on a listing's page draws the page again, so a box that is open keeps its text in its own file, outside what is drawn (sellers, showings and their feedback, dates, the StreetEasy link, notes); only Save and Cancel let it go. A new box on this page does the same. If someone else changed the same box meanwhile, the page says what it says now and the person presses Save again to use theirs. One fact is edited at a time: a second one pressed keeps the first open. `scripts/test-job-page.js`, part 34.
+
+### Virtually staged photos (2026-12-27)
+A photo prints "Virtually staged" only where a person said so beside it in the piece's Photos (Brochure, Seller Package, Showsheet, both postcards). A folder or
+file name only raises the question (`stagedHint`), never the answer; while a photo that will print is unanswered, the desktop app stops and says which one
+(`notReady`). The answer is kept with the piece, by the photo's path, so a new piece with photos needs the same: `GVC_PIECEJOB.askStaged`, `staged` in what it
+stores and prints, and `.vs-img` / `.vs-cap`. The picture loses its bottom 12%, where a staging company's own label sits.
+
+### The agents card, and the rent (2026-12-27)
+The first agent is the point person sent to Asana. If someone else saves the agents meanwhile, `merged` (`assets/js/job-page/agents.js`) keeps both people's
+changes and asks for a second look before saving. A rental with no rent of its own reads its price as the rent, only when it is small enough to be a month's
+(`rentFrom`, `assets/js/job-facts.js`); a sale price never prints as a rent, nor a rent as a sale price (`node scripts/test-rent.js`).

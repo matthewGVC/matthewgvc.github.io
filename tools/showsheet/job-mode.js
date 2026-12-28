@@ -20,7 +20,7 @@
    ============================================================ */
 (function () {
   'use strict';
-  var SH = window.__sheet, SJ = window.GVC_SHEETJOB, PM = window.GVC_PIECEMODE;
+  var SH = window.__sheet, SJ = window.GVC_SHEETJOB, PM = window.GVC_PIECEMODE, PJ = window.GVC_PIECEJOB;
   var $ = function (s) { return document.querySelector(s); };
   var $$ = function (s) { return Array.prototype.slice.call(document.querySelectorAll(s)); };
   var MONEY = ['price', 'rent', 'maintenance', 'commonCharges', 'taxesMonthly'];
@@ -137,13 +137,15 @@
       crops = {};
       savedPlanFrom = saved && saved.floorplanFrom && typeof saved.floorplanFrom === 'object' ? saved.floorplanFrom : null;
       if (saved) {
-        (Array.isArray(saved.photos) ? saved.photos : []).forEach(function (p) { if (p && p.path) crops[p.path] = { fx: p.fx, fy: p.fy }; });
+        (Array.isArray(saved.photos) ? saved.photos : []).forEach(function (p) { if (p && p.path) crops[p.path] = { fx: p.fx, fy: p.fy, staged: p.staged || '' }; });
         ['photos', 'heroIndex', 'secondaryIndex', 'secondaryPhoto', 'floorplan', 'floorplan2', 'floorplanFrom'].forEach(function (k) { delete saved[k]; });
       }
       var leftOut = saved && Array.isArray(saved.leftOut) ? saved.leftOut : [];
-      if (saved) delete saved.leftOut;
+      var typed = saved && typeof saved.linkTyped === 'string' ? saved.linkTyped : null;   // the Listing URL as typed on this sheet (blank: left off)
+      if (saved) { delete saved.leftOut; delete saved.linkTyped; }
       SH.LIBRARY.setDoc(saved);
       var f = SJ.fill(SH.state, row, { previous: prev, leftOut: leftOut });
+      if (typed !== null) f.state.listingUrl = typed;
       kept = f.kept; laidRow = row;
       f.state.photos = []; f.state.heroIndex = 0; f.state.secondaryIndex = null;
       f.state.floorplan = null; f.state.floorplan2 = null;
@@ -151,7 +153,12 @@
       SH.state = f.state;
       return { redone: f.redone };
     },
-    afterLay: function () { if (window.__afterHydrate) window.__afterHydrate(); },
+    afterLay: function () {
+      if (window.__afterHydrate) window.__afterHydrate();
+      var at = function (p) { return SH.state.photos.indexOf(p); };
+      PJ.askStaged({ list: document.getElementById('imgList'), photos: function () { return SH.state.photos; }, idOf: at, pathOf: function () { return SH.state.photos; },
+        canEdit: function () { return PM.canEdit; }, changed: function () { SH.edited(); SH.render(); } });
+    },
     // Floorplan/Design/ holds references and run notes, never a plan (not even for the note)
     afterTree: function (plans) {
       var usable = plans.filter(function (f) { return SJ.planPlace(f.path) !== 'design'; });
@@ -179,7 +186,7 @@
       var s = SH.state;
       s.photos = read.photos.map(function (p) {
         var c = crops[p.path] || {};
-        return { src: p.src, fx: Number.isFinite(+c.fx) ? +c.fx : 50, fy: Number.isFinite(+c.fy) ? +c.fy : 50, name: p.name, path: p.path, modified: p.modified || null };
+        return { src: p.src, fx: Number.isFinite(+c.fx) ? +c.fx : 50, fy: Number.isFinite(+c.fy) ? +c.fy : 50, name: p.name, path: p.path, modified: p.modified || null, staged: c.staged || '' };
       });
       var idx = function (p) { for (var i = 0; i < s.photos.length; i++) if (s.photos[i].path === p) return i; return null; };
       s.heroIndex = idx(ph.front);
@@ -202,11 +209,11 @@
       var d = SH.LIBRARY.getDoc();
       // photos by path only; a crop saved earlier for a photo Drive didn't bring in this time is kept
       var all = SH.state.photos || [], keep = [], at = {};
-      all.forEach(function (p, i) { if (p && p.path) { at[i] = keep.length; keep.push({ path: p.path, fx: p.fx, fy: p.fy, name: p.name }); } });
+      all.forEach(function (p, i) { if (p && p.path) { at[i] = keep.length; keep.push({ path: p.path, fx: p.fx, fy: p.fy, name: p.name, staged: p.staged || '' }); } });
       var have = {};
       keep.forEach(function (p) { have[p.path] = true; });
       Object.keys(crops).forEach(function (path) {
-        if (!have[path]) keep.push({ path: path, fx: crops[path].fx, fy: crops[path].fy, name: path.split('/').pop() });
+        if (!have[path]) keep.push({ path: path, fx: crops[path].fx, fy: crops[path].fy, name: path.split('/').pop(), staged: crops[path].staged || '' });
       });
       d.photos = keep;
       var ix = function (i) { return i == null || at[i] == null ? null : at[i]; };
@@ -217,7 +224,15 @@
       d.floorplanFrom = planFrom();
       var out = SJ.leftOut(SH.state, laidRow || PM.row);
       if (out.length) d.leftOut = out;   // figures the job holds that this sheet leaves off
+      // a link typed here is the sheet's own (the QR code, the Web ID): kept with it while it isn't the listing's own link
+      var link = String(SH.state.listingUrl || '').trim();
+      if (link !== (SJ.listingUrlOf(laidRow || PM.row) || '')) d.linkTyped = link;
       return d;
+    },
+    /* a photo that may be virtually staged is never printed without the words and without anyone knowing: the desktop app says why it stopped */
+    notReady: function () {
+      var s = SH.state, p = [s.heroIndex, s.secondaryIndex].map(function (i) { return i == null ? null : s.photos[i]; }).filter(function (x) { return x && !x.staged && PJ.stagedHint(x.path); })[0];
+      return p ? 'Is "' + p.name + '" virtually staged? Open the Showsheet, answer beside that photo under Photos and save, then make it again.' : null;
     },
     /* the sheet as it prints: the two photos and the plans inline, nothing else in the tray */
     printable: function () {
@@ -225,7 +240,7 @@
       var slot = function (i) {
         var p = i == null ? null : s.photos[i];
         if (!p || !p.src) return null;
-        list.push({ src: p.src, fx: p.fx, fy: p.fy, name: p.name });
+        list.push({ src: p.src, fx: p.fx, fy: p.fy, name: p.name, staged: p.staged || '' });
         return list.length - 1;
       };
       var hero = slot(s.heroIndex), back = slot(s.secondaryIndex);

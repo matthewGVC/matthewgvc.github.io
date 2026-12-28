@@ -38,7 +38,7 @@
 .dline.sm{font-size:15pt;margin:.22in 0 .14in;}
 
 /* p3 — about GVC: one wide founders photo, headline stat, copy, value blocks. */
-.duo{position:relative;height:3.15in;flex:none;margin-bottom:.24in;overflow:hidden;
+.duo{position:relative;height:2.9in;flex:none;margin-bottom:.24in;overflow:hidden;
   background:linear-gradient(var(--mock-top),var(--mock-bottom));box-shadow:0 .1in .26in rgba(0,39,58,.22);}
 .duo img{width:100%;height:100%;display:block;object-fit:cover;}
 .duo .cap{position:absolute;left:0;right:0;bottom:0;padding:.12in .2in;
@@ -56,6 +56,8 @@
 .duo.cut .people{position:absolute;z-index:1;inset:0 0 .36in;display:flex;justify-content:center;align-items:flex-end;gap:0;}
 .duo.cut .people img{width:auto;height:96%;max-width:3.6in;object-fit:contain;object-position:50% 100%;
   filter:drop-shadow(0 0 .12in rgba(0,20,32,.55));}
+/* his cut-out stops at .828 of its square where everyone else's runs to the bottom, so he is let down to stand on the name band like the rest */
+.duo.cut .people img[src$="/karl-brisard.png"]{transform:translateY(17.5%);z-index:-1;}
 .duo.cut .people img + img{margin-left:-.35in;}
 .duo.cut .cap{z-index:2;}
 .about-copy{font:300 9.3pt/14pt var(--body);color:var(--navy);text-align:center;margin-bottom:.22in;}
@@ -277,3 +279,11 @@ table.tbl th.num{text-align:right;}
 .pg .rh-t{color:rgba(0,39,58,.72) !important;}
 .tri .tb.c2 p{color:#fff;}
 .pg:not(.rev) :is(.rh-t,.grp-t,.spec .k,table th,em,.ps .pl,.ps .pv,.band:not(.mid) .bl,.band:not(.mid) .bsr b){color:rgba(0,39,58,.72);}
+
+/* ---------- virtually staged ----------
+   The words print on a photo a person marked as staged (pages.js). On a film's still they sit at the top left:
+   its title and code have the other corners. */
+.vs-img{object-view-box:inset(0 0 12% 0);}   /* the strip along the foot where a staging company's own label sits */
+.vs-cap{position:absolute;right:.14in;bottom:.14in;z-index:3;padding:.055in .11in;background:rgba(0,39,58,.88);
+  font:800 7.5pt/1 var(--sans);letter-spacing:.13em;text-transform:uppercase;color:#fff;white-space:nowrap;pointer-events:none;}
+.vid .vs-cap{left:.13in;right:auto;top:.13in;bottom:auto;}

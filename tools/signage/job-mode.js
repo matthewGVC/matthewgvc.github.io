@@ -24,6 +24,7 @@
 
   PM.start({
     tool: 'signage', label: 'For Sale sign', prefix: 'For Sale Sign', owners: ['listing'], panel: '#editor', kitKey: 'signage',
+    fromJob: 'The agents, the QR link and the office number come from this listing.',
     ready: function () { return B.ready(); },
     note: function (row) {
       var n = [];

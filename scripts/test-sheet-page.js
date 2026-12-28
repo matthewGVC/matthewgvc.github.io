@@ -70,7 +70,7 @@ const FAKE_DRIVE = `(function () {
     f('Exclusive - Jane Client.pdf', '02'),
     d('Marketing', [d('Showsheet', [f('Showsheet - 100 Example St 4A - 2026-10-12.pdf', '12')])]),
     d('Floorplan', plans),
-    d('Photos', [d('Edited', [f('01.jpg', '08'), f('02.jpg', '08'), f('03.jpg', '08'), f('Signed contract Jane Client.jpg', '08')])])
+    d('Photos', [d('Edited', [f(cfg.staged ? '01 Virtually Staged.jpg' : '01.jpg', '08'), f('02.jpg', '08'), f('03.jpg', '08'), f('Signed contract Jane Client.jpg', '08')])])
   ]);
   var log = window.__driveLog = { tree: 0, read: [] };
   window.GVC_DRIVE = {
@@ -569,6 +569,38 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { documents: [LEFT] });
   check('left off: still off when it opens again', [(await st(t.page)).commonCharges, !!(await st(t.page)).taxesMonthly], ['', true]);
+  await t.ctx.close();
+
+  // a photo that may be virtually staged (2026-12-27): asked, never guessed; the words print only once a person says yes, and the answer is kept
+  const cap = () => p.$$eval('#sheetFront .vs-cap', e => e.map(x => x.textContent)), ask = () => p.$$eval('#imgList .vs-ask.open', e => e.map(x => x.textContent));
+  t = await open(browser, { documents: [FRESH], drive: { staged: true } }); p = t.page;
+  check('staged: the file name only raises the question, and nothing is printed for it', [(await ask()).length, /name says it is virtually staged/.test((await ask())[0]), await cap()], [1, true, []]);
+  check('staged: the desktop app stops while nobody has answered', /^Is "01 Virtually Staged.jpg" virtually staged\? Open the Showsheet/.test((await payload(t)).why || ''), true);
+  await p.click('#imgList .vs-ask.open button'); await p.waitForSelector('#sheetFront .vs-cap', { timeout: 3000 }).catch(() => {});   // the sheet is drawn on the next frame
+  check('staged: yes: the words are on the photo, and it counts as unsaved work', [await cap(), await ask(), await p.evaluate(() => GVC_UNSAVED.isDirty())], [['Virtually staged'], [], true]);
+  if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/sheet-staged.png' });
+  await p.evaluate(() => GVC_PIECEMODE.saveSheet());
+  const STAGED = Object.assign({}, FRESH, { state: t.pieces[0].p_state }); await t.ctx.close();
+  t = await open(browser, { documents: [STAGED], drive: { staged: true } }); p = t.page;
+  const pay = await payload(t);
+  check('staged: still there when it opens again, and in what the desktop app prints', [await cap(), await ask(), pay.why || '', pay.state && pay.state.photos.filter(x => x.staged === 'yes').length], [['Virtually staged'], [], '', 1]);
+  check('staged: the words sit inside the photo', await p.$eval('#sheetFront .vs-cap', c => { const a = c.getBoundingClientRect(), b = c.parentElement.getBoundingClientRect(); return a.width > 20 && a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom; }), true);
+  await p.click('#imgList .vs-ask button'); await p.click('#imgList .vs-ask.open button:nth-of-type(2)');
+  check('staged: no: nothing is printed, and it can be made', [await cap(), (await payload(t)).why || ''], [[], '']);
+  await t.ctx.close();
+
+  // the Listing URL typed on the sheet (its QR code and Web ID) is still there after a save (2026-12-27); an untouched one follows the listing
+  const typeLink = async v => { await t.page.$eval('[data-field="listingUrl"]', el => { for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true; }); await t.page.fill('[data-field="listingUrl"]', v); await t.page.evaluate(() => GVC_PIECEMODE.saveSheet()); return t.pieces[0].p_state; };
+  for (const [name, v] of [['typed', 'https://www.elliman.com/new-york-city/100-example-st/4a/7777'], ['cleared', '']]) {
+    t = await open(browser, { documents: [FRESH] });
+    const kept = await typeLink(v); await t.ctx.close();
+    t = await open(browser, { documents: [Object.assign({}, FRESH, { state: kept })] });
+    check('a Listing URL ' + name + ' on the sheet is still ' + name + ' when it opens again', [(await st(t.page)).listingUrl, await t.page.inputValue('[data-field="listingUrl"]')], [v, v]);
+    await t.ctx.close();
+  }
+  t = await open(browser, { documents: [FRESH] });
+  await t.page.evaluate(() => GVC_PIECEMODE.saveSheet());
+  check('a Listing URL nobody changed is not kept with the sheet: it follows the listing', 'linkTyped' in t.pieces[0].p_state, false);
   await t.ctx.close();
 
   // the sheet's own fact save, then the request

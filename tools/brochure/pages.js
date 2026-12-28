@@ -75,15 +75,21 @@ function cbBrokerage(a) {
   '</div>';
 }
 
+/* A photo a person marked as virtually staged says so in the page's own words: a label inside the picture is cut off by
+   the crop. The class trims the strip such a label sits in, so it is never half shown, or printed twice. */
+const stagedCls = im => (im && im.staged === 'yes' ? ' vs-img' : '');
+const stagedCap = im => (im && im.staged === 'yes' ? '<div class="vs-cap">Virtually staged</div>' : '');
+
 function renderCover(page) {
   const hero = assign.hero, city = cityLine();
   const [a1, a2] = agentObjs();
   page.innerHTML =
     '<div class="cv" data-drop="hero">' +
-      (hero ? '<img class="cv-img" src="' + hero.url + '" alt="" style="object-position:' +
+      (hero ? '<img class="cv-img' + stagedCls(hero) + '" src="' + hero.url + '" alt="" style="object-position:' +
                 state.coverPos.x + '% ' + state.coverPos.y + '%">'
             : '<div class="empty-note">Drop a cover photo<br>in the Photos panel</div>') +
       '<div class="cv-mask"></div>' +
+      stagedCap(hero) +
       '<div class="cv-kind">The GVC Team Presents</div>' +
       '<div class="cv-head">' +
         '<div class="cv-ttl">' + (esc(state.address) || '&nbsp;') + '</div>' +
@@ -146,7 +152,9 @@ function renderGallery(page, gi) {
         el.src = img.url; el.alt = ''; el.draggable = false;
         el.style.objectPosition = (c.fx || 50) + '% ' + (c.fy || 50) + '%';
         el.style.setProperty('--z', c.z || 1);
+        el.className = stagedCls(img).trim();
         cell.appendChild(el);
+        cell.insertAdjacentHTML('beforeend', stagedCap(img));
       }
 
       const cap = document.createElement('div');
@@ -335,8 +343,8 @@ function renderInfo(page, n, of) {
   page.innerHTML =
     '<div class="info' + (topPhoto ? '' : state.images.length ? ' no-top' : ' no-top bare') + '">' +
       '<div class="info-tr' + (topPhoto ? ' has-img' : '') + '" data-drop="info-top">' +
-        (topPhoto ? '<img src="' + topPhoto.url + '" alt="" style="object-position:' +
-                      state.infoTopPos.x + '% ' + state.infoTopPos.y + '%">'
+        (topPhoto ? '<img class="' + stagedCls(topPhoto).trim() + '" src="' + topPhoto.url + '" alt="" style="object-position:' +
+                      state.infoTopPos.x + '% ' + state.infoTopPos.y + '%">' + stagedCap(topPhoto)
                   : '<div class="empty-note">Top banner photo</div>') +
       '</div>' +
       (price ? '<div class="info-price">' + price + '</div>' : '') +

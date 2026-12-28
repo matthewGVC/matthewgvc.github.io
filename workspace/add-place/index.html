@@ -141,6 +141,7 @@
   var START_MAYBE = 'The Asana task may have been made. Check Asana before trying again.';
   var NEED = 'Choose the point person to start.', NEED_TOWN = 'Type the town to start.', LEAVE = 'You can leave this page. It carries on.';
   var OLDER = 'This address had an older folder. It is untouched, and the new listing has its own folder inside it.';
+  var EXISTS = /^That listing already exists/;   // asana-write.js's own words
   // what a screen reader is told beside each of a listing ask's lines (the dot says it to the eye)
   var SAID = { done: 'Done', doing: 'In progress', wait: 'Waiting', failed: 'Not made' };
   var SLOW = 'This is taking longer than usual. It will finish on its own, within half an hour; look in Resell then.', STILL = 'This listing is still being made. Give it a few minutes.';
@@ -149,7 +150,26 @@
     $('form').hidden = true; $('gate').hidden = false;
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
   }
-  function plan() { return FP.of(f); }
+  /* the home typed, with a unit written in the address taken out of it (folder-request.js, the rule the desktop app uses too). `split` is the
+     answer about a last word that only may be a unit ("435 E57 12B"): 'yes', 'no', or '' until it is asked */
+  var split = '', moved = 0;   // moved: when a unit last went from the address to its own box
+  function home() {
+    var h = FR.homeTyped(f);
+    if (h.maybe && split === 'yes') { h.address = h.maybe.address; h.unit = h.maybe.unit; }
+    if (split) h.maybe = null;
+    h.unit = h.unit.replace(/\s*\/\s*/g, '-');   // "18/19E": two homes joined, kept as 18-19E, since a folder's name can't hold a slash
+    return h;
+  }
+  function readings() { var h = home(); return h.maybe ? [h, { address: h.maybe.address, unit: h.maybe.unit, town: h.town }] : [h]; }
+  // the address as the boxes will show it: a unit that is certain moves to the Unit box when the address is left
+  function settle() {
+    var h = home();
+    if (h.clash || h.maybe || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return false;
+    f.address = h.address; f.unit = h.unit; f.town = h.town; split = '';
+    [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
+    return true;
+  }
+  function plan() { return FP.of(Object.assign({}, f, home())); }
   // the new form is for a market the switch names; a request on screen says for itself which kind it is
   // with no market pressed yet, it is the new form when every market the person may use is on
   function onIn(list) { return f.market ? list.indexOf(f.market) !== -1 : list.length > 0 && list.length === mine.length; }
@@ -157,7 +177,6 @@
   function starting() { return req ? req.start_listing === true : canStart() && !f.only; }
   // the town is asked where two towns can hold one street and number, so one town's listing never answers for the other's; the folder uses it only where the rule does
   function townAsked() { return FP.townRequired(f.market, f.type) || ((starting() || canStart()) && MK.townMatters(f.market)); }
-  function townKey(t) { return FR.tidy(String(t || '').replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/gi, ' ')).toLowerCase(); }
 
   /* the agents a listing can be led by, this market's and the founders. In New York only the people Asana's Point Person field can name, by their
      initials; New Jersey's and Florida's Asana have no such field (pointPerson in markets.js), so anyone on the roster there can lead one */
@@ -167,13 +186,13 @@
   }
   /* buildings (a market that files by building) or houses the workspace already has that match what is typed */
   function suggestions() {
-    var q = FR.tidy(f.address).toLowerCase(), m = MK.get(f.market), seen = {}, out = [];
+    var q = home().address.toLowerCase(), m = MK.get(f.market), seen = {}, out = [];
     if (q.length < 2 || !m) return out;
     var list = m.buildingFolders ? known.buildings.map(function (b) { return { market: b.market, address: b.label, town: '' }; }) : known.places;
     list.forEach(function (x) {
       var a = FR.tidy(x.address), t = FR.tidy(x.town), k = (a + '|' + t).toLowerCase();
       if (x.market !== f.market || !a || seen[k] || a.toLowerCase().indexOf(q) === -1) return;
-      if (a.toLowerCase() === q && (!t || townKey(t) === townKey(f.town))) return;   // already typed as stored
+      if (a.toLowerCase() === q && (!t || GVC_PLACES.sameTown(t, f.town))) return;   // already typed as stored
       seen[k] = true; out.push({ address: a, town: t });
     });
     return out.slice(0, 6);
@@ -186,10 +205,11 @@
   }
   // is a listing at the address, unit and town typed (a town missing on either side passes)
   function atHome() {
-    var a = FR.tidy(f.address), unit = ADDR.unitKey(f.unit), town = townAsked() ? townKey(f.town) : '';
+    var typed = readings(), town = townAsked() ? home().town : '';
     return function (r) {
-      var u = P.unitOf({ address: r.address, unit: r.unit }), t = townKey(r.city);
-      return !!u.address && ADDR.sameStreet(u.address, a) && ADDR.unitKey(u.unit) === unit && (!t || !town || t === town);
+      return (!r.city || !town || GVC_PLACES.sameTown(r.city, town)) && FR.readings({ address: r.address, unit: r.unit }).some(function (u) {
+        return !!u.address && typed.some(function (h) { return ADDR.sameStreet(u.address, h.address) && ADDR.unitKey(u.unit) === ADDR.unitKey(h.unit); });
+      });
     };
   }
   /* the listings at the street number typed, closed ones too: one read a number, newest first; [] until it lands, or when it fails */
@@ -210,9 +230,9 @@
     if (!starting()) return { path: w.text, note: '' };
     if (s) return { path: w.path, note: '' };
     var fresh = GVC_DRIVE_RULES.freshName(f.type === 'rental' ? 'rental' : 'sale', FR.nyYear());
-    var last = earlierHere().filter(function (r) { return r.folder_state === 'linked' && r.drive_folder; })[0];
-    if (last && FR.fits({ market: f.market, type: f.type, unit: f.unit, town: f.town }, last.drive_folder) === 'ok')
-      return { path: GVC_DRIVE_RULES.freshBase(last.drive_folder), note: 'This address has an earlier listing. The new one gets its own ' + fresh + ' folder, inside the same ' + (FR.tidy(f.unit) ? 'apartment ' : '') + 'folder.' };
+    var h = home(), last = earlierHere().filter(function (r) { return r.folder_state === 'linked' && r.drive_folder; })[0];
+    if (last && FR.fits({ market: f.market, type: f.type, unit: h.unit, town: h.town }, last.drive_folder) === 'ok')
+      return { path: GVC_DRIVE_RULES.freshBase(last.drive_folder), note: 'This address has an earlier listing. The new one gets its own ' + fresh + ' folder, inside the same ' + (h.unit ? 'apartment ' : '') + 'folder.' };
     return { path: w.path, note: 'If there is already a folder for this home, the new one gets its own ' + fresh + ' folder inside it.' };
   }
   // the newest earlier listing of this kind is only off the market: it may be the same one coming back
@@ -261,10 +281,18 @@
     var fresh = freshHtml(s);
     return sure ? fresh : '<div class="ap-ways"><a class="b primary" id="apOpenIt" href="' + esc(jobHref(s.listing)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(s.listing.label || 'the listing') + '</a><p>To carry on with the listing that is here.</p>' + fresh + '</div>';
   }
-  function ready(w, s) { return !preview && !!w.path && !s && (!starting() || (!!f.lead && !noTown())); }
-  function noTown() { return townAsked() && !FR.tidy(f.town); }
+  function ready(w, s) { return !preview && !!w.path && !s && !unitAsk() && (!starting() || (!!f.lead && !noTown())); }
+  function noTown() { return townAsked() && !home().town; }
+  /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
+  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.maybe ? 'maybe' : ''; }
+  function unitHtml(s) {
+    var h = home(), k = s && s.listing ? '' : unitAsk();
+    if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
+    if (k !== 'maybe') return '';
+    return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
+  }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return !starting() || !w.path || s ? '' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return !starting() || !w.path || s ? '' : unitAsk() ? 'Settle the unit first.' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   function formHtml() {
     var w = plan(), needTown = townAsked(), on = starting(), house = on && MK.townMatters(f.market), s = stopNow(), ways = waysHtml(s), here = !!(s && s.listing);
@@ -276,7 +304,7 @@
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
         '<button type="button" id="apSale" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" id="apRental" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
     var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="' + (house ? 'For example 12 Elm St' : 'For example 153 E57') + '" value="' + esc(f.address) + '"></label>' +
-        '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="' + (house ? 'Blank for a house' : 'For example 8F') + '" value="' + esc(f.unit) + '"></label></div>';
+        '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="' + (house ? 'Blank for a house' : 'For example 8F') + '" value="' + esc(f.unit) + '"></label></div><div class="ap-sug" id="apUnitAsk" role="status">' + unitHtml(s) + '</div>';
     var hint = '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>';
     var town = needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '';
     var go = whereHtml(w, s), where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(go.path) + '</p>' + (on ? '<p class="ap-note" id="apInside">' + esc(go.note) + '</p>' : '') + '</div>';
@@ -315,7 +343,7 @@
     return out;
   }
   function folderActs(url) {
-    if (req.status !== 'done' || !url) return '';
+    if (req.status !== 'done' || !/^https:\/\//.test(url || '')) return '';   // only a web address is ever opened
     return '<a class="b primary" id="apOpen" href="' + esc(P.asMe ? P.asMe(url) : url) + '" target="_blank" rel="noopener">' + GVC_ICON('arrow') + 'Open folder</a>' +
       '<button class="b" type="button" id="apCopy">' + GVC_ICON('link') + 'Copy Drive link</button>';
   }
@@ -333,8 +361,11 @@
     if (slow && open) tail += '<p class="ap-note" id="apSlow" role="status">' + esc(SLOW) + '</p>';
     tail += '<div class="ap-acts">';
     if (made) tail += '<a class="b primary" id="apListing" href="' + esc(jobHref({ id: req.listing_id })) + '">' + GVC_ICON('arrow') + 'Open the listing</a>';
+    // the desktop app found the listing already here: its name and the way to it, beside why nothing was made
+    var dup = failed && EXISTS.test(req.message || '') ? (stopOf() || {}).listing : null;
+    if (dup) tail += '<a class="b primary" id="apListing" href="' + esc(jobHref(dup)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(dup.label || 'the listing') + '</a>';
     var unknown = failed && req.step === 'sending';   // the task may have been made: nothing here asks again
-    if ((!open || slow) && !unknown) tail += '<button class="b' + (failed ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : 'Start another') + '</button>';
+    if ((!open || slow) && !unknown) tail += '<button class="b' + (failed && !dup ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : 'Start another') + '</button>';
     return { bad: failed, status: req.status, tail: tail + '</div>',
       title: '<b>' + (failed ? 'Not finished' : made ? 'Listing ready' : 'Starting the listing') + '</b>: ' + esc(placeSaid()),
       lines: FR.STEPS.map(function (s, i) {
@@ -394,7 +425,8 @@
     if (canStart()) readThere();
     if (p) { p.textContent = go.path; p.classList.toggle('soft', !w.path); }
     var here = !!(s && s.listing), ways = waysHtml(s);   // first: it settles whether the question is still being asked
-    if (on && $('apSug')) { $('apSug').innerHTML = sugHtml(); $('apSug').hidden = here; }
+    var q = unitHtml(s), qa = $('apUnitAsk'); if (qa && qa.innerHTML !== q) qa.innerHTML = q;
+    var g2 = sugHtml(); if (on && $('apSug')) { if ($('apSug').innerHTML !== g2) $('apSug').innerHTML = g2; $('apSug').hidden = here; }   // never redrawn for nothing: a press on one would be lost
     if (on && $('apHow')) $('apHow').hidden = here;
     if (on && $('apInside')) $('apInside').textContent = go.note;
     if ($('apStop') && $('apStop').innerHTML !== stopHtml(s)) $('apStop').innerHTML = stopHtml(s);
@@ -417,7 +449,10 @@
       ASK.get(id).then(function (q) {
         if (!q || !req || req.id !== id || slow) return;
         var was = req.status + '|' + (req.step || ''); req = q;
-        if (!ASK.open(q)) { clearInterval(timer); timer = null; paint(); }
+        if (!ASK.open(q)) {
+          clearInterval(timer); timer = null; paint();
+          if (EXISTS.test(q.message || '') && !(stopOf() || {}).listing) readKnown().then(function () { if (req === q) paint(); });   // it was made since this page loaded
+        }
         else if (was !== q.status + '|' + (q.step || '')) paint();
       });
     }, window.__jobPollMs || 3000);
@@ -433,16 +468,21 @@
       if (sg) {
         var pick = suggestions()[+sg.dataset.sug];
         if (!pick) return;
-        f.address = pick.address; if (pick.town) f.town = pick.town;
+        f.address = pick.address; split = ''; if (pick.town) f.town = pick.town;
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();
+        return;
+      }
+      if (e.target.closest('#apUnitYes, #apUnitNo')) {
+        split = e.target.closest('#apUnitYes') ? 'yes' : 'no'; settle(); refresh();
+        var after = $('apUnit'); if (after) after.focus();
         return;
       }
       if (e.target.closest('#apAgain')) {
         var failed = req && req.status === 'failed';
         if (timer) { clearInterval(timer); timer = null; }
         req = null; freshFor = null; copied = ''; slow = false;
-        if (!failed) f.address = f.unit = f.town = f.lead = '';
+        if (!failed) f.address = f.unit = f.town = f.lead = split = '';
         paint(); return;
       }
       if (e.target.closest('#apCopy')) {
@@ -473,7 +513,7 @@
       var w = plan(), on = starting();
       if (!ready(w, stopNow())) return;
       busy = true; err = ''; go.disabled = true;
-      var ask = { market: f.market, type: f.type, address: f.address, unit: f.unit, town: f.town };
+      var h = home(), ask = { market: f.market, type: f.type, address: h.address, unit: h.unit, town: h.town };
       if (on) { ask.startListing = true; ask.pointPerson = f.lead; }
       ASK.send(ask).then(function (x) {
         busy = false; req = x.req; slow = false;
@@ -487,9 +527,13 @@
       var k = { apAddress: 'address', apUnit: 'unit', apTown: 'town', apLead: 'lead' }[e.target.id];
       if (!k) return;
       f[k] = e.target.value;
+      if (k === 'address' || k === 'unit') split = '';   // a changed address is asked about again
       refresh();
       // Town shows or hides only with the market and type, never while typing, so focus stays put
     });
+    box.addEventListener('change', function (e) { if ((e.target.id === 'apAddress' || e.target.id === 'apUnit') && settle()) { refresh(); if (e.target.id === 'apAddress' && f.unit) moved = Date.now(); } });
+    // going to the Unit box is what moved the unit there: it is selected, so typing it again replaces it and never makes "9Z4A"
+    ['focusin', 'click'].forEach(function (k) { box.addEventListener(k, function (e) { if (e.target.id === 'apUnit' && Date.now() - moved < 1000) e.target.select(); }); });
   }
 
   /* what the new form checks against: one read each, ordered and capped at the server's page of 1,000, made only when the

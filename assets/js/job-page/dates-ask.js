@@ -138,7 +138,7 @@
   }
   /* `draft`: what was typed before the page drew itself again ({ key: value }); the form then opens as it was */
   function openForm(ctx, mine, draft) {
-    var d = sheet(), btn = $('datesBtn');
+    var d = sheet(), btn = $('datesBtn'), at = document.activeElement;
     if (!d || d.open || st.busy) return;
     JP.fold.set('dates', true);   // it opens under the dates, also from "Look again"
     if (!draft) { st.seen = seenNow(ctx); st.mine = mine || {}; }
@@ -148,7 +148,9 @@
     $('datesSave').disabled = !changed(ctx);
     if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();
     btn.setAttribute('aria-expanded', 'true');
-    step(null);
+    step(null, draft ? false : undefined);
+    // opened again by itself: the person may be typing somewhere else, and show() takes the cursor to the form
+    if (draft && at && at !== document.body && at.isConnected && !d.contains(at)) at.focus({ preventScroll: true });
   }
   function closeForm(focus) {
     var d = sheet(), btn = $('datesBtn');
@@ -308,11 +310,12 @@
         return;
       }
       stop();
-      var was = st.since;
+      // the page read this listing again (something else on it was saved): a form half filled in opens as it was
+      var was = st.since, kept = st.row && st.row.id === ctx.row.id && st.draft && !st.busy ? { draft: st.draft, seen: st.seen, mine: st.mine } : null;
       st = fresh(ctx.row);
       if (looking(ctx)) st.since = was; else again = null;
       var mine = st;
-      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); } });
+      Promise.all([readRows(ctx), may(ctx) ? readSwitch() : null]).then(function () { if (st === mine) { st.read = true; paint(ctx); if (kept && $('datesBtn')) { st.seen = kept.seen; st.mine = kept.mine; openForm(ctx, null, kept.draft); } } });
     }
   };
 })(window);

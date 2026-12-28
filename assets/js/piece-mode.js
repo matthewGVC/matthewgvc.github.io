@@ -47,6 +47,7 @@
        rules                  { FIELDS(row, state), value(row, n), factEdits(state, row),
                                 applyEdits(row, edits, opts), builtFrom(state, row, ctx), maxAgents }
        labels, editedWords, photoWords, factsExtra   wording in the facts block
+       fromJob                       for a piece with no facts or photos (the sign): the one line that replaces the block
        bannerLines(changes, redone)   the Rebuild banner's lines
        afterTree(plans)              the plans in the folder, before any is read
        staleOpts(opts)               the stale check's options, as the piece reads them
@@ -385,7 +386,10 @@
       return Array.isArray(v) && v.length ? '<div class="jf" data-jf="' + n + '"><span class="jl">' + esc(labelOf(n)) + '</span><span class="jv">' + v.length + ' on the ' + NOUN + '</span></div>' : '';
     }).join('');
     var words = A.photoWords || ('Photos' + (A.plans ? ', floorplans' : '') + (A.map ? ' and the map' : ''));
-    host.innerHTML = '<h3>Facts from the ' + NOUN + '</h3>' + rows + lists +
+    /* a piece with no facts or photos of its own (the sign) says where its few words come from, and nothing about the rest */
+    host.innerHTML = A.fromJob
+      ? '<h3>From the ' + NOUN + '</h3><p class="note">' + esc(A.fromJob) + ' <a href="' + esc(jobHref()) + '">Change them on the ' + NOUN + ' page</a>.</p><div id="' + ID.photoMsg + '" role="status"></div>' + (A.factsExtra || '')
+      : '<h3>Facts from the ' + NOUN + '</h3>' + rows + lists +
       (M.canEdit && M.canFacts
         ? '<p class="note">Change a fact in the sections below and it saves to the ' + NOUN + ' when you save. Lists come from the ' + NOUN + ' page.</p>'
         : '<p class="note" data-facts-locked>' + (M.canFacts ? 'Change facts on the ' + NOUN + ' page.' : 'Ask Jonathan or your ops manager to change these.') + ' Lists come from the ' + NOUN + ' page.</p>') +

@@ -91,7 +91,7 @@
       <div class="ico" aria-hidden="true">⌖</div>
       <div class="big">Drop a CubiCasa SVG here</div>
       <div class="sub">or click to choose a file</div>
-      <input type="file" id="file" accept=".svg,image/svg+xml">
+      <input type="file" id="file" accept=".svg,image/svg+xml" aria-label="CubiCasa SVG file" tabindex="-1">
     </div>
     <div class="status" id="status" role="status" aria-live="polite"></div>
 
@@ -156,6 +156,13 @@
     stage.replaceChildren(img);
   }
 
+  /* an SVG that opens but draws nothing. A file that isn't an SVG at all is left to the converter, which says so. */
+  function isEmpty(text){
+    const doc=new DOMParser().parseFromString(text,'image/svg+xml');
+    return !doc.querySelector('parsererror') && !!doc.querySelector('svg') &&
+      !doc.querySelector('path,polygon,polyline,line,rect,circle,ellipse,image,use');
+  }
+
   function handle(f){
     if(!f){ return; }
     if(!/\.svg$/i.test(f.name) && f.type!=='image/svg+xml'){ setStatus('Please choose an .svg file.',true); return; }
@@ -163,6 +170,7 @@
     const fr=new FileReader();
     fr.onload=()=>{
       const original=fr.result;
+      if(isEmpty(original)){ setStatus('There’s no floorplan in that file. Save the plan from CubiCasa again as an SVG, then try that one.',true); return; }
       let converted;
       try{ converted=window.convertFloorplanSVG(original); }
       catch(e){ setStatus('Conversion failed: '+e.message,true); console.error(e); return; }
@@ -188,7 +196,7 @@
 
   drop.addEventListener('click',()=>file.click());
   drop.addEventListener('keydown',e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); file.click(); } });
-  file.addEventListener('change',e=>handle(e.target.files[0]));
+  file.addEventListener('change',()=>{ handle(file.files[0]); file.value=''; });   // cleared, so the same file saved again can be chosen again
   ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('dragover');}));
   ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('dragover');}));
   drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; handle(f); });

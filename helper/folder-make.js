@@ -184,8 +184,8 @@ function createMaker(o) {
     let linked = null;
     for (let attempt = 0; attempt < 2 && linked === null; attempt++) {
       const fresh = (await db.select('properties', { id: row.id }, '*'))[0];
-      if (!fresh) { notes.push('The job isn\'t there any more.'); linked = false; break; }
-      if (!(x.may ? await x.may(fresh) : !linkedAlready(fresh))) { notes.push('Someone linked this job to a folder meanwhile, so its link was left alone.'); linked = false; break; }
+      if (!fresh) { notes.push('The listing isn\'t there any more.'); linked = false; break; }
+      if (!(x.may ? await x.may(fresh) : !linkedAlready(fresh))) { notes.push('Someone linked this listing to a folder meanwhile, so its link was left alone.'); linked = false; break; }
       const patch = Object.assign({ drive_folder: finalPath, folder_state: 'linked' }, x.patch ? await x.patch(fresh) : {});
       const log1 = folderChanges(row.id, fresh.drive_folder, finalPath).concat(x.log ? x.log(fresh) : []);
       try {
@@ -194,7 +194,7 @@ function createMaker(o) {
         linked = true;
       } catch (e) {
         if (e.name !== 'ConflictError') throw e;
-        if (attempt === 1) throw fail(x.conflict || 'Made the folder at ' + finalPath + ', but someone changed the job while it was made, so it wasn\'t linked. Link it from the job page.');
+        if (attempt === 1) throw fail(x.conflict || 'Made the folder at ' + finalPath + ', but someone changed the listing while it was made, so it wasn\'t linked. Link it from the listing\'s page.');
       }
     }
     return { linked, notes };
@@ -233,7 +233,7 @@ function createMaker(o) {
     if (!m || typeof m.needsTownFolder !== 'boolean' || typeof m.buildingFolders !== 'boolean') throw fail('The folder rule for ' + (c.market || 'this market') + ' isn\'t known here. Nothing was made.');
     if (!fs.existsSync(path.join(root, m.drive))) throw fail('Google Drive isn\'t there (no ' + m.drive + '), so nothing was made.');
     const plan = await FW.planPlace(D, { market: c.market, type: c.type, name: c.name, town: c.town }, mkt);
-    if (!plan.ok) throw fail(/town/i.test(plan.why || '') ? 'This job has no town (Asana\'s City/Hood), and a New Jersey resale is filed under its town. Nothing was made.' : (plan.why || 'The folder can\'t be told.') + ' Nothing was made.');
+    if (!plan.ok) throw fail(/town/i.test(plan.why || '') ? 'This listing has no town (Asana\'s City/Hood), and a New Jersey resale is filed under its town. Nothing was made.' : (plan.why || 'The folder can\'t be told.') + ' Nothing was made.');
     if (plan.townMissing) throw fail('There\'s no ' + plan.town + ' folder under Resale yet. Make the town folder first.');
     const rootSegs = (m.needsTownFolder && c.type === 'resale' ? m.folders.resale : plan.root).split('/').length;
     const segs = plan.path.split('/');
@@ -343,12 +343,12 @@ function createMaker(o) {
     let row = null, place = null, name, town = req.town || null, market = req.market;
     if (req.property_id) {
       row = (await db.select('properties', { id: req.property_id }, '*'))[0];
-      if (!row) throw fail('The job isn\'t there any more.');
-      if (linkedAlready(row)) throw fail('This job already has a folder linked. Nothing was made.');
+      if (!row) throw fail('The listing isn\'t there any more.');
+      if (linkedAlready(row)) throw fail('This listing already has a folder linked. Nothing was made.');
       place = row.place_id ? (await db.select('places', { id: row.place_id }, '*'))[0] || null : null;
       if (row.dev_project_id || (place && place.dev_project_id)) throw fail(DEV_MSG);
       const w = CK.wantOf(row, null, []);
-      if (!w) throw fail('The job\'s name can\'t be read, so its folder can\'t be told.');
+      if (!w) throw fail('The listing\'s name can\'t be read, so its folder can\'t be told.');
       if (w.type === 'build' || w.type === 'newdev') throw fail(DEV_MSG);
       market = w.market || row.market; name = w.name; town = w.town || null;
       if (req.market && market !== req.market) throw fail(OTHER_MARKET);
@@ -444,7 +444,7 @@ function createMaker(o) {
 
   /* a fresh folder for a listing already here (a request with fresh_folder) */
   async function makeFresh(req) {
-    const GONE = 'The job isn\'t there any more.';
+    const GONE = 'The listing isn\'t there any more.';
     let row = req.property_id ? (await db.select('properties', { id: req.property_id }, '*'))[0] : null;
     if (!row) throw fail(GONE);
     const saved = req.result && req.result.path ? req.result : null;
@@ -469,7 +469,7 @@ function createMaker(o) {
     const pieceOpen = async () => (await db.select('piece_requests', { property_id: row.id }, 'id,status')).some(p => p.status === 'waiting' || p.status === 'working');
     if (await pieceOpen()) throw fail(PIECE_OPEN);
     const w = CK.wantOf(row, null, []);
-    if (!w) throw fail('The job\'s name can\'t be read, so its folder can\'t be told.');
+    if (!w) throw fail('The listing\'s name can\'t be read, so its folder can\'t be told.');
     if (w.type === 'build' || w.type === 'newdev') throw fail(DEV_MSG);
     if (req.market && (w.market || row.market) !== req.market) throw fail(OTHER_MARKET);
     const market = w.market || row.market, year = freshYear(req), all = await marketRows(market);
@@ -605,6 +605,7 @@ function createMaker(o) {
         properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink,asana', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
+      rows.requests.forEach(r => { const h = FR.homeTyped(r); if (!h.clash) Object.assign(r, { address: h.address, unit: h.unit || null, town: h.town || null }); });   // an earlier ask, however it was typed
       const all = await read(marketRows(mine.market));
       // a row that holds this request's own task is this listing, not an earlier one
       const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
@@ -655,6 +656,15 @@ function createMaker(o) {
     return Object.assign(f, { listing: true });
   }
 
+  /* a unit typed in the address ("435 E57 #12B") goes where it belongs before anything is looked up or named: left there, it read as a
+     home we don't have, and a second listing, task and folder were made */
+  function typedHome(req) {
+    if (req.property_id) return;
+    const h = FR.homeTyped(req);
+    if (h.clash) throw fail('The address says unit ' + h.clash + ' and the unit says ' + h.unit + '. Nothing was made. Ask again with one unit.');
+    Object.assign(req, { address: h.address, unit: h.unit || null, town: h.town || null });
+  }
+
   async function runOne() {
     const req = await oldest();
     if (!req) return null;
@@ -668,6 +678,7 @@ function createMaker(o) {
     let r;
     const mode = startMode(mine);
     try {
+      typedHome(mine);
       r = mine.fresh_folder === true ? await makeFresh(mine) : mode === 'on' ? await makeListing(mine) : await make(mine);
       if (mode === 'market') r.notes.push(NOT_ON);
     } catch (e) {

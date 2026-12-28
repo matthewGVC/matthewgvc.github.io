@@ -200,9 +200,11 @@
     return out;
   }
 
-  /* the address, the apartment and the building's name, as typed and as the address rules spell them */
+  /* the address, the apartment and the building's name, as typed and as the address rules spell them. The words around an
+     apartment ("apt", "unit", a dash, a comma) are how people write one, not part of it, so they are passed over */
+  var ASIDE = /^(apt|apartment|unit|[-\u2013\u2014])\.?$/;
   function matches(rec, q, normalize) {
-    var words = txt(q).toLowerCase();
+    var words = txt(q).toLowerCase().replace(/[,#]/g, ' ').split(/\s+/).filter(function (w) { return w && !ASIDE.test(w); }).join(' ');
     if (!words) return true;
     rec = rec || {};
     var n = typeof normalize === 'function' ? normalize : function (s) { return String(s).toLowerCase(); };

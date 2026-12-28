@@ -275,7 +275,7 @@ async function open(browser, opts) {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
       if (opts.notAllowed) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'not allowed' }) });
-      if (opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });
+      if (typeof opts.conflict === 'function' ? opts.conflict(T, saves.length) : opts.conflict) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: 'conflict' }) });   // a function: what the other person saved goes on the rows first
       const row = (T[body.p_table] || []).find(x => x.id === body.p_id) || {};
       if (opts.keepSaves) Object.assign(row, body.p_set, { version: row.version + 1 });   // the page's next read has what was saved
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(Object.assign({}, row, body.p_set, { version: row.version + 1 })) });
@@ -354,7 +354,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -517,7 +517,7 @@ function part(n) {
   await p.click('#fSave');
   await settle(p);
   check('conflict keeps the typed value', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)],
-    ['This job changed a moment ago. Reloaded; try again.', '10009']);
+    ['This page changed a moment ago. Reloaded; try again.', '10009']);
   check('conflict: the job was read again', t.saves.length, 1);
   await t.ctx.close();
   }
@@ -555,6 +555,46 @@ function part(n) {
   await p.click('[data-drop="gone-agent"]');
   await settle(p);
   check('agents: × removes the unknown id', t.saves[0] && t.saves[0].p_set.core.agentIds, ['katie-cook']);
+  await t.ctx.close();
+
+  // someone else saves the listing while the agents are being changed (2026-12-27): nothing chosen here is lost, and theirs is not written over
+  const agentRows = () => { const R = rowsFor(); R.properties[0].core.agentIds = ['john-gasdaska', 'katie-cook']; R.properties[0].core.agentsConfirmed = { from: ['john-gasdaska', 'katie-cook'], on: ymd(NOW), by: 'Matt Bloomfield' }; return R; };
+  const listed = () => p.$$eval('#agentsCard .agent', e => e.map(x => x.dataset.id));
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['john-gasdaska', 'katie-cook', 'marli-silver']; r.version++; return true; } });
+  p = t.page;
+  check('agents: the first is named as the point person, and only the first', await p.$$eval('#agentsCard .agent .chip', e => e.map(x => [x.closest('.agent').dataset.id, x.textContent])), [['john-gasdaska', 'Point person']]);
+  await p.click('#agChange'); await p.click('#agentsCard [data-rm="1"]'); await p.click('#agentsCard [data-add="elyse-gutman"]'); await p.click('#agSave'); await settle(p);
+  check('agents: someone else changed them first: their list with these changes, still open, and it says so', [await listed(), await text(p, '#agMsg'), await p.isEnabled('#agSave')],
+    [['john-gasdaska', 'marli-silver', 'elyse-gutman'], 'Someone else changed the agents. This is their list with your changes. Check it, then save.', true]);
+  await p.click('#agSave'); await settle(p);
+  check('agents: then Save keeps both people\'s changes', t.saves[1] && t.saves[1].p_set.core.agentIds, ['john-gasdaska', 'marli-silver', 'elyse-gutman']);
+  await t.ctx.close();
+
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; T.properties[0].version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-add="elyse-gutman"]'); await p.click('#agSave'); await settle(p);
+  check('agents: something else on the listing changed first: the list is as it was left, and it says to save again', [await listed(), await text(p, '#agMsg')], [['john-gasdaska', 'katie-cook', 'elyse-gutman'], 'This page changed while you were choosing. Your list is still here: save it again.']);
+  await t.ctx.close();
+
+  // taking the lead off isn't choosing the next name as the lead: the one the other person put first stays first; and a new order below the lead is kept
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['marli-silver', 'john-gasdaska', 'katie-cook']; r.version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-rm="0"]'); await p.click('#agSave'); await settle(p);
+  check('agents: the lead someone else chose stays, when only a name was taken off here', await listed(), ['marli-silver', 'katie-cook']);
+  await t.ctx.close();
+
+  // the lead chosen here was taken off by someone else meanwhile: they stay off
+  t = await open(browser, { path: LISTING, rows: agentRows(), conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['john-gasdaska']; r.version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-rm="0"]'); await p.click('#agentsCard [data-add="john-gasdaska"]'); await p.click('#agSave'); await settle(p);
+  check('agents: a lead someone else took off never comes back', await listed(), ['john-gasdaska']);
+  await t.ctx.close();
+
+  // the same while Asana's suggestion was being changed: the other person's list is not joined by names only Asana suggested
+  t = await open(browser, { path: LISTING, conflict: (T, n) => { if (n !== 1) return false; const r = T.properties[0]; r.core.agentIds = ['marli-silver']; r.version++; return true; } });
+  p = t.page;
+  await p.click('#agChange'); await p.click('#agentsCard [data-add="elyse-gutman"]'); await p.click('#agSave'); await settle(p);
+  check('agents: a suggestion being changed never adds its own names to a list someone saved', await listed(), ['marli-silver', 'elyse-gutman']);
   await t.ctx.close();
   }
 
@@ -667,7 +707,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { path: LISTING, rows: sellerRows(), sellerConflict: true, members: [{ name: 'Olly Ops', initials: 'OO', role: 'ops', market: 'NYC' }] });
   await t.page.click('#sellersEdit'); await t.page.fill('[data-f="attorney_name"]', 'Someone Else'); await t.page.click('#sellersSave'); await settle(t.page);
-  check('sellers: a stale version says Someone else changed this. Reload to see it.', (await text(t.page, '#sellersCard')).includes('Someone else changed this. Reload to see it.'), true);
+  check('sellers: a stale version says someone else changed it, and what was typed stays', [(await text(t.page, '#sellersMsg')).startsWith('Someone else changed this while you were typing. What you typed is still here'), await t.page.inputValue('[data-f="attorney_name"]')], [true, 'Someone Else']);
   await t.ctx.close();
 
   for (const [who, member] of [['marketing', { name: 'Mark Keting', initials: 'MK', role: 'marketing', market: 'NYC' }], ['team', { name: 'Nina Newyork', initials: 'NN', role: 'team', market: 'NYC' }]]) {
@@ -732,8 +772,7 @@ function part(n) {
   await settle(p);
   check('building: the whole building saves through save_building with its version and a log row, and no save_job', [t.saves.length, t.bsaves.length, t.bsaves[0] && [t.bsaves[0].p_id, t.bsaves[0].p_version, t.bsaves[0].p_set, t.bsaves[0].p_changes.map(c => [c.field, c.old_value, c.new_value])]],
     [0, 1, ['b1', 3, { petPolicy: 'Dogs ok' }, [['petPolicy', 'No pets', 'Dogs ok']]]]);
-  await p.click('details[data-group="rules"] summary');
-  await p.click('tr[data-fact="petPolicy"] [data-edit]');
+  await p.click('tr[data-fact="petPolicy"] [data-edit]');   // the group opened above is still open after the save
   await p.fill('#fIn', 'Birds only');
   await p.click('#fSave');
   await settle(p);
@@ -761,7 +800,7 @@ function part(n) {
   await p.fill('#fIn', 'Dogs ok');
   await p.click('#fSaveBuilding');
   await settle(p);
-  check('building: a stale version shows the job conflict sentence and keeps what was typed', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['This job changed a moment ago. Reloaded; try again.', 'Dogs ok']);
+  check('building: a stale version shows the job conflict sentence and keeps what was typed', [await text(p, '#fMsg'), await p.$eval('#fIn', i => i.value).catch(() => null)], ['This page changed a moment ago. Reloaded; try again.', 'Dogs ok']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=40-sample-blvd-3a', buildingNotAllowed: true });
   p = t.page;
@@ -1755,7 +1794,7 @@ function part(n) {
     check('kit: Rebuild asks the helper for the brochure, on this job', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length))),
       [{ tool: 'brochure', property_id: 'p1' }]);
     check('kit: the row says it waits, the button with it', [/Waiting for the helper \(asked .* by Matt Bloomfield\)/.test(await text(p, '#kitCard [data-build-state="brochure"]')),
-      await builds(p, 'brochure'), /Asked\. The helper makes it on Matt's desktop/.test(await text(p, '#actMsg'))], [true, [['Waiting for the helper', 'brochure', true]], true]);
+      await builds(p, 'brochure'), /Asked\. The helper makes it; this page shows/.test(await text(p, '#actMsg'))], [true, [['Waiting for the helper', 'brochure', true]], true]);
     check('kit: and the header no longer counts it', await p.$$eval('#rebuildStale', e => e.length), 0);
     const made = Object.assign(v2('brochure', t.T.properties[0]), { built_at: new Date().toISOString() });
     t.T.documents = t.T.documents.filter(d => d.tool !== 'brochure').concat([made]);
@@ -2331,7 +2370,9 @@ function part(n) {
   await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.fill('#shwText', 'Too small.');
   await p.click('#shwJoin'); await settle(p);
   check('showings form: with words it saves them on that showing, which stops waiting', [sent(t), await p.$('#showingsWait'), await p.$$eval('#showingsCard .cal-row', e => e.length)], [[['add_feedback', { p_event_key: 's-past', p_text: 'Too small.' }]], null, 1]);
-  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.click('#shwOther'); await settle(p);
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dispatchEvent('#shwDay', 'change'); await p.click('#shwOther');
+  check('showings form: a different one with no name and no words is not saved', sent(t).length, 1);
+  await p.fill('#shwText', 'Liked the light.'); await p.click('#shwOther'); await settle(p);
   check('showings form: It\'s a different one saves it apart', [sent(t)[1][1].p_separate, await p.$$eval('#showingsCard .cal-row', e => e.length)], [true, 2]);
   await t.ctx.close();
 
@@ -2396,13 +2437,13 @@ function part(n) {
   for (const table of ['typed_showings', 'calendar_events']) {
     const refuse = [];
     t = await open(browser, { path: LISTING, rows: E0({ calendar_events: [pastEv()] }), refuseTables: refuse }); p = t.page;
-    await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-9)); refuse.push(table);
+    await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-9)); await p.fill('#shwBy', 'Sam'); refuse.push(table);
     await p.click('#shwSave'); await settle(p);
     check('showings form: saved, then ' + table + ' can\'t be read: it says so in view', [await p.isVisible('#shwNote'), await card(p, '#shwNote'), sent(t).length], [true, 'Saved. Reload the page to see it.', 1]);
     await t.ctx.close();
   }
   t = await open(browser, { path: LISTING, rows: E0(), rpcSlow: 700 }); p = t.page;
-  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.dblclick('#shwSave');
+  await p.click('#shwAdd'); await p.fill('#shwDay', etDay(-3)); await p.fill('#shwBy', 'Sam'); await p.dblclick('#shwSave');
   check('showings form: the buttons rest while it saves', await p.$$eval('#shwSave, #shwCancel', e => e.map(b => b.disabled)), [true, true]);
   await p.waitForTimeout(900); await settle(p);
   check('showings form: two quick presses make one showing', sent(t).length, 1);
@@ -2489,6 +2530,7 @@ function part(n) {
     check('StreetEasy: Remove asks first', [await text(t.page, '#seRemove'), t.writes.filter(w => /streeteasy/.test(w)).length], ['Confirm?', 0]);
     await t.page.click('#seRemove'); await settle(t.page);
     check('StreetEasy: the second click removes it', t.writes.filter(w => /^DELETE streeteasy/.test(w)).length, 1);
+    check('StreetEasy: once removed, its box is shut and doesn\'t hold the old link', [await t.page.isVisible('#seForm'), await t.page.inputValue('#seUrl')], [false, '']);
     await t.ctx.close();
     // a refusal reads as the one plain sentence
     t = await open(browser, { rows: RS(), path: LISTING, streeteasyRefused: true });
@@ -2816,6 +2858,12 @@ function part(n) {
     t = await seen(OPS); p = t.page;
     await p.evaluate(() => GVC_JP.fold.set('agents', false));
     const agOpen = () => p.isVisible('#agentsCard');
+    { // on a phone a name stays in one piece, and the arrow never sits on one
+      const was = p.viewportSize(), one = [];
+      for (const w of [390, 320]) { await p.setViewportSize({ width: w, height: 844 });
+        one.push(await p.$eval('#agentsBtn', b => { const v = b.querySelector('.who-v').getBoundingClientRect(); return b.scrollWidth <= b.clientWidth && [...b.querySelectorAll('.who-1 b, .who-1 small')].every(x => { const r = document.createRange(); r.selectNodeContents(x); const q = r.getBoundingClientRect(); return r.getClientRects().length === 1 && q.right <= v.left; }); })); }
+      await p.setViewportSize(was);
+      check('agents: on a phone each name is on one line, clear of the arrow', one, [true, true]); }
     const shutFirst = await agOpen(); await p.click('#agentsBtn');
     const byFace = [await agOpen(), await p.$eval('#agentsBtn', b => b.getAttribute('aria-expanded'))]; await p.click('#agentsBtn');
     const again = await agOpen(); await openMore(p); await p.click('#agentsMore');
@@ -3126,7 +3174,7 @@ function part(n) {
         const none = rowsFor(); delete none.properties[0].core.agentIds; delete none.properties[0].core.agentsConfirmed; none.properties[0].core.suggestedAgentIds = ['katie-cook'];
         t = await seen(who, none, LISTING, shut); p = t.page;
         const face = await text(p, '#agentsBtn'), before = await p.isVisible('#agentsCard'); await p.click('#agentsBtn');
-        check('no confirmed agents, ' + label + ': the way in is there, and opens the card', [/No agents yet/.test(face), /Katie Cook/.test(face), before, await p.isVisible('#agentsCard')], [true, true, false, true]);
+        check('no confirmed agents, ' + label + ': the way in names who Asana suggests and says it isn\'t confirmed, and opens the card', [/Not confirmed yet/.test(face), /No agents yet/.test(face), /Katie Cook/.test(face), before, await p.isVisible('#agentsCard'), /Confirm\?/.test(await text(p, '#agentsCard'))], [true, false, true, false, true, false]);
         await t.ctx.close();
       }
 
@@ -3521,7 +3569,7 @@ function part(n) {
     {
       const by = async (stage, sw) => { const x = await see({ prop: { stage }, sw }); const m = (await has(x.page, '#stageAskBtn')) ? await moves(x.page) : null; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : m; };
       check('stage ask: by stage: Prep and Live get the three reasons; Off market, a deal stage, a closed or an archived listing get no control',
-        [await by('Prep'), await by('Live'), await by('Off market'), await by('Accepted offer'), await by('In contract'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3, OFF3, null, null, null, null, null, null]);
+        [await by('Prep'), await by('Live'), await by('Off market'), await by('Accepted offer'), await by('In contract'), await by('Sold'), await by('Rented'), await by('Archived')], [OFF3.slice(0, 2).concat('On hold for now'), OFF3, null, null, null, null, null, null]);
       check('stage ask: the word "on+deals" opens nothing, even on Prep and Live and a deal stage', [await by('Live', SW('on+deals')), await by('Prep', SW('on+deals')), await by('In contract', SW('on+deals'))], [null, null, null]);
       // the tallest it gets (three reasons and Cancel): still inside the card, still over no other control
       const x = await see(null);
@@ -3563,6 +3611,10 @@ function part(n) {
       check('stage ask: with no control the card\'s header holds its heading and All dates', await (async () => { const x = await see({ who: AGENT }); const out = await x.page.evaluate(() => { const h = document.getElementById('stageAskHost'); return [!!h, h ? getComputedStyle(h).display : null, [...document.querySelectorAll('#stagesCard .card-h button')].map(b => b.id)]; }); await x.ctx.close(); return out; })(), [true, 'none', ['allDates']]);
       check('stage ask: by listing: not a buy side, not one with no Asana task, not one whose Asana task is gone',
         [await drawn({ prop: { side: 'buy' } }), await drawn({ prop: { asana_gid: null } }), await drawn({ prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } })], [0, 0, 0]);
+      const none = async o => { const x = await see(o); const r = await text(x.page, '#stageNoTask'); await x.ctx.close(); return r; }, NOTASK = 'This listing has no Asana task, so its stage can\'t be changed from here. ';
+      check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent, and a purchase of ours, are told nothing',
+        [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS })],
+        [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];
@@ -3594,8 +3646,19 @@ function part(n) {
         [await lineOnly({ writes: [wr('paused', 'waiting')] }), await lineOnly({ writes: [wr('lost', 'waiting', { asked_by: null })] })]
           .map(s => String(s).replace(/ at \d{1,2}:\d{2} (am|pm)\./, ' at T.')),
         ['Avery took it off the market for now at T. Asana is updating.', 'Someone marked it lost at T. Asana is updating.']);
+      c = await line({ prop: { stage: 'Prep' } });
+      await c.x.page.click('#stageAskBtn');
+      check('stage ask: from In Prep nothing says "off the market": it was never on it', [await text(c.x.page, '#stageAskBtn'), await text(c.x.page, '#stageSheetH'), await c.x.page.$$eval('#stageAskMenu [data-stage-move]', b => b.map(x => [x.textContent, x.dataset.stageMove]))],
+        ['Stop this listing', 'Why are we stopping ' + NAME + '?', [['We lost it', 'lost'], ['The seller withdrew it', 'withdrawn'], ['On hold for now', 'paused']]]);
+      await c.x.page.click('[data-stage-move="paused"]');
+      check('stage ask: ...and its confirm step', [(await text(c.x.page, '#stageConfirmText')).startsWith(NAME + ' is on hold for now.'), await text(c.x.page, '#stageYes')], [true, 'Yes, on hold for now']);
+      await c.x.ctx.close();
       c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
-      check('stage ask: a waiting ask older than 10 minutes shows no line (it is never written)', c.out[0], null);
+      check('stage ask: a waiting ask older than 10 minutes says it has not gone, marked as a problem', [/^Avery marked it lost at .+, but Matt's computer has not sent it to Asana\. Nothing has changed\. Ask again later, or change it in Asana\.$/.test(c.out[0]), await c.x.page.$eval('#stageLine', l => [l.dataset.state, l.classList.contains('bad')])], [true, ['late', true]]);
+      await c.x.ctx.close();
+      check('stage ask: one being worked on that long may have gone: check Asana; a day old says nothing',
+        [/, but Asana has not answered\. Check it in Asana before asking again\.$/.test(await lineOnly({ writes: [wr('lost', 'working', { asked_at: iso(real - 11 * 60e3) })] })), await lineOnly({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 25 * 36e5) })] })], [true, null]);
+      c = await line({ writes: [wr('lost', 'waiting', { asked_at: iso(real - 11 * 60e3) })] });
       await c.x.ctx.close();
       c = await line({ writes: [wr('lost', 'failed', { error: 'Asana already shows a different status' })] });
       check('stage ask: a failed ask says why in plain words, that nothing changed, and offers Try again', c.out, ['Asana could not be updated: Asana already shows a different status. Nothing changed. Try again', 1, 1]);
@@ -4604,7 +4667,7 @@ function part(n) {
 
     /* --- the rows --- */
     check('relist: the four rows with a small line each, in New York on "on" and on "on+back"', [await menu({ date: D }), await menu({ date: D, sw: [S('stage-write', 'on+back'), S(PREP, 'on:NYC')] })], [four, four]);
-    check('relist: a market it does not name, or from In Prep: today\'s three, with no small lines', [await menu({ market: 'NJ', sw: [S(KIND.NJ, 'on'), S(PREP, 'on:NYC')] }), await menu({ market: 'FL', sw: [S(KIND.FL, 'on'), S(PREP, 'on:NYC')] }), await menu({ prop: { stage: 'Prep' }, asana: { section: '🛠️ In Prep to List' } })], [plain(THREE), plain(THREE), plain(THREE)]);
+    check('relist: a market it does not name, or from In Prep: today\'s three, with no small lines', [await menu({ market: 'NJ', sw: [S(KIND.NJ, 'on'), S(PREP, 'on:NYC')] }), await menu({ market: 'FL', sw: [S(KIND.FL, 'on'), S(PREP, 'on:NYC')] }), await menu({ prop: { stage: 'Prep' }, asana: { section: '🛠️ In Prep to List' } })], [plain(THREE), plain(THREE), plain(THREE.slice(0, 2).concat('On hold for now'))]);
     check('relist: its own row missing, off, old or not ok: today\'s three', await Promise.all([[], [S(PREP, 'off')], [S(PREP, 'on:NYC', { checked_at: iso(Date.now() - 16 * 60e3) })], [S(PREP, 'on:NYC', { ok: false })], [S(PREP, 'on')]].map(more => menu({ sw: [S('stage-write', 'on')].concat(more) }))), Array(5).fill(plain(THREE)));
     check('relist: the market\'s own switch off: no control, whatever the prep row says', await menu({ sw: [S('stage-write', 'off'), S(PREP, 'on:NYC')] }), null);
     check('relist: named in New Jersey and Florida, the same four there', [await menu({ market: 'NJ', date: D }), await menu({ market: 'FL' })], [four, four]);
@@ -4761,6 +4824,7 @@ function part(n) {
     RU2.de_listings = [el('1', 'E', 0), el('2', 'C', 10)];
     RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
     await go(RU2, '/workspace/job/?dev=le-reve');
+    check('units: the Elliman read asks which homes are for rent (kind, for units.js)', t.urls.map(decodeURIComponent).filter(u => /^de_listings\?gvc_listed/.test(u)).map(u => /select=de_listing_id,kind,last_seen,raw/.test(u)), [true]);
     check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
       [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet, so they aren\'t shown', []]);
     await t.ctx.close();
@@ -4785,6 +4849,90 @@ function part(n) {
     await p.setViewportSize({ width: 390, height: 844 }); await settle(p);
     check('schedule on a phone: nothing in the card runs sideways', await p.evaluate(() => { const c = document.getElementById('schedCard'); return [document.documentElement.scrollWidth <= innerWidth + 1, [...c.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(e).overflowX)).length]; }), [true, 0]);
     await t.ctx.close();
+  }
+
+  /* ---------- what is half typed is never thrown away (2026-12-27) ---------- */
+  if (part(34)) {
+    const real = Date.now(), note = async w => { await p.fill('#noteText', w); await p.click('#noteAdd'); await settle(p); await settle(p); };   // any save elsewhere on the page draws all of it again
+    const R = () => { const X = SH(), q = X.properties[0]; X.typed_showings = [];
+      X.deal_sellers = [{ property_id: 'p1', sellers: 'Pat Example', attorney_name: 'Alex Lawyer', attorney_firm: 'Example LLP', attorney_phone: '212-555-0100', attorney_email: '', version: 3, updated_at: iso(NOW) }]; X.deal_seller_changes = [];
+      q.milestones = Object.assign({}, q.milestones, { exclusiveExpiresOn: { on: '2027-06-01', planned: true } });
+      q.asana = Object.assign({}, q.asana, { fields: Object.assign({}, (q.asana || {}).fields, { [require('../assets/js/asana-fix.js').asanaField('exclusiveExpiresOn')]: '2027-06-01' }) });
+      X.sync_state = [{ kind: 'fix-write', checked_at: iso(real), ok: true, detail: 'on:NYC' }];
+      return X; };
+    t = await open(browser, { path: LISTING, rows: R() }); p = t.page;
+
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Half Typed');
+    await p.click('#shwAdd'); await p.fill('#shwBy', 'Pat Example, Example Realty'); await p.fill('#shwText', 'Half a sentence');
+    await p.fill('#showingsCard .cal-detail[data-ev="s-next"] [data-fbtext]', 'Half a line');
+    await p.click('#datesBtn'); await p.fill('#da-exclusiveExpiresOn', '2027-09-01');
+    await openMore(p); await p.click('#seEdit'); await p.fill('#seUrl', 'https://streeteasy.com/half');
+    await note('A note saved in the middle');
+    const kept = async () => [await p.inputValue('[data-f="attorney_name"]').catch(() => null), await p.inputValue('#shwBy'), await p.inputValue('#shwText'), await p.isVisible('#shwForm'), await p.inputValue('#showingsCard .cal-detail[data-ev="s-next"] [data-fbtext]'),
+      await p.$eval('#datesSheet', d => d.open), await p.inputValue('#da-exclusiveExpiresOn').catch(() => null), await p.isVisible('#seForm'), await p.inputValue('#seUrl')];
+    const WANT = ['Half Typed', 'Pat Example, Example Realty', 'Half a sentence', true, 'Half a line', true, '2027-09-01', true, 'https://streeteasy.com/half'];
+    check('half typed: a note saved elsewhere leaves the seller, showing, feedback, dates and StreetEasy boxes as they were', await kept(), WANT);
+    await note('And another');
+    check('half typed: and a second time', await kept(), WANT);
+    check('half typed: none of it was sent', [t.ssaves.length, t.fixes.length, t.writes.filter(w => /add_showing|add_feedback|streeteasy/.test(w)).length, t.errors], [0, 0, 0, []]);
+
+    await p.click('#shwCancel'); await p.click('#datesSheet button:text("Cancel")'); await p.click('#sellersCancel'); await p.click('#seCancel');
+    await note('After every Cancel');
+    check('half typed: Cancel really lets go: nothing opens again', [await p.$('#sellersSave'), await p.isVisible('#shwForm'), await p.$eval('#datesSheet', d => d.open), await p.isVisible('#seForm')], [null, false, false, false]);
+
+    await p.click('#shwAdd'); await p.click('#shwSave');
+    check('showings form: Save with nothing said records no showing', [await text(p, '#shwMsg'), t.writes.filter(w => /add_showing/.test(w)).length], ['Say who showed it, or what they said.', 0]);
+    await p.click('#shwCancel');
+
+    // someone else saves the same box meanwhile
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Mine');
+    Object.assign(t.T.deal_sellers[0], { attorney_name: 'Theirs', version: 4 });
+    await note('They saved too');
+    await p.click('#sellersSave'); await settle(p);
+    check('sellers: a box someone else changed is named before it is saved over, and what was typed stays', [/Attorney now says: Theirs\./.test(await text(p, '#sellersMsg')), await p.inputValue('[data-f="attorney_name"]'), t.ssaves.length], [true, 'Mine', 0]);
+    await p.click('#sellersSave'); await settle(p);
+    check('sellers: Save again uses it, on the version that is there now', t.ssaves, [{ p_property: 'p1', p_version: 4, p_set: { attorney_name: 'Mine' } }]);
+
+    // More, and Enter
+    await openMore(p); await p.keyboard.press('Escape');
+    check('More: Escape shuts it and the focus is back on it', await p.evaluate(() => [document.getElementById('moreMenu').open, document.activeElement.parentElement.id]), [false, 'moreMenu']);
+    await openMore(p); await p.click('#seEdit'); await p.fill('#seUrl', 'https://streeteasy.com/building/test/1'); await p.press('#seUrl', 'Enter'); await settle(p);
+    check('StreetEasy: Enter saves', t.writes.filter(w => /^POST streeteasy/.test(w)).length, 1);
+    await t.ctx.close();
+
+    // a failed save
+    t = await open(browser, { path: LISTING, rows: R(), sellerNotAllowed: true }); p = t.page;
+    await p.click('#sellersEdit'); await p.fill('[data-f="attorney_name"]', 'Kept'); await p.click('#sellersSave'); await settle(p);
+    check('sellers: a save that failed leaves what was typed', await p.inputValue('[data-f="attorney_name"]'), 'Kept');
+    // facts: one box at a time, and a group stays as it was left
+    await p.click('#factsCard .fk-foot [data-show="all"]').catch(() => {});
+    const edits = await p.$$eval('#factsCard details[data-title] [data-edit]', e => e.map(x => x.dataset.edit)), core = await p.$eval('#factsCard .ft [data-edit]', e => e.dataset.edit);
+    await p.evaluate(n => document.querySelector('#factsCard [data-edit="' + n + '"]').click(), core);
+    await p.fill('#fIn', 'half a fact');
+    await p.evaluate(n => document.querySelector('#factsCard [data-edit="' + n + '"]').click(), edits.find(x => x !== core));
+    check('facts: another fact pressed keeps the half-typed one open and says so', [await p.inputValue('#fIn'), await text(p, '#fMsg'), await p.evaluate(() => document.activeElement.id)], ['half a fact', 'Save or cancel this one first.', 'fIn']);
+    await p.click('#fCancel');
+    const title = await p.$eval('#factsCard details[data-title]:not([open])', d => d.dataset.title);
+    await p.click('#factsCard details[data-title="' + title + '"] > summary');
+    await note('With a group open');
+    check('facts: a group the person opened is still open after a save elsewhere', await p.$eval('#factsCard details[data-title="' + title + '"]', d => d.open), true);
+    check('half typed: no page errors', t.errors, []);
+    await t.ctx.close();
+
+    // a link to a part of the page (the Cheat Sheet's Change a fact), on a computer and a phone, with the page still growing above it
+    const tops = [];
+    for (const phone of [false, true]) {
+      t = await open(browser, { path: LISTING + '#factsHost', rows: R(), phone }); p = t.page;
+      const top = () => p.evaluate(() => { const y = document.getElementById('factsHost').getBoundingClientRect().top; return y > -1 && y < 120; });
+      await p.waitForTimeout(300); const first = await top();
+      await p.evaluate(() => { const d = document.createElement('div'); d.id = 'late'; d.style.height = '400px'; document.getElementById('page').prepend(d); });   // a slow photo arriving
+      await p.waitForTimeout(300); const grown = await top();
+      await p.mouse.wheel(0, -200); await p.waitForTimeout(400); const was = await p.evaluate(() => scrollY);
+      await p.evaluate(() => { document.getElementById('late').style.height = '401px'; }); await p.waitForTimeout(300);
+      tops.push([first, grown, Math.abs(await p.evaluate(() => scrollY) - was) < 5, await p.$eval('#factsHost .card', x => x.classList.contains('cz-shut')), t.errors]);
+      await t.ctx.close();
+    }
+    check('a link to the facts goes to them, stays there while the page grows above, and lets go once the person scrolls', tops, Array(2).fill([true, true, true, false, []]));
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

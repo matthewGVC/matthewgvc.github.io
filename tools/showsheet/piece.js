@@ -192,34 +192,8 @@ async function drawGiven(s){
   return true;
 }
 
-/* test hooks (harmless in production) */
+/* what the tests read and set: the sheet's own state */
 window.__test = {
   get state(){ return state; },
-  set state(s){ state = s; hydrateForm(); render(); },
-  render, hydrateForm,
-  /* what property-bar calls before a property's facts are applied — exposed so
-     a test can prove a switch leaves nothing of the last listing behind */
-  resetDocFields, BLANK_DOC, CORE_ONLY, LIBRARY,
-  /* takes parsed blocks rather than a .docx, so the reset rule can be tested
-     without building a Word file */
-  applyParsedDocx,
-  async addPhotoDataUrl(dataUrl){
-    state.photos = [{src:dataUrl, fx:50, fy:50, name:'Photo'}];
-    state.heroIndex = 0; state.secondaryIndex = null;
-    renderTray(); syncDropZones(); render();
-  },
-  placePhoto, unusePhoto, renderTray, migratePhotos,
-  setFloorplanDataUrl(dataUrl, slot){
-    if(slot === 1){ state.floorplan2 = dataUrl; state.floorplan2View = normFpView(null); }
-    else state.floorplan = dataUrl;
-    syncDropZones(); render();
-  },
-  /* the real upload path — header crop and margin trim included */
-  setFloorplanFile, textFit: () => textFit, TEXT_SECTIONS,
-  async importDocxBuffer(buf){
-    const {value:html} = await mammoth.convertToHtml({arrayBuffer:buf});
-    const found = applyParsedDocx(GVC_LISTING.blocksFromHtml(html));
-    hydrateForm(); render();
-    return found;
-  }
+  set state(s){ state = s; hydrateForm(); render(); }
 };

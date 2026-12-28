@@ -13,7 +13,9 @@
     region: DATA.defaultRegion,
     guide: clone(DATA.regions[DATA.defaultRegion]),
     showFavorites: true,
-    objectUrls: []
+    /* each county opened this visit, as it was left: its edited guide and the names of its uploaded pictures */
+    drafts: {},
+    names: {}
   };
 
   const pageDefs = [
@@ -189,7 +191,8 @@
 
   /* Pins for a list of points of interest, nudged apart where they would
      overlap. Each keeps its true spot (tx, ty) for a leader line. */
-  function placePins(list, f, W, H, gap) {
+  /* foot: room kept clear at the bottom (a zoom panel's title) */
+  function placePins(list, f, W, H, gap, foot) {
     const pts = list.map(poi => ({ poi, x: f.x(poi.lon), y: f.y(poi.lat) }));
     pts.forEach(p => { p.tx = p.x; p.ty = p.y; });
     for (let pass = 0; pass < 90; pass++) {
@@ -202,9 +205,39 @@
         pts[i].x -= dx / d * push; pts[i].y -= dy / d * push;
         pts[j].x += dx / d * push; pts[j].y += dy / d * push;
       }
+      pts.forEach(p => { p.x = Math.max(14, Math.min(W - 14, p.x)); p.y = Math.max(14, Math.min(H - 14 - (foot || 0), p.y)); });
     }
-    pts.forEach(p => { p.x = Math.max(14, Math.min(W - 14, p.x)); p.y = Math.max(14, Math.min(H - 14, p.y)); });
     return pts;
+  }
+
+  /* The page trims a little off the map's edges to fill its frame, so nothing that must be read sits closer than this. */
+  const EDGE = 18;
+  /* about how wide a town's name prints */
+  const nameWidth = t => t.name.length * (t.major ? 7.4 : 5.8);
+  /* a town's name on the map: where it goes, kept whole inside the frame, and the box it fills */
+  function townSpot(t, f, W, edge) {
+    const w = Math.min(nameWidth(t), W - 2 * edge), anchor = t.anchor || 'middle', lead = anchor === 'start' ? 0 : anchor === 'end' ? w : w / 2;
+    const y = f.y(t.lat) + (t.dy || 0);
+    const left = Math.max(edge, Math.min(W - edge - w, f.x(t.lon) + (t.dx || 0) - lead));
+    return { x: left + lead, y, box: { x: left, y: y - 9, w, h: 12 } };
+  }
+  const touching = (a, b, gap) => a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
+
+  /* Where a zoom panel goes: as near its place in guide-data.js as it can be without covering a numbered pin, the area it
+     zooms into, the compass or the note, and clear of town names when there is room. Made a little smaller if it must be. */
+  function panelSpot(ins, blocks, names, W, H) {
+    const want = ins.at, least = Math.max(0.8, Math.max.apply(null, (ins.towns || []).map(nameWidth).concat(0)) / want.w + 0.08);
+    let best = null;
+    [1, 0.9, 0.8].filter(s => s === 1 || s >= least).forEach(s => {
+      const w = Math.round(want.w * s), h = Math.round(want.h * s);
+      for (let x = EDGE; x <= W - EDGE - w; x += 4) for (let y = 8; y <= H - 8 - h; y += 4) {
+        const box = { x, y, w, h };
+        const cost = blocks.filter(b => touching(box, b, 2)).length * 5000 + names.filter(b => touching(box, b, 0)).length * 200 +
+          Math.hypot(x - want.x, y - want.y) + (1 - s) * 600;
+        if (!best || cost < best.cost) best = Object.assign({ cost }, box);
+      }
+    });
+    return best;
   }
 
   /* Water labels sit in a frame corner, or at a lat/lon when the water is
@@ -290,7 +323,7 @@
     /* A town name that would sit under a cluster of pins is set beside it (dx, dy
        in frame units) with a hairline back to the town's true centre. */
     (cfg.towns || []).forEach(t => {
-      const cx = f.x(t.lon), cy = f.y(t.lat), x = cx + (t.dx || 0), y = cy + (t.dy || 0);
+      const cx = f.x(t.lon), cy = f.y(t.lat), at = townSpot(t, f, W, cfg.edge || EDGE), x = at.x, y = at.y;
       if (t.dx || t.dy) above.push('<path class="map-town-leader" d="M' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ' L' + x.toFixed(1) + ' ' + (y - 4).toFixed(1) + '"></path><circle class="map-dot" cx="' + cx.toFixed(1) + '" cy="' + cy.toFixed(1) + '" r="1.8"></circle>');
       above.push('<text class="map-town' + (t.major ? ' is-major' : '') + (t.water ? ' on-water' : '') + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" text-anchor="' + (t.anchor || 'middle') + '">' + esc(t.name) + '</text>');
     });
@@ -315,17 +348,28 @@
        frame with the key beside it rather than below. */
     const m = state.guide.map, W = m.tall ? 380 : 650, H = m.tall ? 820 : 490, f = mapFrame(W, H);
     const pois = state.guide.pois;
-    let scene = mapScene(m, f, W, H), pinned = pois, insetSvg = '', insetBox = '';
+    let scene = mapScene(m, f, W, H), insetSvg = '', insetBox = '';
+    const insets = m.insets || (m.inset ? [m.inset] : []);
+    const holds = (ins, poi) => poi.lat <= ins.bounds[0][0] && poi.lat >= ins.bounds[1][0] && poi.lon >= ins.bounds[0][1] && poi.lon <= ins.bounds[1][1];
+    const placed = placePins(pois.filter(poi => !insets.some(ins => holds(ins, poi))), f, W, H, 18);
+
+    /* what a panel may not cover */
+    const zoomed = b => ({ x: f.x(b[0][1]), y: f.y(b[0][0]), w: f.x(b[1][1]) - f.x(b[0][1]), h: f.y(b[1][0]) - f.y(b[0][0]) });
+    const blocks = placed.map(p => ({ x: p.x - 11, y: p.y - 11, w: 22, h: 22 })).concat(insets.map(ins => zoomed(ins.bounds)));
+    blocks.push(m.tall ? { x: 0, y: H - 58, w: W, h: 58 } : { x: 0, y: H - 46, w: 480, h: 46 });   // the note
+    if (m.compass) blocks.push({ x: m.compass[1] === 'l' ? 22 : W - 70, y: m.compass[0] === 't' ? 24 : H - 100, w: 48, h: 60 });
+    const names = (m.towns || []).map(t => townSpot(t, f, W, EDGE).box);
 
     /* zoomed panels for crowded cores: each takes the pins inside its bounds */
-    (m.insets || (m.inset ? [m.inset] : [])).forEach(ins => {
-      const a = ins.at, b = ins.bounds;
-      const inBox = poi => poi.lat <= b[0][0] && poi.lat >= b[1][0] && poi.lon >= b[0][1] && poi.lon <= b[1][1];
-      const inside = pinned.filter(inBox);
-      pinned = pinned.filter(poi => !inBox(poi));
-      const g = fitBounds(b[1][0], b[0][0], b[0][1], b[1][1], a.w, a.h, 12);
-      const cfg = Object.assign({}, m, { towns: ins.towns || [], roadLabels: ins.roadLabels || [], compass: null, grid: false, labels: [], parkLabels: ins.parkLabels });
-      const ip = placePins(inside, g, a.w, a.h, 18);
+    let left = pois;
+    insets.forEach(ins => {
+      const a = panelSpot(ins, blocks, names, W, H), b = ins.bounds;
+      blocks.push(a);
+      const inside = left.filter(poi => holds(ins, poi));
+      left = left.filter(poi => !holds(ins, poi));
+      const g = fitBounds(b[1][0], b[0][0], b[0][1], b[1][1], a.w, a.h - 16, 12);
+      const cfg = Object.assign({}, m, { edge: 6, towns: ins.towns || [], roadLabels: ins.roadLabels || [], compass: null, grid: false, labels: [], parkLabels: ins.parkLabels });
+      const ip = placePins(inside, g, a.w, a.h, 18, 14);
       insetSvg += '<svg class="map-inset" x="' + a.x + '" y="' + a.y + '" width="' + a.w + '" height="' + a.h + '" viewBox="0 0 ' + a.w + ' ' + a.h + '">' +
         '<rect class="map-inset-bg" width="' + a.w + '" height="' + a.h + '"></rect>' + mapScene(cfg, g, a.w, a.h) +
         ip.map(leaderMarkup).join('') + ip.map(pinMarkup).join('') + '</svg>' +
@@ -341,7 +385,6 @@
       insetBox += inside.map(poi => '<circle class="map-pin-dot cat-' + poi.category + '" cx="' + f.x(poi.lon).toFixed(1) + '" cy="' + f.y(poi.lat).toFixed(1) + '" r="2.6"></circle>').join('');
     });
 
-    const placed = placePins(pinned, f, W, H, 18);
     const legend = state.guide.categories.map(category => {
       const items = pois.filter(poi => poi.category === category.id);
       return items.length ? '<section class="cat-' + category.id + '"><h3>' + esc(category.label) + catIcon(category.id) + '</h3><ol>' + items.map(poi =>
@@ -388,7 +431,7 @@
     const bad = Array.from(document.querySelectorAll('.dg')).filter(page => page.scrollHeight > page.clientHeight + 2);
     const warning = document.getElementById('warnGeneral');
     warning.hidden = bad.length === 0;
-    warning.textContent = bad.length ? bad.length + ' guide page' + (bad.length === 1 ? '' : 's') + ' overflow. Shorten the edited copy before printing.' : '';
+    warning.textContent = bad.length ? bad.length + ' guide page' + (bad.length === 1 ? ' has' : 's have') + ' too much text to fit. Shorten it before printing.' : '';
   }
 
   const fills = [];
@@ -410,9 +453,9 @@
       const file = input.files && input.files[0];
       if (!file) return;
       const url = URL.createObjectURL(file);
-      state.objectUrls.push(url);
       state.guide[key] = url;
       document.getElementById(nameId).textContent = file.name;
+      (state.names[state.region] = state.names[state.region] || {})[nameId] = file.name;
       redraw(); touch();
     });
   }
@@ -437,17 +480,20 @@
   }
 
   /* A new region starts from its own data: edited copy, favorites and any
-     session images belong to the region they were made for. */
+     session images belong to the region they were made for, and are there again
+     when it is opened again. */
   function switchRegion(id) {
+    state.drafts[state.region] = state.guide;
     state.region = id;
-    state.guide = clone(DATA.regions[id]);
+    state.guide = state.drafts[id] || clone(DATA.regions[id]);
     markRegion();
     fills.forEach(fill => fill());
     buildSources();
     buildFavoriteFields();
-    document.getElementById('coverName').textContent = 'Starter regional image';
-    document.getElementById('welcomeName').textContent = 'Starter regional image';
-    document.getElementById('teamName').textContent = 'Starter shore photograph';
+    const names = state.names[id] || {};
+    document.getElementById('coverName').textContent = names.coverName || 'Starter regional image';
+    document.getElementById('welcomeName').textContent = names.welcomeName || 'Starter regional image';
+    document.getElementById('teamName').textContent = names.teamName || 'Starter shore photograph';
     ['coverFile', 'welcomeFile', 'teamFile'].forEach(inputId => { document.getElementById(inputId).value = ''; });
     buildBucketFields();
     redraw(); touch();
@@ -486,7 +532,6 @@
       const file = event.target.files && event.target.files[0];
       if (!row || !file) return;
       const url = URL.createObjectURL(file);
-      state.objectUrls.push(url);
       state.guide.bucket[Number(row.dataset.bucket)].image = url;
       buildBucketFields(); redraw(); touch();
     });
@@ -555,7 +600,6 @@
     document.getElementById('downloadData').addEventListener('click', downloadData);
 
     if (window.GVC_UNSAVED) window.GVC_UNSAVED.watch();
-    window.addEventListener('beforeunload', () => state.objectUrls.forEach(url => URL.revokeObjectURL(url)));
 
     builder = window.Builder.init({
       pages: pages.length,

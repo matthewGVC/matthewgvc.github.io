@@ -15,6 +15,8 @@
    too. An archived listing takes no new showing. A development's unit keeps the calendar's card and nothing more.
    A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed; an empty card is
    still drawn for a person who would have it, its button greyed, so the preview shows what they see (Matt, 2026-12-22).
+   What is half written (the Add a showing form, a feedback box) is held in `half` and put back whenever the card is drawn again:
+   saving anything else on the page draws the whole page.
    Titles, locations, names and feedback are the team's own words and are drawn inside data-words="raw".
    "This week's update for the owner" is for the same people: words for the listing's owner, which a person edits and sends from their
    own email (Matt, 2026-12-21). Nothing here sends anything.
@@ -28,7 +30,9 @@
   var COLS = 'id,event_key,title,location,starts_at,ends_at,all_day,kind,cancelled,market,agent_ids,property_id,notes_feedback';
   var FB_COLS = 'id,event_key,property_id,text,by_initials,by_user,created_at';
   var TYPED_COLS = 'id,event_key,property_id,shown_on,shown_by,separate,by_initials,by_user,created_at';
-  var OURS = 'listing_showing', BAD_DAY = 'Pick a day in the last 60 days.';
+  var OURS = 'listing_showing', BAD_DAY = 'Pick a day in the last 60 days.', EMPTY = 'Say who showed it, or what they said.';
+  var half = { id: null, form: null, boxes: {} };   // boxes: { event key: text }
+  var now = null;   // the card on the page: a save that began on an earlier drawing of it ends here
 
   function dateWords(e) {
     var o = { weekday: 'short', month: 'short', day: 'numeric' };
@@ -42,6 +46,7 @@
     var unit = !!row.dev_project_id && !ctx.dev && !ctx.lot;   // ctx.lot: a house on a two-home lot is a listing of its own
     var deal = { agentIds: (row.core && row.core.agentIds) || [] };
     var list = [], fbs = [], fbOk = true, typedOk = true, who = null, busy = false;
+    if (half.id !== row.id) half = { id: row.id, form: null, boxes: {} };
 
     function today() { return S.dayOf(Date.now(), row.market); }
     function preview() { return !!(who && who.me && who.me.preview); }
@@ -90,8 +95,8 @@
       var gone = fbs.filter(function (x) { return !keys[x.event_key] && !/^typed:/.test(x.event_key); });
       var lost = !typedOk && !unit && !list.length;
       if (!list.length && !gone.length && !lost && !mayWrite() && !wouldWrite()) { host.innerHTML = ''; return; }
-      var kept = readForm(), now = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
-      var ahead = function (e) { return !e.typed && Date.parse(e.ends_at || e.starts_at) >= now; };
+      var kept = half.form, at = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
+      var ahead = function (e) { return !e.typed && Date.parse(e.ends_at || e.starts_at) >= at; };
       var next = list.filter(ahead).sort(function (a, b) { return Date.parse(a.starts_at) - Date.parse(b.starts_at); });
       var past = list.filter(function (e) { return !ahead(e); });
       var ul = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, waits.indexOf(e) !== -1); }).join('') + '</ul>'; };
@@ -106,11 +111,14 @@
         (next.length ? '<h3 class="cal-sub">Coming up</h3>' + ul(next) : '') +
         (past.length ? '<h3 class="cal-sub">Past</h3>' + ul(past) : '') +
         (gone.length ? '<h3 class="cal-sub">Removed from the calendar</h3><ul class="cal-fl" id="showingsGone">' + CAL.removedHtml(gone) + '</ul>' : '') + '</div>';
-      if (kept && el('#shwForm')) { openForm(kept); }
+      if (kept && el('#shwForm')) openForm(kept);
+      [].slice.call(host.querySelectorAll('.cal-detail')).forEach(function (d) {
+        var box = d.querySelector('[data-fbtext]'), was = half.boxes[d.getAttribute('data-ev')];
+        if (box && was) box.value = was;
+      });
     }
 
     /* ---------- the form ---------- */
-    // what is half written survives a redraw (feedback added on another row meanwhile)
     function readForm() {
       var f = el('#shwForm');
       return f && !f.hidden ? { day: el('#shwDay').value, by: el('#shwBy').value, text: el('#shwText').value } : null;
@@ -119,9 +127,11 @@
       el('#shwForm').hidden = false; el('#shwAdd').hidden = true;
       el('#shwDay').value = v ? v.day : today();
       if (v) { el('#shwBy').value = v.by; el('#shwText').value = v.text; }
+      half.form = readForm();
       same();
     }
     function closeForm() {
+      half.form = null;
       var f = el('#shwForm'); if (!f) return;
       f.hidden = true; el('#shwAdd').hidden = false;
       el('#shwBy').value = ''; el('#shwText').value = ''; msg('');
@@ -149,17 +159,19 @@
       if (busy) return;
       lock(true); msg('');
       P.call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(body) }).then(function () {
-        lock(false); closeForm();
+        lock(false); now.close();
         // the save went in, but it can't be shown: said outside the form, which has closed, so nobody writes it twice
         var unseen = function () { var n = el('#shwNote'); if (n) n.textContent = 'Saved. Reload the page to see it.'; };
-        return read().then(function () { var b = el('#shwAdd'); if (!typedOk) unseen(); else if (b) b.focus(); }, unseen);
+        return now.read().then(function () { var b = el('#shwAdd'); if (!typedOk) unseen(); else if (b) b.focus(); }, unseen);
       }, function (err) { lock(false); msg((err && err.message) || 'That didn\'t save.'); });
     }
     function save(separate) {
       var day = el('#shwDay').value, t = today();
       if (!day || day > t || day < S.addDays(t, -60)) { msg(BAD_DAY); return; }
       if (!separate && same()) return;
-      send('add_showing', { p_property: row.id, p_day: day, p_shown_by: el('#shwBy').value.trim(), p_text: el('#shwText').value.trim(), p_separate: !!separate });
+      var by = el('#shwBy').value.trim(), text = el('#shwText').value.trim();
+      if (!by && !text) { msg(EMPTY); el('#shwBy').focus(); return; }   // it would count as a showing in the owner's update
+      send('add_showing', { p_property: row.id, p_day: day, p_shown_by: by, p_text: text, p_separate: !!separate });
     }
     function join(key) {
       var text = el('#shwText').value.trim();
@@ -207,7 +219,12 @@
       else if (b.id === 'shwUpCopy') copy();
       else if (b.hasAttribute('data-shrm')) remove(b, e.detail > 1);
     });
-    host.addEventListener('change', function (e) { if (e.target.id === 'shwDay') same(); });
+    host.addEventListener('change', function (e) { if (e.target.id === 'shwDay') { half.form = readForm(); same(); } });
+    host.addEventListener('input', function (e) {
+      var d = e.target.matches('[data-fbtext]') && e.target.closest('.cal-detail');
+      if (d) half.boxes[d.getAttribute('data-ev')] = e.target.value;
+      else if (e.target.closest('#shwForm')) half.form = readForm();
+    });
 
     /* ---------- reading ---------- */
     function read() {
@@ -226,9 +243,10 @@
         return CAL.identity().then(function (w) { who = w; draw(); });
       });
     }
+    now = { close: closeForm, read: read };
     // a deal whose calendar can't be read (no reading role, or the read failed) has no card
     read().catch(function () { host.innerHTML = ''; });
-    CAL.wire(host, function () { return read().catch(function () { /* the old card stays */ }); });
+    CAL.wire(host, function (key) { if (key) delete half.boxes[key]; return now.read().catch(function () { /* the old card stays */ }); });
   }
 
   JP.showings = { html: function () { return ''; }, wire: wire };

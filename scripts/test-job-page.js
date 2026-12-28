@@ -1556,6 +1556,9 @@ function part(n) {
   /* the details doc: unchanged, so not read on open; Read details doc reads it anyway */
   check('doc: unchanged file not read on open', [await p.evaluate(() => window.__mammothCalls), await p.evaluate(() => window.__driveLog.read.filter(x => /docx$/.test(x)).length),
     (await text(p, '#docNow')).includes('unchanged')], [0, 0, true]);
+  check('doc: the line shows its words, not the loading bar', await p.$eval('#docNow', e => [e.classList.contains('skel-wait'), e.hasAttribute('data-reading'),
+    getComputedStyle(e).animationName, getComputedStyle(e).color !== 'rgba(0, 0, 0, 0)', e.getBoundingClientRect().height > 12]), [false, false, 'none', true, true]);
+  check('no loading line anywhere holds an answer', await p.$$eval('.skel-wait', els => els.map(e => e.textContent.trim()).filter(t => !/…$/.test(t))), []);
   await p.click('#docRead');
   await settle(p);
   s = t.saves.find(x => x.p_set && x.p_set.details_doc) || {};

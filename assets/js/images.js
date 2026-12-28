@@ -49,6 +49,21 @@
     return cv.toDataURL('image/jpeg', quality);
   }
 
+  /* A band that fades to white turns light part way down, sometimes through a line of its own title. When y cuts through
+     lettering, the crop moves down to the first clear rows under that line. Lettering ends within a few rows; a plan's drawing
+     that already starts there doesn't, so y then stays and no wall is cut off. A row's ground is read at the page's edges. */
+  function pastText(data, W, y, end) {
+    var luma = function (r, x) { var i = (r * W + x) * 4; return .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2]; };
+    var marks = function (r) {
+      var ground = Math.min(luma(r, 4), luma(r, W - 5)), hit = 0, n = 0;
+      for (var x = 0; x < W; x += 2) { if (Math.abs(luma(r, x) - ground) > 25) hit++; n++; }
+      return hit / n;
+    };
+    if (marks(y) <= .004) return y;
+    for (var r = y; r < end; r++) if (marks(r) < .001 && marks(r + 1) < .001 && marks(r + 2) < .001) return r;
+    return y;
+  }
+
   /* GVC floorplan exports lead with a full-width navy title band; find the
      white gap right below it. Returns 0 when no band is present (a plan that
      was already cropped). */
@@ -71,7 +86,7 @@
       };
       if (darkFrac(2) < .85 || darkFrac(Math.floor(H * 0.015)) < .85) return 0; // no navy band on top
       for (var y = Math.floor(H * 0.02); y < scanH; y += 3) {
-        if (darkFrac(y) < .08) return y; // first white row after the band
+        if (darkFrac(y) < .08) return pastText(data, W, y, Math.min(scanH - 3, y + Math.floor(H * 0.04))); // first light row after the band
       }
     } catch (e) {}
     return 0;

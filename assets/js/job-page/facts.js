@@ -74,6 +74,14 @@
     return asana !== null && asana !== undefined && String(asana) === String(w.value) ? '' : FX.failedText(w.error);
   }
 
+  /* a zip or lot size the workspace is still sending to Asana: nobody has to change it there */
+  function sending(f, ctx) {
+    var w = (ctx.factWrites || []).filter(function (x) { return x.field === f.name || (x.field === 'fix' && x.value && x.value[f.name]); })[0];
+    return !!w && w.field === f.name && (w.status === 'waiting' || w.status === 'working') && !(global.GVC_ASANA_FIX && global.GVC_ASANA_FIX.stale(w, Date.now()));
+  }
+
+  function going(f, ctx) { return !!f.warn && f.warn.source === 'Asana' && sending(f, ctx); }
+
   function row(f, ctx) {
     var W = ctx.W, esc = ctx.esc, I = ctx.I, rec = ((ctx.row.core || {}).facts || {})[f.name];
     var editing = open && open.name === f.name;
@@ -83,7 +91,8 @@
     if (!ctx.canFacts) return v ? '<tr data-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(v) + '</span></td></tr>' : '';
     var badge = f.badge ? ' <span class="chip de" data-src="' + esc(f.source) + '">' + esc(f.badge) + '</span>' : '';
     var lines = '';
-    if (f.warn) lines += '<div class="fw" role="note">' + I('alert') + esc(f.warn.source + ' says ' + words(f.kind, f.warn.value, W)) + '</div>';
+    if (going(f, ctx)) lines += '<div class="fo" role="note" data-sending>' + esc('Asana still says ' + words(f.kind, f.warn.value, W) + '. The workspace is updating it, so there is nothing for you to do.') + '</div>';
+    else if (f.warn) lines += '<div class="fw" role="note">' + I('alert') + esc(f.warn.source + ' says ' + words(f.kind, f.warn.value, W)) + '</div>';
     f.others.forEach(function (o) {
       if (f.warn && o.source === f.warn.source) return;
       lines += '<div class="fo">' + esc(o.badge + ' says ' + words(f.kind, o.value, W)) + '</div>';
@@ -186,7 +195,7 @@
   /* what Elliman has instead, for the people who can put it right */
   function other(f, ctx) {
     if (!ctx.canFacts) return '';
-    var o = f.warn || f.others.filter(function (x) { return x.source === 'DE'; })[0];
+    var o = (going(f, ctx) ? null : f.warn) || f.others.filter(function (x) { return x.source === 'DE'; })[0];
     return o ? o.source + ' has ' + words(f.kind, o.value, ctx.W) : '';
   }
   function line(k, v, note) { return '<div class="ln fk"' + (note ? ' data-differs' : '') + '><span>' + global.GVC_ESC(k) + '</span><span class="ln-v"><b>' + global.GVC_ESC(v) + '</b>' + (note ? '<span class="ln-b soon">' + global.GVC_ESC(note) + '</span>' : '') + '</span></div>'; }

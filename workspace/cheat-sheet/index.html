@@ -103,7 +103,7 @@
 .cs-secs dd{margin:0;font:600 16px/1.4 var(--gvc-font-body);white-space:pre-line;overflow-wrap:anywhere}
 .cs-half > .cs-sellers{margin-top:28px}
 .cs-links{display:flex;gap:8px 16px;flex-wrap:wrap;align-items:center}
-.cs-links .b{height:44px}
+.cs-links .b,#csPrint{height:44px}
 .cs-list button:focus-visible,.cs-hh a:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
 @media (max-width:900px){ .cs-two{grid-template-columns:minmax(0,1fr)} .cs-secs dl{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:720px){ .cs-find{grid-template-columns:minmax(0,1fr)} .cs-head h2{font-size:26px} .cs-team{flex-direction:column} .cs-bar{top:52px} .cs-hh h2{font-size:24px} }
@@ -282,11 +282,11 @@
     }).filter(Boolean);
     var bar = halves.length > 1 ? '<div class="cs-bar" id="csBar"><nav class="seg" aria-label="Apartment and building"><a href="#csApartment" data-half="apartment" aria-current="true">Apartment</a><a href="#csBuilding" data-half="building">Building</a></nav></div>' : '';
     return '<div class="cs-head"><div><h2>' + esc(nameOf(job)) + '</h2><div class="cs-sub">' + chip + '<span>' + esc([place, job.market].filter(Boolean).join(' · ')) + '</span></div></div>' +
-      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') + '</div>' + bar +
+      (team ? '<div class="cs-team" id="csTeam">' + team + '</div>' : '') +
+      '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>' + bar +
       (secs.length ? '<div class="cs-ff"><label class="search"><i class="ph ph-funnel" aria-hidden="true"></i><input id="csFact" type="search" placeholder="Find a fact: pets, flip tax" aria-label="Find a fact on this sheet" autocomplete="off"></label><span class="cs-ffn" id="csFactN" aria-live="polite"></span></div>' +
         '<div class="cs-secs" id="csSecs">' + halves.map(function (h) { return h.html; }).join('') + '</div>' : '<div class="card empty"><b>No facts on this listing yet</b>Fill them in on its Facts card. <a class="link" href="' + jobHref(job.slug, '#factsHost') + '">Open the listing\'s page</a></div>' + sellers) +
-      '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the listing\'s page</a>' +
-      '<a class="b primary" id="csPrint" target="_blank" rel="noopener" href="../../tools/cheat-sheet/?listing=' + encodeURIComponent(job.slug) + '"><i class="ph ph-printer" aria-hidden="true"></i>Print</a></div>';
+      '<div class="cs-links"><a class="b" id="csJobLink" href="' + jobHref(job.slug, '#factsHost') + '">Change a fact on the listing\'s page</a></div>';
   }
 
   /* find a fact on this sheet: rows that don't match go, and so does a section left with none; a half's heading goes when none of its
@@ -306,7 +306,10 @@
       if (hh) hh.hidden = !any;
       h.hidden = !any && !h.querySelector('.cs-sellers');
     });
-    $('csFactN').textContent = words.length ? (n ? n + ' of ' + total + ' facts' : 'No fact on this sheet matches that.') : '';
+    // a fact nobody has filled in has no line on the sheet: looked for by name, it says so
+    var unknown = words.length && !n && state.job ? [].concat.apply([], C.sections(state.job, { blanks: true }).map(function (s) { return s.rows; }))
+      .filter(function (r) { return r.blank && words.every(function (w) { return r.label.toLowerCase().indexOf(w) !== -1; }); })[0] : null;
+    $('csFactN').textContent = !words.length ? '' : n ? n + ' of ' + total + ' facts' : unknown && state.job.buildingLost ? 'The building\'s facts didn\'t load. Refresh the page to try again.' : unknown ? unknown.label + ': not known yet.' : 'No fact on this sheet matches that.';
     markHalf();
   }
   $('csMain').addEventListener('input', function (e) { if (e.target.id === 'csFact') filterFacts(); });
@@ -357,7 +360,7 @@
       // a unit's building holds its facts for every unit in it (stage 5): job.building = { id, key, label, facts, version }
       return rest('/places?id=eq.' + encodeURIComponent(job.place_id) + '&select=buildings(id,key,label,facts,version)').then(function (pl) {
         var b = pl && pl[0] && pl[0].buildings; if (b && typeof b === 'object') job.building = b; return job;
-      }, function () { return job; });
+      }, function () { job.buildingLost = true; return job; });
     }).then(function (job) {
       if (token !== state.token) return;
       if (!job) { say('That listing isn\'t in the workspace', 'Check the address, or pick one from the list.'); return; }

@@ -67,6 +67,9 @@ jobs:
               who=$(gh api -X POST "$issues" -f title="$title" -f 'assignees[]=matthewGVC' -f body='The check needs a look: is the PC on and signed in? This closes by itself when the check passes again.' --jq '.assignees[].login')
               if [ "$who" != matthewGVC ]; then echo 'The issue is open, but nobody was told.'; exit 1; fi
               echo 'opened an issue'
+            elif [ "$before" != mail ] && [ "$before" != quiet ]; then
+              # a new stop, but the last one's issue never closed: a comment on it emails him too
+              for n in $open; do gh api -X POST "$issues/$n/comments" -f body='The check needs another look: is the PC on and signed in?' --silent; echo "commented on issue $n"; done
             fi
           fi
           echo "$said" > told

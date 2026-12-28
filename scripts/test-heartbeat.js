@@ -111,16 +111,16 @@ const setup = o => {
     const body = yml.slice(yml.indexOf('        run: |\n') + 15, yml.indexOf('      - if: always()')).split('\n').map(l => l.slice(10)).join('\n');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-watch-')), at = f => path.join(dir, f), has = f => fs.existsSync(at(f));
     // GitHub stood in for: 'open' is there while the issue is; 'refuse' makes it say no to one kind of call; every call is kept
-    const GH = `gh() { echo "$*" >> calls; case "$*" in *PATCH*) k=close;; *POST*) k=make;; *) k=look;; esac
+    const GH = `gh() { echo "$*" >> calls; case "$*" in *PATCH*) k=close;; */comments*) k=say;; *POST*) k=make;; *) k=look;; esac
       [ "$(cat refuse 2>/dev/null)" = $k ] && return 1
       case $k in look) if [ -e open ]; then echo 7; fi;; close) rm -f open;; make) touch open; cat who 2>/dev/null || echo matthewGVC;; esac; }`;
-    // what one run did: M made an issue, C closed one, ! failed
+    // what one run did: M made an issue, A added a comment, C closed one, ! failed
     const step = (answer, o) => {
       o = o || {}; ['calls', 'refuse', 'who'].forEach(f => fs.rmSync(at(f), { force: true }));
       if (o.refuse) fs.writeFileSync(at('refuse'), o.refuse); if (o.who !== undefined) fs.writeFileSync(at('who'), o.who);
       const r = spawnSync('bash', ['-eo', 'pipefail', '-c', 'sleep() { :; }\ncurl() { ' + answer + '; }\n' + GH + '\n' + body], { cwd: dir, encoding: 'utf8', env: Object.assign({}, process.env, { GITHUB_REPOSITORY: 'o/r', TEST: o.test ? 'true' : '' }) });
       const calls = has('calls') ? fs.readFileSync(at('calls'), 'utf8') : ''; step.calls = calls;
-      return (/POST/.test(calls) ? 'M' : '') + (/PATCH/.test(calls) ? 'C' : '') + (r.status ? '!' : '');
+      return (/POST \S+\/issues -f/.test(calls) ? 'M' : '') + (/POST \S+\/7\/comments/.test(calls) ? 'A' : '') + (/PATCH/.test(calls) ? 'C' : '') + (r.status ? '!' : '');
     };
     const OK = 'echo \'"ok"\'', QUIET = 'echo \'"quiet"\'', MAIL = 'echo \'"mail"\'', NONE = 'return 7', PAGE = 'echo "<html>no</html>"';
     const run = list => list.map(a => step(a)), fresh = () => ['told', 'open'].forEach(f => fs.rmSync(at(f), { force: true }));
@@ -130,11 +130,15 @@ const setup = o => {
     fresh(); check('no answer, then quiet: one issue; quiet, then no answer: nothing more', run([NONE, QUIET, NONE, QUIET, OK]), ['', 'M', '', '', 'C']);
     fresh(); step(QUIET); fs.rmSync(at('open')); check('closed by hand while the app is still off: not opened again', run([QUIET, QUIET, OK]), ['', '', '']);
     fresh(); step(MAIL); fs.rmSync(at('open')); check('...nor after a run that got no answer', run([NONE, MAIL, NONE, OK]), ['', '', '', '']);
-    fresh(); step(QUIET); fs.rmSync(at('told')); check('what the last run saw is lost: the open issue still counts', step(QUIET), '');
+    fresh(); step(QUIET); fs.rmSync(at('told')); check('what the last run saw is lost: never a second issue, one comment at most', run([QUIET, QUIET]), ['A', '']);
     fresh(); check('GitHub refuses the issue: that run fails, and the next one tries again', [step(QUIET, { refuse: 'make' }), step(QUIET), step(QUIET)], ['M!', 'M', '']);
     fresh(); check('GitHub won\'t say what is open: that run fails, nothing is opened blind', [step(QUIET, { refuse: 'look' }), step(QUIET)], ['!', 'M']);
     check('it can\'t be closed: that run passes, and the next one closes it', [step(OK, { refuse: 'close' }), has('open'), step(OK), has('open')], ['C', true, 'C', false]);
-    fresh(); check('opened, but assigned to nobody: that run fails, and there is still one issue', [step(QUIET, { who: '' }), step(QUIET)], ['M!', '']);
+    fresh(); step(QUIET); step(OK, { refuse: 'close' });
+    check('it couldn\'t be closed, and the app stops again: told by a comment on the same issue, once', run([QUIET, QUIET, OK, QUIET]), ['A', '', 'C', 'M']);
+    fresh(); step(MAIL); step(OK, { refuse: 'close' }); check('...also when a run between got no answer', run([NONE, QUIET, QUIET]), ['', 'A', '']);
+    fresh(); step(QUIET); step(OK, { refuse: 'close' }); check('...and tried again when GitHub refuses the comment', [step(QUIET, { refuse: 'say' }), step(QUIET), step(QUIET)], ['A!', 'A', '']);
+    fresh(); check('opened, but assigned to nobody: that run fails, and there is still one issue', [step(QUIET, { who: '' }), step(QUIET), step(QUIET)], ['M!', 'A', '']);
     fresh(); check('the test: an issue while all is well, and the next run closes it', [step(OK, { test: true }), step(OK), step(OK)], ['M', 'C', '']);
     fresh(); step(QUIET); const made = step.calls.split('\n').find(l => /POST/.test(l));
     check('the issue goes to matthewGVC alone, and says nothing about the team, a listing or the app', made, 'api -X POST repos/o/r/issues -f title=Workspace check: please look at the PC -f assignees[]=matthewGVC -f body=The check needs a look: is the PC on and signed in? This closes by itself when the check passes again. --jq .assignees[].login');

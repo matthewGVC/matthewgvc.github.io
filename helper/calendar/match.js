@@ -30,10 +30,10 @@ const LIVE = ['Prep', 'Live', 'Accepted offer', 'In contract'];
 const CLOSED = ['Sold', 'Rented'];
 
 function eventOf(copy) { return (copy && copy.event) || copy || {}; }
-/* the team's own spellings, evened out for comparing only: "19 Colts Gait" is 19 Colt's Gait Lane, "347 W BDWY" is
+/* the team's own spellings, evened out for comparing only: "347 W BDWY" is
    Broadway, and "929 Park-4C" is 929 Park, unit 4C */
 function even(text) {
-  return String(text || '').replace(/['\u2019]/g, '').replace(/\b(?:BDWY|BWAY|BWY)\b/gi, 'Broadway').replace(/\b(?!PHS)([A-Za-z]{3,})-(?=\d)/gi, '$1 - ');
+  return String(text || '').replace(/\b(?:BDWY|BWAY|BWY)\b/gi, 'Broadway').replace(/\b(?!PHS)([A-Za-z]{3,})-(?=\d)/gi, '$1 - ');
 }
 function titleOf(c) { const e = eventOf(c); return String(e.summary != null ? e.summary : e.title || ''); }
 function locationOf(c) { return String(eventOf(c).location || ''); }

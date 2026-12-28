@@ -50,20 +50,27 @@
   }
 
   /* A band that fades to white turns light part way down, sometimes through a line of its own title. When y cuts through that
-     line, the crop moves down to the first clear rows under it. Only the title counts: lettering that starts above y, at the
-     page's left margin, and ends within a few rows. Anything else there (a wall, a room's name) keeps y, so nothing of the plan
-     is lost. A row's ground is read at the page's edges. */
+     line, the crop moves down to the first clear rows under it. Only the band's own marks count: a title line at the page's left
+     margin that starts above y, and the logo in the right corner. Anything in between (a wall, a room's name) keeps y, so
+     nothing of the plan is lost. A row's ground is read at the page's edges. */
   function pastText(data, W, y, end) {
     var luma = function (r, x) { var i = (r * W + x) * 4; return .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2]; };
-    var marks = function (r, to) {
-      var ground = Math.min(luma(r, 4), luma(r, W - 5)), hit = 0, n = 0;
-      for (var x = 0; x < (to || W); x += 2) { if (Math.abs(luma(r, x) - ground) > 25) hit++; n++; }
-      return hit / n;
+    var left = Math.floor(W * .08), right = Math.floor(W * .9);
+    // are three rows from r clear of marks, from one x to another (a few stray dots are the picture's own noise)
+    var clear = function (r, from, to) {
+      for (var k = r; k < r + 3; k++) {
+        var ground = Math.min(luma(k, 4), luma(k, W - 5)), hit = 0;
+        for (var x = from; x < to; x++) if (Math.abs(luma(k, x) - ground) > 25) hit++;
+        if (hit > W * .001) return false;
+      }
+      return true;
     };
-    if (marks(y) <= .004 || marks(y - 3) <= .004) return y;
-    var edge = Math.floor(W * .08), clear = function (r, to) { return marks(r, to) < .001 && marks(r + 1, to) < .001 && marks(r + 2, to) < .001; };
-    if (clear(y - 3, edge)) return y;   // nothing at the margin: not the title
-    for (var r = y; r < end; r++) if (clear(r, edge)) return clear(r) ? r : y;   // where the title's own line ends; something beside or right under it keeps y
+    if (clear(y - 3, 0, left)) return y;   // nothing at the margin: not the title
+    for (var r = y, past = false; r < end; r++) {
+      past = past || clear(r, 0, left);   // the title's own line has ended
+      if (past && !clear(r, left, right)) return y;
+      if (past && clear(r, 0, W)) return r;
+    }
     return y;
   }
 

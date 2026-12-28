@@ -195,8 +195,8 @@ async function wouldGoFor(row, place, D, now, opts) {
   opts = opts || {};
   const mk = opts.markets || MK;
   const no = (why, extra) => Object.assign({ eligible: false, certain: false, why, path: null, type: null, address: null, unit: null, town: null }, extra || {});
-  if (LIVE_STAGES.indexOf(row.stage) === -1) return no('Only a job in Prep, Live, Accepted offer or In contract gets a folder made for it.');
-  if (noFolder(row)) return no('This job has no folder of its own to find.');
+  if (LIVE_STAGES.indexOf(row.stage) === -1) return no('Only a listing in Prep, Active, Accepted offer or In contract gets a folder made for it.');
+  if (noFolder(row)) return no('This listing has no folder of its own to find.');
   if (row.dev_project_id || (place && place.dev_project_id)) return no('Developments and their houses are made by hand.');
   let o = null;
   try { o = CK.wantOf(row, null, []); } catch (e) { o = null; }
@@ -209,15 +209,15 @@ async function wouldGoFor(row, place, D, now, opts) {
   const m = mk.get(o.market);
   if (!flagsOk(m)) { if (opts.log) opts.log('Folder rule: ' + (o.market || 'no market') + ' has no needsTownFolder / buildingFolders flags, so ' + (row.label || row.id) + ' is not certain.'); return info('The folder rule for this market isn\'t known here.', null, false); }
   let plan;
-  try { plan = await planPlace(D, { market: o.market, type, name: o.name, town: o.town }, mk); } catch (e) { return info('Drive couldn\'t be read for this job.', null, false); }
+  try { plan = await planPlace(D, { market: o.market, type, name: o.name, town: o.town }, mk); } catch (e) { return info('Drive couldn\'t be read for this listing.', null, false); }
   if (!plan.ok) return info(plan.why || 'The folder can\'t be told.', plan, false);
   if (plan.townMissing) return info('There is no ' + plan.town + ' folder under Resale yet.', plan, false);
-  if (m.buildingFolders && !WHERE.unitFolder(o.name)) return info('This New York job has no unit, so its building folder can\'t be told apart.', plan, false);
+  if (m.buildingFolders && !WHERE.unitFolder(o.name)) return info('This New York listing has no unit, so its building folder can\'t be told apart.', plan, false);
   if (!plan.parentOk) return info(m.buildingFolders ? 'The building\'s folder isn\'t there yet (a new building).' : m.needsTownFolder && type === 'resale' ? 'The town folder isn\'t there.' : 'The market\'s folder looks empty, so Drive may be half synced.', plan, false);
   const exact = await resolveCI(D, path.posix.dirname(plan.path), [path.posix.basename(plan.path)]);
   if (exact) return info('A folder is already there: ' + exact + '.', plan, false);
   let ex;
-  try { ex = await existingFolders(D, probeRow(row, o)); } catch (e) { return info('Drive couldn\'t be read for this job.', plan, false); }
+  try { ex = await existingFolders(D, probeRow(row, o)); } catch (e) { return info('Drive couldn\'t be read for this listing.', plan, false); }
   if (ex.capped) return info('There are several folders with similar names.', plan, false);
   if (ex.hits.length) return info('A folder that looks like this one is already on Drive: ' + ex.hits[0] + '.', plan, false);
   const sc = row.scan || {};

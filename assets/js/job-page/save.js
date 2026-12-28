@@ -5,7 +5,7 @@
        Calls save_job (migration 0007): the row change and its change-log
        rows together, or nothing. set = {} with note-only changes is a note.
        When someone (or the helper) saved the job first, the page reloads
-       and the promise rejects with "This job changed a moment ago.
+       and the promise rejects with "This page changed a moment ago.
        Reloaded; try again." (err.conflict = true).
      GVC_JP.saveBuilding(building, set, changes) → Promise: save_building (0028), the same conflict sentence
      GVC_JP.reload   set by the page: reloads the row and its changes.
@@ -17,7 +17,7 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var CONFLICT = 'This job changed a moment ago. Reloaded; try again.';
+  var CONFLICT = 'This page changed a moment ago. Reloaded; try again.';
 
   JP.CONFLICT = CONFLICT;
   JP.canEdit = false;

@@ -11,17 +11,24 @@
    whose legal text is Florida's too). Photos: a listing's hero and picks; a
    pitch's Photos folder. The map: the job's map file (Map Studio's "Save map
    to the job"), else one dropped here by hand for this build. The deck's
-   own: client, date, which pages show, videos, reviews, photo roles, crops.
+   own: client, date, the key features as worded here, which pages show, videos, reviews, photo roles, crops,
+   which photos are virtually staged.
    ============================================================ */
 (function () {
   'use strict';
   var B = window.__piece, J = window.GVC_PIECEJOB, PM = window.GVC_PIECEMODE;
   var q = new URLSearchParams(location.search), kind = q.has('pitch') ? 'pitch' : 'listing', slug = q.get(kind) || '';
-  var OWN = ['client', 'date', 'showProperty', 'pos', 'videos', 'reviews'];
+  var OWN = ['client', 'date', 'features', 'showProperty', 'pos', 'videos', 'reviews'];
   var saved = { photos: [] }, pathOf = {}, mapRead = null;
   var css = document.createElement('style');
   css.textContent = 'body.piece-mode #dropPhotos{display:none!important}';
   document.head.appendChild(css);
+
+  /* a photo that may be virtually staged is never printed without the words and without anyone knowing: the desktop app says why it stopped */
+  function askFirst(photos) {
+    var p = J.unanswered(photos, pathOf);
+    return p ? 'Is "' + p.name + '" virtually staged? Open the Seller Package, answer beside that photo under Photos and save, then make it again.' : null;
+  }
 
   function clone(x) { return JSON.parse(JSON.stringify(x)); }
   function byPath(list, p) { return (list || []).filter(function (x) { return x && x.path === p; })[0] || null; }
@@ -61,12 +68,16 @@
       var base = B.sanitize({});
       if (doc) OWN.forEach(function (k) { if (k in doc) base[k] = clone(doc[k]); });
       saved.photos = doc && Array.isArray(doc.photos) ? doc.photos.filter(function (p) { return p && p.path; }) : [];
-      var f = J.fill('seller', base, row, { previous: prev });
+      var f = J.fill('seller', base, row, { previous: prev, savedFeatures: doc ? 'features' in doc : undefined });
       f.state.photos = []; f.state.map = null;
       B.set(f.state);
       return { redone: f.redone };
     },
-    afterLay: lock,
+    afterLay: function () {
+      lock();
+      J.askStaged({ list: document.getElementById('imgList'), photos: function () { return B.state.photos; }, pathOf: function () { return pathOf; },
+        canEdit: function () { return window.GVC_PIECEMODE.canEdit; }, changed: function () { if (window.GVC_UNSAVED) window.GVC_UNSAVED.touch(); B.redraw(); } });
+    },
     wants: function (d) {
       var photos = kind === 'pitch' ? (d.pitchPhotos || []) : (J.photosFor('seller', d.row, d.editedPaths) || []);
       return { photos: photos, map: d.map };
@@ -85,7 +96,7 @@
       s.photos = read.photos.map(function (p) {
         var prev = byPath(saved.photos, p.path), id = idFor(prev);
         pathOf[id] = { path: p.path, modified: p.modified || null };
-        return { id: id, name: p.name, url: p.src, role: prev && prev.role ? prev.role : 'auto' };
+        return { id: id, name: p.name, url: p.src, role: prev && prev.role ? prev.role : 'auto', staged: (prev && prev.staged) || '' };
       });
       mapRead = read.map || null;
       if (mapRead) s.map = { name: mapRead.path.split('/').pop(), url: mapRead.src };
@@ -96,12 +107,13 @@
     storable: function () {
       var s = B.state, d = {};
       OWN.forEach(function (k) { d[k] = clone(s[k]); });
-      d.photos = s.photos.map(function (p) { var x = pathOf[p.id] || {}; return { id: p.id, path: x.path || null, name: p.name, role: p.role }; })
+      d.photos = s.photos.map(function (p) { var x = pathOf[p.id] || {}; return { id: p.id, path: x.path || null, name: p.name, role: p.role, staged: p.staged || '' }; })
         .filter(function (p) { return p.path; });
       saved.photos.forEach(function (p) { if (!byPath(d.photos, p.path)) d.photos.push(clone(p)); });
       d.mapFrom = mapFrom();
       return d;
     },
+    notReady: function () { return askFirst(B.state.photos.filter(function (p) { return Object.keys(assign).some(function (k) { return assign[k] === p; }); })); },
     printable: function () { return clone(B.state); },
     builtCtx: function () {
       return {

@@ -193,7 +193,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       }
       r.fulfill(json(rows));
     });
-    await page.route('**/auth/v1/user', r => r.fulfill(json({ id: 'u1', email: 'a@example.com' })));
+    await page.route('**/auth/v1/user', r => opts.userDown ? r.abort('internetdisconnected') : r.fulfill(json({ id: 'u1', email: 'a@example.com' })));
     await page.route('http://localhost:47610/**', r => r.abort());
     await page.goto(BASE + '/workspace/deals/' + (opts.query || (opts.closings ? '' : '?view=sheets')), { waitUntil: opts.hang ? 'domcontentloaded' : 'networkidle' });
     await page.waitForTimeout(opts.hang ? 900 : 250);
@@ -322,6 +322,17 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check(name + (query ? ', a deal' : ', the list') + ': the footer has no Deal records link', await t.page.$eval('.foot-links [data-foot="deals"]', a => a.hidden), true);
       await t.ctx.close();
     }
+  }
+
+  // the account check got no answer at all: a plain line, never a blank page, nothing read, and a reload opens it once it answers
+  for (const query of ['./', '', '?id=' + D.coop]) {
+    const o = { query, userDown: true };
+    t = await open(o);
+    check('no answer to the account check, ' + (query || 'the sheets') + ': it says so, and reads nothing', [/Reload the page/.test(await t.page.textContent('#gate')), await t.page.isVisible('#gate'), dealReads(t.reads)], [true, true, []]);
+    o.userDown = false;
+    await t.page.reload(); await t.page.waitForTimeout(900);
+    check('no answer to the account check, ' + (query || 'the sheets') + ': a reload opens it', [await t.page.isVisible('#gate'), await t.page.evaluate(() => !!document.getElementById('board').dataset.view), t.errors], [false, true, []]);
+    await t.ctx.close();
   }
 
   /* ---------- an ops manager: their own markets, on the URL and on the page ---------- */

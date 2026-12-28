@@ -102,6 +102,9 @@ const json = (status, body) => ({ ok: status >= 200 && status < 300, status, jso
   check('plain error when unreachable', await createCalendar(cfg, { fetch: async () => { throw new Error('ECONNRESET ' + SECRET_ACCESS); } }).calendars().then(() => 'no error', e => e.message), 'Google couldn\'t be reached');
   check('plain error on a timeout', await createCalendar(cfg, { fetch: async () => { const e = new Error('t'); e.name = 'TimeoutError'; throw e; } }).calendars().then(() => 'no error', e => e.message), 'Google didn\'t answer in time');
   check('a 403 is plain', await createCalendar(cfg, { fetch: async u => u.indexOf('token') !== -1 ? json(200, { access_token: 'x' }) : json(403, {}) }).events('a@x', {}).then(() => 'no', e => /can't open that calendar/.test(e.message)), true);
+  const refuse = (status, reason) => createCalendar(cfg, { fetch: async u => u.indexOf('token') !== -1 ? json(200, { access_token: 'x' }) : json(status, { error: { errors: [{ reason }] } }) }).calendars().then(() => 'no error', e => e.message);
+  check('too many requests is not called a lost permission', [await refuse(403, 'rateLimitExceeded'), await refuse(403, 'userRateLimitExceeded'), await refuse(429, 'x')], Array(3).fill('Google asked us to slow down. The next run carries on.'));
+  check('a real refusal still says to check the sharing', /still shared/.test(await refuse(403, 'forbidden')), true);
   void bad;
 
   /* (d) a token granted more than read-only saves nothing */

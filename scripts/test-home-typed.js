@@ -1,0 +1,42 @@
+/* ============================================================
+   GVC_FOLDER_REQUEST.homeTyped and readings: one home, however it is typed on Add a property. A unit left in the
+   address read as a home we don't have, so a second listing, Asana task and folder were made (2026-12-27).
+
+     node scripts/test-home-typed.js
+   ============================================================ */
+'use strict';
+const FR = require('../assets/js/folder-request.js'), ADDR = require('../assets/js/address-aliases.js');
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+const T = (address, unit, town) => { const h = FR.homeTyped({ address, unit, town }); return [h.address, h.unit, h.town]; };
+const maybe = a => { const m = FR.homeTyped({ address: a }).maybe; return m ? [m.address, m.unit] : null; };
+
+for (const a of ['1 Test St #12B', '1 Test St, #12B', '1 Test St - 12B', '1 Test St Apt 12B', '1 Test St, Apt. 12B', '1 Test St, Unit 12B', '1 Test St, Residence 12B', ' 1  Test St   #12B '])
+  check('"' + a + '": the unit comes out of the address', T(a), ['1 Test St', '12B', '']);
+check('a floor and a penthouse, as they are written', [T('1 Test St, 10th Floor'), T('1 Test St 10th Floor'), T('1 Test St, PHC'), T('1 Test St, Penthouse B')], [['1 Test St', '10th Floor', ''], ['1 Test St', '10th Floor', ''], ['1 Test St', 'PHC', ''], ['1 Test St', 'Penthouse B', '']]);
+check('the town after it goes to the town, and never over one typed', [T('12 Elm St, Unit 4, Brick'), T('12 Elm St, Unit 4, Brick', '', 'Wall')], [['12 Elm St', '4', 'Brick'], ['12 Elm St', '4', 'Wall']]);
+check('more ways a unit is written, with no comma before it', ['1 Test St Ste 200', '1 Test St Suite 200', '1 Test St PH 2', '1 Test St Penthouse A', '1 Test St Penthouse', '1 Test St 2nd Floor, Brick'].map(a => T(a)),
+  [['1 Test St', '200', ''], ['1 Test St', '200', ''], ['1 Test St', 'PH 2', ''], ['1 Test St', 'Penthouse A', ''], ['1 Test St', 'Penthouse', ''], ['1 Test St', '2nd Floor', 'Brick']]);
+check('a numbered road is not a unit', ['15300 State Road 7', '1 State Rd 7', '500 County Road 520', '12 County Rd 516', '9 Ste Marie Rd', '10 Penthouse Ln'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),
+  ['15300 State Road 7', '1 State Rd 7', '500 County Road 520', '12 County Rd 516', '9 Ste Marie Rd', '10 Penthouse Ln'].map(a => a + '||null'));
+check('a street called Penthouse or Ph is a street', ['1 Old Penthouse Rd', '22 Ocean Ph Ct'].map(a => T(a)[0]), ['1 Old Penthouse Rd', '22 Ocean Ph Ct']);
+check('a unit with a dash, or after a direction, is asked about', ['3000 S Ocean Blvd PH-A', '4001 N Ocean Blvd B-505', '15 Union Sq W 7', '120 Broadway 1201', '1 Test Plaza 48'].map(maybe),
+  [['3000 S Ocean Blvd', 'PH-A'], ['4001 N Ocean Blvd', 'B-505'], ['15 Union Sq W', '7'], ['120 Broadway', '1201'], ['1 Test Plaza', '48']]);
+check('the same unit in both boxes is one unit', T('1 Test St #12B', '12b'), ['1 Test St', '12b', '']);
+const two = FR.homeTyped({ address: '1 Test St #12B', unit: '8F' });
+check('two different units: said, and nothing is changed', [two.clash, two.address, two.unit], ['12B', '1 Test St #12B', '8F']);
+check('left as typed: nothing in them is a unit', ['153 E57', '200 E 57th', '200 E 57', '123 Route 35', '123 Route 35N', '5 Avenue B', '12 Elm St, Brick', '12 Elm St (House 1)', '12 Elm St'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),
+  ['153 E57', '200 E 57th', '200 E 57', '123 Route 35', '123 Route 35N', '5 Avenue B', '12 Elm St, Brick', '12 Elm St (House 1)', '12 Elm St'].map(a => a + '||null'));
+check('may be a unit: asked, not decided', ['435 E57 12B', '555 W59 PHC', '10 Test Lane 204'].map(maybe), [['435 E57', '12B'], ['555 W59', 'PHC'], ['10 Test Lane', '204']]);
+check('...and not when the Unit box is filled', FR.homeTyped({ address: '435 E57 12B', unit: '8F' }).maybe, null);
+check('readings: one home, or both it could be', [FR.readings({ address: '1 Test St #4A' }).length, FR.readings({ address: '1 Test St 4A' }).map(h => h.address + '|' + ADDR.unitKey(h.unit))], [1, ['1 Test St 4A|', '1 Test St|4A']]);
+check('nothing typed', T('', '', ''), ['', '', '']);
+
+failures.forEach(f => console.log('FAIL ' + f));
+console.log(pass + ' passed, ' + failures.length + ' failed');
+process.exit(failures.length ? 1 : 0);

@@ -35,3 +35,5 @@ paths:
 
 - A figure blanked on a job's sheet is left off it for good (`leftOut` in the saved sheet; `assets/js/sheet-job.js`) until it is typed back in, and a section worded by
   hand is kept when the job's list changes. A figure Elliman or Asana keeps can't be left off.
+
+A Listing URL typed on the sheet is kept over the listing's own link (`linkTyped`), and a virtually staged photo follows the rule in `job-page-and-pieces.md`.

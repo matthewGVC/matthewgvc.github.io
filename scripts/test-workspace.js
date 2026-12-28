@@ -1042,7 +1042,8 @@ function part(n) {
   check('job: agent from the roster', (await text(jp, '#agentsCard')).includes('Elyse B. Gutman'), true);   // Slice 3: the Agents tile moved into the Agents card
   check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
   check('job: DE status in words', (await text(jp, '#factsHost')).includes('Contract signed'), true);
-  check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.filter(e => /, passed$/.test(e.textContent)).map(e => e.textContent.split(',')[0])), ['Pitch', 'Prep', 'Accepted offer']);
+  check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.filter(e => /, passed$/.test(e.textContent)).map(e => e.textContent.split(',')[0])), ['Prep', 'Accepted offer']);
+  check('job: the first stage, with no day known, reads as done', await jp.$eval('.step', e => e.textContent), 'Pitch, done');
   check('job: social posts counted, Did Not Post left out', await text(jp, '#postsCount'), '2 posted, 1 coming');
   check('job: posts newest first, coming above posted', await jp.$$eval('#postsCard .pn', els => els.map(e => e.textContent)), ['Just sold story', 'Reel <b>tour</b>', 'Carousel: the kitchen']);
   check('job: a post links only over https', await jp.$$eval('#postsCard .pn a', as => as.map(a => a.getAttribute('href'))), ['https://www.instagram.com/p/abc/']);
@@ -1085,7 +1086,7 @@ function part(n) {
   check('job: unknown address', (await text(t.page, '#page')).includes('Nothing here called "nobody-lives-here"'), true);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/job/?listing=nobody-lives-here', members: [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }] });
-  check('job: an agent, whom the database gives only live listings in their state, is told that', (await text(t.page, '#outOfScope')).includes('no live listing in your state at this address'), true);
+  check('job: an agent, whom the database gives only live listings in their state, is told that', (await text(t.page, '#outOfScope')).includes('no active listing in your state at this address'), true);
   await t.ctx.close();
   // a link that carries a row's id instead of its slug opens the same page, and the address becomes the slug (2026-12-22: Start a listing's links said "No job called")
   {
@@ -1336,7 +1337,7 @@ function part(n) {
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.bars .step', { timeout: 5000 }).catch(() => {});
   check('D88 job page: the stage track is the stages it reached, then Off market with why (R3: Asana\'s status is Graveyard, so "lost"), current',
-    await t.page.$$eval('.bars .step', els => els.map(e => e.textContent.split(/, (?:now|passed|not yet)/)[0].replace(/ \d+ \w{3}( \d{4})?$/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
+    await t.page.$$eval('.bars .step', els => els.map(e => e.textContent.split(/, (?:now|passed|done|not yet)/)[0].replace(/ \d+ \w{3}( \d{4})?$/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
     ['Pitch', 'Prep', 'Live', 'Off market · lost*']);
   check('R3 job page: the chip beside the name says why too', await t.page.$eval('.hd h1 .pill', c => c.textContent.trim()).catch(() => null), 'Off market · lost');
   check('D88 job page: the Asana card shows Off market', await t.page.$eval('#asanaCard .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market', 'chip off']);

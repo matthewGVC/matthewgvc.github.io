@@ -76,7 +76,7 @@ const visible = (page, sel) => page.$eval(sel, e => !e.hidden && e.getClientRect
 /* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/4 ... 4/4), each running the sections PART_OF
    gives it; with no SHARD every section runs, in order. A new section takes the next number and a shard here. */
 const SHARDS = 4;
-const PART_OF = [1, 2, 3, 4];   // folder only · a listing ask, start to finish · the stops, the roles, narrow screens · a home that comes back
+const PART_OF = [1, 2, 3, 4, 1];   // folder only · a listing ask, start to finish · the stops, the roles, narrow screens · a home that comes back · a unit typed in the address
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 function part(n) {
   if (PART_OF[n] === undefined) throw new Error('section ' + n + ' has no shard in PART_OF');
@@ -304,8 +304,8 @@ function part(n) {
   await p.click('[data-mkt="NYC"]');
   check('on: New York gets Start a listing: the title, the lead line, the fields top to bottom, the button off until it can go', [await text(p, 'h1'), (await text(p, '#apIntro')).slice(0, 20), await p.getAttribute('#form', 'aria-label'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), await goState(p)],
     ['Add a property/building', 'Starts a new listing', 'Add a property/building', ['Market', 'What to add', 'Sale or rental', 'Address', 'Unit', 'Point person', 'Where it goes'], [true, 'Start the listing']]);
-  check('on: under the Address and Unit row come how to write an address, the matches, then what is already here', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 5).map(x => x.id); }), await text(p, '#apHow')],
-    [['apHow', 'apSug', 'apHere', 'apBack'], 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.']);
+  check('on: under the Address and Unit row come how to write an address, the matches, then what is already here', [await p.$$eval('#form .ap-form > *', e => { const i = e.findIndex(x => x.classList.contains('ap-two')); return e.slice(i + 1, i + 6).map(x => x.id); }), await text(p, '#apHow')],
+    [['apUnitAsk', 'apHow', 'apSug', 'apHere', 'apBack'], 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.']);
   check('on: with more than the point person missing, the button gives no reason yet', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   check('on: the point person list starts unchosen and offers only people of that market or every market, each an agent Asana can name',
     await p.$$eval('#apLead option', (o, mk) => [o[0].value, o[0].textContent, o.length > 2, [...o].slice(1).every(x => { const a = window.GVC_AGENT(x.value); return a && (!a.market || a.market === mk) && Object.values(window.GVC_ROSTER_INITIALS).includes(a.id) && x.textContent === a.name; })], 'NYC'), ['', 'Choose an agent', true, true]);
@@ -773,6 +773,59 @@ function part(n) {
     await p.click('#apFreshGo');
     check('fresh 390 px: nothing wider than the screen, every control 44 px', await p.evaluate(() => { const W = document.documentElement.clientWidth; return [[...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > W + 0.5 || r.left < -0.5); }).length, [...document.querySelectorAll('#form button, #form input, #form select, #form a')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).length]; }), [0, 0]);
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r7-form-390.png', fullPage: true });
+    await t.ctx.close();
+  }
+
+  /* ---------- the unit typed in the address is the same home (2026-12-27) ---------- */
+  if (part(4)) {
+    const go = async (props, o, x) => { t = await open(browser, Object.assign({ sw: ON_ALL, props, places: PLACES }, x || {})); p = t.page; await startForm(p, Object.assign({ market: 'NYC', unit: '' }, o, { address: '' })); await p.fill('#apAddress', o.address || '1 Test St'); };   // the address last: leaving it moves its unit to the Unit box
+    const ways = () => p.$eval('#apOpenIt', a => a.textContent.trim()).catch(() => null);
+    const live = o => deal(Object.assign({ id: 'dup' }, o)), got = [];
+    for (const address of ['1 Test St #4A', '1 Test St, Apt 4A', '1 Test St - 4A', '1 Test St, Residence 4A', '1 Test St 4A']) { await go([live()], { address }); got.push([(await text(p, '#apStop')).slice(0, 29), (await goState(p))[0], await ways(), await text(p, '#apUnitAsk')]); await t.ctx.close(); }
+    check('unit in the address: a listing already here stops it, named and linked, however it was typed', got, Array(5).fill(['This property already exists.', true, 'Open 1 Test St - 4A', '']));
+    await go([live({ unit: '18-19E', label: '1 Test St - 18-19E' })], { unit: '18/19E' });
+    check('two homes joined, "18/19E": the listing kept as 18-19E is found', [await ways(), (await goState(p))[0]], ['Open 1 Test St - 18-19E', true]);
+    await t.ctx.close();
+
+    await go([], { address: '1 Test St #4A' });
+    await p.click('h1');
+    check('unit in the address: it moves to the Unit box when the address is left, and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), (await goState(p))[0], /1 Test St\/4A$/.test(await text(p, '#apPath'))], ['1 Test St', '4A', false, true]);
+    await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    check('unit in the address: the ask names the address and the unit apart', [t.writes.length, t.writes[0].address, t.writes[0].unit, t.errors], [1, '1 Test St', '4A', []]);
+    await t.ctx.close();
+
+    await go([], { address: '1 Test St 12B' });
+    check('a last word that may be a unit is asked about, and nothing starts until it is answered', [await text(p, '#apUnitQ'), await p.$$eval('#apUnitAsk button', e => e.map(x => x.textContent)), (await goState(p))[0], await text(p, '#apNeed')], ['Is 12B the unit?', ['Yes, unit 12B', 'No, it\'s part of the address'], true, 'Settle the unit first.']);
+    if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/unit-ask.png' });
+    await p.click('#apUnitYes');
+    check('...yes: it moves to the Unit box, and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], ['1 Test St', '12B', '', false]);
+    await p.fill('#apUnit', ''); await p.fill('#apAddress', '1 Test St 12C'); await p.click('#apUnitNo');
+    check('...no: the address stays as typed, and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], ['1 Test St 12C', '', '', false]);
+    await p.fill('#apAddress', '1 Test St 12D');
+    check('...another address is asked about again', [await text(p, '#apUnitQ'), (await goState(p))[0]], ['Is 12D the unit?', true]);
+    await p.fill('#apUnit', ''); await p.fill('#apAddress', '1 Test St #12B'); await p.click('#apUnit'); await p.keyboard.type('12B');
+    check('a unit typed in the address, then again in its own box: once, not twice', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['1 Test St', '12B']);
+    await p.fill('#apUnit', '4A'); await p.fill('#apAddress', '1 Test St #9Z');
+    check('two different units: both are said, and it cannot go', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['The address says unit 9Z and the Unit box says 4A. Keep one of them.', true]);
+    await t.ctx.close();
+
+    // what must still start
+    const NJ = { market: 'NJ', address: '1 Test Ln', town: 'Testville' }, house = o => live(Object.assign({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Testville', label: '1 Test Ln' }, o)), free = [];
+    for (const [props, o] of [[[live({ stage: 'Sold' })], { address: '1 Test St #4A' }], [[live()], { address: '1 Test St #4A', type: 'rental' }], [[house({ address: '1 Test Ln (House 1)' })], Object.assign({}, NJ, { address: '1 Test Ln (House 2)' })], [[house({ city: 'Otherton' })], NJ]]) {
+      await go(props, o); await p.click('h1'); free.push([await text(p, '#apStop'), (await goState(p))[0]]); await t.ctx.close();
+    }
+    check('still started: a home sold before, a rental beside a live sale, House 2 beside House 1, the same address in another town', free, Array(4).fill(['', false]));
+    await go([house({ city: 'Testville Township' })], NJ);
+    check('one town by two names is one town', await ways(), 'Open 1 Test Ln');
+    await t.ctx.close();
+
+    // the desktop app found it: the listing was made after this page loaded
+    const late = [];
+    await go(late, { address: '1 Test St', unit: '4A' });
+    await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    late.push(live()); Object.assign(t.T.folder_requests[0], { status: 'failed', message: 'That listing already exists.' });
+    await p.waitForSelector('#apListing', { timeout: 5000 });
+    check('refused by the desktop app: the listing already here is named and linked', await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href')]), ['Open 1 Test St - 4A', '../job/?listing=slug-dup']);
     await t.ctx.close();
   }
 

@@ -64,7 +64,7 @@
         <summary>Pages <span class="hint" id="pagesHint"></span></summary>
         <div class="sec-in">
           <div id="pagePick"></div>
-          <div class="sec-note">Anything switched off drops out and the pages renumber.</div>
+          <div class="sec-note">Anything switched off drops out and the pages renumber. One page always stays on.</div>
         </div>
       </details>
       <details class="ed-sec">
@@ -145,9 +145,16 @@ function redraw() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  const ticks = () => P.tickList(document.getElementById('pagePick'), offered().map(p => [p.key, p.title, p.opt]),
-    key => !state.off[key],
-    (key, on) => { if (on) delete state.off[key]; else state.off[key] = true; redraw(); });
+  const pick = document.getElementById('pagePick');
+  /* the last page left on can't be switched off: a set with no pages has nothing to draw */
+  const holdLast = () => { const on = pick.querySelectorAll('input:checked'); pick.querySelectorAll('input').forEach(b => { b.disabled = on.length === 1 && b === on[0]; }); };
+  const ticks = () => {
+    if (!pageList().length) delete state.off[offered()[0].key];   // the only page on was New York's, and the state changed
+    P.tickList(pick, offered().map(p => [p.key, p.title, p.opt]),
+      key => !state.off[key],
+      (key, on) => { if (on) delete state.off[key]; else state.off[key] = true; holdLast(); redraw(); });
+    holdLast();
+  };
   ticks();
   P.segPick(document.getElementById('regionPick'), 'region', () => state.region, v => { state.region = v; ticks(); redraw(); });
   builder = Builder.init({

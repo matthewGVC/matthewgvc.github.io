@@ -43,7 +43,8 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var F = function () { return global.GVC_FACTS; };
   var earlierOpen = false;   // the earlier listing's facts, kept open while they are used one by one
-  var open = null;   // { name, text, typo, msg } the field being edited, kept across a reload
+  var open = null;   // { name, text, was, typo, msg } the field being edited, kept across a reload; was: its text when it opened
+  var groups = {};   // a group the person opened or shut stays that way when the card is drawn again: { title: true | false }
 
   function words(kind, v, W) {
     if (v === null || v === undefined || v === '') return '';
@@ -135,9 +136,10 @@
     var filled = list.filter(function (f) { return f.value !== null && f.value !== undefined && f.value !== ''; }).length;
     var isOpen = open && list.some(function (f) { return f.name === open.name; });
     // the blanks, or what Elliman has otherwise: a group that holds one is open, so nothing is a second click away
+    if (!isOpen && title in groups) isOpen = groups[title];
     if (JP.fold.is('facts') && list.some(function (f) { return mode === 'missing' ? !has(f) : mode === 'check' && differs[f.name]; })) isOpen = true;
     if (!ctx.canFacts && !filled) return '';   // nothing known in this group: a reader has nothing to open
-    return '<details class="' + cls + '"' + (isOpen ? ' open' : '') + '><summary>' + ctx.esc(title) + ' · ' + filled + ' filled</summary><table class="ft"><tbody>' +
+    return '<details class="' + cls + '" data-title="' + ctx.esc(title) + '"' + (isOpen ? ' open' : '') + '><summary>' + ctx.esc(title) + ' · ' + filled + ' filled</summary><table class="ft"><tbody>' +
       list.map(function (f) { return row(f, ctx); }).join('') + '</tbody></table></details>';
   }
 
@@ -271,10 +273,23 @@
     var rerender = function () { host.innerHTML = html(ctx); wire(host, ctx); };
     if (ctx.wireMore) ctx.wireMore();
     wireWays(host, rerender);
+    host.querySelectorAll('details[data-title] > summary').forEach(function (s) {
+      s.addEventListener('click', function () { groups[s.parentNode.dataset.title] = !s.parentNode.open; });
+    });
     host.querySelectorAll('.ft [data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
-        var f = byName[b.dataset.edit];
-        open = { name: f.name, text: asText(f.kind, f.value), typo: false, msg: '' };
+        var f = byName[b.dataset.edit], now = host.querySelector('#fIn'), box = b.closest('details[data-title]');
+        // one box at a time: words typed in another one are never thrown away by opening this one
+        if (open && now && open.name !== f.name && open.text !== open.was) {
+          open.msg = 'Save or cancel this one first.';
+          host.querySelector('#fMsg').textContent = open.msg;
+          for (var shut = now.closest('details'); shut; shut = shut.parentElement && shut.parentElement.closest('details')) { shut.open = true; if (shut.dataset.title) groups[shut.dataset.title] = true; }   // its group may have been closed by hand
+          now.scrollIntoView({ block: 'center' }); now.focus();
+          return;
+        }
+        if (box) groups[box.dataset.title] = true;
+        var text = asText(f.kind, f.value);
+        open = { name: f.name, text: text, was: text, typo: false, msg: '' };
         rerender();
         var inp = host.querySelector('#fIn'); if (inp) inp.focus();
       });
@@ -361,6 +376,8 @@
         withValue(core, name, value, r);
         changes.push({ field: name, old_value: before, new_value: value, no_rebuild: tick });
       };
+      // a rent read from the rental's own price, saved as it stands, would stop following that price: nothing was typed
+      if (f.name === 'rent' && (r.core || {}).rent == null && Number(p.value) === Number(f.value)) { msg.textContent = 'That is already the value.'; return; }
       put(f.name, p.value);
       if (f.kind === 'baths' && p.halfBaths != null) put('halfBaths', p.halfBaths);
       if (!changes.length) { msg.textContent = 'That is already the value.'; return; }

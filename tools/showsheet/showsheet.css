@@ -238,6 +238,10 @@ body.bleed .safe{display:block;}
 /* secondary photo — left column, initially collapsed; fitSecondary() gives it the empty space */
 .photo-secondary{flex:0 0 0;min-height:0;overflow:hidden;position:relative;}
 .photo-secondary img{width:100%;height:100%;object-fit:cover;display:block;}
+/* the words on a photo a person marked as virtually staged (sheet.js) */
+.vs-img{object-view-box:inset(0 0 12% 0);}   /* the strip along the foot where a staging company's own label sits */
+.vs-cap{position:absolute;right:.14in;bottom:.14in;z-index:3;padding:.065in .13in;background:rgba(0,39,58,.88);
+  font:800 9.5pt/1 var(--sans);letter-spacing:.13em;text-transform:uppercase;color:#fff;white-space:nowrap;pointer-events:none;}
 /* footers */
 .sh-foot{margin-top:.16in;border-top:1pt solid var(--hairline);padding-top:.1in;display:flex;justify-content:space-between;align-items:center;gap:.35in;}
 .sh-foot .fl{font:300 7pt var(--body);color:rgba(0,39,58,.66);line-height:1.55;flex:1;}

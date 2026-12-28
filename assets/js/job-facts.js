@@ -253,8 +253,8 @@
        most jobs leave it empty. group = its own closed section on the job page (GROUPS below). */
     { name: 'petPolicy', label: 'Pets', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'subletPolicy', label: 'Subletting', kind: 'long', tier: 'extra', group: 'rules' },
-    { name: 'piedATerre', label: 'Pied-à-terre', kind: 'text', tier: 'extra', group: 'rules' },
-    { name: 'piedATerreTax', label: 'Pied-à-terre tax', kind: 'text', tier: 'extra', group: 'rules' },
+    { name: 'piedATerre', label: 'Pied-à-terre', kind: 'text', tier: 'extra', group: 'rules', markets: MK.CODES.filter(MK.piedATerre) },
+    { name: 'piedATerreTax', label: 'Pied-à-terre tax', kind: 'text', tier: 'extra', group: 'rules', markets: MK.CODES.filter(MK.piedATerre) },
     { name: 'llcPurchase', label: 'LLC purchases', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'trustPurchase', label: 'Trust purchases', kind: 'text', tier: 'extra', group: 'rules' },
     { name: 'guarantors', label: 'Guarantors', kind: 'text', tier: 'extra', group: 'rules' },
@@ -389,6 +389,14 @@
     if (READONLY.indexOf(name) === -1) return null;
     return feedHas(name, facts) || (name === 'halfBaths' && feedHas('baths', facts));
   }
+  /* Asana and Elliman keep a rental's monthly rent in the one price they have. Only on a rental row, and only while it
+     reads as a month's rent (the limit asana-map.js tells a rental by): a sale price never stands in for a rent. */
+  var RENT_UNDER = 100000;
+  function rentFrom(core, row) {
+    if (!row || row.kind !== 'rental') return null;
+    var p = entryOf({ name: 'price' }, core, row), n = Number(String(p.value == null ? '' : p.value).replace(/[$,\s]/g, ''));
+    return n > 0 && n < RENT_UNDER ? p : null;
+  }
   function hasVal(v) { return !empty(v) && !(Array.isArray(v) && !v.length); }
 
   /* one field with what it shows (the field's definition, the core, the row) */
@@ -427,6 +435,8 @@
         }
       }
     }
+    var price = f.name === 'rent' && out.value === null ? rentFrom(core, row) : null;   // a rent typed here comes first
+    if (price) { out.value = price.value; out.source = price.source; out.badge = price.badge; }
     var ro = readonlyOf(f.name, facts);
     if (ro !== null) { out.readonly = ro; out.firstHand = !ro; }
     return out;

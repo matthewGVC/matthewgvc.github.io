@@ -27,7 +27,7 @@ function sanitize(s) {
   const obj = x => x && typeof x === 'object' && !Array.isArray(x);
   const ROLE_OK = ROLES.map(r => r[0]);
   base.photos = base.photos.filter(p => obj(p) && typeof p.url === 'string' && INLINE.test(p.url) && Number.isFinite(+p.id))
-    .map(p => ({ id: +p.id, name: str(p.name), url: p.url, role: ROLE_OK.indexOf(p.role) !== -1 ? p.role : 'auto' }));
+    .map(p => ({ id: +p.id, name: str(p.name), url: p.url, role: ROLE_OK.indexOf(p.role) !== -1 ? p.role : 'auto', staged: p.staged === 'yes' || p.staged === 'no' ? p.staged : '' }));
   base.map = obj(given.map) && typeof given.map.url === 'string' && INLINE.test(given.map.url) ? { name: str(given.map.name || 'map'), url: given.map.url } : null;
   ['videos', 'reviews'].forEach(k => { base[k] = Array.isArray(given[k]) ? given[k].filter(x => typeof x === 'string') : null; });
   base.agents = base.agents.filter(a => typeof a === 'string').slice(0, 2);

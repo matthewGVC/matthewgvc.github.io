@@ -11,7 +11,9 @@
        A new tool state with the job laid on. The feature bullets are redone
        from the job's lists when nothing was built yet or the lists changed
        since ctx.previous (the last build's built_from, or the lists a draft
-       was laid from); otherwise the piece's own wording stays.
+       was laid from); otherwise the piece's own wording stays. ctx.savedFeatures:
+       does the saved piece hold its bullets? false (saved before they were kept) redoes
+       them; true and blank is a list cleared by hand, which stays cleared.
      GVC_PIECEJOB.factEdits(tool, state, row) → { edits: [{ field, from, to }], errors }
        Price, original price, beds, baths, half baths, sq ft and the description come from Elliman and Asana
        (decision 42): while the job holds a value for one, typing a change gives an error that says where to
@@ -26,6 +28,11 @@
      GVC_PIECEJOB.planSets(files)        { current: every level or unit of the newest version,
                                            alternates: each alternate layout's newest file }
      GVC_PIECEJOB.pitchPhotos(files)     a pitch folder's photos (its Photos/ folder), maps left out
+     GVC_PIECEJOB.stagedHint(path)       'name' | 'folder' | '': what suggests a photo is virtually staged. Only
+                                         ever a reason to ask: the words print where a person said yes
+     GVC_PIECEJOB.askStaged(o)           the question beside each photo in the panel (the one thing here that
+                                         touches the page)
+     GVC_PIECEJOB.unanswered(photos, pathOf)  the first photo whose question nobody has answered, or null
      GVC_PIECEJOB.mapAddresses(row)      the subject, then each comp's address
      GVC_PIECEJOB.label(tool), note(tool), maxAgents(tool), joinUnit(a, u)
 
@@ -150,6 +157,15 @@
     return which.some(function (n) { return JSON.stringify(pf[n] === undefined ? null : pf[n]) !== JSON.stringify(v(row, n)); });
   }
 
+  /* the bullets are laid from the job's lists: never built, a list changed, or a piece saved without its bullets */
+  function redoFeatures(s, row, ctx, which) {
+    if (!featureList(row, which).length) return false;
+    if (ctx && ctx.savedFeatures === false) return true;
+    var pf = (ctx && ctx.previous && ctx.previous.facts) || {};
+    if (ctx && ctx.savedFeatures && !text(s.features).trim() && which.some(function (n) { return !empty(pf[n]); })) return false;   // there was a list, and it was cleared by hand
+    return listsChanged(row, ctx, which);
+  }
+
   function fill(tool, state, row, ctx) {
     row = row || {};
     var s = clone(state) || {}, c = core(row), redone = [];
@@ -164,7 +180,7 @@
       if (v(row, 'description') !== null) s.blurb = String(v(row, 'description'));
       s.listingUrl = linkOf(row) || '';   // the job's DE listing, else none (never an old outside link)
       if (a.ids.length) s.agents = a.ids;
-      if (featureList(row, lists).length && listsChanged(row, ctx, lists)) { s.features = featureList(row, lists).join('\n'); redone.push('features'); }
+      if (redoFeatures(s, row, ctx, lists)) { s.features = featureList(row, lists).join('\n'); redone.push('features'); }
     } else if (tool === 'postcard-listed' || tool === 'postcard-sold') {
       s.kind = tool === 'postcard-sold' ? 'sold' : 'sale';
       s.address = text(c.address); s.unit = text(c.unit);
@@ -180,7 +196,7 @@
       costs(row).forEach(function (c) { s[COST_KEY[c.name]] = figure(v(row, c.name)); });   // per month, as the job holds them
       if (v(row, 'description') !== null) s.blurb = String(v(row, 'description'));
       var fl = lists.indexOf('features') !== -1 ? ['features'] : ['interiorFeatures'];
-      if (featureList(row, fl).length && listsChanged(row, ctx, fl)) { s.features = featureList(row, fl).join('\n'); redone.push('features'); }
+      if (redoFeatures(s, row, ctx, fl)) { s.features = featureList(row, fl).join('\n'); redone.push('features'); }
       s.comps = Array.isArray(c.comps) ? clone(c.comps) : [];
       ['priceLow', 'priceMid', 'priceHigh'].forEach(function (k) { s[k] = text(c[k]); });
       s.recBand = c.recBand ? String(c.recBand) : (s.recBand || 'mid');
@@ -398,7 +414,61 @@
     }).map(function (f) { return f.path; }).sort(byName).slice(0, 12);
   }
 
+  /* ---------- virtually staged photos ----------
+     A photo carries staged: 'yes' | 'no' | '' (not said). A folder can hold real photos beside staged ones and a file
+     name can be wrong, so neither decides: they only raise the question. */
+  function stagedHint(path) {
+    var segs = String(path || '').split('/'), name = segs.pop();
+    if (/virtual(ly)?[\s_-]*(stag|renovat)|(^|[^a-z])staged([^a-z]|$)/i.test(name)) return 'name';
+    return segs.some(function (s) { return /virtual|(^|[^a-z])stag(ed|ing)([^a-z]|$)/i.test(s); }) ? 'folder' : '';
+  }
+  function unanswered(photos, pathOf) {
+    return (photos || []).filter(function (p) { return !p.staged && stagedHint((pathOf[p.id] || {}).path); })[0] || null;
+  }
+  var ASK_CSS = '.img-row{flex-wrap:wrap}.vs-ask{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font:400 11.5px/1.45 var(--sans-body);color:var(--ink-soft)}' +
+    '.vs-ask.open{color:var(--ink);background:var(--paper-2);border-left:3px solid var(--sky);padding:7px 9px}.vs-ask span{flex:1 1 150px}' +
+    '.vs-ask button{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--rule);border-radius:4px;padding:4px 9px;cursor:pointer}' +
+    '.vs-ask button.quiet{border:0;background:none;padding:2px 0;color:var(--ink-soft);text-decoration:underline}.vs-ask button:hover{border-color:var(--sky)}';
+  /* o: { list (the panel's photo list), photos() , pathOf() , canEdit(), changed(), idOf(p) where a photo has no id of its own, row where its line in the list isn't .img-row } — asked again each time the list is redrawn */
+  function askStaged(o) {
+    var doc = o.list.ownerDocument, ROW = o.row || '.img-row', idOf = o.idOf || function (p) { return p.id; };
+    if (!doc.getElementById('vsAskCss')) { var st = doc.createElement('style'); st.id = 'vsAskCss'; st.textContent = ASK_CSS; doc.head.appendChild(st); }
+    function draw() {
+      var paths = o.pathOf();
+      Array.prototype.forEach.call(o.list.querySelectorAll(ROW), function (row) {
+        var p = o.photos().filter(function (x) { return String(idOf(x)) === row.dataset.id; })[0], had = row.querySelector('.vs-ask');
+        if (had) had.remove();
+        if (!p) return;
+        var hint = stagedHint((paths[idOf(p)] || {}).path), can = o.canEdit(), box = doc.createElement('div'), words = '', answers = [];
+        if (p.staged === 'yes') { words = 'Prints \u201cVirtually staged\u201d on this photo.'; answers = [['Change', '', 'quiet']]; }
+        else if (p.staged === 'no') { words = 'Not virtually staged.'; answers = [['Change', '', 'quiet']]; }
+        else if (hint) {
+          words = (hint === 'name' ? 'This photo\u2019s name says it is virtually staged. Is it?' : 'This photo is in a folder of staged photos. Is it virtually staged?');
+          answers = [['Yes, staged', 'yes'], ['No', 'no']];
+          box.classList.add('open');
+        } else answers = [['Mark as virtually staged', 'yes', 'quiet']];
+        if (!can && !words) return;
+        box.classList.add('vs-ask');
+        if (words) { var s = doc.createElement('span'); s.textContent = words; box.appendChild(s); }
+        if (can) answers.forEach(function (a) {
+          var b = doc.createElement('button');
+          b.type = 'button'; b.textContent = a[0]; b.className = a[2] || '';
+          b.addEventListener('click', function () {
+            p.staged = a[1]; o.changed(); draw();
+            var next = o.list.querySelector(ROW + '[data-id="' + idOf(p) + '"] .vs-ask button');
+            if (next) next.focus();
+          });
+          box.appendChild(b);
+        });
+        row.appendChild(box);
+      });
+    }
+    new (doc.defaultView.MutationObserver)(draw).observe(o.list, { childList: true });
+    draw();
+  }
+
   return {
+    stagedHint: stagedHint, askStaged: askStaged, unanswered: unanswered,
     TOOLS: TOOLS, FIELDS: FIELDS, value: value, fill: fill, factEdits: factEdits, lockedKeys: lockedKeys, applyEdits: applyEdits, builtFrom: builtFrom,
     photosFor: photosFor, pickFloorplans: pickFloorplans, planSets: planSets, pitchPhotos: pitchPhotos, mapAddresses: mapAddresses,
     label: function (t) { return LABEL[t] || t; }, note: function (t) { return NOTE[t]; }, maxAgents: function (t) { return MAX_AGENTS[t] || 0; },

@@ -60,12 +60,17 @@ const PLAN = '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" v
   check('the plan is drawn at all', r.lost.all > 5000, true);
   check('no line of the original is lost', r.lost.share < 0.01 || r.lost.share, true);
   check('no line is added', r.extra.share < 0.01 || r.extra.share, true);
-  check('the groups are named for Illustrator', r.names, ['Walls', 'Windows', 'Doors', 'Fixtures', 'Doors 2']);
+  check('the groups are named for Illustrator', r.names, ['Walls', 'Walls 2', 'Windows', 'Doors', 'Fixtures', 'Doors 2']);
   check('room names in capitals, sizes with real marks', r.words, ['BEDROOM', '12′1″ x 16′2″']);
   check('a file saved from Illustrator, which has its own XML header, still opens after', await page.evaluate(plan => {
     const out = convertFloorplanSVG('<?xml version="1.0" encoding="UTF-8"?>\n' + plan);
     return [!new DOMParser().parseFromString(out, 'image/svg+xml').querySelector('parsererror'), out.split('<?xml').length - 1];
   }, PLAN), [true, 1]);
+  check('CubiCasa\'s greys and black turn navy', await page.evaluate(() => { const o = convertFloorplanSVG('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><rect fill="#777777" width="9" height="40"/><path style="fill: #828282" d="M0 0h9v40z"/><path fill="#000000" d="M0 0h9v40z"/></svg>'); return [/#777777|#828282|#000000/i.test(o), (o.match(/#00273a/gi) || []).length >= 3]; }), [false, true]);
+  const give = async (name, text) => { await page.setInputFiles('#file', { name, mimeType: 'image/svg+xml', buffer: Buffer.from(text) }); await page.waitForFunction(() => !/^Reading/.test(document.getElementById('status').textContent)); return page.evaluate(() => [document.getElementById('status').classList.contains('err'), document.getElementById('result').classList.contains('show')]); };
+  check('an SVG with nothing drawn in it is refused', [await give('empty.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"></svg>'), /no floorplan in that file/.test(await page.textContent('#status'))], [[true, false], true]);
+  check('a real plan is taken', await give('plan.svg', PLAN), [false, true]);
+  check('the file box has a name', await page.getAttribute('#file', 'aria-label'), 'CubiCasa SVG file');
   check('no page errors', errors, []);
 
   await browser.close();

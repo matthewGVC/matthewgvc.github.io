@@ -46,10 +46,10 @@ const state = {
    FIXED COPY
    ============================================================ */
 
-/* The testimonials page's opening line, from the model deck. */
+/* The testimonials page's opening line, from the model deck; the years are the team's own figure (team-figures.js). */
 const REVIEWS_INTRO =
-  'We&rsquo;re incredibly grateful to have worked with incredible clients throughout our 20+ years in ' +
-  'NYC real estate. There&rsquo;s no one better to hear about our performance as a team than from them directly.';
+  'We&rsquo;re incredibly grateful to have worked with incredible clients throughout our ' + window.GVC_TEAM.YEARS + ' years of ' +
+  'combined experience in real estate. There&rsquo;s no one better to hear about our performance as a team than from them directly.';
 
 /* Our Digital Reach. The four figures are the model deck's (August 2026).
    Matt, 2026-12-09: use these "unless we have newer ones somewhere"; mail

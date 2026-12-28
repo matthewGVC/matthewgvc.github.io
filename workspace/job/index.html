@@ -48,9 +48,20 @@
 #actMsg:empty{display:none}
 /* the agents, top right: a button that opens their card for a listing, plain for a development */
 .who{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
-button.who{cursor:pointer}
+button.who{cursor:pointer;flex-wrap:nowrap;padding:8px 14px 8px 12px;border:1px solid var(--gvc-line);border-radius:14px;background:var(--gvc-card)}
+button.who:hover{border-color:var(--gvc-link)}
 button.who:hover b{color:var(--gvc-link)}
+.who-v{flex:none;color:var(--gvc-text-2);transition:transform .2s}
+.who[aria-expanded="true"] .who-v{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.who-v{transition:none}}
 .who-1{display:inline-flex;align-items:center;gap:12px}
+@media (max-width:640px){   /* a name is never broken in two: two agents share a line when they fit, or take one each, and the arrow keeps its corner */
+  button.who{position:relative;flex-wrap:wrap;gap:8px 12px;padding:8px 34px 8px 10px}
+  button.who .who-1{gap:8px}
+  button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
+  button.who .faces img{width:38px;height:38px}
+  button.who .who-v{position:absolute;right:12px;top:50%;margin-top:-7px}
+}
 .who .faces{gap:0;flex-wrap:nowrap}
 .who .faces img{width:44px;height:44px;border-radius:50%;object-fit:cover;object-position:top;background:var(--gvc-paper-2);box-shadow:0 0 0 2px var(--gvc-page)}
 .who .faces img + img{margin-left:-8px}
@@ -494,15 +505,20 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var m = document.getElementById('moreMenu');
     if (m && m.open && !m.contains(e.target)) m.open = false;
   });
+  document.addEventListener('keydown', function (e) {
+    var m = document.getElementById('moreMenu');
+    if (e.key === 'Escape' && m && m.open) { m.open = false; m.querySelector('summary').focus(); }
+  });
 
   function rest(path) { return P.call('/rest/v1' + path); }
   function page(html) { if (window.GVC_SKEL) GVC_SKEL.done($('page')); $('page').innerHTML = html; }
   // why GVC_SEES refused the page: no usable sign-in (view 'none'), a state that isn't the person's, or a listing that isn't live (closed, archived, a pitch or still in prep) that only
   // the owner, admins and ops managers open (who-sees.js: an agent and the shared sign-in see live deals only)
   function scopeReason(see, job) {
+    var what = kind === 'dev' ? 'development' : 'listing';
     if (!see || see.view === 'none') return 'We couldn\'t check your sign-in. Reload the page.';
-    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This listing isn\'t in your state. Ask Matt or an ops manager if you need something from it.';
-    return 'This listing isn\'t live. Ask Matt or an ops manager if you need something from it.';
+    if (see.markets && see.markets.indexOf(job.market) === -1) return 'This ' + what + ' isn\'t in your state. Ask Matt or an ops manager if you need something from it.';
+    return 'This ' + what + ' isn\'t active. Ask Matt or an ops manager if you need something from it.';
   }
   function outOfScope(why) {
     $('crumb').innerHTML = '&nbsp;';
@@ -520,7 +536,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (ok === false) page('<div class="card empty" id="notOnTeam" style="margin-top:20px"><b>Not on the team list</b>' + esc(GVC_SHELL.NOT_ON_TEAM) + '</div>');
     });
     // the database gives an agent only live listings in their own state (migration 0058), so one that is there but not theirs looks the same as none
-    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no live listing in your state at this address. Ask Matt or an ops manager if you need one that isn\'t.'); });
+    if (urlKind === 'listing' && slug) who().then(function (me) { if (me.role === 'team') outOfScope('There is no active listing in your state at this address. If you need this one, ask Matt or an ops manager.'); });
   }
 
   /* who may edit (D87): the roles that edit facts, agents, folders and notes are GVC_SEES's capabilities (who-sees.js); anyone else may add a note, except the read-only shared sign-in */
@@ -738,7 +754,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.requests = rows || [];
         render();
         $('actMsg').textContent = here ? 'The helper is making ' + (tools.length > 1 ? 'them' : 'it') + '.'
-          : 'Asked. The helper makes ' + (tools.length > 1 ? 'them' : 'it') + ' on Matt\'s desktop; this page shows when ' + (tools.length > 1 ? 'they are' : 'it is') + ' done.';
+          : 'Asked. The helper makes ' + (tools.length > 1 ? 'them' : 'it') + '; this page shows when ' + (tools.length > 1 ? 'they are' : 'it is') + ' done.';
         follow();
       });
     }, function (e) {
@@ -934,7 +950,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       (ask ? '<div class="sa" id="stageAskHost">' + ask.control + '</div>' : '') + '<button class="linkq" type="button" id="allDates"' + JP.fold.attrs('dates') + '>All dates</button></div>' +
       '<ol class="bars" aria-label="Stages">' + j.steps.map(function (s, i) {
         var cls = i === j.stageIdx ? 'cur' : (j.done[s] || (s === 'Pitch' && j.pitchedOn)) ? 'done' : i < j.stageIdx ? 'skip' : '';
-        return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? ', passed' : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span></li>';
+        return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? (i ? ', passed' : ', done') : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span></li>';
       }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' + (after && !over && j.asanaUrl && !JP.slim ? '<a class="linkq" id="moveOn" href="' + esc(j.asanaUrl) + '" target="_blank" rel="noopener">Moved on? Change the stage in Asana</a>' : '') +
       (ask ? '<div id="stageLineHost" role="status" aria-live="polite">' + ask.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(ask.msg) + '</p>' : '') +
       JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + '</div>';
@@ -948,9 +964,28 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   var held = null;
   document.addEventListener('focusin', function (e) { held = $('page').contains(e.target) ? JP.held.of(e.target) : null; });
   document.addEventListener('pointerdown', function (e) { if (!e.target.closest('a,button,input,select,textarea,summary,label,[tabindex]')) held = null; });
+  /* a link to a part of this page (the Cheat Sheet's "Change a fact", #factsHost): it is drawn long after the browser's own jump, and what is above it
+     goes on growing as photos and cards arrive, so it is kept at the top until the page has been still for a while or the person takes over */
+  var going = location.hash.slice(1);
+  function goThere() {
+    var id = going, el = id && $(id);
+    if (!el || !$('page').contains(el)) return;
+    going = '';
+    var shut = el.querySelector('.cz-shut > .cz-head .cz-btn');
+    if (shut) shut.click();
+    var ends = null, watch = null, ON = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    var done = function () { clearTimeout(ends); if (watch) watch.disconnect(); ON.forEach(function (n) { window.removeEventListener(n, done, true); }); };
+    var put = function () { var e = $(id); if (!e) return; e.scrollIntoView({ block: 'start', behavior: 'instant' }); clearTimeout(ends); ends = setTimeout(done, 3000); };
+    ON.forEach(function (n) { window.addEventListener(n, done, true); });
+    if (window.ResizeObserver) { watch = new ResizeObserver(put); watch.observe($('page')); }
+    put();
+    var h = el.querySelector('h2[tabindex]');
+    if (h) h.focus({ preventScroll: true });   // Tab carries on from here
+  }
   function render() {
     var at = held;
     draw();
+    if (going) setTimeout(goThere, 0);   // after ws-collapse.js, which folds the cards
     if (at) setTimeout(function () { JP.held.back(at); }, 0);   // after ws-collapse.js has given the cards their buttons
   }
   function draw() {
@@ -1100,21 +1135,25 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     });
     // the StreetEasy link (stage 11): one field; Save writes the job's row, Remove asks first
     if ($('seEdit')) {
+      // half typed, then something else on the page was saved: the box is there again with what was in it
+      if (state.seText != null) { $('seForm').hidden = false; $('seEdit').hidden = true; $('seUrl').value = state.seText; }
+      $('seUrl').addEventListener('input', function () { state.seText = this.value; });
+      $('seUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('seSave').click(); } });
       var seMsg = function (t) { $('actMsg').textContent = t; };
       var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
       $('seEdit').addEventListener('click', function () {
         if ($('moreMenu')) $('moreMenu').open = false;
         $('seForm').hidden = false; $('seEdit').hidden = true;
-        $('seUrl').value = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
+        $('seUrl').value = state.seText = state.streeteasy ? state.streeteasy.url : ''; $('seUrl').focus();
       });
-      $('seCancel').addEventListener('click', function () { $('seForm').hidden = true; $('seEdit').hidden = false; seMsg(''); });
+      $('seCancel').addEventListener('click', function () { state.seText = null; $('seForm').hidden = true; $('seEdit').hidden = false; seMsg(''); });
       $('seSave').addEventListener('click', function () {
         var url = $('seUrl').value.trim();
         if (!/^https:\/\/streeteasy\.com\/\S+$/.test(url)) { seMsg('Paste the listing\'s StreetEasy address: it starts https://streeteasy.com/'); return; }
         this.disabled = true;
         P.call('/rest/v1/streeteasy?on_conflict=property_id', { method: 'POST', prefer: 'resolution=merge-duplicates,return=representation',
           body: JSON.stringify({ property_id: r.id, url: url, set_by: P.realName(state.me), set_at: new Date().toISOString() }) })
-          .then(function () { load(); }, function (e) { $('seSave').disabled = false; seFail(e); });
+          .then(function () { state.seText = null; load(); }, function (e) { if ($('seSave')) $('seSave').disabled = false; seFail(e); });
       });
       if ($('seRemove')) $('seRemove').addEventListener('click', function () {
         var btn = this;
@@ -1126,7 +1165,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         }
         btn.disabled = true;
         P.call('/rest/v1/streeteasy?property_id=eq.' + encodeURIComponent(r.id), { method: 'DELETE', prefer: 'return=minimal' })
-          .then(function () { load(); }, function (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = 'Remove'; seFail(e); });
+          .then(function () { state.seText = null; load(); }, function (e) { btn.disabled = false; delete btn.dataset.armed; btn.textContent = 'Remove'; seFail(e); });
       });
     }
     if ($('link')) $('link').addEventListener('click', function () {

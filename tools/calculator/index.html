@@ -112,12 +112,6 @@
     font-size: 15px;
     outline: none;
     transition: border-color var(--dur-1);
-    -moz-appearance: textfield;
-  }
-  .field input::-webkit-outer-spin-button,
-  .field input::-webkit-inner-spin-button {
-    -webkit-appearance: none;
-    margin: 0;
   }
   .field input:hover { border-color: var(--ink-soft); }
   .field input:focus-visible { border-color: var(--sky); outline: 2px solid var(--sky); outline-offset: 1px; }
@@ -188,6 +182,8 @@
   button.ghost:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
   .result { margin-top: 20px; padding: 20px; }
+  .unread { margin: 12px 0 0; font-size: 14px; color: var(--danger); }
+  .row input[aria-invalid] { color: var(--danger); }
   .result-label {
     font-family: var(--sans-display);
     font-weight: 800;
@@ -252,6 +248,7 @@
         <div id="totalInches">0 inches</div>
         <div id="totalDecimal">0 feet</div>
       </div>
+      <p class="unread" id="unread" role="status" hidden></p>
     </div>
   </div>
 
@@ -270,6 +267,7 @@
   const totalEl = document.getElementById('total');
   const totalInchesEl = document.getElementById('totalInches');
   const totalDecimalEl = document.getElementById('totalDecimal');
+  const unreadEl = document.getElementById('unread');
   const modeSwitch = document.getElementById('modeSwitch');
   let mode = 'add';
 
@@ -277,9 +275,9 @@
     const field = document.createElement('div');
     field.className = 'field';
     const input = document.createElement('input');
-    input.type = 'number';
-    input.step = 'any';
-    input.inputMode = 'decimal';
+    /* text, not number: a number box drops the mark in 5'6 and reads 56 */
+    input.type = 'text';
+    input.autocomplete = 'off';
     input.className = cls;
     input.placeholder = '0';
     const unit = document.createElement('span');
@@ -369,24 +367,49 @@
     }
   }
 
+  /* "5", "5.5", "6 1/2", "1/2" → a number; anything else → NaN */
   function parseNum(v) {
-    if (v == null) return 0;
-    const s = String(v).trim();
+    const m = /^(?:(\d+\.?\d*|\.\d+)|(?:(\d+)\s+)?(\d+)\/(\d*[1-9]\d*))$/.exec(v.trim());
+    return !m ? NaN : m[1] ? Number(m[1]) : Number(m[2] || 0) + m[3] / m[4];
+  }
+
+  /* what a box holds, in inches: a plain number in the box's own unit, or 5'6", 5' 6 1/2, 5 ft 6 in, 6" typed whole.
+     NaN when it can't be read. */
+  function boxInches(v, perUnit) {
+    let s = String(v).trim().toLowerCase().replace(/[\u2018\u2019\u2032`]/g, "'").replace(/[\u201c\u201d\u2033]|''/g, '"')
+      .replace(/\s*(feet|foot|ft)\.?/g, "'").replace(/\s*(inches|inch|in)\.?/g, '"');
     if (s === '') return 0;
-    const n = Number(s);
-    return isFinite(n) ? n : 0;
+    const neg = /^[-\u2212]/.test(s);
+    if (neg) s = s.slice(1);
+    const feet = s.indexOf("'");
+    let n;
+    if (feet > -1) {
+      const rest = s.slice(feet + 1).replace(/^\s*-/, '').replace(/"$/, '').trim();   // 5'-6" as a plan writes it
+      n = parseNum(s.slice(0, feet)) * 12 + (rest ? parseNum(rest) : 0);
+    } else if (/"$/.test(s)) n = parseNum(s.slice(0, -1));
+    else n = parseNum(s) * perUnit;
+    return neg ? -n : n;
   }
 
   function recalc() {
     const rows = Array.from(rowsEl.children);
     let totalInches = 0;
+    const unread = [];
     rows.forEach((row, idx) => {
       const inputs = row.querySelectorAll('input');
-      const rowInches = parseNum(inputs[0].value) * 12 + parseNum(inputs[1].value);
+      const got = [boxInches(inputs[0].value, 12), boxInches(inputs[1].value, 1)];
+      got.forEach((n, i) => { if (isNaN(n)) inputs[i].setAttribute('aria-invalid', 'true'); else inputs[i].removeAttribute('aria-invalid'); });
+      if (got.some(isNaN)) unread.push(idx + 1);
+      const rowInches = (got[0] || 0) + (got[1] || 0);
       const sign = (mode === 'sub' && idx > 0) ? -1 : 1;
       totalInches += sign * rowInches;
     });
 
+    unreadEl.textContent = unread.length ? 'Not counted: row ' + unread.join(', ') + ' has something that isn\u2019t a measurement. Type it like 5\'6".' : '';
+    unreadEl.hidden = !unread.length;
+
+    /* rounded before it is split, so 11.99999 inches is 1' 0" and never 0' 12" */
+    totalInches = Math.round(totalInches * 10000) / 10000;
     const negative = totalInches < 0;
     const abs = Math.abs(totalInches);
     const feet = Math.floor(abs / 12);
@@ -394,8 +417,8 @@
     const sign = negative ? '-' : '';
 
     totalEl.textContent = sign + feet + "' " + formatNumber(inches) + '"';
-    totalInchesEl.textContent = formatNumber(totalInches) + ' inches';
-    totalDecimalEl.textContent = formatNumber(totalInches / 12) + ' feet (decimal)';
+    totalInchesEl.textContent = formatNumber(totalInches) + (abs === 1 ? ' inch' : ' inches');
+    totalDecimalEl.textContent = formatNumber(totalInches / 12) + (abs === 12 ? ' foot' : ' feet') + ' (decimal)';
   }
 
   function formatNumber(n) {

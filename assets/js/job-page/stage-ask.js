@@ -40,7 +40,7 @@
      - it opens one native <dialog>. On a phone (640px and under) that is a sheet from the bottom of the screen, opened
        as a modal: the focus stays inside it, Escape and a tap outside close it. On a wider screen it is a popover under
        the trigger, and the card grows for as long as it is open so that the popover covers nothing outside the card;
-     - inside: "Why is <listing> coming off the market?" with the three reasons, or "Where does <listing> go back to?" with the two
+     - inside: "Why is <listing> coming off the market?" (In Prep: "Why are we stopping <listing>?") with the three reasons, or "Where does <listing> go back to?" with the two
        targets (the one it left first, marked "(where it was)", when that is known), as plain rows, Cancel last. The arrow keys move
        between rows. Choosing a row replaces the rows with the one confirm step (an alertdialog; the focus goes to its
        sentence, not to Yes): what happens, "Elliman's site is not changed by this.", then Yes and Cancel. Yes calls
@@ -53,6 +53,7 @@
    Under the listing's name, one line from its newest asana_writes row of field 'stage' (anyone who opens the page reads it):
      waiting or working, under 10 minutes old   "Avery marked it lost at 3:40 pm. Asana is updating." ("brought it back to Active",
                                                 "marked the deal as fallen through"; for a rental, "the application")
+     waiting or working, 10 minutes to a day    "Avery marked it lost at 3:40 pm, but Matt's computer has not sent it to Asana. Nothing has changed. …"
      done, until the stage has changed          take-off: "Asana has been updated. The stage here follows shortly."
                                                 bring-back or fell through: "Moved in Asana at <time>. This page catches up in a few minutes."
                                                 (done_at, else asked_at; no claim about the present)
@@ -89,7 +90,9 @@
   var WORDS = {
     'lost':      { label: 'We lost it',             small: 'It\'s no longer ours.', says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
     'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
-    'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now' },
+    'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now',
+      // an In Prep listing was never on the market: the words only, the move and what is saved are the same
+      prep: { label: 'On hold for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is on hold for now.'; }, yes: 'Yes, on hold for now', did: 'put it on hold for now' } },
     /* R11b: an Active listing taken off to be relisted. What Asana does is sayOf's own branch */
     'to-prep':   { label: 'We\'re getting it ready to relist', small: 'Work on the new listing is starting now.', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, back to In Prep', did: 'sent it back to In Prep to relist' },
     /* the loud moves (R3c, D165): none takes WILL. `rental` gives the word
@@ -144,10 +147,9 @@
 
   function MK() { return global.GVC_MARKETS; }
   /* the listing this control is for at all (before the switch and the person are asked) */
-  function fits(ctx) {
-    var r = ctx.row;
-    return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && houseCard(ctx) && r.side !== 'buy' && r.asana_gid && !(r.asana && r.asana.gone));
-  }
+  function fits(ctx) { return ours(ctx) && hasTask(ctx.row); }
+  function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && houseCard(ctx) && r.side !== 'buy'); }
+  function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
   /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one
@@ -161,7 +163,7 @@
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
   /* a move's words, with the rental ones for a rental listing */
-  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; return w && w.rental && ctx && ctx.row && ctx.row.kind === 'rental' ? w.rental : w; }
+  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && r.kind === 'rental' ? w.rental : w; }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
   /* made one at a time, and not again for ten minutes: a loud move, or one back to In Prep to relist (ask_stage says the same) */
@@ -218,7 +220,9 @@
     var w = st.write, move = moveOf(w);
     if (!w || !move || !ctx.row || w.property_id !== ctx.row.id) return null;
     if (w.status === 'waiting' || w.status === 'working') {
-      if (age(w.asked_at) >= WAIT_MS) return null;
+      // over 10 minutes: the desktop app will not send it any more (it fails it when it is back), so the page says it did not go, for a day
+      if (age(w.asked_at) >= WAIT_MS) return age(w.asked_at) >= DAY_MS ? null : { kind: 'late', move: move, text: firstName(w.asked_by) + ' ' + wordOf(move, ctx).did + (clock(w.asked_at) ? ' at ' + clock(w.asked_at) : '') +
+        (w.status === 'working' ? ', but Asana has not answered. Check it in Asana before asking again.' : ', but Matt\'s computer has not sent it to Asana. Nothing has changed. Ask again later, or change it in Asana.') };
       return { kind: 'waiting', move: move, text: firstName(w.asked_by) + ' ' + wordOf(move, ctx).did + (clock(w.asked_at) ? ' at ' + clock(w.asked_at) : '') + '. Asana is updating.' };
     }
     if (w.status === 'failed') return age(w.asked_at) < DAY_MS ? { kind: 'failed', move: move, text: failed(w) } : null;
@@ -304,8 +308,8 @@
     }
     var list = sheetOrder(ctx, movesOf(ctx)), back = list.length && SM().of(list[0]).group === 'back';
     var four = list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
-    return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
-      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(WORDS[k].small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
+    return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
+      list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(wordOf(k, ctx).small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
   function asanaLink(ctx, t) {
@@ -335,6 +339,13 @@
     if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, ' + asanaLink(ctx, 'move it in Asana') + '.</p>';
   }
+  /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
+  function noTaskHtml(ctx) {
+    var s = ctx.row && ctx.row.stage;
+    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This listing\'s Asana task is gone' : 'This listing has no Asana task') + ', so its stage can\'t be changed from here. ' +
+      (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
+  }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
@@ -350,10 +361,10 @@
         retry = preview ? ' <button class="linkb" type="button" id="stageRetry" disabled>Try again</button> <span class="sa-pre">Preview only</span>'
           : ' <button class="linkb" type="button" id="stageRetry" data-stage-move="' + esc(l.move) + '"' + (st.busy ? ' disabled' : '') + '>Try again</button>';
       }
-      out += '<p class="sa-line' + (l.kind === 'failed' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
+      out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
-    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx));
+    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */
@@ -517,12 +528,13 @@
   function stop() { if (st.timer) { clearInterval(st.timer); st.timer = null; } }
   function follow(ctx) {
     var l = lineOf(ctx);
-    if (!l || l.kind === 'failed') { stop(); return; }
+    if (!l || l.kind === 'failed' || l.kind === 'late') { stop(); return; }
     if (st.timer) return;
     if (!st.since) st.since = now();
     st.timer = setInterval(function () {
       var cur = ctx.currentRow && ctx.currentRow();
-      if (!cur || cur !== st.row || now() - st.since > WAIT_MS) { stop(); return; }
+      if (!cur || cur !== st.row) { stop(); return; }
+      if (now() - st.since > WAIT_MS) { stop(); if ((lineOf(ctx) || {}).kind === 'late') paint(ctx); return; }   // it waited 10 minutes in front of the person: say so
       var was = lineOf(ctx);
       st.tick = (st.tick || 0) + 1;
       if (was && was.kind === 'done') {
@@ -535,7 +547,7 @@
       }
       readWrite(ctx).then(function () {
         var is = lineOf(ctx);
-        if (!is || !was || is.kind !== was.kind) { if (!is || is.kind === 'failed') stop(); paint(ctx); }
+        if (!is || !was || is.kind !== was.kind) { if (!is || is.kind === 'failed' || is.kind === 'late') stop(); paint(ctx); }
       });
     }, global.__stagePollMs || 5000);   // (the page's tests set their own, faster, tick)
   }

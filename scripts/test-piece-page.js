@@ -210,7 +210,7 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 2;
-const PART_OF = [1, 2, 2, 2, 2];
+const PART_OF = [1, 2, 2, 2, 2, 2];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -411,6 +411,18 @@ function part(n) {
   await o.page.waitForTimeout(500);
   check('rental brochure: a changed price is an edit to rent', ((o.saves[0] || {}).p_changes || []).map(c => [c.field, c.new_value]), [['rent', 9800]]);
   await o.ctx.close();
+  // a longer Features list makes its own room (fit.js): two columns, then a shallower banner photo; past that the warning says so
+  const room = async n => {
+    const rows = rowsFor(), c = rows.properties[0].core;
+    c.interiorFeatures = Array.from({ length: n - 1 }, (_, i) => 'Feature number ' + (i + 1)); c.facts.interiorFeatures = rec(c.interiorFeatures, 'DE');
+    const t = await open(browser, { path: BRO, rows });
+    const got = await t.page.evaluate(() => { const i = document.querySelector('.info'), f = i.querySelector('.info-feats'), foot = i.querySelector('.info-qr').getBoundingClientRect(), pg = i.closest('.page').getBoundingClientRect();
+      return [f.children.length, f.classList.contains('two'), f.scrollHeight <= f.clientHeight + 1, document.querySelector('#warnFeats').hidden, foot.bottom < pg.bottom]; });
+    await t.ctx.close(); return got;
+  };
+  check('brochure: three features with a price and a QR all print', await room(3), [3, true, true, true, true]);
+  check('brochure: fourteen features all print', await room(14), [14, true, true, true, true]);
+  check('brochure: a list no page could hold still says so', (await room(40)).slice(0, 4), [40, true, false, false]);
   // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)
   o = await open(browser, { path: BRO, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   check('brochure: the shared account is read only, no Make PDF', [!!(await o.page.$('#btnPiecePdf')), !!(await o.page.$('#btnPieceSave')), /Read only/.test(await text(o.page, '#pieceBar'))], [false, false, true]);
@@ -688,6 +700,8 @@ function part(n) {
   check('sign from a job: the bar', /^For Sale sign for 100 Example St · 4A/.test(await text(o.page, '#pieceBar .jb-t')), true);
   check('sign from a job: For Sale, the job\'s agents, the DE link, NJ', [s.kind, s.agents, s.qrUrl, s.market], ['for-sale', ['john-gasdaska'], 'https://www.elliman.com/new-jersey/100-example-st/9001', 'nj']);
   check('sign from a job: kind, market and QR are the job\'s', await o.page.evaluate(() => [document.querySelector('#kindPick button').disabled, document.querySelector('#fQr').readOnly]), [true, true]);
+  const says = await text(o.page, '#pieceFacts');
+  check('sign from a job: the panel says where its words come from, and nothing of facts or photos', [/The agents, the QR link and the office number come from this listing\./.test(says), /photo|a fact in the sections|Lists come/i.test(says)], [true, false]);
   check('sign from a job: no photos read', await o.page.evaluate(() => window.__driveLog.read.length), 0);
   await o.page.click('#btnPiecePdf');
   await o.page.waitForTimeout(700);
@@ -700,6 +714,46 @@ function part(n) {
   o = await open(browser, { path: '/tools/signage/' });
   check('sign: standalone has no job mode', await o.page.evaluate(() => !!window.GVC_PIECEMODE), false);
   await o.ctx.close();
+  }
+
+  /* ---------- a photo that may be virtually staged: asked, answered, kept ---------- */
+  if (part(5)) {
+  const STAGED = 'Photos/4 Virtual Staged/den.jpg';
+  const shots = async pg => pg.evaluate(() => [...document.querySelectorAll('#imgList .img-row, #photoList .ph-row')].map(r => { const a = r.querySelector('.vs-ask'); return [r.querySelector('.img-name, i').textContent, a.classList.contains('open'), a.textContent]; }));
+  const answer = async (pg, name, words) => { await pg.evaluate(([n, w]) => { const r = [...document.querySelectorAll('#imgList .img-row, #photoList .ph-row')].find(x => x.querySelector('.img-name, i').textContent === n); [...r.querySelectorAll('.vs-ask button')].find(b => b.textContent === w).click(); }, [name, words]); await pg.waitForTimeout(300); };
+  for (const [tool, path, key, frame] of [['brochure', BRO, 'images', '.cv'], ['seller', '/tools/seller-package/?listing=100-example-st-4a', 'photos', '.fcv-ph'], ['postcard-listed', '/tools/postcard/?listing=100-example-st-4a', 'photos', '.pc-photos']]) {
+    const rows = rowsFor(); Object.assign(rows.properties[0], { photo_hero: STAGED, photo_order: [STAGED, 'Photos/Edited/01.jpg'] });
+    const words = pg => pg.$$eval(frame + ' .vs-cap', x => x.map(c => c.textContent));
+    const kept = (list, name) => (list.find(p => p.name === name) || {}).staged;
+    o = await open(browser, { path, rows, prefix: tool });
+    check(tool + ': a photo from a staged folder is asked about, a plain one only offered', await shots(o.page),
+      [['den.jpg', true, 'This photo is in a folder of staged photos. Is it virtually staged?Yes, stagedNo'], ['01.jpg', false, 'Mark as virtually staged']]);
+    check(tool + ': unanswered prints no words, and the desktop app stops and says which photo', [await words(o.page), /^Is "den\.jpg" virtually staged\?/.test((await payload(o)).why || '')], [[], true]);
+    await answer(o.page, 'den.jpg', 'Yes, staged');
+    check(tool + ': answered yes, the page says so at once', [await words(o.page), (await shots(o.page))[0].slice(1)], [['Virtually staged'], [false, 'Prints \u201cVirtually staged\u201d on this photo.Change']]);
+    await o.page.click('#btnPieceSave'); await o.page.waitForTimeout(500);
+    check(tool + ': the answer is saved with the piece', kept(o.pieces[0].p_state[key], 'den.jpg'), 'yes');
+    const docs = o.T.documents; await o.ctx.close();
+
+    const again = Object.assign(rowsFor(), { documents: docs }); Object.assign(again.properties[0], { photo_hero: STAGED, photo_order: [STAGED, 'Photos/Edited/01.jpg'] });
+    o = await open(browser, { path, rows: again, prefix: tool });
+    check(tool + ': reopened, the photo still says so', [await words(o.page), (await shots(o.page))[0][1]], [['Virtually staged'], false]);
+    const pay = await payload(o);
+    check(tool + ': the desktop app is given the answer', [pay.why, kept(pay.state[key], 'den.jpg')], [undefined, 'yes']);
+    const pr = await o.ctx.newPage();
+    await pr.goto(BASE + path.replace(/\?.*/, '?draw=1'), { waitUntil: 'networkidle' });
+    await pr.evaluate(s => window.__render(s), pay.state);
+    check(tool + ': and its print says so', await words(pr), ['Virtually staged']);
+    await pr.close();
+    await answer(o.page, 'den.jpg', 'Change');
+    check(tool + ': Change asks again', (await shots(o.page))[0][1], true);
+    await answer(o.page, 'den.jpg', 'No');
+    await o.page.click('#btnPieceSave'); await o.page.waitForTimeout(500);
+    const no = await payload(o);
+    check(tool + ': "No" prints no words, is saved, and holds nothing up', [await words(o.page), kept(o.pieces[0].p_state[key], 'den.jpg'), no.why, kept(no.state[key], 'den.jpg')], [[], 'no', undefined, 'no']);
+    check(tool + ': no page errors', o.errors, []);
+    await o.ctx.close();
+  }
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

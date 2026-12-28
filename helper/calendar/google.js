@@ -65,12 +65,19 @@ function createCalendar(cfg, opts) {
     return token.value;
   }
 
+  /* a 403 is either no access or too many requests; Google's reason says which */
+  async function tooFast(r) {
+    try { return (((await r.json()).error || {}).errors || []).some(e => /^(?:user)?rateLimitExceeded$|^quotaExceeded$/i.test(e.reason)); }
+    catch (e) { return false; }
+  }
+
   /* a GET; with allowGone a 410, and with allowMissing a 404, comes back as null instead of an error */
   async function get(url, what, allowGone, allowMissing) {
     const r = await call(url, { headers: { authorization: 'Bearer ' + await signIn(), accept: 'application/json' } });
     if (r.ok) return r.json();
     if (r.status === 410 && allowGone) return null;
     if (r.status === 404 && allowMissing) return null;
+    if (r.status === 429 || (r.status === 403 && await tooFast(r))) throw plain('Google asked us to slow down. The next run carries on.');
     if (r.status === 403 || r.status === 404) throw plain('The Google account can\'t open ' + what + '. Check that it is still shared with the account that signed in.');
     throw plain('Google answered ' + r.status + ' for ' + what);
   }

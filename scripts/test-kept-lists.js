@@ -14,7 +14,8 @@ function tab(rows, x) {
   const local = new Map(), tabStore = new Map(), KEY = 'gvc.props.session';
   const store = (m, cap) => new Proxy({ getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => { if (cap && x.full) throw new Error('full'); m.set(k, String(v)); }, removeItem: k => m.delete(k) }, { ownKeys: () => [...m.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
   const fetch = async (url, o) => {
-    const u = new URL(url); if (!/\/rest\/v1\/(properties|changes)$/.test(u.pathname)) return res(200, '{}');
+    const u = new URL(url); if (x.refused && /token/.test(u.pathname)) return res(400, { error_code: 'refresh_token_not_found', msg: 'no' });
+    if (!/\/rest\/v1\/(properties|changes)$/.test(u.pathname)) return res(200, '{}');
     const q = u.searchParams, cols = q.get('select').split(',');
     if (x.noVersions && cols.includes('xmin')) return res(400, { message: 'column xmin does not exist' });
     let out = rows.filter(r => x.sees(x.who, r));
@@ -26,7 +27,7 @@ function tab(rows, x) {
     return res(200, JSON.parse(JSON.stringify(out)));
   };
   x.page = () => {
-    local.set(KEY, JSON.stringify({ access_token: jwt(x.who), refresh_token: 'r', expires_at: Date.now() + 9e8 })); x.log.length = 0;
+    if (x.gone) local.delete(KEY); else local.set(KEY, JSON.stringify({ access_token: jwt(x.who), refresh_token: 'r', expires_at: x.old ? 0 : Date.now() + 9e8 })); x.log.length = 0;
     const w = { location: { origin: 'https://x', pathname: '/workspace/', search: '', hash: '', assign() {}, reload() {} }, history: { replaceState() {} }, navigator: { onLine: true }, console, atob, Date: x.Date || Date,
       localStorage: store(local), sessionStorage: store(tabStore, true), URLSearchParams, URL, setTimeout, clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, addEventListener() {}, fetch };
     w.GVC_SUPABASE = { url: 'https://db', publishableKey: 'k' }; w.window = w; vm.createContext(w); vm.runInContext(SRC, w); return w.GVC_PROPS;
@@ -59,10 +60,13 @@ const make = n => Array.from({ length: n }, (_, i) => row('p' + i, i)), plain = 
     t.sees = () => true; await t.page().kept(Q); const mine = t.page(); await mine.kept(Q); Object.assign(rows[2], row(rows[2].id, 'saved'));
     check('their own save shows at the next read, on the same page or another', [(await mine.kept(Q))[2].n, (await t.page().kept(Q))[2].n], ['saved', 'saved']);
     const P = t.page(); P.signOut(); check('signing out takes every kept list with it', t.keys(), 0);
+    await t.page().kept(Q); t.gone = true; t.page(); check('signed out elsewhere: the next page here clears them', t.keys(), 0); t.gone = false;
+    await t.page().kept(Q); t.old = t.refused = true; await t.page().kept(Q).catch(() => {}); check('the server ends the sign-in: they go too', t.keys(), 0); t.old = t.refused = false;
     t.page(); t.during = null; const P2 = t.page(), late = P2.kept(Q); t.during = () => P2.signOut(); await late; check('signed out while a list was on its way: it isn\'t kept', t.keys(), 0);
   }
   {
     const rows = make(10), f = tab(rows, { full: true }); await f.page().kept(Q); check('the tab\'s storage is full: read whole each time', [(await f.page().kept(Q)).length, f.log[0][0], f.keys()], [10, 'id,n,xmin', 0]);
+    const w = tab(rows), wp = w.page(); await wp.kept('/properties?select=*'); await wp.kept('/properties?select=id,documents(tool)'); check('every column, or another table\'s rows inside: never kept', [w.keys(), w.log.map(l => l[0])], [0, ['*', 'id,documents(tool)']]);
     const n = tab(rows, { noVersions: true }); check('no versions to be had: the plain read', [(await n.page().kept(Q)).length, n.log], [10, [['id,n', 10]]]);
   }
   {

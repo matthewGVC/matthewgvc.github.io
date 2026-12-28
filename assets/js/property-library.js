@@ -451,7 +451,7 @@
           if (!session || session.refresh_token !== spent) { if (session) return session; throw signInError('You were signed out. Sign in again.'); }
           if (r.ok && r.body.access_token) return keepSession(r.body);
           if (!refusedSession(r.status, r.body)) throw reachError(CANT_SIGN_IN);
-          keepSession(null);
+          keepSession(null); forgetKept();
           throw signInError('You were signed out. Sign in again.');
         });
     });
@@ -546,7 +546,7 @@
      kept('/properties?select=…')  each row's id and version (xmin: new at every write, whoever makes it), then the rows whose version is
                                    new. The answer is the list as it is now, only what this person may see, in the order asked for.
      The rows sit in this tab's own storage under the person's id and go with it, at sign-out too. Whatever goes wrong, the plain
-     read is made instead. The path must not have an offset. */
+     read is made instead. The path names its columns and has no offset. */
   var KEPT = 'gvc.kept.', KEPT_FOR = 12 * 3600 * 1000;
   function whoIs(s) { try { return JSON.parse(global.atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (e) { return ''; } }
   function keptAt(path) { return fresh().then(function (s) { var id = whoIs(s); return id ? KEPT + id + '.' + path : ''; }); }
@@ -562,7 +562,9 @@
   }
   var bare = function (r) { var c = Object.assign({}, r); delete c.xmin; return c; };
   var picks = function (path, cols) { return path.replace(/([?&]select=)([^&]*)/, function (m, a, b) { return a + (cols || b) + ',xmin'; }); };
+  if (!signedIn()) forgetKept();   // signed out since, from another tab or on the server
   function kept(path) {
+    if (/[?&]select=([^&]*(\(|%28)|\*)/i.test(path)) return rest(path);   // another table's rows inside, or every column: a row's version doesn't speak for those
     return keptAt(path).then(function (k) {
       var had = k && readKept(k);
       var whole = function () {

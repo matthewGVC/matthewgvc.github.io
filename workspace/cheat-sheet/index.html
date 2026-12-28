@@ -107,6 +107,33 @@
 .cs-list button:focus-visible,.cs-hh a:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
 @media (max-width:900px){ .cs-two{grid-template-columns:minmax(0,1fr)} .cs-secs dl{grid-template-columns:minmax(0,1fr)} }
 @media (max-width:720px){ .cs-find{grid-template-columns:minmax(0,1fr)} .cs-head h2{font-size:26px} .cs-team{flex-direction:column} .cs-bar{top:52px} .cs-hh h2{font-size:24px} }
+/* a phone: homes as photo rows, and a home's sheet as one set of rows per subject */
+@media (max-width:720px){
+  #lead,.is-open ~ .cs-main .cs-hh h2{display:none}
+  .page-h:has(~ #board .is-open){position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}   /* the home's name is the heading then; the page's stays for a screen reader */
+  .cs-list{grid-template-columns:minmax(0,1fr);gap:0;background:var(--gvc-card);border-radius:14px;overflow:hidden}
+  .cs-find.is-open:focus-within .cs-list{max-height:46vh;overflow:auto}
+  .cs-list button{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:center;min-height:60px;padding:8px 14px;border-radius:0;font-size:1rem}
+  .cs-list button .pic{grid-row:1 / 3;width:56px;height:44px;border-radius:8px}
+  .cs-list button > span:nth-last-child(2){align-self:end}
+  .cs-list button small{align-self:start;font-size:.875rem}
+  .cs-list button[data-building]{grid-template-columns:minmax(0,1fr)}
+  .cs-list li + li:not(.cs-gh) button{border-top:.5px solid var(--gvc-line)}
+  .cs-gh{padding:16px 4px 8px;background:var(--gvc-page);font:600 .9375rem/1.3 var(--gvc-font-body);letter-spacing:0;text-transform:none;color:var(--gvc-text-2)}
+  .cs-head{border-bottom:0;padding-bottom:0}
+  .cs-head h2{font:500 1.75rem/1.15 var(--gvc-font-display);letter-spacing:-.01em}
+  .cs-team > div{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%}
+  .cs-half + .cs-half{margin-top:24px}
+  .cs-half[data-half]{background:none;box-shadow:none;border-radius:0;overflow:visible}
+  .cs-half[data-half] .cs-hh{padding:0 4px;margin:0;border:0;background:none;color:var(--gvc-text)}
+  .cs-hh a{color:var(--gvc-link);margin:0}
+  .cs-half[data-half] > section{padding:0;margin-top:20px}
+  .cs-half[data-half] > section > h3{margin:0 4px 8px;padding:0;border:0;font:600 .9375rem/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
+  .cs-secs dl{background:var(--gvc-card);border-radius:14px;padding:0 14px}
+  .cs-row:last-child{border-bottom:0}
+  .cs-secs dt{font:500 .875rem/1.3 var(--gvc-font-body);letter-spacing:0;text-transform:none}
+  .cs-half[data-half] > .cs-sellers{padding:0 14px;background:var(--gvc-card);border-radius:14px}
+}
 @media print{ .cs-sellers{display:none !important} .cs-find,.cs-ff,.cs-bar{display:none !important} }
 </style>
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
@@ -140,6 +167,7 @@
 <script src="../../assets/js/drive-rules.js"></script>
 <script src="../../assets/js/drive-web.js"></script>
 <script src="../../assets/js/drive.js"></script>
+<script src="../../assets/js/photo.js"></script>
 <script src="../../assets/js/job-facts.js"></script>
 <script src="../../assets/js/cheat-sheet.js"></script>
 <script src="../../assets/js/dev-milestones.js"></script>
@@ -155,7 +183,7 @@
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_SKEL', 'GVC_SEEK'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_CHEAT', 'GVC_PHOTO', 'GVC_SKEL', 'GVC_SEEK'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) return void (function () { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The Cheat Sheet couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })();
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The Cheat Sheet couldn\'t load', needs: NEEDS });
@@ -163,7 +191,9 @@
      from GVC_CHEAT (assets/js/cheat-sheet.js), the same renderer the printed sheet (tools/cheat-sheet/) uses, so the two never disagree.
      The seller and attorney lines are screen-only: fetched for every personal sign-in, never for the shared one, never printed. */
   var P = window.GVC_PROPS, C = window.GVC_CHEAT, MK = window.GVC_MARKETS, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
-  var state = { rows: [], buildings: [], mine: {}, q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
+  var state = { rows: [], buildings: [], mine: {}, pics: {}, q: '', closed: false, active: 0, shown: [], slug: '', job: null, sellers: undefined, me: null, token: 0 };
+  var PHONE = window.matchMedia('(max-width:720px)');   // a phone's list has each home's photo
+  PHONE.addEventListener('change', function () { if (state.rows.length) paintList(); });
   var W = window.GVC_WS, S = null;   // S: what this person sees (GVC_SEES, who-sees.js), asked once whoAmI() has answered
   // what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
   var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
@@ -200,7 +230,7 @@
       var gh = heads[i] ? '<li class="cs-gh" role="presentation">' + heads[i] + '</li>' : '';
       if (r.building) return gh + '<li role="presentation"><button type="button" role="option" data-building="' + esc(r.id) + '"' + (i === state.active ? ' data-active="1"' : '') + ' aria-selected="' + (i === state.active && state.q ? 'true' : 'false') + '"><span>' + esc(r.label) + '</span><small>Building</small></button></li>';
       var c = r.core || {}, place = [c.neighborhood, W.stageWord(r.stage, r.kind)].filter(Boolean).join(' · ');   // a rental's stages in its own words, as on the Overview
-      return gh + '<li role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '><span>' + esc(nameOf(r)) + '</span><small>' + esc(place) + '</small></button></li>';
+      return gh + '<li role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '>' + (PHONE.matches ? GVC_PHOTO.html({ name: nameOf(r), cover: (state.pics[r.id] || {}).cover }, { w: 240 }) : '') + '<span>' + esc(nameOf(r)) + '</span><small>' + esc(place) + '</small></button></li>';
     }).join('') : '<li class="cs-none">' + (state.q ? 'No New York listing matches that.' : 'No New York listings to show.') + '</li>';
     $('csCount').textContent = ls.length + ' listing' + (ls.length === 1 ? '' : 's') + (state.closed ? ', sold and archived too' : ', live now');
   }
@@ -402,7 +432,7 @@
       if (!rows) return;
       // the list: built jobs that pass inList (Q2/Q3: another state's deals, and an agent's closed ones, never appear)
       var keep = {};
-      jobsOf(rows).forEach(function (j) { if (S.inList(j)) { keep[j.id] = 1; if (S.isMine(j)) state.mine[j.id] = 1; } });
+      jobsOf(rows).forEach(function (j) { if (S.inList(j)) { keep[j.id] = 1; state.pics[j.id] = j; if (S.isMine(j)) state.mine[j.id] = 1; } });
       state.rows = rows.filter(function (r) { return keep[r.id]; });
       $('gate').hidden = true; $('board').hidden = false;
       paintList();

@@ -4,10 +4,12 @@
    Two halves, because a PC that is off can't say so itself:
      - this file, on the PC: every ten minutes it leaves one row in sync_state (kind 'heartbeat'; the database stamps the time), and it emails Matt when a job
        keeps failing, and when the app is back after a long silence;
-     - .github/workflows/watch.yml, on GitHub: it asks the database once an hour whether that row is fresh (helper_pulse(),
-       which answers 'ok', 'quiet' or 'mail' and nothing else) and opens one issue assigned to him when it isn't, which makes GitHub email Matt.
-     Each watches the other: once a day this file asks GitHub whether that hourly check is still switched on (GitHub switches one off
-     after 60 days without a change to the repo), and a "no" is told like any failing job.
+     - .github/workflows/watch.yml, on GitHub: it asks the database whether that row is fresh (helper_pulse(), which answers
+       'ok', 'quiet' or 'mail' and nothing else) and opens one issue assigned to him when it isn't, which makes GitHub email Matt. The
+       database starts it when the answer changes (0063); GitHub's own timetable, which it often skips, stays as a second chance.
+     Each watches the other: once a day this file asks GitHub whether that check is still switched on (GitHub switches one off
+     after 60 days without a change to the repo) and the database whether its clock runs and its GitHub token works (watch_clock()).
+     A "no" is told like any failing job, and the log has the word it gave.
    The beat comes from the runner's own tick, so an app that is running but stuck in one job goes quiet too.
 
      createHeartbeat({ home, client, mail, now?, log?, fetch?, wait? }) → { beat(results, names) }
@@ -39,6 +41,7 @@ const JOBS = {
   closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
   asana: ['reading Asana', false], asanaEvents: ['following changes in Asana', false], asanaWrite: ['sending the team\'s changes to Asana', false],
   watch: ['GitHub\'s hourly check that this PC is running (it has been switched off)', true],
+  watchClock: ['the outside check that emails you when this PC is off (it may need a new GitHub token)', true],
   budget: ['reading the budget sheets', false], calendar: ['reading the calendar', false], driveFollow: ['renaming Drive folders after Asana', false]
 };
 const nameOf = k => (JOBS[k] || [k])[0];
@@ -49,7 +52,7 @@ function decide(state, results, now, names) {
   const was = state && typeof state === 'object' ? state : {}, failing = {}, broke = [], back = [];
   const away = !was.tick || now < was.tick || now - was.tick >= QUIET_MS;   // off, or the clock moved: a failure nobody was told about starts its two hours again
   Object.keys(was.failing || {}).forEach(k => {
-    const own = k === 'watch' || k === 'backupPart';
+    const own = k === 'watch' || k === 'watchClock' || k === 'backupPart';
     if ((away && !was.failing[k].told) || (names && !own && names.indexOf(k) === -1)) return;   // a job switched off since is nobody's problem
     failing[k] = Object.assign({}, was.failing[k]);
   });
@@ -87,19 +90,25 @@ function createHeartbeat(o) {
   const file = path.join(o.home, FILE), clock = o.now || (() => Date.now()), log = o.log || (m => console.log(m));
   const to = require('./mail/gmail.js').SENDER;
   const get = o.fetch || globalThis.fetch;
-  let state = null, sent = 0, asked = 0, watch = null, busy = false, tried = 0;
+  let state = null, sent = 0, asked = 0, watch = {}, busy = false, tried = 0;
   const read = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return {}; } };
   const write = s => { const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(s)); fs.renameSync(tmp, file); };
 
   const soon = p => { let t; return Promise.race([p, new Promise((y, n) => { t = setTimeout(() => n(new Error('no answer in time')), o.wait || WAIT_MS); })]).finally(() => clearTimeout(t)); };
 
-  /* GitHub's own word on its hourly check; no clear answer (offline, not there yet) says nothing either way */
+  /* GitHub's own word on its check, and the database's on its clock; no clear answer (offline, not there yet, switched off on purpose) says nothing either way */
   async function askWatch(now) {
     if (asked && Math.abs(now - asked) < WATCH_MS) return;
     asked = now;
+    const at = new Date(now).toISOString();
     try {
       const j = await (await get(WATCH_URL, { headers: { 'user-agent': 'workspace-helper' }, signal: AbortSignal.timeout(10000) })).json();
-      if (j && typeof j.state === 'string') watch = { at: new Date(now).toISOString(), ok: j.state === 'active' };
+      if (j && typeof j.state === 'string') watch.watch = { at, ok: j.state === 'active' };
+    } catch (e) { /* tomorrow */ }
+    try {
+      const w = await soon(o.client.rpc('watch_clock'));
+      if (typeof w === 'string' && w !== 'off') watch.watchClock = { at, ok: w === 'ok' };
+      if (typeof w === 'string' && w !== 'ok') log('heartbeat: the outside check\'s clock says: ' + w);
     } catch (e) { /* tomorrow */ }
   }
 
@@ -110,7 +119,7 @@ function createHeartbeat(o) {
       const now = clock();
       if (!state) state = read();
       await askWatch(now);
-      const d = decide(state, watch ? Object.assign({ watch }, results) : results, now, names);
+      const d = decide(state, Object.assign({}, watch, results), now, names);
       state = d.state;
       const tell = m => { state.unsent = (state.unsent || []).concat(m).slice(-20); };
       if (d.broke.length || d.back.length) { tell(email(d.broke, d.back)); write(state); }

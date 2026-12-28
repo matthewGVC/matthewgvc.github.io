@@ -253,6 +253,7 @@
       var s = SH.state;
       return { photos: { front: photoFrom(s.heroIndex), back: photoFrom(s.secondaryIndex) }, floorplan: planFrom() };
     },
+    cut: function () { return SH.cut(); },
     paper: function () { return SH.state.paper || 'a5'; }
   });
 })();

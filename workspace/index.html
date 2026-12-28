@@ -58,7 +58,7 @@ a.ov-more{display:flex;align-items:center}
 .ov-sort{position:relative;display:grid;place-items:center;width:28px;height:28px;border-radius:99px;color:var(--gvc-text-2);font-size:18px}
 .ov-sort select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
 .ov-sort:hover,.ov-sort.on{color:var(--gvc-text);background:var(--gvc-paper-2)}
-.ov-sort:focus-within{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.ov-sort:has(select:focus-visible){outline:2px solid var(--gvc-focus);outline-offset:2px}
 .ov-g{display:flex;align-items:baseline;gap:6px;margin:24px 0 0;padding-bottom:8px;border-bottom:1px solid var(--gvc-line);font:800 11px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted)}
 .ov-g:first-child{margin-top:16px}
 .ov-rest{margin-top:16px;border-top:1px solid var(--gvc-line)}

@@ -111,6 +111,12 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-units{grid-column:3}
   .nd-done{grid-column:1}
   .nd-err{grid-column:3;text-align:left}
+  /* a sixth of the line is too narrow for words: the step and the counts go under all six, each on its own line */
+  .nd-seg{display:contents}
+  .nd-seg > i{grid-row:1}
+  .nd-seg > b{grid-row:2}
+  .nd-seg > :is(.nd-step,.nd-build){grid-column:1 / -1}
+  .nd-step small{display:inline;margin-left:8px}
 }
 @media (max-width:799px){.nd-row{grid-template-columns:minmax(110px,1fr) minmax(205px,3fr) minmax(100px,.8fr)}}
 /* a phone's list (workspace-phone.css has the photo row, .rs) */

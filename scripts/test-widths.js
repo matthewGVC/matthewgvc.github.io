@@ -1,0 +1,149 @@
+/* ============================================================
+   The workspace's lists at every window width between a phone and a full computer screen.
+
+     BASE=http://localhost:8096 node scripts/test-widths.js   (or: node scripts/run-tests.js test-widths.js)
+
+   Matt, 2026-12-28: in a half-screen window a development's name was squeezed to one letter a line. The other tests
+   only looked at a phone and at a full computer. This one opens the pages that hold lists on made-up rows with long names,
+   steps and prices, walks the window from 600 to 1,300 pixels (the menu is open from 1,101, small below it), and fails if
+   at any width: a word is cut across lines, words stand in a thin column, a row is unusually tall, or the page scrolls sideways.
+   ============================================================ */
+'use strict';
+const fs = require('fs'), os = require('os'), path = require('path');
+const { chromium } = require('playwright');
+
+let pass = 0;
+const failures = [];
+function check(name, got, want) {
+  const g = JSON.stringify(got), w = JSON.stringify(want);
+  if (g === w) { pass++; return; }
+  failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
+}
+
+/* the made-up rows, in a folder of their own: walk-roles.js answers the pages from it */
+const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+const at = (n, h) => day(n) + 'T' + h + ':00:00Z';
+const done = { done: true, on: day(-90), source: 'Asana', auto: true, evidence: 'g' };
+const AG = ['jonathan-conlon', 'katie-cook', 'john-gasdaska'];
+const LONG = 'Marketing email to the brokerage community and every past buyer - Harbor';
+const home = (id, label, o) => Object.assign({ id, slug: id, label, kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', status: 'active', schema_version: 1, version: 1, folder_state: 'linked',
+  core: { address: label, price: 12675000, agentIds: AG, facts: {} }, units: [], extras: {}, scan: { found: {}, pieces: {} }, match: { list: [], dismissed: {} },
+  de: { beds: 4, baths: 3, halfBaths: 1, sqft: 1750, price: 12675000, neighborhood: 'Upper East Side and Carnegie Hill', status: 'Active' },
+  milestones: { listedOn: { on: day(-170), planned: false }, exclusiveExpiresOn: { on: day(4), planned: false } }, updated_at: at(-1, '12'), created_at: at(-200, '12') }, o);
+const dev = (id, label, o) => Object.assign({ id, slug: id, label, market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'multi', units: 8, town: 'Point Pleasant Beach' }, milestones: {}, overview: {}, next_milestone: {}, match: { list: [], dismissed: {} } }, o);
+const sold = { agreement: done, renders: done, finishes: done, floorplans: done, branding: done, listingAgreement: done, websiteLive: done, showingAssets: done, listedUnits: done };
+const FIX = [{ code: 'M12', key: 'M12:1', text: LONG + ' is open in Asana and was due.', values: { task: LONG }, since: day(-2) }];
+const ROWS = {
+  members: [], changes: [], buildings: [], todos: [], places: [], pitches: [], piece_requests: [], dev_requests: [], folder_requests: [], documents: [], floorplans: [], photos: [], streeteasy: [], de_listings: [], asana_tasks: [], asana_people: [],
+  asana_writes: [], building_changes: [], showing_feedback: [], typed_showings: [], dev_budgets: [], dev_pipeline: [], developments: [], lead_days: [], lead_doors: [], lead_state: [], match_claims: [], sync_runs: [],
+  sync_state: ['asana', 'de', 'drive'].map(kind => ({ kind, checked_at: new Date().toISOString(), ok: true, detail: '' })),
+  properties: [
+    home('meadowlark', '1200 Meadowlark Boulevard South - PH 32/33E', { match: { list: FIX, dismissed: {} } }),
+    home('thistle', '77 Thistle Ln', { market: 'NJ', stage: 'Prep', core: { address: '77 Thistle Ln', price: 4995000, agentIds: ['marli-silver'], facts: {} }, milestones: { estListingOn: { on: day(30), planned: true } } }),
+    home('harbor-a', 'Harbor Residences - Unit 101 Garden', { market: 'FL', dev_project_id: 'harbor' })
+  ],
+  dev_projects: [
+    dev('harbor', 'Harbor Residences', { market: 'FL', milestones: sold, match: { list: FIX, dismissed: {} }, next_milestone: { key: 'x', name: LONG, dueOn: day(1) },
+      overview: { steps: { done: 102, total: 148 }, units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: LONG, on: day(1) }] } }),
+    dev('quarry', '4100 Old Quarry Bridge Road', { milestones: { agreement: done, groundbreaking: done }, next_milestone: { key: 'y', name: 'Permit Issuance', dueOn: day(-150) },
+      overview: { steps: { done: 50, total: 107 }, open: [{ label: 'Permit Issuance', on: day(-150) }, { label: 'Order the windows', on: day(-20) }] } })
+  ],
+  calendar_events: [
+    { id: 'e1', event_key: 'e1', copies: [], title: 'Marketing/Operations Team Meeting', location: '575 Example Avenue, 5th Floor', starts_at: at(0, '15'), ends_at: at(0, '16'), all_day: false, kind: 'meeting', cancelled: false, market: 'NYC',
+      agent_ids: AG.concat('marli-silver', 'nicole-melveney', 'karl-brisard'), place_id: null, property_id: null, notes_feedback: [], read_at: new Date().toISOString() },
+    { id: 'e2', event_key: 'e2', copies: [], title: 'Showing at 1200 Meadowlark Boulevard South', location: null, starts_at: at(1, '18'), ends_at: at(1, '19'), all_day: false, kind: 'listing_showing', cancelled: false, market: 'NYC',
+      agent_ids: AG, place_id: null, property_id: 'meadowlark', notes_feedback: [], read_at: new Date().toISOString() }
+  ]
+};
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-widths-'));
+for (const k in ROWS) fs.writeFileSync(path.join(dir, k + '.json'), JSON.stringify(ROWS[k]));
+process.env.BACKUP = dir; delete process.env.COVERS;
+const R = require('./walk-roles.js');
+
+/* in the page: the text that is squeezed, the tallest row, and a sideways scroll */
+function squeezed(MAX) {
+  const out = [], main = document.querySelector('main') || document.body, W = document.documentElement.clientWidth;
+  const tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    const t = n.nodeValue.replace(/\s+/g, ' ').trim(), el = n.parentElement;
+    if (t.length < 4 || /:\/\//.test(t) || el.closest('script,style,select,textarea,svg,.sr,.visually-hidden')) continue;
+    if (!el.checkVisibility({ contentVisibilityAuto: true, opacityProperty: true, visibilityProperty: true }) || el.getBoundingClientRect().width <= 2) continue;
+    const r = document.createRange(); r.selectNodeContents(n);
+    const lines = [];
+    [...r.getClientRects()].filter(x => x.width > 0.5 && x.height > 4).forEach(x => {
+      const l = lines.find(y => Math.abs(y.top - x.top) < 4);
+      if (l) { l.l = Math.min(l.l, x.left); l.r = Math.max(l.r, x.right); } else lines.push({ top: x.top, l: x.left, r: x.right });
+    });
+    const wide = Math.max(0, ...lines.map(l => l.r - l.l));
+    if (lines.length > t.split(/[\s\-\/]+/).length) out.push('cut across lines: ' + t.slice(0, 40));
+    else if (lines.length > 3 && wide < 110) out.push('a thin column: ' + t.slice(0, 40));
+  }
+  main.querySelectorAll('.pj,.ln,.nd-row,.cal-row,.rs').forEach(e => { const h = Math.round(e.getBoundingClientRect().height); if (h > MAX) out.push('tall, ' + h + ': ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)); });
+  main.querySelectorAll('.tbl-wrap').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('a table wider than its card'); });
+  if (document.documentElement.scrollWidth > W + 1) out.push('scrolls sideways by ' + (document.documentElement.scrollWidth - W));
+  return out;
+}
+const STEP = 20;
+async function walk(page, name, max, each) {
+  const bad = {};
+  let small = null;
+  for (let w = 1300; w >= 600; w -= STEP) {
+    await page.setViewportSize({ width: w, height: 900 });
+    const s = w <= 720;
+    await page.waitForTimeout(small !== s ? 700 : 60);   // past the phone's width the page draws itself again
+    small = s;
+    if (each) await each(w);
+    for (const x of await page.evaluate(squeezed, max)) (bad[x.replace(/\d+: /, ': ')] = bad[x.replace(/\d+: /, ': ')] || []).push(w);
+  }
+  check(name + ': nothing squeezed, cut or tall from 600 to 1,300 pixels', Object.keys(bad).map(k => k + ' at ' + bad[k][bad[k].length - 1] + ' to ' + bad[k][0]), []);
+}
+
+(async () => {
+  const browser = await chromium.launch();
+  const openAll = p => p.evaluate(() => document.querySelectorAll('main details:not(.more)').forEach(d => { d.open = true; }));
+  // [who, page, what must be on it, the tallest a row may be, open the folded parts]
+  const PAGES = [
+    ['owner', '/workspace/', '.pj', 130], ['agent-nyc', '/workspace/', '.pj', 130], ['owner', '/workspace/jobs/', 'main a[href*="meadowlark"]', 130],
+    ['owner', '/workspace/new-dev/', '.nd-row', 260], ['owner', '/workspace/match/', '#groups', 220], ['owner', '/workspace/calendar/', '.cal-row', 160, true],
+    ['site', '/workspace/site/', 'main', 260], ['owner', '/workspace/job/?dev=harbor', '#jobName, h1', 260]
+  ];
+  try {
+    for (const [who, url, sel, max, folds] of PAGES) {
+      const log = [], { ctx, page } = await R.open(browser, who, 'desk', url, log), name = who + ' ' + url;
+      check(name + ': the page drew its rows', await page.waitForSelector(sel, { state: 'attached', timeout: 8000 }).then(() => true, () => false), true);
+      if (folds) await openAll(page);
+      await walk(page, name, max);
+      check(name + ': no page errors', log.filter(l => /^page error/.test(l)), []);
+      await ctx.close();
+    }
+
+    /* the listing page, with the More list opened at each computer width: it stays inside the window */
+    const job = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=meadowlark', []), out = [];
+    await walk(job.page, 'a listing\'s page', 260, async w => {
+      if (w <= 720) return;
+      const r = await job.page.evaluate(async () => {
+        const m = document.getElementById('moreMenu'); if (!m) return 'no More button';
+        m.open = false; await new Promise(k => setTimeout(k, 20)); m.open = true; await new Promise(k => setTimeout(k, 40));
+        const b = m.querySelector('.more-pop').getBoundingClientRect(), W = document.documentElement.clientWidth;
+        m.open = false; await new Promise(k => setTimeout(k, 20));
+        return b.width > 100 && b.left >= 0 && b.right <= W ? '' : 'from ' + Math.round(b.left) + ' to ' + Math.round(b.right);
+      });
+      if (r) out.push(w + ': ' + r);
+    });
+    check('a listing\'s page: the More list opens inside the window at every computer width', out, []);
+    await job.ctx.close();
+
+    /* the phone's one late development: a card of its own, with no line over it and an arrow, as Tasks has */
+    const ph = await R.open(browser, 'owner', 'phone', '/workspace/', []);
+    check('phone Overview: the late development\'s card has an arrow and no line along its top', await ph.page.evaluate(() => {
+      const a = document.querySelector('#devLate > a'); return a && [getComputedStyle(a).borderTopWidth, !!a.querySelector('.ln-go')];
+    }), ['0px', true]);
+    await ph.ctx.close();
+  } finally {
+    await browser.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(pass + ' passed, ' + failures.length + ' failed');
+  failures.forEach(f => console.log('  FAIL ' + f));
+  process.exit(failures.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

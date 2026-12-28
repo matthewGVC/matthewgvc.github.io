@@ -4,7 +4,6 @@
 
      const m = createMaker({ db, driveRoot, driveLink, switchFile, call, writeFolderStep, sleep, now, log, listing })
      await m.runAll()     works through every waiting request, oldest first, one at a time
-     m.poke()             starts runAll now (POST /folders/run)
      await m.recover()    a request left 'working' by a helper that stopped goes back to waiting (one that holds an Asana task
                           stays 'working' at step 'task' for finishTasks); runAll also takes back one left 'working' for more
                           than 10 minutes (never one at step 'task')
@@ -784,18 +783,16 @@ function createMaker(o) {
 
   return {
     runOne, runAll, recover, make, finishTasks, listing: LS,
-    poke() { runAll().catch(() => {}); return { ok: true }; },
     start(ms) { recover().then(() => runAll()); timer = setInterval(() => runAll(), ms || EVERY_MS); return timer; },
     stop() { clearInterval(timer); }
   };
 }
 
-let current = null;
 function startMaker(cfg) {
   const db = require('./supabase.js').createClient(cfg);
   if (!db.ready()) return null;
   const home = cfg.home || require('./config.js').home();
-  current = createMaker({
+  const maker = createMaker({
     db,
     driveRoot: 'G:\\Shared drives',
     driveLink: (abs, isFolder) => require('./drive-link.js').driveLink(abs, isFolder),
@@ -813,12 +810,8 @@ function startMaker(cfg) {
       dailyCap: AW.START_DAILY
     }
   });
-  current.start();
-  return current;
-}
-function poke() {
-  if (!current) throw Object.assign(new Error('The helper has no account yet, so it can\'t make folders.'), { status: 503 });
-  return current.poke();
+  maker.start();
+  return maker;
 }
 
-module.exports = { createMaker, startMaker, poke, readSwitch, unsafeSegment, EVERY_MS, LINK_MS };
+module.exports = { createMaker, startMaker, readSwitch, unsafeSegment, EVERY_MS, LINK_MS };

@@ -146,7 +146,7 @@ const badge = page => page.$eval('.nav a[data-nav="match"]', a => a.getAttribute
 const chipOf = page => page.$$eval('#chips button', els => els.map(e => e.textContent));
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 // a line's further actions sit behind its three dots (the Errors page): open them, then press
-const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('details'); if (d) d.open = true; }).then(() => page.click(sel));
+const tapMenu = (page, sel) => page.$eval(sel, b => { for (let d = b.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }).then(() => page.click(sel));
 const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
 /* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the

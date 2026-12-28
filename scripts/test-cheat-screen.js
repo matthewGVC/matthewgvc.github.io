@@ -521,9 +521,9 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   check('phone: the apartment\'s own numbers are on the first screen, under the bar, and the bar is the one thing that sticks (under the top bar)', await p.evaluate(() => {
     const row = document.querySelector('#csApartment .cs-row').getBoundingClientRect(), bar = document.getElementById('csBar'), cs = getComputedStyle(bar);
     return [row.top < 700, cs.position, cs.top, bar.getBoundingClientRect().top < row.top]; }), [true, 'sticky', '52px', true]);
-  check('phone: the two halves look like two things: the building is a card under a navy band, the apartment is flat on the page', await p.evaluate(() => {
-    const a = document.getElementById('csApartment'), b = document.getElementById('csBuilding'), ah = a.querySelector('.cs-hh'), bh = b.querySelector('.cs-hh');
-    return [getComputedStyle(a).backgroundColor === 'rgba(0, 0, 0, 0)', getComputedStyle(b).backgroundColor !== 'rgba(0, 0, 0, 0)', getComputedStyle(ah).backgroundColor === 'rgba(0, 0, 0, 0)', getComputedStyle(bh).backgroundColor !== 'rgba(0, 0, 0, 0)']; }), [true, true, true, true]);
+  check('phone: each half opens on its own subject, a gap between them and no dark band (Matt, 2026-12-28); its name is there for a screen reader', await p.evaluate(() => {
+    const a = document.getElementById('csApartment'), b = document.getElementById('csBuilding'), hs = [a, b].map(x => x.querySelector('.cs-hh')), clear = e => getComputedStyle(e).backgroundColor === 'rgba(0, 0, 0, 0)';
+    return [hs.every(clear), [a, b].map(x => { const h = [...x.querySelectorAll('section h3')].find(y => y.getClientRects().length); return h ? h.textContent.trim() : ''; }).every((s, k, l) => s && s !== l[1 - k]) && hs.every(h => h.querySelector('h2').getClientRects().length > 0), b.getBoundingClientRect().top - a.getBoundingClientRect().bottom >= 24, [...b.querySelectorAll('dl')].every(d => !clear(d))]; }), [true, true, true, true]);
   await p.setViewportSize({ width: 375, height: 420 });
   await p.click('#csBar a[data-half="building"]');
   await p.waitForTimeout(1500);

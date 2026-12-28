@@ -109,7 +109,8 @@
 @media (max-width:720px){ .cs-find{grid-template-columns:minmax(0,1fr)} .cs-head h2{font-size:26px} .cs-team{flex-direction:column} .cs-bar{top:52px} .cs-hh h2{font-size:24px} }
 /* a phone: homes as photo rows, and a home's sheet as one set of rows per subject */
 @media screen and (max-width:720px){
-  #lead,.is-open ~ .cs-main .cs-hh h2{display:none}
+  #lead{display:none}
+  .is-open ~ .cs-main .cs-hh h2{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}   /* the subjects under it say which half they are; its name stays for a screen reader */
   .page-h:has(~ #board .is-open){position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}   /* the home's name is the heading then; the page's stays for a screen reader */
   .cs-list{grid-template-columns:minmax(0,1fr);gap:0;background:var(--gvc-card);border-radius:14px;overflow:hidden}
   .cs-find.is-open:focus-within .cs-list{max-height:46vh;overflow:auto}

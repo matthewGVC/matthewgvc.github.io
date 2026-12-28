@@ -275,7 +275,9 @@ async function writeFolderStep(call, o) {
 const WORKSPACE_KEYS = ['agentIds', 'lotSize', 'zip', 'county', 'mapsUrl', 'listingUrl'];
 const STAGE_FIELD = 'Listing Status';
 const STAGE_OLD_MS = 10 * 60000;   // a stage row older than this is failed, never written
-const STAGE_SAY_MS = 60000;        // the switch's word goes to sync_state at most this often
+const STAGE_SAY_MS = 60000;        // a switch's new word goes to sync_state at most this often
+const SAME_SAY_MS = 3 * 60000;     // and the same word again this often (a page believes it for 15 minutes, and a long job can hold a minute's run up)
+const tooSoon = (state, at, word) => !!state.at && Math.abs(at.getTime() - state.at) < (state.said === word ? SAME_SAY_MS : STAGE_SAY_MS);
 const STAGE_OLD_READ = 50;         // the old-row read's cap (a handful of rows at most are ever there)
 const WHY_TRIES = 3;               // keepWhy's tries on a version conflict
 const STAGE_TASK_FIELDS = ['name', 'completed', 'memberships.project.gid', 'memberships.section.gid', 'memberships.section.name',
@@ -572,15 +574,17 @@ async function failOldStageRows(db, at, sw) {
 /* the switch's word for the page and ask_stage: one row upserted, at most once a minute, no table read. A market the file names has a row of its
    own beside it, and so has the pipeline's release; one it named before and names no longer is said to be off (once, or it would stand for 15 minutes). */
 async function sayStageSwitch(db, sw, at, state) {
-  if (typeof db.upsert !== 'function' || (state.at && Math.abs(at.getTime() - state.at) < STAGE_SAY_MS)) return false;
-  state.at = at.getTime();
+  if (typeof db.upsert !== 'function') return false;
   const word = {}, was = state.words || {}, more = sw && sw.markets;
   MORE_MARKETS.forEach(m => { if (more && more[m]) word[MOVES.switchKind(m)] = stageWord(stageFor(sw, m)); });
   if (sw && 'pipeline' in sw) word[MOVES.PIPELINE_KIND] = sw.pipeline === true ? 'on' : 'off';
   if (sw && sw.prep) { const on = sw.prep.filter(m => prepIsOn(sw, m)); word[MOVES.PREP_KIND] = on.length ? 'on:' + on.join(',') : 'off'; }
   Object.keys(was).forEach(k => { if (!(k in word) && was[k] !== 'off') word[k] = 'off'; });
   const row = (kind, detail) => ({ kind, checked_at: at.toISOString(), ok: true, detail });
-  try { await db.upsert('sync_state', [row('stage-write', stageWord(sw))].concat(Object.keys(word).map(k => row(k, word[k]))), 'kind'); state.words = word; return true; }
+  const said = JSON.stringify([stageWord(sw), word]);
+  if (tooSoon(state, at, said)) return false;
+  state.at = at.getTime();
+  try { await db.upsert('sync_state', [row('stage-write', stageWord(sw))].concat(Object.keys(word).map(k => row(k, word[k]))), 'kind', { quiet: true }); state.words = word; state.said = said; return true; }
   catch (e) { state.at = 0; return false; }
 }
 
@@ -601,9 +605,9 @@ function startWord(sw) { return sw && sw.on === true ? FR.startWord(sw.markets) 
 async function sayStartSwitch(db, sw, at, state) {
   const word = startWord(sw);
   state = state || START_SAID;
-  if (!word || typeof db.upsert !== 'function' || (state.at && Math.abs(at.getTime() - state.at) < STAGE_SAY_MS)) return false;
+  if (!word || typeof db.upsert !== 'function' || tooSoon(state, at, word)) return false;
   state.at = at.getTime();
-  try { await db.upsert('sync_state', [{ kind: FR.START_KIND, checked_at: at.toISOString(), ok: true, detail: word }], 'kind'); return true; }
+  try { await db.upsert('sync_state', [{ kind: FR.START_KIND, checked_at: at.toISOString(), ok: true, detail: word }], 'kind', { quiet: true }); state.said = word; return true; }
   catch (e) { state.at = 0; return false; }
 }
 
@@ -699,7 +703,7 @@ async function writeWaiting(o) {
   // the stage switch, read at use; old stage rows failed first, whatever it says; then its word for the page
   const swFile = o.switchFile || stageSwitchFile(o.home || (o.cfg && o.cfg.home));
   const sw = readStageSwitch(swFile);
-  const idle = await nothingOpen(db);   // most minutes: one read then answers for the five below
+  const idle = o.nothingWaits && o.nothingWaits() ? true : await nothingOpen(db);   // most minutes the app's one look (look.js) has just said so; else one read answers for the five below
   if (!idle) try { failed += await failOldStageRows(db, clock(), sw); } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   await sayStageSwitch(db, sw, clock(), o.stageState || SAID);
   // Start a listing's switch, said to the page beside the stage one (and only from a home the app knows: a file that is not there says nothing)
@@ -814,9 +818,10 @@ function fixSwitchFile(home) { return path.join(home || require('./config.js').h
 /* read strictly, as start-listing.json is: { on, markets } */
 function readFixSwitch(file) { return readStartSwitch(file); }
 async function sayFixSwitch(db, sw, at, state) {
-  if (typeof db.upsert !== 'function' || (state.at && Math.abs(at.getTime() - state.at) < STAGE_SAY_MS)) return false;
+  const word = startWord(sw) || 'off';
+  if (typeof db.upsert !== 'function' || tooSoon(state, at, word)) return false;
   state.at = at.getTime();
-  try { await db.upsert('sync_state', [{ kind: FIX.KIND, checked_at: at.toISOString(), ok: true, detail: startWord(sw) || 'off' }], 'kind'); return true; }
+  try { await db.upsert('sync_state', [{ kind: FIX.KIND, checked_at: at.toISOString(), ok: true, detail: word }], 'kind', { quiet: true }); state.said = word; return true; }
   catch (e) { state.at = 0; return false; }
 }
 

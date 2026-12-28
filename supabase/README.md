@@ -106,6 +106,7 @@ must not be.** Some writes are narrower than "any member":
   clears files in it (`helper/de/cover-copies.js`); a backup leaves it out, since the copies are made again.
 - `helper_pulse()` (0060) is the one function anyone may call without signing in. The check on GitHub (`.github/workflows/watch.yml`) calls it,
   and it says only whether the desktop app is running and can send its emails.
+- `helper_look()` (0064) answers the desktop app alone, five yes-or-noes: is a piece, a folder, a development or an edit to Asana waiting, and was a listing just renamed. Without it the app asks each table itself.
 - The schema `watch` (0063) is closed to every signed-in account: a timer looks at `helper_pulse()` every 15 minutes and starts that check when the
   answer changes, with a GitHub token kept in the vault (`github_watch`). `update watch.state set is_on = false` stops it. Only the helper may ask `watch_clock()` how it is doing.
 - Deleting a listing, pitch, development project, document or photo row is the owner's alone (the photo FILES in storage are added, changed or removed only by the owner and the helper, and only pictures, 0058); `documents` and `photos` are
@@ -129,9 +130,9 @@ must not be.** Some writes are narrower than "any member":
 **Re-running an earlier file.** A migration that defines something a later file replaces puts the old version back when it
 is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0036, 0040, 0041, 0043, 0045, 0046, 0051 and 0052 (the role
 lists, the guards, the write policies, `save_job`, `queue_asana_write`, `add_feedback`, `ask_stage`). Run every later file again after it, in order, ending
-with the newest (0063 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
+with the newest (0064 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
 `scripts/test-locks-db.js` runs 0058 on top, `scripts/test-rules-db.js` 0059, `scripts/test-heartbeat.js` 0060 and 0063, and
-`scripts/test-photo.js` 0062. Never run 0001, 0002 or 0003 alone on
+`scripts/test-photo.js` 0062, `scripts/test-look.js` 0064. Never run 0001, 0002 or 0003 alone on
 the live database: they let every signed-in account write, until 0004 and the files after it run again.
 
 **The nightly backup** (`helper/backup.js`) leaves out `invites`, `google_tokens` and `screen_logins`: no signed-in account

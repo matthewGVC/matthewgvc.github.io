@@ -864,6 +864,7 @@ function part(n) {
     check('Beta: hidden on the narrow rail with the name', await spp.$eval('.brand .beta', b => b.getBoundingClientRect().width), 0);
     await spp.setViewportSize({ width: 375, height: 812 });
   }
+  await spp.waitForSelector('#list .rs');   // the page draws its rows again for the new width a moment after the window changes
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$$eval('#list .rs', e => e.length > 0 && e.every(x => getComputedStyle(x).display === 'grid')), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.isVisible('.tbl')], [true, true, false]);
   check('phone: four tabs and More sit in one row, none cut off, each 44px or more', await spp.$$eval('.nav a', as => { const on = as.filter(a => a.getClientRects().length), r = on.map(a => a.getBoundingClientRect());

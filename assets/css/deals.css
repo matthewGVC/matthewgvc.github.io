@@ -141,6 +141,13 @@ details .tr-row{padding-right:24px}   /* prices end where the group's total ends
 .ds-back:hover{text-decoration:underline;text-underline-offset:2px}
 .ds-head{padding-bottom:16px;border-bottom:2px solid var(--gvc-navy)}
 .ds-sub{margin:8px 0 0;font-size:14px;line-height:1.4;color:var(--gvc-text-2);overflow-wrap:anywhere}
+/* a deal that fell through: the day, and one quiet way back */
+.ds-fell{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;margin-top:6px;font-size:14px;line-height:1.4}
+.ds-fell p{margin:0;font-weight:600}
+.ds-fell .lnk{min-height:44px;padding:0;border:0;background:none;font:inherit;color:var(--gvc-link);cursor:pointer}
+.ds-fell .lnk:hover{text-decoration:underline;text-underline-offset:2px}
+.ds-fell .lnk:disabled{opacity:.6;cursor:not-allowed;text-decoration:none}
+.ds-fell .ds-fell-msg{flex-basis:100%;font-weight:400}
 /* the one thing to do here: print the transaction sheet. Quiet, under the sub line on a phone, right of the title from 721px */
 .ds-print{margin-top:16px}
 /* the page's one action: a navy outline, navy words, no fill (the capsule and the focus ring are the workspace's own) */

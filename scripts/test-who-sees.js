@@ -245,7 +245,7 @@ const CAP_ROLES = {
   fixErrors: ['owner', 'admin', 'marketing'], linkErrors: ['owner', 'admin', 'ops'],
   addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
-  leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'],
+  leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
   fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'],
   readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']

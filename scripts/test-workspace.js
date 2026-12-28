@@ -1932,6 +1932,15 @@ function part(n) {
         check('errors, ' + label + ': the line at the top and the red number count what they can fix; the test listing has a card of its own', [lead.test(await text(te.page, '#lead')), await te.page.$eval('.nav a[data-nav="match"]', a => a.getAttribute('data-count')), heads.some(h => /Our test listing/.test(h)), te.errors], [true, red, card, []]);
         await te.ctx.close();
       }
+      // a development's house in an ops manager's own state is theirs to fix; the development's own line stays Jonathan's
+      const D = R.dev_projects[0]; D.match = { list: [eline('M12', 'M12:x')], dismissed: {} }; D.house_listing_id = 'h1';
+      R.properties = [Object.assign(more('h1', '7 More St - 1A', [eline('M43', 'M43')]), { market: D.market, dev_project_id: D.id })];
+      for (const [mine, lead, words, shut] of [[D.market, '1 for you, 1 for Jonathan', '1 for you, 1 for Jonathan', false], [D.market === 'NYC' ? 'NJ' : 'NYC', 'None for you, 2 for Jonathan', '2, for Jonathan', true]]) {
+        te = await open(browser, { path: '/workspace/match/', rows: R, members: [{ name: 'Ops Sample', initials: 'OS', role: 'ops', market: mine, markets: [mine] }], folded: true });
+        const card = await te.page.evaluate(() => { const c = [...document.querySelectorAll('#groups > .card')].find(x => /Developments/.test((x.querySelector('h2') || {}).textContent)); return c && [c.querySelector('.n').textContent, c.classList.contains('cz-shut')]; });
+        check('errors, an ops manager of ' + (shut ? 'another' : 'the same') + ' state: the developments card says whose its lines are', [await text(te.page, '#lead'), card, te.errors], [lead, [words, shut], []]);
+        await te.ctx.close();
+      }
     }
 
     /* phone, 375 px: no sideways scroll, the key under the cards and still inside the screen when opened */

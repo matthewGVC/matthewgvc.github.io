@@ -40,7 +40,7 @@
 
   function tile(name) {
     var n = String(name || '').trim(), d = /^\d+[A-Za-z]?(?=[\s-]|$)/.exec(n);
-    if (!d) return { big: (n.split(/\s+/)[0] || '').slice(0, 14), small: '', word: true };
+    if (!d) return { big: (/^\S{1,3}\s+\S+/.exec(n) || /^\S*/.exec(n))[0].slice(0, 14), small: '', word: true };
     var st = n.slice(d[0].length).trim().split(/ - |,/)[0].replace(/^[ENSW] (?=[A-Za-z]{3,} )/, '');
     var short = st.replace(/ (St|Ln|Rd|Ave|Ct|Dr|Way|Street|Drive|Plaza|Road|Lane|Avenue|Court)\.?$/i, '');
     return { big: d[0], small: short.length > 1 ? short : st };

@@ -133,7 +133,7 @@
   }
   function unchecked(closed) {
     var m = UNCHECKED.filter(function (k) { return closed.some(function (r) { return r.market === k && r.kind === 'sale'; }); });
-    return m.length ? m.map(function (k) { return MARKETS[k]; }).join(' and ') + (m.length > 1 ? ' come' : ' comes') + ' from the team\'s sold list and ' + (m.length > 1 ? 'are' : 'is') + ' not checked yet.' : '';
+    return m.length ? m.map(function (k) { return MARKETS[k]; }).join(' and ') + ' sales are not checked with the agents yet.' : '';
   }
 
   return { MARKETS: MARKETS, filter: filter, sentence: sentence, missing: missing, sum: sum, big: big, groups: groups, groupLine: groupLine, bys: bys, soft: soft, team: team, unchecked: unchecked };

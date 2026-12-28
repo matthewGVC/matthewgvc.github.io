@@ -1041,7 +1041,8 @@ function part(n) {
   check('job: agent from the roster', (await text(jp, '#agentsCard')).includes('Elyse B. Gutman'), true);   // Slice 3: the Agents tile moved into the Agents card
   check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
   check('job: DE status in words', (await text(jp, '#factsHost')).includes('Contract signed'), true);
-  check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.filter(e => /, passed$/.test(e.textContent)).map(e => e.textContent.split(',')[0])), ['Pitch', 'Prep', 'Accepted offer']);
+  check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.filter(e => /, passed$/.test(e.textContent)).map(e => e.textContent.split(',')[0])), ['Prep', 'Accepted offer']);
+  check('job: the first stage, with no day known, reads as done', await jp.$eval('.step', e => e.textContent), 'Pitch, done');
   check('job: social posts counted, Did Not Post left out', await text(jp, '#postsCount'), '2 posted, 1 coming');
   check('job: posts newest first, coming above posted', await jp.$$eval('#postsCard .pn', els => els.map(e => e.textContent)), ['Just sold story', 'Reel <b>tour</b>', 'Carousel: the kitchen']);
   check('job: a post links only over https', await jp.$$eval('#postsCard .pn a', as => as.map(a => a.getAttribute('href'))), ['https://www.instagram.com/p/abc/']);

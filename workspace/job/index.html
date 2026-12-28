@@ -1196,7 +1196,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     else if (kind === 'pitch') sub.push(esc([j.place, area].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(', ')));
     else sub.push(devWhere(dv || r));
     // a phone: the phase, and since when it is being built, under the name
-    if (PHONE.matches && (kind === 'dev' || dv) && !isArchived()) { var dj = kind === 'dev' ? j : state.devJob, since = JP.build.since(kind === 'dev' ? c : devCtx()), at = dj && dj.stageIdx >= 0 && !(since && dj.stage === 'Build') ? dj.stage : '';
+    if (PHONE.matches && (kind === 'dev' || dv)) { var dj = kind === 'dev' ? j : state.devJob, since = JP.build.since(kind === 'dev' ? c : devCtx()), at = dj && !isArchived() && dj.stageIdx >= 0 && !(since && dj.stage === 'Build') ? dj.stage : '';
       at = at && since ? at + ', b' + since.slice(1) : at || since; if (at) sub.push(esc(at)); }
     sub = sub.filter(Boolean);
     var lotLink = function (href, words) { return '<a class="link lot" href="' + esc(href) + '">' + esc(words) + '</a>'; };

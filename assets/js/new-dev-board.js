@@ -224,7 +224,7 @@
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
     function phoneRow(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
-      var win = n ? '' : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(function (x) { return x && x !== 'Target passed'; })[0] || '';
+      var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
       var when = n ? n.label + (n.on ? (n.overdue ? ', due ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && group === 'under' ? 'No steps entered yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
       var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';

@@ -103,7 +103,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-pl{grid-template-columns:minmax(140px,1.4fr) minmax(200px,2fr)}
   .nd-pl-age{grid-column:1/-1;justify-content:flex-start;text-align:left}
 }
-@media (max-width:1279px){   /* a row with its picture needs this much for one line beside the side panel */
+@media (max-width:1311px){   /* a row with its picture needs this much for one line beside the side panel and a scrollbar */
   .nd-row{grid-template-columns:minmax(140px,1fr) minmax(280px,3fr) minmax(90px,.8fr);}
   /* the name takes the whole first line, so the pipeline's words (section, target, age) sit on one line under the name and town, not wrapped in a narrow column beside the lifeline */
   .nd-name{grid-column:1/-1}
@@ -124,7 +124,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd .rss li + li .rs-b,.nd-fold li + li .rs-b{border-top:.5px solid var(--gvc-line)}
   .nd-fix{color:var(--gvc-danger);font-weight:600}
   .nd-old{font-style:italic}
-  .rss li > .nd-lot{padding-left:98px;font-size:.9375rem}
+  .nd li > .nd-lot{padding-left:98px;font-size:.9375rem}
   .nd-stall{margin:8px 0;font-size:.9375rem}
   .nd .nd-lns{margin-top:8px;padding:0 14px}
   .nd-ln{display:flex;justify-content:space-between;gap:12px;padding:12px 0;line-height:1.35}

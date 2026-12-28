@@ -185,7 +185,7 @@ const why = b => b.held.map(h => h.why);
     [['12 Example St', 1700000, 'elliman', ['lee-agent'], 'pl1', 'b1', 'p9'], ['14 Example St', null, null, ['lee-agent'], null, 'b2', 'p9'], ['16 Example St', null, null, ['lee-agent'], null, null, 'p9']]);
   b = story('a House place', { list: TOWNS, tasks: [njt('12 Example St, Brielle (House 1)', '2026-10-01', 'List Side')], places: [{ id: 'h1', key: 'NJ|12 example|HOUSE1', address: '12 Example St', town: 'Brielle', market: 'NJ', building_id: null, dev_project_id: 'd' }] });
   check('...is found by its own key', b.own[0].place_id, 'h1');
-  check('a row\'s keys are the columns the database takes', Object.keys(b.own[0]).sort(), ['address', 'agents', 'asana_gids', 'building_id', 'closed_on', 'deal_id', 'from_list', 'kind', 'market', 'place_id', 'price', 'price_from', 'property_id', 'side', 'state', 'town', 'unit', 'zip']);
+  check('a row\'s keys are the columns the database takes', Object.keys(b.own[0]).sort(), ['address', 'agents', 'agents_from', 'asana_gids', 'building_id', 'closed_on', 'deal_id', 'from_list', 'kind', 'market', 'place_id', 'price', 'price_from', 'property_id', 'side', 'state', 'town', 'unit', 'zip']);
   check('an empty set builds to nothing', X.build(inputs({})).rows, []);
 }
 
@@ -219,17 +219,25 @@ const why = b => b.held.map(h => h.why);
     b2 = story('zips', { list: TOWNS.concat([L2(1)]), points: [{ key: key({ market: 'NJ', address: '7 Sample Way', town: 'Red Bank' }), zip: '08111' }, { key: key({ market: 'NJ', address: '900 Filler Rd', town: 'Brielle' }), zip: null }] });
     check('a placed address has the address service\'s zip; one that was not placed keeps the list\'s', [b2.own[0].zip, b2.rows.find(r => r.address === '900 Filler Rd').zip], ['08111', '08000']); }
 
+  /* New Jersey sales only the MLS has (mls-sales.js), through the whole build */
+  { const sold = (street, unit, closePrice) => ({ property_id: null, ignored: false, street, unit, city: 'Brielle', zip: '08730', closePrice });
+    const x = X.build(inputs({ list: TOWNS.concat([nj('7 Sample Way', null, '2025-05-01', 'Brielle', { price: 1110000 })]), history: [{ date: '2025-05-02', town: 'Brielle', price: 1110000, agent: 'Robin Seller', side: 'Buyer' }, { date: '2025-09-01', town: 'Brielle', price: 2220000, agent: 'Lee Agent', side: 'Seller' }],
+      elliman: [sold('7 Sample Way', null, 1110000), sold('8 Sample Way', null, 2220000)] })), of = a => x.rows.filter(r => r.address === a).map(r => [r.closed_on, r.price_from, r.side, r.agents, r.agents_from, r.from_list]);
+    check('a sale only the MLS has is added once and marked; one already there only gains its agent, marked too', [of('8 Sample Way'), of('7 Sample Way'), x.counts.mls, x.counts.sales], [[['2025-09-01', 'elliman', 'list', ['lee-agent'], 'mls', false]], [['2025-05-01', 'list', 'buy', ['robin-seller'], 'mls', true]], 1, 5]);
+    check('...and the log line says how many', X.report(Object.assign(x, { dropped: [] })).some(l => /; 1 from the MLS/.test(l)), true); }
+
   const NOW = Date.parse('2026-12-21T09:46:00Z');   // 04:46 in New York
-  const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [] }, over), calls = [];
+  const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [], de_listings: [{ street: '1 Nowhere Rd', city: 'Nowhere', closePrice: 1 }] }, over), calls = [];
     return { calls, asked: [], select: async function (n, m, c, o) { this.asked.push([n, m, c, o]); if (t[n] instanceof Error) throw t[n]; return t[n]; }, rpc: async (n, a) => { calls.push([n, a]); if (t.refuse) throw Object.assign(new Error('address 12 Example Street is bad'), { status: 400 }); if (t.short) throw Object.assign(new Error('Supabase 400: the set is shorter by more than 20 rows (700 now, 1 given)'), { status: 400 }); return a.rows.length; }, count: async n => (t.had || {})[n] || 0 }; };
   const cfg = { asana: { listings: L } }, home = () => fs.mkdtempSync(path.join(dir, 'h'));
   const go = async (c, more) => { const log = [], h = home(), o = Object.assign({ client: c, cfg, home: h, now: NOW, log: m => log.push(m), roster: ROSTER, initials: INITIALS, lookUp: async () => ({ asked: 0, placed: 1, off: 0, left: 0, failed: null }) }, more); const r = await X.run(o); return { r, log, h: o.home }; };
 
   let c = db(), a = await go(c);
   check('the daily job replaces the set once, without force', [a.r.ok, a.r.saved, c.calls.length, c.calls[0][0], c.calls[0][1].force, c.calls[0][1].rows.length], [true, 1, 1, 'replace_deal_closings', false, 1]);
-  check('its log line is counts', a.log, ['track record 2026-12-21: 1 deals (1 sales, 0 rentals, 0 under contract), 1 held: 1 words left over in the name'.replace('1 words left over in the name', '1 a town that is not known'), 'track record map: 0 addresses looked up; 1 on the map, 0 could not be placed']);
+  check('its log line is counts', a.log, ['track record 2026-12-21: 1 deals (1 sales, 0 rentals, 0 under contract), 1 held: 1 words left over in the name'.replace('1 words left over in the name', '1 a town that is not known') + '; 0 from the MLS', 'track record map: 0 addresses looked up; 1 on the map, 0 could not be placed']);
   check('...and once a day', [(await go(c, { home: a.h })).r.skipped, c.calls.length], ['Already built today.', 1]);
   check('it asks for the light columns and our own people only', [c.asked.find(x => x[0] === 'deal_parties')[1], /terms|\*/.test(c.asked.map(x => x[2]).join()), c.asked.find(x => x[0] === 'sync_runs')[1]], [{ ours: true }, false, { kind: 'asana', ok: true, 'totals->>full': 'true' }]);
+  c = db({ de_listings: [] }); a = await go(c); check('with no sold New Jersey rows from Elliman nothing is replaced, and the log says why', [a.r.ok, c.calls.length, /New Jersey sales from the MLS could not be read/.test(a.log[0])], [false, 0, true]);
   c = db(); a = await go(c, { now: NOW - 2 * 60000 });
   check('before 4:45 in New York it does nothing, and the day is not used up', [a.r.skipped, c.asked.length, fs.existsSync(path.join(a.h, X.RUN_FILE))], ['Not before 4:45.', 0, false]);
   { const c3 = db(), said3 = []; const x = await go(c3, { lookUp: async o => { said3.push(o.max, o.rows.length, c3.calls.length); throw new Error('12 Example Street'); } });

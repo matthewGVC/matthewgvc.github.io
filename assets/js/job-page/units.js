@@ -117,11 +117,11 @@
 
   /* a phone's: a row each with its photo, all of it one tap; the same words as the table */
   function phoneHtml(ctx, units, counted, rowLine) {
-    var esc = ctx.esc, ov = ((ctx.row || {}).overview || {}).units || {}, i = counted.indexOf('. ') + 2, note = i > 1 ? counted.slice(i) : '';
+    var esc = ctx.esc, ov = ((ctx.row || {}).overview || {}).units || {}, note = ov.total === units.length && counted.indexOf('. ') === -1 ? '' : counted;   // with every home a row, the rows are the count
     return '<div class="card" id="unitsCard" data-open><div class="card-h"><div><h2>Units</h2></div><span class="card-n">' + esc(ov.total > 0 && ov.left != null ? ov.left + ' of ' + ov.total + ' left' : rowLine) + '</span></div><div class="u-rows">' +
       units.map(function (u) {
         var n = String(u.unit || ''), home = /^[a-z0-9-]{1,4}$/i.test(n) ? 'Residence ' + n : n || 'Residence', web = !u.jobUrl && /^https:\/\//.test(u.listingUrl || ''), href = u.jobUrl || (web ? u.listingUrl : '');
-        var rooms = [u.beds != null ? u.beds + ' bed' : '', u.baths != null ? u.baths + (u.halfBaths ? '.5' : '') + ' bath' : '', u.sqft ? Number(u.sqft).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');
+        var rooms = [u.beds != null ? u.beds + ' bed' : '', u.baths != null ? u.baths + (u.halfBaths > 1 ? ' + ' + u.halfBaths + ' half' : u.halfBaths ? '.5' : '') + ' bath' : '', u.sqft ? Number(u.sqft).toLocaleString('en-US') + ' sq ft' : ''].filter(Boolean).join(', ');
         return '<' + (href ? 'a href="' + esc(href) + '"' + (web ? ' target="_blank" rel="noopener"' : '') : 'div') + ' class="rs">' + global.GVC_PHOTO.html({ name: /^Residence \S/.test(home) ? n : home, cover: u.cover }, { w: 240 }) +
           '<span class="rs-b"><span class="rs-n"><b data-raw>' + esc(home) + '</b><span>' + esc(priced(u)) + '</span></span><small>' + esc([u.word, u.off].filter(Boolean).join('. ')) + '</small>' + (rooms ? '<small>' + esc(rooms) + '</small>' : '') +
           (web ? '<small class="u-go">Opens Elliman</small>' : '') + '</span></' + (href ? 'a' : 'div') + '>';

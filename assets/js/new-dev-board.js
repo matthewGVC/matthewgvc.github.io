@@ -227,14 +227,16 @@
       var win = n ? '' : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(function (x) { return x && x !== 'Target passed'; })[0] || '';
       var when = n ? n.label + (n.on ? (n.overdue ? ', due ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && group === 'under' ? 'No steps entered yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
+      var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';
       var bad = S.syncs ? (W.syncOf(j) || []).filter(function (b) { return b.ok === false; }) : [];
       var fr = lead && !stall ? PL.freshness(lead, new Date()) : null, tag = S.inScope(j) ? 'a' : 'div';
       return '<li data-slug="' + esc(j.slug) + '"><' + tag + ' class="rs"' + (tag === 'a' ? ' href="../' + esc(j.href) + '"' : '') + '>' + global.GVC_PHOTO.html({ name: j.name, cover: j.cover, others: j.covers }, { w: 240 }) +
         '<span class="rs-b"><span class="rs-n"><b data-raw>' + esc(j.name) + '</b></span><small>' + esc([j.town || (j.market ? MK.name(j.market) : ''), j.stageIdx < 0 ? '' : String(j.stage).toLowerCase()].filter(Boolean).join(', ')) + '</small>' +
         (when ? '<span class="pj-d' + (n && n.overdue ? ' late' : '') + '">' + esc(when) + '</span>' : '') +
-        '<small>' + esc(units) + (e ? ', <span class="nd-fix">' + e + ' to fix</span>' : '') + '</small>' +
+        '<small>' + esc(units) + (e ? ', <span class="nd-fix">' + e + ' to fix</span>' : '') + '</small>' + (under ? '' : lot) +
+        (j.completion ? '<small>Completion ' + esc(j.completion) + (passed(j.completionOn) ? ', date has passed' : '') + (j.completionFrom ? ', from ' + esc(j.completionFrom) : '') + '</small>' : '') +
         (bad.length ? '<small class="nm-w">' + esc(bad.map(function (b) { return b.src + ': ' + b.why; }).join('. ')) + '</small>' : '') +
-        (fr && fr.stale ? '<small class="nd-old">' + esc(fr.text) + '</small>' : '') + '</span></' + tag + '></li>';
+        (from ? '<small>' + esc(from) + '</small>' : '') + (fr && fr.stale ? '<small class="nd-old">' + esc(fr.text) + '</small>' : '') + '</span></' + tag + '>' + (under ? lot : '') + '</li>';
     }
     function phoneLine(r, group) {
       var small = [r.town || (r.state ? MK.name(r.state) : ''), r.units > 0 ? r.units + (+r.units === 1 ? ' home' : ' homes') : ''].filter(Boolean).join(', '), win = PL.windowWords(r, today);

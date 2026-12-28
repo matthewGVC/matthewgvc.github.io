@@ -1195,6 +1195,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if (kind === 'listing' && !dv) sub.push(esc([(r.core || {}).neighborhood || ((r.core || {}).city !== area ? (r.core || {}).city : ''), small && j.market === 'NYC' && (r.core || {}).neighborhood ? '' : area, small ? figures('rooms') : ''].filter(Boolean).join(', ')));
     else if (kind === 'pitch') sub.push(esc([j.place, area].filter(function (x, i, all) { return x && all.indexOf(x) === i; }).join(', ')));
     else sub.push(devWhere(dv || r));
+    // a phone: the phase, and since when it is being built, under the name
+    if (PHONE.matches && (kind === 'dev' || dv) && !isArchived()) { var dj = kind === 'dev' ? j : state.devJob, since = JP.build.since(kind === 'dev' ? c : devCtx()), at = dj && dj.stageIdx >= 0 && !(since && dj.stage === 'Build') ? dj.stage : '';
+      at = at && since ? at + ', b' + since.slice(1) : at || since; if (at) sub.push(esc(at)); }
     sub = sub.filter(Boolean);
     var lotLink = function (href, words) { return '<a class="link lot" href="' + esc(href) + '">' + esc(words) + '</a>'; };
     if (state.lot) {

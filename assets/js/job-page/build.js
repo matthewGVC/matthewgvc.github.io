@@ -177,9 +177,9 @@
       '<select class="inp" id="schedS" aria-label="Status">' + opt('all', 'Every status', view.status) + Object.keys(STATUS).map(function (k) { return opt(k, STATUS[k], view.status); }).join('') + '</select>' +
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
-    // on a phone it starts folded: how far along it is, and since when, sit in its heading (the bar is for the people who run the build)
+    // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
     if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(all + ' of ' + items.length + ' done') + '</span>' +
-      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + (since(ctx) ? '<p class="soft">' + esc(since(ctx)) + '</p>' : '') + tools +
+      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + tools +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
     return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + tools +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
@@ -349,5 +349,5 @@
     wireBudget();
   }
 
-  JP.build = { steps: stepsHtml, schedule: scheduleHtml, phases: phasesHtml, budget: budgetHtml, wire: wire };
+  JP.build = { since: since, steps: stepsHtml, schedule: scheduleHtml, phases: phasesHtml, budget: budgetHtml, wire: wire };
 })(window);

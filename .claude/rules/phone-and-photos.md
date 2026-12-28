@@ -22,8 +22,8 @@ carries `ph-only`.
   counts lines, as the badge on More and the Errors page do; the computer's card names listings. Who has what is for the people who see every listing in their states.
 - **Resell** is a table on a computer (`#rows`) and a list on a phone (`phoneList` in `assets/js/ws-jobs.js`): one group at a time, as rows or as photo cards, which that phone remembers. The
   posts count is on the listing's own page there, not on its row. The words for a date and for Elliman's status come from `dateLine` and `ellimanWord` in `workspace-data.js`, on every list.
-- **New Dev** is a board on a computer and a list on a phone (`phoneHtml` in `assets/js/new-dev-board.js`): Under way or Pipeline, then Paused, Finished and Archived folded. A row says the
-  same things as the board's, in words; `.rs` (a photo row) is in `workspace-phone.css`, shared with Resell and a development's homes.
+- **New Dev** is a board on a computer and a list on a phone (`phoneHtml` in `assets/js/new-dev-board.js`): Under way or Pipeline, then Paused, Finished and Archived folded. A row says what
+  the board's does, in words: the headline stays on a computer, and Asana, Drive and Elliman are named only when a link is missing; `.rs` (a photo row) is in `workspace-phone.css`, shared with Resell and a development's homes.
 - **A development's page** on a phone: a home's photo at the top, the four squares, Late and Next as two lists with their days, its homes as photo rows, the schedule folded behind its bar, and the
   six phases as a list (`JP.build.phases`). An agent has no bar.
 - **Up and down** on a listing's page go through the list it was opened from (`data-turn` on the list; `gvc.turn` for that tab only). Back still goes to the list.

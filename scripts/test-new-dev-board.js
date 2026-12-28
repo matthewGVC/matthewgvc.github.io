@@ -407,6 +407,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: the count on the chip is the rows drawn', +ph.tabs[0].match(/\d+/)[0], ph.slugs.length);
     check('phone: the headline, the board\'s own search and filters step aside', ph.hidden, [false, false, false, false]);
     check('phone: every row has its photo or its tile, its phase and what is left', [ph.pics, /selling/.test(units), /left/.test(units)], [true, true, true]);
+    check('phone: a row says its completion, and the pipeline\'s own word for it', [/Completion Q4 2027/.test(units), await o.page.evaluate(() => [...document.querySelectorAll('.nd .rs small')].some(x => /date has passed/.test(x.textContent)) || !document.querySelector('.nd [data-slug="fair"]')), await o.page.evaluate(() => { const w = [...document.querySelectorAll('.nd .rss .rs small')].map(x => x.textContent); return w.some(x => x === 'Active') ; })], [true, true, false]);
     check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, due \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
     if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/new-dev-board-phone.png', fullPage: true });
     check('phone: no sideways scroll', ph.wide, false);
@@ -419,6 +420,11 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: one market at a time', [(await list(o.page)).lines, await o.page.evaluate(() => document.getElementById('ndNow').textContent)], [['02'], 'Florida']);
     await o.page.setViewportSize({ width: 1280, height: 900 });
     await o.page.waitForSelector('.nd-row');
+    for (const w of [721, 900, 1100, 1101, 1201, 1279, 1280, 1440]) {
+      await o.page.setViewportSize({ width: w, height: 900 });
+      check('a computer ' + w + ' wide: no row runs past its card', await o.page.evaluate(() => [...document.querySelectorAll('.nd-row')].filter(r => r.scrollWidth > r.clientWidth + 1).length), 0);
+    }
+    await o.page.setViewportSize({ width: 1280, height: 900 });
     check('wider again: the board comes back with the market kept', await o.page.evaluate(() => [document.querySelectorAll('.nd-row').length > 0, document.querySelectorAll('.rs').length, document.querySelector('#ndMkt [aria-pressed="true"]').textContent]), [true, 0, 'FL']);
     check('no page errors (phone)', o.errs, []);
     await o.ctx.close();
@@ -466,6 +472,8 @@ const rowOf = (page, slug) => page.evaluate(s => {
         h = await at({ hash: '#line-99900000000000' + n, phone });
         check('a link to a pipeline line opens its group, scrolls to it and focuses it (' + n + (phone ? ', phone' : '') + ')', await here(h.page), [n, true, true]);
         if (phone && process.env.SHOTS) await h.page.screenshot({ path: process.env.SHOTS + '/new-dev-listed-phone.png', fullPage: true });
+        if (phone) { await h.page.click('#ndTabs [data-v="under"]'); await h.page.waitForSelector('.nd .rss'); }
+        if (phone) check('homes: a two-home lot\'s houses open from the phone\'s list, beside the row and not inside its link', await h.page.evaluate(() => { const l = [...document.querySelectorAll('.nd .rss li > .nd-lot a')]; return [l.length > 0, l.filter(a => !/job\/\?(listing|dev)=./.test(a.getAttribute('href')) || a.getBoundingClientRect().height < 43.5).map(a => a.outerHTML + a.getBoundingClientRect().height), document.querySelectorAll('.nd .rs .nd-lot').length]; }), [true, [], 0]);
         if (phone) check('homes: nothing scrolls sideways on a phone, and the foot link is tall enough to tap', await h.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.nd-listed a')].every(a => a.getBoundingClientRect().height >= 44)]), [true, true]);
         await h.ctx.close();
       }

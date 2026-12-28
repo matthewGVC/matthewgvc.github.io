@@ -75,6 +75,7 @@ body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;p
 .rs-n{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
 .rs-n b{font-weight:700;overflow-wrap:anywhere}
 .rs-n span,.rs small,.pj-m{color:var(--gvc-text-2);font-size:.9375rem}
+.rs small.nm-w{color:var(--gvc-warn-ink)}
 .rs .pj-d,.rs .rs-el{grid-column:1}
 .rs .faces{grid-column:2;grid-row:3 / span 2;align-self:end;gap:0;flex-wrap:nowrap}
 .rs .face{width:26px;height:26px}

@@ -1,11 +1,11 @@
-/* node scripts/test-kept-lists.js: the big lists a tab keeps (kept and newest in assets/js/property-library.js): always the list as it
+/* node scripts/test-kept-lists.js: the big lists a tab keeps (kept in assets/js/property-library.js): always the list as it
    is now, one person's never shown to another, gone at sign-out. No browser and no network: the page around the file is stood in for. */
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'property-library.js'), 'utf8');
 let pass = 0, fail = 0;
 const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log('FAIL ' + name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
-const jwt = sub => 'h.' + Buffer.from(JSON.stringify({ sub })).toString('base64url') + '.s', HOUR = 3600000;
+const jwt = sub => 'h.' + Buffer.from(JSON.stringify({ sub })).toString('base64url') + '.s';
 const res = (status, body) => ({ ok: status < 400, status, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)), json: async () => body, headers: { get: () => null } });
 
 /* one tab; its storage outlives a page, as a real tab's does */
@@ -19,7 +19,6 @@ function tab(rows, x) {
     if (x.noVersions && cols.includes('xmin')) return res(400, { message: 'column xmin does not exist' });
     let out = rows.filter(r => x.sees(x.who, r));
     if (q.get('id')) { const ids = q.get('id').slice(4, -1).split(','); out = out.filter(r => ids.includes(r.id)); }
-    if (q.get('at')) out = out.filter(r => Date.parse(r.at) >= Date.parse(q.get('at').slice(4)));
     if (/^\/rest\/v1\/changes/.test(u.pathname)) out = out.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 1000);
     out = out.map(r => Object.fromEntries(cols.map(c => [c, r[c]])));
     x.log.push([q.get('select'), out.length]);
@@ -49,11 +48,16 @@ const make = n => Array.from({ length: n }, (_, i) => row('p' + i, i)), plain = 
     Object.assign(rows[9], row(rows[9].id, 'a')); t.during = () => rows.splice(9, 1); check('deleted between them: left out', await read(), true);
     for (let i = 20; i < 90; i++) Object.assign(rows[i], row(rows[i].id, 'z')); check('many changed: the whole list', [await read(), t.log[1][1]], [true, rows.length]);
     const P = t.page(), a = await P.kept(Q); a[0].n = 'mine'; check('a page changing its rows never changes the kept ones', (await P.kept(Q))[0].n, rows[0].n);
-    t.Date = class extends Date { static now() { return Date.now() + 13 * HOUR; } }; check('half a day later: the whole list', [await t.page().kept(Q).then(r => r.length), t.log[0][0]], [rows.length, 'id,n,xmin']);
+    t.Date = class extends Date { static now() { return Date.now() + 13 * 3600000; } }; check('half a day later: the whole list', [await t.page().kept(Q).then(r => r.length), t.log[0][0]], [rows.length, 'id,n,xmin']);
   }
   {
     const rows = make(10), t = tab(rows, { sees: (who, r) => who === 'u1' || r.n < 4 }); await t.page().kept(Q);
     t.who = 'u2'; check('someone else in the same tab: their own list, read afresh', [(await t.page().kept(Q)).length, t.log[0][0]], [4, 'id,n,xmin']);
+    t.who = 'u1'; check('and the first person back again: all of theirs', (await t.page().kept(Q)).length, 10);
+    t.sees = (who, r) => r.n !== 6 && r.n !== 7; check('two listings hidden from them, not a row changed: gone at the next page', [(await t.page().kept(Q)).map(r => r.n), t.log.length], [[0, 1, 2, 3, 4, 5, 8, 9], 1]);
+    t.sees = () => false; check('their access taken away altogether: nothing', await t.page().kept(Q), []);
+    t.sees = () => true; await t.page().kept(Q); const mine = t.page(); await mine.kept(Q); Object.assign(rows[2], row(rows[2].id, 'saved'));
+    check('their own save shows at the next read, on the same page or another', [(await mine.kept(Q))[2].n, (await t.page().kept(Q))[2].n], ['saved', 'saved']);
     const P = t.page(); P.signOut(); check('signing out takes every kept list with it', t.keys(), 0);
     t.page(); t.during = null; const P2 = t.page(), late = P2.kept(Q); t.during = () => P2.signOut(); await late; check('signed out while a list was on its way: it isn\'t kept', t.keys(), 0);
   }
@@ -62,13 +66,12 @@ const make = n => Array.from({ length: n }, (_, i) => row('p' + i, i)), plain = 
     const n = tab(rows, { noVersions: true }); check('no versions to be had: the plain read', [(await n.page().kept(Q)).length, n.log], [10, [['id,n', 10]]]);
   }
   {
-    const T0 = Date.parse('2027-01-05T12:00:00Z'), C = '/changes?select=id,at,n&order=at.desc&limit=2000', at = m => new Date(T0 + m * 60000).toISOString();
-    const rows = Array.from({ length: 1500 }, (_, i) => ({ id: 'c' + i, at: at(-i * 5), n: i })), t = tab(rows), read = async () => { const got = await t.page().newest(C), want = rows.slice().sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 1000).map(r => ({ id: r.id, at: r.at, n: r.n })); return JSON.stringify(got) === JSON.stringify(want); };
-    check('changes: the first page reads them all', [await read(), t.log[0][1]], [true, 1000]);
-    check('then the last hour only', [await read(), t.log.map(l => l[1])], [true, [13]]);
-    rows.push({ id: 'n1', at: at(3), n: 'x' }, { id: 'n2', at: at(-31), n: 'late' }); check('a new one, and one saved late with an earlier time', [await read(), t.log[0][1]], [true, 15]);
-    rows.splice(rows.findIndex(r => r.id === 'c2'), 1); check('one taken back within the hour goes', (await t.page().newest(C)).some(r => r.id === 'c2'), false);
-    for (let i = 0; i < 1100; i++) rows.push({ id: 'm' + i, at: at(4 + i / 100), n: i }); check('more than the server gives at once: read afresh', [await read(), t.log.length], [true, 2]);
+    const T0 = Date.parse('2027-01-05T12:00:00Z'), C = '/changes?select=id,at,n&order=at.desc&limit=2000', ch = (id, m) => Object.assign(row(id, m), { at: new Date(T0 + m * 60000).toISOString(), of: 'p' + (Math.abs(m) % 7) });
+    const rows = Array.from({ length: 1500 }, (_, i) => ch('c' + i, -i)), t = tab(rows), now = () => rows.filter(r => t.sees(t.who, r)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 1000).map(r => ({ id: r.id, at: r.at, n: r.n }));
+    const read = async () => JSON.stringify(await t.page().kept(C)) === JSON.stringify(now());
+    check('changes, newest first, the server\'s 1,000: read once, then versions only', [await read(), await read(), t.log], [true, true, [['id,xmin', 1000]]]);
+    rows.push(ch('n1', 3), ch('n2', -31.5)); rows.splice(9, 1); check('a new one, one saved late with an earlier time, one taken back: in their places', [await read(), t.log[1][1]], [true, 2]);
+    t.sees = (who, r) => r.of !== 'p3'; check('a listing hidden from them: its history goes too', [await read(), (await t.page().kept(C)).some(r => Math.abs(r.n) % 7 === 3)], [true, false]);
   }
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -545,10 +545,9 @@
   /* A page opened again asks for what changed, not for every listing again (the database's monthly traffic, 2026-12-28).
      kept('/properties?select=…')  each row's id and version (xmin: new at every write, whoever makes it), then the rows whose version is
                                    new. The answer is the list as it is now, only what this person may see, in the order asked for.
-     newest('/changes?select=…')   a list that only grows, newest first: what came since the last read and in the hour before it.
      The rows sit in this tab's own storage under the person's id and go with it, at sign-out too. Whatever goes wrong, the plain
-     read is made instead. Neither takes a path with an offset. */
-  var KEPT = 'gvc.kept.', HOUR = 3600 * 1000, KEPT_FOR = 12 * HOUR;
+     read is made instead. The path must not have an offset. */
+  var KEPT = 'gvc.kept.', KEPT_FOR = 12 * 3600 * 1000;
   function whoIs(s) { try { return JSON.parse(global.atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (e) { return ''; } }
   function keptAt(path) { return fresh().then(function (s) { var id = whoIs(s); return id ? KEPT + id + '.' + path : ''; }); }
   function readKept(k) {
@@ -586,20 +585,6 @@
           writeKept(k, { at: had.at, rows: rows });
           return rows.map(bare);
         });
-      });
-    }).catch(function (e) { if (e && (e.signIn || e.reach)) throw e; return rest(path); });
-  }
-  function newest(path) {
-    return keptAt(path).then(function (k) {
-      var had = k && readKept(k), top = had && had.rows[0] && Date.parse(had.rows[0].at);
-      var whole = function () { return rest(path).then(function (rows) { rows = rows || []; writeKept(k, { at: Date.now(), rows: rows }); return rows; }); };
-      if (!top) return whole();
-      var from = top - HOUR;
-      return rest(path + '&at=gte.' + encodeURIComponent(new Date(from).toISOString())).then(function (got) {
-        if (got.length >= 1000) return whole();   // the server's own cap: there may be more between
-        var rows = got.concat(had.rows.filter(function (r) { return Date.parse(r.at) < from; })).slice(0, Math.max(1000, had.rows.length));
-        writeKept(k, { at: had.at, rows: rows });
-        return rows;
       });
     }).catch(function (e) { if (e && (e.signIn || e.reach)) throw e; return rest(path); });
   }
@@ -1150,7 +1135,7 @@
     unitDisplay: unitDisplay, unitOf: unitOf,
     /* for tools with a table of their own (New Development): the one
        authenticated request path, and the photo shrink + content hash */
-    call: call, kept: kept, newest: newest, shrink: shrink, hashOf: hashOf,
+    call: call, kept: kept, shrink: shrink, hashOf: hashOf,
     /* the signed-in session's access token, refreshed when it has run out: the Calendar page hands it to
        the helper so the helper can ask Supabase who is asking (the owner's review list, stage 10) */
     accessToken: function () { return fresh().then(function (s) { return s.access_token; }); }

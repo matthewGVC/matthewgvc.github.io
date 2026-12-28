@@ -2950,6 +2950,15 @@ function part(n) {
     check('fix here: a blank Listing Status has its button', await has(p, li('M10') + ' [data-here]'), 1);
     await p.click(li('M10') + ' [data-here]'); if (await has(p, li('M10') + ' .fxf:not([hidden]) [data-heresave]')) await p.click(li('M10') + ' [data-heresave]'); await p.waitForTimeout(150);
     check('fix here: ...which asks for that status alone', [asks(t), t.errors], [P1({ listingStatus: { from: null, to: 'TJ New Dev' } }), []]); await shot(p, 'fix-status'); await t.ctx.close();
+    { // two homes on one development: each line says which house it is, short words or not, and each button asks for its own
+      const T = RS({ prop: { dev_project_id: 'd9', stage: 'Prep', market: 'NJ', label: '304 Sample Ln' }, asana: { section: '🏗️TJ New Dev' }, sw: { detail: 'on:NYC,NJ' }, list: [L('M10', { missing: ['Listing Status'] })] }), one = T.properties[0];
+      T.properties.push(Object.assign(JSON.parse(JSON.stringify(one)), { id: 'p1b', slug: '304-sample-ln-house-2', label: '304 Sample Ln - House 2', asana_gid: '9902', core: Object.assign({}, one.core, { address: '304 Sample Ln', unit: 'House 2' }) }));
+      one.core = Object.assign({}, one.core, { address: '304 Sample Ln', unit: '' }); T.dev_projects = [{ id: 'd9', slug: '304-sample-ln', label: '304 Sample Ln', market: 'NJ', house_listing_id: 'p1', milestones: {} }];
+      t = await see(null, { rows: T }); p = t.page; const l2 = '.mline[data-id="p1b"]';
+      check('fix here: two homes on one development each say which house they are', (await p.$$eval('.mline[data-key="M10"] [data-here]', b => b.map(x => x.closest('.mline').textContent))).map(s => (/House \d: No Listing Status in Asana/.exec(s) || [''])[0]).sort(), ['House 1: No Listing Status in Asana', 'House 2: No Listing Status in Asana']);
+      await p.click(l2 + ' [data-here]'); await p.click(l2 + ' [data-heresave]'); await p.waitForTimeout(150);
+      check('fix here: ...and House 2\'s button asks for House 2', [asks(t), t.errors], [[{ p_id: 'p1b', p_set: { listingStatus: { from: null, to: 'TJ New Dev' } } }], []]); await t.ctx.close();
+    }
     check('fix here: the page loads as today when its two reads fail', await (async () => { const x = await see(M9, { missing: ['asana_writes', 'sync_state'] }); const v = [await has(x.page, li('M9')), await has(x.page, '[data-here]'), x.errors]; await x.ctx.close(); return v; })(), [1, 0, []]);
 
     /* View as */

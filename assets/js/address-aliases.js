@@ -24,7 +24,8 @@
      sameStreet(a, b)  the street and house number only, unit and town ignored
 
    The canonical form drops "street" (NYC folders leave it off: "176 E71")
-   and writes ordinals as digits ("Fifth", "5TH" → "5").
+   and writes ordinals as digits ("Fifth", "5TH" → "5"). An apostrophe is dropped,
+   not a gap ("19 Colt's Gait" is "19 COLTS GAIT", never "Colt South Gait").
 
    Loads in the browser (window.GVC_ADDR) and in Node (require).
    A new spelling is one row in WORDS or SHORT, plus a line in
@@ -64,7 +65,7 @@
 
   function tokens(s) {
     var out = [];
-    String(s || '').toUpperCase().replace(/[.,#']/g, ' ').split(/\s+/).forEach(function (t) {
+    String(s || '').toUpperCase().replace(/['\u2018\u2019\u02BC`]/g, '').replace(/[.,#]/g, ' ').split(/\s+/).forEach(function (t) {
       if (!t) return;
       // glued direction + number: "E71", "W59", "E71ST"
       var g = /^([NSEW])(\d+)(ST|ND|RD|TH)?$/.exec(t);
@@ -125,6 +126,7 @@
   var MARKED = /^(\d\S*\s+\S.*?)\s+(#|(?:APT|APARTMENT|UNIT|SUITE)\b\.?\s*#?)\s*([A-Z0-9][A-Z0-9\/-]*)$/i;
   function unitAfterStreet(street) {
     var m = MARKED.exec(street);
+    if (m && m[2] === '#' && /\b(ROUTE|RTE|RT|HIGHWAY|HWY)\.?$/i.test(m[1]) && /^\d+$/.test(m[3])) return null;   // "1500 Route #35" is a road's number
     return m && (m[2] === '#' || unitLike(m[3])) ? { street: m[1], unit: m[3] } : null;
   }
 

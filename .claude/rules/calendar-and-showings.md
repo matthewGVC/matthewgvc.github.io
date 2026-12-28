@@ -14,8 +14,21 @@ Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs
 Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
 `node scripts/test-calendar-job.js` checks it.
 
+What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
+- Office markers ("Elliman NJ (Office)"), "Busy", "Home", "Hold", placeholders, "Test" and one person's own coaching call are not events (`saysNothing` in `read.js`).
+- The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we were listing that day is a listing showing (when our records don't say, it stays as sorted); a final walk-through, closing or inspection is never a showing.
+- Addresses match however the team spells them: no apostrophe, "BDWY", "929 Park-4C" (`even` in `match.js`).
+- One showing written under two titles, or a meeting invited twice, counts once, even when something else starts at the same time. The row a person linked or wrote feedback on is the one that stays (`decideCluster` in `job.js`).
+- The whole title shows to the whole team, buyers' names and phone numbers included (Matt, 2026-11-05, decision 65). Only money and what an invitation email adds come off (`forTeam` in `store.js`), and an amount is told from a house number, a unit ("10K"), a year or a time.
+- Everyone named at the front of a title ("JG/AG - ...") is on the event.
+- The calendar asks at most 120 of the 300 questions a day (`CALENDAR_A_DAY` in `job.js`); the rest wait for the next day, while a stored event that is deleted, moved or called off in Google still shows so within the hour, without a question (a new time once every copy has it; only Claude takes "cancelled" off again). The count is one for the whole PC, `scripts/calendar-eval.js` included (`helper/usage.js`).
+- Only the notes of a showing or an open house are asked about for feedback, and only what a visitor thought of the home is kept: family, school, a move and who they bring stay out (`PRIVATE` in `classify.js`).
+
 ## Showings and their feedback
 A listing's page has a **Showings** card. A showing is a calendar event or one a person wrote down there (`typed_showings`, migration 0047:
 the day and who showed it, never a buyer's name); `assets/js/showings.js` joins the two and holds the one rule for "needs feedback" (ours, not
 cancelled, 1 to 14 days ago, nothing heard; `node scripts/test-showings.js`). The "3 showings need feedback" line in the Overview's Needs you card
 (`assets/js/showings-line.js`) and the Sunday email's Showings section count by the same rule. Whoever may add feedback on a listing (not on a development's unit) also has **This week's update for the owner**: words for the listing's owner, which a person edits and sends from their own email. The workspace sends an owner nothing.
+
+A showing or an open house always reads on its home's own clock and says ET, whatever clock the device is on: `W.apptOf` in `assets/js/workspace-data.js` on the Overview, `when` in `calendar-page.js`
+on the Calendar and a listing's page. An all-day one says its day and no time. `W.fmtWhen` (the reader's own clock) is only for when something synced or changed.

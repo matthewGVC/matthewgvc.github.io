@@ -44,6 +44,7 @@ function createRunner(o) {
 
   // one job, recorded as run for its slot (a failure is recorded, never thrown)
   async function runJob(k, at) {
+    const before = results[k];
     last[k] = at;
     if (k === 'asanaFull') last.asana = at;
     try {
@@ -54,8 +55,13 @@ function createRunner(o) {
       const stopped = r && ((r.report && r.report.ok === false && r.report.aborted) || r.aborted)
         || (notOk && ((r.report && r.report.aborted) || r.aborted || runReason(r.errors) || 'The run did not finish cleanly'));
       results[k] = stopped ? { at: last[k].toISOString(), ok: false, error: stopped } : { at: last[k].toISOString(), ok: true };
+      if (r && r.warnings && r.warnings.length) results[k].warnings = r.warnings.slice();
     }
     catch (e) { results[k] = { at: last[k].toISOString(), ok: false, error: e.message }; }
+    if (results[k].warnings) console.log(new Date().toLocaleString() + ' ' + k + ': ' + results[k].warnings.join('; ').slice(0, 400));
+    // one line in the log when a job starts failing and one when it works again, never one a minute
+    const failed = !results[k].ok, was = !!(before && !before.ok);
+    if (failed !== was) console.log(new Date().toLocaleString() + ' ' + k + (failed ? ' failed: ' + String(results[k].error).replace(/\s+/g, ' ').slice(0, 200) : ' works again'));
   }
 
   /* the 15-second look (stage 5, decision 39): one cheap read for a waiting edit to Asana; if one waits and nothing
@@ -80,6 +86,7 @@ function createRunner(o) {
     try {
       const at = now || new Date();
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
+      if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)), Object.keys(o.jobs));   // heartbeat.js: never throws
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
       for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
         if (!o.jobs[k]) continue;
@@ -103,8 +110,6 @@ function createRunner(o) {
     stop: () => { clearInterval(timer); clearInterval(pollTimer); }
   };
 }
-
-const NIGHTLY_KEEP = 14;
 
 /* the Asana jobs, only when the config holds a token; all share one in-flight run
    (opts.fetch: a stand-in for Asana, for tests) */
@@ -295,8 +300,10 @@ async function startRunner(cfg) {
   if (sent) last.weekly = sent;
   const T = require('./weekly/team.js'), teamSent = T.lastSent(T.homeOf(cfg));
   if (teamSent) last.teamWeekly = teamSent;
+  const heart = require('./heartbeat.js').createHeartbeat({ home: cfg.home || require('./config.js').home(), client, mail: require('./mail/gmail.js').createMail(cfg) });
   const runner = createRunner({
     last,
+    beat: (r, names) => heart.beat(r, names),
     usage: () => usage.status(),
     onTick: () => usage.tick(client.rowsRead(), m => console.log(m)),
     pollWaiting: asanaWritePoll(cfg, client) || undefined,
@@ -314,11 +321,8 @@ async function startRunner(cfg) {
       ...driveFollowJobs(cfg, client),
       factsBackup: () => require('./facts-backup.js').run({ client, outRoot: path.join(exportsDir, 'facts-backup') }),
       scan: () => require('./scan.js').scanAll({ client, driveRoot: 'G:\\Shared drives', ask: usage.guard(require('./folder-ai.js').makeAsk(cfg), 'folders') }),
-      backup: async () => {
-        await require('./backup.js').backup({ client, outDir: nightlyDir(exportsDir) });
-        const old = fs.readdirSync(exportsDir).filter(f => /^supabase-nightly-\d{4}-\d{2}-\d{2}$/.test(f)).sort().reverse().slice(NIGHTLY_KEEP);
-        old.forEach(f => fs.rmSync(path.join(exportsDir, f), { recursive: true, force: true }));
-      }
+      // the copy off this PC is made only once Matt has run helper/backup-key.js (backup-copy.js)
+      backup: () => require('./backup.js').nightly({ client, home: cfg.home, outDir: nightlyDir(exportsDir), copyTo: 'G:\\My Drive\\GVC Workspace Backups' })
     }
   });
   runner.start();

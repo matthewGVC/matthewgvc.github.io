@@ -83,9 +83,10 @@ function fixWord(m) {
   if (m.code === 'M8' && v.piece) return cap(String(W.STALE_LABEL[v.piece] || v.piece).toLowerCase()) + ' done, not ticked in Asana';
   if (m.code === 'M7' && m.key === 'M7:elliman') return 'No Elliman link in Asana';
   if (m.code === 'M22') return 'Original price doesn\'t match Elliman';
+  if (m.code === 'M45') return String(m.text).replace(/\.\s*$/, '');   // which source Asana differs from is the whole point of the line
   return WORDS.check(m.code);
 }
-const small = t => /^Just /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
+const small = t => /^(Just|Asana's) /.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
 
 async function build(rows, who, o) {

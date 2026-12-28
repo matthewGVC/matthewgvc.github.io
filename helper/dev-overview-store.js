@@ -64,7 +64,7 @@ async function storeUnits(client, o) {
   const hids = houses.map(h => h.id);
   const de = hids.length ? await readIn(client, 'de_listings', 'property_id', hids,
     'de_listing_id,kind,property_id,first_seen,last_seen,gvc_listed,ignored,status:raw->>status,unit:raw->>unit') : [];
-  const changes = hids.length ? await readIn(client, 'changes', 'property_id', hids, 'property_id,new_value,source,at', { field: 'stage' }) : [];
+  const changes = hids.length ? await readIn(client, 'changes', 'property_id', hids, 'property_id,old_value,new_value,source,at', { field: 'stage' }) : [];
   res.rows.de = de.length; res.rows.changes = changes.length;
 
   for (const d0 of devs) {

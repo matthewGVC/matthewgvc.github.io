@@ -343,6 +343,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.deal_sold_list (market, address, price, closed_on) values ('NYC', '1 Seed St', 1000000, '2020-01-02')`);
   await sup(`insert into public.deal_points (key, market, status, lat, lng, source) values ('NYC|1 seed st|', 'NYC', 'placed', 40.7, -73.9, 'geosearch')`);   // 0056: where it is on the map
   await sup(`insert into public.deal_address_fixes (market, was, zip, lat, lng, found_in) values ('NYC', '1 Seed St', '10001', 40.7, -73.9, 'one; two')`);   // 0057: read by the helper only
+  await sup(`insert into public.source_findings (property_id, field, asana_field, says, fix) values ($1, 'propertyType', 'Property Type', 'the building is a co-op', 'Change it to Co-op')`, [ap.nyc]);   // 0061: read by the helper only
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
   check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);
@@ -354,9 +355,10 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   check('a non-member and the TV login read no storage.objects row', [await n('stranger', 'storage.objects'), await n('tv', 'storage.objects')], [0, 0]);
   // the owner reads every table with a row in it, except the two nobody signed in can read at all (a token store and the TV logins)
   // and the sold list, which only the helper reads (0048: a page reads deal_closings), and the map's points (0056: a page calls team_deal_points)
-  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list', 'deal_points', 'deal_address_fixes'];
+  const closedToAll = ['google_tokens', 'screen_logins'], helperOnly = ['deal_sold_list', 'deal_points', 'deal_address_fixes', 'source_findings'];
   const ownerReads = {}; for (const t of tables) ownerReads[t] = await n('matt', 'public.' + t);
   check('control: the owner reads more than 0 rows from every table the others were refused (so 0 means refused, not empty)', tables.filter(t => closedToAll.indexOf(t) === -1 && helperOnly.indexOf(t) === -1 && !(ownerReads[t] > 0)), []);
+  check('control: what a check of the sources found (0061) reads 0 rows for the owner and 1 for the helper', [ownerReads.source_findings, await n('helper', 'public.source_findings')], [0, 1]);
   check('control: the sold list and the map\'s points read 0 rows for the owner and 1 for the helper', [ownerReads.deal_sold_list, await n('helper', 'public.deal_sold_list'), ownerReads.deal_points, await n('helper', 'public.deal_points'), ownerReads.deal_address_fixes, await n('helper', 'public.deal_address_fixes')], [0, 1, 0, 1, 0, 1]);
   check('control: the two tables closed to everyone are denied to the owner too', closedToAll.map(t => ownerReads[t]), ['denied', 'denied']);
   check('screen_logins is closed to every signed-in role and to anon (permission denied, not 0 rows)', await Promise.all(['matt', 'helper', 'team', 'adminu', 'stranger', 'tv', 'anon'].map(w => n(w, 'public.screen_logins'))), Array(7).fill('denied'));
@@ -658,13 +660,14 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   }
 
   /* ---------- the audit ---------- */
-  const polSql = `select schemaname, tablename, policyname, cmd, coalesce(qual, '') q, coalesce(with_check, '') w from pg_policies where schemaname in ('public', 'storage') order by 1, 2, 3`;
+  const polSql = `select schemaname, tablename, policyname, cmd, permissive, coalesce(qual, '') q, coalesce(with_check, '') w from pg_policies where schemaname in ('public', 'storage') order by 1, 2, 3`;
   const pols = (await sup(polSql)).rows;
-  const writes = pols.filter(p => ['INSERT', 'UPDATE', 'DELETE', 'ALL'].includes(p.cmd));
+  // a restrictive rule only narrows what another lets through, so it admits nobody
+  const writes = pols.filter(p => p.permissive === 'PERMISSIVE' && ['INSERT', 'UPDATE', 'DELETE', 'ALL'].includes(p.cmd));
   const memberWrites = writes.filter(p => /is_member\(\)/.test(p.q + p.w) || (p.tablename === 'showing_feedback'));
   check('audit: every write policy that admits any member also blocks the shared sign-in', memberWrites.filter(p => !/member_role\(\) <> 'shared'/.test(p.q + p.w)).map(p => p.tablename + ': ' + p.policyname), []);
-  check('audit: the write policies that admit any member are the expected ones (the review hardening split properties, pitches and dev_projects into insert and update, and closed the rest to the owner and the desktop helper; 0058 did the same for the photo files)', memberWrites.map(p => p.tablename).sort(),
-    ['changes', 'dev_projects', 'dev_projects', 'pitches', 'pitches', 'properties', 'properties', 'showing_feedback']);
+  check('audit: the write policies that admit any member are the expected ones (the review hardening split properties, pitches and dev_projects into insert and update, and closed the rest to the owner and the desktop helper; 0058 did the same for the photo files, 0059 for adding a listing, a pitch or a development)', memberWrites.map(p => p.tablename).sort(),
+    ['changes', 'dev_projects', 'pitches', 'properties', 'showing_feedback']);
   check('audit: dev_pipeline has write policies for the helper only, and none for any member', writes.filter(p => p.tablename === 'dev_pipeline').map(p => p.cmd + ': ' + (p.q + p.w).replace(/\s+/g, ' ')),
     ["INSERT: (member_role() = 'helper'::text)", "UPDATE: (member_role() = 'helper'::text)(member_role() = 'helper'::text)"]);
   check('audit: match_claims has one write policy, and it asks can_fix_error(owner_table, owner_id) to use and to check (0043; can_fix_errors() alone no longer guards a table)',
@@ -676,7 +679,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
       has_function_privilege('authenticated', p.oid, 'execute') auth_x, has_function_privilege('anon', p.oid, 'execute') anon_x
     from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' and p.prokind = 'f' order by 1, 2`)).rows;
   const callable = fns.filter(f => f.sd && f.auth_x && f.ret !== 'trigger');
-  check('audit: no security definer function can be run by anon (is_member() aside: it returns false)', fns.filter(f => f.sd && f.anon_x && f.ret !== 'trigger' && f.proname !== 'is_member').map(f => f.proname + '(' + f.args + ')'), []);   // is_member() (0004) is the one left open to anon: it returns false for them
+  check('audit: no security definer function can be run by anon but helper_pulse(), which says ok or quiet (0060; is_member() aside: it returns false)', fns.filter(f => f.sd && f.anon_x && f.ret !== 'trigger' && f.proname !== 'is_member').map(f => f.proname + '(' + f.args + ')'), ['helper_pulse()']);   // is_member() (0004) is the one left open to anon: it returns false for them
   check('audit: tv_board is security definer, run by authenticated, not by anon', callable.filter(f => f.proname === 'tv_board').length === 1 && !fns.filter(f => f.proname === 'tv_board')[0].anon_x, true);
   // the people-facing writers each refuse a non-member and the shared sign-in when called
   const rw = [['save_job', 'select public.save_job($1, $2, $3, $4::jsonb, $5::jsonb)', ['properties', ap.live, 1, '{"core":{}}', '[]']],

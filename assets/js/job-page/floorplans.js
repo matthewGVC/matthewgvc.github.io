@@ -12,7 +12,8 @@
    The floorplan process's folders: Floorplan/Branded/ fills the Branded
    column and Floorplan/Unbranded/ the Unbranded one, one entry per version
    (the .svg before the .png); Floorplan/Design/ is never a plan
-   (GVC_SHEETJOB.planPlace). A cell says when its file was saved and what
+   (GVC_SHEETJOB.planPlace), and a plan in an Archive folder is never listed, so it can't read as the
+   current one (347 West Broadway - 6). A cell says when its file was saved and what
    kind it is (Drawing, PDF, Picture), never the file's name (Matt, 11-03).
 
    ============================================================ */
@@ -48,7 +49,7 @@
     var out = { versions: {}, alternates: [] };
     (files || []).forEach(function (f) {
       var place = placeOf(f);
-      if (!OUTPUT.test(f.name) || /(^|\/)source\//i.test(f.path || '') || place === 'design') return;
+      if (f.archived || !OUTPUT.test(f.name) || /(^|\/)source\//i.test(f.path || '') || place === 'design') return;
       if (global.GVC_DRIVE_RULES.isAlternate(f.name)) { out.alternates.push(f); return; }
       var v = versionOf(f), r = place || renderOf(f.name), slot = out.versions[v] = out.versions[v] || {};
       if (!slot[r] || better(f, slot[r])) slot[r] = f;
@@ -76,7 +77,7 @@
         return f ? '<div class="th"><span class="tg">' + esc(f.modified ? 'Updated ' + D.day(f.modified) : 'On Drive') + '</span><span class="tn">' + esc(/\.svg$/i.test(f.name) ? 'Drawing' : /\.pdf$/i.test(f.name) ? 'PDF' : 'Picture') + '</span></div>'
           : '<div class="th empty">Not made</div>';
       }).join('');
-      return '<div class="ver' + (i ? ' old' : '') + '" data-ver="' + n + '">' + esc(label) + (i ? '' : ' · current') + '<small>' + esc(small) + '</small></div>' + cells;
+      return '<div class="ver' + (i ? ' old' : '') + '" data-ver="' + n + '">' + esc(!n && !i ? 'Current' : label + (i ? '' : ' · current')) + '<small>' + esc(small) + '</small></div>' + cells;
     }).join('');
     var alts = g.alternates.length ? '<p class="fpalt"><b>Alternate layouts:</b> ' + g.alternates.length + ' file' + (g.alternates.length === 1 ? '' : 's') +
       ', newest ' + esc(D.day(g.alternates.map(function (f) { return f.modified; }).sort().pop())) + '</p>' : '';

@@ -6,7 +6,7 @@
 
    D66's 18 milestones fill in by themselves (assets/js/dev-milestones.js): each says where it came from
    (Asana, Elliman, the South Street folder, or ticked by Matt), an approximate day reads "about", and one
-   still under way reads "in progress since". Slips come from next_milestone.slips keyed by the Asana task
+   still under way reads "in progress", with the day of the newest file that says so. Slips come from next_milestone.slips keyed by the Asana task
    gid. The owner ticks one by hand with a date; Untick turns it down (an off entry), so no source fills it
    again, and Restore lets the sources fill it once more. Turned down shows to the owner only. A development
    that is one house (D141, ctx.sfh) with a schedule shows HOUSE_KEYS: its build is the Schedule card's.
@@ -18,7 +18,8 @@
   var ticking = null;   // { key, on, msg } the milestone being ticked, kept across a reload
   // a single-house development with a schedule: the land and the house, then the sale (its build is the Schedule card's)
   var HOUSE_KEYS = ['landClosed', 'architecturals', 'permits', 'finishes', 'listingAgreement', 'showingAssets', 'listedUnits', 'contractsSales', 'closedOut'];
-  var SOURCE = { Asana: 'From Asana', Elliman: 'From Elliman', SSDG: 'From the South Street folder' };
+  var SOURCE = { Asana: 'From Asana', Elliman: 'From Elliman', SSDG: 'From the South Street folder', 'Settlement statement': 'From the signed settlement statement',
+    'Signed contract': 'From the signed contract' };
 
   /* the slips of one milestone: its own Asana task, and the tasks linked to it in asana_map */
   function slipsOf(row, key) {
@@ -33,15 +34,16 @@
     return 're-dated ' + count + ' time' + (count === 1 ? '' : 's') + (days ? ', ' + (days > 0 ? '+' : '') + days + ' day' + (Math.abs(days) === 1 ? '' : 's') : '');
   }
 
-  /* what one entry says: its day (or since when it has been under way) and where it came from */
+  /* what one entry says: its day (or that it is under way, and the newest sign of it: never a start, which no source gives) and where it came from */
   function wordsOf(W, x, owner) {
     if (x.off) return { w: '', sub: owner ? ['Turned down' + (x.by ? ' by ' + x.by : '') + (x.at ? ', ' + W.fmtDay(String(x.at).slice(0, 10)) : '')] : [] };
-    var w = x.inProgress && x.seen ? 'in progress since ' + W.fmtDay(x.seen)
+    var w = x.inProgress ? 'in progress'
       : x.on ? (x.approx ? 'about ' : '') + W.fmtDay(x.on) + (x.done ? '' : ' (planned)') : x.done ? 'done' : '';
     var sub = [];
     if (x.source === 'Matt') sub.push('Ticked by ' + (x.confirmedBy || 'hand'));
     else if (SOURCE[x.source]) sub.push(SOURCE[x.source]);
     else if (x.asanaGid) sub.push('From Asana');
+    if (x.inProgress && x.seen) sub.push('newest file ' + W.fmtDay(x.seen));
     return { w: w, sub: sub };
   }
 

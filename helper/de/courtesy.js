@@ -10,7 +10,7 @@
      parseCourtesy(pageText, rosterNames) → { gvcListed, line, agent, mlsId }
      await checkCourtesy(page, row, cache)  opens row.listingUrl (a Playwright
        page), parses it, and remembers the answer by DE id in `cache`
-       (a Map; saved to <helper home>/courtesy.json by de-sync.js).
+       (a Map).
    ============================================================ */
 'use strict';
 

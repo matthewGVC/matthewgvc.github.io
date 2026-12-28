@@ -239,7 +239,7 @@ function file(root, rel, date) {
     const rootA = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-ai-'));
     const RS = 'GVC - New Jersey/1. Residential Sales/1. Resale', ND = 'GVC - New Jersey/New Development';
     [RS + '/Edison/Nixon Estate', RS + '/Edison/Offers', RS + '/Edison/Linked Job', RS + '/Edison/Signed Contract Copies', RS + '/Wall Township/12 Elm St',
-      ND + '/6A - Brickman/Photos', ND + '/Seaside/Lot 4/Floorplan/Deep', 'GVC - New York/Building Information/9 Far Away St',
+      ND + '/6A - Sampleton/Photos', ND + '/Seaside/Lot 4/Floorplan/Deep', 'GVC - New York/Building Information/9 Far Away St',
       'South Street Development Docs/Budget', ND + '/South Street Development Docs/Budget'].forEach(d => fs.mkdirSync(path.join(rootA, ...d.split('/')), { recursive: true }));
     const nj = (id, extra) => Object.assign({ id, slug: id, version: 1, market: 'NJ', stage: 'Live', drive_folder: null, folder_state: 'unlinked' }, extra);
     const TA = { properties: [
@@ -285,12 +285,12 @@ function file(root, rel, date) {
     check('AI pass: the matching\'s own candidate is not marked AI', [sc('a5').candidate, sc('a5').candidateBy || null], [RS + '/Wall Township/12 Elm St', null]);
     check('AI pass: counted', [outA.aiAsked, outA.aiGuesses], [3, 1]);
     const p1 = prompts.find(p => p.includes('1000 Nixon Ln'));
-    check('AI pass: the prompt has the job, its town and the market\'s folders, three levels down', [p1.includes('Town: Edison, NJ'), p1.includes(ND + '/6A - Brickman'),
+    check('AI pass: the prompt has the job, its town and the market\'s folders, three levels down', [p1.includes('Town: Edison, NJ'), p1.includes(ND + '/6A - Sampleton'),
       p1.includes(ND + '/Seaside/Lot 4/Floorplan'), p1.includes('Floorplan/Deep')], [true, true, true, false]);
     check('AI pass: never paperwork, SSDG, another drive, or a folder linked to another job', ['Offers', 'Signed Contract', 'South Street', '9 Far Away', 'Linked Job'].filter(w => p1.includes(w)), []);
     check('AI pass: the log names the job and the path chosen, never the folder list',
       [logs.includes('AI folder guess: 1000 Nixon Ln -> ' + RS + '/Edison/Nixon Estate'), logs.includes('AI folder guess: 19 Sample Gait Ln -> none'),
-        logs.some(l => /4 Broken Rd: failed \(network down\)/.test(l)), logs.some(l => l.includes('Brickman'))], [true, true, true, false]);
+        logs.some(l => /4 Broken Rd: failed \(network down\)/.test(l)), logs.some(l => l.includes('Sampleton'))], [true, true, true, false]);
     check('AI pass: nothing linked by itself', TA.properties.filter(p => p.id !== 'a6' && p.drive_folder).length, 0);
     prompts.length = 0;
     await scanAll({ client: dbA, driveRoot: rootA, now: new Date('2026-11-01T02:00:00Z'), ask, log: m => logs.push(m) });
@@ -547,7 +547,7 @@ function file(root, rel, date) {
     check('not certain: no town folder', [wg('t1').certain, /no Brielle folder/.test(wg('t1').why), wg('t1').path], [false, true, NJR + '/Brielle/5 Brielle Way']);
     check('not certain: the AI hasn\'t looked yet (a newly staged deal is never certain on its first night)', [wg('a1').certain, /hasn.t looked/.test(wg('a1').why)], [false, true]);
     check('not certain: the AI looked more than 7 days ago (aged out for one night)', [wg('a2').certain, /hasn.t looked/.test(wg('a2').why)], [false, true]);
-    check('not certain: "19 Colts Gait Ln" with "19 Colt\'s Gait Ln" on the drive (the shared check)', [wg('p1').certain, /looks like this one/.test(wg('p1').why), (row9('p1').scan || {}).candidate || null], [false, true, null]);
+    check('"19 Colts Gait Ln" with "19 Colt\'s Gait Ln" on the drive: that folder is offered as its own, and no new one is asked for', [wg('p1') || null, (row9('p1').scan || {}).candidate || null], [null, NJR + '/Colts Neck/19 Colt\'s Gait Ln']);
     check('not certain: a new NYC building', [wg('y2').certain, /new building/.test(wg('y2').why)], [false, true]);
     check('not certain: Florida\'s Resale folder lists nothing (half synced)', [wg('f1').certain, /empty/.test(wg('f1').why)], [false, true]);
     ['s1', 'q1', 'b1', 'd1'].forEach(id => check('no wouldGo for ' + id + ' (not live, a pitch, our own purchase, a development unit: M6 stays), whatever the AI stamp', wg(id), undefined));

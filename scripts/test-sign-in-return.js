@@ -1,0 +1,112 @@
+/* node scripts/test-sign-in-return.js: a sign-in counts only when this browser asked for it, and signing out ends it everywhere in the
+   browser and on the server (assets/js/property-library.js). No browser and no network: the page around the file is stood in for. */
+'use strict';
+const fs = require('fs'), path = require('path'), vm = require('vm');
+const SRC = fs.readFileSync(process.env.LIB || path.join(__dirname, '..', 'assets', 'js', 'property-library.js'), 'utf8');
+let pass = 0, fail = 0;
+const check = (name, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log('FAIL ' + name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); } };
+
+/* one browser: a localStorage its tabs share, telling the other tabs what changed */
+const browser = o => {
+  const all = new Map(), tabs = [];
+  const store = (map, by) => new Proxy({}, {
+    get: (t, k) => k === 'getItem' ? n => { if (o && o.blocked) throw new Error('blocked'); return map.has(n) ? map.get(n) : null; }
+      : k === 'setItem' ? (n, v) => { if (o && (o.blocked || o.full)) throw new Error('blocked'); const was = map.get(n); map.set(n, String(v)); if (by && was !== String(v)) tabs.filter(x => x !== by).forEach(x => x.hear({ key: n, newValue: String(v) })); }
+      : k === 'removeItem' ? n => { if (o && o.blocked) throw new Error('blocked'); if (map.delete(n) && by) tabs.filter(x => x !== by).forEach(x => x.hear({ key: n, newValue: null })); } : undefined,
+    ownKeys: () => { if (o && o.blocked) throw new Error('blocked'); return [...map.keys()]; }, getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true })
+  });
+  const tab = (url, tabStore) => {
+    const u = new URL(url), t = { calls: [], went: null, addr: null, session: tabStore || new Map(), ears: [] };
+    t.hear = e => t.ears.forEach(f => f(e)); tabs.push(t);
+    const loc = { origin: u.origin, host: u.host, hostname: u.hostname, protocol: u.protocol, pathname: u.pathname, search: u.search, hash: u.hash, href: url, assign: x => { t.went = String(x); }, reload: () => {} };
+    const w = { location: loc, history: { replaceState: (a, b, x) => { const n = new URL(x, u.origin); loc.pathname = n.pathname; loc.search = n.search; loc.hash = n.hash; t.addr = x; } }, navigator: {}, console,
+      localStorage: store(all, t), sessionStorage: store(t.session), URL, URLSearchParams, setTimeout, clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, Promise, Date, JSON,
+      addEventListener: (k, f) => { if (k === 'storage') t.ears.push(f); },
+      fetch: async (x, i) => { t.calls.push([String(x), i || {}]); const j = t.answer ? t.answer(String(x)) : {}; return { ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j), headers: { get: () => null } }; },
+      GVC_SUPABASE: { url: 'https://db.example', publishableKey: 'k', siteGoogleClient: 'c' } };
+    if (o && o.none) { delete w.localStorage; Object.defineProperty(w, 'localStorage', { get() { throw new Error('SecurityError'); } }); }
+    w.window = w; w.self = w; w.globalThis = w; vm.createContext(w); vm.runInContext(SRC, w);
+    t.P = w.GVC_PROPS; t.loc = loc; return t;
+  };
+  return { tab, all, kept: () => { const s = [...all.entries()].map(([k, v]) => { try { return JSON.parse(v).access_token; } catch (e) { return null; } }).filter(Boolean); return s[0] || null; } };
+};
+const HOME = 'https://matthewgvc.github.io', TOK = a => '#access_token=' + a + '&refresh_token=r' + a + '&expires_in=3600&provider_token=drive-' + a + '&provider_refresh_token=pr-' + a;
+const back = t => new URL(t.went).searchParams.get('redirect_to');
+const tick = () => new Promise(r => setTimeout(r, 20));
+
+(async () => {
+  for (const at of ['/', '/workspace/', '/workspace/job/?p=12-main&x=1', '/tools/showsheet/']) {
+    const b = browser(), t = b.tab(HOME + at); t.P.googleSignIn();
+    const r = b.tab(back(t) + TOK('me'), t.session); await tick();
+    check('Google and back, ' + at + ': signed in, the address as it was, Drive\'s pass kept', [r.P.signedIn(), b.kept(), r.loc.pathname + r.loc.search + r.loc.hash, /drive-me/.test(r.session.get('gvc.drive.web.token')), [...b.all.keys()].some(k => /ask/.test(k))], [true, 'me', at, true, false]);
+  }
+  {
+    const b = browser(), one = b.tab(HOME + '/workspace/'), two = b.tab(HOME + '/workspace/match/'); one.P.googleSignIn(); two.P.googleSignIn();
+    const r1 = b.tab(back(one) + TOK('a')), r2 = b.tab(back(two) + TOK('b'));
+    check('two tabs asking at once, each finished in a fresh tab', [r1.P.signedIn(), r2.P.signedIn(), b.kept()], [true, true, 'b']);
+    const again = b.tab(back(one) + TOK('thief')); check('a mark works once', [b.kept(), again.addr], ['b', '/workspace/']);
+  }
+  for (const [name, url] of [['no mark', '/workspace/' + TOK('thief')], ['a made-up mark', '/workspace/?signin=abc' + TOK('thief')], ['an odd mark', '/workspace/?signin=try&p=1' + TOK('thief')]]) {
+    const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); b.tab(back(t) + TOK('me'), t.session);
+    const x = b.tab(HOME + url); await tick();
+    check('someone else\'s link, ' + name + ': whoever is signed in stays, nothing is sent or kept, the address is cleaned',
+      [b.kept(), x.session.size, x.calls.length, /thief|signin/.test(x.loc.search + x.loc.hash), x.P.googleFailed && x.P.googleFailed()], ['me', 0, 0, false, false]);
+    const b2 = browser(), y = b2.tab(HOME + url);
+    check('and signed out: not signed in, and told to sign in again', [y.P.signedIn(), b2.kept(), y.P.googleFailed()], [false, null, true]);
+  }
+  {
+    const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const k = [...b.all.keys()].find(x => /ask/.test(x));
+    b.all.set(k, String(Date.now() - 50 * 60000)); check('fifty minutes at Google is fine', b.tab(back(t) + TOK('me')).P.signedIn(), true);
+    const u = b.tab(HOME + '/workspace/'); b.all.clear(); const v = browser(), w = v.tab(HOME + '/workspace/'); w.P.googleSignIn(); const k2 = [...v.all.keys()].find(x => /ask/.test(x));
+    v.all.set(k2, String(Date.now() - 61 * 60000)); check('over an hour isn\'t', v.tab(back(w) + TOK('me')).P.signedIn(), false);
+    v.all.set('gvc.signin.ask.old', String(Date.now() - 9e6)); w.P.googleSignIn(); check('old marks are cleared at the next ask', v.all.has('gvc.signin.ask.old'), false); void u;
+  }
+  {
+    const b = browser(), t = b.tab(HOME + '/workspace/?p=1'); t.P.googleSignIn();
+    const r = b.tab(back(t).replace('?', '?error=access_denied&error_description=x&') + '#error=access_denied');
+    check('Google closed: said once, and the address is the page\'s own', [r.P.signedIn(), r.P.googleFailed(), r.loc.search], [false, true, '?p=1']);
+    r.P.googleSignIn(); check('and the next try works', b.tab(back(r) + TOK('me')).P.signedIn(), true);
+  }
+  {
+    const b = browser({ blocked: true }), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn();
+    check('a browser that blocks storage still signs in for the page', b.tab(back(t) + TOK('me')).P.signedIn(), true);
+  }
+  {
+    const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const one = b.tab(back(t) + TOK('me'), t.session), two = b.tab(HOME + '/workspace/match/'); await tick();
+    two.session.set('gvc.drive.web.token', 'x'); one.session.set('gvc.ws.panel', 'x'); one.calls.length = 0;
+    check('a second tab is signed in too', two.P.signedIn(), true);
+    one.P.signOut(); await tick();
+    const out = one.calls.filter(c => /logout/.test(c[0]));
+    check('signing out: this sign-in ended on the server, and nobody else\'s', out.map(c => [c[0], c[1].method, c[1].keepalive, c[1].headers.authorization]), [['https://db.example/auth/v1/logout?scope=local', 'POST', true, 'Bearer me']]);
+    check('nothing left in either tab', [one.P.signedIn(), two.P.signedIn(), b.kept(), one.session.size, two.session.size], [false, false, null, 0, 0]);
+    one.calls.length = 0; one.P.signOut(); await tick(); check('signed out already: nothing to send', one.calls.length, 0);
+    two.P.googleSignIn(); check('the next one is asked which account', new URL(two.went).searchParams.get('prompt'), 'select_account');
+    check('and gets in', b.tab(back(two) + TOK('next')).P.signedIn(), true);
+  }
+  {
+    // a tab left open past its hour, then signed out: the server is told with a renewed pass, which is never kept
+    const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const p = b.tab(back(t) + TOK('me')); await tick();
+    const KEY = [...b.all.keys()].find(k => /props\.session/.test(k)), late = f => { const s = JSON.parse(b.all.get(KEY)); f(s); b.all.set(KEY, JSON.stringify(s)); };
+    const old = b.tab(HOME + '/workspace/'); late(s => { s.expires_at = 0; }); old.P.signedIn(); old.answer = x => /grant_type=refresh/.test(x) ? { access_token: 'renewed', refresh_token: 'r3', expires_in: 3600 } : {};
+    old.calls.length = 0; await old.P.signOut();
+    check('signed out after the pass ran out: renewed, ended on the server, kept nowhere', [old.calls.map(c => [c[0].split('/v1/')[1], (c[1].headers.authorization || '')]), b.kept(), p.P.signedIn()], [[['token?grant_type=refresh_token', ''], ['logout?scope=local', 'Bearer renewed']], null, false]);
+  }
+  {
+    // another tab has renewed since, or signed in afresh: what the browser keeps is what is ended
+    const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const one = b.tab(back(t) + TOK('a')); await tick();
+    const two = b.tab(HOME + '/workspace/'); two.P.googleSignIn(); b.tab(back(two) + TOK('b')); await tick(); one.calls.length = 0; await one.P.signOut();
+    check('an older tab signs out: the newer sign-in ends too', one.calls.filter(c => /logout/.test(c[0])).map(c => c[1].headers.authorization).sort(), ['Bearer a', 'Bearer b']);
+  }
+  {
+    const t = browser({ none: true }).tab(HOME + '/workspace/'); try { t.P.googleSignIn(); } catch (e) { /* told below */ }
+    check('site data blocked altogether: still goes to Google', /authorize/.test(t.went || ''), true);
+  }
+  {
+    const b = browser(), kept = new Map([['gvc.drive.web.token', 'late']]); b.tab(HOME + '/workspace/', kept);
+    check('a Drive pass that landed during a sign-out is dropped when the page opens again', kept.size, 0);
+  }
+  {
+    const b = browser({ full: true }), p = b.tab(HOME + '/workspace/?signin=x' + TOK('thief')); check('a full browser is no way in for a stranger\'s link', p.P.signedIn(), false);
+  }
+  console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

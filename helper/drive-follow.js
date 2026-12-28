@@ -13,7 +13,8 @@
        drive_folder (and every other row's under it) follows, and a `changes` row
        (source 'Helper', field 'drive_folder') says so.
        Never a move, never a merge: a different building or town, a target that exists,
-       paperwork in either name, a path under South Street Development Docs, a path off the
+       paperwork in either name, a new name that isn't safe for a folder, a path that is or really lands (a junction) under
+       South Street Development Docs, a path off the
        deal's market drive and a single-house build (its folder is the development's) are left,
        and the ones with something to say are listed in `flagged` (the Errors page's
        "Folder name" line shows them too).
@@ -25,6 +26,8 @@
 
 const fs = require('fs'), path = require('path');
 const W = require('../assets/js/place-folder.js');
+const { placeTrouble, realTrouble, MARKET_DRIVE } = require('./drive-guard.js');
+const { unsafeSegment } = require('./folder-make.js');
 const { wantOf, placeOf } = require('./backfill/check.js');
 const RULES = require('../assets/js/drive-rules.js');
 const { isDealPaperwork } = require('./backfill/snapshot.js');
@@ -35,8 +38,6 @@ const parent = p => norm(p).split('/').slice(0, -1).join('/');
 const lc = p => norm(p).toLowerCase();
 const under = (p, base) => lc(p) === lc(base) || lc(p).indexOf(lc(base) + '/') === 0;
 
-const SSDG = 'south street development docs';
-const MARKET_DRIVE = { NYC: W.NYC_ROOT.split('/')[0], NJ: W.NJ_RESALE.split('/')[0], FL: W.FL_RESALE.split('/')[0] };
 const OWNER = { properties: 'property_id', pitches: 'pitch_id', dev_projects: 'dev_project_id' };   // as helper/backfill/run.js
 const PLACE = { place: [1], bare: [] };
 const DEFAULT_ROOT = 'G:\\Shared drives';
@@ -76,7 +77,8 @@ async function followFolders(o) {
   for (const p of props.filter(x => x && ids.has(x.id) && x.asana_gid && x.stage && x.drive_folder)) {
     try {
       const folder = norm(p.drive_folder);
-      if (folder.toLowerCase().split('/').indexOf(SSDG) !== -1) { flag(p, 'South Street Development Docs is never touched'); continue; }
+      const SSDG_SAY = 'South Street Development Docs is never touched';
+      if (placeTrouble(folder) === 'ssdg') { flag(p, SSDG_SAY); continue; }
       if (!MARKET_DRIVE[p.market] || lc(folder.split('/')[0]) !== lc(MARKET_DRIVE[p.market])) { flag(p, "The folder isn't on this deal's drive"); continue; }
       const spec = wantOf(p, p.asana ? { gid: p.asana_gid, name: p.asana.name, fields: p.asana.fields } : null, devs);
       if (!spec) continue;                                        // a unit of a development: no folder of its own
@@ -87,9 +89,13 @@ async function followFolders(o) {
       if (last(have).toLowerCase() === want.toLowerCase()) continue;
       const paper = n => isDealPaperwork(n, { isFolder: true, root: PLACE, level: 1 });
       if (paper(last(have)) || paper(want)) { flag(p, 'Paperwork in the name'); continue; }
+      // the word Deal is a place here ("12 Deal Rd"), and paper() above has judged it: the rest is judged as a new folder's name is
+      if (unsafeSegment(want.replace(/\bdeals?\b/gi, 'x'))) { flag(p, "The new name can't be used for a folder: not renamed"); continue; }
       if (lc(parent(have)) !== lc(parent(w.path))) { flag(p, 'The standard wants it in another folder: not moved'); continue; }
       const from = path.join(driveRoot, ...have.split('/')), to = path.join(driveRoot, ...parent(have).split('/'), want);
       if (!isDir(from)) { flag(p, 'The folder is not on the drive'); continue; }
+      const lands = realTrouble(driveRoot, path.dirname(from)) || realTrouble(driveRoot, from);   // the rename itself happens in the folder above
+      if (lands) { flag(p, lands === 'ssdg' ? SSDG_SAY : "The folder isn't on this deal's drive"); continue; }
       if (exists(to)) { flag(p, 'A folder named ' + want + ' is already there: not merged'); continue; }
       // a no-unit NYC place is the building's own folder: only while nothing else lives in it
       if (spec.market === 'NYC' && !W.unitFolder(spec.name)) {

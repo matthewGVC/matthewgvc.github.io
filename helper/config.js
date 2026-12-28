@@ -30,6 +30,8 @@ const DEFAULTS = {
   siteBase: 'https://matthewgvc.github.io',
   teamUrl: 'https://www.elliman.com/team/gvc-real-estate-team/226645',
   port: 47610,
+  /* the helper also answers the local preview (http://localhost:8080): off unless config.json or a test asks */
+  allowLocalSite: false,
   /* the Asana name fix (asana-name-fix.js): off until Matt has read the dry run; nameFixSkip
      holds the task gids he said no to */
   asanaNameFix: false,

@@ -55,6 +55,7 @@
 
 const fs = require('fs'), path = require('path');
 const { known, skipped, calendarName } = require('./calendars.js');
+const { cleanTitle } = require('./copies.js');
 
 const YEAR = 365 * 24 * 3600 * 1000;
 const BACK = 92 * 24 * 3600 * 1000;   // how far back events are read and judged: 3 months
@@ -68,6 +69,13 @@ const tooOld = (e, cutoff) => { const t = endOf(e); return Number.isFinite(t) &&
    status blocks ("Home", "Elliman NJ (Office)", out of office, focus time) and are never queued. */
 const REAL_TYPES = ['default', 'fromGmail'];
 const isRealEvent = e => !e.eventType || REAL_TYPES.indexOf(e.eventType) !== -1;
+/* The sync between calendars copies those status blocks as ordinary events ("Elliman NJ (Office)", every day), and
+   people block time with a title that says nothing ("KC - Busy", "[Placeholder Item]"). Neither is an event anyone can use:
+   they are not queued, so they cost no question, never reach Matt's list and never reach the page. */
+const STATUS_TITLE = /^(?:[A-Z]{2,3}\s*[-:\u2013]\s*)?(?:elliman \w+ \(office\)|home|busy|hold|test|\[?placeholder(?: item)?\]?)$/i;
+/* one person's own coaching ("A and B Coaching Call") is theirs, not the team's; a team session stays */
+const OWN_COACHING = /\bcoaching\s+(?:call|session|zoom|meeting)\b/i;
+const saysNothing = e => { const t = cleanTitle(e.summary || '').replace(/\s+/g, ' ').trim(); return STATUS_TITLE.test(t) || (OWN_COACHING.test(t) && !/\b(?:team|group|gvc|agents?)\b/i.test(t)); };
 
 function emptyState() { return { sync: {}, read: [], skip: [] }; }
 function cleanState(s) {
@@ -138,9 +146,10 @@ async function readChanges(o) {
     Object.keys(latest).forEach(id => {
       const e = latest[id];
       if (e.status === 'cancelled') out.removed.push({ calendar: name, eventId: id });
+      else if (saysNothing(e)) { if (!full) out.removed.push({ calendar: name, eventId: id }); }   // retitled to one of these: its row goes
       else if (isRealEvent(e) && !tooOld(e, cutoff)) out.changed.push({ calendar: name, event: e });
     });
-    if (full) out.full[name] = Object.keys(latest).filter(id => latest[id].status !== 'cancelled' && isRealEvent(latest[id]) && !tooOld(latest[id], cutoff));
+    if (full) out.full[name] = Object.keys(latest).filter(id => latest[id].status !== 'cancelled' && !saysNothing(latest[id]) && isRealEvent(latest[id]) && !tooOld(latest[id], cutoff));
     if (result.token) state.sync[name] = result.token;
   }
   return out;
@@ -229,4 +238,4 @@ function saveRead(home, r) {
   return merged;
 }
 
-module.exports = { readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, SYNC_FILE, PENDING_FILE, YEAR, AHEAD, BACK };
+module.exports = { saysNothing, readChanges, readFull, saveRead, loadState, saveState, loadPending, savePending, orderPending, workable, heldBack, dropUnstarted, dropOld, SYNC_FILE, PENDING_FILE, YEAR, AHEAD, BACK };

@@ -51,6 +51,10 @@ const defaultExe = () => path.join(process.env.APPDATA || '', 'npm', 'node_modul
    ever words (addresses, folder names), so an at sign is spelled out and nothing on this PC can be named by one. */
 const plainText = prompt => String(prompt).replace(/[@\uff20\ufe6b]/g, ' at ');
 
+/* Claude Code takes a question that starts with "/" (or "!" or "#") as a command to itself, not as words to answer: such a
+   one is typed after a plain word. Every other question is typed as it stands. */
+const asWords = prompt => { const t = plainText(prompt); return /^[\s\p{Cf}]*[/!#\uFF0F\uFF01\uFF03]/u.test(t) ? 'Question: ' + t : t; };
+
 const failed = (message, status) => Object.assign(new Error(message), status ? { status } : {});
 
 function cliAsk(o) {
@@ -100,7 +104,7 @@ function cliAsk(o) {
         try { end(null, JSON.parse(j.result)); } catch (e) { end(failed('the model\'s answer could not be read')); }
       });
       child.stdin.on('error', () => {});
-      child.stdin.end(plainText(prompt));
+      child.stdin.end(asWords(prompt));
     });
   };
 }

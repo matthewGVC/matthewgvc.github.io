@@ -9,7 +9,7 @@
            houses   properties where dev_project_id = dev.id: { id, side, stage, de_listing_id }
            deRows   de_listings linked to those deals: { de_listing_id, kind, property_id, first_seen,
                     last_seen, gvc_listed, ignored, status, unit, street }
-           changes  changes rows for those deals, field 'stage': { property_id, new_value, source, at }
+           changes  changes rows for those deals, field 'stage': { property_id, old_value, new_value, source, at }
          Rules (the plan's Definitions):
            - only sale-kind, GVC-listed, not ignored rows linked to a deal that isn't side 'buy'
            - one unit per unit key (address-aliases unitKey), as dev-units.js groups them
@@ -18,8 +18,9 @@
            - total = facts.units, else 2 for a two-home lot (workspace-data.js homesOf), else the deals that are listings (side 'list', stage not
              Archived or Off market; a sold house counts)
            - left = total − contract − sold (never below 0)
-           - listedOn = the earliest change moving a unit's deal to Live, else the earliest
-             first_seen; contractOn = the earliest Elliman change to In contract or Archived
+           - listedOn = the earliest change moving a unit's deal to Live; contractOn = the earliest
+             Elliman change to In contract or Archived. Only a move from another stage counts: a deal's
+             first stage, and first_seen, are the day we first read the unit, so they are never a day here
      openOf(schedule, now)
          → [{ label, on, section? }] every open work item with a target date, earliest first, at most 50
      stepsOf(schedule)
@@ -48,13 +49,15 @@ function unitsOf(dev, o) {
   o = o || {};
   const now = Date.parse(o.now || new Date().toISOString());
   const houses = o.houses || [], changes = o.changes || [];
+  const moved = c => valueOf(c.old_value) !== '';   // it had a stage before: a real move, not a first reading
   const deals = new Map(houses.map(h => [h.id, h]));
   const sell = id => { const h = deals.get(id); return !!h && h.side !== 'buy'; };
 
-  // the units: sale rows we listed, grouped by unit
+  // the units: sale rows we listed, grouped by unit. A row linked to our own listing before its Elliman page was ever checked has no
+  // answer in gvc_listed (null), and it is ours; only a plain no (false) is another broker's
   const groups = new Map();
   for (const d of o.deRows || []) {
-    if (!d || !d.gvc_listed || d.ignored || (d.kind || 'sale') !== 'sale' || !sell(d.property_id)) continue;
+    if (!d || d.gvc_listed === false || d.ignored || (d.kind || 'sale') !== 'sale' || !sell(d.property_id)) continue;
     let mapped;
     try { mapped = mapStage({ status: d.status }); } catch (e) { continue; }   // a status Elliman added: left alone
     const key = A.unitKey(d.unit);
@@ -75,17 +78,16 @@ function unitsOf(dev, o) {
     if (rep.mapped === 'Sold') sold++;
     else if (rep.mapped === 'In contract') contract++;
     else if (rep.mapped === 'Live') listed++;
-    // the day this unit went on Elliman: its deal's move to Live, else the first time we read it
+    // the day this unit went on Elliman: its deal's move to Live
     const ids = new Set(rows.map(r => r.d.property_id));
-    const moved = earliest(changes.filter(c => ids.has(c.property_id) && valueOf(c.new_value) === 'Live').map(c => day(c.at)));
-    listDays.push(moved || earliest(rows.map(r => day(r.d.first_seen))));
+    listDays.push(earliest(changes.filter(c => ids.has(c.property_id) && moved(c) && valueOf(c.new_value) === 'Live').map(c => day(c.at))));
   }
 
   const facts = (dev && dev.facts) || {};
   const total = Number.isInteger(+facts.units) && +facts.units > 0 ? +facts.units
     : W.homesOf(dev) > 1 ? W.homesOf(dev)
     : houses.filter(h => h.side === 'list' && h.stage !== 'Archived' && h.stage !== 'Off market').length;
-  const contractOn = earliest(changes.filter(c => unitDeals.has(c.property_id) && c.source === 'DE' &&
+  const contractOn = earliest(changes.filter(c => unitDeals.has(c.property_id) && c.source === 'DE' && moved(c) &&
     ['In contract', 'Archived'].includes(valueOf(c.new_value))).map(c => day(c.at)));
   return {
     total, seen, listed, contract, sold,

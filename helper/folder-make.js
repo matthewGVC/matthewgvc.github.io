@@ -821,4 +821,4 @@ function poke() {
   return current.poke();
 }
 
-module.exports = { createMaker, startMaker, poke, readSwitch, EVERY_MS, LINK_MS };
+module.exports = { createMaker, startMaker, poke, readSwitch, unsafeSegment, EVERY_MS, LINK_MS };

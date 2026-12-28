@@ -277,12 +277,16 @@ const P = require('../assets/js/property-library.js');
     const kept = [], asked3 = [];
     p3.on('request', r => { const m = /claim_member|drive-token/.exec(r.url()); if (m && r.method() === 'POST') asked3.push(m[0]); });
     await p3.route('**/functions/v1/drive-token', r => { kept.push({ auth: r.request().headers().authorization, body: JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' }); });
-    await p3.goto(BASE + '/tools/todo/#access_token=ga&refresh_token=gr&expires_in=3600&token_type=bearer&provider_token=pt&provider_refresh_token=prt', { waitUntil: 'networkidle' });
+    const backTo = new URL(p3.url()).searchParams.get('redirect_to');   // where this browser's own trip comes back to, with its one-time mark
+    await p3.goto(backTo + '#access_token=ga&refresh_token=gr&expires_in=3600&token_type=bearer&provider_token=pt&provider_refresh_token=prt', { waitUntil: 'networkidle' });
     check('9b: Google\'s lasting permission goes to the server, this hour\'s pass stays in the tab', [kept, JSON.parse(await p3.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')) || '{}').value],
       [[{ auth: 'Bearer ga', body: { action: 'store', refresh_token: 'prt' } }], 'pt']);
     check('9b: ...only after the person has their place on the team', asked3, ['claim_member', 'drive-token']);
     check('Google return: the session kept, the tokens gone from the address', [JSON.parse(await p3.evaluate(() => localStorage.getItem('gvc.props.session')) || '{}').access_token,
       new URL(p3.url()).hash], ['ga', '']);
+    check('...and its mark with them', await p3.evaluate(m => [/signin=/.test(location.href), localStorage.getItem('gvc.signin.ask.' + m)], new URL(backTo).searchParams.get('signin')), [false, null]);
+    await p3.goto(BASE + '/tools/todo/?signin=0#access_token=other&refresh_token=other&expires_in=3600&provider_token=other', { waitUntil: 'networkidle' });
+    check('a sign-in this browser never asked for changes nothing', await p3.evaluate(() => [JSON.parse(localStorage.getItem('gvc.props.session')).access_token, /other/.test(JSON.stringify(sessionStorage) + location.href)]), ['ga', false]);
     check('signed in again: the next sign-in goes straight through', await p3.evaluate(() => localStorage.getItem('gvc.signin.choose')), null);
     check('9b: nothing of Google\'s left in the address or local storage', await p3.evaluate(() => JSON.stringify(localStorage).includes('prt') || location.href.includes('prt')), false);
     await p3.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u","email":"karl@gvcrealestateteam.com"}' }));

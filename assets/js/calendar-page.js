@@ -450,7 +450,7 @@
       if (d === 0) todayN++; else if (d > 0 && d < 7) weekN++;
     });
     var n = function (k) { return k + (k === 1 ? ' showing or open house' : ' showings and open houses'); };
-    $('lead').textContent = todayN ? n(todayN) + ' today' + (weekN ? ', and ' + weekN + ' more this week.' : '.') : weekN ? 'None today, ' + n(weekN) + ' this week.' : 'No showings or open houses this week.';
+    $('lead').textContent = todayN ? n(todayN) + ' today' + (weekN ? ', and ' + weekN + ' more this week.' : '.') : weekN ? 'None today, ' + n(weekN) + ' this week.' : shows.length ? 'No showings or open houses this week.' : '';   // an empty list says it once, below
   }
 
   /* ---------- clicks ---------- */
@@ -549,7 +549,12 @@
     if (global.GVC_SKEL) global.GVC_SKEL.show($('days'), 'event', 5);
     return read();
   }).catch(function (e) {
-    if (e && (e.status === 404 || e.status === 400 || /does not exist|schema cache/i.test(e.message || ''))) gate('The calendar isn\'t set up yet', 'The calendar tables haven\'t been added to the database yet. Nothing is lost; the page fills in once they are.');
+    // the database turned the question down: plain words, its own to the console
+    if (e && (e.status === 404 || e.status === 400 || e.status >= 500 || /does not exist|schema cache/i.test(e.message || ''))) {
+      if (global.console) global.console.error('The calendar couldn\'t load', e);
+      gate('The calendar couldn\'t load', 'Nothing is lost. If it keeps happening, tell Matt.');
+      $('gate').firstChild.insertAdjacentHTML('beforeend', ' <a class="link" id="reloadBtn" href="' + esc(global.location.pathname + global.location.search) + '">Reload the page</a>');
+    }
     else { global.GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The calendar couldn\'t load', e: e, needs: NEEDS }); $('lead').textContent = 'Showings, open houses and team dates from the team\'s calendars.'; }
   });
 })(window);

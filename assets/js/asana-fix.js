@@ -4,7 +4,7 @@
    One table and one set of sentences, read by everything that needs them, so the pages, the database and the desktop app
    cannot drift:
      - the listing page's "Change the dates" (assets/js/job-page/dates-ask.js) and the Errors page's "Fix it here";
-     - ask_fix() (migration 0051) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
+     - ask_fix() (migrations 0051 and 0066) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
      - the desktop app's writer (helper/asana-write.js) sends one edit as ONE write to one Asana task, after comparing Asana with
        what the person saw. Asana stays the master of every one of these fields.
 
@@ -15,6 +15,7 @@
      nyDay(ms) New York's day; clearAsk(keys, kind) the question before a date is cleared
      KEYS, DATES, has(key), asanaField(key), label(key, kind), formKeys(kind)
      underDev(row)          a development's home that is not listed yet
+     fitsStatus(row)        may its blank Listing Status be filled in: only while its task sits in Asana's TJ New Dev, a home still under its development too
      fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
      isOn(sw, market, now)  the sync_state row of kind 'fix-write' allows this market and was checked in the last 15 minutes
      stored(row)            { key: value or null } as the workspace last read Asana; a field the task lacks is absent
@@ -60,8 +61,12 @@
     ccOn:               { asana: '🗓️ CC Date', name: 'Contract closing', date: true, clear: true, sale: true },
     closedOn:           { asana: '🗓️ Closing Date', name: 'Closed', date: true, past: true, clear: true },
     zip:                { asana: '📍 Zip', name: 'Zip' },
-    listingUrl:         { asana: '🛜 Elliman Link', name: 'Elliman link' }
+    listingUrl:         { asana: '🛜 Elliman Link', name: 'Elliman link' },
+    /* Asana moves a task to the section its status names, and a section can bring a checklist and emails: so only the status of the section the
+       task is already in, only into a blank, and always alone */
+    listingStatus:      { asana: 'Listing Status', name: 'Listing Status' }
   };
+  var NEW_DEV = 'TJ New Dev';
   var KEYS = Object.keys(T), DATES = KEYS.filter(function (k) { return T[k].date; });
   var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = 6;
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -92,10 +97,13 @@
   /* a development's home that is not listed yet: Prep in Asana's TJ New Dev section, or with no section (D169). Asana's own
      section names start with an emoji ("🏗️TJ New Dev"), so the words are looked for, never the whole name */
   function underDev(row) { var s = row.asana && row.asana.section; return !!row.dev_project_id && row.stage === 'Prep' && (!s || /TJ New Dev/i.test(s)); }
-  function fits(row) {
+  function fits(row) { return able(row) && !underDev(row); }
+  function fitsStatus(row) { return able(row) && inNewDev(row) && stored(row).listingStatus === null; }
+  function inNewDev(row) { return /TJ New Dev/i.test(String((row.asana && row.asana.section) || '')); }
+  function able(row) {
     var a = row && row.asana;
     return !!(row && row.id && row.market && row.side !== 'buy' && row.stage && row.stage !== 'Archived' && row.asana_gid && a && String(a.gid || '') === String(row.asana_gid) &&
-      !a.gone && !/\[\s*duplicate\s*\]/i.test(String(a.name || '')) && !underDev(row));
+      !a.gone && !/\[\s*duplicate\s*\]/i.test(String(a.name || '')));
   }
   function isOn(sw, market, now) {
     var m = sw && sw.ok === true && /^on:([A-Z,]+)$/.exec(String(sw.detail || '')), at = sw ? Date.parse(sw.checked_at) : NaN;
@@ -135,6 +143,7 @@
     ['exclusiveOn', 'exclusiveExpiresOn'].forEach(function (x) { if (saved && own(saved, x)) now[x] = saved[x]; });
     if (!keys.length) return 'Nothing has changed.';
     if (keys.length > MAX_KEYS || keys.some(function (x) { return !has(x); })) return 'That can\'t be changed here.';
+    if (own(set, 'listingStatus')) return keys.length === 1 && set.listingStatus === NEW_DEV && fitsStatus(row) ? '' : 'That can\'t be changed here.';
     var last = (+today.slice(0, 4) + YEARS_AHEAD) + today.slice(4);
     for (i = 0; i < keys.length; i++) {
       k = keys[i]; v = set[k];
@@ -161,7 +170,10 @@
   /* ---------- what an Errors line offers ---------- */
   var BY_FIELD = { 'AO Date': 'acceptedOfferOn', 'CS Date': 'contractOn' };
   function offerOf(line, row, today) {
-    if (!line || !fits(row)) return null;
+    if (!line) return null;
+    if (line.code === 'M10') return ((line.values || {}).missing || []).indexOf('Listing Status') !== -1 && fitsStatus(row)
+      ? { options: [{ id: 'status', label: 'Set it to ' + NEW_DEV, set: { listingStatus: NEW_DEV } }], pick: false, off: false } : null;
+    if (!fits(row)) return null;
     var v = line.values || {}, kind = row.kind, now = stored(row);
     var one = function (o, more) { var x = { options: [].concat(o), pick: false, off: false }; Object.keys(more || {}).forEach(function (k) { x[k] = more[k]; }); return x; };
     switch (line.code) {
@@ -201,6 +213,7 @@
       case 'M9': return realDay(v.exclusiveExpiresOn) ? 'Exclusive ended ' + words(v.exclusiveExpiresOn) : null;
       case 'M27': return realDay(v.exclusiveExpiresOn) ? 'Exclusive ends ' + words(v.exclusiveExpiresOn) : null;
       case 'M43': return v.disagree ? null : 'No zip code' + (v.de ? '. Elliman says ' + v.de : '');
+      case 'M10': return (v.missing || []).join() === 'Listing Status' ? 'No Listing Status in Asana' : null;
       case 'M7': return line.key === 'M7:elliman' ? 'No Elliman link in Asana' : null;
       default: return null;
     }
@@ -342,6 +355,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, underDev: underDev, fits: fits, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

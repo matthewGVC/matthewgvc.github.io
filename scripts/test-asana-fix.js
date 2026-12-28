@@ -20,14 +20,14 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 const TODAY = '2026-12-21', NOW = Date.parse('2026-12-21T17:00:00Z');
-const F = { exclusiveOn: '🗓️ Exclusive Date', exclusiveExpiresOn: '🗓️ Exclusive Expires', acceptedOfferOn: '🗓️ AO Date', contractOn: '🗓️ CS Date', ccOn: '🗓️ CC Date', closedOn: '🗓️ Closing Date', zip: '📍 Zip', listingUrl: '🛜 Elliman Link' };
+const F = { exclusiveOn: '🗓️ Exclusive Date', exclusiveExpiresOn: '🗓️ Exclusive Expires', acceptedOfferOn: '🗓️ AO Date', contractOn: '🗓️ CS Date', ccOn: '🗓️ CC Date', closedOn: '🗓️ Closing Date', zip: '📍 Zip', listingUrl: '🛜 Elliman Link', listingStatus: 'Listing Status' };
 const row = (fields, o) => Object.assign({ id: 'p1', market: 'NYC', kind: 'sale', side: 'list', stage: 'Live', asana_gid: 't1',
   asana: Object.assign({ gid: 't1', name: '1 Sample St - 2B', section: '🟢  Active', fields: Object.assign(Object.fromEntries(Object.values(F).map(k => [k, null])), fields) }, (o && o.asana) || {}) }, (o && o.row) || {});
 
 /* ---------- the keys ---------- */
 check('failedText: a known reason, one nobody can tell, and raw text from an older row', [FX.failedText(FX.SAY.initials), FX.failedText(FX.SAY.maybe), FX.failedText('Asana answered 500')],
   ['Asana could not be updated: an agent has no initials in Asana yet. Tell Matt.', 'Asana did not answer. Check Asana before trying again.', 'Asana could not be updated: something went wrong. Tell Matt.']);
-check('the eight keys, in the form\'s order', FX.KEYS, ['exclusiveOn', 'exclusiveExpiresOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn', 'zip', 'listingUrl']);
+check('the nine keys, in the form\'s order', FX.KEYS, ['exclusiveOn', 'exclusiveExpiresOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn', 'zip', 'listingUrl', 'listingStatus']);
 check('each key\'s Asana field', FX.KEYS.map(k => FX.asanaField(k)), FX.KEYS.map(k => F[k]));
 check('every one is a field the read keeps', FX.KEYS.filter(k => !KEPT_FIELDS.includes(FX.asanaField(k))), []);
 check('the six dates are the fields the milestones are read from', FX.DATES.map(k => (MAP.DATE_FIELDS.find(d => d[0] === k) || [])[1]), FX.DATES.map(k => FX.asanaField(k)));
@@ -67,6 +67,18 @@ check('a home still under its development does not; one In Prep to List does', [
 const sw = (detail, age, ok) => ({ kind: 'fix-write', ok: ok !== false, detail, checked_at: new Date(NOW - (age || 0) * 60000).toISOString() });
 check('the switch: its market, fresh, and nothing else', [FX.isOn(sw('on:NYC'), 'NYC', NOW), FX.isOn(sw('on:NYC,NJ', 14), 'NJ', NOW), FX.isOn(sw('on:NYC'), 'NJ', NOW), FX.isOn(sw('on:NYC', 16), 'NYC', NOW),
   FX.isOn(sw('off'), 'NYC', NOW), FX.isOn(sw('on'), 'NYC', NOW), FX.isOn(sw('on:NYC', 0, false), 'NYC', NOW), FX.isOn(null, 'NYC', NOW)], [true, true, false, false, false, false, false, false]);
+
+/* ---------- a blank Listing Status (0066) ---------- */
+{
+  const at = (section, status, o) => row({ [F.listingStatus]: status }, { row: Object.assign({ dev_project_id: 'd1', stage: 'Prep', market: 'NJ' }, o), asana: { section } }), NEW = '🏗️TJ New Dev', home = at(NEW, null);
+  const line = missing => ({ code: 'M10', key: 'M10', values: { missing } }), offers = (r, m) => { const o = FX.offerOf(line(m || ['Listing Status']), r, TODAY); return o && o.options.map(x => [x.label, x.set]); }, SET = { listingStatus: 'TJ New Dev' };
+  check('a blank status: one button, on a home still under its development too, and on one with no development', [offers(home), offers(at(NEW, null, { dev_project_id: null })), offers(home, ['Listing Status', 'Listing Date'])], Array(3).fill([['Set it to TJ New Dev', SET]]));
+  const gone = at(NEW, null); gone.asana.gone = '2026-12-01'; const lacks = at(NEW, null); delete lacks.asana.fields[F.listingStatus];
+  check('...none in another section or in none, with a status already, with no such field, on a gone task, a purchase, or when the status is not what is missing', [offers(at('🟡  In Prep to List', null)), offers(at(null, null)), offers(at(NEW, 'Active')), offers(lacks), offers(gone), offers(at(NEW, null, { side: 'buy' })), offers(home, ['address'])], Array(7).fill(null));
+  check('...saved: that status, alone; no other status, no blank, nothing beside it, and no other section', [FX.refuse(SET, home, TODAY), ...[[{ listingStatus: 'In Prep to List' }, home], [{ listingStatus: null }, home], [Object.assign({ ccOn: '2027-01-01' }, SET), home], [SET, at('🟢  Active', null)]].map(x => !!FX.refuse(x[0], x[1], TODAY))], ['', true, true, true, true]);
+  check('...such a home still takes nothing else', [FX.fits(home), FX.offerOf({ code: 'M43', key: 'M43', values: {} }, home, TODAY)], [false, null]);
+  check('...the ask, the line\'s short words and the note', [FX.ask(SET, FX.stored(home)), FX.brief(line(['Listing Status']), TODAY), FX.brief(line(['Listing Status', 'address']), TODAY), FX.note({ listingStatus: { from: null, to: 'TJ New Dev' } }, 'sale')], [{ listingStatus: { from: null, to: 'TJ New Dev' } }, 'No Listing Status in Asana', null, 'Listing Status set to TJ New Dev, in Asana']);
+}
 
 /* ---------- what each Errors line offers ---------- */
 const offer = (code, values, r, key) => FX.offerOf({ code, key: key || code, values }, r || row(), TODAY);

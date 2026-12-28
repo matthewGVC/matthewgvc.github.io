@@ -881,11 +881,12 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     /* a made-up Asana holding one task: every call is recorded, and any but a read or a write of its custom fields throws */
     const fake = o => {
       o = Object.assign({ name: '1 Sample St - 1A', project: 'P-NY', held: {} }, o || {});
-      const st = Object.assign({ exclusiveOn: '2026-01-05', exclusiveExpiresOn: '2026-12-20', acceptedOfferOn: null, contractOn: null, ccOn: null, closedOn: null, zip: '10012', listingUrl: null }, o.held), calls = [], bodies = [];
+      const st = Object.assign({ exclusiveOn: '2026-01-05', exclusiveExpiresOn: '2026-12-20', acceptedOfferOn: null, contractOn: null, ccOn: null, closedOn: null, zip: '10012', listingUrl: null, listingStatus: null }, o.held), calls = [], bodies = [];
       let gets = 0, puts = 0;
-      const cf = k => { const v = st[k], date = !!FX.TABLE[k].date && !(o.notDate === k); return Object.assign({ gid: 'g-' + k, name: NAMES[k], resource_subtype: date ? 'date' : k === 'zip' && o.zipNumber ? 'number' : 'text', display_value: v === null ? null : String(v) },
+      const cf = k => { if (k === 'listingStatus') return { gid: 'g-listingStatus', name: NAMES[k], resource_subtype: 'enum', enum_options: (o.options || ['TJ New Dev', 'In Prep to List', 'Active']).map(n => ({ gid: 'opt-' + n, name: n, enabled: true })), enum_value: st[k] ? { name: st[k] } : null, display_value: st[k] };
+        const v = st[k], date = !!FX.TABLE[k].date && !(o.notDate === k); return Object.assign({ gid: 'g-' + k, name: NAMES[k], resource_subtype: date ? 'date' : k === 'zip' && o.zipNumber ? 'number' : 'text', display_value: v === null ? null : String(v) },
         date ? { date_value: v === null ? null : { date: v, date_time: null } } : {}, k === 'zip' && o.zipNumber ? { number_value: v } : {}); };
-      const task = () => ({ gid: 't7', name: o.name, memberships: [{ project: { gid: 'OTHER' } }, { project: { gid: o.project } }], custom_fields: FX.KEYS.filter(k => k !== o.missing).map(cf) });
+      const task = () => ({ gid: 't7', name: o.name, memberships: [{ project: { gid: 'OTHER' } }, { project: { gid: o.project }, section: o.section ? { name: o.section } : undefined }], custom_fields: FX.KEYS.filter(k => k !== o.missing).map(cf) });
       const ans = (status, data) => ({ ok: status < 400, status, headers: { get: () => '1' }, json: async () => ({ data }) });
       const fetch = async (url, init) => {
         const bare = url.replace(BASE, '').split('?')[0], body = init.body ? JSON.parse(init.body) : null;
@@ -895,7 +896,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         if (init.method !== 'PUT' || JSON.stringify(Object.keys(body.data)) !== '["custom_fields"]') throw new Error('a write it may not make: ' + init.method + ' ' + JSON.stringify(body));
         puts++;
         const f = o.failPut && o.failPut(puts), land = !o.noLand && !(f >= 400 && f < 500);
-        if (land) for (const g of Object.keys(body.data.custom_fields)) { const v = body.data.custom_fields[g]; st[g.slice(2)] = v && v.date ? v.date : v; }
+        if (land) for (const g of Object.keys(body.data.custom_fields)) { const v = body.data.custom_fields[g]; st[g.slice(2)] = v && v.date ? v.date : /^opt-/.test(v) ? v.slice(4) : v; }
         if (o.onPut) o.onPut();
         if (f === 'down') throw new Error('net');
         if (f) return ans(f);
@@ -943,6 +944,15 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { ccOn: '2027-02-02' } });
     r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
     check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
+    // a blank Listing Status (0066): only TJ New Dev, only in that section, only alone, only into a blank
+    { const HOME = P7({ market: 'NJ', stage: 'Prep', dev_project_id: 'd1', asana: { section: '🏗️TJ New Dev' } }), NJ = '{"on":true,"markets":["NJ"]}', S1 = { listingStatus: { from: null, to: 'TJ New Dev' } }, TJ = '🏗️TJ New Dev';
+      const tryIt = async (o, value) => { const x = fake(Object.assign({ project: 'P-NJ', section: TJ }, o)); const y = await go(x, [fr(value || S1)], { json: NJ, prop: HOME }); return [y.row.status, y.row.error || null, y.calls, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)]; };
+      check('a blank status: one read, one write of it alone, on a home still under its development', await tryIt(), ['done', null, 'GET PUT', [{ 'g-listingStatus': 'opt-TJ New Dev' }], ['Listing Status set to TJ New Dev, in Asana']]);
+      check('...moved to another section meanwhile, or in none: nothing is written', [await tryIt({ section: '🟡  In Prep to List' }), await tryIt({ section: null })], Array(2).fill(['failed', S.fit, 'GET', [], []]));
+      check('...given a status meanwhile: nothing is written; that very one: done', [await tryIt({ held: { listingStatus: 'Active' } }), await tryIt({ held: { listingStatus: 'TJ New Dev' } })], [['failed', S.changed, 'GET', [], []], ['done', null, 'GET', [], []]]);
+      check('...a row naming another status, replacing one, or with a date beside it: nothing is written', [await tryIt({}, { listingStatus: { from: null, to: 'In Prep to List' } }), await tryIt({ held: { listingStatus: 'Active' } }, { listingStatus: { from: 'Active', to: 'TJ New Dev' } }), await tryIt({}, Object.assign({ ccOn: { from: null, to: '2027-01-01' } }, S1))], Array(3).fill(['failed', S.fit, 'GET', [], []]));
+      check('...an Asana with no such choice: nothing is written', (await tryIt({ options: ['Active'] })).slice(0, 4), ['failed', S.choice, 'GET', []]);
+      check('...any other change to such a home is still refused before Asana is asked', (await tryIt({}, { ccOn: { from: null, to: '2027-01-01' } })).slice(0, 3), ['failed', S.fit, '']); }
     // a date the button said would stay (from and to alike): checked, never written
     const KEEP = { closedOn: { from: '2027-03-03', to: null }, ccOn: { from: '2027-02-15', to: '2027-02-15' } };
     a = fake({ held: { closedOn: '2027-03-03', ccOn: '2027-02-15' } }); r = await go(a, [fr(KEEP)]);

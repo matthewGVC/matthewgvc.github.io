@@ -112,7 +112,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-done{grid-column:1}
   .nd-err{grid-column:3;text-align:left}
 }
-@media (max-width:799px){.nd-row{grid-template-columns:minmax(110px,1fr) minmax(205px,3fr) minmax(80px,.8fr)}}
+@media (max-width:799px){.nd-row{grid-template-columns:minmax(110px,1fr) minmax(205px,3fr) minmax(100px,.8fr)}}
 /* a phone's list (workspace-phone.css has the photo row, .rs) */
 @media (max-width:720px){
   .nd{display:flex;flex-direction:column}

@@ -43,6 +43,8 @@
 .mg h3 a:hover{text-decoration:underline;text-underline-offset:3px}
 .mg .who p{font-size:13px;color:var(--ink-soft);margin-top:4px}
 .mg.solo{grid-template-columns:minmax(0,1fr)}
+/* half a screen: the address over its sentences, which then have room (Matt, 2026-12-28) */
+@media (min-width:721px) and (max-width:1100px){ .mg{grid-template-columns:minmax(0,1fr)} .mg > .who{padding:16px 0 0} .mg h3{font-size:16px} }
 .mm li.mline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 16px;align-items:center;padding:11px 0;font-size:15px}
 .mline > .tx{min-width:0;overflow-wrap:anywhere}
 .mline > .st,.mline > .dz,.mline > .fxf,.mline > .mnote,.mline > .msg{grid-column:1 / -1}
@@ -65,7 +67,7 @@
 .ovf-m .about{padding:8px 12px;font-size:13px;color:var(--ink-soft);border-bottom:1px solid var(--gvc-line);margin-bottom:4px}
 .ovf-m .about span{display:block}
 .ovf-m .code{display:block;height:auto;padding:0;background:none;white-space:normal;font:600 13px/1.4 var(--gvc-font-body);color:var(--ink)}
-.ovf-m > .lnk,.ovf-m > .link{display:flex;align-items:center;width:100%;min-height:40px;padding:0 12px;border-radius:8px;font-size:14px;color:var(--ink);text-align:left;text-decoration:none}
+.mline .ovf-m > .lnk,.ovf-m > .link{display:flex;align-items:center;width:100%;min-height:40px;padding:0 12px;border-radius:8px;font-size:14px;color:var(--ink);text-align:left;text-decoration:none}
 .ovf-m > .lnk:hover,.ovf-m > .link:hover{background:var(--gvc-surface-2);text-decoration:none}
 .more-l{display:block;margin-top:4px;min-height:44px;background:none;border:0;padding:0;font:600 15px var(--gvc-font-body);color:var(--gvc-link);cursor:pointer}
 .more-l:hover{text-decoration:underline;text-underline-offset:3px}
@@ -74,6 +76,7 @@
   .mm li.mline{grid-template-columns:minmax(0,1fr) auto;row-gap:8px}
   .mline .act .b{height:44px}
   .ovf > summary{height:44px}
+  .mline .dz .inp{flex:1 1 100%}
 }
 @media (max-width:520px){ .mm li.mline{grid-template-columns:minmax(0,1fr)} .mline > .act{justify-content:space-between} }
 .mline .dz{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -136,10 +139,16 @@
   .eg .mline > .tx:first-child{grid-column:1 / -1}
   .eg .mline > .act{grid-column:1 / -1;justify-content:space-between}
   #groups .mline .job{display:block;padding:10px 0;margin:-10px 0 -8px}
-  .ovf-m{max-width:calc(100vw - 48px)}
+  /* More slides up, as everything else does on a phone (sheet.js) */
+  .ovf-m{position:fixed;inset:auto 0 0 0;z-index:120;width:auto;max-height:85dvh;padding:0 0 calc(12px + var(--ph-foot));border:0;border-radius:20px 20px 0 0;background:var(--gvc-page);box-shadow:none;overflow:auto;overscroll-behavior:contain;animation:ph-up .42s var(--ph-ease);transition:transform .3s var(--ph-ease)}
+  .ovf-m:focus{outline:none}
+  .ovf[open] > .sh-dim{display:block!important}
+  .ovf-m .about{padding:4px 20px 14px;margin:0;border:0;font-size:.9375rem}
+  .ovf-m .code{font-size:1rem}
+  .mline .ovf-m > .lnk,.ovf-m > .link{min-height:52px;padding:10px 20px;border-top:.5px solid var(--gvc-line);border-radius:0;background:var(--gvc-card);color:var(--gvc-text);font:600 1.0625rem/1.3 var(--gvc-font-body)}
   #groups ~ div:not(:empty),#groups ~ section{margin-top:12px}
 }
-@media (prefers-reduced-motion:reduce){ .eg > summary .ph{transition:none} }
+@media (prefers-reduced-motion:reduce){ .eg > summary .ph{transition:none} .ovf-m{animation:none!important;transition:none!important} }
 </style>
 <link rel="stylesheet" href="../../assets/css/errors-fix.css">
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
@@ -308,6 +317,7 @@
   function byRank(a, b) { return rank(a) - rank(b); }
   /* one line again, where it stands (EF: what is on its way to Asana changed) */
   function redraw(it) {
+    shutMenus();   // a line drawn again takes its open menu with it, and the page must be let go
     var d = data.drawn[it.id + '|' + it.key], li = d && $('groups').querySelector('.mline[data-id="' + CSS.escape(it.id) + '"][data-key="' + CSS.escape(it.key) + '"]');
     if (!li) return null;
     var box = document.createElement('ul'); box.innerHTML = line(it, d[0], d[1]);
@@ -359,7 +369,7 @@
       if (rs === 'waiting' || rs === 'working') st.unshift('<span class="claim">' + esc(FR.STATES[rs]) + '</span>');
       else if (rs === 'done') {
         st.unshift('<span class="claim">' + esc(FR.STATES.done) + '</span>');
-        info = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.', res.asana && res.asana.stepOpen ? 'Asana\'s folder step is still open: tick it when you like.' : ''].filter(Boolean).join(' ');
+        info = [rq.message, res.url ? '' : 'The Drive link isn\'t ready yet.'].filter(Boolean).join(' ');
         itText = itText.replace(' It is being made for you.', '');
       } else {
         if (rs === 'failed') { st.unshift('<span class="claim still">' + esc(FR.STATES.failed) + '</span>'); note = rq.message || ''; itText = itText.replace(' It is being made for you.', ''); }
@@ -398,7 +408,7 @@
   }
   // what this person can still do something about: not one somebody has claimed, or marked fixed since the last sync (one still wrong after it is asked again), nor one on its way to Asana
   function todo(it) { var c = claimOf(it); return mayFix(it) && !(c && (c.fixed_at ? !(Date.parse(data.lastSync) > Date.parse(c.fixed_at)) : c.claimed_at)) && !(EF && /data-state="(waiting|done)"/.test(EF.parts(it).status)); }
-  function phoneHtml(list, dev, loose, roster, ownOnly, tests) {
+  function phoneHtml(list, dev, loose, roster, devTheirs, tests) {
     var A = byAsk(list), B = byAsk(dev), queue = A.concat(B).reduce(function (l, q) { return l.concat(q.items); }, []).filter(todo);
     var here = function (it) { return EF && EF.parts(it).btn ? 0 : 1; };
     queue = queue.map(function (it, i) { return [here(it), i, it]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
@@ -411,7 +421,7 @@
       return l.length ? '<details class="eg" data-q="' + esc(name) + '"' + (openQ[name] ? ' open' : '') + '><summary><b>' + esc(q.q) + '</b><span class="n">' + l.length + '</span><i class="ph ph-caret-down" aria-hidden="true"></i></summary><ul class="mm">' + l.map(function (it) { return line(it, fix || it.fixAt, false); }).join('') + '</ul></details>' : '';
     };
     var part = function (title, qs) { var h = qs.join(''); return h ? '<h2 class="eg-h">' + title + '</h2><section class="card egs" data-collapse="off">' + h + '</section>' : ''; };
-    return html + part('Listings', A.map(function (q) { return fold(q, 'l' + q.code); })) + part('Developments' + (ownOnly ? ', for Jonathan' : ''), B.map(function (q) { return fold(q, 'd' + q.code); })) +
+    return html + part('Listings', A.map(function (q) { return fold(q, 'l' + q.code); })) + part('Developments' + (devTheirs ? ', for Jonathan' : ''), B.map(function (q) { return fold(q, 'd' + q.code); })) +
       part('Also here', [fold({ q: 'Not linked to a listing', items: loose.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'loose'), fold({ q: 'Roster', items: roster.reduce(function (l, g) { return l.concat(g.items); }, []) }, 'roster', 'Roster'), fold({ q: 'Our test listing', items: (tests || []).reduce(function (l, g) { return l.concat(g.items); }, []) }, 'test')]);
   }
   /* the open question's own two answers, where the form behind Fix it here has them: each opens it on that answer */
@@ -662,6 +672,7 @@
   });
 
   function render() {
+    shutMenus();
     // Archived jobs are left out, as from the overview's total (tune-up B7)
     // a possible return or a finished development raises no lines here (new developments, 2026-12)
     var S = data.sees, allJobs = W.buildJobs({ properties: data.properties, pitches: [], devProjects: data.devProjects, changes: [] }, today)
@@ -719,7 +730,7 @@
     groups = groups.filter(function (g) { return g.kind !== 'job' || g.items.length; });
     Object.keys(left).sort().forEach(function (who, i) { groups.splice(i, 0, { kind: 'left', who: who, items: left[who] }); });
     // what this person can put right: the red count beside Errors in the side panel, and the first half of the line at the top
-    var mine = jobs.reduce(function (t, j) { return t + (market && j.market !== market ? 0 : (j.match || []).filter(function (m) { return S.errorToFix(m, j); }).length); }, 0);
+    var fixN = function (devOnly) { return jobs.reduce(function (t, j) { return t + ((market && j.market !== market) || (devOnly && j.type !== 'development') ? 0 : (j.match || []).filter(function (m) { return (!devOnly || m.code !== 'M16') && S.errorToFix(m, j); }).length); }, 0); }, mine = fixN(false);
     if (shell.setErrors) shell.setErrors(mine);
     // showings no listing is tied to, for this market (All: all, the ones with no market too); the badge beside Errors stays jobs only
     var shows = (data.showings || []).filter(function (e) { return S.errors !== 'none' && S.eventInScope(e, null) && (!market || e.market === market); });
@@ -740,8 +751,10 @@
     $('groups').removeAttribute('aria-busy');
     if (!groups.length && !tests.length) { $('groups').innerHTML = '<div class="card empty"><b>Nothing to fix' + (shows.length ? ' on our listings' : '') + '</b></div>'; return; }
     var count = function (gs) { return gs.reduce(function (t, g) { return t + g.items.length; }, 0); };
-    // how many of the count are this person's, and whose the rest are: an ops manager's developments are Jonathan's, and a few lines are Matt's own
-    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!ownOnly || !count(dev) ? 'Matt' : n - mine === count(dev) ? 'Jonathan' : 'others');
+    // how many of the count are this person's, and whose the rest are: a development's own lines are Jonathan's (a house of it in an ops manager's state is theirs), and a few lines are Matt's own
+    var devMine = ownOnly ? fixN(true) : 0, devRest = ownOnly ? count(dev) - devMine : 0;
+    var devWords = !devRest ? '' : devMine ? devMine + ' for you, ' + devRest + ' for Jonathan' : count(dev) + ', for Jonathan';
+    if (mine < n) $('lead').textContent = (mine || 'None') + ' for you, ' + (n - mine) + ' for ' + (!devRest ? 'Matt' : n - mine === devRest ? 'Jonathan' : 'others');
     var block = function (g, i, cut) {
       var many = g.items.length;
       var head = g.kind === 'job' ? '<h3><a href="../' + esc(g.href) + '">' + esc(g.job) + '</a></h3>'
@@ -754,11 +767,11 @@
     };
     var kind = function (k) { return groups.filter(function (g) { return g.kind === k; }); }, cut = !all && list.length > SHOWN + 1 ? SHOWN : 0;
     if (PHONE.matches) {
-      $('groups').innerHTML = phoneHtml(list, dev, kind('loose'), kind('roster'), ownOnly, tests);
+      $('groups').innerHTML = phoneHtml(list, dev, kind('loose'), kind('roster'), devRest && !devMine, tests);
       var top = $('groups').querySelector('.ask .mline'), tw = top && data.drawn[top.dataset.id + '|' + top.dataset.key]; if (tw) answers(top, tw[2]);
     } else $('groups').innerHTML = (list.length ? '<section class="card" id="list" data-collapse="off" aria-label="Listings to fix">' + list.map(function (g, i) { return block(g, i, cut); }).join('') +
         (cut ? '<button class="more-l" type="button" data-all>' + (list.length - cut) + ' more listings</button>' : '') + '</section>' : '') +
-      fold('Developments', count(dev) + (ownOnly ? ', for Jonathan' : ''), dev, !ownOnly) +
+      fold('Developments', devWords || String(count(dev)), dev, !ownOnly || devMine > 0) +
       fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false) + fold('Our test listing', String(count(tests)), tests, false);
     if (EF) EF.after();
     // a reason half typed on one line stays through whatever is done on another
@@ -885,9 +898,14 @@
     return '<section class="card" id="dismissed" data-kind="dismissed"><div class="card-h"><div><h2>Dismissed</h2></div><span class="n">' + items.length + '</span></div><ul class="mm">' + items.map(function (it) {
       var d = found[it.table + '|' + it.id + '|' + it.key] || {};
       return '<li class="mline" data-key="' + esc(it.key) + '" data-id="' + esc(it.id) + '" data-table="' + esc(it.table) + '"><span class="tx"><a class="job" href="../' + esc(it.href) + '">' + esc(it.job) + '</a>. ' + esc(it.text) +
-        '<span class="why">' + esc((d.by || 'Someone') + (d.at ? ', ' + W.fmtDay(d.at) : '') + ': ') + '<span data-words="raw">' + esc(d.reason || '') + '</span></span></span>' +
+        '<span class="why">' + esc((d.by || 'Someone') + (d.at ? ', ' + W.fmtDay(d.at) : '') + ': ') + '<span data-words="raw">' + esc(ownWords(d)) + '</span></span></span>' +
         '<div class="act"><button class="b sm quiet" type="button" data-back aria-label="' + esc('Bring back: ' + it.job + '. ' + it.text) + '">Bring back</button></div></li>';
     }).join('') + '</ul></section>';
+  }
+  // why it was dismissed, without the "(Matt, 10-30)" some reasons end with: the line starts with who and when
+  function ownWords(d) {
+    var t = String(d.reason || ''), i = d.by ? t.indexOf(' (' + d.by) : -1, end = i === -1 ? null : /^(?:, [\d-]+)?\)/.exec(t.slice(i + 2 + d.by.length));
+    return end ? t.slice(0, i) + t.slice(i + 2 + d.by.length + end[0].length) : t;
   }
   function asideLine(li) {
     var it = data.links[li.dataset.key], msg = li.querySelector('.msg');
@@ -946,11 +964,19 @@
     else if (b.hasAttribute('data-unfix')) claimSet(li, { fixed_at: null });
   });
   // a line's menu shuts when the person looks elsewhere, and only one is open at a time
-  function shutMenus(but) { document.querySelectorAll('.ovf[open]').forEach(function (d) { if (d !== but) d.open = false; }); }
-  document.addEventListener('click', function (e) { shutMenus(e.target.closest && e.target.closest('.ovf')); });
+  function shutMenus(but) {
+    document.querySelectorAll('.ovf[open]').forEach(function (d) { if (d === but) return; d.open = false; if (PHONE.matches) GVC_SHEET.undress(); });   // at once, not at the toggle that follows: focus can't go back to a page still held
+  }
+  document.addEventListener('click', function (e) { shutMenus(e.target.closest && !e.target.classList.contains('sh-dim') && e.target.closest('.ovf')); });
+  // on a phone it slides up, with a title and a Close button; anything chosen in it puts it away
+  document.addEventListener('toggle', function (e) {
+    var d = e.target; if (!d.matches || !d.matches('.ovf') || !PHONE.matches) return;
+    if (d.open) GVC_SHEET.dress(d.querySelector('.ovf-m'), function () { shutMenus(); d.querySelector('summary').focus(); }, 'More');
+  }, true);
+  $('groups').addEventListener('click', function (e) { var b = PHONE.matches && e.target.closest('.ovf-m > button,.ovf-m > a'); if (b && (!b.hasAttribute('data-aside') || b.dataset.sure)) shutMenus(); }, true);   // Not ours and Ignore ask once more, in the same place
   document.addEventListener('keydown', function (e) {
     var d = e.key === 'Escape' && document.querySelector('.ovf[open]');
-    if (d) { d.open = false; d.querySelector('summary').focus(); }
+    if (d) { shutMenus(); d.querySelector('summary').focus(); }
   });
   $('groups').addEventListener('input', function (e) { if (e.target.matches('input.reason')) typing[lineKey(e.target.closest('.mline'))] = e.target.value; });
   $('groups').addEventListener('keydown', function (e) {

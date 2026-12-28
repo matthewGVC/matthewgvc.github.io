@@ -17,7 +17,7 @@ blank when Elliman, a zip typed here and the home's other listings don't all say
 
 ## The Errors page
 `workspace/match/index.html` is one list: each listing on the left, and beside it a short sentence for what is wrong with one button that fixes it. Everything else about a line (its full
-sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its More button; a link to paste is a **Copy link** button on the line. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
+sentence, who, since when, I'm on it, Dismiss, Ignore) is behind its More button, which slides up on a phone; from 721 to 1,100 pixels the address stands over its sentences instead of beside them. A link to paste is a **Copy link** button on the line. The short sentences are `brief` in `assets/js/asana-fix.js`; a line with none shows its own words. Developments, tasks no
 listing is linked to and roster differences are cards of their own below. An open listing Elliman's site has stopped showing has the line **Gone from Elliman** (M44, `match-check.js`), and its own page and the lists say "Not on Elliman since".
 
 A home whose Asana task sits in TJ New Dev with no Listing Status (M10) has one button, **Set it to TJ New Dev** (`listingStatus` in `assets/js/asana-fix.js`; migration 0068). It is the only status the workspace writes on a task that is already there, only into a blank, only

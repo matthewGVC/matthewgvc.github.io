@@ -84,7 +84,7 @@
         return '<li><a href="' + esc(href(x.row)) + '">' + esc(unitOf(x.row)) + '</a>' + (yr ? '<span>' + esc(yr) + '</span>' : '') + '</li>';
       }).join('') + '</ul></section>' : '';
     var sub = subLine(secs);
-    var html = '<div class="bd" id="bdMain"><header class="bd-head"><h1>' + esc(building.label || building.key || 'Building') + '</h1>' + (sub ? '<p class="bd-sub" id="bdSub">' + esc(sub) + '</p>' : '') + '</header>' +
+    var html = '<div class="bd" id="bdMain"><header class="bd-head">' + (S.pageAllowed('cheat') ? '<a class="bd-back" id="bdBack" href="../cheat-sheet/"><i class="ph ph-caret-left" aria-hidden="true"></i>Cheat Sheet</a>' : '') + '<h1>' + esc(building.label || building.key || 'Building') + '</h1>' + (sub ? '<p class="bd-sub" id="bdSub">' + esc(sub) + '</p>' : '') + '</header>' +
       (knownN ? secs.map(sectionHtml).join('') + hereHtml + beforeHtml + (S.can('editFacts') ? '<p class="bd-edit" id="bdEdit">To change a fact, open a listing above and change it on that listing\'s page.</p>' : '')
         : hereHtml + '<p class="bd-empty" id="bdNoFacts">' + (S.can('editFacts') ? 'Nothing on file yet. Open one of its listings and add what you learn: flip tax, financing, pets.' : 'Nothing on file for this building yet. If you learn something, tell your ops manager.') + '</p>' + beforeHtml) + '</div>';
     return { html: html, known: knownN, unknown: unkN, here: live.length, before: before.length };

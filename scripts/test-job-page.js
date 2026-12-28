@@ -1006,7 +1006,7 @@ function part(n) {
   check('archive: a development offers Archive, with its icon', [await text(p, '#archive'), await p.$$eval('#archive svg, #archive i.ph', e => e.length)], ['Archive', 1]);
   await openMore(p);
   await p.click('#archive');
-  check('archive: the first click only asks', [await text(p, '#archive'), t.saves.length, (await text(p, '#actMsg')).startsWith('Click again to archive')], ['Confirm archive?', 0, true]);
+  check('archive: the first click only asks', [await text(p, '#archive'), t.saves.length, (await text(p, '#arMsg')).startsWith('Click again to archive')], ['Confirm archive?', 0, true]);
   await p.click('#archive');
   await settle(p);
   s = t.saves[0] || {};
@@ -1699,7 +1699,7 @@ function part(n) {
     [true, 'https://drive.google.com/file/d/SS1/view']);
   check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('edited 6 · raws 2')], [true, true]);
   check('scan: floorplans from the stored names', await p.$$eval('#fpCard .ver', els => els.map(e => e.dataset.ver)), ['3', '2']);
-  check('scan: picks as names', [await text(p, '#phPicks .phh'), await p.$$eval('#phPicks [data-pk]', els => els.length)], ['Hero: Edits photo', 2]);
+  check('scan: picks as names', [await text(p, '#phPicks .phh'), await p.$$eval('#phPicks [data-pk]', els => els.length)], ['Hero: Edited photo', 2]);
   check('scan: doc card says when it was last read', (await text(p, '#docRec')).startsWith('Last read 11 Oct from the details doc'), true);
   check('scan: Drive never touched', await p.evaluate(() => [window.__driveLog.tree, window.__driveLog.read.length]), [0, 0]);
   {
@@ -2697,7 +2697,7 @@ function part(n) {
     t.T.folder_requests[0].status = 'working';
     await p.waitForSelector('[data-fstate="working"]');
     check('folder: working follows the request', await text(p, '[data-fstate]'), 'Making the folder');
-    Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', finished_at: new Date().toISOString(), result: { path: 'GVC - New York/Building Information/30 First Ave/2C', url: 'https://drive.google.com/drive/folders/NEW4', asana: { stepOpen: true } } });
+    Object.assign(t.T.folder_requests[0], { status: 'done', message: 'Made it.', finished_at: new Date().toISOString(), result: { path: 'GVC - New York/Building Information/30 First Ave/2C', url: 'https://drive.google.com/drive/folders/NEW4' } });
     Object.assign(t.T.properties.find(x => x.id === 'p4'), { drive_folder: 'GVC - New York/Building Information/30 First Ave/2C', folder_state: 'linked' });
     await p.waitForSelector('#folderCard [data-copy-folder]');
     await p.waitForTimeout(300);
@@ -2984,6 +2984,7 @@ function part(n) {
     check('More: a click outside it closes it', await p.$eval('#moreMenu', m => m.open), false);
     await p.click('#moreMenu > summary');
     await p.click('#archive');
+    check('More: Archive says what it does under its own button, inside the menu', await p.evaluate(() => { const m = document.querySelector('#arMsg'), r = m.getBoundingClientRect(), at = document.elementFromPoint(r.left + 5, r.top + r.height / 2); return [/^Click again to archive/.test(m.textContent), at === m, r.top >= document.querySelector('#archive').getBoundingClientRect().bottom - 1, document.querySelector('#actMsg').textContent]; }), [true, true, true, '']);
     check('More: Archive\'s first click only asks, and the menu stays open for the second click', [await text(p, '#archive'), await p.$eval('#moreMenu', m => m.open), t.saves.length], ['Confirm archive?', true, 0]);
     await p.click('h1');
     check('More: a click outside closes it again, and nothing was saved', [await p.$eval('#moreMenu', m => m.open), t.saves.length], [false, 0]);
@@ -4952,7 +4953,8 @@ function part(n) {
     /* the log's words */
     check('log: places by name, a check by its name, no ids, no "helper"', await p.evaluate(() => ['Moved up from 100-example-st-4a, 20-sample-ave-7b', 'Mismatch dismissed (M3): the seller agreed', 'Asana task 1201234567890123 ignored on the Match page', 'Backfill (review Sheet row 12)', 'Renamed in Asana by the helper (naming rule)', 'Price check M3']
       .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
-    check('log: ordinary words, dates and sums are left alone', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
+    check('log: ordinary words and sums are left alone, a date is written as everywhere else', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday 11 Dec to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
+    check('log: a field is called by its name, never its code', await p.evaluate(() => GVC_JP.log.plain('You typed Condop for propertyType; Asana says Cond-op.', {})), 'You typed Condop for property type; Asana says Cond-op.');
     check('log: who did it', await p.evaluate(() => [{ source: 'DE' }, { source: 'Asana' }, { source: 'Helper' }, { source: 'Helper', asked_by: 'Helper' }, { source: 'seed' }, { source: 'Matt', asked_by: 'Katie Cook' }, { source: 'Matt' }].map(GVC_JP.log.by)),
       ['Elliman', 'Asana', 'the workspace', 'the workspace', 'the workspace', 'Katie Cook', 'Matt']);
     await t.ctx.close();

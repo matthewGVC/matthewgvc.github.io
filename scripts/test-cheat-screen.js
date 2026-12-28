@@ -170,12 +170,14 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   p = t.page;
   let dr = await drawn(p);
   check('an agent with listings of her own: "Your listings", hers (in the list\'s own order), "All listings", the rest', flat(dr), ['Your listings', '2 Sample Court #2B', '9 Test Row #1', 'All listings', '1 Example Tower #4A']);
+  check('no line under a group\'s last row: both of hers side by side, and the one of the rest', await p.$$eval('#csList > li:not(.cs-gh)', l => l.map(e => getComputedStyle(e).boxShadow === 'none')), [true, true, true]);
   check('the headings are list items with no role of their own, so the options are still the only things read as listings', dr.filter(x => x.head).map(x => x.role), ['presentation', 'presentation']);
   check('no listing appears twice, and every live NYC listing is there', [new Set(dr.filter(x => x.row).map(x => x.slug)).size, dr.filter(x => x.row).length, await p.$$eval('#csList button', b => b.length)], [3, 3, 3]);
   check('the first thing in the list is a heading, and the buttons are still the options in order drawn', [await p.$eval('#csList', l => l.firstElementChild.className), await names(p)], ['cs-gh', ['2 Sample Court #2B', '9 Test Row #1', '1 Example Tower #4A']]);
   check('the count says 3 listings, live now', await text(p, '#csCount'), '3 listings, live now');
   check('with no listing open #csMain is empty and the old "Pick a listing" card is gone', [(await p.$eval('#csMain', e => e.innerHTML)).trim(), await p.$('.cs-hello'), (await bodyText(p)).includes('Pick a listing')], ['', null, false]);
   check('the list is open (not folded) with no listing chosen', [await p.$eval('#csFind', e => e.classList.contains('is-open')), await p.isVisible('#csList')], [false, true]);
+  await p.evaluate(() => { document.querySelector('#csSearch').value = ''; });
   // the arrow keys and Enter walk the buttons in the order drawn
   await p.focus('#csSearch');
   await p.press('#csSearch', 'Enter');

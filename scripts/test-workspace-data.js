@@ -138,6 +138,7 @@ check('stage dates from the change log; the first stage, with nothing before it,
   check('off the market: it still shows it was active, with no day for that', [off.steps, off.done], [['Pitch', 'Prep', 'Live', 'Off market'], { 'Off market': '2026-10-09' }]);
 }
 check('changeTitle: a piece made says so, never the field or the file\'s name', [W.changeTitle({ field: 'piece:showsheet', new_value: 'Showsheet - 9 Seen St - 2026-10-01.pdf', note: 'Showsheet made' }), W.changeTitle({ field: 'piece:brochure', new_value: 'x.pdf' })], ['Showsheet made', 'A piece was made']);
+check('changeTitle: a value saved again as it was is said once, never "1963 → 1963"', W.changeTitle({ field: 'yearBuilt', old_value: 1963, new_value: 1963 }), 'Year built set to 1963');
 check('pitch dates fold in', J('p1').done.Pitch, undefined);
 check('pitched date shown on the listing', J('p1').pitchedOn, '2026-06-08');
 check('step index', [J('p1').stageIdx, J('q1').stageIdx], [4, 0]);
@@ -391,7 +392,7 @@ const loose = W.looseMatch({
   ignoredGids: ['1501'] }, MC);
 check('loose: one DE-only line and one unlinked task', loose.map(l => [l.fixAt, l.item.code, l.item.job]), [['Asana', 'M2', 'DE listing 9101'], ['Asana', 'Link', '7 Lone Pl']]);
 check('loose: plain words and links', [loose[0].item.text, loose[0].item.deUrl, loose[1].item.text, loose[1].item.asanaUrl],
-  ['On DE, not in Asana. DE shows: Douglas Elliman: Test Agent.', 'https://www.elliman.com/x/9101', 'Asana task not linked: another task is linked to the listing at this address.', 'https://app.asana.com/0/0/1500']);
+  ['On DE, not in Asana. Its agent on DE: Test Agent.', 'https://www.elliman.com/x/9101', 'Asana task not linked: another task is linked to the listing at this address.', 'https://app.asana.com/0/0/1500']);
 const mgL = W.matchByJob([], [], loose);
 check('loose: one Not linked group, fixed in Asana', [mgL.map(g => g.kind), mgL[0].items.map(i => i.fixAt)], [['loose'], ['Asana', 'Asana']]);
 // Link by hand (tune-up A): each loose line says what it is, so the page can link it to a job or set it aside

@@ -32,6 +32,7 @@
 .cs-list{list-style:none;margin:0;padding:0;max-height:min(46vh,420px);overflow:auto;display:grid;gap:2px;grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .cs-list button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;min-height:48px;padding:8px 12px;border:0;border-radius:10px;background:none;text-align:left;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-text);cursor:pointer}
 .cs-list button small{font:500 12px/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
+.cs-list button small i{font-style:normal}
 .cs-list button:hover{background:var(--gvc-surface-2)}
 .cs-list button[aria-selected="true"]{background:var(--gvc-primary-bg);color:var(--gvc-primary-fg)}
 .cs-list button[aria-selected="true"] small{color:var(--gvc-primary-fg)}
@@ -135,6 +136,18 @@
   .cs-secs dt{font:500 .875rem/1.3 var(--gvc-font-body);letter-spacing:0;text-transform:none}
   .cs-half[data-half] > .cs-sellers{padding:0 14px;background:var(--gvc-card);border-radius:14px}
 }
+/* a computer's list: rows with an arrow, two across (Matt, 2026-12-28). The address never breaks: the neighborhood gives way first */
+@media screen and (min-width:721px){
+  .cs-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;padding:4px 16px;border-radius:14px;background:var(--gvc-card);box-shadow:var(--shadow-1)}
+  .cs-list li:not(.cs-gh,.cs-none,.cs-end){box-shadow:0 1px 0 var(--gvc-line)}
+  .cs-list button{flex-direction:row;align-items:center;gap:12px;min-height:50px;padding:8px;font-size:15px}
+  .cs-list button > span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cs-list button small{display:flex;flex:1 0 auto;justify-content:flex-end;font-size:13px;white-space:nowrap}
+  .cs-list button small i{flex:1 1 0;width:0;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:pre}
+  .cs-list button::after{content:"";flex:none;width:7px;height:7px;margin-right:4px;border:solid currentColor;border-width:2px 2px 0 0;opacity:.55;transform:rotate(45deg)}
+  .cs-gh,.cs-none{padding-left:8px}
+  .cs-list li.cs-end{box-shadow:none}
+}
 @media print{ .cs-sellers{display:none !important} .cs-find,.cs-ff,.cs-bar{display:none !important} }
 </style>
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
@@ -227,11 +240,14 @@
     if (off && ls.length && !heads[off]) heads[off] = 'Listings';
     state.shown = blds.concat(ls);
     if (state.active >= state.shown.length) state.active = 0;
+    // the homes on their group's last row, two to a row: no line under those
+    var starts = Object.keys(heads).map(Number).concat(0, state.shown.length).sort(function (a, b) { return a - b; });
+    var end = function (i) { var to = starts.find(function (n) { return n > i; }), from = starts.filter(function (n) { return n <= i; }).pop(); return Math.floor((i - from) / 2) === Math.floor((to - 1 - from) / 2) ? ' class="cs-end"' : ''; };
     $('csList').innerHTML = state.shown.length ? state.shown.map(function (r, i) {
       var gh = heads[i] ? '<li class="cs-gh" role="presentation">' + heads[i] + '</li>' : '';
-      if (r.building) return gh + '<li role="presentation"><button type="button" role="option" data-building="' + esc(r.id) + '"' + (i === state.active ? ' data-active="1"' : '') + ' aria-selected="' + (i === state.active && state.q ? 'true' : 'false') + '"><span>' + esc(r.label) + '</span><small>Building</small></button></li>';
-      var c = r.core || {}, place = [c.neighborhood, W.stageWord(r.stage, r.kind)].filter(Boolean).join(' · ');   // a rental's stages in its own words, as on the Overview
-      return gh + '<li role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '>' + (PHONE.matches ? GVC_PHOTO.html({ name: nameOf(r), cover: (state.pics[r.id] || {}).cover }, { w: 240 }) : '') + '<span>' + esc(nameOf(r)) + '</span><small>' + esc(place) + '</small></button></li>';
+      if (r.building) return gh + '<li' + end(i) + ' role="presentation"><button type="button" role="option" data-building="' + esc(r.id) + '"' + (i === state.active ? ' data-active="1"' : '') + ' aria-selected="' + (i === state.active && state.q ? 'true' : 'false') + '"><span>' + esc(r.label) + '</span><small>Building</small></button></li>';
+      var c = r.core || {}, stage = W.stageWord(r.stage, r.kind), place = (c.neighborhood ? '<i>' + esc(c.neighborhood) + (stage ? ' · ' : '') + '</i>' : '') + esc(stage || '');   // a rental's stages in its own words, as on the Overview
+      return gh + '<li' + end(i) + ' role="presentation"><button type="button" role="option" data-slug="' + esc(r.slug) + '" aria-selected="' + (r.slug === state.slug || (!state.slug && i === state.active && state.q) ? 'true' : 'false') + '"' + (i === state.active ? ' data-active="1"' : '') + '>' + (PHONE.matches ? GVC_PHOTO.html({ name: nameOf(r), cover: (state.pics[r.id] || {}).cover }, { w: 240 }) : '') + '<span>' + esc(nameOf(r)) + '</span><small>' + place + '</small></button></li>';
     }).join('') : '<li class="cs-none">' + (state.q ? 'No New York listing matches that.' : 'No New York listings to show.') + '</li>';
     $('csCount').textContent = ls.length + ' listing' + (ls.length === 1 ? '' : 's') + (state.closed ? ', sold and archived too' : ', live now');
   }

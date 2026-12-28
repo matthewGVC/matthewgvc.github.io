@@ -784,7 +784,7 @@ function part(n) {
   await put(o.page, { features: Array.from({ length: 70 }, (x, i) => 'Feature number ' + (i + 1)).join('\n'), blurb: LONG + LONG, address: 'A Very Long Address Name Indeed '.repeat(8) });
   pay = await payload(o);
   check('cut: a brochure too full is still made, and says all three', [!!pay.state, whats(pay)], [true, ['The address on the cover runs too high, so the top of it may be hard to read.',
-    'The end of the description is cut off on page 3.', 'The last features are cut off on page 3.']]);
+    'The end of the description is cut off on The Property page.', 'The last features are cut off on The Property page.']]);
   check('cut: the same three the page itself warns of', await o.page.$$eval('#warnAddr, #warnBlurb, #warnFeats', e => e.map(x => x.hidden)), [false, false, false]);
   await put(o.page, { blurb: s0.blurb, address: s0.address });   // the job's own facts back: only the features are the sheet's to save
   await o.page.click('#btnPiecePdf'); await o.page.waitForTimeout(300);

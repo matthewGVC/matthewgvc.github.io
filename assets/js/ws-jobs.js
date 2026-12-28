@@ -5,12 +5,13 @@
    with a chip for each other live deal and its past deals counted. A place
    shows when any of its deals passes the filters. Our own purchases stay off.
    Scope (stage 8): jobs are built, then cut with GVC_SEES' inList; the sync badges are Matt's alone; the Errors count is the lines this person sees.
-   Needs: property-library.js, roster.js, who-sees.js, workspace-data.js, places.js, workspace-shell.js.
+   On a phone the table is a list of its own (phoneList): one group at a time, as rows or as photo cards.
+   Needs: photo.js, property-library.js, roster.js, who-sees.js, workspace-data.js, places.js, workspace-shell.js.
    ============================================================ */
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_SEEK', 'GVC_PHOTO'];
   var GATE = document.getElementById('gate'), BOARD = document.getElementById('board');
   if (!window.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The listings couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); return; }
   if (GVC_SHELL.missing(NEEDS).length) { GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The listings couldn\'t load', needs: NEEDS }); return; }
@@ -36,7 +37,7 @@
     stage: function (j) { var i = (W.STAGES || []).indexOf(j.stage); return i === -1 ? 999 : i; },
     price: function (j) { return num(j.price); },
     agents: function (j) { return (agentsOf[j.id] || []).join(', ').toLowerCase(); },
-    de: function (j) { return W.deLabel(j.deStatus) || ''; },
+    de: function (j) { return deWord(j); },
     posts: function (j) { var p = postsBy[j.id]; return p ? p.posted.length : 0; }   // as the cell shows it
   };
   function heads() {
@@ -58,6 +59,11 @@
     var again = $('heads').querySelector('button[data-sort="' + k + '"]'); if (again) again.focus();
   });
   var today = W.today();
+  /* a phone's: the groups a deal moves through, one at a time, the first with something in it until one is picked */
+  var PHONE = window.matchMedia('(max-width:720px)');
+  var GROUPS = [['live', 'Active'], ['contract', 'In a deal'], ['prep', 'Prep'], ['pitch', 'Pitches'], ['other', 'Other']];
+  function groupOf(j) { return j.type === 'pitch' ? 'pitch' : j.stage === 'Live' ? 'live' : j.stage === 'Prep' ? 'prep' : j.stage === 'Accepted offer' || j.stage === 'In contract' ? 'contract' : 'other'; }
+  var asCards = false; try { asCards = localStorage.getItem('gvc.resell.cards') === '1'; } catch (e) { /* a list */ }
   var TYPES = [['', 'All'], ['listing', 'Listings'], ['pitch', 'Pitches']];
   $('si').innerHTML = I('search');
   var shell = GVC_SHELL.mount({});
@@ -121,6 +127,8 @@
     if (!btns || !btns.some(function (b) { return b[0] === f.market; })) f.market = '';
     $('mkt').innerHTML = btns ? btns.map(function (b) { return '<button type="button" aria-pressed="' + (b[0] === f.market) + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') : '';
     $('mkt').hidden = !btns;
+    $('mktPickL').hidden = !btns;   // the same choice on a phone, as its own list
+    $('mktPick').innerHTML = (btns || []).map(function (b) { return '<option value="' + b[0] + '"' + (b[0] === f.market ? ' selected' : '') + '>' + (b[0] ? esc(GVC_MARKETS.name(b[0])) : b[1] + ' markets') + '</option>'; }).join('');
   }
   function postsCell(p) {
     if (!p || (!p.posted.length && !p.coming.length)) return '<span class="soft">0</span>';
@@ -137,6 +145,8 @@
     return '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(j.phase || j.stage) + '</span>' + (more || '') +
       '<div class="track"><i class="' + (j.chip === 'contract' ? 'c' : '') + '" style="width:' + pctv + '%"></i></div>';
   }
+  /* Elliman's status, or since when it has not shown a home it had (M44): the last status it gave is out of date then */
+  function deWord(j) { return W.offElliman(j).replace(/^Not on Elliman/, 'Gone') || W.deLabel(j.deStatus) || ''; }
   function rows(all, js) { return GVC_PLACES.shown(all, js, visibleRows()); }
   function pass(j) {
     return (!f.market || j.market === f.market) && (!f.type || j.type === f.type || (f.type === 'listing' && j.type === 'rental')) && (!f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || ''].concat(agentsOf[j.id] || []).join(' ')));
@@ -148,10 +158,48 @@
     var bad = (j.sync || []).filter(function (b) { return b.ok === false && b.src !== 'Elliman' && b.src !== 'DE'; });
     return bad.length ? '<small class="nm-w">' + esc(bad.map(function (b) { return b.src + ': ' + b.why; }).join(' · ')) + '</small>' : '';
   }
+  function byName(a, b) { return String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true }); }
+  /* late first, then the soonest date, then the newest "since" */
+  function byDate(a, b) {
+    var x = W.closingDate(a, today) || {}, y = W.closingDate(b, today) || {}, r = function (k) { return k.kind === 'late' ? 0 : k.on && k.on >= today ? 1 : 2; };
+    var p = r(x), q = r(y), m = String(x.on || ''), n = String(y.on || '');
+    return (p - q) || (m === n ? 0 : !m ? 1 : !n ? -1 : (m < n ? -1 : 1) * (p === 2 ? -1 : 1)) || byName(a, b);
+  }
+  var PHONE_SORT = { date: byDate, name: byName, price: function (a, b) { var x = num(a.price) || 0, y = num(b.price) || 0; return y - x || byName(a, b); } };
+  function phoneList(all) {
+    var inM = rows(all, all.filter(function (j) { return !f.market || j.market === f.market; })), n = {};
+    inM.forEach(function (g) { var k = groupOf(g.lead); n[k] = (n[k] || 0) + 1; });
+    var has = GROUPS.filter(function (G) { return n[G[0]]; }), on = f.grp || (has[0] || GROUPS[0])[0];
+    $('grps').innerHTML = GROUPS.filter(function (G) { return G[0] !== 'other' || n.other || on === 'other'; }).map(function (G) { return '<button type="button" data-v="' + G[0] + '" aria-pressed="' + (G[0] === on) + '">' + G[1] + ' ' + (n[G[0]] || 0) + '</button>'; }).join('');
+    $('mktPick').value = f.market; var o = $('mktPick').selectedOptions[0]; $('mktNow').textContent = o ? o.textContent : '';
+    $('srtPick').value = f.by || 'date'; $('srtNow').textContent = $('srtPick').selectedOptions[0].textContent;
+    var cards = asCards && on !== 'pitch';
+    $('viewBtn').hidden = on === 'pitch'; $('viewBtn').innerHTML = '<i class="ph ph-' + (cards ? 'rows' : 'squares-four') + '" aria-hidden="true"></i>'; $('viewBtn').setAttribute('aria-label', cards ? 'Show as a list' : 'Show as photos');
+    var gs = inM.filter(function (g) { return groupOf(g.lead) === on; }).sort(function (a, b) { return (PHONE_SORT[f.by] || byDate)(a.lead, b.lead); });
+    $('list').innerHTML = !gs.length ? '<div class="empty">' + (all.length ? '<b>Nothing here</b><button class="b" type="button" data-clear>Show every market</button>' : '<b>No listings yet</b>' + (S.can('folders') ? '<a class="link" href="../add-place/">Add a property/building</a>' : 'They show here once one is started.')) + '</div>'
+      : '<div class="' + (cards ? 'hcs' : 'rss') + '">' + gs.map(function (g) { return phoneRow(g, cards); }).join('') + '</div>';
+  }
+  function phoneRow(g, card) {
+    var j = g.lead, pitch = j.type === 'pitch', d = pitch ? { text: j.pitchedOn ? 'Pitched ' + W.fmtDay(j.pitchedOn) : '', tone: '' } : W.dateLine(j, today), el = pitch ? null : W.ellimanWord(j);
+    var g1 = groupOf(j), what = [g1 === 'contract' || g1 === 'other' ? j.phase || j.stage : '', !f.market && !(S.markets && S.markets.length === 1) && !j.place ? j.market : '', j.type === 'rental' ? 'Rental' : '', W.roomsOf(j).replace(/^s/, 'S'), j.place, W.alsoRentWord(j, shell.rentals), g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(', ');
+    var more = g.live.filter(function (x) { return x !== j; }).map(function (x) { return '<span class="chip ' + x.chip + '">' + esc(GVC_PLACES.dealWord(x)) + '</span>'; }).join('');
+    var faces = (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '', pic = GVC_PHOTO.html({ name: j.name, cover: j.cover }, { w: 240 });
+    var name = '<b data-raw>' + esc(j.name) + '</b>', tail = (d.text ? '<span class="pj-d ' + d.tone + '">' + esc(d.text) + '</span>' : '') + (el ? '<span class="rs-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</span>' : '') + (S.syncs ? warnOf(j) : '');
+    if (card) return '<a class="hc" href="../' + esc(j.href) + '">' + pic + faces + '<span class="hc-n">' + name + more + '</span><span class="pj-m">' + esc([j.price, what].filter(Boolean).join(', ')) + '</span>' + tail + '</a>';
+    return '<a class="rs" href="../' + esc(j.href) + '">' + pic + '<span class="rs-b"><span class="rs-n">' + name + (j.price ? '<span>' + esc(j.price) + '</span>' : '') + '</span><small>' + esc(what) + '</small>' + tail + more + faces + '</span></a>';
+  }
+  PHONE.addEventListener('change', function () { if (data) render(); });
+  $('grps').addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b) return; f.grp = b.dataset.v; render(); $('grps').querySelector('[aria-pressed="true"]').focus(); });
+  $('mktPick').addEventListener('change', function () { f.market = this.value; if (data) { paintMarkets(); render(); } });
+  $('srtPick').addEventListener('change', function () { f.by = this.value; if (data) render(); });
+  $('viewBtn').addEventListener('click', function () { asCards = !asCards; try { localStorage.setItem('gvc.resell.cards', asCards ? '1' : ''); } catch (e) { /* for this visit */ } render(); });
+  $('list').addEventListener('click', function (e) { if (e.target.closest('[data-clear]')) { f.market = ''; f.grp = ''; paintMarkets(); render(); } });
+
   function render() {
     GVC_SEEK.keep(f);
     // live deals only: a closed one (Sold, Rented, Off market) is under the Overview's Show archived
     var all = built().filter(mine).filter(function (j) { return !j.closed; });
+    if (PHONE.matches) phoneList(all);
     // built once, then updated in place so a keyboard user keeps focus on the button they pressed
     if (TYPES.length && !$('typ').children.length) $('typ').innerHTML = TYPES.map(function (t) { return '<button type="button" data-v="' + t[0] + '">' + t[1] + '<span class="n"></span></button>'; }).join('');
     TYPES.forEach(function (t, i) {
@@ -174,13 +222,13 @@
       var j = g.lead, small = [j.place || (j.folder ? '' : 'No folder linked'), W.alsoRentWord(j, shell.rentals), g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
       var more = g.live.filter(function (d) { return d !== j; }).map(function (d) { return ' <span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
       var ag = agentsOf[j.id] || [];
-      return '<tr><td class="nm"><a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc(small) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +
+      return '<tr><td class="nm">' + (PHONE.matches ? '' : GVC_PHOTO.html({ name: j.name, cover: j.cover }, { w: 240 })) + '<a href="../' + esc(j.href) + '">' + esc(j.name) + '</a><small>' + esc(small) + '</small>' + (S.syncs ? warnOf(j) : '') + '</td>' +
         td('type', esc(TYPE_WORD[j.type])) + td('market', esc(j.market)) +
         '<td class="stg" data-label="Stage">' + stageCell(j, more) + '</td>' +
         td('price', j.price ? esc(j.price) : '<span class="soft">Not set</span>', 'price') +
         td('agents', (j.agentIds || []).length ? window.GVC_FACES(j.agentIds) : ag.length ? '<span class="soft">' + esc(ag.join(', ')) + ' (from Asana)</span>' : '<span class="soft">Not set</span>') +
         td('posts', j.type === 'pitch' ? '' : postsCell(postsBy[j.id]), 'posts') +
-        td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(W.deLabel(j.deStatus) || 'Not on DE') + '</span>' : '') + '</tr>';
+        td('de', W.deLabel(j.deStatus) || j.type !== 'pitch' ? '<span class="chip">' + esc(deWord(j) || 'Not on DE') + '</span>' : '') + '</tr>';
     }).join('') : '<tr><td colspan="' + cols().length + '" class="empty">' + (all.length ? '<b>Nothing here matches</b>A home in a development is under <a class="link" href="../new-dev/">New Dev</a>. <button class="b" type="button" data-clear>Show everything</button>' : '<b>No listings yet</b>' + (S.can('folders') ? '<a class="link" href="../add-place/">Add a property/building</a>' : 'They show here once one is started.')) + '</td></tr>';
     $('count').textContent = rs.length + ' of ' + rows(all, all).length + ' listings';
     var tl = W.taskFlags(all);
@@ -205,7 +253,10 @@
   function addPlaceLink() {
     var a = $('addPlace');
     if (!a || !window.GVC_SEES) return;
-    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_SEES.can(me, 'folders')); }, function () { /* no link */ });
+    P.whoAmI().then(function (me) { a.hidden = !(me && GVC_SEES.can(me, 'folders'));
+      if (a.hidden || $('addTop')) return;
+      var t = document.createElement('a'); t.id = 'addTop'; t.className = 'ph-add ph-only'; t.href = a.getAttribute('href'); t.setAttribute('aria-label', a.textContent); t.innerHTML = '<i class="ph ph-plus" aria-hidden="true"></i>';
+      $('wsSearchBtn').before(t); }, function () { /* no link */ });
   }
   if (P.signedIn()) { $('board').hidden = false; if (window.GVC_SKEL) { $('rows').innerHTML = '<tr><td colspan="' + cols().length + '" id="rowsWait"></td></tr>'; GVC_SKEL.show($('rowsWait'), 'table', 8); } load(); addPlaceLink(); }
   else {

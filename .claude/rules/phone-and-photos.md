@@ -20,6 +20,9 @@ carries `ph-only`.
 - **No phone, email or text buttons on an agent's card, on any page.**
 - **The Overview** draws rows on a computer and cards on a phone from the same list (`row()` in `workspace/index.html`). Only a photo is drawn large, never a number. The tile "To fix in Errors"
   counts lines, as the badge on More and the Errors page do; the computer's card names listings. Who has what is for the people who see every listing in their states.
+- **Resell** is a table on a computer (`#rows`) and a list on a phone (`phoneList` in `assets/js/ws-jobs.js`): one group at a time, as rows or as photo cards, which that phone remembers. The
+  posts count is on the listing's own page there, not on its row. The words for a date and for Elliman's status come from `dateLine` and `ellimanWord` in `workspace-data.js`, on every list.
+- **Up and down** on a listing's page go through the list it was opened from (`data-turn` on the list; `gvc.turn` for that tab only). Back still goes to the list.
 - **The tour**: a step may name a phone's place too (`phone:`); the first one on screen is used.
 
 **Photos.** Elliman's photos are up to 1.8 MB, so a list never loads one. After a good 7:00 Elliman read, `helper/de/cover-copies.js` puts copies 240, 480 and 960 wide in the public

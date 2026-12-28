@@ -273,12 +273,19 @@
      A disclosure button (fold.js) and what it opens. o: { key, title, val, cls: '' | ' soon' (the value's colour), stale, off (not there
      yet), body, acts, slot (what another module draws inside it), into (a row that is not there yet opens for its slot), pitch }.
      A row with nothing inside for this person is plain text. */
+  /* of these four, the ones that are made stand first, as small pictures: the same button and the same panel, the panel opening under them all.
+     One not made yet is a row with the rest, so there is never an empty frame */
+  var PICS = ['photos', 'showsheet', 'floorplan', 'video'];
   function row(ctx, o) {
     var esc = ctx.esc, fold = (o.pitch ? 'kit-pitch-' : 'kit-') + o.key, more = !!(o.body || o.acts || (o.slot && (!o.off || o.into)));
     var line = '<i class="ph ph-' + ICON[o.key] + '" aria-hidden="true"></i><b>' + esc(o.title) + '</b><span class="ln-v' + (o.cls || '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '>' + esc(o.val) + '</span>';
     var cls = 'ln kt-row' + (o.off ? ' off' : '');
+    if (!o.pitch && !o.off && PICS.indexOf(o.key) !== -1) {
+      cls = 'kt-row kt-tile';
+      line = '<span class="kt-pic' + (o.key === 'photos' ? '' : ' fit') + '" aria-hidden="true"><i class="ph ph-' + (o.key === 'video' ? 'play' : ICON[o.key]) + '"></i>' + (o.pic || '') + '</span><b>' + esc(o.title) + '</b><span class="ln-v' + (o.cls || '') + '">' + esc(o.val) + '</span>';
+    }
     return '<div class="kt' + (o.stale ? ' stale' : '') + '" data-kit="' + esc(o.key) + '">' +
-      (more ? '<button class="' + cls + '" type="button"' + JP.fold.attrs(fold) + '>' + line + '<i class="ph ph-caret-right ln-go" aria-hidden="true"></i></button>' : '<div class="' + cls + '">' + line + '</div>') +
+      (more ? '<button class="' + cls + '" type="button"' + JP.fold.attrs(fold) + '>' + line + (cls.indexOf('kt-tile') === -1 ? '<i class="ph ph-caret-right ln-go" aria-hidden="true"></i>' : '') + '</button>' : '<div class="' + cls + '">' + line + '</div>') +
       JP.fold.panel(more ? fold : fold + '-off', (o.body ? '<div class="kt-body">' + o.body + '</div>' : '') + (o.acts ? '<div class="kt-menu">' + o.acts + '</div>' : '') +
         (o.slot !== undefined ? '<div class="kt-slot" data-slot="' + esc(o.key) + '">' + o.slot + '</div>' : ''), false, ' class="kt-in"') + '</div>';
   }
@@ -290,6 +297,15 @@
   /* the row's word for a piece that is there: when it was made or last saved */
   function dayOf(ctx, v) { return (v && ctx.W.fmtDay(typeof v === 'number' ? new Date(v).toISOString() : v)) || ''; }   // with its year when that isn't this one
   function dayWord(ctx, v) { return dayOf(ctx, v) || 'On Drive'; }
+
+  /* the small picture itself: the home's photo as our lists show it, and on a computer with Drive connected the showsheet's first page and the plan, read from Drive.
+     Without one the icon under it is what shows */
+  function picOf(ctx, key, live) {
+    var P = global.GVC_PHOTO, whole = (ctx.row.de || {}).cover, at = key === 'photos' && P ? P.src(whole, 480) : '', cur = current[key];
+    if (at) return '<img src="' + ctx.esc(at) + '" alt="" data-whole="' + ctx.esc(whole) + '" loading="lazy" onerror="var w=this.dataset.whole;if(w){delete this.dataset.whole;this.src=w}else this.remove()">';   // no small copy yet: Elliman's own
+    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || global.matchMedia('(max-width:720px)').matches) return '';
+    return JP.photos.small(ctx, cur.path);
+  }
 
   /* one row of a pitch's card: its pieces' lines and actions, nothing when none applies */
   function pitchRow(ctx, key, title, tool) {
@@ -410,7 +426,7 @@
     var has = !!cur || made || there;
     // saved by hand: nobody can say it is current, and on a finished job nobody sends it
     var unsure = there && !made && !ctx.docsUnread && !ctx.W.isArchived(ctx.row);
-    return { title: title, done: done, has: has, html: function (slot) { return row(ctx, { key: key, title: title, stale: stale || (!ctx.slim && !!x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')), off: !has && !asked && !stale,
+    return { title: title, done: done, has: has, html: function (slot) { return row(ctx, { key: key, pic: key === 'showsheet' ? picOf(ctx, key, live) : '', title: title, stale: stale || (!ctx.slim && !!x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')), off: !has && !asked && !stale,
       val: asked || (stale ? 'Out of date' : !has ? 'Not made' : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', may be old' : '')), cls: stale && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
       body: ctx.slim && !has ? '' : lines + asanaLines(ctx, x, has) }); } };
   }
@@ -481,7 +497,7 @@
     // not there yet, but something is behind it: Make Floorplan or a version written down, the photos that aren't finished ones, a hero or a pick
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
-    return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
+    return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
       val: !has ? (unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into,
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
@@ -519,7 +535,9 @@
       }).join('') + '</ul></div>' }));
     }
     if (slots.files) last.push(row(ctx, { key: 'files', title: 'More in the Drive folder', val: slots.filesWord || '', slot: slots.files }));
-    return { html: columns(Object.keys(ICON).filter(function (k) { return by[k]; }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
+    var isPic = function (k) { return PICS.indexOf(k) !== -1 && /\bkt-tile\b/.test(by[k] || ''); };
+    var pics = PICS.filter(isPic).map(function (k) { return by[k]; }).join('');
+    return { html: (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
       made: made, all: judgeAll(ctx, pieces, live) };
   }
 

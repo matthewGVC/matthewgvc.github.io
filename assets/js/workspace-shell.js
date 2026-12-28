@@ -324,9 +324,17 @@
       ticking = false;
       var h = main && main.querySelector('h1'), r = h && h.getClientRects().length ? h.getBoundingClientRect() : null, away = r ? r.bottom < 52 : global.scrollY > 8;
       top.classList.toggle('scrolled', away);
-      var t = away && r ? h.textContent.trim() : ''; if (t && titleEl.textContent !== t) titleEl.textContent = t;
+      var t = away && r ? (h.querySelector('[data-name]') || h).textContent.trim() : ''; if (t && titleEl.textContent !== t) titleEl.textContent = t;
     }
     global.addEventListener('scroll', function () { if (!ticking && global.innerWidth <= 720) { ticking = true; global.requestAnimationFrame(paintTitle); } }, { passive: true });
+
+    /* a list a person opened a home from ([data-turn]) is kept for this tab, so a phone's page for it can go to the one before and after */
+    doc.addEventListener('click', function (e) {
+      var a = e.target.closest && e.target.closest('[data-turn] a[href*="job/?"]'); if (!a) return;
+      var seen = {}, xs = [].map.call(a.closest('[data-turn]').querySelectorAll('a[href*="job/?"]'), function (x) { return [new URL(x.href).search, (x.querySelector('b') || x).textContent.trim()]; })
+        .filter(function (x) { return !seen[x[0]] && (seen[x[0]] = 1); });
+      try { global.sessionStorage.setItem('gvc.turn', JSON.stringify(xs)); } catch (x) { /* private window: no turning */ }
+    }, true);
 
     var shell = { readOnly: true };
     /* the Elliman rentals of homes for sale (GVC_WS.alsoRent), read only when `jobs`, what this person sees, holds a sale it could apply to.
@@ -505,7 +513,7 @@
           var o = { href: j.href, market: j.market, town: j.type === 'development' ? (j.facts && j.facts.town) || '' : c.town || c.city || '' };
           if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
-          else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].join(' '); }
+          else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', j.stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, j.stage].concat(small() && global.GVC_AGENT ? (c.agentIds || []).map(function (id) { return (global.GVC_AGENT(id) || {}).name; }) : []).join(' '); }   // on a phone it stands in for Resell's own search, which finds a home by its agent
           // what it goes by: the name it is drawn with and its own address. The rest of `hay` (town, state, a lot's houses) is found but ranks below
           o.names = (j.type === 'development' || j.type === 'pitch' ? j.name || '' : [o.name, p && p.label, c.address, c.unit].join(' ')).toLowerCase();
           o.hay = o.hay.toLowerCase();

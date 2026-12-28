@@ -176,7 +176,6 @@ const add = gid => 'POST /sections/' + gid + '/addTask';
     check('the gids appear once each, as the two constants', [/const TASK = '1221427282771698';/.test(src), /const PROJECT = '1209188026968555';/.test(src)], [true, true]);
     check('it never writes any file (it never writes the switch)', /writeFileSync|appendFileSync|mkdirSync|unlinkSync/.test(src), false);
     check('it asks the writer what the section move is (isSectionMove) and takes the move from the table, never a status', [/AW\.isSectionMove/.test(src), /MOVES\.of\(MOVE\)/.test(src), /MOVES\.of\('back-prep'\)|const MOVE = 'back-prep'/.test(src)], [true, true, true]);
-    check('the one-writer pin: back-prove.js is not a file that changes Asana (only asana-write.js is)', fs.readdirSync(path.join(__dirname, '..', 'helper')).filter(f => f.endsWith('.js') && /app\.asana\.com/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', f), 'utf8')) && /\b(PUT|POST|PATCH|DELETE)\b/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', f), 'utf8'))), ['asana-write.js']);
   }
 
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

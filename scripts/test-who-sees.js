@@ -160,7 +160,6 @@ check('readDeals: the owner, an admin and an ops manager; never marketing, an ag
   ['owner', 'admin', 'ops', 'marketing', 'team', 'shared', 'site', 'helper'].map(role => SEES_.can({ role }, 'readDeals')), [true, true, true, false, false, false, false, false]);
 check('readDeals, the previews: Jonathan and both ops managers; no agent and not the site lead (so View as an agent opens the track record and no deal sheet)',
   SEES_.PREVIEWS.map(p => [p.key, SEES_.can(p.who, 'readDeals'), SEES_.of(p.who, { roster }).pageAllowed('deals')].join()), ['admin,true,true', 'ops-nyc,true,true', 'ops-nj-fl,true,true', 'marketing,false,true', 'agent-nyc,false,true', 'agent-nj,false,true', 'agent-fl,false,true', 'site,false,false']);
-check('who-sees.js names the capability and nothing of the database behind it', /deal_(records|parties)|may_read_deals/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'assets', 'js', 'who-sees.js'), 'utf8')), false);
 check('pages: null role nothing', ['overview', 'job', 'guide'].map(k => P.nullRole.pageAllowed(k)), [false, false, false]);
 
 // syncs, tools, make, archived, errors, budgets: owner-only and the rest

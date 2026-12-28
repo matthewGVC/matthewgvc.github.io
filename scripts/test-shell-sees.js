@@ -148,7 +148,7 @@ async function search(t, q) {
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 3;
-const PART_OF = [3, 3, 1, 3, 3, 3, 3, 2, 2, 1];
+const PART_OF = [3, 3, 1, 1, 3, 2, 2, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -168,13 +168,25 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
     const els = ['wsSyncMini', 'wsSyncBox', 'wsSync'].map(id => document.getElementById(id)).concat([].slice.call(document.querySelectorAll('.sync-row')));
     return { n: els.length, allHidden: els.every(e => e && e.hidden && getComputedStyle(e).display === 'none'), noneHidden: els.every(e => e && !e.hidden), present: !!document.getElementById('wsFootSync') && !!document.getElementById('wsFootAsana') && !!document.getElementById('wsDrive') };
   });
-  /* ---------- each view's nav, and the phone bar's grid ---------- */
+  /* ---------- each view's nav, footer, sync rows and account menu (one load of the Overview), and the phone bar's grid ---------- */
   if (part(0)) {
+  const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
+  const PLAT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Platforms we use: every person, not the shared sign-in
+  const DEALS = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Track record (R5): every person, not the shared sign-in
   for (const who of Object.keys(WHO)) {
     t = await open(browser, { who });
     await go(t, 'overview');
     check(who + ': nav', await navIds(t.page), NAVS[who]);
     check(who + ': the page shows', (await mainState(t.page)).shown, true);
+    // the footer: Guide and Tasks only where they lead somewhere
+    const f = await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => [a.dataset.foot, a.hidden, getComputedStyle(a).display === 'none']));
+    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links, ' + (PLAT[who] ? 'and' : 'nor') + ' Platforms, ' + (DEALS[who] ? 'and' : 'and no') + ' Deal records', f, [['guide', !FOOT[who], !FOOT[who]], ['platforms', !PLAT[who], !PLAT[who]], ['deals', !DEALS[who], !DEALS[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
+    // the sync rows, Sync now, the sync button; Drive in the account menu (the menu is opened last)
+    const s = await syncState(t.page);
+    check(who + ': sync elements ' + (who === 'matt' ? 'shown' : 'hidden, kept in the page'), [s.n, who === 'matt' ? s.noneHidden : s.allHidden, s.present], [6, true, true]);
+    await t.page.click('#wsMe');
+    const drive = await t.page.$eval('#wsMenuDrive', e => e.textContent).catch(() => null);
+    check(who + ': Drive in the account menu ' + (who === 'matt' ? 'not' : ''), who === 'matt' ? drive : /Drive/.test(drive || ''), who === 'matt' ? null : true);
     check(who + ': no page errors', t.log.errors, []);
     await t.ctx.close();
     t = await open(browser, { who, viewport: { width: 390, height: 800 } });
@@ -185,6 +197,10 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
     check(who + ': phone bar: no tab label is cut off (the whole name shows, scrollWidth <= clientWidth), each tab >= 44px tall', labels.filter(l => l.shown !== l.title || !l.fits || l.h < 44), []);
     await t.ctx.close();
   }
+  t = await open(browser, { who: null });
+  await go(t, 'overview');
+  check('no role: footer has no Guide, Platforms, Deal records or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true, true, true]);
+  await t.ctx.close();
   }
 
   /* ---------- nothing drawn before whoAmI resolves ---------- */
@@ -277,40 +293,8 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   await t.ctx.close();
   }
 
-  /* ---------- the footer: Guide and Tasks only where they lead somewhere ---------- */
-  if (part(3)) {
-  const FOOT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 0, nicole: 0, shared: 0 };
-  const PLAT = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Platforms we use: every person, not the shared sign-in
-  const DEALS = { matt: 1, jonathan: 1, sydney: 1, ayuen: 1, karl: 1, james: 1, katie: 1, nicole: 1, shared: 0 };   // Track record (R5): every person, not the shared sign-in
-  for (const who of Object.keys(WHO)) {
-    t = await open(browser, { who });
-    await go(t, 'overview');
-    const f = await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => [a.dataset.foot, a.hidden, getComputedStyle(a).display === 'none']));
-    check(who + ': footer ' + (FOOT[who] ? 'has' : 'has no') + ' Guide and Tasks links, ' + (PLAT[who] ? 'and' : 'nor') + ' Platforms, ' + (DEALS[who] ? 'and' : 'and no') + ' Deal records', f, [['guide', !FOOT[who], !FOOT[who]], ['platforms', !PLAT[who], !PLAT[who]], ['deals', !DEALS[who], !DEALS[who]], ['tasks', !FOOT[who], !FOOT[who]]]);
-    await t.ctx.close();
-  }
-  t = await open(browser, { who: null });
-  await go(t, 'overview');
-  check('no role: footer has no Guide, Platforms, Deal records or Tasks link', await t.page.$$eval('.foot-links a[data-foot]', as => as.map(a => a.hidden)), [true, true, true, true]);
-  await t.ctx.close();
-  }
-
-  /* ---------- the sync rows, Sync now, the sync button; Drive in the account menu ---------- */
-  if (part(4)) {
-  for (const who of Object.keys(WHO)) {
-    t = await open(browser, { who });
-    await go(t, 'overview');
-    const s = await syncState(t.page);
-    check(who + ': sync elements ' + (who === 'matt' ? 'shown' : 'hidden, kept in the page'), [s.n, who === 'matt' ? s.noneHidden : s.allHidden, s.present], [6, true, true]);
-    await t.page.click('#wsMe');
-    const drive = await t.page.$eval('#wsMenuDrive', e => e.textContent).catch(() => null);
-    check(who + ': Drive in the account menu ' + (who === 'matt' ? 'not' : ''), who === 'matt' ? drive : /Drive/.test(drive || ''), who === 'matt' ? null : true);
-    await t.ctx.close();
-  }
-  }
-
   /* ---------- the Errors count, kept per signed-in user ---------- */
-  if (part(5)) {
+  if (part(3)) {
   const st = { who: 'ayuen' };
   t = await open(browser, { state: st });
   await go(t, 'overview');
@@ -330,7 +314,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   }
 
   /* ---------- Ctrl K ---------- */
-  if (part(6)) {
+  if (part(4)) {
   t = await open(browser, { who: 'katie' });
   await go(t, 'overview');
   let hrefs = await search(t, 'soldave');
@@ -409,7 +393,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   }
 
   /* ---------- "View as": the owner looks at the workspace as a teammate would see it (who-sees.js PREVIEWS) ---------- */
-  if (part(7)) {
+  if (part(5)) {
   const KEY = 'gvc.viewas';
   const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'marketing', 'agent-nyc', 'agent-nj', 'agent-fl', 'site'];
   const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Anything you save is still saved as you.';
@@ -672,7 +656,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   }
 
   /* ---------- a site lead (0041): one page, no search, no Drive; the owner can preview him ---------- */
-  if (part(8)) {
+  if (part(6)) {
   const SITE_URL = /\/workspace\/site\/$/;
   const landed = async (t, pageKey) => {
     await t.ctx.route('**/workspace/site/', r => r.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>site</title><p>site page</p>' }));
@@ -748,7 +732,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   }
 
   /* ---------- the phone's search: an agent's Overview opens on it, and NJ and FL searches end with what is coming to market nearby ---------- */
-  if (part(9)) {
+  if (part(7)) {
   const PHONE = { width: 390, height: 844 }, day = n => new Date(Date.now() + n * 864e5).toISOString();
   const line = (gid, name, town, state, x) => Object.assign({ asana_gid: gid, name, section: 'Imminent', town, state, units: null, window_start: day(200).slice(0, 10), window_end: day(230).slice(0, 10), est_listing: null, listing_date: null, touched_at: day(-10), read_at: day(0), dev_project_id: null, gone_at: null }, x || {});
   const LINES = [line('1', 'Loose Brielle House', 'Brielle', 'NJ', { units: 4 }), line('2', 'Belmar Corner', 'Belmar', 'NJ'), line('3', 'Far Surf House', 'Surf City', 'NJ'), line('4', 'Paused Brielle', 'Brielle', 'NJ', { section: 'Pause' }), line('5', 'Delray House', 'Delray Beach', 'FL')];

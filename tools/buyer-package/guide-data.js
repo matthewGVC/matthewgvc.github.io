@@ -42,7 +42,7 @@
     nj: {
       id: 'nj', label: 'NJ', name: 'New Jersey',
       /* Marli's drone shot (2026-10-28, from James's buyer comments) */
-      cover: 'static/cover-nj-marli-drone.webp',
+      cover: '../../assets/img/nj/marli-drone.webp',
       why: 'static/why-nj.jpg',
       quote: {
         text: 'This is my third closing with Marli and she is the best realtor I have ever worked with ' +
@@ -65,163 +65,6 @@
       }
     }
   };
-
-  /* ============================================================
-     50 THINGS WE DO AS YOUR BUYER'S AGENT
-
-     Five groups, 50 lines in all. Each group is a shared run that every
-     market gets, followed by a market's own lines; the totals are checked in
-     index.html (a console warning if any market is not exactly 50).
-     ============================================================ */
-  var FIFTY_GROUPS = ['Getting ready', 'Finding the home', 'Making the offer',
-                      'Contract & due diligence', 'Closing & beyond'];
-
-  var FIFTY_COMMON = [
-    [ /* getting ready — 6 */
-      'Set a realistic budget and timeline with you',
-      'Connect you with lenders for a written pre-approval',
-      'Show the real monthly cost, not just the mortgage',
-      'Sort your must-haves from your deal-breakers',
-      'Explain the buyer agreement and how I am paid',
-      'Set up listing alerts so you see new homes first'
-    ],
-    [ /* finding the home — 7 */
-      'Pre-screen listings so you tour only the right ones',
-      'Book and attend every private showing with you',
-      'Tap my network for off-market homes',
-      'Research price history and time on the market',
-      'Pull recent nearby sales to show real prices',
-      'Tell you honestly when a home is wrong for you',
-      'Point out what photos hide: noise, light, layout, street'
-    ],
-    [ /* offer — 5 */
-      'Price your offer against real comparable sales',
-      'Structure terms and dates to make it competitive',
-      'Find out what the seller actually needs',
-      'Negotiate counter-offers, credits and repairs for you',
-      'Keep every agreed term in writing'
-    ],
-    [ /* contract & diligence — 6 */
-      'Recommend inspectors and specialists, and attend',
-      'Review the report with you and decide what to ask for',
-      'Track every deadline so nothing lapses',
-      'Coordinate lender, appraiser, attorney and title company',
-      'Chase the paperwork you would otherwise forget',
-      'Update you weekly, not just when things change'
-    ],
-    [ /* closing & beyond — 8 */
-      'Do the final walk-through with you',
-      'Check the closing figures before you sign',
-      'Warn you to confirm wire instructions by phone',
-      'Line up utilities, insurance and moving dates',
-      'Be at the closing table with you',
-      'Hand you the keys',
-      'Introduce movers, designers and trusted vendors',
-      'Stay your real estate resource long after closing'
-    ]
-  ];
-
-  /* each market: the lines added to each of the five groups above */
-  var FIFTY_BY_REGION = {
-    nyc: [
-      [ /* 2 */
-        'Explain co-ops, condos and townhouses, and which fits you',
-        'Get your finances board-package ready before you shop'
-      ],
-      [ /* 3 */
-        'Review building financials, reserves and pending assessments',
-        'Compare buildings on fees, amenities, pet and sublet rules',
-        'Check the block: transit, noise, construction nearby'
-      ],
-      [ /* 3 */
-        'Prepare the offer letter and proof of funds package',
-        'Work out the deposit and contract terms with your attorney',
-        'Flag key sponsor terms in the offering plan for your attorney'
-      ],
-      [ /* 6 */
-        'Assemble and submit your co-op or condo board package',
-        'Prepare you for the board interview',
-        'Go through minutes and financials with your attorney',
-        'Walk you through the closing taxes and fees; your attorney confirms',
-        'Track the mortgage commitment and contract deadlines',
-        'Arrange the managing agent’s move-in requirements'
-      ],
-      [ /* 4 */
-        'Confirm your move-in date with the building',
-        'Book the elevator and certificate of insurance for move day',
-        'Coordinate keys and fobs with the managing agent',
-        'Introduce New York architects and contractors'
-      ]
-    ],
-    nj: [
-      [ /* 2 */
-        'Compare towns by taxes, schools and commute',
-        'Line up your NJ attorney before you make an offer'
-      ],
-      [ /* 3 */
-        'Check flood zone, school feed and tax history',
-        'Test the commute at rush hour, not at noon',
-        'Look past the seller’s tax bill to your own'
-      ],
-      [ /* 3 */
-        'Make the contract dates and review terms clear',
-        'Negotiate the deposit and what conveys with the house',
-        'Use escalation clauses carefully, never casually'
-      ],
-      [ /* 6 */
-        'Run the three-business-day attorney review with your lawyer',
-        'Order the survey and coordinate the title search',
-        'Arrange radon, sewer-line and oil-tank checks',
-        'Confirm the smoke/CO certificate and the town’s CO where required',
-        'Get a flood insurance quote before inspections end',
-        'Check permits on basements, additions and decks'
-      ],
-      [ /* 4 */
-        'Check property tax and escrow figures at closing',
-        'Confirm the proration of taxes, fuel and utilities',
-        'Remind you of tax-relief filings you may qualify for',
-        'Introduce local landscapers and contractors'
-      ]
-    ],
-    fl: [
-      [ /* 2 */
-        'Explain Florida insurance, flood and HOA costs',
-        'Explain condo reserves and milestone inspections'
-      ],
-      [ /* 3 */
-        'Check flood zone, elevation and insurance quotes up front',
-        'Read HOA or condo documents, fees and assessments',
-        'Check roof, wiring, plumbing and HVAC ages (insurers will)'
-      ],
-      [ /* 3 */
-        'Write the offer on the FR/BAR contract',
-        'Set the deposit, inspection and financing deadlines',
-        'Build in an insurability check, not just price'
-      ],
-      [ /* 6 */
-        'Order home, wind-mitigation and roof inspections',
-        'Get homeowner’s and flood quotes before inspections end',
-        'Review the condo SIRS and milestone inspection reports',
-        'Coordinate title, survey and closing agent',
-        'Track the inspection period and financing deadlines',
-        'Check open permits and claims history'
-      ],
-      [ /* 4 */
-        'Help you file for the Florida homestead exemption',
-        'Line up hurricane prep and insurance papers',
-        'Coordinate HOA or condo approval and move-in',
-        'Introduce pool, landscaping and shutter pros'
-      ]
-    ]
-  };
-
-  /* The five groups for a market, as [{title, items:[...]}]. */
-  function fiftyFor(region) {
-    var extra = FIFTY_BY_REGION[region] || FIFTY_BY_REGION.nyc;
-    return FIFTY_GROUPS.map(function (title, i) {
-      return { title: title, items: FIFTY_COMMON[i].concat(extra[i]) };
-    });
-  }
 
   /* ============================================================
      DON'T FORGET TO ASK
@@ -299,47 +142,13 @@
   /* ============================================================
      THE DRAWN PAGES, MADE TO FIT THE MARKET
 
-     The Buying Process, the costs page, the FAQ and Offer & Negotiation are
-     live HTML, so their numbers and questions are here too.
+     The costs page, the FAQ and Offer & Negotiation are live HTML, so their
+     numbers and questions are here too.
 
      Figures are for budgeting and are checked against official sources as of
      the date in each comment; rates and limits move, so re-read them before
      a season's guides go out.
      ============================================================ */
-
-  /* The Buying Process, one set of steps per market, drawn live by pgProcess().
-     New Jersey and Florida keep the seven steps of the old artwork; New York
-     differs (no pre-approval step, offer and negotiation are one, and a board
-     package follows the contract). `star` marks the one New York step that
-     differs between co-ops and condos; `note` says how, from the Douglas
-     Elliman NYC Buyer's Guide 2025, p.14. */
-  var STEPS_SHARED = {
-    consult: { t: 'Consultation', d: 'We sit down, agree on what you are looking for, and set a realistic budget and timeline.' },
-    search:  { t: 'The Search', d: 'Curated listings, private showings, and honest opinions about the ones that are wrong for you.' },
-    preapp:  { t: 'Pre-Approval', d: 'Mortgage buyers get a written pre-approval; cash buyers, proof of funds. Both come first.' },
-    offer:   { t: 'The Offer', d: 'We price the offer against real comparables and structure the terms to make it competitive.' },
-    negot:   { t: 'Negotiation', d: 'Counter-offers, contingencies and repairs. This is where having done it a thousand times pays.' },
-    closing: { t: 'Closing', d: 'Final walkthrough, wire, signatures, keys.' }
-  };
-  function diligence(d) { return { t: 'Contract & Diligence', d: d }; }
-  var PROCESS = {
-    nyc: {
-      steps: [
-        STEPS_SHARED.consult,
-        STEPS_SHARED.search,
-        { t: 'Offer & Negotiation', d: 'We price the offer against real comparables, structure the terms, and work every counter-offer. This is where having done it a thousand times pays.' },
-        { t: 'Contract & Due Diligence', d: 'Working with a good transaction attorney is vital. Attorney review, inspection if applicable, and contract negotiation.' },
-        { t: 'Board Package & Interview Prep', star: true, d: 'Our in-house board package specialists compile your financial information and social profile, then prepare you for the interview.' },
-        STEPS_SHARED.closing
-      ],
-      note: '* Co-ops: the board reviews every applicant, interviews them, and may approve or reject. Condos: a lighter ' +
-            'application and no interview. Townhouses: no board at all.'
-    },
-    nj: { steps: [STEPS_SHARED.consult, STEPS_SHARED.preapp, STEPS_SHARED.search, STEPS_SHARED.offer, STEPS_SHARED.negot,
-                  diligence('Attorney review, inspections, title, condo or HOA papers, and the appraisal.'), STEPS_SHARED.closing] },
-    fl: { steps: [STEPS_SHARED.consult, STEPS_SHARED.preapp, STEPS_SHARED.search, STEPS_SHARED.offer, STEPS_SHARED.negot,
-                  diligence('Inspection period, HOA or condo documents, insurance quotes, and the appraisal.'), STEPS_SHARED.closing] }
-  };
 
   /* The six cards on Offer & Negotiation. */
   var OFFER_COMMON = [
@@ -641,9 +450,9 @@
      so they can never disagree.
      ============================================================ */
   var STATE_INFO = {
-    ny: { id: 'ny', name: 'New York',   abbr: 'NY', copyName: 'New York City' },
-    nj: { id: 'nj', name: 'New Jersey', abbr: 'NJ', copyName: 'New Jersey' },
-    fl: { id: 'fl', name: 'Florida',    abbr: 'FL', copyName: 'Florida' }
+    ny: { id: 'ny', name: 'New York',   abbr: 'NY' },
+    nj: { id: 'nj', name: 'New Jersey', abbr: 'NJ' },
+    fl: { id: 'fl', name: 'Florida',    abbr: 'FL' }
   };
   var STATE_ORDER = { nyc: ['ny', 'nj', 'fl'], nj: ['nj', 'ny', 'fl'], fl: ['fl', 'ny', 'nj'] };
   function statesFor(region) {
@@ -659,12 +468,8 @@
   /* ============================================================
      NEW JERSEY: THE SEVEN STEPS AND THE FIFTY THINGS, ON ONE PAGE
 
-     For New Jersey the Buying Process page and the 50 Things page are one:
-     each of the seven steps carries the things we do during it. The lines
-     are the same fifty New Jersey lines the 50 Things page has always
-     printed (fiftyFor('nj')), regrouped by step, except that "Chase the
-     paperwork..." was reworded here (2026-10-06); the total is checked in
-     index.html. Step titles and order match PROCESS.nj.
+     Each step of buying a home carries the things we do during it, fifty
+     lines in all; the total is checked in index.html.
      ============================================================ */
   /* Marli Silver's own "50 Things I Do as a Buyer's Agent" (her list, pages 5-6,
      supplied 2026-10-28), used in both the Marli and the James versions. Her
@@ -740,10 +545,9 @@
   /* ============================================================
      NEW YORK: THE SIX STEPS AND THE FIFTY THINGS, ON ONE PAGE
 
-     As for New Jersey: the fifty New York lines (fiftyFor('nyc'), unreworded)
-     regrouped under the six steps of PROCESS.nyc, merged 2026-10-07. `star`
-     carries the Buying Process page's co-op/condo footnote across with the
-     board step; `note` is that footnote.
+     As for New Jersey. `star` marks the one step that differs between co-ops
+     and condos; `note` says how, from the Douglas Elliman NYC Buyer's Guide
+     2025, p.14.
      ============================================================ */
   var NYC_STEPS_FIFTY = [
     { t: 'Consultation', items: [
@@ -809,10 +613,10 @@
       'Stay your real estate resource long after closing'
     ]}
   ];
-  NYC_STEPS_FIFTY.note = PROCESS.nyc.note;
+  NYC_STEPS_FIFTY.note = '* Co-ops: the board reviews every applicant, interviews them, and may approve or reject. Condos: a lighter ' +
+    'application and no interview. Townhouses: no board at all.';
 
-  /* Florida, merged the same way (2026-10-09): the same fifty lines fiftyFor('fl') has always
-     printed, regrouped under the steps of PROCESS.fl. The total is checked in index.html. */
+  /* Florida, the same way: fifty lines under its seven steps. The total is checked in index.html. */
   var FL_STEPS_FIFTY = [
     { t: 'Consultation', items: [
       'Set a realistic budget and timeline with you',
@@ -979,8 +783,8 @@
   ];
 
   global.GVC_GUIDE = {
-    REGIONS: REGIONS, fiftyFor: fiftyFor, askFor: askFor,
-    PROCESS: PROCESS, offerCards: offerCards,
+    REGIONS: REGIONS, askFor: askFor,
+    offerCards: offerCards,
     COSTS: COSTS, faqFor: faqFor,
     statesFor: statesFor, joinStates: joinStates,
     stepsFifty: stepsFifty, offerLive: offerLive, NJ_LINKS: NJ_LINKS,

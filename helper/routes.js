@@ -1,10 +1,7 @@
 /* ============================================================
    HELPER ROUTES — what the workspace can ask the helper to do.
 
-     POST /de/dry-run   {}                        → the dry-run report (writes nothing)
-     POST /de/sync      {}                        → one Elliman read and write (joins one already running)
-     POST /asana/sync   {}                        → one Asana read (joins one already running)
-     POST /sync         {}                        → Asana, then DE: {asana:{...}, de:{...}}
+     POST /sync         {}                        → Asana, then DE: {asana:{...}, de:{...}} (each joins one already running)
      POST /asana/project {gid}                    → {ok:true, name} or {ok:false, why: none | archived | ours | away}: is this an Asana
                                                     project, for the owner's link on a development's page (R12). One read, writes nothing
      POST /open-folder  {folder}                  → opens the job's folder in File Explorer
@@ -15,7 +12,6 @@
                                                     (Map Studio's map; pieces from a job now go
                                                     through the queue below)
      POST /pieces/run   {}                        → the waiting piece requests start now (0017)
-     POST /folders/run  {}                        → the waiting folder requests start now (0033)
      POST /job-tree     {folder}                  → {tree}: the job folder as the scan reads it
      POST /job-file     {folder, file}            → {name, type, modified, data (base64)}: one
                                                     picture under Floorplan, Photos or Marketing
@@ -33,9 +29,7 @@ const { runReason } = require('../assets/js/workspace-data.js');
 
 function fail(status, msg) { return Object.assign(new Error(msg), { status }); }
 
-route('POST', '/de/dry-run', () => require('./de-sync.js').dryRun({}));
-
-/* "Sync now" on the overview. Refused (with the reason) until the helper has its account. */
+/* "Sync now"'s DE half. Refused (with the reason) until the helper has its account. */
 let syncing = null;
 function deSync() {
   if (!syncing) {
@@ -45,7 +39,6 @@ function deSync() {
   }
   return syncing;
 }
-route('POST', '/de/sync', deSync);
 
 /* Asana: one sync at a time (a second call joins the one running). Refused with
    the reason until the token is in the config. ok is the stored run's ok
@@ -72,7 +65,6 @@ function syncRoute(o) {
   };
 }
 const asanaOne = asanaSyncRoute(() => require('./asana-sync.js').syncNow({}));
-route('POST', '/asana/sync', asanaOne);
 route('POST', '/sync', syncRoute({ asana: asanaOne, de: () => deSync() }));
 
 /* "Open folder" on a job page: opens the job's folder in File Explorer.
@@ -140,10 +132,6 @@ route('POST', '/piece', require('./piece.js').pieceRoute({
 /* 0017: "Make" / "Rebuild" asked on this desktop: the waiting piece requests start now instead of
    at the next 15-second round (piece-build.js). The request itself is in the database already. */
 route('POST', '/pieces/run', () => require('./piece-build.js').poke());
-
-/* 0033: a folder asked for on this desktop starts now instead of at the next 15-second round (folder-make.js).
-   Its own route, beside /pieces/run and not inside the /piece block above. */
-route('POST', '/folders/run', () => require('./folder-make.js').poke());
 
 /* A piece opened from a job on this desktop reads its photos and plans through the helper, so the
    browser never needs Drive connected (0017). Only a job folder under Shared drives with no paperwork

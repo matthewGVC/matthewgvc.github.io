@@ -13,8 +13,9 @@
    pixels per inch it prints at once object-fit is taken into account.
    Under 150 ppi is a WARN, under 100 a FAIL.
 
-   It also crops every photo out of the preview into tmp/agent-photos/,
-   one strip per agent, so the framing can be checked by eye.
+   With SHOTS=<folder> it also crops every photo out of the preview into
+   that folder, one strip per agent, so the framing can be checked by eye.
+   The report and the measurements go to tmp/agent-photos/.
    ============================================================ */
 const fs = require('fs');
 const path = require('path');
@@ -24,6 +25,7 @@ const engine = require('playwright')[ENGINE];
 const BASE = process.env.BASE || 'http://localhost:8080';
 const OUT = path.resolve(__dirname, '../tmp/agent-photos');
 const WARN_PPI = 150, FAIL_PPI = 100;
+const SHOTS = process.env.SHOTS;   // a folder for the crops; none are taken without it
 
 /* tool, its market control (null: one market), markets, most agents a page takes */
 const TOOLS = [
@@ -105,7 +107,10 @@ const MEASURE = () => {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const own = UNITS.map(u => u.split('|')).filter(([t, m, n]) => mine(t, m, +n)).map(([t, m, n]) => unitFile(t, m, n));
-  for (const f of fs.readdirSync(OUT)) if (f.endsWith('.png') && own.some(u => f.includes(u))) fs.unlinkSync(path.join(OUT, f));
+  if (SHOTS) {
+    fs.mkdirSync(SHOTS, { recursive: true });
+    for (const f of fs.readdirSync(SHOTS)) if (f.endsWith('.png') && own.some(u => f.includes(u))) fs.unlinkSync(path.join(SHOTS, f));
+  }
 
   const browser = await engine.launch();
   const page = await browser.newPage({ viewport: { width: 1600, height: 1100 } });
@@ -140,11 +145,11 @@ const MEASURE = () => {
           }
           for (const r of found) {
             rows.push(Object.assign({ where, group: g.join(',') }, r));
-            if (n === 1 || n === T.max) {
+            if (SHOTS && (n === 1 || n === T.max)) {
               const el = await page.$('[data-apt="' + r.i + '"]');
               const box = el && await el.evaluateHandle(e => e.parentElement);
               try {
-                await box.asElement().screenshot({ path: path.join(OUT,
+                await box.asElement().screenshot({ path: path.join(SHOTS,
                   [r.agent, T.tool, mk || 'all', 'x' + n, r.layout.replace(/[^a-z0-9]+/gi, '-')].join('_') + '.png') });
               } catch (e) { /* off-screen or zero-size: already reported as not visible */ }
             }
@@ -185,6 +190,6 @@ const MEASURE = () => {
   console.log(report);
   if (errors.length) console.log('\nPage errors:\n  ' + [...new Set(errors)].join('\n  '));
   console.log('\n' + rows.length + ' photo placements measured, ' + seen.size + ' distinct; ' +
-    fails + ' FAIL, ' + warns + ' WARN. Crops in tmp/agent-photos/');
+    fails + ' FAIL, ' + warns + ' WARN. ' + (SHOTS ? 'Crops in ' + SHOTS : 'SHOTS=<folder> saves crops of the photos.'));
   process.exit(fails || errors.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(2); });

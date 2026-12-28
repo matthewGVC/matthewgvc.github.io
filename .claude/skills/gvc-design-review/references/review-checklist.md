@@ -69,7 +69,7 @@ Use this with `gvc-design-standards`. Each question has a pass condition. Record
 
 ## H. Motion (loops and live animation)
 
-- [ ] Loops are seamless: the seam difference matches a normal frame-to-frame step (`exports/office-screens/source/checks/seam.js`).
+- [ ] Loops are seamless: the seam difference matches a normal frame-to-frame step (`exports/office-screens/source/ambient/seam.js` for ambient loops, `checks/seam.js` for Places).
 - [ ] Every moving term completes a whole number of cycles per loop.
 - [ ] Motion is slow; particles drift; one move at a time; big shapes; no busy random patterns.
 - [ ] Landscape and portrait are composed separately, not one rotated.
@@ -80,29 +80,18 @@ Use this with `gvc-design-standards`. Each question has a pass condition. Record
 
 ## I. Repo and shipping
 
-- [ ] `check-tools.js <slug>` shows no FAIL lines (`<slug>  ok` when it has no warnings either). Warnings are listed and either fixed or excused.
-- [ ] Test lists updated: `verify-local.js` PAGES, `interact-local.js` ALL, `dnd-local.js` TOOLS (photo tools).
-- [ ] Listed on the workspace's Tools page in the right section; `README.md` section present.
-- [ ] CDN: pinned version in the URL and `integrity` plus `crossorigin="anonymous"`.
+Wiring, test lists, the Tools page, README, CDN pins and the baseline: the `building-gvc-tools` skill, sections 3, 5 and 6. Also:
+
+- [ ] `check-tools.js <slug>` warnings are listed and either fixed or excused.
 - [ ] Shared files: other tools' PDFs unchanged versus `main`.
-- [ ] Dead CSS, dangling `getElementById` lookups and unreferenced files checked for what the change touched; dead code this change created is reported separately from what was already there.
+- [ ] Dead code this change created is reported separately from what was already there.
 - [ ] No secrets, passwords, keys or tokens in the diff.
 - [ ] Branch is clean: no stray `_edit*.py` scripts, no temp files, no committed exports.
 - [ ] Teammate change: a pull request to `main`. Matt's own change: merged to `main` after verifying (no force-push).
 
-## J. Designer and client lenses (full detail in perspectives.md)
+## J. Designer and client lenses
 
-- [ ] Reader named (buyer, seller, prospect or team member) and the review judged against that reader's job.
-- [ ] Designer: one primary element per page; a clear step-down in size, weight and colour; consistent margins; no orphaned lines, stranded headings or stub rows; line length about 45–85 characters; no widows; images cropped deliberately at both paper sizes.
-- [ ] Client walkthrough done and written up: the headline alone says what it is, who it is for and what to do next.
-- [ ] Every figure, name and claim is dated, labelled or sourced; a worried reader would believe it.
-- [ ] Jargon and acronyms are defined on the page or familiar to that reader.
-- [ ] No placeholder or stamp on a piece that is due to ship.
-- [ ] Print-size legibility and contrast suitable for an older reader at arm's length.
-- [ ] One clear next step; the contact path is the team's, correct and current.
-- [ ] No pressure, no promised outcome, no timeline the team cannot keep.
-- [ ] Nothing that assumes a single kind of buyer or household; flagged as a question if it does.
-- [ ] High-stakes pieces: a cold read by one or two people outside the team recommended.
+- [ ] Both lenses in `perspectives.md` done for the named reader, the client walkthrough written up.
 
 ## K. Judgement
 

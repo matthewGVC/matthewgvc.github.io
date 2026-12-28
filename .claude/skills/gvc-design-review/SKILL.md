@@ -51,7 +51,7 @@ This writes `tmp/review/<slug>/desktop.png`, `mobile.png` and `print.pdf`, and r
 Check at minimum:
 - **Printed pages:** every page, both paper sizes the surface offers, no half-empty or overflowing page, text not cut at a page break, fonts embedded.
 - **Screens:** the first screen at desktop and at 375px; the masthead and footer; focus outlines on a Tab press.
-- **Motion:** for loops, the output of `exports/office-screens/source/checks/seam.js` (untracked, local only) and a still from the start and end; for live pages, that nothing animates under reduced motion.
+- **Motion:** for loops, the output of the seam check in `exports/office-screens/source/` (`ambient/seam.js` for ambient loops, `checks/seam.js` for Places; untracked, local only) and a still from the start and end; for live pages, that nothing animates under reduced motion.
 
 WebKit cannot produce a PDF through Playwright. If the change touches print, say in the review that the Safari print check is outstanding unless someone has done it.
 

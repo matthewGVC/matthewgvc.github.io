@@ -28,7 +28,7 @@
    differs from devId is left as it is. A found place with no town takes the core's city. A core with no street makes no place: it returns null, and the caller treats
    the deal as a question (a junk place with an empty key would match every later streetless deal).
 
-   Used by the one-time backfill (places-backfill.js) and by the sync.
+   Used by the sync.
    Writes through the helper's Supabase client (supabase.js); only the helper may write places.
    ============================================================ */
 'use strict';

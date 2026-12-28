@@ -17,11 +17,13 @@ Static site, no build step. GSAP via CDN on the tool pages that animate.
 open houses and other work dates, read from the team's Google calendars, read-only), **Cheat Sheet**
 (`workspace/cheat-sheet/`, NYC only: the read-only screen version of the printed sheet),
 **Errors** (where Drive, Asana and Elliman disagree, `workspace/match/`) and **Tools** (`workspace/tools/`,
-the list of the tools below, all but Map Studio, which opens from a job). Two pages sit outside the menu:
-the office TV board (`workspace/tv/`, below) and the Guide (`workspace/guide/`, "How we name and file",
-linked from the footer). A job's own page is `workspace/job/?listing=` / `?pitch=` / `?dev=`.
+the list of the tools below, all but Map Studio, which opens from a job). Each person's menu shows only what they may
+open; a builder's site lead has one tab, **Builds** (`workspace/site/`; the owner, admins and ops can open that page
+too). Pages outside the menu include the office TV board (`workspace/tv/`, below), and the Guide (`workspace/guide/`, "How we name and
+file"), Platforms (`workspace/platforms/`) and the Track record (`workspace/deals/`), linked from the footer. A job's
+own page is `workspace/job/?listing=` / `?pitch=` / `?dev=`.
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin, marketing,
-ops, team); the team's old shared password was switched off on 2026-12-14 (its read-only role remains, but no one can sign in with it). Who sees what is one file,
+ops, team, and `site`, a builder's site lead who sees one page, `workspace/site/`); the team's old shared password was switched off on 2026-12-14 (its read-only role remains, but no one can sign in with it). Who sees what is one file,
 `assets/js/who-sees.js` (agents their own state's live deals, ops their state(s), every state's developments; Tools,
 Make and the syncs Matt's alone; every tool opens only for Matt's sign-in, `assets/js/tool-gate.js`, except the printed
 Cheat Sheet). Each office's TV opens `workspace/tv/?NYC` (or NJ, FL) on its own login, which reads only `tv_board`: a reel of full-screen
@@ -32,35 +34,22 @@ The desktop helper in `helper/`
 job's Drive folder.
 
 **Pieces made from a job** (Showsheet, Brochure, Postcards, Seller Package, Signage): the helper makes
-them. Make / Update on a job page's Marketing materials card (any device; the owner only, Matt 2026-12-11), the card's "Update n out-of-date pieces", or Make PDF on the piece's own page add a row to
+them. Make / Update on a job page's Marketing card (any device; the owner only, Matt 2026-12-11), the page header's "Update n out-of-date pieces", or Make PDF on the piece's own page add a row to
 `piece_requests` (migration 0017); the helper
 reads the job folder itself, lays the piece out with the piece's own page (`assets/js/piece-mode.js`
 plus each tool's `job-mode.js` adapter) and saves it into the folder. Requests wait while the helper is
 off. Tests: `scripts/test-piece-build.js`, `test-piece-page.js`, `test-sheet-page.js`, `test-job-page.js`.
 
-**The Marketing materials tiles (stage 9, decision 60):** the card is one small tile per piece, never more than four
-across (`assets/js/job-page/kit.js`, styles in `workspace/job/index.html`). A tile's name opens its file; its other
-buttons (Open, Copy Drive link, and for the owner Make / Update and Edit) sit behind the three-dots button, which is a
-disclosure menu (Esc or a click outside closes it); at 600px and below the buttons are a row under the tile instead.
-Everyone else sees the status, Open and Copy Drive link. Tests: `scripts/test-job-page.js`.
+**The Marketing card** (`assets/js/job-page/kit.js`): one row per piece, opening in place; everyone but the owner sees the status, Open and Copy link. Tests: `scripts/test-job-page.js`.
 
-**Property folders (stage 9, migration 0033):** a property's Drive folder is made by the rule (`assets/js/naming.js`,
-`place-folder.js`, `markets.js`), by the desktop helper, from a row in `folder_requests`. Only the owner, admins and ops (and the
-helper itself) may ask (`assets/js/folder-request.js`); making pieces stays the owner's alone. Three ways in: **Make its
-folder** on a job page with no folder, **Add a property/building** (`workspace/add-place/`: a building or property with
-no deal yet; market, address, unit, town, Sale or Rental, with the path shown before Make it), and the Errors page's
-**Folder would go here** line (M35, below). The helper only ever makes folders (never renames, moves or deletes) and says
-why when it refuses. Its rules, switch and tests are in `helper/README.md`.
+**Property folders (stage 9, migration 0033):** the desktop helper makes a property's Drive folder by the rule, and only ever
+makes folders (never renames, moves or deletes). Only the owner, admins and ops (and the helper itself) may ask; making
+pieces stays the owner's alone. **Add a property/building** shows the path before Make it.
+The ways in, Start a listing and the fresh folder: `.claude/rules/new-listings-and-folders.md`.
+The rules, refusals, switch, tests and the nightly **Folder would go here** line (decision 25; Errors' M35, which takes M6's
+place for those deals): `helper/README.md`, "Property folders".
 
-**Folder would go here (decision 25):** the nightly scan works out, for each deal in Prep to In contract with no folder
-and none found, where the standard would put one (`scan.wouldGo`, `helper/folder-where.js`). Errors shows it as M35
-(it takes M6's place for those deals) with a **Make it** button for the owner, admins and ops. When the answer is certain the
-scan asks for the folder itself. `node helper/scan.js --would-go` lists what it would ask for today and changes nothing.
-
-**The launch cleanup counter (decision 61):** `node helper/launch-cleanup.js [--out <dir>] [--no-sheet]` counts, for
-every live listing, which of its six made pieces were made before 2026 or have fallen behind. Read only: a CSV in
-`exports\` and a new Sheet in Matt's Drive; nothing goes to the database, the shared Drive or Asana. Test:
-`scripts/test-launch-cleanup.js`.
+**The launch cleanup counter (decision 61):** `node helper/launch-cleanup.js`, read only. See `helper/README.md`, "Property folders".
 
 **Archiving a job:** a listing's or development's page has Archive / Restore in its header (owner
 only; the first click asks "Confirm archive?"). A listing archives by its stage; a development by
@@ -74,8 +63,8 @@ sale, and the meta line counts its past deals (a lost pitch, never listed, is no
 only with "Show archived", on its newest deal. A Lead is a deal at stage Pitch and lists as a pitch.
 Our own purchases (`properties.side` 'buy') stay off the lists and the weekly email, and raise no
 Link folder, DE match or archive task (only Relink folder, when its folder link breaks). A row's error count adds up its live deals'.
-The Overview is one line per place, grouped by stage (an agent's own deals first), each with its one next date (`GVC_WS.keyDate`), under a
-Coming up card of late closings and the next two weeks (`GVC_WS.comingUp`). Tests: `scripts/test-workspace-data.js`, `test-workspace.js`.
+The Overview is one line per place, grouped by stage (an agent's own deals first), each with its one next date (`GVC_WS.keyDate`), under two
+cards, **Needs you** and **Next two weeks** (late closings and coming dates come from `GVC_WS.comingUp`). Tests: `scripts/test-workspace-data.js`, `test-workspace.js`.
 
 **Deals card:** a job's page shows a Deals card under its facts when its place has more than one deal
 (`assets/js/job-page/deals.js`): live deals as links (a sale's rental is one click away), past deals as
@@ -88,24 +77,27 @@ units are listed at on DE, so the Errors page treats those DE listings as the de
 such unit with no Asana task a deal in its development (`helper/dev-units.js`), and the
 development's Units card opens it.
 
-**The team roster:** Asana's 👋 People project is the master. `assets/js/roster.js` and
-`assets/js/bios.js` follow it (the helper's `asana-sync.js --people` copies it into `asana_people`).
+**The team roster:** see `CLAUDE.md`, "The team roster". The helper's `asana-sync.js --people` copies Asana's 👋 People
+project into `asana_people`.
 
 ## Deploy
 
-Push to `main`. GitHub Pages serves the repo root.
+GitHub Pages serves the root of `main`, so what lands there is live. Teammates send a pull request and never push to
+`main`; only Matt publishes to it (`CLAUDE.md` §5–§7).
 
 ## Scripts
 
-Python: `pip install -r scripts/requirements.txt` (the floorplan scripts in `scripts/floorplan/`, film grain,
-phone mockup, and PyMuPDF for `baseline.js`'s page pictures and the floorplan skill's PDF checks).
+Python: `pip install -r scripts/requirements.txt` (the floorplan scripts in `scripts/floorplan/`, film grain, and PyMuPDF for `baseline.js`'s page pictures and the floorplan skill's PDF checks).
 Node: plain `node`, except the scripts that open pages, which need Playwright (`cd scripts && npm install`
-once) and the site served on :8080. Every check exits non-zero on a failure.
+once) and, run by hand, the site served on :8080. Every check exits non-zero on a failure.
+`node scripts/run-tests.js` runs the tests that cover what your branch changed, on a server of its own (`--all` before
+anything goes live; `CLAUDE.md`, "Running the tests").
 
 - `scripts/test-*.js` — one test per shared module or page (`test-job-facts.js`, `test-match-check.js`,
   `test-piece-build.js`, `test-listing.js`…); run the ones for what you changed
 - `check-tools.js` — every tool against the house conventions (head, fonts, SRI, panel, labels, listed on
   the Tools page, test lists); `node scripts/check-tools.js <slug>` for one
+- `make-faces.py` — the small headshots the screens show (`assets/agents/small/`), from the full ones; `test-faces.js` checks them
 - `verify-local.js` — load every page on localhost:8080 and fail on console errors, uncaught errors, SRI
   blocks, missing files, missing chrome or sideways scroll; worth running before a publish
 - `interact-local.js` — click through every editor control on every tool (sections, buttons, dropdowns,
@@ -123,7 +115,7 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
 - `helper/launch-cleanup.js` (the launch cleanup counter, above) and `helper/scan.js --would-go` (what decision 25 would ask for today)
 - `job-folders.js` — check or build a job's Drive folder against the standard in `assets/js/drive-rules.js`: pieces flat at the job folder's top (`<job>\Showsheet\`, no `Marketing\` layer) and `Photos\1 Raw` to `6 Selects`
 - `test-backfill-*.js`, `test-drive-follow.js` — the one-time folder, name and path backfill (`helper/backfill.js`: plan, run, undo, check) and Drive following an Asana rename (see `helper/README.md`)
-- `make-png.js` / `check-svgs.js` — regenerate and render-check the monogram favicons and lockup SVGs
+- `make-png.js` — regenerate the monogram favicons
 - `sync_todo.py` — the SQL that mirrors `docs/todo.md` onto the live To-do page
 - `test-naming.js` — the naming rule (`assets/js/naming.js`) against a snapshot of the real Asana names; set
   `GVC_NAMES_DIR` to the folder holding the snapshot (the main checkout's `exports` folder), or it prints `skipped`
@@ -132,11 +124,11 @@ once) and the site served on :8080. Every check exits non-zero on a failure.
 
 ## Names and sync
 
-A listing's name in Asana is its name here. `assets/js/naming.js` is the one naming rule (`200 E57 - 17A`);
-a name it isn't sure of is never changed and shows on the Errors page as the check "Name rule" (M30).
-The address and unit on a job's Facts card are read-only for a deal with an Asana task (they are changed in Asana); an Elliman-only unit or a library row still edits. The header says "Synced N min ago",
-from the helper's one-minute check of Asana (migration 0026). `helper/asana-name-fix.js` can tidy names in
-Asana itself; it is off until Matt turns it on (see `helper/README.md`).
+A listing's name in Asana is its name here (`assets/js/naming.js`; a name it isn't sure of is never changed and shows on
+the Errors page as the check "Name rule", M30). The address and unit on a job's Facts card are read-only for a deal with an
+Asana task (they are changed in Asana); an Elliman-only unit or a library row still edits. The header says "Synced N min ago",
+from the helper's one-minute check of Asana (migration 0026). That sync, how a name
+reaches the workspace and the name fix (off until Matt turns it on): `helper/README.md`.
 Tests: `scripts/test-naming.js`, `test-name-flow.js`, `test-asana-events.js`, `test-asana-name-fix.js`, `test-job-page.js`.
 
 ## Showsheet tool
@@ -153,11 +145,7 @@ uses the builders' shared `assets/css/builder.css`; photo and floorplan handling
 `assets/logos/sheet/`, read once at startup and placed inline. Opened from a job
 (`?listing=<slug>`) it runs on the shared piece mode; `job-mode.js` is only the sheet's adapter.
 
-A sample listing lives in `tools/showsheet/sample/` (555 W59th PHC — `listing.docx`,
-`hero.jpg`, `floorplan.jpg`); open "Listing files" and drop those three onto the tool
-to see a fully populated sheet. There is no button that loads them for you (an older
-one was retired). Needs the site served over http (fetch can't read `file://`
-siblings).
+A sample listing lives in `tools/showsheet/sample/` (555 W59th PHC); how to load it is in `CLAUDE.md` §6.
 
 ## Destination Guide tool
 
@@ -195,8 +183,9 @@ groups; first filled from Ayuen's Notion on 11-04). Nothing is saved. Checked by
 ## Postcards tool
 
 `tools/postcard/` makes a two-sided 6 x 9 in Just Sold or For Sale postcard, at
-Vistaprint's 9.21 x 6.21 in bleed size or at trim size. Everything is typed or dropped in
-(photos are not saved; the words are, in `localStorage`); agents come from the roster.
+Vistaprint's 9.21 x 6.21 in bleed size or at trim size. Used on its own, everything is typed or dropped in
+(photos are not saved; the words are, in `localStorage`); agents come from the roster. Opened from a job
+(`?listing=<slug>&card=listed` or `sold`), `job-mode.js` fills it from the job and the helper makes it.
 The back keeps its lower right clear for the mail house. Tested by `node scripts/interact-local.js postcard`.
 
 ## Brochure tool
@@ -297,9 +286,10 @@ the site.
 
 - Working docs live in `docs/`, local only (`docs/` is gitignored, so they do not ship with a clone):
   `status.md` (start here), `overhaul-plan.md` (the current work), `todo.md`, `workspace-plan.md` (how it
-  works and the decisions register, D1–D141), `job-facts.md`, `folder-standard.md`, and `archive/` for
+  works and the decisions register, D1–D177), `job-facts.md`, `folder-standard.md`, and `archive/` for
   superseded docs. The one exception is `docs/piece-helper-design.md`, which the code cites and git keeps.
-- In git: this file, `CLAUDE.md`, `helper/README.md`, `supabase/README.md` and the skills in `.claude/skills/`.
+- In git: this file, `CLAUDE.md`, `helper/README.md`, `supabase/README.md`, the feature rules in `.claude/rules/` and the
+  skills in `.claude/skills/`.
 
 ## To-do tool
 

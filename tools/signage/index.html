@@ -326,7 +326,7 @@ function sanitize(s) {
 }
 window.__piece = {
   get state() { return state; },
-  JOB_MODE, sanitize, ready: () => !!builder,
+  sanitize, ready: () => !!builder,
   /* replace the whole sign (sanitized), then draw; nothing is saved in this browser */
   set(s) {
     if (!builder) throw new Error('The sign page has not finished loading.');
@@ -336,8 +336,7 @@ window.__piece = {
     $('#fQr').value = state.qrUrl || '';
     repaint.forEach(f => typeof f === 'function' && f());
     syncSize(); redraw();
-  },
-  redraw, checkWarnings
+  }
 };
 
 /* ============================================================

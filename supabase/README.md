@@ -10,7 +10,8 @@ uses it standalone. The Buyer Package does not use it.
 - **Client config:** `assets/js/supabase-config.js` — the project URL and the publishable key,
   both of which are meant to be public.
 - **Migrations:** `migrations/*.sql`, applied in filename order. Each opens with a comment saying what
-  it adds; `node scripts/test-migrations.js` checks them (a local Postgres, twice over, and the undo files).
+  it adds; `node scripts/test-migrations.js` checks them (a local Postgres, twice over, and the undo files);
+  0058 is checked by `node scripts/test-locks-db.js`.
   Back up the tables to `exports/supabase-backup-<date>/` before running one. `undo/*.sql` are the ways back
   from a few of them (owner SQL, never applied by a run).
 
@@ -23,9 +24,9 @@ uses it standalone. The Buyer Package does not use it.
 | `photos` | The property bar's photo shelf. The files live in the private `property-photos` bucket; pages render them through short-lived signed URLs. Written by the owner and the helper; only the owner deletes (0035). | 0001 |
 | `developments` | The removed New Development tool's saved documents (`data`, stored verbatim). Only the owner writes it (0035). | 0002 |
 | `todos` | Matt's to-do list behind `tools/todo/`, owner only (0008). | 0003 |
-| `members` | Who may sign in, and their role: `owner`, `admin`, `marketing`, `ops`, `team`, `helper`, `shared`; and their market. `markets` (0034) is the list of states they work: null = no own state set (every state for owner, admin and marketing by role; no deals for ops or team). When `markets` is set, `market` is kept equal to its first state (0035). | 0004, 0011, 0020, 0034, 0035 |
+| `members` | Who may sign in, and their role: `owner`, `admin`, `marketing`, `ops`, `team`, `helper`, `shared`, `site` (0041); and their market. `markets` (0034) is the list of states they work: null = no own state set (every state for owner, admin and marketing by role; no deals for ops or team). When `markets` is set, `market` is kept equal to its first state (0035). | 0004, 0011, 0020, 0034, 0035 |
 | `pitches` | Seller pitches, linked to their Asana task; the outcome follows Asana (D55). Dormant: new Leads are Pitch deals (0025). Any personal sign-in saves one's core (the shared sign-in cannot); only the owner deletes (0035). | 0005, 0006 |
-| `dev_projects` | Developments: milestones, the 🚧 Asana link and hints, the schedule (0015), `archived_at` (0018), the nightly folder `scan` (0023), `house_listing_id` for a development that is one house (0024). Only the owner and the helper change a development's details or milestones, and only the owner deletes one; everyone else may only dismiss an Errors line (`match`) or link a Drive folder (`drive_folder`, `folder_state`), through the `guard_dev_project_facts` trigger (0035). | 0005, 0006, 0015, 0018, 0023, 0024, 0035 |
+| `dev_projects` | Developments: milestones, the 🚧 Asana link and hints, the schedule (0015), `archived_at` (0018), the nightly folder `scan` (0023), `house_listing_id` for a development that is one house (0024). Only the owner and the helper change a development's details or milestones, and only the owner deletes one; admins and marketing may only dismiss an Errors line (`match`) or link a Drive folder (`drive_folder`, `folder_state`), and ops managers only dismiss (the `guard_dev_project_facts` trigger, 0035, and `guard_member_writes`, 0058). | 0005, 0006, 0015, 0018, 0023, 0024, 0035 |
 | `places` | An apartment or house: one row each, with its clean address, town, market, building and development. A deal is a `properties` row with `place_id`. The helper and the owner write it; no page does (0025). | 0025 |
 | `buildings` | NYC buildings: the facts every unit in one shares. The helper writes it; the owner, admins and ops managers also save a building's facts through `save_building()` (0028, 0031); every member reads it. | 0025 |
 | `building_changes` | Who changed which building fact, and when: field, old and new value, who. Written by `save_building()` (and directly only by the owner and the helper); read by every member; never edited or deleted. | 0028 |
@@ -47,8 +48,8 @@ uses it standalone. The Buyer Package does not use it.
 | `typed_showings` | Showings a person wrote down on a listing's page, for the ones the calendar doesn't hold: the day, who showed it, who wrote it (no buyer's name). Added only through `add_showing` (owner, admins, ops and the listing's agents) and removed through `remove_showing` (the writer or the owner), which takes its feedback lines along. Read by whoever reads the calendar. | 0047 |
 | `folder_requests` | Asks for the desktop helper to make a property's Drive folder by the rule: market, type, address, unit, town, the deal (`property_id`), status (waiting, working, done, failed), who asked and what was made. The helper works the waiting rows oldest first; one open ask per place. Rows are kept as the record. Added by the owner, admins, ops (in their own markets) and the helper only (`may_ask_folder_for`, 0055); read by every role; only the helper updates; only the owner deletes a finished row. Backed up nightly. | 0033 |
 | `screen_logins` | The office TV logins: one Supabase account each (`tv@gvcrealestateteam.com`) with no `members` row, listed by email only when it is confirmed, has no Google sign-in and is not a member. Row security on, no policy, no grant: only `tv_board()` reads it; changed by SQL only. `tv_board(market)` is the one thing a TV login (or the owner) can read, built key by key from an allow-list (asking prices only, never a closing or contract price, a seller, a note or a link; the one address it gives is a deal's Elliman cover photo, 0037, which also keeps the sync-test listing off the board). | 0034 |
-| `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. The helper fills it; the Errors page also updates a row (`property_id`, `ignored`: linking a listing, "Not ours") for the owner, admins, marketing and ops (0035). | 0005 |
-| `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). The helper fills it; the Errors page also updates a row (`property_id`, `ignored`: linking, "Ignore") for the owner, admins, marketing and ops (0035). | 0006 |
+| `de_listings` | What the DE sync knows about each DE listing, incl. the GVC-listed check. The helper fills it; the Errors page also updates a row (`property_id`, `ignored`: linking a listing, "Not ours") for the owner, admins, marketing and ops (0035); marketing may change `ignored` only, and ops only in their own markets (0058). | 0005 |
+| `asana_tasks` | The helper's read-only cache of Asana tasks (allowlisted fields only, D49). The helper fills it; the Errors page also updates a row (`property_id`, `ignored`: linking, "Ignore") for the owner, admins, marketing and ops (0035); marketing may change `ignored` only, and ops only in their own markets (0058). | 0006 |
 | `asana_people` | The allowlisted 👋 People fields (D71): roster drift and M16. Written by the helper and the owner (0035). | 0006 |
 | `source_findings` | What a check of the signed papers or the public record found wrong in a listing's Asana task (Errors M45): the field, what Asana held then, what the source says and what to do. No price and no person's name. Added by hand in Supabase; read by the helper only. | 0061 |
 | `match_claims` | Who claimed or fixed each error on the Errors page. Owner, admin and marketing write; every member reads. | 0011 |
@@ -57,10 +58,15 @@ uses it standalone. The Buyer Package does not use it.
 | `invites` | Who may sign in with Google: GVC email, name, role, market and, from 0034, `markets` (the states they will work; `claim_member()` copies it to the member). Only the owner reads it; changed by SQL. `claim_member()` turns a first sign-in into a `members` row. | 0020 |
 | `asana_writes` | The queue of fact edits for Asana from the owner, admins and ops managers (marketing and team add notes only); the helper writes each and marks it done or failed. | 0021 |
 | `google_tokens` | The lasting Drive permission from each Google sign-in. Row security on and no rule: only the `drive-token` edge function reads it. | 0022 |
+| `lead_doors` | The places leads come from: a label, a market, a development and the Follow Up Boss source and tag names. Read by the owner and the helper; the owner edits through `save_lead_door()` and `delete_lead_door()`. | 0038 |
+| `lead_days` | Per place per day, how many people came in. Counts only: no name, no person's id. Read by owner, admin, marketing, ops, team and helper (`may_read_leads`), never the shared sign-in. | 0038 |
+| `lead_state` | One row: where the lead counts stand and why the last read failed. Same readers as `lead_days`. | 0038 |
+| `dev_pipeline` | One row per line of Asana's ND Pipeline: no money, no people, no notes. Read by owner, admin, marketing, ops, team and helper; written by the helper only; rows are never deleted. | 0039 |
+| `dev_requests` | Asks to start a development, or to make one's Asana project. Asked and read by the owner and admins, and ops in their own markets; New Jersey and Florida only. Only the helper changes a row (people have the functions of 0054); nobody deletes one. | 0054 |
 
 Saves go through database functions that check the row's `version` and write the change log in the
-same step: `save_job` (0007, last rewritten in 0028), `save_piece_of` (0010; `save_piece` is the Showsheet's name for it), `save_piece_build` (0017, the helper's),
-`save_building` (0028, 0031) and `save_deal_sellers` (0031). The calendar adds `add_feedback`, `link_showing` and `move_feedback`
+same step: `save_job` (0007, last rewritten in 0051), `save_piece_of` (0010; `save_piece` is the Showsheet's name for it), `save_piece_build` (0017, the helper's),
+`save_building` (0028, 0031, 0042) and `save_deal_sellers` (0031). The calendar adds `add_feedback`, `link_showing` and `move_feedback`
 (0032), a showing written down adds `add_showing` and `remove_showing` (0047, which also rebuilds `add_feedback`), and a repair run by the helper uses `backfill_set_document` (0027). Four of these are `security invoker` (`save_job`, `save_piece`, `save_piece_of`, `save_piece_build`), so the
 row rules below apply to them as the caller; the rest are `security definer` and check the role themselves.
 
@@ -73,26 +79,36 @@ anonymous visitor (0035 took `is_member()` away from `anon`).
 
 Sign-in is per person (D3, D134): everyone signs in with Google on their GVC email, a first sign-in on the
 team domain that matches a row in `invites` becomes a `members` row (only a Google identity can claim, never
-a password account), and only an active row in `members` can read or write. The one exception is the office
+a password account), and only an active row in `members` can read or write. The exceptions are the office
 TV login (0034): a password account with no `members` row, listed in `screen_logins`, which can call
-`tv_board()` and read nothing else. Every write is stamped with who made it. The team's shared account,
+`tv_board()` and read nothing else; and a site lead (role `site`, 0041), who has a `members` row but for whom
+`is_member()` is false: they read `site_board()` and their own row through `my_member()`, and nothing else. Every write is stamped with who made it. The team's shared account,
 `team@gvcrealestateteam.com`, is a member with role `shared`; since 0034 it **only reads** (it cannot save a
 fact, a note, a document or a photo, ask for a piece, or delete anything). **Its password is not in this repo and
 must not be.** Some writes are narrower than "any member":
 
 - Only owner, admin, marketing and the helper link or change a job's Drive folder (0012, 0013).
+- The database keeps the pages' rules too (0058). On `properties`, `dev_projects`, `asana_tasks` and `de_listings`, everyone but the owner and the
+  helper may change only the columns their own pages change, and an ops manager only in their own markets (`guard_member_writes`; a new column a page
+  changes goes there in a new migration). In the change log an agent adds notes only, and marketing notes and Errors dismissals.
+- An agent (`team`) reads less (0058): a listing only while it is live and in their markets, or part of a development; a pitch while it is open and in
+  their markets; what hangs from those only; of the Asana copies only social posts; no sync runs.
 - A listing's facts (and its label, slug, stage and links) are written only by owner, admin, ops and the helper
   (`may_edit_facts`, 0028; 0034 took `shared` out), whether through `save_job` or by writing the table directly;
   marketing and team add notes only. Price, original price, beds, baths, half baths, size and the description come from Elliman and
   Asana: a direct write may only move them to the value those hold, and only the helper writes the feeds' own entries (0028, 0029). A pitch's core, label and slug are written by every personal sign-in
   (`may_edit_pitch_facts`: owner, admin, marketing, ops, team, helper; not `shared`).
 - A development's details and milestones are the owner's and the helper's to change, directly or through `save_job`;
-  everyone else may only dismiss an Errors line or link a Drive folder (0035).
-- Deleting a listing, pitch, development project, document or photo row is the owner's alone (the photo FILES in storage keep their 0034 rule: any personal sign-in may still write them); `documents` and `photos` are
+  admins and marketing may only dismiss an Errors line or link a Drive folder, ops managers only dismiss, and nobody else changes anything (0035, 0058).
+- **Someone leaves the team:** set `members.active = false` and keep the row. If the row is deleted while their `invites` row stays,
+  `claim_member()` lets them back in at their next sign-in. 0059 takes away their kept Drive permission.
+- `helper_pulse()` (0060) is the one function anyone may call without signing in. The hourly check on GitHub (`.github/workflows/watch.yml`) calls it,
+  and it says only whether the desktop app is running and can send its emails.
+- Deleting a listing, pitch, development project, document or photo row is the owner's alone (the photo FILES in storage are added, changed or removed only by the owner and the helper, and only pictures, 0058); `documents` and `photos` are
   written by the owner (the tools) and the helper (0035). `floorplans`, `sync_runs`, `asana_people` and
   `developments` are written by the owner and the helper (the owner alone for `developments`); `de_listings` and
   `asana_tasks` by the owner and the helper, with an update also open to admins, marketing and ops for the Errors page's
-  link and set-aside buttons (0035).
+  link and set-aside buttons (0035; since 0058 marketing may only set aside, and ops only in their own markets).
 - Development budgets: owner, admin and the helper write them (`may_see_budgets`, 0015); owner, admin, ops and the
   helper read them (`may_read_budgets`: 0016 added the shared account, 0020 ops, 0034 took the shared account out).
 - Only the owner may ask for a piece (0019 let owner, admin and marketing; stage 8 narrows it to the owner; 0017 also let the shared account).
@@ -107,10 +123,11 @@ must not be.** Some writes are narrower than "any member":
   `supabase/undo/0034_undo.sql` and `supabase/undo/0035_undo.sql` are the ways back (owner SQL; the undo files are not migrations).
 
 **Re-running an earlier file.** A migration that defines something a later file replaces puts the old version back when it
-is run again alone: 0004, 0005, 0006 (the write policies), 0016, 0017, 0019, 0020, 0021, 0028, 0029, 0032 and 0034 (the role
-lists, the guards, `save_job`, `queue_asana_write`, `add_feedback`). Run every later file again after it, in order, ending
-with 0035 (the review-hardening file); `scripts/test-migrations.js` does this and checks the
-state afterwards.
+is run again alone: 0004–0007, 0009–0012, 0014–0021, 0028, 0029, 0031–0036, 0040, 0041, 0043, 0045, 0046, 0051 and 0052 (the role
+lists, the guards, the write policies, `save_job`, `queue_asana_write`, `add_feedback`, `ask_stage`). Run every later file again after it, in order, ending
+with the newest (0061 now). `scripts/test-migrations.js` does this through 0057 and checks the state afterwards;
+`scripts/test-locks-db.js` runs 0058 on top, `scripts/test-rules-db.js` 0059 and `scripts/test-heartbeat.js` 0060. Never run 0001, 0002 or 0003 alone on
+the live database: they let every signed-in account write, until 0004 and the files after it run again.
 
 **The nightly backup** (`helper/backup.js`) leaves out `invites`, `google_tokens` and `screen_logins`: no signed-in account
 may read the last two, and only the owner reads `invites`, so the helper's account cannot select them. Everything else is
@@ -118,8 +135,8 @@ in it, and `scripts/test-helper-db.js` fails when a new table is neither in the 
 
 ## Managing it
 
-Every listing is a job in the workspace (`workspace/`); the old Properties page is retired and
-redirects there. The builders' property bar can only load and save. To see how much photo storage
+Every listing is a job in the workspace (`workspace/`); the old Properties page was removed
+on 2026-12-14. The builders' property bar can only load and save. To see how much photo storage
 is used, look in the Supabase dashboard (Storage).
 
 Two conventions the library keeps:

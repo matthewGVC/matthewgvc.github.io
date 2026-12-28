@@ -58,7 +58,6 @@ const RULES = require('../assets/js/drive-rules.js');
 const LINK = require('../assets/js/folder-link.js');
 const ADDR = require('../assets/js/address-aliases.js');
 const HEALTH = require('../assets/js/folder-health.js');
-const GP = require('../assets/js/places.js');
 const CK = require('./backfill/check.js');
 const WHERE = require('../assets/js/place-folder.js');
 const { driveLink } = require('./drive-link.js');

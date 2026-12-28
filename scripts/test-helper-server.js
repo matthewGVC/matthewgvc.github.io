@@ -71,7 +71,7 @@ function req(method, p, headers, body) {
   check('paired health: account and last runs', [r.json && r.json.paired, r.json && r.json.account, r.json && r.json.lastRuns], [true, false, {}]);
   check('acao exact', r.headers['access-control-allow-origin'], 'https://matthewgvc.github.io');
 
-  r = await req('OPTIONS', '/de/dry-run', { origin: 'https://matthewgvc.github.io',
+  r = await req('OPTIONS', '/sync', { origin: 'https://matthewgvc.github.io',
     'access-control-request-private-network': 'true', 'access-control-request-method': 'POST' });
   check('pna preflight', [r.status, r.headers['access-control-allow-private-network']], [204, 'true']);
   check('preflight allows pair header', /x-gvc-pair/.test(r.headers['access-control-allow-headers'] || ''), true);
@@ -249,14 +249,14 @@ function req(method, p, headers, body) {
   const p1 = slow(), p2 = slow();
   release();
   const [a1, a2] = await Promise.all([p1, p2]);
-  check('two /asana/sync at once share one run', [calls, JSON.stringify(a1) === JSON.stringify(a2), a1.ok, a1.changes], [1, true, true, 3]);
+  check('two Asana reads at once share one run', [calls, JSON.stringify(a1) === JSON.stringify(a2), a1.ok, a1.changes], [1, true, true, 3]);
   const partialRun = await asanaSyncRoute(async () => ({ ok: false, report: { ok: true, aborted: null, warnings: ['NJ listings could not be read: x'] }, changes: 1, created: 0, errors: [] }))();
-  check('/asana/sync: a partial run is not OK, and says why', [partialRun.ok, partialRun.aborted], [false, 'NJ listings could not be read: x']);
+  check('/sync, Asana: a partial run is not OK, and says why', [partialRun.ok, partialRun.aborted], [false, 'NJ listings could not be read: x']);
   const noPlanRun = await asanaSyncRoute(async () => ({ ok: false, report: { ok: true, aborted: null, warnings: [] }, changes: 0, created: 0, errors: [{ what: 'no plan', detail: 'No link plan applied yet' }] }))();
-  check('/asana/sync: no plan yet is not OK, and says why', [noPlanRun.ok, noPlanRun.aborted], [false, 'No link plan applied yet']);
+  check('/sync, Asana: no plan yet is not OK, and says why', [noPlanRun.ok, noPlanRun.aborted], [false, 'No link plan applied yet']);
   const noted = await asanaSyncRoute(async () => ({ ok: false, report: { ok: true, aborted: null, warnings: ['a task\'s checklist could not be read', 'NJ listings could not be read: x'] }, changes: 1, created: 0,
     errors: [{ what: 'conflict', detail: 'a note' }, { what: 'partial', detail: 'NJ listings could not be read: x' }] }))();
-  check('/asana/sync: the real reason, not a note or a small warning before it', noted.aborted, 'NJ listings could not be read: x');
+  check('/sync, Asana: the real reason, not a note or a small warning before it', noted.aborted, 'NJ listings could not be read: x');
   const both = await syncRoute({
     asana: async () => ({ ok: true, changes: 2, created: 0, skipped: 0, aborted: null }),
     de: async () => ({ ok: true, changes: 5, created: 1, skipped: 0, aborted: null }) })();
@@ -265,8 +265,13 @@ function req(method, p, headers, body) {
   check('/sync: no Asana token still runs DE', [half.asana.ok, half.asana.error, half.de.ok], [false, 'No Asana token yet', true]);
   r = await req('POST', '/sync', { origin: 'http://localhost:8080' }, {});
   check('/sync from an unpaired origin is refused', r.status, 403);
-  r = await req('POST', '/asana/sync', { origin: 'http://localhost:8080' }, {});
-  check('/asana/sync from an unpaired origin is refused', r.status, 403);
+  r = await req('POST', '/asana/project', { origin: 'http://localhost:8080' }, {});
+  check('/asana/project from an unpaired origin is refused', r.status, 403);
+  // routes no page called, taken out: each answers as any unknown route does
+  for (const gone of ['/de/dry-run', '/de/sync', '/asana/sync', '/folders/run']) {
+    r = await req('POST', gone, { origin: 'http://localhost:8080', 'x-gvc-pair': cfg.pairCode }, {});
+    check(gone + ' is gone', [r.status, r.json], [404, { ok: false, error: 'The helper has no ' + gone + '.' }]);
+  }
 
   /* startRunner's pieces: token gate, last-run map, one shared Asana run */
   const { asanaJobs, lastFromRuns, readLastRuns, lastBackup } = require('../helper/runner.js');

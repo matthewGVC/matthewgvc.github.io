@@ -52,7 +52,7 @@ function sanitize(s) {
 /* what a job mode works through: the deck's own state, drawing and picture intake */
 window.__piece = {
   get state() { return state; },
-  blank: () => structuredClone(BLANK), JOB_MODE, INLINE, sanitize,
+  sanitize, redraw,
   nextId: () => ++uid,
   ready: () => !!builder,
   /* replace the whole deck (sanitized), then draw */
@@ -65,9 +65,7 @@ window.__piece = {
     document.querySelectorAll('[data-f]').forEach(el => { el.value = state[el.dataset.f] || ''; });
     paintPhotos(); paintMap(); renderComps(); paintRoster(); paintProp(); paintVersion();
     paintMarket(); paintVideoPick(); wireReviewPick(); paintPickModes(); redraw();
-  },
-  redraw, paintPhotos, paintMap, renderComps, checkAll,
-  fileToImage: f => window.GVC_IMAGES.fileToImage(f), reencode: (img, edge, q) => window.GVC_IMAGES.reencode(img, edge, q)
+  }
 };
 
 /* ============================================================

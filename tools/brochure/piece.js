@@ -162,7 +162,7 @@ function sanitize(s) {
 }
 window.__piece = {
   get state() { return state; },
-  blank: () => structuredClone(BLANK), LIBRARY, JOB_MODE, INLINE, sanitize,
+  blank: () => structuredClone(BLANK), sanitize, redraw,
   nextId: () => ++uid,
   ready: () => !!builder,
   /* replace the whole state (sanitized), then draw */
@@ -174,9 +174,7 @@ window.__piece = {
     uid = Math.max(uid, ...state.images.map(i => i.id), ...state.floorplans.map(f => f.id), 0);
     fillFields(); syncPaper(); syncStrategy(); renderRoster();
     renderImgList(); renderFpList(); renderGalleryPanel(); redraw(); updateBentoNote();
-  },
-  redraw, renderImgList, renderFpList, renderGalleryPanel, fillFields, checkOverflow,
-  fileToImage, reencode, floorplanHeaderY, trimRect
+  }
 };
 
 /* ============================================================

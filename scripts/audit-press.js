@@ -30,13 +30,15 @@ function pagesOf() {
     'track-record': '/workspace/deals/', add: '/workspace/add-place/', 'start-dev': '/workspace/start-development/', site: '/workspace/site/', cheat: '/workspace/cheat-sheet/', 'cheat-full': '/workspace/cheat-sheet/?listing=' + one(x => x.stage === 'Live' && x.market === 'NYC'),
     building: full && '/workspace/building/?id=' + full.id, 'job-test': L(one(x => /^1 Test St/.test(x.label))), 'job-active': at('Live', 'NYC'), 'job-prep': at('Prep', 'NYC'), 'job-contract': at('In contract', 'NYC'), 'job-sold': at('Sold', 'NYC'), 'job-off': at('Off market', 'NYC'),
     'job-nj': at('Live', 'NJ'), 'job-nj-prep': at('Prep', 'NJ'), 'job-fl': at('Rented', 'FL') || at('Sold', 'FL'), 'job-pitch': L(one(x => x.stage === 'Pitch')), 'dev-big': V('Casa Avenida'), 'dev-build': V('610 Agnes'), 'dev-thin': V('Belmar'),
+    // the tools as a listing opens them, where they have buttons and hooks of their own
+    ...Object.fromEntries(['brochure', 'postcard', 'seller-package', 'showsheet'].map(t => ['piece-' + t, '/tools/' + t + '/?listing=' + one(x => x.stage === 'Live' && x.market === 'NYC')])),
     missing: '/workspace/job/?listing=not-a-listing', rules: '/listing-rules/', notfound: '/no-such-page' };
 }
 const TOOLS = fs.readdirSync(path.join(__dirname, '..', 'tools'), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name);
 
 /* the buttons on the page now, one or two of each kind, and a way back to each */
 const list = page => page.evaluate(sel => {
-  const on = e => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && !e.closest('[inert]'); }, seen = {}, res = [];
+  const on = e => { const b = e.getBoundingClientRect(), s = getComputedStyle(e); return b.width > 0 && b.height > 0 && s.visibility !== 'hidden' && !e.closest('[inert]') && e.checkVisibility(); }, seen = {}, res = [];   // checkVisibility: a shut section's buttons have a size too, and are pressed once it is opened
   [...document.querySelectorAll(sel)].forEach((e, i) => {
     if (!on(e)) return;
     const words = (e.innerText || e.getAttribute('aria-label') || e.title || (e.labels && e.labels[0] && e.labels[0].innerText) || '').replace(/\s+/g, ' ').trim().slice(0, 70);

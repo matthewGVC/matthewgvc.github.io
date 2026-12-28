@@ -20,7 +20,7 @@
 <style>
 /* every tool as an app tile: one quiet icon square, its name, one line (design: final/tools.html) */
 .tl-h{margin:32px 0 12px;color:var(--gvc-text)}
-.tl-h:first-of-type{margin-top:0}
+.tl-h:first-of-type,.tl-h.first{margin-top:0}   /* .first: the first on a computer, where the phone's own list before it isn't drawn */
 .tools{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .tools.four{grid-template-columns:repeat(2,minmax(0,1fr))}   /* four tools: two rows of two, never one left alone */
 .tool{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 14px;align-items:center;height:100%;padding:16px;border-radius:var(--r-l);
@@ -41,6 +41,11 @@
   .tool .appicon{width:40px;height:40px;border-radius:10px}
   .tool .appicon .ph{font-size:21px}
 }
+@media screen and (max-width:720px){
+  .tl-h,.tl-h.first{margin:24px 4px 8px;font:600 .9375rem/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
+  .tools:not(#easy) > [data-easy]{display:none}   /* first on a phone, in their own list */
+  .tools:not(#easy) > [data-easy]:first-child + li::before{display:none}
+}
 @media (prefers-reduced-motion:reduce){ .tool{transition:none} .tool:hover{transform:none} }
 </style>
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
@@ -51,13 +56,16 @@
   <div class="page-h">
     <div>
       <h1>Tools</h1>
-      <p>A listing's marketing is best made from its job page: it opens filled in and saves to the job's Drive folder. Opened here, it starts blank.</p>
+      <p>A listing's marketing is best made from the listing's page: it opens filled in and saves to the listing's Drive folder. Opened here, it starts blank.</p>
     </div>
   </div>
   <!-- Every tool under tools/ is listed here (scripts/check-tools.js checks it), except
        Map Studio (opened from a Seller Package's job: D16), the archived New Development
        tool and the redirects (cma, properties). -->
-  <h2 class="tl-h">Listing marketing</h2>
+  <!-- a phone lists the tools that need no printing or big screen first: each one marked data-easy below -->
+  <h2 class="tl-h ph-only">Easy on a phone</h2>
+  <ul class="tools ph-only" id="easy"></ul>
+  <h2 class="tl-h first">Listing marketing</h2>
   <ul class="tools">
     <li><a class="tool" href="../../tools/showsheet/"><span class="appicon"><i class="ph ph-file-text" aria-hidden="true"></i></span><b>Showsheet</b><span>The two-sided listing sheet, A5 or Letter.</span></a></li>
     <li><a class="tool" href="../../tools/brochure/"><span class="appicon"><i class="ph ph-book-open" aria-hidden="true"></i></span><b>Brochure</b><span>The property brochure, Letter or half-letter.</span></a></li>
@@ -70,17 +78,17 @@
   <h2 class="tl-h">Team</h2>
   <ul class="tools">
     <li><a class="tool" href="../../tools/buyer-package/"><span class="appicon"><i class="ph ph-users-three" aria-hidden="true"></i></span><b>Buyer Package</b><span>The buyer packet: the process, the costs, the questions to ask.</span></a></li>
-    <li><a class="tool" href="../../tools/destination-guide/"><span class="appicon"><i class="ph ph-map-trifold" aria-hidden="true"></i></span><b>Local Guide</b><span>A sourced regional guide.</span></a></li>
-    <li><a class="tool" href="../../tools/agent-info/"><span class="appicon"><i class="ph ph-identification-card" aria-hidden="true"></i></span><b>Agent Crib Sheets</b><span>The questions that get lost, and the buyer's checklist.</span></a></li>
-    <li><a class="tool" href="../../tools/nj-footprint/"><span class="appicon"><i class="ph ph-map-pin-area" aria-hidden="true"></i></span><b>NJ Footprint</b><span>Where the team sells in New Jersey, and how much.</span></a></li>
+    <li data-easy><a class="tool" href="../../tools/destination-guide/"><span class="appicon"><i class="ph ph-map-trifold" aria-hidden="true"></i></span><b>Local Guide</b><span>A sourced regional guide.</span></a></li>
+    <li data-easy><a class="tool" href="../../tools/agent-info/"><span class="appicon"><i class="ph ph-identification-card" aria-hidden="true"></i></span><b>Agent Crib Sheets</b><span>The questions that get lost, and the buyer's checklist.</span></a></li>
+    <li data-easy><a class="tool" href="../../tools/nj-footprint/"><span class="appicon"><i class="ph ph-map-pin-area" aria-hidden="true"></i></span><b>NJ Footprint</b><span>Where the team sells in New Jersey, and how much.</span></a></li>
     <li><a class="tool" href="../../tools/office-screens/"><span class="appicon"><i class="ph ph-monitor" aria-hidden="true"></i></span><b>Office Screens</b><span>The looping pieces for the office TVs.</span></a></li>
-    <li><a class="tool" href="../../listing-rules/"><span class="appicon"><i class="ph ph-scales" aria-hidden="true"></i></span><b>Listing media rules</b><span>Advertising, photo and floor plan rules for NY, FL and NJ.</span></a></li>
+    <li data-easy><a class="tool" href="../../listing-rules/"><span class="appicon"><i class="ph ph-scales" aria-hidden="true"></i></span><b>Listing media rules</b><span>Advertising, photo and floor plan rules for NY, FL and NJ.</span></a></li>
   </ul>
   <h2 class="tl-h">Utilities</h2>
   <ul class="tools four">
     <li><a class="tool" href="../../tools/floorplan/"><span class="appicon"><i class="ph ph-ruler" aria-hidden="true"></i></span><b>Floorplan Converter</b><span>Turns a CubiCasa plan into a GVC-branded plan.</span></a></li>
     <li><a class="tool" href="../../tools/watermark/"><span class="appicon"><i class="ph ph-stamp" aria-hidden="true"></i></span><b>Watermark</b><span>Virtually Staged or Renovated marks on listing photos.</span></a></li>
-    <li><a class="tool" href="../../tools/calculator/"><span class="appicon"><i class="ph ph-calculator" aria-hidden="true"></i></span><b>Feet and Inches Calculator</b><span>Adds and subtracts measurements.</span></a></li>
+    <li data-easy><a class="tool" href="../../tools/calculator/"><span class="appicon"><i class="ph ph-calculator" aria-hidden="true"></i></span><b>Feet and Inches Calculator</b><span>Adds and subtracts measurements.</span></a></li>
     <li><a class="tool" href="../../tools/todo/"><span class="appicon"><i class="ph ph-check-square-offset" aria-hidden="true"></i></span><b>To-do</b><span>Matt's own list.</span></a></li>
   </ul>
 </main>
@@ -98,6 +106,9 @@
 <script src="../../assets/js/places.js"></script>
 <script src="../../assets/js/sheet.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
-<script>GVC_SHELL.mount({ noDrive: true });</script>
+<script>
+document.querySelectorAll('.tools:not(#easy) > [data-easy]').forEach(function (li) { document.getElementById('easy').appendChild(li.cloneNode(true)); });
+GVC_SHELL.mount({ noDrive: true });
+</script>
 </body>
 </html>

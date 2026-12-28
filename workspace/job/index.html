@@ -788,7 +788,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.factWrites = r[19] || [];
         state.docs = r[4] || []; state.docsUnread = !r[4];
         state.posts = (r[5] || []).concat(r[11] || []);
-        state.budget = (r[6] || [])[0] || (r[12] || [])[0] || null;
+        state.budget = GVC_SEES.of(r[3]).budgets ? (r[6] || [])[0] || (r[12] || [])[0] || null : null;   // the database refuses anyone else; this keeps it off the owner's View as too
         state.doc = state.docs.filter(function (d) { return d && d.tool === 'showsheet'; })[0] || null;
         state.requests = r[7] || [];
         state.houses = r[8] || [];

@@ -146,7 +146,7 @@ const badge = page => page.$eval('.nav a[data-nav="match"]', a => a.getAttribute
 const chipOf = page => page.$$eval('#chips button', els => els.map(e => e.textContent));
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 // a line's further actions sit behind its three dots (the Errors page): open them, then press
-const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('details'); if (d) d.open = true; }).then(() => page.click(sel));
+const tapMenu = (page, sel) => page.$eval(sel, b => { for (let d = b.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; }).then(() => page.click(sel));
 const visible = (page, sel) => page.isVisible(sel).catch(() => false);
 
 /* Parts: scripts/run-tests.js runs this file as SHARDS copies at once (SHARD=1/n ... n/n), each running the
@@ -926,7 +926,7 @@ function part(n) {
     await mp.$$eval('#showings .mline .code', els => els.map(e => e.title.slice(0, 3)))], [true, 'Showings we couldn\'t match', '3', ['M40', 'M40', 'M40']]);
   { const was = mp.viewportSize(); await mp.setViewportSize({ width: 390, height: 800 });
     check('match: on a phone, a showing with several agents wraps and the page never scrolls sideways', await mp.evaluate(() => { const c = document.querySelector('#showings .mline .code'), t = c.textContent; c.textContent = t + ', Sample Longname, Another Longname'; const D = document.documentElement, r = D.scrollWidth <= D.clientWidth + 1; c.textContent = t; return r; }), true);
-    await mp.setViewportSize(was); }
+    await mp.setViewportSize(was); await mp.waitForSelector('#groups #list'); }   // the page is drawn again for a computer a moment after the width changes
   check('showings: the section links to the showing card on How we name and file', await mp.$eval('#showings .card-h a.link', a => [a.textContent, a.getAttribute('href')]), ['How we write showings on the calendar', '../guide/#showing']);
   const sl = await shownLines(mp);
   check('showings: place as written, day and time in ET, the calendar\'s agent', [sl[0].includes('DE office 3A'), sl[0].includes('Tuesday, December 15, 2:30 PM ET'), sl[0].includes('Elyse'), sl[0].includes('Link to a listing')], [true, true, true, true]);

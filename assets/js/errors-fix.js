@@ -84,7 +84,7 @@
     f.hidden = false; b.setAttribute('aria-expanded', 'true');
     li.querySelector('.msg').textContent = '';
     if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { 
-      if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(li); }
+      if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(f.closest('.mline')); }   // the form can be on a line drawn since
       var go = f.querySelector('[data-heresave]');
       if (e.key === 'Enter' && e.target.hasAttribute('data-herein')) { e.preventDefault(); if (go && !go.disabled) go.click(); } }); }
     (f.querySelector('input') || f.querySelector('button')).focus();
@@ -202,7 +202,7 @@
     read: read,
     readSwitch: function () { return global.GVC_PROPS.call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail').then(function (r) { return (r || [])[0] || null; }, function () { return null; }); },
     set: function (ctx) { C = ctx; kinds = {}; },
-    parts: parts, click: click,
+    parts: parts, click: click, busy: function () { return busy; },
     brief: function (it) {
       var row = it.id && C && C.rowOf(it.id), m = row && ((row.match || {}).list || []).filter(function (x) { return (x.key || x.code) === it.key; })[0];
       return m ? FX().brief(m, C.today) : null;

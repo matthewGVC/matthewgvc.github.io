@@ -169,6 +169,7 @@
     signage: 'signage' };
   // postcards share one folder (which card a file is can't be told); pitch pieces have no kit folder
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
+  var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
   function docOf(ctx, tool) {
     if (tool === 'showsheet') return ctx.doc || (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
     return (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
@@ -237,6 +238,9 @@
     var why = reasonOf(s);
     if (s.state === 'untracked' && !ctx.docsUnread) lines += '<div class="d" data-piece-unsure="' + esc(tool) + '">' + esc(global.GVC_STALE.UNSURE) + '</div>';
     if (why) lines += '<div class="d" data-piece-why="' + esc(tool) + '">' + esc(why) + '</div>';
+    // text the made PDF had no room for: said to everyone, as the PDF may be sent on
+    var cut = out && (s.state === 'fresh' || s.state === 'stale') ? global.GVC_PIECEJOB.cutWords(doc, ctx.canAsk) : '';
+    if (cut) lines += '<div class="d" data-piece-cut="' + esc(tool) + '">' + esc(cut) + '</div>';
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
     var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
       ? '<a class="b sm ghost" data-piece-get="' + esc(tool) + '" href="' + esc(got) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>' +
@@ -249,7 +253,7 @@
       // its own page, where the wording changes: Edit, for whoever may make it (no View: a tool opens for the owner only)
       var open = tool === 'showsheet' || !ctx.canAsk ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
         esc(pieceHref(ctx, tool, s.state === 'stale')) + '">' + esc('Edit ' + name) + '</a>';
-      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1 };
+      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut };
     }
     // the map: made by a person in Map Studio; a teammate gets the file or asks Matt
     var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at };
@@ -312,7 +316,7 @@
     var s = judgeTool(ctx, tool, {}, false);
     if (!s) return '';
     var b = pieceBits(ctx, tool, s, '');
-    return row(ctx, { key: key, pitch: true, title: title, val: s.state === 'stale' ? 'Out of date' : s.state === 'none' ? 'Not made' : dayWord(ctx, b.at), cls: s.state === 'stale' ? ' soon' : '', off: s.state === 'none', body: b.lines, acts: b.act });
+    return row(ctx, { key: key, pitch: true, title: title, val: s.state === 'stale' ? 'Out of date' : s.state === 'none' ? 'Not made' : b.cut ? CUT : dayWord(ctx, b.at), cls: s.state === 'stale' || b.cut ? ' soon' : '', off: s.state === 'none', body: b.lines, acts: b.act });
   }
   /* a pitch's Pieces card: its Seller Package and Map (a listing's pieces are rows of its Marketing card) */
   function piecesHtml(ctx) {
@@ -392,7 +396,7 @@
      track found when the helper's record has no Drive link of its own. done: every tool made and
      up to date (the Just Sold postcard only once the job is sold). */
   function pieceRow(ctx, key, title, tools, pieces, live, x) {
-    var esc = ctx.esc, lines = '', acts = '', any = false, done = true, linked = false, made = false, cur = x ? current[key] : null, stale = false, asked = '', at = 0, there = false;
+    var esc = ctx.esc, lines = '', acts = '', any = false, done = true, cutOff = false, linked = false, made = false, cur = x ? current[key] : null, stale = false, asked = '', at = 0, there = false;
     var older = x ? olderWords(x.older) : '', named = false;
     var judged = tools.map(function (t) {
       var s = judgeTool(ctx, t, pieces, live), doc = s && docOf(ctx, t);
@@ -414,6 +418,7 @@
       if (q) asked = q.status === 'working' ? 'Being made' : 'Waiting';
       if (s.state === 'untracked') there = true;   // last night's scan proves the file, even where this read of Drive didn't list it
       if (b.linked) linked = true;
+      if (b.cut) cutOff = true;
       if (b.made) made = true;
       if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'untracked') done = false;
     });
@@ -427,7 +432,7 @@
     // saved by hand: nobody can say it is current, and on a finished job nobody sends it
     var unsure = there && !made && !ctx.docsUnread && !ctx.W.isArchived(ctx.row);
     return { title: title, done: done, has: has, html: function (slot) { return row(ctx, { key: key, pic: key === 'showsheet' ? picOf(ctx, key, live) : '', title: title, stale: stale || (!ctx.slim && !!x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')), off: !has && !asked && !stale,
-      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', may be old' : '')), cls: stale && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
+      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : cutOff ? CUT : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', may be old' : '')), cls: (stale || cutOff) && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
       body: ctx.slim && !has ? '' : lines + asanaLines(ctx, x, has) }); } };
   }
 

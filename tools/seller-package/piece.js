@@ -55,6 +55,14 @@ window.__piece = {
   sanitize, redraw,
   nextId: () => ++uid,
   ready: () => !!builder,
+  /* what doesn't fit, as the panel's own warnings say it: [{ what, fix }], kept with a made PDF (piece-mode.js) */
+  cut() {
+    checkAll();
+    return RULES.map(r => r.box).concat('warnGeneral').reduce((all, id) => all.concat([...document.querySelectorAll('#' + id + ' .warn-item')]), []).map(el => {
+      const m = /^(.*?)(?: — |\. )(.*)$/.exec(el.textContent);
+      return m ? { what: m[1] + '.', fix: m[2].charAt(0).toUpperCase() + m[2].slice(1) } : { what: el.textContent, fix: '' };
+    });
+  },
   /* replace the whole deck (sanitized), then draw */
   set(s) {
     if (!builder) throw new Error('The Seller Package page has not finished loading.');

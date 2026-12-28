@@ -165,6 +165,15 @@ window.__piece = {
   blank: () => structuredClone(BLANK), sanitize, redraw,
   nextId: () => ++uid,
   ready: () => !!builder,
+  /* what doesn't fit, by the warnings above: [{ what, fix }], kept with a made PDF (piece-mode.js) */
+  cut() {
+    const over = checkOverflow();
+    return [
+      over.addr && { what: 'The address on the cover runs too high, so the top of it may be hard to read.', fix: 'Shorten the address.' },
+      over.blurb && { what: 'The end of the description is cut off on The Property page.', fix: 'Shorten the description.' },
+      over.feats && { what: 'The last features are cut off on The Property page.', fix: 'Shorten the features list.' }
+    ].filter(Boolean);
+  },
   /* replace the whole state (sanitized), then draw */
   set(s) {
     const base = sanitize(s);

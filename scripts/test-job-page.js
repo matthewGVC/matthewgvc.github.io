@@ -1878,10 +1878,14 @@ function part(n) {
       await builds(p, 'brochure'), /Asked\. The helper makes it; this page shows/.test(await text(p, '#actMsg'))], [true, [['Waiting for the helper', 'brochure', true]], true]);
     check('kit: and the header no longer counts it', await p.$$eval('#rebuildStale', e => e.length), 0);
     const made = Object.assign(v2('brochure', t.T.properties[0]), { built_at: new Date().toISOString() });
+    made.built_from.cut = [{ what: 'The last features are cut off on The Property page.', fix: 'Shorten the features list.' }];
     t.T.documents = t.T.documents.filter(d => d.tool !== 'brochure').concat([made]);
     t.T.piece_requests[0].status = 'done';
     await p.waitForTimeout(900);
     check('kit: once the helper made it, the page shows it up to date', [await line(p, 'brochure'), await builds(p, 'brochure')], ['Made 22 Oct, Letter', []]);
+    check('kit: text the PDF had no room for is said by the button pressed, on the row and inside it', [await text(p, '#actMsg'), await text(p, '#kitCard [data-kit="brochure"] .ln-v'), await text(p, '#kitCard [data-piece-cut="brochure"]')],
+      ['Made, but not everything fits on the brochure. See its row under Marketing.', 'Doesn\'t all fit', 'Check this PDF before you send it. The last features are cut off on The Property page. Shorten the features list. Then make it again.']);
+    check('kit: a piece that fits says nothing of it', await p.$$eval('#kitCard [data-piece-cut]', e => e.map(x => x.dataset.pieceCut)), ['brochure']);
     check('kit: the documents read asks for this job\'s pieces (again after the helper made one)', await p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name)
       .filter(u => /\/rest\/v1\/documents\?/.test(u)).map(u => /property_id=eq\.p1/.test(u) && !/tool=eq/.test(u))), [true, true]);
     check('kit slice 5: no page errors', t.errors, []);
@@ -1911,9 +1915,20 @@ function part(n) {
     await settle(t.page);
     check('kit: Rebuild 2 stale asks for both in one click', t.writes.filter(w => /^POST piece_requests/.test(w)).map(w => JSON.parse(w.slice('POST piece_requests '.length)).tool),
       ['brochure', 'postcard-listed']);
+    // the brochure is done first, the postcard a while later: the message still names the brochure
+    t.T.documents = [v2('brochure', t.T.properties[0]), v2('postcard-listed', t.T.properties[0])];
+    t.T.documents[0].built_from.cut = [{ what: 'The last features are cut off on The Property page.', fix: 'Shorten the features list.' }];
+    t.T.piece_requests.filter(q => q.tool === 'brochure')[0].status = 'done';
+    await t.page.waitForTimeout(500);
+    t.T.piece_requests.filter(q => q.tool === 'postcard-listed')[0].status = 'done';
+    await t.page.waitForTimeout(900);
+    check('kit: two asked at once, the one that finished first is still named', await text(t.page, '#actMsg'), 'Made, but not everything fits on the brochure. See its row under Marketing.');
     await t.ctx.close();
+    R2.documents = [v2('brochure', R2.properties[0], { facts: { price: 1 } }), v2('postcard-listed', R2.properties[0], { facts: { price: 1 } })];
     delete R2.piece_requests;   // the next pages open with nothing asked
+    R2.documents.filter(d => d.tool === 'brochure')[0].built_from.cut = [{ what: 'The last features are cut off on The Property page.', fix: 'Shorten the features list.' }];
     t = await open(browser, { rows: R2, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    check('kit team: told what is cut off, not to make it again', await text(t.page, '#kitCard [data-piece-cut="brochure"]'), 'Check this PDF before you send it. The last features are cut off on The Property page.');
     check('kit team: Open on a made piece, no "Ask Matt" on the others, never makes or rebuilds', [(await acts(t.page, 'brochure')).map(a => a[0]), (await acts(t.page, 'seller')).map(a => a[0]),
       await t.page.$$eval('#kitCard [data-build]', e => e.length), await t.page.$$eval('#rebuildStale', e => e.length)],
       [['Open'], [], 0, 0]);   // old: ['Ask Matt', 'Ask Matt'] for the two unmade pieces (stage 8: Make is Matt's alone, so no label)

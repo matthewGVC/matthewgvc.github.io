@@ -210,7 +210,7 @@ const noData = x => !/data:image/.test(JSON.stringify(x));
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 2;
-const PART_OF = [1, 2, 2, 2, 2, 2];
+const PART_OF = [1, 2, 2, 2, 2, 2, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -771,6 +771,41 @@ function part(n) {
     check(tool + ': no page errors', o.errors, []);
     await o.ctx.close();
   }
+  }
+
+  /* ---------- text with no room on the piece: the PDF is still made, and its record says what is cut off ---------- */
+  if (part(6)) {
+  const LONG = 'A long sentence that goes on about the home. '.repeat(60), put = (pg, x) => pg.evaluate(v => { window.__piece.set(Object.assign({}, JSON.parse(JSON.stringify(window.__piece.state)), v)); }, x);
+  const whats = pay => ((pay.builtFrom || {}).cut || []).map(c => c.what);
+  o = await open(browser, { path: BRO });
+  const s0 = await pstate(o.page);
+  let pay = await payload(o);
+  check('cut: a brochure that fits records nothing', [pay.why, 'cut' in pay.builtFrom], [undefined, false]);
+  await put(o.page, { features: Array.from({ length: 70 }, (x, i) => 'Feature number ' + (i + 1)).join('\n'), blurb: LONG + LONG, address: 'A Very Long Address Name Indeed '.repeat(8) });
+  pay = await payload(o);
+  check('cut: a brochure too full is still made, and says all three', [!!pay.state, whats(pay)], [true, ['The address on the cover runs too high, so the top of it may be hard to read.',
+    'The end of the description is cut off on The Property page.', 'The last features are cut off on The Property page.']]);
+  check('cut: the same three the page itself warns of', await o.page.$$eval('#warnAddr, #warnBlurb, #warnFeats', e => e.map(x => x.hidden)), [false, false, false]);
+  await put(o.page, { blurb: s0.blurb, address: s0.address });   // the job's own facts back: only the features are the sheet's to save
+  await o.page.click('#btnPiecePdf'); await o.page.waitForTimeout(300);
+  helperMakes(o, 'brochure', 'Brochure.pdf');
+  await o.page.waitForTimeout(500);
+  check('cut: the bar says so once it is made', [await text(o.page, '#pieceMsg'), /^Check this PDF before you send it\. The address .* Then make it again\.$/.test(await text(o.page, '#pieceBar [data-cut]'))],
+    ['Made, but not all of it fits: see above.', true]);
+  check('cut: brochure, no page errors', o.errors, []);
+  await o.ctx.close();
+
+  o = await open(browser, { path: PCL });
+  check('cut: a postcard that fits records nothing', 'cut' in (await payload(o)).builtFrom, false);
+  await put(o.page, { message: LONG });
+  check('cut: a postcard\'s long message', whats(await payload(o)).map(w => /the end( of the message)? is cut off\.$/.test(w)), [true]);
+  await o.ctx.close();
+
+  o = await open(browser, { path: '/tools/seller-package/?listing=100-example-st-4a' });
+  check('cut: a seller package that fits records nothing', 'cut' in (await payload(o)).builtFrom, false);
+  await put(o.page, { comps: Array.from({ length: 40 }, () => ({ address: '14 Example St', price: '4,100,000', sqft: '1,700', bb: '3/2', date: '2026-08' })) });
+  check('cut: a seller package with too many comps', (await payload(o)).builtFrom.cut, [{ what: 'Comparable sales run past the page.', fix: 'Remove one, or shorten the longest address.' }]);
+  await o.ctx.close();
   }
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');

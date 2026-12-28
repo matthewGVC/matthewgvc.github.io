@@ -51,8 +51,8 @@
 
   /* A band that fades to white turns light part way down, sometimes through a line of its own title. When y cuts through that
      line, the crop moves down to the first clear rows under it. Only the band's own marks count: a title line at the page's left
-     margin that starts above y, and the logo in the right corner. Anything in between (a wall, a room's name) keeps y, so
-     nothing of the plan is lost. A row's ground is read at the page's edges. */
+     margin that starts above y, and the logo in the right corner. Anything else right under them (a wall, a room's name)
+     keeps y, so nothing of the plan is lost. A row's ground is read at the page's edges. */
   function pastText(data, W, y, end) {
     var luma = function (r, x) { var i = (r * W + x) * 4; return .299 * data[i] + .587 * data[i + 1] + .114 * data[i + 2]; };
     var left = Math.floor(W * .08), right = Math.floor(W * .9);

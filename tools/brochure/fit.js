@@ -86,10 +86,26 @@ function fitFeats() {
   });
 }
 
-function checkOverflow() {
-  // make room first, so the features and the blurb are only ever flagged when they still spill
+/* With no banner photo the page prints from its text, while the screen keeps the empty banner to drop one on. So the
+   type and the columns are set for the page as it prints, and the empty banner gives up whatever depth that needs. */
+function makeRoom() {
+  const open = Array.from(document.querySelectorAll('.info.no-top:not(.bare)'));
+  open.forEach(info => info.classList.add('bare'));
   fitFeats();
   fitBlurb();
+  open.forEach(info => {
+    info.classList.remove('bare');
+    info.style.removeProperty('--band');
+    const band = getComputedStyle(info).getPropertyValue('--band').trim(), text = info.querySelectorAll('.info-feats, .info-blurb');
+    const spills = () => Array.from(text).some(el => el.scrollHeight > el.clientHeight + 1);
+    for (let k = 1 - BAND_STEP; spills() && k > -0.001; k -= BAND_STEP)
+      info.style.setProperty('--band', 'calc(' + band + ' * ' + Math.max(0, k).toFixed(2) + ')');
+  });
+}
+
+function checkOverflow() {
+  // make room first, so the features and the blurb are only ever flagged when they still spill
+  makeRoom();
   document.querySelectorAll('.over-flag').forEach(n => n.remove());
   document.querySelectorAll('.is-over').forEach(n => n.classList.remove('is-over'));
 

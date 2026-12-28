@@ -119,6 +119,7 @@
     return '<div class="cal-detail" data-ev="' + esc(ev.event_key) + '">' +
       (notes || mine ? '<ul class="cal-fl">' + notes + mine + '</ul>' : lines === null ? '' : '<p class="soft cal-none">No feedback yet.</p>') + box + '</div>';
   }
+  var adding = {};   // feedback on its way, by its event: a card drawn again meanwhile has a new button, and a press on it must not send the words twice
   function wire(host, done) {
     host.addEventListener('click', function (e) {
       var rm = e.target.closest('[data-rm]'), add = e.target.closest('[data-fbadd]');
@@ -129,9 +130,11 @@
       } else if (add) {
         var box = add.closest('.cal-add'), input = box.querySelector('[data-fbtext]'), text = input.value.trim();
         if (!text) { say(add, { message: 'Write the feedback first.' }); return; }
-        add.disabled = true;
-        P.call('/rest/v1/rpc/add_feedback', { method: 'POST', body: JSON.stringify({ p_event_key: add.getAttribute('data-fbadd'), p_text: text }) })
-          .then(function () { return done(add.getAttribute('data-fbadd')); }, function (err) { add.disabled = false; say(add, err); });
+        var key = add.getAttribute('data-fbadd');
+        if (adding[key]) return;
+        adding[key] = true; add.disabled = true;
+        P.call('/rest/v1/rpc/add_feedback', { method: 'POST', body: JSON.stringify({ p_event_key: key, p_text: text }) })
+          .then(function () { delete adding[key]; return done(key); }, function (err) { delete adding[key]; add.disabled = false; say(document.querySelector('[data-fbadd="' + CSS.escape(key) + '"]') || add, err); });
       }
     });
     host.addEventListener('keydown', function (e) {

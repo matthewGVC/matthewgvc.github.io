@@ -33,6 +33,10 @@ check('two different units: said, and nothing is changed', [two.clash, two.addre
 check('left as typed: nothing in them is a unit', ['153 E57', '200 E 57th', '200 E 57', '123 Route 35', '123 Route 35N', '5 Avenue B', '12 Elm St, Brick', '12 Elm St (House 1)', '12 Elm St'].map(a => T(a)[0] + '|' + T(a)[1] + '|' + maybe(a)),
   ['153 E57', '200 E 57th', '200 E 57', '123 Route 35', '123 Route 35N', '5 Avenue B', '12 Elm St, Brick', '12 Elm St (House 1)', '12 Elm St'].map(a => a + '||null'));
 check('may be a unit: asked, not decided', ['435 E57 12B', '555 W59 PHC', '10 Test Lane 204'].map(maybe), [['435 E57', '12B'], ['555 W59', 'PHC'], ['10 Test Lane', '204']]);
+check('a unit in two words, two homes joined, a side of the floor, the garden: asked, not decided', ['301 W 57th St 45 A', '301 W 57th St, 45 A', '301 W 57th St #45 A', '435 E57 45 A', '1 Test St 5C East', '1 Test St, 5C East', '1 Test St Garden', '1 Test St 18/19E', '435 E57 18-19E'].map(maybe),
+  [['301 W 57th St', '45A'], ['301 W 57th St', '45A'], ['301 W 57th St', '45A'], ['435 E57', '45A'], ['1 Test St', '5C East'], ['1 Test St', '5C East'], ['1 Test St', 'Garden'], ['1 Test St', '18/19E'], ['435 E57', '18-19E']]);
+check('...and a street that only looks like one is left alone', ['200 E 57 N', '12 Ocean Ave N', '1 State Rd 7 N', '123 Route 9 W', '12 Covent Garden', '12 Elm St Garden City', '12 Elm St, Garden City', '12 Old 57th East', '12/14 Elm St', '5 Avenue B'].map(maybe), Array(10).fill(null));
+check('...and one home however it is written', ADDR.unitKey('18/19E') === ADDR.unitKey('18-19E') && ADDR.unitKey('45 A') === ADDR.unitKey('45A'), true);
 check('...and not when the Unit box is filled', FR.homeTyped({ address: '435 E57 12B', unit: '8F' }).maybe, null);
 check('readings: one home, or both it could be', [FR.readings({ address: '1 Test St #4A' }).length, FR.readings({ address: '1 Test St 4A' }).map(h => h.address + '|' + ADDR.unitKey(h.unit))], [1, ['1 Test St 4A|', '1 Test St|4A']]);
 check('nothing typed', T('', '', ''), ['', '', '']);

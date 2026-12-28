@@ -423,6 +423,18 @@ function part(n) {
   check('brochure: three features with a price and a QR all print', await room(3), [3, true, true, true, true]);
   check('brochure: fourteen features all print', await room(14), [14, true, true, true, true]);
   check('brochure: a list no page could hold still says so', (await room(40)).slice(0, 4), [40, true, false, false]);
+  // photos but none on the banner: the page prints from its text, so the columns and the type are the printed page's, and the empty banner makes room on screen
+  const bare = async (n, blurb) => {
+    const rows = rowsFor(), c = rows.properties[0].core;
+    c.interiorFeatures = Array.from({ length: n - 1 }, (_, i) => 'Feature number ' + (i + 1)); c.facts.interiorFeatures = rec(c.interiorFeatures, 'DE');
+    rows.documents = [{ property_id: 'p1', tool: 'brochure', version: 2, state: { images: [{ id: 1, path: 'Photos/Edited/03.jpg', role: 'gallery', name: '03.jpg' }], description: 'A made-up home. '.repeat(blurb) } }];
+    const t = await open(browser, { path: BRO, rows }), look = () => t.page.evaluate(() => { const i = document.querySelector('.info'), f = i.querySelector('.info-feats'), b = i.querySelector('.info-blurb');
+      return { top: i.className, two: f.classList.contains('two'), pt: b.style.fontSize, fits: [f, b].every(e => e.scrollHeight <= e.clientHeight + 1), warn: !document.querySelector('#warnFeats').hidden || !document.querySelector('#warnBlurb').hidden, h: i.querySelector('.info-tr').offsetHeight }; });
+    const screen = await look(); await t.page.emulateMedia({ media: 'print' }); const print = await look(); await t.ctx.close(); return { screen, print };
+  };
+  const few = await bare(12, 60), many = await bare(3, 2);
+  check('brochure, no banner photo: twelve features and a long blurb print in one column at full size, and the screen shows the same', [few.screen, few.print].map(x => [x.top, x.two, x.pt, x.fits, x.warn]), Array(2).fill(['info no-top', false, '10.5pt', true, false]));
+  check('...the empty banner stays on screen to drop a photo on, shallower, and never prints', [few.screen.h > 0 && few.screen.h < many.screen.h, few.print.h], [true, 0]);
   // the team's shared account uses the pieces, it doesn't make them (0019, Matt 11-02)
   o = await open(browser, { path: BRO, members: [{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }] });
   check('brochure: the shared account is read only, no Make PDF', [!!(await o.page.$('#btnPiecePdf')), !!(await o.page.$('#btnPieceSave')), /Read only/.test(await text(o.page, '#pieceBar'))], [false, false, true]);

@@ -216,7 +216,7 @@ function part(n) {
   await p.screenshot({ path: process.env.SHOTS ? process.env.SHOTS + '/add-place-375.png' : undefined });
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/jobs/', phone: true });
-  check('375 px Resell: no sideways scroll, the link is 44 px', [await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), await t.page.$eval('#addPlace', a => a.getBoundingClientRect().height >= 43.5)], [true, true]);
+  check('375 px Resell: no sideways scroll, the link is 44 px', [await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), await t.page.$eval('#addTop', a => { const r = a.getBoundingClientRect(); return [r.height >= 43.5, a.getAttribute('aria-label'), new URL(a.href).pathname]; })], [true, [true, 'Add a property/building', '/workspace/add-place/']]);
   await t.ctx.close();
 
   /* ---------- no em or en dash ---------- */

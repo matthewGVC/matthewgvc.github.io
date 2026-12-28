@@ -72,9 +72,9 @@ function createClient(cfg, opts) {
       body: body === undefined || Buffer.isBuffer(body) ? body : JSON.stringify(body)
     });
     if (!r.ok) {
-      let detail = ''; try { detail = (await r.json()).message || ''; } catch (e) { /* no body */ }
+      let detail = '', code; try { const j = await r.json(); detail = j.message || ''; code = j.code; } catch (e) { /* no body */ }
       const e = new Error(method + ' ' + path.split('?')[0] + ' failed (' + r.status + ')' + (detail ? ': ' + detail : ''));
-      e.status = r.status;
+      e.status = r.status; e.code = code;
       throw e;
     }
     return r;
@@ -104,9 +104,41 @@ function createClient(cfg, opts) {
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
     dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key' };
+  /* opts.keep: a table read again and again (the Asana sync, every half hour) is kept here, and only what changed is asked for. First
+     each row's key and version (xmin: Postgres gives a row a new one at every write, whoever makes it), then the rows whose version is new;
+     a key that has gone is a row that was deleted. So the answer is the table as it is now, at about a tenth of the traffic. A copy is
+     thrown away after a day, or once a row comes back with other columns (adding one writes no row: restart the app after a migration). The backup never uses it. */
+  const kept = new Map(), KEPT_MS = 24 * 3600 * 1000, KEPT_ASK = 50;
+  async function selectKept(table, match, cols, opts) {
+    const o = Object.assign({}, opts, { keep: false }), key = KEY[table] || 'id', what = cols || '*';
+    const id = JSON.stringify([table, match || null, what, o.where || null]);
+    let had = kept.get(id);
+    if (had && Math.abs(Date.now() - had.at) > KEPT_MS) had = null;
+    const open = r => { const v = r.xmin, row = Object.assign({}, r); delete row.xmin; return { v, row }; };
+    const store = (rows, at) => { const m = new Map(rows.map(r => [String(r[key]), open(r)])); kept.set(id, { at, rows: m }); return m; };
+    const out = m => Array.from(m.values(), x => structuredClone(x.row));   // a caller may change its rows, never the kept ones
+    const whole = async () => out(store(await select(table, match, what + ',xmin', o), Date.now()));
+    if (!had) return whole();
+    const now = await select(table, match, key + ',xmin', o);
+    const news = now.filter(r => { const h = had.rows.get(String(r[key])); return !h || h.v !== r.xmin; }).map(r => String(r[key]));
+    if (news.length > 200 || news.length * 2 > now.length || news.some(k => !/^[A-Za-z0-9_-]+$/.test(k))) return whole();
+    const got = new Map();
+    for (let i = 0; i < news.length; i += KEPT_ASK) {
+      (await select(table, match, what + ',xmin', { where: (o.where || []).concat(key + '=in.(' + news.slice(i, i + KEPT_ASK).join(',') + ')') }))
+        .forEach(r => got.set(String(r[key]), open(r)));
+    }
+    const shape = r => Object.keys(r).sort().join(), one = had.rows.values().next().value, two = got.values().next().value;
+    if (one && two && shape(one.row) !== shape(two.row)) return whole();   // a column came or went: the kept rows are the old shape
+    const m = new Map(), fresh = new Set(news);
+    now.forEach(r => { const k = String(r[key]), x = fresh.has(k) ? got.get(k) : had.rows.get(k); if (x) m.set(k, x); });   // deleted between the two reads: gone
+    kept.set(id, { at: had.at, rows: m });
+    return out(m);
+  }
+
   let rowsRead = 0;   // rows this client has read with select(), for the daily usage line (helper/usage.js)
   async function select(table, match, cols, opts) {
     const o = opts || {}, key = KEY[table] || 'id';
+    if (o.keep && !o.limit && !o.order && key.indexOf(',') === -1) return selectKept(table, match, cols, o);
     const order = 'order=' + (o.order ? o.order + ',' + key : key);
     if (o.limit) {
       const r = await request('GET', '/rest/v1/' + table + '?' + query(match, ['select=' + (cols || '*'), order, 'limit=' + o.limit], o.where));
@@ -130,10 +162,12 @@ function createClient(cfg, opts) {
     return r.json();
   }
 
-  async function upsert(table, rows, onConflict) {
+  /* opts.quiet: nobody reads the rows back, so they aren't sent back */
+  async function upsert(table, rows, onConflict, opts) {
+    const quiet = !!(opts && opts.quiet);
     const r = await request('POST', '/rest/v1/' + table + '?on_conflict=' + encodeURIComponent(onConflict), [].concat(rows),
-      { prefer: 'resolution=merge-duplicates,return=representation' });
-    return r.json();
+      { prefer: 'resolution=merge-duplicates,return=' + (quiet ? 'minimal' : 'representation') });
+    return quiet ? [] : r.json();
   }
 
   async function update(table, match, patch, o) {
@@ -195,7 +229,14 @@ function createClient(cfg, opts) {
     return Array.isArray(out) ? out[0] : out;
   }
 
-  return { ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
+  /* true when the API refuses a whole schema by name, as it must `extensions` (0063: the web-calling add-on is kept away by that alone);
+     false when it answers for it in any other way; no clear answer throws */
+  async function schemaShut(name) {
+    try { await request('GET', '/rest/v1/nothing_here', undefined, { 'accept-profile': name }); return false; }
+    catch (e) { if (e.code === 'PGRST106') return true; if ((e.status === 404 || e.status === 403) && /^(PGRST|42)/.test(e.code || '')) return false; throw e; }
+  }
+
+  return { schemaShut, ready, rowsRead: () => rowsRead, select, insert, upsert, update, remove, count, listBucket, download, upload, removeFiles, rpc };
 }
 
 module.exports = { createClient, ConflictError };

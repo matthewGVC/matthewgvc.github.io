@@ -25,8 +25,12 @@
 .bar-row{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap;margin:0 0 16px}
 .bar-row .r{display:flex;align-items:center;gap:8px}
 .nm a{font:600 15px/1.3 var(--gvc-font-body);color:var(--gvc-text);overflow-wrap:anywhere}
+.nm{position:relative}
+.tbl td.nm:has(> .pic){padding-left:84px}
+.nm > .pic{position:absolute;left:16px;top:50%;width:56px;height:44px;margin-top:-22px}
+.nm > .pic small{display:none}   /* too small to read here, and the address is beside it */
 .nm a:hover{text-decoration:underline;text-underline-offset:3px}
-.nm small,.posts small{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px}
+.nm > small,.posts small{display:block;font-size:12px;color:var(--ink-soft);margin-top:2px}
 .stg .track{height:5px;border-radius:3px;background:var(--gvc-line-strong);margin-top:8px;width:150px;overflow:hidden}
 .stg .track i{display:block;height:100%;border-radius:inherit;background:var(--gvc-accent)}
 .stg .track i.c{background:var(--gvc-accent)}
@@ -39,6 +43,20 @@
 .need li:last-child{border-bottom:0}
 .need li a{color:var(--gvc-link)}
 .need li span{font-size:12px;color:var(--ink-soft);text-align:right}
+/* a phone's list: the photo, the name and price, then what it is, its date and where Elliman has it */
+@media (max-width:720px){
+  .bar-row,.head-r,.tbl-card{display:none}
+  #phoneBar{--ph-d:block}
+  .ov-chips{display:flex;gap:8px}
+  .rs-t > label{flex:none}
+  .rs-t{display:flex;flex-wrap:wrap;align-items:center;gap:0 20px;min-height:44px;margin-top:4px}
+  #viewBtn{display:grid;place-items:center;flex:none;width:44px;height:44px;margin:0 -10px 0 auto;padding:0;border:0;border-radius:50%;background:none;color:var(--gvc-link);font-size:1.5rem;cursor:pointer}
+  .rs:active{opacity:.65}
+  .pj-d,.rs-el{font-size:.9375rem}
+  .hc .rs-el{font-size:.875rem}
+  .rs-el.soon,.nm-w{color:var(--gvc-warn-ink)}
+  #pitchCard{display:none}   /* each pitch's own row says when */
+}
 </style>
 <link rel="stylesheet" href="../../assets/css/workspace-phone.css" media="screen and (max-width:720px)">
 </head>
@@ -56,6 +74,13 @@
   </div>
   <div id="gate" hidden></div>
   <div id="board" hidden>
+    <div id="phoneBar" class="ph-only">
+      <div class="ov-chips" id="grps" role="group" aria-label="Show"></div>
+      <div class="rs-t"><label class="ov-pick" id="mktPickL"><span id="mktNow"></span><i class="ph ph-caret-up-down" aria-hidden="true"></i><select id="mktPick" aria-label="Market"></select></label>
+        <label class="ov-pick"><i class="ph ph-arrows-down-up" aria-hidden="true"></i><span id="srtNow"></span><select id="srtPick" aria-label="Sort"><option value="date">By date</option><option value="price">By price</option><option value="name">A to Z</option></select></label>
+        <button type="button" id="viewBtn"></button></div>
+      <div id="list" data-turn></div>
+    </div>
     <div class="bar-row">
       <div class="r"><div class="seg" role="group" aria-label="Type" id="typ"></div>
         </div>
@@ -64,13 +89,13 @@
     <div class="card tbl-card"><div class="tbl-wrap">
       <table class="tbl">
         <thead><tr id="heads"></tr></thead>
-        <tbody id="rows"></tbody>
+        <tbody id="rows" data-turn></tbody>
       </table></div>
       <div class="tbl-foot"><span id="count"></span><span id="sortedBy">Sorted by stage</span></div>
     </div>
     <div class="grid3 two" style="margin-top:20px">
       <section class="card need"><h3>Links to add</h3><ul id="n2"></ul></section>
-      <section class="card need"><h3>When we pitched</h3><ul id="n3"></ul></section>
+      <section class="card need" id="pitchCard"><h3>When we pitched</h3><ul id="n3"></ul></section>
     </div>
   </div>
 </main>
@@ -89,6 +114,7 @@
 <script src="../../assets/js/address-aliases.js"></script>
 <script src="../../assets/js/seek.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
+<script src="../../assets/js/photo.js"></script>
 <script src="../../assets/js/sheet.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
 <script defer src="../../assets/js/ws-collapse.js"></script>

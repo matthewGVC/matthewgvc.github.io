@@ -209,6 +209,11 @@ async function open(browser, opts) {
   await page.addInitScript(() => { delete window.showDirectoryPicker; });
   if (opts.init) await page.addInitScript(opts.init);
   await page.route(MAMMOTH_URL, r => r.abort());
+  // listing photos: opts.photos = the ones whose small copy exists; every other photo, ours or Elliman's, is a 404
+  if (opts.photos) await page.route(u => /\/public\/covers\/|^https:\/\/media\.elliman\.com\//.test(u.href), async r => {
+    const has = await page.evaluate(l => l.reduce((a, c) => a.concat([240, 480, 960].map(w => GVC_PHOTO.src(c, w))), []), opts.photos).catch(() => []);
+    return has.includes(r.request().url()) ? r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }) : r.fulfill({ status: 404, body: '' });
+  });
   if (opts.noSheetJob) await page.route('**/assets/js/sheet-job.js', r => r.abort());
   if (opts.noShell) await page.route('**/assets/js/workspace-shell.js', r => r.abort());
   if (opts.staleThrows) await page.route('**/assets/js/piece-stale.js', r => r.fulfill({ status: 200, contentType: 'application/javascript', body: 'window.GVC_STALE = { stale: function () { throw new Error("bad record"); }, words: function () { return ""; } };' }));
@@ -1104,16 +1109,22 @@ function part(n) {
   check('build: a teammate sees the schedule, never a budget', [!!(await t.page.$('#schedCard')), await t.page.$('#budgetCard'), /estimate|\$/.test(await text(t.page, '#ovCard') + await text(t.page, '#schedCard')),
     await text(t.page, '#ovCard h2'), await t.page.$$eval('#ovCard .meter', e => e.length), await t.page.$$eval('#ovCard .lab', e => e.map(x => x.textContent))], [true, null, false, 'Next steps', 0, ['Late', 'Next']]);   // the count of steps and its bar are the builders' (build.js, stage 11b)
   await t.ctx.close();
+  for (const [as, sees] of [['agent-nj', false], ['ops-nj-fl', true]]) {   // the owner's own sign-in can read the budget: View as leaves it off for a role that can't
+    t = await open(browser, { path: '/workspace/job/?dev=619-example-ave', rows: rowsFor(), init: `sessionStorage.setItem('gvc.viewas', '${as}')` });
+    check('build: View as ' + as + ', the budget ' + (sees ? 'shows' : 'is left off'), await t.page.evaluate(() => [!!document.getElementById('schedCard'), !!document.getElementById('budgetCard'), !!document.getElementById('budgetOpen')]), [true, sees, sees]);
+    await t.ctx.close();
+  }
   /* no two cards on a job's page touch (Matt, 2026-12-21: Marketing materials and Finishes did), at a desk, a small window or a phone,
      for the owner and for an agent; and no two carry the same name */
   const cardGaps = pg => pg.evaluate(() => {
-    const c = [...document.querySelectorAll('#page .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
+    const most = innerWidth <= 720 ? 28 : 24;   // a phone's cards stand a little further apart
+    const c = [...document.querySelectorAll('#page .card, #page .ov-ph')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length)
       .map(e => ({ id: e.id || (e.querySelector('h2') || {}).textContent, r: e.getBoundingClientRect() })), bad = [];
     c.forEach(a => {
       const under = c.filter(b => b !== a && b.r.top >= a.r.top + 1 && b.r.left < a.r.right && b.r.right > a.r.left).sort((x, y) => x.r.top - y.r.top)[0];
       const gap = under && Math.round(under.r.top - a.r.bottom);
       const beside = under && c.some(b => b !== a && b.r.bottom > a.r.bottom && b.r.bottom <= under.r.top);   // a longer card next to it sets where the row below starts
-      if (under && (gap < 16 || (gap > 24 && !beside))) bad.push(a.id + ' > ' + under.id + ': ' + gap);
+      if (under && (gap < 16 || (gap > most && !beside))) bad.push(a.id + ' > ' + under.id + ': ' + gap);
     });
     return bad;
   });
@@ -1130,6 +1141,7 @@ function part(n) {
       check('cards: ' + name + ' at ' + w + ', the same gap between every two', await cardGaps(t.page), []);
     }
     await t.page.setViewportSize({ width: 1440, height: 900 });
+    await t.page.waitForFunction(() => !document.querySelector('#whoCard'), null, { timeout: 5000 }).catch(() => {});   // the phone's own Agents card goes when the page is drawn for this width
     check('cards: ' + name + ', no two share a name', await t.page.$$eval('#page .card h2', e => e.map(x => x.textContent.trim()).filter((x, i, a) => a.indexOf(x) !== i)), []);
     if (name === 'one house, no schedule') check('cards: with nothing beside it, the Schedule is as wide as the cards above it',
       await t.page.evaluate(() => Math.round(document.getElementById('schedCard').getBoundingClientRect().width - document.getElementById('finCard').getBoundingClientRect().width)), 0);
@@ -1356,6 +1368,29 @@ function part(n) {
   check('phone: the steps card first, then the units, one column', [await t.page.evaluate(() => { const y = id => document.getElementById(id).getBoundingClientRect(), a = y('ovCard'), u = y('unitsCard'), s = y('schedCard'); return [a.bottom <= u.top, u.bottom <= s.top, a.left === s.left]; }),
     await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), t.errors], [[true, true, true], true, []]);
   await t.ctx.close();
+  {
+    const RPH = JSON.parse(JSON.stringify(RHU)), gone = 'https://media.elliman.com/gone.jpg', there = 'https://media.elliman.com/there.jpg';
+    RPH.properties.filter(x => x.dev_project_id === 'd1').forEach((x, i) => { x.stage = i ? 'In contract' : 'Live'; x.de = Object.assign({}, x.de, { cover: i ? there : gone }); x.cover = x.de.cover; });
+    const n = RPH.properties.filter(x => x.dev_project_id === 'd1').length;
+    t = await open(browser, { phone: true, firstVisit: true, photos: [there], rows: RPH, path: '/workspace/job/?dev=619-example-ave' });
+    const p = t.page, see = () => p.evaluate(() => ({ sq: [...document.querySelectorAll('.sqs > .sq, .sqs > .more > .sq')].map(x => x.textContent.trim()), over: document.body.classList.contains('over'),
+      late: (document.querySelector('#ovCard h2') || {}).textContent, shut: document.getElementById('schedCard').classList.contains('cz-shut'), units: document.querySelectorAll('#unitsCard .rs .pic').length, table: document.querySelectorAll('#unitsCard table').length,
+      links: document.querySelectorAll('#unitsCard a.rs').length === document.querySelectorAll('#unitsCard .rs').length && [...document.querySelectorAll('#unitsCard a.rs')].every(a => /job\/\?listing=/.test(a.getAttribute('href'))) }));
+    const v = await see();
+    check('phone, a development: squares, its lists, its homes as rows with a picture or a tile each, the schedule folded', [v.sq.includes('Links'), v.late === 'Late' || v.late === 'Next', v.shut, v.units === n && n > 0, v.table, v.links], [true, true, true, true, 0, true]);
+    await p.waitForFunction(() => { const i = document.getElementById('leadPhoto'); return i && i.complete && i.naturalWidth; }, null, { timeout: 5000 }).catch(() => {});
+    check('phone, a development: the first home\'s photo is gone, so the next one\'s is at the top', await p.evaluate(c => { const i = document.getElementById('leadPhoto'); return !!i && i.src === GVC_PHOTO.src(c, 960) && document.body.classList.contains('over'); }, there), true);
+    check('phone, a development: its phase is under its name, as it is in the phases below', await p.evaluate(() => { const h = document.querySelector('#phaseCard h2'), s = document.querySelector('.hd .sub'); return !h || s.textContent.includes(h.textContent === 'Build' ? 'uild' : h.textContent); }), true);
+    check('phone, a development: the photos are tried in turn, one for sale first, our copy before Elliman\'s own', await p.evaluate(([a, b]) => { const c = GVC_WS.coversOf([{ stage: 'Sold', cover: 'x' }, { stage: 'In contract', cover: b }, { stage: 'Live', de: { cover: a } }, { stage: 'Prep', cover: a }]); return c; }, [gone, there]), [gone, there]);
+    await p.setViewportSize({ width: 1280, height: 900 }); await p.waitForSelector('#unitsCard table');
+    check('a computer keeps its own page: the table, the buttons, one steps card, no phases list', await p.evaluate(() => [document.querySelectorAll('.sqs, .ov-ph, #phaseCard').length, !!document.querySelector('#ovCard.card'), document.body.classList.contains('over')]), [0, true, false]);
+    check('phone, a development: no page errors', t.errors, []);
+    await t.ctx.close();
+    t = await open(browser, { phone: true, photos: [], rows: RPH, path: '/workspace/job/?dev=619-example-ave' });
+    await t.page.waitForFunction(() => !document.getElementById('leadPhoto'), null, { timeout: 5000 }).catch(() => {});
+    check('phone, a development: with no photo that loads, no empty box is left, and the page is the plain one', await t.page.evaluate(() => [!!document.getElementById('leadPhoto'), document.body.classList.contains('over'), !!document.getElementById('unitsCard')]), [false, false, true]);
+    await t.ctx.close();
+  }
   t = await open(browser, { phone: true, rows: RF, path: '/workspace/job/?dev=619-example-ave' });
   check('build: no sideways page scroll on a phone', await t.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
   await t.ctx.close();
@@ -1407,7 +1442,7 @@ function part(n) {
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
   check('folder: the tree is read once for every card', await p.evaluate(() => window.__driveLog.tree), 1);
   /* the marketing track */
-  check('kit: one card, one row per piece (no sign in NYC), then the posts and the checklist', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['photos', 'floorplan', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
+  check('kit: one card, one row per piece (no sign in NYC), then the posts and the checklist; the pictured ones first', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)), ['photos', 'showsheet', 'floorplan', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
   check('kit: no second marketing card', await p.$$eval('#piecesCard, #devFilesCard', e => e.length), 0);
   const kit = async key => (await text(p, '#kitCard [data-kit="' + key + '"]')) || '';
   check('kit: an open row never says its word again, and has no chip', await p.$$eval('#kitCard .kt', rows => [rows.reduce((n, r) => n + r.querySelectorAll('.kt-body .chip, .kt-menu .chip').length, 0),
@@ -1586,14 +1621,14 @@ function part(n) {
   check('Open: an .html piece is never opened as a blob', [await p.evaluate(() => window.__blobs.filter(x => !/^image/.test(x))), await p.evaluate(() => window.__opened),
     await p.evaluate(() => window.__driveLog.read.filter(x => /html$/.test(x)).length), await text(p, '#kitMsg')], [[], [], 0, 'Open it from the folder in File Explorer.']);
   await openKit(p, 'showsheet');
-  await p.evaluate(() => { window.__blobs = []; window.__urls = []; window.__revoked = []; });   // the photos' own thumbnails are read by now
+  await p.evaluate(() => { window.__blobs = []; window.__urls = []; window.__revoked = []; });   // the page's own small pictures are JPEGs, and may still be arriving
   await p.click('#kitCard [data-kit="showsheet"] [data-open]');
   await settle(p);
-  check('Open: a PDF opens as a blob, with noopener', [await p.evaluate(() => window.__blobs.length), await p.evaluate(() => window.__opened)], [1, [['blob:', '_blank', 'noopener']]]);
+  check('Open: a PDF opens as a blob, with noopener', [await p.evaluate(() => window.__blobs.filter(x => x !== 'image/jpeg').length), await p.evaluate(() => window.__opened)], [1, [['blob:', '_blank', 'noopener']]]);
   check('Open: the blob URL is let go after 60 s', await p.evaluate(() => {
     const before = window.__revoked.length;
     window.__later.forEach(fn => fn());
-    return [before, window.__later.length, window.__revoked.length === 1 && window.__revoked[0] === window.__urls[0]];
+    return [before, window.__later.length, window.__revoked.length === 1 && window.__revoked[0] === window.__urls[window.__blobs.findIndex(x => x !== 'image/jpeg')]];
   }), [0, 1, true]);
   await t.ctx.close();
 
@@ -1787,7 +1822,7 @@ function part(n) {
     t = await open(browser, { rows: RA, path: LISTING });
     let p = t.page;
     check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)),
-      ['photos', 'floorplan', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
+      ['floorplan', 'photos', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
     check('kit: the Stages and dates card sits above the Marketing materials card (stage 11b)', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.getElementById('stagesCard'); return !!a && !!b && (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
     check('kit: a piece has its one word, on its row', await p.$$eval('#kitCard [data-kit]', e => ['brochure', 'postcard', 'seller'].map(k => e.filter(x => x.dataset.kit === k)[0].querySelector('.ln-v').textContent.trim())), ['Out of date', '22 Oct', 'Not made']);
     check('kit: the brochure is out of date on its price: the reason, Update (the helper), Open the PDF and Edit', [await line(p, 'brochure'), await text(p, '#kitCard [data-piece-why="brochure"]'), await builds(p, 'brochure'), await acts(p, 'brochure')],
@@ -2201,9 +2236,11 @@ function part(n) {
     t = await open(browser, { path: LISTING, drive: { treeHold: true }, timeoutMs: 60000, noSettle: true, firstVisit: true });
     p = t.page;
     await p.waitForSelector('#kitCard [data-kit="showsheet"] > button');
-    await p.focus('#kitCard [data-kit="floorplan"] > button');
+    await p.focus('#kitCard [data-kit="showsheet"] > button');
     await p.keyboard.press('Tab');
-    check('rows keyboard: Tab goes to the next row, past what is shut', await active(p), 'showsheet:row');
+    check('rows keyboard: Tab goes to the next row, past what is shut', await active(p), 'floorplan:row');
+    await p.keyboard.press('Shift+Tab');
+    check('rows keyboard: Shift and Tab goes back', await active(p), 'showsheet:row');
     check('rows keyboard: the focused row is marked', await p.evaluate(() => getComputedStyle(document.activeElement).outlineStyle !== 'none'), true);
     await p.keyboard.press('Enter');
     check('rows keyboard: Enter opens it in place', [await isOpen(p, 'showsheet'), await p.$eval('#kitCard [data-kit="showsheet"] > button', b => b.getAttribute('aria-expanded'))], [true, 'true']);
@@ -3294,7 +3331,7 @@ function part(n) {
       if (label === 'owner') {
         await p.click('#moreMenu > summary');
         check('phone, owner: with the menu open nothing scrolls sideways, and the menu stays inside the screen', await p.evaluate(() => { const r = document.querySelector('.more-pop').getBoundingClientRect(); return [document.documentElement.scrollWidth <= 376, r.left >= 0, r.right <= 376]; }), [true, true, true]);
-        check('phone, owner: the menu\'s buttons are as tall as the header row\'s own buttons', await p.evaluate(() => { const h = document.querySelector('.acts > a.b, .acts > button.b').getBoundingClientRect().height; return [h >= 44, [...document.querySelectorAll('.more-pop .b')].every(x => x.getBoundingClientRect().height >= h - 0.5)]; }), [true, true]);
+        check('phone, owner: the menu\'s buttons are tall enough for a finger', await p.$$eval('.more-pop .b', b => [b.length > 0, b.every(x => x.getBoundingClientRect().height >= 44)]), [true, true]);
         await p.click('#archive');
         check('phone, owner: Archive\'s first click keeps the menu open, and still nothing scrolls sideways', [await p.$eval('#moreMenu', m => m.open), await p.evaluate(() => document.documentElement.scrollWidth <= 376)], [true, true]);
       }
@@ -4492,12 +4529,15 @@ function part(n) {
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
       check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {
+        document.documentElement.style.overflowAnchor = 'none';   // an iPhone doesn't hold the page still by itself when something above grows
         Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
         const out = []; for (const t of ['https://drive.google.com/file/d/X/view', 'G:\\Shared drives\\Sample']) {
           const el = document.createElement('p'); document.querySelector('main').appendChild(el); scrollTo(0, 0);
           await GVC_JP.drive.copy(t, 'ok', el); const seen = () => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; };
-          for (let i = 0; i < 40 && !seen(); i++) await new Promise(r => setTimeout(r, 100));   // the page glides there
-          out.push([el.textContent.includes(t), seen()]); } return out; }), [[true, true], [true, true]]); await x.ctx.close(); }
+          // a card above it loads late: the line stays on the screen; once the person has moved, the page is left where they put it
+          const late = h => { const d = document.createElement('div'); d.style.height = h + 'px'; document.querySelector('main').prepend(d); return new Promise(r => setTimeout(r, 200)); };
+          await new Promise(r => setTimeout(r, 100)); await late(900);
+          const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email

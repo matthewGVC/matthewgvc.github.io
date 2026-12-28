@@ -105,7 +105,7 @@ async function search(page, q) {
     const sub = async page => (await page.waitForSelector('.hd h1'), page.evaluate(() => [document.querySelector('.hd h1').firstChild.textContent.trim(), [...document.querySelectorAll('.hd .sub .lot')].map(a => [a.textContent, a.getAttribute('href')]), [...document.querySelectorAll('.hd .sub > *')].map(e => e.textContent.replace(/\s+/g, ' ').trim()).join(' | ')]));
     for (const phone of [false, true]) {
       t = await open(browser, 'matt', 'job/?dev=304-union-ln', { phone });
-      check('job page, the lot: titled as House 1, with a link to House 2' + (phone ? ', phone' : ''), await sub(t.page), ['304 Union Ln (House 1)', [['House 2', '?listing=304-union-ln-house-2']], '2 houses in Red Bank, New Jersey | Other house: House 2']);
+      check('job page, the lot: titled as House 1, with a link to House 2' + (phone ? ', phone' : ''), await sub(t.page), ['304 Union Ln (House 1)', [['House 2', '?listing=304-union-ln-house-2']], '2 houses in Red Bank, New Jersey | ' + (phone ? 'Land & plans | ' : '') + 'Other house: House 2']);
       check('job page: the link is tall enough to tap and nothing scrolls sideways' + (phone ? ', phone' : ''), await t.page.evaluate(() => [document.querySelector('.hd .lot').getBoundingClientRect().height >= 44, document.documentElement.scrollWidth <= innerWidth]), [true, true]);
       if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/lot-' + (phone ? 'phone' : 'wide') + '.png' });
       await t.ctx.close();

@@ -84,7 +84,7 @@
     f.hidden = false; b.setAttribute('aria-expanded', 'true');
     li.querySelector('.msg').textContent = '';
     if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { 
-      if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(li); }
+      if (e.key === 'Escape' && !busy) { e.stopPropagation(); shut(f.closest('.mline')); }   // the form can be on a line drawn since
       var go = f.querySelector('[data-heresave]');
       if (e.key === 'Enter' && e.target.hasAttribute('data-herein')) { e.preventDefault(); if (go && !go.disabled) go.click(); } }); }
     (f.querySelector('input') || f.querySelector('button')).focus();
@@ -123,7 +123,7 @@
     global.GVC_PROPS.call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: a.row.id, p_set: p }) }).then(function (r) {
       var w = Array.isArray(r) ? r[0] : r;
       busy = false; again = null; since = Date.now();
-      if (w && w.id) C.rows = [w].concat(C.rows || []);
+      if (w && w.id) (C.rows = C.rows || []).unshift(w);   // the page's own list: it hands the same one back when it draws again
       draw(it, true);
       watch();
     }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); if (b.isConnected) b.focus(); });
@@ -152,7 +152,7 @@
   }
 
   /* ---------- while something is on its way: every 5 seconds for 2 minutes, then every 30, 10 minutes at most ---------- */
-  function openForms() { return !!global.document.querySelector('#groups .fxf:not([hidden]), #groups .dz:not([hidden])'); }
+  function openForms() { return !!global.document.querySelector('.mline .fxf:not([hidden]), #groups .dz:not([hidden])'); }
   function pending() { return Object.keys(kinds).filter(function (k) { return kinds[k].kind === 'waiting' || kinds[k].kind === 'done'; }); }
   function watch() {
     clearTimeout(timer); timer = null;
@@ -169,7 +169,7 @@
     }
     read().then(function (rows) {
       if (C !== was || busy) return watch();
-      if (rows) C.rows = rows;
+      if (rows) { C.rows = C.rows || []; C.rows.splice.apply(C.rows, [0, C.rows.length].concat(rows)); }
       var ids = {};
       pending().forEach(function (k) {
         var p = kinds[k], a = about(p.it), is = a && a.line && a.line.kind;
@@ -202,7 +202,7 @@
     read: read,
     readSwitch: function () { return global.GVC_PROPS.call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail').then(function (r) { return (r || [])[0] || null; }, function () { return null; }); },
     set: function (ctx) { C = ctx; kinds = {}; },
-    parts: parts, click: click,
+    parts: parts, click: click, busy: function () { return busy; },
     brief: function (it) {
       var row = it.id && C && C.rowOf(it.id), m = row && ((row.match || {}).list || []).filter(function (x) { return (x.key || x.code) === it.key; })[0];
       return m ? FX().brief(m, C.today) : null;

@@ -177,7 +177,7 @@ async function checkEvents(o) {
     } catch (e) { out.stateError = e.message; }
   }
 
-  try { await client.upsert('sync_state', [{ kind: KIND, checked_at: now.toISOString(), ok: out.ok, detail: out.detail }], 'kind'); }
+  try { await client.upsert('sync_state', [{ kind: KIND, checked_at: now.toISOString(), ok: out.ok, detail: out.detail }], 'kind', { quiet: true }); }
   catch (e) { out.stateError = e.message; }
   return out;
 }

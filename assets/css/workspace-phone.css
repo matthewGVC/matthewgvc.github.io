@@ -29,13 +29,68 @@ body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;p
 .ph-back{--ph-d:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 10px 0 4px;border-radius:10px;color:var(--gvc-link);font-weight:600;font-size:1.0625rem;text-decoration:none}
 .ph-back .ph{font-size:1.5rem}
 .ph-back:active{opacity:.5}
+/* a listing's photo runs up under the bar, so its buttons are round and white until the page has scrolled past it */
+.over .top:not(.scrolled) :is(.ph-back,.search-btn,.me,.ph-turn){background:var(--gvc-page);box-shadow:0 1px 6px rgba(0,20,30,.18)}
+.over .top:not(.scrolled) .ph-back{width:44px;margin-left:8px;padding:0;justify-content:center;border-radius:50%;color:var(--gvc-navy);font-size:0}
+.over .top:not(.scrolled) .search-btn{margin-right:8px}
+.over .top{align-items:center}
+.ph-add{--ph-d:grid;place-items:center;width:44px;height:44px;margin-left:auto;border-radius:50%;color:var(--gvc-link);font-size:1.5rem}
+.ph-add:active{background:var(--gvc-paper-2)}
+.ph-add + .search-btn{margin-left:0}
+.ph-turn{--ph-d:inline-flex;margin:0 8px 0 auto;border-radius:22px}
+.ph-turn a{display:grid;place-items:center;width:44px;height:44px;color:var(--gvc-navy);font-size:1.25rem}
+.ph-turn a:active{opacity:.5}
+.top:has(.ph-turn) :is(.search-btn,.side-foot){display:none}   /* both are one tap back, on the list */
+/* ---------- a list's own controls and its photo cards (the Overview, Resell) ---------- */
+.ov-pick:not([hidden]){display:inline-flex;--ph-d:inline-flex;position:relative;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link);font-weight:600}
+.ov-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.ov-pick:focus-within{outline:3px solid var(--gvc-focus);outline-offset:2px;border-radius:8px}
+.ov-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
+.ov-chips button{flex:none;min-height:44px;padding:0 13px;border:4px solid transparent;border-width:4px 0;background-clip:padding-box!important;border-radius:22px;background:rgba(0,39,58,.07);color:var(--gvc-text);font:600 .9375rem var(--gvc-font-body)}
+.ov-chips button[aria-pressed="true"]{background-color:var(--gvc-navy);color:#fff}
+.ov-chips::-webkit-scrollbar{display:none}
+.hcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px;margin-top:10px}
+.hc{position:relative;display:grid;gap:1px;align-content:start;min-width:0;color:var(--gvc-text);line-height:1.3;text-decoration:none}
+.hc > *{grid-area:auto!important;justify-self:stretch!important;justify-content:flex-start!important}   /* the row's own places for these parts aren't a card's */
+.hc .pic{aspect-ratio:4/3;margin-bottom:7px;border-radius:12px;transition:transform .3s var(--ph-ease)}
+.hc:active .pic{transform:scale(.97);transition-duration:.06s}
+.hc .pic-n{align-content:end;justify-items:start;text-align:left;padding:10px 14px}   /* clear of the faces */
+.hc-n{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.hc-n b{font-weight:700;overflow-wrap:anywhere}
+.hc .pj-m{margin:0}
+.hc .pj-d,.hc .pj-e{text-align:left;font-size:.875rem;line-height:1.35}
+.hc .pj-d:empty{display:none}
+.hc .faces{position:absolute;justify-self:end!important;top:8px;right:8px;gap:0;flex-wrap:nowrap}
+.hc .face,.pj .face{width:26px;height:26px}
+.hc .face + .face{margin-left:-7px}
+.hc.big:has(.pic img){grid-column:1 / -1}   /* the first home is a wide card only when it has a photo */
+.hc.big:has(.pic img) .pic{aspect-ratio:16/10;border-radius:16px}
+.hc.big:has(.pic img) .hc-n b{font:500 1.375rem/1.2 var(--gvc-font-display);letter-spacing:-.012em}
+/* a photo row (Resell, New Dev) */
+.rs{display:grid;grid-template-columns:86px minmax(0,1fr);column-gap:12px;align-items:center;color:var(--gvc-text);line-height:1.35;text-decoration:none}
+.rs > .pic{width:86px;height:72px}
+.rs-b{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;padding:10px 0}
+.rs + .rs .rs-b{border-top:.5px solid var(--gvc-line)}
+.rs-b > *{grid-column:1 / -1}
+.rs-n{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 8px}
+.rs-n b{font-weight:700;overflow-wrap:anywhere}
+.rs-n span,.rs small,.pj-m{color:var(--gvc-text-2);font-size:.9375rem}
+.rs small.nm-w{color:var(--gvc-warn-ink)}
+.rs .pj-d,.rs .rs-el{grid-column:1}
+.rs .faces{grid-column:2;grid-row:3 / span 2;align-self:end;gap:0;flex-wrap:nowrap}
+.rs .face{width:26px;height:26px}
+.rs .face + .face{margin-left:-7px}
+.rs-el{color:var(--gvc-text-2)}
+.rs .chip{justify-self:start}
+.pj-d.late{color:var(--gvc-danger);font-weight:600}
+.pj-d.soon{color:var(--gvc-warn-ink);font-weight:600}
 .ph-title{position:absolute;left:50%;bottom:.75rem;width:46vw;margin-left:-23vw;text-align:center;font-weight:700;font-size:1.0625rem;line-height:1.3;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
   opacity:0;transform:translateY(6px);transition:opacity .2s,transform .25s var(--ph-ease);pointer-events:none}
 .scrolled .ph-title{opacity:1;transform:none}
 .search-btn{margin-left:auto;border-radius:50%;color:var(--gvc-link);font-size:1.5rem}
 .search-btn:active,.me:active{background:var(--gvc-paper-2)}
 .sync-mini{display:none}
-.me{position:relative;border-radius:50%}
+.me{position:relative;grid-template-columns:1fr;border-radius:50%}
 .me .av{position:relative;width:32px;height:32px;background:var(--gvc-sky);color:var(--gvc-navy);font-size:13px}
 /* something behind in the sync: a dot on the account button, and its words in the menu */
 .top:has(#wsSyncMini:not([hidden]) .dot.bad) .me .av::after{content:"";position:absolute;right:-2px;top:-2px;width:11px;height:11px;border-radius:50%;background:var(--gvc-warn-ink);border:2px solid var(--gvc-page)}

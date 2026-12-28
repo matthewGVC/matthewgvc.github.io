@@ -783,12 +783,13 @@ function createMaker(o) {
 
   return {
     runOne, runAll, recover, make, finishTasks, listing: LS,
-    start(ms) { recover().then(() => runAll()); timer = setInterval(() => runAll(), ms || EVERY_MS); return timer; },
+    /* look (look.js): the app's one look for all its workers, in place of a timer of its own */
+    start(ms, look) { recover().then(() => runAll()); if (look) { look.add(r => (!r || r.folders ? runAll() : null)); return null; } timer = setInterval(() => runAll(), ms || EVERY_MS); return timer; },
     stop() { clearInterval(timer); }
   };
 }
 
-function startMaker(cfg) {
+function startMaker(cfg, look) {
   const db = require('./supabase.js').createClient(cfg);
   if (!db.ready()) return null;
   const home = cfg.home || require('./config.js').home();
@@ -810,7 +811,7 @@ function startMaker(cfg) {
       dailyCap: AW.START_DAILY
     }
   });
-  maker.start();
+  maker.start(undefined, look);
   return maker;
 }
 

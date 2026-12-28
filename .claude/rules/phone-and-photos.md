@@ -20,10 +20,23 @@ carries `ph-only`.
 - **No phone, email or text buttons on an agent's card, on any page.**
 - **The Overview** draws rows on a computer and cards on a phone from the same list (`row()` in `workspace/index.html`). Only a photo is drawn large, never a number. The tile "To fix in Errors"
   counts lines, as the badge on More and the Errors page do; the computer's card names listings. Who has what is for the people who see every listing in their states.
+- **Resell** is a table on a computer (`#rows`) and a list on a phone (`phoneList` in `assets/js/ws-jobs.js`): one group at a time, as rows or as photo cards, which that phone remembers. The
+  posts count is on the listing's own page there, not on its row. The words for a date and for Elliman's status come from `dateLine` and `ellimanWord` in `workspace-data.js`, on every list.
+- **New Dev** is a board on a computer and a list on a phone (`phoneHtml` in `assets/js/new-dev-board.js`): Under way or Pipeline, then Paused, Finished and Archived folded. A row says what
+  the board's does, in words: the headline stays on a computer, and Asana, Drive and Elliman are named only when a link is missing; `.rs` (a photo row) is in `workspace-phone.css`, shared with Resell and a development's homes.
+- **A development's page** on a phone: a home's photo at the top, the four squares, Late and Next as two lists with their days, its homes as photo rows, the schedule folded behind its bar, and the
+  six phases as a list (`JP.build.phases`). An agent has no bar.
+- **Calendar** on a phone is two weeks of days from this week's Sunday (`phoneDays` in `assets/js/calendar-page.js`); a tapped day lists from there on. A showing is its home's photo, and a contract closing or an
+  exclusive's last day sits on its day, for open listings only. A cancelled date is left out, as on a computer.
+- **Errors** on a phone asks one question at a time (`phoneHtml` in `workspace/match/index.html`), the rest folded by the question; the questions and their order are `ASK` in `assets/js/words.js`, so a new check needs one there.
+  It holds every line the computer's page does. Its answers only open the form behind Fix it here; none sends anything the computer can't.
+- **Cheat Sheet** on a phone lists homes with their photos, and a home's facts in sets. **Tools** lists the ones marked `data-easy` in `workspace/tools/index.html` first.
+- **Up and down** on a listing's page go through the list it was opened from (`data-turn` on the list; `gvc.turn` for that tab only). Back still goes to the list.
 - **The tour**: a step may name a phone's place too (`phone:`); the first one on screen is used.
 
 **Photos.** Elliman's photos are up to 1.8 MB, so a list never loads one. After a good 7:00 Elliman read, `helper/de/cover-copies.js` puts copies 240, 480 and 960 wide in the public
 `covers` bucket (migration 0062), and `GVC_PHOTO.html` draws them. A copy that isn't there leaves the street number, never a broken picture.
+- A development has no photo of its own: it shows an open home's, one for sale first (`GVC_WS.coversOf`), and the next home's when that one has no copy.
 - Only photos already public on Elliman's own site go in, and only the desktop app may list, add or clear. Copies are cleared when a listing closes or its photo changes.
 - Caps: 60 photos a run, 5 MB each, one try, stop after 10 failures in a row. 18 photos take 1.5 MB of the free plan's 1 GB.
 

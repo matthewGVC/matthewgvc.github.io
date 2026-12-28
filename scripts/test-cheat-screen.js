@@ -343,6 +343,8 @@ const TEXT_SELLER = /Pat Example|Sam Example|Alex Lawyer|Sample LLP|212-555-0100
   await p.fill('#csFact', 'zzzz');
   check('find a fact: nothing matches, it says so, both headings go, the seller block stays', [await p.$$eval('#csSecs section:not(.cs-sellers):not([hidden])', s => s.length), await text(p, '#csFactN'), await p.$$eval('#csSecs .cs-hh', h => h.map(x => x.hidden)), await p.isVisible('#csBuilding'), await p.isVisible('#csSellers')],
     [0, 'No fact on this sheet matches that.', [true, true], false, true]);
+  await p.fill('#csFact', 'flip tax');
+  check('find a fact: one nobody has filled in says it is not known yet', await text(p, '#csFactN'), 'Flip tax: not known yet.');
   await p.press('#csFact', 'Escape');
   check('find a fact: Escape brings every line, both headings and the pied-a-terre section back', [await p.$$eval('#csSecs .cs-row:not([hidden])', r => r.length), await p.$eval('#csFact', e => e.value), await p.$$eval('#csSecs .cs-hh', h => h.map(x => x.hidden)), await p.isVisible('#csPied')], [rowsAll, '', [false, false], true]);
   await p.fill('#csFact', 'assessed value');

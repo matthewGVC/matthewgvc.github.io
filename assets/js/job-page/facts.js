@@ -74,6 +74,12 @@
     return asana !== null && asana !== undefined && String(asana) === String(w.value) ? '' : FX.failedText(w.error);
   }
 
+  /* a zip or lot size the workspace is still sending to Asana: nobody has to change it there */
+  function sending(f, ctx) {
+    var w = (ctx.factWrites || []).filter(function (x) { return x.field === f.name || (x.field === 'fix' && x.value && x.value[f.name]); })[0];
+    return !!w && w.field === f.name && (w.status === 'waiting' || w.status === 'working') && !(global.GVC_ASANA_FIX && global.GVC_ASANA_FIX.stale(w, Date.now()));
+  }
+
   function row(f, ctx) {
     var W = ctx.W, esc = ctx.esc, I = ctx.I, rec = ((ctx.row.core || {}).facts || {})[f.name];
     var editing = open && open.name === f.name;
@@ -83,7 +89,9 @@
     if (!ctx.canFacts) return v ? '<tr data-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(v) + '</span></td></tr>' : '';
     var badge = f.badge ? ' <span class="chip de" data-src="' + esc(f.source) + '">' + esc(f.badge) + '</span>' : '';
     var lines = '';
-    if (f.warn) lines += '<div class="fw" role="note">' + I('alert') + esc(f.warn.source + ' says ' + words(f.kind, f.warn.value, W)) + '</div>';
+    var going = !!f.warn && f.warn.source === 'Asana' && sending(f, ctx);
+    if (going) lines += '<div class="fo" role="note" data-sending>' + esc('Asana still says ' + words(f.kind, f.warn.value, W) + '. The workspace is updating it, so there is nothing for you to do.') + '</div>';
+    else if (f.warn) lines += '<div class="fw" role="note">' + I('alert') + esc(f.warn.source + ' says ' + words(f.kind, f.warn.value, W)) + '</div>';
     f.others.forEach(function (o) {
       if (f.warn && o.source === f.warn.source) return;
       lines += '<div class="fo">' + esc(o.badge + ' says ' + words(f.kind, o.value, W)) + '</div>';

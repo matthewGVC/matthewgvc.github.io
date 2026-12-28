@@ -57,7 +57,7 @@
       if (!typed) t = plain(t, names) || 'Changed';
       var note = c.note && c.field ? plain(c.note, names) : '';
       if (note && note !== t) small.push(note);
-      if (typed && c.asked_by) small.push('Asked by ' + c.asked_by + '.');
+      if (typed && c.asked_by) small.push('From ' + c.asked_by + '.');
       if (c.no_rebuild) small.push('Only a typo, so the made pieces stayed up to date.');
       return '<li><span class="dt ' + cls + '"></span><div>' + esc(t) + small.map(function (s) { return '<small>' + esc(s) + '</small>'; }).join('') +
         '</div><span class="w">' + esc([W.fmtDay(c.at), typed && c.asked_by ? '' : by(c)].filter(Boolean).join(' · ')) + '</span></li>';
@@ -65,10 +65,10 @@
     var box = '';
     if (global.GVC_SEES && global.GVC_SEES.can(ctx.me, 'addNote')) {
       var d = draft || { text: '', asked: '', msg: '' };
-      var opts = ['<option value="">Asked by (optional)</option>', '<option value="Matt"' + (d.asked === 'Matt' ? ' selected' : '') + '>Matt</option>']
+      var opts = ['<option value="">From me</option>', '<option value="Matt"' + (d.asked === 'Matt' ? ' selected' : '') + '>Matt</option>']
         .concat((global.GVC_ROSTER || []).map(function (a) { return '<option value="' + esc(a.name) + '"' + (d.asked === a.name ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }));
       box = '<div class="logf"><input class="inp" id="noteText" placeholder="Write a note" aria-label="Write a note" value="' + esc(d.text) + '">' +
-        '<select class="inp" id="noteWho" aria-label="Asked by">' + opts.join('') + '</select>' +
+        '<select class="inp" id="noteWho" aria-label="Who the note is from">' + opts.join('') + '</select>' +
         '<button class="b primary sm" type="button" id="noteAdd">Save note</button></div><p class="fmsg" id="noteMsg" role="alert">' + esc(d.msg || '') + '</p>';
     }
     return '<div class="card" id="logCard"><div class="card-h"><div><h2>' + (ctx.slim ? 'Notes' : 'Notes and changes') + '</h2></div><span class="card-n">' + (!shown.length ? 'None yet' : ctx.slim ? shown.length : 'Last ' + esc(W.fmtDay(shown[0].at))) + '</span></div>' + box +

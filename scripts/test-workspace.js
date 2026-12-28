@@ -866,6 +866,8 @@ function part(n) {
   check('Resell: phone, rows as cards with no sideways scroll', [await spp.$eval('#rows tr', tr => getComputedStyle(tr).display), await spp.evaluate(() => document.documentElement.scrollWidth <= 376),
     await spp.$eval('.tbl-wrap', w => w.scrollWidth <= w.clientWidth + 1)], ['flex', true, true]);
   check('phone: the seven tabs sit in one row and none is cut off (Cheat Sheet shows whole, on two lines)', await spp.$$eval('.nav a', as => { const r = as.map(a => a.getBoundingClientRect()); return [as.length, new Set(r.map(x => Math.round(x.top))).size, r.every(x => x.width <= 376 / 7 + 1), as.every(a => a.scrollWidth <= a.clientWidth + 1), as[4].innerText.replace(/\s+/g, ' ').trim(), r.every(x => x.width >= 44 && x.height >= 44)]; }), [7, 1, true, true, 'Cheat Sheet', true]);
+  check('phone: with six tabs or fewer "Cheat Sheet" is on one line, and every tab is 44px or more', await spp.evaluate(() => { const nav = document.querySelector('.nav'); nav.lastElementChild.remove(); const a = [...nav.children];
+    return [a.length, a.every(x => x.querySelector('span').getBoundingClientRect().height < 20), a.every(x => x.getBoundingClientRect().width >= 44)]; }), [6, true, true]);
   await spp.setViewportSize({ width: 375, height: 812 });
   await spp.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   check('match: phone, no sideways scroll', await spp.evaluate(() => document.documentElement.scrollWidth <= 376), true);

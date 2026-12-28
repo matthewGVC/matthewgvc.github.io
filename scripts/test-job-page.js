@@ -492,7 +492,7 @@ function part(n) {
     check('floorplans: Make Floorplan is the owner\'s alone (an admin sees the versions, no button)', await ta.page.$$eval('#fpCard #fpMake', e => e.length), 0);
     await ta.page.context().close().catch(() => {});
   }
-  check('log: who asked and the typo mark', [(await text(p, '#changeLog')).includes('Asked by Katie Cook.'), (await text(p, '#changeLog')).includes('Only a typo, so the made pieces stayed up to date.')], [true, true]);
+  check('log: who asked and the typo mark', [(await text(p, '#changeLog')).includes('From Katie Cook.'), (await text(p, '#changeLog')).includes('Only a typo, so the made pieces stayed up to date.')], [true, true]);
   // a note
   await p.fill('#noteText', 'Katie says the price drops Friday');
   await p.selectOption('#noteWho', 'Katie Cook');
@@ -3842,7 +3842,7 @@ function part(n) {
       const deal = (stage, over) => Object.assign({ stage, asana: A0 }, over || {});
       const ctl = async (o, extra) => { const x = await see(o, extra); const r = [(await has(x.page, '#stageAskBtn')) ? await text(x.page, '#stageAskBtn') : null, await has(x.page, '#stageBringBack'), await has(x.page, '#stageLine')]; const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : r; };
       const QUIET = ['Off market', 'Accepted offer', 'In contract'];
-      const T_OFF = 'Take it off the market', T_BACK = 'Bring it back', T_DEAL = 'The deal fell through', T_APP = 'Application fell through';
+      const T_OFF = 'Take it off the market', T_BACK = 'Bring it back', T_DEAL = 'Did the deal fall through?', T_APP = 'Did the application fall through?';
 
       check('R3c: with on+back the trigger says what it does by stage: Take it off the market, Bring it back, The deal fell through (and, for a rental, Application fell through); and no quiet line where a control is',
         [await ctl({ sw: BK }), await ctl({ prop: grave(), sw: BK }), await ctl({ prop: deal('Accepted offer'), sw: BK }), await ctl({ prop: deal('In contract'), sw: BK }), await ctl({ prop: deal('In contract', { kind: 'rental' }), sw: BK }), await ctl({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK })],
@@ -3964,7 +3964,7 @@ function part(n) {
       const va = async (o) => { const x = await see(o, { init: AS }); const r = [(await has(x.page, '#stageAskBtn')) ? await x.page.$eval('#stageAskBtn', b => [b.disabled, b.textContent]) : null, await has(x.page, '#stageAskPreview'), await has(x.page, '#stageBringBack'), await has(x.page, '#stageSheet')]; await x.ctx.close(); return r; };
       check('R3c: View as draws what the real control would, disabled with Preview only: Bring it back, The deal fell through, Application fell through, Take it off the market',
         [await va({ prop: grave(), sw: BK }), await va({ prop: deal('In contract'), sw: BK }), await va({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK }), await va({ sw: BK })],
-        [[[true, 'Bring it back'], 1, 0, 0], [[true, 'The deal fell through'], 1, 0, 0], [[true, 'Application fell through'], 1, 0, 0], [[true, 'Take it off the market'], 1, 0, 0]]);
+        [[[true, 'Bring it back'], 1, 0, 0], [[true, 'Did the deal fall through?'], 1, 0, 0], [[true, 'Did the application fall through?'], 1, 0, 0], [[true, 'Take it off the market'], 1, 0, 0]]);
       check('R3c: View as shows the quiet line where the real viewer would (switch at on, stale, off, a completed task, an Off market listing outside the Graveyard) and never a disabled Bring it back the real viewer could not see',
         [await va({ prop: grave(), sw: SW('on') }), await va({ prop: grave(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) }), await va({ prop: grave(), sw: SW('off') }), await va({ prop: grave({ completed: true }), sw: BK }), await va({ prop: grave({ section: '🟢 Active' }), sw: BK }), await va({ prop: deal('In contract'), sw: SW('on') })],
         Array(6).fill([null, 0, 1, 0]));
@@ -4404,6 +4404,18 @@ function part(n) {
     check('facts: gone once Asana holds the value anyway', await fact([sent('zip', '10002', 'failed')]), null);
     check('facts: an agent and an ops manager from another state see no such line', [await fact([sent('zip', '10001', 'failed')], { who: AGENT }), await fact([sent('zip', '10001', 'failed')], { who: OPSFL })], [null, null]);
 
+    // a changed zip on its way: the Asana value is named as the old one, with nothing left for the person to do
+    { const own = { core: { facts: { zip: { value: '10001', source: 'Matt', bySource: { Asana: '10002', Matt: '10001' } } } } };
+      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]'))]; await x.ctx.close(); return r; };
+      check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
+        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false], [null, true]]); }
+    // the Listed date is not one of the form's boxes: the form says where it is changed
+    { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
+    // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email
+    { const x = await see({ who: AGENT }); check('stages: an agent is told whom to ask when the deal has moved on', [await text(x.page, '#moveOnAsk'), await has(x.page, '#moveOn')], ['Moved on? Tell Matt or an ops manager.', 0]);
+      await x.page.evaluate(() => { const a = document.getElementById('askMatt'); a.addEventListener('click', e => e.preventDefault()); a.click(); });
+      check('footer: Ask Matt shows the address once pressed', await text(x.page, '#askAt'), 'Email matthew@gvcrealestateteam.com'); await x.ctx.close(); }
+
     /* View as */
     t = await see({ writes: [wr('failed', END, { error: FX.SAY.busy })] }, { init: () => { window.__datesPollMs = 100; sessionStorage.setItem('gvc.viewas', 'ops-nyc'); } }); p = t.page;
     check('dates: View as: drawn, disabled, "Preview only"', [await p.$eval('#datesBtn', b => b.disabled), await p.$eval('#datesControl', c => c.textContent.trim()), await p.$eval('#datesAct', b => b.disabled)], [true, 'Change the dates Preview only', true]);
@@ -4513,7 +4525,7 @@ function part(n) {
     // what the page draws: [the trigger's words, the quiet line, the still-being-built line, errors]
     const drawn = async (rows, o) => { const x = await go(rows, o); const r = [await text(x.page, '#stageAskBtn'), await text(x.page, '#stageBringBack'), await text(x.page, '#stageBuilding')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
     const confirm = async (rows, move) => { const x = await go(rows); await x.page.click('#stageAskBtn'); if (move) await x.page.click('[data-stage-move="' + move + '"]'); const s = await text(x.page, '#stageConfirmText'); await x.ctx.close(); return s; };
-    const OFF = 'Take it off the market', BACK = 'Bring it back', FELL = 'The deal fell through', APP = 'Application fell through', GR = { section: '🪦 Graveyard' };
+    const OFF = 'Take it off the market', BACK = 'Bring it back', FELL = 'Did the deal fall through?', APP = 'Did the application fall through?', GR = { section: '🪦 Graveyard' };
     const BUILT = 'This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.';
     const QOFF = 'To bring it back, move it in Asana.', QDEAL = 'If the deal falls through, move it back to Active in Asana.', NONE = ' Asana adds no new checklist.';
 

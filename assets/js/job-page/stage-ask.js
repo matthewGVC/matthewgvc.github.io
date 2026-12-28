@@ -100,9 +100,9 @@
        follows the sentence (after(), below). */
     'back-active': { label: 'Back to Active', says: function (n) { return n + ' goes back to Active.'; }, yes: 'Yes, bring it back', did: 'brought it back to Active', trigger: 'Bring it back' },
     'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, bring it back', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
-    'deal-fell-through': { label: 'The deal fell through', trigger: 'The deal fell through', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
+    'deal-fell-through': { label: 'The deal fell through', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
-      rental: { label: 'Application fell through', trigger: 'Application fell through', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
+      rental: { label: 'Application fell through', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
         says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active.'; } } }
   };
   var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';

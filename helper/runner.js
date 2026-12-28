@@ -139,6 +139,9 @@ function asanaJobs(cfg, client, syncNow, opts) {
       first = false;
       await client.update('asana_writes', { status: 'working', field: 'stage' },
         { status: 'failed', done_at: new Date().toISOString(), error: require('./asana-write.js').STAGE_SAY.restart }).catch(() => {});
+      // a step's tick half-done at the stop may have landed: said so, and never sent again (0070)
+      const STEP = require('../assets/js/asana-fix.js').STEP;
+      await client.update('asana_writes', { status: 'working', field: STEP.FIELD }, { status: 'failed', done_at: new Date().toISOString(), error: STEP.SAY.maybe }).catch(() => {});
       for (const k of require('./asana-write.js').WORKSPACE_KEYS) await client.update('asana_writes', { status: 'working', field: k }, { status: 'waiting' }).catch(() => {});
     }
     let r = null, failed = null;
@@ -164,7 +167,7 @@ function asanaWritePoll(cfg, client) {
   const AW = require('./asana-write.js');
   return async () => {
     const sw = AW.readStageSwitch(AW.stageSwitchFile(cfg.home));
-    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw, AW.readFixSwitch(AW.fixSwitchFile(cfg.home)))] })).length > 0;
+    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw, AW.readFixSwitch(AW.fixSwitchFile(cfg.home)), AW.readStepSwitch(AW.fixSwitchFile(cfg.home)))] })).length > 0;
   };
 }
 

@@ -67,6 +67,16 @@
     listingStatus:      { asana: 'Listing Status', name: 'Listing Status' }
   };
   var NEW_DEV = 'TJ New Dev';
+  /* a finished step ticked in Asana (0070): the row's field, the switch's row, and the one listing step the desktop app may tick itself. STEP.SAY:
+     what a failed tick stores, read by the page after "Asana could not be updated: " */
+  var STEP = { FIELD: 'step', KIND: 'step-write', FOLDER: /create new folder in teams files/i, UNDO_DAYS: 30, SAY: {
+    old: 'it waited too long', dark: 'this is switched off right now. Change it in Asana', gone: 'the step is gone from Asana',
+    wrong: 'this step isn\'t where it was. Change it in Asana', approval: 'this step needs an approval. Answer it in Asana',
+    open: 'a smaller step under it is still open', hand: 'someone has changed it in Asana since. Change it there',
+    cap: 'that is all the changes for today. Change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
+    refused: 'Asana refused the change. Tell Matt', no: 'Asana did not accept the change', busy: 'Asana is busy. Try again in a few minutes',
+    away: 'Asana couldn\'t be reached. Try again', unsaved: 'Asana did not save it. Try again', maybe: 'Asana did not answer. Check Asana'
+  } };
   var KEYS = Object.keys(T), DATES = KEYS.filter(function (k) { return T[k].date; });
   var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = 6;
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -355,6 +365,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

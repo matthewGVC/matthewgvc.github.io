@@ -142,6 +142,7 @@ const MOVES = require('../assets/js/stage-moves.js');
 const FR = require('../assets/js/folder-request.js');
 const ROSTER = require('./roster.js');
 const FIX = require('../assets/js/asana-fix.js');
+const STEP = FIX.STEP;
 const MK = require('../assets/js/markets.js');
 const GP = require('../assets/js/places.js');
 const { findField, valueOf, keptFields } = require('./asana/allow.js');
@@ -215,21 +216,15 @@ function asanaCall(o) {
 }
 
 /* ---------- the folder step (stage 9, helper/folder-make.js) ----------
-   When the helper has made a job's Drive folder it may do two small things on the job's Asana task, only while
-   folder-make.js's own switch lets it (%USERPROFILE%\.gvc-helper\folder-asana.json; it ships off; this file never
-   sees `on` or `only`):
-     1. fill the "🛜 Google Drive Link" field with the folder's link when that field is blank. This field is written
-        HERE ON PURPOSE, outside FIELDS (the queue's list, 0021's asana_field_of): a custom field change makes no Inbox
-        notification, and the folder step is not a fact someone edited in the workspace.
-     2. tick "Create New Folder in Teams Files" (only when `tick` is true), and only when that subtask is open and
-        nobody but the account the helper writes as is on the subtask or on its parent task: completing a task can
-        notify the followers of both, so the tick is quiet by construction. Otherwise the subtask is left open.
-   It never comments, assigns or follows: no story is ever posted.
-     writeFolderStep(call, { taskGid, url, tick, replaces }) → { wrote, ticked, stepOpen, notes } (null with no task gid)
+   When the helper has made a job's Drive folder it may fill the "🛜 Google Drive Link" field of the job's Asana task with the folder's link, only while
+   folder-make.js's own switch lets it (%USERPROFILE%\.gvc-helper\folder-asana.json; this file never sees `on` or `only`) and only when that field is
+   blank. This field is written HERE ON PURPOSE, outside FIELDS (the queue's list, 0021's asana_field_of): a custom field change makes no Inbox
+   notification, and the folder step is not a fact someone edited in the workspace. It never comments, assigns, follows or ticks: the folder step
+   itself is ticked through the queue (findFolderStep, then a row of field 'step').
+     writeFolderStep(call, { taskGid, url, replaces }) → { wrote, notes } (null with no task gid)
        `replaces` (a fresh folder, D166): the old folder's link; the field is also written when it holds that folder's id
      folderCaller(cfg) → the helper's Asana call for folder-make.js (null with no token), wrapping asanaCall */
 const DRIVE_FIELD = '🛜 Google Drive Link';
-const FOLDER_STEP = /create new folder in teams files/i;
 
 function folderCaller(cfg, fetch) {
   const token = cfg && cfg.asanaToken;
@@ -242,8 +237,8 @@ async function writeFolderStep(call, o) {
   o = o || {};
   if (!o.taskGid || typeof call !== 'function') return null;
   const gid = encodeURIComponent(o.taskGid);
-  const out = { wrote: false, ticked: false, stepOpen: false, notes: [] };
-  const task = await call('GET', '/tasks/' + gid + '?opt_fields=assignee.gid,followers.gid,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value');
+  const out = { wrote: false, notes: [] };
+  const task = await call('GET', '/tasks/' + gid + '?opt_fields=custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value');
   if (o.url) {
     const field = findField(task.custom_fields, DRIVE_FIELD);
     const has = field ? String(field.text_value != null ? field.text_value : field.display_value || '').trim() : '';
@@ -256,18 +251,22 @@ async function writeFolderStep(call, o) {
     }
   } else out.notes.push('No Drive link yet, so Asana\'s Drive Link was not filled.');
 
-  const subs = await call('GET', '/tasks/' + gid + '/subtasks?opt_fields=name,completed,assignee.gid,followers.gid');
-  const sub = (subs || []).find(t => FOLDER_STEP.test(String(t.name || '')) && !t.completed);
-  if (!sub) return out;
-  out.stepOpen = true;
-  if (!o.tick) { out.notes.push('Asana\'s folder step is still open: tick it when you like.'); return out; }
-  const me = await call('GET', '/users/me');
-  const onlyMe = t => [t.assignee && t.assignee.gid].concat((t.followers || []).map(f => f.gid)).filter(Boolean).every(g => g === me.gid);
-  const full = Object.assign({}, sub, (await call('GET', '/tasks/' + encodeURIComponent(sub.gid) + '?opt_fields=assignee.gid,followers.gid')) || {});
-  if (!onlyMe(full) || !onlyMe(task)) { out.notes.push('Asana\'s folder step is still open: someone else follows it or its task, so ticking it could notify them. Tick it when you like.'); return out; }
-  await call('PUT', '/tasks/' + encodeURIComponent(sub.gid), { data: { completed: true } });
-  out.ticked = true; out.stepOpen = false;
   return out;
+}
+
+/* the folder step of a listing's checklist, once Asana has made it (folder-make.js asks, at most once a minute): { step: { gid, name } } when exactly one open
+   step is called that and the task's Drive Link still holds this folder; { wait: true } while there is no such step yet; { no: why } otherwise.
+   It only reads: the tick itself is a row of the queue, like every other (writeStepRow). */
+async function findFolderStep(call, o) {
+  const gid = encodeURIComponent(o.taskGid);
+  const subs = ((await call('GET', '/tasks/' + gid + '/subtasks?limit=100&opt_fields=name,completed')) || []).filter(t => t && STEP.FOLDER.test(String(t.name || '')));
+  if (!subs.length) return { wait: true };
+  const open = subs.filter(t => !t.completed);
+  if (open.length !== 1) return { no: open.length ? 'more than one open folder step' : 'the folder step is done already' };
+  const task = await call('GET', '/tasks/' + gid + '?opt_fields=custom_fields.name,custom_fields.text_value,custom_fields.display_value');
+  const field = findField(task && task.custom_fields, DRIVE_FIELD), has = field ? (field.text_value != null ? field.text_value : field.display_value) : null;
+  if (!driveId(o.url) || driveId(has) !== driveId(o.url)) return { no: 'Asana\'s Drive Link is not this folder' };
+  return { step: { gid: String(open[0].gid), name: String(open[0].name) } };
 }
 
 /* ---------- a listing's stage (R3, D158): the header says the rules ---------- */
@@ -321,7 +320,7 @@ const anyStageOn = sw => !!sw && (sw.on === true || MORE_MARKETS.some(m => stage
 function stageSwitchFile(home) { return path.join(home || require('./config.js').home(), 'stage-write.json'); }
 function stageWord(sw) { return sw && sw.on === true ? (sw.back === true ? 'on+back' : 'on') : 'off'; }
 /* the queue's read: only the workspace's field edits, stage rows only while the stage switch is on in some market (each is then held to its own), fix rows (R9) only while theirs is */
-function queueFilter(sw, fix) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : []).join(',') + ')'; }
+function queueFilter(sw, fix, step) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : [], step && step.on === true ? [STEP.FIELD] : []).join(',') + ')'; }
 
 /* every reason a stage row can store. The job page shows it after "Asana could not be updated: ", so each starts
    lower-case (or with "Asana"), ends without a full stop and uses no word of the workspace's insides. The page reads
@@ -718,7 +717,11 @@ async function writeWaiting(o) {
   } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   const fixSw = readFixSwitch(fixFile);
   await sayFixSwitch(db, fixSw, clock(), o.fixState || FIX_STATE);
-  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw)] });
+  // a finished step (0070): old rows failed whatever the switch says; then its word
+  if (!idle) try { failed += await failOldStepRows(db, clock()); } catch (e) { /* as above */ }
+  const stepSw = readStepSwitch(fixFile);
+  await sayStepSwitch(db, stepSw, clock(), o.stepState || STEP_STATE);
+  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw)] });
   for (const w of rows) {
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
     if (isFix) {
@@ -738,6 +741,25 @@ async function writeWaiting(o) {
         await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});
         failed++;
       }
+      continue;
+    }
+    if (w.field === STEP.FIELD) {
+      const now_ = readStepSwitch(fixFile);   // read again before each row
+      if (!now_.on) continue;
+      const got = await db.update('asana_writes', { id: w.id, status: 'waiting' }, { status: 'working' });
+      if (!got || !got.length) continue;
+      let patch;
+      try {
+        const res = await writeStepRow(w, { db, call: fixCall, at: clock(), clock, sw: now_, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
+        patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
+        done++;
+      } catch (e) {
+        patch = { status: 'failed', done_at: now(), error: stepReason(e) };
+        if (fullReason(e) !== patch.error) { try { (o.log || console.log)('A step\'s tick failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as below */ } }
+        failed++;
+      }
+      // a row that can't be marked stays half-done: the sweep says "Check Asana" for it, and it is never sent again
+      await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});
       continue;
     }
     // a stage row is touched only while the switch says on in its listing's own market, asked again here (it may have been switched off mid-run)
@@ -994,6 +1016,87 @@ async function writeFixRow(w, x) {
   let old = false;
   try { old = fixParts(w, again).every(q => sameIn(q.field, q.now, parts.find(o => o.k === q.k).now)); } catch (e) { /* the task changed shape */ }
   throw old ? stop('Asana did not save it', FIX_SAY.unsaved) : stop('Asana holds something else after the change was sent', FIX_SAY.maybe);
+}
+/* ---------- a finished step ticked, or its tick taken back (0070) ----------
+   A row of field 'step': task_gid is the step's own id, value { done: true | false }. With dev_project_id it is a development's step a person pressed; with
+   property_id a listing's "Create New Folder in Teams Files", queued by folder-make.js once that folder is made (or its Undo). One write of `completed`
+   and nothing else: no comment, person or date. A tick is refused on an approval, or with a smaller step still open under it. A tick is taken back only
+   while Asana still shows the very tick this app made (`seen.completedAt`, and its own account): one made by hand is never undone from here. */
+const STEP_DAILY = 60;             // ticks and undos in a New York day
+const STEP_WINDOW_MS = 5000;       // an unclear answer: a completed_at this near the write is taken as ours
+const STEP_STATE = { at: 0 };      // when the switch's word last went to sync_state
+const STEP_READ = '?opt_fields=name,completed,completed_at,completed_by.gid,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
+/* { on, markets }: fix-write.json's markets, only while its `steps` is exactly true; anything else is off */
+function readStepSwitch(file) {
+  const off = { on: false, markets: [] };
+  try { if (JSON.parse(fs.readFileSync(typeof file === 'function' ? file() : file, 'utf8')).steps !== true) return off; } catch (e) { return off; }
+  return readStartSwitch(file);
+}
+async function sayStepSwitch(db, sw, at, state) {
+  const word = startWord(sw) || 'off';
+  if (typeof db.upsert !== 'function' || tooSoon(state, at, word) || (word === 'off' && !state.said)) return false;   // never on: nothing to say
+  state.at = at.getTime();
+  try { await db.upsert('sync_state', [{ kind: STEP.KIND, checked_at: at.toISOString(), ok: true, detail: word }], 'kind', { quiet: true }); state.said = word; return true; }
+  catch (e) { state.at = 0; return false; }
+}
+/* over ten minutes old: a waiting row was never sent; a half-done one may have been. The same at a start (runner.js), for every half-done one */
+async function failOldStepRows(db, at) {
+  let n = 0;
+  for (const status of ['waiting', 'working']) {
+    for (const w of (await db.select('asana_writes', { field: STEP.FIELD, status }, 'id,asked_at', { order: 'asked_at.asc', limit: FIX_OLD_READ })) || []) {
+      if (!fixTooOld(w, at)) continue;
+      const hit = await db.update('asana_writes', { id: w.id, status }, { status: 'failed', done_at: at.toISOString(), error: status === 'waiting' ? STEP.SAY.old : STEP.SAY.maybe });
+      if (hit && hit.length) n++;
+    }
+  }
+  return n;
+}
+function stepReason(e) {
+  const s = e && e.status, S = STEP.SAY;
+  if (e && e.said && Object.keys(S).some(k => S[k] === e.said)) return e.said;
+  return s === 401 || s === 403 ? S.refused : s === 404 ? S.gone : s === 429 ? S.busy : s >= 400 && s < 500 ? S.no : S.away;   // after the write nothing reaches here without its own words
+}
+/* one step row, already claimed → { wrote, completedAt } (completedAt only for a tick that is surely ours), or throws a stop */
+async function writeStepRow(w, x) {
+  const S = STEP.SAY, want = w.value && w.value.done, gid = String(w.task_gid || '');
+  if (fixTooOld(w, x.at)) throw stop('Waited too long', S.old);
+  if (typeof want !== 'boolean' || !/^\d+$/.test(gid) || !w.property_id === !w.dev_project_id) throw stop('The workspace does not know that change', S.wrong);
+  const owner = w.dev_project_id ? (await x.db.select('dev_projects', { id: w.dev_project_id }, 'id,market,archived_at,asana_project_gid,schedule', { limit: 1 }))[0]
+    : (await x.db.select('properties', { id: w.property_id }, 'id,market,asana_gid', { limit: 1 }))[0];
+  if (!owner || owner.archived_at) throw stop('Its listing or development is gone', S.wrong);
+  if (!x.sw.on || x.sw.markets.indexOf(owner.market) === -1) throw stop('Ticking is switched off for this market', S.dark);
+  const at = '/tasks/' + encodeURIComponent(gid) + STEP_READ, task = await x.call('GET', at), parent = String((task.parent && task.parent.gid) || '');
+  if (w.dev_project_id) {
+    const step = ((owner.schedule && owner.schedule.tasks) || []).find(t => t && String(t.gid) === gid);
+    const inside = (task.memberships || []).some(m => m && m.project && String(m.project.gid) === String(owner.asana_project_gid));
+    if (!step || (step.parentGid ? parent !== String(step.parentGid) : parent || !inside)) throw stop('The step is not in that development any more', S.wrong);
+  } else if (!STEP.FOLDER.test(String(task.name || '')) || !parent || parent !== String(owner.asana_gid || '')) throw stop('Not the folder step of that listing', S.wrong);
+  if (task.completed === want) return { wrote: false };
+  if (want) {
+    if (task.resource_subtype === 'approval') throw stop('The step is an approval', S.approval);
+    if (task.num_subtasks > 0) {
+      const under = (await x.call('GET', '/tasks/' + encodeURIComponent(gid) + '/subtasks?limit=100&opt_fields=completed')) || [];
+      if (under.length < Math.min(task.num_subtasks, 100) || task.num_subtasks > 100 || under.some(t => !t.completed)) throw stop('A step under it is open', S.open);
+    }
+  } else {
+    const kept = w.seen && w.seen.completedAt;
+    if (!kept || Date.parse(kept) !== Date.parse(task.completed_at) || String((task.completed_by && task.completed_by.gid) || '') !== await accountOf(x.call)) throw stop('The tick there is not the one made from here', S.hand);
+  }
+  const c = readCount(x.countFile, x.at);
+  if (c.bad) throw stop('The day\'s count of ticks could not be read', S.count);
+  if (c.n >= STEP_DAILY) throw stop('The day\'s ticks are used up', S.cap);
+  try { writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop('The day\'s count of ticks could not be saved', S.count); }
+  const from = +x.clock();
+  let answer = null;
+  try { answer = await x.call('PUT', at, { data: { completed: want } }); }
+  catch (e) { if (e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  if (answer && answer.completed === want) return { wrote: true, completedAt: want ? answer.completed_at || null : null };
+  const to = +x.clock();
+  let again;
+  try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the change was sent', S.maybe); }
+  if (!again || again.completed !== want) throw stop('Asana did not save it', S.unsaved);
+  const when = Date.parse(again.completed_at);
+  return { wrote: true, completedAt: want && when >= from - STEP_WINDOW_MS && when <= to + STEP_WINDOW_MS ? again.completed_at : null };
 }
 /* for helper/status-prove.js alone (0068): the test listing's Listing Status cleared, or filled with the name of the section it is in. It takes no
    other task and no other section, so no listing of the team's can reach it. The status is sent the way writeFixRow sends it. */
@@ -1297,7 +1400,7 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, folderCaller, FIELDS,
+module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, readStepSwitch, STEP_DAILY,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,

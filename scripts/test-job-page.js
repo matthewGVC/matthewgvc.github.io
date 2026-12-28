@@ -3194,7 +3194,10 @@ function part(n) {
       t = await open(browser, { rows: RBF, path: '/workspace/job/?dev=619-example-ave', firstVisit: true, phone: true }); p = t.page;
       check('development: no budget sheet: the card starts folded and says so', [await p.$eval('#budgetCard', c => c.classList.contains('cz-shut')), await text(p, '#budgetCard .card-n')], [true, 'No sheet linked']);
       check('development: the two columns of facts are even', await p.$$eval('#devCard .fk-2 > div', e => e.length === 2 && [0, 1].includes(e[0].children.length - e[1].children.length)), true);
-      check('phone: the breadcrumb link is 44px high', await p.$$eval('.crumb a', e => e.length > 0 && e.every(a => a.getBoundingClientRect().height >= 44)), true);
+      const trail = () => p.evaluate(() => { const b = document.getElementById('wsBack'), c = document.querySelector('.crumb a'), seen = e => !!e && e.getClientRects().length > 0; return { back: seen(b), crumb: seen(c), tall: seen(b) && b.getBoundingClientRect().height >= 44, same: !!b && !!c && b.href === c.href }; });
+      check('phone: Back stands in for the breadcrumb: 44px high, and it goes where the breadcrumb goes', await trail(), { back: true, crumb: false, tall: true, same: true });
+      await p.setViewportSize({ width: 1280, height: 900 });
+      check('computer: the breadcrumb is there, and Back is not', (({ back, crumb }) => ({ back, crumb }))(await trail()), { back: false, crumb: true });
       await t.ctx.close();
     }
 

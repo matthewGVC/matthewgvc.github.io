@@ -1131,6 +1131,7 @@ function part(n) {
       check('cards: ' + name + ' at ' + w + ', the same gap between every two', await cardGaps(t.page), []);
     }
     await t.page.setViewportSize({ width: 1440, height: 900 });
+    await t.page.waitForFunction(() => !document.querySelector('#whoCard'), null, { timeout: 5000 }).catch(() => {});   // the phone's own Agents card goes when the page is drawn for this width
     check('cards: ' + name + ', no two share a name', await t.page.$$eval('#page .card h2', e => e.map(x => x.textContent.trim()).filter((x, i, a) => a.indexOf(x) !== i)), []);
     if (name === 'one house, no schedule') check('cards: with nothing beside it, the Schedule is as wide as the cards above it',
       await t.page.evaluate(() => Math.round(document.getElementById('schedCard').getBoundingClientRect().width - document.getElementById('finCard').getBoundingClientRect().width)), 0);

@@ -39,12 +39,12 @@ const ROWS = {
   sync_state: ['asana', 'de', 'drive'].map(kind => ({ kind, checked_at: new Date().toISOString(), ok: true, detail: '' })),
   properties: [
     home('meadowlark', '1200 Meadowlark Boulevard South - PH 32/33E', { match: { list: FIX, dismissed: {} } }),
-    home('thistle', '77 Thistle Ln', { market: 'NJ', stage: 'Prep', core: { address: '77 Thistle Ln', price: 4995000, agentIds: ['marli-silver'], facts: {} }, milestones: { estListingOn: { on: day(30), planned: true } } }),
+    home('thistle', '77 Thistle Ln', { market: 'NJ', stage: 'Prep', core: { address: '77 Thistle Ln', price: 4995000, agentIds: ['marli-silver', 'nicole-melveney'], facts: {} }, milestones: { estListingOn: { on: day(30), planned: true } } }),
     home('harbor-a', 'Harbor Residences - Unit 101 Garden', { market: 'FL', dev_project_id: 'harbor' })
   ],
   dev_projects: [
     dev('harbor', 'Harbor Residences', { market: 'FL', milestones: sold, match: { list: FIX, dismissed: {} }, next_milestone: { key: 'x', name: LONG, dueOn: day(1) },
-      overview: { steps: { done: 102, total: 148 }, units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: LONG, on: day(1) }] } }),
+      overview: { steps: { done: 102, total: 148 }, units: { total: 8, seen: 4, listed: 4, contract: 0, sold: 0, offElliman: 4, left: 8 }, open: [{ label: LONG, on: day(1) }, { label: 'Pick the lobby lights', on: day(-9) }] } }),
     dev('quarry', '4100 Old Quarry Bridge Road', { milestones: { agreement: done, groundbreaking: done }, next_milestone: { key: 'y', name: 'Permit Issuance', dueOn: day(-150) },
       overview: { steps: { done: 50, total: 107 }, open: [{ label: 'Permit Issuance', on: day(-150) }, { label: 'Order the windows', on: day(-20) }] } })
   ],
@@ -84,6 +84,20 @@ function squeezed(MAX) {
   }
   main.querySelectorAll('.pj,.ln,.nd-row,.cal-row,.rs,.st-row').forEach(e => { const h = Math.round(e.getBoundingClientRect().height); if (h > MAX) out.push('tall, ' + h + ': ' + e.textContent.replace(/\s+/g, ' ').trim().slice(0, 40)); });
   main.querySelectorAll('.tbl-wrap').forEach(e => { if (e.scrollWidth > e.clientWidth + 1) out.push('a table wider than its card'); });
+  // the look audit's faults (2026-12-28), each at every width
+  const seen = e => e.checkVisibility() && e.getBoundingClientRect().width > 0, mid = e => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; };
+  main.querySelectorAll('.faces img,.face').forEach(e => { const b = e.getBoundingClientRect(); if (seen(e) && Math.abs(b.width - b.height) > 1) out.push('a face squashed'); });
+  main.querySelectorAll('.nd-seg > b').forEach(e => { if (seen(e) && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible') out.push('a phase cut short: ' + e.textContent); });
+  main.querySelectorAll('.kit > div').forEach(col => { const r = [...col.querySelectorAll('.kt-row.ln > .ln-v')].filter(seen).map(e => e.getBoundingClientRect().right); if (r.length && Math.max(...r) - Math.min(...r) > 1.5) out.push('marketing words out of line'); });
+  main.querySelectorAll('.ov-cards .ln > .ln-v').forEach(e => { if (seen(e) && e.getBoundingClientRect().height > 30) out.push('a count on two lines: ' + e.textContent); });
+  main.querySelectorAll('#unitsCard td.u-wide,#unitsCard td:last-child').forEach(e => { const g = document.createRange(); g.selectNodeContents(e); if (seen(e) && g.getBoundingClientRect().height > 26) out.push('a unit\'s words on two lines'); });
+  const months = [...main.querySelectorAll('.g-head .g-track span')].filter(seen).map(e => e.getBoundingClientRect());
+  months.forEach((b, i) => { if (i && b.left < months[i - 1].right + 2) out.push('two months run together'); });
+  if (W > 720) {
+    const h = main.querySelector('.page-h h1'), g = main.querySelector('.page-h > .seg'), l = main.querySelector('#pipe-h');
+    if (h && g && seen(g) && Math.abs(mid(h) - mid(g)) > 8) out.push('the market switch isn\'t level with the title');
+    if (l) ['.ov-ctl .search', '.ov-sort'].forEach(q => { const e = main.querySelector(q); if (e && seen(e) && Math.abs(mid(e) - mid(l)) > 12) out.push('the Listings heading and ' + q + ' on different lines'); });
+  }
   if (document.documentElement.scrollWidth > W + 1) out.push('scrolls sideways by ' + (document.documentElement.scrollWidth - W));
   return out;
 }
@@ -176,6 +190,30 @@ async function walk(page, name, max, each) {
       check('the phone Calendar\'s agent picker is no wider than its words', await page.evaluate(() => {
         const e = document.querySelector('#agent'); return e.offsetWidth <= e.closest('.ov-pick').offsetWidth + 1;
       }), true);
+      await ctx.close();
+    }
+
+    /* two agents by name in a listing's heading: their faces stay round and their names whole */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/job/?listing=thistle', []), bad = [];
+      for (const w of [1440, 1280, 1200, 1101, 1040, 960, 900, 771]) {
+        await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(80);
+        const r = await page.evaluate(() => { const b = document.querySelector('button.who'); return !b ? 'no agents' : [...b.querySelectorAll('img')].filter(e => Math.abs(e.offsetWidth - e.offsetHeight) > 1).length + [...b.querySelectorAll('b,small')].filter(e => e.offsetHeight > 30).length || ''; });
+        if (r) bad.push(w + ': ' + r);
+      }
+      check('two agents in a listing\'s heading keep round faces and whole names', bad, []);
+      await ctx.close();
+    }
+
+    /* a short window scrolls the menu; it never squashes it */
+    {
+      const { ctx, page } = await R.open(browser, 'owner', 'desk', '/workspace/', []);
+      await page.setViewportSize({ width: 1280, height: 480 });
+      await page.waitForTimeout(600);
+      check('a short window: the search box keeps its height, and the account button can be scrolled to', await page.evaluate(() => {
+        const t = document.querySelector('.top'), me = document.querySelector('#wsMe'); me.scrollIntoView();
+        const b = me.getBoundingClientRect(); return [document.querySelector('.search-btn').offsetHeight >= 36, t.scrollHeight > t.clientHeight, b.bottom <= innerHeight + 1];
+      }), [true, true, true]);
       await ctx.close();
     }
 

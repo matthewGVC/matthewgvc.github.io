@@ -110,7 +110,7 @@
     var pos = function (d) { return Math.max(0, Math.min(99, (Date.parse(d) - t0) / span * 100)); };
     // a long schedule names its quarters (or half-years), so no two month names ever touch
     var ticks = '', m = new Date(t0), nMo = span / (30.44 * 864e5), every = nMo > 30 ? 6 : nMo > 9 ? 3 : 1, first = true;
-    for (; m.getTime() < t0 + span * 0.88; m.setUTCMonth(m.getUTCMonth() + 1)) {
+    for (; m.getTime() < t0 + span * 0.95; m.setUTCMonth(m.getUTCMonth() + 1)) {
       var mo = m.getUTCMonth();
       if (!first && mo % every) continue;
       if (first && every > 1 && mo % every === every - 1) { first = false; continue; }   // the next name would touch it

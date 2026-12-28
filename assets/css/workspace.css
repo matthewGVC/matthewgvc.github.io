@@ -563,6 +563,14 @@ span.cal-place{color:var(--gvc-text-2)}
 #shwUpBox{display:grid;gap:8px;justify-items:start}
 #shwUpBox[hidden]{display:none}
 #shwUpBox .inp{width:100%}
+/* half a screen: the faces and the feedback button go up beside the time, as on a phone, so a title has the whole line */
+@media (min-width:721px) and (max-width:900px){
+  body[data-nav="calendar"] .cal-main{grid-template-columns:minmax(0,1fr) auto}
+  body[data-nav="calendar"] .cal-time{align-self:center}
+  body[data-nav="calendar"] .cal-side{grid-column:2;grid-row:1}
+  body[data-nav="calendar"] .cal-what{grid-column:1 / -1}
+  body[data-nav="calendar"] .cal-more{padding-left:0}
+}
 @media (max-width:720px){
   .cal-day{grid-template-columns:minmax(0,1fr);gap:8px 0;padding:16px 0}
   .cal-dh{grid-template-columns:auto auto 1fr;align-items:center;justify-items:start;gap:0 10px}

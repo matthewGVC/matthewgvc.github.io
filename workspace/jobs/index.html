@@ -35,6 +35,17 @@
 .stg .track i{display:block;height:100%;border-radius:inherit;background:var(--gvc-accent)}
 .stg .track i.c{background:var(--gvc-accent)}
 .price{font-size:14px;white-space:nowrap}
+/* less than a full screen: tighter columns, a shorter bar, faces that overlap and an Elliman status that wraps, so the last column fits */
+@media (min-width:721px) and (max-width:1400px){
+  .tbl td.nm:has(> .pic){min-width:264px}   /* the photo's room, and the name's */
+  .tbl th,.tbl td{padding-left:7px;padding-right:7px}
+  .stg .track{width:80px}
+  .tbl .faces{flex-wrap:nowrap;gap:0}
+  .tbl .face + .face{margin-left:-8px}
+  .tbl th:last-child,.tbl td:last-child .chip{white-space:normal}
+  .tbl td:last-child .chip{height:auto;padding:4px 8px;line-height:1.25;border-radius:11px}
+}
+@media (min-width:721px) and (max-width:900px){ .tbl td.nm:has(> .pic){min-width:244px} .stg .track{width:72px} }
 .tbl-card{padding:0;overflow:hidden}
 .tbl-foot{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;font-size:13px;color:var(--ink-soft);border-top:1px solid var(--rule)}
 .need h3{font-size:17px;margin:4px 0 8px}

@@ -41,3 +41,6 @@ carries `ph-only`.
 - Caps: 60 photos a run, 5 MB each, one try, stop after 10 failures in a row. 18 photos take 1.5 MB of the free plan's 1 GB.
 
 `node scripts/run-tests.js test-phone-frame.js test-photo.js` checks all of this.
+
+## Between a phone and a full screen
+A half-screen window (721 to about 1,300 pixels; the menu is icons up to 1,100) is a real size: Matt works in one. A name keeps its room there, and a long date or step wraps or goes under it. `node scripts/test-widths.js` walks the lists, the Calendar, Resell's table and a job's page from 600 to 1,300 pixels on long made-up names; a new list goes into its `PAGES`.

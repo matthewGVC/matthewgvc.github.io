@@ -97,7 +97,7 @@ const setup = o => {
     const s = setup(), said = [], h = s.make(), h2 = H.createHeartbeat; let one = null;
     const day = async w => { s.x.clock = w; for (let i = 0; i < 24; i++) { s.x.t += HOUR; await one.beat({}); } };
     one = h2({ home: s.home, now: () => s.x.t, log: m => said.push(m), fetch: async () => { throw new Error('offline'); }, mail: { ready: () => true, send: async m => { s.sent.push(m); } }, client: { upsert: async () => {}, rpc: async () => s.x.clock } });
-    await day('ok'); await day('off'); check('the outside check\'s clock is well, or switched off on purpose: no email', s.sent.length, 0);
+    await day('ok'); await day('off'); await day('waiting'); check('the outside check\'s clock is well, switched off on purpose, or waiting for its first token: no email', s.sent.length, 0);
     for (let i = 0; i < 5; i++) await day('no token');
     check('its token is missing: one email, however many days it lasts, and the word is in the log', [s.sent.map(m => m.subject), said.includes('heartbeat: the outside check\'s clock says: no token')], [['Workspace: the outside check that emails you when this PC is off (it may need a new GitHub token) isn\'t working'], true]);
     await day('ok'); await day('ok'); await day('ok'); check('and one when it works', s.sent.length, 2);
@@ -210,7 +210,9 @@ const setup = o => {
     const look = async (age, detail) => { await later('15 minutes'); await db.exec('delete from watch.calls'); await beat(age, detail); await db.exec('select watch.tick()'); return 'S'.repeat(await one('select count(*)::int from watch.calls')) || '-'; };
     const looks = async list => { const o = []; for (const a of list) o.push(await look.apply(null, [].concat(a))); return o; };
     check('it has never looked: the app hears that', await word(), 'stopped');
-    check('no token yet: no call, no error, and the app hears why', [await looks(['5 minutes', '3 hours']), await word()], [['-', '-'], 'no token']);
+    check('no token yet: no call, no error, and the app hears why', [await looks(['5 minutes', '3 hours']), await word()], [['-', '-'], 'waiting']);
+    await db.exec("update watch.state set began_at = now() - interval '8 days'"); check('...as a fault only after a week', await word(), 'no token');
+    await db.exec('update watch.state set began_at = now()');
     await db.query("insert into vault.decrypted_secrets values ('github_watch', $1), ('something_else', 'x')", ['  ' + PASS + '\n']);
     check('the token arrives during a stop: started then', [await look('3 hours'), await word()], ['S', 'ok']);
     const call = (await db.query('select method, uri, headers, body from watch.calls')).rows[0];
@@ -231,6 +233,7 @@ const setup = o => {
     await db.exec('update watch.answer set status = 200'); check('GitHub is back: told then', [await look('3 hours'), await word()], ['S', 'ok']);
     await db.exec("update watch.answer set until = (now() + interval '10 days')::text"); await later('1 day'); await look('3 hours'); check('the token has under two weeks left', await word(), 'expiring');
     await db.exec("update watch.answer set until = 'nonsense'"); await later('1 day'); check('a date it can\'t read is no error', await look('3 hours'), 'S');
+    await db.exec("update watch.state set began_at = now(), result = 'no token'"); check('a token that worked and is gone is a fault at once', await word(), 'no token'); await db.exec("update watch.state set result = 'ok'");
     await db.exec('update watch.state set is_on = false'); check('switched off: it does nothing, and says off', [await looks(['1 minute', '3 hours']), await word()], [['-', '-'], 'off']);
     await db.exec('update watch.state set is_on = true'); check('and on again', await look('1 minute'), 'S');
     await db.exec('delete from watch.calls'); check('the test, for the day it goes live', [await one('select watch.github(true)'), await one('select body from watch.calls')], ['ok', '{"ref":"main","inputs":{"test":"true"}}']);

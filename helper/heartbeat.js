@@ -107,7 +107,7 @@ function createHeartbeat(o) {
     } catch (e) { /* tomorrow */ }
     try {
       const w = await soon(o.client.rpc('watch_clock'));
-      if (w === 'off') { delete watch.watchClock; if (state.failing) delete state.failing.watchClock; }   // on purpose: nothing to tell, now or later
+      if (w === 'off' || w === 'waiting') { delete watch.watchClock; if (state.failing) delete state.failing.watchClock; }   // on purpose, or no token yet in its first week: nothing to tell
       else if (typeof w === 'string') watch.watchClock = { at, ok: w === 'ok' };
       if (typeof w === 'string' && w !== 'ok') log('heartbeat: the outside check\'s clock says: ' + w);
     } catch (e) { /* tomorrow */ }

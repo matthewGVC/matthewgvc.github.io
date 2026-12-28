@@ -15,7 +15,8 @@
 --                     `http` add-on) included. watch.github() takes no address: it knows one, this repo's one workflow.
 --   watch_clock()     the one thing outside it: the desktop app asks once a day whether the clock runs and the token works (helper/heartbeat.js).
 --
---   Without a token, or with one that has run out, nothing breaks: no call is made or it is refused, and the app tells Matt once.
+--   Without a token, or with one that has run out, nothing breaks: no call is made or it is refused, and the app tells Matt once (a missing one only
+--   once one has worked, or after its first week).
 --
 -- Needs 0060. Safe to run more than once. The way back is supabase/undo/0063_undo.sql. Back up first (node helper/backup.js).
 -- ============================================================
@@ -33,6 +34,7 @@ end $$;
 create table if not exists watch.state (
   one        boolean primary key default true check (one),
   is_on      boolean not null default true,
+  began_at   timestamptz not null default now(),
   told       text not null default 'ok' check (told in ('ok', 'stopped')),   -- what GitHub was last started for
   again      smallint not null default 0,                                    -- starts still to make for it
   seen       text not null default 'ok',                                     -- the last look's answer
@@ -102,12 +104,14 @@ end $$;
 
 revoke execute on function watch.github(boolean), watch.tick() from public, anon, authenticated;
 
--- for the desktop app alone: 'ok', 'off', 'stopped', 'no token', 'refused', 'no answer' (two days of it) or 'expiring' (two weeks left); null for anyone else
+-- for the desktop app alone: 'ok', 'off', 'stopped', 'no token', 'refused', 'no answer' (two days of it), 'expiring' (two weeks left)
+-- or 'waiting' (its first week, before any token has worked); null for anyone else
 create or replace function public.watch_clock() returns text
 language sql stable security definer set search_path = public as $$
   select case
     when not is_on then 'off'
     when looked_at is null or looked_at < now() - interval '1 hour' then 'stopped'
+    when result = 'no token' and worked_at is null and began_at > now() - interval '7 days' then 'waiting'
     when result in ('no token', 'refused') then result
     when worked_at is null or worked_at < now() - interval '2 days' then 'no answer'
     when expires_at < now() + interval '14 days' then 'expiring'

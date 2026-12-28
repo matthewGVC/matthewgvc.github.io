@@ -62,11 +62,12 @@ records (`readDeals`). Agents and marketing (`readTrack`) see it without prices:
 (migration 0050), which has no price, day, deal under contract or deal sheet in its columns, so nothing is hidden by the page alone; never add one
 of those to it. The rows are `deal_closings` (migration 0048), one per closed deal and per buyer's deal under contract, built whole by
 `helper/deals/closings.js` from the team's sold list ("All Sold", imported by hand into `deal_sold_list`), Asana's listing tasks and the
-deal sheets, and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
+deal sheets, and the New Jersey sales by TJ, Marli and James since July 2024 that only the MLS has (`helper/deals/mls-sales.js`, Matt, 2026-12-28; an agent's name
+taken from there is marked `agents_from` 'mls', migration 0067), and rebuilt each morning at 4:45 (one run a New York day; it reads the database only, so it costs nothing, and stops past
 3,000 rows). When it is unsure it holds a task and names its gid instead of counting a deal twice; the fix is made in Asana or in the sold
 list, never in the table. Asana's own price is never used, and no price shows for a rental. The sums and words are
 `assets/js/track-record.js`, where `UNCHECKED` holds the markets whose list nobody has confirmed. A new sold list:
-`node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`,
+`node helper/deals/closings.js --list "<workbook>"` is a dry run, `--apply` writes after a fresh backup. Tests: `node scripts/test-closings.js`, `node scripts/test-mls-sales.js`,
 `node scripts/test-track-record.js`, `node scripts/test-deals-page.js`.
 The page opens with every year folded (**Expand all** / **Collapse all**) and a map above the list; a place chosen on the map narrows the list, and a search clears it.
 The map is our own drawing (`assets/js/track-map.js`, outlines in `assets/js/deal-map-data.js`, made by `scripts/destination-map/mkdealmap.py`): no map service is called.

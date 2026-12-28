@@ -88,6 +88,7 @@ const FL = { slug: 'test-fl', label: 'Palm Test', market: 'FL', town: 'Beachtown
   check('the foot line wording: singular and plural', [foot([ONEOLD], null), foot([ONE], null)], ['1 item has no date.', '2 items have no date.']);
   const oldFold = devs => (S.render({ read_at: null, developments: devs }, { today: TODAY, now: NOW }).html.match(/<summary>(.*?)<i /) || [])[1];   // the build's own summary has a class
   check('the older ones fold under Late, singular and plural, and a house with only older ones is late', [oldFold([ONEOLD]), oldFold([ONE]), S.sentence(S.plan([ONEOLD], TODAY), TODAY)], ['1 over 4 weeks late', '3 over 4 weeks late', '1 thing is late at 80 Test Lane. Next: Soon at 80 Test Lane, tomorrow.']);
+  check('with no schedule anywhere the page says so once, at the top', (S.render({ read_at: null, developments: [] }, { today: TODAY, now: NOW }).html.match(/schedule/gi) || []).length, 1);
   const readLine = (readAt, now) => (S.render({ read_at: readAt, developments: [ONEOLD] }, { today: TODAY, now }).html.match(/<footer class="st-end"><p>(.*?)<\/p>/) || [])[1];
   check('the read line: inside 24 hours is plain; over 24 hours adds "Out of date." in the late colour class; exactly 24 hours is not over; no time says not read yet',
     [readLine('2026-12-16T15:30:00Z', NOW), readLine('2026-12-16T14:59:00Z', NOW), readLine('2026-12-16T15:00:00Z', NOW), readLine('2026-12-17T20:20:00Z', NOW), readLine(null, NOW)],

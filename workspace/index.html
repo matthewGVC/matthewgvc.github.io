@@ -316,6 +316,7 @@ a.ov-more{display:flex;align-items:center}
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The overview couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, W = window.GVC_WS, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
   var kept = GVC_SEEK.kept() || {}, f = Object.assign({ market: '', q: '', show: 'all', sort: 'stage' }, kept);   // Back from a listing brings the list back as it was left
+  if (!f.show) f.show = 'all';   // a phone's own opening on Active isn't kept: nobody picked it
   var data = null, shell = null, S = null;   // S: what this person sees (GVC_SEES.of(whoAmI()))
   var TODAY = new Date(), today = W.today(TODAY);
   var UP_DAYS = 14;   // Next two weeks
@@ -896,7 +897,7 @@ a.ov-more{display:flex;align-items:center}
     var all = built(), here = W.onceEach(all, jobsNow().filter(inMarket)), arch = f.show === 'archived';   // a development whose homes are all listings is off these lists too, as on New Dev
     var rs = arch ? archivedNow().filter(pass) : GVC_PLACES.shown(jobsNow(), W.onceEach(all, jobsNow().filter(pass)), visibleRows())
       .filter(function (g) { return f.show === 'all' || groupOf(g.lead) === f.show; });
-    GVC_SEEK.keep({ market: f.market, q: f.q, show: f.show, sort: f.sort, mine: !!f.mine });
+    GVC_SEEK.keep({ market: f.market, q: f.q, show: byUs ? '' : f.show, sort: f.sort, mine: !!f.mine });
     $('jobs').innerHTML = arch ? '' : list(rs); $('archived').innerHTML = arch ? archivedList(rs) : '';
     // Archived is newest first, or by name or price: nothing there has a stage to come or a next date
     var by = $('srt').options; by[0].textContent = arch ? 'Newest first' : 'By stage'; by[1].hidden = by[1].disabled = arch;
@@ -1013,8 +1014,10 @@ a.ov-more{display:flex;align-items:center}
     var next = $('jobs').querySelectorAll('.hc')[shown]; if (next) next.focus({ preventScroll: true });   // the keyboard goes on to the first one it opened
   });
   // turned on its side, or a window made narrow: the other way of drawing it
-  SMALL.addEventListener('change', function () { phone = SMALL.matches; if (phone) { f.q = ''; $('wsSearch').value = ''; }   // its box isn't on a phone
+  SMALL.addEventListener('change', function () { phone = SMALL.matches; if (phone) f.q = '';   // its box isn't on a phone
+    $('wsSearch').value = f.q;
     if (!data) return; if (!phone && byUs) { f.show = 'all'; byUs = false; } else openOn(); if ($('since')) sinceAt($('since')); render(); });
+  if (phone) f.q = '';   // a search typed on its side: its box isn't on a phone
   $('wsSearch').value = f.q; $('srt').value = f.sort; $('srt').parentNode.classList.toggle('on', f.sort !== 'stage');
   $('wsSearch').addEventListener('input', function () { f.q = this.value.trim().toLowerCase(); if (data) render(); });
   BOARD.addEventListener('click', function (e) {

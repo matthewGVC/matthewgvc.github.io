@@ -68,7 +68,7 @@ a.ln:active,button.ln:active,a.mo:active,a.pj:active{background:var(--gvc-surfac
 .inp,.search,.search input,input,select,textarea{font-size:16px!important}   /* smaller, and an iPhone zooms the page when it is tapped */
 
 /* ---------- what slides up ---------- */
-.sh-dim{position:fixed;inset:0;z-index:110;background:rgba(0,20,30,.42);animation:ph-dim .3s}
+.sh-dim{cursor:pointer;position:fixed;inset:0;z-index:110;background:rgba(0,20,30,.42);animation:ph-dim .3s}
 .sh-dim:has(+ .menu),.sync-open .sh-dim:has(+ .side-sync){display:block!important}
 .menu,.top.sync-open .side-sync,dialog.sheet{position:fixed;inset:auto 0 0 0!important;width:auto;max-width:none;max-height:85dvh;margin:0;padding:0 0 calc(12px + var(--ph-foot));border:0;border-radius:20px 20px 0 0;
   background:var(--gvc-page);color:var(--gvc-text);overflow:auto;overscroll-behavior:contain;box-shadow:none;animation:ph-up .42s var(--ph-ease);transition:transform .3s var(--ph-ease)}

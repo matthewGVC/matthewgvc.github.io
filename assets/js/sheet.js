@@ -87,9 +87,12 @@
     d.addEventListener('click', function (e) { if (e.target === d && e.clientY < d.getBoundingClientRect().top) leave(d, shut); });   // the dark above it, not its own edge
     d.addEventListener('cancel', function (e) { e.preventDefault(); leave(d, shut); });
     d.addEventListener('close', function () { d.remove(); if (o.onClose) o.onClose(); });
+    var small = global.matchMedia('(max-width:720px)'); small.addEventListener('change', shut); d.addEventListener('close', function () { small.removeEventListener('change', shut); });   // turned on its side: a sheet is a phone's
     drag(t, d, shut); d.showModal();
     return d;
   }
+
+  global.matchMedia('(max-width:720px)').addEventListener('change', undress);
 
   global.GVC_SHEET = { open: open, dress: dress, undress: undress };
 })(window);

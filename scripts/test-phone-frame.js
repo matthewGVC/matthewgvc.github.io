@@ -138,6 +138,12 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     await tile.click(); await p.waitForSelector('dialog.sheet[open]'); await p.keyboard.press('Escape'); await p.waitForTimeout(450);
     check('Escape closes it, and focus goes back to the tile', [await sheet(), await p.evaluate(() => !!document.activeElement.closest('[data-tile]'))], [0, true]);
 
+    await tile.click(); await p.waitForSelector('dialog.sheet[open]'); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(250);
+    check('turned on its side with a list up: the list closes, and nothing is out of reach', [await sheet(), await p.$$eval('[inert]', e => e.length)], [0, 0]);
+    await p.setViewportSize({ width: 390, height: 844 }); await p.click('#wsMe'); await p.waitForSelector('#wsMenu'); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForTimeout(250);
+    check('turned with the account menu up: the page can be used', await p.$$eval('[inert]', e => e.length), 0);
+    await p.keyboard.press('Escape'); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(250);
+
     /* ---------- the Overview ---------- */
     check('the homes are cards, five to start with; More shows the rest', [await p.locator('#jobs .hc').count(), await p.locator('#jobs .hc.big').count()], [5, 1]);
     await p.click('#jobs [data-cards]'); check('and all of them after it', await p.locator('#jobs .hc').count(), 8);
@@ -165,6 +171,10 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     await turn(1000); check('made wide with nothing picked: every listing, as a computer opens', await on(), ['all']);
     await turn(390); await p.click('#chips button[data-f="all"]'); await turn(1000); await turn(390);
     check('turned over and back, the list a person picked stays', await on(), ['all']);
+    await t.go('/workspace/'); await p.waitForSelector('#jobs .hc, #jobs .pj');
+    await turn(1000); await p.fill('#wsSearch', '3 example'); await p.waitForFunction(() => document.querySelectorAll('#jobs .pj').length === 1); await p.click('#jobs .pj'); await p.waitForURL('**/job/**'); await p.setViewportSize({ width: 390, height: 844 });
+    await p.goBack(); await p.waitForSelector('#jobs .hc, #jobs .pj');
+    check('Back on a phone to a list searched on its side: the whole list, for the box isn\'t there', await p.locator('#jobs .hc, #jobs .pj').count(), 8);
     await p.selectOption('#mktPick', 'NJ'); await p.waitForSelector('[data-clear]'); await p.click('[data-clear]');
     check('Show everything puts the market back too', [await p.$eval('#mktPick', s => s.value), await p.textContent('#mktNow')], ['', await p.$eval('#mktPick option', o => o.textContent)]);
     await t.ctx.close();

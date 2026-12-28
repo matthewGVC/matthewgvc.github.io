@@ -21,11 +21,12 @@ body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;p
 .ph-off,.ph-no{display:none!important}
 
 /* ---------- the bar at the top ---------- */
-.ws:not(.ws-site) .top{height:var(--ph-bar);padding:0 6px;gap:0;background:none;border:0}
-.ws:not(.ws-site) .top::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--ph-glass);border-bottom:.5px solid var(--gvc-line);
+.ws .top{height:var(--ph-bar);padding:0 6px;gap:0;background:none;border:0}
+.ws .top::before{content:"";position:absolute;inset:0;z-index:-1;background:var(--ph-glass);border-bottom:.5px solid var(--gvc-line);
   -webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);opacity:0;transition:opacity .2s}
 .top.scrolled::before{opacity:1!important}
-.has-more .brand{display:none}
+.has-more .brand,.ws-site .brand{display:none}
+.ws-site .side-foot{margin-left:auto}   /* a site lead's bar holds his account alone */
 .ph-back{--ph-d:inline-flex;align-items:center;gap:2px;min-height:44px;padding:0 10px 0 4px;border-radius:10px;color:var(--gvc-link);font-weight:600;font-size:1.0625rem;text-decoration:none}
 .ph-back .ph{font-size:1.5rem}
 .ph-back:active{opacity:.5}
@@ -178,7 +179,7 @@ dialog.sheet::backdrop{background:rgba(0,20,30,.42);animation:ph-dim .3s}
 .mo-end{padding:20px 4px;color:var(--gvc-text-2);font-size:.875rem;line-height:1.7}
 .mo-end .beta{display:inline-block}
 
-@media (max-height:480px){ html{scroll-padding-top:8px} .ws:not(.ws-site) .top{position:relative} }
-@media (prefers-reduced-transparency:reduce){ .ws:not(.ws-site) .top::before,.nav{background:var(--gvc-page);-webkit-backdrop-filter:none;backdrop-filter:none} }
+@media (max-height:480px){ html{scroll-padding-top:8px} .ws .top{position:relative} }
+@media (prefers-reduced-transparency:reduce){ .ws .top::before,.nav{background:var(--gvc-page);-webkit-backdrop-filter:none;backdrop-filter:none} }
 @media (prefers-contrast:more){ :root{--gvc-text-2:var(--gvc-navy);--gvc-muted:var(--gvc-navy);--gvc-line:var(--gvc-navy)} }
 @media (prefers-reduced-motion:reduce){ .top *,.top::before,.menu,.side-sync,.sbox,dialog.sheet,.sh-dim,dialog.sheet::backdrop{animation:none!important;transition:none!important} }

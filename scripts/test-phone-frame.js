@@ -219,6 +219,15 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
         check('Errors: Not yet opens the form on the new expected closing, and nothing is saved', [await p.$eval('.ask .fxf', f => f.hidden), await p.$eval('.ask .fxf input[type="radio"]:checked', i => i.value), await p.$eval('.ask [data-heresave]', b => b.disabled)], [false, '1', true]);
         await p.click('.ask [data-hereoff]'); for (let i = 0; i < 8; i++) await p.click('.ask [data-skip]');
         check('Errors: skipping goes round, never to an empty page', (await at()).every(Boolean), true);
+        // a form open in a list stays, with what is in it, through Skip and a turn of the phone
+        const held = () => p.evaluate(() => { const f = document.querySelector('.fxf:not([hidden])'), i = f && f.querySelector('input[type="date"]'), l = f && f.closest('.mline'); return [l && l.dataset.id + ' ' + l.dataset.key, i && i.value, f && f.querySelector('input[type="radio"]:checked').value]; });
+        const row = await p.$eval('.eg .mline[data-key="M34"]', l => { l.closest('.eg').open = true; l.querySelector('[data-here]').click(); return l.dataset.id + ' ' + l.dataset.key; });
+        await p.fill('.eg .fxf:not([hidden]) input[type="date"]', day(-1)); const mine = await held();
+        await p.click('.ask [data-skip]'); const after = await held(); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForSelector('#list'); const wideNow = await held();
+        await p.setViewportSize({ width: 390, height: 844 }); await p.waitForSelector('.ask');
+        check('Errors: a form half filled in stays as it was through Skip and the phone being turned', [mine, after, wideNow, await held()], [mine, mine, mine, mine]); check('Errors: and it is that line\'s own', [mine[0], mine[1]], [row, day(-1)]);
+        await p.keyboard.press('Escape'); await p.focus('.fxf:not([hidden]) input[type="date"]').catch(() => {}); if (await p.$('.fxf:not([hidden])')) await p.keyboard.press('Escape');
+        check('Errors: Escape still closes it', [await p.$$eval('.fxf:not([hidden])', e => e.length), t.errors], [0, []]);
         await p.selectOption('#mktPick', 'FL'); check('Errors: one market at a time', [await linesOf(p), await p.textContent('#mktNow')], [['p8 M43'], 'Florida']);
       }
       await t.ctx.close();
@@ -232,6 +241,7 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
       t = await open(browser, { path: '/workspace/tools/', vp }); p = t.page;
       check('Tools at ' + vp.width + ': every tool once' + (vp.width < 721 ? ', the ones that suit a phone first' : ', and no phone list'), await p.evaluate(() => { const on = [...document.querySelectorAll('.tool')].filter(a => a.getClientRects().length).map(a => a.getAttribute('href')), all = new Set([...document.querySelectorAll('.tools:not(#easy) .tool')].map(a => a.getAttribute('href')));
         return [on.length === all.size && new Set(on).size === all.size, [...document.querySelectorAll('.tl-h')].filter(h => h.getClientRects().length)[0].textContent]; }), [true, vp.width < 721 ? 'Easy on a phone' : 'Listing marketing']);
+      if (vp.width > 720) check('Tools on a computer: no gap over the first heading', await p.$eval('.tl-h.first', h => getComputedStyle(h).marginTop), '0px');
       await t.ctx.close();
     }
 

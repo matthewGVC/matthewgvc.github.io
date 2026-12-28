@@ -155,7 +155,7 @@ async function open(browser, opts) {
     rows = rows.slice(off, lim ? off + +lim : undefined);
     (T.__asked = T.__asked || []).push([table, ord, lim, off, u.search]);
     // a properties read that asks for only the deal's agents (core->agentIds) gets them as agent_ids and no core, as the database answers
-    if (table === 'properties' && /core->agentIds/.test(u.search)) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }); delete o.core; return o; });
+    if (table === 'properties' && /core->agentIds/.test(decodeURIComponent(u.search))) rows = rows.map(x => { const o = Object.assign({}, x, { agent_ids: (x.core || {}).agentIds || null }); delete o.core; return o; });
     if (table === 'calendar_events' && opts.eventsFail) return r.fulfill({ status: opts.eventsFail, contentType: 'application/json', body: JSON.stringify({ message: 'relation calendar_events does not exist' }) });
     if (table === 'calendar_events' && /starts_at=/.test(u.search)) {
       T.__maxStart = Math.max(T.__maxStart || 0, ...rows.map(x => Date.parse(x.starts_at)));
@@ -731,12 +731,20 @@ function part(n) {
   const phoneRows = richRows();
   phoneRows.calendar_events.push(mk('m5', 2, { title: 'M5 ' + 'x'.repeat(90), kind: 'other_work', location: 'y'.repeat(120) }), mk('m6', 2, { title: 'M6 link', kind: 'other_work', location: 'https://us02web.zoom.us/j/' + '1'.repeat(80) + '?pwd=' + 'z'.repeat(80) }));
   phoneRows.calendar_events.push(mk('c9', 1, { title: 'C9 called off', kind: 'listing_showing', cancelled: true }));
-  const ends = (id, stage) => ({ id, slug: id, label: id + ' Example St', kind: 'rental', market: 'NYC', stage, core: { agentIds: ['katie-cook'] }, milestones: { exclusiveExpiresOn: { on: et(3, 12, 0).slice(0, 10), planned: true } } });
-  phoneRows.properties = phoneRows.properties.concat([ends('71', 'Live'), ends('72', 'Rented')]);
+  const ends = (id, stage, o) => Object.assign({ id, slug: id, label: id + ' Example St', kind: 'rental', market: 'NYC', stage, de: { cover: 'https://example.com/x.jpg' }, core: { agentIds: ['katie-cook'] }, milestones: { exclusiveExpiresOn: { on: et(3, 12, 0).slice(0, 10), planned: true } } }, o);
+  phoneRows.properties = phoneRows.properties.concat([ends('71', 'Live'), ends('72', 'Rented'), ends('73', 'Archived'), ends('74', 'Live', { side: 'buy' }),
+    ends('75', 'Live', { core: { agentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(24, 12, 0).slice(0, 10), planned: true } } })]);
   t = await open(browser, { members: OWNER, phone: true, rows: phoneRows });
   p = t.page;
   check('375 px: two weeks of days from this week\'s Sunday, the past ones can\'t be tapped, and today is marked once', await p.$$eval('#cw button', bs => [bs.length, new Date(bs[0].dataset.day + 'T00:00:00Z').getUTCDay(), bs.filter(b => b.classList.contains('now')).length, bs.slice(0, bs.findIndex(b => b.classList.contains('now'))).every(b => b.disabled)]), [14, 0, 1, true]);
-  check('375 px: an exclusive\'s last day is on the list for an open listing, never for a finished one', await p.$$eval('.cal-row.end .cp > span > b', e => e.map(x => x.textContent)), ['71 Example St']);
+  check('375 px: an exclusive\'s last day is on the list for an open listing, never for a finished one, an archived one or a purchase', await p.$$eval('.cal-row.end .cp > span > b', e => e.map(x => x.textContent)), ['71 Example St']);
+  const dated = () => p.$$eval('.cal-row.end', e => e.map(x => [x.querySelector('.cp > span > b').textContent, x.querySelectorAll('.cp img, .cp .face').length > 0]));
+  await p.selectOption('#agent', 'katie-cook');
+  check('375 px: an agent\'s own listing dates stay when only their work is shown, with their face', [(await dated()).map(x => x[0]), await p.$$eval('.cal-row.end .cp', e => e[0].children.length)], [['71 Example St'], 3]);
+  await p.selectOption('#agent', 'james-huber');
+  check('375 px: a listing date past the two weeks is one press away', [(await dated()).length, await p.isVisible('#later')], [0, true]);
+  await p.click('#later'); check('375 px: and it is there after the press', (await dated()).map(x => x[0]), ['75 Example St']);
+  await p.selectOption('#agent', '');
   check('375 px: a showing called off is not drawn, as on a computer', await p.$$eval('.cal-row[data-key="c9"]', e => e.length), 0);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });
   await p.click('#meetBox > summary');
@@ -753,6 +761,15 @@ function part(n) {
   check('375 px: the touch targets are 40 px or more (filters, Meetings, both Show buttons, feedback count, titles and links)',
     await p.$$eval('#agent, #mktPick, #cw button, #meetBox > summary, #later, #earlier, .cal-row .cp, a.cal-loc, a.cal-place', els => els.filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 39.5).map(e => e.id || e.tagName + '.' + e.className)), []);
   check('no em or en dash shown', (await p.evaluate(() => document.body.innerText)).match(/[–—]/g), null);
+  await t.ctx.close();
+
+  // a page opened wide, then made narrow, and turned with feedback half typed
+  t = await open(browser, { members: OWNER, rows: phoneRows }); p = t.page;
+  await p.setViewportSize({ width: 390, height: 844 }); await p.waitForSelector('.cal-row.end');
+  check('a page opened wide and made narrow reads the listing dates and photos it left out', await p.$$eval('.cal-row.end .cp > span > b', e => e.map(x => x.textContent)), ['71 Example St']);
+  await p.evaluate(() => { document.querySelector('#days .cal-row[data-key] [data-tog]').click(); });
+  await p.fill('#days [data-fbtext]', 'half typed'); await p.setViewportSize({ width: 844, height: 390 }); await p.waitForSelector('#days .cal-dh');
+  check('the phone turned sideways: the feedback half typed is still there, with the cursor in it', await p.evaluate(() => [document.querySelector('#days [data-fbtext]').value, document.activeElement.hasAttribute('data-fbtext')]), ['half typed', true]);
   await t.ctx.close();
 
   t = await open(browser, { members: OWNER });

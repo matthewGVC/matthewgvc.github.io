@@ -20,7 +20,7 @@
 <style>
 /* every tool as an app tile: one quiet icon square, its name, one line (design: final/tools.html) */
 .tl-h{margin:32px 0 12px;color:var(--gvc-text)}
-.tl-h:first-of-type{margin-top:0}
+.tl-h:first-of-type,.tl-h.first{margin-top:0}   /* .first: the first on a computer, where the phone's own list before it isn't drawn */
 .tools{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
 .tools.four{grid-template-columns:repeat(2,minmax(0,1fr))}   /* four tools: two rows of two, never one left alone */
 .tool{display:grid;grid-template-columns:52px minmax(0,1fr);gap:4px 14px;align-items:center;height:100%;padding:16px;border-radius:var(--r-l);
@@ -40,7 +40,9 @@
   .tool:hover{transform:none}
   .tool .appicon{width:40px;height:40px;border-radius:10px}
   .tool .appicon .ph{font-size:21px}
-  .tl-h{margin:24px 4px 8px;font:600 .9375rem/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
+}
+@media screen and (max-width:720px){
+  .tl-h,.tl-h.first{margin:24px 4px 8px;font:600 .9375rem/1.3 var(--gvc-font-body);color:var(--gvc-text-2)}
   .tools:not(#easy) > [data-easy]{display:none}   /* first on a phone, in their own list */
   .tools:not(#easy) > [data-easy]:first-child + li::before{display:none}
 }
@@ -63,7 +65,7 @@
   <!-- a phone lists the tools that need no printing or big screen first: each one marked data-easy below -->
   <h2 class="tl-h ph-only">Easy on a phone</h2>
   <ul class="tools ph-only" id="easy"></ul>
-  <h2 class="tl-h">Listing marketing</h2>
+  <h2 class="tl-h first">Listing marketing</h2>
   <ul class="tools">
     <li><a class="tool" href="../../tools/showsheet/"><span class="appicon"><i class="ph ph-file-text" aria-hidden="true"></i></span><b>Showsheet</b><span>The two-sided listing sheet, A5 or Letter.</span></a></li>
     <li><a class="tool" href="../../tools/brochure/"><span class="appicon"><i class="ph ph-book-open" aria-hidden="true"></i></span><b>Brochure</b><span>The property brochure, Letter or half-letter.</span></a></li>

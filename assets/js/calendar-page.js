@@ -192,7 +192,7 @@
      ============================================================ */
   if (!doc || !doc.getElementById('calBoard')) return;
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL'];
+  var NEEDS = ['GVC_PROPS', 'GVC_WS', 'GVC_SEES', 'GVC_PLACES', 'GVC_SKEL', 'GVC_PHOTO'];
   var GATE = doc.getElementById('gate'), BOARD = doc.getElementById('board');
   if (!global.GVC_SHELL) { BOARD.hidden = true; GATE.hidden = false; GATE.innerHTML = '<div class="card empty" id="couldntLoad"><b>The calendar couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; doc.body.classList.add('who-ready'); return; }
   if (global.GVC_SHELL.missing(NEEDS).length) { global.GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The calendar couldn\'t load', needs: NEEDS }); return; }
@@ -205,7 +205,7 @@
   var MORE_DAYS = 14;                          // the page opens on today to the end of next week; "Show two more weeks" adds from the rows already read
   var EARLIER_STEP = 30, EARLIER_MAX = 90;     // the earlier control: 30 days a press, 3 presses; the calendar keeps about 3 months
   var f = { market: '', agent: '', more: 0, from: '' };   // from: the day tapped on a phone's two weeks ('' = today)
-  var PHONE = global.matchMedia('(max-width:720px)'), wide = !PHONE.matches, jobList = [];   // a phone draws the days as a grid and each row with its home's photo
+  var PHONE = global.matchMedia('screen and (max-width:720px)'), wide = !PHONE.matches, jobList = [];   // a phone draws the days as a grid and each row with its home's photo
   var anchor = Date.now();                     // every window is measured from the moment the page opened, so the slices join exactly
   var earlierDays = 0, raw = [], events = [], deals = {}, fbs = [], fbBy = {}, removed = [], who = null, open = {}, started = false;
   var S = null, jobsById = {}, unbuilt = {};
@@ -355,7 +355,7 @@
         if (t && S.view === 'owner' && m && MK.CODES.indexOf(m) !== -1) f.market = m;
       }
       $('gate').hidden = true; $('board').hidden = false;
-      paint();
+      paint(); if (wide && PHONE.matches) turned();   // it went narrow while it was reading
       reviewLink();
     });
   }
@@ -375,6 +375,8 @@
   function peopleOptions() {
     var seen = {};
     events.forEach(function (e) { if (!e.cancelled) (e.agent_ids || []).forEach(function (a) { seen[a] = 1; }); });
+    // a phone's days hold closings and exclusives too, so whoever has one can be picked
+    if (PHONE.matches && S) listingDates(nyToday(), dayAt(nyToday(), AHEAD_DAYS), true).forEach(function (x) { deals[x.job.id].agentIds.forEach(function (a) { seen[a] = 1; }); });
     var list = Object.keys(seen).map(function (id) { var a = global.GVC_AGENT && GVC_AGENT(id); return a ? { id: id, name: a.name } : null; }).filter(Boolean)
       .sort(function (a, b) { return a.name < b.name ? -1 : 1; });
     var sel = $('agent');
@@ -423,15 +425,17 @@
   function dateRow(x) {
     var d = deals[x.job.id] || {};
     return '<li class="cal-row end"><a class="cp" href="../job/?listing=' + encodeURIComponent(d.slug || '') + '">' + global.GVC_PHOTO.html({ name: x.job.name, cover: d.cover }, { w: 240 }) +
-      '<span><b data-raw>' + esc(x.job.name) + '</b><small>' + (x.label === 'Contract closing' ? 'Closes' : 'Exclusive ends') + '</small></span>' + (x.job.agentIds.length ? GVC_FACES(x.job.agentIds) : '') + '</a></li>';
+      '<span><b data-raw>' + esc(x.job.name) + '</b><small>' + (x.label === 'Contract closing' ? 'Closes' : 'Exclusive ends') + '</small></span>' + (d.agentIds.length ? GVC_FACES(d.agentIds) : '') + '</a></li>';
   }
   function dayAt(k, n) { return new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
   function dayName(k, o) { return new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: 'UTC', day: 'numeric', month: 'long' }, o)).format(Date.parse(k + 'T00:00:00Z')).replace(',', ''); }
   function nyToday() { return dayKeyAt(Date.now(), 'America/New_York'); }
   // the grid's first day: this week's Sunday
   function gridStart() { var t = nyToday(); return dayAt(t, -new Date(t + 'T00:00:00Z').getUTCDay()); }
-  function listingDates(today, last) {
-    var jobs = jobList.filter(function (j) { return j.type !== 'development' && !j.closed && S.inList(j) && (!f.market || j.market === f.market) && (!f.agent || (j.agentIds || []).indexOf(f.agent) !== -1); });
+  /* the listings whose dates go on the days: the ones the Overview lists (never finished, archived or a purchase; a development's home only with
+     an exclusive of its own). Their agents come from `deals`: this page reads the agents' ids, not the whole core a job takes them from */
+  function listingDates(today, last, anyone) {
+    var jobs = jobList.filter(function (j) { return j.type !== 'development' && !j.closed && j.stage !== 'Archived' && j.side !== 'buy' && (!j.devProjectId || j.ownListing) && S.inList(j) && (!f.market || j.market === f.market) && (anyone || !f.agent || deals[j.id].agentIds.indexOf(f.agent) !== -1); });
     return global.GVC_WS.comingUp(jobs, today, Math.round((Date.parse(last) - Date.parse(today)) / 864e5)).soon.filter(function (x) { return x.label === 'Contract closing' || global.GVC_WS.DATE_KEY[x.label] === 'exclusiveExpiresOn'; });
   }
   /* the two weeks, then the days from the one tapped: shows and dates on each */
@@ -451,7 +455,7 @@
     return keys.map(function (k) {
       return '<section class="cal-day"><h2>' + esc(phoneDay(k, today)) + '</h2><ul class="cal-list">' +
         shows.filter(function (e) { return e._day === k; }).map(phoneRow).join('') + dates.filter(function (x) { return x.on === k; }).map(dateRow).join('') + '</ul></section>';
-    }).join('') || '<div class="empty cal-empty"><b>Nothing ' + (f.from ? 'from ' + esc(dayName(f.from, { weekday: 'long' })) + ' on' : 'in the next ' + (f.more ? 'few' : 'two') + ' weeks') + '.</b></div>';
+    }).join('') || '<div class="empty cal-empty"><b>No showings, open houses or listing dates ' + (f.from ? 'from ' + esc(dayName(f.from, { weekday: 'long' })) + ' on' : 'in the next ' + (f.more ? 'few' : 'two') + ' weeks') + '.</b></div>';
   }
   function phoneDay(k, today) { return k === today ? 'Today' : k === dayAt(today, 1) ? 'Tomorrow' : dayName(k, { weekday: 'long' }); }
 
@@ -512,7 +516,7 @@
     $('meetBox').hidden = !meets.length;
     $('meetN').textContent = meets.length ? '(' + meets.length + ')' : '';
     $('meetDays').innerHTML = meets.length ? dayBlocks(meets, false) : '';
-    $('later').hidden = !later;
+    $('later').hidden = !later && !(PHONE.matches && listingDates(nyToday(), dayAt(nyToday(), AHEAD_DAYS)).some(function (x) { return x.on > horizon(); }));
     var more = $('earlier'), atEnd = earlierDays >= EARLIER_MAX;
     $('earlierBox').hidden = false;
     more.hidden = atEnd;
@@ -537,7 +541,24 @@
   $('cw').addEventListener('click', function (e) { var b = e.target.closest('[data-day]'); if (b) toDay(b.dataset.day === nyToday() ? '' : b.dataset.day); });
   $('cwToday').addEventListener('click', function () { toDay(''); });
   function toDay(k) { f.from = k; paint(); $('cw').querySelector('[aria-pressed="true"]').focus({ preventScroll: true }); }
-  PHONE.addEventListener('change', function () { if (started) paint(); });
+  PHONE.addEventListener('change', function () { if (started) turned(); });
+  /* the page crossed a phone's width (a phone turned sideways, a window made narrow): the rows are drawn again round the feedback being typed,
+     and a page that opened wide reads the photos and listing dates it left out */
+  function turned() {
+    repaint();
+    if (!wide || !PHONE.matches) return;
+    wide = false;
+    readJobs().then(repaint, function () { wide = true; });
+  }
+  function repaint() {
+    var words = {}, at = doc.activeElement, on = at && at.matches && at.matches('[data-fbtext]') ? at.closest('.cal-detail').dataset.ev : null;
+    $('board').querySelectorAll('[data-fbtext]').forEach(function (i) { if (i.value) words[i.closest('.cal-detail').dataset.ev] = i.value; });
+    paint();
+    $('board').querySelectorAll('[data-fbtext]').forEach(function (i) {
+      var k = i.closest('.cal-detail').dataset.ev; if (k in words) i.value = words[k];
+      if (k === on) i.focus({ preventScroll: true });
+    });
+  }
   $('later').addEventListener('click', function () { f.more += MORE_DAYS; paint(); });
   $('agent').addEventListener('change', function () { f.agent = this.value; paint(); });
   $('earlier').addEventListener('click', function () {

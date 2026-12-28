@@ -45,7 +45,7 @@ body.ws{font-size:1rem;line-height:1.4;-webkit-tap-highlight-color:transparent;p
 /* ---------- a list's own controls and its photo cards (the Overview, Resell) ---------- */
 .ov-pick:not([hidden]){display:inline-flex;--ph-d:inline-flex;position:relative;align-items:center;gap:4px;min-height:44px;color:var(--gvc-link);font-weight:600}
 .ov-pick select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
-.ov-pick:focus-within{outline:3px solid var(--gvc-focus);outline-offset:2px;border-radius:8px}
+.ov-pick:has(select:focus-visible){outline:2px solid var(--gvc-focus);outline-offset:0;border-radius:8px}
 .ov-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}
 .ov-chips button{flex:none;min-height:44px;padding:0 13px;border:4px solid transparent;border-width:4px 0;background-clip:padding-box!important;border-radius:22px;background:rgba(0,39,58,.07);color:var(--gvc-text);font:600 .9375rem var(--gvc-font-body)}
 .ov-chips button[aria-pressed="true"]{background-color:var(--gvc-navy);color:#fff}

@@ -60,7 +60,7 @@
   }
   function under(ctx, t) {
     if (!isDev(ctx) || !ready(ctx)) return '';
-    if (t.completed) { var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + (st.msg[t.gid] ? standing(ctx, t.gid) : '') : standing(ctx, t.gid); }
+    if (t.completed) { var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + standing(ctx, t.gid) : standing(ctx, t.gid); }
     if (st.open !== t.gid) return standing(ctx, t.gid);
     return '<div class="st-line" role="group" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
       '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
@@ -131,13 +131,13 @@
       if (st !== mine) { st.busy = null; if (JP.redraw) JP.redraw(); return; }
       mine.busy = null; mine.open = null;
       if (w) mine.rows.unshift(w);
-      redraw(); follow(ctx, redraw); land();
+      redraw(); follow(ctx, redraw); land(ctx);
     }, function (e) {
-      st.busy = null; st.msg[gid] = global.GVC_ASANA_FIX.stepSaid(e); redraw(); land();
+      st.busy = null; st.msg[gid] = global.GVC_ASANA_FIX.stepSaid(e); redraw(); land(ctx);
     });
   }
   /* the button that was pressed is gone: a keyboard or a screen reader goes on from what was said */
-  function land() { var x = global.document.querySelector('.st-line[tabindex]'); if (x) x.focus({ preventScroll: true }); }
+  function land(ctx) { var x = global.document.querySelector((isDev(ctx) ? '#schedCard' : '#folderStep') + ' .st-line[tabindex]'); if (x) x.focus({ preventScroll: true }); }
   function wireUndo(host, ctx, redraw) {
     host.querySelectorAll('[data-step-undo]').forEach(function (b) {
       b.addEventListener('click', function () {

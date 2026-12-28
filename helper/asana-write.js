@@ -1034,8 +1034,10 @@ function readStepSwitch(file) {
 }
 async function sayStepSwitch(db, sw, at, state) {
   const word = startWord(sw) || 'off';
-  if (typeof db.upsert !== 'function' || tooSoon(state, at, word) || (word === 'off' && !state.said)) return false;   // never on: nothing to say
+  if (typeof db.upsert !== 'function' || tooSoon(state, at, word) || (word === 'off' && state.said === 'off')) return false;
   state.at = at.getTime();
+  // off is said once, over a row that is there: an "on" from before a restart is corrected, and where it was never on no row is made
+  if (word === 'off') { try { await db.update('sync_state', { kind: STEP.KIND }, { checked_at: at.toISOString(), ok: true, detail: word }); state.said = word; return true; } catch (e) { state.at = 0; return false; } }
   try { await db.upsert('sync_state', [{ kind: STEP.KIND, checked_at: at.toISOString(), ok: true, detail: word }], 'kind', { quiet: true }); state.said = word; return true; }
   catch (e) { state.at = 0; return false; }
 }
@@ -1402,7 +1404,7 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, STEP_DAILY,
+module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, sayStepSwitch, STEP_DAILY,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,

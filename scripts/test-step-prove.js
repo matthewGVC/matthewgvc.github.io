@@ -16,7 +16,7 @@ function asana(o) {
   o = o || {};
   const st = { section: 's1', followers: ['me1', 'u9'], comments: 0, steps: (o.steps || [{ gid: '11', name: 'Order photos', who: 'u2' }, { gid: '12', name: 'Matt own step', who: ME }]).map(s => Object.assign({ followers: [], kids: 0, completed: false, at: null }, s)) }, writes = [];
   const step = s => ({ gid: s.gid, name: s.name, completed: s.completed, completed_at: s.at, completed_by: s.completed ? { gid: o.by || ME } : null, resource_subtype: s.kind || 'default_task', num_subtasks: s.kids, parent: { gid: T }, memberships: [],
-    assignee: s.who ? { gid: s.who, name: s.who } : null, followers: s.followers.map(g => ({ gid: g })), due_on: null });
+    assignee: s.who ? { gid: s.who, name: s.who } : null, followers: s.followers.map(g => ({ gid: g })), dependents: (s.waits || []).map(g => ({ gid: g })), due_on: null });
   const task = () => ({ gid: T, name: o.name || NAME, completed: false, due_on: null, assignee: null, followers: st.followers.map(g => ({ gid: g, name: g })), custom_fields: [],
     memberships: [{ project: { gid: P, name: 'Listings' }, section: { gid: st.section, name: st.section } }] });
   const call = async (method, p, body) => {
@@ -54,7 +54,7 @@ const ON = ['12', { completed: true }], OFF = ['12', { completed: false }];
   check('looks at 5, 15, 30 and 60 seconds after each', x.naps, [5, 10, 15, 30, 5, 10, 15, 30]);
 
   const S = o => ({ steps: [Object.assign({ gid: '12', name: 'A step', who: ME }, o)] });
-  for (const [name, o] of [['another person\'s', S({ who: 'u2' })], ['one somebody else follows', S({ followers: [ME, 'u3'] })], ['one with steps under it', S({ kids: 2 })], ['one done already', S({ completed: true })], ['an approval', S({ kind: 'approval' })], ['a task with another name', { name: '2 Other St' }], ['no answer from Asana', { down: true }]]) {
+  for (const [name, o] of [['another person\'s', S({ who: 'u2' })], ['one somebody else follows', S({ followers: [ME, 'u3'] })], ['one another step waits on', S({ waits: ['31'] })], ['one with steps under it', S({ kids: 2 })], ['one done already', S({ completed: true })], ['an approval', S({ kind: 'approval' })], ['a task with another name', { name: '2 Other St' }], ['no answer from Asana', { down: true }]]) {
     a = asana(o); x = await go(a); check('writes nothing: ' + name, [x.r && x.r.ok, x.r && x.r.stop, a.writes.length, /Nothing was written/.test(x.out)], [false, 'step 1', 0, true]); }
   a = asana(S({ who: null, followers: [] })); x = await go(a); check('a step that is nobody\'s will do', [x.r && x.r.ok, a.writes.length], [true, 2]);
 

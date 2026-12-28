@@ -64,6 +64,8 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   p = await open({ rows: [tick({ done_at: ago(31 * 1440) })] }); check('not after 30 days', /undo/.test(p.A.under(p.c, T)), false);
   p = await open({ rows: [tick({ seen: null })] }); check('not for one that was done in Asana already', /undo/.test(p.A.under(p.c, T)), false);
   p = await open({ rows: [tick({ status: 'failed', error: 'a smaller step under it is still open' })] }); check('a failure says why', /could not be updated: a smaller step under it is still open\./.test(p.A.under(p.c, p.t[0])), true);
+  p = await open({ rows: [tick({ id: 'w2', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), tick({ asked_at: ago(9), done_at: ago(9) })] });
+  check('an Undo that failed says why, on the finished step', /could not be updated: someone has changed it/.test(p.A.under(p.c, T)), true);
   p = await open({ rows: [tick({ status: 'waiting', asked_at: ago(12), done_at: null })] }); const m = p.calls.length; await wait(50);
   check('after ten minutes it says to check Asana and stops asking', [/Check Asana/.test(p.A.under(p.c, p.t[0])), p.calls.length], [true, m]);
 

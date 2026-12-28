@@ -8,6 +8,7 @@ drop function if exists public.ask_step(uuid, text);
 drop function if exists public.undo_step(uuid);
 drop function if exists public.queue_folder_step(uuid, text, text);
 drop function if exists public.may_tick(text);
+update public.asana_writes set status = 'failed', done_at = now(), error = 'this is switched off right now. Change it in Asana' where field = 'step' and status in ('waiting', 'working');
 delete from public.asana_writes where property_id is null;
 alter table public.asana_writes drop constraint if exists asana_writes_one_owner;
 drop index if exists public.asana_writes_dev;

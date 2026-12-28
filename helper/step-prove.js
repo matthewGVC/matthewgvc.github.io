@@ -7,7 +7,7 @@
 
    It works on one task and cannot be pointed at another: a step of 1221427282771698, "1 Test St - 1A". It takes nothing from the command line.
    It picks the first open step there with no steps under it whose person is nobody or the account the app writes with (Matt's), and whom nobody else
-   follows, so nobody but Matt can hear of it. With no such step, or while the desktop app answers on 127.0.0.1:47610, it refuses with nothing written.
+   follows, with no other step waiting on it, so nobody but Matt can hear of it. With no such step, or while the desktop app answers on 127.0.0.1:47610, it refuses with nothing written.
      1. record the task and the step
      2. tick it, through the desktop app's own writer (writeStepRow), and look at 5, 15, 30 and 60 seconds
      3. untick it the way Undo does, and look again
@@ -25,7 +25,7 @@ const { differences } = require('./fix-prove.js');
 const { TASK, PROJECT, NAME } = require('./prep-prove.js');
 
 const LOOKS = [5, 15, 30, 60];     // seconds after a write
-const LOOK_AT = '?opt_fields=name,completed,completed_at,completed_by.gid,resource_subtype,num_subtasks,parent.gid,assignee.gid,followers.gid';
+const LOOK_AT = '?opt_fields=name,completed,completed_at,completed_by.gid,resource_subtype,num_subtasks,parent.gid,assignee.gid,followers.gid,dependents.gid';
 const USAGE = 'node helper/step-prove.js     the proof on the test listing, about 3 minutes';
 
 async function prove(o) {
@@ -63,7 +63,7 @@ async function prove(o) {
     if (!(base.name === NAME || base.name.indexOf(NAME + ' ') === 0) || !base.inProject || base.completed) throw new Error('Task ' + TASK + ' is not the open test listing');
     for (const s of base.subtasks.filter(x => !x.completed && x.name.trim())) {
       const t = await lookAt(s.gid), others = (t.followers || []).concat(t.assignee || []).some(p => String(p.gid) !== me);
-      if (!others && !t.num_subtasks && !t.completed && t.resource_subtype !== 'approval' && String((t.parent || {}).gid) === TASK) { step = t; break; }
+      if (!others && !(t.dependents || []).length && !t.num_subtasks && !t.completed && t.resource_subtype !== 'approval' && String((t.parent || {}).gid) === TASK) { step = t; break; }
     }
   } catch (e) { return finish('step 1', AW.fullReason(e)); }
   if (!step) return finish('step 1', 'No open step there is Matt\'s alone, so ticking one could reach somebody else');

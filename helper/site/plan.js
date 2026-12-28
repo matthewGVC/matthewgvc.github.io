@@ -12,21 +12,24 @@
         old: Elliman no longer lists it, so what we hold may be out of date: its
         price and status on the site are left alone. mayAdd: whether a page may be
         made for it if the site has none.
-     compare(items, plan) → { add, remove, update, same, prices, swings, rewrites, kept, notAdded }
+     compare(items, plan) → { add, remove, update, same, prices, swings, rewrites, badges, kept, notAdded }
         items: the site's current homes [{ id, slug, title, badge, location, link, price | priceMark, ... }]
         Matched by Elliman's listing id in the item's link, then by address, so a
-        unit Elliman renames keeps its page address. Text the workspace doesn't
+        unit Elliman renames keeps its page address, and a new home never gets
+        an address another page has. Text the workspace doesn't
         have is never blanked, and a home nothing is known about is kept.
         Elliman's facts are the ones shown: the site prints Elliman's listing, and
         the workspace adds only the type, the year and the description.
      hold(items, diff, plan, ok?, now?) → '' or why nothing may be written. An empty
-        or old read, or one missing listings, always stops it. More than MOST
+        or old read, or a workspace list missing listings, always stops it. (Elliman's
+        list coming back short stops nothing: what it lost is kept as it was.) More than MOST
         changes of one kind stop it until ok holds that exact number, e.g.
         { remove: 10 }: a person's yes to that many, and to nothing else.
      report(diff, plan) → plain text, with no price in it
 
-   Only what Elliman shows the public leaves here: no stage name (an accepted
-   offer still reads as Active), no client, no note.
+   Only what Elliman shows the public goes to the site: no stage (an accepted
+   offer still reads as Active), no client, no note. The report, for us, says
+   when a home comes off because it is sold or off the market.
    ============================================================ */
 'use strict';
 
@@ -37,12 +40,11 @@ const PLACE = { NY: 'nyc', NJ: 'nj', FL: 'fl' };
 const TYPES = { 'condo': 'Condo', 'co-op': 'Co-op', 'condop': 'Co-op', 'townhouse': 'Townhouse', 'house': 'Single-Family Home',
   'single-family home': 'Single-Family Home', 'single family': 'Single-Family Home', 'commercial': 'Commercial' };
 /* more than this many in one run waits for a person: a bad read changes many homes at once, an ordinary day doesn't */
-const MOST = { remove: 3, add: 5, prices: 5, swings: 0, rewrites: 5 };
+const MOST = { remove: 3, add: 5, prices: 5, swings: 0, rewrites: 5, badges: 5 };
 const SWING = 0.3;             // a price moving by more than this share is a swing
 const OLD_READ_DAYS = 3;
 const ADD_WITHIN_DAYS = 14;    // a listing Elliman dropped longer ago than this never starts a page
 const ON_SHOW = ['Live', 'Accepted offer', 'In contract'];
-const REWRITE = ['title', 'location', 'bedrooms', 'bathrooms', 'squareFeet'];
 const NEW_WITHIN = 2;          // built this many years ago or less reads as New Development, as the old update had it
 
 const txt = v => (v == null ? '' : String(v).trim());
@@ -115,9 +117,9 @@ function wanted(deRows, jobs, now) {
   /* the newest first, and of two seen together the newer listing */
   sales.sort((a, b) => seenAt(b) - seenAt(a) || Number(b.de_listing_id) - Number(a.de_listing_id));
   for (const d of sales) {
-    const job = byId.get(d.property_id) || null, raw = d.raw || {}, h = home(Object.assign({}, d, { raw }), job, at.getFullYear());
+    const deal = byId.get(d.property_id) || null, job = deal && deal.side !== 'buy' ? deal : null, raw = d.raw || {}, h = home(Object.assign({}, d, { raw }), job, at.getFullYear());
     const old = latest - seenAt(d) > 12 * HOUR, ends = job && job.milestones && job.milestones.exclusiveExpiresOn;
-    if (d.property_id && !job) missing.add(d.property_id);
+    if (d.property_id && !deal) missing.add(d.property_id);
     let off = '', doubt = '';
     if (d.ignored) off = 'a second copy on Elliman, set aside in the workspace';
     else if (d.gvc_listed === false) off = 'another brokerage\'s listing (the team has the buyer)';
@@ -133,12 +135,14 @@ function wanted(deRows, jobs, now) {
     /* a page is made only for a home our records say is ours and on show, with a price and a photo */
     const ours = !!job || d.gvc_listed === true;
     const fresh = !old || (!!job && ON_SHOW.indexOf(job.stage) !== -1 && at - seenAt(d) <= ADD_WITHIN_DAYS * DAY);
-    homes.push(Object.assign(h, { old, mayAdd: ours && fresh && !!h.price && !!h.cover }));
+    homes.push(Object.assign(h, { old, mayAdd: ours && fresh && !!h.price && !!h.cover, linked: !!job, building: slugOf(raw.street + ' ' + raw.city) }));
   }
+  /* a relisted home can come back with its unit spelled another way: until it is linked to its listing, it gets no second page */
+  for (const h of homes) if (!h.old && !h.linked && homes.some(o => o.old && o.building === h.building)) h.mayAdd = false;
   /* a sold listing has no row left in Elliman's read: our own record says why it comes off */
   for (const j of jobs || []) {
     const id = txt(j.de_listing_id);
-    if (id && CLOSED.indexOf(j.stage) !== -1 && !sales.some(d => String(d.de_listing_id) === id)) left.push({ title: j.label, listing: id, why: j.stage.toLowerCase() + ' in the workspace' });
+    if (id && j.side !== 'buy' && CLOSED.indexOf(j.stage) !== -1 && !sales.some(d => String(d.de_listing_id) === id)) left.push({ title: j.label, listing: id, why: j.stage.toLowerCase() + ' in the workspace' });
   }
   homes.sort((a, b) => a.title.localeCompare(b.title));
   return { homes, left, unsure, latest: latest ? new Date(latest).toISOString() : '', missing: Array.from(missing) };
@@ -150,15 +154,19 @@ const WORDS = { title: 'name', location: 'town', badge: 'status', bedrooms: 'bed
 const SAYS = Object.assign({ cover: 'a main photo', listed: 'the wrong "Listed" day taken off' }, WORDS);
 
 function compare(items, plan) {
-  const left = (items || []).filter(i => i.slug), taken = new Set();
-  const find = h => left.find(i => !taken.has(i.id) && idIn(i.link) === h.listing) || left.find(i => !taken.has(i.id) && i.slug === h.slug);
-  const out = { add: [], remove: [], update: [], same: [], prices: [], swings: [], rewrites: [], kept: [], notAdded: [] };
+  const left = (items || []).filter(i => i.slug), taken = new Set(), page = new Map(), slugs = new Set(left.map(i => i.slug));
+  /* every home finds its page by listing id before any home is matched by address, or two could swap pages */
+  for (const same of [(i, h) => idIn(i.link) === h.listing, (i, h) => i.slug === h.slug])
+    for (const h of plan.homes) {
+      const i = page.has(h) ? null : left.find(x => !taken.has(x.id) && same(x, h));
+      if (i) { page.set(h, i); taken.add(i.id); }
+    }
+  const out = { add: [], remove: [], update: [], same: [], prices: [], swings: [], rewrites: [], badges: [], kept: [], notAdded: [] };
   for (const h of plan.homes) {
-    const it = find(h);
+    const it = page.get(h);
     /* a new home with no year built goes under Resale, or it would show on neither of the site's two lists */
     if (!it && !h.mayAdd) { out.notAdded.push(h.title); continue; }
-    if (!it) { out.add.push(Object.assign({}, h, { category: h.category || 'Resale' })); continue; }
-    taken.add(it.id);
+    if (!it) { out.add.push(Object.assign({}, h, { category: h.category || 'Resale', slug: slugs.has(h.slug) ? h.slug + '-' + h.listing : h.slug })); continue; }
     const set = {};
     for (const k of Object.keys(WORDS)) {
       if (h[k] === '' && k !== 'badge') continue;           // nothing better to say: leave the site's own
@@ -171,7 +179,8 @@ function compare(items, plan) {
     const price = !h.old && !!h.price && (it.priceMark || mark(it.price)) !== mark(h.price);
     if (price) out.prices.push(h.title);
     if (price && num(it.price) && Math.abs(num(h.price) / num(it.price) - 1) > SWING) out.swings.push(h.title);
-    if (REWRITE.some(k => set[k] && set[k].from)) out.rewrites.push(h.title);
+    if (Object.keys(WORDS).some(k => k !== 'badge' && set[k] && set[k].from)) out.rewrites.push(h.title);
+    if (set.badge) out.badges.push(h.title);
     if (price || Object.keys(set).length) out.update.push({ id: it.id, slug: it.slug, home: h, set, price });
     else out.same.push(h.title);
   }
@@ -186,7 +195,7 @@ function compare(items, plan) {
 
 /* One bad or empty read must never spoil the site, whoever runs it: write() in framer.js asks this again itself. */
 const SAID = { remove: 'homes would come off', add: 'homes would be added', prices: 'prices would change',
-  swings: 'prices would move by more than ' + SWING * 100 + '%', rewrites: 'homes would have a name, town or size on the site rewritten' };
+  swings: 'prices would move by more than ' + SWING * 100 + '%', rewrites: 'homes would have facts or words on the site rewritten', badges: 'homes would change their status label' };
 function hold(items, diff, plan, ok, now) {
   const age = ((now || new Date()) - Date.parse(plan.latest)) / DAY;
   if (!plan.homes.length) return 'Elliman\'s list came back empty.';
@@ -218,4 +227,4 @@ function report(diff, plan) {
   return L.join('\n') + '\n';
 }
 
-module.exports = { wanted, compare, hold, report, badge, priceBand, mark };
+module.exports = { wanted, compare, hold, report, priceBand, mark };

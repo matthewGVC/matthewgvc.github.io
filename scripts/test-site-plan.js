@@ -65,7 +65,7 @@ check('an empty read of the site is held', /own list came back empty/.test(held(
 check('more than three off at once is held, three are not', [/4 homes would come off/.test(held(plan, null, { remove: [1, 2, 3, 4] })), held(plan, null, { remove: [1, 2, 3] })], [true, '']);
 check('a home we know nothing about is kept, not removed', ((x) => [x.remove.length, x.kept])(P.compare([{ id: 'z', slug: 'z', title: 'Unknown', link: '' }], plan)), [0, ['Unknown: we have no record of it']]);
 const six = [1, 2, 3, 4, 5, 6];
-check('many adds, price changes or rewrites at once are held, and any big price move', [{ add: six }, { prices: six }, { rewrites: six }, { swings: [1] }].map(x => /needs a person/.test(held(plan, null, x))), [true, true, true, true]);
+check('many adds, price changes or rewrites at once are held, and any big price move', [{ add: six }, { prices: six }, { rewrites: six }, { badges: six }, { swings: [1] }].map(x => /needs a person/.test(held(plan, null, x))), [true, true, true, true, true]);
 check('a yes counts only for its own kind and its exact number', [held(plan, null, { remove: six }, { remove: 6 }), /6 homes would come off/.test(held(plan, null, { remove: six }, { remove: 5 })),
   /6 homes would come off/.test(held(plan, null, { remove: six }, { add: 6 })), /would be added/.test(held(plan, null, { remove: six, add: six }, { remove: 6 }))], ['', true, true, true]);
 check('a price that jumps is a swing, a small cut is not', [d.swings, P.compare([Object.assign({}, site[2], { price: '$10,000,000' })], plan).swings], [[], ['7 Test St']]);
@@ -85,6 +85,14 @@ check('a home not known to be ours, or with no price or photo, gets no page', [o
 check('a read with no town, or no details at all, changes nothing', [one({}, { city: '' }, live, {}), one({ raw: null }, {}, live, {})].map(x => [x.off, x.kept, x.set.length]), [[0, 1, 0], [0, 1, 0]]);
 const ends = on => ({ stage: 'Live', milestones: { exclusiveExpiresOn: { on } } });
 check('an ended exclusive still on Elliman stays; its last day in New York still counts', [one({}, {}, ends('2026-01-01'), {}).off, one(GONE, {}, ends('2026-01-01'), {}).off, one(GONE, {}, ends('2026-01-05'), {}).off], [0, 1, 0]);
+const buyer = P.wanted([row('1000070', '70 Test St', { property_id: 'q' })], [{ id: 'q', side: 'buy', stage: 'Live', core: {} }], at);
+check('a listing tied to our buyer\'s deal neither stops the run nor gets a page', [buyer.missing.length, buyer.homes[0].mayAdd], [0, false]);
+const on = (id, slug, title) => ({ id: slug, slug, title, link: 'https://www.elliman.com/listing/x/' + id });
+const swap = P.compare([on('1000081', '8-test-st-8-new-york', '8 Test St 8')], P.wanted([row('1000080', '8 Test St', { gvc_listed: true }, { unit: '8' }), row('1000081', '8 Test St', { gvc_listed: true }, { unit: 'A' })], [], at));
+check('a renamed unit keeps its page, and the next home with its old name gets an address of its own', [swap.update[0].home.listing, swap.add.map(h => h.slug)], ['1000081', ['8-test-st-8-new-york-1000080']]);
+const relist = P.wanted([row('1000090', '9 Test St', Object.assign({ property_id: 'z' }, GONE), { unit: 'PH' }), row('1000091', '9 Test St', { gvc_listed: true }, { unit: 'PHA' })], [{ id: 'z', stage: 'Live', core: {} }], at);
+check('a relisted home with its unit spelled another way gets no second page', relist.homes.map(h => h.mayAdd), [true, false]);
+check('a missing price never blanks one', one({}, { price: null }, live, {}).price, 0);
 check('the same address twice: the newer listing shows, and neither page comes off', ((p) => [p.homes.map(h => h.listing), p.left.length, p.unsure.length])(P.wanted([row('1000060', '6 Test St'), row('1000061', '6 Test St')], [], at)), [['1000061'], 0, 1]);
 /* Elliman's page losing every home but one takes nothing down */
 const short = P.wanted(rows.map(r => ['1000006', '1000011'].includes(r.de_listing_id) ? r : Object.assign({}, r, { last_seen: '2026-01-04T14:00:00Z' })), jobs, at);
@@ -129,6 +137,11 @@ const refused = p => p.then(() => 'written', e => e.message);
   check('three removals go through', (await S.write(many, four, null, at)).removed, 3);
   check('four removals are held until a person says yes to four', [/4 homes would come off/.test(await refused(S.write(lots, four, { remove: 3 }, at))), lots.log.length, (await S.write(lots, four, { remove: 4 }, at)).removed], [true, 0, 4]);
   const bad = await copy(); plan.homes[1].bedBand = '3';
+  const short1 = await copy(), short2 = await copy(), was = short1.getCollections;
+  short1.getCollections = async () => (await was()).map(c => c.name === 'Property' ? Object.assign({}, c, { getFields: async () => (await c.getFields()).filter(x => x.name !== 'Badge') }) : c);
+  short2.getCollections = async () => (await was()).map(c => c.name === 'Neighborhood' ? Object.assign({}, c, { getItems: async () => [] }) : c);
+  check('a site that lost a field, or an entry in a list, is not written', [await refused(S.write(short1, plan, null, at)), await refused(S.write(short2, plan, null, at)), short1.log.length + short2.log.length],
+    ['The site no longer has these fields: Badge.', 'The site has no "nyc" under Neighborhood.', 0]);
   check('a missing filter option stops the run before any write', [/has no "3"/.test(await refused(S.write(bad, plan, null, at))), bad.log.length], [true, 0]);
 
   if (failures.length) { console.log(pass + ' passed, ' + failures.length + ' failed\n  ✗ ' + failures.join('\n  ✗ ')); process.exit(1); }

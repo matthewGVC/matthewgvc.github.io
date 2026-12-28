@@ -622,6 +622,28 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   catch (e) { threw = e.message; }
   check('cache rows are unique per batch, the listing row wins', [threw, db12.T.asana_tasks.filter(t => t.gid === '9000000000041').map(t => t.kind)], [null, ['listing']]);
 
+  // 6. the stored lines: a full read writes every one, a half-hour read only those that changed
+  {
+    const run = await read(world()), half = Object.assign({}, run, { full: false }), db = fakeDb({ asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
+    let sent = [];
+    const up = db.upsert; db.upsert = async (t, rows, key) => { if (t === 'asana_tasks') sent.push(...rows.map(x => x.gid)); return up(t, rows, key); };
+    const go = async (r, at) => { sent = []; await applyRun({ client: db, run: r, now: new Date(Date.parse(NOW) + at * 6e4) }); return sent.slice(); };
+    const line = x => { const y = Object.assign({}, x); delete y.last_seen; return y; };
+    const all = await go(run, 0);
+    await go(run, 30);
+    const before = JSON.stringify(db.T.asana_tasks.map(line));
+    check('lines: a half-hour read that changed nothing writes none, and leaves them as a full read would', [all.length > 20, await go(half, 60), JSON.stringify(db.T.asana_tasks.map(line)) === before], [true, [], true]);
+    const full = await go(run, 90);
+    check('lines: a full read writes every line, so the time it was last seen is the full read\'s', [full.length === all.length, db.T.asana_tasks.filter(x => all.indexOf(x.gid) !== -1).every(x => Date.parse(x.last_seen) === Date.parse(NOW) + 90 * 6e4)], [true, true]);
+    const one = db.T.asana_tasks.find(x => x.kind === 'dev'); one.name = 'an old name';
+    check('lines: one that differs is the only one written', [await go(half, 120), one.name !== 'an old name'], [[one.gid], true]);
+
+    // a listing's task that is also in a 🚧 project, on a half-hour read that met it only there: its line stays a listing's (closings.js reads listing lines only)
+    const both = run.listings.find(t => t.gid === '9000000000041');
+    await go(Object.assign({}, half, { listings: run.listings.filter(t => t !== both), devs: [{ project: { gid: DEV, name: '🚧 x' }, tasks: [both] }] }), 150);
+    check('lines: a listing read only in its development project stays a listing', db.T.asana_tasks.find(x => x.gid === both.gid).kind, 'listing');
+  }
+
   // 7. a 403 only stops the run on a listing project (or whoami); elsewhere it is a warning
   const r13 = await read(world(), { asana: asanaOf(world(), { fail: { [DEV]: 403 } }) });
   check('403 on a development project: a warning', [r13.ok, r13.warnings.some(x => /development project/.test(x))], [true, true]);

@@ -26,6 +26,7 @@
 'use strict';
 
 const allow = require('./allow.js');
+const { sameTask } = require('./same-task.js');
 const A = require('../../assets/js/address-aliases.js');
 const GP = require('../../assets/js/places.js');
 
@@ -95,7 +96,7 @@ async function applyPosts(o) {
   const now = (o.now || new Date()).toISOString();
   const props = await client.select('properties', {}, 'id,label,stage,units,core,side,kind,place_id,created_at');
   const devs = await client.select('dev_projects', {}, 'id,label');
-  const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,property_id');
+  const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,kind,section,name,fields,due_on,completed_at,property_id,dev_project_id');
   const had = new Map(cached.filter(c => c.property_id).map(c => [c.gid, props.find(p => p.id === c.property_id)]));
   const unlinked = new Set();
   const rows = posts.map(p => {
@@ -109,10 +110,11 @@ async function applyPosts(o) {
       due_on: p.dueOn, completed_at: p.completedAt, last_seen: now, property_id: job ? job.id : null, dev_project_id: dev ? dev.id : null };
   });
   const seen = new Set(rows.map(r => r.gid));
-  const gone = cached.filter(c => !seen.has(c.gid))
+  const gone = cached.filter(c => !seen.has(c.gid) && (c.property_id || c.dev_project_id))
     .map(c => ({ gid: c.gid, project_gid: c.project_gid, kind: 'post', property_id: null, dev_project_id: null }));
+  const line = new Map(cached.map(c => [c.gid, c])), changed = rows.filter(r => !sameTask(line.get(r.gid), r));   // each post was written again every half hour
   // two writes: one upsert must send the same columns on every row
-  for (const set of [rows, gone]) {
+  for (const set of [changed, gone]) {
     for (let i = 0; i < set.length; i += 500) await client.upsert('asana_tasks', set.slice(i, i + 500), 'gid');
   }
   return { linked: rows.filter(r => r.property_id || r.dev_project_id).length, unlinked: [...unlinked].sort(), rows };

@@ -28,6 +28,21 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .g-one .g-name{padding-left:0}
 .g-name a{color:inherit;text-decoration:none}
 .g-name a:hover{text-decoration:underline;text-underline-offset:3px}
+/* a finished step marked done in Asana (step-ask.js): the open circle before its name, the line under it, and the same line in a listing's Folder card */
+.g-name:has(.st-tick){display:flex;align-items:center;gap:4px;padding-left:4px}
+.g-one .g-name:has(.st-tick){margin-left:-10px}
+.st-tick{flex:none;display:grid;place-items:center;width:32px;height:32px;margin:-4px 0;padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
+.st-tick::before{content:"";width:14px;height:14px;border:1.5px solid var(--gvc-muted);border-radius:50%}
+.st-tick:hover::before,.st-tick[aria-expanded="true"]::before{border-color:var(--gvc-link);background:var(--gvc-paper-2)}
+.st-tick:disabled{cursor:default;opacity:.45}
+.st-tick:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:-4px}
+.st-line{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:2px 0 10px 40px;font-size:13px;font-weight:400;color:var(--gvc-text-2)}
+.g-one .st-line{padding-left:26px}
+.st-line:focus,.st-said:focus{outline:none}
+.st-line .linkq{margin:-12px 0;font-size:inherit}
+.st-bad{color:var(--gvc-danger)}
+.st-said{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-bottom:10px;font-size:14px}
+#folderStep .st-line{padding:8px 0 0}
 .g-due{color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
 .s-late .g-due{color:var(--gvc-danger);font-weight:600}
 .s-done .g-name,.s-done .g-due{color:var(--gvc-text-2)}
@@ -87,6 +102,12 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
   .g-row .g-track{display:none}
   .g-name{padding:0}
   .g-name a{display:block;padding:14px 0}
+  .g-name:has(.st-tick){padding:0;gap:0;margin-left:-14px}
+  .g-one .g-name:has(.st-tick){margin-left:-14px}
+  .st-tick{width:44px;height:44px;margin:0}
+  .st-tick::before{width:18px;height:18px}
+  .st-line,.g-one .st-line{padding:0 0 12px 30px}
+  .st-line .b{min-height:44px}
 }
 @media (max-width:640px){
   .blines{grid-template-columns:minmax(0,1fr)}

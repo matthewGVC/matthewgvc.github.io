@@ -620,6 +620,7 @@
         chip: CHIP[p.stage] || 'pre', price: price != null ? money(price) + (p.kind === 'rental' ? '/mo' : '') : '',
         rooms: [beds != null ? beds + ' bd' : '', baths != null ? baths + ' ba' : ''].filter(Boolean).join(' · '),   // whatever is known
         place: core.neighborhood || core.city || '',
+        cover: de.cover || null,   // Elliman's photo; photo.js draws its small copy
         deStatus: p.de_status || de.status || null, deId: p.de_listing_id || null, listingUrl: core.listingUrl || de.listingUrl || null,
         folder: p.drive_folder || null, folderState: p.folder_state, pitchedOn: pitchedOn,
         steps: steps, stageIdx: steps.indexOf(p.stage === 'Rented' && steps.indexOf('Rented') === -1 ? 'Sold' : p.stage), done: done, bars: bars, ticks: ticks,
@@ -666,6 +667,12 @@
       dj.mismatches = dj.match.length;
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
+    });
+    // a development shows the first of its homes that has a photo
+    jobs.forEach(function (j) {
+      if (j.type !== 'development' || j.cover) return;
+      var h = (rows.properties || []).filter(function (p) { return (p.dev_project_id === j.id || (j.house && p.id === j.house.id)) && p.de && p.de.cover; })[0];
+      j.cover = h ? h.de.cover : null;
     });
     jobs.forEach(function (j) { j.sync = syncOf(j); });
     return jobs;

@@ -132,6 +132,12 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   check('stale version is a conflict', await throwsName(() => c.update('properties', { id: 'p2' }, { stage: 'Sold' }, { version: 3 })), 'ConflictError');
   check('conflict leaves the row alone', T.properties[1].stage, 'Live');
   check('missing table is null, not an error', await c.select('pitches').catch(e => e.status), 404);
+  {
+    const answer = (status, code) => createClient(CFG, { fetch: async (u, o) => /\/auth\//.test(u) ? { ok: true, status: 200, json: async () => ({ access_token: 't', refresh_token: 'r', expires_in: 3600 }) }
+      : { ok: status < 300, status: o.headers['accept-profile'] === 'extensions' ? status : 500, json: async () => ({ message: 'x', code }) } }).schemaShut('extensions').catch(() => 'no answer');
+    check('is a schema shut to the API: refused by name is yes; a missing table, no right to one, or an answer is no; trouble is neither',
+      [await answer(406, 'PGRST106'), await answer(404, 'PGRST205'), await answer(403, '42501'), await answer(200), await answer(503, 'PGRST002'), await answer(403), await answer(404)], [true, false, false, false, 'no answer', 'no answer', 'no answer']);
+  }
   const bad = createClient(Object.assign({}, CFG, { helperPassword: 'nope' }), { fetch: fakeSupabase(T, F).fetch });
   let msg = null; try { await bad.select('properties'); } catch (e) { msg = e.message; }
   check('wrong password explained', /helper account/.test(msg || ''), true);

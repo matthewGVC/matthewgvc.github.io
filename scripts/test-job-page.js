@@ -4524,12 +4524,15 @@ function part(n) {
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
       check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {
+        document.documentElement.style.overflowAnchor = 'none';   // an iPhone doesn't hold the page still by itself when something above grows
         Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
         const out = []; for (const t of ['https://drive.google.com/file/d/X/view', 'G:\\Shared drives\\Sample']) {
           const el = document.createElement('p'); document.querySelector('main').appendChild(el); scrollTo(0, 0);
           await GVC_JP.drive.copy(t, 'ok', el); const seen = () => { const b = el.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; };
-          for (let i = 0; i < 100 && !seen(); i++) await new Promise(r => setTimeout(r, 100));   // the page glides there, slowly while every test runs at once
-          out.push([el.textContent.includes(t), seen()]); } return out; }), [[true, true], [true, true]]); await x.ctx.close(); }
+          // a card above it loads late: the line stays on the screen; once the person has moved, the page is left where they put it
+          const late = h => { const d = document.createElement('div'); d.style.height = h + 'px'; document.querySelector('main').prepend(d); return new Promise(r => setTimeout(r, 200)); };
+          await new Promise(r => setTimeout(r, 100)); await late(900);
+          const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email

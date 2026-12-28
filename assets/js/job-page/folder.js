@@ -110,6 +110,16 @@
     btn.setAttribute('data-copied', ''); word.nodeValue = 'Copied';
     global.setTimeout(function () { word.nodeValue = was; btn.removeAttribute('data-copied'); }, 2500);
   }
+  /* put el on the screen, and keep it there while the page is still growing around it (cards that load late), for two seconds or until the person moves */
+  function intoView(el) {
+    if (!el.scrollIntoView) return;
+    var go = function () { el.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }, doc = global.document, moves = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+    go();
+    if (!global.ResizeObserver) return;
+    var ro = new global.ResizeObserver(go), stop = function () { ro.disconnect(); moves.forEach(function (m) { doc.removeEventListener(m, stop, true); }); };
+    ro.observe(doc.body); global.setTimeout(stop, 2000);
+    moves.forEach(function (m) { doc.addEventListener(m, stop, true); });
+  }
   /* text: a string or a promise of one; ok: the words that say it worked, or a function that gives them; btn: the button pressed */
   function copy(text, ok, el, btn) {
     var p = Promise.resolve(text), doc = global.document;
@@ -120,7 +130,7 @@
           el.textContent = 'This browser didn\'t copy it. Select it and copy it, or press and hold it on a phone: ';
           if (!DRIVE_URL.test(t)) el.appendChild(doc.createTextNode(t));
           else { var a = doc.createElement('a'); a.className = 'link'; a.href = t; a.target = '_blank'; a.rel = 'noopener'; a.textContent = t; a.style.overflowWrap = 'anywhere'; el.appendChild(a); }
-          if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });   // the line can be far below the button, off a phone's screen
+          intoView(el);   // the line can be far below the button, off a phone's screen
         });
       });
   }

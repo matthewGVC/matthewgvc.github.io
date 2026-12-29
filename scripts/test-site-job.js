@@ -13,7 +13,8 @@ const NOW = new Date(2026, 0, 5, 12);   // noon on this computer's clock
 /* one listing on Elliman, none yet on the site */
 const row = n => ({ de_listing_id: '100000' + n, kind: 'sale', feed: 'featured', last_seen: '2026-01-05T14:00:00Z', gvc_listed: true, ignored: false, property_id: null,
   raw: { street: n + ' Test St', city: 'New York', state: 'NY', status: 'Active', price: 900000, beds: 2, baths: 1, cover: 'https://example.com/a.jpg', listingUrl: 'https://www.elliman.com/listing/x/100000' + n } });
-const client = { select: async t => (t === 'de_listings' ? [row(1), row(2)] : []) };
+const asked = {};   // the columns each read asks for
+const client = { select: async (t, w, cols) => { asked[t] = cols; return t === 'de_listings' ? [row(1), row(2)] : []; } };
 const another = { client: { select: async t => (t === 'de_listings' ? [row(1), row(2), row(3)] : []) } };   // the next day Elliman has one more
 
 function site(o) {
@@ -151,5 +152,6 @@ const st = h => JSON.parse(fs.readFileSync(path.join(h, 'site-run.json'), 'utf8'
   check('the daily job exists only with its key and its switch', [had, jobs(), Object.keys(R.siteJobs({ home: home(false) }, client))], [[], ['site'], []]);
   const at = t => new Date('2026-10-20T' + t), last = { de: at('07:00:05'), scan: at('02:00:05'), backup: at('02:30:05'), site: new Date('2026-10-19T07:30:05') };
   check('it is due at 7:30, after the Elliman read, and only when asked for', [due(at('07:29:00'), last, { site: true }), due(at('07:31:00'), last, { site: true }), due(at('07:31:00'), last, {})], [[], ['site'], []]);
+  check('the listings are read with what Elliman\'s page said, which holds the type', /\bcore,de,/.test(asked.properties), true);
   done = true; console.log('site job: ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

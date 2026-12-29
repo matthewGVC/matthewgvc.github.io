@@ -204,7 +204,7 @@ const keeper = (what, dirOf, quiet) => k => {
   return dir;
 };
 
-module.exports = { run, ready, others, publish, waiting, keyOf, keeper };
+module.exports = { run, read, ready, others, publish, waiting, keyOf, keeper };
 
 if (require.main === module) {
   const [what, ...rest] = process.argv.slice(2), arg = n => { const i = rest.indexOf(n); return i === -1 ? '' : rest[i + 1] || ''; };

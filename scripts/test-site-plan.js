@@ -39,10 +39,12 @@ check('in contract beats an open house; a cut price shows', [plan.homes[2].badge
 check('a studio, a half bath, a size', [plan.homes[2].bedrooms, plan.homes[2].bedBand, plan.homes[2].bathrooms, plan.homes[2].squareFeet, plan.homes[0].squareFeet], ['Studio', 'Studio', '1 + 1 Half', '525', '']);
 check('new or resale, and unknown stays unsaid', plan.homes.map(h => h.category), ['Resale', '', '', 'New Development']);
 const typeFor = (core, de) => P.wanted([row('1000060', '60 Test St', { property_id: 't' })], [{ id: 't', stage: 'Live', core: { propertyType: core }, de }], new Date(DAY)).homes[0].type;
-check('every way Asana writes a type gets the site\'s own name', ['Single Family Home', 'Single Family Home, Residential, Resale', 'Co-op, Residential', 'Condop', 'Cond-op', 'Condo', 'Townhouse', 'Single family', 'House', 'Commercial, Resale'].map(t => typeFor(t)),
-  ['Single-Family Home', 'Single-Family Home', 'Co-op', 'Co-op', 'Co-op', 'Condo', 'Townhouse', 'Single-Family Home', 'Single-Family Home', 'Commercial']);
+check('every way Asana writes a type gets the site\'s own name', ['Single Family Home', 'Single Family Home, Residential, Resale', 'Co-op, Residential', 'Condop', 'Cond-op', 'Condo', 'Townhouse', 'Single family', 'House', 'Commercial, Resale', 'Residential, Commercial'].map(t => typeFor(t)),
+  ['Single-Family Home', 'Single-Family Home', 'Co-op', 'Co-op', 'Co-op', 'Condo', 'Townhouse', 'Single-Family Home', 'Single-Family Home', 'Commercial', 'Commercial']);
 check('no type of ours: Elliman\'s page says; ours wins; neither is never a guess', [typeFor('', { homeType: 'Townhouse' }), typeFor(undefined, { homeType: 'Single family' }), typeFor('Condop', { homeType: 'Condo' }), typeFor('Residential, Detached', null), typeFor('', { homeType: null })],
   ['Townhouse', 'Single-Family Home', 'Co-op', '', '']);
+check('a type of ours the site has no name for, or two that differ, is never replaced by Elliman\'s', ['Land', 'Mixed Use', 'Multi-family', 'Condo, Commercial', 'Commercial, Condo', 'Co-op, Condo'].map(t => typeFor(t, { homeType: 'Townhouse' })), ['', '', '', '', '', '']);
+check('words that name no type leave it to Elliman\'s page', typeFor('Residential, Resale', { homeType: 'Townhouse' }), 'Townhouse');
 {
   const rowsT = [row('1000061', '61 Test St', { gvc_listed: true }), row('1000062', '62 Test St', { gvc_listed: true })], p = P.wanted(rowsT, [], new Date(DAY));
   const at = (id, slug, type) => ({ id, slug, title: slug, link: 'https://www.elliman.com/listing/x/' + id, type }), d = P.compare([at('1000061', 'a', ''), at('1000062', 'b', 'Condo')], p);

@@ -41,10 +41,15 @@ const CONTRACT = ['Pending', 'ActiveUnderContract'];
 const SHOWN = ['Active', 'ComingSoon'].concat(CONTRACT);
 const PLACE = { NY: 'nyc', NJ: 'nj', FL: 'fl' };
 /* the site's own names for a type, by the workspace's (job-facts.js reads the many ways one is written) */
-const TYPES = { 'Condo': 'Condo', 'Co-op': 'Co-op', 'Condop': 'Co-op', 'Townhouse': 'Townhouse', 'Single family': 'Single-Family Home' };
-function siteType(v) {
-  const t = txt(FACTS.typeOf(v));
-  return TYPES[t] || (/^(house|home)$/i.test(t) ? 'Single-Family Home' : /^commercial\b/i.test(t) ? 'Commercial' : '');
+const TYPES = { 'Condo': 'Condo', 'Co-op': 'Co-op', 'Condop': 'Co-op', 'Townhouse': 'Townhouse', 'Single family': 'Single-Family Home',
+  'House': 'Single-Family Home', 'Home': 'Single-Family Home', 'Commercial': 'Commercial' };
+const NO_TYPE = /^(residential|resale|apartment|detached|attached)$/i;   // Asana's words beside a type, which name none
+/* ours first. Elliman's page speaks only when ours names no type at all: one the site has no name for (Land, Mixed Use), or two that
+   differ, stays unsaid */
+function siteType(ours, ellimans) {
+  const said = txt(Array.isArray(ours) ? ours.join(', ') : ours).split(',').map(txt).filter(w => w && !NO_TYPE.test(w));
+  const names = new Set(said.map(w => TYPES[txt(FACTS.typeOf(w))] || ''));
+  return said.length ? (names.size === 1 ? [...names][0] : '') : TYPES[txt(ellimans)] || '';
 }
 /* more than this many in one run waits for a person: a bad read changes many homes at once, an ordinary day doesn't */
 const MOST = { remove: 3, add: 5, prices: 5, swings: 0, rewrites: 5, badges: 5 };
@@ -105,7 +110,7 @@ function home(d, job, year) {
     bedrooms: raw.beds == null || raw.beds === '' ? '' : num(raw.beds) ? txt(raw.beds) : 'Studio', bedBand: bedBand(raw.beds),
     bathrooms: !baths && !half ? '' : half ? baths + ' + ' + half + ' Half' : String(baths),
     squareFeet: num(raw.sqft) ? String(num(raw.sqft)) : '',
-    type: siteType(core.propertyType) || siteType(((job && job.de) || {}).homeType),
+    type: siteType(core.propertyType, ((job && job.de) || {}).homeType),
     category: built && built >= year - NEW_WITHIN ? 'New Development' : built ? 'Resale' : '',
     description: txt(core.description), link: txt(raw.listingUrl), cover: txt(raw.cover)
   };

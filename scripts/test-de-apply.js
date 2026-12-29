@@ -408,10 +408,11 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     }), [[false, false, 1234], [false, false, 1234], [false, false, 1234], [false, false, 1234]]);
     /* final review 9: only DE's own https pages are opened */
     {
-      const went = [], fakePage = { goto: async u => { went.push(u); }, evaluate: async () => 'DETAILS $5 Monthly Tax' };
+      const went = [], fakePage = { goto: async u => { went.push(u); }, evaluate: async () => 'DETAILS Condo $5 Monthly Tax' };
       const tries = ['http://www.elliman.com/x', 'https://elliman.com.evil.example/x', 'https://evil.example/elliman.com', 'javascript:alert(1)', 'https://www.elliman.com/new-york-city/1-x'];
       const res = [];
       for (const u of tries) res.push(await PF.readPageFacts(fakePage, { listingUrl: u }, 'Condo').then(x => x.taxesMonthly, e => /https page on elliman\.com/.test(e.message) ? 'refused' : e.message));
+      check('page facts: the page\'s own type comes back with its facts', (await PF.readPageFacts(fakePage, { listingUrl: tries[4] }, '')).homeType, 'Condo'); went.pop();
       check('page facts: only https elliman.com pages opened', [res, went], [['refused', 'refused', 'refused', 'refused', 5], ['https://www.elliman.com/new-york-city/1-x']]);
     }
     check('page facts: no lot on the page, home Sq Ft never a lot, alphanumeric id', PF.parsePageFacts(fx('de-page-nolot.txt'), 'Single family'), { commonCharges: 700, yearBuilt: 2025, mlsId: 'R1115' });

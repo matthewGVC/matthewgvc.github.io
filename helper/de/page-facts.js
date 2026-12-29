@@ -8,8 +8,11 @@
        maintenance is `maintenance`; any other known type is `commonCharges`; with
        no property type neither is read (which one it is can't be told).
        Money is a number per month; lotSize is DE's own words ("0.35 acres").
+     homeTypeOf(text) → 'Townhouse' | 'Single family' | 'Co-op' | 'Condop' | 'Condo' | null, the type in the page's DETAILS
+       block only (a description's "townhouse-style" says nothing). Kept in the snapshot as de.homeType, never put in the
+       listing's own facts: Asana's type is the finer one (a Condop is a Co-Op on DE). The team website uses it for a listing with none.
      needsPage(job, deRow, now) → true when the page was never read, the price
-       changed since it was read, it was read 7 or more days ago, or the job has
+       changed since it was read, it has no type and the page wasn't asked for one, it was read 7 or more days ago, or the job has
        been linked to another listing since (moved(job, deRow)).
      await readPageFacts(page, row, propertyType)  opens row.listingUrl, only when it is an
        https page on elliman.com; anything else throws, and the DE run logs it
@@ -61,6 +64,15 @@ function parsePageFacts(text, propertyType) {
   return out;
 }
 
+const HOME_TYPES = [[/\b(?:Single Family )?Town ?(?:house|home)\b/i, 'Townhouse'], [/\bSingle Family\b/i, 'Single family'],
+  [/\bCond-?op\b/i, 'Condop'], [/\bCo-?op\b/i, 'Co-op'], [/\bCondo(?:minium)?\b/i, 'Condo']];
+function homeTypeOf(text) {
+  // the heading, then the type, before the block's first money, year or id
+  const block = /\bDETAILS\s([\s\S]{0,160}?)(?:\$|Built in|MLS)/.exec(subjectOf(text));
+  const hit = block && HOME_TYPES.find(x => x[0].test(block[1]));
+  return hit ? hit[1] : null;
+}
+
 /* the job's snapshot is of another listing: it was relinked since the last run */
 function moved(job, deRow) {
   const url = ((job && job.de) || {}).listingUrl;
@@ -71,6 +83,7 @@ function needsPage(job, deRow, now) {
   const de = (job && job.de) || {};
   if (moved(job, deRow)) return true;
   if (!de.pageFactsAt) return true;
+  if (job.core && !job.core.propertyType && de.homeType === undefined) return true;
   if (deRow && deRow.price != null && de.pageFactsPrice !== deRow.price) return true;
   return (now || new Date()).getTime() - new Date(de.pageFactsAt).getTime() >= WEEK;
 }
@@ -87,7 +100,7 @@ async function readPageFacts(page, row, propertyType) {
   if (!isDePage(row.listingUrl)) throw new Error('the listing address isn\'t an https page on elliman.com.');
   await page.goto(row.listingUrl, { waitUntil: 'networkidle', timeout: 90000 });
   const text = await page.evaluate(() => document.body.innerText);
-  return parsePageFacts(text, propertyType);
+  return Object.assign(parsePageFacts(text, propertyType), { homeType: homeTypeOf(text) });
 }
 
-module.exports = { parsePageFacts, moved, needsPage, readPageFacts, isDePage, PAGE_FACTS };
+module.exports = { parsePageFacts, homeTypeOf, moved, needsPage, readPageFacts, isDePage, PAGE_FACTS };

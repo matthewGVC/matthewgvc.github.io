@@ -43,7 +43,7 @@ const save = (home, d, name) => { const f = path.join(home, name || RUN_FILE); f
 
 async function read(client) {
   const rows = await client.select('de_listings', { kind: 'sale', feed: 'featured' }, 'de_listing_id,kind,feed,last_seen,gvc_listed,ignored,property_id,raw');
-  const jobs = await client.select('properties', {}, 'id,label,side,stage,core,de_listing_id,milestones');
+  const jobs = await client.select('properties', {}, 'id,label,side,stage,core,de,de_listing_id,milestones');
   return { rows, jobs };
 }
 

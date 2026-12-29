@@ -189,7 +189,7 @@ async function writeRows(o, run, out, now) {
             core[k] = shown;
           });
           // pageFactsHas: what the page gave this time; a cost it no longer gives stays shown, but isn't Elliman's word any more
-          pageStamp = { pageFactsAt: now, pageFactsPrice: r.price == null ? null : r.price, pageFactsHas: PAGE_FACTS.filter(k => got && got[k] != null) };
+          pageStamp = { pageFactsAt: now, pageFactsPrice: r.price == null ? null : r.price, pageFactsHas: PAGE_FACTS.filter(k => got && got[k] != null), homeType: (got && got.homeType) || null };
         } catch (e) {
           out.errors.push({ what: 'page', detail: 'DE page not read: ' + e.message, listing: r.id });
         }
@@ -215,7 +215,7 @@ async function writeRows(o, run, out, now) {
       if (photo) snap.cover = await coverFor(p, r, { gone: photo.gone, pagePhoto, moved: moved(p, r) });
       // the page-read stamp belongs to the job's snapshot, not to DE's feed row: carry it over
       // (never from another listing: a relinked job whose new page couldn't be read is asked again at the next run)
-      const stamp = pageStamp || (p.de && p.de.pageFactsAt && !moved(p, r) ? Object.assign({ pageFactsAt: p.de.pageFactsAt, pageFactsPrice: p.de.pageFactsPrice }, p.de.pageFactsHas ? { pageFactsHas: p.de.pageFactsHas } : {}) : null);
+      const stamp = pageStamp || (p.de && p.de.pageFactsAt && !moved(p, r) ? Object.assign({ pageFactsAt: p.de.pageFactsAt, pageFactsPrice: p.de.pageFactsPrice }, p.de.pageFactsHas ? { pageFactsHas: p.de.pageFactsHas } : {}, p.de.homeType !== undefined ? { homeType: p.de.homeType } : {}) : null);
       if (stamp) Object.assign(snap, stamp);
       if (JSON.stringify(snap) !== JSON.stringify(p.de)) { patch.de = snap; patch.de_status = r.status; }
       if (p.de_listing_id !== r.id) patch.de_listing_id = r.id;

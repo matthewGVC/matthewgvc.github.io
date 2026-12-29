@@ -19,7 +19,8 @@
         an address another page has. Text the workspace doesn't
         have is never blanked, and a home nothing is known about is kept.
         Elliman's facts are the ones shown: the site prints Elliman's listing, and
-        the workspace adds only the type, the year and the description.
+        the workspace adds only the type (Elliman's page when it has none), the year
+        and the description.
      hold(items, diff, plan, ok?, now?) → '' or why nothing may be written. An empty
         or old read, or a workspace list missing listings, always stops it. (Elliman's
         list coming back short stops nothing: what it lost is kept as it was.) More than MOST
@@ -33,12 +34,18 @@
    ============================================================ */
 'use strict';
 
+const FACTS = require('../../assets/js/job-facts.js');
+
 const CLOSED = ['Sold', 'Rented', 'Off market', 'Archived'];
 const CONTRACT = ['Pending', 'ActiveUnderContract'];
 const SHOWN = ['Active', 'ComingSoon'].concat(CONTRACT);
 const PLACE = { NY: 'nyc', NJ: 'nj', FL: 'fl' };
-const TYPES = { 'condo': 'Condo', 'co-op': 'Co-op', 'condop': 'Co-op', 'townhouse': 'Townhouse', 'house': 'Single-Family Home',
-  'single-family home': 'Single-Family Home', 'single family': 'Single-Family Home', 'commercial': 'Commercial' };
+/* the site's own names for a type, by the workspace's (job-facts.js reads the many ways one is written) */
+const TYPES = { 'Condo': 'Condo', 'Co-op': 'Co-op', 'Condop': 'Co-op', 'Townhouse': 'Townhouse', 'Single family': 'Single-Family Home' };
+function siteType(v) {
+  const t = txt(FACTS.typeOf(v));
+  return TYPES[t] || (/^(house|home)$/i.test(t) ? 'Single-Family Home' : /^commercial\b/i.test(t) ? 'Commercial' : '');
+}
 /* more than this many in one run waits for a person: a bad read changes many homes at once, an ordinary day doesn't */
 const MOST = { remove: 3, add: 5, prices: 5, swings: 0, rewrites: 5, badges: 5 };
 const SWING = 0.3;             // a price moving by more than this share is a swing
@@ -98,7 +105,7 @@ function home(d, job, year) {
     bedrooms: raw.beds == null || raw.beds === '' ? '' : num(raw.beds) ? txt(raw.beds) : 'Studio', bedBand: bedBand(raw.beds),
     bathrooms: !baths && !half ? '' : half ? baths + ' + ' + half + ' Half' : String(baths),
     squareFeet: num(raw.sqft) ? String(num(raw.sqft)) : '',
-    type: TYPES[txt(core.propertyType).toLowerCase()] || '',
+    type: siteType(core.propertyType) || siteType(((job && job.de) || {}).homeType),
     category: built && built >= year - NEW_WITHIN ? 'New Development' : built ? 'Resale' : '',
     description: txt(core.description), link: txt(raw.listingUrl), cover: txt(raw.cover)
   };
@@ -161,11 +168,12 @@ function compare(items, plan) {
       const i = page.has(h) ? null : left.find(x => !taken.has(x.id) && same(x, h));
       if (i) { page.set(h, i); taken.add(i.id); }
     }
-  const out = { add: [], remove: [], update: [], same: [], prices: [], swings: [], rewrites: [], badges: [], kept: [], notAdded: [] };
+  const out = { add: [], remove: [], update: [], same: [], prices: [], swings: [], rewrites: [], badges: [], kept: [], notAdded: [], noType: [] };
   for (const h of plan.homes) {
     const it = page.get(h);
     /* a new home with no year built goes under Resale, or it would show on neither of the site's two lists */
     if (!it && !h.mayAdd) { out.notAdded.push(h.title); continue; }
+    if (!h.type && !txt(it && it.type)) out.noType.push(h.title);
     if (!it) { out.add.push(Object.assign({}, h, { category: h.category || 'Resale', slug: slugs.has(h.slug) ? h.slug + '-' + h.listing : h.slug })); continue; }
     const set = {};
     for (const k of Object.keys(WORDS)) {
@@ -223,6 +231,7 @@ function report(diff, plan) {
   }).filter(Boolean));
   if (diff.kept.length) list('Kept, for a person to look at', diff.kept);
   if (diff.notAdded.length) list('Not on the site, and not added until our records show it is ours and on show', diff.notAdded);
+  if (diff.noType.length) list('Without a property type, so the site\'s type filter misses them', diff.noType);
   list('Still without a description', plan.homes.filter(h => !h.description && diff.notAdded.indexOf(h.title) === -1).map(h => h.title));
   return L.join('\n') + '\n';
 }

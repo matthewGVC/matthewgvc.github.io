@@ -49,6 +49,7 @@ const NJ_RENT = Object.assign({}, NJ, { kind: 'rental', price: '$6,500', taxesMo
       ask: (document.querySelector('#sheetFront .al') || {}).textContent || '',
       dis: (document.querySelector('#sheetBack .dis') || {}).textContent,
       logos: document.querySelectorAll('#sheetFront .sh-logo svg').length,
+      office: (document.querySelector('#sheetBack .office .o2') || {}).textContent || '',
       spill: [...document.querySelectorAll('#sheetFront .scell')].filter(c => c.scrollWidth > c.clientWidth + 1).length,
       legal: { nyc: GVC_LEGAL.listing('nyc'), nj: GVC_LEGAL.listing('nj'), fl: GVC_LEGAL.listing('fl') }
     }));
@@ -64,6 +65,8 @@ const NJ_RENT = Object.assign({}, NJ, { kind: 'rental', price: '$6,500', taxesMo
   check('NYC: rendered', [a.rendered, a.addr, a.chip], [true, '100 Example Street', 'CO-OP·TESTVILLE']);
   check('NYC: strip unchanged (no sq ft)', a.strip, ['Bedrooms', 'Bathrooms']);
   check('NYC: New York legal text', a.dis, a.legal.nyc);
+  // the foot is the team's: its office number (Matt, 2026-12-29), never one agent's mobile
+  check('the foot prints the New York office number', a.office, '575 Madison Avenue, 5th Floor · 212.891.7167 · gvcrealestateteam.com');
   check('NYC: one logo', a.logos, 1);
   check('NYC: maintenance line', a.numbers.map(x => x[0]).includes('Maintenance'), true);
   check('NYC: 2 pages', await pages(), 2);

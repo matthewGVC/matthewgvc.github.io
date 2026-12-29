@@ -10,12 +10,15 @@
       stop sooner (credit was added), delete usage.json in the helper's home and restart the helper.
    3. Once a day the log gets one line: questions asked (by job) and roughly how many database rows were read.
 
-   The count lives in <home>\usage.json ({ day, claude, jobs, rows, blocked }), no titles, no secrets.
+   The count lives in <home>\usage.json ({ day, claude, jobs, rows, blocked, off? }), no titles, no secrets.
    A NEW JOB THAT CALLS A PAID SERVICE MUST ASK THROUGH guard(), and its plan must say what a day costs.
 
      createUsage(home, { claudeADay, now, onStop }) → u     claudeADay may be a function (claude-via.js lowers it while its switch is on); onStop(why) is called once when the questions stop for the day
        u.guard(ask, job)     → ask(prompt, schema) that counts, refuses past the limit, and blocks on a 4xx.
                                A refusal is an Error with stopAsking = true (and a plain-words message).
+       u.guard(ask, job, { alone: 'the second reading' })   the same count and limit, but a 4xx stops only the questions guarded
+                               under that name until the next day (the error also carries alone = true): for a second model the
+                               key may not be allowed. A 4xx that is about the whole account stops the rest at their next question
        u.count(job)          → counts one question asked outside guard(), in the same day's total
        u.tick(rowsRead, log) → called each minute by the runner: adds the rows read since last time, and on a
                                new day logs yesterday's line and starts the count again
@@ -42,7 +45,7 @@ function createUsage(home, o) {
   const read = () => {
     try {
       const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (d && typeof d.day === 'string') return { day: d.day, claude: Number(d.claude) || 0, jobs: d.jobs || {}, rows: Number(d.rows) || 0, blocked: d.blocked || null };
+      if (d && typeof d.day === 'string') return { day: d.day, claude: Number(d.claude) || 0, jobs: d.jobs || {}, rows: Number(d.rows) || 0, blocked: d.blocked || null, off: d.off || undefined };
     } catch (e) { /* none yet */ }
     return null;
   };
@@ -51,7 +54,7 @@ function createUsage(home, o) {
   const merge = () => {
     const d = read();
     if (!d || d.day !== s.day) return;
-    s.claude = Math.max(s.claude, d.claude); s.rows = Math.max(s.rows, d.rows); s.blocked = s.blocked || d.blocked;
+    s.claude = Math.max(s.claude, d.claude); s.rows = Math.max(s.rows, d.rows); s.blocked = s.blocked || d.blocked; if (d.off) s.off = Object.assign({}, d.off, s.off);
     Object.keys(d.jobs).forEach(k => { s.jobs[k] = Math.max(s.jobs[k] || 0, Number(d.jobs[k]) || 0); });
   };
   const save = () => { try { const tmp = file + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(s)); fs.renameSync(tmp, file); } catch (e) { /* counted in memory until it can be written */ } };
@@ -62,13 +65,15 @@ function createUsage(home, o) {
   const block = why => { s.blocked = why; save(); if (o.onStop) { try { o.onStop(why); } catch (e) { /* the stop stands either way */ } } };
   const lineOf = d => 'usage on ' + d.day + ': ' + d.claude + ' questions to Claude of ' + limitNow() + ' allowed' +
     (Object.keys(d.jobs).length ? ' (' + Object.keys(d.jobs).sort().map(k => k + ' ' + d.jobs[k]).join(', ') + ')' : '') +
-    ', about ' + d.rows + ' database rows read' + (d.blocked ? '; questions were stopped: ' + d.blocked : '');
+    ', about ' + d.rows + ' database rows read' + (d.blocked ? '; questions were stopped: ' + d.blocked : '') + Object.keys(d.off || {}).map(k => '; ' + d.off[k]).join('');
 
-  function guard(ask, job) {
+  function guard(ask, job, g) {
     if (!ask) return ask;
+    const alone = g && g.alone, off = () => alone && s.off && s.off[alone], stopAlone = () => Object.assign(stop(off()), { alone: true });
     return async function guarded(prompt, schema) {
       roll();
       if (s.blocked) throw stop(s.blocked);
+      if (off()) throw stopAlone();
       const limit = limitNow();
       if (s.claude >= limit) {
         block('today\'s limit of ' + limit + ' questions to Claude is used; the rest wait for tomorrow');
@@ -80,6 +85,14 @@ function createUsage(home, o) {
         const status = e && Number(e.status);
         /* 408, 409 and 429 are passing trouble (a timeout, a clash, too fast): they end that run's questions only */
         if (status >= 400 && status < 500 && [408, 409, 429].indexOf(status) === -1) {
+          if (alone) {
+            if (!off()) {
+              const why = 'Claude turned ' + alone + ' down (' + status + ': ' + sayOf(e) + '); only that waits until tomorrow';
+              s.off = Object.assign({}, s.off, { [alone]: why }); save();
+              if (o.onStop) { try { o.onStop(why); } catch (x) { /* the stop stands either way */ } }
+            }
+            throw stopAlone();
+          }
           if (s.blocked) throw stop(s.blocked);   // another question in flight already stopped the day: told once
           block('Claude turned the question down (' + status + ': ' + sayOf(e) + '); nothing asks again until tomorrow');
           throw stop(s.blocked);

@@ -714,6 +714,43 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, 'no'));
     check('two readings: a stored event retitled goes when they differ', [titles(x), listed(x)], [[], 1]);
 
+    /* the second model turned down: the first goes on, what it calls work waits, and nothing else stops for the day */
+    x = setup('two-refused', [mk('a', 'Budget review', 60), mk('b', 'Dentist', 5 * DAY), mk('c', 'Planning call', 6 * DAY), mk('d', 'Maybe the Smith thing', 7 * DAY)]);
+    const U2 = require('../helper/usage.js').createUsage(x.h), no = Object.assign(new Error('404 model not found'), { status: 404 });
+    r = await go(x, says(x.b, no), { usage: U2 });
+    check('refused: personal and unsure ones are still judged, the work ones wait, hidden', [r.personal, r.unsure, titles(x), loadPending(x.h).length, U2.status().blocked], [1, 1, [], 2, null]);
+    check('refused: the folder guesses still get answers', await U2.guard(async () => 'ok', 'folders')(), 'ok');
+    { const a0 = x.a.length, b0 = x.b.length; x.g.put('c-all', mk('n', 'Pickup', 8 * DAY)); r = await go(x, says(x.b, no), { usage: U2 });
+      check('refused: the next hour nothing waiting is asked again, and what is new in Google is still read', [x.a.length - a0, x.b.length - b0, r.personal, x.lines.some(l => /turned the second reading of calendar events down/.test(l))], [1, 0, 1, true]); }
+    x = setup('two-refused-series', weekly('w', 'Budget review'));
+    await go(x, says(x.b, no));
+    check('refused: a repeating meeting costs one question, not one a date', [x.a.length, x.b.length, loadPending(x.h).length], [1, 1, 4]);
+
+    /* a set of copies is one event only when both readers say so */
+    x = setup('two-not-one', [mk('a', 'Zed lunch', 60), mk('b', 'Budget review', 60)]);
+    await go(x, async (p, s) => { x.b.push(p); const v = { work: s.properties.sameEvent || /Budget/.test(p) ? 'yes' : 'no', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = false; return v; });
+    check('two readings: when the second says they are two events, each is read on its own', [titles(x), listed(x)], [['Budget review'], 1]);
+
+    /* Matt's "work" is about the title he saw */
+    const API = require('../helper/calendar/review.js'), answerWork = async (x, title) => {
+      const it = API.load(x.h).items.find(i => i.title === title), s = createSeen(cfgFor(x.h)); s.answer(it.key, 'work', it); s.save(); API.drop(x.h, it.key);
+      const R = require('../helper/calendar/read.js'); R.savePending(x.h, R.loadPending(x.h).concat(it.copies.map(c => ({ calendar: c.calendar, eventId: c.eventId, updated: null, start: iso(60) })))); };
+    x = setup('said-retitled', [mk('a', 'Maybe the Smith thing', 60)]);
+    await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing'); await go(x, says(x.b, 'no'));
+    check('Matt said work: it is stored on his word', titles(x), ['Maybe the Smith thing']);
+    x.g.put('c-all', mk('a', 'Maybe the Smith thing', 90, { updated: new Date(NOW + 60000).toISOString() }));
+    await go(x, says(x.b, 'no'));
+    check('Matt said work: a new time keeps his answer', titles(x), ['Maybe the Smith thing']);
+    x.g.put('c-all', mk('a', 'Dentist', 90, { updated: new Date(NOW + 120000).toISOString() }));
+    await go(x, says(x.b, 'no'));
+    check('Matt said work: retitled to something personal, it leaves the page', titles(x), []);
+
+    x = setup('said-other', [mk('a', 'Maybe the Smith thing', 60, { location: 'Office' })]);
+    await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing');
+    x.g.put('c-all', mk('b', 'Dentist', 60));
+    await go(x, says(x.b, 'no'));
+    check('Matt said work: another event at the same time is not published on it', titles(x), ['Maybe the Smith thing']);
+
     x = setup('two-none', [mk('a', 'Budget review', 60)]);
     check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);
     const src2 = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');

@@ -133,23 +133,30 @@ async function runCalendar(o) {
   let stopped = null;   // why no more questions go out this run
   const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
   const spent = () => { const u = usage.status(); return !!u.blocked || (u.jobs.calendar || 0) >= own; };
-  const asker = guarded => async (prompt, schema) => {
+  /* when only the second reader is down or not allowed, the first goes on: what it calls work waits (`waits`) for the next run */
+  const waiting = { down: null, refs: new Set() };
+  const asker = (guarded, isSecond) => async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
+    if (isSecond && waiting.down) throw Object.assign(new Error(waiting.down), { waits: true });
     if (spent()) {
       stopped = 'the calendar\'s ' + own + ' questions for today are used; the rest wait for tomorrow';
       throw Object.assign(new Error(stopped), { stopAsking: true });
     }
     try { return await guarded(prompt, schema); }
     catch (e) {
-      if (e && e.stopAsking) { stopped = e.message; throw e; }
+      if (e && e.stopAsking && !e.alone) { stopped = e.message; throw e; }
       if (!e || e.unusable || /in time/.test(e.message || '')) throw e;
+      if (isSecond) {
+        waiting.down = e.alone ? e.message : 'the second reading could not be asked (' + String(e.message || e).slice(0, 80).replace(/\s+/g, ' ') + '); what needs it waits for the next run';
+        throw Object.assign(new Error(waiting.down), { waits: true });
+      }
       stopped = 'Claude could not be asked (' + String(e.message || e).slice(0, 80).replace(/\s+/g, ' ') + '); the events wait for the next run';
       throw Object.assign(new Error(stopped), { stopAsking: true });
     }
   };
   /* both readers count as the calendar's: one limit for the two */
   const ask = asker(usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar'));
-  const second = o.second ? asker(usage.guard(limited(ASK_PARALLEL, o.second), 'calendar')) : null;
+  const second = o.second ? asker(usage.guard(limited(ASK_PARALLEL, o.second), 'calendar', { alone: 'the second reading of calendar events' }), true) : null;
   const locked = serial();
   const counts = { read: 0, asked: 0, series: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
@@ -304,6 +311,7 @@ async function runCalendar(o) {
       v2 = { work: 'unsure' };
     }
     seen.dropHalf(id);
+    if (g.sameStart && !v2.sameEvent) return Object.assign({}, v, { sameEvent: false });   // not one event to both: each is read on its own
     return v2.work === 'yes' ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
   }
   /* an answer the other dates of a repeating meeting may take: "work" only once both readers said so */
@@ -315,7 +323,7 @@ async function runCalendar(o) {
     const stored = seen.series(key), known = shareable(stored) ? fromSeries(stored, cands) : null;
     if (known) { counts.series++; return known; }
     if (seriesAsks.has(key)) {
-      const first = await seriesAsks.get(key).catch(() => null);
+      const first = await seriesAsks.get(key).catch(e => { if (e && (e.waits || e.stopAsking)) throw e; return null; });
       const shared = shareable(first) ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
       if (shared) { counts.series++; return shared; }
       return askNow();
@@ -330,7 +338,7 @@ async function runCalendar(o) {
   /* the verdict for one group: returns its write half, or null when it is cached */
   async function decide(g) {
     const hit = seen.get(g.key);
-    const fixed = hit && hit.answered === 'work' ? 'yes' : hit && hit.answered === 'personal' ? 'no' : null;
+    const said = hit && seen.answerFor(g), fixed = said === 'work' ? 'yes' : said === 'personal' ? 'no' : null;
     if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return null;   // not asked again
     if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
@@ -367,17 +375,20 @@ async function runCalendar(o) {
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
         siblings: Object.keys(sibs).map(k => sibs[k]), title: cluster[0].title, work: null, sameStart: true, sameStartWith: [] };
       const cands = M.candidates(merged, await getPlaces(), { agentIds: agentsOf(merged, null) });
-      const saidWork = cluster.some(x => (seen.get(x.key) || {}).answered === 'work');
+      /* what Matt said about each. "Work" from him stands for the whole set only when he said it of every one: his answer
+         about one event never publishes another's title */
+      const answers = cluster.map(x => seen.answerFor(x)), said = uniq(answers), whole = answers.every(Boolean) && said.length === 1;
       let v = null;
-      try { v = await readTwice(merged, cands, saidWork ? 'yes' : null); }
+      try { v = await readTwice(merged, cands, whole && said[0] === 'work' ? 'yes' : null); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
-        /* Matt's own answer stands, and goes with the event; if he gave two different ones they stay apart */
-        const said = Array.from(new Set(cluster.map(x => (seen.get(x.key) || {}).answered).filter(Boolean)));
+        /* Matt's own answer stands; if he gave two different ones, or the readers don't agree with a "work" he gave to part of it, they stay apart */
         if (said.length > 1) return each(cluster);
-        const work = said.length ? (said[0] === 'work' ? 'yes' : 'no') : v.work;
+        const his = said.length ? (said[0] === 'work' ? 'yes' : 'no') : null;
+        if (his === 'yes' && !whole && v.work !== 'yes') return each(cluster);
+        const work = his || v.work;
         if (touched.size && work !== 'yes') return each(cluster);   // never takes away a row people worked on
-        if (said.length) seen.answer(merged.key, said[0]);
+        if (whole || his === 'no') seen.answer(merged.key, said[0], C.shownAs(merged));
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
@@ -561,9 +572,9 @@ async function runCalendar(o) {
     if ((!workable(pending, nowMs()).length || spent()) && !over()) await readGoogle();
 
     for (let guard = 0; guard < 1000 && !over(); guard++) {
-      pending = orderPending(loadPending(home), nowMs());
+      pending = orderPending(loadPending(home), nowMs()).filter(p => !waiting.refs.has(p.calendar + '/' + p.eventId));
       if (!pending.length) {
-        if (dropped && !didRead && !over()) { await readGoogle(); continue; }   // only removals were left: now the full read
+        if ((dropped || waiting.refs.size) && !didRead && !over()) { await readGoogle(); continue; }   // only removals were left: now the full read
         break;
       }
 
@@ -612,6 +623,7 @@ async function runCalendar(o) {
           try {
             writes = cluster.length === 1 && !cluster[0].sameStart ? [await decide(cluster[0])].filter(Boolean) : await decideCluster(cluster);
           } catch (e) {
+            if (e && e.waits) { cluster.forEach(x => x.copies.forEach(c => waiting.refs.add(c.calendar + '/' + c.event.id))); return; }   // stays queued; the rest go on
             if (/in time/.test(e.message || '') || (e && e.stopAsking)) { slow = true; return; }   // Claude was slow, down, or today's limit is used: the group stays queued
             throw e;
           }
@@ -632,7 +644,7 @@ async function runCalendar(o) {
     try { flush(); } catch (e) { /* the run's own error is the one to report */ }
   }
 
-  if (stopped) log('calendar: ' + stopped);
+  if (stopped || waiting.down) log('calendar: ' + (stopped || waiting.down));
   const left = loadPending(home), now = nowMs();
   counts.waiting = workable(left, now).length;
   const later = left.length - counts.waiting;

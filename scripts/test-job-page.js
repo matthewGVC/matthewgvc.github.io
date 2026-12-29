@@ -4199,7 +4199,7 @@ function part(n) {
     const q = (u, k) => new URLSearchParams(u.split('?')[1] || '').get(k);
     const lineOf = page => page.$$eval('#dealSheetHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
     const OPS_NY = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, OPS_NJ = { name: 'Ops Shore', initials: 'OS', role: 'ops', market: 'NJ', markets: ['NJ'] };
-    const WANT = [['Deal sheet \u00b7 in progress, in contract since 3 Nov 2026', '../deals/?id=' + DID(2)]], PAST = [['Deal sheet \u00b7 we listed it \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
+    const WANT = [['Deal sheet \u00b7 not in a deal now', '../deals/?id=' + DID(2)]], PAST = [['Deal sheet \u00b7 we listed it \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
     const pastOf = page => page.$$eval('#pastDealHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
 
     t = await open(browser, { path: LISTING, rows: dealRows() });

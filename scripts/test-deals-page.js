@@ -174,7 +174,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     if (opts.viewAs) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewAs);
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
-    const T = { deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
+    const T = { properties: opts.properties || [], deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -187,6 +187,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       if (table === 'claim_member' || table === 'my_member') return r.fulfill(json(null));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
       if (/^deal_/.test(table) && fail > 0) { fail--; return r.abort(); }
+      if (table === 'properties' && opts.propertiesFail) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' });
       let rows = T[table] || [];
       for (const [k, v] of u.searchParams) {                     // eq. and in.() only: select, is.null, order and limit are ignored on purpose
         if (/^eq\./.test(v)) rows = rows.filter(x => String(x[k]) === v.slice(3));
@@ -229,22 +230,23 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   t = await open();
   p = t.page;
   let dr = dealReads(t.reads);
-  check('the list makes one request, to the records, and none for people', [dr.length, dr.map(x => x.split('?')[0])], [1, ['deal_records']]);
+  check('the list makes two requests, the records and the track record\'s matches for the in-progress ones, and none for people', dr.map(x => x.split('?')[0]), ['deal_records', 'deal_closings']);
+  check('the second asks for no price and no address, for the in-progress records alone; the blank form is not asked for', [param(dr[1], 'select'), param(dr[1], 'deal_id'), param(dr[0], 'source_tab')], ['deal_id,state,closed_on', 'in.(' + [D.contract, D.closing, D.open].join(',') + ')', 'neq.TEMPLATE']);
   check('the list\'s read, on its URL: the thirteen light columns, only rows still in their file or fallen through, newest closing first, 1,000 at most, no market filter for the owner',
     [param(dr[0], 'select'), param(dr[0], 'or'), param(dr[0], 'order'), param(dr[0], 'limit'), param(dr[0], 'market')], [LIST_SELECT, '(gone_at.is.null,fell_at.not.is.null)', 'closing_date.desc.nullslast', '1000', null]);
   check('the list\'s read asks for no price, no shares, no terms, no tab title and no person', param(dr[0], 'select').split(',').filter(c => /^(sale_price|shares|terms|source_tab|name|firm|address_line|email|phone|cell|home|office|fax|role|ours|\*)$/.test(c)), []);
   check('the list\'s columns are the ones the page says it reads', await p.evaluate(() => [GVC_DEALS.LIST, GVC_DEALS.DEAL, GVC_DEALS.PEOPLE, GVC_DEALS.CAP]), [LIST_SELECT, DEAL_SELECT, PEOPLE_SELECT, 1000]);
   check('the tab says GVC Workspace, and the one heading is Deal sheets', [await p.title(), await texts(p, 'h1')], ['GVC Workspace', ['Deal sheets']]);
-  check('grouped by year of closing, newest first; In progress first and No closing date last', await texts(p, '.dl-year > h2'), ['In progress', '2024', '2023', '2022', 'No closing date']);
+  check('grouped by year of closing, newest first; the in-progress sheets first (none here has a listing) and No closing date last', await texts(p, '.dl-year > h2'), ['No listing matches', '2024', '2023', '2022', 'No closing date']);
   check('a list of 30 or fewer is all open as it was: headings, no folds', [await has(p, 'details'), await has(p, 'summary'), await p.$$eval('.dl-year', s => s.map(x => x.tagName))], [false, false, Array(5).fill('SECTION')]);
   check('each group\'s rows: the address and apartment in weight (a record that left its file is not drawn)', await p.$$eval('.dl-year', s => s.map(x => [...x.querySelectorAll('.dl-row b')].map(b => b.textContent))), [
-    ['400 Sample Rd', '300 Example Blvd, 2B', '500 Example Pl'], ['100 Example St, 4A', '12 West 9 Street, 7C', '5 Shore Example Rd'], ['200 Sample Ave, PH', 'No address on the sheet'],
+    ['300 Example Blvd, 2B', '400 Sample Rd', '500 Example Pl'], ['5 Shore Example Rd', '100 Example St, 4A', '12 West 9 Street, 7C'], ['200 Sample Ave, PH', 'No address on the sheet'],
     ['<img src=x onerror="window.__x=1">, "><b>bold</b>'], ['Sample Court']]);
-  check('the soft line: our side, co-op or condo, the date words; an unknown side or kind is left out; rows under In progress never repeat those words (the heading says them), and with no date there is no line at all', await p.$$eval('.dl-row', a => a.map(x => x.querySelector('small') ? x.querySelector('small').textContent : '')), [
-    'Closing 3 Feb 2027', 'We listed it \u00b7 Co-op \u00b7 In contract since 3 Nov 2026', '', 'We listed it \u00b7 Co-op \u00b7 Closed 14 Mar 2024', 'We brought the buyer \u00b7 Condo \u00b7 Closed 5 Jan 2024',
-    'Closed 5 May 2024', 'Both sides \u00b7 Closed 30 Jun 2023', 'Closed 1 Feb 2023', 'Closed 4 Apr 2022', 'Closed']);
-  check('an in-progress record with a closing date sits under In progress, not under its year', await p.$$eval('.dl-year[data-year="open"] .dl-row b', b => b.map(x => x.textContent).filter(x => x === '400 Sample Rd')), ['400 Sample Rd']);
-  check('a row is a link to its deal', await p.$eval('.dl-year[data-year="2024"] .dl-row', a => a.getAttribute('href')), '?id=' + D.coop);
+  check('the soft line: our side, co-op or condo, the date words; an unknown side or kind is left out; an in-progress sheet with no listing says its date is the sheet\'s word, and with no date there is no line at all', await p.$$eval('.dl-row', a => a.map(x => x.querySelector('small') ? x.querySelector('small').textContent : '')), [
+    'We listed it \u00b7 Co-op \u00b7 The sheet says contract signed 3 Nov 2026', 'The sheet says closing 3 Feb 2027', '', 'Closed 5 May 2024', 'We listed it \u00b7 Co-op \u00b7 Closed 14 Mar 2024', 'We brought the buyer \u00b7 Condo \u00b7 Closed 5 Jan 2024',
+    'Both sides \u00b7 Closed 30 Jun 2023', 'Closed 1 Feb 2023', 'Closed 4 Apr 2022', 'Closed']);
+  check('an in-progress record with a closing date that nothing confirms is not under its year', await p.$$eval('.dl-year[data-year="lost"] .dl-row b', b => b.map(x => x.textContent).filter(x => x === '400 Sample Rd')), ['400 Sample Rd']);
+  check('a row is a link to its deal', await p.$eval('.dl-year[data-year="2024"] .dl-row', a => a.getAttribute('href')), '?id=' + D.nj);
   let body = await bodyText(p), html = await p.content();
   check('the list holds no name, no price and no tab title', [NAMES.test(html), PRICES.test(html), /SECRET TAB TITLE|tab coop|100 Example 4A/.test(html)], [false, false, false]);
   check('every value from a sheet is marked data-raw (the workspace\'s word swaps leave it alone)', await p.$$eval('.dl-row b, .dl-row small', e => e.filter(x => !x.hasAttribute('data-raw')).length), 0);
@@ -259,7 +261,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('search by a person\'s name finds nothing, and says so in the plain line', await search('Pat Sample'), { rows: [], years: [], miss: 'No deal at that address in the record.' });
   check('search by a side, a price or a tab title finds nothing', [(await search('We listed it')).rows, (await search('1250000')).rows, (await search('SECRET TAB')).rows], [[], [], []]);
   check('clearing the search brings every row back', (await search('')).rows.length, 10);
-  check('searching made no request', dealReads(t.reads).length, 1);
+  check('searching made no request', dealReads(t.reads).length, 2);
 
   // storage, the title, the Ctrl K search
   const stored = await p.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
@@ -306,10 +308,10 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await t.ctx.close();
   }
   t = await open({ who: 'owner', viewAs: 'ops-nyc' });
-  check('the owner viewing as the New York ops manager: the read is narrowed as hers would be', dealReads(t.reads).map(x => param(x, 'market')), ['in.(NYC)']);
+  check('the owner viewing as the New York ops manager: the read is narrowed as hers would be', dealReads(t.reads).map(x => param(x, 'market')), ['in.(NYC)', 'in.(NYC)']);
   await t.ctx.close();
   t = await open({ who: 'owner', viewAs: 'admin' });
-  check('the owner viewing as Jonathan: the list, with no market filter', [await has(t.page, '#dlMain'), dealReads(t.reads).map(x => param(x, 'market'))], [true, [null]]);
+  check('the owner viewing as Jonathan: the list, with no market filter', [await has(t.page, '#dlMain'), dealReads(t.reads).map(x => param(x, 'market'))], [true, [null, null]]);
   await t.ctx.close();
   // no role, an unknown role, a check that failed, the shell's 20-second fallback
   for (const [name, opts, gateWords] of [['no role', { who: 'none' }, 'Not on the team list'], ['an unknown role', { who: 'unknown' }, null], ['a failed account check', { checkFails: true }, 'Couldn\'t check your account'], ['the shell\'s 20-second fallback', { hang: true, fastFallback: true }, null]]) {
@@ -339,7 +341,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   /* ---------- an ops manager: their own markets, on the URL and on the page ---------- */
   t = await open({ who: 'ops' });
   dr = dealReads(t.reads);
-  check('a New York ops manager: the read carries market=in.(NYC), and the New Jersey record is not on the page', [dr.map(x => param(x, 'market')), (await bodyText(t.page)).includes('5 Shore Example Rd'), (await bodyText(t.page)).includes('100 Example St, 4A')], [['in.(NYC)'], false, true]);
+  check('a New York ops manager: the read carries market=in.(NYC), and the New Jersey record is not on the page', [dr.map(x => param(x, 'market')), (await bodyText(t.page)).includes('5 Shore Example Rd'), (await bodyText(t.page)).includes('100 Example St, 4A')], [['in.(NYC)', 'in.(NYC)'], false, true]);
   await t.ctx.close();
   t = await open({ who: 'opsNjFl' });
   check('a New Jersey and Florida ops manager: market=in.(NJ,FL), and only their record is drawn', [dealReads(t.reads).map(x => param(x, 'market')), await texts(t.page, '.dl-row b')], [['in.(NJ,FL)'], ['5 Shore Example Rd']]);
@@ -679,7 +681,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   p = t.page;
   const yr = async () => p.$$eval('details.dl-year', d => d.map(x => [x.querySelector('summary').textContent, x.open]));
   check('over 30 records: each year is a details reading "2024 (6)", only the newest open; the group with no date is folded too', await yr(), [['2024 (6)', true], ['2023 (7)', false], ['2022 (7)', false], ['2021 (7)', false], ['2020 (7)', false], ['No closing date (1)', false]]);
-  check('over 30 records: In progress is a plain open section with its heading, not a details', await p.$eval('.dl-year[data-year="open"]', s => [s.tagName, s.querySelector('h2').textContent, s.querySelectorAll('li').length, !!s.querySelector('summary')]), ['SECTION', 'In progress', 2, false]);
+  check('over 30 records: the in-progress sheets are a plain open section with its heading, not a details', await p.$eval('.dl-year[data-year="lost"]', s => [s.tagName, s.querySelector('h2').textContent, s.querySelectorAll('li').length, !!s.querySelector('summary')]), ['SECTION', 'No listing matches', 2, false]);
   check('over 30 records: every summary is 44px tall, and the closed years show no rows', [await p.$$eval('summary', s => s.map(x => Math.round(x.getBoundingClientRect().height))), await p.$$eval('details.dl-year:not([open]) .dl-row', r => r.filter(x => x.checkVisibility()).length)], [Array(6).fill(44), 0]);
   await p.click('summary:has-text("2023 (7)")');
   check('a year opens on its summary', (await yr()).map(x => x[1]), [true, true, false, false, false, false]);
@@ -690,6 +692,34 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('clearing the search puts the folds back as they were', await yr(), [['2024 (6)', true], ['2023 (7)', true], ['2022 (7)', false], ['2021 (7)', false], ['2020 (7)', false], ['No closing date (1)', false]]);
   check('a long list: no sideways scroll, no page errors', [await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), t.errors], [false, []]);
   await t.ctx.close();
+
+  /* ---------- the in-progress sheets by what really happened to each home (Matt, 2026-12-29) ---------- */
+  {
+    const P = (n, o) => rec('open', Object.assign({ id: id(6200 + n), source: 'nyc-progress', source_tab: 'x', side: 'list', kind: 'coop', address: n + ' Status Example St', unit: '1A', place_id: 'ps' + n }, o)), on = d => ({ on: d, planned: false });
+    const recs = [P(1), P(2), P(3), P(4, { source_tab: '4 S-1A-Secretname 2' }), P(5, { place_id: 'ps4', address: '4 Status Example St', source_tab: '4 S-1A-Secretname' }), P(6, { place_id: null, side: 'buy' }), P(7, { place_id: null }), rec('coop', { id: id(6300), closing_date: '2026-05-01' })];
+    const L = (n, stage, ms) => ({ id: 'l' + n, place_id: 'ps' + n, side: 'list', stage, milestones: ms || {} });
+    const opts = { records: recs, viewport: { width: 390, height: 844 }, query: '?view=sheets', properties: [L(1, 'Sold', { closedOn: on('2026-12-11') }), L(2, 'Live'), L(3, 'In contract', { contractOn: on('2026-10-01') }), L(4, 'In contract', { contractOn: on('2026-11-03') })], closings: [{ deal_id: id(6206), state: 'closed', closed_on: '2026-10-01' }] };
+    const seen = page => page.$$eval('.dl-year', s => s.map(x => [x.querySelector('h2').textContent, [...x.querySelectorAll('li')].map(l => l.querySelector('b').textContent + ' | ' + l.querySelector('small').textContent)]));
+    t = await open(opts); p = t.page;
+    const W = 'We listed it \u00b7 Co-op \u00b7 ';
+    check('sheets by real status: in a deal, not in one, no match, and a closed home in the year it closed', await seen(p), [
+      ['In progress', ['4 Status Example St, 1A | ' + W + 'In contract since 3 Nov 2026; which sheet isn\'t recorded', '3 Status Example St, 1A | ' + W + 'In contract since 1 Oct 2026']],
+      ['Not in a deal now', ['2 Status Example St, 1A | ' + W + 'The listing is Active']], ['No listing matches', ['7 Status Example St, 1A | We listed it \u00b7 Co-op']],
+      ['2026', ['1 Status Example St, 1A | ' + W + 'Closed 11 Dec 2026', '6 Status Example St, 1A | We brought the buyer \u00b7 Co-op \u00b7 Closed 1 Oct 2026', 'No address on the sheet | Closed 1 May 2026']]]);
+    check('a home with two sheets is there once, with a link to each, 44px tall, told apart by the tab\'s number', await p.$$eval('.dl-sheets a', a => a.map(x => [x.textContent, x.getAttribute('href'), x.getBoundingClientRect().height >= 44])), [['Sheet with no number', '?id=' + id(6205), true], ['Sheet 2', '?id=' + id(6204), true]]);
+    check('nothing else of a tab\'s name is on the page, and only those two tabs were asked for', [/Secretname/.test(await p.content()), t.reads.filter(x => /^deal_records/.test(x)).map(x => param(x, 'id')), t.errors], [false, [null, 'in.(' + id(6204) + ',' + id(6205) + ')'], []]);
+    await p.fill('#dlSearch', '4 status'); await p.waitForTimeout(80);
+    check('a search finds a home with several sheets', await p.$$eval('.dl-year li', l => l.filter(x => x.offsetParent !== null).map(x => x.querySelector('b').textContent)), ['4 Status Example St, 1A']);
+    if (SHOTS) { await p.fill('#dlSearch', ''); await p.screenshot({ path: path.join(SHOTS, 'sheets-phone.png'), fullPage: true }); }
+    await t.ctx.close();
+    t = await open(Object.assign({}, opts, { propertiesFail: true }));
+    await t.page.waitForSelector('.dl-year', { timeout: 20000 });
+    check('the listings can\'t be read: the sheets are all there, under a heading that claims nothing', (await seen(t.page).catch(() => t.page.$$eval('.dl-year > h2', h => h.map(x => x.textContent)))).slice(0, 2).map(x => Array.isArray(x) ? x[0] : x), ['In the in-progress workbook', '2026']);
+    await t.ctx.close();
+    t = await open(Object.assign({}, opts, { who: 'ops' }));
+    check('an ops manager\'s reads of the listings, the matches and the tabs carry their own market', t.reads.filter(x => /^(deal_|properties\?select=place_id)/.test(x)).map(x => param(x, 'market')), Array(4).fill('in.(NYC)'));
+    await t.ctx.close();
+  }
 
   /* ---------- the list on a phone ---------- */
   t = await open({ viewport: { width: 390, height: 844 } });

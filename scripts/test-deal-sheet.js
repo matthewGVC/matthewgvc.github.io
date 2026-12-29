@@ -56,9 +56,9 @@ check('date words, an in-progress record: closing, else in contract since, else 
   DS.dateWords({ source: 'nyc-progress', contract_date: '2026-11-03' }, fmt),
   DS.dateWords({ source: 'nyc-progress' }, fmt)], ['In progress, closing D(2027-02-03)', 'In progress, in contract since D(2026-11-03)', 'In progress']);
 check('date words, a record whose source is neither file says nothing (never "Closed")', [DS.dateWords({ source: 'elsewhere', closing_date: '2024-03-14' }, fmt), DS.dateWords({}, fmt), DS.dateWords(null, fmt), DS.dateWords({ source: 'constructor' }, fmt)], ['', '', '', '']);
-check('open words, for rows already under In progress: no repeat of the heading', [
+check('open words: a date is the sheet\'s word, not ours', [
   DS.openWords({ source: 'nyc-progress', closing_date: '2027-02-03', contract_date: '2026-11-03' }, fmt), DS.openWords({ source: 'nyc-progress', contract_date: '2026-11-03' }, fmt), DS.openWords({ source: 'nyc-progress' }, fmt)],
-  ['Closing D(2027-02-03)', 'In contract since D(2026-11-03)', '']);
+  ['The sheet says closing D(2027-02-03)', 'The sheet says contract signed D(2026-11-03)', '']);
 check('where it came from', [DS.sourceWords({ source: 'nyc-closed', source_tab: '12E' }), DS.sourceWords({ source: 'nyc-progress', source_tab: ' 100 Example 4A ' }), DS.sourceWords({ source: 'nyc-closed' }), DS.sourceWords({ source: 'elsewhere', source_tab: 'x' })],
   ['From the closed-deals sheet, tab 12E', 'From the in-progress sheet, tab 100 Example 4A', 'From the closed-deals sheet', '']);
 check('the title: address and apartment; the building\'s name when there is no address; a plain line when there is neither (never the tab)', [
@@ -69,20 +69,54 @@ check('the soft line: side, kind, date words; unknown parts are left out, not da
   ['We listed it \u00b7 Co-op \u00b7 Closed D(2024-03-14)', 'Closed D(2024-03-14)', 'Both sides']);
 check('the soft line of an in-progress record never says "In progress" (the list\'s heading does)', [
   DS.softLine({ source: 'nyc-progress', side: 'list', kind: 'coop', contract_date: '2026-11-03' }, fmt), DS.softLine({ source: 'nyc-progress', closing_date: '2027-02-03' }, fmt), DS.softLine({ source: 'nyc-progress' }, fmt)],
-  ['We listed it \u00b7 Co-op \u00b7 In contract since D(2026-11-03)', 'Closing D(2027-02-03)', '']);
+  ['We listed it \u00b7 Co-op \u00b7 The sheet says contract signed D(2026-11-03)', 'The sheet says closing D(2027-02-03)', '']);
 
 /* ---------- the groups ---------- */
 const R = (id, o) => Object.assign({ id, source: 'nyc-closed', address: id + ' Example St' }, o);
 const g = DS.groups([
   R('a', { closing_date: '2024-03-14' }), R('b', { closing_date: '2023-01-05' }), R('c', { closing_date: '2024-01-02' }), R('d', {}), R('e', { source: 'nyc-progress', contract_date: '2026-11-03' }),
   R('f', { source: 'nyc-progress', closing_date: '2027-02-03' }), R('g', { source: 'nyc-progress' }), R('h', { address: '9 Example St' }), R('i', { source: 'nyc-progress', contract_date: '2026-12-01' })]);
-check('groups: In progress first, then each year newest first, then No closing date', g.map(x => x.title), ['In progress', '2024', '2023', 'No closing date']);
-check('groups: a year keeps the order its rows came in; an in-progress record sits under In progress whatever its dates (newest contract first), never under a year', g.map(x => x.rows.map(r => r.id).join('')), ['iefg', 'ac', 'b', 'hd']);
+check('groups, with no statuses read: the in-progress records in one group named for the workbook, claiming nothing; then each year newest first, then No closing date', g.map(x => x.title), ['In the in-progress workbook', '2024', '2023', 'No closing date']);
+check('groups: a year keeps the order its rows came in; an in-progress record sits in that first group whatever its dates (newest contract first), never under a year', g.map(x => x.rows.map(r => r.id).join('')), ['iefg', 'ac', 'b', 'hd']);
 const FELL = { source: 'nyc-progress', side: 'list', kind: 'coop', contract_date: '2026-11-03', fell_at: '2026-12-29T03:30:00Z' };
 check('fell through: the New York day it did, before any other date; the soft line too; nothing without a mark', [DS.fellOn(FELL), DS.dateWords(FELL, fmt), DS.softLine(FELL, fmt), DS.fellOn({}), DS.fellOn(null), DS.fellOn({ fell_at: 'x' })],
   ['2026-12-28', 'Fell through D(2026-12-28)', DS.softLine(Object.assign({}, FELL, { fell_at: null }), fmt).split(' \u00b7 ')[0] + ' \u00b7 Co-op \u00b7 Fell through D(2026-12-28)', '', '', '']);
-check('groups: the deals that fell through come last, newest first, and are not In progress', DS.groups([R('p', { source: 'nyc-progress' }), R('q', Object.assign({}, FELL, { fell_at: '2026-10-01T12:00:00Z' })), R('r', FELL), R('s', {})]).map(x => [x.title, x.rows.map(r => r.id).join('')]), [['In progress', 'p'], ['No closing date', 's'], ['Fell through', 'rq']]);
+check('groups: the deals that fell through come last, newest first, and are not In progress', DS.groups([R('p', { source: 'nyc-progress' }), R('q', Object.assign({}, FELL, { fell_at: '2026-10-01T12:00:00Z' })), R('r', FELL), R('s', {})]).map(x => [x.title, x.rows.map(r => r.id).join('')]), [['In the in-progress workbook', 'p'], ['No closing date', 's'], ['Fell through', 'rq']]);
 check('groups: nothing in, nothing out', [DS.groups([]), DS.groups(null)], [[], []]);
+
+/* ---------- what really happened to an in-progress sheet's home ---------- */
+{
+  const P = (id, o) => Object.assign({ id, source: 'nyc-progress', side: 'list', kind: 'coop', address: id + ' Example St', place_id: 'pl-' + id }, o);
+  const L = (id, stage, ms, o) => Object.assign({ place_id: 'pl-' + id, side: 'list', stage, milestones: ms || {} }, o), on = d => ({ on: d, planned: false });
+  const rows = [P('a'), P('b'), P('c'), P('d'), P('e'), P('f'), P('g'), P('h', { side: 'buy', place_id: null }), P('i', { side: 'buy', place_id: null }), P('j', { place_id: null, contract_date: '2026-11-03' }), P('k'), P('m1', { place_id: 'pl-m' }), P('m2', { place_id: 'pl-m' }), P('n1', { place_id: 'pl-n' }), P('n2', { place_id: 'pl-n' }),
+    P('o', { contract_date: '2026-12-01' }), P('q'), P('r'), P('s', { fell_at: '2026-12-01T15:00:00Z' }), R('z', { closing_date: '2026-06-01' })];
+  const near = { listings: [L('a', 'In contract', { contractOn: on('2026-10-01') }), L('b', 'Accepted offer', { acceptedOfferOn: on('2026-12-02') }), L('c', 'Live'), L('d', 'Prep'), L('e', 'Off market', { offMarketOn: on('2026-12-14') }), L('f', 'Sold', { closedOn: on('2026-11-05') }), L('g', 'Rented'),
+    L('k', 'Sold', { closedOn: on('2016-12-15') }, { side: 'buy' }), L('m', 'In contract', { contractOn: on('2026-11-03') }), L('n', 'Sold', { closedOn: on('2026-12-11') }), L('o', 'Sold', { closedOn: on('2020-01-01') }), L('q', 'Sold', { closedOn: on('2019-01-01') }), L('q', 'In contract', { contractOn: on('2026-12-03') }), L('r', 'Live'), L('r', 'Sold')],
+    closings: [{ deal_id: 'h', state: 'closed', closed_on: '2026-10-01' }, { deal_id: 'i', state: 'contract', closed_on: null }] };
+  const st = DS.statuses(rows, near), say = id => [st[id].is, DS.statusWords(st[id], fmt)];
+  check('status: the listing\'s own stage and day', ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(say), [['on', 'In contract since D(2026-10-01)'], ['on', 'Offer accepted D(2026-12-02)'], ['off', 'The listing is Active'], ['off', 'The listing is in prep'], ['off', 'Off the market since D(2026-12-14)'], ['closed', 'Closed D(2026-11-05)'], ['closed', 'Rented, no date on the listing']]);
+  check('status: with no listing, the track record\'s own match', ['h', 'i'].map(say), [['closed', 'Closed D(2026-10-01)'], ['on', 'In contract']]);
+  check('status: never a guess: no place, a listing on the other side, a contract signed after that closing, two listings that disagree', ['j', 'k', 'o', 'r'].map(id => st[id].is), Array(4).fill('unknown'));
+  check('status: two listings at a home, one of them in a deal: that one', say('q'), ['on', 'In contract since D(2026-12-03)']);
+  check('status: a home with several sheets says its own status, and that the sheet isn\'t known', [say('m1'), say('n2')], [['on', 'In contract since D(2026-11-03); which sheet isn\'t recorded'], ['closed', 'Closed D(2026-12-11); which sheet isn\'t recorded']]);
+  check('status: none for a deal that fell through, nor for the closed file', [st.s, st.z], [undefined, undefined]);
+  const gs = DS.groups(rows, st);
+  check('groups: in a deal now (newest first), not in one, no listing; a closed home\'s sheet is in the year it closed, newest first', gs.map(x => [x.title, x.rows.map(r => r.id).join(' ')]),
+    [['In progress', 'q b m1 m2 a i'], ['Not in a deal now', 'c d e'], ['No listing matches', 'j k o r'], ['2026', 'n1 n2 f h z'], ['No closing date', 'g'], ['Fell through', 's']]);
+  check('groups: every record is in one group, once', gs.reduce((n, x) => n + x.rows.length, 0), rows.length);
+  check('homes: one home\'s sheets together, everything else alone', DS.homes(gs[0].rows, st, fmt).map(h => h.map(r => r.id).join('+')), ['q', 'b', 'm1+m2', 'a', 'i']);
+  check('the soft line says the real status; one with no match keeps the sheet\'s own date', [DS.softLine(rows[5], fmt, st.f), DS.softLine(rows[9], fmt, st.j)], ['We listed it \u00b7 Co-op \u00b7 Closed D(2026-11-05)', 'We listed it \u00b7 Co-op \u00b7 The sheet says contract signed D(2026-11-03)']);
+  {
+    const one = (r, o) => { const x = DS.statusOf(r, o); return [x.is, DS.statusWords(x, fmt)]; }, c = [{ deal_id: 'a', state: 'closed', closed_on: '2026-05-01' }], a = P('a');
+    check('status: a rental says nothing about a sale sheet; a pitch is no listing', [one(a, { listings: [L('a', 'Rented', {}, { kind: 'rental' })] }), one(a, { listings: [L('a', 'Pitch')] }), one(a, { listings: [L('a', 'Live', {}, { kind: 'rental' }), L('a', 'In contract', {}, { kind: 'sale' })] })], [['unknown', 'The home\'s only listing is a rental'], ['unknown', ''], ['on', 'In contract']]);
+    check('status: a closing that names the sheet beats a later listing', [one(a, { listings: [L('a', 'Live')], closings: c }), one(a, { listings: [L('a', 'Sold'), L('a', 'Prep')], closings: c })], Array(2).fill(['closed', 'Closed D(2026-05-01)']));
+    const two = [a, P('a2', { place_id: 'pl-a', address: 'a Example St' })], s2 = DS.statuses(two, { listings: [L('a', 'Sold', { closedOn: on('2026-05-01') })], closings: c });
+    check('status: two sheets, and the track record names one: that one closed, the other says another did', ['a', 'a2'].map(k => DS.statusWords(s2[k], fmt)), ['Closed D(2026-05-01)', 'Another sheet for this home closed']);
+    const mix = [P('u', { place_id: 'pp' }), P('v', { place_id: 'pp', side: 'buy' }), P('w', { place_id: 'pp' })];
+    check('homes: sheets of one home that say different things keep their own rows', DS.homes(mix, {}, fmt).map(h => h.map(r => r.id).join('+')), ['u+w', 'v']);
+  }
+  check('a tab\'s number, and nothing else of its name', ['100 E1-10C-Sample 4', '100 E1-10C-Sample 3 - Other', '200 E2-17A - Sample', '200 E2-17A-Sample 01', '52 E4 - 10 - Sample', '', null].map(DS.tabNumber), ['4', '3', '', '1', '', '', '']);
+}
 
 /* ---------- the search: an address, never a person ---------- */
 const REC = { address: '12 West 9 Street', unit: '4A', property_name: 'Example House', side: 'list' };

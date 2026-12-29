@@ -22,7 +22,10 @@
      the track record   deal_closings, the columns in TRACK below, 1,000 a page and three pages at most (past that it says
                 the total is partial), and the buildings' names. For an agent and marketing: team_track_record() alone, read the same way.
      the map    team_deal_points(): an address's key and where it is, nothing about its deals (assets/js/track-map.js draws it)
-     the list   deal_records, the thirteen light columns in LIST below: no price, no terms, no person. Newest 1,000.
+     the list   deal_records, the thirteen light columns in LIST below: no price, no terms, no person. Newest 1,000. Then, for the
+                in-progress sheets alone, what their homes' listings and the track record say now (properties: stage and dates;
+                deal_closings: state and day), and, where one home has several sheets, those sheets' tab names: a tab's name holds a client's,
+                so only the number in it is ever drawn. The blank form's own tab (TEMPLATE) is not a deal and is not asked for.
      one deal   that record (DEAL below), and only when it came back, its deal_parties (PEOPLE below).
    The id in the address must be shaped like a uuid or nothing is read.
 
@@ -245,28 +248,41 @@
 
   /* ---------- the deal sheets' list ---------- */
   var BACK_TRACK = '<a class="ds-back" id="dlBack" href="./">Back to the track record</a>';
-  function rowHtml(DS, r) {
-    var soft = DS.softLine(r, fmt);
-    return '<li><a class="dl-row" href="?id=' + encodeURIComponent(r.id) + '">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</a></li>';
+  // a sheet of a home that has several, by the number the team gave its tab
+  function sheetWords(X, r) { var t = X.tabs[r.id]; return t ? 'Sheet ' + t : t === '' ? 'Sheet with no number' : ''; }
+  function rowHtml(DS, r, X) {
+    var soft = [sheetWords(X, r), DS.softLine(r, fmt, (X.sts || {})[r.id])].filter(Boolean).join(' \u00b7 ');
+    return '<li data-id="' + esc(r.id) + '"><a class="dl-row" href="?id=' + encodeURIComponent(r.id) + '">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</a></li>';
   }
-  function yearHtml(DS, g, fold, open) {
-    var items = '<ul>' + g.rows.map(function (r) { return rowHtml(DS, r); }).join('') + '</ul>';
+  /* one home with several in-progress sheets: the home once, then a link to each, told apart by the number the team gave its tab */
+  function homeHtml(DS, rows, X) {
+    var r = rows[0], n = function (x) { return +X.tabs[x.id] || 0; };
+    var word = function (x) { return sheetWords(X, x) || 'Deal sheet'; };
+    var links = rows.slice().sort(function (a, b) { return n(a) - n(b); }).map(function (x, i, all) {
+      var same = all.filter(function (y) { return word(y) === word(x); });   // two with one name are counted, so no two links read the same
+      return '<a href="?id=' + encodeURIComponent(x.id) + '">' + word(x) + (same.length > 1 ? ' (' + (same.indexOf(x) + 1) + ' of ' + same.length + ')' : '') + '</a>';
+    }).join('');
+    return '<li data-id="' + esc(r.id) + '" class="dl-home"><div class="dl-row">' + raw('b', '', DS.title(r)) + raw('small', '', DS.softLine(r, fmt, (X.sts || {})[r.id])) + '</div><div class="dl-sheets">' + links + '</div></li>';
+  }
+  function yearHtml(DS, g, X, fold, open) {
+    var items = '<ul>' + DS.homes(g.rows, X.sts, fmt).map(function (h) { return h.length > 1 ? homeHtml(DS, h, X) : rowHtml(DS, h[0], X); }).join('') + '</ul>';
     if (!fold) return '<section class="dl-year" data-year="' + esc(g.key) + '"><h2>' + esc(g.title) + '</h2>' + items + '</section>';
     return '<details class="dl-year" data-year="' + esc(g.key) + '"' + (open ? ' open' : '') + '><summary>' + esc(g.title + ' (' + g.rows.length + ')') + '</summary>' + items + '</details>';
   }
-  function listHtml(DS, rows) {
-    var groups = DS.groups(rows), fold = rows.length > FOLD_AT, newest = true;
+  var PLAIN = ['open', 'off', 'lost'];   // always open, and no fold
+  function listHtml(DS, rows, X) {
+    var groups = DS.groups(rows, X.sts), fold = rows.length > FOLD_AT, newest = true;
     return '<div class="dl dl-screen" id="dlMain">' + BACK_TRACK + '<header class="dl-head"><h1>Deal sheets</h1>' +
       '<label class="sr" for="dlSearch">Search an address</label>' +
       '<input class="inp dl-search" id="dlSearch" type="search" placeholder="Search an address" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">' +
       '</header>' +
       (rows.length >= CAP ? '<p class="dl-note" id="dlCap">Showing the newest 1,000.</p>' : '') +
       (groups.length ? groups.map(function (g) {
-        // over 30 records each year folds (native details), the newest year open; In progress is always open and is no fold
-        if (g.key === 'open') return yearHtml(DS, g, false);
+        // over 30 records each year folds (native details), the newest year open; the in-progress sheets are always open and are no fold
+        if (PLAIN.indexOf(g.key) !== -1) return yearHtml(DS, g, X, false);
         var open = fold && newest && g.key !== 'none';
         if (open) newest = false;
-        return yearHtml(DS, g, fold, open);
+        return yearHtml(DS, g, X, fold, open);
       }).join('') : '<p class="dl-note" id="dlEmpty">No deal records yet.</p>') +
       '<p class="dl-note" id="dlNoMatch" role="status" hidden>No deal at that address in the record.</p></div>' +
       printLine('Deal records are not printed from this list.');
@@ -287,14 +303,30 @@
       host.querySelectorAll('.dl-year').forEach(function (sec) {
         var shown = 0;
         sec.querySelectorAll('li').forEach(function (li) {
-          var id = decodeURIComponent((li.firstChild.getAttribute('href') || '').slice(4));
-          var on = DS.matches(byId[id], q, norm);
+          var on = DS.matches(byId[li.getAttribute('data-id')], q, norm);
           li.hidden = !on; if (on) shown++;
         });
         sec.hidden = !shown; if (shown) any = true;
       });
       if (miss) miss.hidden = any || !rows.length;
     });
+  }
+  /* what the in-progress sheets' homes say now: { sts, tabs }. Any trouble costs the statuses, never the list */
+  function statusNow(DS, rows, mp) {
+    var mine = rows.filter(function (r) { return r.source === 'nyc-progress' && !DS.fellOn(r) && DS.isId(r.id); }), at = {}, X = { sts: null, tabs: {} };
+    if (!mine.length) return Promise.resolve({ sts: {}, tabs: {} });
+    mine.forEach(function (r) { if (r.place_id) (at[r.place_id] = at[r.place_id] || []).push(r.id); });
+    var places = Object.keys(at), twins = [].concat.apply([], places.filter(function (p) { return at[p].length > 1; }).map(function (p) { return at[p]; }));
+    var many = function (a) { return 'in.(' + a.map(encodeURIComponent).join(',') + ')'; };
+    return Promise.all([
+      places.length ? rest('/properties?select=place_id,side,kind,stage,milestones&place_id=' + many(places) + mp) : [],
+      rest('/deal_closings?select=deal_id,state,closed_on&deal_id=' + many(mine.map(function (r) { return r.id; })) + mp),
+      twins.length ? rest('/deal_records?select=id,source_tab&id=' + many(twins) + mp).catch(function () { return []; }) : []
+    ]).then(function (a) {
+      X.sts = DS.statuses(rows, { listings: a[0] || [], closings: a[1] || [] });
+      (a[2] || []).forEach(function (t) { X.tabs[t.id] = DS.tabNumber(t.source_tab); });
+      return X;
+    }, function () { return X; });
   }
   function list(host, S) {
     var DS = global.GVC_DEAL_SHEET, mp = DS.marketPart(S);
@@ -305,12 +337,14 @@
       return Promise.resolve({ view: 'list', rows: 0 });
     }
     global.GVC_SKEL.show(host, 'row', 8);
-    return rest('/deal_records?select=' + LIST + KEPT + '&order=closing_date.desc.nullslast&limit=' + CAP + mp).then(function (rows) {
+    return rest('/deal_records?select=' + LIST + KEPT + '&source_tab=neq.TEMPLATE&order=closing_date.desc.nullslast&limit=' + CAP + mp).then(function (rows) {
       rows = (rows || []).filter(function (r) { return r && kept(r) && (S.markets === null || S.markets.indexOf(r.market) !== -1); }).slice(0, CAP);
-      host.removeAttribute('aria-busy');
-      host.innerHTML = listHtml(DS, rows);
-      wireSearch(host, DS, rows);
-      return { view: 'list', rows: rows.length };
+      return statusNow(DS, rows, mp).then(function (X) {
+        host.removeAttribute('aria-busy');
+        host.innerHTML = listHtml(DS, rows, X);
+        wireSearch(host, DS, rows);
+        return { view: 'list', rows: rows.length };
+      });
     }, function () {
       host.removeAttribute('aria-busy');
       host.innerHTML = failedHtml('The deal records couldn\'t load.');

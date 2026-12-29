@@ -18,7 +18,7 @@
 
    Everything the tests put in the temporary folder goes in one folder made for the run, which is deleted
    when the run ends or is stopped (scripts/run-tests-temp.js). A failed test's own folder is kept, and
-   where it is is printed under the failure.
+   the end of the run says where.
 
    Which test covers which file is worked out from the tests themselves (scripts/run-tests-map.js):
    the files a test requires or names, the pages it opens and the scripts and styles
@@ -212,7 +212,7 @@ function runOne(job, env) {
   console.log('\n' + (failed.length ? failed.length + ' FAILED: ' + failed.map(r => r.name).join(', ') : 'All ' + results.length + ' passed') +
     '. ' + checks + ' checks. ' + (wall / 1000).toFixed(0) + 's wall clock (' + (sum / 1000).toFixed(0) + 's if run one after another).');
   if (left.kept.length) console.log('\nThe failed tests\' temporary files are kept; delete them when you are done:\n' + left.kept.map(d => '  ' + d).join('\n'));
-  if (!left.clean) console.log('\nSome of this run\'s temporary files are still in use. They are tried again for a minute: ' + tmp.dir);
+  if (!left.clean) console.log('\nSome of this run\'s temporary files are still there. If this folder is still there in a few minutes, delete it: ' + tmp.dir);
   const live = {};
   for (const r of results) for (const l of r.out.split('\n')) if (l.startsWith(ASKED)) (live[l.slice(ASKED.length).trim()] = live[l.slice(ASKED.length).trim()] || new Set()).add(r.name);
   if (Object.keys(live).length) {

@@ -32,26 +32,28 @@ function drop(p, link) {
   try { fs.unlinkSync(p); }
   catch (e) {
     if (gone(e)) return true;
-    if (link) return false;
-    try { fs.chmodSync(p, 0o666); fs.unlinkSync(p); } catch (e2) { return gone(e2); }   // a read-only file on Windows
+    try {
+      if (link) fs.rmdirSync(p);                             // takes away a link to a folder; a real folder with anything in it is refused
+      else { fs.chmodSync(p, 0o666); fs.unlinkSync(p); }     // a read-only file on Windows
+    } catch (e2) { return gone(e2); }
   }
   return true;
 }
 
-/* empties and removes a folder; true when nothing is left of it */
+/* One thing in a folder, as the folder's own listing gives it. Both the listing and lstat are asked whether it is a link:
+   for a junction to a whole drive (\\\\?\\Volume{...}) lstat says plain folder, and only the listing says link. */
+function remove(dir, entry) {
+  const p = path.join(dir, entry.name);
+  let s; try { s = fs.lstatSync(p); } catch (e) { return gone(e); }
+  if (entry.isSymbolicLink() || s.isSymbolicLink()) return drop(p, true);
+  return s.isDirectory() ? removeTree(p) : drop(p);
+}
+
+/* empties and removes a real folder; true when nothing is left of it */
 function removeTree(dir) {
   let all = true, list;
-  try {
-    const s = fs.lstatSync(dir);
-    if (s.isSymbolicLink()) return drop(dir, true);
-    if (!s.isDirectory()) return drop(dir);
-    list = fs.readdirSync(dir);
-  } catch (e) { return gone(e); }
-  for (const n of list) {
-    const p = path.join(dir, n);
-    let s; try { s = fs.lstatSync(p); } catch (e) { if (!gone(e)) all = false; continue; }
-    if (!(s.isSymbolicLink() ? drop(p, true) : s.isDirectory() ? removeTree(p) : drop(p))) all = false;
-  }
+  try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return gone(e); }
+  for (const e of list) if (!remove(dir, e)) all = false;
   if (!all) return false;
   try { fs.rmdirSync(dir); } catch (e) { return gone(e); }
   return true;
@@ -64,14 +66,15 @@ function clean(dir, id, keep) {
   if (now === null || now !== id) return true;    // gone already, or no longer the folder this run made: not ours to touch
   if (!keep.length) return removeTree(dir);
   let all = true;
-  for (const n of fs.readdirSync(dir)) if (!keep.includes(n) && !removeTree(path.join(dir, n))) all = false;
+  let list; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return gone(e); }
+  for (const e of list) if (!keep.includes(e.name) && !remove(dir, e)) all = false;
   return all;
 }
 
 function open() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-run-')), id = idOf(dir);
-  // detached: Ctrl+C in the run's window doesn't reach it
-  spawn(process.execPath, [__filename, '--start', dir, id, String(process.pid)], { detached: true, windowsHide: true, stdio: 'ignore' })
+  // detached: Ctrl+C in the run's window doesn't reach it. In the temp folder: it never holds the repo's folder open.
+  spawn(process.execPath, [__filename, '--start', dir, id, String(process.pid)], { cwd: os.tmpdir(), detached: true, windowsHide: true, stdio: 'ignore' })
     .on('error', () => {}).unref();
   return {
     dir,

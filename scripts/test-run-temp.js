@@ -69,6 +69,13 @@ const link = (target, at) => fs.symlinkSync(target, at, 'junction');
     check('no id, no deleting', [T.clean(taken, undefined, []), T.clean(taken, 'null', []), fs.existsSync(path.join(taken, 'f.txt'))], [true, true, true]);
     check('the right folder goes', [T.clean(taken, T.idOf(taken), []), fs.existsSync(taken)], [true, false]);
   }
+  if (process.platform === 'win32') {
+    // a junction that names the drive by its id: lstat calls it a plain folder
+    const vol = require('child_process').spawnSync('mountvol', [path.parse(outside).root, '/L'], { encoding: 'utf8', windowsHide: true }).stdout.trim();
+    const d = path.join(HOME, 'by-volume'), at = path.join(d, 'to-outside'); fs.mkdirSync(d);
+    link(vol + fs.realpathSync.native(outside).slice(path.parse(outside).root.length), at);
+    check('a link that names the drive by its id is a link too', [/^\\\\\?\\Volume/.test(vol), fs.existsSync(path.join(at, 'deep', 'precious.txt')), T.removeTree(d), fs.existsSync(d), fs.existsSync(precious)], [true, true, true, false, true]);
+  }
   check('everything a link pointed to is whole', fs.readFileSync(precious, 'utf8'), 'keep me');
   T.removeTree(HOME);
   console.log(pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

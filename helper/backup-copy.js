@@ -3,7 +3,7 @@
    for the night it holds, with that nightly (backup\) and the docs folder
    (docs\), which exists nowhere else, in a private folder of the owner's own Google Drive.
 
-     copyOff({ exportsDir, docsDir, dest, home?, now? })
+     copyOff({ exportsDir, docsDir, dest, home?, now?, waits? })
        → { ok, off, where, error, warnings, skipped, removed }      never throws
 
    Only the public key is on this PC (backup-key.json in the helper's home, made
@@ -14,7 +14,7 @@
    the backup and the copy). Folders dated after today are ignored.
 
    The zip is made in memory and checked there, encrypted, written as
-   <name>.gvcbackup.tmp, read back (its hash matched), then renamed. The plain
+   <name>.gvcbackup.tmp, read back (byte for byte), then renamed. The plain
    zip is never written to any disk. How to open one: restore-backup.js --open.
    Kept: the 14 newest and the first of each month for 12 months, by the same
    rule as the folders (backup.js). Only files with exactly those two names are
@@ -97,8 +97,18 @@ function makeZip(entries) {
   return Buffer.concat(parts.concat(dir, end));
 }
 
+/* does the file hold exactly these bytes? Google Drive can show a new file cut short for a moment (5 of 8 writes on 2026-12-29, all whole 0.2 s later),
+   so a wrong answer is looked at again after each wait. A file still wrong at the last look is wrong. */
+async function readsBack(file, bytes, waits) {
+  for (const ms of waits || [0, 500, 1000, 2000, 5000, 10000]) {
+    if (ms) await new Promise(done => setTimeout(done, ms));
+    if (bytes.equals(await fs.promises.readFile(file))) return true;
+  }
+  return false;
+}
+
 /* one nightly folder and the docs, sealed into one file */
-async function sealFolder(dir, docsDir, file, key, result) {
+async function sealFolder(dir, docsDir, file, key, result, waits) {
   const list = { files: [], skipped: [] };
   if (inHome(real(dir))) throw new Error('A backup is never read from the helper\'s own folder.');
   walk(dir, 'backup', list);
@@ -113,9 +123,9 @@ async function sealFolder(dir, docsDir, file, key, result) {
   const inside = readZip(zip);
   if (inside.length !== entries.length || inside.some((e, i) => e.name !== entries[i].name || !e.data.equals(entries[i].data)))
     throw new Error('The zip did not read back as it was made.');
-  const sealed = sealCopy(zip, key), sha = b => crypto.createHash('sha256').update(b).digest('hex');
+  const sealed = sealCopy(zip, key);
   await fs.promises.writeFile(part, sealed);
-  if (sha(await fs.promises.readFile(part)) !== sha(sealed)) throw new Error('The file on Drive is not what was written.');
+  if (!await readsBack(part, sealed, waits)) throw new Error('The file on Drive is not what was written.');
   await fs.promises.rename(part, file);
 }
 
@@ -141,7 +151,7 @@ async function copyOff(o) {
     fs.mkdirSync(dest, { recursive: true });
     fs.readdirSync(dest).filter(f => PART.test(f)).forEach(f => fs.rmSync(path.join(dest, f), { force: true }));
     for (const n of wanted) {
-      await sealFolder(path.join(o.exportsDir, n), o.docsDir, fileOf(n), key, result);
+      await sealFolder(path.join(o.exportsDir, n), o.docsDir, fileOf(n), key, result, o.waits);
       result.where = fileOf(n);
     }
     result.ok = true;

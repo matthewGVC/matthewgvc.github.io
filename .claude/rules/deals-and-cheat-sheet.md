@@ -47,7 +47,8 @@ managers; an ops manager reads their own markets only, on the page and in the da
 the foot of **All dates** for the same people (`assets/js/job-page/deal-link.js`); another deal at the same place (`other` there: the other side, closed before the listing began, or dated 60 days after it closed) never sits there, only in the Deals card or in a small card, **Past deals here**. The gate comes before every read, nothing from the
 tables goes into storage or the Ctrl K search, and nothing is exported. A deal's page has **Print the transaction sheet** for the same
 people: one US Letter page for the deal's attorneys, printed through the browser (`sheetForPrint` in `assets/js/deal-sheet.js` decides every
-line; the print styles are in `assets/css/deals.css`). The workspace keeps no copy and no log of a print. Because the page is sent outside
+line; the print styles are in `assets/css/deals.css`). An iPhone or iPad keeps its own page margins, so both this sheet and the printed Cheat Sheet have a smaller
+size only their browsers use (`@supports (-webkit-touch-callout:none)`; measured from a real print preview, 2026-12-29); change the page's size and the tests' iPhone page must still be one page. The workspace keeps no copy and no log of a print. Because the page is sent outside
 the team, a seller or purchaser prints by name only, nobody's cell or home number prints, and commission, referral, the asking price, the
 listing's number and date and the team's progress dates never print: each term's `sent` flag in `TERMS` says so, and a new term needs one.
 `scripts/test-deals-readers.js` lists the only files allowed to name the tables (the page and the listing line are the only two readers); don't add one without a reason. A person's Social

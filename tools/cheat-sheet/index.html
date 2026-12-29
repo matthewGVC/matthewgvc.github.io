@@ -43,6 +43,11 @@
 .cs-empty{margin:auto;text-align:center;font:400 12pt/1.5 var(--body);max-width:5in;}
 .cs-empty b{display:block;font:400 18pt var(--serif);margin-bottom:.1in;}
 #jobLink{display:inline-block;margin-top:8px;font:700 11px var(--sans);color:var(--ink);}
+/* an iPhone or iPad keeps its own margins, so a full-size page runs on to a second one: there it is set to fit inside them (the same as the
+   transaction sheet, assets/css/deals.css) */
+@supports (-webkit-touch-callout:none){
+  @media print{ body{--print-scale:.83} .page-wrap{margin:0 auto !important} }
+}
 .cs-check{display:flex;gap:8px;align-items:center;font:400 12px var(--sans);color:var(--ink);margin-top:10px;}
 </style>
 </head>

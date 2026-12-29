@@ -398,7 +398,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       check('every value from the sheet is marked data-raw', await p.$$eval('.ds-head h1, .ds-sub, .ds-sec dd, .ds-name span:not(.ds-ours), .ds-firm, .ds-addr, .ds-lines a, .ds-v, #dsFrom', e => e.filter(x => !x.closest('[data-raw]')).length), 0);
       check('nothing to copy, export or edit with: no input, and one button only, the print button', [await p.$$eval('#dsMain input, #dsMain textarea, #dsMain select', e => e.length), await p.$$eval('#dsMain button', e => e.map(x => x.id))], [0, ['dsPrint']]);
       check('the print button: its words, in the header after the title, with one soft line beneath that is not a sub line', await p.$eval('#dsPrint', b => [b.textContent, b.type, !!b.closest('.ds-head'), b.closest('.ds-head').firstElementChild.className, b.parentElement.querySelector('p').textContent, b.parentElement.querySelector('p').className]),
-        ['Print the transaction sheet', 'button', true, 'ds-headline', 'Choose Save as PDF to send it. Set Margins to None.', 'ds-hint']);
+        ['Print the transaction sheet', 'button', true, 'ds-headline', 'Choose Save as PDF to send it.', 'ds-hint']);
       for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
         await p.setViewportSize(vp);
         check('the print button reads as the page\'s one action at ' + vp.width + ' wide: 44px tall, a navy 1px outline, navy words, no fill, the corners of the workspace\'s buttons', await p.$eval('#dsPrint', b => { const c = getComputedStyle(b); return [Math.round(b.getBoundingClientRect().height), c.borderTopWidth, c.borderTopColor, c.color, c.backgroundColor, c.borderTopLeftRadius]; }), [44, '1px', 'rgb(0, 39, 58)', 'rgb(0, 39, 58)', 'rgba(0, 0, 0, 0)', vp.width > 720 ? '999px' : '12px']);
@@ -564,6 +564,22 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('a sparse deal: its three lines are the strip, three figures sharing the row, and two term rows beneath (maintenance and the contingency)', [await p.$$eval('.ts-fig', e => e.map(x => [x.querySelector('dt').textContent, x.querySelector('dd').textContent])), await p.$$eval('.ts-row', e => e.length), await p.$$eval('.ts-fig', e => { const w = e.map(x => Math.round(x.getBoundingClientRect().width)); return Math.max(...w) - Math.min(...w) <= 1; })], [[['Sale price', '$985,000'], ['Contract signed', '20 Nov 2026'], ['Closing', '12 Feb 2027']], 2, true]);
   if (SHOTS) { fs.writeFileSync(path.join(SHOTS, 'ts-sparse.pdf'), thin.pdf); await p.screenshot({ path: path.join(SHOTS, 'ts-sparse.png') }); }
   await t.ctx.close();
+  /* an iPhone keeps its own margins and lays the page out 7.5in by about 9.25in (measured from a print preview, 2026-12-29). The paper here is that
+     size, and the iPhone's own rules are switched on by hand: this browser doesn't know -webkit-touch-callout */
+  const asPhone = (page, on) => page.evaluate(([css, on]) => {
+    document.querySelectorAll('link[href*="deals.css"], #asPhone').forEach(x => x.remove());
+    const s = document.createElement('style'); s.id = 'asPhone';
+    s.textContent = (on ? css.replace('@supports (-webkit-touch-callout:none)', '@supports (display:block)') : css).replace('@page{size:letter portrait;margin:0}', '@page{size:7.5in 9.25in;margin:0}');
+    document.head.appendChild(s);
+  }, [fs.readFileSync(path.join(__dirname, '..', 'assets', 'css', 'deals.css'), 'utf8'), on]);
+  for (const key of ['thin', 'edge18', 'edge30', 'full', 'edgelong']) {
+    t = await open(sheetOpts(key));
+    const pages = [];
+    for (const on of [false, true]) { await asPhone(t.page, on);
+      const pdf = await pdfOf(t.page); pages.push(pdf.pages); if (SHOTS && on) fs.writeFileSync(path.join(SHOTS, 'ts-iphone-' + key + '.pdf'), pdf.pdf); }
+    check('from an iPhone, ' + key + ': the full-size sheet would run on to a second page, the iPhone\'s own size keeps it on one', pages, [2, 1]);
+    await t.ctx.close();
+  }
   for (const [key, fit] of [['edge18', 'roomy'], ['edge30', 'even']]) {
     t = await open(sheetOpts(key));
     const edge = await pdfOf(t.page);

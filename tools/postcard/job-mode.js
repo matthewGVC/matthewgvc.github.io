@@ -76,7 +76,7 @@
       read.photos.forEach(function (p) { fileOf[keyOf(p.name, p.src)] = { path: p.path, modified: p.modified || null }; });
       s.photos = read.photos.map(function (p) {
         var c = crops[p.path] || {};
-        return { url: p.src, name: p.name, x: Number.isFinite(+c.x) ? +c.x : 50, y: Number.isFinite(+c.y) ? +c.y : 50, w: p.w || 0, staged: c.staged || '' };
+        return { url: p.src, name: p.name, x: Number.isFinite(+c.x) ? +c.x : 50, y: Number.isFinite(+c.y) ? +c.y : 50, w: p.w || 0, staged: c.staged || J.stagedByName(p.path) };
       });
       B.set(s);
       lock();

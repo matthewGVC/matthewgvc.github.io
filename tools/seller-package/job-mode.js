@@ -96,7 +96,7 @@
       s.photos = read.photos.map(function (p) {
         var prev = byPath(saved.photos, p.path), id = idFor(prev);
         pathOf[id] = { path: p.path, modified: p.modified || null };
-        return { id: id, name: p.name, url: p.src, role: prev && prev.role ? prev.role : 'auto', staged: (prev && prev.staged) || '' };
+        return { id: id, name: p.name, url: p.src, role: prev && prev.role ? prev.role : 'auto', staged: (prev && prev.staged) || J.stagedByName(p.path) };
       });
       mapRead = read.map || null;
       if (mapRead) s.map = { name: mapRead.path.split('/').pop(), url: mapRead.src };

@@ -367,6 +367,9 @@
     });
   }
 
+  /* an iPhone or iPad: its print screen has a share button and no "Save as PDF" */
+  function onApple() { return !!(global.CSS && global.CSS.supports && global.CSS.supports('-webkit-touch-callout', 'none')); }
+
   function dealHtml(DS, d, people, from, preview) {
     var t = d.terms && typeof d.terms === 'object' ? d.terms : {};
     var named = has(d.address);   // the building's name is the title when there is no address: it is not said twice
@@ -378,7 +381,7 @@
     return '<article class="ds dl-screen" id="dsMain" data-deal="' + esc(d.id) + '"><a class="ds-back" id="dsBack" href="' + (from === 'record' ? './">Back to the track record' : '?view=sheets">Back to the deal sheets') + '</a>' +
       '<header class="ds-head"><div class="ds-headline">' + raw('h1', '', title) + (sub ? raw('p', 'ds-sub', sub) : '') + fellHtml(DS, d, preview) + '</div>' +
         (d.fell_at ? '' : '<div class="ds-print"><button class="b" type="button" id="dsPrint">Print the transaction sheet</button>' +
-        '<p class="ds-hint">Choose Save as PDF to send it. Set Margins to None.</p></div>') + '</header>' +
+        '<p class="ds-hint">' + (onApple() ? 'To send it, tap the share button on the print screen.' : 'Choose Save as PDF to send it.') + '</p></div>') + '</header>' +
       (head.length ? '<section class="ds-sec ds-deal" id="dsDeal"><h2>The deal</h2><dl>' + head.map(function (x) { return '<div class="ds-fact" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') +
       (ppl || terms.length ? '<div class="ds-cols">' + ppl +
         (terms.length ? '<section class="ds-sec ds-terms" id="dsTerms"><h2>Terms and dates</h2><dl>' + terms.map(function (x) { return '<div class="ds-row" data-term="' + esc(x[0]) + '"><dt>' + esc(x[1]) + '</dt>' + raw('dd', '', x[2]) + '</div>'; }).join('') + '</dl></section>' : '') + '</div>' : '') +

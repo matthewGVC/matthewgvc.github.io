@@ -75,7 +75,7 @@
       s.images = read.photos.map(function (p) {
         var prev = byPath(saved.images, p.path), id = idFor(prev);
         pathOf[id] = { path: p.path, modified: p.modified || null };
-        return { id: id, name: p.name, url: p.src, ar: p.h ? p.w / p.h : 1.5, role: prev && prev.role ? prev.role : 'auto', staged: (prev && prev.staged) || '' };
+        return { id: id, name: p.name, url: p.src, ar: p.h ? p.w / p.h : 1.5, role: prev && prev.role ? prev.role : 'auto', staged: (prev && prev.staged) || J.stagedByName(p.path) };
       });
       s.floorplans = read.plans.map(function (p, i) {
         var prev = byPath(saved.floorplans, p.path), id = idFor(prev);

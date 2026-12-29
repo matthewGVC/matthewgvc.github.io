@@ -290,3 +290,9 @@ details .tr-row{padding-right:24px}   /* prices end where the group's total ends
   /* last, because every font shorthand above resets it: copied or searched PDF text reads "Office", not a ligature */
   html body .ts,html body .ts *{font-variant-ligatures:none}
 }
+/* An iPhone or iPad keeps its own margins whatever @page says, and prints the page 7.5in wide by about 9.25in high (measured from a print
+   preview, 2026-12-29): the full-height sheet ran on to a second page with only the footer on it. There it is set a little smaller and ends
+   where that page does. Only their browsers know -webkit-touch-callout. */
+@supports (-webkit-touch-callout:none){
+  @media print{ .ts{zoom:.88;min-height:10.2in;padding:.22in .4in .2in} }
+}

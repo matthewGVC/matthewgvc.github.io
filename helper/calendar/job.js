@@ -331,7 +331,10 @@ async function runCalendar(o) {
   async function decide(g) {
     const hit = seen.get(g.key);
     const fixed = hit && hit.answered === 'work' ? 'yes' : hit && hit.answered === 'personal' ? 'no' : null;
-    if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return null;   // not asked again
+    /* Matt said "work" to an event that isn't on the page (never stored, or hidden by a second look, 0071; read afresh, since the
+       rows in memory may be a day old): it goes on */
+    const offPage = async () => { const r = store.byKey(g.key) && (await client.select('calendar_events', { event_key: g.key }))[0]; return !r || !!r.hidden_at; };
+    if (hit && seen.fresh(g) && !(fixed === 'yes' && await offPage())) return null;   // not asked again
     if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
     let v;

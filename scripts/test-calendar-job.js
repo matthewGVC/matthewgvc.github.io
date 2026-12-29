@@ -714,6 +714,18 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, 'no'));
     check('two readings: a stored event retitled goes when they differ', [titles(x), listed(x)], [[], 1]);
 
+    /* hidden by the second look (0071): Matt's "work" on his list shows it again, whatever the rows in memory say */
+    x = setup('two-hidden', [mk('a', 'Budget review', 60)]);
+    const memo = {};
+    await go(x, says(x.b, 'yes'), { memo });
+    const hidden = x.d.T.calendar_events[0]; hidden.hidden_at = iso(0);
+    Review.addUnsure(x.h, { key: hidden.event_key, title: hidden.title, copies: [{ calendar: 'NYC - All', event: { id: 'a', start: { dateTime: iso(60) }, end: { dateTime: iso(90) } } }] });
+    await go(x, says(x.b, 'yes'), { memo });
+    check('hidden: an ordinary run leaves it hidden', !!x.d.T.calendar_events[0].hidden_at, true);
+    { const sn = createSeen(cfgFor(x.h)); sn.answer(hidden.event_key, 'work'); sn.save(); require('../helper/calendar/read.js').savePending(x.h, [{ calendar: 'NYC - All', eventId: 'a', updated: null, start: iso(60) }]); }
+    await go(x, says(x.b, 'no'), { memo });
+    check('hidden: Matt\'s "work" shows it again, and it leaves his list', [x.d.T.calendar_events.length, x.d.T.calendar_events[0].hidden_at, listed(x)], [1, null, 0]);
+
     x = setup('two-none', [mk('a', 'Budget review', 60)]);
     check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);
     const src2 = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');

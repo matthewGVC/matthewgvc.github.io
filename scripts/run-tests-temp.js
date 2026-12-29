@@ -41,7 +41,7 @@ function drop(p, link) {
 }
 
 /* One thing in a folder, as the folder's own listing gives it. Both the listing and lstat are asked whether it is a link:
-   for a junction to a whole drive (\\\\?\\Volume{...}) lstat says plain folder, and only the listing says link. */
+   for a junction to a whole drive (\\?\Volume{...}) lstat says plain folder, and only the listing says link. */
 function remove(dir, entry) {
   const p = path.join(dir, entry.name);
   let s; try { s = fs.lstatSync(p); } catch (e) { return gone(e); }

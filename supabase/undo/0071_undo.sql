@@ -1,6 +1,7 @@
 -- ============================================================
 -- 0071 UNDO: no more hidden events. A row still hidden would show to the whole team again, so those are DELETED first (each is still in Google and in
---   the backup). tv_board is 0037's again. Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
+--   the backup). First put the desktop app back to a version from before 0071 and restart it: helper/weekly-report.js and helper/weekly/team.js ask for
+--   hidden_at by name and would leave the showings out of the weekly emails. tv_board is 0037's again. Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================
 do $$ begin
   if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'calendar_events' and column_name = 'hidden_at') then

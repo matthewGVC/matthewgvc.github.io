@@ -60,13 +60,16 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-hidden-'));
   { const home = path.join(HOME, 'down'); fs.mkdirSync(home); let n = 0;
     check('three failures in a row end the run', [await L.look({ rows, places: [], file: path.join(home, 'l.json'), ask: async () => { n++; throw new Error('down'); }, usage: createUsage(home), max: 100, now: NOW }), n], ['three questions failed in a row', 3]); }
   const wrote = [], client = { update: async (t, m, patch) => { wrote.push([t, m.event_key, Object.keys(patch).join()]); } };
-  const h = await L.hide({ rows, said: JSON.parse(read(file)), feedback: new Set(['fb']), client, home: HOME, now: NOW });
+  const h = await L.hide({ rows, said: JSON.parse(read(file)), feedback: new Set(['fb']), his: {}, client, home: HOME, now: NOW });
   check('it hides only what wasn\'t called work, and leaves a linked one and one with feedback', [h, wrote], [{ hidden: 1, left: 2 }, [['calendar_events', 'party', 'hidden_at']]]);
   check('the hidden one waits on Matt\'s list, with its copies', Review.load(HOME).items.map(i => [i.key, i.copies]), [['party', [{ calendar: 'NYC - All', eventId: 'e-party' }]]]);
 
+  check('one Matt called work is not hidden, the first time or again', await L.hide({ rows, said: JSON.parse(read(file)), feedback: new Set(['fb']), his: { party: 'work' }, client, home: HOME, now: NOW }), { hidden: 0, left: 3 });
+  check('times are asked about in New York hours, summer and winter', [L.localTime('2026-12-30T23:00:00+00:00'), L.localTime('2026-07-01T22:30:00Z')], ['2026-12-30T18:00:00-05:00', '2026-07-01T18:30:00-04:00']);
+
   /* ----- shown again ----- */
-  const built = existing => Store.buildRow({ group: { key: 'k', copies: [{ calendar: 'c', event: { id: 'x', summary: 'Budget review', start: { dateTime: at(1) }, end: { dateTime: at(2) } } }] }, verdict: { kind: 'other_work' }, existing });
-  check('an event called work again is shown again; any other write leaves the mark out', [built({ hidden_at: at(0) }).hidden_at, 'hidden_at' in built({ hidden_at: null }), 'hidden_at' in built(null)], [null, false, false]);
+  const built = (existing, show) => Store.buildRow({ show, group: { key: 'k', copies: [{ calendar: 'c', event: { id: 'x', summary: 'Budget review', start: { dateTime: at(1) }, end: { dateTime: at(2) } } }] }, verdict: { kind: 'other_work' }, existing });
+  check('Matt\'s work shows it again; any other write leaves the mark alone', [built({ hidden_at: at(0) }, true).hidden_at, 'hidden_at' in built({ hidden_at: at(0) }), 'hidden_at' in built({ hidden_at: null }, true), 'hidden_at' in built(null, true)], [null, false, false, false]);
 
   await db.close(); fs.rmSync(HOME, { recursive: true, force: true });
   if (failures.length) { console.log(failures.join('\n') + '\n'); console.log('calendar hidden: ' + failures.length + ' FAILED, ' + pass + ' passed'); process.exit(1); }

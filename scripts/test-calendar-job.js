@@ -714,17 +714,27 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, 'no'));
     check('two readings: a stored event retitled goes when they differ', [titles(x), listed(x)], [[], 1]);
 
-    /* hidden by the second look (0071): Matt's "work" on his list shows it again, whatever the rows in memory say */
-    x = setup('two-hidden', [mk('a', 'Budget review', 60)]);
-    const memo = {};
-    await go(x, says(x.b, 'yes'), { memo });
-    const hidden = x.d.T.calendar_events[0]; hidden.hidden_at = iso(0);
-    Review.addUnsure(x.h, { key: hidden.event_key, title: hidden.title, copies: [{ calendar: 'NYC - All', event: { id: 'a', start: { dateTime: iso(60) }, end: { dateTime: iso(90) } } }] });
-    await go(x, says(x.b, 'yes'), { memo });
-    check('hidden: an ordinary run leaves it hidden', !!x.d.T.calendar_events[0].hidden_at, true);
-    { const sn = createSeen(cfgFor(x.h)); sn.answer(hidden.event_key, 'work', Review.load(x.h).items[0]); sn.save(); require('../helper/calendar/read.js').savePending(x.h, [{ calendar: 'NYC - All', eventId: 'a', updated: null, start: iso(60) }]); }
-    await go(x, says(x.b, 'no'), { memo });
-    check('hidden: Matt\'s "work" shows it again, and it leaves his list', [x.d.T.calendar_events.length, x.d.T.calendar_events[0].hidden_at, listed(x)], [1, null, 0]);
+    /* hidden by the second look (0071): only Matt's "work" shows it again. The page's title is tidied, so not Google's word for word */
+    { const Look = require('./calendar-second-look.js'), Rv = require('../helper/calendar/review.js'), Rd = require('../helper/calendar/read.js'), upd = n => new Date(NOW + n * 60000).toISOString();
+      const hideIt = async x => { const T = x.d.T.calendar_events; await Look.hide({ rows: T, said: { [Look.idOf(T[0])]: { work: 'no' } }, feedback: new Set(), his: {}, home: x.h, now: NOW, client: { update: async (t, m, p) => { Object.assign(T.find(r => r.event_key === m.event_key), p); } } }); };
+      const sayWork = async x => { const it = Rv.load(x.h).items[0], api = Rv.createApi({ cfg: cfgFor(x.h), db: { select: async () => [{ user_id: 'u', role: 'owner', active: true }] }, fetch: async () => ({ ok: true, json: async () => ({ id: 'u' }) }) }); await api.answer({ token: 't', key: it.key, work: true }); };
+      const hid = x => x.d.T.calendar_events.map(r => !!r.hidden_at);
+      for (const [name, title, extra] of [['plain', 'Budget review', {}], ['money', 'Offer review 2M', {}], ['invite', 'Synced invitation: Weekly Sync @ Mon Dec 14, 2026 (a@example.com)', {}], ['space', 'Team call', { location: 'Main office ' }]]) {
+        x = setup('two-hidden-' + name, [mk('a', title, 60, extra)]); const memo = {};
+        await go(x, says(x.b, 'yes'), { memo }); await hideIt(x); await go(x, says(x.b, 'yes'), { memo });
+        check('hidden: an ordinary run leaves it hidden, on his list (' + name + ')', [hid(x), listed(x)], [[true], 1]);
+        await sayWork(x); await go(x, says(x.b, 'no'), { memo });
+        check('hidden: Matt\'s "work" shows it again, and it leaves his list (' + name + ')', [hid(x), listed(x)], [[false], 0]);
+        x.g.put('c-all', mk('a', title, 90, Object.assign({ updated: upd(1) }, extra))); await go(x, says(x.b, 'no'), { memo });
+        check('hidden: moved after that, his answer still holds (' + name + ')', [hid(x), listed(x)], [[false], 0]);
+      }
+      x = setup('two-hidden-moved', [mk('a', 'Budget review', 60)]); const memo = {};
+      await go(x, says(x.b, 'yes'), { memo }); await hideIt(x);
+      x.g.put('c-all', mk('a', 'Budget review', 90, { updated: upd(1) })); await go(x, says(x.b, 'yes'), { memo });
+      check('hidden: moved in Google, both readers say work: still hidden, still on his list', [hid(x), listed(x)], [[true], 1]);
+      x.g.put('c-all', mk('a', 'Budget review', 90, { updated: upd(2) })); x.g.put('c-master', mk('b', 'Budget review with Sam', 90)); await go(x, says(x.b, 'yes'), { memo });
+      check('hidden: it never comes back inside another at the same time', x.d.T.calendar_events.filter(r => !r.hidden_at).map(r => r.copies.map(c => c.eventId)), [['b']]);
+    }
 
     /* the second model turned down: the first goes on, what it calls work waits, and nothing else stops for the day */
     x = setup('two-refused', [mk('a', 'Budget review', 60), mk('b', 'Dentist', 5 * DAY), mk('c', 'Planning call', 6 * DAY), mk('d', 'Maybe the Smith thing', 7 * DAY)]);

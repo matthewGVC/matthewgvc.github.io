@@ -4,7 +4,7 @@
      node scripts/calendar-second-look.js --ask [--max 100]   asks, upcoming first; carries on where it stopped
      node scripts/calendar-second-look.js                     the counts so far
      node scripts/calendar-second-look.js --titles            the ones not called work, for this PC's screen only
-     node scripts/calendar-second-look.js --hide              hides those (migration 0071 must be on)
+     node scripts/calendar-second-look.js --hide              hides those (migration 0071 on, the desktop app stopped)
 
    They were stored on one model's word; job.js now wants two (readTwice). The first said work already, so only the second
    (classify.js SECOND_MODEL) is asked, about the event as the page shows it, once per title and place. It asks through this PC's
@@ -12,16 +12,22 @@
    desktop app's own (helper/usage.js). A question that fails is not asked again in the same run.
 
    --hide deletes nothing: the row gets hidden_at and goes on Matt's own review list, where "work" shows it again. A row a
-   person linked, or that has feedback, is left alone and counted. The answers (exports\calendar-second-look.json) hold no titles.
+   person linked, one with feedback, or one Matt has called work is left alone and counted. The answers (exports\calendar-second-look.json) hold no titles.
    ============================================================ */
 'use strict';
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
-const C = require('../helper/calendar/classify.js'), M = require('../helper/calendar/match.js'), Review = require('../helper/calendar/review.js');
+const C = require('../helper/calendar/classify.js'), M = require('../helper/calendar/match.js'), Review = require('../helper/calendar/review.js'), Store = require('../helper/calendar/store.js');
 
 const JOB = 'calendar second look', DAY_LIMIT = 150, SPARE = 10;
 const idOf = r => crypto.createHash('sha1').update(JSON.stringify([r.title, r.location || ''])).digest('hex').slice(0, 24);
+/* the time as Google writes it, in New York's own hours: the model is asked about 6 PM, not 23:00 */
+function localTime(iso) {
+  const d = new Date(iso), p = {}; new Intl.DateTimeFormat('en-US', { timeZone: Store.NEW_YORK, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  const wall = p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':' + p.minute + ':' + p.second, off = Math.round((Date.parse(wall + 'Z') - Math.floor(d / 1000) * 1000) / 3600000);
+  return wall + (off < 0 ? '-' : '+') + String(Math.abs(off)).padStart(2, '0') + ':00';
+}
 const groupOf = r => ({ key: r.event_key, title: r.title, siblings: [], copies: r.copies.map(c => ({ calendar: c.calendar, event: { id: c.eventId, summary: r.title, location: r.location || '',
-  start: r.all_day ? { date: r.starts_at.slice(0, 10) } : { dateTime: r.starts_at }, end: r.ends_at ? (r.all_day ? { date: r.ends_at.slice(0, 10) } : { dateTime: r.ends_at }) : null } })) });
+  start: r.all_day ? { date: r.starts_at.slice(0, 10) } : { dateTime: localTime(r.starts_at) }, end: r.ends_at ? (r.all_day ? { date: r.ends_at.slice(0, 10) } : { dateTime: localTime(r.ends_at) }) : null } })) });
 /* what is still to come, the soonest first; then the past, the latest first */
 function inOrder(rows, now) {
   const t = r => Date.parse(r.starts_at), ahead = r => t(r) >= now;
@@ -53,14 +59,14 @@ async function look(o) {
   return null;
 }
 
-/* o: { rows, said, feedback: Set of event_key, client, home, now } → { hidden, left } */
+/* o: { rows, said, feedback: Set of event_key, his: Matt's answers by event_key, client, home, now } → { hidden, left } */
 async function hide(o) {
   const out = { hidden: 0, left: 0 };
   for (const r of o.rows) {
     const a = o.said[idOf(r)];
     if (!a || a.work === 'yes' || r.hidden_at) continue;
-    if (r.match_source === 'person' || o.feedback.has(r.event_key)) { out.left++; continue; }
-    Review.addUnsure(o.home, groupOf(r));
+    if (r.match_source === 'person' || o.feedback.has(r.event_key) || o.his[r.event_key] === 'work') { out.left++; continue; }
+    Review.addUnsure(o.home, groupOf(r), true);
     await o.client.update('calendar_events', { event_key: r.event_key }, { hidden_at: new Date(o.now).toISOString() });
     out.hidden++;
   }
@@ -81,10 +87,10 @@ async function main() {
     console.log(why ? 'Stopped: ' + why : 'Every event has an answer');
   }
   const said = load(file);
-  if (has('hide')) console.log('Hidden and left alone:', await hide({ rows, said, client, home: cfg.home, now, feedback: new Set((await client.select('showing_feedback', {}, 'event_key')).map(f => f.event_key)) }));
+  if (has('hide')) console.log('Hidden and left alone:', await hide({ rows: await client.select('calendar_events'), his: C.createSeen(cfg).answers(), said, client, home: cfg.home, now, feedback: new Set((await client.select('showing_feedback', {}, 'event_key')).map(f => f.event_key)) }));
   if (has('titles')) inOrder(rows, now).forEach(r => { const a = said[idOf(r)]; if (a && a.work !== 'yes') console.log('  title: [' + a.work + (Date.parse(r.starts_at) >= now ? ', upcoming' : '') + '] ' + r.title + (r.location ? ' | ' + r.location : '')); });
   console.log(tally(has('hide') ? await client.select('calendar_events') : rows, said));
 }
 
-module.exports = { look, hide, inOrder, idOf, groupOf, tally, JOB };
+module.exports = { localTime, look, hide, inOrder, idOf, groupOf, tally, JOB };
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1); });

@@ -44,13 +44,14 @@ function drop(p, link) {
    for a junction to a whole drive (\\?\Volume{...}) lstat says plain folder, and only the listing says link. */
 function remove(dir, entry) {
   const p = path.join(dir, entry.name);
+  if (entry.isSymbolicLink()) return drop(p, true);          // first: lstat finds nothing at a drive link that points nowhere
   let s; try { s = fs.lstatSync(p); } catch (e) { return gone(e); }
-  if (entry.isSymbolicLink() || s.isSymbolicLink()) return drop(p, true);
-  return s.isDirectory() ? removeTree(p) : drop(p);
+  if (s.isSymbolicLink()) return drop(p, true);
+  return s.isDirectory() ? empty(p) : drop(p);
 }
 
-/* empties and removes a real folder; true when nothing is left of it */
-function removeTree(dir) {
+/* empties and removes a folder already known to be a real one; true when nothing is left of it */
+function empty(dir) {
   let all = true, list;
   try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return gone(e); }
   for (const e of list) if (!remove(dir, e)) all = false;
@@ -59,12 +60,19 @@ function removeTree(dir) {
   return true;
 }
 
+/* the same for any path, looked up in its parent's listing first, so a link is only taken away */
+function removeTree(dir) {
+  const parent = path.dirname(dir), name = path.basename(dir);
+  let entry; try { entry = fs.readdirSync(parent, { withFileTypes: true }).find(e => e.name === name); } catch (e) { return gone(e); }
+  return !entry || remove(parent, entry);
+}
+
 /* one try at the run's folder: true when only what is kept is left. `id` is what the folder was when it was made. */
 function clean(dir, id, keep) {
   if (!NAME.test(path.basename(dir))) return true;
   const now = idOf(dir);
   if (now === null || now !== id) return true;    // gone already, or no longer the folder this run made: not ours to touch
-  if (!keep.length) return removeTree(dir);
+  if (!keep.length) return empty(dir);
   let all = true;
   let list; try { list = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return gone(e); }
   for (const e of list) if (!keep.includes(e.name) && !remove(dir, e)) all = false;

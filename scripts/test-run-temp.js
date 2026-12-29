@@ -75,6 +75,10 @@ const link = (target, at) => fs.symlinkSync(target, at, 'junction');
     const d = path.join(HOME, 'by-volume'), at = path.join(d, 'to-outside'); fs.mkdirSync(d);
     link(vol + fs.realpathSync.native(outside).slice(path.parse(outside).root.length), at);
     check('a link that names the drive by its id is a link too', [/^\\\\\?\\Volume/.test(vol), fs.existsSync(path.join(at, 'deep', 'precious.txt')), T.removeTree(d), fs.existsSync(d), fs.existsSync(precious)], [true, true, true, false, true]);
+    fs.mkdirSync(d); link(vol + 'no-such-gvc-folder', path.join(d, 'to-nothing'));
+    check('one that points nowhere is taken away as well', [fs.readdirSync(d).length, T.removeTree(d), fs.existsSync(d)], [1, true, false]);
+    const itself = path.join(HOME, 'itself'); link(vol + fs.realpathSync.native(outside).slice(path.parse(outside).root.length), itself);
+    check('asked to remove a link itself, it takes only the link', [T.removeTree(itself), fs.readdirSync(HOME).includes('itself'), fs.existsSync(precious)], [true, false, true]);
   }
   check('everything a link pointed to is whole', fs.readFileSync(precious, 'utf8'), 'keep me');
   T.removeTree(HOME);

@@ -184,11 +184,12 @@ function calendarJobs(cfg, client, usage, opts) {
   const { createCalendar } = require('./calendar/google.js');
   const cal = createCalendar(cfg, { fetch: opts && opts.fetch });
   if (!cal.ready()) return {};
-  const { makeAsk } = require('./calendar/classify.js');
+  const { makeAsk, DEFAULT_MODEL, SECOND_MODEL, SECOND_TIMEOUT_MS } = require('./calendar/classify.js'), { withBackup } = require('./claude-via.js');
+  const first = withBackup(makeAsk(cfg), { model: DEFAULT_MODEL }), second = withBackup(makeAsk(cfg, { model: SECOND_MODEL, timeoutMs: SECOND_TIMEOUT_MS }), { model: SECOND_MODEL });
   const memo = {};   // the stored rows and the places, kept between runs (job.js STORE_MS)
   /* while claude-via.json sends the questions through the PC's Claude Code, the calendar job rests (claude-via.js) */
   const resting = () => require('./claude-via.js').readVia(cfg.home || require('./config.js').home()).cli;
-  return { calendar: () => (resting() ? Promise.resolve(null) : require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), memo, usage })) };
+  return { calendar: () => (resting() ? Promise.resolve(null) : require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: first, second, memo, usage })) };
 }
 
 /* the leads job (stage 11d): only when fub.json exists, checked by name (the file is opened only inside fub/read.js).
@@ -315,6 +316,7 @@ async function startRunner(cfg, look) {
   /* the guard on paid questions to Claude and the daily usage line (helper/usage.js) */
   const usage = require('./usage.js').createUsage(cfg.home, {
     claudeADay: () => require('./claude-via.js').readVia(cfg.home).claudeADay,
+    onNote: what => console.log('usage: ' + what),
     /* one sync_runs row (kind 'usage', not ok) when the questions stop for the day: the Errors page shows it to Matt */
     onStop: why => { const at = new Date().toISOString(); console.log('usage: ' + why); client.insert('sync_runs', { kind: 'usage', started_at: at, finished_at: at, ok: false, errors: [{ detail: why }] }).catch(() => {}); }
   });

@@ -1,10 +1,13 @@
 /* ============================================================
    THE CALENDAR JOB (stage 10, Task 5): read → group → Claude's verdict (cached) → store.
 
-     const counts = await runCalendar({ cfg, client, cal, ask, now?, clock?, budgetMs?, log? })
+     const counts = await runCalendar({ cfg, client, cal, ask, second, now?, clock?, budgetMs?, log? })
         cfg     the helper's config (home, anthropicKey…); client: supabase.js's; cal: google.js's createCalendar
         ask     classify.js makeAsk(cfg), or null without the Anthropic key: then the job returns
                 { aborted: 'No Anthropic key in the helper config' } and the runner records a failed run
+        second  the same for classify.js SECOND_MODEL: an event `ask` calls work is stored only when `second`, shown the event
+                and not the first answer, calls it work too (readTwice). Left out only by tests of the rest of the job;
+                null (no second reader to be had) aborts the run like a missing key: nothing is stored on one reading
         → { read, asked, work, personal, unsure, removed, waiting }   counts only; one line with these
                 goes to the log. Titles never do.
 
@@ -75,6 +78,7 @@ const CHUNK = 48;           // refs taken from the queue each round (extended to
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once
 const CALENDAR_A_DAY = 120;   // the calendar's own share of the 300 questions a day (helper/usage.js): the folder guesses always have the rest
+const SECOND_TRIES = 3;     // slow second readings, one a run, before the event is left unsure
 const ASK_PARALLEL = 4;     // Claude calls in flight at once
 
 /* run fn over items with at most `n` in flight; the first error stops new work and is thrown once the rest settle */
@@ -94,10 +98,11 @@ async function pool(items, n, fn) {
 function limited(n, fn) {
   let live = 0; const waiting = [];
   const go = () => { while (live < n && waiting.length) { live++; const w = waiting.shift(); w(); } };
-  return (...args) => new Promise((resolve, reject) => {
-    waiting.push(() => { Promise.resolve().then(() => fn(...args)).then(resolve, reject).then(() => { live--; go(); }); });
+  const wrap = f => (...args) => new Promise((resolve, reject) => {
+    waiting.push(() => { Promise.resolve().then(() => f(...args)).then(resolve, reject).then(() => { live--; go(); }); });
     go();
   });
+  return fn.backup ? Object.assign(wrap(fn), { backup: wrap(fn.backup) }) : wrap(fn);   // the backup (usage.js) shares the turns
 }
 
 /* a chain: each task starts when the one before it has finished (database writes one at a time) */
@@ -116,7 +121,7 @@ function tzOf(market) { return (MARKETS.get(market) || {}).timeZone || Store.NEW
 
 async function runCalendar(o) {
   const cfg = o.cfg, home = cfg.home, client = o.client, cal = o.cal;
-  if (!o.ask) return { aborted: 'No Anthropic key in the helper config' };
+  if (!o.ask || o.second === null) return { aborted: 'No Anthropic key in the helper config' };
   const clock = o.clock || Date.now, budget = o.budgetMs || BUDGET_MS;
   let started = clock();
   const over = () => clock() - started >= budget;
@@ -129,21 +134,31 @@ async function runCalendar(o) {
   let stopped = null;   // why no more questions go out this run
   const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
   const spent = () => { const u = usage.status(); return !!u.blocked || (u.jobs.calendar || 0) >= own; };
-  const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
-  const ask = async (prompt, schema) => {
+  /* when only the second reader is down or not allowed, the first goes on: what it calls work waits (`waits`) for the next run */
+  const waiting = { down: null, refs: new Set() }, refOf = c => c.calendar + '/' + ((c.event || {}).id || c.eventId);
+  const hold = g => g.copies.forEach(c => waiting.refs.add(refOf(c)));   // stays queued, not looked at again this run
+  const asker = (guarded, isSecond) => async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
+    if (isSecond && waiting.down) throw Object.assign(new Error(waiting.down), { waits: true });
     if (spent()) {
       stopped = 'the calendar\'s ' + own + ' questions for today are used; the rest wait for tomorrow';
       throw Object.assign(new Error(stopped), { stopAsking: true });
     }
     try { return await guarded(prompt, schema); }
     catch (e) {
-      if (e && e.stopAsking) { stopped = e.message; throw e; }
+      if (e && e.stopAsking && !e.alone) { stopped = e.message; throw e; }
       if (!e || e.unusable || /in time/.test(e.message || '')) throw e;
+      if (isSecond) {
+        waiting.down = e.alone ? e.message : 'the second reading could not be asked (' + String(e.message || e).slice(0, 80).replace(/\s+/g, ' ') + '); what needs it waits for the next run';
+        throw Object.assign(new Error(waiting.down), { waits: true });
+      }
       stopped = 'Claude could not be asked (' + String(e.message || e).slice(0, 80).replace(/\s+/g, ' ') + '); the events wait for the next run';
       throw Object.assign(new Error(stopped), { stopAsking: true });
     }
   };
+  /* both readers count as the calendar's: one limit for the two */
+  const ask = asker(usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar'));
+  const second = o.second ? asker(usage.guard(limited(ASK_PARALLEL, o.second), 'calendar', { alone: 'the second reading of calendar events' }), true) : null;
   const locked = serial();
   const counts = { read: 0, asked: 0, series: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
@@ -263,7 +278,8 @@ async function runCalendar(o) {
 
   /* A repeating meeting comes from Google as one event per date. Its dates share one answer: the first is asked
      about, and the others (same series, same title and place written on it) take that answer without a paid
-     call. An unsure answer is not shared, so each such date still reaches Claude and Matt's list as before.
+     call. An answer the first reader wasn't sure of is not shared, so each such date still reaches Claude and Matt's list;
+     one the two readers disagreed on is, so each date reaches Matt's list without being asked about again.
      The key holds no title, only a hash of it. Dates asked about in the same run wait for the one call. */
   const seriesOf = g => {
     const e = g.copies.map(eventOf).find(x => x && x.recurringEventId);
@@ -276,34 +292,60 @@ async function runCalendar(o) {
     if (s.placeId && place === -1) return null;   // the place it named isn't offered for this date: ask
     return { work: s.work, kind: s.kind, cancelled: s.cancelled, place, sameEvent: true, agentInitials: s.agentInitials || '' };
   };
-  async function seriesVerdict(g, cands) {
+  /* Only an event both readers call work is work. The second reader gets the same question and nothing of the first's
+     answer; when it says anything else the event is unsure, so it goes to Matt's list and never to the page. When it can't
+     answer (slow, down, or the day's questions are used) the error goes up, nothing is stored and the event stays queued;
+     the first answer is kept by a hash of the question, so the next run asks only the second. Three slow answers in three
+     runs, or one that can't be used, end it: unsure. A group Matt has already called work needs no second reading. */
+  async function readTwice(g, cands, fixed) {
+    const id = second ? crypto.createHash('sha1').update(C.promptFor(g, cands)).digest('hex').slice(0, 24) : null;
+    const held = second && seen.half(id);
+    let v;
+    if (held) v = held.v;
+    else { counts.asked++; v = await C.verdict({ ask, group: g, candidates: cands }); }
+    if (!second || v.work !== 'yes' || fixed === 'yes' || (g.sameStart && !v.sameEvent)) return v;
+    if (!held) seen.recordHalf(id, v);
+    let v2;
+    try { counts.asked++; v2 = await C.verdict({ ask: second, group: g, candidates: cands }); }
+    catch (e) {
+      const slow = e && !e.stopAsking && /in time/.test(e.message || '');
+      if (!(e && e.unusable) && !(slow && seen.halfFailed(id) >= SECOND_TRIES)) throw e;
+      v2 = { work: 'unsure' };
+    }
+    seen.dropHalf(id);
+    if (g.sameStart && !v2.sameEvent) return Object.assign({}, v, { sameEvent: false });   // not one event to both: each is read on its own
+    return v2.work === 'yes' ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
+  }
+  /* an answer the other dates of a repeating meeting may take: "work" only once both readers said so */
+  const shareable = v => !!v && (v.twice || v.work === 'no' || (v.work === 'yes' && !second));
+  async function seriesVerdict(g, cands, fixed) {
     const key = seriesOf(g);
-    const askNow = () => { counts.asked++; return C.verdict({ ask, group: g, candidates: cands }); };
+    const askNow = () => readTwice(g, cands, fixed);
     if (!key) return askNow();
-    const known = fromSeries(seen.series(key), cands);
+    const stored = seen.series(key), known = shareable(stored) ? fromSeries(stored, cands) : null;
     if (known) { counts.series++; return known; }
     if (seriesAsks.has(key)) {
-      const first = await seriesAsks.get(key).catch(() => null);
-      const shared = first && first.work !== 'unsure' ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
+      const first = await seriesAsks.get(key).catch(e => { if (e && (e.waits || e.stopAsking)) throw e; return null; });
+      const shared = shareable(first) ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
       if (shared) { counts.series++; return shared; }
       return askNow();
     }
     const p = askNow().then(v => Object.assign({}, v, { placeId: v.place >= 0 && cands[v.place] ? cands[v.place].id : null }));
     seriesAsks.set(key, p);
     const v = await p;
-    if (v.work !== 'unsure') seen.recordSeries(key, { work: v.work, kind: v.kind, cancelled: v.cancelled, placeId: v.placeId, agentInitials: v.agentInitials });
+    if (shareable(v)) seen.recordSeries(key, { work: v.work, twice: !!v.twice, kind: v.kind, cancelled: v.cancelled, placeId: v.placeId, agentInitials: v.agentInitials });
     return v;
   }
 
   /* the verdict for one group: returns its write half, or null when it is cached */
   async function decide(g) {
     const hit = seen.get(g.key);
-    const fixed = hit && hit.answered === 'work' ? 'yes' : hit && hit.answered === 'personal' ? 'no' : null;
+    const said = hit && seen.answerFor(g), fixed = said === 'work' ? 'yes' : said === 'personal' ? 'no' : null;
     if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return null;   // not asked again
     if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
     let v;
-    try { v = await seriesVerdict(g, cands); }
+    try { v = await seriesVerdict(g, cands, fixed); }
     catch (e) {
       if (!e || !e.unusable) throw e;
       /* no usable answer, and asking again would give the same: Matt's list gets it (his own earlier answer still stands) */
@@ -319,7 +361,12 @@ async function runCalendar(o) {
      Returns the write halves, in order. */
   async function each(cluster) {
     const writes = [];
-    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
+    for (const x of cluster) {
+      let w;
+      try { w = await decide(Object.assign({}, x, { sameStart: false })); }
+      catch (e) { if (!e || !e.waits) throw e; hold(x); continue; }   // only this one waits
+      if (w) writes.push(w);
+    }
     return writes;
   }
   async function decideCluster(cluster) {
@@ -335,17 +382,20 @@ async function runCalendar(o) {
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
         siblings: Object.keys(sibs).map(k => sibs[k]), title: cluster[0].title, work: null, sameStart: true, sameStartWith: [] };
       const cands = M.candidates(merged, await getPlaces(), { agentIds: agentsOf(merged, null) });
-      counts.asked++;
+      /* what Matt said about each. "Work" from him stands for the whole set only when he said it of every one: his answer
+         about one event never publishes another's title */
+      const answers = cluster.map(x => seen.answerFor(x)), said = uniq(answers), whole = answers.every(Boolean) && said.length === 1;
       let v = null;
-      try { v = await C.verdict({ ask, group: merged, candidates: cands }); }
+      try { v = await readTwice(merged, cands, whole && said[0] === 'work' ? 'yes' : null); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
-        /* Matt's own answer stands, and goes with the event; if he gave two different ones they stay apart */
-        const said = Array.from(new Set(cluster.map(x => (seen.get(x.key) || {}).answered).filter(Boolean)));
+        /* Matt's own answer stands; if he gave two different ones, or the readers don't agree with a "work" he gave to part of it, they stay apart */
         if (said.length > 1) return each(cluster);
-        const work = said.length ? (said[0] === 'work' ? 'yes' : 'no') : v.work;
+        const his = said.length ? (said[0] === 'work' ? 'yes' : 'no') : null;
+        if (his === 'yes' && !whole && v.work !== 'yes') return each(cluster);
+        const work = his || v.work;
         if (touched.size && work !== 'yes') return each(cluster);   // never takes away a row people worked on
-        if (said.length) seen.answer(merged.key, said[0]);
+        if (whole || his === 'no') seen.answer(merged.key, said[0], C.shownAs(merged));
         merged.sameStart = false;
         const w = work === 'yes' ? await readyWork(merged, v, cands) : null;
         return [async () => {
@@ -371,7 +421,7 @@ async function runCalendar(o) {
       }
       if (homes.size === 1) homes.forEach((s, id) => homes.set(id, s.concat(noHome)));   // "GK: Showing" with no place on it
       const sets = Array.from(homes.values()).concat(Array.from(titles.values())).filter(s => s.length > 1 && s.length < cluster.length);
-      for (const s of sets) { writes.push(...await decideCluster(s)); cluster = cluster.filter(x => s.indexOf(x) === -1); }
+      for (const s of sets) { try { writes.push(...await decideCluster(s)); } catch (e) { if (!e || !e.waits) throw e; s.forEach(hold); } cluster = cluster.filter(x => s.indexOf(x) === -1); }
     }
     return writes.concat(await each(cluster));
   }
@@ -438,11 +488,11 @@ async function runCalendar(o) {
     log('calendar: stored events outside the window were taken out: ' + far.length + ' more than 60 days ahead (each comes back when it is within 60 days), ' + old.length + ' that started more than 3 months ago');
   }
 
-  /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking. A new time
+  /* no questions left today, or the second reader can't be asked: a stored event that was moved or called off shows so within the hour, without asking. A new time
      counts once every copy has it (one still at the old time may only be waiting for the office sync), and nothing here takes
      "cancelled" off: only Claude does. What changed also waits in the queue for its question. */
   async function plainFacts() {
-    if (!spent()) return;
+    if (!spent() && !waiting.refs.size) return;
     const rows = new Map();
     loadPending(home).forEach(p => {
       const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
@@ -529,9 +579,9 @@ async function runCalendar(o) {
     if ((!workable(pending, nowMs()).length || spent()) && !over()) await readGoogle();
 
     for (let guard = 0; guard < 1000 && !over(); guard++) {
-      pending = orderPending(loadPending(home), nowMs());
+      pending = orderPending(loadPending(home), nowMs()).filter(p => p.removed || !waiting.refs.has(refOf(p)));
       if (!pending.length) {
-        if (dropped && !didRead && !over()) { await readGoogle(); continue; }   // only removals were left: now the full read
+        if ((dropped || waiting.refs.size) && !didRead && !over()) { await readGoogle(); continue; }   // only removals were left: now the full read
         break;
       }
 
@@ -580,11 +630,12 @@ async function runCalendar(o) {
           try {
             writes = cluster.length === 1 && !cluster[0].sameStart ? [await decide(cluster[0])].filter(Boolean) : await decideCluster(cluster);
           } catch (e) {
+            if (e && e.waits) { cluster.forEach(hold); return; }   // the rest go on
             if (/in time/.test(e.message || '') || (e && e.stopAsking)) { slow = true; return; }   // Claude was slow, down, or today's limit is used: the group stays queued
             throw e;
           }
           await locked(async () => { for (const w of writes) await w(); });
-          cluster.forEach(x => x.copies.forEach(c => done.push({ calendar: c.calendar, eventId: c.event.id })));
+          cluster.forEach(x => x.copies.forEach(c => { if (!waiting.refs.has(refOf(c))) done.push({ calendar: c.calendar, eventId: c.event.id }); }));
         });
       } catch (e) { flush(); throw e; }
       flush();
@@ -600,7 +651,7 @@ async function runCalendar(o) {
     try { flush(); } catch (e) { /* the run's own error is the one to report */ }
   }
 
-  if (stopped) log('calendar: ' + stopped);
+  if (stopped || waiting.down) log('calendar: ' + (stopped || waiting.down));
   const left = loadPending(home), now = nowMs();
   counts.waiting = workable(left, now).length;
   const later = left.length - counts.waiting;

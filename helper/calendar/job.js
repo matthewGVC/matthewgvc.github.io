@@ -261,7 +261,7 @@ async function runCalendar(o) {
     else kept = hasVisitors;   // asked about before, and the notes haven't changed: the lines it has stay
     return { place, agentIds, market, tz, deal, notes, kind, heard, kept };
   }
-  async function judgedWork(g, v, w) {
+  async function judgedWork(g, v, w, his) {   // his: Matt himself said work
     /* the stored rows are kept in memory for a day, and a person may have linked this showing to its listing since
        (link_showing, 0032): the one row is read again so their link is kept, not written over */
     let existing = store.byKey(g.key);
@@ -269,12 +269,14 @@ async function runCalendar(o) {
       try { const now1 = await client.select('calendar_events', { event_key: g.key }); if (now1 && now1[0]) existing = now1[0]; }
       catch (e) { /* the copy in memory serves */ }
     }
-    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? (existing.notes_feedback || []).filter(n => !C.barred(n.text)) : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz });
-    await store.upsert(row);
+    const row = Store.buildRow({ group: g, verdict: Object.assign({}, v, { kind: w.kind }), place: w.place, deal: w.deal, notes: w.kept && existing ? (existing.notes_feedback || []).filter(n => !C.barred(n.text)) : w.notes, existing, market: w.market, agentIds: w.agentIds, tz: w.tz, show: his });
+    const saved = await store.upsert(row);
     if (w.heard) seen.recordNotes(w.heard[0], w.heard[1]);   // only once stored: a run stopped before this asks about them again
-    seen.record(g, 'yes'); Review.drop(home, g.key); counts.work++;
+    if (his) seen.answer(g.key, 'work', C.shownAs(g));
+    seen.record(g, 'yes'); if (saved.hidden_at) Review.addUnsure(home, g); else Review.drop(home, g.key);   // hidden (0071): it stays on his list
+    counts.work++;
   }
-  const judge = (g, work, v, w) => work === 'yes' ? judgedWork(g, v, w) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
+  const judge = (g, work, v, w, his) => work === 'yes' ? judgedWork(g, v, w, his) : work === 'no' ? judgedPersonal(g) : judgedUnsure(g);
 
   /* A repeating meeting comes from Google as one event per date. Its dates share one answer: the first is asked
      about, and the others (same series, same title and place written on it) take that answer without a paid
@@ -341,7 +343,10 @@ async function runCalendar(o) {
   async function decide(g) {
     const hit = seen.get(g.key);
     const said = hit && seen.answerFor(g), fixed = said === 'work' ? 'yes' : said === 'personal' ? 'no' : null;
-    if (hit && seen.fresh(g) && !(fixed === 'yes' && !store.byKey(g.key))) return null;   // not asked again
+    /* Matt said "work" to an event that isn't on the page (never stored, or hidden by a second look, 0071; read afresh, since the
+       rows in memory may be a day old): it goes on */
+    const offPage = async () => { const r = store.byKey(g.key) && (await client.select('calendar_events', { event_key: g.key }))[0]; return !r || !!r.hidden_at; };
+    if (hit && seen.fresh(g) && !(fixed === 'yes' && await offPage())) return null;   // not asked again
     if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
     let v;
@@ -354,7 +359,7 @@ async function runCalendar(o) {
     }
     const work = fixed || v.work;
     const w = work === 'yes' ? await readyWork(g, v, cands) : null;
-    return () => judge(g, work, v, w);
+    return () => judge(g, work, v, w, fixed === 'yes');
   }
 
   /* groups starting together that might be one event: Claude is asked about the copies together.
@@ -375,6 +380,7 @@ async function runCalendar(o) {
       /* the row that stays is one a person linked or wrote feedback on, if there is one */
       const stored = cluster.filter(x => store.byKey(x.key)), touched = new Set(stored.filter(x => store.byKey(x.key).match_source === 'person').map(x => x.key));
       for (const x of stored) if ((await client.select('showing_feedback', { event_key: x.key }, 'event_key')).length) touched.add(x.key);
+      for (const x of stored) if (((await client.select('calendar_events', { event_key: x.key }))[0] || {}).hidden_at) return each(cluster);   // a hidden one (0071) never comes back inside another
       if (touched.size > 1) return each(cluster);   // people worked on both: they stay apart
       const keys = cluster.map(x => x.key).sort((a, b) => (touched.has(b) - touched.has(a)) || (a < b ? -1 : 1));
       const sibs = {};

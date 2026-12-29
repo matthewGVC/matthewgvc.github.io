@@ -289,8 +289,8 @@ async function readShowings(db, now) {
   if (!now) return null;
   try {
     const last = L.nyDay(now), first = L.addDays(last, -14), CHUNK = 50;
-    const events = await db.select('calendar_events', { kind: 'listing_showing' }, 'event_key,kind,starts_at,ends_at,cancelled,market,property_id,notes_feedback',
-      { limit: 500, order: 'starts_at.desc', where: ['starts_at=gte.' + first + 'T00:00:00Z', 'starts_at=lte.' + new Date(now).toISOString()] });
+    const events = (await db.select('calendar_events', { kind: 'listing_showing' }, 'event_key,kind,starts_at,ends_at,cancelled,market,property_id,notes_feedback,hidden_at',
+      { limit: 500, order: 'starts_at.desc', where: ['starts_at=gte.' + first + 'T00:00:00Z', 'starts_at=lte.' + new Date(now).toISOString()] })).filter(e => !e.hidden_at);   // hidden: 0071
     const typed = await db.select('typed_showings', null, 'id,event_key,property_id,shown_on,separate,created_at',
       { limit: 500, order: 'shown_on.desc', where: ['shown_on=gte.' + first, 'shown_on=lte.' + last] });
     const ids = [...new Set(events.concat(typed).map(e => e.property_id).filter(Boolean))], feedback = [];

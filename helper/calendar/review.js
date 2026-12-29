@@ -51,13 +51,15 @@ const save = (home, d) => writeJson(path.join(home, FILE), d);
 function eventOf(c) { return (c && c.event) || c || {}; }
 const when = x => (x && (x.dateTime || x.date)) || '';
 
-function addUnsure(home, group) {
+/* fromPage: an event taken off the page (scripts/calendar-second-look.js). Its title and place are the page's tidied ones, not
+   Google's, so his answer isn't held to those words (classify.js answerFor) */
+function addUnsure(home, group, fromPage) {
   const d = load(home);
   const copies = (group.copies || []).map(c => ({ calendar: c.calendar, eventId: eventOf(c).id }));
   const first = eventOf(group.copies[0]);
   const shown = shownAs(group);
   const item = { key: group.key, title: shown.title, start: when(first.start), end: when(first.end),
-    location: shown.location, copies };
+    location: shown.location, copies, ...(fromPage ? { fromPage: true } : {}) };
   const i = d.items.findIndex(x => x.key === group.key);
   if (i === -1) d.items.push(item); else d.items[i] = item;
   save(home, d);
@@ -135,7 +137,7 @@ function createApi(o) {
         const item = d.items.find(x => x.key === body.key);
         if (!item) throw fail(404, 'That event isn\'t waiting for an answer.');
         const seen = createSeen(cfg);
-        seen.answer(item.key, body.work ? 'work' : 'personal', item);
+        seen.answer(item.key, body.work ? 'work' : 'personal', item.fromPage ? null : item);
         seen.save();
         if (body.work) {
           /* back in the queue: the next run fetches the copies again and stores them */

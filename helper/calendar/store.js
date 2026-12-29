@@ -120,6 +120,7 @@ function buildRow(o) {
   } else {
     row.place_id = null; row.property_id = null; row.match_source = null; row.matched_by = null;
   }
+  if (o.show && o.existing && o.existing.hidden_at) row.hidden_at = null;   // only Matt's "work" shows a hidden event again (0071)
   /* a person's link stands: Claude is never asked to place that event again, and its write leaves the link alone */
   if (o.existing && o.existing.match_source === 'person') {
     ['place_id', 'property_id', 'match_source', 'matched_by', 'market'].forEach(k => { delete row[k]; });

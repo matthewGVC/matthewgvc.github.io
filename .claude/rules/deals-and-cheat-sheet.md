@@ -42,6 +42,11 @@ because the listing comes off the market, or any while another listing at that p
 One page shows them, read-only but for that button: `workspace/deals/` (footer link **Track record**; the deal sheets for `GVC_SEES` `readDeals`: the owner, admins and ops
 managers; an ops manager reads their own markets only, on the page and in the database). It opens on the track record (next section);
 `workspace/deals/?view=sheets` finds a deal sheet by address and holds no name or price;
+the workbook keeps a sheet under "in progress" long after its deal closed or ended, so that page sorts those sheets by what the home's own listing says now (`statusOf` in
+`assets/js/deal-sheet.js`; Matt, 2026-12-29), else by the track record's match: **In progress** (offer accepted or in contract), **Not in a deal now**, **No listing matches**
+(never a guess: no listing at its place, or two that disagree), and a closed home under the year it closed. A home with several sheets is there once with a link to each, told
+apart by the number at the end of its tab's name; the rest of a tab's name is a client's and is never drawn. When a listing or match can't be read, the sheets are under one
+heading that claims nothing. Nothing is written: the workbook, its sheets and the records stay as they are. The blank form's tab (TEMPLATE) is not a deal and is left out;
 `workspace/deals/?id=<record id>` is one deal laid out as the paper sheet (`assets/js/deals-page.js`; the labels and words are
 `assets/js/deal-sheet.js`, held to the kept list by `node scripts/test-deal-sheet.js`). A listing's page has a quiet **Deal sheet** line at
 the foot of **All dates** for the same people (`assets/js/job-page/deal-link.js`); another deal at the same place (`other` there: the other side, closed before the listing began, or dated 60 days after it closed) never sits there, only in the Deals card or in a small card, **Past deals here**. The gate comes before every read, nothing from the

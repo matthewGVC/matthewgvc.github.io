@@ -53,11 +53,19 @@
     return on < began(row) ? 'before' : '';
   }
 
+  function low1(s, yes) { return yes ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
   function lines(ctx, past) {
     var DS = global.GVC_DEAL_SHEET, esc = ctx.esc, W = ctx.W, low = function (s) { return s ? ' \u00b7 ' + esc(s.charAt(0).toLowerCase() + s.slice(1)) : ''; };
     if (S.id !== ctx.row.id) return '';
-    return S.rows.filter(function (r) { return !!other(r, ctx.row) === !!past; }).map(function (r) {
-      return '<p class="dsl"><a href="../deals/?id=' + encodeURIComponent(r.id) + '">Deal sheet' + (past ? low(DS.sideWords(r.side)) : '') + low(DS.dateWords(r, W.fmtDayYear)) + '</a></p>';
+    var mine = S.rows.filter(function (r) { return !!other(r, ctx.row) === !!past; }), open = mine.filter(function (r) { return r.source === 'nyc-progress' && !r.fell_at; }).length;
+    // the workbook keeps a sheet "in progress" long after: this listing's own stage says what became of it
+    var said = function (r) {
+      if (past || r.source !== 'nyc-progress' || r.fell_at) return DS.dateWords(r, W.fmtDayYear);
+      var st = DS.statusOf(Object.assign({}, r, { place_id: ctx.row.place_id }), { listings: [ctx.row] });
+      return (open > 1 ? 'One of ' + open + (st.is === 'unknown' ? '' : ', ') : '') + (st.is === 'off' ? 'not in a deal now' : low1(DS.statusWords(st, W.fmtDayYear), open > 1));
+    };
+    return mine.map(function (r) {
+      return '<p class="dsl"><a href="../deals/?id=' + encodeURIComponent(r.id) + '">Deal sheet' + (past ? low(DS.sideWords(r.side)) : '') + low(said(r)) + '</a></p>';
     }).join('');
   }
   function pastInner(ctx) {

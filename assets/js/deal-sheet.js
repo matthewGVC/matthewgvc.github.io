@@ -26,9 +26,23 @@
                                      "Closing 3 Feb 2027" | "In contract since 3 Nov 2026" | ''
      sourceWords(rec)                "From the closed-deals sheet, tab 12E"
      title(rec)                      the address and apartment; else the building's name; else "No address on the sheet"
-     softLine(rec, fmt)              the list's one soft line: side · co-op or condo · the date words (openWords for an in-progress record)
-     groups(rows)                    the list's groups, in order: In progress (every in-progress record, whatever its dates),
-                                     each year (newest first), No closing date, Fell through
+     softLine(rec, fmt, st)          the list's one soft line: side · co-op or condo · the date words (an in-progress record: its real
+                                     status's words when st is given, else openWords)
+     statusOf(rec, near)             what really happened to an in-progress record's home. The workbook keeps a sheet long after its deal
+                                     closed or ended, so the home's own listing decides (Matt, 2026-12-29), then the track record:
+                                     { is: 'on' | 'off' | 'closed' | 'unknown', on: a day or '', stage, sheets }. Never a guess:
+                                     no listing at its place, or several that disagree, is 'unknown'.
+                                       near = { listings: [{ place_id, side, stage, milestones }], closings: [{ deal_id, state, closed_on }],
+                                                sheets: how many in-progress sheets this home has }
+     statusWords(st, fmt)            "In contract since 3 Nov 2026" | "Closed 11 Dec 2026" | "The listing is Active" | ...
+     statuses(rows, near)            { record id: its status } for every in-progress record that hasn't fallen through
+     tabNumber(tab)                  the number that ends the client part of a tab's name ("... 3"), '' when it has none: the only part of
+                                     a tab's name a list may show, as the rest names a person
+     groups(rows, sts)               the list's groups, in order: In progress (in a deal now), Not in a deal now, No listing matches, each
+                                     year (newest first; a closed home's in-progress sheet is in the year it closed), No closing date,
+                                     Fell through. Without sts (the statuses couldn't be read) every in-progress record is in one group,
+                                     named for the workbook and claiming nothing
+     homes(rows)                     a group's rows with the in-progress sheets of one home together: [[row], [row, row], ...]
      peopleGroups(people, side)      the deal's people laid out by side, from the record's side alone: side 'list' gives Other
                                      side (purchaser's attorney, buyer's agent, purchaser), Our side (seller's attorney,
                                      seller's agent, seller), Building (managing agent, assistant, closing agent; an assistant with an elliman.com or gvcrealestateteam.com email is ours and follows our agent under Our side); 'buy' mirrors
@@ -183,28 +197,84 @@
     return u ? base + ', ' + u : base;
   }
 
-  function softLine(rec, fmt) {
-    return [sideWords(rec && rec.side), kindWords(rec && rec.kind), inProgress(rec) && !fellOn(rec) ? openWords(rec, fmt) : dateWords(rec, fmt)].filter(Boolean).join(' \u00b7 ');
+  function softLine(rec, fmt, st) {
+    return [sideWords(rec && rec.side), kindWords(rec && rec.kind), inProgress(rec) && !fellOn(rec) ? (statusWords(st, fmt) || openWords(rec, fmt)) : dateWords(rec, fmt)].filter(Boolean).join(' \u00b7 ');
   }
 
-  /* In progress first (every record of the in-progress file, with or without a closing date), then each year of closing,
-     newest first, then the closed file's records with no closing date, then the deals that fell through, newest first. Rows keep the order they came in inside a year. */
-  function groups(rows) {
-    var open = [], none = [], fell = [], years = {}, order = [];
+  /* ---------- what really happened to an in-progress sheet's home ---------- */
+  var IN_DEAL = ['Accepted offer', 'In contract'], CLOSED = ['Sold', 'Rented'];
+  function msDay(p, k) { var m = ((p && p.milestones) || {})[k], on = m && typeof m === 'object' ? (m.planned ? '' : m.on) : m; return String(on || '').slice(0, 10); }
+  function statusOf(rec, near) {
+    near = near || {};
+    var sheets = near.sheets || 1, out = function (is, on, stage) { return { is: is, on: on || '', stage: stage || '', sheets: sheets }; };
+    var at = !rec.place_id ? [] : (near.listings || []).filter(function (p) {
+      return p && p.place_id === rec.place_id && (!rec.side || rec.side === 'both' || (p.side === 'buy' ? 'buy' : 'list') === rec.side);
+    });
+    var live = at.filter(function (p) { return IN_DEAL.indexOf(p.stage) !== -1; }), p = live.length === 1 ? live[0] : at.length === 1 ? at[0] : null;
+    if (p) {
+      if (IN_DEAL.indexOf(p.stage) !== -1) return out('on', msDay(p, p.stage === 'In contract' ? 'contractOn' : 'acceptedOfferOn'), p.stage);
+      if (CLOSED.indexOf(p.stage) !== -1) {
+        var end = msDay(p, 'closedOn');
+        return end && rec.contract_date && String(rec.contract_date) > end ? out('unknown') : out('closed', end, p.stage);   // signed after that closing: another deal
+      }
+      return out('off', p.stage === 'Off market' ? msDay(p, 'offMarketOn') : '', p.stage);
+    }
+    if (at.length) return out('unknown');
+    var c = (near.closings || []).filter(function (x) { return x && x.deal_id === rec.id; });
+    return c.length !== 1 ? out('unknown') : c[0].state === 'closed' ? out('closed', String(c[0].closed_on || '').slice(0, 10), 'Sold') : out('on', '', 'In contract');
+  }
+  function statusWords(st, fmt) {
+    var f = fmt || function (d) { return String(d); }, w = '';
+    if (!st) return '';
+    if (st.is === 'on') w = st.stage === 'In contract' ? 'In contract' + (st.on ? ' since ' + f(st.on) : '') : 'Offer accepted' + (st.on ? ' ' + f(st.on) : '');
+    else if (st.is === 'closed') w = (st.stage === 'Rented' ? 'Rented' : 'Closed') + (st.on ? ' ' + f(st.on) : ', no date on the listing');
+    else if (st.is === 'off') w = st.stage === 'Off market' ? 'Off the market' + (st.on ? ' since ' + f(st.on) : '') : st.stage === 'Live' ? 'The listing is Active' : st.stage === 'Prep' ? 'The listing is in prep' : 'The listing is archived';
+    // the home's status is known; which of its sheets it was isn't written anywhere
+    return w && st.sheets > 1 && st.is !== 'off' ? w + '; which sheet isn\'t recorded' : w;
+  }
+  function statuses(rows, near) {
+    var n = {}, out = {}, mine = (rows || []).filter(function (r) { return inProgress(r) && !fellOn(r); });
+    mine.forEach(function (r) { if (r.place_id) n[r.place_id] = (n[r.place_id] || 0) + 1; });
+    mine.forEach(function (r) { out[r.id] = statusOf(r, { listings: near.listings, closings: near.closings, sheets: r.place_id ? n[r.place_id] : 1 }); });
+    return out;
+  }
+  function tabNumber(tab) {
+    var m = txt(tab).match(/[a-z]\s+(\d{1,2})\s*(?:-.*)?$/i);
+    return m ? String(+m[1]) : '';
+  }
+  function homes(rows) {
+    var out = [], at = {};
     (rows || []).forEach(function (r) {
-      var y = r && r.closing_date ? String(r.closing_date).slice(0, 4) : '';
+      var k = inProgress(r) && !fellOn(r) && r.place_id;
+      if (k && at[k]) at[k].push(r); else { var h = [r]; if (k) at[k] = h; out.push(h); }
+    });
+    return out;
+  }
+
+  /* What is in a deal now, then the in-progress sheets that aren't or can't be matched, then each year of closing, newest first, then the records
+     with no closing date, then the deals that fell through, newest first. Rows keep the order they came in inside a year. */
+  function groups(rows, sts) {
+    var open = [], off = [], lost = [], none = [], fell = [], years = {}, order = [];
+    var dayIn = function (r) { return String((inProgress(r) ? ((sts || {})[r.id] || {}).on : r && r.closing_date) || ''); };
+    (rows || []).forEach(function (r) {
+      var st = sts && inProgress(r) ? sts[r.id] || { is: 'unknown' } : null, y = dayIn(r).slice(0, 4);
       if (fellOn(r)) fell.push(r);
-      else if (inProgress(r)) open.push(r);
+      else if (inProgress(r) && !(st && st.is === 'closed')) (!st || st.is === 'on' ? open : st.is === 'off' ? off : lost).push(r);
       else if (/^\d{4}$/.test(y)) { if (!years[y]) { years[y] = []; order.push(y); } years[y].push(r); }
       else none.push(r);
     });
     var byTitle = function (a, b) { return title(a).localeCompare(title(b), 'en', { numeric: true, sensitivity: 'base' }); };
-    open.sort(function (a, b) { return String(b.contract_date || '').localeCompare(String(a.contract_date || '')) || byTitle(a, b); });
+    var signed = function (r) { return String((sts && (sts[r.id] || {}).on) || r.contract_date || ''); };
+    open.sort(function (a, b) { return signed(b).localeCompare(signed(a)) || byTitle(a, b); });
+    off.sort(byTitle); lost.sort(byTitle);
+    if (sts) order.forEach(function (y) { years[y].sort(function (a, b) { return dayIn(b).localeCompare(dayIn(a)); }); });
     none.sort(byTitle);
     fell.sort(function (a, b) { return Date.parse(b.fell_at) - Date.parse(a.fell_at) || byTitle(a, b); });
     order.sort().reverse();
     var out = [];
-    if (open.length) out.push({ key: 'open', title: 'In progress', rows: open });
+    if (open.length) out.push({ key: 'open', title: sts ? 'In progress' : 'In the in-progress workbook', rows: open });
+    if (off.length) out.push({ key: 'off', title: 'Not in a deal now', rows: off });
+    if (lost.length) out.push({ key: 'lost', title: 'No listing matches', rows: lost });
     order.forEach(function (y) { out.push({ key: y, title: y, rows: years[y] }); });
     if (none.length) out.push({ key: 'none', title: 'No closing date', rows: none });
     if (fell.length) out.push({ key: 'fell', title: 'Fell through', rows: fell });
@@ -422,5 +492,5 @@
   }
 
   return { TERMS: TERMS, ROLES: ROLES, sideWords: sideWords, kindWords: kindWords, dateWords: dateWords, fellOn: fellOn, openWords: openWords, peopleGroups: peopleGroups, contacts: contacts, marketPart: marketPart, sourceWords: sourceWords, title: title,
-    softLine: softLine, groups: groups, matches: matches, termText: termText, headRows: headRows, termRows: termRows, PAIRS: PAIRS, PRINT_HEAD: PRINT_HEAD, PRINT_ORDER: PRINT_ORDER, sheetForPrint: sheetForPrint, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
+    softLine: softLine, statusOf: statusOf, statusWords: statusWords, statuses: statuses, tabNumber: tabNumber, homes: homes, groups: groups, matches: matches, termText: termText, headRows: headRows, termRows: termRows, PAIRS: PAIRS, PRINT_HEAD: PRINT_HEAD, PRINT_ORDER: PRINT_ORDER, sheetForPrint: sheetForPrint, day: day, isId: isId, tel: tel, mail: mail, inProgress: inProgress };
 });

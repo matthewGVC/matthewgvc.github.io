@@ -25,6 +25,10 @@
 .dl-row b{font:600 16px/1.3 var(--gvc-font-body);overflow-wrap:anywhere}
 .dl-row small{font-size:13px;line-height:1.4;color:var(--gvc-text-2)}   /* --gvc-text-2 on the page ground: 8.0:1 */
 .dl-row:hover b{text-decoration:underline;text-underline-offset:2px}
+.dl-home .dl-row{min-height:0;padding-bottom:0}
+.dl-home .dl-row:hover b{text-decoration:none}
+.dl-sheets{display:flex;flex-wrap:wrap;gap:0 20px;padding-bottom:4px}
+.dl-sheets a{display:inline-flex;align-items:center;min-height:44px;font-size:15px;color:var(--gvc-link);text-underline-offset:2px}
 
 /* ---------- the track record ----------
    Point of view: a ledger the team can quote from. The answer comes first, one sentence in the display face; under it the search

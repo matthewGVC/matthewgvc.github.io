@@ -408,10 +408,11 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     }), [[false, false, 1234], [false, false, 1234], [false, false, 1234], [false, false, 1234]]);
     /* final review 9: only DE's own https pages are opened */
     {
-      const went = [], fakePage = { goto: async u => { went.push(u); }, evaluate: async () => 'DETAILS $5 Monthly Tax' };
+      const went = [], fakePage = { goto: async u => { went.push(u); }, evaluate: async () => 'DETAILS Condo $5 Monthly Tax' };
       const tries = ['http://www.elliman.com/x', 'https://elliman.com.evil.example/x', 'https://evil.example/elliman.com', 'javascript:alert(1)', 'https://www.elliman.com/new-york-city/1-x'];
       const res = [];
       for (const u of tries) res.push(await PF.readPageFacts(fakePage, { listingUrl: u }, 'Condo').then(x => x.taxesMonthly, e => /https page on elliman\.com/.test(e.message) ? 'refused' : e.message));
+      check('page facts: the page\'s own type comes back with its facts', (await PF.readPageFacts(fakePage, { listingUrl: tries[4] }, '')).homeType, 'Condo'); went.pop();
       check('page facts: only https elliman.com pages opened', [res, went], [['refused', 'refused', 'refused', 'refused', 5], ['https://www.elliman.com/new-york-city/1-x']]);
     }
     check('page facts: no lot on the page, home Sq Ft never a lot, alphanumeric id', PF.parsePageFacts(fx('de-page-nolot.txt'), 'Single family'), { commonCharges: 700, yearBuilt: 2025, mlsId: 'R1115' });
@@ -419,6 +420,11 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     check('page facts: label-first lot size still read', PF.parsePageFacts('Lot Size: 0.5 acres.', 'Condo'), { lotSize: '0.5 acres' });
     check('page facts: nothing to read', PF.parsePageFacts('hello', 'Condo'), {});
     const T0 = new Date('2026-10-20T07:00:00Z'), job = (de) => ({ de });
+    check('page facts: the home\'s type comes from the DETAILS block, never the description', ['A townhouse-style condo. SEE MORE DETAILS 2,952 Sq Ft 0.35 Private Acres Lot Size Single Family Townhouse $1 Monthly Maintenance/CC',
+      'SEE MORE DETAILS 5,050 Sq Ft Lot Size Single Family Home $1 Monthly Tax', 'A cooperative that may become a condominium. DETAILS Co-Op $1 Monthly Maintenance/CC', 'DETAILS 1,529 Sq Ft Condo $1 Monthly Tax',
+      'A townhouse-style home near condo towers. DETAILS 900 Sq Ft MLS/Listing ID 1', 'DETAILS 900 Sq Ft MLS/Listing ID 1 SIMILAR LISTINGS DETAILS Condo $1', ''].map(PF.homeTypeOf), ['Townhouse', 'Single family', 'Co-op', 'Condo', null, null, null]);
+    { const read = { pageFactsAt: '2026-10-19T07:00:00Z', pageFactsPrice: 5 }, ask = (type, de) => PF.needsPage({ core: { propertyType: type }, de: Object.assign({}, read, de) }, { price: 5 }, T0);
+      check('needsPage: a home with no type is asked for one once; one with a type isn\'t', [ask('', {}), ask('', { homeType: null }), ask('', { homeType: 'Townhouse' }), ask('Condo', {})], [true, false, false, false]); }
     check('needsPage: never read', PF.needsPage(job({}), { price: 5 }, T0), true);
     check('needsPage: read today at the same price', PF.needsPage(job({ pageFactsAt: '2026-10-19T07:00:00Z', pageFactsPrice: 5 }), { price: 5 }, T0), false);
     check('needsPage: price changed since', PF.needsPage(job({ pageFactsAt: '2026-10-19T07:00:00Z', pageFactsPrice: 5 }), { price: 4 }, T0), true);
@@ -447,6 +453,12 @@ const notGvc = async () => ({ gvcListed: false, line: 'Listing Courtesy of EXAMP
     check('apply: not asked again within a week at the same price', [asked, d.T.properties[0].de.pageFactsAt], [0, NOW.toISOString()]);
     await run(d, page, new Date('2026-10-28T07:00:00Z'));
     check('apply: asked again after a week', asked, 1);
+
+    // the page's type stays beside the listing's own facts, through the next day's snapshot, and is never asked for twice
+    asked = 0; d = mk({ propertyType: '' });
+    const typed = async (r, type) => Object.assign(await page(r, type), { homeType: 'Townhouse' });
+    await run(d, typed); await run(d, typed, new Date('2026-10-21T07:00:00Z'));
+    check('apply: the page\'s home type is kept in the snapshot, not in the listing\'s facts', [asked, d.T.properties[0].de.homeType, d.T.properties[0].core.propertyType], [1, 'Townhouse', '']);
 
     // Matt's typed value holds while DE repeats, and warns (D78)
     d = mk({ maintenance: 2000, facts: { maintenance: { value: 2000, source: 'Matt', bySource: { Matt: 2000, DE: 2345 } } } });

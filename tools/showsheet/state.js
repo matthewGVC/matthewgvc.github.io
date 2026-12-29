@@ -49,7 +49,8 @@ const EHO_SVG = `<svg class="eho" viewBox="0 0 26 24" xmlns="http://www.w3.org/2
 /* the same words the other three builders print — assets/js/legal.js */
 const DEFAULT_DISCLAIMER = window.GVC_LEGAL.DISCLAIMER;
 const FRONT_DISCLAIMER = "All information is from sources deemed reliable but is not guaranteed; complete terms and disclosures appear on the reverse. Equal Housing Opportunity.";
-const OFFICE_LINE = "575 Madison Avenue, 5th Floor · (347) 564-2440 · gvcrealestateteam.com";
+/* the team's New York office (Matt, 2026-12-29), never one agent's own number */
+const OFFICE_LINE = "575 Madison Avenue, 5th Floor · 212.891.7167 · gvcrealestateteam.com";
 
 function blankUnit(){
   return {

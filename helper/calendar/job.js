@@ -98,10 +98,11 @@ async function pool(items, n, fn) {
 function limited(n, fn) {
   let live = 0; const waiting = [];
   const go = () => { while (live < n && waiting.length) { live++; const w = waiting.shift(); w(); } };
-  return (...args) => new Promise((resolve, reject) => {
-    waiting.push(() => { Promise.resolve().then(() => fn(...args)).then(resolve, reject).then(() => { live--; go(); }); });
+  const wrap = f => (...args) => new Promise((resolve, reject) => {
+    waiting.push(() => { Promise.resolve().then(() => f(...args)).then(resolve, reject).then(() => { live--; go(); }); });
     go();
   });
+  return fn.backup ? Object.assign(wrap(fn), { backup: wrap(fn.backup) }) : wrap(fn);   // the backup (usage.js) shares the turns
 }
 
 /* a chain: each task starts when the one before it has finished (database writes one at a time) */
@@ -134,7 +135,8 @@ async function runCalendar(o) {
   const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
   const spent = () => { const u = usage.status(); return !!u.blocked || (u.jobs.calendar || 0) >= own; };
   /* when only the second reader is down or not allowed, the first goes on: what it calls work waits (`waits`) for the next run */
-  const waiting = { down: null, refs: new Set() };
+  const waiting = { down: null, refs: new Set() }, refOf = c => c.calendar + '/' + ((c.event || {}).id || c.eventId);
+  const hold = g => g.copies.forEach(c => waiting.refs.add(refOf(c)));   // stays queued, not looked at again this run
   const asker = (guarded, isSecond) => async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
     if (isSecond && waiting.down) throw Object.assign(new Error(waiting.down), { waits: true });
@@ -362,7 +364,12 @@ async function runCalendar(o) {
      Returns the write halves, in order. */
   async function each(cluster) {
     const writes = [];
-    for (const x of cluster) { const w = await decide(Object.assign({}, x, { sameStart: false })); if (w) writes.push(w); }
+    for (const x of cluster) {
+      let w;
+      try { w = await decide(Object.assign({}, x, { sameStart: false })); }
+      catch (e) { if (!e || !e.waits) throw e; hold(x); continue; }   // only this one waits
+      if (w) writes.push(w);
+    }
     return writes;
   }
   async function decideCluster(cluster) {
@@ -417,7 +424,7 @@ async function runCalendar(o) {
       }
       if (homes.size === 1) homes.forEach((s, id) => homes.set(id, s.concat(noHome)));   // "GK: Showing" with no place on it
       const sets = Array.from(homes.values()).concat(Array.from(titles.values())).filter(s => s.length > 1 && s.length < cluster.length);
-      for (const s of sets) { writes.push(...await decideCluster(s)); cluster = cluster.filter(x => s.indexOf(x) === -1); }
+      for (const s of sets) { try { writes.push(...await decideCluster(s)); } catch (e) { if (!e || !e.waits) throw e; s.forEach(hold); } cluster = cluster.filter(x => s.indexOf(x) === -1); }
     }
     return writes.concat(await each(cluster));
   }
@@ -484,11 +491,11 @@ async function runCalendar(o) {
     log('calendar: stored events outside the window were taken out: ' + far.length + ' more than 60 days ahead (each comes back when it is within 60 days), ' + old.length + ' that started more than 3 months ago');
   }
 
-  /* no questions left today: a stored event that was moved or called off shows so within the hour, without asking. A new time
+  /* no questions left today, or the second reader can't be asked: a stored event that was moved or called off shows so within the hour, without asking. A new time
      counts once every copy has it (one still at the old time may only be waiting for the office sync), and nothing here takes
      "cancelled" off: only Claude does. What changed also waits in the queue for its question. */
   async function plainFacts() {
-    if (!spent()) return;
+    if (!spent() && !waiting.refs.size) return;
     const rows = new Map();
     loadPending(home).forEach(p => {
       const row = !p.removed && p.updated && store.rowOfCopy(p.calendar, p.eventId);
@@ -575,7 +582,7 @@ async function runCalendar(o) {
     if ((!workable(pending, nowMs()).length || spent()) && !over()) await readGoogle();
 
     for (let guard = 0; guard < 1000 && !over(); guard++) {
-      pending = orderPending(loadPending(home), nowMs()).filter(p => !waiting.refs.has(p.calendar + '/' + p.eventId));
+      pending = orderPending(loadPending(home), nowMs()).filter(p => p.removed || !waiting.refs.has(refOf(p)));
       if (!pending.length) {
         if ((dropped || waiting.refs.size) && !didRead && !over()) { await readGoogle(); continue; }   // only removals were left: now the full read
         break;
@@ -626,12 +633,12 @@ async function runCalendar(o) {
           try {
             writes = cluster.length === 1 && !cluster[0].sameStart ? [await decide(cluster[0])].filter(Boolean) : await decideCluster(cluster);
           } catch (e) {
-            if (e && e.waits) { cluster.forEach(x => x.copies.forEach(c => waiting.refs.add(c.calendar + '/' + c.event.id))); return; }   // stays queued; the rest go on
+            if (e && e.waits) { cluster.forEach(hold); return; }   // the rest go on
             if (/in time/.test(e.message || '') || (e && e.stopAsking)) { slow = true; return; }   // Claude was slow, down, or today's limit is used: the group stays queued
             throw e;
           }
           await locked(async () => { for (const w of writes) await w(); });
-          cluster.forEach(x => x.copies.forEach(c => done.push({ calendar: c.calendar, eventId: c.event.id })));
+          cluster.forEach(x => x.copies.forEach(c => { if (!waiting.refs.has(refOf(c))) done.push({ calendar: c.calendar, eventId: c.event.id }); }));
         });
       } catch (e) { flush(); throw e; }
       flush();

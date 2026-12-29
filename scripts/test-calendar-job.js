@@ -734,6 +734,25 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('refused: the folder guesses still get answers', await U2.guard(async () => 'ok', 'folders')(), 'ok');
     { const a0 = x.a.length, b0 = x.b.length; x.g.put('c-all', mk('n', 'Pickup', 8 * DAY)); r = await go(x, says(x.b, no), { usage: U2 });
       check('refused: the next hour nothing waiting is asked again, and what is new in Google is still read', [x.a.length - a0, x.b.length - b0, r.personal, x.lines.some(l => /turned the second reading of calendar events down/.test(l))], [1, 0, 1, true]); }
+    /* the paid credit is out: both readers go on through the backup, the same day */
+    x = setup('two-low', [mk('a', 'Budget review', 60), mk('b', 'Zed lunch', 5 * DAY)]);
+    { const low = async () => { throw Object.assign(new Error('Your credit balance is too low to access the Anthropic API.'), { status: 400 }); }, yes = v => async p => ({ work: v(p), kind: 'other_work', cancelled: false, place: -1, agentInitials: '' });
+      const U3 = require('../helper/usage.js').createUsage(x.h);
+      await go(x, Object.assign((...a) => low(...a), { backup: yes(p => (/Zed/.test(p) ? 'no' : 'yes')) }), { usage: U3, ask: Object.assign((...a) => low(...a), { backup: yes(() => 'yes') }) });
+      check('low credit: still two readings, through the backup', [titles(x), listed(x), loadPending(x.h).length, U3.status().blocked, U3.status().limit], [['Budget review'], 1, 0, null, 150]); }
+    /* while the second waits, what is on the page still follows Google's plain facts */
+    x = setup('two-refused-moved', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, 'yes'));
+    x.g.put('c-all', mk('a', 'Cancelled - Budget review', 180, { updated: new Date(NOW + 60000).toISOString() }));
+    await go(x, says(x.b, no));
+    check('refused: a stored event moved and called off shows so, and still waits for its question', [x.d.T.calendar_events.map(r => [r.starts_at === new Date(iso(180)).toISOString(), !!r.cancelled]), loadPending(x.h).length], [[[true, true]], 1]);
+    x = setup('two-refused-set', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, 'yes'));
+    x.g.put('c-all', mk('a', 'Dentist', 60, { updated: new Date(NOW + 60000).toISOString() })); x.g.put('c-all', mk('b', 'Smith walkthrough', 60));
+    const apart = async (p, s) => { x.a.push(p); const v = { work: s.properties.sameEvent || /Smith/.test(p) ? 'yes' : 'no', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = false; return v; };
+    await go(x, says(x.b, no), { ask: apart });
+    { const n = x.a.length; await go(x, says(x.b, no), { ask: apart });
+      check('refused: one of two at the same time waits, the other is settled, and nothing is asked twice', [titles(x), loadPending(x.h).map(p => p.eventId), x.a.length - n], [[], ['b'], 0]); }
     x = setup('two-refused-series', weekly('w', 'Budget review'));
     await go(x, says(x.b, no));
     check('refused: a repeating meeting costs one question, not one a date', [x.a.length, x.b.length, loadPending(x.h).length], [1, 1, 4]);
@@ -773,7 +792,7 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     x = setup('two-none', [mk('a', 'Budget review', 60)]);
     check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);
     const src2 = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
-    check('two readings: the desktop app always hands the job a second reader, a different model', [/second: makeAsk\(cfg, \{ model: SECOND_MODEL/.test(src2), require('../helper/calendar/classify.js').SECOND_MODEL !== require('../helper/calendar/classify.js').DEFAULT_MODEL], [true, true]);
+    check('two readings: the desktop app always hands the job a second reader, a different model', [/second = withBackup\(makeAsk\(cfg, \{ model: SECOND_MODEL.*\{ model: SECOND_MODEL \}\)/.test(src2) && /ask: first, second,/.test(src2), require('../helper/calendar/classify.js').SECOND_MODEL !== require('../helper/calendar/classify.js').DEFAULT_MODEL], [true, true]);
   }
 
   /* ---------- the schedule and the runner's wiring ---------- */

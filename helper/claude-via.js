@@ -17,6 +17,10 @@
    Every question still goes through usage.js's guard. A "no" from Claude Code (not signed in, or the
    subscription's own limit reached) comes back as a 4xx, so the guard stops the day's questions: no loops.
 
+   The same Claude Code is the backup for a day on which the paid credit turns out to be used up (withBackup; usage.js
+   decides when, and keeps the count). That needs no file, and the calendar job doesn't rest for it.
+
+     withBackup(ask, { model? })  → the same ask with .backup = cliAsk; null stays null
      readVia(home, nowMs?)      → { cli, until, claudeADay }   cli false when the file is absent, off or past
      cliAsk({ model?, timeoutMs?, exe?, spawn? }) → ask(prompt, schema) → the model's JSON
      route(cfg, apiAsk, o?)     → ask that picks by the switch at each call; null when neither way is set up */
@@ -124,4 +128,7 @@ function route(cfg, apiAsk, o) {
   };
 }
 
-module.exports = { readVia, cliAsk, route, FILE, CLI_A_DAY };
+/* what usage.js's guard goes to when the paid credit is out */
+const withBackup = (ask, o) => ask && Object.assign(ask, { backup: cliAsk(o) });
+
+module.exports = { readVia, cliAsk, route, withBackup, FILE, CLI_A_DAY };

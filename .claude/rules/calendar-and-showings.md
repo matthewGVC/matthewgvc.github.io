@@ -14,7 +14,7 @@ Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs
 Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
 `node scripts/test-calendar-job.js` checks it.
 
-Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event goes to Matt's list; if the
+Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event goes to Matt's list; if the Matt's "work" holds for the title and place he saw, and never for another event at the same time. If the second model is refused, only the second reading stops until the next day: its events wait, hidden, while everything else goes on, and moves and cancellations still show.
 second is slow, down or out of the day's questions, it stays off the page and only the second is asked again next run (three slow ones: Matt's list). Both count in the calendar's one daily limit.
 
 An event already on the page that the second reader doesn't call work is hidden, never deleted (`hidden_at`, migration 0071; `scripts/calendar-second-look.js`): only the desktop app reads a hidden row, and Matt's "work" on his review list shows it again.

@@ -34,10 +34,15 @@ Nothing is rebuilt by itself.
 ## What is half typed stays
 Every save on a listing's page draws the page again, so a box that is open keeps its text in its own file, outside what is drawn (sellers, showings and their feedback, dates, the StreetEasy link, notes); only Save and Cancel let it go. A new box on this page does the same. If someone else changed the same box meanwhile, the page says what it says now and the person presses Save again to use theirs. One fact is edited at a time: a second one pressed keeps the first open. `scripts/test-job-page.js`, part 34.
 
+### Update and Make say what happened where they were pressed (2026-12-29)
+Under the page's own buttons (`#actMsg`, `askedHtml` in `kit.js`), for whoever may make pieces, on a phone too: being made, done, or "The showsheet wasn't updated", why,
+and a link to the piece when the answer is given there. It stays until the piece is made. `scripts/test-job-page.js`, "phone: ...".
+
 ### Virtually staged photos (2026-12-27)
-A photo prints "Virtually staged" only where a person said so beside it in the piece's Photos (Brochure, Seller Package, Showsheet, both postcards). A folder or
-file name only raises the question (`stagedHint`), never the answer; while a photo that will print is unanswered, the desktop app stops and says which one
-(`notReady`). The answer is kept with the piece, by the photo's path, so a new piece with photos needs the same: `GVC_PIECEJOB.askStaged`, `staged` in what it
+A photo prints "Virtually staged" where a person said so beside it in the piece's Photos (Brochure, Seller Package, Showsheet, both postcards), or where its file
+name says "virtually staged" or "virtual staging" in full (`stagedByName`, 2026-12-29: a photo named that way had stopped an update; a saved No still wins, and a
+name that says "not" or "before" asks). A folder name, or a vaguer file name, only raises the question (`stagedHint`), never the answer; while a photo that will
+print is unanswered, the desktop app stops and says which one (`notReady`). The answer is kept with the piece, by the photo's path, so a new piece with photos needs the same: `GVC_PIECEJOB.askStaged`, `staged` in what it
 stores and prints, and `.vs-img` / `.vs-cap`. The picture loses its bottom 12%, where a staging company's own label sits.
 
 ### The agents card, and the rent (2026-12-27)

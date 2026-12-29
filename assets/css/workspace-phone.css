@@ -158,8 +158,10 @@ dialog.sheet::backdrop{background:rgba(0,20,30,.42);animation:ph-dim .3s}
 .sbox .sh-top{position:relative;padding:14px 48px 10px 0;touch-action:auto;cursor:auto}
 .sbox .sh-grab{display:none}
 .sbox .sh-x{right:-6px;top:4px}
-.sbox input{height:48px;flex:none;border-radius:12px;background:var(--gvc-card)}
+.sbox input{height:48px;flex:none;margin-top:3px;   /* the top bar is drawn over what is above it: room for the focus outline */
+  border-radius:12px;background:var(--gvc-card)}
 .sbox .sres{flex:1;max-height:none;margin:12px -16px 0;padding-bottom:var(--ph-foot)}
+.sbox .sres p{padding:12px 16px}
 .sbox .sres a{min-height:52px;padding:10px 16px;border-radius:0;font-size:1.0625rem;justify-content:center}
 .sbox .sres a[aria-selected="true"]{background:var(--gvc-paper-2);color:var(--gvc-text)}
 .sbox .sres a[aria-selected="true"] small{color:var(--gvc-text-2)}

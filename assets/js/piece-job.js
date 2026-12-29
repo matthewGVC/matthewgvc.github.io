@@ -30,7 +30,8 @@
                                            alternates: each alternate layout's newest file }
      GVC_PIECEJOB.pitchPhotos(files)     a pitch folder's photos (its Photos/ folder), maps left out
      GVC_PIECEJOB.stagedHint(path)       'name' | 'folder' | '': what suggests a photo is virtually staged. Only
-                                         ever a reason to ask: the words print where a person said yes
+                                         ever a reason to ask: the words print where a person said yes, or by the next one
+     GVC_PIECEJOB.stagedByName(path)     'yes' where the file name says "virtually staged" in full, else ''
      GVC_PIECEJOB.askStaged(o)           the question beside each photo in the panel (the one thing here that
                                          touches the page)
      GVC_PIECEJOB.unanswered(photos, pathOf)  the first photo whose question nobody has answered, or null
@@ -425,8 +426,15 @@
   }
 
   /* ---------- virtually staged photos ----------
-     A photo carries staged: 'yes' | 'no' | '' (not said). A folder can hold real photos beside staged ones and a file
-     name can be wrong, so neither decides: they only raise the question. */
+     A photo carries staged: 'yes' | 'no' | '' (not said). A folder can hold real photos beside staged ones and most names are
+     vague ("staged", "virtually renovated"), so they only raise the question (stagedHint). A file name that says "virtually staged"
+     or "virtual staging" in full is the answer (stagedByName; Matt, 2026-12-29, after a photo named that way stopped an update):
+     a label too many is the safe mistake, and a saved No still wins. A name that says the opposite ("not", "before") asks. */
+  function stagedByName(path) {
+    var name = String(path || '').split('/').pop();
+    if (!/(^|[^a-z])virtual(ly)?[\s_-]+stag(ed|ing)([^a-z]|$)/i.test(name)) return '';
+    return /(^|[^a-z])(no|not|non|never|without|un|unstaged|pre|prior|before|originals?|orig|source|base|ref|reference|vacant|empty|awaiting|pending|removed|needs?|to be|for virtual)([^a-z]|$)|(is|was|are)nt([^a-z]|$)|n['\u2019]t([^a-z]|$)/i.test(name) ? '' : 'yes';
+  }
   function stagedHint(path) {
     var segs = String(path || '').split('/'), name = segs.pop();
     if (/virtual(ly)?[\s_-]*(stag|renovat)|(^|[^a-z])staged([^a-z]|$)/i.test(name)) return 'name';
@@ -478,7 +486,7 @@
   }
 
   return {
-    stagedHint: stagedHint, askStaged: askStaged, unanswered: unanswered,
+    stagedHint: stagedHint, stagedByName: stagedByName, askStaged: askStaged, unanswered: unanswered,
     TOOLS: TOOLS, FIELDS: FIELDS, value: value, fill: fill, factEdits: factEdits, lockedKeys: lockedKeys, applyEdits: applyEdits, builtFrom: builtFrom, cutWords: cutWords,
     photosFor: photosFor, pickFloorplans: pickFloorplans, planSets: planSets, pitchPhotos: pitchPhotos, mapAddresses: mapAddresses,
     label: function (t) { return LABEL[t] || t; }, note: function (t) { return NOTE[t]; }, maxAgents: function (t) { return MAX_AGENTS[t] || 0; },

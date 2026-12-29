@@ -57,6 +57,17 @@ const dl = async page => page.$$eval('.cs dt', dts => dts.map(dt => [dt.textCont
   check('the unit\'s own facts are still there', [val('Price'), val('Beds')], ['$2,250,000', '2']);
   check('render made no requests', t.reqs, []);
 
+  /* an iPhone keeps its own margins and lays the page out 7.5in by about 9.25in (measured from a print preview, 2026-12-29): the paper here is that
+     size, and the iPhone's own rules are switched on by hand, as this browser doesn't know -webkit-touch-callout */
+  const pagesOf = async () => { const s = (await t.page.pdf({ preferCSSPageSize: true, printBackground: true })).toString('latin1'); return (s.match(/\/Type\s*\/Page[^s]/g) || []).length; };
+  const letter = await pagesOf();
+  await t.page.addStyleTag({ content: '@page{size:7.5in 9.25in;margin:0}' });
+  const spill = await pagesOf();
+  const found = await t.page.evaluate(() => { const st = [...document.querySelectorAll('style')].find(s => s.textContent.includes('@supports (-webkit-touch-callout:none)'));
+    if (st) st.textContent = st.textContent.replace('@supports (-webkit-touch-callout:none)', '@supports (display:block)'); return !!st; });
+  check('printed: one Letter page; on an iPhone\'s page the full size would run on to a second, its own size keeps it on one', [letter, spill, found, await pagesOf()], [1, 2, true, 1]);
+  if (process.env.SHOTS) require('fs').writeFileSync(process.env.SHOTS + '/cheat-iphone.pdf', await t.page.pdf({ preferCSSPageSize: true, printBackground: true }));
+
   const own = unit({ building });
   own.core.facts.petPolicy = rec('No pets in this unit', 'Matt');
   own.core.petPolicy = 'No pets in this unit';

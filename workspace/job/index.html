@@ -57,6 +57,10 @@
 .acts .b.primary{padding:0 16px;background:var(--gvc-primary-bg);color:var(--gvc-primary-fg);box-shadow:none}
 .acts .b:focus-visible,.who:focus-visible,.linkq:focus-visible,.kt-row:focus-visible,.g-tog:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
 #actMsg{margin:8px 0 0;font-size:13px}
+#actMsg > span{display:block}
+#actMsg > span + span{margin-top:6px}
+.act-fail{font-size:15px;color:var(--gvc-text)}
+.act-fail .link{display:flex;width:max-content;max-width:100%;min-height:44px;font-size:15px}   /* a full tap high */
 #actMsg:empty,#arMsg:empty{display:none}
 /* the agents, top right: a button that opens their card for a listing, plain for a development */
 .who{display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
@@ -906,6 +910,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       document.querySelectorAll('[data-build], button#rebuildStale').forEach(function (x) { x.disabled = false; });
     });
   }
+  /* the line under the page's buttons; with nothing to say it goes back to where the pieces are (askedHtml), so a piece that didn't get made stays said */
+  function actSay(t) { if (t) $('actMsg').textContent = t; else $('actMsg').innerHTML = JP.kit.askedHtml(ctx()); }
   var following = null;
   function follow() {
     var open = function () { return (state.requests || []).some(function (q) { return q.status === 'waiting' || q.status === 'working'; }); };
@@ -923,8 +929,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         // the last one finished: their records are new. A PDF with text cut off says so here too, where Make was pressed
         var made = state.requests.filter(function (q) { return q.status === 'done' && asked.indexOf(q.id) !== -1; }).map(function (q) { return q.tool; });
         Promise.resolve(load()).then(function () {
+          if (!$('actMsg')) return;   // the page couldn't be read again
           var cut = (state.docs || []).filter(function (d) { return made.indexOf(d.tool) !== -1 && GVC_PIECEJOB.cutWords(d); });
-          if (cut.length) $('actMsg').textContent = 'Made, but not everything fits on the ' + cut.map(function (d) { return JP.kit.nameOf(d.tool); }).join(' or the ') + '. See its row under Marketing.';
+          var say = cut.length ? 'Made, but not everything fits on the ' + cut.map(function (d) { return JP.kit.nameOf(d.tool); }).join(' or the ') + '. See its row under Marketing.'
+            : made.length ? 'Done. The new ' + made.map(JP.kit.nameOf).join(' and ') + (made.length > 1 ? ' are' : ' is') + ' under Marketing.' : '';
+          // one that didn't get made is already said there (askedHtml): it stays, with this after it
+          if (say) { var line = document.createElement('span'); line.textContent = say; $('actMsg').appendChild(line); }
         });
       });
     }, window.__jobPollMs || 5000);
@@ -1327,7 +1337,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     page('<div class="hd' + (across ? ' has-wide' : pic ? ' has-ph' : '') + '">' + pic + '<div class="hd-t"><div class="hd-top"><div><h1><span data-name>' + esc(j.name) + '</span> ' + stage + '</h1>' +
       (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + '</div>' + (phoned ? '' : agents) + (building && !onPhone ? acts : '') + '</div>' +
       (kind === 'listing' && !building ? figures() : '') + (el ? '<p class="jh-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</p>' : '') + (kind === 'listing' ? '<p class="jh-now" id="nowLine"' + (now ? '' : ' hidden') + '>' + esc(now) + '</p>' : '') +
-      (building && !onPhone ? '' : acts) + '<p class="soft" id="actMsg" role="status"></p></div></div>' +
+      (building && !onPhone ? '' : acts) + '<p class="soft" id="actMsg" role="status">' + JP.kit.askedHtml(c) + '</p></div></div>' +
       (kind === 'dev' || phoned ? '' : JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c))) +
       '<div class="jp">' + main.concat(rest).join('') + '</div>');
     paintNow();   // the last drawing's question card is gone now, and this one's says so when it is drawn
@@ -1399,7 +1409,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (state.seText != null) { $('seForm').hidden = false; $('seEdit').hidden = true; $('seUrl').value = state.seText; }
       $('seUrl').addEventListener('input', function () { state.seText = this.value; });
       $('seUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('seSave').click(); } });
-      var seMsg = function (t) { $('actMsg').textContent = t; };
+      var seMsg = actSay;
       var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
       $('seEdit').addEventListener('click', function () {
         closeMore();
@@ -1434,7 +1444,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if ($('archive')) $('archive').addEventListener('click', function () {
       var btn = this, was = isArchived(), set, chg;
       // said under the button while its menu is open, where the line under the page's buttons is hidden behind it
-      var say = function (t) { $('arMsg').textContent = $('moreMenu').open ? t : ''; $('actMsg').textContent = $('moreMenu').open ? '' : t; };
+      var say = function (t) { $('arMsg').textContent = $('moreMenu').open ? t : ''; actSay($('moreMenu').open ? '' : t); };
       // the first click asks; a second within 5 seconds does it
       if (!btn.dataset.armed) {
         btn.dataset.armed = '1';

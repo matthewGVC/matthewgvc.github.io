@@ -121,6 +121,7 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
       await p.click(opener); await p.waitForSelector(panel); await p.waitForTimeout(350);
       const box = await p.locator(panel).boundingBox();
       check(name + ': on the screen, edge to edge, with a Close button', [Math.round(box.x), Math.round(box.width), await p.isVisible(panel + ' .sh-x')], [0, 390, true]);
+      if (name === 'search') check('search: the outline round the box is whole: 2px clear of the bar above it, which is drawn over it', await p.evaluate(() => { const i = document.querySelector('#wsSearchPop input').getBoundingClientRect(), b = document.querySelector('#wsSearchPop .sh-top').getBoundingClientRect(); return i.top - b.bottom >= 2; }), true);
       await p.click(panel + ' .sh-x'); await p.waitForTimeout(400);
       check(name + ': Close closes it, and focus goes back', [await at(), await p.evaluate(s => document.activeElement === document.querySelector(s), opener)], [0, true]);
       await p.click(opener); await p.waitForSelector(panel);

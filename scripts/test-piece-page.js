@@ -770,6 +770,20 @@ function part(n) {
     check(tool + ': "No" prints no words, is saved, and holds nothing up', [await words(o.page), kept(o.pieces[0].p_state[key], 'den.jpg'), no.why, kept(no.state[key], 'den.jpg')], [[], 'no', undefined, 'no']);
     check(tool + ': no page errors', o.errors, []);
     await o.ctx.close();
+
+    // a file name that says it in full is the answer: labelled with nobody asked; a saved No still wins
+    const NAMED = 'Photos/Edited/den-virtually-staged.jpg', named = Object.assign(rowsFor()); Object.assign(named.properties[0], { photo_hero: NAMED, photo_order: [NAMED, 'Photos/Edited/01.jpg'] });
+    o = await open(browser, { path, rows: named, prefix: tool });
+    const np = await payload(o);
+    check(tool + ': a photo named "virtually staged" is labelled and holds nothing up', [await words(o.page), (await shots(o.page))[0][1], np.why, kept(np.state[key], 'den-virtually-staged.jpg')], [['Virtually staged'], false, undefined, 'yes']);
+    await answer(o.page, 'den-virtually-staged.jpg', 'Change'); await answer(o.page, 'den-virtually-staged.jpg', 'No');
+    await o.page.click('#btnPieceSave'); await o.page.waitForTimeout(500);
+    const docsNo = o.T.documents; await o.ctx.close();
+    const againNo = Object.assign(rowsFor(), { documents: docsNo }); Object.assign(againNo.properties[0], { photo_hero: NAMED, photo_order: [NAMED, 'Photos/Edited/01.jpg'] });
+    o = await open(browser, { path, rows: againNo, prefix: tool });
+    const nn = await payload(o);
+    check(tool + ': a No saved for a photo named that way stays No', [await words(o.page), nn.why, kept(nn.state[key], 'den-virtually-staged.jpg')], [[], undefined, 'no']);
+    await o.ctx.close();
   }
   }
 

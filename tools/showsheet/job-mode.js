@@ -186,7 +186,7 @@
       var s = SH.state;
       s.photos = read.photos.map(function (p) {
         var c = crops[p.path] || {};
-        return { src: p.src, fx: Number.isFinite(+c.fx) ? +c.fx : 50, fy: Number.isFinite(+c.fy) ? +c.fy : 50, name: p.name, path: p.path, modified: p.modified || null, staged: c.staged || '' };
+        return { src: p.src, fx: Number.isFinite(+c.fx) ? +c.fx : 50, fy: Number.isFinite(+c.fy) ? +c.fy : 50, name: p.name, path: p.path, modified: p.modified || null, staged: c.staged || PJ.stagedByName(p.path) };
       });
       var idx = function (p) { for (var i = 0; i < s.photos.length; i++) if (s.photos[i].path === p) return i; return null; };
       s.heroIndex = idx(ph.front);

@@ -131,6 +131,27 @@
       .sort(function (a, b) { return a.asked_at < b.asked_at ? 1 : a.asked_at > b.asked_at ? -1 : 0; })[0] || null;
   }
   function openRequest(ctx, tool) { var r = requestOf(ctx, tool); return r && (r.status === 'waiting' || r.status === 'working') ? r : null; }
+  /* the newest ask, when it failed and nothing has been made since (or null) */
+  function failedRequest(ctx, tool, doc) {
+    var r = requestOf(ctx, tool), at = Date.parse((doc && doc.built_at) || ((doc && doc.output) || {}).madeAt || 0) || 0;
+    return r && r.status === 'failed' && (Date.parse(r.asked_at) || 0) > at ? r : null;
+  }
+  /* the line under the page's own buttons, where Update was pressed: a piece being made, or one that didn't get made, why, and the way to the
+     place that answers it. The rows say the same, but they are folded away, and on a phone nobody saw them (Matt, 2026-12-29) */
+  function askedHtml(ctx) {
+    if (!ctx.canAsk || ctx.kind === 'dev') return '';
+    var esc = ctx.esc, busy = HELPER_MAKES.filter(function (t) { return openRequest(ctx, t); });
+    var said = HELPER_MAKES.map(function (t) {
+      var doc = docOf(ctx, t), r = failedRequest(ctx, t, doc);
+      if (!r) return '';
+      var why = r.message || 'It stopped.', page = t === 'showsheet' ? sheetHref(ctx) : pieceHref(ctx, t);
+      return '<span class="act-fail" data-act-fail="' + esc(t) + '"><b>The ' + esc(nameOf(t)) + (doc && (doc.output || doc.built_at) ? ' wasn\'t updated.' : ' wasn\'t made.') + '</b> <span>' + esc(why) + '</span>' +
+        (/^Is "/.test(why) ? ' <a class="link" href="' + esc(page) + '">Answer it on the ' + esc(nameOf(t)) + '</a>' : '') + '</span>';
+    }).join('');
+    // only one being made is said to be: with the computer off or busy, an ask waits (the row's own word)
+    var line = function (status, words) { var l = busy.filter(function (t) { return openRequest(ctx, t).status === status; }).map(nameOf); return l.length ? '<span>' + words + ' the ' + esc(l.join(' and the ')) + '. This page says when it is done.</span>' : ''; };
+    return said + line('working', 'The helper is making') + line('waiting', 'Waiting for the helper to make');
+  }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {
     var d = new Date(v);
@@ -142,11 +163,10 @@
   function buildBits(ctx, tool, s, doc, name) {
     var esc = ctx.esc, out = { line: '', btn: '' };
     if (HELPER_MAKES.indexOf(tool) === -1 || !ctx.canAsk || ctx.kind === 'dev') return out;
-    var r = requestOf(ctx, tool), open = openRequest(ctx, tool);
-    var builtAt = Date.parse((doc && doc.built_at) || ((doc && doc.output) || {}).madeAt || 0) || 0;
+    var r = failedRequest(ctx, tool, doc), open = openRequest(ctx, tool);
     if (open && open.status === 'working') out.line = 'The helper is making it now…';
     else if (open) out.line = 'Waiting for the helper (asked ' + timeOf(open.asked_at) + (open.asked_name ? ' by ' + open.asked_name : '') + ')';
-    else if (r && r.status === 'failed' && (Date.parse(r.asked_at) || 0) > builtAt) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
+    else if (r) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
     if (s.state !== 'stale' && s.state !== 'none') return out;
     if (!ctx.row.drive_folder) {
@@ -655,5 +675,5 @@
 
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  JP.kit = { nameOf: nameOf, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, soldYet: soldYet };
+  JP.kit = { nameOf: nameOf, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
 })(window);

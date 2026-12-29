@@ -1946,6 +1946,34 @@ function part(n) {
     check('kit: the helper\'s reason on the row, Rebuild again, the row still Out of date', [await text(t.page, '#kitCard [data-build-state="brochure"]'), (await builds(t.page, 'brochure')).map(a => [a[0], a[2]]),
       await text(t.page, '#kitCard [data-kit="brochure"] .ln-v')],
       ['The helper couldn\'t make it: Drive hasn\'t downloaded 03.jpg on Matt\'s desktop yet.', [['Update brochure', false]], 'Out of date']);
+    check('kit: and said under the page\'s own button, with no link where the piece can\'t answer it', [await text(t.page, '#actMsg'), await t.page.$$eval('#actMsg a', e => e.length)],
+      ['The brochure wasn\'t updated. Drive hasn\'t downloaded 03.jpg on Matt\'s desktop yet.', 0]);
+    await t.ctx.close();
+    // on a phone, asked and stopped (Matt, 2026-12-29: he couldn't tell whether it had worked): each step is said where Update was pressed
+    const RP = rowsFor(); RP.documents = [v2('brochure', RP.properties[0], { facts: { price: 1 } })]; delete RP.piece_requests;
+    t = await open(browser, { rows: RP, path: LISTING, phone: true });
+    await t.page.click('#rebuildStale'); await settle(t.page);
+    await t.page.reload({ waitUntil: 'load' }); await t.page.waitForSelector('#actMsg > span');
+    check('phone: asked and not started yet, it says it is waiting', await text(t.page, '#actMsg'), 'Waiting for the helper to make the brochure. This page says when it is done.');
+    t.T.piece_requests[0].status = 'working'; await t.page.waitForTimeout(700);
+    check('phone: while it is being made, it says so', await text(t.page, '#actMsg'), 'The helper is making the brochure. This page says when it is done.');
+    Object.assign(t.T.piece_requests[0], { status: 'failed', message: 'Is "03.jpg" virtually staged? Open the brochure, answer beside that photo under Photos and save, then make it again.' });
+    await t.page.waitForTimeout(900);
+    check('phone: a piece that stopped says so, why, and links to the place that answers it', [await text(t.page, '#actMsg'), await t.page.$$eval('#actMsg a', e => e.map(a => [a.getAttribute('href'), a.getBoundingClientRect().height >= 44, a.getBoundingClientRect().right <= innerWidth]))],
+      ['The brochure wasn\'t updated. Is "03.jpg" virtually staged? Open the brochure, answer beside that photo under Photos and save, then make it again. Answer it on the brochure', [['../../tools/brochure/?listing=100-example-st-4a', true, true]]]);
+    check('phone: it is on the screen without scrolling to find it, under the button', await t.page.evaluate(() => { const m = document.getElementById('actMsg').getBoundingClientRect(), b = document.getElementById('rebuildStale').getBoundingClientRect(); return [m.top >= b.top, m.top - b.bottom < 120]; }), [true, true]);
+    if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/phone-stopped.png' });
+    await t.page.evaluate(() => { const a = document.getElementById('archive'); a.click(); });   // asks first, then lapses after 5 seconds
+    await t.page.waitForTimeout(5400);
+    check('phone: another button\'s message comes and goes, and the piece that stopped is still said', /^The brochure wasn't updated\./.test(await text(t.page, '#actMsg')), true);
+    await t.page.click('#rebuildStale'); await settle(t.page);
+    const okd = Object.assign(v2('brochure', t.T.properties[0]), { built_at: new Date(Date.now() + 1000).toISOString() });
+    t.T.documents = [okd]; t.T.piece_requests[0].status = 'done'; await t.page.waitForTimeout(900);
+    check('phone: and when it is done, that', [await text(t.page, '#actMsg'), t.errors], ['Done. The new brochure is under Marketing.', []]);
+    await t.ctx.close();
+    // someone who can't make pieces is told nothing of it
+    t = await open(browser, { rows: RF2, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
+    check('kit team: no word of a request that failed', await text(t.page, '#actMsg'), '');
     await t.ctx.close();
     // no Drive folder: no button, the reason
     const RNF = rowsFor(); delete RNF.properties[0].drive_folder; RNF.properties[0].folder_state = 'unlinked'; RNF.documents = [];

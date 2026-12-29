@@ -197,10 +197,11 @@ Python from https://www.python.org/downloads/ (check "Add to PATH" during instal
 `node scripts/run-tests.js` runs only the tests that cover what your branch changed (against `main`, plus uncommitted
 and new files), several at once, on a server of its own (a free port in 8150-8199), so no `python -m http.server` is
 needed and two runs never clash. `--list` says what it would run and names any changed file no test reaches (check
-those by hand, or add a test); `--all` runs every test, which is the run before anything goes live (about 4 minutes on Matt's PC);
+those by hand, or add a test); `--all` runs every test, which is the run before anything goes live (6 to 7 minutes on Matt's PC);
 naming files (`node scripts/run-tests.js test-tv.js`) runs just those. Which test covers which file is read from the
 tests themselves (`scripts/run-tests-map.js`). A failing test's output is printed; the times go to
-`exports/test-runs/`. The slowest tests split themselves into parts that run side by side: `const SHARDS = n;` and
+`exports/test-runs/`. What the tests put in the temporary folder is deleted when the run ends or is stopped; a failed
+test's own files are kept, and the run says where. The slowest tests split themselves into parts that run side by side: `const SHARDS = n;` and
 `if (part(k))` sections, with a new section needing a slot in its `PART_OF` (the file's header says how). In a
 worktree, link `scripts\node_modules` and `helper\node_modules` from the main checkout first; the runner says so if
 they're missing.

@@ -22,7 +22,7 @@ const EXTRA = {
   'test-import-symbols.js': ['assets/js/', 'helper/'],
 };
 /* A change here runs every test. */
-const EVERYTHING = ['scripts/run-tests.js', 'scripts/run-tests-map.js', 'scripts/package.json', 'scripts/package-lock.json'];
+const EVERYTHING = ['scripts/run-tests.js', 'scripts/run-tests-map.js', 'scripts/run-tests-temp.js', 'scripts/package.json', 'scripts/package-lock.json'];
 /* The go-live scripts that aren't named test-*.js. */
 const OTHERS = ['verify-local.js', 'check-tools.js', 'interact-local.js', 'dnd-local.js'];
 

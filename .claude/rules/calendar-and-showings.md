@@ -17,7 +17,7 @@ Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, 
 Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event goes to Matt's list; if the Matt's "work" holds for the title and place he saw, and never for another event at the same time. If the second model is refused, only the second reading stops until the next day: its events wait, hidden, while everything else goes on, and moves and cancellations still show.
 second is slow, down or out of the day's questions, it stays off the page and only the second is asked again next run (three slow ones: Matt's list). Both count in the calendar's one daily limit.
 
-An event already on the page that the second reader doesn't call work is hidden, never deleted (`hidden_at`, migration 0071; `scripts/calendar-second-look.js`): only the desktop app reads a hidden row, and Matt's "work" on his review list shows it again.
+An event already on the page that the second reader doesn't call work is hidden, never deleted (`hidden_at`, migration 0071; `scripts/calendar-second-look.js`): only the desktop app reads a hidden row, and while its row is stored only Matt's "work" on his review list shows it again. If the row goes (the event moved out of the window, or was edited and the readers differed), it is a new event like any other when it comes back: both readers must call it work.
 Anything that reads `calendar_events` as the desktop app, or in a security definer function, leaves hidden rows out itself.
 
 What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):

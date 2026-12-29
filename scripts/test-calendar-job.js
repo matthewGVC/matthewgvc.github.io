@@ -763,6 +763,11 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, no), { ask: apart });
     { const n = x.a.length; await go(x, says(x.b, no), { ask: apart });
       check('refused: one of two at the same time waits, the other is settled, and nothing is asked twice', [titles(x), loadPending(x.h).map(p => p.eventId), x.a.length - n], [[], ['b'], 0]); }
+    x = setup('two-low-full', Array.from({ length: 8 }, (_, i) => mk('f' + i, 'Budget review ' + 'abcdefgh'[i], (i + 1) * DAY)));
+    { const low = async () => { throw Object.assign(new Error('Your credit balance is too low to access the Anthropic API.'), { status: 400 }); }, y = async () => ({ work: 'yes', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }), both = () => Object.assign((...a) => low(...a), { backup: y });
+      const U4 = require('../helper/usage.js').createUsage(x.h); for (let i = 0; i < 116; i++) U4.count('calendar');
+      await go(x, both(), { usage: U4, ask: both() });
+      check('low credit: the calendar still stops at its own 120', U4.status().jobs.calendar, 120); }
     x = setup('two-refused-series', weekly('w', 'Budget review'));
     await go(x, says(x.b, no));
     check('refused: a repeating meeting costs one question, not one a date', [x.a.length, x.b.length, loadPending(x.h).length], [1, 1, 4]);

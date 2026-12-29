@@ -316,6 +316,7 @@ async function startRunner(cfg, look) {
   /* the guard on paid questions to Claude and the daily usage line (helper/usage.js) */
   const usage = require('./usage.js').createUsage(cfg.home, {
     claudeADay: () => require('./claude-via.js').readVia(cfg.home).claudeADay,
+    onNote: what => console.log('usage: ' + what),
     /* one sync_runs row (kind 'usage', not ok) when the questions stop for the day: the Errors page shows it to Matt */
     onStop: why => { const at = new Date().toISOString(); console.log('usage: ' + why); client.insert('sync_runs', { kind: 'usage', started_at: at, finished_at: at, ok: false, errors: [{ detail: why }] }).catch(() => {}); }
   });

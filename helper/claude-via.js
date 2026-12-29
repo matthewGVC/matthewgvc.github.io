@@ -59,6 +59,8 @@ const plainText = prompt => String(prompt).replace(/[@\uff20\ufe6b]/g, ' at ');
    one is typed after a plain word. Every other question is typed as it stands. */
 const asWords = prompt => { const t = plainText(prompt); return /^[\s\p{Cf}]*[/!#\uFF0F\uFF01\uFF03]/u.test(t) ? 'Question: ' + t : t; };
 
+/* an answer that can't be used, and asking again would give the same: marked as classify.js marks its own */
+const noUse = message => Object.assign(new Error(message), { unusable: true });
 const failed = (message, status) => Object.assign(new Error(message), status ? { status } : {});
 
 function cliAsk(o) {
@@ -102,10 +104,11 @@ function cliAsk(o) {
           if (s === 401) return end(failed('Claude Code on this PC is not signed in', 401));
           if (s >= 400 && s < 500 && s !== 408 && s !== 409) return end(failed(said, s));
           if (!s && signedOut(said)) return end(failed('Claude Code on this PC is not signed in', 401));
+          if (j.subtype === 'error_max_structured_output_retries') return end(noUse(said));
           return end(failed(said, s >= 500 ? s : undefined));
         }
         if (j.structured_output && typeof j.structured_output === 'object') return end(null, j.structured_output);
-        try { end(null, JSON.parse(j.result)); } catch (e) { end(failed('the model\'s answer could not be read')); }
+        try { end(null, JSON.parse(j.result)); } catch (e) { end(noUse('the model\'s answer could not be read')); }
       });
       child.stdin.on('error', () => {});
       child.stdin.end(asWords(prompt));

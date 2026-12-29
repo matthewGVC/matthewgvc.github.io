@@ -281,6 +281,21 @@ async function theNight() {
     [true, true, true, true, false]);
   check('14 newest and a first of each month remain', after.filter(f => /^GVC Workspace backup \d{4}-\d{2}-\d{2}\.gvcbackup$/.test(f)).length <= 14 + 3, true);
 
+  /* Google Drive can show a new file cut short for a moment: looked at again, and only a file that stays wrong is a failure */
+  const reads = fs.promises.readFile, late = path.join(root, 'drive', 'My Drive', 'Late');
+  const copyWhen = async wrong => {
+    let looks = 0;
+    fs.promises.readFile = async (f, ...a) => { const b = await reads(f, ...a); return /\.gvcbackup\.tmp$/.test(String(f)) ? wrong(b, ++looks) : b; };
+    try { const x = await C.copyOff({ exportsDir, docsDir: docs, dest: late, home, now: new Date(2027, 2, 17, 2, 30), waits: [0, 1, 1] }); return [x.ok, x.error, looks, fs.readdirSync(late).filter(f => /\.gvcbackup$/.test(f)).length]; }
+    finally { fs.promises.readFile = reads; }
+  };
+  const NOT = 'The file on Drive is not what was written.';
+  const damaged = b => { const c = Buffer.from(b); c[c.length >> 1] ^= 1; return c; };
+  check('a copy that stays short is a failure, and none is left as finished', await copyWhen(b => b.subarray(0, b.length - 100)), [false, NOT, 3, 0]);
+  check('so is one the right length with one bit wrong', await copyWhen(damaged), [false, NOT, 3, 0]);
+  check('a copy that reads short at first and whole a moment later is good', await copyWhen((b, n) => n % 3 ? b.subarray(0, b.length - 100) : b), [true, null, 6, 2]);
+  check('and what is there opens', C.readZip(R.openCopy(fs.readFileSync(path.join(late, 'GVC Workspace backup 2027-03-17.gvcbackup')), keys())).length, names.length);
+
   /* refusals: a result, never a throw */
   const no = async d => { const x = await C.copyOff({ exportsDir, docsDir: docs, dest: d, home }); return [x.ok, !!x.error]; };
   check('a shared drive is refused', [await no(path.join(root, 'Shared drives', 'x')), await no('G:\\Shared drives\\GVC'), await no(path.join(root, 'SHARED DRIVES'))], [[false, true], [false, true], [false, true]]);

@@ -61,8 +61,9 @@
     // the workbook keeps a sheet "in progress" long after: this listing's own stage says what became of it
     var said = function (r) {
       if (past || r.source !== 'nyc-progress' || r.fell_at) return DS.dateWords(r, W.fmtDayYear);
-      var st = DS.statusOf(Object.assign({}, r, { place_id: ctx.row.place_id }), { listings: [ctx.row] });
-      return (open > 1 ? 'One of ' + open + (st.is === 'unknown' ? '' : ', ') : '') + (st.is === 'off' ? 'not in a deal now' : low1(DS.statusWords(st, W.fmtDayYear), open > 1));
+      var st = DS.statusOf(Object.assign({}, r, { place_id: ctx.row.place_id }), { listings: [ctx.row], sheets: open });
+      var w = st.is === 'unknown' ? '' : st.is === 'off' ? 'not in a deal now' : low1(DS.statusWords(st, W.fmtDayYear), open > 1);
+      return [open > 1 ? 'One of ' + open : '', w].filter(Boolean).join(', ');
     };
     return mine.map(function (r) {
       return '<p class="dsl"><a href="../deals/?id=' + encodeURIComponent(r.id) + '">Deal sheet' + (past ? low(DS.sideWords(r.side)) : '') + low(said(r)) + '</a></p>';

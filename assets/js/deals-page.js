@@ -248,20 +248,24 @@
 
   /* ---------- the deal sheets' list ---------- */
   var BACK_TRACK = '<a class="ds-back" id="dlBack" href="./">Back to the track record</a>';
+  // a sheet of a home that has several, by the number the team gave its tab
+  function sheetWords(X, r) { var t = X.tabs[r.id]; return t ? 'Sheet ' + t : t === '' ? 'Sheet with no number' : ''; }
   function rowHtml(DS, r, X) {
-    var soft = DS.softLine(r, fmt, (X.sts || {})[r.id]);
+    var soft = [sheetWords(X, r), DS.softLine(r, fmt, (X.sts || {})[r.id])].filter(Boolean).join(' \u00b7 ');
     return '<li data-id="' + esc(r.id) + '"><a class="dl-row" href="?id=' + encodeURIComponent(r.id) + '">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</a></li>';
   }
   /* one home with several in-progress sheets: the home once, then a link to each, told apart by the number the team gave its tab */
   function homeHtml(DS, rows, X) {
     var r = rows[0], n = function (x) { return +X.tabs[x.id] || 0; };
-    var links = rows.slice().sort(function (a, b) { return n(a) - n(b); }).map(function (x) {
-      return '<a href="?id=' + encodeURIComponent(x.id) + '">' + (n(x) ? 'Sheet ' + n(x) : X.tabs[x.id] === '' ? 'Sheet with no number' : 'Deal sheet') + '</a>';
+    var word = function (x) { return sheetWords(X, x) || 'Deal sheet'; };
+    var links = rows.slice().sort(function (a, b) { return n(a) - n(b); }).map(function (x, i, all) {
+      var same = all.filter(function (y) { return word(y) === word(x); });   // two with one name are counted, so no two links read the same
+      return '<a href="?id=' + encodeURIComponent(x.id) + '">' + word(x) + (same.length > 1 ? ' (' + (same.indexOf(x) + 1) + ' of ' + same.length + ')' : '') + '</a>';
     }).join('');
     return '<li data-id="' + esc(r.id) + '" class="dl-home"><div class="dl-row">' + raw('b', '', DS.title(r)) + raw('small', '', DS.softLine(r, fmt, (X.sts || {})[r.id])) + '</div><div class="dl-sheets">' + links + '</div></li>';
   }
   function yearHtml(DS, g, X, fold, open) {
-    var items = '<ul>' + DS.homes(g.rows).map(function (h) { return h.length > 1 ? homeHtml(DS, h, X) : rowHtml(DS, h[0], X); }).join('') + '</ul>';
+    var items = '<ul>' + DS.homes(g.rows, X.sts, fmt).map(function (h) { return h.length > 1 ? homeHtml(DS, h, X) : rowHtml(DS, h[0], X); }).join('') + '</ul>';
     if (!fold) return '<section class="dl-year" data-year="' + esc(g.key) + '"><h2>' + esc(g.title) + '</h2>' + items + '</section>';
     return '<details class="dl-year" data-year="' + esc(g.key) + '"' + (open ? ' open' : '') + '><summary>' + esc(g.title + ' (' + g.rows.length + ')') + '</summary>' + items + '</details>';
   }
@@ -315,7 +319,7 @@
     var places = Object.keys(at), twins = [].concat.apply([], places.filter(function (p) { return at[p].length > 1; }).map(function (p) { return at[p]; }));
     var many = function (a) { return 'in.(' + a.map(encodeURIComponent).join(',') + ')'; };
     return Promise.all([
-      places.length ? rest('/properties?select=place_id,side,stage,milestones&place_id=' + many(places) + mp) : [],
+      places.length ? rest('/properties?select=place_id,side,kind,stage,milestones&place_id=' + many(places) + mp) : [],
       rest('/deal_closings?select=deal_id,state,closed_on&deal_id=' + many(mine.map(function (r) { return r.id; })) + mp),
       twins.length ? rest('/deal_records?select=id,source_tab&id=' + many(twins) + mp).catch(function () { return []; }) : []
     ]).then(function (a) {

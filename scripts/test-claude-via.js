@@ -79,6 +79,7 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
     const crash = Via.cliAsk({ spawn: fakeSpawn('', []) });
     check('nothing printed (a crash): this question fails, the day is not stopped', await fails(crash('q', SCHEMA)), { message: 'Claude Code gave no answer (it ended with code 0)', status: null });
     const retries = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'error_max_structured_output_retries', is_error: true }, []) });
+    check('an answer that can\'t be used is marked so, and the job moves past it', [(await retries('q', SCHEMA).catch(e => e)).unusable, (await Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: false, result: 'no' }, []) })('q', SCHEMA).catch(e => e)).unusable], [true, true]);
     check('a one-off failure with no status from Claude: no status', await fails(retries('q', SCHEMA)), { message: 'error_max_structured_output_retries', status: null });
     const ctx = Via.cliAsk({ spawn: fakeSpawn({ type: 'result', subtype: 'success', is_error: true, result: 'Prompt is over the context limit' }, []) });
     check('the word limit alone does not stop the day', (await fails(ctx('q', SCHEMA))).status, null);

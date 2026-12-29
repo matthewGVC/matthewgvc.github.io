@@ -16,7 +16,7 @@
    The count lives in <home>\usage.json ({ day, claude, jobs, rows, blocked, off?, low? }), no titles, no secrets.
    A NEW JOB THAT CALLS A PAID SERVICE MUST ASK THROUGH guard(), and its plan must say what a day costs.
 
-     createUsage(home, { claudeADay, now, onStop }) → u     claudeADay may be a function (claude-via.js lowers it while its switch is on); onStop(why) is called once when the questions stop for the day
+     createUsage(home, { claudeADay, now, onStop, onNote }) → u     claudeADay may be a function (claude-via.js lowers it while its switch is on); onStop(why) is called once when the questions stop for the day, onNote(what) when they only change way
        u.guard(ask, job)     → ask(prompt, schema) that counts, refuses past the limit, and blocks on a 4xx.
                                ask.backup: a second way to ask, used once the paid credit is out
                                A refusal is an Error with stopAsking = true (and a plain-words message).
@@ -72,7 +72,7 @@ function createUsage(home, o) {
   const goLow = () => {
     if (s.low) return;
     s.low = 'the paid Claude credit is used up, so questions go through this PC\'s Claude Code until tomorrow, ' + BACKUP_A_DAY + ' a day at most'; save();
-    if (o.onStop) { try { o.onStop(s.low); } catch (e) { /* it goes on either way */ } }
+    if (s.claude <= BACKUP_A_DAY && o.onNote) { try { o.onNote(s.low); } catch (e) { /* it goes on either way */ } }
   };
   const lineOf = d => 'usage on ' + d.day + ': ' + d.claude + ' questions to Claude of ' + (d.low ? Math.min(full(), BACKUP_A_DAY) : full()) + ' allowed' +
     (Object.keys(d.jobs).length ? ' (' + Object.keys(d.jobs).sort().map(k => k + ' ' + d.jobs[k]).join(', ') + ')' : '') +
@@ -81,20 +81,20 @@ function createUsage(home, o) {
   function guard(ask, job, g) {
     if (!ask) return ask;
     const alone = g && g.alone, off = () => alone && s.off && s.off[alone], stopAlone = () => Object.assign(stop(off()), { alone: true });
-    return async function guarded(prompt, schema) {
+    const guarded = async (prompt, schema, again) => {   // again: the same question on the backup; the refused one cost nothing, so it counts once
       roll();
       if (s.blocked) throw stop(s.blocked);
       if (off()) throw stopAlone();
       const limit = limitNow();
-      if (s.claude >= limit) {
+      if (s.claude >= limit + (again ? 1 : 0)) {
         block('today\'s limit of ' + limit + ' questions to Claude is used; the rest wait for tomorrow');
         throw stop(s.blocked);
       }
-      count(job);
+      if (!again) count(job);
       const backup = ask.backup, used = !!(s.low && backup);
       try { return await (used ? backup : ask)(prompt, schema); }
       catch (e) {
-        if (!used && backup && noCredit(e)) { goLow(); return guarded(prompt, schema); }   // once: from here the backup is used
+        if (!used && backup && noCredit(e)) { goLow(); return guarded(prompt, schema, true); }   // once: from here the backup is used
         const status = e && Number(e.status);
         /* 408, 409 and 429 are passing trouble (a timeout, a clash, too fast): they end that run's questions only */
         if (status >= 400 && status < 500 && [408, 409, 429].indexOf(status) === -1) {
@@ -113,6 +113,7 @@ function createUsage(home, o) {
         throw e;
       }
     };
+    return (prompt, schema) => guarded(prompt, schema);
   }
 
   function tick(rowsRead, log) {

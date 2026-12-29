@@ -81,7 +81,7 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
       check('alone: the next day it is asked again', after, 1);
     }
     {   // the paid credit is out: the day goes on through the backup
-      const h7 = home(), stops = [], u7 = createUsage(h7, { now: () => D1, onStop: w => stops.push(w) });
+      const h7 = home(), stops = [], u7 = createUsage(h7, { now: () => D1, onNote: w => stops.push(w), onStop: w => stops.push('STOP ' + w) });
       const LOW = Object.assign(new Error('400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}'), { status: 400 });
       let paid = 0, sub = 0, subSays = async () => 'sub'; const mk = () => Object.assign(async () => { paid++; throw LOW; }, { backup: async () => { sub++; return subSays(); } });
       const q = u7.guard(mk(), 'calendar'), second = u7.guard(mk(), 'calendar', { alone: 'the second reading' }), folders = u7.guard(mk(), 'folders');
@@ -90,10 +90,14 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
       await createUsage(h7, { now: () => D1 }).guard(mk(), 'folders')();
       check('low credit: a restart doesn\'t try the paid key again', [paid, sub], [1, 4]);
       for (let i = 0; i < 200; i++) await q().catch(() => {});
-      check('low credit: it stops at 150, the refused question counted', [u7.status().claude, sub, /limit of 150/.test(u7.status().blocked)], [150, 149, true]);
+      check('low credit: it stops at 150, the refused question counted once', [u7.status().claude, sub, /limit of 150/.test(u7.status().blocked), stops.length], [150, 150, true, 2]);
       let ok = 0; await createUsage(h7, { now: () => D1 + 86400000 }).guard(Object.assign(async () => { ok++; }, { backup: async () => { sub += 1000; } }), 'folders')();
-      check('low credit: the next day starts on the paid key', [ok, sub], [1, 149]);
-      const u8 = createUsage(home(), { now: () => D1, onStop: w => stops.push(w) }); subSays = async () => { throw Object.assign(new Error('usage limit reached'), { status: 402 }); }; paid = sub = 0; stops.length = 0;
+      check('low credit: the next day starts on the paid key', [ok, sub], [1, 150]);
+      { const hh = home(), said = [], u = createUsage(hh, { now: () => D1, onNote: w => said.push(w), onStop: w => said.push(w) }); for (let i = 0; i < 160; i++) u.count('folders'); sub = 0; await u.guard(mk(), 'folders')().catch(() => {});
+        check('low credit after 150 already: only the stop is said', [sub, said.length, /limit of 150/.test(said[0])], [0, 1, true]); }
+      { const u = createUsage(home(), { now: () => D1 }); for (let i = 0; i < 149; i++) u.count('folders'); sub = 0;
+        check('low credit on the 150th: it is still answered', [await u.guard(mk(), 'folders')(), sub, u.status().claude], ['sub', 1, 150]); }
+      const u8 = createUsage(home(), { now: () => D1, onNote: w => stops.push(w), onStop: w => stops.push(w) }); subSays = async () => { throw Object.assign(new Error('usage limit reached'), { status: 402 }); }; paid = sub = 0; stops.length = 0;
       const q8 = u8.guard(mk(), 'folders'), e8 = await q8().catch(x => x); await q8().catch(() => {});
       check('low credit: the backup says no too: everything stops, nothing loops', [e8.stopAsking, paid, sub, stops.length], [true, 1, 1, 2]);
       const u9 = createUsage(home(), { now: () => D1 }); paid = sub = 0; subSays = async () => 'sub'; const q9 = u9.guard(mk(), 'folders');
@@ -101,6 +105,10 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
       const u10 = createUsage(home(), { now: () => D1 }); sub = 0;
       await u10.guard(Object.assign(async () => { throw Object.assign(new Error('invalid x-api-key'), { status: 401 }); }, { backup: async () => { sub++; } }), 'folders')().catch(() => {});
       check('any other no still stops the day, the backup is not used', [sub, !!u10.status().blocked], [0, true]);
+    }
+    {   // the line on the Errors page
+      const note = async detail => { const w = {}, el = {}; new Function('window', fs.readFileSync(path.join(__dirname, '../assets/js/usage-note.js'), 'utf8'))(w); await w.GVC_USAGE.show(el, { can: true, call: async () => [{ started_at: new Date().toISOString(), ok: false, errors: [{ detail }] }] }); return el.textContent; };
+      check('Errors page: a stop says paused; the second reading alone says what waits', [(await note('today\'s limit is used')).split(':')[0], (await note('Claude turned the second reading of calendar events down (404: no); only that waits until tomorrow')).split(':')[0]], ['The calendar and folder guesses are paused', 'New calendar events are waiting']);
     }
     check('no ask, no guard (a helper with no key)', u.guard(null, 'x'), null);
     check('300 a day unless told otherwise', [CLAUDE_A_DAY, u.status().limit], [300, 300]);

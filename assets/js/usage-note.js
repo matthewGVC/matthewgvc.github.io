@@ -15,7 +15,7 @@
       var why = String((r.errors && r.errors[0] && r.errors[0].detail) || '').replace(/[.\s]+$/, '');
       if (window.GVC_WORDS) why = GVC_WORDS.plain(why);
       if (o.signedOutOnly && !SIGNED_OUT.test(why)) return;
-      el.textContent = 'The calendar and folder guesses are paused: ' + (why || 'questions to Claude were stopped for the day') + '. Nothing is lost.';
+      el.textContent = (/only that waits until tomorrow$/.test(why) ? 'New calendar events are waiting: ' : 'The calendar and folder guesses are paused: ') + (why || 'questions to Claude were stopped for the day') + '. Nothing is lost.';
       el.hidden = false;
     }).catch(function () { /* the page works without it */ });
   }

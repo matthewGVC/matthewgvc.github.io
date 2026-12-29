@@ -244,7 +244,7 @@ Every question the helper asks Claude goes through `helper/usage.js` (300 a day 
 side stops them until the next day; one usage line a day in the log). A new job that calls a paid service, or reads a table
 that can grow past a few thousand rows, needs a cap in code and a cost estimate in its plan before it is built, and a job
 that runs each minute never reads a whole table (Matt, 2026-12-14, after the calendar job used up the Claude credit and
-the database's traffic allowance). `node scripts/test-usage.js` checks the guard. When the API credit is out, `claude-via.json` in
+the database's traffic allowance). `node scripts/test-usage.js` checks the guard. When Claude refuses a question because the paid credit is used up, the guard sends that day's questions through the Claude Code signed in on the PC, 150 at most, and tries the key again the next day. When the API credit is out, `claude-via.json` in
 the helper's home sends the questions through the Claude Code signed in on the PC instead, at 150 a day, with the calendar job
 resting, until the date in the file (`helper/claude-via.js`, `node scripts/test-claude-via.js`). Starting a listing makes an Asana
 task (free, but a task is a real record the team sees): ten a day, counted in `start-listing-count.json` before each call, and a

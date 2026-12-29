@@ -115,6 +115,7 @@ const fails = p => p.then(() => null, e => ({ message: e.message, status: e.stat
     check('and once it ends with no key: a plain refusal', await fails(noKey('e', SCHEMA)), { message: 'No Anthropic key in the helper config', status: 401 });
 
     const AI = require('../helper/folder-ai.js');
+    check('folder guesses: they have the backup for a day without credit', [typeof AI.makeAsk({ home: h, anthropicKey: 'x' }).backup, Via.withBackup(null)], ['function', null]);
     check('folder guesses: an ask with the switch alone, none with neither', [typeof AI.makeAsk({ home: h }), (fs.unlinkSync(path.join(h, Via.FILE)), AI.makeAsk({ home: h }))], ['function', null]);
   }
   {

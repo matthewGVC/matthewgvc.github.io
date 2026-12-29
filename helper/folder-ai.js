@@ -99,7 +99,8 @@ async function guess(o) {
 /* claude-via.js picks the way at each question: the API key, or the Claude Code signed in on this PC */
 function makeAsk(cfg) {
   if (!cfg) return null;
-  return require('./claude-via.js').route(cfg, cfg.anthropicKey ? apiAsk(cfg) : null);
+  const via = require('./claude-via.js');
+  return via.withBackup(via.route(cfg, cfg.anthropicKey ? apiAsk(cfg) : null));
 }
 
 function apiAsk(cfg) {

@@ -184,11 +184,12 @@ function calendarJobs(cfg, client, usage, opts) {
   const { createCalendar } = require('./calendar/google.js');
   const cal = createCalendar(cfg, { fetch: opts && opts.fetch });
   if (!cal.ready()) return {};
-  const { makeAsk, SECOND_MODEL, SECOND_TIMEOUT_MS } = require('./calendar/classify.js');
+  const { makeAsk, DEFAULT_MODEL, SECOND_MODEL, SECOND_TIMEOUT_MS } = require('./calendar/classify.js'), { withBackup } = require('./claude-via.js');
+  const first = withBackup(makeAsk(cfg), { model: DEFAULT_MODEL }), second = withBackup(makeAsk(cfg, { model: SECOND_MODEL, timeoutMs: SECOND_TIMEOUT_MS }), { model: SECOND_MODEL });
   const memo = {};   // the stored rows and the places, kept between runs (job.js STORE_MS)
   /* while claude-via.json sends the questions through the PC's Claude Code, the calendar job rests (claude-via.js) */
   const resting = () => require('./claude-via.js').readVia(cfg.home || require('./config.js').home()).cli;
-  return { calendar: () => (resting() ? Promise.resolve(null) : require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: makeAsk(cfg), second: makeAsk(cfg, { model: SECOND_MODEL, timeoutMs: SECOND_TIMEOUT_MS }), memo, usage })) };
+  return { calendar: () => (resting() ? Promise.resolve(null) : require('./calendar/job.js').runCalendar({ cfg, client, cal, ask: first, second, memo, usage })) };
 }
 
 /* the leads job (stage 11d): only when fub.json exists, checked by name (the file is opened only inside fub/read.js).

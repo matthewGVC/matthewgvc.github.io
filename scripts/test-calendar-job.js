@@ -745,11 +745,18 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     await go(x, says(x.b, 'no'));
     check('Matt said work: retitled to something personal, it leaves the page', titles(x), []);
 
-    x = setup('said-other', [mk('a', 'Maybe the Smith thing', 60, { location: 'Office' })]);
-    await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing');
-    x.g.put('c-all', mk('b', 'Dentist', 60));
-    await go(x, says(x.b, 'no'));
-    check('Matt said work: another event at the same time is not published on it', titles(x), ['Maybe the Smith thing']);
+    /* another event at the same time, whichever reader is the one that doesn't call it work */
+    for (const [name, other, second] of [['said-other-1', 'Dentist', 'yes'], ['said-other-2', 'Zed lunch', 'no']]) {
+      x = setup(name, [mk('a', 'Maybe the Smith thing', 60)]);
+      await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing');
+      /* both come from Google in one read, so they are looked at together */
+      require('../helper/calendar/read.js').savePending(x.h, []);
+      x.g.put('c-all', mk('a', 'Maybe the Smith thing', 60, { updated: new Date(NOW + 60000).toISOString() })); x.g.put('c-all', mk('b', other, 60));
+      /* the first reader calls the pair one event; it calls the pair work only in the second case */
+      const first = async (p, s) => { x.a.push(p); const pairAsked = !!s.properties.sameEvent, v = { work: /Dentist/.test(p) ? 'no' : /Zed/.test(p) ? 'yes' : 'unsure', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (pairAsked) v.sameEvent = true; return v; };
+      await go(x, says(x.b, second), { ask: first });
+      check('Matt said work: another event at the same time is not published on it (' + other + ')', [titles(x), x.d.T.calendar_events.map(r => r.copies.map(c => c.eventId))], [['Maybe the Smith thing'], [['a']]]);
+    }
 
     x = setup('two-none', [mk('a', 'Budget review', 60)]);
     check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);

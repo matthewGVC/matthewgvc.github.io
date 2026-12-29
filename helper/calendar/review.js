@@ -35,7 +35,7 @@
 
 const fs = require('fs'), path = require('path');
 const { loadState, saveState, loadPending, savePending } = require('./read.js');
-const { createSeen } = require('./classify.js');
+const { createSeen, shownAs } = require('./classify.js');
 
 const FILE = 'calendar-review.json';
 
@@ -55,8 +55,9 @@ function addUnsure(home, group) {
   const d = load(home);
   const copies = (group.copies || []).map(c => ({ calendar: c.calendar, eventId: eventOf(c).id }));
   const first = eventOf(group.copies[0]);
-  const item = { key: group.key, title: String(group.title || first.summary || ''), start: when(first.start), end: when(first.end),
-    location: String((group.copies.map(eventOf).find(e => e.location) || {}).location || ''), copies };
+  const shown = shownAs(group);
+  const item = { key: group.key, title: shown.title, start: when(first.start), end: when(first.end),
+    location: shown.location, copies };
   const i = d.items.findIndex(x => x.key === group.key);
   if (i === -1) d.items.push(item); else d.items[i] = item;
   save(home, d);
@@ -134,7 +135,7 @@ function createApi(o) {
         const item = d.items.find(x => x.key === body.key);
         if (!item) throw fail(404, 'That event isn\'t waiting for an answer.');
         const seen = createSeen(cfg);
-        seen.answer(item.key, body.work ? 'work' : 'personal');
+        seen.answer(item.key, body.work ? 'work' : 'personal', item);
         seen.save();
         if (body.work) {
           /* back in the queue: the next run fetches the copies again and stores them */

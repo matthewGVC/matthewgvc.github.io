@@ -67,6 +67,19 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-usage-'));
       check('the app stops at 150 with the test\'s questions counted, the app first', await run('app'), [30, 150, 150, 30, 120, 500]);
       check('... and the test first', await run('test'), [30, 150, 150, 30, 120, 500]);
     }
+    {   // a second model the key may not use: only its own questions stop
+      const h6 = home(), stops = [], u6 = createUsage(h6, { now: () => D1, onStop: w => stops.push(w) }); let n = 0;
+      const second = u6.guard(async () => { n++; throw Object.assign(new Error('403 {"error":{"message":"This model is not available to you."}}'), { status: 403 }); }, 'calendar', { alone: 'the second reading' });
+      const e1 = await second().catch(x => x), e2 = await second().catch(x => x);
+      check('alone: turned down once, then not asked again that day, and told once', [n, e1.stopAsking && e1.alone, e2.alone, stops], [1, true, true, ['Claude turned the second reading down (403: This model is not available to you); only that waits until tomorrow']]);
+      check('alone: the folder guesses and the first reading go on', [await u6.guard(async () => 'folder', 'folders')(), await u6.guard(async () => 'first', 'calendar')(), u6.status().blocked], ['folder', 'first', null]);
+      let after = 0; const again = createUsage(h6, { now: () => D1 });
+      await again.guard(async () => { after++; }, 'calendar', { alone: 'the second reading' })().catch(() => {});
+      check('alone: a restart doesn\'t ask again', after, 0);
+      const next = createUsage(h6, { now: () => D1 + 86400000 });
+      await next.guard(async () => { after++; }, 'calendar', { alone: 'the second reading' })();
+      check('alone: the next day it is asked again', after, 1);
+    }
     check('no ask, no guard (a helper with no key)', u.guard(null, 'x'), null);
     check('300 a day unless told otherwise', [CLAUDE_A_DAY, u.status().limit], [300, 300]);
     check('the file holds counts only', Object.keys(JSON.parse(fs.readFileSync(path.join(h, 'usage.json'), 'utf8'))).sort(), ['blocked', 'claude', 'day', 'jobs', 'rows']);

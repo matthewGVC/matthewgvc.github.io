@@ -1465,7 +1465,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0032: both tables have row level security', (await db.query(`select relname from pg_class where relname in ('calendar_events', 'showing_feedback') and relrowsecurity order by 1`)).rows.map(r => r.relname), ['calendar_events', 'showing_feedback']);
     check('0032: every policy on them is written to authenticated only', (await db.query(`select distinct roles::text r from pg_policies where tablename in ('calendar_events', 'showing_feedback')`)).rows, [{ r: '{authenticated}' }]);
     check('0032: the policies are the expected six', (await db.query(`select policyname from pg_policies where tablename in ('calendar_events', 'showing_feedback') order by 1`)).rows.map(r => r.policyname),
-      ['calendar readers', 'feedback readers', 'helper adds calendar events', 'helper changes calendar events', 'helper removes calendar events', 'writer or owner removes feedback']);
+      ['calendar readers', 'feedback readers', 'helper adds calendar events', 'helper changes calendar events', 'helper removes calendar events'].concat(UPTO >= '0071' ? ['hidden events stay hidden'] : [], ['writer or owner removes feedback']));
     const FN30 = ['may_read_calendar()', 'my_roster_id()', 'add_feedback(text,text)', 'link_showing(uuid,uuid)', 'move_feedback(text,uuid)'];
     const priv30 = [];
     for (const f of FN30) {
@@ -2120,7 +2120,7 @@ const UNCONFIRMED = ['tvfake'];
       check('0037: nor is its open house; a near miss\'s is', b37.events.map(e => e.place), ['2 Test St']);
       const src37 = async () => (await q99(`select md5(p.prosrc) m from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'tv_board'`))[0].m;
       const h37 = await snap99();
-      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8'));
+      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8')); for (const f of fs.readdirSync(DIR).filter(x => /_calendar_hidden\.sql$/.test(x) && UPTO >= '0071')) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));   // 0071 has the newest tv_board
       check('0037: running it again changes nothing', diff99(await snap99(), h37), []);
       // the reference for the undo: tv_board as 0036 alone leaves it
       await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));

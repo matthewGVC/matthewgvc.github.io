@@ -722,9 +722,53 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     Review.addUnsure(x.h, { key: hidden.event_key, title: hidden.title, copies: [{ calendar: 'NYC - All', event: { id: 'a', start: { dateTime: iso(60) }, end: { dateTime: iso(90) } } }] });
     await go(x, says(x.b, 'yes'), { memo });
     check('hidden: an ordinary run leaves it hidden', !!x.d.T.calendar_events[0].hidden_at, true);
-    { const sn = createSeen(cfgFor(x.h)); sn.answer(hidden.event_key, 'work'); sn.save(); require('../helper/calendar/read.js').savePending(x.h, [{ calendar: 'NYC - All', eventId: 'a', updated: null, start: iso(60) }]); }
+    { const sn = createSeen(cfgFor(x.h)); sn.answer(hidden.event_key, 'work', Review.load(x.h).items[0]); sn.save(); require('../helper/calendar/read.js').savePending(x.h, [{ calendar: 'NYC - All', eventId: 'a', updated: null, start: iso(60) }]); }
     await go(x, says(x.b, 'no'), { memo });
     check('hidden: Matt\'s "work" shows it again, and it leaves his list', [x.d.T.calendar_events.length, x.d.T.calendar_events[0].hidden_at, listed(x)], [1, null, 0]);
+
+    /* the second model turned down: the first goes on, what it calls work waits, and nothing else stops for the day */
+    x = setup('two-refused', [mk('a', 'Budget review', 60), mk('b', 'Dentist', 5 * DAY), mk('c', 'Planning call', 6 * DAY), mk('d', 'Maybe the Smith thing', 7 * DAY)]);
+    const U2 = require('../helper/usage.js').createUsage(x.h), no = Object.assign(new Error('404 model not found'), { status: 404 });
+    r = await go(x, says(x.b, no), { usage: U2 });
+    check('refused: personal and unsure ones are still judged, the work ones wait, hidden', [r.personal, r.unsure, titles(x), loadPending(x.h).length, U2.status().blocked], [1, 1, [], 2, null]);
+    check('refused: the folder guesses still get answers', await U2.guard(async () => 'ok', 'folders')(), 'ok');
+    { const a0 = x.a.length, b0 = x.b.length; x.g.put('c-all', mk('n', 'Pickup', 8 * DAY)); r = await go(x, says(x.b, no), { usage: U2 });
+      check('refused: the next hour nothing waiting is asked again, and what is new in Google is still read', [x.a.length - a0, x.b.length - b0, r.personal, x.lines.some(l => /turned the second reading of calendar events down/.test(l))], [1, 0, 1, true]); }
+    x = setup('two-refused-series', weekly('w', 'Budget review'));
+    await go(x, says(x.b, no));
+    check('refused: a repeating meeting costs one question, not one a date', [x.a.length, x.b.length, loadPending(x.h).length], [1, 1, 4]);
+
+    /* a set of copies is one event only when both readers say so */
+    x = setup('two-not-one', [mk('a', 'Zed lunch', 60), mk('b', 'Budget review', 60)]);
+    await go(x, async (p, s) => { x.b.push(p); const v = { work: s.properties.sameEvent || /Budget/.test(p) ? 'yes' : 'no', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = false; return v; });
+    check('two readings: when the second says they are two events, each is read on its own', [titles(x), listed(x)], [['Budget review'], 1]);
+
+    /* Matt's "work" is about the title he saw */
+    const API = require('../helper/calendar/review.js'), answerWork = async (x, title) => {
+      const it = API.load(x.h).items.find(i => i.title === title), s = createSeen(cfgFor(x.h)); s.answer(it.key, 'work', it); s.save(); API.drop(x.h, it.key);
+      const R = require('../helper/calendar/read.js'); R.savePending(x.h, R.loadPending(x.h).concat(it.copies.map(c => ({ calendar: c.calendar, eventId: c.eventId, updated: null, start: iso(60) })))); };
+    x = setup('said-retitled', [mk('a', 'Maybe the Smith thing', 60)]);
+    await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing'); await go(x, says(x.b, 'no'));
+    check('Matt said work: it is stored on his word', titles(x), ['Maybe the Smith thing']);
+    x.g.put('c-all', mk('a', 'Maybe the Smith thing', 90, { updated: new Date(NOW + 60000).toISOString() }));
+    await go(x, says(x.b, 'no'));
+    check('Matt said work: a new time keeps his answer', titles(x), ['Maybe the Smith thing']);
+    x.g.put('c-all', mk('a', 'Dentist', 90, { updated: new Date(NOW + 120000).toISOString() }));
+    await go(x, says(x.b, 'no'));
+    check('Matt said work: retitled to something personal, it leaves the page', titles(x), []);
+
+    /* another event at the same time, whichever reader is the one that doesn't call it work */
+    for (const [name, other, second] of [['said-other-1', 'Dentist', 'yes'], ['said-other-2', 'Zed lunch', 'no']]) {
+      x = setup(name, [mk('a', 'Maybe the Smith thing', 60)]);
+      await go(x, says(x.b, 'no')); await answerWork(x, 'Maybe the Smith thing');
+      /* both come from Google in one read, so they are looked at together */
+      require('../helper/calendar/read.js').savePending(x.h, []);
+      x.g.put('c-all', mk('a', 'Maybe the Smith thing', 60, { updated: new Date(NOW + 60000).toISOString() })); x.g.put('c-all', mk('b', other, 60));
+      /* the first reader calls the pair one event; it calls the pair work only in the second case */
+      const first = async (p, s) => { x.a.push(p); const pairAsked = !!s.properties.sameEvent, v = { work: /Dentist/.test(p) ? 'no' : /Zed/.test(p) ? 'yes' : 'unsure', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (pairAsked) v.sameEvent = true; return v; };
+      await go(x, says(x.b, second), { ask: first });
+      check('Matt said work: another event at the same time is not published on it (' + other + ')', [titles(x), x.d.T.calendar_events.map(r => r.copies.map(c => c.eventId))], [['Maybe the Smith thing'], [['a']]]);
+    }
 
     x = setup('two-none', [mk('a', 'Budget review', 60)]);
     check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);
@@ -1067,8 +1111,10 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('pair: Matt said one of them is personal, so the event goes', r.left, []);
     r = await pair('pair-said-fb', x => { x.d.T.showing_feedback.push({ event_key: x.keys[0] }); const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); x.said = () => createSeen(cfgFor(x.h)).get(x.keys[0]).answered || null; pairSaid = x.said; });
     check('pair: one has feedback, Matt said the other is personal: the feedback stays, and his answer isn\'t put on it', [r.left, pairSaid()], [[r.keys[0]], null]);
-    r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.answer(x.keys[1], 'personal'); s.save(); });
+    r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work', { title: 'Visit at 12 Test St', location: '' }); s.answer(x.keys[1], 'personal'); s.save(); });
     check('pair: two different answers from Matt: they stay apart, each as he said', r.left, [r.keys[0]]);
+    r = await pair('pair-old-answer', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.save(); });
+    check('pair: a "work" from before titles were kept with it, on a copy changed since, settles nothing by itself', r.left, [r.keys[0]]);
   }
 
   /* ----- an answer Claude can't give doesn't stop the queue ----- */

@@ -16,6 +16,10 @@
    No test reaches anything live: scripts/stay-off-live.js is loaded into each one, and an address it
    refused is listed at the end. Run a test through this file, not by itself, to have that guard.
 
+   Everything the tests put in the temporary folder goes in one folder made for the run, which is deleted
+   when the run ends or is stopped (scripts/run-tests-temp.js). A failed test's own folder is kept, and
+   where it is is printed under the failure.
+
    Which test covers which file is worked out from the tests themselves (scripts/run-tests-map.js):
    the files a test requires or names, the pages it opens and the scripts and styles
    those pages load. A changed file no test reaches is listed as "not covered".
@@ -24,7 +28,7 @@
 
 const fs = require('fs'), path = require('path'), http = require('http'), os = require('os');
 const { spawn, execFileSync } = require('child_process');
-const deps = require('./run-tests-map.js');
+const deps = require('./run-tests-map.js'), temp = require('./run-tests-temp.js');
 const ASKED = '[asked for something live] ', GUARD = path.join(__dirname, 'stay-off-live.js').replace(/\\/g, '/');
 
 const ROOT = path.join(__dirname, '..');
@@ -169,7 +173,7 @@ function runOne(job, env) {
       // a part that ends without its count never reached the file's own pass/fail report: count it a failure
       if (code !== 0) code = code || 1;   // killed by a signal: code is null, still a failure
       if (job.shard && !code && checks == null) { code = 1; out += '\n(this part printed no "N passed" line, so its result was never reported)'; }
-      resolve({ name, code, ms: Date.now() - t0, checks, out });
+      resolve({ name, code, dir: env.TEMP, ms: Date.now() - t0, checks, out });
     });
   });
 }
@@ -179,8 +183,8 @@ function runOne(job, env) {
   const BASE = 'http://localhost:' + port;
   const env = Object.assign({}, process.env, { BASE, GVC_TEST_RUN: '1', NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --require "' + GUARD + '"').trim() });
   console.log('Running ' + pick.length + ' test(s) as ' + jobs.length + ' jobs, ' + JOBS + ' at a time (' + BROWSERS + ' browser tests at most), server ' + BASE + '\n');
-  const t0 = Date.now(), results = [], queue = jobs.slice();
-  let running = 0, browsers = 0;
+  const t0 = Date.now(), results = [], queue = jobs.slice(), tmp = temp.open();
+  let running = 0, browsers = 0, started = 0;
   await new Promise(done => {
     const tick = () => {
       if (!queue.length && !running) return done();
@@ -189,7 +193,7 @@ function runOne(job, env) {
         if (i < 0) break;
         const job = queue.splice(i, 1)[0], b = job.browser, name = job.label;
         running++; if (b) browsers++;
-        runOne(job, env).then(r => {
+        runOne(job, Object.assign({}, env, tmp.env(tmp.job(++started, name)))).then(r => {
           running--; if (b) browsers--;
           results.push(r);
           console.log((r.code ? 'FAIL ' : '  ok ') + name.padEnd(34) + (r.ms / 1000).toFixed(1).padStart(6) + 's' + (r.checks != null ? '  ' + r.checks + ' checks' : ''));
@@ -203,9 +207,12 @@ function runOne(job, env) {
   srv.close();
   const wall = Date.now() - t0, sum = results.reduce((s, r) => s + r.ms, 0);
   const failed = results.filter(r => r.code);
+  const left = await tmp.close(failed.map(r => r.dir));
   const checks = results.reduce((s, r) => s + (r.checks || 0), 0);
   console.log('\n' + (failed.length ? failed.length + ' FAILED: ' + failed.map(r => r.name).join(', ') : 'All ' + results.length + ' passed') +
     '. ' + checks + ' checks. ' + (wall / 1000).toFixed(0) + 's wall clock (' + (sum / 1000).toFixed(0) + 's if run one after another).');
+  if (left.kept.length) console.log('\nThe failed tests\' temporary files are kept; delete them when you are done:\n' + left.kept.map(d => '  ' + d).join('\n'));
+  if (!left.clean) console.log('\nSome of this run\'s temporary files are still in use. They are tried again for a minute: ' + tmp.dir);
   const live = {};
   for (const r of results) for (const l of r.out.split('\n')) if (l.startsWith(ASKED)) (live[l.slice(ASKED.length).trim()] = live[l.slice(ASKED.length).trim()] || new Set()).add(r.name);
   if (Object.keys(live).length) {

@@ -1092,8 +1092,10 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('pair: Matt said one of them is personal, so the event goes', r.left, []);
     r = await pair('pair-said-fb', x => { x.d.T.showing_feedback.push({ event_key: x.keys[0] }); const s = createSeen(cfgFor(x.h)); s.answer(x.keys[1], 'personal'); s.save(); x.said = () => createSeen(cfgFor(x.h)).get(x.keys[0]).answered || null; pairSaid = x.said; });
     check('pair: one has feedback, Matt said the other is personal: the feedback stays, and his answer isn\'t put on it', [r.left, pairSaid()], [[r.keys[0]], null]);
-    r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.answer(x.keys[1], 'personal'); s.save(); });
+    r = await pair('pair-said2', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work', { title: 'Visit at 12 Test St', location: '' }); s.answer(x.keys[1], 'personal'); s.save(); });
     check('pair: two different answers from Matt: they stay apart, each as he said', r.left, [r.keys[0]]);
+    r = await pair('pair-old-answer', x => { const s = createSeen(cfgFor(x.h)); s.answer(x.keys[0], 'work'); s.save(); });
+    check('pair: a "work" from before titles were kept with it, on a copy changed since, settles nothing by itself', r.left, [r.keys[0]]);
   }
 
   /* ----- an answer Claude can't give doesn't stop the queue ----- */

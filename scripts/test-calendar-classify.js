@@ -53,6 +53,7 @@ const grp = (key, copies, extra) => Object.assign({ key, copies }, extra || {});
     check('a slow call times out in plain words', err, "Claude didn't answer in time");
     /* an answer that can't be used is marked, so the job files the event for Matt instead of asking for ever */
     const marked = async res => { try { await C.makeAsk({ anthropicKey: 'sk-test' }, { create: async () => res })('hi', {}); return 'no error'; } catch (e) { return e.unusable === true; } };
+    check('an answer that did not fit the question is marked unusable', await marked({ stop_reason: 'schema_enforcement_failed', content: [{ type: 'text', text: '{}' }] }), true);
     check('declined, cut off or unreadable answers are marked unusable', [await marked({ stop_reason: 'refusal', content: [] }), await marked({ stop_reason: 'max_tokens', content: [{ type: 'text', text: '{"a":' }] }), await marked({ content: [{ type: 'text', text: 'not json' }] })], [true, true, true]);
     let plain = null;
     try { await C.makeAsk({ anthropicKey: 'sk-test' }, { create: async () => { throw new Error('529 overloaded'); } })('hi', {}); } catch (e) { plain = e.unusable === true; }

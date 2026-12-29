@@ -1,10 +1,13 @@
 /* ============================================================
    THE CALENDAR JOB (stage 10, Task 5): read → group → Claude's verdict (cached) → store.
 
-     const counts = await runCalendar({ cfg, client, cal, ask, now?, clock?, budgetMs?, log? })
+     const counts = await runCalendar({ cfg, client, cal, ask, second, now?, clock?, budgetMs?, log? })
         cfg     the helper's config (home, anthropicKey…); client: supabase.js's; cal: google.js's createCalendar
         ask     classify.js makeAsk(cfg), or null without the Anthropic key: then the job returns
                 { aborted: 'No Anthropic key in the helper config' } and the runner records a failed run
+        second  the same for classify.js SECOND_MODEL: an event `ask` calls work is stored only when `second`, shown the event
+                and not the first answer, calls it work too (readTwice). Left out only by tests of the rest of the job;
+                null (no second reader to be had) aborts the run like a missing key: nothing is stored on one reading
         → { read, asked, work, personal, unsure, removed, waiting }   counts only; one line with these
                 goes to the log. Titles never do.
 
@@ -75,6 +78,7 @@ const CHUNK = 48;           // refs taken from the queue each round (extended to
 const CHUNK_MAX = 72;
 const FETCH_PARALLEL = 6;   // events fetched from Google at once
 const CALENDAR_A_DAY = 120;   // the calendar's own share of the 300 questions a day (helper/usage.js): the folder guesses always have the rest
+const SECOND_TRIES = 3;     // slow second readings, one a run, before the event is left unsure
 const ASK_PARALLEL = 4;     // Claude calls in flight at once
 
 /* run fn over items with at most `n` in flight; the first error stops new work and is thrown once the rest settle */
@@ -116,7 +120,7 @@ function tzOf(market) { return (MARKETS.get(market) || {}).timeZone || Store.NEW
 
 async function runCalendar(o) {
   const cfg = o.cfg, home = cfg.home, client = o.client, cal = o.cal;
-  if (!o.ask) return { aborted: 'No Anthropic key in the helper config' };
+  if (!o.ask || o.second === null) return { aborted: 'No Anthropic key in the helper config' };
   const clock = o.clock || Date.now, budget = o.budgetMs || BUDGET_MS;
   let started = clock();
   const over = () => clock() - started >= budget;
@@ -129,8 +133,7 @@ async function runCalendar(o) {
   let stopped = null;   // why no more questions go out this run
   const own = o.asksADay ? Infinity : CALENDAR_A_DAY;
   const spent = () => { const u = usage.status(); return !!u.blocked || (u.jobs.calendar || 0) >= own; };
-  const guarded = usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar');
-  const ask = async (prompt, schema) => {
+  const asker = guarded => async (prompt, schema) => {
     if (stopped) throw Object.assign(new Error(stopped), { stopAsking: true });
     if (spent()) {
       stopped = 'the calendar\'s ' + own + ' questions for today are used; the rest wait for tomorrow';
@@ -144,6 +147,9 @@ async function runCalendar(o) {
       throw Object.assign(new Error(stopped), { stopAsking: true });
     }
   };
+  /* both readers count as the calendar's: one limit for the two */
+  const ask = asker(usage.guard(limited(ASK_PARALLEL, o.ask), 'calendar'));
+  const second = o.second ? asker(usage.guard(limited(ASK_PARALLEL, o.second), 'calendar')) : null;
   const locked = serial();
   const counts = { read: 0, asked: 0, series: 0, work: 0, personal: 0, unsure: 0, removed: 0, waiting: 0 };
   const log = o.log || (m => console.log(m));
@@ -263,7 +269,8 @@ async function runCalendar(o) {
 
   /* A repeating meeting comes from Google as one event per date. Its dates share one answer: the first is asked
      about, and the others (same series, same title and place written on it) take that answer without a paid
-     call. An unsure answer is not shared, so each such date still reaches Claude and Matt's list as before.
+     call. An answer the first reader wasn't sure of is not shared, so each such date still reaches Claude and Matt's list;
+     one the two readers disagreed on is, so each date reaches Matt's list without being asked about again.
      The key holds no title, only a hash of it. Dates asked about in the same run wait for the one call. */
   const seriesOf = g => {
     const e = g.copies.map(eventOf).find(x => x && x.recurringEventId);
@@ -276,22 +283,47 @@ async function runCalendar(o) {
     if (s.placeId && place === -1) return null;   // the place it named isn't offered for this date: ask
     return { work: s.work, kind: s.kind, cancelled: s.cancelled, place, sameEvent: true, agentInitials: s.agentInitials || '' };
   };
-  async function seriesVerdict(g, cands) {
+  /* Only an event both readers call work is work. The second reader gets the same question and nothing of the first's
+     answer; when it says anything else the event is unsure, so it goes to Matt's list and never to the page. When it can't
+     answer (slow, down, or the day's questions are used) the error goes up, nothing is stored and the event stays queued;
+     the first answer is kept by a hash of the question, so the next run asks only the second. Three slow answers in three
+     runs, or one that can't be used, end it: unsure. A group Matt has already called work needs no second reading. */
+  async function readTwice(g, cands, fixed) {
+    const id = second ? crypto.createHash('sha1').update(C.promptFor(g, cands)).digest('hex').slice(0, 24) : null;
+    const held = second && seen.half(id);
+    let v;
+    if (held) v = held.v;
+    else { counts.asked++; v = await C.verdict({ ask, group: g, candidates: cands }); }
+    if (!second || v.work !== 'yes' || fixed === 'yes' || (g.sameStart && !v.sameEvent)) return v;
+    if (!held) seen.recordHalf(id, v);
+    let v2;
+    try { counts.asked++; v2 = await C.verdict({ ask: second, group: g, candidates: cands }); }
+    catch (e) {
+      const slow = e && !e.stopAsking && /in time/.test(e.message || '');
+      if (!(e && e.unusable) && !(slow && seen.halfFailed(id) >= SECOND_TRIES)) throw e;
+      v2 = { work: 'unsure' };
+    }
+    seen.dropHalf(id);
+    return v2.work === 'yes' ? Object.assign({}, v, { twice: true }) : Object.assign({}, v, { work: 'unsure', twice: true });
+  }
+  /* an answer the other dates of a repeating meeting may take: "work" only once both readers said so */
+  const shareable = v => !!v && (v.twice || v.work === 'no' || (v.work === 'yes' && !second));
+  async function seriesVerdict(g, cands, fixed) {
     const key = seriesOf(g);
-    const askNow = () => { counts.asked++; return C.verdict({ ask, group: g, candidates: cands }); };
+    const askNow = () => readTwice(g, cands, fixed);
     if (!key) return askNow();
-    const known = fromSeries(seen.series(key), cands);
+    const stored = seen.series(key), known = shareable(stored) ? fromSeries(stored, cands) : null;
     if (known) { counts.series++; return known; }
     if (seriesAsks.has(key)) {
       const first = await seriesAsks.get(key).catch(() => null);
-      const shared = first && first.work !== 'unsure' ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
+      const shared = shareable(first) ? fromSeries({ work: first.work, kind: first.kind, cancelled: first.cancelled, placeId: first.placeId, agentInitials: first.agentInitials }, cands) : null;
       if (shared) { counts.series++; return shared; }
       return askNow();
     }
     const p = askNow().then(v => Object.assign({}, v, { placeId: v.place >= 0 && cands[v.place] ? cands[v.place].id : null }));
     seriesAsks.set(key, p);
     const v = await p;
-    if (v.work !== 'unsure') seen.recordSeries(key, { work: v.work, kind: v.kind, cancelled: v.cancelled, placeId: v.placeId, agentInitials: v.agentInitials });
+    if (shareable(v)) seen.recordSeries(key, { work: v.work, twice: !!v.twice, kind: v.kind, cancelled: v.cancelled, placeId: v.placeId, agentInitials: v.agentInitials });
     return v;
   }
 
@@ -303,7 +335,7 @@ async function runCalendar(o) {
     if (fixed === 'no') return () => judgedPersonal(g);
     const cands = M.candidates(g, await getPlaces(), { agentIds: agentsOf(g, null) });
     let v;
-    try { v = await seriesVerdict(g, cands); }
+    try { v = await seriesVerdict(g, cands, fixed); }
     catch (e) {
       if (!e || !e.unusable) throw e;
       /* no usable answer, and asking again would give the same: Matt's list gets it (his own earlier answer still stands) */
@@ -335,9 +367,9 @@ async function runCalendar(o) {
       const merged = { key: keys[0], known: cluster.some(x => x.known), copies: [].concat.apply([], cluster.map(x => x.copies)),
         siblings: Object.keys(sibs).map(k => sibs[k]), title: cluster[0].title, work: null, sameStart: true, sameStartWith: [] };
       const cands = M.candidates(merged, await getPlaces(), { agentIds: agentsOf(merged, null) });
-      counts.asked++;
+      const saidWork = cluster.some(x => (seen.get(x.key) || {}).answered === 'work');
       let v = null;
-      try { v = await C.verdict({ ask, group: merged, candidates: cands }); }
+      try { v = await readTwice(merged, cands, saidWork ? 'yes' : null); }
       catch (e) { if (!e || !e.unusable) throw e; }   // no usable answer about the set: each group is asked on its own below
       if (v && v.sameEvent) {
         /* Matt's own answer stands, and goes with the event; if he gave two different ones they stay apart */

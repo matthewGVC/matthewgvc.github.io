@@ -638,6 +638,88 @@ const cfgFor = home => ({ home, anthropicKey: 'sk-test' });
     check('a slow Claude: nothing stored, the event stays queued, the run is not an error', [d3.T.calendar_events.length, loadPending(h3).length, rs.waiting], [0, 1, 1]);
   }
 
+  /* ----- two readings (2026-12-29): only what both call work is stored ----- */
+  {
+    const DAY = 1440, big = { budgetMs: 1e9 };
+    const setup = (name, evs) => { const h = freshHome(name), g = fakeGoogle(NYC_LIST), d = stubDb({ places: [PLACE], properties: [DEAL] }); evs.forEach(e => g.put('c-all', e)); return { h, g, d, a: [], b: [], lines: [] }; };
+    const says = (log, work) => async (p, s) => { log.push(p); const w = typeof work === 'function' ? work(p) : work; if (w instanceof Error) throw w; const v = { work: w, kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; if (s.properties.sameEvent) v.sameEvent = true; return v; };
+    const go = (x, second, o) => runCalendar(Object.assign({ cfg: cfgFor(x.h), client: x.d, cal: x.g, ask: stubAsk(x.a), second, log: m => x.lines.push(m) }, big, o || {}));
+    const titles = x => x.d.T.calendar_events.map(r => r.title).sort();
+    const listed = x => Review.load(x.h).items.length;
+
+    let x = setup('two-differ', [mk('a', 'Budget review', 60), mk('b', 'Spring party', 120), mk('c', 'Dentist', 180)]);
+    let r = await go(x, says(x.b, p => (/party/.test(p) ? 'no' : 'yes')));
+    check('two readings: what both call work is stored, what they differ on goes to the list, and a personal one is not read again', [titles(x), listed(x), r.work, r.unsure, r.personal, x.b.length], [['Budget review'], 1, 1, 1, 1, 2]);
+    check('two readings: the second is asked the very same question, with nothing of the first answer', x.b.every(p => x.a.indexOf(p) !== -1), true);
+    check('two readings: both count as asked', r.asked, 5);
+    check('two readings: the kept answers hold no title', /Budget|party|Dentist/.test(fs.readFileSync(path.join(x.h, 'calendar-seen.json'), 'utf8')), false);
+
+    x = setup('two-unsure', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, 'unsure'));
+    check('two readings: an unsure second reading keeps it off the page', [titles(x), listed(x)], [[], 1]);
+
+    /* slow: hidden, still queued, only the second asked again, and it ends after three */
+    x = setup('two-slow', [mk('a', 'Budget review', 60)]);
+    const slow = new Error("Claude didn't answer in time");
+    await go(x, says(x.b, slow));
+    check('two readings: a slow second reading stores nothing and leaves the event queued', [titles(x), listed(x), loadPending(x.h).length], [[], 0, 1]);
+    await go(x, says(x.b, slow));
+    check('two readings: the next run asks only the second again', [x.a.length, x.b.length, titles(x)], [1, 2, []]);
+    await go(x, says(x.b, slow));
+    check('two readings: after three slow ones it goes to the list and is not asked again', [titles(x), listed(x), loadPending(x.h).length, x.b.length], [[], 1, 0, 3]);
+    await go(x, says(x.b, 'yes'));
+    check('two readings: and stays there', [titles(x), x.b.length], [[], 3]);
+
+    x = setup('two-late', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, slow)); await go(x, says(x.b, 'yes'));
+    check('two readings: a second reading that comes a run later stores it, on one first reading', [titles(x), x.a.length, x.b.length], [['Budget review'], 1, 2]);
+
+    x = setup('two-down', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, new Error('529 overloaded')));
+    check('two readings: with the second down nothing is stored', [titles(x), loadPending(x.h).length], [[], 1]);
+
+    x = setup('two-unusable', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, Object.assign(new Error('the model declined'), { unusable: true })));
+    check('two readings: a second answer that can\'t be used is the list', [titles(x), listed(x), loadPending(x.h).length], [[], 1, 0]);
+
+    /* the day's limit runs out between the two readings */
+    x = setup('two-cap', [mk('a', 'Budget review', 60)]);
+    const U = require('../helper/usage.js').createUsage(x.h);
+    for (let i = 0; i < 119; i++) U.count('calendar');
+    await go(x, says(x.b, 'yes'), { usage: U });
+    check('two readings: one limit for the two: with one question left the second is not asked and nothing shows', [U.status().jobs.calendar, x.a.length, x.b.length, titles(x), loadPending(x.h).length], [120, 1, 0, [], 1]);
+
+    /* a repeating meeting: two questions for all its dates, whichever way it goes */
+    const weekly = (id, t) => [0, 1, 2, 3].map(i => mk(id + '_' + i, t, 60 + i * 7 * DAY, { recurringEventId: 'S-' + id }));
+    x = setup('two-series', weekly('w', 'Budget review').concat(weekly('p', 'Spring party').map(e => Object.assign(e, { start: { dateTime: iso(500 + 7 * DAY * Number(e.id.slice(-1))) }, end: { dateTime: iso(530 + 7 * DAY * Number(e.id.slice(-1))) } }))));
+    r = await go(x, says(x.b, p => (/party/.test(p) ? 'no' : 'yes')));
+    check('two readings: every date of a repeating meeting takes the pair\'s answer', [x.a.length, x.b.length, x.d.T.calendar_events.length, r.unsure], [2, 2, 4, 4]);
+    /* one kept from before, on a single reading, is not passed on */
+    const f = path.join(x.h, 'calendar-seen.json'), kept = JSON.parse(fs.readFileSync(f, 'utf8'));
+    Object.keys(kept.series).forEach(k => { delete kept.series[k].twice; kept.series[k].work = 'yes'; });
+    fs.writeFileSync(f, JSON.stringify(kept));
+    x.g.put('c-all', mk('p_9', 'Spring party', 500 + 35 * DAY, { recurringEventId: 'S-p' }));
+    await go(x, says(x.b, 'no'));
+    check('two readings: a single reading kept from before 2026-12-29 is not enough for a new date', [x.d.T.calendar_events.length, x.b.length], [4, 3]);
+
+    /* two groups that start together and are one event */
+    x = setup('two-merged', [mk('a', 'GK: Showing', 60), mk('b', 'Showing 12 Test St', 60)]);
+    await go(x, says(x.b, 'no'));
+    check('two readings: copies judged together are read twice too', titles(x), []);
+
+    /* a row on the page retitled to something the second reader won't call work leaves it */
+    x = setup('two-retitled', [mk('a', 'Budget review', 60)]);
+    await go(x, says(x.b, 'yes'));
+    x.g.put('c-all', mk('a', 'Spring party', 60, { updated: new Date(NOW + 60000).toISOString() }));
+    await go(x, says(x.b, 'no'));
+    check('two readings: a stored event retitled goes when they differ', [titles(x), listed(x)], [[], 1]);
+
+    x = setup('two-none', [mk('a', 'Budget review', 60)]);
+    check('two readings: no second reader to be had stops the run', [!!(await go(x, null)).aborted, titles(x)], [true, []]);
+    const src2 = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
+    check('two readings: the desktop app always hands the job a second reader, a different model', [/second: makeAsk\(cfg, \{ model: SECOND_MODEL/.test(src2), require('../helper/calendar/classify.js').SECOND_MODEL !== require('../helper/calendar/classify.js').DEFAULT_MODEL], [true, true]);
+  }
+
   /* ---------- the schedule and the runner's wiring ---------- */
   const t0 = new Date('2026-12-11T12:00:00');
   const min = n => new Date(t0.getTime() - n * 60000);

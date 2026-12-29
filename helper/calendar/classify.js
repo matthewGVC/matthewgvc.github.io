@@ -43,6 +43,11 @@
    (912/917; was 95.1%); cancelled 100%; work-labelled groups judged unsure 0 of 917 (was 15 of 916).
    Holdout (250 groups not in any labels file, weighted to personal-looking titles, labelled by hand): 0 of 49 personal judged
    work, 1 judged unsure; 2 of 189 work judged personal (a client breakfast, a "televisit"), 1 unsure; of 12 ambiguous ones 8 yes, 2 no, 2 unsure.
+   TWO READINGS (2026-12-29): the same question, asked another day through the PC's Claude Code, had claude-sonnet-5-5 judge
+   4 of the 112 personal-labelled groups work (0 of 114 on 2026-12-11), one of them clearly personal. So one reading is not enough:
+   what it calls work is read again by SECOND_MODEL, given the event alone and never the first answer, and only an
+   event both call work is stored (job.js readTwice). Of those 4, the two called work both have doubtful labels.
+
    An unsure cached under an older PROMPT_VERSION is asked again (createSeen.staleUnsure; job.js re-queues it from Matt's review list).
    ============================================================ */
 'use strict';
@@ -50,6 +55,7 @@
 const fs = require('fs'), path = require('path');
 
 const DEFAULT_MODEL = 'claude-sonnet-5-5';   // picked on real events, 2026-12-11 (see MODEL PICK in the header)
+const SECOND_MODEL = 'claude-opus-5-6', SECOND_TIMEOUT_MS = 20000;   // reads again what the first calls work (TWO READINGS in the header)
 const PROMPT_VERSION = 2;   // bump when the prompt changes enough that an old "unsure" should be asked again
 const TIMEOUT_MS = 8000;
 const KINDS = ['listing_showing', 'buyer_showing', 'open_house', 'other_work'];
@@ -90,6 +96,7 @@ function makeAsk(cfg, o) {
       /* an answer that can't be used (declined, cut off, or not the JSON asked for) is marked `unusable`:
          asking again would give the same, so the job files the event as unsure instead of failing the run */
       if (res.stop_reason === 'refusal') throw unusable('the model declined');
+      if (res.stop_reason === 'schema_enforcement_failed') throw unusable('the model\'s answer did not fit the question');
       if (res.stop_reason === 'max_tokens') throw unusable('the model\'s answer was cut off');
       const text = (res.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
       try { return JSON.parse(text); } catch (e) { throw unusable('the model\'s answer could not be read'); }
@@ -247,10 +254,10 @@ function seenFile(cfg) { return cfg.calendarSeenFile || path.join(cfg.home || ''
 function createSeen(cfg, o) {
   const file = seenFile(cfg);
   const clock = (o && o.now) || (() => new Date().toISOString());
-  let data = { groups: {}, copies: {}, answers: {}, series: {}, seriesNotes: {} };
+  let data = { groups: {}, copies: {}, answers: {}, series: {}, seriesNotes: {}, half: {} };
   try {
     const d = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {}, series: d.series || {}, seriesNotes: d.seriesNotes || {} };
+    if (d && typeof d === 'object') data = { groups: d.groups || {}, copies: d.copies || {}, answers: d.answers || {}, series: d.series || {}, seriesNotes: d.seriesNotes || {}, half: d.half || {} };
   } catch (e) { /* none yet, or unreadable: start again */ }
 
   const changedAtOf = group => (group.copies || []).map(updatedOf).filter(Boolean).sort().pop() || '';
@@ -310,6 +317,12 @@ function createSeen(cfg, o) {
        an answer given under an older prompt is not used */
     series(key) { const e = data.series[key]; return e && e.v === PROMPT_VERSION ? e : null; },
     recordSeries(key, v) { data.series[key] = Object.assign({}, v, { v: PROMPT_VERSION, at: clock() }); },
+    /* a first reading that said work and waits for its second (job.js readTwice), by a hash of the question, so no title:
+       { v, tries, at }. Kept for a week, then the event is read afresh */
+    half(id) { return data.half[id] || null; },
+    recordHalf(id, v) { data.half[id] = { v, tries: 0, at: clock() }; },
+    halfFailed(id) { const h = data.half[id]; return h ? ++h.tries : 0; },
+    dropHalf(id) { delete data.half[id]; },
     /* the notes of a repeating meeting already asked about, by hash (job.js readyWork): the newest 20 per series */
     notesAsked(key, hash) { return (data.seriesNotes[key] || []).indexOf(hash) !== -1; },
     recordNotes(key, hash) { const l = (data.seriesNotes[key] || []).filter(h => h !== hash); l.push(hash); data.seriesNotes[key] = l.slice(-20); },
@@ -322,6 +335,8 @@ function createSeen(cfg, o) {
         const d = JSON.parse(fs.readFileSync(file, 'utf8'));
         if (d && d.answers) data.answers = Object.assign({}, d.answers, data.answers);
       } catch (e) { /* none yet */ }
+      const old = Date.parse(clock()) - 7 * 24 * 3600 * 1000;
+      Object.keys(data.half).forEach(id => { if (!(Date.parse(data.half[id].at) > old)) delete data.half[id]; });
       const tmp = file + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(data));
       fs.renameSync(tmp, file);
@@ -329,4 +344,4 @@ function createSeen(cfg, o) {
   };
 }
 
-module.exports = { CANCELLED, makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, PROMPT_VERSION, TIMEOUT_MS, KINDS };
+module.exports = { CANCELLED, makeAsk, verdict, kindFor, notesFeedback, createSeen, seenFile, promptFor, schemaFor, barred, view, DEFAULT_MODEL, SECOND_MODEL, SECOND_TIMEOUT_MS, PROMPT_VERSION, TIMEOUT_MS, KINDS };

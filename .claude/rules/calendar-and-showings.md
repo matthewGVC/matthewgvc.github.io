@@ -14,6 +14,9 @@ Google, and `scripts/test-calendar-google.js` fails on any write). `job.js` runs
 Claude isn't sure about wait on Matt's own review list (`calendar-review.json`, owner-only routes in `helper/routes.js`).
 `node scripts/test-calendar-job.js` checks it.
 
+Two readings (2026-12-29): an event is stored only when Sonnet 5.5 and then Opus 5.6 both call it work (`readTwice` in `job.js`). The second reader is never shown the first's answer. If they differ, the event goes to Matt's list; if the
+second is slow, down or out of the day's questions, it stays off the page and only the second is asked again next run (three slow ones: Matt's list). Both count in the calendar's one daily limit.
+
 What the code settles, so Claude isn't asked or can't get it wrong (2026-12-27):
 - Office markers ("Elliman NJ (Office)"), "Busy", "Home", "Hold", placeholders, "Test" and one person's own coaching call are not events (`saysNothing` in `read.js`).
 - The kind follows the deal (`kindFor` in `classify.js`): a showing at a home we were listing that day is a listing showing (when our records don't say, it stays as sorted); a final walk-through, closing or inspection is never a showing.

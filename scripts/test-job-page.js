@@ -1953,6 +1953,8 @@ function part(n) {
     const RP = rowsFor(); RP.documents = [v2('brochure', RP.properties[0], { facts: { price: 1 } })]; delete RP.piece_requests;
     t = await open(browser, { rows: RP, path: LISTING, phone: true });
     await t.page.click('#rebuildStale'); await settle(t.page);
+    await t.page.reload({ waitUntil: 'load' }); await t.page.waitForSelector('#actMsg > span');
+    check('phone: asked and not started yet, it says it is waiting', await text(t.page, '#actMsg'), 'Waiting for the helper to make the brochure. This page says when it is done.');
     t.T.piece_requests[0].status = 'working'; await t.page.waitForTimeout(700);
     check('phone: while it is being made, it says so', await text(t.page, '#actMsg'), 'The helper is making the brochure. This page says when it is done.');
     Object.assign(t.T.piece_requests[0], { status: 'failed', message: 'Is "03.jpg" virtually staged? Open the brochure, answer beside that photo under Photos and save, then make it again.' });
@@ -1961,6 +1963,9 @@ function part(n) {
       ['The brochure wasn\'t updated. Is "03.jpg" virtually staged? Open the brochure, answer beside that photo under Photos and save, then make it again. Answer it on the brochure', [['../../tools/brochure/?listing=100-example-st-4a', true, true]]]);
     check('phone: it is on the screen without scrolling to find it, under the button', await t.page.evaluate(() => { const m = document.getElementById('actMsg').getBoundingClientRect(), b = document.getElementById('rebuildStale').getBoundingClientRect(); return [m.top >= b.top, m.top - b.bottom < 120]; }), [true, true]);
     if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/phone-stopped.png' });
+    await t.page.evaluate(() => { const a = document.getElementById('archive'); a.click(); });   // asks first, then lapses after 5 seconds
+    await t.page.waitForTimeout(5400);
+    check('phone: another button\'s message comes and goes, and the piece that stopped is still said', /^The brochure wasn't updated\./.test(await text(t.page, '#actMsg')), true);
     await t.page.click('#rebuildStale'); await settle(t.page);
     const okd = Object.assign(v2('brochure', t.T.properties[0]), { built_at: new Date(Date.now() + 1000).toISOString() });
     t.T.documents = [okd]; t.T.piece_requests[0].status = 'done'; await t.page.waitForTimeout(900);

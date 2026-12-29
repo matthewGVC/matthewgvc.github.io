@@ -148,7 +148,9 @@
       return '<span class="act-fail" data-act-fail="' + esc(t) + '"><b>The ' + esc(nameOf(t)) + (doc && (doc.output || doc.built_at) ? ' wasn\'t updated.' : ' wasn\'t made.') + '</b> <span>' + esc(why) + '</span>' +
         (/^Is "/.test(why) ? ' <a class="link" href="' + esc(page) + '">Answer it on the ' + esc(nameOf(t)) + '</a>' : '') + '</span>';
     }).join('');
-    return said + (busy.length ? '<span>The helper is making the ' + esc(busy.map(nameOf).join(' and the ')) + '. This page says when it is done.</span>' : '');
+    // only one being made is said to be: with the computer off or busy, an ask waits (the row's own word)
+    var line = function (status, words) { var l = busy.filter(function (t) { return openRequest(ctx, t).status === status; }).map(nameOf); return l.length ? '<span>' + words + ' the ' + esc(l.join(' and the ')) + '. This page says when it is done.</span>' : ''; };
+    return said + line('working', 'The helper is making') + line('waiting', 'Waiting for the helper to make');
   }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {

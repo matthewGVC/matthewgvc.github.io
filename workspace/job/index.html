@@ -910,6 +910,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       document.querySelectorAll('[data-build], button#rebuildStale').forEach(function (x) { x.disabled = false; });
     });
   }
+  /* the line under the page's buttons; with nothing to say it goes back to where the pieces are (askedHtml), so a piece that didn't get made stays said */
+  function actSay(t) { if (t) $('actMsg').textContent = t; else $('actMsg').innerHTML = JP.kit.askedHtml(ctx()); }
   var following = null;
   function follow() {
     var open = function () { return (state.requests || []).some(function (q) { return q.status === 'waiting' || q.status === 'working'; }); };
@@ -1407,7 +1409,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (state.seText != null) { $('seForm').hidden = false; $('seEdit').hidden = true; $('seUrl').value = state.seText; }
       $('seUrl').addEventListener('input', function () { state.seText = this.value; });
       $('seUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('seSave').click(); } });
-      var seMsg = function (t) { $('actMsg').textContent = t; };
+      var seMsg = actSay;
       var seFail = function (e) { seMsg(window.GVC_WORDS && GVC_WORDS.refused(e) ? GVC_WORDS.REFUSED : (e && e.message) || 'The link wasn\'t saved.'); };
       $('seEdit').addEventListener('click', function () {
         closeMore();
@@ -1442,7 +1444,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if ($('archive')) $('archive').addEventListener('click', function () {
       var btn = this, was = isArchived(), set, chg;
       // said under the button while its menu is open, where the line under the page's buttons is hidden behind it
-      var say = function (t) { $('arMsg').textContent = $('moreMenu').open ? t : ''; $('actMsg').textContent = $('moreMenu').open ? '' : t; };
+      var say = function (t) { $('arMsg').textContent = $('moreMenu').open ? t : ''; actSay($('moreMenu').open ? '' : t); };
       // the first click asks; a second within 5 seconds does it
       if (!btn.dataset.armed) {
         btn.dataset.armed = '1';

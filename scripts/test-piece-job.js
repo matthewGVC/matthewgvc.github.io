@@ -94,8 +94,8 @@ for (const [tool, lists] of [['brochure', { interiorFeatures: ['Washer/dryer'], 
 check('staged hint: only a reason to ask', ['Photos/4 Virtual Staged/living room.png', 'Photos/Virtual Staging - Edits/foyer.jpg', 'Photos/Edited/office-virtually-staged.jpg', 'Photos/Edited/bath-virtually-renovated.jpg',
   'Photos/Edited/unstaged-01.jpg', 'Photos/Edited/upstage.jpg', 'Photos/Edited/01.jpg', null].map(J.stagedHint), ['folder', 'folder', 'name', 'name', '', '', '', '']);
 check('staged by name: "virtually staged" or "virtual staging" in full is the answer', ['Photos/Edited/Living Room 2-virtually-staged.jpg', 'Photos/Edited/01 Virtually Staged.jpg', 'den_virtual_staging_v2.png', 'VIRTUALLY STAGED den.jpg'].map(J.stagedByName), ['yes', 'yes', 'yes', 'yes']);
-check('staged by name: the opposite, a vaguer name and a folder are not', ['den - not virtually staged.jpg', 'den before virtual staging.jpg', 'before and after virtual staging.jpg', 'den-un-virtually-staged.jpg', 'for virtual staging.jpg', 'to be virtually staged.jpg', 'isn\'t virtually staged.jpg', 'office-virtually-renovated.jpg', 'staged.jpg', 'virtual tour.jpg',
-  'Photos/Virtually Staged/foyer.jpg', '', null].map(J.stagedByName), Array(13).fill(''));
+check('staged by name: the opposite, a vaguer name and a folder are not', ['den - not virtually staged.jpg', 'den before virtual staging.jpg', 'before and after virtual staging.jpg', 'den-un-virtually-staged.jpg', 'for virtual staging.jpg', 'to be virtually staged.jpg', 'isn\'t virtually staged.jpg', 'office-virtually-renovated.jpg', 'staged.jpg', 'virtual tour.jpg', 'virtual staging originals.jpg', 'prior to virtual staging.jpg', 'awaiting virtual staging.jpg', 'virtual staging removed.jpg', 'wasnt virtually staged.jpg', 'vacant - virtual staging.jpg',
+  'Photos/Virtually Staged/foyer.jpg', '', null].map(J.stagedByName), Array(19).fill(''));
 check('staged by name: a name that says the opposite still asks', J.stagedHint('Photos/Edited/den - not virtually staged.jpg'), 'name');
 {
   const paths = { 1: { path: 'Photos/Edited/01.jpg' }, 2: { path: 'Photos/4 Virtual Staged/a.png' } };

@@ -433,7 +433,7 @@
   function stagedByName(path) {
     var name = String(path || '').split('/').pop();
     if (!/(^|[^a-z])virtual(ly)?[\s_-]+stag(ed|ing)([^a-z]|$)/i.test(name)) return '';
-    return /(^|[^a-z])(no|not|non|never|without|un|unstaged|pre|before|original|orig|needs?|to be|for virtual)([^a-z]|$)|n['\u2019]t([^a-z]|$)/i.test(name) ? '' : 'yes';
+    return /(^|[^a-z])(no|not|non|never|without|un|unstaged|pre|prior|before|originals?|orig|source|base|ref|reference|vacant|empty|awaiting|pending|removed|needs?|to be|for virtual)([^a-z]|$)|(is|was|are)nt([^a-z]|$)|n['\u2019]t([^a-z]|$)/i.test(name) ? '' : 'yes';
   }
   function stagedHint(path) {
     var segs = String(path || '').split('/'), name = segs.pop();

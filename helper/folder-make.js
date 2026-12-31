@@ -290,6 +290,13 @@ function createMaker(o) {
         if (odd) throw fail('The building folder is named ' + odd.split('/').pop() + '; rename it first, or make this one by hand.');
         mkdir(path.resolve(root, ...bReal.split('/')));
       }
+      // a building found under another spelling: the search above may not have looked inside it, so a folder there that starts with this unit
+      // ("3G Smith" for 3G) is asked about, never doubled
+      if (plan.respelled && finalPath !== bReal) {
+        const unit = lc(path.posix.basename(finalPath)), inside = fs.readdirSync(path.resolve(root, ...bReal.split('/')), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
+        const like = inside.find(n => lc(n) !== unit && lc(n).indexOf(unit) === 0 && !/[a-z0-9]/.test(lc(n).charAt(unit.length)));
+        if (like) throw fail('There is a folder that looks like this home: ' + bReal + '/' + like + '. Nothing was made. If it is this home, ask Matt to rename it to ' + path.posix.basename(finalPath) + ', then try again. If it is another home, ask Matt to make this folder by hand.');
+      }
       if (finalPath !== bReal) mkdir(finalAbs);
     } else {
       if (!plan.parentOk && !plan.rootThere) throw fail('The folder this goes in isn\'t on Drive. Nothing was made.');

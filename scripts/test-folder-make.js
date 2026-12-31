@@ -261,6 +261,13 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       stops.push([typed, x.req.status, there.length < 2 || typed === '59 Fourth Street' || there.every(n => x.req.message.indexOf(n) !== -1), newOnes(bs, tree(rs))]);
     }
     check('NYC: a folder that may be another building, or two for one building, still stops and nothing is made', stops, ['1050 Park Place', '404 Park Avenue', '220 Madison Street', '59 Fourth Street', '565 West End Avenue', '238 East 58th Street', '30 West 60th Street', '115 4th Ave', '225 East 74th Street'].map(a => [a, 'failed', true, []]));
+    // an apartment folder with a word after the unit, in a building found under another spelling: asked about, never doubled
+    const near = [];
+    for (const [typed, there, unit] of [['565 West End Avenue', '565 WEA/3G Smith', '3G'], ['200 Riverside Boulevard', '200 RSB/35E - Smith', '35E'], ['565 West End Avenue', '565 WEA/3GH', '3G']]) {
+      const rs = drive([NYB + '/' + there + '/Photos']), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit });
+      near.push([x.req.status, x.req.status === 'done' || x.req.message.indexOf(NYB + '/' + there) !== -1, newOnes(bs, tree(rs)).filter(y => y.split('/').length <= 5).length]);
+    }
+    check('NYC: a unit folder with more in its name stops; another unit does not', near, [['failed', true, 0], ['failed', true, 0], ['done', true, 1]]);
     // the night's scan makes folders with nobody asking: another spelling is never sure enough for it
     const sure = [];
     for (const label of ['565 West End Avenue - 3G', '565 WEA - 3G', '115 4th Ave - 3G']) {

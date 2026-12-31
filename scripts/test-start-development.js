@@ -335,6 +335,8 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('the page drawn again: the form, its day and the focus stay', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo'), await p.evaluate(() => document.activeElement.id)], ['2027-03-01', false, 'dpDate']);
     await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(900);
     check('the page read again: the same', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo')], ['2027-03-01', false]);
+    { const wide = p.viewportSize(); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); const thin = await p.inputValue('#dpDate').catch(() => null); await p.setViewportSize(wide); await p.waitForTimeout(400);
+      check('narrowed to a phone\'s width and back: the form and its day stay', [thin, await p.inputValue('#dpDate').catch(() => null)], ['2027-03-01', '2027-03-01']); }
     await p.evaluate(() => { document.querySelector('#dpGo').click(); GVC_JP.redraw(); }); await p.waitForSelector('#devProjHost[data-ask]');
     await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200); check('drawn again as it is sent, and after: how it is going, never the button again', [await btn(t), await p.$('#devProjHost[data-ask]') !== null], [false, true]);
     check('one ask, naming the development and the day', t.sent, [{ ask: 'project', market: 'NJ', dev_project_id: 'd9', start_on: '2027-03-01', name: '12 Sample St' }]);

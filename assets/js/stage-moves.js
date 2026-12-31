@@ -15,7 +15,7 @@
      section   the section to move the task to, written as asana-map.js's norm() writes it (lower case, emoji dropped)
      from      the stored stages (properties.stage; Active is stored as 'Live') the move is allowed from
      to        the stored stage the move ends in, once the next read brings it back
-     group     'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back), 'fell' (a deal that fell through) or 'pitch' (how a pitch ended)
+     group     'forward' (on the market, offer accepted, signed, closed, all done), 'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back), 'fell' (a deal that fell through) or 'pitch' (how a pitch ended)
      loud      true when Asana will email people (it rebuilds a checklist): the switch word 'on+back' is needed, and one
                loud move at a time per listing
      fromSection  (a bring-back, 'to-prep' and the pitch's two) the task must be in this section in Asana too; a status can lag a section move
@@ -29,6 +29,11 @@
    market's, PREP_KIND, whose word names its markets ('on:NYC'): isOn never says yes to it, ask isOn(detail) and prepOn(row, market, now) both.
    A pitch (0072) ends one of two ways: 'won' moves the same task on to In Prep to List, loud as any move there; 'pitch-lost' goes to the Graveyard,
    where the sync keeps the listing as Archived, "Pitch lost". Neither keeps a reason word.
+   A forward move takes the listing on to its next stage with the day it happened. `date` names the Asana date written with it (MOVE_DATES), in the
+   same row (0074: stage_on, and stage_from, the date the person saw); `ifField` says a market whose tasks have no such field (AO Date outside New York)
+   writes none. They go through ask_forward(), not ask_stage(), and need a switch row of their own beside the market's, FORWARD_KIND, which only an app
+   that can make them writes: ask isOn(detail, move) and forwardOn(row, market, now) both. `needs` is the section the stored listing must be in for
+   'finished' to be offered at all (a sale or a rental long closed has nothing to finish): pass the section to movesFrom.
    ASANA_ONLY are the stages where the control may not be drawn (the switch is not on+back, the task is complete, or a bring-back is
    not offered), so the job page may show a quiet line saying to do it in Asana.
 
@@ -51,9 +56,19 @@
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
 
+  var IN_CONTRACT = ['in contract', 'fully executed/board package', 'financing & package'];   // asana-map.js's words for the stage
+  /* the Asana date each forward move writes, by its workspace name */
+  var MOVE_DATES = { listedOn: '🗓️ Listing Date', acceptedOfferOn: '🗓️ AO Date', contractOn: '🗓️ CS Date', closedOn: '🗓️ Closing Date' };
+
   /* the move words are what ask_stage() takes and what an asana_writes stage row carries as its value; they are also
      the reason words the desktop app stores (properties.asana.offWhy) */
   var MOVES = {
+    'go-active':   { section: 'active', from: ['Prep'], fromSection: ['in prep to list'], to: 'Live', group: 'forward', loud: true, date: 'listedOn' },
+    'offer-in':    { section: 'accepted offer/attorney review', from: ['Live'], fromSection: ['active'], to: 'Accepted offer', group: 'forward', loud: true, date: 'acceptedOfferOn', ifField: true },
+    'signed':      { section: 'in contract', from: ['Accepted offer'], fromSection: ['accepted offer/attorney review', 'accepted offer'], to: 'In contract', group: 'forward', loud: true, date: 'contractOn' },
+    'closed-open': { section: 'post-closing', from: ['In contract'], fromSection: IN_CONTRACT, to: 'Sold', group: 'forward', loud: true, date: 'closedOn' },   // (a rental ends as Rented: endsIn)
+    'closed-done': { section: 'complete', from: ['In contract'], fromSection: IN_CONTRACT, to: 'Sold', group: 'forward', loud: true, date: 'closedOn' },
+    'finished':    { section: 'complete', from: ['Sold', 'Rented'], fromSection: ['post-closing'], to: 'Sold', group: 'forward', loud: true, needs: /post-?closing/i },
     'lost':      { section: 'graveyard', from: ['Prep', 'Live'], to: 'Off market', group: 'off', loud: false },
     'withdrawn': { section: 'graveyard', from: ['Prep', 'Live'], to: 'Off market', group: 'off', loud: false },
     'paused':    { section: 'graveyard', from: ['Prep', 'Live'], to: 'Off market', group: 'off', loud: false },
@@ -65,7 +80,7 @@
     'pitch-lost': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false }   // the sync then keeps it as Archived, "Pitch lost"
   };
   /* the order the menu lists them in */
-  var ORDER = ['lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost'];
+  var ORDER = ['go-active', 'offer-in', 'signed', 'closed-done', 'closed-open', 'finished', 'lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost'];
   /* the stages where the control may not be there, so the quiet line may show (the job page) */
   var ASANA_ONLY = ['Off market', 'Accepted offer', 'In contract'];
 
@@ -76,8 +91,19 @@
     var m = of(move);
     return !!m && m.from.indexOf(stage) !== -1;
   }
-  /* the moves a listing at this stored stage is offered, in menu order */
-  function movesFrom(stage) { return ORDER.filter(function (k) { return allowedFrom(k, stage); }); }
+  /* the moves a listing at this stored stage (and, for 'finished', in this stored section) is offered, in menu order */
+  function movesFrom(stage, section) {
+    return ORDER.filter(function (k) { return allowedFrom(k, stage) && (!MOVES[k].needs || MOVES[k].needs.test(String(section || ''))); });
+  }
+  /* the stored stages a move may end in: a closed rental is Rented, a closed sale Sold */
+  function endsIn(move) { var m = of(move); return !m ? [] : m.to === 'Sold' ? ['Sold', 'Rented'] : [m.to]; }
+  /* the Asana date this listing's move asks for: its field's name; null when it asks for none; false when it needs one the stored task doesn't have */
+  function dateOf(move, row) {
+    var name = dateField(move), f = (row && row.asana && row.asana.fields) || {};
+    return !name || own(f, name) ? name : MOVES[move].ifField && elsewhere(row) ? null : false;
+  }
+  /* the Asana date a move writes, or null */
+  function dateField(move) { var m = of(move); return m && m.date ? MOVE_DATES[m.date] : null; }
 
   /* the switch row each market reads (sync_state.kind); New York keeps the one it had */
   var KIND = { NYC: 'stage-write', NJ: 'stage-write-nj', FL: 'stage-write-fl' }, PIPELINE_KIND = 'stage-write-pipeline';
@@ -107,12 +133,17 @@
 
   /* is 'to-prep' on in this market: its own row, fresh, names it. The market's own row must say on too (isOn(detail)) */
   var PREP_KIND = 'stage-write-prep', PREP_FRESH_MS = 15 * 60000;
-  function prepOn(row, market, now) {
+  function prepOn(row, market, now) { return names(row, market, now); }
+  /* the same for the forward moves, in their own row */
+  var FORWARD_KIND = 'stage-forward';
+  function forwardOn(row, market, now) { return names(row, market, now); }
+  function names(row, market, now) {
     var d = row && row.ok === true ? String(row.detail || '') : '';
     return d.slice(0, 3) === 'on:' && !!switchKind(market) && d.slice(3).split(',').indexOf(market) !== -1 &&
       (now === undefined ? Date.now() : +new Date(now)) - Date.parse(row.checked_at) < PREP_FRESH_MS;
   }
 
-  return { MOVES: MOVES, ORDER: ORDER, ASANA_ONLY: ASANA_ONLY, ON: ON, ON_LOUD: ON_LOUD, of: of, allowedFrom: allowedFrom, movesFrom: movesFrom, isOn: isOn,
+  return { MOVES: MOVES, ORDER: ORDER, ASANA_ONLY: ASANA_ONLY, ON: ON, ON_LOUD: ON_LOUD, of: of, allowedFrom: allowedFrom, movesFrom: movesFrom, endsIn: endsIn, MOVE_DATES: MOVE_DATES, dateField: dateField, dateOf: dateOf, isOn: isOn,
+    FORWARD_KIND: FORWARD_KIND, forwardOn: forwardOn,
     switchKind: switchKind, PIPELINE_KIND: PIPELINE_KIND, PREP_KIND: PREP_KIND, prepOn: prepOn, beingBuilt: beingBuilt, PIPELINE_HELD: PIPELINE_HELD, onPipeline: onPipeline };
 });

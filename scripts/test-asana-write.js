@@ -38,11 +38,11 @@ check('no value: nothing to write', err(() => AW.valueFor(num, null)), 'There is
 /* the run: take each waiting row, set the field, mark it */
 /* the queue's rows, the properties a stage row looks up, and what was said to sync_state; a read's in.(…) filter is honoured */
 function fakeDb(rows, props) {
-  const log = [], said = [], fixSaid = [], reads = [], propLog = [];
+  const log = [], said = [], fixSaid = [], forwardSaid = [], reads = [], propLog = [];
   const T = { asana_writes: rows, properties: props || [] };
   const conflict = () => Object.assign(new Error('the row changed'), { name: 'ConflictError' });
   const ins = where => (where || []).map(w => { const m = /^([a-z_]+)=in\.\(([^)]*)\)$/.exec(w); if (!m) throw new Error('not a filter: ' + w); return [m[1], m[2].split(',')]; });
-  const db = { log, rows, said, fixSaid, reads, propLog, props: T.properties, conflicts: 0, failProps: false,
+  const db = { log, rows, said, fixSaid, forwardSaid, reads, propLog, props: T.properties, conflicts: 0, failProps: false,
     select: async (t, m, cols, o) => {
       reads.push([t, m, (o && o.where) || null]);
       const only = ins(o && o.where);
@@ -60,7 +60,7 @@ function fakeDb(rows, props) {
       }
       hit.forEach(r => Object.assign(r, patch)); log.push([m.id, patch.status]); return hit;
     },
-    upsert: async (t, r, key) => { (r[0].kind === 'fix-write' ? fixSaid : said).push([t, r, key]); return r; } };   // the dates switch's word (R9) is said on every run: kept apart from the other two
+    upsert: async (t, r, key) => { (r[0].kind === 'fix-write' ? fixSaid : r[0].kind === 'stage-forward' ? forwardSaid : said).push([t, r, key]); return r; } };   // the dates switch's word (R9) and the forward moves' are said on every run: kept apart from the others
   return db;
 }
 const PPF = '🧑‍💼 Point Person';
@@ -217,7 +217,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const BASE = 'https://app.asana.com/api/1.0';
     const NOW = '2026-12-18T15:00:00.000Z', FRESH = '2026-12-18T14:58:00.000Z', OLD = '2026-12-18T14:49:00.000Z';
     const OPTS = [['o-prep', 'In Prep to List'], ['o-act', '🟢 Active'], ['o-totm', 'TOTM'], ['o-rem', 'Listing Removed'], ['o-grave', '🪦 Graveyard'], ['o-ao', 'Accepted Offer'], ['o-old', 'Coming Soon', false]];
-    const SECS = [['s-leads', '👋 Leads'], ['s-prep', '🛠️ In Prep to List'], ['s-act', '🟢 Active'], ['s-ao', '🤝 Accepted Offer/Attorney Review'], ['s-ic', '📝 In Contract'], ['s-grave', '🪦 Graveyard']];
+    const SECS = [['s-leads', '👋 Leads'], ['s-prep', '🛠️ In Prep to List'], ['s-act', '🟢 Active'], ['s-ao', '🤝 Accepted Offer/Attorney Review'], ['s-ic', '📝 In Contract'], ['s-grave', '🪦 Graveyard'], ['s-post', '💰 Post-Closing'], ['s-done', '✅ Complete']];
     /* a made-up Asana holding one task, t9, in project P1; every request is recorded, and anything but the
        calls writeStage may make throws (a PUT, a status write, among them) */
     const stageAsana = o => {
@@ -226,7 +226,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const task = () => ({ gid: 't9', name: '1 Test St - 1A', completed: !!o.completed,
         memberships: o.noMember ? [{ project: { gid: 'OTHER' }, section: { gid: 's-x', name: '🟢 Active' } }] : [{ project: { gid: 'OTHER' }, section: { gid: 's-y', name: '🪦 Graveyard' } }, { project: { gid: 'P1' }, section: { gid: (SECS.find(s => s[1] === st.section) || [])[0], name: st.section } }],
         custom_fields: o.noField ? [] : [{ gid: 'cfS', name: 'Listing Status', resource_subtype: 'enum', enum_value: st.status ? { gid: 'x', name: st.status } : null,
-          enum_options: (o.options || OPTS).map(x => ({ gid: x[0], name: x[1], enabled: x[2] !== false })) }] });
+          enum_options: (o.options || OPTS).map(x => ({ gid: x[0], name: x[1], enabled: x[2] !== false })) }].concat(Object.keys(o.dates || {}).map(n => ({ gid: 'd-' + n, name: n, resource_subtype: o.asText ? 'text' : 'date', date_value: o.dates[n] ? { date: o.dates[n] } : null }))) });
       const fetch = async (url, init) => {
         const p = url.replace(BASE, ''), bare = p.split('?')[0], body = init.body ? JSON.parse(init.body) : null;
         calls.push(init.method + ' ' + bare); if (body) bodies.push(body);
@@ -235,6 +235,14 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         if (init.method === 'GET' && bare === '/projects/P1/sections') return ok((o.sections || SECS).map(s => ({ gid: s[0], name: s[1] })));
         if (init.method === 'GET' && bare === '/tasks/t9/subtasks') return ok(o.subtasks || []);
         if (init.method === 'GET' && bare === '/tasks/t9/stories') return ok(o.stories || []);
+        if (init.method === 'PUT' && bare === '/tasks/t9' && o.dates) {   // a forward move's date, one field and nothing else
+          const cf = body.data.custom_fields, k = Object.keys(cf);
+          if (Object.keys(body.data).length !== 1 || k.length !== 1 || !(k[0].slice(2) in o.dates)) throw new Error('the write carried something besides the date');
+          if (o.failPut) return { ok: false, status: o.failPut };
+          if (!o.dropPut) o.dates[k[0].slice(2)] = cf[k[0]].date;
+          if (o.onPut) o.onPut(st, o);
+          return o.lostPut ? { ok: false, status: 500 } : ok(task());
+        }
         const add = /^\/sections\/([^/]+)\/addTask$/.exec(bare);
         if (init.method === 'POST' && add) {
           if (JSON.stringify(body) !== JSON.stringify({ data: { task: 't9' } })) throw new Error('addTask carried something besides the task');
@@ -414,7 +422,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const page = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'job-page', 'stage-ask.js'), 'utf8');
       check('queue: the two reasons the job page reads for itself are spelled there as they are stored here (the reason that could not be saved; a reason ending "Check Asana")',
         [SAY.keep, page.includes('var KEEP = \'' + SAY.keep + '\''), [SAY.restart, SAY.oldWorking].every(s => / Check Asana$/.test(s)), /var UNSURE = \/ Check Asana\$\/;/.test(page),
-          Object.keys(SAY).filter(k => k !== 'restart' && k !== 'oldWorking' && k !== 'awayMaybe' && / Check Asana$/.test(SAY[k])), 'partly' in SAY], ['the reason could not be saved. Try again', true, true, true, [], false]);
+          Object.keys(SAY).filter(k => k !== 'restart' && k !== 'oldWorking' && k !== 'awayMaybe' && k !== 'dateMaybe' && / Check Asana$/.test(SAY[k])), 'partly' in SAY], ['the reason could not be saved. Try again', true, true, true, [], false]);
       check('queue: the page reads a reason ending "Check Asana" as nobody knowing what was written; awayMaybe is one of them (and the other new keys are not)', [[SAY.restart, SAY.oldWorking, SAY.awayMaybe].every(s => / Check Asana$/.test(s)), ['dark', 'moved', 'notGrave'].filter(k => / Check Asana$/.test(SAY[k]))], [true, []]); }
     check('queue: asked again after Asana\'s own rule has set the status (the task already sits in the Graveyard section): done with one read, the word stored again, nothing sent',
       await (async () => { const x = stageAsana({ status: '🪦 Graveyard', section: '🪦 Graveyard' }), y = await run(x, [stageRow('paused')], ON); return [y.res, y.row.status, x.calls, y.d.props[0].asana.offWhy]; })(), [{ done: 1, failed: 0 }, 'done', ['GET /tasks/t9'], 'paused']);
@@ -482,6 +490,38 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('a bring-back with the switch at "on" (no back word): the row is failed "switched off", never left waiting; not one call to Asana, and nothing stored', [r.res, r.row.status, r.row.error, a.calls, r.d.propLog], [FAILED, 'failed', SAY.dark, [], []]);
     a = stageAsana(Object.assign({}, GRAVE)); r = await run(a, [stageRow('back-prep')], '{"on":true,"back":"true"}');
     check('a bring-back with back as a string is the same: failed "switched off", no call', [r.row.status, r.row.error, a.calls], ['failed', SAY.dark, []]);
+    /* a listing moved forward, with its date (0074) */
+    { const D = MOVES.MOVE_DATES, DAY = '2026-12-17', AT = { 'go-active': ['Prep', '🛠️ In Prep to List', 's-act'], 'offer-in': ['Live', '🟢 Active', 's-ao'], signed: ['Accepted offer', '🤝 Accepted Offer/Attorney Review', 's-ic'], 'closed-open': ['In contract', '📝 In Contract', 's-post'], 'closed-done': ['In contract', '📝 In Contract', 's-done'], finished: ['Sold', '💰 Post-Closing', 's-done'] };
+      const go = async (move, o, row, json, extra) => { const F = MOVES.dateField(move), x = stageAsana(Object.assign({ status: null, section: AT[move][1], dates: F ? { [F]: null } : {} }, o || {})), h = home(json || BACK), logged = [], d = fakeDb([stageRow(move, Object.assign(F ? { stage_on: DAY, stage_from: null } : {}, row || {}))], [{ ...PROP, stage: AT[move][0], asana: { ...PROP.asana } }]);
+        if (extra && extra.count !== undefined) fs.writeFileSync(path.join(h, 'fix-write-count.json'), extra.count);
+        await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: x.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: m => logged.push(m) });
+        return { is: [d.rows[0].status, d.rows[0].error || null, writes(x), x.st.section], seen: d.rows[0].seen, date: F && x.bodies.length && x.bodies[0].data.custom_fields, props: d.propLog, calls: x.calls, h }; };
+      const PUT = 'PUT /tasks/t9', to = m => 'POST /sections/' + AT[m][2] + '/addTask', name = m => SECS.find(s => s[0] === AT[m][2])[1];
+      for (const m of Object.keys(AT)) { const g = await go(m), F = MOVES.dateField(m);
+        check('forward ' + m + ': its date first, then the one move; nothing else is written or stored', [g.is, g.date || null, g.props], [['done', null, F ? [PUT, to(m)] : [to(m)], name(m)], F ? { ['d-' + F]: { date: DAY } } : null, []]);
+        check('forward ' + m + ': "on" alone, and "forward": false, are both switched off with no call', [(await go(m, null, null, ON)).is.slice(0, 3), (await go(m, null, null, '{"on":true,"back":true,"forward":false}')).is.slice(0, 3)], Array(2).fill(['failed', SAY.dark, []]));
+        check('forward ' + m + ': a task marked complete, or one a teammate moved elsewhere, is left alone', [(await go(m, { completed: true })).is.slice(0, 3), (await go(m, { section: '🪦 Graveyard' })).is.slice(0, 3)], [['failed', SAY.complete, []], ['failed', SAY.moved, []]]); }
+      check('forward: the reads: the task, the sections, the date, the task again, the move', (await go('signed')).calls, ['GET /tasks/t9', 'GET /projects/P1/sections', PUT, 'GET /tasks/t9', to('signed')]);
+      const CS = D.contractOn, dates = v => ({ dates: { [CS]: v } });
+      check('forward: Asana has the date already: only the move', (await go('signed', dates(DAY))).is, ['done', null, [to('signed')], name('signed')]);
+      check('forward: the date the person saw is replaced; any other date stops it, and Asana\'s is kept for the page', [(await go('signed', dates('2026-12-01'), { stage_from: '2026-12-01' })).is[0], (await go('signed', dates('2026-12-05'), { stage_from: '2026-12-01' })).is, (await go('signed', dates('2026-12-05'))).seen], ['done', ['failed', SAY.dateNewer, [], AT.signed[1]], { contractOn: '2026-12-05' }]);
+      check('forward: there already without its date: the date is still written; with it, nothing is', [(await go('signed', { section: name('signed') })).is, (await go('signed', Object.assign({ section: name('signed') }, dates(DAY)))).is], [['done', null, [PUT], name('signed')], ['done', null, [], name('signed')]]);
+      check('forward: no such date on the task, or not a date: refused before anything is written', [(await go('signed', { dates: {} })).is, (await go('signed', { asText: true })).is].map(x => x.slice(0, 3)), Array(2).fill(['failed', SAY.dateNoField, []]));
+      check('forward: a market with no AO Date: the row has no day, and only the move is made', (await go('offer-in', { dates: {} }, { stage_on: null })).is, ['done', null, [to('offer-in')], name('offer-in')]);
+      check('forward: a day to come, or not a day, is never sent', [(await go('signed', null, { stage_on: '2026-12-19' })).is, (await go('signed', null, { stage_on: '2026-02-31' })).is].map(x => x.slice(0, 3)), Array(2).fill(['failed', SAY.wrong, []]));
+      check('forward: the date refused, not saved, or unanswered: the task is not moved', [(await go('signed', { failPut: 400 })).is, (await go('signed', { dropPut: true })).is, (await go('signed', { lostPut: true, dropPut: true })).is].map(x => [x[0], x[1], x[2].includes(to('signed'))]), [['failed', SAY.no, false], ['failed', SAY.no, false], ['failed', SAY.no, false]]);
+      check('forward: the date\'s answer lost but the date there: the move goes on', (await go('signed', { lostPut: true })).is[0], 'done');
+      check('forward: the date saved and the move refused is said as that; a move with no answer says check Asana', [(await go('signed', { failAdd: 400 })).is.slice(0, 2), (await go('signed', { failAdd: 500 })).is.slice(0, 2)], [['failed', SAY.dateOnly], ['failed', SAY.awayMaybe]]);
+      check('forward: a teammate moves the task while the date is being saved: their move stands', (await go('signed', { onPut: st => { st.section = '🪦 Graveyard'; } })).is, ['failed', SAY.dateOnly, [PUT], '🪦 Graveyard']);
+      check('forward: a second try finds the date there and writes only the move', (await go('signed', dates(DAY), { stage_from: null })).is[2], [to('signed')]);
+      const today = JSON.stringify({ day: '2026-12-18', n: 60 }), used = await go('signed', null, null, null, { count: today }), one = await go('signed', null, null, null, { count: JSON.stringify({ day: '2026-12-18', n: 7 }) });
+      check('forward: it counts in the day\'s 60 with the other dates; used up or unreadable, nothing is sent', [used.is.slice(0, 3), (await go('signed', null, null, null, { count: '{oops' })).is.slice(0, 3), JSON.parse(fs.readFileSync(path.join(one.h, 'fix-write-count.json'), 'utf8')).n], [['failed', SAY.dateCap, []], ['failed', SAY.dateCount, []], 8]);
+      check('forward: a buyer\'s deal and an old row, with no call', [await (async () => { const x = stageAsana({}), d = fakeDb([stageRow('offer-in', { stage_on: DAY })], [{ ...PROP, side: 'buy' }]); await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: x.fetch, home: home(BACK), now: NOW, stageState: { at: 0 }, log: () => {} }); return [d.rows[0].error, x.calls]; })(), (await go('offer-in', null, { asked_at: OLD })).is.slice(1, 3)], [[SAY.buy, []], [SAY.old, []]]);
+      check('forward: its word: the markets on with their second word; off when the file says so', ['{"on":true,"back":true}', ON, '{"on":true,"back":true,"markets":{"NJ":{"on":true,"back":true},"FL":{"on":true}}}', '{"on":true,"back":true,"forward":false}', '{"on":true,"back":true,"forward":"no"}', undefined].map(j => AW.forwardWord(AW.readStageSwitch(AW.stageSwitchFile(home(j))))), ['on:NYC', 'off', 'on:NYC,NJ', 'off', 'off', 'off']);
+      { const d = fakeDb([], []), s = { at: 0 }, at = m => new Date(Date.parse(NOW) + m * 1000); const sw = { on: true, back: true };
+        await AW.sayForwardSwitch(d, sw, at(0), s); await AW.sayForwardSwitch(d, sw, at(20), s); await AW.sayForwardSwitch(d, { on: false }, at(70), s);
+        check('forward: its row, said once a minute', d.forwardSaid.map(x => [x[1][0].kind, x[1][0].detail]), [['stage-forward', 'on:NYC'], ['stage-forward', 'off']]); }
+    }
     /* how a pitch went (0072) */
     { const LEAD = { status: 'Lead', section: '👋 Leads' }, pit = () => [{ ...PROP, stage: 'Pitch', asana: { ...PROP.asana, status: 'Lead' } }], end = async (move, st, json) => { const x = stageAsana(Object.assign({}, st)), q = await runP(x, [stageRow(move)], json || BACK, pit()); return [q.row.status, q.row.error || null, writes(x), q.d.propLog]; };
       check('pitch: won goes from Leads to In Prep to List and lost to the Graveyard: one move each, and nothing stored', [await end('won', LEAD), await end('pitch-lost', LEAD), await end('pitch-lost', LEAD, ON)],

@@ -29,7 +29,7 @@ const { readCount, writeCount } = require('./asana-write.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
 const MK = require('../assets/js/markets.js');
 
-const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: [], line: [], newline: [] };
+const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: ['NJ'], line: [], newline: [] };
 const OFF_FILE = 'dev-asks-off.json';
 const CAPS = { dates: 60, step: 20, new: 5 }, COUNTS = { dates: 'dates', line: 'dates', step: 'step', house: 'new', newline: 'new' };
 const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
@@ -267,7 +267,7 @@ function createWriter(o) {
       const open = want.list.filter(x => blank(onTask(t, x.field)));
       const was = m ? await leftAs(a) : null;
       if (was && !D.sameName(t.name, was) && !D.sameName(t.name, name)) throw stop(S.there, await like(t));   // somebody has named it since: theirs stays
-      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || D.sameName(t.name, was));
+      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || D.sameName(t.name, was) || (!!was && open.length > 0));
       if (m && !half) throw stop(S.there, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
       if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));

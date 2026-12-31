@@ -104,9 +104,10 @@ must not be.** Some writes are narrower than "any member":
   `claim_member()` lets them back in at their next sign-in. 0059 takes away their kept Drive permission.
 - The `covers` bucket (0062) is the one public bucket: small copies of open listings' photos that are already public on Elliman. Only the helper lists, adds or
   clears files in it (`helper/de/cover-copies.js`); a backup leaves it out, since the copies are made again.
+- `dev_asks` (0073) holds what a person asked Asana to change on a development or a pipeline line. Rows are added only through `ask_dev`, read by whoever may start a development in that market, and worked only by the helper.
 - `helper_pulse()` (0060) is the one function anyone may call without signing in. The check on GitHub (`.github/workflows/watch.yml`) calls it,
   and it says only whether the desktop app is running and can send its emails.
-- `helper_look()` (0064) answers the desktop app alone, five yes-or-noes: is a piece, a folder, a development or an edit to Asana waiting, and was a listing just renamed. Without it the app asks each table itself.
+- `helper_look()` (0064) answers the desktop app alone, five yes-or-noes: is a piece, a folder, a development (or a change to one, 0073) or an edit to Asana waiting, and was a listing just renamed. Without it the app asks each table itself.
 - The schema `watch` (0063) is closed to every signed-in account: a timer looks at `helper_pulse()` every 15 minutes and starts that check when the
   answer changes, with a GitHub token kept in the vault (`github_watch`). `update watch.state set is_on = false` stops it. Only the helper may ask `watch_clock()` how it is doing.
 - Deleting a listing, pitch, development project, document or photo row is the owner's alone (the photo FILES in storage are added, changed or removed only by the owner and the helper, and only pictures, 0058); `documents` and `photos` are

@@ -698,7 +698,7 @@ async function writeRun(o, sr, out, now) {
       if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
       return;
     }
-    if (!prop && homes.of(t.gid)) return;               // a home the workspace knows: never a second listing (listed below)
+    if (!prop && homes.of(t.gid) && !homes.fresh(t, props)) return;   // a home the workspace knows: never a second listing (listed below)
     if (st.unknown) { out.errors.push({ what: 'unknown status', detail: 'Listing Status not known yet: "' + st.unknown + '"', gid: t.gid }); return; }
     if (!hasStatus(t)) {                                // no Listing Status field: facts and snapshot only
       noStatus++;

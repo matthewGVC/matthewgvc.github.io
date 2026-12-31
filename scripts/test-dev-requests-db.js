@@ -277,6 +277,7 @@ const D = 'gvcrealestateteam.com';
     const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
     await wipe(); await ask('matt');
     let err = null;
+    await db.exec(fs.readFileSync(path.join(UNDO, '0073_undo.sql'), 'utf8'));   // the later table that leans on may_start_dev goes first
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
     const left = await q("select (select count(*)::int from pg_proc where proname in ('retry_dev_request','check_dev_request','clear_dev_request','put_away_dev_request','dev_requests_stamp','dev_requests_guard','may_start_dev','link_dev_project')) f, to_regclass('public.dev_requests') t, (select count(*)::int from public.dev_projects) d");
     check('the undo runs, twice, takes the table and the functions away and leaves the developments', [err, left[0].f, left[0].t, left[0].d >= 5], [null, 0, null, true]);

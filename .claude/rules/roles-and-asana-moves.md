@@ -8,6 +8,10 @@ paths:
   - "assets/js/tool-gate.js"
   - "assets/js/job-page/stage-ask.js"
   - "assets/js/job-page/dates-ask.js"
+  - "assets/js/dev-asks.js"
+  - "assets/js/pipeline-edit.js"
+  - "assets/js/job-page/dev-edit.js"
+  - "helper/dev-asks.js"
   - "helper/asana-write.js"
   - "helper/*-prove.js"
   - "helper/stage-look.js"
@@ -41,6 +45,12 @@ In every market a stage move is refused when the task isn't in that market's own
 **A finished step, ticked in Asana** (migration 0070; Matt, 2026-12-28: "Yes workspace may tick items that are complete"): the owner, admins and an ops manager in their own markets (`tickSteps`) mark one step of a development done from its Schedule card
 (`assets/js/job-page/step-ask.js`), and a listing's "Create New Folder in Teams Files" is ticked when its folder is made here. One at a time, only what is done, never in bulk and never over old steps. Asana may tell the step's person and its followers. **Undo** stays for 30 days, and never takes back a tick somebody made by hand.
 The page asks the database (`ask_step`, `undo_step`; 20 an hour a person), the desktop app writes (`writeStepRow`, 60 a day). Off unless `"steps": true` is in `fix-write.json`; the page draws the circles only while the `sync_state` row `step-write` names the market. What was ticked here is laid over the schedule until Asana has been read since. The words are `STEP` in `assets/js/asana-fix.js`; the proof is `helper/step-prove.js`.
+**New developments, changed from here** (migration 0073; Matt, 2026-12-31): whoever may start a development in that market (`startDev`: the owner, admins, an ops manager in their own markets) changes a step's dates, adds a step and makes a New Jersey
+house's own task from the Schedule card (`assets/js/job-page/dev-edit.js`), and edits or adds a pipeline line on New Dev (`assets/js/pipeline-edit.js`). Each asks the database (`ask_dev`, a row in `dev_asks`; 20 an hour a person); the desktop app
+(`helper/dev-asks.js`) reads the task first, writes once, only if Asana still holds what the person saw, and reads it back. The page says saved only then, and says what Asana has when somebody changed it meanwhile. After a date change it names the later steps
+that moved or now overlap; it moves none itself. Nobody is assigned, and no comment is written. What each ask may hold and every sentence are `assets/js/dev-asks.js`. 60 date changes, 20 steps and 5 new tasks or lines a day. It is switched on for each kind and market by
+`ON` in `helper/dev-asks.js`, a release at a time; a file called `dev-asks-off.json` in `%USERPROFILE%\.gvc-helper`, whatever is in it, turns all of it off. The page draws a control only while the `sync_state` row `dev-asks` names that kind and market.
+Tests: `test-dev-asks.js`, `test-dev-asks-db.js`, `test-dev-edit.js`.
 An ops manager edits facts and agents only on listings in their own markets (`GVC_SEES` `mayEdit(job)`; `save_job` says the same).
 Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page
 has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` then `tool-gate.js` first in its head

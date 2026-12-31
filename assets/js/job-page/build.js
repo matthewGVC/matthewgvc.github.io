@@ -291,7 +291,8 @@
   function wire(host, ctx) {
     var $ = function (id) { return host.querySelector('#' + id); };
     var keep = function (draw) { var at = JP.held.of(global.document.activeElement); draw(); JP.held.back(at); };   // the focus stays on the control that was used
-    var redrawSchedule = function () { keep(function () { $('schedHost').innerHTML = scheduleHtml(ctx); wireSchedule(); }); };
+    // Make its Asana project (dev-project.js) is wired by the page, not here: a card drawn again keeps it, with its form as it stands
+    var redrawSchedule = function () { keep(function () { var made = $('devProjHost'); $('schedHost').innerHTML = scheduleHtml(ctx); if (made && $('devProjHost')) $('devProjHost').replaceWith(made); wireSchedule(); }); };
     var redrawBudget = function () { keep(function () { $('budgetHost').innerHTML = budgetHtml(ctx); wireBudget(); }); };
 
     function wireSchedule() {

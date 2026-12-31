@@ -114,6 +114,10 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     await p.click('[data-date="11"]'); await p.fill('#dvDue', D(9)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana'); await p.click('[data-date="13"]'); await p.focus('[data-date="12"]');
     t.answer('done', { start: D(2), due: D(9), moved: [{ gid: '13', name: 'x', start: null, due: D(30) }], overlap: [] }); await t.see('.st-said', 'Saved in Asana: Framing'); await p.waitForTimeout(300);
     check('focus: an answer leaves another step\'s button focused; the untouched form has the moved date', [await t.alone('[data-date="12"]'), await p.inputValue('#dvDue')], [true, D(30)]); await t.ctx.close();
+    // no Asana project yet: its own button is not this file's, and stays when the card is drawn again (test-start-development.js found it gone)
+    { const N = world(); Object.assign(N.dev_projects[0], { asana_project_gid: null, schedule: null }); N.sync_state.push({ kind: 'start-dev', ok: true, detail: 'on:NJ,FL+existing', checked_at: iso() });
+      t = await open(browser, JOB, N); await jobReady(t); check('no project yet: Make its Asana project stays, beside the house\'s own line', [await t.page.isVisible('#dpOpen').catch(() => false), await t.see('.dv-house', 'This house has no listing here yet.')], [true, true]);
+      await t.page.click('#dpOpen'); await t.page.click('[data-house]'); check('...and its open form stays when a house\'s question opens', await t.page.isVisible('#dpDate'), true); await t.ctx.close(); }
     // an ask that never came back lets go after ten minutes, and says so
     const LOST = { id: 'z', kind: 'dates', market: 'NJ', dev_project_id: 'd1', task_gid: '11', label: 'Framing', value: { start: null, due: D(9) }, seen: { start: D(2), due: D(6) }, status: 'waiting', error: null, result: null, asked_at: iso(-20 * 6e4), done_at: null };
     t = await open(browser, JOB, world({ asks: [LOST] })); await jobReady(t); await openAll(t.page);

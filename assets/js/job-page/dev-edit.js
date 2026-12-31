@@ -125,7 +125,8 @@
   }
   function failed(a) { return a.status === 'failed' && age(a.done_at || a.asked_at) < DAY; }
   /* in the card's heading, which shows while the card is folded (a phone starts that way) */
-  function headNote(ctx) { return known(ctx) && st.rows.some(function (a) { return a.kind !== 'house' && newest(keyOf(a)) === a && failed(a); }) ? 'A change wasn\'t saved. ' : ''; }
+  // never "not saved": one Asana didn't answer may have gone through, and the line under the step says which it was
+  function headNote(ctx) { return known(ctx) && (st.refused && st.msg[st.refused] || st.rows.some(function (a) { return a.kind !== 'house' && newest(keyOf(a)) === a && failed(a); })) ? 'A change to check. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
@@ -176,7 +177,7 @@
 
   function begin(ctx, redraw) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
-    var mine = st = { row: d, sw: null, rows: [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, houses: null, lines: null };
+    var mine = st = { row: d, sw: null, rows: [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, refused: kept.refused || null, houses: null, lines: null };
     Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&or=(asked_at.gte.' + since + ',done_at.gte.' + since + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=100'),
       call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1'),
       nj ? call('/rest/v1/properties?or=(dev_project_id.eq.' + id + (d.house_listing_id ? ',id.eq.' + encodeURIComponent(d.house_listing_id) : '') + ')&select=id,side,stage,core,dev_project_id').then(null, none) : null,
@@ -203,7 +204,7 @@
       mine.rows.forEach(function (a) { if (a.kind === 'dates' && failed(a) && newest(keyOf(a)) === a) unfold(a); });
       unread(ctx, mine.open);
       if (fresh.length && JP.redraw) JP.redraw(); else redraw();
-      mine.rows.filter(function (a) { return going(a) && age(a.asked_at) < D().WAIT_MS; }).forEach(function (a) { follow(ctx, redraw, a); });
+      mine.rows.filter(going).forEach(function (a) { follow(ctx, redraw, a, !(age(a.asked_at) < D().WAIT_MS)); });
     }, function () { /* unreadable: nothing to press, and the schedule reads as Asana was last read */ });
   }
   /* drawn again under someone's hands: a box being typed in keeps the focus, and its place in the text */
@@ -213,12 +214,13 @@
     var x = id && global.document.getElementById(id); if (!x || x === global.document.activeElement) return;
     x.focus({ preventScroll: true }); try { if (typeof at === 'number') x.setSelectionRange(at, at); } catch (e) { /* the same */ }
   }
-  function follow(ctx, redraw, a) {
+  function follow(ctx, redraw, a, late) {
     var mine = st;
-    client().wait(a, function () { return st === mine; }).then(function (b) {
+    client().wait(a, function () { return st === mine; }, late).then(function (b) {
       if (st !== mine) return;
+      if (late) { if (b) { mine.again = true; if (JP.redraw) JP.redraw(); } return; }   // another ask may have been made meanwhile: all of them are read again, in their order
       var ok = free();
-      if (!b) return redraw();   // ten minutes: standing() says to check Asana
+      if (!b) { redraw(); return follow(ctx, redraw, a, true); }   // ten minutes: standing() says to check Asana
       mine.rows = mine.rows.map(function (x) { return x.id === b.id ? b : x; });
       var key = keyOf(b);
       if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
@@ -244,13 +246,17 @@
   function send(ctx, redraw, key, kind, gid, value, seen) {
     if (st.busy || preview(ctx)) return;
     var bad = D().problem(kind, value, ctx.W.today());
-    hush(ctx); delete st.msg[key];
+    hush(ctx); delete st.msg[key]; st.refused = null;
     if (bad) { st.msg[key] = bad; redraw(); return land(key, true); }
     var mine = st; st.busy = key; redraw();
     client().ask(kind, ctx.row.id, gid, value, seen).then(function (a) {
       if (st !== mine) { st.busy = false; if (st.open === key) st.open = null; st.again = true; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
       var ok = still(key); mine.busy = false; if (mine.open === key) mine.open = null; mine.rows.unshift(a); redraw(); land(key, ok); follow(ctx, redraw, a);   // another step's form opened meanwhile stays
-    }, function (e) { var ok = still(key); st.busy = false; st.msg[key] = D().said(e); redraw(); land(key, ok); });
+    }, function (e) {
+      var ok = still(key); st.busy = false; st.msg[key] = D().said(e); st.refused = key;
+      if (st !== mine) { if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile: said there
+      redraw(); land(key, ok);
+    });
   }
 
   function wire(card, ctx, redraw, show) {

@@ -24,11 +24,14 @@
     if (last && last.id === d.id && last.keep(d)) { if (last.host !== host) host.replaceWith(last.host); return last.again(); }
     mine = ++run;
     var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', since = 0, swAt = 0, looking = false;
-    last = { id: d.id, host: host, keep: function (row) { return row === d || open || busy || !!req && req.status !== 'cleared'; }, again: function () { if (req) { ask(); if (!looking) follow(); } } };
+    last = { id: d.id, host: host, keep: function (row) { return open || busy || !!req && (row === d ? req.status !== 'cleared' : A.open(req) || req.status === 'done'); }, again: function () { if (req) { ask(); if (!looking) follow(); } } };
     var gone = function () { return mine !== run || !host.isConnected; };
     var pre = preview ? '<span class="ds-pre">Preview only</span>' : '', $ = function (k) { return host.querySelector('#' + k); };
     function on() { return sw.markets.indexOf(d.market) !== -1; }
 
+    // may the answer take the focus? Asked before it is drawn: not from someone who has gone on to another box
+    function free() { var x = global.document.activeElement; return !x || x === global.document.body || host.contains(x); }
+    function land(ok) { var t = ok && host.querySelector('.ds-title'); if (t) t.focus(); }
     function button() {
       host.removeAttribute('data-ask');
       host.innerHTML = !open ? '<div class="ds-acts"><button class="b primary" type="button" id="dpOpen"' + (preview ? ' disabled' : '') + '>Make its Asana project</button>' + pre + '</div>'
@@ -47,7 +50,7 @@
     function go() {
       if (busy || preview || !day || F.startProblem(day)) return;
       busy = true; err = ''; fresh();
-      A.sendProject(d, day).then(function (q) { busy = false; open = false; day = ''; since = Date.now(); req = q; if (gone()) return; ask(); host.querySelector('.ds-title').focus(); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
+      A.sendProject(d, day).then(function (q) { busy = false; open = false; day = ''; since = Date.now(); req = q; if (gone()) return; var ok = free(); ask(); land(ok); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
     }
     function ask() {
       if (!host.hasAttribute('data-ask')) host.innerHTML = '';
@@ -59,7 +62,7 @@
       if (busy || preview) return;
       busy = true; err = ''; ask();
       A.press(what, req.id).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
-        .then(function () { if (gone()) return; ask(); host.querySelector('.ds-title').focus(); follow(); });
+        .then(function () { if (gone()) return; var ok = free(); ask(); land(ok); follow(); });
     }
     function follow() {
       looking = false;

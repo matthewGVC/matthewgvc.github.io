@@ -22,7 +22,7 @@
   'use strict';
 
   // the Cheat Sheet's columns (workspace/cheat-sheet/index.html): what buildJobs reads of a listing
-  var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
+  var COLS = 'id,slug,label,kind,market,stage,stage_source,core,place_id,dev_project_id,milestones,de,side,asana_gid';
   // the order a buyer asks in: these come first in a section's unknown line, the rest follow in the model's order
   var ASKED = ['flipTax', 'maxFinancing', 'petPolicy', 'subletPolicy', 'storage', 'bikes'];
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -72,7 +72,7 @@
     var knownN = 0, unkN = 0;
     secs.forEach(function (s) { s.rows.forEach(function (r) { if (r.blank) unkN++; else knownN++; }); });
     var live = cut.filter(function (x) { return C.LIVE.indexOf(x.row.stage) !== -1; }).sort(function (a, b) { return byName(a.row, b.row); });
-    var before = S.archived ? cut.filter(function (x) { return C.CLOSED.indexOf(x.row.stage) !== -1; }).sort(function (a, b) { return byName(a.row, b.row); }) : [];
+    var before = S.archived ? cut.filter(function (x) { return C.CLOSED.indexOf(x.row.stage) !== -1 && !global.GVC_PLACES.lostPitch(x.row); }).sort(function (a, b) { return byName(a.row, b.row); }) : [];
     var href = function (r) { return '../job/?listing=' + encodeURIComponent(r.slug); };
     var hereHtml = '<section class="bd-sec bd-now" id="bdHere"><h2>Our listings here now</h2>' +
       (live.length ? '<ul>' + live.map(function (x) {

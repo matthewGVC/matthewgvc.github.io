@@ -87,10 +87,8 @@
   };
   var NYC_AS_WRITTEN = { 'broadway': 1, 'west broadway': 1, 'bowery': 1 };
 
-  /* a unit is: a digit with no space, one capital letter, PH.., TH, Garden (as in address-aliases.js) */
-  function unitLike(t) {
-    return /\d/.test(t) || /^[A-Z]$/.test(t) || /^(PH\d{0,2}[A-Z]?|PENTHOUSE|TH|GARDEN)$/i.test(t);
-  }
+  /* a unit is: a digit with no space, one capital letter, or a word for one (PHA, Townhouse: address-aliases.js) */
+  function unitLike(t) { return addr().unitWord(t) || (!/\s/.test(t) && (/\d/.test(t) || /^[A-Z]$/.test(t))); }
 
   function townKey(t) {
     return String(t || '').toUpperCase().replace(/[.,]/g, ' ').replace(/\b(NJ|NY|FL)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -167,7 +165,7 @@
       if ((u = /^(?:APT|APARTMENT|UNIT|SUITE|#)\.?\s*(.+)$/i.exec(part))) {
         if (unit) return no('it names two units');
         unit = u[1].trim();
-      } else if (!/\s/.test(part) && unitLike(part)) {
+      } else if (unitLike(part)) {
         if (unit) return no('it names two units');
         if (town) return no('it has a unit after the town');
         unit = part;

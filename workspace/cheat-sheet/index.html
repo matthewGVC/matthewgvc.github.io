@@ -210,7 +210,7 @@
   PHONE.addEventListener('change', function () { if (state.rows.length) paintList(); });
   var W = window.GVC_WS, S = null;   // S: what this person sees (GVC_SEES, who-sees.js), asked once whoAmI() has answered
   // what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
-  var COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
+  var COLS = 'id,slug,label,kind,market,stage,stage_source,core,place_id,dev_project_id,milestones,de,side,asana_gid';
   function jobsOf(rows) { return W.buildJobs({ properties: rows, pitches: [], devProjects: [] }, W.today(new Date()), { archived: true }); }
   var shell = GVC_SHELL.mount({ noDrive: true });
 

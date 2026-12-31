@@ -18,6 +18,7 @@
      GVC_PLACES.ellimanOnly(row)                    → a development's unit made from Elliman with no Asana task
                                                       (dev_project_id, no asana_gid: decision 72)
      GVC_PLACES.lostPitch(row)                      → archived, pitched and never listed: a pitch we didn't win
+     GVC_PLACES.mistaken(row)                       → one of those that was added by mistake (asana.offWhy)
      GVC_PLACES.LIVE                                → the stages a deal is live at, Pitch to In contract
      GVC_PLACES.lead(deals)                         → the deal a place's row opens
      GVC_PLACES.group(jobs, allRows)                → one row per place for the Overview and Resell
@@ -157,14 +158,17 @@
      of its own and nothing to check against Elliman (decisions 21 and 72) */
   function ellimanOnly(row) { return !!(row && row.dev_project_id) && !row.asana_gid; }
 
-  /* archived, pitched and never listed: a pitch we didn't win ("Pitch lost"). Only the dates decide:
-     an old archived deal with no dates at all stays a past deal. Milestones are { key: { on, planned } };
-     an older row may keep a bare date */
+  /* archived and never listed, and a pitch: a pitch we didn't win ("Pitch lost"). It is one when it was pitched, or when Asana archived it
+     (stage_source 'Asana'): only a pitch lost is ever archived that way, so one lost with no date, or before its day, counts too. A deal
+     archived by hand with no dates stays a past deal. Milestones are { key: { on, planned } }; an older row may keep a bare date */
   function lostPitch(row) {
     function reached(m) { return typeof m === 'string' ? !!m : !!(m && m.on && !m.planned); }
     var ms = (row && row.milestones) || {};
-    return !!row && row.stage === 'Archived' && reached(ms.pitchedOn) && !reached(ms.listedOn);
+    return !!row && row.stage === 'Archived' && (reached(ms.pitchedOn) || (row.stage_source || row.stageSource) === 'Asana') && !reached(ms.listedOn);
   }
+
+  /* a pitch someone said was added by mistake (the desktop app keeps the word, asana.offWhy; a short read asks for it as off_why): archived like a lost one, never counted as one */
+  function mistaken(row) { return lostPitch(row) && ((row.asana && row.asana.offWhy) || row.off_why) === 'mistake'; }
 
   /* the deal a row opens: a live one, a sale before a rental, then the newest; with
      nothing live, the newest whatever its kind (Review Focus 5) */
@@ -211,6 +215,6 @@
   function dealWord(d) { return DEAL_WORD[d.type] ? DEAL_WORD[d.type] + ' · ' + (d.phase || d.stage) : d.phase || d.stage; }
 
   return { splitTrailing: splitTrailing, cleanStreet: cleanStreet, streetKey: streetKey, placeKey: placeKey, samePlace: samePlace,
-    buildingKey: buildingKey, sameTown: sameTown, placeFacts: placeFacts, inherit: inherit, ellimanOnly: ellimanOnly, lostPitch: lostPitch,
+    buildingKey: buildingKey, sameTown: sameTown, placeFacts: placeFacts, inherit: inherit, ellimanOnly: ellimanOnly, lostPitch: lostPitch, mistaken: mistaken,
     LIVE: LIVE, lead: lead, group: group, shown: shown, dealWord: dealWord };
 });

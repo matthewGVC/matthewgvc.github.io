@@ -115,11 +115,12 @@
     return have.indexOf(want + ' ') === 0;
   }
 
+  /* a unit written as a word: PHC, PH A, PH-A, Penthouse B, TH, Townhouse, Maisonette, Duplex, Garden, Garden Apt, Ground Floor, Basement */
+  var UNIT_WORD = /^(?:PH(?:[ -]?\d{0,2}[A-Z]?)|PENTHOUSE(?:[ -][A-Z0-9]{1,3})?|TH(?:[ -][A-Z0-9]{1,2})?|(?:TOWN ?HOUSE|MAISONETTE|DUPLEX|TRIPLEX)(?: [A-Z0-9]{1,2})?|(?:GARDEN|GROUND|PARLOU?R|BASEMENT|LOBBY|TOP|LOWER)(?: (?:APT|APARTMENT|UNIT|LEVEL|FL|FLOOR))?\.?)$/i;
+  function unitWord(t) { return UNIT_WORD.test(t); }
   /* a unit after " - " has a digit in it, is one capital letter (Le Reve's B, C, E) or is a
-     named one (PHC, TH, Garden); anything else there is a town ("207 Example Ct - Brick") */
-  function unitLike(t) {
-    return /\d/.test(t) || /^[A-Z]$/.test(t) || /^(PH\d{0,2}[A-Z]?|PENTHOUSE|TH|GARDEN)$/i.test(t);
-  }
+     word for one (unitWord); anything else there is a town ("207 Example Ct - Brick") */
+  function unitLike(t) { return /\d/.test(t) || /^[A-Z]$/.test(t) || unitWord(t); }
 
   /* the unit written straight after the street, no dash or comma: "435 E57 #12B", "Apt 12B", "Unit 12B". A number has
      to come first: "Unit 4" alone is no address. With no such word ("435 E57 12B") nothing is split: it could be part of the
@@ -149,7 +150,7 @@
     segs.forEach(function (seg) {
       var u = /^(?:APT|APARTMENT|UNIT|SUITE|#)\.?\s*(.+)$/i.exec(seg);
       if (u && !out.unit) { out.unit = u[1].split(/\s+-\s+/)[0].trim(); return; }
-      if (!out.unit && !/\s/.test(seg) && unitLike(seg)) { out.unit = seg; return; }   // "235 East 80th Street, PHB"
+      if (!out.unit && (unitWord(seg) || (!/\s/.test(seg) && unitLike(seg)))) { out.unit = seg; return; }   // "235 East 80th Street, PHB"
       if (!out.town && seg) out.town = seg.split(/\s+-\s+/)[0].trim();
     });
     return out;
@@ -210,5 +211,5 @@
   }
 
   return { normalize: normalize, same: same, full: full, startsWithAddress: startsWithAddress, unitKey: unitKey, matchFolder: matchFolder,
-    splitName: splitName, sameStreet: sameStreet };
+    splitName: splitName, sameStreet: sameStreet, unitWord: unitWord };
 });

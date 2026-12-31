@@ -3817,9 +3817,9 @@ function part(n) {
       check('stage ask: by listing: not a buy side, not one with no Asana task, not one whose Asana task is gone',
         [await drawn({ prop: { side: 'buy' } }), await drawn({ prop: { asana_gid: null } }), await drawn({ prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } })], [0, 0, 0]);
       const none = async o => { const x = await see(o); const r = await text(x.page, '#stageNoTask'); await x.ctx.close(); return r; }, NOTASK = 'This listing has no Asana task, so its stage can\'t be changed from here. ';
-      check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent, and a purchase of ours, are told nothing',
-        [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS })],
-        [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null]);
+      check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent is told nothing, nor is anyone on a purchase of ours or an archived listing',
+        [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS }), await none({ who: OWNER, prop: { stage: 'Archived', stage_source: 'Matt', asana_gid: null } })],
+        [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null, null]);
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];
@@ -4057,14 +4057,14 @@ function part(n) {
       const sheet = [await text(p, '#stageSheetH'), await rowsOf(p), (await covers(p))[3]];
       if (process.env.SHOTS) await p.locator('#stagesCard').screenshot({ path: process.env.SHOTS + '/pitch-ask.png' });
       await p.click('[data-stage-move="won"]');
-      check('pitch: its two answers, and what winning it does', [sheet, await text(p, '#stageConfirmText'), await has(p, '#stageConfirmNote'), await text(p, '#stageYes'), await focusId(p)],
-        [['How did the pitch for ' + NAME + ' go?', ['We won it', 'We didn\'t get it', 'Cancel'], []], 'We won ' + NAME + '. It goes to In Prep to List. Asana adds its checklist and emails the team.', 0, 'Yes, we won it', 'stageConfirmText']);
+      check('pitch: its three answers, and what winning it does', [sheet, await text(p, '#stageConfirmText'), await has(p, '#stageConfirmNote'), await text(p, '#stageYes'), await focusId(p)],
+        [['How did the pitch for ' + NAME + ' go?', ['We won it', 'We didn\'t get it', 'It was added by mistake', 'Cancel'], []], 'We won ' + NAME + '. It goes to In Prep to List. Asana adds its checklist and emails the team.', 0, 'Yes, we won it', 'stageConfirmText']);
       await p.click('#stageYes'); await p.waitForSelector('#stageLine');
       check('pitch: won: one ask, and it says Asana is updating, never that it is done', [t.asks.map(x => x.p_move), await has(p, '#stageAskBtn'), await link(p), await focusId(p), /^Owner said we won it at .* Asana is updating\.$|^Avery said we won it at .* Asana is updating\.$/.test(await text(p, '#stageLine')), t.errors], [['won'], 0, false, 'stageLine', true, []]);
       await t.ctx.close();
       t = await see({ prop: pit(), sw: SW('on') }); p = t.page; await p.click('#stageAskBtn');
       const only = await rowsOf(p); await p.click('[data-stage-move="pitch-lost"]');
-      check('pitch: with one answer on offer it still asks first; losing it says it is archived and nobody is emailed', [only, await text(p, '#stageConfirmText')], [['We didn\'t get it', 'Cancel'], 'We didn\'t get ' + NAME + '. It is archived here.' + WILL]);
+      check('pitch: without "We won it" on offer it still asks first; losing it says it is archived and nobody is emailed', [only, await text(p, '#stageConfirmText')], [['We didn\'t get it', 'It was added by mistake', 'Cancel'], 'We didn\'t get ' + NAME + '. It is archived here.' + WILL]);
       await t.ctx.close();
       const nj = await see({ prop: pit({ market: 'NJ', asana: Object.assign({}, A, { checklist: [{ block: null, steps: [{ name: 'Attach Image to Listing Task for Board View', done: false }] }] }) }), sw: SW('on+back', { kind: 'stage-write-nj' }) }); await pick(nj.page, 'won');
       check('pitch: New Jersey\'s one picture step is not called a checklist', /two/.test(await text(nj.page, '#stageConfirmText')), false); await nj.ctx.close();
@@ -4074,6 +4074,18 @@ function part(n) {
       const said = async (stage, w) => { const x = await see({ prop: pit({ stage }), sw: BK, writes: [w] }), r = [await text(x.page, '#stageLine'), await has(x.page, '#stageRetry')]; await x.ctx.close(); return r; };
       check('pitch: moved by someone else meanwhile; a loss that failed can be asked again; once it is archived no line is left', [await said('Pitch', wr('won', 'failed', { error: 'it has already been moved in Asana' })), (await said('Pitch', wr('pitch-lost', 'failed', { error: 'Asana couldn\'t be reached' })))[1], await said('Archived', wr('pitch-lost', 'done', { done_at: iso(real - 60e3) }))],
         [['It has already been moved in Asana. Nothing changed. Try again', 1], 1, [null, 0]]);
+      /* added by mistake, and the way back (0074) */
+      const G = Object.assign({}, A, { section: '🪦 Graveyard', status: 'Graveyard' }), arch = (o, a) => pit(Object.assign({ stage: 'Archived', stage_source: 'Asana', milestones: { pitchedOn: { on: '2026-12-01', planned: false } }, asana: Object.assign({}, G, a || {}) }, o || {}));
+      t = await see({ prop: pit({ drive_folder: 'x/y' }), sw: BK }); p = t.page; await p.click('#stageAskBtn'); await p.click('[data-stage-move="pitch-mistake"]');
+      const mis = [await text(p, '#stageConfirmText'), await text(p, '#stageYes')]; await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('pitch by mistake: it says it is archived, nothing is deleted and the folder stays; one ask', [mis, t.asks.map(x => x.p_move), t.errors], [[NAME + ' was added by mistake. It is archived here and nothing is deleted. In a few minutes the same home can be added again. Its folder and files stay where they are.' + WILL, 'Yes, it was a mistake'], ['pitch-mistake'], []]);
+      await t.ctx.close();
+      t = await see({ prop: arch({}, { offWhy: 'mistake', offWhyAt: iso(real - 60e3) }), sw: BK }); p = t.page;
+      const pill = await p.evaluate(() => [...document.querySelectorAll('.pill')].map(e => e.textContent)), btn = await text(p, '#stageAskBtn'); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/pitch-mistake.png' });
+      await p.click('#stageAskBtn'); if (process.env.SHOTS) await p.locator('#stagesCard').screenshot({ path: process.env.SHOTS + '/pitch-back.png' }); const back = [await text(p, '#stageConfirmText'), await text(p, '#stageYes')]; await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('pitch by mistake: its page says so, has no Restore, and brings it back, saying first that Asana may tell people', [pill, btn, await has(p, '#archive'), back, t.asks.map(x => x.p_move), t.errors], [['Archived · added by mistake'], 'Bring the pitch back', 0, [NAME + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.', 'Yes, bring it back'], ['pitch-back'], []]);
+      await t.ctx.close();
+      check('pitch back: a lost one too, for the owner and the ops manager; never an agent, one Matt archived, one that was listed, or with the first word alone', [(await ctl({ prop: arch(), sw: BK }))[0], (await ctl({ prop: arch(), sw: BK, who: OPS }))[0], (await ctl({ prop: arch(), sw: BK, who: AGENT }))[0], (await ctl({ prop: arch({ stage_source: 'Matt' }), sw: BK }))[0], (await ctl({ prop: arch({ milestones: { listedOn: { on: '2026-01-01', planned: false } } }), sw: BK }))[0], (await ctl({ prop: arch(), sw: SW('on') }))[0]], ['Bring the pitch back', 'Bring the pitch back', null, null, null, null]);
       // a pitch Asana made without its point person: New York's ops manager adds them here, and the save is what queues the write to Asana
       const bare = pit({ asana: Object.assign({}, A, { pointPerson: null }) }); bare.core = Object.assign({}, rowsFor().properties[0].core); delete bare.core.agentIds; delete bare.core.agentsConfirmed; delete bare.core.suggestedAgentIds;
       t = await see({ prop: bare, sw: BK, who: OPS }); p = t.page; const asks = await text(p, '#agentsBtn'); if (!(await p.isVisible('#agChange'))) await p.click('#agentsBtn'); await p.click('#agChange'); await p.click('#agentsCard [data-add="jonathan-conlon"]'); await p.click('#agSave'); await settle(p);

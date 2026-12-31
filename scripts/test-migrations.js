@@ -3040,7 +3040,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL46 = fs.readFileSync(path.join(DIR, F46), 'utf8');
     const undo46 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0046_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
-    const MOVES6 = Object.keys(SM.MOVES).filter(k => ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => ['to-prep', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
     // the 0045 block above puts 0045's body back for its own checks: 0046 goes on top again, as a numbered run leaves it
     await db.exec(SQL46);
     for (const [k, role, nm, mk] of [['ops46', 'ops', 'Ops New York 46', ['NYC']], ['agent46', 'team', 'Agent New York 46', ['NYC']]]) {
@@ -3635,7 +3635,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL52 = fs.readFileSync(path.join(DIR, F52), 'utf8');
     const undo52 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0052_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
-    const MOVES6 = Object.keys(SM.MOVES).filter(k => ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => ['to-prep', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
     // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
     await db.exec(SQL52);
     for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['opsoneny52', 'ops', null, 'NYC'], ['agent52', 'team', ['NJ']]]) {
@@ -3814,7 +3814,7 @@ const UNCONFIRMED = ['tvfake'];
     /* the table and the row it reads are stage-moves.js's */
     const sqlMoves = {};
     for (const m of SQL53.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
-    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.filter(k => SM.MOVES[k].group !== 'pitch').map(k => [k, SM.MOVES[k].from])), true]);
+    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.filter(k => SM.MOVES[k].group !== 'pitch' && k !== 'pitch-back').map(k => [k, SM.MOVES[k].from])), true]);
     check('0053: the second row it reads is stage-moves.js\'s', SQL53.includes(`kind = '${PREP}'`), true);
 
     /* the switches */
@@ -3859,7 +3859,7 @@ const UNCONFIRMED = ['tvfake'];
 
     /* everything 0052 did */
     await all('on+back');
-    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);
+    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => ['to-prep', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'].indexOf(k) === -1);
     for (const mv of OLD6) for (const s of STAGES) { g2[mv + s] = await one('matt', await mk53('NJ', s), mv) === 'asked'; w2[mv + s] = SM.allowedFrom(mv, s); }
     check('0053: the six older moves are allowed exactly where they were', g2, w2);
     const body = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };
@@ -3986,9 +3986,11 @@ const UNCONFIRMED = ['tvfake'];
     check('0072: the two md5 values in the file and in the undo are the two files\' own, and the undo\'s ask_stage is 0053\'s word for word', [named(SQL72), named(undo72), body(undo72) === body(SQL53)], [[md5(SQL53), md5(SQL72)].sort(), [md5(SQL53), md5(SQL72)].sort(), true]);
     const sqlMoves = {}; for (const m of body(SQL72).matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
     const loud = /v_loud\s+boolean := p_move in \(([^)]*)\)/.exec(SQL72)[1].match(/[\w-]+/g).sort();
-    check('0072: the move table and the loud ones are stage-moves.js\'s', [sqlMoves, loud], [Object.fromEntries(Object.keys(SM.MOVES).map(k => [k, SM.MOVES[k].from])), Object.keys(SM.MOVES).filter(k => SM.MOVES[k].loud).sort()]);
+    const M72 = Object.keys(SM.MOVES).filter(k => ['pitch-mistake', 'pitch-back'].indexOf(k) === -1);   // two more in 0074
+    check('0072: the move table and the loud ones are stage-moves.js\'s', [sqlMoves, loud], [Object.fromEntries(M72.map(k => [k, SM.MOVES[k].from])), M72.filter(k => SM.MOVES[k].loud).sort()]);
     const sig = async () => JSON.stringify([(await db.query(`select p.proname, md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
       (await db.query(`select policyname, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows, (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'folder_requests' order by 1`)).rows]);
+    if (UPTO >= '0074') await run(at('undo', '0074'));   // 0074 goes on over 0072's
     await run(undo72); await run(SQL53); const s0 = await sig();
     check('0072: it goes on over 0053, and again over itself', [await run(SQL72), await (async () => { const s = await sig(); return [await run(SQL72), await sig() === s]; })()], [null, [null, true]]);
     const s72 = await sig();
@@ -4029,6 +4031,51 @@ const UNCONFIRMED = ['tvfake'];
     await clear(); await db.query(`delete from public.folder_requests where address like '72 Pitch St %'`); await db.query(`delete from public.properties where slug like '72-test-%'`);
     await db.query(`delete from public.sync_state where kind like 'stage-write%' or kind = 'start-pitch'`);
     for (const k of ['ops72', 'agent72']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0074: a pitch added by mistake, and the way back for an archived one ---------- */
+  if (UPTO >= '0074') {
+    const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
+    const SQL72 = at('migrations', '0072'), SQL74 = at('migrations', '0074'), undo74 = at('undo', '0074'), SM = require('../assets/js/stage-moves.js');
+    const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
+    const body = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };
+    const md5 = t => require('crypto').createHash('md5').update(body(t).replace(/\s+/g, ' ').trim()).digest('hex'), named = t => [...new Set([...t.matchAll(/'([0-9a-f]{32})'/g)].map(m => m[1]))].sort();
+    check('0074: the two md5 values in the file and in the undo are the two files\' own, and the undo\'s ask_stage is 0072\'s word for word', [named(SQL74), named(undo74), body(undo74) === body(SQL72)], [[md5(SQL72), md5(SQL74)].sort(), [md5(SQL72), md5(SQL74)].sort(), true]);
+    const sqlMoves = {}; for (const m of body(SQL74).matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
+    check('0074: the move table and the loud ones are stage-moves.js\'s', [sqlMoves, /v_loud\s+boolean := p_move in \(([^)]*)\)/.exec(SQL74)[1].match(/[\w-]+/g).sort()], [Object.fromEntries(Object.keys(SM.MOVES).map(k => [k, SM.MOVES[k].from])), Object.keys(SM.MOVES).filter(k => SM.MOVES[k].loud).sort()]);
+    const sig = async () => JSON.stringify((await db.query(`select md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.oid = to_regprocedure('public.ask_stage(uuid,text)')`)).rows);
+    const s72 = await sig();
+    check('0074: it goes on over 0072, and again over itself; signed-out people can\'t call it', [await run(SQL74), await (async () => { const s = await sig(); return [await run(SQL74), await sig() === s, JSON.parse(s)[0].a, JSON.parse(s)[0].n]; })()], [null, [null, true, true, false]]);
+    for (const [k, role] of [['ops74', 'ops'], ['agent74', 'team']]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, array['NYC'])`, [id[k], k, role]);
+    }
+    let n = 0; const mk = async o => (await db.query(`insert into public.properties (slug, label, market, stage, stage_source, side, kind, asana_gid, asana, core, milestones, place_id) values ($1, $1, $2, $3, $4, 'list', $5, $6, $7, '{}', $8, $9) returning id`,
+      ['74-test-' + (++n), o.market || 'NYC', o.stage || 'Archived', o.source || 'Asana', o.kind || 'sale', '74000' + n, { section: o.section || '🪦 Graveyard' }, o.ms || {}, o.place || null])).rows[0].id;
+    const sw = (m, d) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now(), true, $2) on conflict (kind) do update set checked_at = excluded.checked_at, ok = true, detail = excluded.detail`, [SM.switchKind(m), d]);
+    const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '74-test-%')`);
+    const one = async (who, pid, move) => { const r = await as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(() => 'asked', e => e.message); await clear(); return r; };
+    for (const m of ['NYC', 'NJ', 'FL']) await sw(m, 'on+back');
+    const pit = await mk({ stage: 'Pitch', section: 'Leads' }), nj = await mk({ stage: 'Pitch', section: 'Leads', market: 'NJ' }), gone = await mk({ ms: { pitchedOn: { on: '2026-12-01', planned: false }, listedOn: { on: '2027-02-01', planned: true } } }), fl = await mk({ market: 'FL' });
+    check('0074: by mistake, from Pitch: the owner, an ops manager in their own market, never an agent', [await one('matt', pit, 'pitch-mistake'), await one('matt', nj, 'pitch-mistake'), await one('ops74', pit, 'pitch-mistake'), await one('ops74', nj, 'pitch-mistake'), await one('agent74', pit, 'pitch-mistake')], ['asked', 'asked', 'asked', 'not allowed', 'not allowed']);
+    check('0074: back, from Archived: the same people', [await one('matt', gone, 'pitch-back'), await one('matt', fl, 'pitch-back'), await one('ops74', gone, 'pitch-back'), await one('ops74', fl, 'pitch-back'), await one('agent74', gone, 'pitch-back')], ['asked', 'asked', 'asked', 'not allowed', 'not allowed']);
+    const NO = 'not from this stage';
+    check('0074: never one archived here by hand, one that was listed (either shape), one whose task has left the Graveyard, or from another stage', [await one('matt', await mk({ source: 'Matt' }), 'pitch-back'), await one('matt', await mk({ ms: { listedOn: { on: '2026-01-01', planned: false } } }), 'pitch-back'), await one('matt', await mk({ ms: { listedOn: '2026-01-01' } }), 'pitch-back'), await one('matt', await mk({ section: 'Active' }), 'pitch-back'), await one('matt', pit, 'pitch-back'), await one('matt', gone, 'pitch-mistake')], [NO, NO, NO, NO, NO, NO]);
+    const place = (await db.query(`insert into public.places (slug, key, address) values ('74-test-place', '74-test', '74 Test St') returning id`)).rows[0].id, was = await mk({ place }), other = await mk({ place, stage: 'Pitch', section: 'Leads' }), at2 = async (stage, kind) => { await db.query('update public.properties set stage = $2, kind = $3 where id = $1', [other, stage, kind]); return one('matt', was, 'pitch-back'); };
+    check('0074: not while its home is a live pitch or listing again; a rental there, or one that ended, is no matter', [await at2('Pitch', 'sale'), await at2('In contract', 'sale'), await at2('Live', 'rental'), await at2('Sold', 'sale')], ['there already', 'there already', 'asked', 'asked']);
+    await sw('NYC', 'on'); check('0074: back tells people, so it needs the second word; by mistake does not', [await one('matt', gone, 'pitch-back'), await one('matt', pit, 'pitch-mistake')], ['switched off', 'asked']); await sw('NYC', 'on+back');
+    const ask = (pid, move) => as('matt', 'select public.ask_stage($1, $2) r', [pid, move]).then(() => 'asked', e => e.message);
+    check('0074: back asked twice: the second is told it is busy', [await ask(gone, 'pitch-back'), await ask(gone, 'pitch-back')], ['asked', 'busy']);
+    await clear(); check('0074: one answer to how a pitch went: a second, of any kind, never replaces one on its way', [await ask(pit, 'won'), await ask(pit, 'pitch-lost'), await ask(pit, 'pitch-mistake'), await ask(nj, 'pitch-lost'), await ask(nj, 'won'), await ask(nj, 'pitch-lost')], ['asked', 'busy', 'busy', 'asked', 'busy', 'busy']); await clear();
+    { const did = move => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, asked_at, done_at) values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), 'Someone Else', 'done', now() - interval '9 minutes', now() - interval '8 minutes')`, [pit, move]);
+      await did('pitch-lost'); const held = [await ask(pit, 'pitch-mistake'), await ask(pit, 'won')];
+      const c = (await db.query(`insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', '"Archived"', '"Pitch"', 'Asana', now()) returning id`, [pit])).rows[0].id;
+      check('0074: an answer that is done and not read back yet is not replaced either; once the stage has been read since, it can be answered again', [held, await ask(pit, 'pitch-mistake')], [['busy', 'busy'], 'asked']);
+      await db.query('delete from public.changes where id = $1', [c]); await clear(); }
+    await ask(gone, 'pitch-back'); await ask(pit, 'pitch-mistake'); await ask(nj, 'pitch-lost');
+    check('0074: the undo fails the two moves still waiting and no other, and 0072\'s function is back; it applies again', [await run(undo74), (await db.query(`select w.value #>> '{}' v, w.status from public.asana_writes w join public.properties p on p.id = w.property_id where p.slug like '74-test-%' order by 1`)).rows.map(r => r.v + ' ' + r.status), await sig() === s72, await run(undo74), await run(SQL74)], [null, ['pitch-back failed', 'pitch-lost waiting', 'pitch-mistake failed'], true, null, null]);
+    await clear(); await db.query(`delete from public.properties where slug like '74-test-%'`); await db.query('delete from public.places where id = $1', [place]); await db.query(`delete from public.sync_state where kind like 'stage-write%'`);
+    for (const k of ['ops74', 'agent74']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

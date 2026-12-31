@@ -1499,7 +1499,7 @@ function part(n) {
       deal('404-sale', { place_id: 'pl404', stage: 'In contract', de_listing_id: '9404', core: { address: '404 Place Ave', unit: '5C', agentIds: ['elyse-gutman'] }, created_at: '2026-03-01T12:00:00Z' }),
       deal('404-rental', { place_id: 'pl404', kind: 'rental', de_listing_id: '9405', core: { address: '404 Place Ave', unit: '5C', agentIds: ['katie-cook'] }, created_at: '2026-09-01T12:00:00Z',
         scan: { weeks: { [iso(NOW - 60 * 864e5).slice(0, 10)]: 7 } }, match: { list: [{ code: 'M3', key: 'M3', text: 'x' }, { code: 'M4', key: 'M4', text: 'y' }], dismissed: {} } }),
-      deal('404-2019', { place_id: 'pl404', stage: 'Archived', core: { address: '404 Place Ave', unit: '5C' }, created_at: '2019-05-01T12:00:00Z' }),
+      deal('404-2019', { place_id: 'pl404', stage: 'Archived', stage_source: 'Matt', core: { address: '404 Place Ave', unit: '5C' }, created_at: '2019-05-01T12:00:00Z' }),
       deal('90-lead', { created_at: iso(NOW - 864e5), place_id: 'pl90', stage: 'Pitch', market: 'NJ', folder_state: 'unlinked', drive_folder: null, core: { address: '90 Lead St' } }),
       deal('806-buy', { place_id: 'plb', side: 'buy', stage: 'Off market', market: 'NJ', folder_state: 'unlinked', drive_folder: null, core: { address: '806 Buy Dr' } }),
       deal('77-old', { place_id: 'pl77', stage: 'Archived', market: 'NJ', core: { address: '77 Gone Rd' }, created_at: '2019-01-01T12:00:00Z' }),

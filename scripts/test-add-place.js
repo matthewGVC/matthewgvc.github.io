@@ -26,7 +26,7 @@ const NYC = { name: 'Ayuen', initials: 'AG', role: 'ops', market: 'NYC' };
 
 async function open(browser, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : process.env.SHOTW ? { viewport: { width: +process.env.SHOTW, height: 900 } } : {}));
+  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.touch ? { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } : opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : process.env.SHOTW ? { viewport: { width: +process.env.SHOTW, height: 900 } } : {}));
   if (!opts.plain) await ctx.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
@@ -34,12 +34,14 @@ async function open(browser, opts) {
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => { window.__jobPollMs = 100; });
+  if (opts.switchDown) await page.addInitScript(() => { window.__switchWaitMs = 200; });
   if (opts.slowMs) await page.addInitScript(ms => { window.__jobSlowMs = ms; }, opts.slowMs);
   if (opts.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewas);
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     if (m === 'GET') reads.push(table + decodeURIComponent(u.search));
     // Start a listing's own reads (the switch row and what the workspace already knows): the test's answers, nothing real
+    if (table === 'sync_state' && /start-listing/.test(u.search) && opts.switchDown) return opts.switchDown === 'slow' ? null : json(r, 500, {});
     if (table === 'sync_state' && /start-listing/.test(u.search)) return json(r, 200, opts.sw ? [{ kind: 'start-listing', ok: opts.sw.ok !== false, detail: opts.sw.detail, checked_at: opts.sw.at || new Date().toISOString() }].concat(opts.pitch ? [{ kind: 'start-pitch', ok: true, detail: opts.pitch, checked_at: new Date().toISOString() }] : []) : []);
     if (table === 'sync_state' && /stage-write/.test(u.search)) return json(r, 200, (opts.back || ['stage-write']).map(k => ({ kind: k, ok: true, detail: 'on+back', checked_at: new Date().toISOString() })));
     if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
@@ -249,6 +251,9 @@ function part(n) {
     return p.inputValue('#apLead');
   };
   const lines = p => p.$$eval('#apSteps li', e => e.map(x => x.dataset.state + ':' + x.querySelector('.ap-step').textContent));
+  const put2 = async (p, a) => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return townIn(p); };
+  // the Town box's words, or null where there is no box (inputValue would wait 30 s for one)
+  const townIn = p => p.evaluate(() => { const b = document.getElementById('apTown'); return b ? b.value : null; });
   const goState = p => p.$eval('#apGo', b => [b.disabled, b.textContent.trim()]);
   // what a screen reader is told beside each line, and whether those words are kept off the screen without being hidden from it
   const said = p => p.$$eval('#apSteps [data-said]', e => e.map(x => x.textContent));
@@ -327,6 +332,9 @@ function part(n) {
     [(await goState(p))[0], await text(p, '#apNeed'), await visible(p, '#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await p.evaluate(() => document.getElementById('apNeed').getBoundingClientRect().top - document.getElementById('apGo').getBoundingClientRect().bottom < 20)],
     [true, 'Choose the point person to start.', true, 'apNeed apMail', true]);
   const lead = await startForm(p, { address: '1 Test' });
+  await p.focus('#apLead');
+  check('on: an address with no word for its street is asked about, with the suggestion beside it', [(await goState(p))[0], await text(p, '#apSureQ'), await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [true, 'Is 1 Test only the street, with no town or unit in it? If not, correct it above.', ['1 Test St']]);
+  await p.click('#apSureYes');
   check('on: with a point person it can go, and a longer stored address is still offered', [(await goState(p))[0], !!lead, await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [false, true, ['1 Test St']]);
   check('on: once a point person is chosen the reason goes', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-form-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
@@ -435,7 +443,7 @@ function part(n) {
   check('slow: nothing is said before the time is up', await p.$('#apSlow'), null);
   await p.waitForSelector('#apSlow');
   check('slow: the sentence (in place of the line about leaving), the lines as they stood, and a way on', [await text(p, '#apSlow'), await p.$('#apLeave'), await lines(p), await text(p, '#apAgain')],
-    ['This is taking longer than usual. It will finish on its own, within half an hour; look in Resell then.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Make the listing'], 'Start another']);
+    ['This is taking longer than usual. You can leave; this page shows where it stands when you come back.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Make the listing'], 'Start another']);
   const before = mine(t, /^folder_requests\?id=/).length;
   await p.waitForTimeout(400);
   check('slow: the page has stopped asking', mine(t, /^folder_requests\?id=/).length, before);
@@ -824,7 +832,7 @@ function part(n) {
     for (const [props, o] of [[[live({ stage: 'Sold' })], { address: '1 Test St #4A' }], [[live()], { address: '1 Test St #4A', type: 'rental' }], [[house({ address: '1 Test Ln (House 1)' })], Object.assign({}, NJ, { address: '1 Test Ln (House 2)' })], [[house({ city: 'Otherton' })], NJ]]) {
       await go(props, o); await p.click('h1'); free.push([await text(p, '#apStop'), (await goState(p))[0]]); await t.ctx.close();
     }
-    check('still started: a home sold before, a rental beside a live sale, House 2 beside House 1, the same address in another town', free, Array(4).fill(['', false]));
+    check('still started: a home sold before, a rental beside a live sale, the same address in another town; House 2 beside House 1 is no copy of it, but Asana could not read its name', free, [['', false], ['', false], ['', true], ['', false]]);
     await go([house({ city: 'Testville Township' })], NJ);
     check('one town by two names is one town', await ways(), 'Open 1 Test Ln');
     await t.ctx.close();
@@ -851,7 +859,7 @@ function part(n) {
     check('pitch: nor when it says off', await what(t.page), ['A new listing:true', 'Only a Drive folder:false']); await t.ctx.close();
     await go({ member: OWNER, pitch: 'on:NYC' });
     const inNy = await what(p); await p.click('[data-mkt="NJ"]');
-    check('pitch: offered only in the market it is on for; another market falls back to a new listing', [inNy, await what(p), (await goState(p))[1]], [['A new listing:false', 'A pitch:true', 'Only a Drive folder:false'], ['A new listing:true', 'Only a Drive folder:false'], 'Start the listing']);
+    check('pitch: offered only in the market it is on for; in another market it says so and never turns into a listing by itself', [inNy, await what(p), await goState(p), await text(p, '#apNeed')], [['A new listing:false', 'A pitch:true', 'Only a Drive folder:false'], ['A new listing:false', 'Only a Drive folder:false'], [true, 'Start the listing'], 'A pitch can\'t be added right now. Try again later, or choose A new listing.']);
     await t.ctx.close();
 
     await go();
@@ -917,6 +925,140 @@ function part(n) {
     await go({ requests: openAsk({ pitch: true }) }); await p.click('#apWhatFolder'); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apSteps') || (document.getElementById('apErr') || {}).textContent);
     check('pitch: only a folder, while the pitch is being added: it says so, and never that the folder was asked for', [await text(p, '#apErr'), await p.$('#apSteps')], ['This address is already being added as a pitch. Give it a few minutes.', null]);
     await t.ctx.close();
+
+    // units and addresses as people write them, and one Asana would not read
+    await go(); await p.selectOption('#apLead', { index: 1 });
+    await p.fill('#apAddress', '99 Test Avenue, New York, NY 10024'); await p.fill('#apUnit', 'PH A'); await p.dispatchEvent('#apUnit', 'change');
+    check('pitch: a pasted address is tidied in its box and PH A is a unit', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await goState(p)], ['99 Test Avenue', 'PH A', [false, 'Add the pitch']]);
+    await p.fill('#apUnit', 'Rear Left');
+    check('pitch: a unit Asana would not read is said before the press', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed')], [true, 'Asana wouldn\'t read Rear Left as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse. If it has no other name, ask Matt.', 'Settle the unit first.']);
+    await t.ctx.close();
+
+    // a town in the address: New York shows the box only when one came with it; two different towns are asked about
+    await go(); await p.selectOption('#apLead', { index: 1 }); const noBox = await p.$('#apTown');
+    const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await townIn(p)]; };
+    const first = await put('12 Test Main St, Brooklyn, NY'); await p.fill('#apUnit', '');
+    check('pitch: the borough goes when another address takes its place', [first, await put('153 E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 E57', null]]);
+    check('pitch: a neighborhood before its borough is named, and it waits; taken out, it goes on', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), await text(p, '#apNeed'), (await goState(p))[0], await put('12 Test Main St, Apt 4A, Queens, NY'), await text(p, '#apUnitAsk'), (await goState(p))[0]],
+      [['12 Test Main St, Apt 4A, Astoria, Queens, NY', null], '', 'Only the street goes in the address, and Astoria isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', 'Settle the address first.', true, ['12 Test Main St', 'Queens'], '', false]);
+    await p.fill('#apUnit', ''); await put('99 Test Bedford Ave 3F, Brooklyn, NY'); await p.click('#apUnitNo');
+    check('pitch: "No, it\'s part of the address" is pressed once', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['99 Test Bedford Ave 3F', '']);
+    await p.fill('#apUnit', ''); await put('200 Test Water St, Apt 5, Brooklyn, NY 11201');
+    await p.fill('#apTown', 'Williamsburg'); await p.click('h1'); check('pitch: the borough can be changed in its box', [await p.inputValue('#apTown'), (await goState(p))[0]], ['Williamsburg', false]); await p.fill('#apTown', 'Brooklyn');
+    check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await townIn(p), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
+    await p.click('#apGo'); await p.waitForSelector('#apSteps'); check('pitch: ...and it is asked for with it', t.writes.map(w => [w.address, w.unit, w.town]), [['200 Test Water St', '5', 'Brooklyn']]);
+    await t.ctx.close();
+    await go(); await p.selectOption('#apLead', { index: 1 }); await put('301 W 57th St, 45 A'); await p.click('#apUnitYes');
+    check('pitch: a unit after a comma that only may be one: Yes moves it to its box and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], ['301 W 57th St', '45A', '', false]);
+    await p.fill('#apUnit', ''); await put('99 W13 - 3G (Rental)'); const rent = [await text(p, '#apUnitAsk'), (await goState(p))[0]]; await p.click('#apRental'); await put('99 W13 - 3G (Rental)');
+    check('pitch: a name copied from Asana that says Rental: said, and choosing Rental settles it', rent.concat([await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]]), ['The address says Rental. Choose Rental, or take (Rental) out.', true, '99 W13', '3G', '', false]);
+    await p.fill('#apUnit', ''); await put('99 W13 (3G)');
+    check('pitch: a unit in brackets is not called a house', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['Only the street goes in the address, and (3G) isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', true]);
+    await t.ctx.close();
+    // a press made straight from the Address box lands, by mouse and by finger, though leaving the box asks something that moves the page
+    for (const touch of [false, true]) {
+      const how = touch ? 'a tap' : 'a click', hit = async q => { const b = await p.$eval(q, e => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); if (touch) await p.touchscreen.tap(b[0], b[1]); else { await p.mouse.move(b[0], b[1]); await p.mouse.down(); await p.waitForTimeout(80); await p.mouse.up(); } await p.waitForTimeout(150); };
+      const seat = async o => { t = await open(browser, Object.assign({ sw: ON_ALL, pitch: 'on:NYC,NJ,FL', member: NYC, buildings: BUILDINGS, places: PLACES, touch }, o)); p = t.page; if ((o || {}).member) await p.click('[data-mkt="NJ"]'); await p.click('#apWhatPitch'); await p.selectOption('#apLead', { index: 1 }); };
+      await seat(); await p.focus('#apAddress'); await p.keyboard.type('1 Test'); await hit('#apSug button');
+      check('pitch: ' + how + ' on a suggestion lands the first time', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['1 Test St', '']);
+      await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('1 Test, Apt 12B'); await hit('#apSug button');
+      check('pitch: ' + how + ' on a suggestion keeps the unit typed with the street', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['1 Test St', '12B']);
+      await p.fill('#apUnit', '7A'); await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('1 Test, Apt 12B'); await hit('h1');
+      check('pitch: ...and another unit in the box is asked about, with nothing suggested', [await p.inputValue('#apUnit'), (await goState(p))[0], await text(p, '#apUnitAsk'), await p.$$eval('#apSug button', b => b.length)], ['7A', true, 'The address says unit 12B and the Unit box says 7A. Keep one of them.', 0]); await p.fill('#apUnit', '');
+      await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('#apWhatNew');
+      check('pitch: ' + how + ' on what to add lands, and the question is there after it', [await p.getAttribute('#apWhatNew', 'aria-pressed'), (await text(p, '#apUnitAsk')).slice(0, 26)], ['true', 'Is 235 Test Amsterdam only']);
+      await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('h1');
+      check('pitch: ' + how + ' away from the form asks too', (await text(p, '#apUnitAsk')).slice(0, 26), 'Is 235 Test Amsterdam only');
+      if (!touch) {
+        await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Columbus'); const w = await p.$eval('#apWhatPitch', e => { const r = e.getBoundingClientRect(); return [r.left + 9, r.top + 9]; });
+        await p.mouse.move(w[0], w[1]); await p.mouse.down(); await p.mouse.move(w[0], 2); await p.mouse.up(); await p.waitForTimeout(700);
+        check('pitch: a press let go somewhere else is over, and the question comes', (await text(p, '#apUnitAsk')).slice(0, 25), 'Is 235 Test Columbus only');
+      }
+      check('pitch: ' + how + ': no errors', t.errors, []); await t.ctx.close();
+      // a box is reached with what the address held already in it
+      await seat(); await p.focus('#apAddress'); await p.keyboard.type('435 Test St Apt 12'); await hit('#apUnit'); await p.keyboard.type('12');
+      check('pitch: ' + how + ' into Unit, then the unit typed again: once', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['435 Test St', '12']);
+      // Add pressed straight from the Address box sends what the address says now
+      await p.fill('#apUnit', ''); await p.focus('#apUnit'); await p.fill('#apAddress', '99 Test Ave, Brooklyn, NY'); await p.focus('#apPitchOn'); const had = await townIn(p);
+      await p.click('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('435 Test St'); await hit('#apGo'); await p.waitForSelector('#apSteps');
+      check('pitch: ' + how + ' on Add straight from the address: the borough of the one before is not sent', [had, t.writes.map(w => [w.address, w.unit, w.town])], ['Brooklyn', [['435 Test St', null, null]]]); await t.ctx.close();
+      await seat({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null } });
+      await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.focus('#apLead'); const nj = await townIn(p);
+      await p.click('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('45 Test Ocean Ave'); await hit('#apGo');
+      check('pitch: ...and in New Jersey, where a sale needs its town, it stops and says so', [nj, await townIn(p), t.writes.length, (await goState(p))[0], !!(await text(p, '#apNeed'))], ['Rumson', '', 0, true, true]);
+      // a press on Add while it is off, and on the point person: the question still comes
+      await p.fill('#apTown', 'Rumson'); await p.focus('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('235 Test Amsterdam'); await hit('#apGo');
+      const offAdd = (await text(p, '#apUnitAsk')).slice(0, 26); await p.focus('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('235 Test Columbus'); await hit('#apLead'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+      check('pitch: ' + how + ' on Add while it is off, or on the point person, brings the question', [offAdd, (await text(p, '#apUnitAsk')).slice(0, 25), t.writes.length], ['Is 235 Test Amsterdam only', 'Is 235 Test Columbus only', 0]); await t.ctx.close();
+      await seat({ props: [deal({ id: 'op', stage: 'Pitch' })] }); await p.fill('#apUnit', '4A'); await p.focus('#apAddress'); await p.keyboard.type('1 Test St'); await p.waitForSelector('#apOpenIt');
+      await p.route('**/workspace/job/**', r => r.fulfill({ contentType: 'text/html', body: '<h1>the listing</h1>' })); await hit('#apOpenIt'); await p.waitForTimeout(300);
+      check('pitch: ' + how + ' on Open lands the first time', /\/job\/\?listing=slug-op$/.test(p.url()), true); await t.ctx.close();
+    }
+    // what isn't surely a street or a unit is asked about once, and Yes is an answer
+    await go(); await p.selectOption('#apLead', { index: 1 });
+    const seen = async () => [await text(p, '#apUnitAsk'), (await goState(p))[0]];
+    await p.fill('#apAddress', '12 Test Elm St New Tow'); const mid = await seen(); await put('235 Test 55th St New York, NY 10022'); const st1 = await seen(); await p.click('#apSureYes');
+    check('pitch: a street with a town run into it is asked about once it is typed, never while typing, and Yes lets it go', [mid, st1, await seen(), await p.inputValue('#apAddress')], [['', true], ['Is 235 Test 55th St New York only the street, with no town or unit in it? If not, correct it above.Yes, that\'s the street', true], ['', false], '235 Test 55th St New York']);
+    await put('200 Test Amsterdam'); const am = await seen(); await p.focus('#apAddress'); await p.keyboard.press('End'); await p.keyboard.type('x'); await p.keyboard.press('Backspace'); await p.focus('#apPitchOn');
+    check('pitch: a letter typed and taken out again: the question comes back when the box is left', [am[0].slice(0, 21), await seen()], ['Is 200 Test Amsterdam', am]);
+    await put('235 Test 55th St, Apt 4A New York, NY 10022'); const un1 = await seen(); await put('235 Test 55th St, Apt 4A, New York, NY 10022');
+    check('pitch: a unit with a town run into it is asked about, and correcting it settles it', [un1, await seen(), await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], [['Is 4A New York the whole unit, and nothing else? If not, correct it above.Yes, that\'s the unit', true], ['', false], '235 Test 55th St', '4A']);
+    await p.fill('#apUnit', ''); await put('12 Test Elm St, Hoboken, NJ 07030');
+    check('pitch: an address in another state is said, and it waits', [await seen(), await text(p, '#apNeed')], [['The address is in New Jersey, and New York is chosen above. Choose New Jersey, or correct the address.', true], 'Settle the address first.']);
+    await put('235 Test 55th St \u2013 4A');
+    check('pitch: a long dash before the unit reads as any other', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await seen()], ['235 Test 55th St', '4A', ['', false]]);
+    await t.ctx.close();
+    await go(); await p.click('#apWhatFolder'); const folderPut = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await text(p, '#apUnitAsk'), (await goState(p))[0]]; };
+    check('only a folder: a unit beside words that have no place is asked about; without a unit it goes on, as before', [await folderPut('99 Test End Ave, Apt 3G, The Test'), await folderPut('99 Test End Ave, The Test')], [['Only the street goes in the address, and The Test isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', true], ['', false]]);
+    await t.ctx.close();
+    await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null } }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
+    const river = [await put2(p, '12 Test Elm St, Rumson, NJ'), await put2(p, '9 Test River Rd')];
+    check('pitch: in New Jersey too, a town the address brought goes when another address takes its place', river, ['Rumson', '']);
+    await put2(p, '12 Test Elm St (House 2), Rumson, NJ'); check('pitch: one of two houses: why it stops and what to do next are said, and it cannot go', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['A house can\'t be started by its number from here yet. Ask Matt to add 12 Test Elm St (House 2).', true]);
+    await put2(p, '9 Test River Rd');
+    await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.dispatchEvent('#apAddress', 'change');
+    check('pitch: a town typed for New Jersey is not a New York home\'s', await (async () => { const x = [await p.inputValue('#apTown')]; await p.click('[data-mkt="NYC"]'); x.push(await p.$('#apTown')); await p.click('[data-mkt="NJ"]'); x.push(await p.inputValue('#apTown')); return x; })(), ['Fair Haven', null, 'Fair Haven']);
+    check('pitch: two different towns: said, and it waits', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed'), await p.inputValue('#apTown')], [true, 'The address says Rumson and the Town box says Fair Haven. Keep one of them.', 'Settle the town first.', 'Fair Haven']);
+    await t.ctx.close();
+    await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }, requests: [{ id: 'fr9', market: 'NJ', type: 'resale', address: '12 Test Elm St', unit: null, town: 'Rumson', status: 'waiting', step: null, start_listing: true, pitch: true, message: null, result: {} }] }, { market: 'NJ' });
+    await p.selectOption('#apLead', { index: 1 }); await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St'); await p.click('#apGo'); await p.waitForFunction(() => (document.getElementById('apErr') || {}).textContent);
+    check('pitch: the same street in another town is being added: said in those words', await text(p, '#apErr'), 'The same address was just asked for in another town. Try again in a few minutes.');
+    await t.ctx.close();
+
+    // one that failed, whose home is here now, is no longer missing: by its task, or by its address
+    { const f = x => Object.assign(openAsk({ pitch: true, status: 'failed', message: 'x', asked_at: new Date().toISOString() })[0], x);
+      await go({ requests: [f({ id: 'c1', task_gid: '77' }), f({ id: 'c2', unit: '5B' }), f({ id: 'c3', unit: '6C' })], props: [deal({ stage: 'Pitch', asana_gid: '77', address: '9 Other St', unit: '1' }), deal({ stage: 'Pitch', address: '1 Test Street', unit: '5b' })] });
+      check('pitch: a failed ask whose page came later is not called missing', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask)), ['c3']); await t.ctx.close(); }
+
+    // asked for earlier and not there yet: seen again when the page is opened again
+    const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: '2027-01-05' })[0], x);
+    await go({ requests: [was({ id: 'a1', asked_at: ago(1), status: 'waiting', step: null }), was({ id: 'a2', asked_at: ago(2), unit: '5B', town: 'Brooklyn', status: 'failed', step: null, message: 'Asana is busy. Nothing was made. Try again in a few minutes.' }),
+      was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' }),
+      was({ id: 'a7', asked_at: ago(5), unit: '9F', status: 'failed', message: 'This address is already a pitch.' }), was({ id: 'a8', asked_at: ago(6), unit: '10G', status: 'failed', step: 'sending', message: 'x' }), was({ id: 'a9', asked_at: ago(90), unit: '11H', status: 'waiting' })] });
+    check('pitch: one still waiting and one that failed are named; a finished, an old, a since-made, one that was here already and another market\'s are not; one still waiting stays however old', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.textContent)), ['1 Test St, 4A \u00b7 Pitch, waiting', '1 Test St, 5B \u00b7 Pitch, not finished', '1 Test St, 10G \u00b7 Pitch, not finished', '1 Test St, 11H \u00b7 Pitch, waiting']);
+    if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-asked-' + w + '.png', fullPage: true }); }
+    await p.setViewportSize({ width: 390, height: 844 });
+    check('pitch: 390 px: they fit, 44 px high', await p.evaluate(() => [document.documentElement.scrollWidth <= document.documentElement.clientWidth, [...document.querySelectorAll('#apAsked button')].every(e => e.getBoundingClientRect().height >= 43.5)]), [true, true]);
+    await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps');
+    check('pitch: the failed one says why', /Asana is busy/.test(await text(p, '#apSteps')), true);
+    await p.click('#apAgain');
+    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 4, 0]);
+    check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
+    for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
+      await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
+      check('pitch: ' + what + ' opened from the list has a way back, to an empty form', [back, await p.inputValue('#apAddress'), t.writes.length], ['Back to the form', '', 0]);
+    }
+    await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');
+    check('pitch: the waiting one is followed to its page, then leaves the list', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask).sort()), ['a2', 'a8', 'a9']);
+    await t.ctx.close();
+
+    // the switch can't be read: said, never a page with the choice just missing
+    for (const how of ['slow', 'down']) {
+      t = await open(browser, { sw: ON_ALL, pitch: PON, member: NYC, switchDown: how }); await t.page.waitForSelector('#apGo');
+      check('pitch: the switch is ' + how + ': the page says it could not check', [/^Couldn't check whether a listing or a pitch can be added/.test(await text(t.page, '#apUnsure')), (await goState(t.page))[1]], [true, 'Make the folder']);
+      await t.ctx.close();
+    }
 
     // New Jersey: the town
     await go({ member: OWNER }, { market: 'NJ' }); await p.fill('#apAddress', '12 Elm St'); await p.selectOption('#apLead', { index: 1 });

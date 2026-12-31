@@ -266,7 +266,7 @@ function createWriter(o) {
 
     if (line) {
       const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
-      if (t.completed || !inside(t, PIPE)) throw stop(S.unclear, await like(t));
+      if (t.completed || !inside(t, PIPE) || LINK.isDuplicate(t.name)) throw stop(S.unclear, await like(t));
       const open = want.list.filter(x => blank(onTask(t, x.field)));
       const was = m ? await leftAs(a) : null;
       if (was && !D.sameName(t.name, was) && !D.sameName(t.name, name)) throw stop(S.there, await like(t));   // somebody has named it since: theirs stays

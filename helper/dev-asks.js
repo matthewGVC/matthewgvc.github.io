@@ -369,7 +369,7 @@ function createWriter(o) {
     if (!a.sent_at) return failed(a, S.away);
     if (a.kind === 'dates') {
       const now = datesOf(await call('GET', '/tasks/' + enc(a.task_gid) + STEP_READ));
-      return same(now, a.value) ? done(a, now) : failed(a, same(now, a.seen) ? S.unsaved : S.changed, now);
+      return same(now, a.value) ? done(a, now) : failed(a, same(now, a.seen) ? S.maybe : S.changed, now);   // sent, and no answer was heard: never "not saved"
     }
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);
@@ -379,7 +379,7 @@ function createWriter(o) {
       const t = await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ), now = lineOf(t);
       await keepLine({ asana_gid: String(a.task_gid), section: now.section, est_listing: now.est, units: now.units, touched_at: t.modified_at || iso() });
       const keys = Object.keys(a.value), n = keys.filter(k => sameLine(k, now[k], a.value[k])).length;
-      return n === keys.length ? done(a, now) : failed(a, n ? S.halfLine : S.unsaved, now);
+      return n === keys.length ? done(a, now) : failed(a, n ? S.halfLine : S.maybe, now);
     }
     return failed(a, S.maybeAdded);   // a house or a new line: asked for again, it is looked for first
   }

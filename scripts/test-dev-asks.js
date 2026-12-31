@@ -23,6 +23,10 @@ check('a new line', [bad('newline', { name: 'The Sample', state: 'FL', section: 
 check('a kind nobody knows', bad('price', {}), D.SAID['bad value']);
 
 check('the database\'s refusals, the longer one first', [D.said({ message: 'not your market' }), D.said('not allowed'), D.said({ status: 400, message: 'boom' })], [D.SAID['not your market'], D.SAID['not allowed'], 'It couldn\'t be sent. Try again.']);
+check('signed out: nothing was sent, and it says why', D.said(Object.assign(new Error('Sign in again.'), { signIn: true })), 'Sign in again.');
+{ const n = (a, b, t, u) => D.near(a, b, t, u);
+  check('one place, typed two ways', [n('12 1st Ave', '12 First Ave'), n('100 Highway #35', '100 Highway 35'), n('The 1st Residences', '1st Residences'), n('Haven', 'Haven', 'Seabright', 'Sea Bright'), n('Neptune', 'Neptune', 'Neptune', 'Neptune Township'), n('304 Union Ave', '304 Union Ln'), n('Covesail Marina', 'Cove Sail Marina'), n('12-14 Oak St', '12-14 Oak Street'), n('Harbor Club', 'Harbor Club (Phase 2)')], Array(9).fill(true));
+  check('two places', [n('Harbor Club (Phase 1)', 'Harbor Club (Phase 2)'), n('100 Ocean Ave - Phase 1', '100 Ocean Ave - Phase 2'), n('Haven', 'Haven', 'Sea', 'Sea Girt'), n('Haven', 'Haven', 'Point Pleasant', 'Point Pleasant Beach'), n('100 Highway 35', '100 Highway 36'), n('12 1st St', '12 2nd St'), n('North End', 'South End'), n('The', '()'), n('1', '2')], Array(9).fill(false)); }
 check('no answer to the ask itself: it may have gone', [D.said({ status: 502, message: 'x' }), D.said(new Error('Failed to fetch'))].map(x => /may have been sent/.test(x)), [true, true]);
 check('a line that is a listing\'s own task says its listing changes too', [/listing too\.$/.test(D.question('line', { listing: true })), /listing/.test(D.question('line'))], [true, false]);
 check('a failure: only our own sentences are shown', [D.failed('dates', D.SAY.changed), D.failed('step', D.SAY.there), D.failed('line', 'HTTP 500 at /tasks/1')],
@@ -155,7 +159,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   /* the restart, the age, the switch, the caps */
   const half = (o, x) => go(Object.assign({ asks: [Object.assign({ status: 'working', started_at: new Date(NOW - 9000).toISOString() }, o)] }, x)), SENT = new Date(NOW - 8000).toISOString();
   s = await half({ value: V, seen: SEEN }); check('half done and never sent: failed, nothing sent', [s.A.sent, s.row().error], [[], D.SAY.away]);
-  s = await half({ value: V, seen: SEEN, sent_at: SENT }); check('sent, and Asana is as it was', [s.A.sent, s.row().error], [[], D.SAY.unsaved]);
+  s = await half({ value: V, seen: SEEN, sent_at: SENT }); check('sent, no answer heard, and Asana is as it was', [s.A.sent, s.row().error], [[], D.SAY.maybe]);
   s = await half({ value: V, seen: SEEN, sent_at: SENT }, { tasks: { a: { gid: 'a', name: 'Framing', start_on: V.start, due_on: V.due } } }); check('sent, and it landed', [s.A.sent, s.row().status], [[], 'done']);
   s = await half(Object.assign({}, N, { sent_at: SENT })); check('a new step sent, and not there: may have been added', [s.A.sent, s.row().error], [[], D.SAY.maybeAdded]);
   s = await half(Object.assign({}, N, { sent_at: SENT }), { tasks: { t: { gid: 't', name: 'Order tile', parent: { gid: 'ph' }, created_at: SENT } } }); check('a new step sent, and there', [s.A.sent, s.row().result], [[], { gid: 't' }]);

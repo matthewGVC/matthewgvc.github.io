@@ -121,9 +121,9 @@
         if (a.status === 'done') { st.ok[key] = 'Saved in Asana: ' + esc(words(r)) + '.'; if (st.open !== key) delete st.draft[key]; }
         else delete st.ok[key];
         if (a.status === 'failed' && r.section !== undefined && line) {   // Asana was read: what is typed is measured from what it has
-          st.seen[key] = facts(line);
-          var was = st.draft[key]; if (was) Object.keys(a.value).forEach(function (k) { was[k] = a.value[k]; });
-          Object.keys(st.seen[key]).forEach(function (k) { if (was && !(k in a.value)) was[k] = st.seen[key][k]; });   // only what was typed stays typed
+          var was = st.draft[key], from = st.seen[key], has = facts(line);
+          if (was && from) Object.keys(has).forEach(function (k) { if (same(was[k], from[k])) was[k] = has[k]; });   // what was typed stays, whenever it was typed
+          st.seen[key] = has;
           if (a.error === D.SAY.changed) st.msg[key] = 'Not saved: Asana has something newer, ' + esc(words(r)) + '. Save again to use yours.'; if (a.error === D.SAY.changed && !st.open && was) st.open = key;
         }
       } else if (a.status === 'done') {

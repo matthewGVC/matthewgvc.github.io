@@ -74,20 +74,23 @@
   function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
   function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
   /* what a pipeline line is called, however it is typed: accents, dots, capitals, "The", a bracket, and for an address its ending (Ave, Avenue) and what follows it */
-  var TYPE = /\s(?:avenue|ave|av|street|st|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)$/, WAY = { north: 'n', south: 's', east: 'e', west: 'w' };
+  var TYPE = /\s(?:avenue|ave|av|street|st|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)$/, WAY = { north: 'n', south: 's', east: 'e', west: 'w', first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th' };
   function nameKey(name) {
-    var s = tidy(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), lot = null, m;
-    if (/^\d/.test(s)) {
+    var s = tidy(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, ''), lot = null, phase = null, m;
+    if ((m = /\bphase\s*([0-9a-z]+)/.exec(s))) { phase = m[1]; s = tidy(s.replace(m[0], ' ').replace(/\(\s*\)/, ' ').replace(/[\s,-]+$/, '')); }
+    s = s.replace(/\b(highway|hwy|route|rte|rt)\s*#\s*/, '$1 ');
+    if (/^\d+[a-z]?(?:\s*-\s*\d+)?\s/.test(s)) {   // a house number: "1st Residences" is a name
       if ((m = /(?:\b(?:house|home|lot|unit)\s*#?|\s-|[#,])\s*(\d+)\s*\)?$/.exec(s))) { lot = m[1]; s = s.slice(0, m.index); }
-      s = tidy(s.split(/\s-(?:\s|$)|,|\(/)[0].replace(/[^a-z0-9 -]/g, ' ')).replace(/\b(north|south|east|west)\b/g, function (w) { return WAY[w]; });
-      return { street: s.replace(TYPE, ''), lot: lot };
+      s = tidy(s.split(/\s-(?:\s|$)|,|\(/)[0].replace(/[^a-z0-9 -]/g, ' ')).replace(/[a-z]+/g, function (w) { return WAY.hasOwnProperty(w) ? WAY[w] : w; });
+      return { street: s.replace(TYPE, ''), lot: lot, phase: phase };
     }
-    return { name: (tidy(s.replace(/\([^)]*\)/g, ' ')) || s).replace(/&/g, ' and ').replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '') };
+    return { name: (tidy(s.replace(/\([^)]*\)/g, ' ')) || s).replace(/&/g, ' and ').replace(/[^a-z0-9]/g, ''), phase: phase };
   }
-  /* may these two lines be one place? Two different towns, where both are known, are two places; so are two different homes of one lot */
+  function townKey(t) { var s = tidy(t).toLowerCase(); return (s.replace(/[.,]/g, ' ').replace(/\b(?:township|twp|borough|boro|nj|fl)\b/g, ' ') || s).replace(/[^a-z0-9]/g, ''); }
+  /* may these two lines be one place? Two different towns, where both are known, are two places; so are two different homes of one lot, and two phases */
   function near(a, b, townA, townB) {
-    var x = nameKey(a), y = nameKey(b), t = tidy(townA).toLowerCase(), u = tidy(townB).toLowerCase();
-    if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0) return false;
+    var x = nameKey(a), y = nameKey(b), t = townKey(townA), u = townKey(townB);
+    if (t && u && t !== u || x.phase && y.phase && x.phase !== y.phase) return false;
     return x.street ? x.street === y.street && !(x.lot && y.lot && x.lot !== y.lot) : !!x.name && x.name === y.name;
   }
   function realDay(s) {
@@ -129,6 +132,7 @@
   function said(e) {
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
     if (hit) return SAID[hit];
+    if (e && e.signIn) return m;   // stopped before anything was sent
     return e && e.status && e.status < 500 ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
   /* only a sentence of ours is ever shown */

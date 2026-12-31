@@ -622,11 +622,24 @@
       refresh();
       // Town shows or hides only with the market and type, never while typing, so focus stays put
     });
-    box.addEventListener('change', function (e) {
-      if (e.target.id !== 'apAddress' && e.target.id !== 'apUnit') return;
+    // Leaving the box is what asks. Left by pressing a button (a suggestion, Start a fresh folder), the page is drawn again only once that press
+    // has landed: a button moved or redrawn under the mouse loses its press. Listened for as focusout too: a letter typed and taken out again is no change
+    var pressing = false, waiting = null;
+    function left(id) {
+      if (!$('apAddress')) return;
       var asks = typing; typing = false;
-      if (settle()) { refresh(); if (e.target.id === 'apAddress' && f.unit) moved = Date.now(); } else if (asks) refresh();
-    });
+      if (settle()) { refresh(); if (id === 'apAddress' && f.unit) moved = Date.now(); } else if (asks) refresh();
+    }
+    box.addEventListener('pointerdown', function (e) { var b = e.target.closest('button'); pressing = !!b && b.id !== 'apGo'; });
+    ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () {
+      pressing = false;
+      if (waiting) { var id = waiting; waiting = null; setTimeout(function () { left(id); }, 0); }
+    }); });
+    ['change', 'focusout'].forEach(function (k) { box.addEventListener(k, function (e) {
+      var id = e.target.id;
+      if ((id !== 'apAddress' && id !== 'apUnit') || (k === 'focusout' && !typing)) return;
+      if (pressing) waiting = id; else left(id);
+    }); });
     // going to the Unit box is what moved the unit there: it is selected, so typing it again replaces it and never makes "9Z4A"
     ['focusin', 'click'].forEach(function (k) { box.addEventListener(k, function (e) { if (e.target.id === 'apUnit' && Date.now() - moved < 1000) e.target.select(); }); });
   }

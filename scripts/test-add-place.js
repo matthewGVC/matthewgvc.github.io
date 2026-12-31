@@ -330,6 +330,9 @@ function part(n) {
     [(await goState(p))[0], await text(p, '#apNeed'), await visible(p, '#apNeed'), await p.getAttribute('#apGo', 'aria-describedby'), await p.evaluate(() => document.getElementById('apNeed').getBoundingClientRect().top - document.getElementById('apGo').getBoundingClientRect().bottom < 20)],
     [true, 'Choose the point person to start.', true, 'apNeed apMail', true]);
   const lead = await startForm(p, { address: '1 Test' });
+  await p.focus('#apLead');
+  check('on: an address with no word for its street is asked about, with the suggestion beside it', [(await goState(p))[0], await text(p, '#apSureQ'), await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [true, 'Is 1 Test only the street, with no town or unit in it? If not, correct it above.', ['1 Test St']]);
+  await p.click('#apSureYes');
   check('on: with a point person it can go, and a longer stored address is still offered', [(await goState(p))[0], !!lead, await p.$$eval('#apSug button', e => e.map(x => x.textContent))], [false, true, ['1 Test St']]);
   check('on: once a point person is chosen the reason goes', [await text(p, '#apNeed'), await visible(p, '#apNeed')], ['', false]);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r6b-start-listing-form-' + (process.env.SHOTW || 1280) + '.png', fullPage: true });
@@ -955,6 +958,8 @@ function part(n) {
     const seen = async () => [await text(p, '#apUnitAsk'), (await goState(p))[0]];
     await p.fill('#apAddress', '12 Test Elm St New Tow'); const mid = await seen(); await put('235 Test 55th St New York, NY 10022'); const st1 = await seen(); await p.click('#apSureYes');
     check('pitch: a street with a town run into it is asked about once it is typed, never while typing, and Yes lets it go', [mid, st1, await seen(), await p.inputValue('#apAddress')], [['', true], ['Is 235 Test 55th St New York only the street, with no town or unit in it? If not, correct it above.Yes, that\'s the street', true], ['', false], '235 Test 55th St New York']);
+    await put('200 Test Amsterdam'); const am = await seen(); await p.focus('#apAddress'); await p.keyboard.press('End'); await p.keyboard.type('x'); await p.keyboard.press('Backspace'); await p.focus('#apPitchOn');
+    check('pitch: a letter typed and taken out again: the question comes back when the box is left', [am[0].slice(0, 21), await seen()], ['Is 200 Test Amsterdam', am]);
     await put('235 Test 55th St, Apt 4A New York, NY 10022'); const un1 = await seen(); await put('235 Test 55th St, Apt 4A, New York, NY 10022');
     check('pitch: a unit with a town run into it is asked about, and correcting it settles it', [un1, await seen(), await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], [['Is 4A New York the whole unit, and nothing else? If not, correct it above.Yes, that\'s the unit', true], ['', false], '235 Test 55th St', '4A']);
     await p.fill('#apUnit', ''); await put('12 Test Elm St, Hoboken, NJ 07030');

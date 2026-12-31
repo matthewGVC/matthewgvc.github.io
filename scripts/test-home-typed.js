@@ -85,6 +85,28 @@ check('a city run into the street or the unit, with no comma, is asked about', [
 check('...and a unit left in the street', ['12 E 10th St Townhouse', '12 E 10th St TH-1', '235 E 55th St Apt4A', '235 E 55th St 4A 4B', '1 Main'].map(a => U(a)), ['street', 'street', 'street', 'asked', 'street']);
 check('streets as the team writes them are not asked about', ['153 E57', '99 W13', '176 E 71', '200 E 57th', '1150 Fifth', '1050 Park', '565 WEA', '40 PAS', '225 CPW', '15 Central Park West', '404 Park Ave South', '15 Hudson Yards', '225 Avenue U', '1 Avenue of the Americas', '555 Broadway', '1 St Marks Pl', '250 Court St', '31-10 30th St', '12 1/2 Elm St', '483 Locust Point Rd', '15300 State Road 7', '123 Route 35 N', '1200 S Ocean Blvd', '801 Bond Way', '12 Elm St.', '200 E Boca Raton Rd', '12/14 Ocean Dr'].filter(a => U(a)), []);
 check('nor units', ['3G', 'PHA', 'PH 2', 'PH-2', 'TH1', '12', '1204', 'B', 'B508', '18/19E', '18-19E', '10th Floor', '2nd', 'Penthouse A', 'Townhouse', 'Garden', '5C East', '10FL', 'PH North'].filter(u => U('153 E57', u)), []);
+check('a unit run into the town is never the town: it is asked about', ['435 E57, PH New York, NY 10022', '435 E57, B New York, NY', '435 E57, Penthouse New York, NY', '435 E57, PH - New York, NY', '12 Elm St, Garden Rumson, NJ', '12 Elm St, Rear Rumson, NJ 07760', '12 Elm St, Rear, NJ', '435 E57, Front, NY', '435 E57, PH-New York, NY', '200 E Boca Raton Rd, PH Boca Raton, FL 33432'].map(a => X(a)).filter(x => x[2] || !x[3]), []);
+check('...and a town that only begins like one is a town', ['Garden City, NY', 'St Augustine, FL', 'N Bergen, NJ', 'W Palm Beach, FL', 'Upper Saddle River, NJ', 'Ho-Ho-Kus, NJ', 'Phillipsburg, NJ', 'Fair Haven, NJ', 'Point Pleasant Beach, NJ', 'Delray Beach, FL', 'Long Island City, NY'].map(t => T('12 Elm St, ' + t)[2]), ['Garden City', 'St Augustine', 'N Bergen', 'W Palm Beach', 'Upper Saddle River', 'Ho-Ho-Kus', 'Phillipsburg', 'Fair Haven', 'Point Pleasant Beach', 'Delray Beach', 'Long Island City']);
+check('Yes to a side unit leaves no "Apt" or "#" in the street', ['435 E57 Apt 5C East', '435 E57 # 5C East'].map(address => { const m = FR.homeTyped({ address }).maybe; return m && [m.address, m.unit]; }), [['435 E57', '5C East'], ['435 E57', '5C East']]);
+check('more that is not surely a street', ['435 E57 Sutton Place', '7 Broadway Locust Point', '1201 - 435 E57', '435 Central Park West Sutton Place', '435 Central Park West 4A Sutton Place', '435 Fifth Sutton Place', '435 Park 4A Sutton Place', '435 Avenue U Sutton Place', '435 E 7 Sutton Place', '435 E57 Penthouse NY'].map(a => U(a)), ['street', 'street', 'street', 'street', 'street', 'street', 'street', 'street', 'street', 'unit']);
+check('...and the same streets on their own are', ['153 E57 St', '153 E57th Street', '7 Broadway', '555 W Broadway', '20 Broadway N', '12 Park Pl', '12 Madison Sq', '1 Sutton Pl', '1 Sutton Pl South', '12 Fifth St'].filter(a => U(a)), []);
+check('a dash after a street\'s side', T('200 Park Ave S-PHA'), ['200 Park Ave S', 'PHA', '']);
+/* addresses put together from parts we know, with every dash, comma and state between them: whatever passes with no question must come back as exactly
+   those parts. This is what finds a way of typing nobody listed */
+{
+  const A = require('../assets/js/address-aliases.js'), wrong = []; let passed = 0;
+  const STREETS = ['E57', 'E 55th St', 'Elm St', 'S Ocean Blvd', 'Central Park West', 'Fifth', 'Park Ave South', 'Avenue U', 'Broadway', 'Route 35', 'Locust Point Rd', 'Grand Concourse', 'Sutton Pl South'];
+  const UNITS = [['', ''], ['4A', '4A'], ['Apt 4A', '4A'], ['#4A', '4A'], ['PH', 'PH'], ['PH A', 'PHA'], ['Penthouse', 'PENTHOUSE'], ['B', 'B'], ['10th Floor', '10TH FLOOR'], ['5C East', '5C EAST'], ['Rear', 'REAR'], ['TH-1', 'TH1'], ['Floor 2', null]];
+  const TOWNS = [['', ''], ['New York', ''], ['Brooklyn', 'Brooklyn'], ['Red Bank', 'Red Bank'], ['Boca Raton', 'Boca Raton'], ['Sutton Place', 'Sutton Place'], ['North Tower', null]];
+  const GAPS = [', ', ' ', ' - ', '-', '\u2014'];
+  for (const no of ['435', '31-10']) for (const s of STREETS) for (const [u, key] of UNITS) for (const g1 of u ? GAPS : ['']) for (const [t, town] of TOWNS) for (const g2 of t ? GAPS : ['']) for (const e of ['', ', NY 10022', ' NY', ', NJ 07760', ', FL']) {
+    const typed = no + ' ' + s + (u ? g1 + u : '') + (t ? g2 + t : '') + e, h = FR.homeTyped({ address: typed, type: 'resale' });
+    if (h.clash || h.townClash || h.maybe || h.extra || !FR.readsBack(h) || FR.unsure(h.address, h.unit)) continue;
+    passed++;
+    if (h.address !== no + ' ' + s || A.unitKey(h.unit) !== A.unitKey(key) || (h.town !== town && !(t === 'New York' && h.town === t && !/NY/.test(e)))) wrong.push([typed, h.address, h.unit, h.town]);
+  }
+  check('no address made from known parts passes as anything else', [wrong.slice(0, 5), passed > 5000], [[], true]);
+}
 check('a dash of any length, with its spaces or without', [T('235 E 55th St \u2013 4A'), T('235 E 55th St\u20144A'), T('235 E 55th St-Apt 4A'), T('235 E 55th St-4A'), T('235 E55-4A'), T('31-10 Test Ave'), T('31\u201310 Test Ave')], [['235 E 55th St', '4A', ''], ['235 E 55th St', '4A', ''], ['235 E 55th St', '4A', ''], ['235 E 55th St', '4A', ''], ['235 E55', '4A', ''], ['31-10 Test Ave', '', ''], ['31-10 Test Ave', '', '']]);
 check('the market an address says it is in', ['12 Elm St, Hoboken, NJ 07030', '153 E57, New York, NY', '1 Test Rd, Boca Raton, Florida 33432', '12 Test Ave, Brooklyn', '12 Elm St'].map(address => FR.homeTyped({ address }).state), ['NJ', 'NYC', 'FL', 'NYC', '']);
 check('a state with dots is a state', T('12 Elm St, Rumson, N.J.'), ['12 Elm St', '', 'Rumson']);

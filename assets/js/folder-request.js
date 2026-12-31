@@ -77,7 +77,7 @@
   var NAMED = /^\d\S*\s+(?:\S.*\s(?:east|west|north|south)|ave(?:nue)?\.?\s+[A-Z]|\S.*\syards)$/i;
   function aStreet(s) { return STREET_WORD.test(s) || NUMBERED.test(s) || NAMED.test(s); }
   function mayBe(s) {
-    var m = APART.exec(s), out = function (street, unit) { return ROAD.test(street) ? null : { address: street, unit: unit }; };
+    var m = APART.exec(s), out = function (street, unit) { street = street.replace(/\s+(?:(?:apt|apartment|unit|suite|ste)\b\.?\s*#?|#)$/i, ''); return ROAD.test(street) ? null : { address: street, unit: unit }; };   // "E57 Apt 5C East"
     if (m) return aStreet(m[1]) ? out(m[1], m[2] + m[3]) : null;
     if ((m = SIDE.exec(s))) return ORDINAL.test(m[2].split(' ')[0]) ? null : out(m[1], m[2]);
     if ((m = GARDEN.exec(s))) return aStreet(m[1]) ? out(m[1], m[2]) : null;
@@ -101,32 +101,39 @@
     m = STATE.exec(a);
     // "435 E57, PHB, NY 10022": what sits before the state is the unit, and no town was given
     if (m && (SPACED.test(m[2]) || BUILT.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: '', state: stateOf(a) };
+    // "435 E57, PH New York, NY": a unit is in it too, so it is no town; it stays as typed and is asked about
+    if (m && UNIT_IN_TOWN.test(m[2])) return { address: whole, town: '', state: stateOf(a) };
     if (m) return { address: m[1], town: m[2], state: stateOf(a) };
     m = BARE.exec(a) || ZIP.exec(a);
     return { address: m ? m[1] : whole, town: '', state: m ? stateOf(a) : '' };
   }
+  var UNIT_IN_TOWN = /^(?:[A-DF-MO-RT-VX-Z]|[LGUD]?PH[A-Z]{0,2}|TH(?!E\b)[A-Z]?|GF|apt|apartment|unit|suite|ste|residence|penthouse|townhouse|maisonette|duplex|triplex|studio|loft|rear|front|garden(?!\s+city\b)|cellar|basement|ground|floor|store|office|retail|commercial)\b|\s-|-\s/i;
   function stateOf(a) { var m = new RegExp('\\b(NY|NJ|FL|New Jersey|Florida)\\.?' + END, 'i').exec(a), s = m ? m[1].toUpperCase() : ''; return s === 'NY' ? 'NYC' : s === 'NEW JERSEY' ? 'NJ' : s === 'FLORIDA' ? 'FL' : s; }
   /* is what was read surely a street, and surely a unit? Only what is known to be one passes; anything else is asked about once on the page,
      and Yes is an answer. So a way of typing nobody thought of is a question, never a wrong home. → 'street', 'unit' or '' (known: the street was said to be one) */
-  var KIND = 'st|street|ave|av|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square|plaza|plz|trail|trl|broadway|route|rte|rt|highway|hwy|row|walk|mews|alley|slip|loop|run|path|point|pt|crescent|cres|close|bowery|oval|turnpike|tpke|esplanade|promenade|causeway';
+  var KIND = 'st|street|ave|av|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square|plaza|plz|trail|trl|broadway|route|rte|rt|highway|hwy|row|walk|mews|alley|slip|loop|run|path|point|pt|crescent|cres|close|bowery|oval|turnpike|tpke|esplanade|promenade|causeway|concourse|expressway|expy';
   var HARD = KIND.slice(0, KIND.indexOf('|broadway')), KINDS = new RegExp('\\b(?:' + HARD + ')\\b', 'gi'), TAIL = new RegExp('\\b(?:' + KIND + ')\\.?(?:\\s+(?:[nsew]|north|south|east|west)\\.?)?$', 'i'), LAST_HARD = new RegExp('\\b(?:' + HARD + ')\\.?(?:\\s+(?:[nsew]|north|south|east|west)\\.?)?$', 'i'), NUMBER = /^\d+[A-Z]?(?:[-\/]\d+[A-Z]?)?(?:\s+1\/2)?\s+(\S.*)$/i;
+  var SOFT = new RegExp('^(?:' + KIND.slice(KIND.indexOf('broadway')) + ')\\.?$', 'i');   // the words a street may end in that also sit inside a name ("Locust Point Rd")
   var SHORTS = /^(?:[ew]\.?\s?\d{1,3}(?:st|nd|rd|th)?|(?:east|west)\s+\d{1,3}(?:st|nd|rd|th)?|wea|cpw|cps|pas|rsd|eea|sps|ppw|(?:west end|east end|park|lexington|lex|madison|first|second|third|fifth|[1-9](?:st|nd|rd|th)?)(?:\s+av(?:e|enue)?\.?)?(?:\s+s(?:outh)?\.?)?|central park (?:west|south|north)|prospect park (?:west|south|southwest)|(?:sutton|gramercy)\s\S+(?:\s(?:north|south|east|west))?|hudson yards|avenue of the americas|ave(?:nue)?\.?\s+[A-Z]|(?:state |county )?(?:road|route|rt|rte|highway|hwy|us)\.?\s+\d+[A-Z]?(?:\s+[nsew])?)$/i;
-  var UNITS = /^(?!(?:NY|NJ|FL)$)(?:\d{1,4}[A-Z]{0,2}|[A-Z]{1,2}-?\d{0,4}[A-Z]?|(?:[LGU]?PH|TH|GF|DPH)(?:[\s-]?[A-Z0-9]{1,4}|[\s-](?:north|south|east|west))?|\d{1,3}[A-Z]{0,2}\s?[\/&-]\s?\d{0,3}[A-Z]{0,2}|\d+(?:st|nd|rd|th)(?:\s+fl(?:oor|\.)?)?|\d{1,2}\s?FL|(?:penthouse|townhouse|maisonette|duplex)(?:\s+[A-Z0-9]{1,3})?|garden(?:\s+(?:apt|apartment|unit|level))?|\d{1,3}[A-Z]{0,2}\s+(?:east|west|north|south|front|rear))$/i;
+  var UNITS = /^(?!(?:.*[\s-])?(?:NY|NJ|FL)$)(?:\d{1,4}[A-Z]{0,2}|[A-Z]{1,2}-?\d{0,4}[A-Z]?|(?:[LGU]?PH|TH|GF|DPH)(?:[\s-]?[A-Z0-9]{1,4}|[\s-](?:north|south|east|west))?|\d{1,3}[A-Z]{0,2}\s?[\/&-]\s?\d{0,3}[A-Z]{0,2}|\d+(?:st|nd|rd|th)(?:\s+fl(?:oor|\.)?)?|\d{1,2}\s?FL|(?:penthouse|townhouse|maisonette|duplex)(?:\s+[A-Z0-9]{1,3})?|garden(?:\s+(?:apt|apartment|unit|level))?|\d{1,3}[A-Z]{0,2}\s+(?:east|west|north|south|front|rear))$/i;
   function aSureStreet(s) {
     var m = NUMBER.exec(tidy(s).replace(/\s*\(\s*house\b[^)]*\)/i, '')), rest = m && m[1], kinds;
     if (!rest || /[,()#;:]|\s-\s|-$/.test(rest)) return false;
     if (SHORTS.test(rest)) return true;
+    if (/^[ew]\d/i.test(rest)) return /^[ew]\d{1,3}(?:st|nd|rd|th)?\s+st(?:reet)?\.?$/i.test(rest);   // "E57 Sutton Place": E57 is a street by itself
     // one word for a street, at its end: with two ("55th St Sutton Place") the end may be a town. "St Marks Pl" and "Avenue Rd" begin with theirs
     kinds = rest.replace(new RegExp('^(?:' + KIND + ')\\b\\.?\\s+', 'i'), '').match(KINDS) || [];
-    return TAIL.test(rest) && kinds.length === (LAST_HARD.test(rest) ? 1 : 0);   // "Locust Point Rd" has one, "Elm St Locust Point" one that isn't its end
+    if (/\b(?:park|prospect park) (?:west|south|north|southwest)\b.*\s\S/i.test(rest)) return false;   // "Central Park West Sutton Place"
+    // "Fifth Sutton Place": an avenue is named without its word, so a place after it may be the neighborhood
+    if (/[\s-](?:pl|place|pt|point|sq|square)\.?$/i.test(rest) && rest.split(/[\s-]+/).some(function (w, i, all) { return i && i < all.length - 1 && (SHORTS.test(all.slice(0, i).join(' ')) || SOFT.test(all[i - 1])); })) return false;
+    return TAIL.test(rest) && kinds.length === (LAST_HARD.test(rest) ? 1 : 0) && !/\bbroadway\b\s+(?![nsew]\b|north\b|south\b|east\b|west\b)\S/i.test(rest);   // "Locust Point Rd" has one, "Elm St Locust Point" one that isn't its end
   }
   function unsure(address, unit, known) { return !known && !aSureStreet(address) ? 'street' : unit && !UNITS.test(tidy(unit)) ? 'unit' : ''; }
   function twoTowns(said, town) { return !!said && !!town && !places().sameTown(said, town); }
   // "55th St \u2013 4A", "55th St-4A", "E55-4A": a dash of any length, with or without its spaces, is " - " (never the one inside a house number, "31-10")
   function plainDash(s) {
-    return s.replace(/\s*[\u2010-\u2015]\s*/g, ' - ').replace(/(\S)-(?=(?:apt|apartment|unit|suite|ste|ph|#)\b|#)/i, '$1 - ')
-      .replace(/\b((?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|way|[ew]\s?\d{1,3}(?:st|nd|rd|th)?)\.?)-(?=[A-Z0-9]{1,5}\b)/i, '$1 - ')
-      .replace(/^(\d+) - (?=\d+\s)/, '$1-');
+    return s.replace(/^(\d+)[\u2010-\u2015](?=\d)/, '$1-').replace(/\s*[\u2010-\u2015]\s*/g, ' - ').replace(/(\S)-(?=(?:apt|apartment|unit|suite|ste|ph|#)\b|#)/i, '$1 - ')
+      .replace(/\b((?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|way|[ew]\s?\d{1,3}(?:st|nd|rd|th)?)\.?(?:\s+[nsew])?)-(?=[A-Z0-9]{1,5}\b)/i, '$1 - ');
   }
   function plainUnit(u) { return u.replace(/^(?:(?:apt|apartment|unit|suite|ste|residence|no)\b\.?\s*#?|#)\s*(?=\S)/i, '').replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;.]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "Unit A", "#3G", "(3G)", "3G,", "b"
   // a unit's or a state's word still in what was read as the street: "30 E 85th St Maisonette A", "12 Elm St Rumson NJ". Nothing certain can be said of it, so it is asked about

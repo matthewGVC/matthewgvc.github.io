@@ -234,9 +234,12 @@ function createWriter(o) {
     const mine = all.filter(g => lines.get(g) === String(v.lot)); if (mine.length > 1) throw stop(S.unclear);
     return mine[0] || null;
   }
-  /* was this house left half done by an earlier try? Then asking again finishes its name and details too */
-  const leftHalf = async a => (await db.select('dev_asks', { kind: 'house', dev_project_id: a.dev_project_id, status: 'failed' }, 'value,error', { order: 'asked_at.desc', limit: OPEN_CAP }))
-    .some(x => (x.error === S.half || x.error === S.maybeAdded) && String((x.value || {}).lot || '') === String(a.value.lot || ''));
+  /* the title this house's task had when an earlier try was left half done, or null. The newest try that came to anything is the one that counts: once it was finished, a new title is a person's own */
+  async function leftAs(a) {
+    const rows = await db.select('dev_asks', { kind: 'house', dev_project_id: a.dev_project_id }, 'value,status,error,result', { order: 'asked_at.desc', limit: OPEN_CAP });
+    const x = rows.find(r => String((r.value || {}).lot || '') === String(a.value.lot || '') && (r.status === 'done' || (r.status === 'failed' && (r.error === S.half || r.error === S.maybeAdded))));
+    return (x && x.status === 'failed' && (x.result || {}).was) || null;
+  }
   async function house(a) {
     const d = await devOf(a), v = a.value, NJ = String(o.asana.listings.NJ), PIPE = String(o.asana.pipeline), name = D.houseName(v.address, v.lot), line = await ownLine(d, v);
     const near = new Map();
@@ -262,7 +265,9 @@ function createWriter(o) {
       const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
       if (t.completed || !inside(t, PIPE)) throw stop(S.unclear, await like(t));
       const open = want.list.filter(x => blank(onTask(t, x.field)));
-      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || await leftHalf(a));
+      const was = m ? await leftAs(a) : null;
+      if (was && !D.sameName(t.name, was) && !D.sameName(t.name, name)) throw stop(S.there, await like(t));   // somebody has named it since: theirs stays
+      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || D.sameName(t.name, was));
       if (m && !half) throw stop(S.there, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
       if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));
@@ -273,8 +278,8 @@ function createWriter(o) {
       // its name and its blanks: part of the write above, or the one write when it was in TJ New Dev already
       const fill = () => call('PUT', at, { data: { name, custom_fields: valuesOf(open) } });
       let ok; if (m) ok = await send(a, fill); else { try { ok = await fill(); } catch (e) { ok = null; } }
-      if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } }
-      if (!inside(ok, NJ) || !D.sameName(ok.name, name) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half);
+      if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded, { was: t.name }); } }
+      if (!inside(ok, NJ) || !D.sameName(ok.name, name) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half, { was: t.name });
       await keepLine(row(line));
       return out(line, 'line');
     }
@@ -314,7 +319,8 @@ function createWriter(o) {
     if (Object.keys(fields).length) await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
     if (section) { try { await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })); } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
     let after; try { after = await call('GET', at); } catch (e) { throw stop(S.maybe); }
-    const now = lineOf(after), wrong = left.filter(k => !sameLine(k, now[k], v[k]));
+    let now; try { now = lineOf(after); } catch (e) { throw stop(S.maybe); }   // it left the pipeline meanwhile, after the write
+    const wrong = left.filter(k => !sameLine(k, now[k], v[k]));
     await keep(now, after.modified_at);
     if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || S.unsaved, now);
     return now;

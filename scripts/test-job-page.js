@@ -1896,7 +1896,10 @@ function part(n) {
       return got;
     };
     check('kit: an old version that couldn\'t go to Archive is on the closed row, and named inside', await leftOf(LEFT, 3), ['Old one not archived', [
-      'When it was made, this couldn\'t be moved to Archive: Brochure - 100 Example St 4A - 2026-10-01.pdf, Old deck.ai and 3 more. Move it in Drive.']]);
+      'When it was made, this couldn\'t be moved to Archive: Brochure - 100 Example St 4A - 2026-10-01.pdf, Old deck.ai and 3 more. Move it in Drive. This note clears the next time it\'s made.']]);
+    check('kit: one changed since it was made says so, apart from the others', await leftOf([LEFT[1], { name: 'Mine.pdf', why: 'changed' }]), ['Old one not archived', [
+      'When it was made, this couldn\'t be moved to Archive: Old deck.ai. Move it in Drive. This note clears the next time it\'s made.',
+      'Changed since it was made, so it wasn\'t moved to Archive: Mine.pdf. Move it in Drive. This note clears the next time it\'s made.']]);
     check('kit: a folder that couldn\'t be looked through is said', await leftOf([{ name: null, why: 'unread' }]), ['Old one not archived', ['When it was made, its folder couldn\'t be checked for older versions. Look in Drive.']]);
     check('kit: nothing left, nothing said', await leftOf(undefined), ['22 Oct', []]);
     check('kit: an agent isn\'t told about the folder', (await leftOf(LEFT, 3, [{ name: 'Katie Cook', initials: 'KC', role: 'team' }]))[1], []);

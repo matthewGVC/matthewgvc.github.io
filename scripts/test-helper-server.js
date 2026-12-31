@@ -566,11 +566,13 @@ function req(method, p, headers, body) {
   const NEW = 'Showsheet - 9 Sweep St - 2026-12-31.pdf', AI = '9 Sweep St.ai', HAND = '9 Sweep St.pdf', OTHER = '10 Other St.pdf', OURS = 'Showsheet - 9 Sweep St - 2026-11-01.pdf', LATER = 'Being drawn now.ai';
   const was = new Date('2026-06-12T12:00:00Z'), old = n => { put(swDir, n); fs.utimesSync(path.join(swDir, n), was, was); };
   [AI, HAND, OTHER, OURS, 'desktop.ini', 'Signed Contract.pdf'].forEach(old);
+  fs.mkdirSync(path.join(swDir, 'Old layouts')); fs.utimesSync(path.join(swDir, 'Old layouts'), was, was);
   fs.writeFileSync(path.join(swDir, 'Archive', AI), 'archived before');
   put(swDir, NEW); put(swDir, LATER);
   fs.utimesSync(path.join(swDir, LATER), new Date(Date.now() + 60000), new Date(Date.now() + 60000));
   const swOpt = { jobAbs: swJob, dir: swDir, keep: path.join(swDir, NEW), spec: PCS.showsheet, outputs: [] };
   check('archive plan: every older file, and it reads only', [require('../helper/pdf/archive.js').plan(swOpt), fs.readdirSync(path.join(swDir, 'Archive'))], [{ move: [OTHER, AI, HAND, OURS], left: [] }, [AI]]);
+  check('archive plan: judged by the time given, when nothing was made', require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, { before: was.getTime() })), { move: [], left: [] });
   // one file that won't move never stops the others, and is said
   const realRename = fs.renameSync;
   fs.renameSync = (f, t) => { if (path.basename(f) === HAND) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return realRename(f, t); };
@@ -581,7 +583,7 @@ function req(method, p, headers, body) {
   check('archive: the first one of that name is untouched', fs.readFileSync(path.join(swDir, 'Archive', AI), 'utf8'), 'archived before');
   sw = archiveOld(swOpt);
   check('archive: the locked one goes next time', [sw.moved.map(m => m.to), sw.left], [['Show Sheet/Archive/' + HAND], []]);
-  check('archive: the new file, a newer one, system files and paperwork stay', fs.readdirSync(swDir).filter(n => n !== 'Archive').sort(), [LATER, NEW, 'Signed Contract.pdf', 'desktop.ini'].sort());
+  check('archive: the new file, a newer one, folders, system files and paperwork stay', fs.readdirSync(swDir).filter(n => n !== 'Archive').sort(), [LATER, NEW, 'Old layouts', 'Signed Contract.pdf', 'desktop.ini'].sort());
   check('archive: nothing older, nothing moves', archiveOld(swOpt), { moved: [], left: [] });
   // one that can't be read is said; one that went meanwhile isn't
   old(HAND);
@@ -595,6 +597,16 @@ function req(method, p, headers, body) {
   check('archive: a paperwork word: ours goes', deal(yes), [true, []]);
   fs.utimesSync(path.join(swDir, D), was, was);
   check('archive: a paperwork word: another date is not the file we recorded, so it stays and is said', deal(yes), [false, [D]]);
+  check('archive: a paperwork word: and why', require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, yes)).left, [{ name: D, why: 'changed' }]);
+  const asRec = (rec, allowed) => deal({ outputs: [Object.assign({}, dRec, { modified: was.toISOString() }, rec)], allowed: allowed || (() => true) });
+  check('archive: a paperwork word: right date and size go; another size stays, said; another name or a no from the piece stays, unsaid',
+    [asRec({}), asRec({ size: dRec.size + 1 }), asRec({ path: 'Show Sheet/Showsheet - 512 Deal Lake Drive.pdf' }), asRec({}, () => false)], [[true, []], [false, [D]], [false, []], [false, []]]);
+  // recorded, but not this piece's kind of name or file
+  ['Offer - 510 Deal Lake Drive.pdf', 'Showsheet - 510 Deal Lake Drive.docx'].forEach(n => {
+    const rec = Object.assign({ path: 'Show Sheet/' + n }, put(swDir, n));
+    check('archive: a paperwork word: ' + n + ' never goes', require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, { outputs: [rec], allowed: () => true })), { move: [HAND], left: [] });
+    fs.unlinkSync(path.join(swDir, n));
+  });
   // a file called Archive: nothing can move, the older one is said
   const afJob = path.join(pRoot, 'GVC - New Jersey', '9 Flat St'), afDir = path.join(afJob, 'Showsheet'), H = 'Showsheet - 9 Flat St - 2026-11-01.pdf';
   fs.mkdirSync(afDir, { recursive: true });

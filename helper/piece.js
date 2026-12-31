@@ -120,8 +120,8 @@ function jobFolderOf(row, root, noun) {
   return jobAbs;
 }
 
-/* A drawn piece written into its folder (never overwriting), the helper's own older file moved into
-   Archive\, and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
+/* A drawn piece written into its folder (never overwriting), every older file there moved into
+   Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
 async function writePiece(o) {
   const { jobAbs, spec } = o;
   const { dir, made } = pieceDir(jobAbs, spec);

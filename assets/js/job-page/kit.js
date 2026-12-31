@@ -242,15 +242,17 @@
   }
   /* the reason a piece is out of date; the row itself says that it is */
   function reasonOf(s) { return s.state === 'stale' ? 'Changed on the job since it was made: ' + global.GVC_STALE.words(s.changes) : ''; }
-  /* what stayed in the piece's folder when it was made (helper/pdf/archive.js): an old version that couldn't be moved is something to do,
-     anything the workspace didn't make is only named. The editors' to tidy, so an agent isn't told */
+  /* what stayed in the piece's folder when it was made (helper/pdf/archive.js): an older file that couldn't be moved to Archive.
+     It is the record of that making, so it stays until the piece is made again, and says so. The editors' to tidy, so an agent isn't told */
   function leftLines(ctx, tool, out) {
     var left = (out && Array.isArray(out.left) && out.left) || [];
     if (ctx.slim || !left.length) return '';
     var say = function (t) { return '<div class="d" data-piece-left="' + ctx.esc(tool) + '">' + ctx.esc(t) + '</div>'; };
-    var stuck = left.filter(function (l) { return l && l.name; }).map(function (l) { return l.name; }).join(', '), more = +out.leftMore || 0;
+    var names = function (changed) { return left.filter(function (l) { return l && l.name && (l.why === 'changed') === changed; }).map(function (l) { return l.name; }).join(', '); };
+    var stuck = names(false), changed = names(true), more = +out.leftMore || 0, clears = ' Move it in Drive. This note clears the next time it\'s made.';
     return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
-      (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '. Move it in Drive.') : '');
+      (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '.' + clears) : '') +
+      (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '');
   }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its

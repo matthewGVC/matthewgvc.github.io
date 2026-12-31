@@ -84,6 +84,24 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
   check('map made: the package stays, the older map goes', [r.top, r.archived],
     [['Map - 5 A St - 2026-12-13.png', 'Seller Package - 5 A St - 2026-12-01.pdf'], ['Map - 5 A St - 2026-11-01.png']]);
 
+  r = sweepOf('J5/Showsheet', ['Brochure - 5 A St - 2026-11-01.pdf'], 'Showsheet - 5 A St - 2026-12-13.pdf', PIECES.showsheet);
+  check('another piece saved in the wrong folder is only an older file there', r.archived, ['Brochure - 5 A St - 2026-11-01.pdf']);
+
+  /* nothing after the file is written may turn the answer into an error, and what went wrong is said */
+  {
+    const jobAbs = mk('J6'), dir = mk('J6/Showsheet'), was = new Date('2026-06-12T12:00:00Z');
+    const make = extra => writePiece({ jobAbs, spec: PIECES.showsheet, row: { drive_folder: NJ + '/Deal/6 A St', core: { address: '6 A St' } }, file: { pdf: Buffer.from('%PDF') }, today: () => '2026-12-31', driveLink: () => null, sleep: async () => {}, linkMs: 1, ...extra });
+    // on a job in the town of Deal only that word is let through: a contract stays though the record names it
+    const N = 'Showsheet - 6 A St Contract.pdf', at = path.join(dir, N);
+    fs.writeFileSync(at, 'x'); fs.utimesSync(at, was, was);
+    let w = await make({ doc: { outputs: [{ path: 'Showsheet/' + N, size: 1, modified: was.toISOString(), via: 'helper' }] } });
+    check('a contract is never moved or named, even one in the record', [w.moved, w.left, fs.existsSync(at)], [[], [], true]);
+    const real = fs.readdirSync;
+    fs.readdirSync = function (d) { if (path.resolve(String(d)) === path.resolve(dir) && arguments[1] && arguments[1].withFileTypes) throw Object.assign(new Error('no'), { code: 'EPERM' }); return real.apply(fs, arguments); };
+    try { w = await make({}); } finally { fs.readdirSync = real; }
+    check('a folder that can\'t be read: the new file is kept, and it is said', [fs.existsSync(path.join(dir, w.name)), w.moved, w.left], [true, [], [{ name: null, why: 'unread' }]]);
+  }
+
   /* the drawing step takes a state only (the old file-input path went with POST /pdf) */
   let noState = null;
   try { await require('../helper/pdf/render.js').renderPiece({ tool: 'showsheet', siteBase: 'http://localhost:1' }); } catch (e) { noState = e.status; }

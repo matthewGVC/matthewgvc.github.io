@@ -4,7 +4,8 @@
 
      node scripts/archive-check.js            on Matt's PC, where Drive and the app's account are
 
-   One line per piece, then what would move and what would stay, with why.
+   One line per piece, then what would move and what couldn't, with why. Two pieces that share a folder each list its
+   hand-made files, and whether Archive itself can be used isn't tried.
    ============================================================ */
 'use strict';
 

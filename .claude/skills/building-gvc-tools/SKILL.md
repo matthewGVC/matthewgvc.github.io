@@ -107,7 +107,7 @@ piece's id (`signage` is the simplest) across `assets/js`, `helper`, `workspace`
       `test-workspace.js`, `test-helper-server.js`, `test-job-page.js` and `verify-local.js` name it too.
 
 The finished file lands in the piece's own folder at the job folder's top (`<job>\<piece>\`, no `Marketing\` layer) as
-`<Piece> - <Address Unit> - <YYYY-MM-DD>.pdf`; a rebuild moves the helper's own older file to
+`<Piece> - <Address Unit> - <YYYY-MM-DD>.pdf`; a rebuild moves every older file in that folder to
 `Archive\` (`docs/folder-standard.md`, on Matt's machine only; `docs/` is not in git). Nothing rebuilds by itself: a changed fact only marks the
 piece stale.
 

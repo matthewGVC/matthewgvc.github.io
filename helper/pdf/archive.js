@@ -17,8 +17,9 @@
      - anything named like paperwork, never moved and never named. An address can hold such a word ("510 Deal Lake
        Drive"), so this piece's own file moves when its record (documents.outputs, via 'helper') has that name, size and
        date and allowed(name) says the address may carry it (piece.js)
-   left: a file that should have gone and didn't (why 'stuck': open on a computer, no permission, no usable Archive). It is
-   always said, and it goes the next time. One file that can't be moved never stops the others.
+   left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
+   is tried again the next time; 'changed' (this piece's own file on such an address, not as the record has it) is a
+   person's to move. One file that can't be moved never stops the others.
    Nothing is overwritten or deleted; a name already in Archive\ gets ' (2)'.
    ============================================================ */
 'use strict';
@@ -66,7 +67,7 @@ function plan(o) {
     try { st = fs.statSync(path.join(o.dir, name)); } catch (e) { if (e.code !== 'ENOENT') left.push({ name, why: 'stuck' }); return; }   // ENOENT: gone since the folder was read
     if (paper) {
       if (mine.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
-      else left.push({ name, why: 'stuck' });
+      else left.push({ name, why: 'changed' });
     } else if (st.mtimeMs < before) move.push(name);
   });
   return { move, left };

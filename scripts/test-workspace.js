@@ -3238,6 +3238,14 @@ function part(n) {
       }
       await t.ctx.close();
     }
+    for (const [n, word] of [[5, 'Pitch '], [-5, 'Pitched ']]) {
+      const T = HR(''); T.properties[0].stage = 'Pitch'; T.properties[0].milestones = { pitchedOn: { on: plus(n), planned: n > 0 } };
+      t = await open(browser, { path: '/workspace/jobs/', rows: T, members: [OWN], viewport: PH, folded: true }); p = t.page;
+      await p.click('#grps button[data-v="pitch"]');
+      const day = await p.evaluate(s => window.GVC_WS.fmtDay(s), plus(n)), said = await p.$eval('#list .rs[href*="100-example"]', e => e.textContent);
+      check('phone Resell: a pitch ' + (n > 0 ? 'still to come is not called pitched' : 'gone by says pitched'), said.includes(word + day), true);
+      await t.ctx.close();
+    }
     t = await open(browser, { path: '/workspace/jobs/', rows: HR('M34', { ccOn: plus(-5) }), members: [OWN], viewport: PH, folded: true }); p = t.page;
     await p.click('#grps button[data-v="contract"]');
     check('phone Resell: a deal says which stage it is at', await p.$$eval('#list .rs[href*="100-example"] .rs-b > small', e => e.map(x => x.textContent.split(',')[0])), ['In contract']);

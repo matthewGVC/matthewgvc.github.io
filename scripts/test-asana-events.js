@@ -90,6 +90,7 @@ function fakeFetch(o) {
       if (a.expired) return res({ errors: [{ message: 'Sync token invalid or too old' }], sync: a.sync }, 412);
       return res({ data: a.data || [], sync: a.sync, has_more: !!a.has_more });
     }
+    if (p === '/tasks' && u.searchParams.get('modified_since') && u.searchParams.get('opt_fields') === 'modified_at') return res({ data: (o.modified || {})[u.searchParams.get('project')] || [] });
     let m;
     if ((m = p.match(/^\/tasks\/([\w-]+)$/))) {
       if (o.taskStatus && o.taskStatus[m[1]]) return res({ errors: [{ message: 'no' }] }, o.taskStatus[m[1]]);
@@ -107,9 +108,9 @@ const NOW = new Date('2026-11-06T15:00:00Z');
 
 let dir = fs.mkdtempSync(path.join(process.env.GVC_HELPER_HOME, 'state-'));
 let k = 0;
-const stateAt = tokens => { const f = path.join(dir, 'asana-events-' + (++k) + '.json'); if (tokens) fs.writeFileSync(f, JSON.stringify(tokens)); return f; };
+const stateAt = tokens => { const f = path.join(dir, 'asana-events-' + (++k) + '.json'); if (tokens) fs.writeFileSync(f, JSON.stringify(Object.assign({ heard: { [NYC]: NOW.toISOString(), [NJ]: NOW.toISOString() } }, tokens))); return f; };
 const stateIn = f => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null);
-const tokensIn = f => { const j = stateIn(f); if (j) { delete j.failures; delete j.firstFailedAt; delete j.lastFailedAt; delete j.plainWaiting; delete j.lastPlainAt; } return j; };
+const tokensIn = f => { const j = stateIn(f); if (j) { delete j.failures; delete j.firstFailedAt; delete j.lastFailedAt; delete j.plainWaiting; delete j.lastPlainAt; ['looked', 'unheard', 'heard', 'restarted'].forEach(x => { delete j[x]; }); } return j; };
 const LINKED = [{ gid: 'g1', project_gid: NYC, kind: 'listing', property_id: 'p1' }, { gid: 'g2', project_gid: NJ, kind: 'listing', property_id: 'p2' },
   { gid: 'g7', project_gid: NJ, kind: 'listing', pitch_id: 'pi7' }, { gid: 'g8', project_gid: NYC, kind: 'listing', ignored: true }, { gid: 'g6', project_gid: NYC, kind: 'listing', property_id: 'p6', ignored: true },
   { gid: 'g9', project_gid: NYC, kind: 'listing', property_id: null, pitch_id: null }];
@@ -155,6 +156,34 @@ async function check1(o) {
   check('a changed task: tokens saved, 1 task changed', [tokensIn(t.stateFile), t.state.ok, t.state.detail], [{ [NYC]: 'tN2', [NJ]: 'tJ' }, true, '1 task changed']);
 
   const ago = min => new Date(NOW.getTime() - min * 60000).toISOString();
+
+  /* ---- the feed is not trusted alone ---- */
+  const mod = (gid, min) => ({ gid, modified_at: ago(min) }), base = x => Object.assign({ [NYC]: 'tN', [NJ]: 'tJ', looked: { [NYC]: ago(1), [NJ]: ago(1) } }, x || {});
+  t = await check1({ tokens: base(), modified: { [NYC]: [mod('g1', 0.5)] } });
+  check('a change the feed never named is read all the same, and noted as unheard', [t.sync.calls, stateIn(t.stateFile).unheard[NYC], stateIn(t.stateFile).looked[NYC], t.state.detail, tokensIn(t.stateFile)[NYC]],
+    [[{ kind: 'events', gids: { g1: 'NYC' } }], { g1: NOW.toISOString() }, ago(0.5), '1 task changed', 'tN']);
+  t = await check1({ tokens: base(), modified: { [NYC]: [mod('g1', 1)] } });
+  check('the last one already seen is not read again', [t.sync.calls, stateIn(t.stateFile).unheard[NYC]], [[], {}]);
+  t = await check1({ tokens: base(), modified: { [NYC]: [mod('g1', 0.5)] }, events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }] } });
+  check('named by both: read once, nothing unheard', [t.sync.calls.length, stateIn(t.stateFile).unheard[NYC]], [1, {}]);
+  t = await check1({ tokens: base({ unheard: { [NYC]: { g1: ago(2) } } }), events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }] } });
+  check('a feed that is only late is left alone', [stateIn(t.stateFile).unheard[NYC], tokensIn(t.stateFile)[NYC], t.r.gap], [{}, 'tN2', false]);
+  t = await check1({ tokens: base({ unheard: { [NYC]: { g1: ago(4) } } }) });
+  check('unheard for four minutes: still waiting', [t.r.gap, tokensIn(t.stateFile)[NYC], t.state.detail], [false, 'tN', '0 tasks changed']);
+  t = await check1({ tokens: base({ unheard: { [NYC]: { g1: ago(5) } } }) });
+  check('unheard for five: the feed is started again in that market only, a plain read catches up, and it says so', [t.r.gap, t.sync.calls.map(c => c.kind), tokensIn(t.stateFile), stateIn(t.stateFile).unheard[NYC], t.state.ok, t.state.detail],
+    [true, ['plain'], { [NYC]: 'new-' + NYC, [NJ]: 'tJ' }, {}, true, "caught up from the last full read; Asana's change feed had stopped for NYC and was started again"]);
+  t = await check1({ tokens: base({ restarted: { [NYC]: ago(30) } }) });
+  check('it goes on saying so for an hour', t.state.detail, "0 tasks changed; Asana's change feed had stopped for NYC and was started again");
+  t = await check1({ tokens: base({ restarted: { [NYC]: ago(30) }, unheard: { [NYC]: { g1: ago(20) } } }), modified: { [NYC]: [mod('g1', 0.5)] } });
+  check('a feed that keeps stopping is not started again within the hour; its changes are read all the same', [t.r.gap, tokensIn(t.stateFile)[NYC], t.sync.calls], [false, 'tN', [{ kind: 'events', gids: { g1: 'NYC' } }]]);
+  t = await check1({ tokens: base({ restarted: { [NYC]: ago(61) } }) });
+  check('and then not', t.state.detail, '0 tasks changed');
+  t = await check1({ tokens: base({ heard: { [NYC]: ago(61), [NJ]: ago(59) } }), events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }] } });
+  check('a place an hour quiet is swapped for a fresh one, opened before the old one is read to its end', [t.fetch.calls.filter(c => c.indexOf('/events') === 0), tokensIn(t.stateFile), t.sync.calls],
+    [['/events?resource=' + NYC, '/events?resource=' + NYC + '&sync=tN', '/events?resource=' + NJ + '&sync=tJ'], { [NYC]: 'new-' + NYC, [NJ]: 'tJ' }, [{ kind: 'events', gids: { g1: 'NYC' } }]]);
+  t = await check1({ tokens: base(), modified: { [NYC]: [mod('g1', 0.5)] }, sync: fakeSync({ ok: false, report: { ok: false, aborted: 'down' } }) });
+  check('a read that fails keeps the old marks, so the change is looked for again', [t.r.ok, stateIn(t.stateFile).looked[NYC], stateIn(t.stateFile).unheard], [false, ago(1), undefined]);
   t = await check1({ tokens: { [NYC]: 'tN', [NJ]: 'tJ', lastPlainAt: ago(1) }, events: { [NYC]: [{ data: [ev('g9')], sync: 'tN2' }] }, tasks: { g9: { gid: 'g9', parent: null } } });
   check('a known task with no deal waits for the 15-minute read', [t.r.gap, t.sync.calls.map(c => c.kind), !!stateIn(t.stateFile).plainWaiting], [false, [], true]);
   t = await check1({ db: fakeDb({ asana_tasks: LINKED.filter(c => c.gid !== 'g9') }), tokens: { [NYC]: 'tN', [NJ]: 'tJ', lastPlainAt: ago(1) },

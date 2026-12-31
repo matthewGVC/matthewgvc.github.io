@@ -187,6 +187,7 @@ async function fixNames(o) {
       if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
       await call('PUT', at, { data });
       out.done++;
+      if (o.onSent) { try { o.onSent({ task_gid: f.gid, field: 'name' }); } catch (e) { /* reading it back never fails the rename */ } }
       let note = NOTE;
       if (left.length) note += '; left out: ' + left.join(', ');
       // no comment unless the config says asanaNameFixComment: true: a comment emails every follower of the task, and automatic

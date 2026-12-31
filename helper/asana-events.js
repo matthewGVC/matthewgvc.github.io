@@ -46,6 +46,16 @@
    modified_at, so the plain read would miss them). Checklist ticks and comments
    made while a token was dead wait for the 3:00 full read, as before.
 
+   The feed is not trusted alone (2026-12-31): the app's saved place in New York's feed answered "nothing" to changes a
+   place opened that minute did report, with no 412, and Asana's own guide says events can be missed and to look as well.
+   So each check also asks each project which tasks were modified since the last one it saw (one small GET a project), and
+   reads those too. saved.looked { project: the newest modified_at seen }; saved.unheard { project: { gid: since } } holds
+   what the feed has not named yet. One unheard for QUIET_AFTER means the feed has stopped (acted on once an hour at most, so a feed that keeps stopping never loops): a new place is opened, a plain
+   read catches up, and the log and sync_state's detail say so (for an hour). A place that has heard nothing for REOPEN_AFTER
+   is swapped for a fresh one before it can go stale (the new one is opened first and the old read to its end, so nothing
+   falls between); saved.heard { project: the last event or opening }. What only the feed can tell, a checklist tick or a
+   comment (they don't move modified_at), made while it was stopped waits for the 3:00 full read.
+
    Tokens are saved only after every read the check asked for succeeded. A run
    failed when sync throws, or returns ok false or report.ok false (a stopped or
    partial read returns rather than throws): no token is saved, and sync_state
@@ -64,6 +74,10 @@ const GAP = 'caught up from the last full read';
 const SLOW_AFTER = 3;           // failed checks in a row before the back-off
 const SLOW_EVERY = 10 * 60000;  // then at most one check in 10 minutes
 const PLAIN_EVERY = 15 * 60000; // a plain read for edits to known tasks with no deal waits this long
+
+const QUIET_AFTER = 5 * 60000;  // a change the feed hasn't named by now: Asana says a minute on average
+const REOPEN_AFTER = 60 * 60000;
+const SAY_FOR = 60 * 60000;
 
 function readTokens(file) {
   try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; }
@@ -99,6 +113,10 @@ async function checkEvents(o) {
   const listings = (cfg && cfg.asana && cfg.asana.listings) || {};
   const saved = readTokens(stateFile), next = Object.assign({}, saved);
   const out = { ok: true, gids: {}, gap: false, detail: '' };
+  const log = o.log || (m => console.log(now.toISOString() + ' ' + m));
+  ['looked', 'unheard', 'heard', 'restarted'].forEach(k => { next[k] = Object.assign({}, saved[k]); });
+  const at = now.toISOString(), since = t => now.getTime() - Date.parse(t);
+  const restarted = [];
   let deferred = 0, waitingSince = saved.plainWaiting || null;
   const failures = Number(saved.failures) || 0;
   const lastTry = Date.parse(saved.lastFailedAt);
@@ -111,16 +129,42 @@ async function checkEvents(o) {
     const found = new Map();                                   // gid → market
     for (const market of Object.keys(listings)) {
       const project = listings[market];
-      let token = saved[project] || null;
+      let token = saved[project] || null, expired = false;
+      const named = new Set();
+      const fresh = token && !(since(next.heard[project]) < REOPEN_AFTER) ? (await asana.events(project, null)).sync : null;
       for (let pages = 0; ; pages++) {
         if (pages >= MAX_PAGES) { out.gap = true; break; }
         const r = await asana.events(project, token);
-        if (r.expired) { out.gap = true; next[project] = r.sync; break; }
-        r.events.forEach(e => { const g = taskOf(e); if (g && !found.has(g)) found.set(g, market); });
+        if (r.expired) { out.gap = true; next[project] = r.sync; next.heard[project] = at; expired = true; break; }
+        if (r.events.length) next.heard[project] = at;
+        r.events.forEach(e => { const g = taskOf(e); if (g) named.add(g); if (g && !found.has(g)) found.set(g, market); });
         token = r.sync;
         next[project] = r.sync;
-        if (!r.more) break;
+        if (!r.more) {
+          if (fresh) { next[project] = fresh; next.heard[project] = at; }
+          break;
+        }
       }
+
+      /* and what the project itself says was modified, whether or not the feed named it */
+      const looked = saved.looked && saved.looked[project];
+      const rows = (await asana.get('/tasks', { project, modified_since: looked || at, opt_fields: 'modified_at' }))
+        .filter(t => t && t.gid && t.modified_at && (!looked || Date.parse(t.modified_at) > Date.parse(looked)));
+      next.looked[project] = rows.reduce((m, t) => (Date.parse(t.modified_at) > Date.parse(m) ? t.modified_at : m), looked || at);
+      const unheard = expired ? {} : Object.assign({}, next.unheard[project]);
+      named.forEach(g => { delete unheard[g]; });
+      rows.forEach(t => {
+        const g = String(t.gid);
+        if (!found.has(g)) found.set(g, market);
+        if (!expired && !named.has(g) && !unheard[g]) unheard[g] = at;
+      });
+      if (Object.keys(unheard).some(g => since(unheard[g]) >= QUIET_AFTER) && !(since(next.restarted[project]) < SAY_FOR)) {   // once an hour at most: the changes themselves are read either way
+        next[project] = (await asana.events(project, null)).sync;
+        next.heard[project] = next.restarted[project] = at;
+        next.unheard[project] = {};
+        out.gap = true;
+        restarted.push(market);
+      } else next.unheard[project] = unheard;
     }
 
     /* which of them a deal already has; a subtask counts as its listing */
@@ -164,6 +208,9 @@ async function checkEvents(o) {
     else if (waitingSince) next.plainWaiting = waitingSince;
     saveTokens(stateFile, next);
     out.detail = plain ? GAP : n + (n === 1 ? ' task changed' : ' tasks changed') + (deferred ? ' (' + deferred + ' waiting for the 15-minute read)' : '');
+    if (restarted.length) log('Asana\'s change feed had stopped for ' + restarted.join(' and ') + '; it was started again');
+    const lately = Object.keys(listings).filter(m => since(next.restarted[listings[m]]) < SAY_FOR);
+    if (lately.length) out.detail += '; Asana\'s change feed had stopped for ' + lately.join(' and ') + ' and was started again';
   } catch (e) {
     out.ok = false;
     out.detail = (e && e.message) || String(e);
@@ -182,4 +229,4 @@ async function checkEvents(o) {
   return out;
 }
 
-module.exports = { checkEvents, taskOf, PLAIN_EVERY };
+module.exports = { checkEvents, taskOf, PLAIN_EVERY, QUIET_AFTER, REOPEN_AFTER };

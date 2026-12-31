@@ -50,6 +50,7 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .dv-date:hover,.dv-date[aria-expanded="true"]{text-decoration:underline}
 .dv-date:disabled{cursor:default;text-decoration:none;opacity:.6}
 .dv-date:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.st-said .dv-br{flex-basis:100%}
 .dv-form{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:6px 0 16px 14px;font-size:14px;font-weight:400}
 .card > .dv-form,.g-one .dv-form,.dv-tr .dv-form{padding-left:0}
 .dv-f{display:grid;gap:4px;min-width:0}

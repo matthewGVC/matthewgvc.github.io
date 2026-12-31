@@ -142,7 +142,7 @@
       var late = g.rows.filter(function (t) { return B.statusOf(t, today) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
       var now = g.rows.some(function (t) { return t === next || (t.startOn && t.startOn <= today); });
       var word = late ? late + ' late' : (g.rows.length > 3 || !end ? plural(g.rows.length, 'step') : '') + (end ? (g.rows.length > 3 ? ', due ' : 'due ') + day(W, end) : '');
-      return band(g.phase, g.phase, word, late, !g.rows.some(function (t) { return JP.devEdit && JP.devEdit.isOpen(t.gid); }) && shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
+      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
     }).join('');
     return '<div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'step') + '">' +
       (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + (open.every(function (t) { return !t.dueOn || Date.parse(t.dueOn) < t0; }) ? '' : ticks) + '</div></div>' + body : '') +
@@ -297,7 +297,10 @@
     function wireSchedule() {
       var card = $('schedCard');
       if (!card) return;
-      if (JP.devEdit) JP.devEdit.wire(card, ctx, redrawSchedule, function () { view.status = 'all'; view.section = ''; view.q = ''; });
+      if (JP.devEdit) JP.devEdit.wire(card, ctx, redrawSchedule, function (gid, clear) {   // a step's form is about to open: its phase opens with it
+        if (clear) { view.status = 'all'; view.section = ''; view.q = ''; }
+        phases(B.workItems(ctx.row.schedule).filter(function (t) { return !t.completed; }), ctx.row.schedule.tasks || []).forEach(function (g) { if (g.phase != null && g.rows.some(function (t) { return t.gid === gid; })) view.shut[g.phase] = false; });
+      });
       if (JP.stepAsk && ctx.row.schedule) JP.stepAsk.wire(card, ctx, redrawSchedule);
       card.querySelectorAll('[data-phase]').forEach(function (b) {
         b.addEventListener('click', function () {

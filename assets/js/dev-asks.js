@@ -46,7 +46,7 @@
     unclear: 'Asana has a task that may be this one already. Nothing was made. Ask Matt',
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
     noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
-    half: 'the house is in TJ New Dev now, but its details were not filled in. Ask again to finish it',
+    half: 'the house is in TJ New Dev now, but its details were not filled in. Press it again to finish',
     halfLine: 'only part of it was saved. Look at what Asana has now',
     cap: 'that is all the changes for today. Try tomorrow, or change it in Asana',
     count: 'today\'s count of changes could not be read. Nothing was changed. Tell Matt',
@@ -96,7 +96,7 @@
     if (!own(KEYS, kind) || !v || typeof v !== 'object') return SAID['bad value'];
     if (Object.keys(v).some(function (k) { return KEYS[kind].indexOf(k) === -1; })) return SAID['bad value'];
     if (kind === 'dates') return badDates(v, today);
-    if (kind === 'step') return badName(v.name) || (blank(v.parentGid) === blank(v.section) ? 'Choose where it goes.' : null) || badDates(v, today);
+    if (kind === 'step') return badName(v.name) || (blank(v.parentGid) === blank(v.section) ? 'Choose what it goes under.' : null) || badDates(v, today);
     if (kind === 'house') return blank(v.lot) || v.lot === 1 || v.lot === 2 ? null : SAID['bad value'];
     if (kind === 'line' && !Object.keys(v).length) return 'Nothing has changed.';
     if (kind === 'newline') {
@@ -115,17 +115,21 @@
   /* only a sentence of ours is ever shown */
   function failed(kind, error) {
     var e = String(error || ''), known = Object.keys(SAY).some(function (k) { return SAY[k] === e; });
-    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? 'Not finished: ' : 'Not saved: ') + (known ? e : SAY.maybe) + '.';
+    // what may have gone through is never called "not saved"
+    if (e === SAY.halfLine) return 'Only part of it was saved. Look at what Asana has now.';
+    if (e === SAY.maybeAdded) return 'Asana did not answer, so it may have been added. Try again: it won\'t be added twice.';
+    if (!known || e === SAY.maybe) return 'Asana did not answer, so it may have been changed. Check Asana.';
+    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? (e === SAY.half ? 'Not finished: ' : 'Not made: ') : 'Not saved: ') + e + '.';
   }
 
   function question(kind, o) {
     o = o || {};
-    if (kind === 'dates') return 'Change this in Asana? The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
-    if (kind === 'step') return 'Add this step in Asana? Nobody is assigned to it.';
-    if (kind === 'house') return (o.line ? 'Put this house in TJ New Dev in Asana? Its pipeline task is used, so there is only one.' : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
+    if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
+    if (kind === 'step') return 'This adds the step in Asana, with nobody assigned to it.';
+    if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
-    if (kind === 'newline') return 'Add this to Asana\'s pipeline list?';
-    return LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'Change this in Asana\'s pipeline list?';
+    if (kind === 'newline') return 'This adds it to Asana\'s pipeline list.';
+    return LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.';
   }
 
   function switchHas(row, kind, market, now) {

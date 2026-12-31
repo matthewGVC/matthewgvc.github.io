@@ -258,7 +258,7 @@
       var none = function (w) { return '<div class="empty"><b>Nothing ' + w + '</b>' + (f.market ? '<button class="b" type="button" data-clear>Show every market</button>' : '') + '</div>'; };
       var body = on === 'under' ? (under.length ? '<ul class="rss" data-turn>' + under.map(function (it) { return item(it, 'under'); }).join('') + '</ul>' : none('is under way')) + listedHtml(all('listed'))
         : lines.length ? '<ul class="card nd-lns" data-collapse="off">' + lines.map(function (r) { return phoneLine(r, 'pipeline'); }).join('') + '</ul>' : none('is in the pipeline');
-      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add>Add to the pipeline</button>';
+      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + '>Add to the pipeline</button>';
       return body + FOLDED.map(function (k) {
         var list = all(k[0]);
         return list.length ? '<details class="card nd-fold" data-group="' + k[0] + '" data-collapse="off"><summary>' + k[1] + ' <span class="n">' + list.length + '</span></summary><ul>' + list.map(function (it) { return item(it, k[0]); }).join('') + '</ul></details>' : '';
@@ -366,15 +366,18 @@
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
       $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
-      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAddHost').innerHTML = E ? E.add() : '';
+      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); $('ndAddHost').innerHTML = E ? E.add() : '';
       if (SK) SK.done($('ndList'));
     }
-    /* drawn again after a change here: the folds stay as they were */
+    /* drawn again after a change here: the folds stay as they were, and so does the focus, with its place in a box being typed in */
     function redraw() {
+      var on = document.activeElement, id = on && host.contains(on) ? on.id || (on.dataset.pe ? 'pe:' + on.dataset.pe : '') : '', at = null; try { at = on.selectionStart; } catch (e) { /* a date has none */ }
       var open = [].map.call($('ndList').querySelectorAll('details[open]'), function (d) { return [((d.closest('.nd-state') || {}).dataset || {}).state, d.dataset.group]; });
       render();
       $('ndList').querySelectorAll('details').forEach(function (d) { var s = ((d.closest('.nd-state') || {}).dataset || {}).state; if (open.some(function (x) { return x[0] === s && x[1] === d.dataset.group; }) || d.querySelector('.pe-form')) d.open = true; });
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
+      var x = !id ? null : id.indexOf('pe:') === 0 ? host.querySelector('[data-pe="' + id.slice(3) + '"]') : document.getElementById(id);
+      if (x && x !== document.activeElement) { x.focus({ preventScroll: true }); try { if (typeof at === 'number') x.setSelectionRange(at, at); } catch (e) { /* the same */ } }
     }
     /* a link to one pipeline line (#line-<id>, from the search): its group opened, the line on screen and focused. On the board
        already, a search or market that hides the line is cleared first */

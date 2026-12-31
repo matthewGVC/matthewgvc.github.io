@@ -3812,7 +3812,7 @@ function part(n) {
             await x.ctx.close();
           }
           return out;
-        })(), [[0, 3, 0], [0, 1, 0], [0, 2, 0]]);
+        })(), [[0, 3, 0], [0, 1, 0], [0, 3, 0]]);
       check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 10 minutes old still draws it (a margin for a slow run)',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
           await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);

@@ -219,7 +219,7 @@ function createWriter(o) {
     if (town && v.town && !GP.sameTown(town, v.town)) return 'no';
     const side = show(t, 'Deal Side'), m = inside(t, o.asana.listings.NJ);
     if (side && /^buy side$/i.test(side.trim())) return 'no';   // our own purchase of the land
-    if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented', 'Off market'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there
+    if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there; one off the market may be this one, so a person looks
     if (v.lot === null || v.lot === undefined) return a.unit || !same ? 'unsure' : 'yes';
     const lot = lotIn(a.unit); return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same ? 'yes' : 'unsure';
   }
@@ -234,6 +234,9 @@ function createWriter(o) {
     const mine = all.filter(g => lines.get(g) === String(v.lot)); if (mine.length > 1) throw stop(S.unclear);
     return mine[0] || null;
   }
+  /* was this house left half done by an earlier try? Then asking again finishes its name and details too */
+  const leftHalf = async a => (await db.select('dev_asks', { kind: 'house', dev_project_id: a.dev_project_id, status: 'failed' }, 'value,error', { order: 'asked_at.desc', limit: OPEN_CAP }))
+    .some(x => (x.error === S.half || x.error === S.maybeAdded) && String((x.value || {}).lot || '') === String(a.value.lot || ''));
   async function house(a) {
     const d = await devOf(a), v = a.value, NJ = String(o.asana.listings.NJ), PIPE = String(o.asana.pipeline), name = D.houseName(v.address, v.lot), line = await ownLine(d, v);
     const near = new Map();
@@ -259,7 +262,7 @@ function createWriter(o) {
       const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
       if (t.completed || !inside(t, PIPE)) throw stop(S.unclear, await like(t));
       const open = want.list.filter(x => blank(onTask(t, x.field)));
-      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && open.some(x => x.must);
+      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || await leftHalf(a));
       if (m && !half) throw stop(S.there, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
       if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));
@@ -267,9 +270,11 @@ function createWriter(o) {
         const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }));
         if (sent === null) { let now; try { now = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } if (!inside(now, NJ)) throw stop(S.maybeAdded); }
       }
-      let ok; try { ok = await call('PUT', at, { data: { name, custom_fields: valuesOf(open) } }); } catch (e) { ok = null; }
-      if (!ok) { try { ok = await call('GET', at); } catch (e) { ok = null; } }
-      if (!ok || !inside(ok, NJ) || want.list.some(x => x.must && blank(onTask(ok, x.field)))) throw stop(S.half);
+      // its name and its blanks: part of the write above, or the one write when it was in TJ New Dev already
+      const fill = () => call('PUT', at, { data: { name, custom_fields: valuesOf(open) } });
+      let ok; if (m) ok = await send(a, fill); else { try { ok = await fill(); } catch (e) { ok = null; } }
+      if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } }
+      if (!inside(ok, NJ) || !D.sameName(ok.name, name) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half);
       await keepLine(row(line));
       return out(line, 'line');
     }
@@ -327,7 +332,9 @@ function createWriter(o) {
       const lost = (await db.select('dev_asks', { kind: 'newline', market: a.market, status: 'failed', error: S.maybeAdded }, 'label,sent_at', { order: 'asked_at.desc', limit: OPEN_CAP })).filter(x => x.sent_at && D.sameName(x.label, v.name));
       const hit = lost.map(x => madeSince(there, x.sent_at)[0]).filter(Boolean)[0];
       if (!hit) throw stop(S.there);
-      await keep(String(hit.gid)); return Object.assign(added(hit, true), { townLeftOut });
+      // found: the board has what Asana has, not what was asked for this time
+      let now = null; try { const t = await call('GET', '/tasks/' + enc(hit.gid) + '?opt_fields=' + LINE_READ); now = lineOf(t); await keepLine({ asana_gid: String(hit.gid), name: t.name, section: now.section, state: a.market, units: now.units, est_listing: now.est, done: false, touched_at: iso(), gone_at: null }, true); } catch (e) { now = null; }
+      return Object.assign(added(hit, true), now || {});
     }
     if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
     if (town) fields[F.town] = town;
@@ -359,12 +366,14 @@ function createWriter(o) {
   }
 
   const DO = { dates, step, house, line, newline };
+  const late = a => (a.kind === 'dates' || a.kind === 'line' ? S.maybe : S.maybeAdded);
   async function work(a) {
     if (!DO[a.kind]) return failed(a, S.dark);
     let result;
     try { result = await DO[a.kind](a); }
     catch (e) {
       if (!e.say) log('dev asks: ' + a.kind + ' stopped: ' + e.message);
+      if (!e.say && a.sent_at) return failed(a, late(a));   // it had gone to Asana: never "nothing was changed"
       const pages = /more than \d+ pages/.test(e.message);
       return failed(a, e.say || (pages ? S.long : refused(e) ? whyRefused(e) : S.away), e.result);
     }
@@ -377,7 +386,7 @@ function createWriter(o) {
       if (mine.has(a.id)) continue;
       mine.add(a.id);
       try {
-        if (a.status === 'working') { await settle(a).catch(e => (e.say || refused(e) ? failed(a, a.kind === 'dates' || a.kind === 'line' ? S.maybe : S.maybeAdded) : Promise.reject(e))); continue; }
+        if (a.status === 'working') { await settle(a).catch(e => (e.say || refused(e) || !(clock() - Date.parse(a.asked_at) < D.WAIT_MS) ? failed(a, late(a)) : Promise.reject(e))); continue; }
         if (!(clock() - Date.parse(a.asked_at) < D.WAIT_MS)) { await failed(a, S.old); continue; }
         if (!allowed(a)) { await failed(a, S.dark); continue; }
         const got = (await db.update('dev_asks', { id: a.id, status: 'waiting' }, { status: 'working', started_at: iso() }))[0];

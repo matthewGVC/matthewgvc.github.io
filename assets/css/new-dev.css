@@ -152,6 +152,11 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
   .nd-row > .pic{top:calc(50% - 30px)}
   .nd-units,.nd-done,.nd-err{padding-top:0}
 }
+@media (min-width:721px){
+  .nd-name .pe-btn{min-height:28px}
+  .nd-row:has(.nd-name a):has(.pe-under)::after{top:42px}   /* a form is open under the row: its arrow and photo stay by its name */
+}
+@media (min-width:1312px){.nd-row:has(.pe-under) > .pic{top:16px}}
 @media (max-width:1311px){   /* a row with its picture needs this much for one line beside the side panel and a scrollbar */
   .nd-row{grid-template-columns:minmax(140px,1fr) minmax(280px,3fr) minmax(90px,.8fr);}
   /* the name takes the whole first line, so the pipeline's words (section, target, age) sit on one line under the name and town, not wrapped in a narrow column beside the lifeline */

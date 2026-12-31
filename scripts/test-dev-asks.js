@@ -13,7 +13,7 @@ check('dates that are not', [{ start: null, due: '2027-02-31' }, { start: '2027-
 check('the last day allowed', bad('dates', { start: null, due: '2036-12-31' }), null);
 check('a step that is fine', [bad('step', { name: 'Order tile', parentGid: '1' }), bad('step', { name: 'Order tile', section: '3. Construction', due: '2027-02-05' })], [null, null]);
 check('a step that is not', [{ name: '  ', parentGid: '1' }, { name: 'x'.repeat(201), parentGid: '1' }, { name: 'a' }, { name: 'a', parentGid: '1', section: 's' }, { name: 'a', parentGid: '1', start: '2027-01-01' }].map(v => bad('step', v)),
-  ['Give it a name.', 'That name is too long.', 'Choose where it goes.', 'Choose where it goes.', 'A start needs a due date too.']);
+  ['Give it a name.', 'That name is too long.', 'Choose what it goes under.', 'Choose what it goes under.', 'A start needs a due date too.']);
 check('a house\'s lot', [null, 1, 2, 3, '1'].map(lot => bad('house', { lot })), [null, null, null, D.SAID['bad value'], D.SAID['bad value']]);
 check('a house takes no address from the page', bad('house', { lot: 1, address: '1 Sample St' }), D.SAID['bad value']);
 check('a line that is fine', [bad('line', { section: 'DD/Approvals' }), bad('line', { est: null }), bad('line', { units: 12, est: '2027-05-01' })], [null, null, null]);
@@ -24,9 +24,9 @@ check('a kind nobody knows', bad('price', {}), D.SAID['bad value']);
 
 check('the database\'s refusals, the longer one first', [D.said({ message: 'not your market' }), D.said('not allowed'), D.said('boom')], [D.SAID['not your market'], D.SAID['not allowed'], 'It couldn\'t be sent. Try again.']);
 check('a failure: only our own sentences are shown', [D.failed('dates', D.SAY.changed), D.failed('step', D.SAY.there), D.failed('line', 'HTTP 500 at /tasks/1')],
-  ['Not saved: Asana has something newer. Nothing was changed.', 'Not added: it is in Asana already. Nothing was added.', 'Not saved: Asana did not answer. Check Asana.']);
+  ['Not saved: Asana has something newer. Nothing was changed.', 'Not added: it is in Asana already. Nothing was added.', 'Asana did not answer, so it may have been changed. Check Asana.']);
 check('a line leaving the open list says so', [D.question('line', { section: 'Graveyard' }), D.question('line', { section: 'Active' })],
-  ['Move this to Graveyard in Asana\'s pipeline list? It leaves the open list here.', 'Change this in Asana\'s pipeline list?']);
+  ['Move this to Graveyard in Asana\'s pipeline list? It leaves the open list here.', 'This changes Asana\'s pipeline list.']);
 check('a house says who hears of it, with a line and without', [true, false].map(line => /adds New Jersey's people to it, and they may get a notice\.$/.test(D.question('house', { line }))), [true, true]);
 const words = Object.values(D.SAY).concat(Object.values(D.SAID), D.KINDS.map(k => D.question(k)), D.question('house', { line: true }));
 check('no sentence says helper or DE, or uses a dash', words.filter(s => /helper|\bDE\b|[–—]/i.test(s)), []);
@@ -166,6 +166,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   await s.w.run(); check('with the off file nothing is sent', [s.A.sent, s.row().error], [[], D.SAY.dark]); fs.unlinkSync(path.join(s.home, OFF_FILE)); check('and without it, on again', await word(), 'on:dates:NJ');
   s = set({ asks: [{ value: V, seen: SEEN }] }); fs.writeFileSync(path.join(s.home, 'dev-asks-dates.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.dates })); await s.w.run(); check('the day\'s cap', [s.A.sent, s.row().error], [[], D.SAY.cap]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); fs.writeFileSync(path.join(s.home, 'dev-asks-dates.json'), '{'); await s.w.run(); check('a damaged count stops', [s.A.sent, s.row().error], [[], D.SAY.count]);
+  s = set({ asks: [{ value: V, seen: SEEN, status: 'working', sent_at: new Date(NOW - 700000).toISOString(), asked_at: new Date(NOW - 700000).toISOString() }] }); s.A.down = true; await s.w.run(); check('half done for ten minutes and Asana still away: it ends, and says check Asana', [s.row().status, s.row().error], ['failed', D.SAY.maybe]);
   s = set({ asks: [{ value: V, seen: SEEN }, Object.assign({}, N)] }); await Promise.all([s.w.run(), s.w.run()]); check('two looks at once: each ask sent once', [s.A.sent.length, s.row(0).status, s.row(1).status], [2, 'done', 'done']);
 
   /* ---------- 3. a house's own task, and the pipeline's lines ---------- */
@@ -223,6 +224,14 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   check('...no second task, and the board\'s line has its name', [Object.keys(s.X.T), s.row().result.used, s.db.tables.dev_pipeline[0].name], [['l1'], 'line', '12 Oak St']);
   s = world([L1], [H(null)], { dev: DEV1 }); s.X.how = m => (m === 'PUT' ? 500 : 'ok'); await s.w.run(); check('added, but its details refused: half finished', [s.row().status, s.row().error], ['failed', D.SAY.half]);
   s.X.how = null; s.put(H(null)); await s.w.run(); check('...asked again: only the details', [s.row(1).status, s.X.sent.map(x => x[0] + ' ' + x[1])], ['done', ['POST /tasks/l1/addProject', 'PUT /tasks/l1', 'PUT /tasks/l1']]);
+  // the review's cases: the finishing write is counted and stamped, and done only with the name and every detail there
+  const HALF = () => Object.assign({}, L1, { in: { [PIPE]: 'im', [NJ]: 'nd' } });
+  s = await play([HALF()], [H(null)], { dev: DEV1 }); check('finishing a half-done house counts for the day, and is stamped as sent', [s.row().status, count(s, 'new'), !!s.row().sent_at, s.X.sent.length], ['done', 1, true, 1]);
+  s = world([HALF()], [H(null)], { dev: DEV1 }); fs.writeFileSync(path.join(s.home, 'dev-asks-new.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.new })); await s.w.run(); check('...and stops at the day\'s five', [s.X.sent, s.row().error], [[], D.SAY.cap]);
+  const FULL1 = Object.assign({}, L1, { f: Object.assign({}, FULL, { ftown: undefined }) });
+  s = world([FULL1], [H(null)], { dev: DEV1 }); s.X.how = m => (m === 'PUT' ? 400 : 'ok'); await s.w.run(); check('its name refused: never done, and the board keeps Asana\'s name', [s.row().status, s.row().error, s.X.T.l1.name], ['failed', D.SAY.half, 'Oak House']);
+  s.X.how = null; s.put(H(null)); await s.w.run(); check('...asked again: its name and the rest are finished', [s.row(1).status, s.X.T.l1.name, s.X.T.l1.f.ftown], ['done', '12 Oak St', 'o:Rumson']);
+  s = world([L1], [H(null)], { dev: DEV1 }); s.X.how = m => { if (m !== 'PUT') return 'ok'; s.X.down = true; return 'lost'; }; await s.w.run(); check('no answer and no reading it back: said as not known, never as blank', s.row().error, D.SAY.maybeAdded);
   s = world([L1], [H(null)], { dev: DEV1 }); s.X.how = (m, p) => (/addProject/.test(p) ? 'landed' : 'ok'); await s.w.run(); check('no answer to the add, but it landed: finished', s.row().status, 'done');
 
   const TWO = { label: '304 Union Ln', slug: '304-union-ln', facts: { kind: 'sfh' } }, U = (gid, n, o) => Object.assign({ gid, name: '304 Union Ave (House ' + n + ')', in: { [PIPE]: 'im' }, f: {} }, o);
@@ -236,6 +245,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   const likeOf = async (o, t) => (await play([Object.assign({ gid: '55', name: '12 Oak Ave', in: IN }, t)], [H(null)], o)).row().result;
   check('...and what stopped it is handed back, with its page here where it has one', [await likeOf(), await likeOf({ lines: [{ asana_gid: '55' }] }), await likeOf({ props: [{ asana_gid: '55', slug: '12-oak-ave' }] }, { name: '12 Oak St' })],
     [{ like: { gid: '55', name: '12 Oak Ave' } }, { like: { gid: '55', name: '12 Oak Ave', line: true } }, { like: { gid: '55', name: '12 Oak St', listing: '12-oak-ave' } }]);
+  check('one off the market may be this one: a person looks', await near([{ gid: 'x', name: '12 Oak St', in: { [NJ]: 'act' }, f: { fst: 'o:Temporarily Off Market' } }], null).then(x => x[0]), 0);
   check('another number, or another street that starts the same', [await near([{ gid: 'x', name: '14 Oak Ave', in: IN }], null), await near([{ gid: 'x', name: '12 Oak Hill Ave', in: IN }], null), await near([{ gid: 'x', name: '12 Oak Ave (House 2)', in: IN }], 1)].map(x => x[0]), [1, 1, 1]);
   check('not this house: the other lot, another town, our own purchase, one completed, a duplicate', [await near([{ gid: 'x', name: '12 Oak St (House 2)', in: IN }], 1), await near([{ gid: 'x', name: '12 Oak St, Brielle', in: IN }], null), await near([{ gid: 'x', name: '12 Oak St', in: { [NJ]: 'act' }, f: { fside: 'o:Buy Side' } }], null), await near([{ gid: 'x', name: '12 Oak St', in: IN, completed: true }], null), await near([{ gid: 'x', name: '[Duplicate] 12 Oak St', in: IN }], null)].map(x => x[0]), [1, 1, 1, 1, 1]);
   check('its line says something else (For Rent), has another street, or its lot isn\'t known: nothing sent', [await near([Object.assign({}, L1, { f: { fsr: 'o:For Rent' } })], null, { dev: DEV1 }), await near([{ gid: 'l1', name: '9 Elm St', in: { [PIPE]: 'im' } }], null, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] }), await near([L1], 1, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] })], [[0, D.SAY.unclear], [0, D.SAY.unclear], [0, D.SAY.unclear]]);
@@ -264,6 +274,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = await play([LN({ name: 'sample  point' })], [NW()]); check('the same name in that state', [s.X.sent, s.row().error], [[], D.SAY.there]);
   s = await play([LN({ f: { fstate: 'o:New Jersey' } })], [NW({ town: 'Nowhere' })]); check('the same name in the other state is another; a town Asana lacks is named', [s.X.sent.length, s.row().result], [1, { gid: 'n900', townLeftOut: 'Nowhere' }]);
   s = world([], [NW()]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); s.X.down = false; s.X.how = null; s.put(NW()); await s.w.run(); check('may have been added, asked again: found, sent once, on the board', [s.row().error, s.row(1).result.found, s.X.sent.length, s.db.tables.dev_pipeline.length], [D.SAY.maybeAdded, true, 1, 1]);
+  s = world([], [NW()]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); s.X.down = false; s.X.how = null; s.put(NW({ section: 'Active', units: 99 })); await s.w.run();
+  check('found with other details asked for: the board and the answer have what Asana has', [[s.row(1).result.section, s.row(1).result.units], s.db.tables.dev_pipeline.map(l => [l.section, l.units])], [['Imminent', 8], [['Imminent', 8]]]);
   s = world([], [NW()]); fs.writeFileSync(path.join(s.home, 'dev-asks-new.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.new })); await s.w.run(); check('five new tasks a day', [s.X.sent, s.row().error], [[], D.SAY.cap]);
   homes.forEach(h => fs.rmSync(h, { recursive: true, force: true }));
 

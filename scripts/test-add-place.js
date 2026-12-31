@@ -931,18 +931,23 @@ function part(n) {
     // asked for earlier and not there yet: seen again when the page is opened again
     const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: '2027-01-05' })[0], x);
     await go({ requests: [was({ id: 'a1', asked_at: ago(1), status: 'waiting', step: null }), was({ id: 'a2', asked_at: ago(2), unit: '5B', status: 'failed', step: null, message: 'Asana is busy. Nothing was made. Try again in a few minutes.' }),
-      was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' })] });
-    check('pitch: one still waiting and one that failed are named; a finished, an old, a since-made and another market\'s are not', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.textContent)), ['1 Test St, 4A \u00b7 Pitch, waiting', '1 Test St, 5B \u00b7 Pitch, not finished']);
+      was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' }),
+      was({ id: 'a7', asked_at: ago(5), unit: '9F', status: 'failed', message: 'This address is already a pitch.' }), was({ id: 'a8', asked_at: ago(6), unit: '10G', status: 'failed', step: 'sending', message: 'x' }), was({ id: 'a9', asked_at: ago(90), unit: '11H', status: 'waiting' })] });
+    check('pitch: one still waiting and one that failed are named; a finished, an old, a since-made, one that was here already and another market\'s are not; one still waiting stays however old', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.textContent)), ['1 Test St, 4A \u00b7 Pitch, waiting', '1 Test St, 5B \u00b7 Pitch, not finished', '1 Test St, 10G \u00b7 Pitch, not finished', '1 Test St, 11H \u00b7 Pitch, waiting']);
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-asked-' + w + '.png', fullPage: true }); }
     await p.setViewportSize({ width: 390, height: 844 });
     check('pitch: 390 px: they fit, 44 px high', await p.evaluate(() => [document.documentElement.scrollWidth <= document.documentElement.clientWidth, [...document.querySelectorAll('#apAsked button')].every(e => e.getBoundingClientRect().height >= 43.5)]), [true, true]);
     await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps');
     check('pitch: the failed one says why', /Asana is busy/.test(await text(p, '#apSteps')), true);
     await p.click('#apAgain');
-    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 2, 0]);
+    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 4, 0]);
+    for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
+      await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
+      check('pitch: ' + what + ' opened from the list has a way back, to an empty form', [back, await p.inputValue('#apAddress'), t.writes.length], ['Back to the form', '', 0]);
+    }
     await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');
-    check('pitch: the waiting one is followed to its page, then leaves the list', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask)), ['a2']);
+    check('pitch: the waiting one is followed to its page, then leaves the list', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask).sort()), ['a2', 'a8', 'a9']);
     await t.ctx.close();
 
     // the switch can't be read: said, never a page with the choice just missing

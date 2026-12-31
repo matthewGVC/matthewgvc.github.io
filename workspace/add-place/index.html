@@ -296,19 +296,23 @@
     var fresh = freshHtml(s);
     return sure ? fresh : '<div class="ap-ways"><a class="b primary" id="apOpenIt" href="' + esc(jobHref(s.listing)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(s.listing.label || 'the listing') + '</a><p>' + (s.pitch ? 'When it\'s won, say so on its page.' : 'To carry on with the listing that is here.') + '</p>' + fresh + '</div>';
   }
-  function ready(w, s) { return !preview && !!w.path && !s && !unitAsk() && (!starting() || (!!f.lead && !noTown())); }
+  function ready(w, s) { return !preview && !pitchOff() && !!w.path && !s && !unitAsk() && (!starting() || (!!f.lead && !noTown())); }
+  /* a pitch was chosen, or is being tried again, and pitches can't be added right now: it never turns into a listing by itself */
+  function pitchOff() { return !req && f.pitch && starting() && !canPitch(); }
+  var peek = false;   // the request on screen was opened from the list, so there is a way back to the form
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
   function unitAsk() { var h = home(); return h.clash ? 'clash' : h.maybe ? 'maybe' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
+    if (k === 'odd' && h.address.indexOf(',') !== -1) return '<p class="ap-need">Only the street goes in the address.' + (townAsked() ? ' Put the town in the Town box.' : '') + '</p>';
     if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse.</p>';
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? 'Settle the unit first.' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? 'Settle the unit first.' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
   function askedHtml() {
@@ -319,8 +323,8 @@
   // the request on screen, as it stands now, in that list
   function keepAsked() {
     if (!req || req.start_listing !== true) return;
-    asked = asked.filter(function (r) { return r.id !== req.id; });
-    if (ASK.open(req) || req.status === 'failed') asked.unshift(req);
+    asked = asked.filter(function (r) { return r.id !== req.id && ASK.homeKey(r) !== ASK.homeKey(req); });
+    if (ASK.missing(req)) asked.unshift(req);
   }
   function formHtml() {
     var w = plan(), needTown = townAsked(), on = starting(), pitch = pitching(), house = on && MK.townMatters(f.market), s = stopNow(), ways = waysHtml(s), here = !!(s && s.listing);
@@ -328,7 +332,7 @@
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         mine.map(function (c) { return '<button type="button" id="apMkt' + c + '" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
     var what = !canStart() ? (unsure ? '<p class="ap-need" id="apUnsure">Couldn\'t check whether a listing or a pitch can be added right now. Reload this page to try again. You can still ask for only a folder.</p>' : !onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings and pitches are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for only a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
-        '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + (!f.only && !pitch) + '">A new listing</button>' +
+        '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + (!f.only && !pitch && !pitchOff()) + '">A new listing</button>' +
         (canPitch() ? '<button type="button" id="apWhatPitch" data-only="" data-pitch="1" aria-pressed="' + pitch + '">A pitch</button>' : '') + '<button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Only a Drive folder</button></div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
         '<button type="button" id="apSale" data-type="resale" aria-pressed="' + (f.type === 'resale') + '">Sale</button><button type="button" id="apRental" data-type="rental" aria-pressed="' + (f.type === 'rental') + '">Rental</button></div></div>';
@@ -398,7 +402,8 @@
     var dup = failed && EXISTS.test(req.message || '') ? (stopOf() || {}).listing : null;
     if (dup) tail += '<a class="b primary" id="apListing" href="' + esc(jobHref(dup)) + '">' + GVC_ICON('arrow') + 'Open ' + esc(dup.label || 'the listing') + '</a>';
     var unknown = failed && req.step === 'sending';   // the task may have been made: nothing here asks again
-    if ((!open || slow) && !unknown) tail += '<button class="b' + (failed && !dup ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : FR.isPitch(req) ? 'Add another' : 'Start another') + '</button>';
+    if (peek && (unknown || (open && !slow))) tail += '<button class="b ghost" type="button" id="apAgain">Back to the form</button>';
+    else if ((!open || slow) && !unknown) tail += '<button class="b' + (failed && !dup ? ' primary' : ' ghost') + '" type="button" id="apAgain">' + (failed ? 'Try again' : FR.isPitch(req) ? 'Add another' : 'Start another') + '</button>';
     return { bad: failed, status: req.status, tail: tail + '</div>',
       title: '<b>' + (failed ? 'Not finished' : pitch ? (made ? 'Pitch ready' : 'Adding the pitch') : made ? 'Listing ready' : 'Starting the listing') + '</b>: ' + esc(placeSaid()),
       lines: FR.stepsOf(req).map(function (s, i) {
@@ -497,7 +502,7 @@
       var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]'), wh = e.target.closest('[data-only]'), sg = e.target.closest('[data-sug]');
       var aq = e.target.closest('[data-ask]'), old = aq && asked.filter(function (r) { return String(r.id) === aq.dataset.ask; })[0];
       if (old) {   // the form holds what was asked for too, so Try again starts from it
-        req = old; slow = false; copied = ''; err = ''; split = '';
+        req = old; peek = true; slow = false; copied = ''; err = ''; split = '';
         Object.assign(f, { market: old.market, type: old.type, address: old.address, unit: old.unit || '', town: old.town || '', lead: old.point_person || '', only: false, pitch: FR.isPitch(old), on: old.pitch_on || '' });
         paint(); land(); follow(); return;
       }
@@ -518,10 +523,10 @@
         return;
       }
       if (e.target.closest('#apAgain')) {
-        var failed = req && req.status === 'failed';
+        var failed = req && req.status === 'failed' && req.step !== 'sending';   // one that may have made its task is never the next ask's start
         keepAsked();
         if (timer) { clearInterval(timer); timer = null; }
-        req = null; freshFor = null; copied = ''; slow = false;
+        req = null; peek = false; freshFor = null; copied = ''; slow = false;
         if (!failed) f.address = f.unit = f.town = f.lead = f.on = split = '';
         paint(); return;
       }

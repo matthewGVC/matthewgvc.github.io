@@ -797,6 +797,11 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('pitch: and still named when its row comes later', [kept, TQ.folder_requests[0].status, TQ.folder_requests[0].result.pointLeftOut, fq.posts().length], [PERSON, 'done', PERSON, 2]);
       const T6 = tables(), f6 = asanaFake(), slow = await go(P(), T6, f6, { sync: { nothing: true } }), was6 = [slow.req.status, slow.req.step];
       T6.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await slow.m.finishTasks(); guard.on = false;
+      { const TA = tables(), fa = asanaFake(), ra = await go(P(), TA, fa, { sync: { nothing: true } });
+        TA.properties.push(Object.assign(row('Archived').properties[0], { asana_gid: 'g-new', stage_source: 'Matt' })); guard.on = true; await ra.m.finishTasks(); guard.on = false;
+        check('pitch: its row comes later and is one archived here: said, never "ready"', [TA.folder_requests[0].status, TA.folder_requests[0].message], ['failed', 'Its task is in Asana, but this pitch was archived here. Ask Matt to bring it back.']);
+        const TD = tables(), fd = asanaFake(); await run(drive(), TD, { market: 'NYC', address: '1 Test St', unit: '4A' }); TD.folder_requests.length = 0; TD.places.forEach(x => { x.dev_project_id = 'dv'; }); const rd = await go(P(), TD, fd);
+        check('pitch: a home kept under a development is refused as a listing there is, and nothing is sent', [rd.req.status, rd.req.message, fd.posts().length], ['failed', 'Developments and their houses are made by hand.', 0]); }
       const q6 = T6.folder_requests[0]; check('pitch: its row comes later: it waits at the task, then is done with that row, with no folder and no second task', [was6, q6.status, q6.step, q6.listing_id, f6.posts().length, T6.properties[0].drive_folder], [['working', 'task'], 'done', 'listing', 'px', 1, null]);
     }
     // ---- with the folder switch on, the Drive link goes in the create call and is not filled again

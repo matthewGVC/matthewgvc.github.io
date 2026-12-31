@@ -51,6 +51,9 @@ check('...and keeps the unit in it', ['99 West End Avenue #3G, New York, NY 1002
 check('...or asks about it', maybe('99 West End Avenue 3G, New York, NY 10024'), ['99 West End Avenue', '3G']);
 check('...and its town goes to the town, never over one typed', [T('12 Elm St, Rumson, NJ 07760'), T('12 Elm St, Red Bank, New Jersey'), T('12 Elm St, Rumson, NJ', '', 'Wall'), T('200 E Test Rd, Boca Raton, FL 33432', '4')],
   [['12 Elm St', '', 'Rumson'], ['12 Elm St', '', 'Red Bank'], ['12 Elm St', '', 'Wall'], ['200 E Test Rd', '4', 'Boca Raton']]);
+check('...and a unit right before the state is the unit, never the town', [T('200 E Test Rd, Unit B, FL 33432'), T('250 East 99th Street, PHB, NY 10029'), T('435 E57, PH, NY'), T('12 Elm St, Garden, NJ', '', 'Wall'), T('99 W13, Penthouse B, NY')].map(x => x.slice(1).join('|')), ['B|', 'PHB|', 'PH|', 'Garden|Wall', 'Penthouse B|']);
+check('a town written in the address goes to the town when the unit is in its box, never over another one typed', [T('12 Main St, Hoboken', '2'), T('12 Main St, Hoboken', '2', 'hoboken'), T('12 Main St, Hoboken', '2', 'Wall')], [['12 Main St', '2', 'Hoboken'], ['12 Main St', '2', 'Hoboken'], ['12 Main St, Hoboken', '2', 'Wall']]);
+check('a small letter is a unit', [T('12 Main St', 'b'), FR.readsBack(FR.homeTyped({ address: '12 Main St', unit: 'b' }))], [['12 Main St', 'B', ''], true]);
 check('...and a comma that is no city is left alone', T('12 Elm St, Brick'), ['12 Elm St, Brick', '', '']);
 check('nothing typed', T('', '', ''), ['', '', '']);
 

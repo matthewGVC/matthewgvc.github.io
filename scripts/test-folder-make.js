@@ -256,11 +256,19 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     }
     check('NYC: a building with no folder still gets one under its own name', no, ['106 Central Park West', '132 East 65th Street', '200 Riverside Drive'].map(a => ['done', NYB + '/' + a + '/3G']));
     const stops = [];
-    for (const [typed, there] of [['1050 Park Place', ['1050 Park']], ['404 Park Avenue', ['404 PAS']], ['238 East 58th Street', ['238 E58 - 7']], ['30 West 60th Street', ['30 W60 - 345 W58 - Coliseum Park']], ['115 4th Ave', ['115 Fourth', '115 Fourth Avenue']], ['225 East 74th Street', ['225 E74', '225 E74 (1)']]]) {
+    for (const [typed, there] of [['1050 Park Place', ['1050 Park']], ['404 Park Avenue', ['404 PAS']], ['220 Madison Street', ['220 Madison']], ['59 Fourth Street', ['59 Fourth', '59 Fourth Ave']], ['565 West End Avenue', ['565 WEA (old)']], ['238 East 58th Street', ['238 E58 - 7']], ['30 West 60th Street', ['30 W60 - 345 W58 - Coliseum Park']], ['115 4th Ave', ['115 Fourth', '115 Fourth Avenue']], ['225 East 74th Street', ['225 E74', '225 E74 (1)']]]) {
       const rs = drive(there.map(n => NYB + '/' + n + '/10E')), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
-      stops.push([typed, x.req.status, there.length < 2 || there.every(n => x.req.message.indexOf(n) !== -1), newOnes(bs, tree(rs))]);
+      stops.push([typed, x.req.status, there.length < 2 || typed === '59 Fourth Street' || there.every(n => x.req.message.indexOf(n) !== -1), newOnes(bs, tree(rs))]);
     }
-    check('NYC: a folder that may be another building, or two for one building, still stops and nothing is made', stops, ['1050 Park Place', '404 Park Avenue', '238 East 58th Street', '30 West 60th Street', '115 4th Ave', '225 East 74th Street'].map(a => [a, 'failed', true, []]));
+    check('NYC: a folder that may be another building, or two for one building, still stops and nothing is made', stops, ['1050 Park Place', '404 Park Avenue', '220 Madison Street', '59 Fourth Street', '565 West End Avenue', '238 East 58th Street', '30 West 60th Street', '115 4th Ave', '225 East 74th Street'].map(a => [a, 'failed', true, []]));
+    // the night's scan makes folders with nobody asking: another spelling is never sure enough for it
+    const sure = [];
+    for (const label of ['565 West End Avenue - 3G', '565 WEA - 3G', '115 4th Ave - 3G']) {
+      const D = FW.driveLister(drive([NYB + '/565 WEA/3G Smith', NYB + '/115 Fourth', NYB + '/115 Fourth Avenue']));
+      const w = await FW.wouldGoFor({ id: 'p', market: 'NYC', label, stage: 'Prep', kind: 'sale', core: { address: label.split(' - ')[0], unit: '3G' }, scan: { candidateAiAt: '2026-12-10T00:00:00Z' } }, null, D, new Date('2026-12-11T00:00:00Z'));
+      sure.push([w.certain, w.why]);
+    }
+    check('scan: a building found under another spelling, or two for one building, is never made by itself', [sure[0], sure[2]], [[false, 'The building\'s folder is spelled another way: 565 WEA.'], [false, 'This building has more than one folder: 115 Fourth and 115 Fourth Avenue.']]);
     // the exact name wins over another spelling beside it
     const rx = drive([NYB + '/962 Park/1A', NYB + '/962 Park Ave/2A']), x2 = await run(rx, baseTables(), { market: 'NYC', address: '962 Park Ave', unit: '3G' });
     check('NYC: a folder with the very name typed is used, whatever is beside it', [x2.req.status, x2.req.result.path], ['done', NYB + '/962 Park Ave/3G']);

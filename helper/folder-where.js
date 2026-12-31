@@ -154,10 +154,11 @@ const flagsOk = m => !!m && typeof m.needsTownFolder === 'boolean' && typeof m.b
      parentOk the parent is there (for a root parent: it lists at least one entry, so a half-synced one isn't taken)
      building NYC: the building's folder path as the rule names it; buildingExists the one on the drive, or null: the same name, or
               the building's only folder under another spelling ("565 WEA" for "565 West End Avenue")
+     respelled NYC: buildingExists has another spelling: right for a person who asked and sees the path, never certain enough for the scan
      twins    NYC: its folders when there are several under other spellings, so which one can't be told; else [] */
 async function planPlace(D, o, mk) {
   const m = (mk || MK).get(o.market);
-  const out = { ok: false, why: null, path: null, town: o.town || null, rootThere: false, root: null, parent: null, parentOk: false, rootCount: 0, townMissing: false, building: null, buildingExists: null, twins: [] };
+  const out = { ok: false, why: null, path: null, town: o.town || null, rootThere: false, root: null, parent: null, parentOk: false, rootCount: 0, townMissing: false, building: null, buildingExists: null, respelled: false, twins: [] };
   if (!flagsOk(m)) { out.why = 'The folder rule for ' + (o.market || 'this market') + ' isn\'t known here.'; return out; }
   const type = o.type === 'rental' ? 'rental' : 'resale';
   out.root = m.buildingFolders ? NYC_ROOT : type === 'rental' ? m.folders.rental : m.folders.resale;
@@ -179,8 +180,8 @@ async function planPlace(D, o, mk) {
     out.building = NYC_ROOT + '/' + b;
     out.buildingExists = await resolveCI(D, NYC_ROOT, [b]);
     if (!out.buildingExists) {
-      const others = WHERE.sameBuilding(rootNames, o.name);
-      if (others.length === 1) out.buildingExists = NYC_ROOT + '/' + others[0]; else out.twins = others;
+      const others = WHERE.sameBuilding(rootNames, o.name), one = WHERE.buildingAmong(rootNames, o.name);
+      if (one) { out.buildingExists = NYC_ROOT + '/' + one; out.respelled = true; } else if (others.length > 1) out.twins = others;
     }
     if (out.buildingExists) out.path = out.buildingExists + (u ? '/' + u : '');
     out.parent = u ? (out.buildingExists || out.building) : NYC_ROOT;
@@ -219,6 +220,8 @@ async function wouldGoFor(row, place, D, now, opts) {
   if (!plan.ok) return info(plan.why || 'The folder can\'t be told.', plan, false);
   if (plan.townMissing) return info('There is no ' + plan.town + ' folder under Resale yet.', plan, false);
   if (m.buildingFolders && !WHERE.unitFolder(o.name)) return info('This New York listing has no unit, so its building folder can\'t be told apart.', plan, false);
+  if (plan.twins.length) return info('This building has more than one folder: ' + plan.twins.join(' and ') + '.', plan, false);
+  if (plan.respelled) return info('The building\'s folder is spelled another way: ' + plan.buildingExists.split('/').pop() + '.', plan, false);
   if (!plan.parentOk) return info(m.buildingFolders ? 'The building\'s folder isn\'t there yet (a new building).' : m.needsTownFolder && type === 'resale' ? 'The town folder isn\'t there.' : 'The market\'s folder looks empty, so Drive may be half synced.', plan, false);
   const exact = await resolveCI(D, path.posix.dirname(plan.path), [path.posix.basename(plan.path)]);
   if (exact) return info('A folder is already there: ' + exact + '.', plan, false);

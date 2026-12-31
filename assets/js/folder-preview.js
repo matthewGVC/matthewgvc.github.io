@@ -46,8 +46,7 @@
       var b = p.slice(root.length).split('/')[0];
       if (b && names.indexOf(b) === -1) names.push(b);
     });
-    var same = PF.sameBuilding(names, name);
-    if (same.length === 1) rest[0] = same[0];
+    rest[0] = PF.buildingAmong(names, name) || rest[0];
     return root + rest.join('/');
   }
 

@@ -663,6 +663,7 @@ function createMaker(o) {
       const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken, takenPitch: taken && live.every(r => r.stage === 'Pitch'), takenNoTown: byTown && taken && live.every(r => !tidy(r.city)) });
       if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
       unanswered = found.unanswered === true;
+      if (!found.adopt && !task && !AW.nameReads(mine)) throw fail(AW.START_SAY.nameBad);   // before the folder: Asana would be refused the task after it
       if (found.adopt) {
         task = found.adopt;
         // whenever a task is adopted it is saved on this row first, so finishTasks and recover find it after a stop
@@ -719,6 +720,7 @@ function createMaker(o) {
     const h = FR.homeTyped(req);
     if (h.clash) throw fail('The address says unit ' + h.clash + ' and the unit says ' + h.unit + '. Nothing was made. Ask again with one unit.');
     if (h.townClash) throw fail('The address says ' + h.townClash + ' and the town says ' + h.town + '. Nothing was made. Ask again with one town.');
+    if (h.extra && h.extra.charAt(0) !== '(' && req.start_listing && !req.task_gid) throw fail('Only the street goes in the address. Take out ' + h.extra + ' and ask again. Nothing was made.');   // its task's name would not read as the address, and a listing's folder is made first
     Object.assign(req, { address: h.address, unit: h.unit || null, town: h.town || null });
   }
 

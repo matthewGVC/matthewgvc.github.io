@@ -933,7 +933,10 @@ function part(n) {
     const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await p.inputValue('#apTown').catch(() => null)]; };
     const first = await put('12 Test Main St, Brooklyn, NY'); await p.fill('#apUnit', '');
     check('pitch: the borough goes when another address takes its place', [first, await put('153 Test E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 Test E57', null]]);
-    check('pitch: a neighborhood before its borough is no question', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], [['12 Test Main St', 'Astoria'], '4A', '', false]);
+    check('pitch: a neighborhood before its borough is named, and it waits; taken out, it goes on', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), await text(p, '#apNeed'), (await goState(p))[0], await put('12 Test Main St'), await text(p, '#apUnitAsk'), (await goState(p))[0]],
+      [['12 Test Main St, Astoria', 'Queens'], '4A', 'Only the street goes in the address. Take out Astoria.', 'Settle the address first.', true, ['12 Test Main St', 'Queens'], '', false]);
+    await p.fill('#apUnit', ''); await put('99 Test Bedford Ave 3F, Brooklyn, NY'); await p.click('#apUnitNo');
+    check('pitch: "No, it\'s part of the address" is pressed once', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['99 Test Bedford Ave 3F', '']);
     await p.fill('#apUnit', ''); await put('200 Test Water St, Apt 5, Brooklyn, NY 11201');
     check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apTown').catch(() => null), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps'); check('pitch: ...and it is asked for with it', t.writes.map(w => [w.address, w.unit, w.town]), [['200 Test Water St', '5', 'Brooklyn']]);

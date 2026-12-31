@@ -1390,11 +1390,13 @@ async function openHere(call, req, read, until) {
 /* the create call's body, from what the project says: { data, sentLink }, and townLeftOut (the town) when a New Jersey or Florida town is not in the
    City/Hood list, so the field is left blank and the page says so. Throws a stop (nothing made) for a missing field, a choice Asana
    lacks or has twice or switched off, a name that does not read as the address, or a point person the roster cannot place. */
+// the name the task would get reads back as this home: asked before a folder is made (folder-make.js), and again here
+function nameReads(req) { const name = taskNameOf(req); return LINK.hasNumber(name) && LINK.sameAddress(name, coreOf(req)); }
 function buildCreate(req, project, read, o) {
   o = o || {};
   const skip = skippedOf(o);
   const name = taskNameOf(req), core = coreOf(req);
-  if (!LINK.hasNumber(name) || !LINK.sameAddress(name, core)) throw stop(START_SAY.nameBad);
+  if (!nameReads(req)) throw stop(START_SAY.nameBad);
   const find = n => findField(read.fields, n);
   const need = n => find(n) || (() => { throw noField(n); })();
   const rental = kindOf(req) === 'rental', market = MK.get(req.market);
@@ -1519,4 +1521,4 @@ module.exports = { accountOf, writeWaiting, asanaCall, valueFor, writeFolderStep
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch, sayPitchSwitch, pitchOn,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,
-  creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS, POINT_FIELD, PITCH_FIELD };
+  creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, nameReads, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS, POINT_FIELD, PITCH_FIELD };

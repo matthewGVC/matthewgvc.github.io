@@ -1885,6 +1885,24 @@ function part(n) {
     check('kit: once the helper made it, the page shows it up to date', [await line(p, 'brochure'), await builds(p, 'brochure')], ['Made 22 Oct, Letter', []]);
     check('kit: text the PDF had no room for is said by the button pressed, on the row and inside it', [await text(p, '#actMsg'), await text(p, '#kitCard [data-kit="brochure"] .ln-v'), await text(p, '#kitCard [data-piece-cut="brochure"]')],
       ['Made, but not everything fits on the brochure. See its row under Marketing.', 'Doesn\'t all fit', 'Check this PDF before you send it. The last features are cut off on The Property page. Shorten the features list. Then make it again.']);
+    // what stayed in the folder when it was made: on the closed row when it needs a hand, inside it by name (helper/pdf/archive.js)
+    const LEFT = [{ name: 'Brochure - 100 Example St 4A - 2026-10-01.pdf', why: 'stuck' }, { name: 'Old deck.ai', why: 'stuck' }];
+    const leftOf = async (left, more, members) => {
+      const RL = rowsFor(), d = v2('brochure', RL.properties[0]);
+      d.output = Object.assign({}, d.output, { left: left, leftMore: more }); RL.documents = [d];
+      const x = await open(browser, Object.assign({ rows: RL, path: LISTING }, members ? { members } : {}));
+      const got = [await text(x.page, '#kitCard [data-kit="brochure"] .ln-v'), await x.page.$$eval('#kitCard [data-piece-left="brochure"]', e => e.map(n => n.textContent))];
+      await x.ctx.close();
+      return got;
+    };
+    check('kit: an old version that couldn\'t go to Archive is on the closed row, and named inside', await leftOf(LEFT, 3), ['Old one not archived', [
+      'When it was made, this couldn\'t be moved to Archive: Brochure - 100 Example St 4A - 2026-10-01.pdf, Old deck.ai and 3 more. Move it in Drive. This note clears the next time it\'s made.']]);
+    check('kit: one changed since it was made says so, apart from the others', await leftOf([LEFT[1], { name: 'Mine.pdf', why: 'changed' }]), ['Old one not archived', [
+      'When it was made, this couldn\'t be moved to Archive: Old deck.ai. Move it in Drive. This note clears the next time it\'s made.',
+      'Changed since it was made, so it wasn\'t moved to Archive: Mine.pdf. Move it in Drive. This note clears the next time it\'s made.']]);
+    check('kit: a folder that couldn\'t be looked through is said', await leftOf([{ name: null, why: 'unread' }]), ['Old one not archived', ['When it was made, its folder couldn\'t be checked for older versions. Look in Drive.']]);
+    check('kit: nothing left, nothing said', await leftOf(undefined), ['22 Oct', []]);
+    check('kit: an agent isn\'t told about the folder', (await leftOf(LEFT, 3, [{ name: 'Katie Cook', initials: 'KC', role: 'team' }]))[1], []);
     check('kit: a piece that fits says nothing of it', await p.$$eval('#kitCard [data-piece-cut]', e => e.map(x => x.dataset.pieceCut)), ['brochure']);
     check('kit: the documents read asks for this job\'s pieces (again after the helper made one)', await p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name)
       .filter(u => /\/rest\/v1\/documents\?/.test(u)).map(u => /property_id=eq\.p1/.test(u) && !/tool=eq/.test(u))), [true, true]);

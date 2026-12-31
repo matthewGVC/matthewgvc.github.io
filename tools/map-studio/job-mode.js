@@ -111,6 +111,7 @@
     return ask.then(function (reply) {
       if (!reply || !reply.ok) { say((reply && reply.error) || 'Matt\'s computer couldn\'t save the map.'); return; }
       var output = { path: reply.path, name: reply.name, size: reply.size, modified: reply.modified, url: reply.url || null, madeAt: new Date().toISOString(), via: 'helper' };
+      if (reply.left && reply.left.length) { output.left = reply.left; if (reply.leftMore) output.leftMore = reply.leftMore; }   // what stayed in the folder (helper/pdf/archive.js)
       return record3(bf, output, reply.archived || null).then(function () {
         drawBar();
         if (window.GVC_UNSAVED) GVC_UNSAVED.clear();

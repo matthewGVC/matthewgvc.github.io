@@ -81,7 +81,7 @@ Make / Update on a job page (from any device) adds a row to `piece_requests`. Th
 reads the job folder itself (only what the workspace may read: Floorplan, Photos, Marketing,
 their older names and the details .docx, `READABLE` in `assets/js/drive-rules.js`; never paperwork), opens the
 piece's own page in its hidden browser to lay it out (`pdf/lay.js`), draws it (`pdf/render.js`),
-writes it into the folder (never overwriting; its own older file to `Archive\`) and records it
+writes it into the folder (never overwriting; every older file there to `Archive\`) and records it
 with `save_piece_build`. A request it can't make is marked failed with the reason, which the job
 page shows. While the helper is off, requests wait. `POST /job-tree` and `POST /job-file` let a
 piece page on this PC read its photos through the helper. Run migration 0017 before starting this

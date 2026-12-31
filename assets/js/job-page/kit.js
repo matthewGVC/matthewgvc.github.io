@@ -190,6 +190,8 @@
   // postcards share one folder (which card a file is can't be told); pitch pieces have no kit folder
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
   var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
+  var TIDY = 'Old one not archived';   // an older version the desktop app couldn't move (leftLines), on its row
+  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.length > 0; }
   function docOf(ctx, tool) {
     if (tool === 'showsheet') return ctx.doc || (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
     return (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
@@ -240,6 +242,18 @@
   }
   /* the reason a piece is out of date; the row itself says that it is */
   function reasonOf(s) { return s.state === 'stale' ? 'Changed on the job since it was made: ' + global.GVC_STALE.words(s.changes) : ''; }
+  /* what stayed in the piece's folder when it was made (helper/pdf/archive.js): an older file that couldn't be moved to Archive.
+     It is the record of that making, so it stays until the piece is made again, and says so. The editors' to tidy, so an agent isn't told */
+  function leftLines(ctx, tool, out) {
+    var left = (out && Array.isArray(out.left) && out.left) || [];
+    if (ctx.slim || !left.length) return '';
+    var say = function (t) { return '<div class="d" data-piece-left="' + ctx.esc(tool) + '">' + ctx.esc(t) + '</div>'; };
+    var names = function (changed) { return left.filter(function (l) { return l && l.name && (l.why === 'changed') === changed; }).map(function (l) { return l.name; }).join(', '); };
+    var stuck = names(false), changed = names(true), more = +out.leftMore || 0, clears = ' Move it in Drive. This note clears the next time it\'s made.';
+    return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
+      (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '.' + clears) : '') +
+      (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '');
+  }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its
      map) and one is there, so each line starts with its name and says if it isn't made. */
@@ -261,6 +275,8 @@
     // text the made PDF had no room for: said to everyone, as the PDF may be sent on
     var cut = out && (s.state === 'fresh' || s.state === 'stale') ? global.GVC_PIECEJOB.cutWords(doc, ctx.canAsk) : '';
     if (cut) lines += '<div class="d" data-piece-cut="' + esc(tool) + '">' + esc(cut) + '</div>';
+    var shown = !!out && (s.state === 'fresh' || s.state === 'stale');
+    if (shown) lines += leftLines(ctx, tool, out);
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
     var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
       ? '<a class="b sm ghost" data-piece-get="' + esc(tool) + '" href="' + esc(got) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>' +
@@ -273,10 +289,10 @@
       // its own page, where the wording changes: Edit, for whoever may make it (no View: a tool opens for the owner only)
       var open = tool === 'showsheet' || !ctx.canAsk ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
         esc(pieceHref(ctx, tool, s.state === 'stale')) + '">' + esc('Edit ' + name) + '</a>';
-      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut };
+      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut, untidy: shown && untidy(ctx, out) };
     }
     // the map: made by a person in Map Studio; a teammate gets the file or asks Matt
-    var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at };
+    var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at, untidy: shown && untidy(ctx, out) };
     if (!ctx.canEdit) return Object.assign({ lines: lines, act: get }, flags);
     var a, verb = tool === 'pitch-map' ? 'Make the map' : 'Make ' + name;
     a = s.state === 'fresh' || s.state === 'untracked' ? ['Edit ' + (tool === 'pitch-map' ? 'map' : name), false, 'ghost']
@@ -336,7 +352,7 @@
     var s = judgeTool(ctx, tool, {}, false);
     if (!s) return '';
     var b = pieceBits(ctx, tool, s, '');
-    return row(ctx, { key: key, pitch: true, title: title, val: s.state === 'stale' ? 'Out of date' : s.state === 'none' ? 'Not made' : b.cut ? CUT : dayWord(ctx, b.at), cls: s.state === 'stale' || b.cut ? ' soon' : '', off: s.state === 'none', body: b.lines, acts: b.act });
+    return row(ctx, { key: key, pitch: true, title: title, val: s.state === 'stale' ? 'Out of date' : s.state === 'none' ? 'Not made' : b.cut ? CUT : b.untidy ? TIDY : dayWord(ctx, b.at), cls: s.state === 'stale' || b.cut || b.untidy ? ' soon' : '', off: s.state === 'none', body: b.lines, acts: b.act });
   }
   /* a pitch's Pieces card: its Seller Package and Map (a listing's pieces are rows of its Marketing card) */
   function piecesHtml(ctx) {
@@ -416,7 +432,7 @@
      track found when the helper's record has no Drive link of its own. done: every tool made and
      up to date (the Just Sold postcard only once the job is sold). */
   function pieceRow(ctx, key, title, tools, pieces, live, x) {
-    var esc = ctx.esc, lines = '', acts = '', any = false, done = true, cutOff = false, linked = false, made = false, cur = x ? current[key] : null, stale = false, asked = '', at = 0, there = false;
+    var esc = ctx.esc, lines = '', acts = '', any = false, done = true, cutOff = false, messy = false, linked = false, made = false, cur = x ? current[key] : null, stale = false, asked = '', at = 0, there = false;
     var older = x ? olderWords(x.older) : '', named = false;
     var judged = tools.map(function (t) {
       var s = judgeTool(ctx, t, pieces, live), doc = s && docOf(ctx, t);
@@ -439,6 +455,7 @@
       if (s.state === 'untracked') there = true;   // last night's scan proves the file, even where this read of Drive didn't list it
       if (b.linked) linked = true;
       if (b.cut) cutOff = true;
+      if (b.untidy) messy = true;
       if (b.made) made = true;
       if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'untracked') done = false;
     });
@@ -452,7 +469,7 @@
     // saved by hand: nobody can say it is current, and on a finished job nobody sends it
     var unsure = there && !made && !ctx.docsUnread && !ctx.W.isArchived(ctx.row);
     return { title: title, done: done, has: has, html: function (slot) { return row(ctx, { key: key, pic: key === 'showsheet' ? picOf(ctx, key, live) : '', title: title, stale: stale || (!ctx.slim && !!x && (x.state === 'fileOpen' || x.state === 'tickedNoFile')), off: !has && !asked && !stale,
-      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : cutOff ? CUT : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', may be old' : '')), cls: (stale || cutOff) && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
+      val: asked || (stale ? 'Out of date' : !has ? 'Not made' : cutOff ? CUT : messy ? TIDY : dayWord(ctx, at || (cur && cur.modified)) + (unsure ? ', may be old' : '')), cls: (stale || cutOff || messy) && !asked ? ' soon' : '', acts: ctx.slim && !has ? '' : acts, slot: slot,
       body: ctx.slim && !has ? '' : lines + asanaLines(ctx, x, has) }); } };
   }
 

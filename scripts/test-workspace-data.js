@@ -773,6 +773,7 @@ check('a one-house development that is a possible return keeps its house as its 
   check('archivedWhy: Archived rows read by who and what', [why(lost), why({ stage: 'Archived', stage_source: 'Matt' }), why({ stage: 'Archived', stage_source: 'DE' }), why({ stage: 'Archived', stage_source: null }), why({ stage: 'Archived', stage_source: 'seed' })],
     ['Pitch lost', 'Archived by hand', 'Sold on Elliman', 'Archived', 'Archived']);
   const every = W.buildJobs({ properties: all, pitches: [], devProjects: archDev, changes: [] }, TODAY, { archived: true });
+  check('archivedWhy: a pitch added by mistake says so, from the whole row or a short read', [why(Object.assign({}, lost, { asana: { offWhy: 'mistake' } })), why(Object.assign({}, lost, { off_why: 'mistake' }))], ['Added by mistake', 'Added by mistake']);
   check('every closed or Archived Job carries archivedWhy, an open one none', every.map(j => [j.id, !!j.archivedWhy]), [['s', true], ['r', true], ['o', true], ['x', true], ['l', false], ['c', false], ['da', true]]);
   // the closing facts
   const cj = W.buildJobs({ properties: [arch({ core: { address: '9 Past St', closePrice: 1250000, closeDate: '2025-03-04', propertyType: 'Condo', price: 1300000 }, milestones: { closedOn: { on: '2025-03-05' } } })], pitches: [], devProjects: [], changes: [] }, TODAY)[0];

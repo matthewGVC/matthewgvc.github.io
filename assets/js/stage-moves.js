@@ -28,7 +28,9 @@
    when Asana adds no second checklist (GVC_MARKETS.relistReady, asked of the task as it is). It has a switch row of its own beside the
    market's, PREP_KIND, whose word names its markets ('on:NYC'): isOn never says yes to it, ask isOn(detail) and prepOn(row, market, now) both.
    A pitch (0072) ends one of two ways: 'won' moves the same task on to In Prep to List, loud as any move there; 'pitch-lost' goes to the Graveyard,
-   where the sync keeps the listing as Archived, "Pitch lost". Neither keeps a reason word.
+   where the sync keeps the listing as Archived, "Pitch lost". Neither keeps a reason word. One added by mistake makes the same move as a lost one
+   ('pitch-mistake'), and the desktop app keeps the word 'mistake' in asana.offWhy, so it never reads as a pitch we lost. 'pitch-back' undoes either:
+   back to Leads, loud (Asana may tell people about a new lead), and only for a row Asana archived that was never listed.
    ASANA_ONLY are the stages where the control may not be drawn (the switch is not on+back, the task is complete, or a bring-back is
    not offered), so the job page may show a quiet line saying to do it in Asana.
 
@@ -62,10 +64,12 @@
     'back-prep':         { section: 'in prep to list', from: ['Off market'], fromSection: ['graveyard'], to: 'Prep', group: 'back', loud: true },
     'deal-fell-through': { section: 'active', from: ['Accepted offer', 'In contract'], to: 'Live', group: 'fell', loud: true },
     'won':        { section: 'in prep to list', from: ['Pitch'], fromSection: ['leads'], to: 'Prep', group: 'pitch', loud: true },
-    'pitch-lost': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false }   // the sync then keeps it as Archived, "Pitch lost"
+    'pitch-lost': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false },   // the sync then keeps it as Archived, "Pitch lost"
+    'pitch-mistake': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false },   // the same move; Archived, "Added by mistake"
+    'pitch-back': { section: 'leads', from: ['Archived'], fromSection: ['graveyard'], to: 'Pitch', group: 'back', loud: true }   // only one Asana archived (backPitch, below)
   };
   /* the order the menu lists them in */
-  var ORDER = ['lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost'];
+  var ORDER = ['lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'];
   /* the stages where the control may not be there, so the quiet line may show (the job page) */
   var ASANA_ONLY = ['Off market', 'Accepted offer', 'In contract'];
 

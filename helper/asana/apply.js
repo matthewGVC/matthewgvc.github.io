@@ -187,7 +187,7 @@ async function writePeople(client, people, now) {
 
 /* the allowlisted snapshot kept on the job; both stages kept for M14 (D69),
    statusSince (the day Asana's stage last changed to this one) for M1's grace (S8).
-   offWhy and offWhyAt (R3b, D164) are the reason a listing is off the market (lost, withdrawn or paused), which Asana
+   offWhy and offWhyAt (R3b, D164) are the reason a listing is off the market (lost, withdrawn or paused; 'mistake' for a pitch added by mistake), which Asana
    cannot hold: the desktop app writes them just BEFORE it moves the task into the Graveyard (helper/asana-write.js
    keepWhy), and this read only carries them forward. Both keys are left out unless set (never null), so an existing
    row compares equal and nothing is rewritten. They carry while the task's section is the Graveyard, while the section
@@ -552,7 +552,7 @@ async function writeRun(o, sr, out, now) {
     // Matt archived (stage_source 'Matt') stays archived: Asana itself never maps to Archived
     if (p.stage === 'Pitch' && stage === 'Off market') {
       patch.stage = 'Archived'; patch.stage_source = 'Asana';
-      changes.push(log(own, 'stage', 'Pitch', 'Archived', 'Pitch lost'));
+      changes.push(log(own, 'stage', 'Pitch', 'Archived', snapshotOf(t, p.asana, Date.parse(now)).offWhy === 'mistake' ? 'Added by mistake' : 'Pitch lost'));
     } else if (p.stage === 'Archived' && p.stage_source === 'Asana' && (stage === 'Pitch' || ACTIVE.indexOf(stage) !== -1)) {
       patch.stage = stage;
       changes.push(log(own, 'stage', 'Archived', stage, 'Pitch back in Asana'));

@@ -1041,6 +1041,13 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Graveyard')]);
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead')]);
   check('PD a lost pitch whose seller comes back: back in Leads in Asana, an open pitch here', [dPD.T.properties.length, pdJob(dPD, 'g-pd8').stage, pdJob(dPD, 'g-pd8').stage_source], [1, 'Pitch', 'Asana']);
+  dPD = pdDb();
+  await pdApply(dPD, [pdTask('g-pd8m', '18 Oak Ln, Rumson', 'Lead')]);
+  { const m = pdJob(dPD, 'g-pd8m'), id = m.id, last = () => asanaNotes(dPD, id).filter(c => c.field === 'stage').slice(-1).map(c => c.note)[0]; m.asana = Object.assign({}, m.asana, { offWhy: 'mistake', offWhyAt: new Date().toISOString() });
+    await pdApply(dPD, [pdTask('g-pd8m', '18 Oak Ln, Rumson', 'Graveyard')]);
+    const gone = [pdJob(dPD, 'g-pd8m').stage, last(), pdJob(dPD, 'g-pd8m').asana.offWhy];
+    await pdApply(dPD, [pdTask('g-pd8n', '18 Oak Ln, Rumson', 'Lead')]);
+    check('PD a pitch added by mistake is archived in those words, and the same home added again is a new pitch', [gone, dPD.T.properties.length, pdJob(dPD, 'g-pd8n').stage, pdJob(dPD, 'g-pd8m').stage], [['Archived', 'Added by mistake', 'mistake'], 2, 'Pitch', 'Archived']); }
   dPD = pdDb({ properties: [deal('p-pd8b', 'g-pd8b', { address: '8 Oak Ln', city: 'Rumson' }, { stage: 'Archived', stage_source: 'Matt' }), deal('p-pd8c', 'g-pd8c', { address: '6 Oak Ln', city: 'Rumson' }, { stage: 'Live', stage_source: 'Asana' })] });
   await pdApply(dPD, [pdTask('g-pd8b', '8 Oak Ln, Rumson', 'Lead'), pdTask('g-pd8c', '6 Oak Ln, Rumson', 'Lead')]);
   check('PD one Matt archived stays archived in Leads, and a listing on the market is never a pitch', [pdJob(dPD, 'g-pd8b').stage, pdJob(dPD, 'g-pd8c').stage], ['Archived', 'Live']);

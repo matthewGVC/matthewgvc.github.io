@@ -351,6 +351,7 @@ const STAGE_SAY = {
   project: 'this listing is in a different Asana project from its market\'s. Tell Matt',
   buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
   gone: 'the Asana task is gone',
+  again: 'this home is already a pitch or a listing again',
   wrong: 'something went wrong. Tell Matt'
 };
 /* a refusal: `message` is the full reason (the log's and the proof's), `said` the row's (one of STAGE_SAY) */
@@ -635,6 +636,7 @@ async function sayStartSwitch(db, sw, at, state) {
    market is off (x.sw), when it is a house still being built, or when its task is a live line of ND Pipeline and that
    has not been released; its live section is tested again just before the move.
    A pitch's two (0072: 'won' and 'pitch-lost') start from the Leads section alone, say "already moved" when the task isn't there, and keep no reason.
+   'pitch-mistake' is that same move with the word 'mistake' kept on the listing first, and 'pitch-back' the way back from either, to Leads.
    'to-prep' (R11b, an Active listing taken off to be relisted) keeps no reason: it needs the switch to name the market (sw.prep) and a listing of
    ours to sell or rent, is tested by prepOptions on the task as it is now, and stores relistAt just before the move. */
 async function writeStageRow(w, x) {
@@ -642,7 +644,7 @@ async function writeStageRow(w, x) {
   if (w.asana_field !== STAGE_FIELD) throw stop('The workspace does not write that as a stage', STAGE_SAY.link);
   const word = typeof w.value === 'string' ? w.value : '', move = MOVES.of(word);
   if (!move) throw stop('The workspace does not know that change', STAGE_SAY.link);
-  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,kind,dev_project_id,asana_gid,asana', { limit: 1 }) : [];
+  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,kind,dev_project_id,asana_gid,asana,place_id', { limit: 1 }) : [];
   const p = props && props[0];
   if (!p) throw stop('The listing is no longer in the workspace', STAGE_SAY.link);
   if (p.side === 'buy') throw stop('The listing is a buyer\'s deal', STAGE_SAY.buy);   // every move, every market; ask_stage() refuses one too
@@ -672,6 +674,13 @@ async function writeStageRow(w, x) {
     const keep = x.keepWhy || keepWhy;
     if (!(await keep(x.db, p, word, x.at, x.log, p.stage))) throw stop('The reason could not be saved', STAGE_SAY.keep);
   }
+  // a pitch added by mistake keeps that word (first, as a take-off's reason), so it never reads as one we lost; a lost one carries no such word
+  const mistake = word === 'pitch-mistake', held = !!p.asana && 'offWhy' in p.asana;
+  if (mistake && !(await (x.keepWhy || keepWhy)(x.db, p, 'mistake', x.at, x.log))) throw stop('The reason could not be saved', STAGE_SAY.keep);
+  if (word === 'pitch-lost' && held && !(await clearWhy(x.db, p, x.log))) throw stop('The old reason could not be cleared', STAGE_SAY.keep);
+  // a pitch comes back only while its home isn't a live pitch or listing again (ask_stage asks the same)
+  if (word === 'pitch-back' && p.place_id && ((await x.db.select('properties', { place_id: p.place_id }, 'id,stage,side,kind', { limit: 50 })) || [])
+    .some(q => q.id !== p.id && q.side !== 'buy' && (q.kind || 'sale') === (p.kind || 'sale') && GP.LIVE.indexOf(q.stage) !== -1)) throw stop('The home is a pitch or a listing again', STAGE_SAY.again);
   // a bring-back is tested by the Graveyard section alone (a status can lag), the deal move by Asana's stage alone
   const opts = { call: x.call, sections: x.sections };
   if (more) opts.notBuilt = p.market;
@@ -686,6 +695,7 @@ async function writeStageRow(w, x) {
     // the POST may have landed: no answer, a server error, or an answer whose body would not parse (a 4xx is a plain refusal)
     if (e && e.wrote && !(e.status >= 400 && e.status < 500)) e.said = STAGE_SAY.awayMaybe;
     else if (marked) await unmarkRelist(x.db, p, x.log);   // plainly refused, or never sent: nothing moved
+    else if (mistake) await clearWhy(x.db, p, x.log);
     throw e;
   }
   if (marked && !res.wrote.section) await unmarkRelist(x.db, p, x.log);   // a person moved it there in that moment

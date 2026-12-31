@@ -490,7 +490,17 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const gone = [await end('won', { section: '🟢 Active' }), await end('pitch-lost', { section: '🛠️ In Prep to List' })];
       check('pitch: moved in Asana meanwhile: said so, and nothing is sent', gone, Array(2).fill(['failed', SAY.moved, [], []]));
       check('pitch: already where it was going: done, nothing sent', [await end('won', { section: '🛠️ In Prep to List' }), await end('pitch-lost', GRAVE)], Array(2).fill(['done', null, [], []]));
-      check('pitch: a task marked complete is refused', (await end('won', Object.assign({ completed: true }, LEAD)))[2], []); }
+      check('pitch: a task marked complete is refused', (await end('won', Object.assign({ completed: true }, LEAD)))[2], []);
+      /* added by mistake, and the way back from either (0074) */
+      const full = async (move, st, json, props) => { const x = stageAsana(Object.assign({}, st)), q = await runP(x, [stageRow(move)], json || BACK, props); return [q.row.status, q.row.error || null, writes(x), ((props[0].asana || {}).offWhy) || null]; };
+      const mist = (o, a) => [{ ...PROP, stage: 'Pitch', ...(o || {}), asana: { ...PROP.asana, status: 'Lead', ...(a || {}) } }], W = { offWhy: 'mistake', offWhyAt: '2026-12-31T00:00:00.000Z' };
+      check('pitch by mistake: to the Graveyard with the first word alone, and the word is kept', await full('pitch-mistake', LEAD, ON, mist()), ['done', null, ['POST /sections/s-grave/addTask'], 'mistake']);
+      check('pitch by mistake: moved in Asana meanwhile: refused, nothing sent, and the word is taken off again', await full('pitch-mistake', { section: '🟢 Active' }, BACK, mist()), ['failed', SAY.moved, [], null]);
+      check('pitch lost: a word left from before goes first, so it never reads as a mistake', await full('pitch-lost', LEAD, BACK, mist({}, W)), ['done', null, ['POST /sections/s-grave/addTask'], null]);
+      check('pitch back: from the Graveyard to Leads, and the word goes', await full('pitch-back', GRAVE, BACK, mist({ stage: 'Archived' }, W)), ['done', null, ['POST /sections/s-leads/addTask'], null]);
+      check('pitch back: needs the second word, and a task still in the Graveyard', [await full('pitch-back', GRAVE, ON, mist({ stage: 'Archived' }, W)), await full('pitch-back', { section: '🟢 Active' }, BACK, mist({ stage: 'Archived' }, W))], [['failed', SAY.dark, [], 'mistake'], ['failed', SAY.notGrave, [], 'mistake']]);
+      const two = (kind, stage) => mist({ stage: 'Archived', place_id: 'pl1' }, W).concat([{ id: 'other', place_id: 'pl1', side: 'list', kind, stage }]);
+      check('pitch back: refused while its home is live again; a rental there, or one that ended, is no matter', [await full('pitch-back', GRAVE, BACK, two('sale', 'Pitch')), (await full('pitch-back', GRAVE, BACK, two('rental', 'Live')))[0], (await full('pitch-back', GRAVE, BACK, two('sale', 'Sold')))[0]], [['failed', SAY.again, [], 'mistake'], 'done', 'done']); }
     a = stageAsana(DEAL); r = await run(a, [stageRow('deal-fell-through')], ON);
     check('the deal move with the switch at "on": failed "switched off", no call', [r.row.status, r.row.error, a.calls], ['failed', SAY.dark, []]);
     { const order = [], x = stageAsana(Object.assign({}, GRAVE)), d = fakeDb([stageRow('back-active')], WHYPROP()), upd = d.update;

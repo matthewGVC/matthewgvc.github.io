@@ -411,7 +411,7 @@ function createMaker(o) {
       const b = await L.before();
       deals = b.rows;
       const put = await freshPlace(D, { row: null, own: false, linked: b.linked, from: null, market, type: req.type, name, town,
-        home: { address: req.address, unit: req.unit, town: req.town }, rows: b.rows, otherTown: b.otherTown, year: freshYear(req) });
+        home: { address: req.address, unit: req.unit, town: MK.townMatters(market) ? req.town : '' }, rows: b.rows, otherTown: b.otherTown, year: freshYear(req) });
       finalPath = put.path; base = put.base; older = put.older;
     } else {
       const { m, plan } = await rulePath(D, { market, type: req.type, name, town });
@@ -642,7 +642,8 @@ function createMaker(o) {
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
     let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false, unanswered = false;
-    const home = { address: mine.address, unit: mine.unit, town: mine.town }, kind = mine.type === 'rental' ? 'rental' : 'sale';
+    // New York knows a home by its street and unit: Brooklyn and Greenpoint are one place
+    const home = { address: mine.address, unit: mine.unit, town: byTown ? mine.town : '' }, kind = mine.type === 'rental' ? 'rental' : 'sale';
     const before = async () => {
       const b = AW.makeBudget(LS.checkMs || 30000);
       const read = p => b.race(p);

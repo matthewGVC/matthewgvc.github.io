@@ -15,7 +15,7 @@ begin
   select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))), p.prosecdef and p.proconfig = array['search_path=public']
     into v_body, v_safe from pg_proc p where p.oid = to_regprocedure('public.ask_stage(uuid,text)');
   if v_safe is not true or v_body not in ('45c7baf894ef0b490597675acf75b50f',   -- 0072's
-                                          'f21f82122ebd05aec720bfdaa21ee24e') then -- 0074's
+                                          'e256e37a688f3ff17c9206193ce4b4f0') then -- 0074's
     raise exception 'ask_stage is not the one from 0074: nothing was changed';
   end if;
 end $$;

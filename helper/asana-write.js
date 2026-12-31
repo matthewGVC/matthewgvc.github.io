@@ -688,6 +688,13 @@ async function writeStageRow(w, x) {
   }
   // a pitch added by mistake keeps that word (first, as a take-off's reason), so it never reads as one we lost; a lost one carries no such word
   const mistake = word === 'pitch-mistake', held = !!p.asana && 'offWhy' in p.asana;
+  // another answer was given and done, and its move has not been read back yet: the task being where this one goes is that answer's doing, not this one's
+  const other = move.group === 'pitch' && ((await x.db.select('asana_writes', { property_id: p.id, field: 'stage', status: 'done' }, 'id,value,done_at', { order: 'done_at.desc', limit: 1 })) || [])
+    .some(q => q.id !== w.id && q.value !== word && (MOVES.of(q.value) || {}).group === 'pitch' && x.at.getTime() - Date.parse(q.done_at) < 86400000);
+  if (other) {
+    const t = await x.call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=' + STAGE_TASK_FIELDS), now = stageShape(t, projectGid);
+    if (move.fromSection.map(MAP.norm).indexOf(MAP.norm(now.shape.section)) === -1) throw stop('The task has left Leads since another answer', STAGE_SAY.moved);
+  }
   if (mistake && !(await (x.keepWhy || keepWhy)(x.db, p, 'mistake', x.at, x.log))) throw stop('The reason could not be saved', STAGE_SAY.keep);
   if (word === 'pitch-lost' && held && !(await clearWhy(x.db, p, x.log))) throw stop('The old reason could not be cleared', STAGE_SAY.keep);
   // a pitch comes back only while its home isn't a live pitch or listing again (ask_stage asks the same)
@@ -1354,7 +1361,7 @@ const hasTown = (read, town) => ((findField(read.fields, '📍 City/Hood') || {}
    other of sale and rental are passed by. A section with 100 open tasks or more is too long to trust. */
 const OPEN_FIELDS = 'name,completed,custom_fields.name,custom_fields.display_value';
 async function openHere(call, req, read, until) {
-  const FF = require('./fresh-folder.js'), other = kindOf(req) === 'rental' ? 'sale' : 'rental', home = { address: coreOf(req).address, unit: coreOf(req).unit, town: FR.tidy(req.town) };
+  const FF = require('./fresh-folder.js'), other = kindOf(req) === 'rental' ? 'sale' : 'rental', home = { address: coreOf(req).address, unit: coreOf(req).unit, town: MK.townMatters(req.market) ? FR.tidy(req.town) : '' };
   for (const name of [PITCH_SECTION, START_SECTION]) {
     const mine = (name === PITCH_SECTION) === (req.pitch === true);
     for (const s of (read.sections || []).filter(x => x && x.gid && MAP.norm(x.name) === MAP.norm(name))) {

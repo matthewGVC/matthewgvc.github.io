@@ -170,9 +170,15 @@
   }
   function readings() { var h = home(); return h.maybe ? [h, { address: h.maybe.address, unit: h.maybe.unit, town: h.town }] : [h]; }
   // the address as the boxes will show it: a unit that is certain moves to the Unit box when the address is left
+  // came: the town an address brought with it where Town isn't asked for (a New York borough). It goes when another address, or one naming its own town, takes that one's place
+  var came = null;
+  function houseNo(a) { return (/^\S+/.exec(FR.tidy(a)) || [''])[0]; }
   function settle() {
+    var gone = !!came && f.town === came.town && !townAsked() && (houseNo(f.address) !== came.no || /,\s*[a-z .]{3,}(?:,|\d{5}|$)/i.test(FR.tidy(f.address)));
+    if (gone) { f.town = ''; came = null; if ($('apTown')) $('apTown').value = ''; }
     var h = home();
-    if (h.clash || h.townClash || h.maybe || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return false;
+    if (h.clash || h.townClash || h.maybe || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
+    if (h.town && !FR.tidy(f.town)) came = { town: h.town, no: houseNo(h.address) };
     f.address = h.address; f.unit = h.unit; f.town = h.town; split = '';
     [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
     return true;
@@ -313,7 +319,7 @@
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'town' ? 'Settle the town first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'town' ? 'Settle the town first.' : unitAsk() === 'odd' && home().address.indexOf(',') !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
   // one that failed and whose home is here now (its page came late, or it was made another way) is no longer missing

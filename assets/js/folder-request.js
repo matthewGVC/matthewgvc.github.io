@@ -91,19 +91,20 @@
   var STATE = new RegExp('^(\\d.*?\\S)\\s*,\\s*([^,\\d]+?)\\s*,?\\s+(?:NY|NJ|FL|New Jersey|Florida)\\.?' + END, 'i');
   function pasted(address, town) {
     var a = address.replace(/[\s,;]+$/, ''), m = CITY.exec(a);
-    if (m) return with_(m[1], BOROUGHS[m[2].toLowerCase().replace(/^the /, '')] || '', town);
+    if (m) return with_(m[1], BOROUGHS[m[2].toLowerCase().replace(/^the /, '')] || '', town, true);
     m = STATE.exec(a);
     // "435 E57, PHB, NY 10022": what sits before the state is the unit, and no town was given
     if (m && (SPACED.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: town };
     return m ? with_(m[1], m[2], town) : { address: a, town: town };
   }
   var BOROUGHS = { brooklyn: 'Brooklyn', queens: 'Queens', bronx: 'Bronx', 'staten island': 'Staten Island' };
-  function with_(address, said, town) { return { address: address, town: town || said, other: twoTowns(said, town) ? said : '' }; }
+  // off: the town taken off the end; borough: it is New York City's, so a neighborhood before it ("…, Astoria, Queens") is the closer name
+  function with_(address, said, town, borough) { return { address: address, town: town || said, other: !borough && twoTowns(said, town) ? said : '', off: said, borough: !!borough && !!said }; }
   function twoTowns(said, town) { return !!said && !!town && !places().sameTown(said, town); }
   function plainUnit(u) { return u.replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "(3G)", "3G,", "b"
   /* does the name Asana gets ("99 W13 - PH A") read back as this home? With a unit that doesn't ("Rear Left") the desktop app would refuse it after the press */
   function readsBack(h) {
-    if (!h.unit) return true;
+    if (!h.unit) return !twoTowns(addr().splitName(h.address).town, h.town);   // "12 Main St, Oakhurst" in Ocean Township: its name would read as another town
     var s = addr().splitName(h.address + ' - ' + h.unit);
     return !!s.unit && addr().unitKey(s.unit) === addr().unitKey(h.unit) && addr().sameStreet(s.street, h.address);
   }
@@ -114,15 +115,19 @@
     // two different towns: nothing is changed, and the page and the desktop app both ask for one
     var two = function (said) { return { address: tidy(o.address), unit: out.unit, town: tidy(o.town), clash: '', townClash: said, maybe: null }; };
     if (p.other) return two(p.other);
+    var typed = tidy(o.town), hood = '';
     var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, town = s.unit ? s.town : '';
     if (s.house) return out;   // "12 Elm St (House 1)": its number is part of its name
     if (!unit && (m = SPACED.exec(s.town))) unit = m[1] || m[2];
     if (!unit && (m = AFTER.exec(s.street))) { street = m[1]; unit = m[2]; town = s.town; }
+    // what was typed in the Town box, or taken off the end, is never at odds with a neighborhood before it; only two towns somebody named are
+    if (p.borough) { hood = unit ? town : out.unit || s.town ? s.town : ''; if (typed && twoTowns(p.off, typed) && twoTowns(hood || p.off, typed)) return two(hood || p.off); }
     if (unit) {
       if (out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
-      if (twoTowns(town, out.town)) return two(town);
-      out.address = street; out.unit = out.unit || unit; out.town = out.town || town;
-    } else if (out.unit && s.town) { if (twoTowns(s.town, out.town)) return two(s.town); out.address = street; out.town = out.town && out.town.toLowerCase() !== s.town.toLowerCase() ? out.town : s.town; }   // "12 Main St, Hoboken" with its unit in the box: the town goes to its own
+      if (!p.off && twoTowns(town, typed)) return two(town);
+      out.address = street; out.unit = out.unit || unit; out.town = typed || hood || p.off || town;
+    } else if (p.borough && hood) { out.address = street; out.town = typed || hood; if (!out.unit) out.maybe = mayBe(out.address); }
+    else if (out.unit && s.town) { if (p.off) { out.address = street; return out; } if (twoTowns(s.town, out.town)) return two(s.town); out.address = street; out.town = out.town && out.town.toLowerCase() !== s.town.toLowerCase() ? out.town : s.town; }   // "12 Main St, Hoboken" with its unit in the box: the town goes to its own
     else if (!out.unit) out.maybe = mayBe(out.address);
     return out;
   }

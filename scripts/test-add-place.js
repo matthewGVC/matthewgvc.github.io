@@ -930,7 +930,11 @@ function part(n) {
 
     // a town in the address: New York shows the box only when one came with it; two different towns are asked about
     await go(); await p.selectOption('#apLead', { index: 1 }); const noBox = await p.$('#apTown');
-    await p.fill('#apAddress', '200 Test Water St, Apt 5, Brooklyn, NY 11201'); await p.dispatchEvent('#apAddress', 'change');
+    const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await p.inputValue('#apTown').catch(() => null)]; };
+    const first = await put('12 Test Main St, Brooklyn, NY'); await p.fill('#apUnit', '');
+    check('pitch: the borough goes when another address takes its place', [first, await put('153 Test E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 Test E57', null]]);
+    check('pitch: a neighborhood before its borough is no question', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], [['12 Test Main St', 'Astoria'], '4A', '', false]);
+    await p.fill('#apUnit', ''); await put('200 Test Water St, Apt 5, Brooklyn, NY 11201');
     check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apTown').catch(() => null), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps'); check('pitch: ...and it is asked for with it', t.writes.map(w => [w.address, w.unit, w.town]), [['200 Test Water St', '5', 'Brooklyn']]);
     await t.ctx.close();

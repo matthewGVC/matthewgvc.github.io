@@ -168,6 +168,12 @@
     h.unit = h.unit.replace(/\s*\/\s*/g, '-');   // "18/19E": two homes joined, kept as 18-19E, since a folder's name can't hold a slash
     return h;
   }
+  /* what isn't surely a street, or surely a unit, is asked about once (FR.unsure). `agreed` keeps what the person has said yes to; a change to it is asked about
+     again. A building or a house we already have is a street. Nothing is asked while the box is still being typed in: leaving it, or a press anywhere, asks */
+  var agreed = { street: '', unit: '' }, typing = false;
+  function here(a) { a = a.toLowerCase(); return known.buildings.some(function (b) { return b.market === f.market && String(b.label || '').toLowerCase() === a; }) || known.places.some(function (q) { return q.market === f.market && String(q.address || '').toLowerCase() === a; }); }
+  function doubt(h) { var d = /^\d/.test(h.address) ? FR.unsure(h.address, h.unit, split === 'no' || agreed.street === h.address || here(h.address)) : ''; return d === 'unit' && agreed.unit === h.unit ? '' : d; }
+  function elsewhere(h) { return !!h.state && h.state !== f.market; }   // "Hoboken, NJ" with New York chosen
   function readings() { var h = home(); return h.maybe ? [h, { address: h.maybe.address, unit: h.maybe.unit, town: h.town }] : [h]; }
   // the address as the boxes will show it: a unit that is certain moves to the Unit box when the address is left
   // came: the town an address brought with it. It goes when another address, or one with a city of its own, takes that one's place
@@ -178,7 +184,7 @@
     var gone = brought() && !(came.own && townAsked()) && (houseNo(f.address) !== came.no || FR.homeTyped({ address: f.address }).city);
     if (gone) { f.town = ''; came = null; if ($('apTown')) $('apTown').value = ''; }
     var h = home();
-    if (h.clash || h.townClash || h.maybe || (h.extra && !FR.isHouse(h.extra)) || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
+    if (elsewhere(h) || h.clash || h.townClash || h.maybe || (h.extra && !FR.isHouse(h.extra)) || (h.address && doubt(h)) || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
     if (h.town && !FR.tidy(f.town)) came = { town: h.town, no: houseNo(h.address) };
     f.address = h.address; f.unit = h.unit; f.town = h.town; split = '';
     [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
@@ -309,19 +315,23 @@
   var peek = false;   // the request on screen was opened from the list, so there is a way back to the form
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
+  function unitAsk() { var h = home(); return !h.address ? '' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : ''; }
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
+    if (k === 'state') return '<p class="ap-need">The address is in ' + esc(MK.get(h.state).name) + ', and ' + esc(MK.get(f.market).name) + ' is chosen above. Choose ' + esc(MK.get(h.state).name) + ', or correct the address.</p>';
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
     if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
     if (k === 'extra' && FR.isHouse(h.extra)) return '<p class="ap-need">A house can\'t be started by its number from here yet. Ask Matt to add ' + esc(h.address) + '.</p>';
     if (k === 'extra') return '<p class="ap-need">' + esc(FR.extraSay(h.extra, townAsked() && !h.town)) + '</p>';
     if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse. If it has no other name, ask Matt.</p>';
+    if (typing && k.indexOf('sure-') === 0) return '';
+    if (k === 'sure-street') return '<p class="ap-need" id="apSureQ">Is ' + esc(h.address) + ' only the street, with no town or unit in it? If not, correct it above.</p><div class="ap-sug-list"><button class="b" type="button" id="apSureYes" aria-describedby="apSureQ">Yes, that\'s the street</button></div>';
+    if (k === 'sure-unit') return '<p class="ap-need" id="apSureQ">Is ' + esc(h.unit) + ' the whole unit, and nothing else? If not, correct it above.</p><div class="ap-sug-list"><button class="b" type="button" id="apSureYes" aria-describedby="apSureQ">Yes, that\'s the unit</button></div>';
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'town' ? 'Settle the town first.' : unitAsk() === 'extra' ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'town' ? 'Settle the town first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
   // one that failed and whose home is here now (its page came late, or it was made another way) is no longer missing
@@ -536,9 +546,16 @@
       if (sg) {
         var pick = suggestions()[+sg.dataset.sug];
         if (!pick) return;
-        f.address = pick.address; split = ''; if (pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }
+        f.address = pick.address; split = ''; agreed.street = FR.homeTyped({ address: pick.address }).address; if (pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();
+        return;
+      }
+      if (e.target.closest('#apSureYes')) {
+        var hs = home(), dt = doubt(hs);
+        if (dt) agreed[dt] = dt === 'street' ? hs.address : hs.unit;
+        settle(); refresh();
+        var on2 = $('apSureYes') || $('apUnit'); if (on2) on2.focus();
         return;
       }
       if (e.target.closest('#apUnitYes, #apUnitNo')) {
@@ -601,11 +618,15 @@
       if (!k) return;
       f[k] = e.target.value;
       if (k === 'town' && came) { came.town = f.town; came.own = true; }
-      if (k === 'address' || k === 'unit') split = '';   // a changed address is asked about again
+      if (k === 'address' || k === 'unit') { split = ''; typing = true; }   // a changed address is asked about again
       refresh();
       // Town shows or hides only with the market and type, never while typing, so focus stays put
     });
-    box.addEventListener('change', function (e) { if ((e.target.id === 'apAddress' || e.target.id === 'apUnit') && settle()) { refresh(); if (e.target.id === 'apAddress' && f.unit) moved = Date.now(); } });
+    box.addEventListener('change', function (e) {
+      if (e.target.id !== 'apAddress' && e.target.id !== 'apUnit') return;
+      var asks = typing; typing = false;
+      if (settle()) { refresh(); if (e.target.id === 'apAddress' && f.unit) moved = Date.now(); } else if (asks) refresh();
+    });
     // going to the Unit box is what moved the unit there: it is selected, so typing it again replaces it and never makes "9Z4A"
     ['focusin', 'click'].forEach(function (k) { box.addEventListener(k, function (e) { if (e.target.id === 'apUnit' && Date.now() - moved < 1000) e.target.select(); }); });
   }

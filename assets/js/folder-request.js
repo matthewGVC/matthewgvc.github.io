@@ -97,16 +97,38 @@
   // → { address, town }: what is left of it, and the town that came off its end
   function pasted(address) {
     var whole = address.replace(/[\s,;]+$/, ''), a = whole.replace(/\bN\.\s?([YJ])\b\.?(?=[\s,]*(?:\d{5}(?:-\d{4})?)?$)/i, 'N$1'), m = CITY.exec(a);   // "N.J."
-    if (m) return { address: m[1], town: BOROUGHS[m[2].toLowerCase().replace(/^the /, '')] || '', borough: true };
+    if (m) return { address: m[1], town: BOROUGHS[m[2].toLowerCase().replace(/^the /, '')] || '', borough: true, state: 'NYC' };
     m = STATE.exec(a);
     // "435 E57, PHB, NY 10022": what sits before the state is the unit, and no town was given
-    if (m && (SPACED.test(m[2]) || BUILT.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: '' };
-    if (m) return { address: m[1], town: m[2] };
+    if (m && (SPACED.test(m[2]) || BUILT.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: '', state: stateOf(a) };
+    if (m) return { address: m[1], town: m[2], state: stateOf(a) };
     m = BARE.exec(a) || ZIP.exec(a);
-    return { address: m ? m[1] : whole, town: '' };
+    return { address: m ? m[1] : whole, town: '', state: m ? stateOf(a) : '' };
   }
+  function stateOf(a) { var m = new RegExp('\\b(NY|NJ|FL|New Jersey|Florida)\\.?' + END, 'i').exec(a), s = m ? m[1].toUpperCase() : ''; return s === 'NY' ? 'NYC' : s === 'NEW JERSEY' ? 'NJ' : s === 'FLORIDA' ? 'FL' : s; }
+  /* is what was read surely a street, and surely a unit? Only what is known to be one passes; anything else is asked about once on the page,
+     and Yes is an answer. So a way of typing nobody thought of is a question, never a wrong home. → 'street', 'unit' or '' (known: the street was said to be one) */
+  var KIND = 'st|street|ave|av|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway|sq|square|plaza|plz|trail|trl|broadway|route|rte|rt|highway|hwy|row|walk|mews|alley|slip|loop|run|path|point|pt|crescent|cres|close|bowery|oval|turnpike|tpke|esplanade|promenade|causeway';
+  var HARD = KIND.slice(0, KIND.indexOf('|broadway')), KINDS = new RegExp('\\b(?:' + HARD + ')\\b', 'gi'), TAIL = new RegExp('\\b(?:' + KIND + ')\\.?(?:\\s+(?:[nsew]|north|south|east|west)\\.?)?$', 'i'), LAST_HARD = new RegExp('\\b(?:' + HARD + ')\\.?(?:\\s+(?:[nsew]|north|south|east|west)\\.?)?$', 'i'), NUMBER = /^\d+[A-Z]?(?:[-\/]\d+[A-Z]?)?(?:\s+1\/2)?\s+(\S.*)$/i;
+  var SHORTS = /^(?:[ew]\.?\s?\d{1,3}(?:st|nd|rd|th)?|(?:east|west)\s+\d{1,3}(?:st|nd|rd|th)?|wea|cpw|cps|pas|rsd|eea|sps|ppw|(?:west end|east end|park|lexington|lex|madison|first|second|third|fifth|[1-9](?:st|nd|rd|th)?)(?:\s+av(?:e|enue)?\.?)?(?:\s+s(?:outh)?\.?)?|central park (?:west|south|north)|prospect park (?:west|south|southwest)|(?:sutton|gramercy)\s\S+(?:\s(?:north|south|east|west))?|hudson yards|avenue of the americas|ave(?:nue)?\.?\s+[A-Z]|(?:state |county )?(?:road|route|rt|rte|highway|hwy|us)\.?\s+\d+[A-Z]?(?:\s+[nsew])?)$/i;
+  var UNITS = /^(?!(?:NY|NJ|FL)$)(?:\d{1,4}[A-Z]{0,2}|[A-Z]{1,2}-?\d{0,4}[A-Z]?|(?:[LGU]?PH|TH|GF|DPH)(?:[\s-]?[A-Z0-9]{1,4}|[\s-](?:north|south|east|west))?|\d{1,3}[A-Z]{0,2}\s?[\/&-]\s?\d{0,3}[A-Z]{0,2}|\d+(?:st|nd|rd|th)(?:\s+fl(?:oor|\.)?)?|\d{1,2}\s?FL|(?:penthouse|townhouse|maisonette|duplex)(?:\s+[A-Z0-9]{1,3})?|garden(?:\s+(?:apt|apartment|unit|level))?|\d{1,3}[A-Z]{0,2}\s+(?:east|west|north|south|front|rear))$/i;
+  function aSureStreet(s) {
+    var m = NUMBER.exec(tidy(s).replace(/\s*\(\s*house\b[^)]*\)/i, '')), rest = m && m[1], kinds;
+    if (!rest || /[,()#;:]|\s-\s|-$/.test(rest)) return false;
+    if (SHORTS.test(rest)) return true;
+    // one word for a street, at its end: with two ("55th St Sutton Place") the end may be a town. "St Marks Pl" and "Avenue Rd" begin with theirs
+    kinds = rest.replace(new RegExp('^(?:' + KIND + ')\\b\\.?\\s+', 'i'), '').match(KINDS) || [];
+    return TAIL.test(rest) && kinds.length === (LAST_HARD.test(rest) ? 1 : 0);   // "Locust Point Rd" has one, "Elm St Locust Point" one that isn't its end
+  }
+  function unsure(address, unit, known) { return !known && !aSureStreet(address) ? 'street' : unit && !UNITS.test(tidy(unit)) ? 'unit' : ''; }
   function twoTowns(said, town) { return !!said && !!town && !places().sameTown(said, town); }
-  function plainUnit(u) { return u.replace(/^(?:(?:apt|apartment|unit|suite|ste|residence|no)\b\.?\s*#?|#)\s*(?=\S)/i, '').replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "Unit A", "#3G", "(3G)", "3G,", "b"
+  // "55th St \u2013 4A", "55th St-4A", "E55-4A": a dash of any length, with or without its spaces, is " - " (never the one inside a house number, "31-10")
+  function plainDash(s) {
+    return s.replace(/\s*[\u2010-\u2015]\s*/g, ' - ').replace(/(\S)-(?=(?:apt|apartment|unit|suite|ste|ph|#)\b|#)/i, '$1 - ')
+      .replace(/\b((?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|way|[ew]\s?\d{1,3}(?:st|nd|rd|th)?)\.?)-(?=[A-Z0-9]{1,5}\b)/i, '$1 - ')
+      .replace(/^(\d+) - (?=\d+\s)/, '$1-');
+  }
+  function plainUnit(u) { return u.replace(/^(?:(?:apt|apartment|unit|suite|ste|residence|no)\b\.?\s*#?|#)\s*(?=\S)/i, '').replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;.]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "Unit A", "#3G", "(3G)", "3G,", "b"
   // a unit's or a state's word still in what was read as the street: "30 E 85th St Maisonette A", "12 Elm St Rumson NJ". Nothing certain can be said of it, so it is asked about
   var HELD = /^\d\S*\s+\S.*?\s((?:(?:apt|apartment|unit|suite|ste|residence|maisonette|penthouse|ph|floor|fl|basement|cellar)\b|#).*)$/i, STATED = /^(\d\S*\s+\S.*?)\s+((?:NY|NJ|FL)(?:\s+\d{5}(?:-\d{4})?)?)$/i;
   var AFTER_STREET = /^\d\S*\s+(?:.*\s)?(?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway)\.?\s+(?!of\s)(\S.*)$/i;
@@ -124,33 +146,34 @@
   }
   // what an address still holds besides its street: "Oakhurst", "North Tower", "(House 1)"
   function leftIn(s, address) { return s.house ? /\(\s*house[^)]*\)/i.exec(address)[0] : s.town || ''; }
-  /* what was typed, read as a street, a unit and a town. A town moves to the Town box only where it can't be anything else: with its state or
-     city after it, or right after a unit. Whatever else follows the street may be a neighborhood, a tower or a building's name: then nothing
+  /* what was typed, read as a street, a unit and a town. A town moves to the Town box only with its state or
+     city after it. Whatever else follows the street may be a neighborhood, a tower or a building's name: then nothing
      is moved and nothing is left out. It stays as it was typed, and what follows the street is named in `extra`, which the page and the desktop
      app ask about. `mixed` says there is, or may be, a unit too, there or in its box, which a folder has to be asked about as well.
-     → { address, unit, town, clash, townClash, extra, mixed, maybe, city } (city: a city or state came off its end) */
+     → { address, unit, town, clash, townClash, extra, mixed, maybe, city } (city: a city or state came off its end; state: the market that state is) */
   function homeTyped(o) {
     o = o || {};
     var raw = tidy(o.address); if (o.type === 'rental') raw = raw.replace(/\s*\(\s*rental\s*\)/i, '');   // "99 W13 - 3G (Rental)", as Asana names one: the type says it
-    var p = pasted(raw), typed = tidy(o.town);
-    var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: typed || p.town, clash: '', townClash: '', extra: '', mixed: false, maybe: null, city: p.address !== raw.replace(/[\s,;]+$/, '') };
+    var p = pasted(raw), typed = tidy(o.town), state = p.state || '';
+    var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: typed || p.town, clash: '', townClash: '', extra: '', mixed: false, maybe: null, state: state, city: p.address !== raw.replace(/[\s,;]+$/, '') };
     var asTyped = function (x) { return Object.assign(out, { address: raw, town: typed, maybe: null }, x); };
-    out.address = out.address.replace(/\b((?:apt|apartment|unit|suite|ste)\b\.?\s*#?|#)\s*(\d{1,4}|PH)\s+([A-Z])(?=\s*(?:,|$))/i, '$1 $2$3');   // "Apt 12 A"
+    out.address = plainDash(out.address).replace(/\bresidence\b(?=\s+#?\d)/i, 'Apt').replace(/\b((?:apt|apartment|unit|suite|ste)\b\.?\s*#?|#)\s*(\d{1,4}|PH)\s+([A-Z])(?=\s*(?:,|$))/i, '$1 $2$3');   // "Apt 12 A"
     var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, left = s.town;
     // two different towns: the page and the desktop app both ask for one. "Astoria, Queens" with Astoria typed is one
     if (twoTowns(p.town, typed) && (!p.borough || twoTowns(left || p.town, typed))) return asTyped({ townClash: p.town });
     if (s.house) { out.extra = leftIn(s, out.address); return out; }   // "12 Elm St (House 1)": its number is part of its name
     if (!unit && (m = SPACED.exec(left))) { unit = m[1] || m[2]; left = ''; }
     if (!unit && (m = AFTER.exec(street))) { street = m[1]; unit = m[2]; }
+    unit = plainUnit(unit);   // "55th St - Apt 4A"
     if (unit && out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
-    var same = !!left && !!out.town && !twoTowns(left, out.town), move = !!unit && !!left && !out.town && !/\d/.test(left) && !BUILT.test(left);   // the town said twice; "12 Elm St, Unit 4, Brick"
-    var rest = beyond(out.address, street, unit, same || move ? left : '');
+    var same = !!left && !!out.town && !twoTowns(left, out.town);   // the town said twice
+    var rest = beyond(out.address, street, unit, same ? left : '');
     if (!rest && !(!unit && !out.unit && mayBe(street))) rest = held(street);
     if (rest) {
       if (!unit && !out.unit && (m = mayBe(out.address)) && !beyond(m.address, m.address.split(',')[0], '', '')) out.maybe = m;   // "301 W 57th St, 45 A"
-      return out.maybe ? Object.assign(out, { extra: rest }) : asTyped({ extra: rest, mixed: !!(unit || out.unit || /\(/.test(rest) || held(street)) });
+      return out.maybe ? Object.assign(out, { extra: rest }) : asTyped({ extra: rest, mixed: !!(unit || out.unit || /[(\d]/.test(rest) || held(street)) });
     }
-    out.address = street; out.unit = out.unit || unit; if (move) out.town = left;
+    out.address = street; out.unit = out.unit || unit;
     m = mayBe(out.address);
     if (!out.unit) out.maybe = m;
     else if (m && !unit && addr().unitKey(m.unit) === addr().unitKey(out.unit)) out.address = m.address;   // "12 Main St 4A" with 4A in its box
@@ -242,6 +265,6 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, isHouse: isHouse, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+  return { tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
     fits: fits, nyYear: nyYear, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

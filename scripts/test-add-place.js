@@ -933,7 +933,7 @@ function part(n) {
     await go(); await p.selectOption('#apLead', { index: 1 }); const noBox = await p.$('#apTown');
     const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await p.inputValue('#apTown').catch(() => null)]; };
     const first = await put('12 Test Main St, Brooklyn, NY'); await p.fill('#apUnit', '');
-    check('pitch: the borough goes when another address takes its place', [first, await put('153 Test E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 Test E57', null]]);
+    check('pitch: the borough goes when another address takes its place', [first, await put('153 E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 E57', null]]);
     check('pitch: a neighborhood before its borough is named, and it waits; taken out, it goes on', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), await text(p, '#apNeed'), (await goState(p))[0], await put('12 Test Main St, Apt 4A, Queens, NY'), await text(p, '#apUnitAsk'), (await goState(p))[0]],
       [['12 Test Main St, Apt 4A, Astoria, Queens, NY', null], '', 'Only the street goes in the address, and Astoria isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', 'Settle the address first.', true, ['12 Test Main St', 'Queens'], '', false]);
     await p.fill('#apUnit', ''); await put('99 Test Bedford Ave 3F, Brooklyn, NY'); await p.click('#apUnitNo');
@@ -945,10 +945,22 @@ function part(n) {
     await t.ctx.close();
     await go(); await p.selectOption('#apLead', { index: 1 }); await put('301 W 57th St, 45 A'); await p.click('#apUnitYes');
     check('pitch: a unit after a comma that only may be one: Yes moves it to its box and it can go', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]], ['301 W 57th St', '45A', '', false]);
-    await p.fill('#apUnit', ''); await put('99 Test W13 - 3G (Rental)'); const rent = [await text(p, '#apUnitAsk'), (await goState(p))[0]]; await p.click('#apRental'); await put('99 Test W13 - 3G (Rental)');
-    check('pitch: a name copied from Asana that says Rental: said, and choosing Rental settles it', rent.concat([await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]]), ['The address says Rental. Choose Rental, or take (Rental) out.', true, '99 Test W13', '3G', '', false]);
-    await p.fill('#apUnit', ''); await put('99 Test W13 (3G)');
+    await p.fill('#apUnit', ''); await put('99 W13 - 3G (Rental)'); const rent = [await text(p, '#apUnitAsk'), (await goState(p))[0]]; await p.click('#apRental'); await put('99 W13 - 3G (Rental)');
+    check('pitch: a name copied from Asana that says Rental: said, and choosing Rental settles it', rent.concat([await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), (await goState(p))[0]]), ['The address says Rental. Choose Rental, or take (Rental) out.', true, '99 W13', '3G', '', false]);
+    await p.fill('#apUnit', ''); await put('99 W13 (3G)');
     check('pitch: a unit in brackets is not called a house', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['Only the street goes in the address, and (3G) isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', true]);
+    await t.ctx.close();
+    // what isn't surely a street or a unit is asked about once, and Yes is an answer
+    await go(); await p.selectOption('#apLead', { index: 1 });
+    const seen = async () => [await text(p, '#apUnitAsk'), (await goState(p))[0]];
+    await p.fill('#apAddress', '12 Test Elm St New Tow'); const mid = await seen(); await put('235 Test 55th St New York, NY 10022'); const st1 = await seen(); await p.click('#apSureYes');
+    check('pitch: a street with a town run into it is asked about once it is typed, never while typing, and Yes lets it go', [mid, st1, await seen(), await p.inputValue('#apAddress')], [['', true], ['Is 235 Test 55th St New York only the street, with no town or unit in it? If not, correct it above.Yes, that\'s the street', true], ['', false], '235 Test 55th St New York']);
+    await put('235 Test 55th St, Apt 4A New York, NY 10022'); const un1 = await seen(); await put('235 Test 55th St, Apt 4A, New York, NY 10022');
+    check('pitch: a unit with a town run into it is asked about, and correcting it settles it', [un1, await seen(), await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], [['Is 4A New York the whole unit, and nothing else? If not, correct it above.Yes, that\'s the unit', true], ['', false], '235 Test 55th St', '4A']);
+    await p.fill('#apUnit', ''); await put('12 Test Elm St, Hoboken, NJ 07030');
+    check('pitch: an address in another state is said, and it waits', [await seen(), await text(p, '#apNeed')], [['The address is in New Jersey, and New York is chosen above. Choose New Jersey, or correct the address.', true], 'Settle the address first.']);
+    await put('235 Test 55th St \u2013 4A');
+    check('pitch: a long dash before the unit reads as any other', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await seen()], ['235 Test 55th St', '4A', ['', false]]);
     await t.ctx.close();
     await go(); await p.click('#apWhatFolder'); const folderPut = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await text(p, '#apUnitAsk'), (await goState(p))[0]]; };
     check('only a folder: a unit beside words that have no place is asked about; without a unit it goes on, as before', [await folderPut('99 Test End Ave, Apt 3G, The Test'), await folderPut('99 Test End Ave, The Test')], [['Only the street goes in the address, and The Test isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', true], ['', false]]);

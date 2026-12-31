@@ -238,6 +238,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         if (init.method === 'PUT' && bare === '/tasks/t9' && o.dates) {   // a forward move's date, one field and nothing else
           const cf = body.data.custom_fields, k = Object.keys(cf);
           if (Object.keys(body.data).length !== 1 || k.length !== 1 || !(k[0].slice(2) in o.dates)) throw new Error('the write carried something besides the date');
+          if (o.busyPut) { const f = o.busyPut; o.busyPut = null; f(o); return { ok: false, status: 429, headers: { get: () => '1' } }; }
           if (o.failPut) return { ok: false, status: o.failPut };
           if (!o.dropPut) o.dates[k[0].slice(2)] = cf[k[0]].date;
           if (o.onPut) o.onPut(st, o);
@@ -422,7 +423,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const page = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'job-page', 'stage-ask.js'), 'utf8');
       check('queue: the two reasons the job page reads for itself are spelled there as they are stored here (the reason that could not be saved; a reason ending "Check Asana")',
         [SAY.keep, page.includes('var KEEP = \'' + SAY.keep + '\''), [SAY.restart, SAY.oldWorking].every(s => / Check Asana$/.test(s)), /var UNSURE = \/ Check Asana\$\/;/.test(page),
-          Object.keys(SAY).filter(k => k !== 'restart' && k !== 'oldWorking' && k !== 'awayMaybe' && k !== 'dateMaybe' && / Check Asana$/.test(SAY[k])), 'partly' in SAY], ['the reason could not be saved. Try again', true, true, true, [], false]);
+          Object.keys(SAY).filter(k => k !== 'restart' && k !== 'oldWorking' && k !== 'awayMaybe' && k !== 'dateMaybe' && k !== 'dateAway' && / Check Asana$/.test(SAY[k])), 'partly' in SAY], ['the reason could not be saved. Try again', true, true, true, [], false]);
       check('queue: the page reads a reason ending "Check Asana" as nobody knowing what was written; awayMaybe is one of them (and the other new keys are not)', [[SAY.restart, SAY.oldWorking, SAY.awayMaybe].every(s => / Check Asana$/.test(s)), ['dark', 'moved', 'notGrave'].filter(k => / Check Asana$/.test(SAY[k]))], [true, []]); }
     check('queue: asked again after Asana\'s own rule has set the status (the task already sits in the Graveyard section): done with one read, the word stored again, nothing sent',
       await (async () => { const x = stageAsana({ status: '🪦 Graveyard', section: '🪦 Graveyard' }), y = await run(x, [stageRow('paused')], ON); return [y.res, y.row.status, x.calls, y.d.props[0].asana.offWhy]; })(), [{ done: 1, failed: 0 }, 'done', ['GET /tasks/t9'], 'paused']);
@@ -511,7 +512,11 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('forward: a day to come, or not a day, is never sent', [(await go('signed', null, { stage_on: '2026-12-19' })).is, (await go('signed', null, { stage_on: '2026-02-31' })).is].map(x => x.slice(0, 3)), Array(2).fill(['failed', SAY.wrong, []]));
       check('forward: the date refused, not saved, or unanswered: the task is not moved', [(await go('signed', { failPut: 400 })).is, (await go('signed', { dropPut: true })).is, (await go('signed', { lostPut: true, dropPut: true })).is].map(x => [x[0], x[1], x[2].includes(to('signed'))]), [['failed', SAY.no, false], ['failed', SAY.no, false], ['failed', SAY.no, false]]);
       check('forward: the date\'s answer lost but the date there: the move goes on', (await go('signed', { lostPut: true })).is[0], 'done');
-      check('forward: the date saved and the move refused is said as that; a move with no answer says check Asana', [(await go('signed', { failAdd: 400 })).is.slice(0, 2), (await go('signed', { failAdd: 500 })).is.slice(0, 2)], [['failed', SAY.dateOnly], ['failed', SAY.awayMaybe]]);
+      check('forward: the date saved and the move refused is said as that; a move with no answer says check Asana', [(await go('signed', { failAdd: 400 })).is.slice(0, 2), (await go('signed', { failAdd: 500 })).is.slice(0, 2)], [['failed', SAY.dateOnly], ['failed', SAY.dateAway]]);
+      check('forward: with no date to save, a move with no answer says check Asana alone', (await go('signed', Object.assign({ failAdd: 500 }, dates(DAY)))).is.slice(0, 2), ['failed', SAY.awayMaybe]);
+      check('forward: Asana busy as the date is sent: looked at again first; a teammate\'s date in that wait stops it, the same date is left alone', [(await go('signed', { busyPut: () => {} })).is, (await go('signed', { busyPut: o => { o.dates[CS] = '2026-12-05'; } })), (await go('signed', { busyPut: o => { o.dates[CS] = DAY; } })).is].map(r => r.is ? [r.is, r.seen] : r),
+        [['done', null, [PUT, PUT, to('signed')], name('signed')], [['failed', SAY.dateNewer, [PUT], AT.signed[1]], { contractOn: '2026-12-05' }], ['done', null, [PUT, to('signed')], name('signed')]]);
+      { const page = fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'job-page', 'stage-ask.js'), 'utf8'); check('forward: the page knows the desktop app\'s words for a saved date', [SAY.dateOnly, SAY.dateAway, SAY.dateNewer].filter(s => !page.includes('\'' + s + '\'')), []); }
       check('forward: a teammate moves the task while the date is being saved: their move stands', (await go('signed', { onPut: st => { st.section = '🪦 Graveyard'; } })).is, ['failed', SAY.dateOnly, [PUT], '🪦 Graveyard']);
       check('forward: a second try finds the date there and writes only the move', (await go('signed', dates(DAY), { stage_from: null })).is[2], [to('signed')]);
       const today = JSON.stringify({ day: '2026-12-18', n: 60 }), used = await go('signed', null, null, null, { count: today }), one = await go('signed', null, null, null, { count: JSON.stringify({ day: '2026-12-18', n: 7 }) });

@@ -142,6 +142,7 @@
   var NOTGRAVE = 'it is not in Asana\'s Graveyard any more';     // a bring-back whose task has left the Graveyard (STAGE_SAY.notGrave)
   var MAYBE = 'Asana did not answer. Check Asana';              // a move that may have landed (STAGE_SAY.awayMaybe)
   var ONLYDATE = 'the date was saved, but the listing was not moved';   // a forward move's date landed and its move did not (STAGE_SAY.dateOnly)
+  var DATEMAYBE = 'the date was saved, then Asana did not answer. Check Asana';   // the same, and its move may have landed (STAGE_SAY.dateAway)
   var NEWER = 'Asana has a different date for this now';                 // (STAGE_SAY.dateNewer; the row's `seen` says which)
   var BOTH = 'It\'s for sale and for rent. If this is the rental, ';   // then the link: Asana keeps one task for both, as a sale
   var UNSURE = / Check Asana$/;
@@ -252,7 +253,8 @@
     if (raw === MOVED) return 'It has already been moved in Asana. Nothing changed.';
     if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana.';
     if (raw === ONLYDATE) return 'The date was saved in Asana, but the listing was not moved.';
-    if (newer(w)) { var s = w.seen || {}, k = Object.keys(s)[0]; return (k && s[k] ? 'Asana has ' + dayOf(s[k]) + ' for this' : 'Asana\'s date for this is blank') + ', which isn\'t what this page showed. Nothing changed. Look again, then change the stage.'; }
+    if (raw === DATEMAYBE) return 'The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again.';
+    if (newer(w)) { var s = w.seen || {}, k = Object.keys(s)[0], d = k && global.GVC_ASANA_FIX.label(k, st.row && st.row.kind); return 'Asana\'s ' + (d ? d.toLowerCase() + ' date' : 'date') + (k && s[k] ? ' is ' + dayOf(s[k]) : ' is blank') + ', not what the page showed. Nothing changed.'; }
     if (raw === MAYBE) return 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.';
     var t = global.GVC_WORDS ? global.GVC_WORDS.plain(raw) : raw;
     if (!t) return 'Asana could not be updated: no reason was given.';
@@ -350,12 +352,17 @@
       '<p class="sa-note" id="stageBoth">' + ctx.esc(BOTH) + asanaLink(ctx, 'set Sale/Rent to For Rent in Asana') + ' first.</p>';
   }
   function dayChanges(ctx, move) { var name = SM().dateOf(move, ctx.row); return !!name && st.day !== heldDay(ctx, name); }
+  /* the small line under the day: what Asana has, when that is another day */
+  function hintHtml(ctx, move) {
+    var name = SM().dateOf(move, ctx.row), has = name && heldDay(ctx, name);
+    if (!has || has === st.day) return '';
+    return ctx.esc('Asana has ' + dayOf(has) + '.') + (has > today() ? ' It will be changed to the day you pick.' : ' <button class="linkb" type="button" id="stageDayUse"' + (st.busy ? ' disabled' : '') + '>Use it</button>');
+  }
   function dayHtml(ctx, move) {
-    var name = SM().dateOf(move, ctx.row), esc = ctx.esc, has = name && heldDay(ctx, name), off = st.busy ? ' disabled' : '';
+    var name = SM().dateOf(move, ctx.row), esc = ctx.esc, off = st.busy ? ' disabled' : '';
     if (!name) return '';
-    var hint = !has || has === st.day ? '' : has > today() ? 'Asana has ' + dayOf(has) + '. It will be changed to the day you pick.' : 'Asana has ' + dayOf(has) + '.';
     return '<div class="da-f sa-day"><label for="stageDay">' + esc(wordOf(move, ctx).day) + '</label><input class="inp" type="date" id="stageDay" value="' + esc(st.day || '') + '" min="2010-01-01" max="' + today() + '" aria-describedby="stageDayHint stageDayMsg"' + off + '>' +
-      '<small id="stageDayHint">' + esc(hint) + (hint && has <= today() ? ' <button class="linkb" type="button" id="stageDayUse"' + off + '>Use it</button>' : '') + '</small><p class="fmsg" id="stageDayMsg" role="alert">' + esc(st.dayMsg) + '</p></div>';
+      '<small id="stageDayHint">' + hintHtml(ctx, move) + '</small><p class="fmsg" id="stageDayMsg" role="alert">' + esc(st.dayMsg) + '</p></div>';
   }
   /* why the day in the box can't be sent, or '' */
   function dayWrong(ctx, move) {
@@ -429,9 +436,14 @@
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
     if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return false;
-    if (newer(st.write)) return false;   // what the person saw has changed: they look again and choose
+    if (newer(st.write) || moreSince(ctx, l.move)) return false;   // what the person saw has changed: they look again and choose
     if (single(l.move) || ofPitch(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
     return switchOn(ctx, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
+  }
+  /* a forward move's date in Asana is neither the day it sent nor the one it was sent over: Try again would be refused each time */
+  function moreSince(ctx, move) {
+    var name = isForward(move) && SM().dateOf(move, ctx.row), w = st.write || {}, has = name ? heldDay(ctx, name) : null;
+    return !!name && has !== (w.stage_on || null) && has !== (w.stage_from || null);
   }
   function lineHtml(ctx) {
     var esc = ctx.esc, out = '', l = lineOf(ctx), preview = !!(ctx.me && ctx.me.preview);
@@ -582,7 +594,7 @@
       d.addEventListener('input', function (e) {
         if (e.target.id !== 'stageDay') return;
         st.day = e.target.value; st.dayMsg = '';
-        $('stageDayMsg').textContent = ''; $('stageConfirmText').textContent = sayOf(ctx, st.asking);
+        $('stageDayMsg').textContent = ''; $('stageDayHint').innerHTML = hintHtml(ctx, st.asking); $('stageConfirmText').textContent = sayOf(ctx, st.asking); grow();
       });
       // Escape closes it (a modal's own Escape arrives as `cancel`); the arrow keys move between rows; Tab stays inside
       d.addEventListener('cancel', function (e) { e.preventDefault(); if (!st.busy) closeSheet(); });

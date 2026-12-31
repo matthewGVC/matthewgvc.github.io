@@ -354,6 +354,7 @@ const STAGE_SAY = {
   dateCount: 'today\'s count of changes could not be read. Tell Matt',
   dateMaybe: 'Asana did not answer when the date was sent. Check Asana',
   dateOnly: 'the date was saved, but the listing was not moved',
+  dateAway: 'the date was saved, then Asana did not answer. Check Asana',
   pipeline: 'this listing is on the new development pipeline too. Move it in Asana',
   project: 'this listing is in a different Asana project from its market\'s. Tell Matt',
   buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
@@ -605,8 +606,14 @@ function moveDate(w, move, x, taskGid) {
     try { writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop('The day\'s count of changes could not be saved', STAGE_SAY.dateCount); }
     const at = '/tasks/' + encodeURIComponent(taskGid) + FIX_READ, has = t => { const f = fieldOf(t); return !!f && sameIn(f, valueOf(f), on); };
     let answer = null;
-    try { answer = await x.call('PUT', at, { data: { custom_fields: { [field.gid]: valueFor(field, on) } } }); }
-    catch (e) { if (e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+    // Asana was busy: the date is looked at again before the same write is sent once more, since a teammate may have set it in that wait
+    let late = null;
+    const again = async () => {
+      try { d.hold(await x.call('GET', at)); if (!d.owed) late = { there: true }; } catch (e) { late = { e }; }
+      if (late) throw late.e || new Error('The date is there already');
+    };
+    try { answer = await x.call('PUT', at, { data: { custom_fields: { [field.gid]: valueFor(field, on) } } }, undefined, again); }
+    catch (e) { if (late && late.there) { d.landed = true; return; } if (late || (e.status >= 400 && e.status < 500)) throw e; }   // refused: nothing was written. Anything else may have landed
     if (!has(answer)) {
       let again;
       try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the date was sent', STAGE_SAY.dateMaybe); }
@@ -750,7 +757,7 @@ async function writeStageRow(w, x) {
   catch (e) {
     if (move.group === 'fell' && e && e.said === STAGE_SAY.changed) throw stop('The deal task has already been moved in Asana', STAGE_SAY.moved);
     // the POST may have landed: no answer, a server error, or an answer whose body would not parse (a 4xx is a plain refusal)
-    if (e && e.wrote && !(e.status >= 400 && e.status < 500)) e.said = STAGE_SAY.awayMaybe;
+    if (e && e.wrote && !(e.status >= 400 && e.status < 500)) e.said = date && date.landed ? STAGE_SAY.dateAway : STAGE_SAY.awayMaybe;
     else if (date && date.landed) throw stop('The date was saved; then: ' + fullReason(e), STAGE_SAY.dateOnly);
     else if (marked) await unmarkRelist(x.db, p, x.log);   // plainly refused, or never sent: nothing moved
     throw e;

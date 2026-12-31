@@ -116,6 +116,29 @@
     return f && LISTING_FOLDER.test(s[s.length - 1] || '') ? f : null;
   }
 
+  /* showable('Photos/5 Finals/01.jpg') → may the page name this file, find it and show its picture (files.js). A list of what may
+     be, not of what may not: a picture, a video, a PDF or a design file, inside one of the piece folders, on a path with no raw
+     set, no archive, no paperwork and no private word. Everything else is only counted. Tried on the team's folders by name,
+     2026-12-31; a private file saved in Photos under a plain name can't be told apart */
+  var SHOW_TYPES = /\.(jpe?g|png|webp|gif|heic|heif|tiff?|dng|psd|psb|ai|eps|svg|indd|pdf|mp4|mov|m4v|dwg|dxf)$/i;
+  var SHOW_TOPS = /^(photos?|pictures|floor ?plans?|show ?sheets?|brochures?|postcards?|signage|signs|videos?|film)$/i;
+  var SHOW_OFF = /^_?(archives?|archived|old|previous)\b|(^|[\s_-])(docs?|documents?)$/i;
+  var PRIVATE = /\b(invoices?|budgets?|cma|comparables|net sheets?|commissions?|offers?|agrmts?|pre[ -]?approv\w*|approval letters?|w-?9s?|passports?|licen[cs]es?|proof of funds|pof|guest ?lists?|(client|buyer|seller|tenant|owner)s? (list|docs?|documents?|info|details|contacts?)|leads|contacts|call notes?|wires?|wiring|wire instructions?|escrows?|deposits?|pay ?stubs?|loi|settlement|mortgages?|appraisals?|credit reports?|bank (statements?|details|letters?)|tax (returns?|bills?|forms?)|financ\w*|loans?|rent rolls?|price ?lists?|pricing|applications?|payments?|proposals?|receipts?|(alarm|door|lockbox|access|gate) codes?|lockbox|ssn|social security|pro ?-?formas?|comps?|net (proceeds|to sellers?)|(seller|buyer|owner)s? (net|reports?)|for (the )?(seller|buyer|owner|landlord)s?|(bank )?stmts?|comm(ission)? splits?|referral|agmts?|agts?|counter ?-?offers?|emd|earnest|w-?2s?|1099s?|pre[ -]?qual\w*|sign[ -]?ins?|attendees?|confidential|internal|private|checks?|cheques?)\b/i;
+  // underscores and joined words part ("OfferLetter", "Commissions2024"); "69 W9" and "20 W2" are streets, not tax forms
+  function plainName(n) { return String(n).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Za-z]{4,})(\d)/g, '$1 $2').replace(/\b\d+ (w|west) ?[29]\b/ig, ''); }
+  function showable(path) {
+    if (!allowedInJob(path)) return false;
+    var s = rel(path).split('/'), name = s[s.length - 1];
+    if (isJunk(name) || !SHOW_TYPES.test(name)) return false;
+    if (isDealFolder(s[0])) s.shift();
+    if (/^marketing$/i.test(s[0])) s.shift();
+    if (s.length < 2 || !SHOW_TOPS.test(s[0].trim())) return false;
+    if (s.slice(0, -1).some(function (x) { return SHOW_OFF.test(x.trim()) || photoSet(x) === 'raw' || /\braws?\b/i.test(x); })) return false;
+    return !s.some(function (x) { return PRIVATE.test(plainName(x)); });
+  }
+  /* Google's small copy of a file: only from the one host it serves them on */
+  function thumbOk(u) { return /^https:\/\/lh3\.googleusercontent\.com\//.test(u || ''); }
+
   function allowedInJob(path) {
     var r = rel(path);
     if (!r) return false;
@@ -191,12 +214,13 @@
     if (!raw || raw.kind !== 'directory' || raw.broken) return raw;
     var out = { name: raw.name, kind: 'directory', children: [], looseCount: +raw.looseCount || 0, otherCount: +raw.otherCount || 0 };
     if (DRIVE_URL.test(raw.url || '')) out.url = raw.url;
-    function file(c) {
+    function file(c, path) {
       var f = { name: c.name, kind: 'file' };
       if (c.size != null) f.size = c.size;
       if (c.modified != null) f.modified = c.modified;
       if (c.clock === 'google') f.clock = 'google';   // the date is Google's, not G:'s
       if (DRIVE_URL.test(c.url || '')) f.url = c.url;   // Drive through Google: the file's real link
+      if (path && thumbOk(c.thumb) && showable(path)) f.thumb = c.thumb;
       return f;
     }
     function inside(node, segs) {
@@ -207,7 +231,7 @@
         if (!c || c.skipped || (c.kind !== 'directory' && isJunk(c.name))) return;
         var path = segs.concat(String(c.name));
         if (!allowedInJob(path.join('/'))) return;
-        d.children.push(c.kind === 'directory' ? inside(c, path) : file(c));
+        d.children.push(c.kind === 'directory' ? inside(c, path) : file(c, path.join('/')));
       });
       return d;
     }
@@ -361,7 +385,7 @@
     return { missing: [], renames: renames };
   }
 
-  return { rel: rel, allowedInJob: allowedInJob, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
+  return { rel: rel, allowedInJob: allowedInJob, showable: showable, thumbOk: thumbOk, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
     isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,

@@ -404,6 +404,18 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 .trd summary .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .tri{padding-left:14px}
 .troff{font-size:13px;color:var(--ink-soft);margin-top:8px}
+/* the files in a folder (files.js) */
+.ff-q{width:100%;margin-top:10px}
+.ffs{list-style:none;margin:0;padding:0}
+.ff{display:flex;align-items:center;gap:6px 12px;padding:8px 0;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+.ff-pic{width:44px;height:44px;border-radius:8px;background:var(--paper-2);display:grid;place-items:center;overflow:hidden;flex:none;color:var(--ink-soft)}
+.ff-pic img{width:100%;height:100%;object-fit:cover;display:block}
+.ff-t{flex:1 1 140px;min-width:0;display:grid;gap:2px}
+.ff-n{font-size:14px;overflow-wrap:anywhere}
+.ff-k{font-size:12px;color:var(--ink-soft);overflow-wrap:anywhere}
+.ff-b{display:flex;gap:6px;margin-left:auto}
+.ff-more{margin:8px 0}
+@media(max-width:760px){.trd summary{padding:12px 0}.ff .b,.ff-more{min-height:44px}.ff-q{height:44px;font-size:16px}}
 .docl{font-size:14px;overflow-wrap:anywhere}
 #docNow{font-size:13px;margin-top:6px;overflow-wrap:anywhere}
 @media (max-width:640px){ .fpm{grid-template-columns:64px repeat(3,minmax(0,1fr))} .kr{grid-template-columns:minmax(0,1fr)} .kr .ic{display:none} .kr .a{justify-content:flex-start} }
@@ -615,6 +627,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/folder-request.js"></script>
 <script src="../../assets/js/folder-preview.js"></script>
 <script src="../../assets/js/folder-ask.js"></script>
+<script src="../../assets/js/job-page/files.js"></script>
 <script src="../../assets/js/job-page/folder.js"></script>
 <script src="../../assets/js/job-page/kit.js"></script>
 <script src="../../assets/js/floorplan-prompt.js"></script>

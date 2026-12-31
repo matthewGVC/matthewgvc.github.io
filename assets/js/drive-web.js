@@ -15,6 +15,7 @@
      await GVC_DRIVE_WEB.state()    → 'connected' | 'needs-click' | 'error'
      await GVC_DRIVE_WEB.connect()  → signs in with Google again, asking for Drive (a page change)
      await GVC_DRIVE_WEB.root()     → the "Shared drives" folder object
+     GVC_DRIVE_WEB.fresh()          the next read asks Google again
      await GVC_DRIVE_WEB.pathOf(id) → a folder's path under Shared drives ('GVC - New York/…')
 
    Drive comes with the Google sign-in (9b, Matt 11-03): the sign-in asks for
@@ -92,7 +93,7 @@
   function children(id, driveId) {
     var out = [];
     function page(token) {
-      var q = { q: "'" + id + "' in parents and trashed = false", fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime)',
+      var q = { q: "'" + id + "' in parents and trashed = false", fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink)',
         pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' };
       if (driveId) { q.corpora = 'drive'; q.driveId = driveId; }
       if (token) q.pageToken = token;
@@ -118,7 +119,7 @@
   }
   function fileHandle(f, path) {
     return { kind: 'file', name: f.name, _path: path, url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view',
-      meta: { size: f.size == null ? undefined : +f.size, modified: f.modifiedTime },
+      meta: { size: f.size == null ? undefined : +f.size, modified: f.modifiedTime, thumb: f.thumbnailLink || undefined },
       getFile: function () {
         return get('/files/' + encodeURIComponent(f.id), { alt: 'media', supportsAllDrives: 'true' }).then(function (b) {
           return new File([b], f.name, { type: b.type, lastModified: Date.parse(f.modifiedTime) || Date.now() });
@@ -170,6 +171,9 @@
     return Promise.resolve(top);
   }
 
+  /* what was read is kept for the page's life; the links to Google's small pictures run out sooner, so files.js can ask for a new read */
+  function fresh() { top = null; }
+
   /* a folder id (from a pasted Drive link) → 'Shared drive name/Folder/Sub', walking up its parents */
   function pathOf(id) {
     var F = { fields: 'id,name,parents,driveId,mimeType', supportsAllDrives: 'true' };
@@ -189,5 +193,5 @@
     }, function (e) { throw /refused|answered 404/.test(e.message) ? new Error('Google Drive couldn\'t open that link. Check it\'s a folder you can see.') : e; });
   }
 
-  global.GVC_DRIVE_WEB = { active: active, state: state, connect: connect, root: root, pathOf: pathOf };
+  global.GVC_DRIVE_WEB = { active: active, state: state, connect: connect, root: root, fresh: fresh, pathOf: pathOf };
 })(window);

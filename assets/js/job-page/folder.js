@@ -30,9 +30,9 @@
    card shows Earlier files and the place's past listings.
    Under the owner's View as both are drawn and neither can be sent: the buttons are greyed and say Preview only.
 
-   The tree shows readable folders only (two levels open), each with its
-   file count and newest date, never a file's name (Matt, 11-03); loose top files as a count; paperwork as one
-   greyed "Docs\ · never read" line. No paperwork name is ever shown.
+   The folders and the files in them are files.js: readable folders only, shut to begin with. Loose top files are a count;
+   paperwork is one greyed "Docs\ · never read" line. No paperwork name is ever shown. A file's name is never on a button
+   (Matt, 11-03): it is plain text, inside a folder someone opened.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -158,27 +158,6 @@
     copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs };
 
   /* ---------- the card ---------- */
-  function stat(node) {
-    var n = 0, newest = 0;
-    (function go(x) {
-      (x.children || []).forEach(function (c) {
-        if (c.kind === 'directory') go(c);
-        else { n++; var t = Date.parse(c.modified); if (!isNaN(t) && t > newest) newest = t; }
-      });
-    })(node);
-    return { n: n, newest: newest };
-  }
-  function treeHtml(node, level, esc) {
-    var dirs = (node.children || []).filter(function (c) { return c.kind === 'directory' && !c.skipped; });
-    var out = dirs.map(function (d) {
-      var s = stat(d);
-      var k = s.n + ' file' + (s.n === 1 ? '' : 's') + (s.newest ? ' · newest ' + day(s.newest) : '');
-      return '<details class="trd"' + (level < 2 ? ' open' : '') + '><summary><span class="x">' + esc(d.name) + '\\</span><span class="k">' + esc(k) + '</span></summary>' +
-        '<div class="tri">' + treeHtml(d, level + 1, esc) + '</div></details>';
-    }).join('');
-    return out;
-  }
-
   function mismatchLines(ctx) {
     var esc = ctx.esc;
     return ((ctx.job && ctx.job.match) || []).filter(function (m) { return m.code === 'M6' || m.code === 'M7'; }).map(function (m) {
@@ -193,12 +172,12 @@
   }
 
   function liveBody(x, ctx) {
-    var esc = ctx.esc, t = x.tree, h = x.health;
+    var t = x.tree, h = x.health;
     // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
     if (t.broken && justMade(ctx)) return notesHtml([{ code: 'settling', text: 'Drive hasn\'t brought the new folder to this computer yet. Reload the page in a minute.' }], ctx);
     var out = notesHtml(h.notes, ctx);
     if (t.broken) return out;
-    out += '<div class="tree">' + treeHtml(t, 0, esc) + '</div>';
+    out += JP.files.html(t, ctx);
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.allowedInJob(c.name); });
     if (doc.length) out += '<div class="hl"><span class="x">' + ctx.I('file') + 'Details doc</span><span class="k">' + doc.length + ' found</span></div>';
     var loose = h.counts.looseTop;
@@ -439,7 +418,7 @@
     if (mode(ctx) !== 'live') return;
     folder(ctx).then(function (x) {
       var b = host.querySelector('#folderBody');
-      if (b) b.innerHTML = liveBody(x, ctx);
+      if (b) { b.innerHTML = liveBody(x, ctx); if (!x.tree.broken) JP.files.wire(b, ctx, x.tree); }
     }, function (e) {
       var b = host.querySelector('#folderBody');
       if (b) b.innerHTML = '<p class="fmsg" role="alert">' + ctx.esc(e.timeout ? FAIL : e.message) + '</p><button class="b sm" type="button" data-again>Try again</button>';

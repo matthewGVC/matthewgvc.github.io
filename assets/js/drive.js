@@ -24,7 +24,7 @@
                                     line, paperwork files and unreadable folders only counted
                                     (GVC_DRIVE_RULES.jobTree). A folder that is gone → { broken: true }.
      await GVC_DRIVE.listJob(jobFolder, 'Photos/Edited', { timeoutMs })
-                                  → [{ name, kind, size, modified }] of one readable folder, by name;
+                                  → [{ name, kind, size, modified, url, thumb }] of one readable folder, by name (a folder in it: more, not read);
                                     anything GVC_DRIVE_RULES.allowedInJob refuses is left out.
 
      await GVC_DRIVE.listFinishes(devFolder, '0 - Approved Assets/Finishes', { timeoutMs })
@@ -133,7 +133,7 @@
     // Drive through Google already knows size and date: no download for them. Its date is
     // Google's modifiedTime, another clock than G:'s file date (clock: 'google', see GVC_STALE)
     if (h.meta) return Promise.resolve(Object.assign(h.meta.modified ? { name: h.name, kind: 'file', size: h.meta.size, modified: new Date(h.meta.modified).toISOString(), clock: 'google' } : { name: h.name, kind: 'file' },
-      h.url ? { url: h.url } : {}));   // and its real Drive link
+      h.url ? { url: h.url } : {}, h.meta.thumb ? { thumb: h.meta.thumb } : {}));   // its real Drive link, and Google's small copy (shown only where GVC_DRIVE_RULES.showable says)
     return withTimeout(h.getFile(), ms, SLOW).then(function (f) {
       return { name: h.name, kind: 'file', size: f.size, modified: new Date(f.lastModified).toISOString() };
     }, function () { return { name: h.name, kind: 'file' }; });
@@ -203,7 +203,7 @@
         if (h.kind !== 'directory' && RULES.isJunk(h.name)) return null;
         if (!RULES.allowedInJob(r + '/' + h.name)) return null;
         if (h.kind === 'directory' && RULES.isPaperwork(h.name)) return null;
-        return h.kind === 'directory' ? { name: h.name, kind: 'directory' } : fileNode(h, ms);
+        return h.kind === 'directory' ? Object.assign({ name: h.name, kind: 'directory', more: true }, h.url ? { url: h.url } : {}) : fileNode(h, ms);
       }));
     }).then(function (xs) { return xs.filter(Boolean).sort(byName); });
   }

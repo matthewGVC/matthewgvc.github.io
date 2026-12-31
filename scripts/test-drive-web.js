@@ -20,7 +20,7 @@ const FILES = {   // folder id → its children
   f9: [{ id: 'g9', name: 'Floorplan', mimeType: F }],
   g9: [{ id: 'g8', name: 'plan.png', mimeType: 'image/png', size: '3' }],
   f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'f6', name: 'Floorplan ', mimeType: F }, { id: 'f7', name: 'Offers ', mimeType: F }, { id: 'f8', name: 'Photos ', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
-  f3: [{ id: 'r1', name: '1 Raw', mimeType: F }, { id: 'j1', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z' }],
+  f3: [{ id: 'r1', name: '1 Raw', mimeType: F }, { id: 'j1', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z', thumbnailLink: 'https://lh3.googleusercontent.com/p1=s220' }],
   f6: [{ id: 'g1', name: 'plan.png', mimeType: 'image/png', size: '3', modifiedTime: '2026-11-02T10:00:00.000Z' }],
   r1: [{ id: 'w1', name: 'one.jpg', mimeType: 'image/jpeg', size: '3' }],
   r2: [{ id: 'w2', name: 'two.jpg', mimeType: 'image/jpeg', size: '3' }],
@@ -40,7 +40,7 @@ async function page(browser, who, token, server) {
   const p = await ctx.newPage();
   const asked = [];
   await p.route('https://www.googleapis.com/drive/v3/**', r => {
-    const u = new URL(r.request().url()); asked.push(u.pathname + (u.searchParams.get('q') ? ' ' + u.searchParams.get('q') : '') + (u.searchParams.get('alt') ? ' media' : ''));
+    const u = new URL(r.request().url()); asked.push(u.pathname + (/thumbnailLink/.test(u.searchParams.get('fields') || '') ? ' +pic' : '') + (u.searchParams.get('q') ? ' ' + u.searchParams.get('q') : '') + (u.searchParams.get('alt') ? ' media' : ''));
     if (r.request().headers().authorization !== 'Bearer tok') return r.fulfill({ status: 401, body: '{}' });
     if (u.pathname.endsWith('/drives')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ drives: [{ id: 'd1', name: 'GVC - New York' }] }) });
     const one = u.pathname.match(/\/drives\/([^/]+)$/);
@@ -75,6 +75,16 @@ async function page(browser, who, token, server) {
   const tree = await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St'));
   check('the job tree: photos with size and date, paperwork never opened', [JSON.stringify(tree).includes('"a.jpg"'), JSON.stringify(tree).includes('2026-11-01'),
     JSON.stringify(tree).includes('contract.pdf'), t.asked.some(a => a.includes("'f4' in parents")), t.asked.some(a => / media$/.test(a))], [true, true, false, false, false]);
+  const picOf = t => (t.children.filter(c => c.name === 'Photos')[0].children.filter(c => c.name === 'a.jpg')[0] || {}).thumb;
+  check('Google is asked for its small picture, and a photo carries it', [t.asked.some(a => / \+pic /.test(a)), picOf(tree)], [true, 'https://lh3.googleusercontent.com/p1=s220']);
+  {
+    const reads = () => t.asked.filter(a => a.includes("'f3' in parents")).length, JOB = 'GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', was = reads();
+    FILES.f3[2].thumbnailLink = 'https://lh3.googleusercontent.com/p1new=s220';
+    const again = await p.evaluate(j => GVC_DRIVE.tree(j), JOB), kept = reads() - was;
+    const next = await p.evaluate(j => { GVC_DRIVE_WEB.fresh(); return GVC_DRIVE.tree(j); }, JOB);
+    check('a folder is read once and kept; fresh() makes the next read ask Google again', [kept, picOf(again), reads() - was, picOf(next)], [0, 'https://lh3.googleusercontent.com/p1=s220', 1, 'https://lh3.googleusercontent.com/p1new=s220']);
+    check('a folder listed on its own: its files with link and picture, a folder in it marked as not read', await p.evaluate(j => GVC_DRIVE.listJob(j, 'Photos').then(x => x.filter(f => /^(a\.jpg|1 Raw)$/.test(f.name)).map(f => [f.name, !!f.url, !!f.thumb, !!f.more])), JOB), [['1 Raw', true, false, true], ['a.jpg', true, true, false]]);
+  }
   const file = await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/a.jpg').then(f => f.text()));
   check('a photo is read through Google', file, 'abc');
   // "Floorplan " in Drive is "Floorplan" on a PC, which drops the space at the end

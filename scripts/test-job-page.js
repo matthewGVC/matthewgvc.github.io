@@ -144,6 +144,15 @@ const FAKE_DRIVE = `(function () {
     d('Trifold', [f('Trifold v2.pdf', '14'), f('Trifold (small) v2.pdf', '16'), f('preview.png', '14'), d('Archive', [f('Trifold v1.pdf', '13')])]),
     d('E-invite draft', [f('email.html', '15'), f('E-invite for compliance.pdf', '12')])]));
   if (cfg.design) tree.children.filter(function (c) { return c.name === 'Floorplan'; })[0].children.push(d('Design', [f('cubicasa.png', '20'), f('architect.pdf', '22'), f('Signed contract plan.pdf', '22')]));
+  if (cfg.files) (function () {   // the files on the page (part 12b): private names in shown folders, a long folder, a folder read only when opened
+    var T = 'https://lh3.googleusercontent.com/', top = function (n) { return tree.children.filter(function (c) { return c.name === n; })[0]; };
+    var pic = function (n, day) { var x = f(n, day); x.thumb = T + encodeURIComponent(n) + '=s220'; return x; };
+    top('Photos').children = [d('5 Finals', Array.from({ length: 30 }, function (x, i) { return pic('Room ' + (i + 1) + '.jpg', '08'); }).concat([pic('Newest <b>one</b>.jpg', '20'), pic('Invoice 4471.jpg', '21'), f('Price List.xlsx', '21')])),
+      d('1 Raw', [f('IMG_1.CR3', '07')]), d('Deep', [d('Deeper', [])])];
+    top('Photos').children[2].children[0].more = true;
+    tree.children.push(d('Brochure', [pic('Room 1.pdf', '09'), f('Smith POF.pdf', '10')]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
+  })();
   if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '12'));
   // Drive through Google: every file and folder carries its real Drive link
   if (cfg.web) (function link(n) { n.url = 'https://drive.google.com/' + (n.kind === 'directory' ? 'drive/folders/' : 'file/d/') + encodeURIComponent(n.name) + (n.kind === 'directory' ? '' : '/view'); (n.children || []).forEach(link); })(tree);
@@ -178,6 +187,7 @@ const FAKE_DRIVE = `(function () {
     },
     listJob: function (folder, sub) {
       log.list.push(sub);
+      if (/Deeper$/.test(sub)) return window.__deepFail ? Promise.reject(new Error('Google Drive answered 500.')) : Promise.resolve(window.__deep.map(function (x) { return Object.assign({ url: 'https://drive.google.com/file/d/' + encodeURIComponent(x.name) + '/view' }, x); }));
       var n = find(sub);
       if (!n || n.kind !== 'directory') { var e = new Error('not found'); e.name = 'NotFoundError'; return Promise.reject(e); }
       return Promise.resolve(n.children.map(function (c) { return { name: c.name, kind: c.kind, size: c.size, modified: c.modified }; }));
@@ -372,7 +382,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 1];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -1446,8 +1456,7 @@ function part(n) {
   /* folder tree and health */
   const fb = await text(p, '#folderBody');
   check('folder: readable folders in the tree', ['Floorplan\\', 'Marketing\\', 'Photos\\'].map(n => fb.includes(n)), [true, true, true]);
-  check('folder: two levels open, deeper closed', [await p.$$eval('#folderBody .tree > details, #folderBody .tree > details > .tri > details', ds => ds.length > 3 && ds.every(d => d.open)),
-    await p.$$eval('#folderBody .tri .tri details', ds => ds.length > 0 && ds.every(d => !d.open))], [true, true]);
+  check('folder: every folder starts shut, with no file named', [await p.$$eval('#folderBody .tree > details', ds => ds.length > 2 && ds.every(d => !d.open)), /\.(pdf|jpe?g|png|m4v|cr3)/i.test(await p.$eval('#folderBody', e => e.innerHTML))], [true, false]);
   check('folder: Docs never read, Offers only counted', [fb.includes('Docs\\ · never read'), fb.includes('1 paperwork folder · never read'), fb.includes('Offers')], [true, true, false]);
   check('folder: loose top files a count only', /Loose files at the top ?1, not read/.test(fb), true);
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
@@ -5235,6 +5244,89 @@ function part(n) {
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   /* ---------- a finished step, marked done in Asana (0070) ---------- */
+  /* ---------- the files in the Folder card (files.js) ---------- */
+  if (part(36)) {
+  const shown = async (extra, routes) => {
+    const x = await open(browser, Object.assign({ path: LISTING, drive: { files: true, web: true } }, extra || {}));
+    x.pics = [];
+    await x.page.route('https://lh3.googleusercontent.com/**', r => { x.pics.push(decodeURIComponent(r.request().url())); return x.noPics ? r.fulfill({ status: 403, body: '' }) : r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }); });
+    await x.page.waitForSelector('#folderBody [data-ff-list]');
+    return x;
+  };
+  const dir = path => '#folderBody [data-ff-dir="' + path + '"]';
+  const press = async (page, path) => { await page.click(dir(path) + ' > summary'); await page.waitForTimeout(60); };
+  const names = (page, sel) => page.$$eval((sel || '#folderBody') + ' .ff-n', e => e.map(x => x.textContent));
+  const SECRET = /Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1/;
+  const x = await shown(), q = x.page;
+  check('files: nothing is named or pictured until a folder is opened', [await names(q), x.pics.length], [[], 0]);
+  await press(q, 'Photos'); await press(q, 'Photos/5 Finals');
+  const F = dir('Photos/5 Finals');
+  const first = await names(q, F);
+  check('files: twelve at a time, newest first, then by name with numbers in order', [first.length, first.slice(0, 4)], [12, ['Newest <b>one</b>.jpg', 'Room 1.jpg', 'Room 2.jpg', 'Room 3.jpg']]);
+  check('files: a name with HTML in it is only text', await q.$$eval('#folderBody .ff-n b', e => e.length), 0);
+  check('files: what is held is counted, with the way to it', await text(q, F + ' .troff'), '2 more here, not shown. Open in Drive');
+  await q.click(F + ' .ff-more'); await q.waitForTimeout(60);
+  check('files: the next twelve, and the keyboard is on the first of them', [(await names(q, F)).length, await q.evaluate(() => document.activeElement.getAttribute('aria-label')), await text(q, F + ' .ff-more')], [24, 'Open Room 12.jpg', '7 more']);
+  await q.click(F + ' .ff-more'); await q.waitForTimeout(60);
+  check('files: all of them, and no more button', [(await names(q, F)).length, await q.$$eval(F + ' .ff-more', e => e.length)], [31, 0]);
+  // no private name anywhere, with every folder opened
+  for (const p of ['Brochure', 'Pitch', 'Photos/1 Raw', 'Photos/Deep', 'Photos/Deep/Deeper']) await press(q, p);
+  await q.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
+  check('files: a folder read only in part is read when it is opened', [await names(q, dir('Photos/Deep/Deeper')), await q.evaluate(() => window.__driveLog.list.filter(l => /Deeper/.test(l)))], [['Terrace.jpg'], ['Photos/Deep/Deeper']]);
+  check('files: no private file is named, found or pictured with every folder open', [SECRET.test(await q.$eval('#folderCard', e => e.outerHTML)), x.pics.some(u => SECRET.test(u))], [false, false]);
+  check('files: a pitch folder and a raw set are only counts', [await text(q, dir('Pitch') + ' .troff'), await text(q, dir('Photos/1 Raw') + ' .troff')], ['1 file here, not shown. Open in Drive', '1 file here, not shown. Open in Drive']);
+  check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1.pdf', 'Copy link to Room 1.pdf']]);
+  await q.click(dir('Brochure') + ' [data-ff-copy]'); await settle(q);
+  check('files: Copy link copies the file\'s Drive link and says who can open it', [await q.evaluate(() => navigator.clipboard.readText()), await text(q, '#folderMsg'), await text(q, dir('Brochure') + ' [data-ff-copy]')], ['https://drive.google.com/file/d/Room%201.pdf/view', 'Copied the Drive link. It opens for people on the team\'s Drive.', 'Copied']);
+  // finding one
+  const find = async v => { await q.fill('#folderBody .ff-q', v); await q.waitForTimeout(60); };
+  await find('room 1');
+  check('files: find looks in every folder read, says how many, and where each is', [await text(q, '[data-ff-said]'), (await names(q)).length, await text(q, '#folderBody .ff .ff-k')], ['12 files found.', 12, '9 Oct · Brochure']);
+  const tried = [];
+  for (const v of ['Invoice 4471', 'price list', 'POF', 'Jane', 'Seller Report', 'IMG_1']) { await find(v); tried.push((await names(q)).length + ' ' + await text(q, '[data-ff-said]')); }
+  check('files: a private name typed exactly finds nothing', [...new Set(tried)], ['0 No file found.']);
+  await find('finals room');
+  await q.evaluate(() => { document.activeElement.blur(); return GVC_JP.redraw(); }); await q.waitForSelector('#folderBody .ff');
+  check('files: a redraw of the page keeps what was typed and found', [await q.$eval('#folderBody .ff-q', e => e.value), await text(q, '[data-ff-said]')], ['finals room', '30 files found.']);
+  await find('');
+  check('files: with the box empty the folders are as they were left', [await q.$$eval('#folderBody details[open]', e => e.length), (await names(q, F)).length], [7, 31]);
+  await q.evaluate(() => GVC_JP.redraw()); await q.waitForSelector('#folderBody .ff');
+  check('files: a redraw keeps the folders open', [await q.$$eval('#folderBody details[open]', e => e.length), (await names(q, F)).length], [7, 31]);
+  await press(q, 'Photos');
+  check('files: a folder shut again stays shut', await q.$eval(dir('Photos'), d => d.open), false);
+  check('files: no page error', x.errors, []);
+  await x.ctx.close();
+
+  // unread folders are said, a failed read can be tried again, and Google's pictures running out
+  const y = await shown(), r = y.page;
+  await r.evaluate(() => { window.__fresh = 0; window.GVC_DRIVE_WEB = Object.assign({}, window.GVC_DRIVE_WEB, { fresh: () => window.__fresh++ }); window.__deepFail = true; });
+  await r.fill('#folderBody .ff-q', 'terrace'); await r.waitForTimeout(60);
+  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder isn\'t read yet: open it to look there too.');
+  await r.fill('#folderBody .ff-q', ''); await r.waitForTimeout(60);
+  await press(r, 'Photos'); await press(r, 'Photos/Deep'); await press(r, 'Photos/Deep/Deeper');
+  await r.waitForSelector('#folderBody [data-ff-again]');
+  check('files: a folder that couldn\'t be read says why', await text(r, dir('Photos/Deep/Deeper') + ' .fmsg'), 'Google Drive answered 500.');
+  await r.evaluate(() => { window.__deepFail = false; }); await r.click('[data-ff-again]');
+  await r.waitForFunction(() => /Terrace/.test(document.querySelector('#folderBody').textContent));
+  check('files: and Try again reads it', await names(r, dir('Photos/Deep/Deeper')), ['Terrace.jpg']);
+  y.noPics = true;
+  await press(r, 'Brochure'); await press(r, 'Photos/5 Finals'); await r.locator(F).scrollIntoViewIfNeeded(); await settle(r); await settle(r);
+  check('files: pictures that fail become icons, and the folder is read again once', [await r.evaluate(() => window.__fresh), await r.evaluate(() => window.__driveLog.tree), (await names(r, F)).length, y.errors], [1, 2, 12, []]);
+  await y.ctx.close();
+
+  // a phone: nothing runs off the side, and what is pressed is big enough
+  const z = await shown({ phone: true }), m = z.page;
+  await press(m, 'Photos'); await press(m, 'Photos/5 Finals');
+  check('files: a phone', [await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await m.$$eval('#folderBody .ff-b > *, #folderBody .ff-more, #folderBody .ff-q', e => e.every(b => b.getBoundingClientRect().height >= 43.5))], [true, true]);
+  if (process.env.SHOTS) await (await m.$('#folderCard')).screenshot({ path: process.env.SHOTS + '/files-phone.png' });
+  await z.ctx.close();
+  // few files: no box
+  const w = await open(browser, { path: LISTING, drive: {} });
+  await w.page.waitForSelector('#folderBody .tree');
+  check('files: a small folder has no find box', await w.page.$$eval('#folderBody .ff-q', e => e.length), 0);
+  await w.ctx.close();
+  }
+
   if (part(35)) {
     const now = Date.now(), DEV = '/workspace/job/?dev=619-example-ave', SWITCH = { kind: 'step-write', checked_at: iso(now), ok: true, detail: 'on:NYC,NJ,FL' };
     const R = o => { const X = rowsFor(), k = (gid, name, days, parentGid, completed) => ({ gid, name, dueOn: ymd(now + days * 864e5), completed: !!completed, section: '3. Construction', parentGid: parentGid || null });

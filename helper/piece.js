@@ -18,7 +18,7 @@
    Refused before anything is drawn: no folder linked, folder gone, or a
    paperwork word or folder anywhere in the path. Then: draw the given state
    (or, for the map, take the PNG as sent), write it into the piece's folder
-   (never overwriting), move this piece's own older versions into Archive\ and name what stayed
+   (never overwriting), move every older file there into Archive\ and say which couldn't be moved
    (archive.js). path is relative to the job folder.
    ============================================================ */
 'use strict';
@@ -37,7 +37,7 @@ const RENDER_MS = 3 * 60 * 1000;
 const LINK_MS = 10 * 1000;
 const MAX_PNG = 20 * 1024 * 1024;
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const WHY = ['unread', 'stuck', 'changed', 'elsewhere', 'unknown'], MAX_LEFT = 8;   // why an older file stayed (archive.js), the ones to act on first
+const MAX_LEFT = 8;   // the older files that couldn't be moved, named on the job's page; the rest are counted
 const PAPERS = ['a5', 'letter', 'half'];
 
 /* the address part of the file name: the job's own, no control characters, at most 80 characters.
@@ -140,13 +140,11 @@ async function writePiece(o) {
 
   // the file is on Drive now: nothing after this may turn the answer into an error
   const doc = o.doc || {};
-  // this piece's own older versions go to Archive\; whatever else is there stays and is named (archive.js)
+  // only the current version stays at the folder's top (D124); one that couldn't be moved is said (archive.js)
   let moved = [], left = [];
   try {
     ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, outputs: doc.outputs, allowed: n => labelAllowed(n, o.row.drive_folder) }));
   } catch (e) { left = [{ name: null, why: 'unread' }]; }   // the folder couldn't be looked through: said, never swallowed
-  // what matters most first, and never a long list on a page
-  left.sort((a, b) => WHY.indexOf(a.why) - WHY.indexOf(b.why));
   const leftMore = Math.max(0, left.length - MAX_LEFT);
   left = left.slice(0, MAX_LEFT);
   const prev = doc.output && doc.output.via === 'helper' && doc.output.path ? String(doc.output.path).split(/[\\/]+/).pop().toLowerCase() : null;
@@ -161,17 +159,6 @@ async function writePiece(o) {
     if (!url && i < tries - 1) await o.sleep(1000);
   }
   return { path: rel(file), name: path.basename(file), size: st.size, modified: st.mtime.toISOString(), url, archived, moved, left, leftMore, folderMade: made };
-}
-
-/* A listing made from a won pitch keeps the pitch's folder, so the pitch's own versions of this piece are older versions too:
-   its record is read as proof beside the listing's. Never an error: without it those files are only named. */
-async function withPitch(db, row, tool, doc) {
-  const d = doc || {};
-  if (!row.from_pitch_id) return d;
-  try {
-    const p = (await db.select('documents', { pitch_id: row.from_pitch_id, tool }, 'outputs'))[0];
-    return p && p.outputs && p.outputs.length ? Object.assign({}, d, { outputs: (d.outputs || []).concat(p.outputs) }) : d;
-  } catch (e) { return d; }
 }
 
 function pieceRoute(o) {
@@ -194,7 +181,7 @@ function pieceRoute(o) {
     const client = db(cfg);
     if (client.ready && !client.ready()) throw fail(503, 'The helper has no account yet, so it can\'t read the job.');
 
-    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core' + (hasQ ? '' : ',from_pitch_id')))[0];
+    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core'))[0];
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
@@ -209,10 +196,10 @@ function pieceRoute(o) {
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc: await withPitch(client, row, body.tool, doc), today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };
 }
 
-module.exports = { pieceRoute, withPitch, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { pieceRoute, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };

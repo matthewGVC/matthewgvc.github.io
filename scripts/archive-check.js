@@ -11,7 +11,7 @@
 const fs = require('fs'), path = require('path');
 const { PIECES } = require('../helper/pieces.js');
 const { plan } = require('../helper/pdf/archive.js');
-const { jobFolderOf, withPitch, labelAllowed } = require('../helper/piece.js');
+const { jobFolderOf, labelAllowed } = require('../helper/piece.js');
 
 const ROOT = 'G:\\Shared drives';
 
@@ -27,13 +27,12 @@ async function run(db, root, say) {
   let move = 0, stay = 0;
   for (const d of docs) {
     const spec = PIECES[d.tool], table = d.pitch_id ? 'pitches' : 'properties';
-    const row = (await db.select(table, { id: d.pitch_id || d.property_id }, d.pitch_id ? 'id,drive_folder,label' : 'id,drive_folder,label,from_pitch_id'))[0];
+    const row = (await db.select(table, { id: d.pitch_id || d.property_id }, 'id,drive_folder,label'))[0];
     if (!row) { say(d.tool + ': its job isn\'t there any more'); continue; }
     try {
       const jobAbs = jobFolderOf(row, root, d.pitch_id ? 'pitch' : 'listing'), dir = folderOf(jobAbs, spec);
       if (!dir) { say(row.label + ', ' + spec.words + ': no folder, nothing would move'); continue; }
-      const doc = await withPitch(db, row, d.tool, d);
-      const p = plan({ jobAbs, dir, keep: path.join(dir, 'the new one'), spec, outputs: doc.outputs, allowed: n => labelAllowed(n, row.drive_folder) });
+      const p = plan({ jobAbs, dir, keep: path.join(dir, 'the new one'), before: Date.now(), spec, outputs: d.outputs, allowed: n => labelAllowed(n, row.drive_folder) });
       move += p.move.length; stay += p.left.length;
       say(row.label + ', ' + spec.words);
       p.move.forEach(n => say('   to Archive: ' + n));
@@ -41,7 +40,7 @@ async function run(db, root, say) {
       if (!p.move.length && !p.left.length) say('   nothing');
     } catch (e) { say(row.label + ', ' + spec.words + ': ' + e.message); }
   }
-  say(docs.length + ' pieces on record: ' + move + ' files would move, ' + stay + ' would stay. Nothing was moved.');
+  say(docs.length + ' pieces on record: ' + move + ' files would move, ' + stay + ' couldn\'t be. Nothing was moved.');
 }
 
 if (require.main === module) {

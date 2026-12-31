@@ -1,28 +1,25 @@
 /* ============================================================
-   ARCHIVE MOVE: when a piece is remade, its own older version goes into that
-   folder's Archive\ and nothing else is touched (spec S18; Matt, 2026-12-31).
+   ARCHIVE MOVE: only the current version stays at a piece folder's top (spec S18; D124, Matt 2026-11-02, kept 2026-12-31).
 
-     plan({ jobAbs, dir, keep, spec, outputs, allowed })          reads only
+     plan({ jobAbs, dir, keep, spec, outputs, allowed, before? })          reads only
        → { move: [name], left: [{ name, why }] }
      archiveOld({ the same })
        → { moved: [{ from, to }], left: [{ name, why }] }   (paths relative to the job folder, '/')
 
-   A file at the folder's top moves only when it is certain what it is: it carries this piece's own
-   prefix and file type, and the piece's record (documents.outputs, via 'helper') holds a file of that
-   name, that size and that date. The folder it was recorded in doesn't count: folders get renamed.
-   Every recorded version still at the top goes, so one that was open last time goes the next time.
+   Every file at the folder's top older than keep (the file just made) moves into <dir>\Archive\: this piece's older
+   versions, a sheet made by hand, its Illustrator file. before: the time to judge by when nothing was made
+   (scripts/archive-check.js).
 
-   Everything else stays where it is and is named, with why:
-     stuck    ours, and it couldn't be read or moved (open on a computer, no permission, no usable Archive)
-     changed  our name, but the size or the date isn't what we recorded
-     unknown  not in our record: made by hand, a designer's file, another home's sheet
-     elsewhere  ours, still in the job's other folder for this piece (an old Marketing\ one)
-   allowed(name): may a file of ours carry this name? An address can hold a paperwork word ("510 Deal Lake
-   Drive"), so piece.js says; without it any paperwork word keeps a file where it is.
-   Not named: system files, anything named like paperwork (never moved either), and the other piece that
-   shares the folder (Just Listed / Just Sold, the seller package / the map).
-   Nothing is overwritten or deleted; a name already in Archive\ gets ' (2)'. One file that can't be
-   moved never stops the others.
+   What stays:
+     - system files, folders, and anything newer than keep
+     - the other piece that shares the folder (Just Listed / Just Sold, the seller package / the map): it is that piece's
+       current file
+     - anything named like paperwork, never moved and never named. An address can hold such a word ("510 Deal Lake
+       Drive"), so this piece's own file moves when its record (documents.outputs, via 'helper') has that name, size and
+       date and allowed(name) says the address may carry it (piece.js)
+   left: a file that should have gone and didn't (why 'stuck': open on a computer, no permission, no usable Archive). It is
+   always said, and it goes the next time. One file that can't be moved never stops the others.
+   Nothing is overwritten or deleted; a name already in Archive\ gets ' (2)'.
    ============================================================ */
 'use strict';
 
@@ -56,27 +53,21 @@ function plan(o) {
   const { isJunk, hasPaperworkWord } = require('../../assets/js/drive-rules.js');
   const others = siblingPrefixes(o.spec), prefix = (o.spec.prefix + ' - ').toLowerCase(), ext = '.' + o.spec.ext;
   const ours = (o.outputs || []).filter(x => x && x.via === 'helper' && x.path);
+  const before = o.before == null ? fs.statSync(o.keep).mtimeMs : o.before;
   const move = [], left = [];
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
     if (!d.isFile() || isJunk(name) || same(name, 'Archive') || same(name, path.basename(o.keep)) || others.some(x => low.indexOf(x) === 0)) return;
-    const named = low.indexOf(prefix) === 0 && path.extname(low) === ext ? ours.filter(x => same(lastPart(x.path), name)) : [];
-    if (hasPaperworkWord(name) && !(named.length && o.allowed && o.allowed(name))) return;
-    if (!named.length) { left.push({ name, why: 'unknown' }); return; }
+    // named like paperwork: only this piece's own, by its record, on an address that may carry the word
+    const paper = hasPaperworkWord(name);
+    const mine = !paper ? [] : low.indexOf(prefix) === 0 && path.extname(low) === ext && o.allowed && o.allowed(name) ? ours.filter(x => same(lastPart(x.path), name)) : [];
+    if (paper && !mine.length) return;
     let st;
     try { st = fs.statSync(path.join(o.dir, name)); } catch (e) { if (e.code !== 'ENOENT') left.push({ name, why: 'stuck' }); return; }   // ENOENT: gone since the folder was read
-    if (named.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
-    else left.push({ name, why: 'changed' });
-  });
-  ours.forEach(x => {
-    const segs = String(x.path).split(/[\\/]+/).filter(Boolean), name = lastPart(x.path);
-    if (segs.some(s => /^[.\s]+$/.test(s) || /[:"<>|*?\x00-\x1f]/.test(s)) || segs.some(s => /^archive$/i.test(s))) return;
-    const abs = path.resolve(o.jobAbs, ...segs);
-    if (same(path.dirname(abs), o.dir) || (hasPaperworkWord(name) && !(o.allowed && o.allowed(name)))) return;
-    try {
-      const st = fs.statSync(abs);
-      if (st.isFile() && st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS && !same(fs.realpathSync(path.dirname(abs)), fs.realpathSync(o.dir))) left.push({ name, why: 'elsewhere' });
-    } catch (e) { /* not there any more: nothing to say */ }
+    if (paper) {
+      if (mine.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
+      else left.push({ name, why: 'stuck' });
+    } else if (st.mtimeMs < before) move.push(name);
   });
   return { move, left };
 }

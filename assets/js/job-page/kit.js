@@ -191,7 +191,7 @@
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
   var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
   var TIDY = 'Old one not archived';   // an older version the desktop app couldn't move (leftLines), on its row
-  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.some(function (l) { return l && ['unread', 'stuck', 'changed', 'elsewhere'].indexOf(l.why) !== -1; }); }
+  function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.length > 0; }
   function docOf(ctx, tool) {
     if (tool === 'showsheet') return ctx.doc || (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
     return (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
@@ -247,15 +247,10 @@
   function leftLines(ctx, tool, out) {
     var left = (out && Array.isArray(out.left) && out.left) || [];
     if (ctx.slim || !left.length) return '';
-    var names = function (whys) { return left.filter(function (l) { return l && l.name && whys.indexOf(l.why) !== -1; }).map(function (l) { return l.name; }).join(', '); };
     var say = function (t) { return '<div class="d" data-piece-left="' + ctx.esc(tool) + '">' + ctx.esc(t) + '</div>'; };
-    var stuck = names(['stuck']), changed = names(['changed']), other = names(['elsewhere']), rest = names(['unknown']), more = +out.leftMore || 0;
+    var stuck = left.filter(function (l) { return l && l.name; }).map(function (l) { return l.name; }).join(', '), more = +out.leftMore || 0;
     return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
-      (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + '. Move it in Drive.') : '') +
-      (changed ? say('When it was made, this stayed out of Archive, because it isn\'t the same file the workspace recorded: ' + changed + '. Check it in Drive.') : '') +
-      (other ? say('When it was made, an older version was in another folder of this job: ' + other + '.') : '') +
-      (rest ? say('Also in the folder when it was made, left alone: ' + rest + '.') : '') +
-      (more ? say(more + ' more file' + (more === 1 ? '' : 's') + ' there ' + (more === 1 ? 'wasn' : 'weren') + '\'t moved. Look in Drive.') : '');
+      (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '. Move it in Drive.') : '');
   }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its

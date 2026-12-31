@@ -532,19 +532,19 @@ function req(method, p, headers, body) {
   fs.appendFileSync(path.join(job('1 Example St'), ...second.path.split('/')), 'edited by hand');
   before = countFiles(job('1 Example St'));
   const third = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
-  check('archive left when size moved', third.archived, { left: second.path, why: 'changed' });
-  check('archive left: the new PDF is still written', [fs.existsSync(path.join(job('1 Example St'), ...third.path.split('/'))), countFiles(job('1 Example St'))], [true, before + 1]);
+  check('archive: a changed older one goes too', [third.archived.from, third.left], [second.path, []]);
+  check('archive: the new PDF is written beside it', [fs.existsSync(path.join(job('1 Example St'), ...third.path.split('/'))), countFiles(job('1 Example St'))], [true, before + 1]);
 
   DOCS.p1 = { output: Object.assign(rec(third), { path: 'Showsheet/Gone.pdf' }), outputs: [Object.assign(rec(third), { path: 'Showsheet/Gone.pdf' })] };
-  check('archive: a recorded file that isn\'t there any more is nothing to say', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived,
-    null);
-  DOCS.p1 = { output: rec(third), outputs: [] };
+  const fourth = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
+  check('archive: a recorded file that isn\'t there any more is nothing to say', [fourth.archived, fourth.left], [null, []]);
+  DOCS.p1 = { output: rec(fourth), outputs: [] };
   const noRec = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
-  check('archive: a file not in outputs is left, and named', [noRec.archived.why, noRec.moved, noRec.left.every(l => l.why === 'unknown')], ['unknown', [], true]);
+  check('archive: a file not in outputs goes too', [!!noRec.archived.to, noRec.left], [true, []]);
   DOCS.p1 = { output: Object.assign(rec(third), { via: 'print' }), outputs: [rec(third)] };
-  check('archive: a printed sheet is never moved', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
+  check('archive: a sheet printed by hand has no older file of ours to name', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
   DOCS.p1 = { output: Object.assign(rec(third), { path: '../../Exclusive - Jane Client.pdf' }), outputs: [Object.assign(rec(third), { path: '../../Exclusive - Jane Client.pdf' })] };
-  check('archive: a recorded path outside the folder moves nothing', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
+  check('archive: a recorded path outside the folder isn\'t followed', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
   check('archive: paperwork untouched', fs.existsSync(path.join(job('1 Example St'), 'Exclusive - Jane Client.pdf')), true);
 
   /* Archive clash → (2), never overwritten */
@@ -553,66 +553,57 @@ function req(method, p, headers, body) {
   const put = (dir, n, text) => { fs.writeFileSync(path.join(dir, n), text || n); const st = fs.statSync(path.join(dir, n)); return { size: st.size, modified: st.mtime.toISOString(), via: 'helper' }; };
   const oldRec = Object.assign({ path: 'Showsheet/Showsheet - Old.pdf' }, put(sheetDir, 'Showsheet - Old.pdf', 'old one'));
   fs.writeFileSync(path.join(sheetDir, 'Archive', 'Showsheet - Old.pdf'), 'already archived');
+  fs.utimesSync(path.join(sheetDir, 'Showsheet - Old.pdf'), new Date('2026-06-12T12:00:00Z'), new Date('2026-06-12T12:00:00Z'));
   put(sheetDir, 'Showsheet - now.pdf');
-  check('archive clash gets (2)', archiveOld({ jobAbs: job('1 Example St'), dir: sheetDir, keep: path.join(sheetDir, 'Showsheet - now.pdf'), spec: PCS.showsheet, outputs: [oldRec] }).moved,
+  check('archive clash gets (2)', archiveOld({ jobAbs: job('1 Example St'), dir: sheetDir, keep: path.join(sheetDir, 'Showsheet - now.pdf'), spec: PCS.showsheet, outputs: [oldRec] }).moved.filter(m => /Old/.test(m.from)),
     [{ from: 'Showsheet/Showsheet - Old.pdf', to: 'Showsheet/Archive/Showsheet - Old (2).pdf' }]);
   check('archive clash: the first one is untouched', fs.readFileSync(path.join(sheetDir, 'Archive', 'Showsheet - Old.pdf'), 'utf8'), 'already archived');
 
   {
-  /* only this piece's own older versions move; everything else stays and is named (Matt, 2026-12-31) */
-  const swJob = path.join(pRoot, 'GVC - New Jersey', '9 Sweep St'), swDir = path.join(swJob, 'Showsheet');
-  fs.mkdirSync(swDir, { recursive: true });
-  const A = 'Showsheet - 9 Sweep St - 2026-11-01.pdf', B = 'Showsheet - 9 Sweep St - 2026-11-02.pdf', C = 'Showsheet - 9 Sweep St - 2026-11-03.pdf', NEW = 'Showsheet - 9 Sweep St - 2026-12-31.pdf';
-  const recs = [Object.assign({ path: 'Show Sheet/' + A }, put(swDir, A)), Object.assign({ path: 'Showsheet/' + B }, put(swDir, B)), Object.assign({ path: 'Showsheet/' + C }, put(swDir, C))];
-  fs.appendFileSync(path.join(swDir, C), ' edited');
-  ['9 Sweep St.ai', '9 Sweep St.pdf', 'Showsheet - 10 Other St - 2026-01-01.pdf', 'desktop.ini', 'Signed Contract.pdf', NEW].forEach(n => put(swDir, n));
-  const was = new Date('2026-06-12T12:00:00Z');
-  ['9 Sweep St.ai', '9 Sweep St.pdf', 'Showsheet - 10 Other St - 2026-01-01.pdf', 'Signed Contract.pdf'].forEach(n => fs.utimesSync(path.join(swDir, n), was, was));
-  const swOpt = { jobAbs: swJob, dir: swDir, keep: path.join(swDir, NEW), spec: PCS.showsheet, outputs: recs };
-  const swPlan = require('../helper/pdf/archive.js').plan(swOpt);
-  check('archive plan: reads only', [swPlan.move.sort(), fs.existsSync(path.join(swDir, 'Archive'))], [[A, B], false]);
-  // one file that won't move never stops the other, and is said
+  /* only the current version stays at the folder's top (D124; Matt, 2026-12-31: "Keep it.") */
+  const swJob = path.join(pRoot, 'GVC - New Jersey', '9 Sweep St'), swDir = path.join(swJob, 'Show Sheet');
+  fs.mkdirSync(path.join(swDir, 'Archive'), { recursive: true });
+  const NEW = 'Showsheet - 9 Sweep St - 2026-12-31.pdf', AI = '9 Sweep St.ai', HAND = '9 Sweep St.pdf', OTHER = '10 Other St.pdf', OURS = 'Showsheet - 9 Sweep St - 2026-11-01.pdf', LATER = 'Being drawn now.ai';
+  const was = new Date('2026-06-12T12:00:00Z'), old = n => { put(swDir, n); fs.utimesSync(path.join(swDir, n), was, was); };
+  [AI, HAND, OTHER, OURS, 'desktop.ini', 'Signed Contract.pdf'].forEach(old);
+  fs.writeFileSync(path.join(swDir, 'Archive', AI), 'archived before');
+  put(swDir, NEW); put(swDir, LATER);
+  fs.utimesSync(path.join(swDir, LATER), new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+  const swOpt = { jobAbs: swJob, dir: swDir, keep: path.join(swDir, NEW), spec: PCS.showsheet, outputs: [] };
+  check('archive plan: every older file, and it reads only', [require('../helper/pdf/archive.js').plan(swOpt), fs.readdirSync(path.join(swDir, 'Archive'))], [{ move: [OTHER, AI, HAND, OURS], left: [] }, [AI]]);
+  // one file that won't move never stops the others, and is said
   const realRename = fs.renameSync;
-  fs.renameSync = (f, t) => { if (path.basename(f) === A) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return realRename(f, t); };
+  fs.renameSync = (f, t) => { if (path.basename(f) === HAND) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return realRename(f, t); };
   let sw;
   try { sw = archiveOld(swOpt); } finally { fs.renameSync = realRename; }
-  check('archive: one locked file is said, the other still moves', [sw.moved.map(m => m.to), sw.left.filter(l => l.why === 'stuck')], [['Showsheet/Archive/' + B], [{ name: A, why: 'stuck' }]]);
-  check('archive: a changed one and what the workspace didn\'t make stay and are named', sw.left.filter(l => l.why !== 'stuck').sort((x, y) => x.name < y.name ? -1 : 1),
-    [{ name: '9 Sweep St.ai', why: 'unknown' }, { name: '9 Sweep St.pdf', why: 'unknown' }, { name: 'Showsheet - 10 Other St - 2026-01-01.pdf', why: 'unknown' }, { name: C, why: 'changed' }]);
+  check('archive: one locked file is said, the others go, a taken name gets (2)', [sw.moved.map(m => m.to).sort(), sw.left],
+    [['Show Sheet/Archive/' + OTHER, 'Show Sheet/Archive/9 Sweep St (2).ai', 'Show Sheet/Archive/' + OURS].sort(), [{ name: HAND, why: 'stuck' }]]);
+  check('archive: the first one of that name is untouched', fs.readFileSync(path.join(swDir, 'Archive', AI), 'utf8'), 'archived before');
   sw = archiveOld(swOpt);
-  check('archive: the locked one goes next time, though its folder was renamed since', sw.moved.map(m => m.to), ['Showsheet/Archive/' + A]);
-  check('archive: the new file, system files and paperwork stay', [NEW, 'desktop.ini', 'Signed Contract.pdf', '9 Sweep St.ai'].map(n => fs.existsSync(path.join(swDir, n))), [true, true, true, true]);
-  // a record that came from the browser's Print proves nothing
-  const pr = Object.assign({}, Object.assign({ path: 'Showsheet/' + A }, put(swDir, A)), { via: 'print' });
-  check('archive: a printed record moves nothing', archiveOld(Object.assign({}, swOpt, { outputs: [pr] })).moved, []);
-  // an address can hold a paperwork word: ours goes only when piece.js allows the name, and is never named otherwise
-  const D = 'Showsheet - 510 Deal Lake Drive - 2026-11-01.pdf', dRec = Object.assign({ path: 'Showsheet/' + D }, put(swDir, D));
-  const dlk = archiveOld(Object.assign({}, swOpt, { outputs: [dRec] }));
-  check('archive: a paperwork word in the name keeps it where it is, unnamed', [dlk.moved, dlk.left.some(l => l.name === D)], [[], false]);
-  check('archive: our own sheet for a Deal address moves', archiveOld(Object.assign({}, swOpt, { outputs: [dRec], allowed: () => true })).moved.map(m => m.to), ['Showsheet/Archive/' + D]);
-  // the same name and size with another date is not the file we recorded
-  const G = 'Showsheet - 9 Sweep St - 2026-09-01.pdf', gRec = Object.assign({ path: 'Showsheet/' + G }, put(swDir, G)), gOpt = Object.assign({}, swOpt, { outputs: [gRec] });
-  fs.utimesSync(path.join(swDir, G), was, was);
-  const gGot = archiveOld(gOpt);
-  check('archive: same name and size, another date: stays, and is said', [gGot.moved, gGot.left.filter(l => l.name === G)], [[], [{ name: G, why: 'changed' }]]);
-  // one of ours that can't be read is said; one that went meanwhile isn't
-  const realStat = fs.statSync, statAs = code => { fs.statSync = function (f) { if (path.basename(String(f)) === G) throw Object.assign(new Error(code), { code }); return realStat.apply(fs, arguments); };
-    try { return archiveOld(gOpt).left.filter(l => l.name === G); } finally { fs.statSync = realStat; } };
-  check('archive: one that can\'t be read is said, one that is gone isn\'t', [statAs('EPERM'), statAs('ENOENT')], [[{ name: G, why: 'stuck' }], []]);
-  // a file called Archive: nothing can move, ours is said, and "Archive" isn't listed as a file
+  check('archive: the locked one goes next time', [sw.moved.map(m => m.to), sw.left], [['Show Sheet/Archive/' + HAND], []]);
+  check('archive: the new file, a newer one, system files and paperwork stay', fs.readdirSync(swDir).filter(n => n !== 'Archive').sort(), [LATER, NEW, 'Signed Contract.pdf', 'desktop.ini'].sort());
+  check('archive: nothing older, nothing moves', archiveOld(swOpt), { moved: [], left: [] });
+  // one that can't be read is said; one that went meanwhile isn't
+  old(HAND);
+  const realStat = fs.statSync, statAs = code => { fs.statSync = function (f) { if (path.basename(String(f)) === HAND) throw Object.assign(new Error(code), { code }); return realStat.apply(fs, arguments); };
+    try { return archiveOld(swOpt).left; } finally { fs.statSync = realStat; } };
+  check('archive: one that can\'t be read is said, one that is gone isn\'t', [statAs('EPERM'), statAs('ENOENT')], [[{ name: HAND, why: 'stuck' }], []]);
+  // an address can hold a paperwork word: ours goes only by its record and when piece.js allows the name; anything else like that is never moved or named
+  const D = 'Showsheet - 510 Deal Lake Drive - 2026-11-01.pdf', dRec = Object.assign({ path: 'Show Sheet/' + D }, put(swDir, D)), yes = { outputs: [dRec], allowed: () => true };
+  const deal = o => { const p = require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, o)); return [p.move.includes(D), p.left.map(l => l.name)]; };
+  check('archive: a paperwork word: not without the record, the piece\'s say, or our own Print', [deal({ outputs: [dRec] }), deal({ allowed: () => true }), deal({ outputs: [Object.assign({}, dRec, { via: 'print' })], allowed: () => true })], [[false, []], [false, []], [false, []]]);
+  check('archive: a paperwork word: ours goes', deal(yes), [true, []]);
+  fs.utimesSync(path.join(swDir, D), was, was);
+  check('archive: a paperwork word: another date is not the file we recorded, so it stays and is said', deal(yes), [false, [D]]);
+  // a file called Archive: nothing can move, the older one is said
   const afJob = path.join(pRoot, 'GVC - New Jersey', '9 Flat St'), afDir = path.join(afJob, 'Showsheet'), H = 'Showsheet - 9 Flat St - 2026-11-01.pdf';
   fs.mkdirSync(afDir, { recursive: true });
-  const hRec = Object.assign({ path: 'Showsheet/' + H }, put(afDir, H)); put(afDir, 'Archive'); put(afDir, 'Showsheet - new.pdf');
-  check('archive: a file called Archive stops the move, and only ours is said', archiveOld({ jobAbs: afJob, dir: afDir, keep: path.join(afDir, 'Showsheet - new.pdf'), spec: PCS.showsheet, outputs: [hRec] }), { moved: [], left: [{ name: H, why: 'stuck' }] });
-  // ours in the job's old Marketing folder: said, not moved
-  const mk = path.join(swJob, 'Marketing', 'Showsheet'); fs.mkdirSync(mk, { recursive: true });
-  const E = 'Showsheet - 9 Sweep St - 2026-10-01.pdf', eRec = Object.assign({ path: 'Marketing/Showsheet/' + E }, put(mk, E));
-  const el = archiveOld(Object.assign({}, swOpt, { outputs: [eRec] }));
-  check('archive: an older one in the job\'s other folder is said, not moved', [el.moved, el.left.filter(l => l.name === E), fs.existsSync(path.join(mk, E))], [[], [{ name: E, why: 'elsewhere' }], true]);
+  [H, 'Archive'].forEach(n => { put(afDir, n); fs.utimesSync(path.join(afDir, n), was, was); }); put(afDir, 'Showsheet - new.pdf');
+  check('archive: a file called Archive stops the move, and only the older sheet is said', archiveOld({ jobAbs: afJob, dir: afDir, keep: path.join(afDir, 'Showsheet - new.pdf'), spec: PCS.showsheet, outputs: [] }), { moved: [], left: [{ name: H, why: 'stuck' }] });
   // an Archive that leads outside takes nothing
   const lkJob = path.join(pRoot, 'GVC - New Jersey', '9 Link St'), lkDir = path.join(lkJob, 'Showsheet'), away = path.join(pRoot, 'away');
   fs.mkdirSync(lkDir, { recursive: true }); fs.mkdirSync(away);
-  const F = 'Showsheet - 9 Link St - 2026-11-01.pdf', fRec = Object.assign({ path: 'Showsheet/' + F }, put(lkDir, F)); put(lkDir, 'Showsheet - new.pdf');
+  const F = 'Showsheet - 9 Link St - 2026-11-01.pdf', fRec = Object.assign({ path: 'Showsheet/' + F }, put(lkDir, F)); fs.utimesSync(path.join(lkDir, F), was, was); put(lkDir, 'Showsheet - new.pdf');
   fs.symlinkSync(away, path.join(lkDir, 'Archive'), 'junction');
   check('archive: an Archive that leads outside the folder takes nothing, and it is said', [archiveOld({ jobAbs: lkJob, dir: lkDir, keep: path.join(lkDir, 'Showsheet - new.pdf'), spec: PCS.showsheet, outputs: [fRec] }), fs.readdirSync(away)],
     [{ moved: [], left: [{ name: F, why: 'stuck' }] }, []]);
@@ -647,12 +638,14 @@ function req(method, p, headers, body) {
   out = await linkThrows({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP);
   check('a Drive link error still answers ok', [out.ok, out.url], [true, null]);
   DOCS.p6 = { output: { path: 'Marketing/Showsheet/x.pdf:evil', size: 10, modified: 0, via: 'helper' }, outputs: [{ path: 'Marketing/Showsheet/x.pdf:evil', size: 10, modified: 0, via: 'helper' }] };
-  check('archive: a stream name in the record moves nothing', (await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP)).moved, []);
+  const evil = await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP);
+  check('archive: a stream name in the record isn\'t followed', [evil.archived, evil.moved.every(m => /^Showsheet\/Showsheet - /.test(m.from))], [null, true]);
   const noteAt = path.join(job('6 Example St'), 'Showsheet', 'notes.txt');
   fs.mkdirSync(path.dirname(noteAt), { recursive: true }); fs.writeFileSync(noteAt, 'notes');
   const NOTE = fs.statSync(noteAt);
   DOCS.p6 = { output: { path: 'Marketing/Showsheet/notes.txt', size: 10, modified: 0, via: 'helper' }, outputs: [{ path: 'Marketing/Showsheet/notes.txt', size: 5, modified: NOTE.mtime.toISOString(), via: 'helper' }] };
-  check('archive: only this piece\'s own kind of file is ever moved', (await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP)).moved, []);
+  const withNote = await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP);
+  check('archive: any older file goes, whatever its kind', withNote.moved.some(m => m.to === 'Showsheet/Archive/notes.txt'), true);
 
   /* ---------- Slice 5: one /piece for every piece, a listing or a pitch ---------- */
   {
@@ -710,8 +703,8 @@ function req(method, p, headers, body) {
     const m2 = await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP);
     check('map: the older map archived', m2.archived, { from: m1.path, to: 'Pitch/Archive/' + m1.name });
     D5['q12|pitch-map'] = { output: { path: m2.path, size: 1, modified: m2.modified, via: 'helper' }, outputs: [{ path: m2.path, size: 1, modified: m2.modified, via: 'helper' }] };
-    check('map: a changed older map is left', (await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP)).archived.why,
-      'changed');
+    check('map: a changed older map goes too', (await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP)).archived.from,
+      m2.path);
     o5 = await p5({ propertyId: 'l14', tool: 'pitch-map', image: PNG }, cfgP);
     check('map on a listing: beside its seller pitch', o5.path, 'Pitch/Map - 14 Example St - 2026-10-22.png');
 

@@ -31,9 +31,9 @@ helper claims it, lays the piece out and saves the PDF into the job's Drive fold
 pieces it can make is `helper/pieces.js`; the layout is `helper/piece-build.js` and `helper/pdf/lay.js`.
 Nothing is rebuilt by itself.
 
-**What a remake sends to Archive** (Matt, 2026-12-31): only this piece's own older versions, known by name, size and date from the piece's record (a listing made from a won pitch counts the pitch's too).
-A designer's file, a sheet made by hand, another deck in Pitch and another home's file stay, and the piece's row names them. One of ours that couldn't be moved, or was changed since, shows on the closed row as
-"Old one not archived". A version made but never recorded (the save failed) is one of the files left. An agent isn't told. `helper/pdf/archive.js`; `node scripts/archive-check.js` lists what would move on the real folders and moves nothing.
+**What a remake sends to Archive** (D124; Matt, 2026-12-31: "Keep it."): every older file at the top of that piece's folder, Illustrator files and pieces made by hand included, so only the current version stays.
+The other piece sharing the folder (Just Listed / Just Sold, seller package / map) stays, and so does anything named like paperwork. One that couldn't be moved (open on a computer) shows on the piece's closed row
+as "Old one not archived", with its name inside, and goes the next time. An agent isn't told. `helper/pdf/archive.js`; `node scripts/archive-check.js` lists what would move on the real folders and moves nothing.
 
 ## What is half typed stays
 Every save on a listing's page draws the page again, so a box that is open keeps its text in its own file, outside what is drawn (sellers, showings and their feedback, dates, the StreetEasy link, notes); only Save and Cancel let it go. A new box on this page does the same. If someone else changed the same box meanwhile, the page says what it says now and the person presses Save again to use theirs. One fact is edited at a time: a second one pressed keeps the first open. `scripts/test-job-page.js`, part 34.

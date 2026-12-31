@@ -93,9 +93,11 @@
     var a = address.replace(/[\s,;]+$/, ''), m = CITY.exec(a);
     if (m) return { address: m[1], town: town };
     m = STATE.exec(a);
+    // "435 E57, PHB, NY 10022": what sits before the state is the unit, and no town was given
+    if (m && (SPACED.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: town };
     return m ? { address: m[1], town: town || m[2] } : { address: a, town: town };
   }
-  function plainUnit(u) { return u.replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, ''); }   // "(3G)", "3G,"
+  function plainUnit(u) { return u.replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "(3G)", "3G,", "b"
   /* does the name Asana gets ("99 W13 - PH A") read back as this home? With a unit that doesn't ("Rear Left") the desktop app would refuse it after the press */
   function readsBack(h) {
     if (!h.unit) return true;
@@ -113,7 +115,8 @@
     if (unit) {
       if (out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
       out.address = street; out.unit = out.unit || unit; out.town = out.town || town;
-    } else if (!out.unit) out.maybe = mayBe(out.address);
+    } else if (out.unit && s.town && (!out.town || out.town.toLowerCase() === s.town.toLowerCase())) { out.address = street; out.town = s.town; }   // "12 Main St, Hoboken" with its unit in the box: the town goes to its own
+    else if (!out.unit) out.maybe = mayBe(out.address);
     return out;
   }
   function readings(h) {

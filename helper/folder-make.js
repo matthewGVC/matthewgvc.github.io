@@ -631,6 +631,7 @@ function createMaker(o) {
   }
 
   /* a listing: its folder, its task, its row. A pitch (0072): its task in Leads and its row, never a folder (that comes from the pitch's page) */
+  const ARCHIVED = pitch => 'Its task is in Asana, but this ' + (pitch ? 'pitch' : 'listing') + ' was archived here. Ask Matt to bring it back.';
   async function makeListing(mine) {
     const pitch = mine.pitch === true, S = AW.START_SAY, call = LS.call && LS.call();
     if (!call) throw fail(S.noSignIn);
@@ -674,7 +675,13 @@ function createMaker(o) {
       const last = same.filter(theirs).filter(linkedAlready).sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))[0];
       return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null, otherTown: other ? other.town : null };
     };
-    const r = pitch ? (await before(), {}) : await make(mine, { before });
+    if (pitch) await before();
+    // a pitch makes no folder, so the development stop a folder gets is asked here
+    if (pitch && !task) {
+      const found = PS.findPlace({ places: await db.select('places', {}, '*'), buildings: await db.select('buildings', {}, '*') }, { core: { address: mine.address, unit: mine.unit, city: mine.town }, market: mine.market });
+      if (found && found.dev_project_id) throw fail(DEV_MSG);
+    }
+    const r = pitch ? {} : await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
     const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
     ['townLeftOut', 'pointLeftOut'].forEach(k => { if ((mine.result || {})[k]) folder[k] = mine.result[k]; });   // worked again after its task was made
@@ -699,7 +706,7 @@ function createMaker(o) {
     // a sync that timed out leaves the task for finishTasks; one that threw or said not ok may still have been overtaken, so look
     const row = sy.slow ? null : await listingOf(task.gid);
     if (!row) { log((pitch ? 'a pitch was asked for' : 'a listing was asked for at ' + r.path) + ' and its task is made; it has not appeared yet'); return { pending: true, path: r.path }; }
-    if (row.stage === 'Archived') throw fail('Its task is in Asana, but this ' + (pitch ? 'pitch' : 'listing') + ' was archived here. Ask Matt to bring it back.');   // never "ready" for one that no list shows
+    if (row.stage === 'Archived') throw fail(ARCHIVED(pitch));   // never "ready" for one that no list shows
     const f = await finish(mine, row, Object.assign({ place_id: r.place_id }, folder), sentLink);
     return Object.assign(f, { listing: true });
   }
@@ -761,6 +768,7 @@ function createMaker(o) {
     for (const r of rows) {
       const found = ((await db.select('properties', { asana_gid: String(r.task_gid) }, '*', { limit: 1 })) || [])[0];
       const res = r.result || {};
+      if (found && found.stage === 'Archived') { await failed(r, ARCHIVED(r.pitch === true)); out.push({ failed: r.id }); continue; }
       if (found && (r.pitch === true || (res.partial && res.path))) {
         const f = await finish(r, found, res, false);
         await setStatus(r, doneRow(f, { listing_id: found.id, step: 'listing' }));

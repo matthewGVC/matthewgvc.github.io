@@ -961,6 +961,10 @@ function part(n) {
       const seat = async o => { t = await open(browser, Object.assign({ sw: ON_ALL, pitch: 'on:NYC,NJ,FL', member: NYC, buildings: BUILDINGS, places: PLACES, touch }, o)); p = t.page; if ((o || {}).member) await p.click('[data-mkt="NJ"]'); await p.click('#apWhatPitch'); await p.selectOption('#apLead', { index: 1 }); };
       await seat(); await p.focus('#apAddress'); await p.keyboard.type('1 Test'); await hit('#apSug button');
       check('pitch: ' + how + ' on a suggestion lands the first time', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['1 Test St', '']);
+      await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('1 Test, Apt 12B'); await hit('#apSug button');
+      check('pitch: ' + how + ' on a suggestion keeps the unit typed with the street', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['1 Test St', '12B']);
+      await p.fill('#apUnit', '7A'); await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('1 Test, Apt 12B'); await hit('h1');
+      check('pitch: ...and another unit in the box is asked about, with nothing suggested', [await p.inputValue('#apUnit'), (await goState(p))[0], await text(p, '#apUnitAsk'), await p.$$eval('#apSug button', b => b.length)], ['7A', true, 'The address says unit 12B and the Unit box says 7A. Keep one of them.', 0]); await p.fill('#apUnit', '');
       await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('#apWhatNew');
       check('pitch: ' + how + ' on what to add lands, and the question is there after it', [await p.getAttribute('#apWhatNew', 'aria-pressed'), (await text(p, '#apUnitAsk')).slice(0, 26)], ['true', 'Is 235 Test Amsterdam only']);
       await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('h1');

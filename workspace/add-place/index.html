@@ -549,8 +549,11 @@
       if (t) { f.type = t.dataset.type; err = ''; paint(); return; }
       if (wh) { f.only = !!wh.dataset.only; f.pitch = !!wh.dataset.pitch; err = ''; paint(); return; }
       if (sg) {
-        var pick = suggestions()[+sg.dataset.sug];
+        var pick = suggestions()[+sg.dataset.sug], was = home();
         if (!pick) return;
+        // it stands in for the street alone: a unit or a town typed with it stays (two units that differ are asked about, with nothing suggested)
+        f.unit = was.unit;
+        if (!pick.town && was.town !== f.town) { f.town = was.town; came = f.town ? { town: f.town, no: houseNo(pick.address) } : null; }
         f.address = pick.address; split = ''; agreed.street = FR.homeTyped({ address: pick.address }).address; if (pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();

@@ -731,10 +731,11 @@ function part(n) {
   const phoneRows = richRows();
   phoneRows.calendar_events.push(mk('m5', 2, { title: 'M5 ' + 'x'.repeat(90), kind: 'other_work', location: 'y'.repeat(120) }), mk('m6', 2, { title: 'M6 link', kind: 'other_work', location: 'https://us02web.zoom.us/j/' + '1'.repeat(80) + '?pwd=' + 'z'.repeat(80) }));
   phoneRows.calendar_events.push(mk('c9', 1, { title: 'C9 called off', kind: 'listing_showing', cancelled: true }));
+  /* 75 and 76 end 20 and 21 days out: past the first two weeks and inside the next two on every day of the week (the grid starts on Sunday) */
   const ends = (id, stage, o) => Object.assign({ id, slug: id, label: id + ' Example St', kind: 'rental', market: 'NYC', stage, de: { cover: 'https://example.com/x.jpg' }, core: { agentIds: ['katie-cook'] }, milestones: { exclusiveExpiresOn: { on: et(3, 12, 0).slice(0, 10), planned: true } } }, o);
   phoneRows.properties = phoneRows.properties.concat([ends('71', 'Live'), ends('72', 'Rented'), ends('73', 'Archived'), ends('74', 'Live', { side: 'buy' }),
-    ends('75', 'Live', { core: { agentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(24, 12, 0).slice(0, 10), planned: true } } }),
-    ends('76', 'Live', { core: { suggestedAgentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(25, 12, 0).slice(0, 10), planned: true } } })]);
+    ends('75', 'Live', { core: { agentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(20, 12, 0).slice(0, 10), planned: true } } }),
+    ends('76', 'Live', { core: { suggestedAgentIds: ['james-huber'] }, milestones: { exclusiveExpiresOn: { on: et(21, 12, 0).slice(0, 10), planned: true } } })]);
   t = await open(browser, { members: OWNER, phone: true, rows: phoneRows });
   p = t.page;
   check('375 px: two weeks of days from this week\'s Sunday, the past ones can\'t be tapped, and today is marked once', await p.$$eval('#cw button', bs => [bs.length, new Date(bs[0].dataset.day + 'T00:00:00Z').getUTCDay(), bs.filter(b => b.classList.contains('now')).length, bs.slice(0, bs.findIndex(b => b.classList.contains('now'))).every(b => b.disabled)]), [14, 0, 1, true]);

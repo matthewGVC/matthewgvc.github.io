@@ -11,6 +11,8 @@
    Claude Code sign-in, never the paid key; an event the hourly job has read since two models are asked needs no question here: --max a day at most, inside the subscription's 150, in one count with the
    desktop app's own (helper/usage.js). A question that fails is not asked again in the same run.
 
+   An answer other than work counts for every event with that title and place, one the hourly job has read twice included: when
+   readings disagree the event is hidden and Matt decides.
    --hide deletes nothing: the row gets hidden_at and goes on Matt's own review list, where "work" shows it again. A row a
    person linked, one with feedback, or one Matt has called work is left alone and counted. The answers (exports\calendar-second-look.json) hold no titles.
    ============================================================ */

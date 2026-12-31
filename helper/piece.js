@@ -6,7 +6,7 @@
    two steps below; Map Studio still sends its map here.
 
      pieceRoute({ db, render, driveRoot, driveLink, today, sleep })
-       → async (body, cfg) → { ok, path, name, size, modified, url, pages, archived, swept, folderMade }
+       → async (body, cfg) → { ok, path, name, size, modified, url, pages, archived, moved, left, leftMore, folderMade }
      jobFolderOf(row, root, noun)      → the job folder's absolute path, checked (or throws)
      writePiece({ jobAbs, spec, row, file, doc, today, driveLink, sleep, linkMs })
                                        → the file written, the older one archived, its link
@@ -18,7 +18,7 @@
    Refused before anything is drawn: no folder linked, folder gone, or a
    paperwork word or folder anywhere in the path. Then: draw the given state
    (or, for the map, take the PNG as sent), write it into the piece's folder
-   (never overwriting), move the helper's own older file into Archive\
+   (never overwriting), move every older file there into Archive\ and say which couldn't be moved
    (archive.js). path is relative to the job folder.
    ============================================================ */
 'use strict';
@@ -28,7 +28,7 @@ const { isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rule
 const { ROOTS, isDealPaperwork } = require('./backfill/snapshot.js');
 const { PIECES } = require('./pieces.js');
 const { pieceDir } = require('./pdf/piece-folder.js');
-const { archivePrevious, archiveOlder } = require('./pdf/archive.js');
+const { archiveOld } = require('./pdf/archive.js');
 const { insideJobPiece } = require('./pdf/guard.js');
 const { placeTrouble, realTrouble } = require('./drive-guard.js');
 const { savePdf } = require('./pdf/name.js');
@@ -37,6 +37,7 @@ const RENDER_MS = 3 * 60 * 1000;
 const LINK_MS = 10 * 1000;
 const MAX_PNG = 20 * 1024 * 1024;
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const MAX_LEFT = 8;   // the older files that couldn't be moved, named on the job's page; the rest are counted
 const PAPERS = ['a5', 'letter', 'half'];
 
 /* the address part of the file name: the job's own, no control characters, at most 80 characters.
@@ -119,8 +120,8 @@ function jobFolderOf(row, root, noun) {
   return jobAbs;
 }
 
-/* A drawn piece written into its folder (never overwriting), the helper's own older file moved into
-   Archive\, and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
+/* A drawn piece written into its folder (never overwriting), every older file there moved into
+   Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
 async function writePiece(o) {
   const { jobAbs, spec } = o;
   const { dir, made } = pieceDir(jobAbs, spec);
@@ -139,12 +140,16 @@ async function writePiece(o) {
 
   // the file is on Drive now: nothing after this may turn the answer into an error
   const doc = o.doc || {};
-  let archived;
-  try { archived = archivePrevious({ jobAbs, dir, prev: doc.output, outputs: doc.outputs, words: spec.words, ext: spec.ext }); }
-  catch (e) { archived = { left: doc.output && doc.output.path, why: 'older ' + spec.words + ' left in place: it couldn\'t be moved (' + (e.code || e.message) + ')' }; }
-  // only the current version stays at the folder's top (Matt 11-02): older hand-made ones go to Archive\ too
-  let swept = [];
-  try { swept = archiveOlder({ jobAbs, dir, keep: file, spec }); } catch (e) { swept = []; }
+  // only the current version stays at the folder's top (D124); one that couldn't be moved is said (archive.js)
+  let moved = [], left = [];
+  try {
+    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, outputs: doc.outputs, allowed: n => labelAllowed(n, o.row.drive_folder) }));
+  } catch (e) { left = [{ name: null, why: 'unread' }]; }   // the folder couldn't be looked through: said, never swallowed
+  const leftMore = Math.max(0, left.length - MAX_LEFT);
+  left = left.slice(0, MAX_LEFT);
+  const prev = doc.output && doc.output.via === 'helper' && doc.output.path ? String(doc.output.path).split(/[\\/]+/).pop().toLowerCase() : null;
+  const gone = prev && moved.filter(m => m.from.split('/').pop().toLowerCase() === prev)[0], stays = prev && left.filter(l => l.name && l.name.toLowerCase() === prev)[0];
+  const archived = gone || (stays ? { left: doc.output.path, why: stays.why } : null);
   const st = fs.statSync(file);
   // Drive for Desktop gives a new file its real id once the upload lands (until then a stand-in)
   const tries = Math.max(1, Math.ceil((o.linkMs || LINK_MS) / 1000));
@@ -153,7 +158,7 @@ async function writePiece(o) {
     try { url = o.driveLink(file, false); } catch (e) { url = null; }
     if (!url && i < tries - 1) await o.sleep(1000);
   }
-  return { path: rel(file), name: path.basename(file), size: st.size, modified: st.mtime.toISOString(), url, archived, swept, folderMade: made };
+  return { path: rel(file), name: path.basename(file), size: st.size, modified: st.mtime.toISOString(), url, archived, moved, left, leftMore, folderMade: made };
 }
 
 function pieceRoute(o) {
@@ -193,8 +198,8 @@ function pieceRoute(o) {
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
     const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
-      archived: w.archived, swept: w.swept, folderMade: w.folderMade };
+      archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };
 }
 
-module.exports = { pieceRoute, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { pieceRoute, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };

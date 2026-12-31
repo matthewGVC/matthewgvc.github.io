@@ -457,7 +457,7 @@ function req(method, p, headers, body) {
   /* ---------- Slice 4: POST /piece writes the showsheet into the job folder ---------- */
   const { pieceRoute } = require('../helper/piece.js');
   const { insideJobPiece } = require('../helper/pdf/guard.js');
-  const { archivePrevious } = require('../helper/pdf/archive.js');
+  const { archiveOld } = require('../helper/pdf/archive.js');
   const pRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-piece-'));
   const job = n => path.join(pRoot, 'GVC - New Jersey', n);
   ['1 Example St', '2 Example St', '3 Example St', '5 Example St', '1 Example St/Contracts'].forEach(n => fs.mkdirSync(job(n), { recursive: true }));
@@ -532,44 +532,94 @@ function req(method, p, headers, body) {
   fs.appendFileSync(path.join(job('1 Example St'), ...second.path.split('/')), 'edited by hand');
   before = countFiles(job('1 Example St'));
   const third = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
-  check('archive left when size moved', third.archived, { left: second.path, why: 'older showsheet left in place: it changed after the workspace made it' });
-  check('archive left: the new PDF is still written', [fs.existsSync(path.join(job('1 Example St'), ...third.path.split('/'))), countFiles(job('1 Example St'))], [true, before + 1]);
+  check('archive: a changed older one goes too', [third.archived.from, third.left], [second.path, []]);
+  check('archive: the new PDF is written beside it', [fs.existsSync(path.join(job('1 Example St'), ...third.path.split('/'))), countFiles(job('1 Example St'))], [true, before + 1]);
 
   DOCS.p1 = { output: Object.assign(rec(third), { path: 'Showsheet/Gone.pdf' }), outputs: [Object.assign(rec(third), { path: 'Showsheet/Gone.pdf' })] };
-  check('archive left when gone', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived,
-    { left: 'Showsheet/Gone.pdf', why: 'older showsheet left in place: it isn\'t where the workspace left it' });
-  DOCS.p1 = { output: rec(third), outputs: [] };
-  check('archive: a file not in outputs is left', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived.why,
-    'older showsheet left in place: the workspace has no record of making it');
+  const fourth = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
+  check('archive: a recorded file that isn\'t there any more is nothing to say', [fourth.archived, fourth.left], [null, []]);
+  DOCS.p1 = { output: rec(fourth), outputs: [] };
+  const noRec = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
+  check('archive: a file not in outputs goes too', [!!noRec.archived.to, noRec.left], [true, []]);
   DOCS.p1 = { output: Object.assign(rec(third), { via: 'print' }), outputs: [rec(third)] };
-  check('archive: a printed sheet is never moved', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
+  check('archive: a sheet printed by hand has no older file of ours to name', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
   DOCS.p1 = { output: Object.assign(rec(third), { path: '../../Exclusive - Jane Client.pdf' }), outputs: [Object.assign(rec(third), { path: '../../Exclusive - Jane Client.pdf' })] };
-  check('archive: a recorded path outside the folder is left', !!(await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived.left, true);
+  check('archive: a recorded path outside the folder isn\'t followed', (await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP)).archived, null);
   check('archive: paperwork untouched', fs.existsSync(path.join(job('1 Example St'), 'Exclusive - Jane Client.pdf')), true);
 
   /* Archive clash → (2), never overwritten */
   const sheetDir = path.join(job('1 Example St'), 'Showsheet');
-  fs.writeFileSync(path.join(sheetDir, 'Old.pdf'), 'old one');
-  const oldSt = fs.statSync(path.join(sheetDir, 'Old.pdf'));
-  const oldRec = { path: 'Showsheet/Old.pdf', size: oldSt.size, modified: oldSt.mtime.toISOString(), via: 'helper' };
-  fs.writeFileSync(path.join(sheetDir, 'Archive', 'Old.pdf'), 'already archived');
-  check('archive clash gets (2)', archivePrevious({ jobAbs: job('1 Example St'), dir: sheetDir, prev: oldRec, outputs: [oldRec] }),
-    { from: 'Showsheet/Old.pdf', to: 'Showsheet/Archive/Old (2).pdf' });
-  check('archive clash: the first one is untouched', fs.readFileSync(path.join(sheetDir, 'Archive', 'Old.pdf'), 'utf8'), 'already archived');
+  const PCS = require('../helper/pieces.js').PIECES;
+  const put = (dir, n, text) => { fs.writeFileSync(path.join(dir, n), text || n); const st = fs.statSync(path.join(dir, n)); return { size: st.size, modified: st.mtime.toISOString(), via: 'helper' }; };
+  const oldRec = Object.assign({ path: 'Showsheet/Showsheet - Old.pdf' }, put(sheetDir, 'Showsheet - Old.pdf', 'old one'));
+  fs.writeFileSync(path.join(sheetDir, 'Archive', 'Showsheet - Old.pdf'), 'already archived');
+  fs.utimesSync(path.join(sheetDir, 'Showsheet - Old.pdf'), new Date('2026-06-12T12:00:00Z'), new Date('2026-06-12T12:00:00Z'));
+  put(sheetDir, 'Showsheet - now.pdf');
+  check('archive clash gets (2)', archiveOld({ jobAbs: job('1 Example St'), dir: sheetDir, keep: path.join(sheetDir, 'Showsheet - now.pdf'), spec: PCS.showsheet, outputs: [oldRec] }).moved.filter(m => /Old/.test(m.from)),
+    [{ from: 'Showsheet/Showsheet - Old.pdf', to: 'Showsheet/Archive/Showsheet - Old (2).pdf' }]);
+  check('archive clash: the first one is untouched', fs.readFileSync(path.join(sheetDir, 'Archive', 'Showsheet - Old.pdf'), 'utf8'), 'already archived');
 
-  /* only the current version stays at the folder's top (Matt 11-02, 225 E79 PHA) */
-  const { archiveOlder } = require('../helper/pdf/archive.js');
+  {
+  /* only the current version stays at the folder's top (D124; Matt, 2026-12-31: "Keep it.") */
   const swJob = path.join(pRoot, 'GVC - New Jersey', '9 Sweep St'), swDir = path.join(swJob, 'Show Sheet');
   fs.mkdirSync(path.join(swDir, 'Archive'), { recursive: true });
-  const was = new Date('2026-06-12T12:00:00Z');
-  ['225 E 79 PHA.pdf', '225 E 79 PHA.ai', 'desktop.ini', 'Signed Contract.pdf'].forEach(n => { fs.writeFileSync(path.join(swDir, n), n); fs.utimesSync(path.join(swDir, n), was, was); });
-  fs.writeFileSync(path.join(swDir, 'Archive', '225 E 79 PHA.ai'), 'archived before');
-  fs.writeFileSync(path.join(swDir, 'Showsheet - new.pdf'), 'new');
-  const swept = archiveOlder({ jobAbs: swJob, dir: swDir, keep: path.join(swDir, 'Showsheet - new.pdf') });
-  check('sweep: older files at the top go to Archive, a taken name gets (2)', swept.map(m => m.from + ' → ' + m.to).sort(),
-    ['Show Sheet/225 E 79 PHA.ai → Show Sheet/Archive/225 E 79 PHA (2).ai', 'Show Sheet/225 E 79 PHA.pdf → Show Sheet/Archive/225 E 79 PHA.pdf']);
-  check('sweep: the new file, system files and paperwork stay', fs.readdirSync(swDir).filter(n => n !== 'Archive').sort(), ['Showsheet - new.pdf', 'Signed Contract.pdf', 'desktop.ini']);
-  check('sweep: nothing at the top older than the new file → nothing moves', archiveOlder({ jobAbs: swJob, dir: swDir, keep: path.join(swDir, 'Showsheet - new.pdf') }).length, 0);
+  const NEW = 'Showsheet - 9 Sweep St - 2026-12-31.pdf', AI = '9 Sweep St.ai', HAND = '9 Sweep St.pdf', OTHER = '10 Other St.pdf', OURS = 'Showsheet - 9 Sweep St - 2026-11-01.pdf', LATER = 'Being drawn now.ai';
+  const was = new Date('2026-06-12T12:00:00Z'), old = n => { put(swDir, n); fs.utimesSync(path.join(swDir, n), was, was); };
+  [AI, HAND, OTHER, OURS, 'desktop.ini', 'Signed Contract.pdf'].forEach(old);
+  fs.mkdirSync(path.join(swDir, 'Old layouts')); fs.utimesSync(path.join(swDir, 'Old layouts'), was, was);
+  fs.writeFileSync(path.join(swDir, 'Archive', AI), 'archived before');
+  put(swDir, NEW); put(swDir, LATER);
+  fs.utimesSync(path.join(swDir, LATER), new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+  const swOpt = { jobAbs: swJob, dir: swDir, keep: path.join(swDir, NEW), spec: PCS.showsheet, outputs: [] };
+  check('archive plan: every older file, and it reads only', [require('../helper/pdf/archive.js').plan(swOpt), fs.readdirSync(path.join(swDir, 'Archive'))], [{ move: [OTHER, AI, HAND, OURS], left: [] }, [AI]]);
+  check('archive plan: judged by the time given, when nothing was made', require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, { before: was.getTime() })), { move: [], left: [] });
+  // one file that won't move never stops the others, and is said
+  const realRename = fs.renameSync;
+  fs.renameSync = (f, t) => { if (path.basename(f) === HAND) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return realRename(f, t); };
+  let sw;
+  try { sw = archiveOld(swOpt); } finally { fs.renameSync = realRename; }
+  check('archive: one locked file is said, the others go, a taken name gets (2)', [sw.moved.map(m => m.to).sort(), sw.left],
+    [['Show Sheet/Archive/' + OTHER, 'Show Sheet/Archive/9 Sweep St (2).ai', 'Show Sheet/Archive/' + OURS].sort(), [{ name: HAND, why: 'stuck' }]]);
+  check('archive: the first one of that name is untouched', fs.readFileSync(path.join(swDir, 'Archive', AI), 'utf8'), 'archived before');
+  sw = archiveOld(swOpt);
+  check('archive: the locked one goes next time', [sw.moved.map(m => m.to), sw.left], [['Show Sheet/Archive/' + HAND], []]);
+  check('archive: the new file, a newer one, folders, system files and paperwork stay', fs.readdirSync(swDir).filter(n => n !== 'Archive').sort(), [LATER, NEW, 'Old layouts', 'Signed Contract.pdf', 'desktop.ini'].sort());
+  check('archive: nothing older, nothing moves', archiveOld(swOpt), { moved: [], left: [] });
+  // one that can't be read is said; one that went meanwhile isn't
+  old(HAND);
+  const realStat = fs.statSync, statAs = code => { fs.statSync = function (f) { if (path.basename(String(f)) === HAND) throw Object.assign(new Error(code), { code }); return realStat.apply(fs, arguments); };
+    try { return archiveOld(swOpt).left; } finally { fs.statSync = realStat; } };
+  check('archive: one that can\'t be read is said, one that is gone isn\'t', [statAs('EPERM'), statAs('ENOENT')], [[{ name: HAND, why: 'stuck' }], []]);
+  // an address can hold a paperwork word: ours goes only by its record and when piece.js allows the name; anything else like that is never moved or named
+  const D = 'Showsheet - 510 Deal Lake Drive - 2026-11-01.pdf', dRec = Object.assign({ path: 'Show Sheet/' + D }, put(swDir, D)), yes = { outputs: [dRec], allowed: () => true };
+  const deal = o => { const p = require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, o)); return [p.move.includes(D), p.left.map(l => l.name)]; };
+  check('archive: a paperwork word: not without the record, the piece\'s say, or our own Print', [deal({ outputs: [dRec] }), deal({ allowed: () => true }), deal({ outputs: [Object.assign({}, dRec, { via: 'print' })], allowed: () => true })], [[false, []], [false, []], [false, []]]);
+  check('archive: a paperwork word: ours goes', deal(yes), [true, []]);
+  fs.utimesSync(path.join(swDir, D), was, was);
+  check('archive: a paperwork word: another date is not the file we recorded, so it stays and is said', deal(yes), [false, [D]]);
+  check('archive: a paperwork word: and why', require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, yes)).left, [{ name: D, why: 'changed' }]);
+  const asRec = (rec, allowed) => deal({ outputs: [Object.assign({}, dRec, { modified: was.toISOString() }, rec)], allowed: allowed || (() => true) });
+  check('archive: a paperwork word: right date and size go; another size stays, said; another name or a no from the piece stays, unsaid',
+    [asRec({}), asRec({ size: dRec.size + 1 }), asRec({ path: 'Show Sheet/Showsheet - 512 Deal Lake Drive.pdf' }), asRec({}, () => false)], [[true, []], [false, [D]], [false, []], [false, []]]);
+  // recorded, but not this piece's kind of name or file
+  ['Offer - 510 Deal Lake Drive.pdf', 'Showsheet - 510 Deal Lake Drive.docx'].forEach(n => {
+    const rec = Object.assign({ path: 'Show Sheet/' + n }, put(swDir, n));
+    check('archive: a paperwork word: ' + n + ' never goes', require('../helper/pdf/archive.js').plan(Object.assign({}, swOpt, { outputs: [rec], allowed: () => true })), { move: [HAND], left: [] });
+    fs.unlinkSync(path.join(swDir, n));
+  });
+  // a file called Archive: nothing can move, the older one is said
+  const afJob = path.join(pRoot, 'GVC - New Jersey', '9 Flat St'), afDir = path.join(afJob, 'Showsheet'), H = 'Showsheet - 9 Flat St - 2026-11-01.pdf';
+  fs.mkdirSync(afDir, { recursive: true });
+  [H, 'Archive'].forEach(n => { put(afDir, n); fs.utimesSync(path.join(afDir, n), was, was); }); put(afDir, 'Showsheet - new.pdf');
+  check('archive: a file called Archive stops the move, and only the older sheet is said', archiveOld({ jobAbs: afJob, dir: afDir, keep: path.join(afDir, 'Showsheet - new.pdf'), spec: PCS.showsheet, outputs: [] }), { moved: [], left: [{ name: H, why: 'stuck' }] });
+  // an Archive that leads outside takes nothing
+  const lkJob = path.join(pRoot, 'GVC - New Jersey', '9 Link St'), lkDir = path.join(lkJob, 'Showsheet'), away = path.join(pRoot, 'away');
+  fs.mkdirSync(lkDir, { recursive: true }); fs.mkdirSync(away);
+  const F = 'Showsheet - 9 Link St - 2026-11-01.pdf', fRec = Object.assign({ path: 'Showsheet/' + F }, put(lkDir, F)); fs.utimesSync(path.join(lkDir, F), was, was); put(lkDir, 'Showsheet - new.pdf');
+  fs.symlinkSync(away, path.join(lkDir, 'Archive'), 'junction');
+  check('archive: an Archive that leads outside the folder takes nothing, and it is said', [archiveOld({ jobAbs: lkJob, dir: lkDir, keep: path.join(lkDir, 'Showsheet - new.pdf'), spec: PCS.showsheet, outputs: [fRec] }), fs.readdirSync(away)],
+    [{ moved: [], left: [{ name: F, why: 'stuck' }] }, []]);
+  }
 
   /* the write guard */
   const jA = job('1 Example St');
@@ -599,10 +649,15 @@ function req(method, p, headers, body) {
     render: async () => ({ pdf: Buffer.alloc(10), pages: 2 }), driveLink: () => { throw new Error('stream busy'); } });
   out = await linkThrows({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP);
   check('a Drive link error still answers ok', [out.ok, out.url], [true, null]);
-  DOCS.p6 = { output: { path: 'Marketing/Showsheet/x.pdf:evil', size: 10, modified: 0, via: 'helper' }, outputs: [{ path: 'Marketing/Showsheet/x.pdf:evil' }] };
-  check('archive: a stream name in the record is left', !!(await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP)).archived.left, true);
-  DOCS.p6 = { output: { path: 'Marketing/Showsheet/notes.txt', size: 10, modified: 0, via: 'helper' }, outputs: [{ path: 'Marketing/Showsheet/notes.txt' }] };
-  check('archive: only a PDF is ever moved', !!(await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP)).archived.left, true);
+  DOCS.p6 = { output: { path: 'Marketing/Showsheet/x.pdf:evil', size: 10, modified: 0, via: 'helper' }, outputs: [{ path: 'Marketing/Showsheet/x.pdf:evil', size: 10, modified: 0, via: 'helper' }] };
+  const evil = await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP);
+  check('archive: a stream name in the record isn\'t followed', [evil.archived, evil.moved.every(m => /^Showsheet\/Showsheet - /.test(m.from))], [null, true]);
+  const noteAt = path.join(job('6 Example St'), 'Showsheet', 'notes.txt');
+  fs.mkdirSync(path.dirname(noteAt), { recursive: true }); fs.writeFileSync(noteAt, 'notes');
+  const NOTE = fs.statSync(noteAt);
+  DOCS.p6 = { output: { path: 'Marketing/Showsheet/notes.txt', size: 10, modified: 0, via: 'helper' }, outputs: [{ path: 'Marketing/Showsheet/notes.txt', size: 5, modified: NOTE.mtime.toISOString(), via: 'helper' }] };
+  const withNote = await piece({ propertyId: 'p6', tool: 'showsheet', state: S('6 Example St') }, cfgP);
+  check('archive: any older file goes, whatever its kind', withNote.moved.some(m => m.to === 'Showsheet/Archive/notes.txt'), true);
 
   /* ---------- Slice 5: one /piece for every piece, a listing or a pitch ---------- */
   {
@@ -648,7 +703,7 @@ function req(method, p, headers, body) {
     check('seller on a listing: Pitch made', [o5.path, o5.folderMade], ['Pitch/Seller Package - 14 Example St - 2026-10-22.pdf', true]);
     const s1 = await p5({ pitchId: 'q12', tool: 'seller', state: {} }, cfgP);
     check('seller on a pitch: Pitch made in the pitch folder', [s1.path, s1.folderMade, asked.indexOf('pitches') !== -1], ['Pitch/Seller Package - 12 Sample Ln - 2026-10-22.pdf', true, true]);
-    D5['q12|seller'] = { output: { path: s1.path, size: s1.size, modified: s1.modified, via: 'helper' }, outputs: [{ path: s1.path }] };
+    D5['q12|seller'] = { output: { path: s1.path, size: s1.size, modified: s1.modified, via: 'helper' }, outputs: [{ path: s1.path, size: s1.size, modified: s1.modified, via: 'helper' }] };
     const s2 = await p5({ pitchId: 'q12', tool: 'seller', state: {} }, cfgP);
     check('seller on a pitch: the older one into Pitch/Archive', [s2.name, s2.archived],
       ['Seller Package - 12 Sample Ln - 2026-10-22 (2).pdf', { from: s1.path, to: 'Pitch/Archive/' + s1.name }]);
@@ -656,12 +711,12 @@ function req(method, p, headers, body) {
 
     const m1 = await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP);
     check('map: written as sent, a .png, nothing drawn', [m1.path, m1.size, drawn.filter(d => d[0] === 'pitch-map').length], ['Pitch/Map - 12 Sample Ln - 2026-10-22.png', 48, 0]);
-    D5['q12|pitch-map'] = { output: { path: m1.path, size: m1.size, modified: m1.modified, via: 'helper' }, outputs: [{ path: m1.path }] };
+    D5['q12|pitch-map'] = { output: { path: m1.path, size: m1.size, modified: m1.modified, via: 'helper' }, outputs: [{ path: m1.path, size: m1.size, modified: m1.modified, via: 'helper' }] };
     const m2 = await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP);
     check('map: the older map archived', m2.archived, { from: m1.path, to: 'Pitch/Archive/' + m1.name });
-    D5['q12|pitch-map'] = { output: { path: m2.path, size: 1, modified: m2.modified, via: 'helper' }, outputs: [{ path: m2.path }] };
-    check('map: a changed older map is left, named as a map', (await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP)).archived.why,
-      'older map left in place: it changed after the workspace made it');
+    D5['q12|pitch-map'] = { output: { path: m2.path, size: 1, modified: m2.modified, via: 'helper' }, outputs: [{ path: m2.path, size: 1, modified: m2.modified, via: 'helper' }] };
+    check('map: a changed older map goes too', (await p5({ pitchId: 'q12', tool: 'pitch-map', image: PNG }, cfgP)).archived.from,
+      m2.path);
     o5 = await p5({ propertyId: 'l14', tool: 'pitch-map', image: PNG }, cfgP);
     check('map on a listing: beside its seller pitch', o5.path, 'Pitch/Map - 14 Example St - 2026-10-22.png');
 
@@ -696,7 +751,6 @@ function req(method, p, headers, body) {
     check('signage: an old Signs folder at the top is used', o5.path, 'Signs/For Sale Sign - 14 Example St - 2026-10-22.pdf');
     check('a sign for a pitch is refused', (await e5({ pitchId: 'q12', tool: 'signage', state: {} }))[0], 400);
     check('an open house flyer is refused (the tool is gone)', (await e5({ propertyId: 'l10', tool: 'open-house', state: {} }))[0], 400);
-    check('archive sentences per piece', require('../helper/pdf/archive.js').sentences('brochure').GONE, 'older brochure left in place: it isn\'t where the workspace left it');
   }
 
   /* body sizes: /piece takes up to 40 MB, every other route 1 MB */
@@ -730,7 +784,7 @@ function req(method, p, headers, body) {
   fs.symlinkSync(outside, path.join(sh8, 'Archive'), 'junction');
   const st8 = fs.statSync(old8);
   DOCS.p8 = { output: { path: 'Marketing/Showsheet/' + path.basename(old8), size: 10, modified: st8.mtime.toISOString(), via: 'helper' },
-    outputs: [{ path: 'Marketing/Showsheet/' + path.basename(old8) }] };
+    outputs: [{ path: 'Marketing/Showsheet/' + path.basename(old8), size: 10, modified: st8.mtime.toISOString(), via: 'helper' }] };
   out = await piece({ propertyId: 'p8', tool: 'showsheet', state: S('8 Example St') }, cfgP);
   check('an Archive junction leaves the older file in place', [!!out.archived.left, fs.existsSync(old8), fs.readdirSync(outside)], [true, true, []]);
   // a body sent in pieces with no length, over the limit and never ending, is cut off

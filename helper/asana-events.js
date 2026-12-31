@@ -50,7 +50,8 @@
    place opened that minute did report, with no 412, and Asana's own guide says events can be missed and to look as well.
    So each check also asks each project which tasks were modified since the last one it saw (one small GET a project), and
    reads those too. saved.looked { project: the newest modified_at seen }; saved.unheard { project: { gid: since } } holds
-   what the feed has not named yet. One unheard for QUIET_AFTER means the feed has stopped (acted on once an hour at most, so a feed that keeps stopping never loops): a new place is opened, a plain
+   what the feed has not named yet (saved.named: what it named in the last ten minutes, as the look can show a change a
+   check later). Beside a plain read only what the feed named is read again: the plain read has every modified task. One unheard for QUIET_AFTER means the feed has stopped (acted on once an hour at most, so a feed that keeps stopping never loops): a new place is opened, a plain
    read catches up, and the log and sync_state's detail say so (for an hour). A place that has heard nothing for REOPEN_AFTER
    is swapped for a fresh one before it can go stale (the new one is opened first and the old read to its end, so nothing
    falls between); saved.heard { project: the last event or opening }. What only the feed can tell, a checklist tick or a
@@ -78,6 +79,7 @@ const PLAIN_EVERY = 15 * 60000; // a plain read for edits to known tasks with no
 const QUIET_AFTER = 5 * 60000;  // a change the feed hasn't named by now: Asana says a minute on average
 const REOPEN_AFTER = 60 * 60000;
 const SAY_FOR = 60 * 60000;
+const NAMED_FOR = 10 * 60000;   // the look can show a change a check after the feed named it
 
 function readTokens(file) {
   try { const j = JSON.parse(fs.readFileSync(file, 'utf8')); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; }
@@ -114,9 +116,9 @@ async function checkEvents(o) {
   const saved = readTokens(stateFile), next = Object.assign({}, saved);
   const out = { ok: true, gids: {}, gap: false, detail: '' };
   const log = o.log || (m => console.log(now.toISOString() + ' ' + m));
-  ['looked', 'unheard', 'heard', 'restarted'].forEach(k => { next[k] = Object.assign({}, saved[k]); });
+  ['looked', 'unheard', 'heard', 'restarted', 'named'].forEach(k => { next[k] = Object.assign({}, saved[k]); });
   const at = now.toISOString(), since = t => now.getTime() - Date.parse(t);
-  const restarted = [];
+  const restarted = [], byFeed = new Set();
   let deferred = 0, waitingSince = saved.plainWaiting || null;
   const failures = Number(saved.failures) || 0;
   const lastTry = Date.parse(saved.lastFailedAt);
@@ -127,6 +129,7 @@ async function checkEvents(o) {
   try {
     /* what changed, per listing project */
     const found = new Map();                                   // gid → market
+    const onlyLooked = new Set();                              // found by the look below, not named by the feed
     for (const market of Object.keys(listings)) {
       const project = listings[market];
       let token = saved[project] || null, expired = false;
@@ -148,15 +151,19 @@ async function checkEvents(o) {
 
       /* and what the project itself says was modified, whether or not the feed named it */
       const looked = saved.looked && saved.looked[project];
-      const rows = (await asana.get('/tasks', { project, modified_since: looked || at, opt_fields: 'modified_at' }))
+      const start = looked || new Date(now.getTime() - 10 * 60000).toISOString();   // the first look: a little back, as this PC's clock may run ahead of Asana's
+      const rows = (await asana.get('/tasks', { project, modified_since: start, opt_fields: 'modified_at' }))
         .filter(t => t && t.gid && t.modified_at && (!looked || Date.parse(t.modified_at) > Date.parse(looked)));
-      next.looked[project] = rows.reduce((m, t) => (Date.parse(t.modified_at) > Date.parse(m) ? t.modified_at : m), looked || at);
+      next.looked[project] = rows.reduce((m, t) => (Date.parse(t.modified_at) > Date.parse(m) ? t.modified_at : m), start);
       const unheard = expired ? {} : Object.assign({}, next.unheard[project]);
-      named.forEach(g => { delete unheard[g]; });
+      const lately = {};                                       // what the feed named in the last few minutes
+      Object.keys(next.named[project] || {}).forEach(g => { if (since(next.named[project][g]) < NAMED_FOR) lately[g] = next.named[project][g]; });
+      named.forEach(g => { delete unheard[g]; lately[g] = at; });
+      next.named[project] = lately;
       rows.forEach(t => {
         const g = String(t.gid);
-        if (!found.has(g)) found.set(g, market);
-        if (!expired && !named.has(g) && !unheard[g]) unheard[g] = at;
+        if (!found.has(g)) { found.set(g, market); onlyLooked.add(g); }
+        if (looked && !expired && !lately[g] && !unheard[g]) unheard[g] = at;
       });
       if (Object.keys(unheard).some(g => since(unheard[g]) >= QUIET_AFTER) && !(since(next.restarted[project]) < SAY_FOR)) {   // once an hour at most: the changes themselves are read either way
         next[project] = (await asana.events(project, null)).sync;
@@ -191,16 +198,18 @@ async function checkEvents(o) {
         }
         if (g === null || ignored.has(g)) continue;            // gone from Asana, or set aside: nothing to read
         if (g && known.has(g)) { deferred++; waitingSince = waitingSince || now.toISOString(); continue; }   // a subtask of a known no-deal task waits too
-        if (g && linked.has(g)) out.gids[g] = out.gids[g] || market;
+        if (g && linked.has(g)) { if (!onlyLooked.has(gid)) byFeed.add(g); out.gids[g] = out.gids[g] || market; }
         else out.gap = true;                                    // no deal yet: the plain read makes it
       }
     }
 
     /* read them */
-    const n = Object.keys(out.gids).length;
     const run = async opts => { const why = failure(await sync(opts)); if (why) throw new Error(why); };
     const lastPlain = Date.parse(saved.lastPlainAt);
     const plain = out.gap || (!!waitingSince && (!lastPlain || now.getTime() - lastPlain >= PLAIN_EVERY));
+    // the plain read has every modified task: read again after it only what the feed named (a tick, a comment)
+    if (plain) Object.keys(out.gids).forEach(g => { if (!byFeed.has(g)) delete out.gids[g]; });
+    const n = Object.keys(out.gids).length;
     if (plain) await run({ kind: 'plain' });
     if (n) await run({ kind: 'events', gids: out.gids });
     delete next.failures; delete next.firstFailedAt; delete next.lastFailedAt;

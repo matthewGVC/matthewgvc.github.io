@@ -756,7 +756,7 @@ async function writeWaiting(o) {
   const home = o.home || (o.cfg && o.cfg.home), fixFile = o.fixFile || fixSwitchFile(home), fixCall = asanaCall({ token, fetch: o.fetch, sleep: o.sleep, tries: 2, maxWait: 10 });
   if (!idle) try {
     failed += await failOldFixRows(db, clock());
-    const h = await finishHalfDone(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED });
+    const h = await finishHalfDone(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED, sent });
     done += h.done; failed += h.failed;
   } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   const fixSw = readFixSwitch(fixFile);
@@ -780,6 +780,7 @@ async function writeWaiting(o) {
         await fixDone(db, w, res.kind, clock(), res.wrote);
         done++;
       } catch (e) {
+        if (!res) sent(w);   // it may have landed, or Asana holds something newer: read what it says now
         if (res) { failed++; continue; }   // Asana has it and only our own row could not be marked: it stays half-done, and the next run finds it there
         const patch = Object.assign({ status: 'failed', done_at: now(), error: fixReason(e) }, e && e.seen ? { seen: e.seen } : {});
         if (fullReason(e) !== patch.error) { try { (o.log || console.log)('A change to a listing\'s dates failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as below */ } }
@@ -800,6 +801,7 @@ async function writeWaiting(o) {
         patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
         done++;
       } catch (e) {
+        sent(w);   // as a date's: it may have landed
         patch = { status: 'failed', done_at: now(), error: stepReason(e) };
         if (fullReason(e) !== patch.error) { try { (o.log || console.log)('A step\'s tick failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as below */ } }
         failed++;
@@ -1011,6 +1013,7 @@ async function finishHalfDone(db, x) {
     let there = false;
     try { there = fixLandedIn(w, await x.call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + FIX_READ)); } catch (e) { /* no answer */ }
     if (there) {
+      if (x.sent) x.sent(w);
       const p = (await db.select('properties', { id: w.property_id }, 'id,kind', { limit: 1 }))[0];
       await fixDone(db, w, p && p.kind, x.at, true); done++;
     } else if (old) {

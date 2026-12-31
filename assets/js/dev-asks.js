@@ -77,20 +77,23 @@
   var TYPE = /\s(?:avenue|ave|av|street|st|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)$/, WAY = { north: 'n', south: 's', east: 'e', west: 'w', first: '1st', second: '2nd', third: '3rd', fourth: '4th', fifth: '5th', sixth: '6th', seventh: '7th', eighth: '8th', ninth: '9th', tenth: '10th' };
   function nameKey(name) {
     var s = tidy(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/^the\s+/, ''), lot = null, phase = null, m;
-    if ((m = /\bphase\s*([0-9a-z]+)/.exec(s))) { phase = m[1]; s = tidy(s.replace(m[0], ' ').replace(/\(\s*\)/, ' ').replace(/[\s,-]+$/, '')); }
-    s = s.replace(/\b(highway|hwy|route|rte|rt)\s*#\s*/, '$1 ');
+    if ((m = /\bphase[\s-]*([0-9a-z]+)/.exec(s))) { phase = { i: '1', ii: '2', iii: '3', iv: '4', v: '5', one: '1', two: '2', three: '3', four: '4', five: '5' }[m[1]] || m[1]; s = tidy(s.replace(m[0], ' ').replace(/\(\s*\)/, ' ').replace(/[\s,-]+$/, '')); }
+    s = s.replace(/\b(highway|hwy|route|rte|rt)\.?\s*#?\s*(?=\d)/, '$1 ');
+    var words = function (x) { return x.replace(/[a-z]+/g, function (w) { return WAY.hasOwnProperty(w) ? WAY[w] : w; }); };
     if (/^\d+[a-z]?(?:\s*-\s*\d+)?\s/.test(s)) {   // a house number: "1st Residences" is a name
       if ((m = /(?:\b(?:house|home|lot|unit)\s*#?|\s-|[#,])\s*(\d+)\s*\)?$/.exec(s))) { lot = m[1]; s = s.slice(0, m.index); }
-      s = tidy(s.split(/\s-(?:\s|$)|,|\(/)[0].replace(/[^a-z0-9 -]/g, ' ')).replace(/[a-z]+/g, function (w) { return WAY.hasOwnProperty(w) ? WAY[w] : w; });
+      s = words(tidy(s.split(/\s-(?:\s|$)|,|\(/)[0].replace(/[^a-z0-9 -]/g, ' ')));
       return { street: s.replace(TYPE, ''), lot: lot, phase: phase };
     }
-    return { name: (tidy(s.replace(/\([^)]*\)/g, ' ')) || s).replace(/&/g, ' and ').replace(/[^a-z0-9]/g, ''), phase: phase };
+    s = words(tidy(s.replace(/\([^)]*\)/g, ' ')) || s);
+    if (/^\d+(?:st|nd|rd|th)\s/.test(s)) s = s.replace(/\.$/, '').replace(TYPE, '');   // "1st Avenue" is "First Ave"
+    return { name: s.replace(/&/g, ' and ').replace(/[^a-z0-9]/g, ''), phase: phase };
   }
   function townKey(t) { var s = tidy(t).toLowerCase(); return (s.replace(/[.,]/g, ' ').replace(/\b(?:township|twp|borough|boro|nj|fl)\b/g, ' ') || s).replace(/[^a-z0-9]/g, ''); }
-  /* may these two lines be one place? Two different towns, where both are known, are two places; so are two different homes of one lot, and two phases */
+  /* may these two lines be one place? "Delray" may be "Delray Beach", so one town that starts another tells nothing. Two different towns, where both are known, are two places; so are two different homes of one lot, and two phases */
   function near(a, b, townA, townB) {
     var x = nameKey(a), y = nameKey(b), t = townKey(townA), u = townKey(townB);
-    if (t && u && t !== u || x.phase && y.phase && x.phase !== y.phase) return false;
+    if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0 || x.phase && y.phase && x.phase !== y.phase) return false;
     return x.street ? x.street === y.street && !(x.lot && y.lot && x.lot !== y.lot) : !!x.name && x.name === y.name;
   }
   function realDay(s) {
@@ -132,7 +135,7 @@
   function said(e) {
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
     if (hit) return SAID[hit];
-    if (e && e.signIn) return m;   // stopped before anything was sent
+    if (e && (e.signIn || /^Couldn't reach sign-in/.test(m))) return m;   // stopped before anything was sent
     return e && e.status && e.status < 500 ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
   /* only a sentence of ours is ever shown */

@@ -695,7 +695,7 @@ function createMaker(o) {
     // step 4: the sync of that one task, then the listing it made
     const sy = await AW.syncOneTask({ gid: task.gid, market: mine.market, sync: LS.sync, runAsana: LS.runAsana, slotMs: LS.slotMs, syncMs: LS.syncMs });
     const unlinked = sy.res && Array.isArray(sy.res.unlinked) ? sy.res.unlinked.find(u => u && String(u.gid) === String(task.gid)) : null;
-    if (unlinked) throw fail(UNLINKED[unlinked.why] || 'The task is made, but the workspace could not make a listing of it (' + String(unlinked.why || 'no reason given').slice(0, 80) + '). Ask Matt.');
+    if (unlinked) throw fail(UNLINKED[unlinked.why] || 'The task is made, but the workspace could not make a ' + (pitch ? 'pitch' : 'listing') + ' of it (' + String(unlinked.why || 'no reason given').slice(0, 80) + '). Ask Matt.');
     // a sync that timed out leaves the task for finishTasks; one that threw or said not ok may still have been overtaken, so look
     const row = sy.slow ? null : await listingOf(task.gid);
     if (!row) { log((pitch ? 'a pitch was asked for' : 'a listing was asked for at ' + r.path) + ' and its task is made; it has not appeared yet'); return { pending: true, path: r.path }; }

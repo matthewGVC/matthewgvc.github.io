@@ -778,13 +778,13 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
         [['done', null, 'g-new', 1, 0]]);
       check('pitch and listing never make one home twice: a pitch stops at a task in In Prep, a listing at one in Leads', [await has(P(), { asana: { open: { sec1: [lead('gp', '1 Test St - 4A')] } } }), (await has(REQ(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A')] } } })).slice(0, 4)],
         [['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0]]);
-      check('pitch: a hundred open leads is too many to be sure: nothing is sent', (await has(P(), { asana: { open: { sec0: Array.from({ length: 100 }, (_, i) => lead('n' + i, (i + 10) + ' Elm St')) } } })).slice(0, 4), ['failed', S.wide, null, 0]);
+      check('pitch: a hundred open leads is too many to be sure: nothing is sent', (await has(P(), { asana: { open: { sec0: Array.from({ length: 100 }, (_, i) => lead('n' + i, (i + 10) + ' Elm St')) } } })).slice(0, 4), ['failed', S.crowded, null, 0]);
       // no answer from Asana: never said to be added, and asking again finds the first task
       const T3 = tables(), f3 = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 503'), { status: 503 }); } }), at = SYSNEW(), a = await go(P({ asked_at: at }), T3, f3);
       const f4 = asanaFake({ open: { sec0: [lead('first', '1 Test St - 4A')] } }), b = await go(P({ asked_at: at }), T3, f4), f5 = asanaFake();
       T3.folder_requests.pop(); T3.properties.length = 0; const c = await go(P({ asked_at: at }), T3, f5);
       check('pitch: no answer: it says so and is not marked added', [a.req.status, a.req.message, a.req.step], ['failed', S.maybe, 'sending']);
-      check('pitch: asked again: the first task is found and taken; while it isn\'t there yet, nothing is sent', [b.req.status, b.req.task_gid, f4.posts().length, c.req.status, c.req.message, f5.posts().length], ['done', 'first', 0, 'failed', S.look, 0]);
+      check('pitch: asked again: the first task is found and taken; while it isn\'t there yet, nothing is sent', [b.req.status, b.req.task_gid, f4.posts().length, c.req.status, c.req.message, f5.posts().length], ['done', 'first', 0, 'failed', 'Look in Asana for this pitch\'s task before trying again. Ask Matt.', 0]);
       const no = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 400'), { status: 400 }); } }), n = await go(P(), tables(), no);
       check('pitch: plainly refused: back to no step, never "folder"', [n.req.status, n.req.message, n.req.step], ['failed', S.refused, null]);
       // Asana refuses the Point Person alone: the pitch is added once and the request says who to add; so when its row comes later, too

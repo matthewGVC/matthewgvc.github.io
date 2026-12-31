@@ -186,7 +186,7 @@
     return w.status === 'done' && w.value === move && age(w.done_at || w.asked_at) < WAIT_MS;
   }
   /* "How did the pitch go?" has been answered and Asana or this page is still catching up: neither answer is offered, nor the link to Asana */
-  function answered(ctx) { return !!st.write && ofPitch(st.write.value) && inFlight(ctx, st.write.value); }
+  function answered(ctx) { return ctx.row.stage === 'Pitch' && !!st.write && ofPitch(st.write.value) && inFlight(ctx, st.write.value); }
   /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
      back to In Prep to relist needs the market's word (either one) and its own row naming the market */
   function switchOn(ctx, move) {

@@ -1150,6 +1150,7 @@ const START_SAY = {
   failing: 'This keeps failing. Ask Matt.',
   noProject: 'Asana does not show the listings project to this account. Ask Matt.',
   nameBad: 'Nothing was made in Asana: the task\'s name would not read as this address. Ask Matt.',
+  crowded: 'Asana\'s Leads or In Prep to List is too long to check for this address. Nothing was made. Ask Matt.',
   wide: 'Too many listings match this address. Ask Matt.',
   taken: 'That listing already exists.',
   pitch: 'This address is already a pitch.',
@@ -1337,7 +1338,7 @@ async function openHere(call, req, read, until) {
       let list;
       try { list = (await call('GET', '/sections/' + encodeURIComponent(s.gid) + '/tasks?completed_since=now&limit=100&opt_fields=' + OPEN_FIELDS, undefined, until)) || []; }
       catch (e) { throw readFailure(e, false); }
-      if (list.length >= 100) throw stop(START_SAY.wide);
+      if (list.length >= 100) throw stop(START_SAY.crowded);
       const near = list.filter(t => t && t.gid && !t.completed && !LINK.isDuplicate(t.name) && LINK.hasNumber(t.name)).map(t => {
         const fields = {};
         ['Deal Side', 'Sale/Rent', '📍 City/Hood'].forEach(n => { const f = findField(t.custom_fields, n); if (f) fields[n] = f.display_value; });
@@ -1426,7 +1427,7 @@ async function createListingTask(call, o) {
   const built = buildCreate(req, o.project, read, o);
   const there = await openHere(call, req, read, b.until);
   if (there) return { gid: there, adopted: true, sentLink: false };
-  if (o.unanswered) throw stop(START_SAY.look);
+  if (o.unanswered) throw stop(req.pitch === true ? START_SAY.look.replace('listing', 'pitch') : START_SAY.look);
   // the count first, then the post: a crash between the two costs one of the ten, never an extra task
   const at = new Date(clock()), c = readCount(o.countFile, at);
   if (c.bad) throw stop(START_SAY.countBad);

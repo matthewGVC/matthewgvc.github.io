@@ -31,7 +31,7 @@
    Under the owner's View as both are drawn and neither can be sent: the buttons are greyed and say Preview only.
 
    The folders and the files in them are files.js: readable folders only, shut to begin with. Loose top files are a count;
-   paperwork is one greyed "Docs\ · never read" line. No paperwork name is ever shown. A file's name is never on a button
+   paperwork is one greyed "Paperwork, open it in Drive" line. No paperwork name is ever shown. A file's name is never on a button
    (Matt, 11-03): it is plain text, inside a folder someone opened.
    ============================================================ */
 (function (global) {
@@ -77,6 +77,14 @@
       cache[key].catch(function () { /* each card shows the failure itself */ });
     }
     return cache[key];
+  }
+  /* read it again, keeping what is here if that fails: for pictures whose links ran out, never a reason to lose a card that was drawn */
+  function again(ctx) {
+    var key = ctx.row.drive_folder, had = cache[key];
+    delete cache[key];
+    var now = folder(ctx);
+    now.catch(function () { if (cache[key] === now && had) cache[key] = had; });
+    return now;
   }
   function forget(ctx) { delete cache[ctx.row.drive_folder]; }
 
@@ -155,7 +163,7 @@
     }).catch(function (e) { if (tab) tab.close(); say(e.message); });
   }
   JP.drive = { FAIL: FAIL, ms: ms, timed: timed, mode: mode, folder: folder, forget: forget, link: link, gPath: gPath,
-    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs };
+    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, again: again, msgs: msgs };
 
   /* ---------- the card ---------- */
   function mismatchLines(ctx) {
@@ -165,9 +173,11 @@
         (m.key === 'M7:drive' ? '<button class="b sm" type="button" data-copy-folder>' + ctx.I('copy') + 'Copy</button>' : '') + '</div>';
     }).join('');
   }
+  /* a note's folders as people say them: "Photos, Finals holds two", with no slashes (last night's saved notes too) */
+  function plainNote(s) { return String(s || '').replace(/Archive\\\./g, 'the Archive folder.').replace(/\\(?=\s)/g, '').replace(/\\/g, ', '); }
   function notesHtml(notes, ctx) {
     return (notes || []).map(function (n) {
-      return '<div class="hl warn" data-note="' + ctx.esc(n.code) + '"><span class="x">' + ctx.I('alert') + '<span>' + ctx.esc(n.text) + '</span></span></div>';
+      return '<div class="hl warn" data-note="' + ctx.esc(n.code) + '"><span class="x">' + ctx.I('alert') + '<span>' + ctx.esc(plainNote(n.text)) + '</span></span></div>';
     }).join('');
   }
 
@@ -181,21 +191,20 @@
     var doc = (t.children || []).filter(function (c) { return c.kind === 'file' && global.GVC_DRIVE_RULES.allowedInJob(c.name); });
     if (doc.length) out += '<div class="hl"><span class="x">' + ctx.I('file') + 'Details doc</span><span class="k">' + doc.length + ' found</span></div>';
     var loose = h.counts.looseTop;
-    if (loose) out += '<div class="hl"><span class="x">Loose files at the top</span><span class="k">' + loose + ', not read</span></div>';
+    if (loose) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + loose + ', open in Drive</span></div>';
     var skipped = (t.children || []).filter(function (c) { return c.skipped; });
     var docs = skipped.filter(function (c) { return c.name === 'Docs'; }).length, other = skipped.length - docs;
-    if (docs) out += '<div class="troff">Docs\\ · never read</div>';
-    if (other) out += '<div class="troff">' + other + ' paperwork folder' + (other === 1 ? '' : 's') + ' · never read</div>';
-    if (t.otherCount) out += '<div class="troff">' + t.otherCount + ' other folder' + (t.otherCount === 1 ? '' : 's') + ' · not read</div>';
+    if (docs + other) out += '<div class="troff">Paperwork' + (docs + other > 1 ? ' (' + (docs + other) + ' folders)' : '') + ', open it in Drive</div>';
+    if (t.otherCount) out += '<div class="troff">' + t.otherCount + ' other folder' + (t.otherCount === 1 ? '' : 's') + ', open in Drive</div>';
     return out;
   }
   function scanBody(ctx) {
     var r = ctx.row, s = r.scan || {}, h = s.health || {}, c = h.counts || {}, ph = c.photos || {}, out = '';
     out += notesHtml(h.notes, ctx);
     if (s.scannedAt) {
-      out += '<div class="hl"><span class="x">' + ctx.I('photo') + 'Photos\\</span><span class="k">edited ' + (ph.usable != null ? +ph.usable || 0 : +ph.edited || 0) + (ph.raw ? ' · raws ' + ph.raw : '') + '</span></div>';
+      out += '<div class="hl"><span class="x">' + ctx.I('photo') + 'Photos</span><span class="k">' + (ph.usable != null ? +ph.usable || 0 : +ph.edited || 0) + ' finished' + (ph.raw ? ' · ' + ph.raw + ' raw' : '') + '</span></div>';
       if (s.detailsDoc) out += '<div class="hl"><span class="x">' + ctx.I('file') + 'Details doc</span><span class="k">found</span></div>';
-      if (c.looseTop) out += '<div class="hl"><span class="x">Loose files at the top</span><span class="k">' + c.looseTop + ', not read</span></div>';
+      if (c.looseTop) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + c.looseTop + ', open in Drive</span></div>';
     }
     return out;
   }

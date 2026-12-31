@@ -399,9 +399,14 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
 .hl .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .hl.warn .x .ph{color:var(--gvc-attention)}
 .tree{margin-top:10px}
-.trd summary{display:flex;justify-content:space-between;gap:10px;cursor:pointer;padding:6px 0;font-size:14px;border-bottom:1px solid var(--rule)}
-.trd summary .x{overflow-wrap:anywhere;min-width:0}
-.trd summary .k{font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
+.trd summary{display:flex;align-items:center;gap:10px;cursor:pointer;padding:8px 0;list-style:none;font-size:14px;border-bottom:1px solid var(--rule)}
+.trd summary::-webkit-details-marker{display:none}
+.trd summary:hover{background:var(--paper-2)}
+.trd summary .ph{flex:none;font-size:14px;color:var(--ink-soft);transition:transform .15s}
+.trd[open] > summary .ph{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.trd summary .ph{transition:none}}
+.trd summary .x{overflow-wrap:anywhere;min-width:0;flex:1}
+.trd summary .k{font-size:12px;color:var(--ink-soft);text-align:right}
 .tri{padding-left:14px}
 .troff{font-size:13px;color:var(--ink-soft);margin-top:8px}
 /* the files in a folder (files.js) */

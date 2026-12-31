@@ -218,8 +218,9 @@
   }
   /* the Photos row points at the whole Photos folder, not its newest file (Sydney's note):
      the folder of that file up to its "Photos" folder, else the file's own folder */
-  function photosDir(cur) {
+  function photosDir(cur, own) {
     var segs = String((cur && cur.path) || '').split('/').slice(0, -1);
+    if (own && segs.length) return segs.join('/');   // an agent's link goes to the finished set itself, not to the raw photos beside it
     for (var i = 0; i < segs.length; i++) if (/^photos$/i.test(segs[i])) return segs.slice(0, i + 1).join('/');
     return segs.length ? segs.join('/') : 'Photos';
   }
@@ -647,16 +648,16 @@
           JP.drive.copyLink(r, cur.path || null, cur.url || null, msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
-      var dir = function () { return { drive_folder: r.drive_folder + '/' + photosDir(current.photos) }; };
+      var dir = function () { return { drive_folder: r.drive_folder + '/' + photosDir(current.photos, ctx.slim) }; };
       var openDir = function () {
-        var u = dirUrl(lastTree, photosDir(current.photos));
+        var u = dirUrl(lastTree, photosDir(current.photos, ctx.slim));
         if (u) { global.open(asMe(u), '_blank', 'noopener'); say(''); return; }
         JP.drive.openWeb(dir(), say);
       };
       body.querySelectorAll('[data-open-dir]').forEach(function (b) { b.addEventListener('click', openDir); });
       body.querySelectorAll('[data-copy-dir]').forEach(function (b) {
         b.addEventListener('click', function () {
-          JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos)), msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
+          JP.drive.copyLink(dir(), null, dirUrl(lastTree, photosDir(current.photos, ctx.slim)), msg, b).then(function () { JP.drive.msgs.kit = msg.textContent; });
         });
       });
       body.querySelectorAll('[data-open]').forEach(function (b) { b.addEventListener('click', function () { openCur(b.dataset.open); }); });

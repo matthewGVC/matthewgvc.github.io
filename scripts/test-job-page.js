@@ -1460,10 +1460,10 @@ function part(n) {
   await p.waitForSelector('#folderBody .tree');
   /* folder tree and health */
   const fb = await text(p, '#folderBody');
-  check('folder: readable folders in the tree', ['Floorplan\\', 'Marketing\\', 'Photos\\'].map(n => fb.includes(n)), [true, true, true]);
+  check('folder: readable folders in the tree', ['Floorplan', 'Marketing', 'Photos'].map(n => fb.includes(n)).concat(/\\/.test(fb)), [true, true, true, false]);
   check('folder: every folder starts shut, with no file named', [await p.$$eval('#folderBody .tree > details', ds => ds.length > 2 && ds.every(d => !d.open)), /\.(pdf|jpe?g|png|m4v|cr3)/i.test(await p.$eval('#folderBody', e => e.innerHTML))], [true, false]);
-  check('folder: Docs never read, Offers only counted', [fb.includes('Docs\\ · never read'), fb.includes('1 paperwork folder · never read'), fb.includes('Offers')], [true, true, false]);
-  check('folder: loose top files a count only', /Loose files at the top ?1, not read/.test(fb), true);
+  check('folder: paperwork folders are only counted, never named', [fb.includes('Paperwork (2 folders), open it in Drive'), /Offers|Docs/.test(fb)], [true, false]);
+  check('folder: loose top files a count only', /Files outside the folders ?1, open in Drive/.test(fb), true);
   check('folder: health note from the tree', (await text(p, '#folderBody [data-note="pieceAtTop"]')) || '', 'A brochure file sits loose at the top of the folder. The standard keeps it in its own folder.');
   check('folder: the tree is read once for every card', await p.evaluate(() => window.__driveLog.tree), 1);
   /* the marketing track */
@@ -1734,7 +1734,7 @@ function part(n) {
   check('scan: no last-night scan lines (Matt, 10-29: visual only)', (await text(p, 'main')).includes('last night'), false);
   check('scan: kit from the stored pieces', [/^\d+ \w+/.test(await text(p, '#kitCard [data-kit="showsheet"] .ln-v')), await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.getAttribute('href')).catch(() => null)],
     [true, 'https://drive.google.com/file/d/SS1/view']);
-  check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('edited 6 · raws 2')], [true, true]);
+  check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('6 finished · 2 raw')], [true, true]);
   check('scan: floorplans from the stored names', await p.$$eval('#fpCard .ver', els => els.map(e => e.dataset.ver)), ['3', '2']);
   check('scan: picks as names', [await text(p, '#phPicks .phh'), await p.$$eval('#phPicks [data-pk]', els => els.length)], ['Hero: Edited photo', 2]);
   check('scan: doc card says when it was last read', (await text(p, '#docRec')).startsWith('Last read 11 Oct from the details doc'), true);
@@ -1746,7 +1746,7 @@ function part(n) {
     sc.pieces.photos = [{ name: 'a.jpg', modified: '2026-10-08T10:00:00.000Z', archived: false, url: 'https://drive.google.com/file/d/PH1/view' }];
     const tf = await open(browser, { rows: RF3, path: LISTING, drive: { state: 'not-connected' } });
     await tf.page.waitForSelector('#kitCard [data-kit="photos"]');
-    check('scan: only Finals, the usable count on the folder, photos and kit cards', [(await text(tf.page, '#folderBody')).includes('edited 3'),
+    check('scan: only Finals, the usable count on the folder, photos and kit cards', [(await text(tf.page, '#folderBody')).includes('3 finished'),
       (await text(tf.page, '#phBody')).includes('3 finished photos'), (await text(tf.page, '#kitCard [data-kit="photos"] .ln-v')) === '3'], [true, true, true]);
     check('scan: only Finals, no page errors', tf.errors, []);
     await tf.ctx.close();
@@ -5270,6 +5270,10 @@ function part(n) {
   check('files: twelve at a time, newest first, then by name with numbers in order', [first.length, first.slice(0, 4)], [12, ['Newest <b>one</b>.jpg', 'Room 1.jpg', 'Room 2.jpg', 'Room 3.jpg']]);
   check('files: a name with HTML in it is only text', await q.$$eval('#folderBody .ff-n b', e => e.length), 0);
   check('files: what is held is counted, with the way to it', await text(q, F + ' .troff'), '2 more here, not shown. Open in Drive');
+  check('files: a folder\'s line speaks of the files listed in it: how many, and the newest of those', [await text(q, F + ' > summary .k'), await text(q, F + ' .ff .ff-k')].map(x => x.replace(/^.*newest /, '')).concat(/^31 files · newest /.test(await text(q, F + ' > summary .k'))), [await text(q, F + ' .ff .ff-k'), await text(q, F + ' .ff .ff-k'), true]);
+  check('files: an arrow on each folder, turned on an open one, and the whole row is the button', [await q.$$eval('#folderBody summary', e => e.every(x => !!x.querySelector('.ph-caret-right'))), await q.$eval(F + ' > summary', x => { const w = x.getBoundingClientRect().width; return Math.round(w) === Math.round(x.parentNode.getBoundingClientRect().width); }), await q.$eval(dir('Brochure'), d => getComputedStyle(d.querySelector('summary .ph')).transform)], [true, true, 'none']);
+  await q.waitForTimeout(250);
+  check('files: the open one\'s arrow points down', await q.$eval(F + ' > summary .ph', i => getComputedStyle(i).transform !== 'none'), true);
   await q.click(F + ' .ff-more'); await q.waitForTimeout(60);
   check('files: the next twelve, and the keyboard is on the first of them', [(await names(q, F)).length, await q.evaluate(() => document.activeElement.getAttribute('aria-label')), await text(q, F + ' .ff-more')], [24, 'Open Room 12.jpg', '7 more']);
   await q.click(F + ' .ff-more'); await q.waitForTimeout(60);
@@ -5306,7 +5310,7 @@ function part(n) {
   const y = await shown(), r = y.page;
   await r.evaluate(() => { window.__fresh = 0; window.GVC_DRIVE_WEB = Object.assign({}, window.GVC_DRIVE_WEB, { fresh: () => window.__fresh++ }); window.__deepFail = true; });
   await r.fill('#folderBody .ff-q', 'terrace'); await r.waitForTimeout(60);
-  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder isn\'t read yet: open it to look there too.');
+  check('files: find says when a folder hasn\'t been read', await text(r, '[data-ff-said]'), 'No file found. 1 folder hasn\'t been searched yet. Open it to include it.');
   await r.fill('#folderBody .ff-q', ''); await r.waitForTimeout(60);
   await press(r, 'Photos'); await press(r, 'Photos/Deep'); await press(r, 'Photos/Deep/Deeper');
   await r.waitForSelector('#folderBody [data-ff-again]');
@@ -5324,11 +5328,11 @@ function part(n) {
   await press(n, 'Photos');
   const at = i => n.$$eval(dir('Photos') + ' > .tri > details', (e, i) => { const d = e[i]; d.querySelector('summary').click(); return new Promise(ok => setTimeout(() => ok([d.querySelector('.x').textContent, [...d.querySelectorAll('.ff-n')].map(x => x.textContent).join(), (d.querySelector('.troff') || {}).textContent || '']), 80)); }, i);
   check('files: a folder with a slash, two of one name and one with quotes and HTML each show their own files', [await at(3), await at(4), await at(5), await at(6)],
-    [['10/12 shoot\\', 'Slash.jpg', ''], ['Final\\', 'First.jpg', ''], ['Final\\', 'Second.jpg', ''], ['"<i>Ω</i>\'s\\', 'Marks.jpg', '']]);
+    [['10/12 shoot', 'Slash.jpg', ''], ['Final', 'First.jpg', ''], ['Final', 'Second.jpg', ''], ['"<i>Ω</i>\'s', 'Marks.jpg', '']]);
   check('files: two unread folders of one name are a way to Drive, never one read for the other', [await at(7), await at(8), await n.evaluate(() => window.__driveLog.list.filter(l => /Twin/.test(l)).length)],
-    [['Twin\\', '', 'Not shown here. Open in Drive'], ['Twin\\', '', 'Not shown here. Open in Drive'], 0]);
+    [['Twin', '', 'Not shown here. Open in Drive'], ['Twin', '', 'Not shown here. Open in Drive'], 0]);
   await press(n, 'Signage');
-  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['nothing to show', 'Nothing to show here. Open in Drive']);
+  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['Nothing to show', 'Nothing to show here. Open in Drive']);
   // a read that ends while the person is searching, or after the page was drawn again
   await n.evaluate(() => { window.__deepWait = 220; });
   await press(n, 'Photos/Deep'); await press(n, 'Photos/Deep/Deeper');
@@ -5347,10 +5351,15 @@ function part(n) {
   const g = await open(browser, { path: LISTING, drive: { files: true, web: true }, members: [{ name: 'Pat Example', initials: 'PE', role: 'team', market: 'NYC' }] });
   await g.page.waitForSelector('#kitCard'); await g.page.waitForTimeout(800);
   check('files: an agent has no list of the folder, and no private name on the page', [await g.page.$$eval('#folderCard, .ff, [data-ff-dir]', e => e.length), (SECRET.exec(await g.page.evaluate(() => document.body.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/([\s\S]{0,160})(Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1)/, (m, b, c) => { window.__near = b + c; return m; }))) ? await g.page.evaluate(() => window.__near) : false), g.errors], [0, false, []]);
+  const sets = await g.page.$$eval('#photosCard .phs > *', e => e.map(x => x.textContent.replace(/\d+/, '')));
+  check('photos: an agent is offered finished photos only, never raw, PS or staged', [sets.length > 0, sets.filter(x => !/^(Selects|Finals|Edits)$/.test(x))], [true, []]);
+  const opened = await g.page.evaluate(() => { const u = []; window.open = x => { u.push(String(x)); return null; }; const b = document.querySelector('[data-open-dir]'); if (b) b.click(); return new Promise(ok => setTimeout(() => ok([!!b].concat(u.map(decodeURIComponent))), 300)); });
+  check('photos: an agent\'s Open folder goes to the finished set, not to the folder with the raw photos in it', [opened[0], /5 Finals/.test(opened[1] || '')], [true, true]);
   await g.ctx.close();
   const held = await shown();
   await held.page.waitForSelector('#phGrid [data-ph]'); await held.page.waitForTimeout(500);
   check('files: the photo grid leaves a private name out and says so', [await held.page.$$eval('[data-ph*="Invoice"], [data-pkt*="Invoice"]', e => e.length), await text(held.page, '[data-ph-held]')], [0, '1 more here, not shown: its name looks private.']);
+  check('photos: no private name in the pictures across the top or in the Marketing rows', await held.page.evaluate(() => /Invoice/.test((document.getElementById('across') || {}).outerHTML || '') || /Invoice/.test(document.getElementById('kitCard').querySelector('.kt-row').outerHTML)), false);
   await held.ctx.close();
   for (const role of ['ops', 'marketing', 'admin']) {
     const v = await shown({ members: [{ name: 'Pat Example', initials: 'PE', role, market: 'NYC' }] });
@@ -5365,6 +5374,7 @@ function part(n) {
   await press(m, 'Photos'); await press(m, 'Photos/5 Finals');
   check('files: a phone', [await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await m.$$eval('#folderBody .ff-b > *, #folderBody .ff-more, #folderBody .ff-q', e => e.every(b => b.getBoundingClientRect().height >= 43.5)),
     await m.$$eval(F + ' .ff', e => e.filter(l => !/very long/.test(l.textContent)).every(l => l.getBoundingClientRect().height < 80))], [true, true, true]);
+  check('files: on a phone each icon button says what it does and to which file, and each folder row is 44 px', [await m.$$eval(F + ' .ff-b > *', e => e.every(b => /^(Open|Copy link to) \S/.test(b.getAttribute('aria-label') || ''))), await m.$$eval('#folderBody summary', e => e.every(x => x.getBoundingClientRect().height >= 43.5))], [true, true]);
   await m.click(F + ' [data-ff-copy]'); await settle(m);
   check('files: on a phone the row\'s buttons are icons, and the one pressed still says Copied', [await m.$eval(F + ' .ff-b > a', a => Math.round(a.getBoundingClientRect().width)), await text(m, F + ' [data-ff-copy]'), await m.$eval(F + ' [data-ff-copy]', b => getComputedStyle(b).fontSize !== '0px'), await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [44, 'Copied', true, true]);
   await z.ctx.close();

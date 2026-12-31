@@ -124,16 +124,18 @@
   var SHOW_TYPES = /\.(jpe?g|png|webp|gif|heic|heif|tiff?|dng|psd|psb|ai|eps|svg|indd|pdf|mp4|mov|m4v|dwg|dxf)$/i;
   var SHOW_TOPS = /^(photos?|pictures|floor ?plans?|show ?sheets?|brochures?|postcards?|signage|signs|videos?|film)$/i;
   var SHOW_OFF = /\b(archives?|archived|old|previous|raws?)\b|\b(docs?|documents?)$/i;
-  var PIECE_WORD = /\b(floor ?plans?|fps?|plans?|layouts?|show ?sheets?|ss|brochures?|post ?cards?|signs?|signage|riders?|maps?|flyers?|just (listed|sold)|open house|(feature|home) sheets?|elevations?|renderings?|floors?|(un)?branded|trifold|booklet|front|back)\b/i;
+  var PIECE_WORD = /\b(floor ?plans?|fps?|plans?|layouts?|show ?sheets?|ss|brochures?|post ?cards?|signs?|signage|maps?|flyers?|just (listed|sold)|open house|(feature|home) sheets?|elevations?|renderings?|floors?|(un)?branded|trifold|booklet|front|back)\b/i;
   var ADDRESS = /^(?!(19|20)\d{2}\b(?! (e|w|n|s|east|west|north|south|broadway)\b))\d+[a-z]?( \d+)? ?[a-z]/i;   // "77 W 55 4 C", "1 3 Minetta Street"; not "2024 …", a year
+  /* in the Floorplan folder a plan is often named by its home alone: "Unit 4C", "PH A", "Residence 301", "A1" */
+  var HOME = /^((unit|apt|apartment|residence|res|penthouse|ph|th|town ?(home|house)|model|lot|building|bldg|level|house|type|plan) ?)?(\d{1,4} ?[a-z]?|[a-z] ?\d{0,3})( ?(alt|v ?\d+))?$|^(penthouse|basement|cellar|roof|(lower|main|upper|ground|first|second|third) (level|fl))$/i;
   // every one is read off plainName, so a space here is any space, dash, dot, underscore or join in the name
-  var PRIVATE = new RegExp('\\b(' + ['invoices?', 'inv \\d+', 'budgets?', 'cma', 'comparables', 'comps?', 'net ?sheets?', 'net (proceeds|to sellers?)', '(owner)s? (net|reports?|list|docs?|documents?|info|details|contacts?)',
+  var PRIVATE = new RegExp('\\b(' + ['invoices?', 'inv \\d+', 'budgets?', 'cmas?', '(market|cost) analysis', 'valuations?', 'price (opinion|reduction|change)', 'bpo', 'comparables', 'comps?', 'net ?sheets?', 'net (proceeds|to sellers?)', '(owner)s? (net|reports?|list|docs?|documents?|info|details|contacts?)',
     'buyers?', 'sellers?', 'clients?', 'tenants?', 'landlords?', 'for (the )?owners?', 'best (and|&) final', 'highest (and|&) best', 'term ?sheets?', 'agrmts?', 'agmts?', 'agts?', 'addend(um|a)', 'listing extension',
     'pre ?approv\\w*', 'approval letters?', 'pre ?qual\\w*', 'w ?9s?', 'w ?2s?', '1099s?', 'passports?', 'licen[cs]es?', 'ids?', 'ssn', 'social security', 'proof ?of ?funds', 'pof', 'loi', 'emd', 'earnest',
     '(guest|client|price|contact|mailing|email|lead) ?lists?', 'leads', 'contacts', 'attendees?', 'sign ?ins?', 'call ?notes?', 'feedback', 'wires?', 'wiring', 'escrows?', 'deposits?', 'pay ?stubs?', 'settlement', 'mortgages?', 'appraisals?',
-    'credit ?reports?', '(inspection|title) (reports?|search)', 'inspections?', 'bank ?(statements?|details|letters?)', 'stmts?', 'tax (returns?|bills?|forms?)', 'financ(e|es|ing|ials?)(?! district)', 'loans?', 'rent ?rolls?', 'pricing',
+    'credit ?(reports?|scores?)', 'power of attorney', 'poa', 'deeds?', 'surveys?', 'alta', 'hud(?= ?1\\b|$)', 'pcds', 'terminations?', 'amendments?', '(offering|estate|business|marketing|listing) plans?', 'trust', 'board (minutes|app\\w*)', 'listing auth\\w*', 'erts', 'coi', 'insurance', 'decree', 'certificates?', 'questionnaires?', 'pay ?offs?', 'estoppel', 'ledgers?', 'arrears', 'lien', 'nda', '(traffic|sales|engineers?) reports?', '(showing|visitor) logs?', 'visitors', 'resumes?', '\\w+ letter', 'text messages?', 'phone numbers?', 'emails?(?! ?(header|banner|blast|graphic|version|size))', 'passwords?', 'keys and codes', '(green card|dl) (front|back)', '(tax|mls input|agency|consent|status change) (records?|forms?)', 'taxes', '(inspection|title) (reports?|search)', 'inspections?', 'bank ?(statements?|details|letters?)', 'stmts?', 'tax (returns?|bills?|forms?)', 'financ(e|es|ing|ials?)(?! district)', 'loans?', 'rent ?rolls?', 'pricing',
     'expenses?', 'estimates?', 'quotes?', 'bills?', 'applications?', 'payments?', 'proposals?', 'receipts?', 'referral', 'comm splits?', 'counter ?offers?', '(alarm|door|lock ?box|access|gate) ?codes?', 'lock ?box', 'pro ?formas?',
-    'confidential', 'internal(?! stair)', 'private(?! (terrace|garden|patio|roof|deck|balcony|elevator|entrance|entry|entryway|dining|outdoor|beach|dock|pool|yard|backyard|courtyard|landing|foyer|study|office|garage|street|lane|road))', 'checks?', 'cheques?'].join('|') + ')\\b|\\bstatements?( \\d+)?$|contract(?!or)|agreement|disclosure|commission|invoice|counteroffer', 'i');
+    'confidential', 'internal(?! (stair|courtyard|way))', 'private(?! (terrace|garden|patio|roof|deck|balcony|elevator|entrance|entry|entryway|dining|outdoor|beach|dock|pool|yard|backyard|courtyard|landing|foyer|study|office|garage|street|lane|road|cabanas?|lanai|club|spa|gym|porch|screened|storage|lobby|theat(er|re)|wine|cellar|marina|lake|fitness|bath|bathroom|bedroom|suite|hall|hallway|golf|park|pier|slip|sauna|drive|driveway|way))', 'checks?', 'cheques?'].join('|') + ')\\b|\\bstatements?( \\d+)?$|contract(?!or)|agreement|disclosure|commission|invoice|counteroffer', 'i');
   /* a name as its words: no ending, no apostrophes, every dash, dot and underscore a space, joined words and digits parted ("OfferLetter",
      "CMA2024"); "69 W9" and "20 W2" are streets, not tax forms */
   function plainName(n) {
@@ -154,7 +156,7 @@
     if (dirs.some(function (x, i) { return SHOW_OFF.test(x) || photoSet(s[i]) === 'raw'; })) return false;
     var plain = plainName(name);
     if (privateName(s.join('/'))) return false;
-    return !/\.pdf$/i.test(name) || PIECE_WORD.test(plain) || ADDRESS.test(plain);
+    return !/\.pdf$/i.test(name) || PIECE_WORD.test(plain) || ADDRESS.test(plain) || (/^floor ?plans?$/i.test(s[0].trim()) && HOME.test(plain));
   }
   /* Google's small copy of a file: only from the one host it serves them on */
   function thumbOk(u) { return /^https:\/\/lh3\.googleusercontent\.com\//.test(u || ''); }

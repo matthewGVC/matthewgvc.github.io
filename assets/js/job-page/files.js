@@ -35,6 +35,7 @@
       return (S.at[k] = { d: d, path: (path ? path + '/' : '') + d.name, key: k, odd: !!(up && up.odd) || many[d.name] > 1 || d.name.indexOf('/') !== -1 });
     });
   }
+  function plural(n) { return n + ' file' + (n === 1 ? '' : 's'); }
   function newest(a, b) {
     var x = Date.parse(a.f.modified) || 0, y = Date.parse(b.f.modified) || 0;
     return y - x || a.f.name.localeCompare(b.f.name, undefined, { numeric: true });
@@ -52,13 +53,14 @@
     return { files: files.sort(newest), unread: shut };
   }
   function count(S, at) {
-    var n = 0, last = 0, part = unread(S, at.key, at.d);
+    var n = 0, held = 0, last = 0, part = unread(S, at.key, at.d);
     walk(S, at.d, at.path, at.key, function (c, p, x) {
       if (x) { part = part || unread(S, x.key, c); return; }
+      if (!RULES().showable(p)) { held++; return; }   // the line speaks of the files listed here, and no others
       n++; last = Math.max(last, Date.parse(c.modified) || 0);
     });
-    if (!n) return part ? 'open to read' : 'nothing to show';
-    return n + (part ? '+' : '') + ' file' + (n === 1 && !part ? '' : 's') + (last ? ' · newest ' + JP.drive.day(last) : '');
+    if (!n) return part ? 'Open to see' : held ? plural(held) + ', only in Drive' : 'Nothing to show';
+    return (part ? n + ' or more files' : plural(n)) + (last ? ' · newest ' + JP.drive.day(last) : '');
   }
 
   function row(x, ctx, S, where) {
@@ -88,7 +90,7 @@
   function folders(node, path, key, ctx, S) {
     return dirs(S, node, path, key).map(function (x) {
       var k = ctx.esc(x.key), open = !!S.open[x.key];
-      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><span class="x">' + ctx.esc(x.d.name) + '\\</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
+      return '<details class="trd" data-ff-dir="' + k + '"' + (open ? ' open' : '') + '><summary data-ff-sum="' + k + '"><i class="ph ph-caret-right" aria-hidden="true"></i><span class="x">' + ctx.esc(x.d.name) + '</span><span class="k">' + ctx.esc(count(S, x)) + '</span></summary>' +
         '<div class="tri">' + (open ? inside(x, ctx, S) : '') + '</div></details>';
     }).join('');
   }
@@ -106,7 +108,7 @@
     if (!words(S.q).length) return '';
     var a = found(S, tree), n = a.files.length;
     return (n ? n + ' file' + (n === 1 ? '' : 's') + ' found.' : 'No file found.') +
-      (a.unread ? ' ' + a.unread + ' folder' + (a.unread === 1 ? ' isn\'t' : 's aren\'t') + ' read yet: open ' + (a.unread === 1 ? 'it' : 'them') + ' to look there too.' : '');
+      (a.unread ? ' ' + a.unread + ' folder' + (a.unread === 1 ? ' hasn\'t' : 's haven\'t') + ' been searched yet. Open ' + (a.unread === 1 ? 'it' : 'them') + ' to include ' + (a.unread === 1 ? 'it' : 'them') + '.' : '');
   }
   function html(tree, ctx) {
     var S = st(ctx), box = S.q || all(S, tree).files.length > STEP;
@@ -177,12 +179,12 @@
       var span = i.parentNode; if (span) span.innerHTML = ctx.I('photo');
       if (Date.now() - S.again < AGAIN_MS || !global.GVC_DRIVE_WEB || !global.GVC_DRIVE_WEB.fresh) return;
       S.again = Date.now();
-      global.GVC_DRIVE_WEB.fresh(); JP.drive.forget(ctx);
-      JP.drive.folder(ctx).then(function (x) {
+      global.GVC_DRIVE_WEB.fresh();
+      JP.drive.again(ctx).then(function (x) {
         if (x.tree.broken || !area.isConnected) return;
-        var had = area.contains(document.activeElement);
+        if (area.contains(document.activeElement)) return;   // someone is on one of its buttons: the icons stand until the next draw
         tree = x.tree; S.lists = {}; S.at = {}; all(S, tree);
-        if (!had) paint();   // someone is on one of its buttons: the icons stand until the next draw
+        paint();
         Object.keys(S.open).forEach(function (p) { var n = S.at[p]; if (n && unread(S, p, n.d)) read(p); });
       }, function () { /* the icons stand */ });
     }, true);

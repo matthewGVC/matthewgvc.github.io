@@ -165,7 +165,7 @@
           .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
       }).then(function (files) { files.total = set.count; return files; }) : [];
     }).then(function (files) {
-      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.allowedInJob(p); });
+      var all = [ctx.row.photo_hero].concat(ctx.row.photo_order || [], files).filter(function (p, i, all) { return p && all.indexOf(p) === i && global.GVC_DRIVE_RULES.allowedInJob(p) && !global.GVC_DRIVE_RULES.privateName(p); });
       all.total = files.total || 0; return all;
     });
   }
@@ -335,8 +335,15 @@
     });
   }
 
+  /* what an agent gets: the finished sets alone (Selects and Finals, or Edits while there are no Finals), never raw, PS or staged ones */
+  function finished(sets) {
+    var counts = {}; (sets || []).forEach(function (s) { counts[s.key] = s.count; });
+    var use = global.GVC_DRIVE_RULES.usablePhotos(counts).list;
+    return (sets || []).filter(function (s) { return use.indexOf(s.key) !== -1 || (s.key === 'loose' && !use.length); });
+  }
   function grid(host, ctx, sets) {
     var body = host.querySelector('#phBody'), esc = ctx.esc;
+    if (ctx.slim && sets) { sets = finished(sets); if (!sets.length) { body.innerHTML = '<p class="soft">No finished photos yet.</p>'; return; } }
     if (!sets) { body.innerHTML = '<p class="soft">No Photos folder found.</p>'; return; }
     if (!sets.length) { body.innerHTML = '<p class="soft">The Photos folder has no Edits, Finals or Selects folder yet.</p>'; return; }
     if (!sets.some(function (s) { return s.key === setKey; })) {

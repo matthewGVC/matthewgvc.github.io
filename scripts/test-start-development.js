@@ -330,7 +330,13 @@ const FINE = { wide: false, small: [], narrow: [] };
     await p.fill('#dpDate', '2047-03-01');
     check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
     await p.fill('#dpDate', '2027-03-01'); await shot(t, '31-development-page-the-day');
-    await p.click('#dpGo'); await p.waitForSelector('#devProjHost[data-ask]');
+    // any save, a late photo or Drive connecting draws the whole page again, and a save reads it again: the open form and its day stay
+    await p.focus('#dpDate'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200);
+    check('the page drawn again: the form, its day and the focus stay', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo'), await p.evaluate(() => document.activeElement.id)], ['2027-03-01', false, 'dpDate']);
+    await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(900);
+    check('the page read again: the same', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo')], ['2027-03-01', false]);
+    await p.evaluate(() => { document.querySelector('#dpGo').click(); GVC_JP.redraw(); }); await p.waitForSelector('#devProjHost[data-ask]');
+    await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200); check('drawn again as it is sent, and after: how it is going, never the button again', [await btn(t), await p.$('#devProjHost[data-ask]') !== null], [false, true]);
     check('one ask, naming the development and the day', t.sent, [{ ask: 'project', market: 'NJ', dev_project_id: 'd9', start_on: '2027-03-01', name: '12 Sample St' }]);
     check('and how it is going, in its place', [await vis(p, '#dpOpen'), /This starts in about a minute/.test(await text(p, '#devProjHost'))], [false, true]);
     Object.assign(t.asks[0], { status: 'working', step: 'making', sent_at: ago(1000) }); await p.waitForFunction(() => /Being made|You can leave this page/.test(document.getElementById('devProjHost').innerText));

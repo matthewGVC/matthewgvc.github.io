@@ -520,6 +520,7 @@ function req(method, p, headers, body) {
   }
   const first = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
   check('piece: first build', [first.path, first.archived], ['Showsheet/Showsheet - 1 Example St 4A - 2026-10-22.pdf', null]);
+  { const t = new Date(Date.parse(first.modified) - 5000); fs.utimesSync(path.join(job('1 Example St'), ...first.path.split('/')), t, t); first.modified = t.toISOString(); }   // two builds in one millisecond would leave neither the older
   const rec = x => ({ path: x.path, name: x.name, size: x.size, modified: x.modified, via: 'helper' });
   DOCS.p1 = { output: rec(first), outputs: [rec(first)] };
   let before = countFiles(job('1 Example St'));

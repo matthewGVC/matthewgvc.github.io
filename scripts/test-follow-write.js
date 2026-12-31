@@ -58,6 +58,20 @@ const BOTH = (a, b) => ({ stageFromStatus: a, stageFromSection: b });
   await x.follow.run();
   check('a read that says it did not finish counts as failed', [x.follow.size(), /refused the token/.test(x.logs[0])], [1, true]);
 
+  x = make({}, { sync: async () => ({ ok: true, report: { ok: true, warnings: ['a task could not be read (1): Asana answered 500 for /tasks/1; it is read again by the next plain or full read'] } }) }); x.follow.add(row('1'));
+  check('a run that went through without that task counts as failed too, and is tried again', [await x.follow.run(), x.follow.size(), x.logs.length], [{ read: 0, again: 1 }, 1, 1]);
+  {   // the real read, on a made-up Asana that is down for one task
+    let down = true; const gets = [];
+    const fetch = async u => { gets.push(u); return down ? { ok: false, status: 500, headers: { get: () => null }, json: async () => ({}) } : { ok: false, status: 404, headers: { get: () => null }, json: async () => ({ errors: [] }) }; };
+    const { readRun } = require('../helper/asana/read.js'), { createAsana } = require('../helper/asana/client.js'), cfg = { asanaToken: 't', asana: { listings: { NYC: 'NY' } } };
+    const f = createFollow({ db: { select: async () => [] }, settleMs: 0, sleep: async () => {}, log: () => {},
+      sync: async gids => { const run = await readRun({ asana: createAsana(cfg, { fetch, sleep: async () => {} }), cfg, gids }); return { ok: run.ok, report: { ok: run.ok, warnings: run.warnings } }; } });
+    f.add(row('77')); const a = await f.run(); down = false; const b = await f.run();
+    check('with the real read: a server error keeps the task for the next run; one deleted in Asana is let go', [a, b, f.size(), gets.length > 1], [{ read: 0, again: 1 }, { read: 1, again: 0 }, 0, true]);
+  }
+  x = make(); x.follow.add(Object.assign(row('5', 'step'), { dev_project_id: 'd1' }));
+  check('a development\'s own step is not read back: it is in no listings project', [x.follow.size()], [0]);
+
   /* the app's own writer asks for it: a date is sent, then its task is read */
   {
     const home = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'gvc-follow-write-home-'));

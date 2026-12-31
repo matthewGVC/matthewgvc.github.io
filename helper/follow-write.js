@@ -11,7 +11,8 @@
 
    A stage move waits a few seconds first: the stage comes from the task's Listing Status, which Asana's own rule sets about
    a second after the section moves. Read back while the two still disagree, it is read again on the next runs, five times
-   at most. Anything missed here (a restart, a failed read) is still covered by the feed and the half-hour read.
+   at most. A read that fails is tried again on the next runs, five times at most. Anything missed here (a restart) is
+   still covered by the feed and the minute's look, and a listing's step by the feed or the 3:00 read.
    ============================================================ */
 'use strict';
 
@@ -27,7 +28,7 @@ function createFollow(o) {
 
   function add(row) {
     const gid = row && row.task_gid ? String(row.task_gid) : '';
-    if (!gid) return;
+    if (!gid || row.dev_project_id) return;           // a development's step isn't in a listings project: the half-hour read has it, as before
     const was = waiting.get(gid);
     waiting.set(gid, { stage: row.field === 'stage' || !!(was && was.stage), tries: 0 });
   }
@@ -50,6 +51,9 @@ function createFollow(o) {
       if (got.threw) throw got.threw;
       if (got.slow) throw new Error('the read took too long');
       if (got.res && (got.res.ok === false || (got.res.report && got.res.report.ok === false))) throw new Error((got.res.report && got.res.report.aborted) || 'the read did not finish');
+      // one task Asana wouldn't give is only a warning to the run: here it is the read that failed
+      const unread = ((got.res && got.res.report && got.res.report.warnings) || []).filter(x => /could not be read/.test(String(x)))[0];
+      if (unread) throw new Error(unread);
       for (const g of now) {
         const w = waiting.get(g);
         w.tries++;
@@ -59,7 +63,7 @@ function createFollow(o) {
       }
       failing = false;
     } catch (e) {
-      // tried again on the next run, and let go after five: the half-hour read has it
+      // tried again on the next run, and let go after five
       now.forEach(g => { const w = waiting.get(g); if (w && ++w.tries >= TRIES) waiting.delete(g); else if (w) out.again++; });
       if (!failing) log('A changed task could not be read back yet: ' + String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 200));
       failing = true;

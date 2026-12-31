@@ -79,6 +79,7 @@ const PLAIN_EVERY = 15 * 60000; // a plain read for edits to known tasks with no
 const QUIET_AFTER = 5 * 60000;  // a change the feed hasn't named by now: Asana says a minute on average
 const REOPEN_AFTER = 60 * 60000;
 const SAY_FOR = 60 * 60000;
+const UNHEARD_FOR = 15 * 60000; // one change the feed missed is let go; a feed that has really stopped goes on making new ones
 const NAMED_FOR = 10 * 60000;   // the look can show a change a check after the feed named it
 
 function readTokens(file) {
@@ -159,6 +160,7 @@ async function checkEvents(o) {
       const lately = {};                                       // what the feed named in the last few minutes
       Object.keys(next.named[project] || {}).forEach(g => { if (since(next.named[project][g]) < NAMED_FOR) lately[g] = next.named[project][g]; });
       named.forEach(g => { delete unheard[g]; lately[g] = at; });
+      Object.keys(unheard).forEach(g => { if (since(unheard[g]) >= UNHEARD_FOR) delete unheard[g]; });
       next.named[project] = lately;
       rows.forEach(t => {
         const g = String(t.gid);

@@ -177,6 +177,8 @@ async function check1(o) {
   check('it goes on saying so for an hour', t.state.detail, "0 tasks changed; Asana's change feed had stopped for NYC and was started again");
   t = await check1({ tokens: base({ restarted: { [NYC]: ago(30) }, unheard: { [NYC]: { g1: ago(20) } } }), modified: { [NYC]: [mod('g1', 0.5)] } });
   check('a feed that keeps stopping is not started again within the hour; its changes are read all the same', [t.r.gap, tokensIn(t.stateFile)[NYC], t.sync.calls], [false, 'tN', [{ kind: 'events', gids: { g1: 'NYC' } }]]);
+  t = await check1({ tokens: base({ restarted: { [NYC]: ago(61) }, unheard: { [NYC]: { g1: ago(59) } } }) });
+  check('one change missed long ago never restarts a feed that works', [t.r.gap, stateIn(t.stateFile).unheard[NYC], tokensIn(t.stateFile)[NYC]], [false, {}, 'tN']);
   t = await check1({ tokens: base({ restarted: { [NYC]: ago(61) } }) });
   check('and then not', t.state.detail, '0 tasks changed');
   t = await check1({ tokens: base({ heard: { [NYC]: ago(61), [NJ]: ago(59) } }), events: { [NYC]: [{ data: [ev('g1')], sync: 'tN2' }] } });

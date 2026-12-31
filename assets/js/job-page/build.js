@@ -104,7 +104,9 @@
   }
 
   /* a finished step marked done in Asana (step-ask.js) */
-  function saidOf(ctx) { return JP.stepAsk ? JP.stepAsk.said(ctx) : ''; }
+  function saidOf(ctx) { return (JP.stepAsk ? JP.stepAsk.said(ctx) : '') + edit('said', ctx) + edit('house', ctx); }
+  /* what is changed in Asana from here: a step's dates, a new step, a house's own task (dev-edit.js) */
+  function edit(part, ctx, t, word) { return JP.devEdit ? JP.devEdit[part](ctx, t, word) : word || ''; }
   function asks(part, ctx, t) { return JP.stepAsk ? JP.stepAsk[part](ctx, t) : ''; }
 
   function gantt(ctx, rows, today) {
@@ -127,7 +129,7 @@
       if (t.dueOn && s !== 'done' && Date.parse(t.dueOn) >= t0) bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
       var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
       return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + asks('mark', ctx, t) + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
-        '</div><div class="g-due">' + esc(word) + '<span class="sr">, ' + esc(full) + '</span></div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + '</div>';
+        '</div><div class="g-due">' + edit('date', ctx, t, esc(word) + '<span class="sr">, ' + esc(full) + '</span>') + '</div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + edit('under', ctx, t) + '</div>';
     };
     var band = function (key, name, word, late, shut, body) {
       return '<div class="g-ph' + (late ? ' late' : '') + '" role="listitem"><button type="button" class="g-tog" data-phase="' + esc(key) + '" aria-expanded="' + !shut + '"><b>' + esc(name) + '</b><span class="' + (late ? 'late' : '') + '">' + esc(word) +
@@ -140,7 +142,7 @@
       var late = g.rows.filter(function (t) { return B.statusOf(t, today) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
       var now = g.rows.some(function (t) { return t === next || (t.startOn && t.startOn <= today); });
       var word = late ? late + ' late' : (g.rows.length > 3 || !end ? plural(g.rows.length, 'step') : '') + (end ? (g.rows.length > 3 ? ', due ' : 'due ') + day(W, end) : '');
-      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
+      return band(g.phase, g.phase, word, late, !g.rows.some(function (t) { return JP.devEdit && JP.devEdit.isOpen(t.gid); }) && shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
     }).join('');
     return '<div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'step') + '">' +
       (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + (open.every(function (t) { return !t.dueOn || Date.parse(t.dueOn) < t0; }) ? '' : ticks) + '</div></div>' + body : '') +
@@ -156,8 +158,8 @@
         var s = B.statusOf(t, today);
         var waits = (t.deps || []).map(function (g) { return names[g]; }).filter(Boolean).join(', ');
         // on a phone a row is a block: the name, then its target and status, then the rest (job-dev.css); an empty cell takes no line there
-        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + esc(day(W, t.dueOn)) +
-          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>';
+        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + edit('date', ctx, t, esc(day(W, t.dueOn))) +
+          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>' + (function (x) { return x ? '<tr class="dv-tr"><td colspan="5">' + x + '</td></tr>' : ''; })(edit('under', ctx, t));
       }).join('') + '</tbody></table></div>';
   }
 
@@ -165,7 +167,7 @@
     var esc = ctx.esc, today = ctx.W.today();
     var head = function (n) { return '<div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(n) + '</span></div>'; };
     // Make its Asana project (dev-project.js) while there is none
-    if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head(ctx.row.asana_project_gid ? 'Reading from Asana' : 'No Asana project yet') + (ctx.row.asana_project_gid ? '<p class="soft">It shows after the next Asana read.</p>' : '<div class="ds-in" id="devProjHost"></div>') + '</div>';
+    if (!ctx.row.schedule) return '<div class="card" id="schedCard" data-open>' + head(ctx.row.asana_project_gid ? 'Reading from Asana' : 'No Asana project yet') + (ctx.row.asana_project_gid ? '<p class="soft">It shows after the next Asana read.</p>' : '<div class="ds-in" id="devProjHost"></div>') + edit('house', ctx) + '</div>';
     var items = B.workItems(ctx.row.schedule), all = items.filter(function (t) { return t.completed; }).length;
     if (ctx.sfh) { view.section = ''; view.q = ''; }
     var sections = items.map(function (t) { return t.section; }).filter(function (s, i, a) { return s && a.indexOf(s) === i; });
@@ -173,8 +175,8 @@
     var rows = shown(items, today), filtered = view.status !== 'all' || view.section || view.q.trim() || view.mode === 'list';
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
     // a single house has one filter, "Show late" (the steps card may ask for it, and the same button then reads "Show all"); the others open from one quiet link
-    var tools = ctx.sfh ? '<div class="sched-f"><button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button></div>' :
-      '<div class="sched-f"><button class="linkq" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button></div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
+    var tools = ctx.sfh ? '<div class="sched-f"><button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button>' + edit('addBtn', ctx) + '</div>' :
+      '<div class="sched-f"><button class="linkq" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button>' + edit('addBtn', ctx) + '</div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
         return '<button type="button" data-view="' + m + '" aria-pressed="' + (view.mode === m) + '">' + (m === 'gantt' ? 'Timeline' : 'List') + '</button>';
       }).join('') + '</div>' +
       (sections.length > 1 ? '<select class="inp" id="schedSec" aria-label="Phase">' + opt('', 'Every phase', view.section) + sections.map(function (s) { return opt(s, B.sectionLabel(s), view.section); }).join('') + '</select>' : '') +
@@ -183,9 +185,9 @@
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
     // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
     if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(all + ' of ' + items.length + ' done') + '</span>' +
-      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools +
+      (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools + edit('addForm', ctx) +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
-    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools +
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools + edit('addForm', ctx) +
       (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
   }
 
@@ -295,6 +297,7 @@
     function wireSchedule() {
       var card = $('schedCard');
       if (!card) return;
+      if (JP.devEdit) JP.devEdit.wire(card, ctx, redrawSchedule, function () { view.status = 'all'; view.section = ''; view.q = ''; });
       if (JP.stepAsk && ctx.row.schedule) JP.stepAsk.wire(card, ctx, redrawSchedule);
       card.querySelectorAll('[data-phase]').forEach(function (b) {
         b.addEventListener('click', function () {

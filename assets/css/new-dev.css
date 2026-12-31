@@ -16,6 +16,39 @@
 .nd-start{margin-left:auto;min-height:40px}
 .nd-go{display:inline-flex;align-items:center;min-height:40px;font:600 13px/1.3 var(--gvc-font-label);color:var(--gvc-link)}
 @media (max-width:720px){.nd-go{min-height:44px}}
+/* a pipeline line's Edit and its form, and a new line's (pipeline-edit.js) */
+.nd-start:not([hidden]) + .nd-add{margin-left:0}
+.nd-add{margin-left:auto;min-height:40px}
+.pe-btn{position:relative;z-index:1;min-height:40px;margin-right:16px;padding:0;border:0;background:none;font:600 13px/1.3 var(--gvc-font-label);color:var(--gvc-link);cursor:pointer}
+.nd-pl-name > .pe-btn,.nd-ln > span > .pe-btn{display:block}
+.nd-go + .pe-btn{display:inline-flex;align-items:center;margin-left:16px}
+.pe-btn:hover{text-decoration:underline;text-underline-offset:3px}
+.pe-btn:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.pe-btn:disabled{opacity:.6;cursor:default;text-decoration:none}
+.pe-under{position:relative;z-index:1;grid-column:1/-1;min-width:0}
+.pe-form{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:4px 0 10px;font-size:14px}
+.pe-form.card{padding:16px;margin:0 0 16px}
+.pe-form h3{flex:1 0 100%;margin:0;font:700 15px/1.3 var(--gvc-font-heading)}
+.pe-f{display:grid;gap:4px;min-width:0}
+.pe-f .lbl{font-size:13px;font-weight:600}
+.pe-f .inp{width:100%;min-height:40px}
+.pe-f:has(#peUnits){width:110px}
+.pe-form.card .pe-f:has(#peUnits){width:150px}
+.pe-f:has(#peName){flex:1 1 220px}
+.pe-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.pe-form p{flex:1 0 100%;margin:0;font-size:13px}
+.pe-say{margin:0 0 8px;font-size:13px;color:var(--gvc-text-2)}
+.pe-say:focus{outline:none}
+.pe-bad{color:var(--gvc-status-error-fg)}
+@media (max-width:720px){
+  .nd-ln:has(.pe-under){flex-wrap:wrap}
+  .pe-under{flex:1 0 100%}
+  .pe-btn,.pe-form .b{min-height:44px}
+  .pe-form .inp{min-height:44px;font-size:16px}
+  .pe-f,.pe-f:has(#peUnits),.pe-form.card .pe-f:has(#peUnits){width:auto;flex:1 1 130px}
+  .nd-addp{min-height:44px;margin:12px 0}
+  .pe-row{margin-left:98px}
+}
 .nd-link{margin:0 0 16px}
 .nd-link h3{font:700 15px/1.3 var(--gvc-font-heading);margin:0 0 6px}
 .nd-link h3 .n{color:var(--gvc-text-2);font-weight:500;margin-left:4px}

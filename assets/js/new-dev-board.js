@@ -17,6 +17,7 @@
    One the person may list but not open (an agent and a paused or finished one) is a name without a link.
    Start a development (R12): the button beside the filters and "Start this development" on a pipeline line lead to workspace/start-development/. Drawn
    only for someone who-sees.js says may (can('startDev') and the page start-dev) and only for the markets its switch names; nobody until then.
+   Edit on a pipeline line and "Add to the pipeline" are pipeline-edit.js's, for whoever may start a development there, while its own switch is on.
    An NJ or FL agent (GVC_SEES devStates) gets their own state's lines only: no archived toggle, lead sentence or owner controls.
    Reads: dev_projects (the columns below), dev_pipeline (the daily read of ND Pipeline: the live lines only, gone_at null, in gid
    order, at most 300; no rows yet draws the developments alone, a failure only says so, and the stalled-read line goes by the
@@ -83,7 +84,7 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {};
+    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {}, E = null, me = null;
     var PHONE = global.matchMedia('(max-width:720px)');
     host.classList.add('nd');
     host.innerHTML = '<div class="ph-only" id="ndPhone" hidden><div class="ov-chips" id="ndTabs" role="group" aria-label="Show"></div>' +
@@ -91,7 +92,7 @@
       '<p class="nd-head" id="ndHead">' + (SK ? '<span class="skel-bar skel-head" aria-hidden="true"></span>' : '') + '</p>' +
       '<div class="nd-bar"><label class="search nd-q"><input id="ndQ" type="search" placeholder="Search developments" aria-label="Search developments"></label>' +
       '<div class="seg mkt" role="group" aria-label="Market" id="ndMkt" hidden></div>' +
-      '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label><a class="b nd-start" id="ndStart" href="../start-development/" hidden>Start a development</a></div>' +
+      '<label class="nd-arch" id="ndArchL" hidden><input type="checkbox" id="ndArch"> Show archived</label><a class="b nd-start" id="ndStart" href="../start-development/" hidden>Start a development</a><button class="b nd-add" type="button" id="ndAdd" data-pe-add hidden>Add to the pipeline</button></div><div id="ndAddHost"></div>' +
       '<section class="card nd-link" id="ndLink" hidden><h3>Links to add <span class="n" id="ndLinkN"></span></h3><ul id="ndLinkL"></ul></section>' +
       '<div id="ndList"></div><p class="nd-foot" id="ndFoot"></p>';
     var $ = function (id) { return host.querySelector('#' + id); };
@@ -193,14 +194,17 @@
       var parts = [from, win ? '<span class="nd-win">' + esc(win) + '</span>' : '', freshHtml(lead)].filter(Boolean);
       return parts.length ? '<p class="nd-feed">' + parts.join('<span class="sr"> · </span>') + '</p>' : '';
     }
+    /* a line's own Edit, and under it its form or how its change went (pipeline-edit.js) */
+    var editBtns = function (lines) { return E ? E.buttons(lines) : ''; };
+    var editUnder = function (lines) { var x = E ? E.under(lines) : ''; return x ? '<div class="pe-under" data-pe-of="' + esc((lines || []).map(function (r) { return r.asana_gid; }).join(' ')) + '">' + x + '</div>' : ''; };
     /* a pipeline-only line: no lifeline, no job page (it has none), a lighter row */
     function lineHtml(r, group) {
       var town = [r.town, r.units > 0 ? r.units + (+r.units === 1 ? ' home' : ' homes') : ''].filter(Boolean).join(' · ');
       var win = PL.windowWords(r, today) || 'No target given', nc = !PL.confirmed(r, new Date());
       return '<li class="nd-pl" id="line-' + esc(r.asana_gid) + '" tabindex="-1" data-line="' + esc(r.asana_gid) + '"><div class="nd-pl-name"><span>' + esc(r.name) + '</span>' + (town ? '<small>' + esc(town) + '</small>' : '') +
-        (group !== 'archived' && group !== 'finished' && startIn.indexOf(r.state) !== -1 ? '<a class="nd-go" href="../start-development/?line=' + esc(encodeURIComponent(r.asana_gid)) + '">Start this development<span class="sr">: ' + esc(r.name) + '</span></a>' : '') + '</div>' +
+        (group !== 'archived' && group !== 'finished' && startIn.indexOf(r.state) !== -1 ? '<a class="nd-go" href="../start-development/?line=' + esc(encodeURIComponent(r.asana_gid)) + '">Start this development<span class="sr">: ' + esc(r.name) + '</span></a>' : '') + editBtns([r]) + '</div>' +
         '<div class="nd-pl-when">' + fromHtml(r.section, group) + '<span class="nd-win' + (win === 'Target passed' || win === 'No target given' ? ' passed' : '') + '">' + esc(win) + '</span></div>' +
-        '<div class="nd-pl-age">' + freshHtml(r) + (nc ? '<span class="nd-nc">Not confirmed</span>' : '') + '</div></li>';
+        '<div class="nd-pl-age">' + freshHtml(r) + (nc ? '<span class="nd-nc">Not confirmed</span>' : '') + '</div>' + editUnder([r]) + '</li>';
     }
     /* after a state's developments under way: those whose homes are listings now, one line for those still for sale, one for those all sold */
     function listedHtml(list) {
@@ -214,12 +218,12 @@
       var e = S.errors !== 'none' ? errN(j) : 0;
       var town = [j.town, j.market].filter(Boolean).join(', ');
       return '<li class="nd-row" data-slug="' + esc(j.slug) + '">' + global.GVC_PHOTO.html({ name: j.name, cover: j.cover, others: j.covers }, { w: 240 }) +
-        '<div class="nd-name">' + (S.inScope(j) ? '<a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' : '<b>' + esc(j.name) + '</b>') + (town ? '<small>' + esc(town) + '</small>' : '') + feedHtml(j, lines, group) +
+        '<div class="nd-name">' + (S.inScope(j) ? '<a href="../' + esc(j.href) + '">' + esc(j.name) + '</a>' : '<b>' + esc(j.name) + '</b>') + (town ? '<small>' + esc(town) + '</small>' : '') + feedHtml(j, lines, group) + editBtns(lines) +
         (S.syncs && global.GVC_SYNCB ? '<div class="nd-sync">' + global.GVC_SYNCB(W.syncOf(j)) + '</div>' : '') + '</div>' +
         '<div class="nd-life">' + lifeline(j) + '</div>' +
         '<div class="nd-units">' + (j.unitsWord ? esc(j.unitsWord) : j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : '<span class="soft">Units not set</span>') + lotHtml(j, lines) + '</div>' +
         '<div class="nd-done">' + (j.completion ? '<small>Completion</small>' + esc(j.completion) + (passed(j.completionOn) ? ' <span class="nd-past">date has passed</span>' : '') + (j.completionFrom ? '<small class="nd-src">From ' + esc(j.completionFrom) + '</small>' : '') : '') + '</div>' +
-        '<div class="nd-err">' + (e ? '<a href="../match/">' + e + ' to fix</a>' : '') + '</div></li>';
+        '<div class="nd-err">' + (e ? '<a href="../match/">' + e + ' to fix</a>' : '') + '</div>' + editUnder(lines) + '</li>';
     }
     /* ---------- a phone's list ---------- */
     function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -237,14 +241,14 @@
         '<small>' + esc(units) + (e ? ', <span class="nd-fix">' + e + ' to fix</span>' : '') + '</small>' + (under ? '' : lot) +
         (j.completion ? '<small>Completion ' + esc(j.completion) + (passed(j.completionOn) ? ', date has passed' : '') + (j.completionFrom ? ', from ' + esc(j.completionFrom) : '') + '</small>' : '') +
         (bad.length ? '<small class="nm-w">' + esc(bad.map(function (b) { return b.src + ': ' + b.why; }).join('. ')) + '</small>' : '') +
-        (from ? '<small>' + esc(from) + '</small>' : '') + (fr && fr.stale ? '<small class="nd-old">' + esc(fr.text) + '</small>' : '') + '</span></' + tag + '>' + (under ? lot : '') + '</li>';
+        (from ? '<small>' + esc(from) + '</small>' : '') + (fr && fr.stale ? '<small class="nd-old">' + esc(fr.text) + '</small>' : '') + '</span></' + tag + '>' + (under ? lot : '') + (editBtns(lines) ? '<div class="pe-row">' + editBtns(lines) + '</div>' : '') + editUnder(lines) + '</li>';
     }
     function phoneLine(r, group) {
       var small = [r.town || (r.state ? MK.name(r.state) : ''), r.units > 0 ? r.units + (+r.units === 1 ? ' home' : ' homes') : ''].filter(Boolean).join(', '), win = PL.windowWords(r, today);
       var fr = stall ? null : PL.freshness(r, new Date()), notes = [String(r.section || '').trim(), PL.confirmed(r, new Date()) ? '' : 'Not confirmed', fr && fr.stale ? fr.text : ''].filter(Boolean).join('. ');
       return '<li class="nd-ln" id="line-' + esc(r.asana_gid) + '" tabindex="-1" data-line="' + esc(r.asana_gid) + '"><span><b data-raw>' + esc(r.name) + '</b>' + (small ? '<small>' + esc(small) + '</small>' : '') + (notes ? '<small>' + esc(notes) + '</small>' : '') +
-        (group !== 'archived' && group !== 'finished' && startIn.indexOf(r.state) !== -1 ? '<a class="nd-go" href="../start-development/?line=' + esc(encodeURIComponent(r.asana_gid)) + '">Start this development<span class="sr">: ' + esc(r.name) + '</span></a>' : '') +
-        '</span><em>' + esc(win ? cap(win) : 'No date') + '</em></li>';
+        (group !== 'archived' && group !== 'finished' && startIn.indexOf(r.state) !== -1 ? '<a class="nd-go" href="../start-development/?line=' + esc(encodeURIComponent(r.asana_gid)) + '">Start this development<span class="sr">: ' + esc(r.name) + '</span></a>' : '') + editBtns([r]) +
+        '</span><em>' + esc(win ? cap(win) : 'No date') + '</em>' + editUnder([r]) + '</li>';
     }
     function phoneHtml(G) {
       var all = function (k) { return G.reduce(function (l, g) { return l.concat(g[k]); }, []); };
@@ -254,6 +258,7 @@
       var none = function (w) { return '<div class="empty"><b>Nothing ' + w + '</b>' + (f.market ? '<button class="b" type="button" data-clear>Show every market</button>' : '') + '</div>'; };
       var body = on === 'under' ? (under.length ? '<ul class="rss" data-turn>' + under.map(function (it) { return item(it, 'under'); }).join('') + '</ul>' : none('is under way')) + listedHtml(all('listed'))
         : lines.length ? '<ul class="card nd-lns" data-collapse="off">' + lines.map(function (r) { return phoneLine(r, 'pipeline'); }).join('') + '</ul>' : none('is in the pipeline');
+      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add>Add to the pipeline</button>';
       return body + FOLDED.map(function (k) {
         var list = all(k[0]);
         return list.length ? '<details class="card nd-fold" data-group="' + k[0] + '" data-collapse="off"><summary>' + k[1] + ' <span class="n">' + list.length + '</span></summary><ul>' + list.map(function (it) { return item(it, k[0]); }).join('') + '</ul></details>' : '';
@@ -361,7 +366,15 @@
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
       $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
+      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAddHost').innerHTML = E ? E.add() : '';
       if (SK) SK.done($('ndList'));
+    }
+    /* drawn again after a change here: the folds stay as they were */
+    function redraw() {
+      var open = [].map.call($('ndList').querySelectorAll('details[open]'), function (d) { return [((d.closest('.nd-state') || {}).dataset || {}).state, d.dataset.group]; });
+      render();
+      $('ndList').querySelectorAll('details').forEach(function (d) { var s = ((d.closest('.nd-state') || {}).dataset || {}).state; if (open.some(function (x) { return x[0] === s && x[1] === d.dataset.group; }) || d.querySelector('.pe-form')) d.open = true; });
+      if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
     }
     /* a link to one pipeline line (#line-<id>, from the search): its group opened, the line on screen and focused. On the board
        already, a search or market that hides the line is cleared first */
@@ -390,7 +403,7 @@
     $('ndArch').addEventListener('change', function () { f.archived = this.checked; if (S) render(); });
 
     return Promise.all([
-      P.whoAmI().then(function (w) { if (w && w.checkFailed) throw new Error(global.GVC_SHELL.CANT_CHECK); return global.GVC_SEES.of(w); }),   // a check that failed is never an empty board: it says it couldn't load
+      P.whoAmI().then(function (w) { if (w && w.checkFailed) throw new Error(global.GVC_SHELL.CANT_CHECK); me = w; return global.GVC_SEES.of(w); }),   // a check that failed is never an empty board: it says it couldn't load
       rest('/dev_projects?select=' + COLS),
       // the pipeline is a bonus: a read that fails only says so, and the developments still draw
       rest('/dev_pipeline?select=' + PIPE_COLS + '&gone_at=is.null&order=asana_gid&limit=300').then(function (x) { return x || []; }, function () { pipeFailed = true; return []; })
@@ -406,6 +419,11 @@
     }).then(function (r) {
       houses = r[0] || []; leads = r[1]; startIn = r[2]; $('ndStart').hidden = !startIn.length;
       rows.forEach(function (d) { covers[d.id] = W.coversOf((r[3] || []).filter(function (p) { return p.dev_project_id === d.id || p.id === d.house_listing_id; })); });
+      if (global.GVC_PIPE_EDIT && global.GVC_DEV_EDIT && S.can('startDev')) {
+        E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; },
+          changed: function (row, fresh) { if (fresh) pipe.push(row); build(); }, redraw: redraw });
+        E.wire(host); E.load().then(redraw);
+      }
       topAdd();
       build(); paintMarkets(); render();
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);

@@ -239,20 +239,30 @@ function createWriter(o) {
     const near = new Map();
     for (const p of [NJ, PIPE]) (await list('/projects/' + enc(p) + '/tasks', { completed_since: 'now', opt_fields: HOUSE_READ }, WIDE)).forEach(t => near.set(String(t.gid), t));
     const others = Array.from(near.values()).filter(t => String(t.gid) !== line).map(t => ({ t, is: isHouse(t, v) })).filter(x => x.is !== 'no');
-    if (others.some(x => x.is === 'yes' && inside(x.t, NJ))) throw stop(S.there);
-    if (others.length) throw stop(S.unclear);
+    // the page names the house that stopped it, with a way to it: its own page here, else its line on New Dev, else Asana
+    const like = async t => {
+      const gid = String(t.gid), out = { gid, name: String(t.name || '') };
+      try {
+        const p = (await db.select('properties', { asana_gid: gid }, 'slug', { limit: 1 }))[0]; if (p && p.slug) out.listing = p.slug;
+        else if ((await db.select('dev_pipeline', { asana_gid: gid }, 'gone_at,dev_project_id', { limit: 1 })).some(x => !x.gone_at && !x.dev_project_id)) out.line = true;
+      } catch (e) { /* the Asana link still stands */ }
+      return { like: out };
+    };
+    const same = others.filter(x => x.is === 'yes' && inside(x.t, NJ))[0];
+    if (same) throw stop(S.there, await like(same.t));
+    if (others.length) throw stop(S.unclear, await like(others[0].t));
     const sh = await shape([NJ, PIPE]), want = houseFields(sh, v.town), section = sh.sectionOf(NJ, NEW_DEV);
     const row = gid => ({ asana_gid: gid, name, dev_project_id: d.id, lot: v.lot ? String(v.lot) : null });
     const out = (gid, used) => ({ gid, link: D.taskLink(gid), used, townLeftOut: want.townLeftOut });
 
     if (line) {
       const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
-      if (t.completed || !inside(t, PIPE)) throw stop(S.unclear);
+      if (t.completed || !inside(t, PIPE)) throw stop(S.unclear, await like(t));
       const open = want.list.filter(x => blank(onTask(t, x.field)));
       const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && open.some(x => x.must);
-      if (m && !half) throw stop(S.there);
+      if (m && !half) throw stop(S.there, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
-      if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear);
+      if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));
       if (!m) {
         const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }));
         if (sent === null) { let now; try { now = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } if (!inside(now, NJ)) throw stop(S.maybeAdded); }

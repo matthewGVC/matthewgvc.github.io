@@ -15,6 +15,8 @@
      phasesOf(schedule)     where a new step can go: [{ label, section } | { label, parentGid, section }], each section then its phases, finished phases last
      houseName(address, lot) → '315 Forman Ave (House 2)'
      taskLink(gid)           → the task's own page in Asana
+     client(call, every)     the pages' way to ask: sw() → the switch's row; ask(kind, dev, gid, value, seen) → the ask's row;
+                             wait(row, still) → that row once it is done or failed, null after ten minutes or once still() is false
      sameName(a, b)         one name, whatever its capitals and spaces
    Dates are 'YYYY-MM-DD'.
    ============================================================ */
@@ -153,6 +155,27 @@
   function taskLink(gid) { return 'https://app.asana.com/0/0/' + gid; }
   function houseName(address, lot) { return tidy(address) + (blank(lot) ? '' : ' (House ' + lot + ')'); }
 
+  function client(call, every) {
+    var one = function (r) { return Array.isArray(r) ? r[0] || null : r; };
+    return {
+      sw: function () { return call('/rest/v1/sync_state?kind=eq.' + KIND + '&select=kind,checked_at,ok,detail').then(one); },
+      ask: function (kind, dev, gid, value, seen) { return call('/rest/v1/rpc/ask_dev', { method: 'POST', body: JSON.stringify({ p_kind: kind, p_dev: dev || null, p_gid: gid || null, p_value: value, p_seen: seen || null }) }).then(one); },
+      wait: function (row, still) {
+        var end = Date.parse(row.asked_at) + WAIT_MS;
+        return new Promise(function (tell) {
+          var look = function () {
+            if (!still() || !(Date.now() < end)) return tell(null);
+            setTimeout(function () {
+              if (!still()) return tell(null);
+              call('/rest/v1/dev_asks?id=eq.' + encodeURIComponent(row.id) + '&select=*').then(function (r) { var a = one(r); if (a && (a.status === 'done' || a.status === 'failed')) tell(a); else look(); }, look);
+            }, every || 4000);
+          };
+          look();
+        });
+      }
+    };
+  }
+
   return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, sameName: sameName, tidy: tidy };
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, tidy: tidy };
 });

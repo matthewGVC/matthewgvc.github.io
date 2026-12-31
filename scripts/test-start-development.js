@@ -330,7 +330,15 @@ const FINE = { wide: false, small: [], narrow: [] };
     await p.fill('#dpDate', '2047-03-01');
     check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
     await p.fill('#dpDate', '2027-03-01'); await shot(t, '31-development-page-the-day');
-    await p.click('#dpGo'); await p.waitForSelector('#devProjHost[data-ask]');
+    // any save, a late photo or Drive connecting draws the whole page again, and a save reads it again: the open form and its day stay
+    await p.focus('#dpDate'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200);
+    check('the page drawn again: the form, its day and the focus stay', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo'), await p.evaluate(() => document.activeElement.id)], ['2027-03-01', false, 'dpDate']);
+    await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(900);
+    check('the page read again: the same', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo')], ['2027-03-01', false]);
+    { const wide = p.viewportSize(); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); const thin = await p.inputValue('#dpDate').catch(() => null); await p.setViewportSize(wide); await p.waitForTimeout(400);
+      check('narrowed to a phone\'s width and back: the form and its day stay', [thin, await p.inputValue('#dpDate').catch(() => null)], ['2027-03-01', '2027-03-01']); }
+    await p.evaluate(() => { document.querySelector('#dpGo').click(); GVC_JP.redraw(); }); await p.waitForSelector('#devProjHost[data-ask]');
+    await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200); check('drawn again as it is sent, and after: how it is going, never the button again', [await btn(t), await p.$('#devProjHost[data-ask]') !== null], [false, true]);
     check('one ask, naming the development and the day', t.sent, [{ ask: 'project', market: 'NJ', dev_project_id: 'd9', start_on: '2027-03-01', name: '12 Sample St' }]);
     check('and how it is going, in its place', [await vis(p, '#dpOpen'), /This starts in about a minute/.test(await text(p, '#devProjHost'))], [false, true]);
     Object.assign(t.asks[0], { status: 'working', step: 'making', sent_at: ago(1000) }); await p.waitForFunction(() => /Being made|You can leave this page/.test(document.getElementById('devProjHost').innerText));
@@ -342,6 +350,9 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('one that may have been made: no second button, Check Asana again', [await btn(t), await vis(t.page, '#devProjHost [data-press="check"]')], [false, true]);
     await shot(t, '34-development-page-may-exist'); await t.page.click('[data-press="check"]'); await t.page.waitForTimeout(200);
     check('and it presses that', t.calls, [['check_dev_request', 'p1']]); await t.ctx.close();
+    t = await open(browser, mine({ asks: [proj({ status: 'failed', step: 'making', message: 'x' }), made], who: MATT })); const before = [await btn(t), await t.page.$('#devProjHost[data-ask]') !== null];
+    t.asks[0].status = 'cleared'; await t.page.evaluate(() => GVC_JP.reload()); await t.page.waitForTimeout(900);
+    check('a stopped one put away elsewhere: the page read again offers it afresh', [before, await btn(t), t.errors], [[false, true], true, []]); await t.ctx.close();
     t = await open(browser, mine({ asks: [ask({ id: 'd9', status: 'failed', step: 'folder', dev_project_id: 'd9', message: 'x' })] }));
     check('one not finished being started: sent to where it is finished', [await btn(t), await text(t.page, '#devProjHost'), await t.page.$eval('#devProjHost a', a => a.getAttribute('href'))], [false, 'This development isn’t finished being started. See how it is going', '../start-development/?ask=d9']); await t.ctx.close();
     t = await open(browser, mine({ asks: [made], refuse: [400, 'may have been made'] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await t.page.waitForTimeout(200);

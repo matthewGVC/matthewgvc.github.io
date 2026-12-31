@@ -54,6 +54,7 @@
 .ap-ways p{font-size:14px;line-height:1.45;color:var(--ink-soft);margin:0}
 .ap-form > .ap-err:empty,.ap-mail:empty,.ap-here:not(.on):not(:has(.ap-stop:not(:empty))){display:none}
 .ap-sure{display:grid;gap:10px}
+#apGo:disabled{pointer-events:none}   /* a press on it while it is off still leaves the Address box, so the question comes */
 .ap-need{font-size:13px;color:var(--ink);margin:0}
 .ap-need:empty{display:none}
 #apLeave{margin-top:14px}
@@ -488,6 +489,8 @@
   // after a send the pressed button is gone or done with: focus goes to where the request stands, or to why it did not go
   function land() { var to = $(req ? 'apState' : sure ? 'apFreshErr' : 'apErr'); if (to) to.focus(); }
   // what typing changes, without a redraw (focus stays put): the path, the matches, the stop and the button
+  // put in only when it reads differently, as the browser would write it: a link replaced under a press loses it
+  function swap(id, html) { var el = $(id), t = document.createElement('div'); t.innerHTML = html; if (el && el.innerHTML !== t.innerHTML) el.innerHTML = html; }
   function refresh() {
     var spot = $('apHere') || $('apRest'), box = $('apTown');   // where Town isn't asked for, its box is there only while an address has brought one
     if (brought() && !box && spot) spot.insertAdjacentHTML('beforebegin', townHtml());
@@ -501,10 +504,10 @@
     if (on && $('apHow')) $('apHow').hidden = here;
     if (on && $('apInside')) $('apInside').textContent = go.note;
     if ($('apStop') && $('apStop').innerHTML !== stopHtml(s)) $('apStop').innerHTML = stopHtml(s);
-    if ($('apFresh') && $('apFresh').dataset.was !== ways) { $('apFresh').innerHTML = ways; $('apFresh').dataset.was = ways; }   // as typed here, not as the browser writes it back
+    swap('apFresh', ways);
     if ($('apHere')) $('apHere').classList.toggle('on', here);
     if ($('apRest')) $('apRest').hidden = here;
-    var bk = on && $('apBack') ? backHtml(s) : ''; if (on && $('apBack') && $('apBack').dataset.was !== bk) { $('apBack').innerHTML = bk; $('apBack').dataset.was = bk; }
+    if (on) swap('apBack', backHtml(s));
     if (on && $('apNeed')) $('apNeed').textContent = needWord(w, s);
     if (g) g.disabled = !ready(w, s);
   }
@@ -532,6 +535,8 @@
   function wire() {
     var box = $('form');
     box.addEventListener('click', function (e) {
+      // a box left by this press is settled before the press acts, so Add never sends a town that came with an address since replaced. Not for a suggestion: it replaces the address
+      if (e.target.closest('button') && !e.target.closest('[data-sug]')) landed(press);
       var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]'), wh = e.target.closest('[data-only]'), sg = e.target.closest('[data-sug]');
       var aq = e.target.closest('[data-ask]'), old = aq && asked.filter(function (r) { return String(r.id) === aq.dataset.ask; })[0];
       if (old) {   // the form holds what was asked for too, so Try again starts from it
@@ -544,8 +549,11 @@
       if (t) { f.type = t.dataset.type; err = ''; paint(); return; }
       if (wh) { f.only = !!wh.dataset.only; f.pitch = !!wh.dataset.pitch; err = ''; paint(); return; }
       if (sg) {
-        var pick = suggestions()[+sg.dataset.sug];
+        var pick = suggestions()[+sg.dataset.sug], was = home();
         if (!pick) return;
+        // it stands in for the street alone: a unit or a town typed with it stays (two units that differ are asked about, with nothing suggested)
+        f.unit = was.unit;
+        if (!pick.town && was.town !== f.town) { f.town = was.town; came = f.town ? { town: f.town, no: houseNo(pick.address) } : null; }
         f.address = pick.address; split = ''; agreed.street = FR.homeTyped({ address: pick.address }).address; if (pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();
@@ -632,7 +640,7 @@
       if (settle()) { refresh(); if (id === 'apAddress' && f.unit) moved = Date.now(); } else if (asks) refresh();
     }
     function landed(n) { if (press !== n) return; press = 0; var id = waiting; waiting = null; if (id) left(id); }
-    document.addEventListener('pointerdown', function (e) { press = e.target.closest && e.target.closest('button, a, label') ? ++presses : 0; if (!press) landed(0); }, true);   // a box takes its press at once: Unit is filled before it is reached
+    document.addEventListener('pointerdown', function (e) { press = e.target.closest && e.target.closest('button, a') ? ++presses : 0; if (!press) landed(0); }, true);   // a box never waits: Unit is filled before it is reached
     document.addEventListener('click', function () { var n = press; if (n) setTimeout(function () { landed(n); }, 0); }, true);
     ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () { var n = press; if (n) setTimeout(function () { landed(n); }, 500); }, true); });
     ['change', 'focusout'].forEach(function (k) { box.addEventListener(k, function (e) {

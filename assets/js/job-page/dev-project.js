@@ -5,23 +5,33 @@
 
      GVC_JP.devProject.wire(host, ctx)   ctx: the development's own (row, me, see, W, esc)
 
+   Every save, a late photo or Drive connecting draws the whole page again: the card then keeps the host it had, with its form as it stands,
+   what is typed, an ask being sent, and how one is going.
+
    Offered on a live development in a market the person may start one in, while the switch names that market: at once on one started on
    Start a development, on the rest only when the switch says `existing`. The database holds an ask to the same rules (0054).
    ============================================================ */
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var run = 0;   // a page drawn again leaves the last one's looks behind
+  var run = 0;   // a page read again leaves the last one's looks behind
+  var last = null;   // { id, host, keep(row), again() } the one on the page
 
   function wire(host, ctx) {
-    var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK, S = ctx.see, d = ctx.row, mine = ++run;
+    var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK, S = ctx.see, d = ctx.row, mine;
     if (!host || !F || !A || !S || !d || d.asana_project_gid || d.archived_at || (d.status || 'active') !== 'active') return;
     if (!S.pageAllowed('start-dev') || !S.can('startDev', d.market) || F.offered([d.market]).length === 0) return;
-    var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', since = 0, swAt = 0;
+    if (last && last.id === d.id && last.keep(d)) { if (last.host !== host) host.replaceWith(last.host); return last.again(); }
+    mine = ++run;
+    var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', since = 0, swAt = 0, looking = false;
+    last = { id: d.id, host: host, keep: function (row) { return open || busy || !!req && (row === d ? req.status !== 'cleared' : A.open(req) || req.status === 'done'); }, again: function () { if (req) { ask(); if (!looking) follow(); } } };
     var gone = function () { return mine !== run || !host.isConnected; };
     var pre = preview ? '<span class="ds-pre">Preview only</span>' : '', $ = function (k) { return host.querySelector('#' + k); };
     function on() { return sw.markets.indexOf(d.market) !== -1; }
 
+    // may the answer take the focus? Asked before it is drawn: not from someone who has gone on to another box
+    function free() { var x = global.document.activeElement; return !x || x === global.document.body || host.contains(x); }
+    function land(ok) { var t = ok && host.querySelector('.ds-title'); if (t) t.focus(); }
     function button() {
       host.removeAttribute('data-ask');
       host.innerHTML = !open ? '<div class="ds-acts"><button class="b primary" type="button" id="dpOpen"' + (preview ? ' disabled' : '') + '>Make its Asana project</button>' + pre + '</div>'
@@ -40,7 +50,7 @@
     function go() {
       if (busy || preview || !day || F.startProblem(day)) return;
       busy = true; err = ''; fresh();
-      A.sendProject(d, day).then(function (q) { busy = false; since = Date.now(); req = q; ask(); host.querySelector('.ds-title').focus(); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
+      A.sendProject(d, day).then(function (q) { busy = false; open = false; day = ''; since = Date.now(); req = q; if (gone()) return; var ok = free(); ask(); land(ok); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
     }
     function ask() {
       if (!host.hasAttribute('data-ask')) host.innerHTML = '';
@@ -52,16 +62,18 @@
       if (busy || preview) return;
       busy = true; err = ''; ask();
       A.press(what, req.id).then(function () { return A.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; }, function (e) { busy = false; err = e.message; })
-        .then(function () { if (gone()) return; ask(); host.querySelector('.ds-title').focus(); follow(); });
+        .then(function () { if (gone()) return; var ok = free(); ask(); land(ok); follow(); });
     }
     function follow() {
+      looking = false;
       if (!A.open(req)) return;
+      looking = true;
       var ms = global.__jobPollMs || (Date.now() - since < 180000 ? 3000 : 15000), id = req.id;
       setTimeout(function () {
-        if (gone() || req.id !== id) return;
+        if (gone() || req.id !== id) { looking = false; return; }
         var look = Date.now() - swAt > (global.__jobPollMs || 3000) * 20;
         if (look) swAt = Date.now();
-        Promise.all([A.get(id), look ? A.readSwitch() : sw]).then(function (r) { if (gone()) return; if (r[0]) req = r[0]; sw = r[1]; ask(); follow(); });
+        Promise.all([A.get(id), look ? A.readSwitch() : sw]).then(function (r) { if (gone()) { looking = false; return; } if (r[0]) req = r[0]; sw = r[1]; ask(); follow(); }, function () { looking = false; if (!gone()) follow(); });
       }, ms);
     }
 

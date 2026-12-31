@@ -699,6 +699,7 @@ function createMaker(o) {
     // a sync that timed out leaves the task for finishTasks; one that threw or said not ok may still have been overtaken, so look
     const row = sy.slow ? null : await listingOf(task.gid);
     if (!row) { log((pitch ? 'a pitch was asked for' : 'a listing was asked for at ' + r.path) + ' and its task is made; it has not appeared yet'); return { pending: true, path: r.path }; }
+    if (row.stage === 'Archived') throw fail('Its task is in Asana, but this ' + (pitch ? 'pitch' : 'listing') + ' was archived here. Ask Matt to bring it back.');   // never "ready" for one that no list shows
     const f = await finish(mine, row, Object.assign({ place_id: r.place_id }, folder), sentLink);
     return Object.assign(f, { listing: true });
   }

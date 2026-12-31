@@ -84,9 +84,28 @@
     m = LAST.exec(s) || JOINED.exec(s);
     return m && !ORDINAL.test(m[2]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1])) ? out(m[1], m[2]) : null;
   }
+  /* an address pasted with its city, state and zip: they come off, and the city is the town where nobody typed one (never New York's own names,
+     which are no town to the rule). A piece with a digit in it is a unit, so it always stays */
+  var END = '(?:\\s*,?\\s*\\d{5}(?:-\\d{4})?)?(?:\\s*,?\\s*(?:USA|United States))?$';
+  var CITY = new RegExp('^(\\d.*?\\S)\\s*,\\s*(?:new york(?: city)?|nyc|manhattan|brooklyn|queens|(?:the )?bronx|staten island)(?:\\s*,?\\s*(?:NY|New York)\\.?)?' + END, 'i');
+  var STATE = new RegExp('^(\\d.*?\\S)\\s*,\\s*([^,\\d]+?)\\s*,?\\s+(?:NY|NJ|FL|New Jersey|Florida)\\.?' + END, 'i');
+  function pasted(address, town) {
+    var a = address.replace(/[\s,;]+$/, ''), m = CITY.exec(a);
+    if (m) return { address: m[1], town: town };
+    m = STATE.exec(a);
+    return m ? { address: m[1], town: town || m[2] } : { address: a, town: town };
+  }
+  function plainUnit(u) { return u.replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, ''); }   // "(3G)", "3G,"
+  /* does the name Asana gets ("99 W13 - PH A") read back as this home? With a unit that doesn't ("Rear Left") the desktop app would refuse it after the press */
+  function readsBack(h) {
+    if (!h.unit) return true;
+    var s = addr().splitName(h.address + ' - ' + h.unit);
+    return !!s.unit && addr().unitKey(s.unit) === addr().unitKey(h.unit) && addr().sameStreet(s.street, h.address);
+  }
   function homeTyped(o) {
     o = o || {};
-    var out = { address: tidy(o.address), unit: tidy(o.unit), town: tidy(o.town), clash: '', maybe: null };
+    var p = pasted(tidy(o.address), tidy(o.town));
+    var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: p.town, clash: '', maybe: null };
     var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, town = s.unit ? s.town : '';
     if (s.house) return out;   // "12 Elm St (House 1)": its number is part of its name
     if (!unit && (m = SPACED.exec(s.town))) unit = m[1] || m[2];
@@ -166,6 +185,6 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, homeTyped: homeTyped, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+  return { tidy: tidy, rowOf: rowOf, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
     fits: fits, nyYear: nyYear, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

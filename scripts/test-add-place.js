@@ -34,12 +34,14 @@ async function open(browser, opts) {
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => { window.__jobPollMs = 100; });
+  if (opts.switchDown) await page.addInitScript(() => { window.__switchWaitMs = 200; });
   if (opts.slowMs) await page.addInitScript(ms => { window.__jobSlowMs = ms; }, opts.slowMs);
   if (opts.viewas) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewas);
   await page.route('**/rest/v1/**', r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
     if (m === 'GET') reads.push(table + decodeURIComponent(u.search));
     // Start a listing's own reads (the switch row and what the workspace already knows): the test's answers, nothing real
+    if (table === 'sync_state' && /start-listing/.test(u.search) && opts.switchDown) return opts.switchDown === 'slow' ? null : json(r, 500, {});
     if (table === 'sync_state' && /start-listing/.test(u.search)) return json(r, 200, opts.sw ? [{ kind: 'start-listing', ok: opts.sw.ok !== false, detail: opts.sw.detail, checked_at: opts.sw.at || new Date().toISOString() }].concat(opts.pitch ? [{ kind: 'start-pitch', ok: true, detail: opts.pitch, checked_at: new Date().toISOString() }] : []) : []);
     if (table === 'sync_state' && /stage-write/.test(u.search)) return json(r, 200, (opts.back || ['stage-write']).map(k => ({ kind: k, ok: true, detail: 'on+back', checked_at: new Date().toISOString() })));
     if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
@@ -917,6 +919,38 @@ function part(n) {
     await go({ requests: openAsk({ pitch: true }) }); await p.click('#apWhatFolder'); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apSteps') || (document.getElementById('apErr') || {}).textContent);
     check('pitch: only a folder, while the pitch is being added: it says so, and never that the folder was asked for', [await text(p, '#apErr'), await p.$('#apSteps')], ['This address is already being added as a pitch. Give it a few minutes.', null]);
     await t.ctx.close();
+
+    // units and addresses as people write them, and one Asana would not read
+    await go(); await p.selectOption('#apLead', { index: 1 });
+    await p.fill('#apAddress', '99 Test Avenue, New York, NY 10024'); await p.fill('#apUnit', 'PH A'); await p.dispatchEvent('#apUnit', 'change');
+    check('pitch: a pasted address is tidied in its box and PH A is a unit', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await goState(p)], ['99 Test Avenue', 'PH A', [false, 'Add the pitch']]);
+    await p.fill('#apUnit', 'Rear Left');
+    check('pitch: a unit Asana would not read is said before the press', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed')], [true, 'Asana wouldn\'t read Rear Left as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse.', 'Settle the unit first.']);
+    await t.ctx.close();
+
+    // asked for earlier and not there yet: seen again when the page is opened again
+    const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: '2027-01-05' })[0], x);
+    await go({ requests: [was({ id: 'a1', asked_at: ago(1), status: 'waiting', step: null }), was({ id: 'a2', asked_at: ago(2), unit: '5B', status: 'failed', step: null, message: 'Asana is busy. Nothing was made. Try again in a few minutes.' }),
+      was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' })] });
+    check('pitch: one still waiting and one that failed are named; a finished, an old, a since-made and another market\'s are not', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.textContent)), ['1 Test St, 4A \u00b7 Pitch, waiting', '1 Test St, 5B \u00b7 Pitch, not finished']);
+    if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-asked-' + w + '.png', fullPage: true }); }
+    await p.setViewportSize({ width: 390, height: 844 });
+    check('pitch: 390 px: they fit, 44 px high', await p.evaluate(() => [document.documentElement.scrollWidth <= document.documentElement.clientWidth, [...document.querySelectorAll('#apAsked button')].every(e => e.getBoundingClientRect().height >= 43.5)]), [true, true]);
+    await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps');
+    check('pitch: the failed one says why', /Asana is busy/.test(await text(p, '#apSteps')), true);
+    await p.click('#apAgain');
+    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 2, 0]);
+    await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');
+    check('pitch: the waiting one is followed to its page, then leaves the list', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask)), ['a2']);
+    await t.ctx.close();
+
+    // the switch can't be read: said, never a page with the choice just missing
+    for (const how of ['slow', 'down']) {
+      t = await open(browser, { sw: ON_ALL, pitch: PON, member: NYC, switchDown: how }); await t.page.waitForSelector('#apGo');
+      check('pitch: the switch is ' + how + ': the page says it could not check', [/^Couldn't check whether a listing or a pitch can be added/.test(await text(t.page, '#apUnsure')), (await goState(t.page))[1]], [true, 'Make the folder']);
+      await t.ctx.close();
+    }
 
     // New Jersey: the town
     await go({ member: OWNER }, { market: 'NJ' }); await p.fill('#apAddress', '12 Elm St'); await p.selectOption('#apLead', { index: 1 });

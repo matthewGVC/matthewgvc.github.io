@@ -157,13 +157,13 @@
      of its own and nothing to check against Elliman (decisions 21 and 72) */
   function ellimanOnly(row) { return !!(row && row.dev_project_id) && !row.asana_gid; }
 
-  /* archived, pitched and never listed: a pitch we didn't win ("Pitch lost"). Only the dates decide:
-     an old archived deal with no dates at all stays a past deal. Milestones are { key: { on, planned } };
-     an older row may keep a bare date */
+  /* archived and never listed, and a pitch: a pitch we didn't win ("Pitch lost"). It is one when it was pitched, or when Asana archived it
+     (stage_source 'Asana'): only a pitch lost is ever archived that way, so one lost with no date, or before its day, counts too. A deal
+     archived by hand with no dates stays a past deal. Milestones are { key: { on, planned } }; an older row may keep a bare date */
   function lostPitch(row) {
     function reached(m) { return typeof m === 'string' ? !!m : !!(m && m.on && !m.planned); }
     var ms = (row && row.milestones) || {};
-    return !!row && row.stage === 'Archived' && reached(ms.pitchedOn) && !reached(ms.listedOn);
+    return !!row && row.stage === 'Archived' && (reached(ms.pitchedOn) || (row.stage_source || row.stageSource) === 'Asana') && !reached(ms.listedOn);
   }
 
   /* the deal a row opens: a live one, a sale before a rental, then the newest; with

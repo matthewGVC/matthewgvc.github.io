@@ -21,6 +21,8 @@
                                        .pitch on the answer: the ones of them where a pitch can be added too ('start-pitch', the same read).
                                        send() carries startListing and pointPerson to the row only when the page passes them,
                                        which it does only for a market this names
+                                       .unsure on the answer: the read failed, so nobody knows (unsure() is that answer, for a page that stops waiting)
+     GVC_FOLDER_ASK.unfinished(markets) → Promise<request[]>: listings and pitches asked for there in the last two days and not there yet
      GVC_FOLDER_ASK.open(req)        → true while waiting or working
      GVC_FOLDER_ASK.stateWord(req)   → "Waiting to be made" · "Making the folder" · "Made" · "Not made"
      GVC_FOLDER_ASK.freshState(req, earlier) → a fresh request's state line, [said first, the rest]; null for any other request and
@@ -87,7 +89,22 @@
         on.pitch = FR().startMarkets(of(FR().PITCH_KIND)).filter(function (c) { return on.indexOf(c) !== -1; });
         on.paused = on.length || !row ? [] : FR().startMarkets(row, row.checked_at);   // switched on there, but the desktop app has gone quiet
         return on;
-      }, function () { return []; });
+      }, function () { return unsure(); });
+  }
+  function unsure() { var none = []; none.unsure = true; return none; }   // the switch could not be read: the page says so, and never just leaves the choice out
+  /* the listings and pitches asked for in these markets in the last two days that are not there yet, newest first: waiting, being made, or failed with
+     nothing asked for that home since. → Promise<requests[]>, [] when it can't be read */
+  var ASKED_MS = 2 * 24 * 60 * 60 * 1000;
+  function unfinished(markets) {
+    var since = Date.now() - ASKED_MS, seen = {};
+    if (!markets.length) return Promise.resolve([]);
+    return P().call('/rest/v1/folder_requests?start_listing=is.true&market=in.(' + markets.join(',') + ')&asked_at=gte.' + new Date(since).toISOString() + '&select=*&order=asked_at.desc&limit=30').then(function (rows) {
+      return (rows || []).filter(function (r) {
+        var k = [r.market, r.type, FR().tidy(r.address), FR().tidy(r.unit), FR().tidy(r.town)].join('|').toLowerCase(), first = !seen[k];
+        seen[k] = true;
+        return first && r.start_listing === true && markets.indexOf(r.market) !== -1 && Date.parse(r.asked_at) >= since && (open(r) || r.status === 'failed');
+      });
+    }, function () { return []; });
   }
   function backMarkets() {
     var SM = global.GVC_STAGE_MOVES, codes = global.GVC_MARKETS.CODES.filter(function (c) { return SM.switchKind(c); });
@@ -117,5 +134,5 @@
       throw e;
     });
   }
-  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, backMarkets: backMarkets, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK };
+  global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, unsure: unsure, unfinished: unfinished, backMarkets: backMarkets, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK };
 })(window);

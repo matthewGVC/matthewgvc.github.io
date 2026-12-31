@@ -553,9 +553,12 @@ async function writeRun(o, sr, out, now) {
     if (p.stage === 'Pitch' && stage === 'Off market') {
       patch.stage = 'Archived'; patch.stage_source = 'Asana';
       changes.push(log(own, 'stage', 'Pitch', 'Archived', 'Pitch lost'));
-    } else if (p.stage === 'Archived' && p.stage_source === 'Asana' && ACTIVE.indexOf(stage) !== -1) {
+    } else if (p.stage === 'Archived' && p.stage_source === 'Asana' && (stage === 'Pitch' || ACTIVE.indexOf(stage) !== -1)) {
       patch.stage = stage;
       changes.push(log(own, 'stage', 'Archived', stage, 'Pitch back in Asana'));
+    } else if (stage === 'Pitch' && p.stage === 'Prep' && !link && p.stage_source === 'Asana') {   // "We won it" was a mistake: back in Leads in Asana, back to a pitch here
+      patch.stage = 'Pitch';
+      changes.push(log(own, 'stage', 'Prep', 'Pitch', 'Back in Leads in Asana'));
     } else if (stage && stage !== 'Pitch' && p.stage !== 'Archived' && p.stage !== stage) {
       patch.stage = stage; patch.stage_source = 'Asana';
       changes.push(log(own, 'stage', p.stage || null, stage));

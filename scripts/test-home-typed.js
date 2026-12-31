@@ -41,6 +41,17 @@ check('...and a street that only looks like one is left alone', ['200 E 57 N', '
 check('...and one home however it is written', ADDR.unitKey('18/19E') === ADDR.unitKey('18-19E') && ADDR.unitKey('45 A') === ADDR.unitKey('45A'), true);
 check('...and not when the Unit box is filled', FR.homeTyped({ address: '435 E57 12B', unit: '8F' }).maybe, null);
 check('readings: one home, or both it could be', [FR.readings({ address: '1 Test St #4A' }).length, FR.readings({ address: '1 Test St 4A' }).map(h => h.address + '|' + ADDR.unitKey(h.unit))], [1, ['1 Test St 4A|', '1 Test St|4A']]);
+const UNITS = ['PH A', 'PH-A', 'PHB', 'Penthouse A', 'Townhouse', 'TH', 'Maisonette', 'Duplex', 'Garden Apt', 'Ground Floor', 'Basement', '10th Floor', 'Residence 6A', 'Apt 3G', '#3G', '3F-G', '(3G)', '3G,', '5C East'];
+check('every way a unit is written is one the task\'s name gives back, so none is refused after the press', UNITS.filter(u => { const h = FR.homeTyped({ address: '99 W13', unit: u }); return !FR.readsBack(h) || ADDR.splitName(h.address + ' - ' + h.unit).town; }), []);
+check('...and one that is not says so before it', ['Rear Left', 'Carriage'].map(u => FR.readsBack(FR.homeTyped({ address: '99 W13', unit: u }))), [false, false]);
+check('...with no unit there is nothing to read back', FR.readsBack(FR.homeTyped({ address: '99 W13' })), true);
+check('a pasted address loses its city, state and zip', ['99 West End Avenue, New York, NY 10024', '99 West End Avenue, New York, NY 10024, USA', '99 West End Avenue, New York', '99 West End Avenue, Manhattan NY 10024-1234', '99 West End Avenue,'].map(a => T(a, '3G')),
+  Array(5).fill(['99 West End Avenue', '3G', '']));
+check('...and keeps the unit in it', ['99 West End Avenue #3G, New York, NY 10024', '99 West End Avenue, 3G, New York, NY', '99 West End Avenue, 3G, New York', '99 West End Avenue, Apt 3G, New York, NY 10024'].map(a => T(a)), Array(4).fill(['99 West End Avenue', '3G', '']));
+check('...or asks about it', maybe('99 West End Avenue 3G, New York, NY 10024'), ['99 West End Avenue', '3G']);
+check('...and its town goes to the town, never over one typed', [T('12 Elm St, Rumson, NJ 07760'), T('12 Elm St, Red Bank, New Jersey'), T('12 Elm St, Rumson, NJ', '', 'Wall'), T('200 E Test Rd, Boca Raton, FL 33432', '4')],
+  [['12 Elm St', '', 'Rumson'], ['12 Elm St', '', 'Red Bank'], ['12 Elm St', '', 'Wall'], ['200 E Test Rd', '4', 'Boca Raton']]);
+check('...and a comma that is no city is left alone', T('12 Elm St, Brick'), ['12 Elm St, Brick', '', '']);
 check('nothing typed', T('', '', ''), ['', '', '']);
 
 failures.forEach(f => console.log('FAIL ' + f));

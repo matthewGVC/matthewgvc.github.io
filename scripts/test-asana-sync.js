@@ -1036,6 +1036,14 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   check('PD a lost pitch that Asana moves to Prep comes back at Prep', [dPD.T.properties.length, pdJob(dPD, 'g-pd8').id === idPD8, pdJob(dPD, 'g-pd8').stage,
     pdJob(dPD, 'g-pd8').stage_source, asanaNotes(dPD, idPD8).filter(c => c.field === 'stage').slice(-1).map(c => [c.old_value, c.new_value, c.note])],
     [1, true, 'Prep', 'Asana', [['Archived', 'Prep', 'Pitch back in Asana']]]);
+  await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead')]);
+  check('PD "We won it" by mistake: back in Leads in Asana, back to a pitch here', [pdJob(dPD, 'g-pd8').stage, asanaNotes(dPD, idPD8).filter(c => c.field === 'stage').slice(-1).map(c => [c.old_value, c.new_value, c.note])], ['Pitch', [['Prep', 'Pitch', 'Back in Leads in Asana']]]);
+  await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Graveyard')]);
+  await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead')]);
+  check('PD a lost pitch whose seller comes back: back in Leads in Asana, an open pitch here', [dPD.T.properties.length, pdJob(dPD, 'g-pd8').stage, pdJob(dPD, 'g-pd8').stage_source], [1, 'Pitch', 'Asana']);
+  dPD = pdDb({ properties: [deal('p-pd8b', 'g-pd8b', { address: '8 Oak Ln', city: 'Rumson' }, { stage: 'Archived', stage_source: 'Matt' }), deal('p-pd8c', 'g-pd8c', { address: '6 Oak Ln', city: 'Rumson' }, { stage: 'Live', stage_source: 'Asana' })] });
+  await pdApply(dPD, [pdTask('g-pd8b', '8 Oak Ln, Rumson', 'Lead'), pdTask('g-pd8c', '6 Oak Ln, Rumson', 'Lead')]);
+  check('PD one Matt archived stays archived in Leads, and a listing on the market is never a pitch', [pdJob(dPD, 'g-pd8b').stage, pdJob(dPD, 'g-pd8c').stage], ['Archived', 'Live']);
   dPD = pdDb({ properties: [deal('p-pd9', 'g-pd9', { address: '9 Oak Ln', city: 'Rumson' }, { stage: 'Archived', stage_source: 'Matt' })] });
   await pdApply(dPD, [pdTask('g-pd9', '9 Oak Ln, Rumson', 'In Prep to List')]);
   check('PD a deal Matt archived stays archived at Prep in Asana', [pdJob(dPD, 'g-pd9').stage, pdJob(dPD, 'g-pd9').stage_source], ['Archived', 'Matt']);

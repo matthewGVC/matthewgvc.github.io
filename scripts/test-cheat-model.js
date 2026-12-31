@@ -416,6 +416,7 @@ const ROWS = [deal('9 Zed Plaza 2A', 'Live'), deal('100 Alpha Court 4B', 'In con
 check('pick: NYC deals Prep through In contract, by name (numbers in order), no pitches, NJ or FL', C.pick(ROWS).map(r => r.label), ['5 Mid St 3C', '9 Zed Plaza 2A', '20 Alpha Court 1A', '100 Alpha Court 4B']);
 check('pick with the switch: the closed ones too, still NYC only, still no pitches', C.pick(ROWS, { closed: true }).map(r => r.label),
   ['1 Sold Row 1', '2 Rented Row 2', '3 Off Row 3', '4 Archive Row 4', '5 Mid St 3C', '9 Zed Plaza 2A', '20 Alpha Court 1A', '100 Alpha Court 4B']);
+check('pick with the switch: a pitch we didn\'t win was never a listing', C.pick([{ slug: 'lost', stage: 'Archived', stage_source: 'Asana', market: 'NYC', milestones: {} }, { slug: 'kept', stage: 'Archived', stage_source: 'Matt', market: 'NYC', milestones: {} }], { closed: true }).map(r => r.slug), ['kept']);
 check('pick keeps the rows themselves and does not reorder the input', [C.pick(ROWS)[0] === ROWS[3], ROWS[0].label], [true, '9 Zed Plaza 2A']);
 check('pick of nothing is nothing', [C.pick(null), C.pick([]), C.pick([null])], [[], [], []]);
 check('pick falls back to the slug when a deal has no label', C.pick([{ slug: 'b-slug', stage: 'Live', market: 'NYC' }, { slug: 'a-slug', stage: 'Live', market: 'NYC' }]).map(r => r.slug), ['a-slug', 'b-slug']);

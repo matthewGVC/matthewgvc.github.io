@@ -131,6 +131,8 @@
   var pitchIn = [];
   // f.only: just the folder, in a market where a listing can be started (a building, or a home with no listing yet)
   var preview = false;   // the owner's View as: the page is drawn, nothing is asked for
+  // asked: listings and pitches asked for lately and not there yet, so one that waits or fails after the person has left is seen; unsure: the switch could not be read
+  var asked = [], unsure = false;
   var startOn = [], paused = [], known = { buildings: [], places: [], deals: [] }, slow = false;
   // the markets this person may ask in, and the ones where a listing off the market is brought back from its own page
   var mine = [], backOn = [];
@@ -150,7 +152,7 @@
   var EXISTS = /^(That listing already exists|This address is already a pitch)/;   // asana-write.js's own words
   // what a screen reader is told beside each of a listing ask's lines (the dot says it to the eye)
   var SAID = { done: 'Done', doing: 'In progress', wait: 'Waiting', failed: 'Not made' };
-  var SLOW = 'This is taking longer than usual. It will finish on its own, within half an hour; look in Resell then.', STILL = ' is still being made. Give it a few minutes.';
+  var SLOW = 'This is taking longer than usual. You can leave; this page shows where it stands when you come back.', STILL = ' is still being made. Give it a few minutes.';
 
   function gate(title, text, button) {
     $('form').hidden = true; $('gate').hidden = false;
@@ -297,22 +299,35 @@
   function ready(w, s) { return !preview && !!w.path && !s && !unitAsk() && (!starting() || (!!f.lead && !noTown())); }
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.maybe ? 'maybe' : ''; }
+  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.maybe ? 'maybe' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
+    if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse.</p>';
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
   function needWord(w, s) { return pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? 'Settle the unit first.' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
+  /* what was asked for and isn't there yet: each opens to where it stands */
+  function askedHtml() {
+    if (!asked.length) return '';
+    return '<div class="ap-row" id="apAsked"><span class="lbl" id="apAskedL">Asked for, not there yet</span><div class="ap-sug-list" role="group" aria-labelledby="apAskedL">' + asked.map(function (r) {
+      return '<button class="b ghost" type="button" data-ask="' + esc(r.id) + '">' + esc(r.address + (r.unit ? ', ' + r.unit : '') + ' · ' + (FR.isPitch(r) ? 'Pitch' : 'Listing') + ', ' + (r.status === 'failed' ? 'not finished' : r.status === 'working' ? 'being added' : 'waiting')) + '</button>'; }).join('') + '</div></div>';
+  }
+  // the request on screen, as it stands now, in that list
+  function keepAsked() {
+    if (!req || req.start_listing !== true) return;
+    asked = asked.filter(function (r) { return r.id !== req.id; });
+    if (ASK.open(req) || req.status === 'failed') asked.unshift(req);
+  }
   function formHtml() {
     var w = plan(), needTown = townAsked(), on = starting(), pitch = pitching(), house = on && MK.townMatters(f.market), s = stopNow(), ways = waysHtml(s), here = !!(s && s.listing);
     if (canStart()) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         mine.map(function (c) { return '<button type="button" id="apMkt' + c + '" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
-    var what = !canStart() ? (!onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings and pitches are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for only a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
+    var what = !canStart() ? (unsure ? '<p class="ap-need" id="apUnsure">Couldn\'t check whether a listing or a pitch can be added right now. Reload this page to try again. You can still ask for only a folder.</p>' : !onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings and pitches are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for only a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
         '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + (!f.only && !pitch) + '">A new listing</button>' +
         (canPitch() ? '<button type="button" id="apWhatPitch" data-only="" data-pitch="1" aria-pressed="' + pitch + '">A pitch</button>' : '') + '<button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Only a Drive folder</button></div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
@@ -325,13 +340,13 @@
     var error = '<p class="ap-err" id="apErr" role="alert" tabindex="-1">' + esc(sure ? '' : err) + '</p></div>';
     var box = '<div class="ap-here' + (here ? ' on' : '') + '" id="apHere"><p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div id="apFresh">' + ways + '</div></div>';
     if (!on) {
-      return '<div class="ap-form">' + market + what + type + address + hint + town + (canStart() ? box : '') + '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '>' + where +
+      return '<div class="ap-form">' + askedHtml() + market + what + type + address + hint + town + (canStart() ? box : '') + '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '>' + where +
         '<div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('folder') + 'Make the folder</button>' + PRE() + '</div></div>' + error;
     }
     var people = f.market ? leads() : [];
     if (f.lead && !people.some(function (a) { return a.id === f.lead; })) f.lead = '';
     // everything that decides whether the property is already here comes first; then that answer; then, only when it isn't, what starts a listing
-    return '<div class="ap-form">' + market + what + type + address +
+    return '<div class="ap-form">' + askedHtml() + market + what + type + address +
       '<p class="ap-hint" id="apHow"' + (here ? ' hidden' : '') + '>' + (house ? 'Start with the street number, like 12 Elm St. Leave Unit blank for a house.' : 'Start with the street number, like 153 E57. Leave Unit blank for a house or a whole building.') + '</p>' +
       '<div class="ap-sug" id="apSug"' + (here ? ' hidden' : '') + '>' + sugHtml() + '</div>' + town +
       box + '<p class="ap-need" id="apBack">' + backHtml(s) + '</p>' +
@@ -480,6 +495,12 @@
     var box = $('form');
     box.addEventListener('click', function (e) {
       var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]'), wh = e.target.closest('[data-only]'), sg = e.target.closest('[data-sug]');
+      var aq = e.target.closest('[data-ask]'), old = aq && asked.filter(function (r) { return String(r.id) === aq.dataset.ask; })[0];
+      if (old) {   // the form holds what was asked for too, so Try again starts from it
+        req = old; slow = false; copied = ''; err = ''; split = '';
+        Object.assign(f, { market: old.market, type: old.type, address: old.address, unit: old.unit || '', town: old.town || '', lead: old.point_person || '', only: false, pitch: FR.isPitch(old), on: old.pitch_on || '' });
+        paint(); land(); follow(); return;
+      }
       if (m) { f.market = m.dataset.mkt; err = ''; paint(); return; }
       if (t) { f.type = t.dataset.type; err = ''; paint(); return; }
       if (wh) { f.only = !!wh.dataset.only; f.pitch = !!wh.dataset.pitch; err = ''; paint(); return; }
@@ -498,6 +519,7 @@
       }
       if (e.target.closest('#apAgain')) {
         var failed = req && req.status === 'failed';
+        keepAsked();
         if (timer) { clearInterval(timer); timer = null; }
         req = null; freshFor = null; copied = ''; slow = false;
         if (!failed) f.address = f.unit = f.town = f.lead = f.on = split = '';
@@ -579,22 +601,23 @@
     if (!f.market && me.market && mine.indexOf(me.market) !== -1) f.market = me.market;
     $('gate').hidden = true; $('form').hidden = false;
     var draw = function () { paint(); if (!wired) { wired = true; wire(); } };
+    unsure = !!(markets && markets.unsure);
     startOn = (markets || []).filter(function (c) { return mine.indexOf(c) !== -1; });
     pitchIn = (markets && markets.pitch || []).filter(function (c) { return startOn.indexOf(c) !== -1; });
     paused = (markets && markets.paused || []).filter(function (c) { return mine.indexOf(c) !== -1; });
-    if (!startOn.length) return draw();
+    if (!startOn.length && !paused.length) return draw();
     head();
     GVC_SKEL.show($('form'), 'line', 4);
-    return Promise.all([readKnown(), ASK.backMarkets().then(function (b) { backOn = b; })]).then(function () { GVC_SKEL.done($('form')); draw(); });
+    return Promise.all([ASK.unfinished(startOn.concat(paused)).then(function (a) { asked = a; })].concat(startOn.length ? [readKnown(), ASK.backMarkets().then(function (b) { backOn = b; })] : [])).then(function () { GVC_SKEL.done($('form')); draw(); });
   }
   function load() {
     return P.whoAmI().then(function (me) {
       if (me && me.checkFailed) return gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK);
       me = me || { role: null };
       // the switch is one small read, made only once the person is known to be someone who may ask (a person who is
-      // refused makes no read); if it is slow or fails the page is the folder-only one
+      // refused makes no read); if it is slow or fails the page is the folder-only one, and says it couldn't check
       if (!GVC_SEES.can(me, 'folders')) return show(me, []);
-      return Promise.race([ASK.startSwitch(), new Promise(function (ok) { setTimeout(function () { ok([]); }, 2500); })])
+      return Promise.race([ASK.startSwitch(), new Promise(function (ok) { setTimeout(function () { ok(ASK.unsure()); }, window.__switchWaitMs || 6000); })])
         .then(function (markets) { return show(me, markets); });
     }, function () { gate('Couldn\'t check your account', GVC_SHELL.CANT_CHECK); });
   }

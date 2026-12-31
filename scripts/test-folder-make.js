@@ -770,6 +770,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const row = stage => ({ properties: [{ id: 'px', asana_gid: 'gx', market: 'NYC', side: 'list', stage, kind: 'sale', place_id: null, drive_folder: null, folder_state: 'unlinked', version: 1, core: { address: '1 Test Street', unit: '4A' } }] });
       check('pitch: the home is a pitch here already, or a listing already: said in words, nothing made', [await has(P(), { T: row('Pitch') }), await has(P(), { T: row('Live') }), await has(REQ(), { T: row('Pitch') })],
         [['failed', S.pitch, null, 0, 0], ['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0, 0]]);
+      check('pitch: its task is in Leads but Matt archived it here: said, and never "ready"', await has(P(), { T: { properties: [Object.assign(row('Archived').properties[0], { asana_gid: 'gl', stage_source: 'Matt' })] }, asana: { open: { sec0: [lead('gl', '1 Test St - 4A')] } } }),
+        ['failed', 'Its task is in Asana, but this pitch was archived here. Ask Matt to bring it back.', 'gl', 0, 0]);
       check('pitch: a task made in Leads by hand a moment ago, not read yet, is taken, spelled another way too', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test Street - 4A')] } } })], [['done', null, 'gl', 0, 0]]);
       check('pitch: never beside one it can\'t read: the unit unmarked, or its sides blank', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St 4A')] } } }), await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A', { custom_fields: [] })] } } })],
         [['failed', S.unclear, null, 0, 0], ['failed', S.unclear, null, 0, 0]]);

@@ -501,10 +501,10 @@
     if (on && $('apHow')) $('apHow').hidden = here;
     if (on && $('apInside')) $('apInside').textContent = go.note;
     if ($('apStop') && $('apStop').innerHTML !== stopHtml(s)) $('apStop').innerHTML = stopHtml(s);
-    if ($('apFresh')) $('apFresh').innerHTML = ways;
+    if ($('apFresh') && $('apFresh').dataset.was !== ways) { $('apFresh').innerHTML = ways; $('apFresh').dataset.was = ways; }   // as typed here, not as the browser writes it back
     if ($('apHere')) $('apHere').classList.toggle('on', here);
     if ($('apRest')) $('apRest').hidden = here;
-    if (on && $('apBack')) $('apBack').innerHTML = backHtml(s);
+    var bk = on && $('apBack') ? backHtml(s) : ''; if (on && $('apBack') && $('apBack').dataset.was !== bk) { $('apBack').innerHTML = bk; $('apBack').dataset.was = bk; }
     if (on && $('apNeed')) $('apNeed').textContent = needWord(w, s);
     if (g) g.disabled = !ready(w, s);
   }
@@ -622,23 +622,23 @@
       refresh();
       // Town shows or hides only with the market and type, never while typing, so focus stays put
     });
-    // Leaving the box is what asks. Left by pressing a button (a suggestion, Start a fresh folder), the page is drawn again only once that press
-    // has landed: a button moved or redrawn under the mouse loses its press. Listened for as focusout too: a letter typed and taken out again is no change
-    var pressing = false, waiting = null;
+    // Leaving the box is what asks. Left by a press (a suggestion, Open the listing, Add), the page is drawn again only once that press has landed:
+    // a button moved or replaced under the mouse or finger loses it. A press has landed at its click, never when the finger lifts: on a phone the box
+    // is left after that. One let go elsewhere has no click, so it is over a moment later. focusout too: a letter typed and taken out again is no change
+    var press = 0, presses = 0, waiting = null;
     function left(id) {
-      if (!$('apAddress')) return;
       var asks = typing; typing = false;
+      if (busy || !$('apAddress')) return;
       if (settle()) { refresh(); if (id === 'apAddress' && f.unit) moved = Date.now(); } else if (asks) refresh();
     }
-    box.addEventListener('pointerdown', function (e) { var b = e.target.closest('button'); pressing = !!b && b.id !== 'apGo'; });
-    ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () {
-      pressing = false;
-      if (waiting) { var id = waiting; waiting = null; setTimeout(function () { left(id); }, 0); }
-    }); });
+    function landed(n) { if (press !== n) return; press = 0; var id = waiting; waiting = null; if (id) left(id); }
+    document.addEventListener('pointerdown', function (e) { press = e.target.closest && e.target.closest('button, a, label') ? ++presses : 0; if (!press) landed(0); }, true);   // a box takes its press at once: Unit is filled before it is reached
+    document.addEventListener('click', function () { var n = press; if (n) setTimeout(function () { landed(n); }, 0); }, true);
+    ['pointerup', 'pointercancel'].forEach(function (k) { document.addEventListener(k, function () { var n = press; if (n) setTimeout(function () { landed(n); }, 500); }, true); });
     ['change', 'focusout'].forEach(function (k) { box.addEventListener(k, function (e) {
       var id = e.target.id;
       if ((id !== 'apAddress' && id !== 'apUnit') || (k === 'focusout' && !typing)) return;
-      if (pressing) waiting = id; else left(id);
+      if (press) waiting = id; else left(id);
     }); });
     // going to the Unit box is what moved the unit there: it is selected, so typing it again replaces it and never makes "9Z4A"
     ['focusin', 'click'].forEach(function (k) { box.addEventListener(k, function (e) { if (e.target.id === 'apUnit' && Date.now() - moved < 1000) e.target.select(); }); });

@@ -26,7 +26,7 @@ const NYC = { name: 'Ayuen', initials: 'AG', role: 'ops', market: 'NYC' };
 
 async function open(browser, opts) {
   opts = opts || {};
-  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : process.env.SHOTW ? { viewport: { width: +process.env.SHOTW, height: 900 } } : {}));
+  const ctx = await browser.newContext(Object.assign(process.env.SHOTS ? { deviceScaleFactor: 2 } : {}, opts.touch ? { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } : opts.phone ? { viewport: { width: 375, height: 812 } } : opts.viewport ? { viewport: opts.viewport } : process.env.SHOTW ? { viewport: { width: +process.env.SHOTW, height: 900 } } : {}));
   if (!opts.plain) await ctx.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
@@ -251,7 +251,9 @@ function part(n) {
     return p.inputValue('#apLead');
   };
   const lines = p => p.$$eval('#apSteps li', e => e.map(x => x.dataset.state + ':' + x.querySelector('.ap-step').textContent));
-  const put2 = async (p, a) => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return p.inputValue('#apTown').catch(() => null); };
+  const put2 = async (p, a) => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return townIn(p); };
+  // the Town box's words, or null where there is no box (inputValue would wait 30 s for one)
+  const townIn = p => p.evaluate(() => { const b = document.getElementById('apTown'); return b ? b.value : null; });
   const goState = p => p.$eval('#apGo', b => [b.disabled, b.textContent.trim()]);
   // what a screen reader is told beside each line, and whether those words are kept off the screen without being hidden from it
   const said = p => p.$$eval('#apSteps [data-said]', e => e.map(x => x.textContent));
@@ -934,7 +936,7 @@ function part(n) {
 
     // a town in the address: New York shows the box only when one came with it; two different towns are asked about
     await go(); await p.selectOption('#apLead', { index: 1 }); const noBox = await p.$('#apTown');
-    const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await p.inputValue('#apTown').catch(() => null)]; };
+    const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await townIn(p)]; };
     const first = await put('12 Test Main St, Brooklyn, NY'); await p.fill('#apUnit', '');
     check('pitch: the borough goes when another address takes its place', [first, await put('153 E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 E57', null]]);
     check('pitch: a neighborhood before its borough is named, and it waits; taken out, it goes on', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), await text(p, '#apNeed'), (await goState(p))[0], await put('12 Test Main St, Apt 4A, Queens, NY'), await text(p, '#apUnitAsk'), (await goState(p))[0]],
@@ -943,7 +945,7 @@ function part(n) {
     check('pitch: "No, it\'s part of the address" is pressed once', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['99 Test Bedford Ave 3F', '']);
     await p.fill('#apUnit', ''); await put('200 Test Water St, Apt 5, Brooklyn, NY 11201');
     await p.fill('#apTown', 'Williamsburg'); await p.click('h1'); check('pitch: the borough can be changed in its box', [await p.inputValue('#apTown'), (await goState(p))[0]], ['Williamsburg', false]); await p.fill('#apTown', 'Brooklyn');
-    check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apTown').catch(() => null), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
+    check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await townIn(p), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps'); check('pitch: ...and it is asked for with it', t.writes.map(w => [w.address, w.unit, w.town]), [['200 Test Water St', '5', 'Brooklyn']]);
     await t.ctx.close();
     await go(); await p.selectOption('#apLead', { index: 1 }); await put('301 W 57th St, 45 A'); await p.click('#apUnitYes');
@@ -953,6 +955,26 @@ function part(n) {
     await p.fill('#apUnit', ''); await put('99 W13 (3G)');
     check('pitch: a unit in brackets is not called a house', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['Only the street goes in the address, and (3G) isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out.', true]);
     await t.ctx.close();
+    // a press made straight from the Address box lands, by mouse and by finger, though leaving the box asks something that moves the page
+    for (const touch of [false, true]) {
+      const how = touch ? 'a tap' : 'a click', hit = async q => { const b = await p.$eval(q, e => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); if (touch) await p.touchscreen.tap(b[0], b[1]); else { await p.mouse.move(b[0], b[1]); await p.mouse.down(); await p.waitForTimeout(80); await p.mouse.up(); } await p.waitForTimeout(150); };
+      const seat = async o => { t = await open(browser, Object.assign({ sw: ON_ALL, pitch: 'on:NYC,NJ,FL', member: NYC, buildings: BUILDINGS, places: PLACES, touch }, o)); p = t.page; await p.click('#apWhatPitch'); await p.selectOption('#apLead', { index: 1 }); };
+      await seat(); await p.focus('#apAddress'); await p.keyboard.type('1 Test'); await hit('#apSug button');
+      check('pitch: ' + how + ' on a suggestion lands the first time', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['1 Test St', '']);
+      await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('#apWhatNew');
+      check('pitch: ' + how + ' on what to add lands, and the question is there after it', [await p.getAttribute('#apWhatNew', 'aria-pressed'), (await text(p, '#apUnitAsk')).slice(0, 26)], ['true', 'Is 235 Test Amsterdam only']);
+      await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('h1');
+      check('pitch: ' + how + ' away from the form asks too', (await text(p, '#apUnitAsk')).slice(0, 26), 'Is 235 Test Amsterdam only');
+      if (!touch) {
+        await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Columbus'); const w = await p.$eval('#apWhatPitch', e => { const r = e.getBoundingClientRect(); return [r.left + 9, r.top + 9]; });
+        await p.mouse.move(w[0], w[1]); await p.mouse.down(); await p.mouse.move(w[0], 2); await p.mouse.up(); await p.waitForTimeout(700);
+        check('pitch: a press let go somewhere else is over, and the question comes', (await text(p, '#apUnitAsk')).slice(0, 25), 'Is 235 Test Columbus only');
+      }
+      check('pitch: ' + how + ': no errors', t.errors, []); await t.ctx.close();
+      await seat({ props: [deal({ id: 'op', stage: 'Pitch' })] }); await p.fill('#apUnit', '4A'); await p.focus('#apAddress'); await p.keyboard.type('1 Test St'); await p.waitForSelector('#apOpenIt');
+      await p.route('**/workspace/job/**', r => r.fulfill({ contentType: 'text/html', body: '<h1>the listing</h1>' })); await hit('#apOpenIt'); await p.waitForTimeout(300);
+      check('pitch: ' + how + ' on Open lands the first time', /\/job\/\?listing=slug-op$/.test(p.url()), true); await t.ctx.close();
+    }
     // what isn't surely a street or a unit is asked about once, and Yes is an answer
     await go(); await p.selectOption('#apLead', { index: 1 });
     const seen = async () => [await text(p, '#apUnitAsk'), (await goState(p))[0]];
@@ -1002,7 +1024,7 @@ function part(n) {
     check('pitch: the failed one says why', /Asana is busy/.test(await text(p, '#apSteps')), true);
     await p.click('#apAgain');
     check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 4, 0]);
-    check('pitch: ...with its borough, in a box that can be seen', await p.inputValue('#apTown').catch(() => null), 'Brooklyn');
+    check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
     for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
       check('pitch: ' + what + ' opened from the list has a way back, to an empty form', [back, await p.inputValue('#apAddress'), t.writes.length], ['Back to the form', '', 0]);

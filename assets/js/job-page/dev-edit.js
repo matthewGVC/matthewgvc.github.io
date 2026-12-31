@@ -121,12 +121,15 @@
   }
   /* an ask about a step that is finished or gone since: or has smaller steps under it now: it has no row of its own, so it is said here, by name */
   function lost(ctx) {
-    return !st.read ? '' : st.rows.filter(function (a) { var t = task(ctx, a.task_gid); return a.kind === 'dates' && newest(keyOf(a)) === a && (!t || t.completed || parent(ctx, t)); }).map(function (a) { return standing(ctx, keyOf(a), a.label); }).join('');
+    if (!st.read) return '';
+    var x = st.refused, on = x && x.name && refusal() ? task(ctx, x.key) : null, own = x && x.name && refusal() && (!on || on.completed || parent(ctx, on)) ? line('<span class="st-bad">' + ctx.esc(x.name + '. ' + refusal()) + '</span>', 'alert', ctx.esc(x.key)) : '';
+    return own + st.rows.filter(function (a) { var t = task(ctx, a.task_gid); return a.kind === 'dates' && newest(keyOf(a)) === a && (!t || t.completed || parent(ctx, t)); }).map(function (a) { return standing(ctx, keyOf(a), a.label); }).join('');
   }
   function failed(a) { return a.status === 'failed' && age(a.done_at || a.asked_at) < DAY; }
   /* in the card's heading, which shows while the card is folded (a phone starts that way) */
   // never "not saved": one Asana didn't answer may have gone through, and the line under the step says which it was
-  function headNote(ctx) { return known(ctx) && (st.refused && st.msg[st.refused] || st.rows.some(function (a) { return a.kind !== 'house' && newest(keyOf(a)) === a && failed(a); })) ? 'A change to check. ' : ''; }
+  function refusal() { return st.refused && st.msg[st.refused.key] || ''; }
+  function headNote(ctx) { return known(ctx) && (refusal() || st.rows.some(function (a) { return a.kind !== 'house' && newest(keyOf(a)) === a && failed(a); })) ? 'A change to check. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
@@ -175,9 +178,9 @@
   }
   function isNewer(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result && b.error === D().SAY.changed; }
 
-  function begin(ctx, redraw) {
+  function begin(ctx, redraw, tries) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
-    var mine = st = { row: d, sw: null, rows: [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, refused: kept.refused || null, houses: null, lines: null };
+    var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, refused: kept.refused || null, houses: null, lines: null };
     Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&or=(asked_at.gte.' + since + ',done_at.gte.' + since + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=100'),
       call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1'),
       nj ? call('/rest/v1/properties?or=(dev_project_id.eq.' + id + (d.house_listing_id ? ',id.eq.' + encodeURIComponent(d.house_listing_id) : '') + ')&select=id,side,stage,core,dev_project_id').then(null, none) : null,
@@ -205,7 +208,7 @@
       unread(ctx, mine.open);
       if (fresh.length && JP.redraw) JP.redraw(); else redraw();
       mine.rows.filter(going).forEach(function (a) { follow(ctx, redraw, a, !(age(a.asked_at) < D().WAIT_MS)); });
-    }, function () { /* unreadable: nothing to press, and the schedule reads as Asana was last read */ });
+    }, function () { if (tries !== 20) setTimeout(function () { if (st === mine) begin(ctx, redraw, (tries || 0) + 1); }, global.__stepPollMs || 15000); });   // unreadable: nothing to press, and the schedule reads as Asana was last read; tried again for five minutes
   }
   /* drawn again under someone's hands: a box being typed in keeps the focus, and its place in the text */
   function draw(redraw, whole) {
@@ -218,11 +221,11 @@
     var mine = st;
     client().wait(a, function () { return st === mine; }, late).then(function (b) {
       if (st !== mine) return;
-      if (late) { if (b) { mine.again = true; if (JP.redraw) JP.redraw(); } return; }   // another ask may have been made meanwhile: all of them are read again, in their order
       var ok = free();
-      if (!b) { redraw(); return follow(ctx, redraw, a, true); }   // ten minutes: standing() says to check Asana
+      if (!b) { if (!late) { redraw(); follow(ctx, redraw, a, true); } return; }   // ten minutes: standing() says to check Asana
       mine.rows = mine.rows.map(function (x) { return x.id === b.id ? b : x; });
       var key = keyOf(b);
+      if (mine.rows.some(function (x) { return x !== b && key !== 'add' && keyOf(x) === key && x.status === 'done' && Date.parse(x.done_at) > Date.parse(b.done_at); })) return redraw();   // a later save of the same step came back first: its dates stand
       if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
       if (b.kind === 'dates') unfold(b);
@@ -253,7 +256,7 @@
       if (st !== mine) { st.busy = false; if (st.open === key) st.open = null; st.again = true; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
       var ok = still(key); mine.busy = false; if (mine.open === key) mine.open = null; mine.rows.unshift(a); redraw(); land(key, ok); follow(ctx, redraw, a);   // another step's form opened meanwhile stays
     }, function (e) {
-      var ok = still(key); st.busy = false; st.msg[key] = D().said(e); st.refused = key;
+      var ok = still(key); st.busy = false; st.msg[key] = D().said(e); st.refused = { key: key, name: gid && (task(ctx, gid) || {}).name || '' };
       if (st !== mine) { if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile: said there
       redraw(); land(key, ok);
     });
@@ -262,8 +265,17 @@
   function wire(card, ctx, redraw, show) {
     if (!able(ctx)) return;
     showStep = show;
-    if (st.row !== ctx.row || st.again) return begin(ctx, redraw);
-    var $ = function (s) { return global.document.querySelector('#schedCard ' + s); }, to = function (s) { var x = $(s); if (x) x.focus(); };
+    var $ = function (s) { return global.document.querySelector('#schedCard ' + s); };
+    // what is typed is kept as it is typed: a redraw draws it again
+    [['#dvStart', 'start'], ['#dvDue', 'due'], ['#dvName', 'name'], ['#dvPlace', 'place']].forEach(function (x) {
+      var el = $(x[0]), key = st.open; if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function () {
+        var old = $('.dv-form [role="alert"]'); if (old) { delete st.msg[key]; old.remove(); }   // it was about what stood there before
+        if (st.draft[key]) st.draft[key][x[1]] = el.value;
+      });
+    });
+    // read again under an open form: what is typed meanwhile is kept, and Enter doesn't send the browser's own form
+    if (st.row !== ctx.row || st.again) { card.querySelectorAll('.dv-form').forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); }); return begin(ctx, redraw); }
+    var to = function (s) { var x = $(s); if (x) x.focus(); };
     var each = function (s, fn) { card.querySelectorAll(s).forEach(fn); };
     var opener = function (key) { return key === 'add' ? '#dvAdd' : /^house/.test(key) ? '#dvHouse' + key.slice(5) : '[data-date="' + CSS.escape(key) + '"]'; };
     var shut = function () { var key = st.open; st.open = null; delete st.draft[key]; delete st.msg[key]; redraw(); to(opener(key)); };
@@ -279,13 +291,6 @@
     each('[data-dv-no]', function (b) { b.addEventListener('click', shut); });
     if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); st.open = 'add'; hush(ctx); st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
     each('[data-house]', function (b) { b.addEventListener('click', function () { st.open = 'house' + b.dataset.house; delete st.msg[st.open]; redraw(); to('[data-dv-no]'); }); });
-    // what is typed is kept as it is typed: a redraw draws it again
-    [['#dvStart', 'start'], ['#dvDue', 'due'], ['#dvName', 'name'], ['#dvPlace', 'place']].forEach(function (x) {
-      var el = $(x[0]), key = st.open; if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function () {
-        var old = $('.dv-form [role="alert"]'); if (old) { delete st.msg[key]; old.remove(); }   // it was about what stood there before
-        if (st.draft[key]) st.draft[key][x[1]] = el.value;
-      });
-    });
     each('.dv-form', function (f) {
       f.addEventListener('submit', function (e) {
         e.preventDefault();

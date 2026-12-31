@@ -162,8 +162,8 @@
      answer about a last word that only may be a unit ("435 E57 12B"): 'yes', 'no', or '' until it is asked */
   var split = '', moved = 0;   // moved: when a unit last went from the address to its own box
   function home() {
-    var h = FR.homeTyped(MK.townMatters(f.market) || brought() ? f : { address: f.address, unit: f.unit });   // a town typed for another market is no New York home's
-    if (h.maybe && split === 'yes') { h.address = h.maybe.address; h.unit = h.maybe.unit; }
+    var h = FR.homeTyped(MK.townMatters(f.market) || brought() ? f : { address: f.address, unit: f.unit, type: f.type });   // a town typed for another market is no New York home's
+    if (h.maybe && split === 'yes') { h.address = h.maybe.address; h.unit = h.maybe.unit; h.extra = ''; h.mixed = false; }
     if (split) h.maybe = null;
     h.unit = h.unit.replace(/\s*\/\s*/g, '-');   // "18/19E": two homes joined, kept as 18-19E, since a folder's name can't hold a slash
     return h;
@@ -178,7 +178,7 @@
     var gone = brought() && !(came.own && townAsked()) && (houseNo(f.address) !== came.no || FR.homeTyped({ address: f.address }).city);
     if (gone) { f.town = ''; came = null; if ($('apTown')) $('apTown').value = ''; }
     var h = home();
-    if (h.clash || h.townClash || h.maybe || (h.extra && h.extra.charAt(0) !== '(') || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
+    if (h.clash || h.townClash || h.maybe || (h.extra && !FR.isHouse(h.extra)) || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
     if (h.town && !FR.tidy(f.town)) came = { town: h.town, no: houseNo(h.address) };
     f.address = h.address; f.unit = h.unit; f.town = h.town; split = '';
     [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
@@ -314,9 +314,8 @@
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
     if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
-    if (k === 'extra' && h.extra.charAt(0) === '(') return '<p class="ap-need">A house can\'t be started by its number from here yet. Ask Matt to add ' + esc(h.address) + '.</p>';
-    if (k === 'extra' && /^(?:rear|front|commercial|retail|store|office|studio|cottage|carriage house)$/i.test(h.extra)) return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.extra) + ' as a unit. If it has no other name, ask Matt.</p>';
-    if (k === 'extra') return '<p class="ap-need">Only the street goes in the address. Take out ' + esc(h.extra) + '.' + (townAsked() && !h.town ? ' If it\'s the town, put it in the Town box.' : '') + '</p>';
+    if (k === 'extra' && FR.isHouse(h.extra)) return '<p class="ap-need">A house can\'t be started by its number from here yet. Ask Matt to add ' + esc(h.address) + '.</p>';
+    if (k === 'extra') return '<p class="ap-need">' + esc(FR.extraSay(h.extra, townAsked() && !h.town)) + '</p>';
     if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse. If it has no other name, ask Matt.</p>';
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
@@ -528,6 +527,7 @@
       if (old) {   // the form holds what was asked for too, so Try again starts from it
         req = old; peek = true; slow = false; copied = ''; err = ''; split = '';
         Object.assign(f, { market: old.market, type: old.type, address: old.address, unit: old.unit || '', town: old.town || '', lead: old.point_person || '', only: false, pitch: FR.isPitch(old), on: old.pitch_on || '' });
+        came = f.town ? { town: f.town, no: houseNo(f.address), own: true } : null;   // a New York borough asked for is kept, and its box shows
         paint(); land(); follow(); return;
       }
       if (m) { f.market = m.dataset.mkt; err = ''; paint(); return; }

@@ -86,7 +86,7 @@
   }
   /* an address pasted with its city, state and zip: they come off, and the city is the town where nobody typed one (never New York City's or
      Manhattan's own names, which are no town to the rule; the other boroughs are in Asana's City/Hood list, so they stay the town). A piece with a digit in it is a unit, so it always stays */
-  var END = '(?:\\s*,?\\s*\\d{5}(?:-\\d{4})?)?(?:\\s*,?\\s*(?:USA|United States))?$';
+  var END = '(?:\\s*,?\\s*\\d{5}(?:-\\d{4})?)?(?:\\s*,?\\s*(?:USA|US|United States))?$';
   var CITY = new RegExp('^(\\d.*?\\S)\\s*,\\s*(new york(?: city)?|nyc|ny(?=\\s*,\\s*NY\\b)|manhattan|brooklyn|queens|(?:the )?bronx|staten island)(?:\\s*,?\\s*(?:NY|New York)\\.?)?' + END, 'i');
   var STATE = new RegExp('^(\\d.*?\\S)\\s*,\\s*([^,\\d]+?)\\s*,?\\s+(?:NY|NJ|FL|New Jersey|Florida)\\.?' + END, 'i');
   // "12 Elm St, NJ 07030" and "12 Elm St, Rumson 07760": a state or a zip on its own says no town
@@ -96,17 +96,25 @@
   var BOROUGHS = { brooklyn: 'Brooklyn', queens: 'Queens', bronx: 'Bronx', 'staten island': 'Staten Island' };
   // → { address, town }: what is left of it, and the town that came off its end
   function pasted(address) {
-    var a = address.replace(/[\s,;]+$/, ''), m = CITY.exec(a);
+    var whole = address.replace(/[\s,;]+$/, ''), a = whole.replace(/\bN\.\s?([YJ])\b\.?(?=[\s,]*(?:\d{5}(?:-\d{4})?)?$)/i, 'N$1'), m = CITY.exec(a);   // "N.J."
     if (m) return { address: m[1], town: BOROUGHS[m[2].toLowerCase().replace(/^the /, '')] || '', borough: true };
     m = STATE.exec(a);
     // "435 E57, PHB, NY 10022": what sits before the state is the unit, and no town was given
     if (m && (SPACED.test(m[2]) || BUILT.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: '' };
     if (m) return { address: m[1], town: m[2] };
     m = BARE.exec(a) || ZIP.exec(a);
-    return { address: m ? m[1] : a, town: '' };
+    return { address: m ? m[1] : whole, town: '' };
   }
   function twoTowns(said, town) { return !!said && !!town && !places().sameTown(said, town); }
-  function plainUnit(u) { return u.replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "(3G)", "3G,", "b"
+  function plainUnit(u) { return u.replace(/^(?:(?:apt|apartment|unit|suite|ste|residence|no)\b\.?\s*#?|#)\s*(?=\S)/i, '').replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "Unit A", "#3G", "(3G)", "3G,", "b"
+  // a unit's or a state's word still in what was read as the street: "30 E 85th St Maisonette A", "12 Elm St Rumson NJ". Nothing certain can be said of it, so it is asked about
+  var HELD = /^\d\S*\s+\S.*?\s((?:(?:apt|apartment|unit|suite|ste|residence|maisonette|penthouse|ph|floor|fl|basement|cellar)\b|#).*)$/i, STATED = /^(\d\S*\s+\S.*?)\s+((?:NY|NJ|FL)(?:\s+\d{5}(?:-\d{4})?)?)$/i;
+  var AFTER_STREET = /^\d\S*\s+(?:.*\s)?(?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|ter|terrace|way|cir|circle|pkwy|parkway)\.?\s+(?!of\s)(\S.*)$/i;
+  function held(street) {
+    var m = STATED.exec(street);
+    if (m) { var t = AFTER_STREET.exec(street); return t ? t[1] : m[2]; }
+    return (m = HELD.exec(street)) ? m[1] : '';
+  }
   /* does the name Asana gets ("99 W13 - PH A") read back as this home? One that doesn't ("Rear Left", or more than the street in the address) the desktop app would refuse after the press */
   function readsBack(h) {
     if (leftIn(addr().splitName(h.address), h.address)) return false;
@@ -119,13 +127,15 @@
   /* what was typed, read as a street, a unit and a town. A town moves to the Town box only where it can't be anything else: with its state or
      city after it, or right after a unit. Whatever else follows the street may be a neighborhood, a tower or a building's name: then nothing
      is moved and nothing is left out. It stays as it was typed, and what follows the street is named in `extra`, which the page and the desktop
-     app ask about. `mixed` says there is a unit too, there or in its box, which a folder has to be asked about as well.
+     app ask about. `mixed` says there is, or may be, a unit too, there or in its box, which a folder has to be asked about as well.
      → { address, unit, town, clash, townClash, extra, mixed, maybe, city } (city: a city or state came off its end) */
   function homeTyped(o) {
     o = o || {};
-    var raw = tidy(o.address), p = pasted(raw), typed = tidy(o.town);
+    var raw = tidy(o.address); if (o.type === 'rental') raw = raw.replace(/\s*\(\s*rental\s*\)/i, '');   // "99 W13 - 3G (Rental)", as Asana names one: the type says it
+    var p = pasted(raw), typed = tidy(o.town);
     var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: typed || p.town, clash: '', townClash: '', extra: '', mixed: false, maybe: null, city: p.address !== raw.replace(/[\s,;]+$/, '') };
     var asTyped = function (x) { return Object.assign(out, { address: raw, town: typed, maybe: null }, x); };
+    out.address = out.address.replace(/\b((?:apt|apartment|unit|suite|ste)\b\.?\s*#?|#)\s*(\d{1,4}|PH)\s+([A-Z])(?=\s*(?:,|$))/i, '$1 $2$3');   // "Apt 12 A"
     var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, left = s.town;
     // two different towns: the page and the desktop app both ask for one. "Astoria, Queens" with Astoria typed is one
     if (twoTowns(p.town, typed) && (!p.borough || twoTowns(left || p.town, typed))) return asTyped({ townClash: p.town });
@@ -135,9 +145,10 @@
     if (unit && out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
     var same = !!left && !!out.town && !twoTowns(left, out.town), move = !!unit && !!left && !out.town && !/\d/.test(left) && !BUILT.test(left);   // the town said twice; "12 Elm St, Unit 4, Brick"
     var rest = beyond(out.address, street, unit, same || move ? left : '');
+    if (!rest && !(!unit && !out.unit && mayBe(street))) rest = held(street);
     if (rest) {
       if (!unit && !out.unit && (m = mayBe(out.address)) && !beyond(m.address, m.address.split(',')[0], '', '')) out.maybe = m;   // "301 W 57th St, 45 A"
-      return out.maybe ? Object.assign(out, { extra: rest }) : asTyped({ extra: rest, mixed: !!(unit || out.unit) });
+      return out.maybe ? Object.assign(out, { extra: rest }) : asTyped({ extra: rest, mixed: !!(unit || out.unit || /\(/.test(rest) || held(street)) });
     }
     out.address = street; out.unit = out.unit || unit; if (move) out.town = left;
     m = mayBe(out.address);
@@ -154,6 +165,13 @@
     // said as it was typed: what follows the street, without the unit
     var tail = address.split(',').slice(1).map(tidy).filter(function (x) { var l = words(x); return l.some(function (w) { return spare.indexOf(w) !== -1; }); }).join(', ');
     return tail || address.slice(street.length).replace(/^[\s-]+/, '') || spare.join(' ');
+  }
+  // what to do about it, the same words on the page and from the desktop app. It never says only to take the words out: they may be the unit
+  function isHouse(extra) { return /^\(\s*house\b/i.test(extra || ''); }
+  function extraSay(extra, town) {
+    if (/\(\s*rental\s*\)/i.test(extra)) return 'The address says Rental. Choose Rental, or take (Rental) out.';
+    if (/^(?:rear|front|commercial|retail|store|office|studio|cottage|carriage house)$/i.test(extra)) return 'Asana wouldn\'t read ' + extra + ' as a unit. If it has no other name, ask Matt.';
+    return 'Only the street goes in the address, and ' + extra + ' isn\'t part of it. If it\'s the unit, put it in the Unit box.' + (town ? ' If it\'s the town, put it in the Town box.' : '') + ' If not, take it out.';
   }
   function readings(h) {
     var t = homeTyped(h), one = { address: t.address, unit: t.unit, town: t.town };
@@ -224,6 +242,6 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+  return { tidy: tidy, rowOf: rowOf, isHouse: isHouse, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
     fits: fits, nyYear: nyYear, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

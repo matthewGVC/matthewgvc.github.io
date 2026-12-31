@@ -209,5 +209,9 @@ if (require.main === module) {
   try { console.log(require('./folder-make.js').startMaker(cfg, look) ? 'Folder requests on: every 15 seconds.' : 'No helper account yet: folder requests off.'); }
   catch (e) { console.log('Folder requests failed to start: ' + e.message); }
   // 0054: the developments asked for on Start a development, or Make its Asana project (dev-make.js)
-  startWhenBound(cfg, c => require('./dev-make.js').startDevMaker(c, { look }), m => console.log(m));
+  // 0073: what a person changed about a development in Asana from its page or the pipeline (dev-asks.js), once this copy has the port too
+  startWhenBound(cfg, c => {
+    try { require('./dev-asks.js').startDevAsks(c, { look }); } catch (e) { console.log('Development changes failed to start: ' + e.message); }
+    return require('./dev-make.js').startDevMaker(c, { look });
+  }, m => console.log(m));
 }

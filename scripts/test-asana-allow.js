@@ -174,6 +174,10 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   });
   check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
   check('the backfill CLI is not a writer (no write verb in it)', fs.existsSync(path.join(helperDir, 'backfill.js')) && !writeVerb(fs.readFileSync(path.join(helperDir, 'backfill.js'), 'utf8')), true);
+  // what is changed about a development (dev-asks.js) goes through asana-write.js's two callers and the read-only client, never its own door
+  { const src = fs.readFileSync(path.join(helperDir, 'dev-asks.js'), 'utf8');
+    check('dev-asks.js has no door of its own to Asana', [/app\.asana\.com|asanaCall|\bfetch\(/.test(src), /folderCaller\(cfg\)/.test(src), /creatorCaller\(cfg\)/.test(src)], [false, true, true]);
+    check('dev-asks.js never deletes, comments, assigns or follows', /'DELETE'|\/stories|addFollowers|assignee|followers|setParent/.test(src), false); }
   // the backfill reaches Asana only through asana-backfill.js asanaCaller: nothing in helper/backfill/ nor the CLI
   // names asanaCall (a whole word) or Asana's API address; a task link (app.asana.com/0/0/<gid>) is not the API
   const direct = src => /\basanaCall\b|app\.asana\.com\/api/.test(src);

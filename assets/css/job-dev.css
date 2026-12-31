@@ -44,6 +44,26 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .st-said{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-bottom:10px;font-size:14px}
 #folderStep .st-line{padding:8px 0 0}
 .st-said .st-line{padding:0;font-size:inherit}
+/* a step's dates, a new step, a house's own task: the form opens where it was pressed (dev-edit.js) */
+.sched-f .linkq + .linkq{margin-left:12px}
+.dv-date{margin:-6px 0;padding:6px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;text-decoration:underline dotted var(--gvc-muted);text-underline-offset:4px}
+.dv-date:hover,.dv-date[aria-expanded="true"]{text-decoration:underline}
+.dv-date:disabled{cursor:default;text-decoration:none;opacity:.6}
+.dv-date:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
+.st-said .dv-br{flex-basis:100%}
+.dv-form{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;padding:6px 0 16px 14px;font-size:14px;font-weight:400}
+.card > .dv-form,.g-one .dv-form,.dv-tr .dv-form{padding-left:0}
+.dv-f{display:grid;gap:4px;min-width:0}
+.dv-f .lbl{font-size:13px;font-weight:600}
+.dv-f:has(#dvName),.dv-f:has(#dvPlace){flex:1 1 220px}
+.dv-f .inp{width:100%;min-height:40px}
+.dv-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.dv-form .sa-pre{font-size:13px;color:var(--gvc-text-2)}
+.dv-form p{flex:1 0 100%;margin:0}
+.dv-form .soft{font-size:13px}
+.dv-form .st-line{flex:1 0 100%;padding:0}
+.dv-house{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-bottom:10px;font-size:14px}
+.dv-house .st-line{flex:1 0 100%;padding:0}
 .g-due{color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
 .s-late .g-due{color:var(--gvc-danger);font-weight:600}
 .s-done .g-name,.s-done .g-due{color:var(--gvc-text-2)}
@@ -108,7 +128,11 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
   .st-tick{width:44px;height:44px;margin:0}
   .st-tick::before{width:18px;height:18px}
   .st-line,.g-one .st-line{padding:0 0 12px 30px}
-  .st-line .b{min-height:44px}
+  .st-line .b,.dv-form .b{min-height:44px}
+  .dv-date{min-height:44px;margin:0;padding:0 0 0 12px}
+  .dv-form,.g-one .dv-form{padding-left:0}
+  .dv-form .inp{min-height:44px;font-size:16px}
+  .dv-f{flex:1 1 130px}
 }
 @media (max-width:640px){
   .blines{grid-template-columns:minmax(0,1fr)}

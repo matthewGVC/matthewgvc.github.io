@@ -1,0 +1,185 @@
+/* ============================================================
+   DEV ASKS: what a person may change in Asana about a new house or development from the workspace, what each value may be, and every
+   sentence they read. Read by the pages (job-page/dev-edit.js, pipeline-edit.js) and the desktop app (helper/dev-asks.js); ask_dev() in the
+   database holds the same limits, and scripts/test-dev-asks-db.js holds it to this file.
+
+     KINDS                  dates (a step's dates), step (a new step), house (a New Jersey house's own task), line (a pipeline line), newline
+     KIND                   the switch's row in sync_state; its detail reads 'on:dates:NJ,step:NJ' or 'off'
+     SECTIONS               the pipeline's sections, by Asana's names
+     problem(kind, value, today) → null, or the one sentence that says why the value can't be saved
+     said(error)            the database's refusal, as a sentence
+     failed(kind, error)    a failed ask's stored reason, as the page says it
+     question(kind, o)      what is asked before it is sent; o { line: true } a house whose pipeline task is used, o { section } a line moved there
+     switchHas(row, kind, market, now)   the desktop app said within 15 minutes that this is on there
+     switchWord(on)         { dates: ['NJ'] } → 'on:dates:NJ', none → 'off'
+     phasesOf(schedule)     where a new step can go: [{ label, section } | { label, parentGid, section }], each section then its phases, finished phases last
+     houseName(address, lot) → '315 Forman Ave (House 2)'
+     taskLink(gid)           → the task's own page in Asana
+     client(call, every)     the pages' way to ask: sw() → the switch's row; ask(kind, dev, gid, value, seen) → the ask's row;
+                             wait(row, still) → that row once it is done or failed, null after ten minutes or once still() is false
+     sameName(a, b)         one name, whatever its capitals and spaces
+   Dates are 'YYYY-MM-DD'.
+   ============================================================ */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.GVC_DEV_EDIT = api;
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  var KIND = 'dev-asks', KINDS = ['dates', 'step', 'house', 'line', 'newline'], FRESH_MS = 15 * 60000, WAIT_MS = 10 * 60000;
+  var SECTIONS = ['Imminent', 'Active', 'DD/Approvals', 'Pause', 'Closed', 'Graveyard'], LEAVES = ['Closed', 'Graveyard'];
+  var NAME_MAX = 200, UNITS_MAX = 2000, FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10;
+  var KEYS = { dates: ['start', 'due'], step: ['name', 'parentGid', 'section', 'start', 'due'], house: ['lot'], line: ['section', 'est', 'units'], newline: ['name', 'state', 'town', 'units', 'est', 'section'] };
+
+  var SAY = {
+    old: 'it waited too long. Nothing was changed. Try again',
+    dark: 'this is switched off right now. Nothing was changed',
+    wrong: 'it isn\'t where it was in Asana. Nothing was changed. Look at it there',
+    gone: 'it is gone from Asana. Nothing was changed',
+    done: 'the step is done in Asana already. Nothing was changed',
+    phase: 'the step has smaller steps under it now. Change it in Asana',
+    timed: 'the step has a time of day in Asana. Change it there',
+    changed: 'Asana has something newer. Nothing was changed',
+    there: 'it is in Asana already. Nothing was added',
+    long: 'Asana\'s list is too long to check. Nothing was changed. Ask Matt',
+    unclear: 'Asana has a task that may be this one already. Nothing was made. Ask Matt',
+    noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
+    noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
+    half: 'the house is in TJ New Dev now, but its details were not filled in. Press it again to finish',
+    halfLine: 'only part of it was saved. Look at what Asana has now',
+    cap: 'that is all the changes for today. Try tomorrow, or change it in Asana',
+    count: 'today\'s count of changes could not be read. Nothing was changed. Tell Matt',
+    refused: 'Asana refused it. Nothing was changed. Tell Matt',
+    no: 'Asana did not accept it. Nothing was changed',
+    busy: 'Asana is busy. Nothing was changed. Try again in a few minutes',
+    away: 'Asana couldn\'t be reached. Nothing was changed. Try again',
+    unsaved: 'Asana did not save it. Try again',
+    maybe: 'Asana did not answer. Check Asana',
+    maybeAdded: 'Asana did not answer, so it may have been added. Ask again and it will be found, not added twice'
+  };
+  var SAID = {
+    'not allowed': 'You can\'t change this from here.',
+    'not your market': 'You can change this in your own market.',
+    'switched off': 'This is switched off right now. Change it in Asana instead.',
+    'not this': 'This can\'t be changed from here. Change it in Asana.',
+    'bad value': 'Asana can\'t take that. Check what you typed.',
+    'busy': 'This is on its way to Asana already.',
+    'too many': 'That is a lot of changes in an hour. Try again later, or use Asana.'
+  };
+
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function blank(v) { return v === null || v === undefined || v === ''; }
+  function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
+  function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
+  function realDay(s) {
+    if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var d = new Date(s + 'T12:00:00Z');
+    return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+  }
+  function badDay(s, today) {
+    if (!realDay(s)) return 'That isn\'t a real date.';
+    var last = (+today.slice(0, 4) + YEARS_AHEAD) + '-12-31';
+    return s < FIRST_DAY || s > last ? 'Check the year of that date.' : null;
+  }
+  function badDates(v, today) {
+    var s = v.start, d = v.due, bad = (blank(s) ? null : badDay(s, today)) || (blank(d) ? null : badDay(d, today));
+    if (bad) return bad;
+    if (!blank(s) && blank(d)) return 'A start needs a due date too.';
+    return !blank(s) && s > d ? 'The start is after the due date.' : null;
+  }
+  function badName(n) { return typeof n !== 'string' || !tidy(n) ? 'Give it a name.' : tidy(n).length > NAME_MAX ? 'That name is too long.' : null; }
+  function badUnits(u) { return typeof u !== 'number' || !isFinite(u) || Math.floor(u) !== u || u < 1 || u > UNITS_MAX ? 'Homes is a whole number, from 1 to ' + UNITS_MAX + '.' : null; }
+
+  function problem(kind, v, today) {
+    today = today || new Date().toISOString().slice(0, 10);
+    if (!own(KEYS, kind) || !v || typeof v !== 'object') return SAID['bad value'];
+    if (Object.keys(v).some(function (k) { return KEYS[kind].indexOf(k) === -1; })) return SAID['bad value'];
+    if (kind === 'dates') return badDates(v, today);
+    if (kind === 'step') return badName(v.name) || (blank(v.parentGid) === blank(v.section) ? 'Choose what it goes under.' : null) || badDates(v, today);
+    if (kind === 'house') return blank(v.lot) || v.lot === 1 || v.lot === 2 ? null : SAID['bad value'];
+    if (kind === 'line' && !Object.keys(v).length) return 'Nothing has changed.';
+    if (kind === 'newline') {
+      if (badName(v.name)) return badName(v.name);
+      if (v.state !== 'NJ' && v.state !== 'FL') return 'Choose New Jersey or Florida.';
+      if (tidy(v.town).length > 80) return 'That town is too long.';
+    }
+    if ((kind === 'newline' || own(v, 'section')) && SECTIONS.indexOf(v.section) === -1) return 'Choose where it is in the pipeline.';
+    return (blank(v.est) ? null : badDay(v.est, today)) || (blank(v.units) ? null : badUnits(v.units));
+  }
+
+  function said(e) {
+    var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
+    return hit ? SAID[hit] : 'It couldn\'t be sent. Try again.';
+  }
+  /* only a sentence of ours is ever shown */
+  function failed(kind, error) {
+    var e = String(error || ''), known = Object.keys(SAY).some(function (k) { return SAY[k] === e; });
+    // what may have gone through is never called "not saved"
+    if (e === SAY.halfLine) return 'Only part of it was saved. Look at what Asana has now.';
+    if (e === SAY.maybeAdded) return 'Asana did not answer, so it may have been added. Try again: it won\'t be added twice.';
+    if (!known || e === SAY.maybe) return 'Asana did not answer, so it may have been changed. Check Asana.';
+    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? (e === SAY.half ? 'Not finished: ' : 'Not made: ') : 'Not saved: ') + e + '.';
+  }
+
+  function question(kind, o) {
+    o = o || {};
+    if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
+    if (kind === 'step') return 'This adds the step in Asana, with nobody assigned to it.';
+    if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
+      ' Asana adds New Jersey\'s people to it, and they may get a notice.';
+    if (kind === 'newline') return 'This adds it to Asana\'s pipeline list.';
+    return LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.';
+  }
+
+  function switchHas(row, kind, market, now) {
+    var at = row ? Date.parse(row.checked_at) : NaN, d = String((row && row.detail) || '');
+    return !!row && row.ok === true && !isNaN(at) && (now === undefined ? Date.now() : +now) - at < FRESH_MS && d.slice(0, 3) === 'on:' && d.slice(3).split(',').indexOf(kind + ':' + market) !== -1;
+  }
+  function switchWord(on) {
+    var all = [];
+    KINDS.forEach(function (k) { ((on || {})[k] || []).forEach(function (m) { all.push(k + ':' + m); }); });
+    return all.length ? 'on:' + all.join(',') : 'off';
+  }
+
+  function phasesOf(schedule) {
+    var tasks = ((schedule && schedule.tasks) || []), has = {}, open = [], over = [], seen = [];
+    var bare = function (s) { return String(s || '').replace(/^\s*\d+[.)]\s*/, '').trim(); };
+    tasks.forEach(function (t) { if (t.parentGid) has[t.parentGid] = true; });
+    tasks.forEach(function (t) { if (!t.parentGid && t.section && seen.indexOf(t.section) === -1) seen.push(t.section); });
+    seen.forEach(function (s) {
+      open.push({ label: bare(s), section: s });
+      tasks.forEach(function (t) {
+        if (t.parentGid || t.section !== s || !has[t.gid] || !tidy(t.name)) return;
+        (t.completed ? over : open).push({ label: tidy(t.name), parentGid: t.gid, section: s });
+      });
+    });
+    return open.concat(over);
+  }
+  function taskLink(gid) { return 'https://app.asana.com/0/0/' + gid; }
+  function houseName(address, lot) { return tidy(address) + (blank(lot) ? '' : ' (House ' + lot + ')'); }
+
+  function client(call, every) {
+    var one = function (r) { return Array.isArray(r) ? r[0] || null : r; };
+    return {
+      sw: function () { return call('/rest/v1/sync_state?kind=eq.' + KIND + '&select=kind,checked_at,ok,detail').then(one); },
+      ask: function (kind, dev, gid, value, seen) { return call('/rest/v1/rpc/ask_dev', { method: 'POST', body: JSON.stringify({ p_kind: kind, p_dev: dev || null, p_gid: gid || null, p_value: value, p_seen: seen || null }) }).then(one); },
+      wait: function (row, still) {
+        var end = Date.parse(row.asked_at) + WAIT_MS;
+        return new Promise(function (tell) {
+          var look = function () {
+            if (!still() || !(Date.now() < end)) return tell(null);
+            setTimeout(function () {
+              if (!still()) return tell(null);
+              call('/rest/v1/dev_asks?id=eq.' + encodeURIComponent(row.id) + '&select=*').then(function (r) { var a = one(r); if (a && (a.status === 'done' || a.status === 'failed')) tell(a); else look(); }, look);
+            }, every || 4000);
+          };
+          look();
+        });
+      }
+    };
+  }
+
+  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, tidy: tidy };
+});

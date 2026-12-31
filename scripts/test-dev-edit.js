@@ -1,0 +1,232 @@
+/* ============================================================
+   New developments changed in Asana from the workspace: a development's Schedule (assets/js/job-page/dev-edit.js) and the New Dev
+   board's pipeline lines (assets/js/pipeline-edit.js), on the real pages, with made-up data and a made-up desktop app.
+
+     BASE=http://localhost:8096 node scripts/test-dev-edit.js      SHOTS=<folder> keeps a picture of each form
+
+   What the database allows is scripts/test-dev-asks-db.js; what goes to Asana is scripts/test-dev-asks.js.
+   ============================================================ */
+'use strict';
+const { chromium } = require('playwright');
+const BASE = process.env.BASE || 'http://localhost:8080';
+let pass = 0; const failures = [];
+function check(name, got, want) { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) { pass++; return; } failures.push(name + '\n      expected ' + w + '\n      got      ' + g); }
+const NOW = Date.now(), iso = n => new Date(NOW + (n || 0)).toISOString(), D = n => new Date(NOW + n * 864e5).toISOString().slice(0, 10);
+const ALL = 'on:dates:NJ,dates:FL,step:NJ,step:FL,house:NJ,line:NJ,line:FL,newline:NJ,newline:FL';
+const OWNER = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner' };
+const person = (role, market) => ({ user_id: 'u1', email: 'x@example.com', name: 'Sample Person', initials: 'SP', role, market, markets: [market], agent_id: null, active: true });
+const st = (gid, name, a, b, more) => Object.assign({ gid, name, section: '3. Construction', parentGid: null, startOn: a === null ? null : D(a), dueOn: b === null ? null : D(b), completed: false, milestone: false, deps: [] }, more);
+const line = (n, o) => Object.assign({ asana_gid: '9000' + n, name: 'Line ' + n, section: 'Imminent', town: null, state: 'NJ', units: null, window_start: null, window_end: null, est_listing: null, listing_date: null, done: false, touched_at: iso(-864e5), read_at: iso(-36e5), dev_project_id: null, lot: null, gone_at: null }, o);
+
+function world(o) {
+  o = o || {};
+  return { sync_state: o.off ? [] : [{ kind: 'dev-asks', checked_at: iso(), ok: true, detail: o.on || ALL }], sync_runs: [{ kind: 'asana', started_at: iso(-20 * 6e4), ok: true }], dev_asks: o.asks || [], properties: o.homes || [], dev_pipeline: o.lines || [],
+    dev_projects: [Object.assign({ id: 'd1', slug: '12-oak', label: '12 Oak St', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', drive_folder: 'v', asana_project_gid: '1300', archived_at: null, house_listing_id: null, facts: { kind: 'sfh', address: '12 Oak St', town: 'Rumson' }, milestones: {}, asana_map: {}, milestone_hints: [], next_milestone: {}, overview: {}, match: { list: [], dismissed: {} },
+      schedule: { tasks: [st('10', 'House', null, null), st('11', 'Framing', 2, 6, { parentGid: '10' }), st('12', 'Roofing', 7, 12, { parentGid: '10', deps: ['11'] }), st('13', 'Windows', 13, 20, { parentGid: '10' }), st('14', 'Final inspection', null, 40, { milestone: true }), st('15', 'Cleanup', null, null), st('16', 'Survey', -50, -40, { completed: true })] } }, o.dev)] };
+}
+async function open(browser, path, T, o) {
+  o = o || {};
+  const ctx = await browser.newContext({ viewport: o.phone ? { width: 375, height: 812 } : { width: 1360, height: 900 } }), page = await ctx.newPage(), errs = [], asks = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await page.addInitScript(v => { localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })); localStorage.setItem('gvc.collapse.all', 'open'); window.__stepPollMs = 80; if (v) sessionStorage.setItem('gvc.viewas', v); }, o.viewAs || '');
+  await page.route(u => !u.href.startsWith(BASE), r => r.abort());
+  await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"id":"u1","email":"x@example.com"}' }));
+  await page.route('**/rest/v1/**', r => {
+    const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), say = (x, s) => r.fulfill({ status: s || 200, contentType: 'application/json', body: JSON.stringify(x) });
+    if (table === 'members') return say([o.member || OWNER]);
+    if (table === 'dev_asks' && o.noTable) return say({ message: 'relation "public.dev_asks" does not exist' }, 404);
+    if (table === 'ask_dev') {
+      const b = JSON.parse(r.request().postData()); asks.push(b);
+      if (o.refuse) return say({ code: 'P0001', message: o.refuse }, 400);
+      const t = T.dev_projects[0].schedule, s = b.p_gid && t && t.tasks.find(x => x.gid === b.p_gid), l = T.dev_pipeline.find(x => x.asana_gid === b.p_gid);
+      const row = { id: 'q' + (T.dev_asks.length + 1), kind: b.p_kind, market: b.p_kind === 'newline' ? b.p_value.state : l ? l.state : T.dev_projects[0].market, dev_project_id: b.p_dev, task_gid: b.p_gid, label: b.p_value.name || (s || l || {}).name || '12 Oak St', value: b.p_value, seen: b.p_seen, status: 'waiting', error: null, result: null, asked_at: new Date().toISOString(), done_at: null, asked_by: 'Matt Bloomfield' };
+      T.dev_asks.unshift(row); return say(row);
+    }
+    let rows = T[table] || [];
+    ['id', 'slug', 'kind', 'dev_project_id'].forEach(k => { const v = u.searchParams.get(k); if (v && v.startsWith('eq.')) rows = rows.filter(x => String(x[k]) === v.slice(3)); if (v && v.startsWith('in.')) rows = rows.filter(x => v.slice(4, -1).replace(/"/g, '').split(',').includes(String(x[k]))); });
+    return say(rows);
+  });
+  if (o.drop) await page.route(o.drop, r => r.abort());
+  await page.goto(BASE + path);
+  const answer = (status, result, error) => Object.assign(T.dev_asks[0], { status, result: result || null, error: error || null, done_at: new Date().toISOString() });
+  const text = s => page.$eval(s, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
+  const see = (s, t) => page.waitForFunction(([a, b]) => [...document.querySelectorAll(a)].some(e => e.textContent.replace(/\s+/g, ' ').includes(b)), [s, t], { timeout: 6000 }).then(() => true, () => false);
+  const snap = async (n, s) => { if (process.env.SHOTS) await page.locator(s).first().screenshot({ path: process.env.SHOTS + '/dev-' + n + '.png' }); };
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  const small = root => page.$$eval(root + ' .inp,' + root + ' button', l => l.filter(e => e.offsetParent && (e.getBoundingClientRect().height < 43.5 || (e.matches('.inp') && parseFloat(getComputedStyle(e).fontSize) < 16))).map(e => e.id || e.textContent));
+  const alone = s => page.evaluate(q => { const a = document.activeElement; return !!a && a.matches(q); }, s);
+  return { page, ctx, errs, asks, answer, text, see, snap, fits, small, alone };
+}
+const JOB = '/workspace/job/?dev=12-oak', ND = '/workspace/new-dev/';
+const jobReady = async t => { await t.page.waitForSelector('#schedCard'); await t.page.waitForTimeout(500); };
+const openAll = async p => { for (let i = 0; i < 6; i++) { const b = await p.$('#schedCard .g-tog[aria-expanded="false"]:not([data-phase="__finished"])'); if (!b) return; await b.click(); } };
+const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.dataset.date));
+
+(async () => {
+  const browser = await chromium.launch();
+  try {
+    /* ---------- a step's dates ---------- */
+    let T = world(), t = await open(browser, JOB, T), p = t.page;
+    await jobReady(t); await openAll(p);
+    check('dates: every open step has its date to press, a phase and a finished step do not', [(await dateBtns(p)).sort(), t.errs], [['11', '12', '13', '14', '15'], []]);
+    await t.snap('schedule', '#schedCard');
+    await p.click('[data-date="11"]');
+    check('dates: it opens in place, filled in, the start first', [await p.inputValue('#dvStart'), await p.inputValue('#dvDue'), await t.alone('#dvStart')], [D(2), D(6), true]);
+    check('dates: it says who may hear of it, and about later steps, before the press', (await t.text('.dv-form .soft')).includes('may get a notice. Later steps usually stay'), true);
+    await t.snap('dates', '#schedCard');
+    await p.click('[data-dv-no]'); check('dates: Cancel sends nothing and goes back to the date', [t.asks.length, await t.alone('[data-date="11"]')], [0, true]);
+    await p.click('[data-date="11"]'); await p.fill('#dvDue', D(1)); await p.click('#dvSave');
+    check('dates: a due before its start is refused here', [await t.see('.dv-form [role="alert"]', 'The start is after the due date.'), t.asks.length], [true, 0]);
+    await p.fill('#dvDue', D(9)); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(150);
+    check('dates: what is half typed stays through a redraw', await p.inputValue('#dvDue'), D(9));
+    await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    check('dates: one ask, with what the page had seen', t.asks, [{ p_kind: 'dates', p_dev: 'd1', p_gid: '11', p_value: { start: D(2), due: D(9) }, p_seen: { start: D(2), due: D(6) } }]);
+    check('dates: not called saved, and not pressed twice', [await t.text('.st-said'), await p.$eval('[data-date="11"]', b => b.disabled)], [null, true]);
+    t.answer('done', { start: D(2), due: D(9), moved: [{ gid: '13', name: 'Windows', start: D(15), due: D(22) }], overlap: [{ gid: '12', name: 'Roofing' }] });
+    check('dates: saved only once Asana has it', await t.see('.st-said', 'Saved in Asana: Framing'), true);
+    check('dates: what moved and what overlaps, each a way to that step', [/Asana also moved: ?Windows/.test(await t.text('.st-said')), /Framing now overlaps: ?Roofing/.test(await t.text('.st-said')), await p.$$eval('.st-said [data-date-go]', l => l.map(b => b.dataset.dateGo))], [true, true, ['13', '12']]);
+    await t.snap('saved', '#schedCard');
+    await p.click('[data-date-go="13"]'); check('dates: the moved step opens with Asana\'s new dates', [await p.inputValue('#dvStart'), await p.inputValue('#dvDue')], [D(15), D(22)]);
+    await p.fill('#dvDue', D(25)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    t.answer('failed', { start: D(16), due: D(23) }, 'Asana has something newer. Nothing was changed');
+    check('dates: someone else changed it: Asana\'s dates are said, what was typed stays', [await t.see('.dv-form [role="alert"]', 'Not saved: Asana has something newer'), await p.inputValue('#dvDue').catch(() => null)], [true, D(25)]);
+    await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    check('dates: Save again goes by Asana\'s newer dates', t.asks[2] && t.asks[2].p_seen, { start: D(16), due: D(23) });
+    t.answer('failed', null, 'raw words from somewhere'); check('dates: only a sentence of ours is shown', await t.see('#schedCard .st-bad', 'Asana did not answer, so it may have been changed. Check Asana.'), true);
+    await p.click('[data-date="14"]'); check('dates: a milestone has no start', [!!(await p.$('#dvStart')), !!(await p.$('#dvDue'))], [false, true]);
+    check('dates: no page error', t.errs, []); await t.ctx.close();
+
+    /* two at once, and what somebody else changed (the page review's cases) */
+    T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
+    await p.click('[data-date="12"]'); await p.click('[data-date="11"]'); await p.fill('#dvDue', D(9)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    await p.click('[data-date="13"]'); await p.fill('#dvDue', D(27)); await p.focus('#dvDue');
+    t.answer('done', { start: D(2), due: D(9), moved: [{ gid: '12', name: 'Roofing', start: D(10), due: D(15) }], overlap: [] }); await t.see('.st-said', 'Saved in Asana: Framing');
+    check('two: an answer never takes the focus from another form, nor what is typed there', [await p.inputValue('#dvDue'), await t.alone('#dvDue')], [D(27), true]);
+    await p.click('[data-date-go="12"]'); check('two: a step only looked at before opens with its new dates', [await p.inputValue('#dvStart'), await p.inputValue('#dvDue')], [D(10), D(15)]);
+    await p.fill('#dvDue', D(18)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    t.answer('failed', { start: D(11), due: D(16) }, 'Asana has something newer. Nothing was changed'); await t.see('.dv-form [role="alert"]', 'Not saved: Asana has something newer');
+    check('two: only what was typed stays typed: the start is somebody else\'s newer one', [await p.inputValue('#dvStart'), await p.inputValue('#dvDue')], [D(11), D(18)]);
+    await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana'); check('two: Save again never puts their start back', [t.asks[2].p_value, t.asks[2].p_seen], [{ start: D(11), due: D(18) }, { start: D(11), due: D(16) }]);
+    await p.click('#dvAdd'); await p.fill('#dvName', 'Half typed'); t.answer('failed', { start: D(12), due: D(17) }, 'Asana has something newer. Nothing was changed');
+    await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(900); check('two: the page read again: what is half typed is still there', [await p.inputValue('#dvName').catch(() => null), t.errs], ['Half typed', []]); await t.ctx.close();
+    // the focus is somewhere with no box of its own: an answer leaves it there. A form only looked at follows a step Asana moved
+    t = await open(browser, JOB, world()); p = t.page; await jobReady(t); await openAll(p);
+    await p.click('[data-date="11"]'); await p.fill('#dvDue', D(9)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana'); await p.click('[data-date="13"]'); await p.focus('[data-date="12"]');
+    t.answer('done', { start: D(2), due: D(9), moved: [{ gid: '13', name: 'x', start: null, due: D(30) }], overlap: [] }); await t.see('.st-said', 'Saved in Asana: Framing'); await p.waitForTimeout(300);
+    check('focus: an answer leaves another step\'s button focused; the untouched form has the moved date', [await t.alone('[data-date="12"]'), await p.inputValue('#dvDue')], [true, D(30)]); await t.ctx.close();
+    // no Asana project yet: its own button is not this file's, and stays when the card is drawn again (test-start-development.js found it gone)
+    { const N = world(); Object.assign(N.dev_projects[0], { asana_project_gid: null, schedule: null }); N.sync_state.push({ kind: 'start-dev', ok: true, detail: 'on:NJ,FL+existing', checked_at: iso() });
+      t = await open(browser, JOB, N); await jobReady(t); check('no project yet: Make its Asana project stays, beside the house\'s own line', [await t.page.isVisible('#dpOpen').catch(() => false), await t.see('.dv-house', 'This house has no listing here yet.')], [true, true]);
+      await t.page.click('#dpOpen'); await t.page.click('[data-house]'); check('...and its open form stays when a house\'s question opens', await t.page.isVisible('#dpDate'), true); await t.ctx.close(); }
+    // an ask that never came back lets go after ten minutes, and says so
+    const LOST = { id: 'z', kind: 'dates', market: 'NJ', dev_project_id: 'd1', task_gid: '11', label: 'Framing', value: { start: null, due: D(9) }, seen: { start: D(2), due: D(6) }, status: 'waiting', error: null, result: null, asked_at: iso(-20 * 6e4), done_at: null };
+    t = await open(browser, JOB, world({ asks: [LOST] })); await jobReady(t); await openAll(t.page);
+    check('lost: it says to check Asana, and can be asked again', [await t.see('#schedCard .st-line', 'This is taking longer than it should. Check Asana.'), await t.page.$eval('[data-date="11"]', b => b.disabled)], [true, false]); await t.ctx.close();
+    t = await open(browser, JOB, world(), { noTable: true }); await jobReady(t); await openAll(t.page); check('before the database has it: the schedule as before, nothing to press', [(await dateBtns(t.page)).length, await t.page.$$eval('#schedCard .g-row', l => l.length > 3), t.errs], [0, true, []]); await t.ctx.close();
+    t = await open(browser, JOB, world(), { drop: /dev-asks\.js|dev-edit\.js/ }); await jobReady(t); await openAll(t.page); check('its scripts didn\'t arrive: the schedule as before', [await t.page.$$eval('#schedCard .g-row', l => l.length > 3), t.errs], [true, []]); await t.ctx.close();
+
+    /* ---------- add a step ---------- */
+    T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t);
+    await p.click('#dvAdd'); check('step: the form opens on its name', await t.alone('#dvName'), true);
+    await p.click('#dvAddGo'); check('step: a name is needed', await t.see('#dvAddForm [role="alert"]', 'Give it a name.'), true);
+    await p.fill('#dvName', '  Install   gutters '); await p.click('#dvAddGo'); check('step: a phase is needed', await t.see('#dvAddForm [role="alert"]', 'Choose what it goes under.'), true);
+    await p.selectOption('#dvPlace', 'p:10'); await p.fill('#dvDue', D(30)); await t.snap('add', '#schedCard'); await p.click('#dvAddGo'); await t.see('#schedCard .st-line', 'Going to Asana');
+    check('step: one ask', t.asks, [{ p_kind: 'step', p_dev: 'd1', p_gid: null, p_value: { name: 'Install gutters', start: null, due: D(30), parentGid: '10' }, p_seen: null }]);
+    check('step: a second one waits for the first', await p.$eval('#dvAdd', b => b.disabled), true);
+    t.answer('done', { gid: '77' }); check('step: added once Asana has it', await t.see('.st-said', 'Added in Asana: Install gutters'), true);
+    await openAll(p); check('step: it is on the schedule before the next read', (await dateBtns(p)).includes('77'), true);
+    check('step: no page error', t.errs, []); await t.ctx.close();
+    t = await open(browser, JOB, world(), { refuse: 'too many' }); p = t.page; await jobReady(t);
+    await p.click('#dvAdd'); await p.fill('#dvName', 'Gutters'); await p.selectOption('#dvPlace', 'p:10'); await p.click('#dvAddGo');
+    check('step: a refusal says why, and keeps what was typed', [await t.see('#dvAddForm [role="alert"]', 'That is a lot of changes in an hour.'), await p.inputValue('#dvName')], [true, 'Gutters']); await t.ctx.close();
+
+    /* ---------- a house's own task ---------- */
+    T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t);
+    check('house: one with no listing offers it', await t.text('.dv-house'), 'This house has no listing here yet.Make its Asana task');
+    await p.click('[data-house]'); check('house: it asks first, and says people may hear', [(await t.text('.dv-q')).includes('may get a notice'), t.asks.length], [true, 0]);
+    await t.snap('house', '#schedCard'); await p.click('#dvHouseGo'); await t.see('#schedCard .st-line', 'Going to Asana');
+    check('house: one ask, the lot only', t.asks, [{ p_kind: 'house', p_dev: 'd1', p_gid: null, p_value: { lot: null }, p_seen: null }]);
+    const UNSURE = 'Asana has a task that may be this one already. Nothing was made. Ask Matt', way = () => p.$eval('.dv-house .st-line a', x => [x.textContent, x.getAttribute('href')]).catch(() => null);
+    t.answer('failed', { like: { gid: '555', name: '12 Oak Ave', listing: '12-oak-ave' } }, UNSURE);
+    check('house: a near match is named, with a way to its own page here', [await t.see('.dv-house', 'Not made: Asana has a task that may be this one already.'), await way()], [true, ['Open 12 Oak Ave', '?listing=12-oak-ave']]);
+    await t.snap('house-found', '#schedCard');
+    for (const [more, want] of [[{ line: true }, ['Open 12 Oak Ave', '../new-dev/#line-555']], [{}, ['Open 12 Oak Ave in Asana', 'https://app.asana.com/0/0/555']]]) {
+      await p.click('[data-house]'); await p.click('#dvHouseGo'); await t.see('#schedCard .st-line', 'Going to Asana'); t.answer('failed', { like: Object.assign({ gid: '555', name: '12 Oak Ave' }, more) }, UNSURE); await t.see('.dv-house', 'Not made');
+      check('house: ...else its pipeline line, else Asana: ' + want[0] + ' ' + want[1], await way(), want);
+    }
+    await p.click('[data-house]'); await p.click('#dvHouseGo'); await t.see('#schedCard .st-line', 'Going to Asana'); t.answer('done', { gid: '556', used: 'new', townLeftOut: 'Rumson' });
+    check('house: made: where it is, the town Asana lacks, and nothing left to press', [await t.see('#schedCard', 'This house is in TJ New Dev in Asana.'), await t.see('#schedCard', 'Asana\'s town list has no Rumson'), await p.$$eval('[data-house]', l => l.length), t.errs], [true, true, 0, []]); await t.ctx.close();
+    const HOME = (id, unit) => ({ id, slug: id, label: '12 Oak St', kind: 'sale', side: 'list', market: 'NJ', stage: 'Prep', dev_project_id: 'd1', core: { unit }, asana: {}, milestones: {}, match: { list: [], dismissed: {} } });
+    t = await open(browser, JOB, world({ homes: [HOME('h1', 'House 1')], dev: { facts: { kind: 'sfh', homes: 2, address: '12 Oak St' } } })); await jobReady(t);
+    check('house: a two-home lot offers only the one with no listing', await t.page.$$eval('.dv-house', l => l.map(e => e.querySelector('span').textContent)), ['House 2 has no listing here yet.']); await t.ctx.close();
+    t = await open(browser, JOB, world({ homes: [HOME('h1', '')] })); await jobReady(t); check('house: with a listing, nothing is offered', await t.page.$$eval('.dv-house', l => l.length), 0); await t.ctx.close();
+    t = await open(browser, JOB, world({ dev: { schedule: null, asana_project_gid: null } })); await jobReady(t); check('house: offered with no Asana project too, and no step to add', [await t.page.$$eval('.dv-house', l => l.length), !!(await t.page.$('#dvAdd')), t.errs], [1, false, []]); await t.ctx.close();
+
+    /* ---------- who sees it ---------- */
+    for (const [who, T2, o, want] of [['switched off', world({ off: true }), {}, 0], ['only dates switched on', world({ on: 'on:dates:NJ' }), {}, 5], ['an agent', world(), { member: person('team', 'NJ') }, 0], ['marketing', world(), { member: person('marketing', 'NJ') }, 0], ['ops in New Jersey', world(), { member: person('ops', 'NJ') }, 5], ['ops in Florida', world(), { member: person('ops', 'FL') }, 0]]) {
+      t = await open(browser, JOB, T2, o); await jobReady(t).catch(() => {}); await openAll(t.page);
+      check('who: ' + who, [(await dateBtns(t.page)).length, !!(await t.page.$('#dvAdd')), t.errs], [want, want > 0 && who !== 'only dates switched on', []]); await t.ctx.close();
+    }
+    const KEYS = await (async () => { const x = await open(browser, JOB, world()); await jobReady(x); const k = await x.page.evaluate(() => GVC_SEES.PREVIEWS.map(v => [v.key, v.who.role])); await x.ctx.close(); return k; })();
+    for (const [key, role] of KEYS) {
+      t = await open(browser, JOB, world(), { viewAs: key }); await jobReady(t).catch(() => {}); await openAll(t.page); const b = await t.page.$('[data-date="11"]');
+      if (b) { await b.click(); check('View as ' + key + ': the form opens but can\'t be sent', [await t.page.$eval('#dvSave', x => x.disabled), !!(await t.text('.dv-form')).includes('Preview only')], [true, true]); }
+      check('View as ' + key + ' (' + role + '): nothing goes out', [t.asks.length, t.errs, role === 'team' || role === 'marketing' ? !!b : false], [0, [], false]); await t.ctx.close();
+    }
+
+    /* ---------- a phone ---------- */
+    t = await open(browser, JOB, world(), { phone: true }); p = t.page; await jobReady(t); await openAll(p);
+    await p.click('[data-date="11"]'); check('phone: the dates form fits, a finger\'s width, no zoom', [await t.fits(), await t.small('.dv-form')], [true, []]); await t.snap('phone-dates', '#schedCard');
+    await p.click('[data-dv-no]'); await p.click('#dvAdd'); check('phone: so does Add a step', [await t.fits(), await t.small('#dvAddForm'), t.errs], [true, [], []]); await t.snap('phone-add', '#schedCard'); await t.ctx.close();
+
+    /* ---------- the pipeline ---------- */
+    const LINES = () => [line(1, { name: 'Alpha', town: 'Rumson', units: 4 }), line(2, { name: 'Bravo', state: 'FL', section: 'DD/Approvals' }), line(3, { name: 'Oak one', dev_project_id: 'd1', lot: '1' }), line(4, { name: 'Oak two', dev_project_id: 'd1', lot: '2' }), line(5, { name: 'Nowhere', state: null })];
+    const nd = async (T3, o) => { const x = await open(browser, ND, T3, o); const up = x.page.waitForSelector('.nd-pl, .nd-ln, #ndList .rs', { timeout: o && o.viewAs ? 3000 : 30000 }); await (o && o.viewAs ? up.catch(() => {}) : up); await x.page.waitForTimeout(400); return x; };
+    T = world({ lines: LINES() }); t = await nd(T); p = t.page;
+    check('board: one Edit a line, two houses named, none on a line with no state', [await p.$$eval('[data-pe]', l => l.map(b => [b.dataset.pe, b.firstChild.textContent])), t.errs], [[['90003', 'Edit pipeline, House 1'], ['90004', 'Edit pipeline, House 2'], ['90001', 'Edit'], ['90002', 'Edit']], []]);
+    await t.snap('board', '#board');
+    await p.click('[data-pe="90001"]'); check('board: the form opens filled in', [await p.inputValue('#peSection'), await p.inputValue('#peUnits'), await t.alone('#peSection')], ['Imminent', '4', true]); await t.snap('board-edit', '#board');
+    await p.fill('#peUnits', '0'); await p.click('#peGo').catch(() => {}); check('board: 0 homes is stopped by the box itself', t.asks.length, 0);
+    await p.fill('#peUnits', '6'); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana');
+    check('board: only what changed is sent', t.asks, [{ p_kind: 'line', p_dev: null, p_gid: '90001', p_value: { units: 6 }, p_seen: { units: 4 } }]);
+    check('board: the row waits for Asana', (await t.text('#line-90001 small')), 'Rumson · 4 homes');
+    t.answer('done', { section: 'Imminent', est: null, units: 6 }); check('board: then it changes', [await t.see('.pe-say', 'Saved in Asana: Imminent, 6 homes.'), await t.text('#line-90001 small')], [true, 'Rumson · 6 homes']);
+    await p.click('[data-pe="90001"]'); await p.selectOption('#peSection', 'Closed'); await p.click('#peGo');
+    check('board: Closed asks first', [await t.text('#peGo'), (await t.text('.pe-form .soft')).startsWith('Move this to Closed'), t.asks.length, await t.alone('#peAsk')], ['Yes, move it to Closed', true, 1, true]);
+    await p.selectOption('#peSection', 'Pause'); check('board: another section takes the question back', await t.text('#peGo'), 'Save');
+    await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); t.answer('failed', { section: 'Active', est: null, units: 8 }, 'Asana has something newer. Nothing was changed');
+    check('board: a newer change in Asana is said, and what was typed stays', [await t.see('.pe-form [role="alert"]', 'Not saved: Asana has something newer, Active, 8 homes.'), await p.inputValue('#peSection').catch(() => null), await p.inputValue('#peUnits').catch(() => null)], [true, 'Pause', '8']);
+    await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); check('board: Save again goes by it', t.asks[2], { p_kind: 'line', p_dev: null, p_gid: '90001', p_value: { section: 'Pause' }, p_seen: { section: 'Active' } });
+    t.answer('done', { section: 'Pause', est: null, units: 8 }); await t.see('.pe-say', 'Saved in Asana'); await p.waitForTimeout(100); check('board: it moves to Paused, with its answer in sight', [await p.$eval('#line-90001', e => e.closest('details').dataset.group), await p.isVisible('#line-90001 .pe-say')], ['paused', true]);
+    await p.click('[data-pe="90001"]'); await p.selectOption('#peSection', 'Graveyard'); await p.click('#peGo'); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana');
+    check('board: Graveyard, once it is meant', t.asks[3], { p_kind: 'line', p_dev: null, p_gid: '90001', p_value: { section: 'Graveyard' }, p_seen: { section: 'Pause' } });
+    t.answer('done', { section: 'Graveyard', est: null, units: 8 }); check('board: its row leaves, and the top says so', [await t.see('#peNote', 'Alpha. Saved in Asana: Graveyard, 8 homes.'), !!(await p.$('#line-90001'))], [true, false]);
+    check('board: no page error', t.errs, []); await t.ctx.close();
+
+    T = world({ lines: LINES() }); t = await nd(T); p = t.page;
+    await p.click('#ndAdd'); await p.fill('#peName', 'alpha'); await p.selectOption('#peState', 'NJ'); await p.selectOption('#peSection', 'Imminent'); await p.click('#peGo');
+    check('board: a name already there points to its line', [await t.see('#ndAddHost [role="alert"]', 'Alpha is in the pipeline already.'), await p.$eval('#ndAddHost [role="alert"] a', a => a.getAttribute('href')), t.asks.length], [true, '#line-90001', 0]);
+    await p.fill('#peName', 'Lot by selby'); await p.fill('#peTown', 'Selsey sel'); await p.click('#ndAdd'); await p.click('#ndAdd'); await p.fill('#peName', 'Lot by selby'); await p.selectOption('#peState', 'FL');
+    check('board: a name is kept as typed', await p.inputValue('#peName'), 'Lot by selby'); await p.selectOption('#peState', 'NJ'); await p.selectOption('#peSection', 'Imminent');
+    await p.fill('#peName', 'Zulu Court'); check('board: the old warning goes as the name is changed', await p.$('#ndAddHost [role="alert"]'), null); await p.fill('#peUnits', '12'); await p.fill('#peTown', 'Rumson'); await t.snap('board-add', '#board'); await p.click('#peGo'); await t.see('#ndAddHost .pe-say', 'Going to Asana');
+    check('board: one ask for the new line', t.asks, [{ p_kind: 'newline', p_dev: null, p_gid: null, p_value: { name: 'Zulu Court', state: 'NJ', section: 'Imminent', town: 'Rumson', units: 12 }, p_seen: null }]);
+    check('board: a second one waits for the first', await p.isDisabled('#ndAdd'), true);
+    await p.click('[data-pe="90002"]'); await p.focus('#peUnits'); await p.fill('#peUnits', '3');
+    t.answer('done', { gid: '90099' }); check('board: on the board once Asana has it', [await t.see('#ndAddHost .pe-say', 'Added in Asana: Zulu Court.'), await t.text('#line-90099 .nd-pl-name span'), t.errs], [true, 'Zulu Court', []]); check('board: the form open meanwhile keeps its text and the focus', [await p.inputValue('#peUnits'), await t.alone('#peUnits')], ['3', true]); await t.ctx.close();
+    t = await nd(world({ lines: LINES() })); p = t.page; await p.click('[data-pe="90001"]'); await p.fill('#peUnits', '9'); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); await p.focus('#ndList .nd-name a');
+    t.answer('done', { section: 'Imminent', est: null, units: 9 }); await t.see('.pe-say', 'Saved in Asana'); check('board: an answer leaves a focused name link focused', [await t.alone('#ndList .nd-name a'), t.errs], [true, []]); await t.ctx.close();
+    t = await open(browser, ND + '#line-90002', world({ lines: LINES() })); await t.page.waitForSelector('[data-pe]'); check('board: a link to a line keeps the focus on it', await t.alone('#line-90002'), true); await t.ctx.close();
+    t = await nd(world({ lines: LINES() }), { noTable: true }); check('board: before the database has it, as before', [await t.page.$$eval('[data-pe]', l => l.length), await t.page.$$eval('.nd-pl', l => l.length), t.errs], [0, 3, []]); await t.ctx.close();
+    t = await nd(world({ lines: LINES() }), { drop: /pipeline-edit\.js|dev-asks\.js/ }); check('board: its scripts didn\'t arrive: as before', [await t.page.$$eval('.nd-pl', l => l.length), t.errs], [3, []]); await t.ctx.close();
+    for (const [key] of KEYS) { t = await nd(world({ lines: LINES() }), { viewAs: key }); const b = await t.page.$('[data-pe]'); if (b) { await b.click(); check('board, View as ' + key + ': can\'t be sent', await t.page.isDisabled('#peGo'), true); } check('board, View as ' + key + ': nothing goes out', [t.asks.length, t.errs], [0, []]); await t.ctx.close(); }
+
+    for (const [who, T4, o, want] of [['switched off', world({ lines: LINES(), off: true }), {}, [0, false]], ['an agent', world({ lines: LINES() }), { member: person('team', 'NJ') }, [0, false]], ['marketing', world({ lines: LINES() }), { member: person('marketing', 'NJ') }, [0, false]], ['ops in Florida', world({ lines: LINES() }), { member: person('ops', 'FL') }, [1, true]]]) {
+      t = await nd(T4, o); check('board, who: ' + who, [[await t.page.$$eval('[data-pe]', l => l.length), await t.page.isVisible('#ndAdd')], t.errs], [want, []]); await t.ctx.close();
+    }
+    t = await nd(world({ lines: LINES() }), { phone: true }); p = t.page; await t.snap('phone-under', '#board'); await p.click('#ndTabs [data-v="pipe"]'); await p.click('[data-pe="90001"]');
+    check('board, phone: the form fits, a finger\'s width, no zoom', [await t.fits(), await t.small('.pe-form')], [true, []]); await t.snap('phone-board', '#board');
+    await p.click('[data-pe-no]'); await p.click('.nd-addp'); check('board, phone: so does a new line', [await t.fits(), await t.small('.pe-form'), t.errs], [true, [], []]); await t.snap('phone-board-add', '#board'); await t.ctx.close();
+  } catch (e) { failures.push('stopped: ' + e.stack); } finally { await browser.close(); }
+  if (failures.length) { console.log(failures.length + ' of ' + (pass + failures.length) + ' checks FAILED:\n  - ' + failures.join('\n  - ')); process.exit(1); }
+  console.log('All ' + pass + ' checks passed.');
+})();

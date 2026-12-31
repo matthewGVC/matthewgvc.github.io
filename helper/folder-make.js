@@ -720,7 +720,7 @@ function createMaker(o) {
     const h = FR.homeTyped(req);
     if (h.clash) throw fail('The address says unit ' + h.clash + ' and the unit says ' + h.unit + '. Nothing was made. Ask again with one unit.');
     if (h.townClash) throw fail('The address says ' + h.townClash + ' and the town says ' + h.town + '. Nothing was made. Ask again with one town.');
-    if (h.extra && h.extra.charAt(0) !== '(' && req.start_listing && !req.task_gid) throw fail('Only the street goes in the address. Take out ' + h.extra + ' and ask again. Nothing was made.');   // its task's name would not read as the address, and a listing's folder is made first
+    if (h.extra && h.extra.charAt(0) !== '(' && (req.start_listing || h.mixed) && !req.task_gid) throw fail('Only the street goes in the address. Take out ' + h.extra + ' and ask again. Nothing was made.');   // its task's name would not read as the address, and a folder would be the building's and not the unit's
     Object.assign(req, { address: h.address, unit: h.unit || null, town: h.town || null });
   }
 

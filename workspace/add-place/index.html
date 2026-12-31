@@ -162,7 +162,7 @@
      answer about a last word that only may be a unit ("435 E57 12B"): 'yes', 'no', or '' until it is asked */
   var split = '', moved = 0;   // moved: when a unit last went from the address to its own box
   function home() {
-    var h = FR.homeTyped(f);
+    var h = FR.homeTyped(MK.townMatters(f.market) || brought() ? f : { address: f.address, unit: f.unit });   // a town typed for another market is no New York home's
     if (h.maybe && split === 'yes') { h.address = h.maybe.address; h.unit = h.maybe.unit; }
     if (split) h.maybe = null;
     h.unit = h.unit.replace(/\s*\/\s*/g, '-');   // "18/19E": two homes joined, kept as 18-19E, since a folder's name can't hold a slash
@@ -170,14 +170,15 @@
   }
   function readings() { var h = home(); return h.maybe ? [h, { address: h.maybe.address, unit: h.maybe.unit, town: h.town }] : [h]; }
   // the address as the boxes will show it: a unit that is certain moves to the Unit box when the address is left
-  // came: the town an address brought with it where Town isn't asked for (a New York borough). It goes when another address, or one naming its own town, takes that one's place
-  var came = null;
+  // came: the town an address brought with it. It goes when another address, or one with a city of its own, takes that one's place
+  var came = null;   // { town, no, own: the person has changed it since }
+  function brought() { return !!came && f.town === came.town; }
   function houseNo(a) { return (/^\S+(?:\s+[^\s,]+)?/.exec(FR.tidy(a)) || [''])[0].toLowerCase(); }   // and the street's first word
   function settle() {
-    var gone = !!came && f.town === came.town && !townAsked() && (houseNo(f.address) !== came.no || /,\s*[a-z .]{3,}(?:,|\d{5}|$)/i.test(FR.tidy(f.address)));
+    var gone = brought() && !(came.own && townAsked()) && (houseNo(f.address) !== came.no || FR.homeTyped({ address: f.address }).city);
     if (gone) { f.town = ''; came = null; if ($('apTown')) $('apTown').value = ''; }
     var h = home();
-    if (h.clash || h.townClash || h.maybe || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
+    if (h.clash || h.townClash || h.maybe || (h.extra && h.extra.charAt(0) !== '(') || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return gone;
     if (h.town && !FR.tidy(f.town)) came = { town: h.town, no: houseNo(h.address) };
     f.address = h.address; f.unit = h.unit; f.town = h.town; split = '';
     [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
@@ -308,14 +309,15 @@
   var peek = false;   // the request on screen was opened from the list, so there is a way back to the form
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : starting() && h.extra ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
+  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
     if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
     if (k === 'extra' && h.extra.charAt(0) === '(') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.extra) + ' as part of the address. Ask Matt.</p>';
+    if (k === 'extra' && /^(?:rear|front|commercial|retail|store|office|studio|cottage|carriage house)$/i.test(h.extra)) return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.extra) + ' as a unit. If it has no other name, ask Matt.</p>';
     if (k === 'extra') return '<p class="ap-need">Only the street goes in the address. Take out ' + esc(h.extra) + '.' + (townAsked() && !h.town ? ' If it\'s the town, put it in the Town box.' : '') + '</p>';
-    if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse.</p>';
+    if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse. If it has no other name, ask Matt.</p>';
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
@@ -358,7 +360,7 @@
     var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="' + (house ? 'For example 12 Elm St' : 'For example 153 E57') + '" value="' + esc(f.address) + '"></label>' +
         '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="' + (house ? 'Blank for a house' : 'For example 8F') + '" value="' + esc(f.unit) + '"></label></div><div class="ap-sug" id="apUnitAsk" role="status">' + unitHtml(s) + '</div>';
     var hint = '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>';
-    var town = needTown || f.town ? townHtml() : '';
+    var town = needTown || brought() ? townHtml() : '';
     var go = whereHtml(w, s), where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(go.path) + '</p>' + (on ? '<p class="ap-note" id="apInside">' + esc(go.note) + '</p>' : '') + '</div>';
     var error = '<p class="ap-err" id="apErr" role="alert" tabindex="-1">' + esc(sure ? '' : err) + '</p></div>';
     var box = '<div class="ap-here' + (here ? ' on' : '') + '" id="apHere"><p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div id="apFresh">' + ways + '</div></div>';
@@ -478,7 +480,9 @@
   function land() { var to = $(req ? 'apState' : sure ? 'apFreshErr' : 'apErr'); if (to) to.focus(); }
   // what typing changes, without a redraw (focus stays put): the path, the matches, the stop and the button
   function refresh() {
-    var spot = $('apHere') || $('apRest'); if (f.town && !$('apTown') && spot) spot.insertAdjacentHTML('beforebegin', townHtml());
+    var spot = $('apHere') || $('apRest'), box = $('apTown');   // where Town isn't asked for, its box is there only while an address has brought one
+    if (brought() && !box && spot) spot.insertAdjacentHTML('beforebegin', townHtml());
+    else if (box && !townAsked() && !brought() && document.activeElement !== box) box.closest('.ap-row').remove();
     var w = plan(), p = $('apPath'), g = $('apGo'), on = starting(), s = stopNow(), go = whereHtml(w, s);
     if (canStart()) readThere();
     if (p) { p.textContent = go.path; p.classList.toggle('soft', !w.path); }
@@ -532,7 +536,7 @@
       if (sg) {
         var pick = suggestions()[+sg.dataset.sug];
         if (!pick) return;
-        f.address = pick.address; split = ''; if (pick.town) f.town = pick.town;
+        f.address = pick.address; split = ''; if (pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();
         return;
@@ -549,7 +553,7 @@
         keepAsked();
         if (timer) { clearInterval(timer); timer = null; }
         req = null; peek = false; freshFor = null; copied = ''; slow = false;
-        if (!failed) f.address = f.unit = f.town = f.lead = f.on = split = '';
+        if (!failed) { f.address = f.unit = f.town = f.lead = f.on = split = ''; came = null; }
         paint(); return;
       }
       if (e.target.closest('#apCopy')) {
@@ -596,6 +600,7 @@
       var k = { apAddress: 'address', apUnit: 'unit', apTown: 'town', apLead: 'lead', apPitchOn: 'on' }[e.target.id];
       if (!k) return;
       f[k] = e.target.value;
+      if (k === 'town' && came) { came.town = f.town; came.own = true; }
       if (k === 'address' || k === 'unit') split = '';   // a changed address is asked about again
       refresh();
       // Town shows or hides only with the market and type, never while typing, so focus stays put

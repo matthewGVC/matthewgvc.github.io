@@ -251,6 +251,7 @@ function part(n) {
     return p.inputValue('#apLead');
   };
   const lines = p => p.$$eval('#apSteps li', e => e.map(x => x.dataset.state + ':' + x.querySelector('.ap-step').textContent));
+  const put2 = async (p, a) => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return p.inputValue('#apTown').catch(() => null); };
   const goState = p => p.$eval('#apGo', b => [b.disabled, b.textContent.trim()]);
   // what a screen reader is told beside each line, and whether those words are kept off the screen without being hidden from it
   const said = p => p.$$eval('#apSteps [data-said]', e => e.map(x => x.textContent));
@@ -826,7 +827,7 @@ function part(n) {
     for (const [props, o] of [[[live({ stage: 'Sold' })], { address: '1 Test St #4A' }], [[live()], { address: '1 Test St #4A', type: 'rental' }], [[house({ address: '1 Test Ln (House 1)' })], Object.assign({}, NJ, { address: '1 Test Ln (House 2)' })], [[house({ city: 'Otherton' })], NJ]]) {
       await go(props, o); await p.click('h1'); free.push([await text(p, '#apStop'), (await goState(p))[0]]); await t.ctx.close();
     }
-    check('still started: a home sold before, a rental beside a live sale, House 2 beside House 1, the same address in another town', free, Array(4).fill(['', false]));
+    check('still started: a home sold before, a rental beside a live sale, the same address in another town; House 2 beside House 1 is no copy of it, but Asana could not read its name', free, [['', false], ['', false], ['', true], ['', false]]);
     await go([house({ city: 'Testville Township' })], NJ);
     check('one town by two names is one town', await ways(), 'Open 1 Test Ln');
     await t.ctx.close();
@@ -933,16 +934,23 @@ function part(n) {
     const put = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await p.inputValue('#apAddress'), await p.inputValue('#apTown').catch(() => null)]; };
     const first = await put('12 Test Main St, Brooklyn, NY'); await p.fill('#apUnit', '');
     check('pitch: the borough goes when another address takes its place', [first, await put('153 Test E57, New York, NY')], [['12 Test Main St', 'Brooklyn'], ['153 Test E57', null]]);
-    check('pitch: a neighborhood before its borough is named, and it waits; taken out, it goes on', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), await text(p, '#apNeed'), (await goState(p))[0], await put('12 Test Main St'), await text(p, '#apUnitAsk'), (await goState(p))[0]],
-      [['12 Test Main St, Astoria', 'Queens'], '4A', 'Only the street goes in the address. Take out Astoria.', 'Settle the address first.', true, ['12 Test Main St', 'Queens'], '', false]);
+    check('pitch: a neighborhood before its borough is named, and it waits; taken out, it goes on', [await put('12 Test Main St, Apt 4A, Astoria, Queens, NY'), await p.inputValue('#apUnit'), await text(p, '#apUnitAsk'), await text(p, '#apNeed'), (await goState(p))[0], await put('12 Test Main St, Apt 4A, Queens, NY'), await text(p, '#apUnitAsk'), (await goState(p))[0]],
+      [['12 Test Main St, Apt 4A, Astoria, Queens, NY', null], '', 'Only the street goes in the address. Take out Astoria.', 'Settle the address first.', true, ['12 Test Main St', 'Queens'], '', false]);
     await p.fill('#apUnit', ''); await put('99 Test Bedford Ave 3F, Brooklyn, NY'); await p.click('#apUnitNo');
     check('pitch: "No, it\'s part of the address" is pressed once', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['99 Test Bedford Ave 3F', '']);
     await p.fill('#apUnit', ''); await put('200 Test Water St, Apt 5, Brooklyn, NY 11201');
+    await p.fill('#apTown', 'Williamsburg'); await p.click('h1'); check('pitch: the borough can be changed in its box', [await p.inputValue('#apTown'), (await goState(p))[0]], ['Williamsburg', false]); await p.fill('#apTown', 'Brooklyn');
     check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apTown').catch(() => null), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
     await p.click('#apGo'); await p.waitForSelector('#apSteps'); check('pitch: ...and it is asked for with it', t.writes.map(w => [w.address, w.unit, w.town]), [['200 Test Water St', '5', 'Brooklyn']]);
     await t.ctx.close();
+    await go(); await p.click('#apWhatFolder'); const folderPut = async a => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); return [await text(p, '#apUnitAsk'), (await goState(p))[0]]; };
+    check('only a folder: a unit beside words that have no place is asked about; without a unit it goes on, as before', [await folderPut('99 Test End Ave, Apt 3G, The Test'), await folderPut('99 Test End Ave, The Test')], [['Only the street goes in the address. Take out The Test.', true], ['', false]]);
+    await t.ctx.close();
     await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null } }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
+    const river = [await put2(p, '12 Test Elm St, Rumson, NJ'), await put2(p, '9 Test River Rd')];
+    check('pitch: in New Jersey too, a town the address brought goes when another address takes its place', river, ['Rumson', '']);
     await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.dispatchEvent('#apAddress', 'change');
+    check('pitch: a town typed for New Jersey is not a New York home\'s', await (async () => { const x = [await p.inputValue('#apTown')]; await p.click('[data-mkt="NYC"]'); x.push(await p.$('#apTown')); await p.click('[data-mkt="NJ"]'); x.push(await p.inputValue('#apTown')); return x; })(), ['Fair Haven', null, 'Fair Haven']);
     check('pitch: two different towns: said, and it waits', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed'), await p.inputValue('#apTown')], [true, 'The address says Rumson and the Town box says Fair Haven. Keep one of them.', 'Settle the town first.', 'Fair Haven']);
     await t.ctx.close();
     await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }, requests: [{ id: 'fr9', market: 'NJ', type: 'resale', address: '12 Test Elm St', unit: null, town: 'Rumson', status: 'waiting', step: null, start_listing: true, pitch: true, message: null, result: {} }] }, { market: 'NJ' });

@@ -13,7 +13,7 @@
 const fs = require('fs'), os = require('os'), path = require('path');
 const { jobFolderOf, writePiece } = require('../helper/piece.js');
 const { PIECES } = require('../helper/pieces.js');
-const { archiveOlder } = require('../helper/pdf/archive.js');
+const { archiveOld } = require('../helper/pdf/archive.js');
 
 let pass = 0;
 const failures = [];
@@ -64,21 +64,23 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
     files.forEach((f, i) => { const a = path.join(dir, f); fs.writeFileSync(a, 'x'); fs.utimesSync(a, new Date(t0 + i), new Date(t0 + i)); });
     const keep = path.join(dir, keepName);
     fs.writeFileSync(keep, 'x');
-    archiveOlder({ jobAbs: path.dirname(dir), dir, keep, spec });
-    return { top: fs.readdirSync(dir).filter(n => n !== 'Archive').sort(), archived: fs.existsSync(path.join(dir, 'Archive')) ? fs.readdirSync(path.join(dir, 'Archive')).sort() : [] };
+    // the workspace's record holds its own pieces; a hand-made file is in no record
+    const outputs = files.filter(f => !/hand made|Listing Deck/.test(f)).map(f => { const st = fs.statSync(path.join(dir, f)); return { path: path.basename(dir) + '/' + f, size: st.size, modified: st.mtime.toISOString(), via: 'helper' }; });
+    const did = archiveOld({ jobAbs: path.dirname(dir), dir, keep, spec, outputs });
+    return { left: did.left.map(l => l.name), top: fs.readdirSync(dir).filter(n => n !== 'Archive').sort(), archived: fs.existsSync(path.join(dir, 'Archive')) ? fs.readdirSync(path.join(dir, 'Archive')).sort() : [] };
   };
   let r = sweepOf('J1/Postcard', ['Just Listed Postcard - 5 A St - 2026-12-01.pdf', 'Just Sold Postcard - 5 A St - 2026-11-01.pdf', 'Old hand made card.pdf'],
     'Just Sold Postcard - 5 A St - 2026-12-13.pdf', PIECES['postcard-sold']);
-  check('Just Sold made: Just Listed stays at the top', r.top, ['Just Listed Postcard - 5 A St - 2026-12-01.pdf', 'Just Sold Postcard - 5 A St - 2026-12-13.pdf']);
-  check('Just Sold made: older Just Sold and an unknown file go to Archive', r.archived, ['Just Sold Postcard - 5 A St - 2026-11-01.pdf', 'Old hand made card.pdf']);
+  check('Just Sold made: Just Listed stays at the top', r.top, ['Just Listed Postcard - 5 A St - 2026-12-01.pdf', 'Just Sold Postcard - 5 A St - 2026-12-13.pdf', 'Old hand made card.pdf']);
+  check('Just Sold made: only the older Just Sold goes; the hand-made card is named, Just Listed isn\'t', [r.archived, r.left], [['Just Sold Postcard - 5 A St - 2026-11-01.pdf'], ['Old hand made card.pdf']]);
   r = sweepOf('J2/Postcard', ['Just Listed Postcard - 5 A St - 2026-12-01.pdf', 'Just Sold Postcard - 5 A St - 2026-11-01.pdf'],
     'Just Listed Postcard - 5 A St - 2026-12-13.pdf', PIECES['postcard-listed']);
   check('Just Listed made: Just Sold stays, older Just Listed goes', [r.top, r.archived],
     [['Just Listed Postcard - 5 A St - 2026-12-13.pdf', 'Just Sold Postcard - 5 A St - 2026-11-01.pdf'], ['Just Listed Postcard - 5 A St - 2026-12-01.pdf']]);
-  r = sweepOf('J3/Pitch', ['Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-11-01.pdf'],
+  r = sweepOf('J3/Pitch', ['Listing Deck for 5 A St.pdf', 'Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-11-01.pdf'],
     'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller);
-  check('seller package made: the map stays, the older package goes', [r.top, r.archived],
-    [['Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-12-13.pdf'], ['Seller Package - 5 A St - 2026-11-01.pdf']]);
+  check('seller package made: the map and another deck stay, the older package goes', [r.top, r.archived],
+    [['Listing Deck for 5 A St.pdf', 'Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-12-13.pdf'], ['Seller Package - 5 A St - 2026-11-01.pdf']]);
   r = sweepOf('J4/Pitch', ['Map - 5 A St - 2026-11-01.png', 'Seller Package - 5 A St - 2026-12-01.pdf'],
     'Map - 5 A St - 2026-12-13.png', PIECES['pitch-map']);
   check('map made: the package stays, the older map goes', [r.top, r.archived],

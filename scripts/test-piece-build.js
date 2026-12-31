@@ -144,6 +144,27 @@ function fakeDb(T, o) {
   check('rebuild: a new file, the older one moved into Archive', [again.name, a2.p_version, a2.p_archived && a2.p_archived.to],
     ['Showsheet - 100 Example St 4A - 2026-10-29 (2).pdf', 5, 'Showsheet/Archive/Showsheet - 100 Example St 4A - 2026-10-29.pdf']);
 
+  // what stayed in the folder is recorded with the piece, the one to act on first; a won pitch's own older file counts as ours
+  {
+    const T7 = JSON.parse(JSON.stringify(T)), sheets = path.join(jobAbs, 'Showsheet');
+    const old = '2026-10-01', mine = n => { const f = path.join(sheets, n); fs.writeFileSync(f, n); const st = fs.statSync(f); return { path: 'Showsheet/' + n, size: st.size, modified: st.mtime.toISOString(), via: 'helper' }; };
+    const fromPitch = mine('Showsheet - 100 Example St 4A - ' + old + '.pdf'), edited = mine('Showsheet - 100 Example St 4A - 2026-10-02.pdf');
+    fs.appendFileSync(path.join(sheets, 'Showsheet - 100 Example St 4A - 2026-10-02.pdf'), '+');
+    for (let i = 0; i < 9; i++) fs.writeFileSync(path.join(sheets, 'A hand made ' + i + '.ai'), 'x');
+    T7.properties.find(r => r.id === 'p1').from_pitch_id = 'won1';
+    T7.documents = [{ id: 'd7', property_id: 'p1', tool: 'showsheet', version: 1, output: edited, outputs: [edited] }, { id: 'd8', pitch_id: 'won1', tool: 'showsheet', version: 1, output: fromPitch, outputs: [fromPitch] }];
+    T7.piece_requests = [{ id: 'k1', property_id: 'p1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z' }];
+    const db7 = fakeDb(T7), said = [];
+    await createBuilder({ db: db7, driveRoot: root, siteBase: 'x', today: () => '2026-10-30', now: () => NOW, sleep: async () => {}, treeOf, log: m => said.push(m),
+      layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }), render: async () => ({ pdf: Buffer.from('%PDF'), pages: 1 }), driveLink: () => null }).runOne();
+    const o7 = db7.calls.rpc[0][1].p_output;
+    check('left: the changed one first, eight named, the rest counted', [o7.left[0], o7.left.length, o7.leftMore >= 2], [{ name: 'Showsheet - 100 Example St 4A - 2026-10-02.pdf', why: 'changed' }, 8, true]);
+    check('left: the older one says why it stayed', db7.calls.rpc[0][1].p_archived, { left: 'Showsheet/Showsheet - 100 Example St 4A - 2026-10-02.pdf', why: 'changed' });
+    check('won pitch: its older file of the same piece goes to Archive', fs.existsSync(path.join(sheets, 'Archive', 'Showsheet - 100 Example St 4A - ' + old + '.pdf')), true);
+    check('log: says what moved and what couldn\'t, never the name of a hand-made file', [said.some(m => /^archived Showsheet\//.test(m)), said.some(m => /^not archived \(changed\)/.test(m)), said.some(m => /hand made/.test(m))], [true, true, false]);
+    fs.readdirSync(sheets).filter(n => /hand made|2026-10-02/.test(n)).forEach(n => fs.unlinkSync(path.join(sheets, n)));
+  }
+
   // the piece saved elsewhere while the helper made it: the file is said, the request failed
   const T2 = JSON.parse(JSON.stringify(T)); T2.piece_requests = [{ id: 'c1', property_id: 'p1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T11:00:00Z' }];
   const db2 = fakeDb(T2, { conflict: true });

@@ -15,15 +15,15 @@
    folder (piece.js jobFolderOf: linked, under Shared drives, no paperwork), read
    the folder's tree (scan.js treeOf), let the piece's own page lay it out
    (pdf/lay.js), draw it (pdf/render.js, the same drawing as before), write it into
-   the folder (piece.js writePiece: never overwriting, the helper's own older file
-   to Archive\), and record it (save_piece_build), which marks the request done.
+   the folder (piece.js writePiece: never overwriting, this piece's own older
+   versions to Archive\), and record it (save_piece_build), which marks the request done.
    Anything that stops it marks the request failed, with the sentence that says why.
    ============================================================ */
 'use strict';
 
 const path = require('path');
 const { PIECES } = require('./pieces.js');
-const { jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS } = require('./piece.js');
+const { jobFolderOf, writePiece, withPitch, capped, fail, localDay, RENDER_MS } = require('./piece.js');
 
 const EVERY_MS = 15 * 1000;
 const KEEP_DAYS = 30;
@@ -72,9 +72,12 @@ function createBuilder(o) {
     const r = await capped(o.render({ tool: req.tool, state: lay.state, paper: lay.paper || null, siteBase: o.siteBase }), o.renderMs || RENDER_MS,
       'The ' + spec.words + ' took too long to draw. Nothing was saved; ask again.');
     // checked again: laying it out and drawing it take minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc: await withPitch(db, row, req.tool, doc), today, sleep, driveLink: o.driveLink, linkMs: o.linkMs || LINK_MS });
     const output = { path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url || null, paper: lay.paper || null,
       madeAt: now().toISOString(), via: 'helper' };
+    if (w.left.length) { output.left = w.left; if (w.leftMore) output.leftMore = w.leftMore; }   // the job's page says what stayed in the folder
+    w.moved.forEach(m => log('archived ' + m.from));
+    w.left.filter(l => l.why !== 'unknown').forEach(l => log('not archived (' + l.why + '): ' + (l.name || spec.words + ' folder')));
     try {
       await db.rpc('save_piece_build', { p_request: req.id, p_version: doc ? doc.version : null, p_state: lay.storable || {},
         p_built_from: lay.builtFrom, p_output: output, p_archived: w.archived || null });
@@ -82,7 +85,7 @@ function createBuilder(o) {
       const why = /conflict/.test(e.message) ? 'the ' + spec.words + ' was saved somewhere else while the helper made it' : 'the ' + noun + ' didn\'t record it';
       throw fail(409, 'Saved ' + w.name + ' to Drive, but ' + why + '. Ask again.');
     }
-    return { name: w.name, archived: w.archived, swept: w.swept };
+    return { name: w.name, archived: w.archived, moved: w.moved, left: w.left };
   }
 
   async function runOne() {

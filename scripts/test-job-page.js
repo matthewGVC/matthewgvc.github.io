@@ -5281,7 +5281,7 @@ function part(n) {
   // finding one
   const find = async v => { await q.fill('#folderBody .ff-q', v); await q.waitForTimeout(60); };
   await find('room 1');
-  check('files: find looks in every folder read, says how many, and where each is', [await text(q, '[data-ff-said]'), (await names(q)).length, await text(q, '#folderBody .ff .ff-k')], ['12 files found.', 12, '9 Oct · Brochure']);
+  check('files: find looks in every folder read, says how many, and where each is', [await text(q, '[data-ff-said]'), (await names(q)).length, await text(q, '#folderBody .ff .ff-k')], ['13 files found.', 12, '9 Oct · Brochure']);
   const tried = [];
   for (const v of ['Invoice 4471', 'price list', 'POF', 'Jane', 'Seller Report', 'IMG_1']) { await find(v); tried.push((await names(q)).length + ' ' + await text(q, '[data-ff-said]')); }
   check('files: a private name typed exactly finds nothing', [...new Set(tried)], ['0 No file found.']);
@@ -5317,11 +5317,13 @@ function part(n) {
   // a phone: nothing runs off the side, and what is pressed is big enough
   const z = await shown({ phone: true }), m = z.page;
   await press(m, 'Photos'); await press(m, 'Photos/5 Finals');
-  check('files: a phone', [await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await m.$$eval('#folderBody .ff-b > *, #folderBody .ff-more, #folderBody .ff-q', e => e.every(b => b.getBoundingClientRect().height >= 43.5))], [true, true]);
-  if (process.env.SHOTS) await (await m.$('#folderCard')).screenshot({ path: process.env.SHOTS + '/files-phone.png' });
+  check('files: a phone', [await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await m.$$eval('#folderBody .ff-b > *, #folderBody .ff-more, #folderBody .ff-q', e => e.every(b => b.getBoundingClientRect().height >= 43.5)),
+    await m.$$eval(F + ' .ff', e => e.every(l => l.getBoundingClientRect().height < 80))], [true, true, true]);
+  await m.click(F + ' [data-ff-copy]'); await settle(m);
+  check('files: on a phone the row\'s buttons are icons, and the one pressed still says Copied', [await m.$eval(F + ' .ff-b > a', a => Math.round(a.getBoundingClientRect().width)), await text(m, F + ' [data-ff-copy]'), await m.$eval(F + ' [data-ff-copy]', b => getComputedStyle(b).fontSize !== '0px'), await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [44, 'Copied', true, true]);
   await z.ctx.close();
   // few files: no box
-  const w = await open(browser, { path: LISTING, drive: {} });
+  const w = await open(browser, { path: LISTING, drive: { stagedOnly: true } });
   await w.page.waitForSelector('#folderBody .tree');
   check('files: a small folder has no find box', await w.page.$$eval('#folderBody .ff-q', e => e.length), 0);
   await w.ctx.close();

@@ -9,6 +9,8 @@
      H.rowOf(home, props) → the home's listing: list side, not Archived, unit "House <lot>" or "<lot>", linked to that development
                             (first choice) or on its street
      H.names(home, name, core) → the task's name reads exactly "House <lot>" on the listing's own street, so it may name the listing
+     H.fresh(task, props) → a known home's task put in TJ New Dev from the workspace (helper/dev-asks.js), named "House <lot>" on a two-home development's
+                            own street, whose home has no listing yet: the one case where such a task makes one
      H.at(core, town, props) → { dev, lot, unsure, n, away } which development a home at this address joins (`town`: the one Asana names, or ''):
                             "House 2" or "2" is a lot's (D169: how a second house joins its lot; `lot` true), no unit is any development's on that
                             street. Never an archived one, and with both towns known and different, never (a development's towns are its own
@@ -22,7 +24,7 @@
                             when it and a house of the development (props, the market's listings) both name a town and the towns differ
      H.keyOf(task)        → which lot a task is for, by its gid or by a name that reads as one, else null
 
-   Such a task never makes a listing, whatever its name or Deal Side: "- 1" would read as unit 1 and make a second House 1.
+   But for H.fresh, such a task never makes a listing, whatever its name or Deal Side: "- 1" would read as unit 1 and make a second House 1.
    ============================================================ */
 'use strict';
 
@@ -32,6 +34,7 @@ const DA = require('../../assets/js/dev-addresses.js');
 const L = require('./link.js');
 const GP = require('../../assets/js/places.js');
 const W = require('../../assets/js/workspace-data.js');
+const MAP = require('../../assets/js/asana-map.js');
 
 const lotOf = unit => String(unit || '').trim().replace(/^house\s+/i, '');
 
@@ -83,6 +86,12 @@ function knownHomes(o) {
     const a = L.addrOf(name);
     return a.unit.toLowerCase() === 'house ' + home.lot.toLowerCase() && A.sameStreet(a.street, P.unitOf(core || {}).address);
   }
+  function fresh(task, props) {
+    const h = of(task.gid), d = h && devOf(h.slug), a = L.addrOf(task.name);
+    if (!d || !W.isLiveDev(d) || W.homesOf(d) !== 2 || MAP.norm(task.section) !== 'tj new dev') return false;
+    if (a.unit.toLowerCase() !== 'house ' + h.lot.toLowerCase() || !onStreet(h.slug, a.street) || rowOf(h, props)) return false;
+    return !(h.lot === '1' && (props || []).some(p => p.id === d.house_listing_id && p.stage !== 'Archived'));   // that row is house 1, whatever its unit
+  }
   function devAt(core, props) {
     const street = P.unitOf(core || {}).address, town = (core || {}).city;
     if (!street) return null;
@@ -101,7 +110,7 @@ function knownHomes(o) {
     const slug = on.length > 1 ? (pick(on.map(devOf).filter(Boolean), L.asanaTown({ asana: task })).dev || {}).slug : on[0];
     return slug ? slug + '#' + lotOf(a.unit) : null;
   }
-  return { of, rowOf, names, keyOf, at, ofProject, devAt };
+  return { of, rowOf, names, keyOf, at, ofProject, devAt, fresh };
 }
 
 module.exports = { knownHomes };

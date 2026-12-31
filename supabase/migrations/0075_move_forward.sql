@@ -1,12 +1,12 @@
 -- ============================================================
--- 0074 — a listing moved forward from the workspace, with the day it happened
+-- 0075 — a listing moved forward from the workspace, with the day it happened
 --
 --   Matt, 2026-12-31: "We should be able to work ENTIRELY end to end in the workspace, not replacing asana, but as a shell to asana".
 --   Six moves: on the market, offer accepted, signed, closed (two ways), everything done. Each is one asana_writes row of field 'stage',
 --   like ask_stage's, with the date the move writes in stage_on and the date the person saw in Asana in stage_from. The desktop app writes
 --   the date, then moves the task; Asana's own rules do the rest. ask_stage is not touched, and refuses these words as a bad move.
 --   They need the market's switch to say on+back and the 'stage-forward' row, which only a desktop app that can make them writes.
---   Way back: supabase/undo/0074_undo.sql. Safe to run more than once.
+--   Way back: supabase/undo/0075_undo.sql. Safe to run more than once.
 -- ============================================================
 
 alter table public.asana_writes add column if not exists stage_on date;

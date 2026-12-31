@@ -411,7 +411,7 @@ function createMaker(o) {
       const b = await L.before();
       deals = b.rows;
       const put = await freshPlace(D, { row: null, own: false, linked: b.linked, from: null, market, type: req.type, name, town,
-        home: { address: req.address, unit: req.unit, town: req.town }, rows: b.rows, otherTown: b.otherTown, year: freshYear(req) });
+        home: { address: req.address, unit: req.unit, town: MK.townMatters(market) ? req.town : '' }, rows: b.rows, otherTown: b.otherTown, year: freshYear(req) });
       finalPath = put.path; base = put.base; older = put.older;
     } else {
       const { m, plan } = await rulePath(D, { market, type: req.type, name, town });
@@ -631,6 +631,7 @@ function createMaker(o) {
   }
 
   /* a listing: its folder, its task, its row. A pitch (0072): its task in Leads and its row, never a folder (that comes from the pitch's page) */
+  const ARCHIVED = pitch => 'Its task is in Asana, but this ' + (pitch ? 'pitch' : 'listing') + ' was archived here. Ask Matt to bring it back.';
   async function makeListing(mine) {
     const pitch = mine.pitch === true, S = AW.START_SAY, call = LS.call && LS.call();
     if (!call) throw fail(S.noSignIn);
@@ -641,7 +642,8 @@ function createMaker(o) {
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
     let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false, unanswered = false;
-    const home = { address: mine.address, unit: mine.unit, town: mine.town }, kind = mine.type === 'rental' ? 'rental' : 'sale';
+    // New York knows a home by its street and unit: Brooklyn and Greenpoint are one place
+    const home = { address: mine.address, unit: mine.unit, town: byTown ? mine.town : '' }, kind = mine.type === 'rental' ? 'rental' : 'sale';
     const before = async () => {
       const b = AW.makeBudget(LS.checkMs || 30000);
       const read = p => b.race(p);
@@ -650,7 +652,7 @@ function createMaker(o) {
         properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink,asana', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
-      rows.requests.forEach(r => { const h = FR.homeTyped(r); if (!h.clash) Object.assign(r, { address: h.address, unit: h.unit || null, town: h.town || null }); });   // an earlier ask, however it was typed
+      rows.requests.forEach(r => { const h = FR.homeTyped(r); if (!h.clash && !h.townClash) Object.assign(r, { address: h.address, unit: h.unit || null, town: h.town || null }); });   // an earlier ask, however it was typed
       const all = await read(marketRows(mine.market));
       // a row that holds this request's own task is this listing, not an earlier one
       const not = gid => r => !gid || String(r.asana_gid || '') !== String(gid);
@@ -661,6 +663,7 @@ function createMaker(o) {
       const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken, takenPitch: taken && live.every(r => r.stage === 'Pitch'), takenNoTown: byTown && taken && live.every(r => !tidy(r.city)) });
       if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
       unanswered = found.unanswered === true;
+      if (!found.adopt && !task && !AW.nameReads(mine)) throw fail(AW.START_SAY.nameBad);   // before the folder: Asana would be refused the task after it
       if (found.adopt) {
         task = found.adopt;
         // whenever a task is adopted it is saved on this row first, so finishTasks and recover find it after a stop
@@ -674,7 +677,13 @@ function createMaker(o) {
       const last = same.filter(theirs).filter(linkedAlready).sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))[0];
       return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null, otherTown: other ? other.town : null };
     };
-    const r = pitch ? (await before(), {}) : await make(mine, { before });
+    if (pitch) await before();
+    // a pitch makes no folder, so the development stop a folder gets is asked here
+    if (pitch && !task) {
+      const found = PS.findPlace({ places: await db.select('places', {}, '*'), buildings: await db.select('buildings', {}, '*') }, { core: { address: mine.address, unit: mine.unit, city: mine.town }, market: mine.market });
+      if (found && found.dev_project_id) throw fail(DEV_MSG);
+    }
+    const r = pitch ? {} : await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
     const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
     ['townLeftOut', 'pointLeftOut'].forEach(k => { if ((mine.result || {})[k]) folder[k] = mine.result[k]; });   // worked again after its task was made
@@ -699,6 +708,7 @@ function createMaker(o) {
     // a sync that timed out leaves the task for finishTasks; one that threw or said not ok may still have been overtaken, so look
     const row = sy.slow ? null : await listingOf(task.gid);
     if (!row) { log((pitch ? 'a pitch was asked for' : 'a listing was asked for at ' + r.path) + ' and its task is made; it has not appeared yet'); return { pending: true, path: r.path }; }
+    if (row.stage === 'Archived') throw fail(ARCHIVED(pitch));   // never "ready" for one that no list shows
     const f = await finish(mine, row, Object.assign({ place_id: r.place_id }, folder), sentLink);
     return Object.assign(f, { listing: true });
   }
@@ -709,6 +719,8 @@ function createMaker(o) {
     if (req.property_id) return;
     const h = FR.homeTyped(req);
     if (h.clash) throw fail('The address says unit ' + h.clash + ' and the unit says ' + h.unit + '. Nothing was made. Ask again with one unit.');
+    if (h.townClash) throw fail('The address says ' + h.townClash + ' and the town says ' + h.town + '. Nothing was made. Ask again with one town.');
+    if (h.extra && !FR.isHouse(h.extra) && (req.start_listing || h.mixed) && !req.task_gid) throw fail(FR.extraSay(h.extra) + ' Then ask again. Nothing was made.');   // its task's name would not read as the address, and a folder would be the building's and not the unit's
     Object.assign(req, { address: h.address, unit: h.unit || null, town: h.town || null });
   }
 
@@ -760,6 +772,7 @@ function createMaker(o) {
     for (const r of rows) {
       const found = ((await db.select('properties', { asana_gid: String(r.task_gid) }, '*', { limit: 1 })) || [])[0];
       const res = r.result || {};
+      if (found && found.stage === 'Archived') { await failed(r, ARCHIVED(r.pitch === true)); out.push({ failed: r.id }); continue; }
       if (found && (r.pitch === true || (res.partial && res.path))) {
         const f = await finish(r, found, res, false);
         await setStatus(r, doneRow(f, { listing_id: found.id, step: 'listing' }));

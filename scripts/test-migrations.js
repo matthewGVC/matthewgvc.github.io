@@ -134,7 +134,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members', 'photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -3040,7 +3040,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL46 = fs.readFileSync(path.join(DIR, F46), 'utf8');
     const undo46 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0046_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
-    const MOVES6 = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward' && ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward' && ['to-prep', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
     // the 0045 block above puts 0045's body back for its own checks: 0046 goes on top again, as a numbered run leaves it
     await db.exec(SQL46);
     for (const [k, role, nm, mk] of [['ops46', 'ops', 'Ops New York 46', ['NYC']], ['agent46', 'team', 'Agent New York 46', ['NYC']]]) {
@@ -3635,7 +3635,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL52 = fs.readFileSync(path.join(DIR, F52), 'utf8');
     const undo52 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0052_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
-    const MOVES6 = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward' && ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward' && ['to-prep', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
     // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
     await db.exec(SQL52);
     for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['opsoneny52', 'ops', null, 'NYC'], ['agent52', 'team', ['NJ']]]) {
@@ -3814,7 +3814,7 @@ const UNCONFIRMED = ['tvfake'];
     /* the table and the row it reads are stage-moves.js's */
     const sqlMoves = {};
     for (const m of SQL53.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
-    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.filter(k => ['pitch', 'forward'].indexOf(SM.MOVES[k].group) === -1).map(k => [k, SM.MOVES[k].from])), true]);
+    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.filter(k => ['pitch', 'forward'].indexOf(SM.MOVES[k].group) === -1 && k !== 'pitch-back').map(k => [k, SM.MOVES[k].from])), true]);
     check('0053: the second row it reads is stage-moves.js\'s', SQL53.includes(`kind = '${PREP}'`), true);
 
     /* the switches */
@@ -3859,7 +3859,7 @@ const UNCONFIRMED = ['tvfake'];
 
     /* everything 0052 did */
     await all('on+back');
-    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => SM.MOVES[k].group !== 'forward' && ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);
+    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => SM.MOVES[k].group !== 'forward' && ['to-prep', 'won', 'pitch-lost', 'pitch-mistake', 'pitch-back'].indexOf(k) === -1);
     for (const mv of OLD6) for (const s of STAGES) { g2[mv + s] = await one('matt', await mk53('NJ', s), mv) === 'asked'; w2[mv + s] = SM.allowedFrom(mv, s); }
     check('0053: the six older moves are allowed exactly where they were', g2, w2);
     const body = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };
@@ -3986,9 +3986,11 @@ const UNCONFIRMED = ['tvfake'];
     check('0072: the two md5 values in the file and in the undo are the two files\' own, and the undo\'s ask_stage is 0053\'s word for word', [named(SQL72), named(undo72), body(undo72) === body(SQL53)], [[md5(SQL53), md5(SQL72)].sort(), [md5(SQL53), md5(SQL72)].sort(), true]);
     const sqlMoves = {}; for (const m of body(SQL72).matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
     const loud = /v_loud\s+boolean := p_move in \(([^)]*)\)/.exec(SQL72)[1].match(/[\w-]+/g).sort();
-    check('0072: the move table and the loud ones are stage-moves.js\'s', [sqlMoves, loud], [Object.fromEntries(Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward').map(k => [k, SM.MOVES[k].from])), Object.keys(SM.MOVES).filter(k => SM.MOVES[k].loud && SM.MOVES[k].group !== 'forward').sort()]);
+    const M72 = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward' && ['pitch-mistake', 'pitch-back'].indexOf(k) === -1);   // two more in 0074, the forward ones in 0075
+    check('0072: the move table and the loud ones are stage-moves.js\'s', [sqlMoves, loud], [Object.fromEntries(M72.map(k => [k, SM.MOVES[k].from])), M72.filter(k => SM.MOVES[k].loud).sort()]);
     const sig = async () => JSON.stringify([(await db.query(`select p.proname, md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
       (await db.query(`select policyname, qual, with_check from pg_policies where tablename = 'folder_requests' order by 1`)).rows, (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'folder_requests' order by 1`)).rows]);
+    if (UPTO >= '0074') await run(at('undo', '0074'));   // 0074 goes on over 0072's
     await run(undo72); await run(SQL53); const s0 = await sig();
     check('0072: it goes on over 0053, and again over itself', [await run(SQL72), await (async () => { const s = await sig(); return [await run(SQL72), await sig() === s]; })()], [null, [null, true]]);
     const s72 = await sig();
@@ -4031,35 +4033,81 @@ const UNCONFIRMED = ['tvfake'];
     for (const k of ['ops72', 'agent72']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
-  /* ---------- 0074: a listing moved forward, with its date ---------- */
+  /* ---------- 0074: a pitch added by mistake, and the way back for an archived one ---------- */
   if (UPTO >= '0074') {
     const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
-    const SQL = at('migrations', '0074'), undo = at('undo', '0074'), SM = require('../assets/js/stage-moves.js'), NAMES = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group === 'forward');
+    const SQL72 = at('migrations', '0072'), SQL74 = at('migrations', '0074'), undo74 = at('undo', '0074'), SM = require('../assets/js/stage-moves.js');
+    const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
+    const body = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };
+    const md5 = t => require('crypto').createHash('md5').update(body(t).replace(/\s+/g, ' ').trim()).digest('hex'), named = t => [...new Set([...t.matchAll(/'([0-9a-f]{32})'/g)].map(m => m[1]))].sort();
+    check('0074: the two md5 values in the file and in the undo are the two files\' own, and the undo\'s ask_stage is 0072\'s word for word', [named(SQL74), named(undo74), body(undo74) === body(SQL72)], [[md5(SQL72), md5(SQL74)].sort(), [md5(SQL72), md5(SQL74)].sort(), true]);
+    const M74 = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group !== 'forward');   // the forward ones go through ask_forward (0075)
+    const sqlMoves = {}; for (const m of body(SQL74).matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
+    check('0074: the move table and the loud ones are stage-moves.js\'s', [sqlMoves, /v_loud\s+boolean := p_move in \(([^)]*)\)/.exec(SQL74)[1].match(/[\w-]+/g).sort()], [Object.fromEntries(M74.map(k => [k, SM.MOVES[k].from])), M74.filter(k => SM.MOVES[k].loud).sort()]);
+    const sig = async () => JSON.stringify((await db.query(`select md5(replace(p.prosrc, chr(13), '')) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.oid = to_regprocedure('public.ask_stage(uuid,text)')`)).rows);
+    const s72 = await sig();
+    check('0074: it goes on over 0072, and again over itself; signed-out people can\'t call it', [await run(SQL74), await (async () => { const s = await sig(); return [await run(SQL74), await sig() === s, JSON.parse(s)[0].a, JSON.parse(s)[0].n]; })()], [null, [null, true, true, false]]);
+    for (const [k, role] of [['ops74', 'ops'], ['agent74', 'team']]) {
+      id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
+      await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, array['NYC'])`, [id[k], k, role]);
+    }
+    let n = 0; const mk = async o => (await db.query(`insert into public.properties (slug, label, market, stage, stage_source, side, kind, asana_gid, asana, core, milestones, place_id) values ($1, $1, $2, $3, $4, 'list', $5, $6, $7, '{}', $8, $9) returning id`,
+      ['74-test-' + (++n), o.market || 'NYC', o.stage || 'Archived', o.source || 'Asana', o.kind || 'sale', '74000' + n, { section: o.section || '🪦 Graveyard' }, o.ms || {}, o.place || null])).rows[0].id;
+    const sw = (m, d) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now(), true, $2) on conflict (kind) do update set checked_at = excluded.checked_at, ok = true, detail = excluded.detail`, [SM.switchKind(m), d]);
+    const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '74-test-%')`);
+    const one = async (who, pid, move) => { const r = await as(who, 'select public.ask_stage($1, $2) r', [pid, move]).then(() => 'asked', e => e.message); await clear(); return r; };
+    for (const m of ['NYC', 'NJ', 'FL']) await sw(m, 'on+back');
+    const pit = await mk({ stage: 'Pitch', section: 'Leads' }), nj = await mk({ stage: 'Pitch', section: 'Leads', market: 'NJ' }), gone = await mk({ ms: { pitchedOn: { on: '2026-12-01', planned: false }, listedOn: { on: '2027-02-01', planned: true } } }), fl = await mk({ market: 'FL' });
+    check('0074: by mistake, from Pitch: the owner, an ops manager in their own market, never an agent', [await one('matt', pit, 'pitch-mistake'), await one('matt', nj, 'pitch-mistake'), await one('ops74', pit, 'pitch-mistake'), await one('ops74', nj, 'pitch-mistake'), await one('agent74', pit, 'pitch-mistake')], ['asked', 'asked', 'asked', 'not allowed', 'not allowed']);
+    check('0074: back, from Archived: the same people', [await one('matt', gone, 'pitch-back'), await one('matt', fl, 'pitch-back'), await one('ops74', gone, 'pitch-back'), await one('ops74', fl, 'pitch-back'), await one('agent74', gone, 'pitch-back')], ['asked', 'asked', 'asked', 'not allowed', 'not allowed']);
+    const NO = 'not from this stage';
+    check('0074: never one archived here by hand, one that was listed (either shape), one whose task has left the Graveyard, or from another stage', [await one('matt', await mk({ source: 'Matt' }), 'pitch-back'), await one('matt', await mk({ ms: { listedOn: { on: '2026-01-01', planned: false } } }), 'pitch-back'), await one('matt', await mk({ ms: { listedOn: '2026-01-01' } }), 'pitch-back'), await one('matt', await mk({ section: 'Active' }), 'pitch-back'), await one('matt', pit, 'pitch-back'), await one('matt', gone, 'pitch-mistake')], [NO, NO, NO, NO, NO, NO]);
+    const place = (await db.query(`insert into public.places (slug, key, address) values ('74-test-place', '74-test', '74 Test St') returning id`)).rows[0].id, was = await mk({ place }), other = await mk({ place, stage: 'Pitch', section: 'Leads' }), at2 = async (stage, kind) => { await db.query('update public.properties set stage = $2, kind = $3 where id = $1', [other, stage, kind]); return one('matt', was, 'pitch-back'); };
+    check('0074: not while its home is a live pitch or listing again; a rental there, or one that ended, is no matter', [await at2('Pitch', 'sale'), await at2('In contract', 'sale'), await at2('Live', 'rental'), await at2('Sold', 'sale')], ['there already', 'there already', 'asked', 'asked']);
+    await sw('NYC', 'on'); check('0074: back tells people, so it needs the second word; by mistake does not', [await one('matt', gone, 'pitch-back'), await one('matt', pit, 'pitch-mistake')], ['switched off', 'asked']); await sw('NYC', 'on+back');
+    const ask = (pid, move) => as('matt', 'select public.ask_stage($1, $2) r', [pid, move]).then(() => 'asked', e => e.message);
+    check('0074: back asked twice: the second is told it is busy', [await ask(gone, 'pitch-back'), await ask(gone, 'pitch-back')], ['asked', 'busy']);
+    await clear(); check('0074: one answer to how a pitch went: a second, of any kind, never replaces one on its way', [await ask(pit, 'won'), await ask(pit, 'pitch-lost'), await ask(pit, 'pitch-mistake'), await ask(nj, 'pitch-lost'), await ask(nj, 'won'), await ask(nj, 'pitch-lost')], ['asked', 'busy', 'busy', 'asked', 'busy', 'busy']); await clear();
+    { const did = move => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status, asked_at, done_at) values ($1, 'g', 'stage', 'Listing Status', to_jsonb($2::text), 'Someone Else', 'done', now() - interval '9 minutes', now() - interval '8 minutes')`, [pit, move]);
+      await did('pitch-lost'); const held = [await ask(pit, 'pitch-mistake'), await ask(pit, 'won')];
+      const c = (await db.query(`insert into public.changes (property_id, field, old_value, new_value, source, at) values ($1, 'stage', '"Archived"', '"Pitch"', 'Asana', now()) returning id`, [pit])).rows[0].id;
+      check('0074: an answer that is done and not read back yet is not replaced either; once the stage has been read since, it can be answered again', [held, await ask(pit, 'pitch-mistake')], [['busy', 'busy'], 'asked']);
+      await db.query('delete from public.changes where id = $1', [c]); await clear(); }
+    await ask(gone, 'pitch-back'); await ask(pit, 'pitch-mistake'); await ask(nj, 'pitch-lost');
+    check('0074: the undo fails the two moves still waiting and no other, and 0072\'s function is back; it applies again', [await run(undo74), (await db.query(`select w.value #>> '{}' v, w.status from public.asana_writes w join public.properties p on p.id = w.property_id where p.slug like '74-test-%' order by 1`)).rows.map(r => r.v + ' ' + r.status), await sig() === s72, await run(undo74), await run(SQL74)], [null, ['pitch-back failed', 'pitch-lost waiting', 'pitch-mistake failed'], true, null, null]);
+    await clear(); await db.query(`delete from public.properties where slug like '74-test-%'`); await db.query('delete from public.places where id = $1', [place]); await db.query(`delete from public.sync_state where kind like 'stage-write%'`);
+    for (const k of ['ops74', 'agent74']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0075: a listing moved forward, with its date ---------- */
+  if (UPTO >= '0075') {
+    const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
+    const SQL = at('migrations', '0075'), undo = at('undo', '0075'), SM = require('../assets/js/stage-moves.js'), NAMES = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group === 'forward');
     const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
     const from = {}, field = {};
     for (const m of SQL.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) from[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
     for (const m of SQL.matchAll(/when '([^']+)'\s+then '(🗓️[^']+)'/gu)) field[m[1]] = m[2];
-    check('0074: the moves, the stages they start from and the dates they write are stage-moves.js\'s; the undo names all six', [from, field, NAMES.filter(k => !undo.includes(`'${k}'::text`))],
+    check('0075: the moves, the stages they start from and the dates they write are stage-moves.js\'s; the undo names all six', [from, field, NAMES.filter(k => !undo.includes(`'${k}'::text`))],
       [Object.fromEntries(NAMES.map(k => [k, SM.MOVES[k].from])), Object.fromEntries(NAMES.filter(k => SM.dateField(k)).map(k => [k, SM.dateField(k)])), []]);
-    check('0074: the half-done reason it knows is the desktop app\'s', SQL.includes(`error = '${require('../helper/asana-write.js').STAGE_SAY.dateOnly}'`), true);
+    check('0075: the half-done reason it knows is the desktop app\'s', SQL.includes(`error = '${require('../helper/asana-write.js').STAGE_SAY.dateOnly}'`), true);
     const sig = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
       (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'asana_writes' order by 1`)).rows]);
-    const s74 = await sig();
-    check('0074: over itself it changes nothing; the owner\'s rights, for the signed-in only', [await run(SQL), await sig() === s74, JSON.parse(s74)[0].filter(f => f.proname === 'ask_forward').map(f => [f.prosecdef, f.proconfig, f.a, f.n])], [null, true, [[true, ['search_path=public'], true, false]]]);
+    const s75 = await sig();
+    check('0075: over itself it changes nothing; the owner\'s rights, for the signed-in only', [await run(SQL), await sig() === s75, JSON.parse(s75)[0].filter(f => f.proname === 'ask_forward').map(f => [f.prosecdef, f.proconfig, f.a, f.n])], [null, true, [[true, ['search_path=public'], true, false]]]);
 
-    for (const [k, role, mk] of [['ops74', 'ops', ['NYC']], ['admin74', 'admin', ['NYC']], ['agent74', 'team', ['NYC']]]) {
+    for (const [k, role, mk] of [['ops75', 'ops', ['NYC']], ['admin75', 'admin', ['NYC']], ['agent75', 'team', ['NYC']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
       await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k, role, mk]);
     }
     const day = async n => (await db.query(`select ((now() at time zone 'America/New_York')::date + $1::int)::text d`, [n])).rows[0].d, TODAY = await day(0), TOMORROW = await day(1), BEFORE = await day(-9);
     const F = SM.MOVE_DATES, SECTION = { Prep: 'In Prep to List', Live: 'Active', 'Accepted offer': 'Accepted Offer/Attorney Review', 'In contract': 'In Contract', Sold: 'Post-Closing', Rented: 'Post-Closing' };
     let n = 0;
-    const mk = async (market, stage, o) => { o = o || {}; const gid = '74000' + (++n), dates = {}; Object.keys(F).forEach(k => { if (!(k === 'acceptedOfferOn' && market !== 'NYC')) dates[F[k]] = (o.dates || {})[k] || null; });
+    const mk = async (market, stage, o) => { o = o || {}; const gid = '75000' + (++n), dates = {}; Object.keys(F).forEach(k => { if (!(k === 'acceptedOfferOn' && market !== 'NYC')) dates[F[k]] = (o.dates || {})[k] || null; });
       return (await db.query(`insert into public.properties (slug, label, market, stage, side, kind, asana_gid, asana, core) values ($1, $1, $2, $3, $4, $5, $6, $7, '{}') returning id`,
-        ['74-test-' + n, market, stage, o.side || 'list', o.kind || 'sale', gid, JSON.stringify({ gid: o.other || gid, section: o.section === undefined ? SECTION[stage] : o.section, fields: dates })])).rows[0].id; };
+        ['75-test-' + n, market, stage, o.side || 'list', o.kind || 'sale', gid, JSON.stringify({ gid: o.other || gid, section: o.section === undefined ? SECTION[stage] : o.section, fields: dates })])).rows[0].id; };
     const sw = (kind, d, old) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now() - $3::interval, true, $2) on conflict (kind) do update set checked_at = excluded.checked_at, ok = true, detail = excluded.detail`, [kind, d, old || '0 minutes']);
     const ask = (who, pid, move, on, seen) => as(who, 'select public.ask_forward($1, $2, $3, $4) r', [pid, move, on || null, seen || null]).then(r => r.rows[0].r, e => e.message);
-    const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '74-test-%')`);
+    const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '75-test-%')`);
     const one = async (...a) => { const r = await ask(...a); await clear(); return r && r.id ? 'asked' : r; };
     for (const m of ['NYC', 'NJ', 'FL']) await sw(SM.switchKind(m), 'on+back');
     await sw(SM.FORWARD_KIND, 'on:NYC,NJ,FL');
@@ -4068,31 +4116,31 @@ const UNCONFIRMED = ['tvfake'];
     for (const m of ['NYC', 'NJ', 'FL']) for (const s of ['Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market', 'Archived']) { const pid = await mk(m, s); for (const k of NAMES) {
       const dated = SM.dateField(k) && !(SM.MOVES[k].ifField && m !== 'NYC');
       got[m + s + k] = await one('matt', pid, k, dated ? TODAY : null); want[m + s + k] = SM.allowedFrom(k, s) ? 'asked' : 'not from this stage'; } }
-    check('0074: every move from every stage in every market goes exactly where the table says', got, want);
-    const P = await mk('NYC', 'Live'), row = await ask('ops74', P, 'offer-in', BEFORE);
-    check('0074: the row it makes: a stage row with the day and the day seen', [row.field, row.value, row.stage_on, row.stage_from, row.status, row.asked_by, row.asana_field], ['stage', 'offer-in', BEFORE, null, 'waiting', 'ops74', 'Listing Status']);
-    check('0074: a second ask, and one of ask_stage\'s, wait their turn', [await ask('matt', P, 'offer-in', TODAY), await as('matt', 'select public.ask_stage($1, $2) r', [await mk('NYC', 'In contract'), 'closed-done']).then(() => 'asked', e => e.message)], ['busy', 'bad move']);
+    check('0075: every move from every stage in every market goes exactly where the table says', got, want);
+    const P = await mk('NYC', 'Live'), row = await ask('ops75', P, 'offer-in', BEFORE);
+    check('0075: the row it makes: a stage row with the day and the day seen', [row.field, row.value, row.stage_on, row.stage_from, row.status, row.asked_by, row.asana_field], ['stage', 'offer-in', BEFORE, null, 'waiting', 'ops75', 'Listing Status']);
+    check('0075: a second ask, and one of ask_stage\'s, wait their turn', [await ask('matt', P, 'offer-in', TODAY), await as('matt', 'select public.ask_stage($1, $2) r', [await mk('NYC', 'In contract'), 'closed-done']).then(() => 'asked', e => e.message)], ['busy', 'bad move']);
     await db.query(`update public.asana_writes set status = 'done', done_at = now() where property_id = $1`, [P]);
-    check('0074: nor the same move within ten minutes of its being done', await ask('matt', P, 'offer-in', TODAY), 'busy'); await clear();
+    check('0075: nor the same move within ten minutes of its being done', await ask('matt', P, 'offer-in', TODAY), 'busy'); await clear();
     const NJ = await mk('NJ', 'Live');
-    check('0074: who: the owner, an admin, that market\'s ops manager; never an agent, nor ops elsewhere', [await one('matt', P, 'offer-in', TODAY), await one('admin74', NJ, 'offer-in'), await one('ops74', P, 'offer-in', TODAY), await one('ops74', NJ, 'offer-in'), await one('agent74', P, 'offer-in', TODAY)], ['asked', 'asked', 'asked', 'not allowed', 'not allowed']);
-    check('0074: the date: never blank, to come or from long ago, and none where there is no field or the move has none', [await one('matt', P, 'offer-in'), await one('matt', P, 'offer-in', TOMORROW), await one('matt', P, 'offer-in', '2009-12-31'), await one('matt', NJ, 'offer-in', TODAY), await one('matt', await mk('NYC', 'Sold'), 'finished', TODAY)], Array(5).fill('bad date'));
+    check('0075: who: the owner, an admin, that market\'s ops manager; never an agent, nor ops elsewhere', [await one('matt', P, 'offer-in', TODAY), await one('admin75', NJ, 'offer-in'), await one('ops75', P, 'offer-in', TODAY), await one('ops75', NJ, 'offer-in'), await one('agent75', P, 'offer-in', TODAY)], ['asked', 'asked', 'asked', 'not allowed', 'not allowed']);
+    check('0075: the date: never blank, to come or from long ago, and none where there is no field or the move has none', [await one('matt', P, 'offer-in'), await one('matt', P, 'offer-in', TOMORROW), await one('matt', P, 'offer-in', '2009-12-31'), await one('matt', NJ, 'offer-in', TODAY), await one('matt', await mk('NYC', 'Sold'), 'finished', TODAY)], Array(5).fill('bad date'));
     const H = await mk('NYC', 'In contract', { dates: { closedOn: BEFORE } });
-    check('0074: a date already in Asana must be the one that was seen, or the one asked for', [await one('matt', H, 'closed-done', TODAY), await one('matt', H, 'closed-done', TODAY, BEFORE), await one('matt', H, 'closed-done', BEFORE)], ['changed', 'asked', 'asked']);
+    check('0075: a date already in Asana must be the one that was seen, or the one asked for', [await one('matt', H, 'closed-done', TODAY), await one('matt', H, 'closed-done', TODAY, BEFORE), await one('matt', H, 'closed-done', BEFORE)], ['changed', 'asked', 'asked']);
     await db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, status, done_at, asked_by) values ($1, 'x', 'fix', 'Dates and links', $2, 'done', now(), 'matt')`, [H, JSON.stringify({ closedOn: { from: BEFORE, to: TODAY } })]);
-    check('0074: our own save of it a moment ago counts as seen', await one('matt', H, 'closed-done', BEFORE, TODAY), 'asked');
-    check('0074: a task that has no such field but should, one never read since it was linked, a buyer\'s deal, and one long finished', [await (async () => { const pid = await mk('NYC', 'In contract'); await db.query(`update public.properties set asana = asana - 'fields' where id = $1`, [pid]); return one('matt', pid, 'closed-done', TODAY); })(), await one('matt', await mk('NYC', 'Live', { other: '1' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Live', { side: 'buy' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Sold', { section: 'Complete' }), 'finished')], ['no field', 'not this listing', 'not this listing', 'not from this stage']);
-    check('0074: a house still being built', await one('matt', await mk('NJ', 'Prep', { section: '🏗️TJ New Dev' }), 'go-active', TODAY), 'still being built');
+    check('0075: our own save of it a moment ago counts as seen', await one('matt', H, 'closed-done', BEFORE, TODAY), 'asked');
+    check('0075: a task that has no such field but should, one never read since it was linked, a buyer\'s deal, and one long finished', [await (async () => { const pid = await mk('NYC', 'In contract'); await db.query(`update public.properties set asana = asana - 'fields' where id = $1`, [pid]); return one('matt', pid, 'closed-done', TODAY); })(), await one('matt', await mk('NYC', 'Live', { other: '1' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Live', { side: 'buy' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Sold', { section: 'Complete' }), 'finished')], ['no field', 'not this listing', 'not this listing', 'not from this stage']);
+    check('0075: a house still being built', await one('matt', await mk('NJ', 'Prep', { section: '🏗️TJ New Dev' }), 'go-active', TODAY), 'still being built');
     const off = []; for (const [k, d, old] of [['stage-write', 'on'], ['stage-write', 'on+back', '16 minutes'], [SM.FORWARD_KIND, 'on:NJ,FL'], [SM.FORWARD_KIND, 'off'], [SM.FORWARD_KIND, 'on:NYC', '16 minutes']]) { await sw(k, d, old); off.push(await one('matt', P, 'offer-in', TODAY)); await sw(k, k === 'stage-write' ? 'on+back' : 'on:NYC,NJ,FL'); }
-    check('0074: it needs both rows, fresh, with their words', [off, await one('matt', P, 'offer-in', TODAY)], [Array(5).fill('switched off'), 'asked']);
+    check('0075: it needs both rows, fresh, with their words', [off, await one('matt', P, 'offer-in', TODAY)], [Array(5).fill('switched off'), 'asked']);
 
     await ask('matt', P, 'offer-in', TODAY); await ask('matt', await mk('NJ', 'Sold'), 'finished'); await db.query(`update public.asana_writes set status = 'working' where property_id = $1`, [P]);
-    check('0074: the undo fails what is open, half-done or not, takes the function and the columns off, says off; twice is the same as once; and it goes on again',
+    check('0075: the undo fails what is open, half-done or not, takes the function and the columns off, says off; twice is the same as once; and it goes on again',
       [await run(undo), (await db.query(`select value, status, error from public.asana_writes where value in ('"offer-in"', '"finished"') order by value::text`)).rows, (await db.query(`select detail from public.sync_state where kind = 'stage-forward'`)).rows[0].detail,
-        JSON.parse(await sig())[0].some(f => f.proname === 'ask_forward'), /stage_on|stage_from/.test(await sig()), await run(undo), await run(SQL), await sig() === s74],
+        JSON.parse(await sig())[0].some(f => f.proname === 'ask_forward'), /stage_on|stage_from/.test(await sig()), await run(undo), await run(SQL), await sig() === s75],
       [null, [{ value: 'finished', status: 'failed', error: 'that change is switched off right now. Change it in Asana' }, { value: 'offer-in', status: 'failed', error: 'the desktop app restarted mid-change. Check Asana' }], 'off', false, false, null, null, true]);
-    await clear(); await db.query(`delete from public.properties where slug like '74-test-%'`); await db.query(`delete from public.sync_state where kind like 'stage-%'`);
-    for (const k of ['ops74', 'admin74', 'agent74']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+    await clear(); await db.query(`delete from public.properties where slug like '75-test-%'`); await db.query(`delete from public.sync_state where kind like 'stage-%'`);
+    for (const k of ['ops75', 'admin75', 'agent75']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
   /* ---------- the switch: the shared account stops ---------- */

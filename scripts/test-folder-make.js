@@ -770,6 +770,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const row = stage => ({ properties: [{ id: 'px', asana_gid: 'gx', market: 'NYC', side: 'list', stage, kind: 'sale', place_id: null, drive_folder: null, folder_state: 'unlinked', version: 1, core: { address: '1 Test Street', unit: '4A' } }] });
       check('pitch: the home is a pitch here already, or a listing already: said in words, nothing made', [await has(P(), { T: row('Pitch') }), await has(P(), { T: row('Live') }), await has(REQ(), { T: row('Pitch') })],
         [['failed', S.pitch, null, 0, 0], ['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0, 0]]);
+      check('pitch: its task is in Leads but Matt archived it here: said, and never "ready"', await has(P(), { T: { properties: [Object.assign(row('Archived').properties[0], { asana_gid: 'gl', stage_source: 'Matt' })] }, asana: { open: { sec0: [lead('gl', '1 Test St - 4A')] } } }),
+        ['failed', 'Its task is in Asana, but this pitch was archived here. Ask Matt to bring it back.', 'gl', 0, 0]);
       check('pitch: a task made in Leads by hand a moment ago, not read yet, is taken, spelled another way too', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test Street - 4A')] } } })], [['done', null, 'gl', 0, 0]]);
       check('pitch: never beside one it can\'t read: the unit unmarked, or its sides blank', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St 4A')] } } }), await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A', { custom_fields: [] })] } } })],
         [['failed', S.unclear, null, 0, 0], ['failed', S.unclear, null, 0, 0]]);
@@ -795,6 +797,11 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('pitch: and still named when its row comes later', [kept, TQ.folder_requests[0].status, TQ.folder_requests[0].result.pointLeftOut, fq.posts().length], [PERSON, 'done', PERSON, 2]);
       const T6 = tables(), f6 = asanaFake(), slow = await go(P(), T6, f6, { sync: { nothing: true } }), was6 = [slow.req.status, slow.req.step];
       T6.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await slow.m.finishTasks(); guard.on = false;
+      { const TA = tables(), fa = asanaFake(), ra = await go(P(), TA, fa, { sync: { nothing: true } });
+        TA.properties.push(Object.assign(row('Archived').properties[0], { asana_gid: 'g-new', stage_source: 'Matt' })); guard.on = true; await ra.m.finishTasks(); guard.on = false;
+        check('pitch: its row comes later and is one archived here: said, never "ready"', [TA.folder_requests[0].status, TA.folder_requests[0].message], ['failed', 'Its task is in Asana, but this pitch was archived here. Ask Matt to bring it back.']);
+        const TD = tables(), fd = asanaFake(); await run(drive(), TD, { market: 'NYC', address: '1 Test St', unit: '4A' }); TD.folder_requests.length = 0; TD.places.forEach(x => { x.dev_project_id = 'dv'; }); const rd = await go(P(), TD, fd);
+        check('pitch: a home kept under a development is refused as a listing there is, and nothing is sent', [rd.req.status, rd.req.message, fd.posts().length], ['failed', 'Developments and their houses are made by hand.', 0]); }
       const q6 = T6.folder_requests[0]; check('pitch: its row comes later: it waits at the task, then is done with that row, with no folder and no second task', [was6, q6.status, q6.step, q6.listing_id, f6.posts().length, T6.properties[0].drive_folder], [['working', 'task'], 'done', 'listing', 'px', 1, null]);
     }
     // ---- with the folder switch on, the Drive link goes in the create call and is not filled again
@@ -1102,6 +1109,11 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const house1 = earlier({ id: 'h1', market: 'NJ', stage: 'Live', core: { address: '12 Elm St (House 1)', city: 'Red Bank' }, drive_folder: NJR + '/Red Bank/12 Elm St (House 1)' });
       const h2 = await go2([house1], [NJR + '/Red Bank/12 Elm St (House 1)'], NJH()), h1 = await go2([house1], [NJR + '/Red Bank/12 Elm St (House 1)'], NJH({ address: '12 Elm St (House 1)' }));
       check('House 2 beside a live House 1 is not taken for it; House 1 again is', [h2.req.message !== S.taken, h1.req.message], [true, S.taken]);
+      check('...and as Asana could not read its name as the address, that is said before any folder or task is made', [h2.req.status, h2.req.message, h2.made, h2.fake.posts().length], ['failed', AW.START_SAY.nameBad, [], 0]);
+      const more = await go2([], [NJR + '/Red Bank'], NJH({ address: '12 Elm St, North Tower' }));
+      const only = await go2([], [NJR + '/Red Bank'], NJH({ address: '12 Elm St, Unit 5B, North Tower', start_listing: false, point_person: null }));
+      check('only a folder, with a unit and words that have no place: named, and no folder is made', [only.req.status, only.req.message, only.made], ['failed', 'Only the street goes in the address, and North Tower isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out. Then ask again. Nothing was made.', []]);
+      check('more than the street in the address: named, and nothing is made', [more.req.status, more.req.message, more.made, more.fake.posts().length], ['failed', 'Only the street goes in the address, and North Tower isn\'t part of it. If it\'s the unit, put it in the Unit box. If not, take it out. Then ask again. Nothing was made.', [], 0]);
       const farTown = await go2([earlier({ id: 'aw', market: 'NJ', stage: 'Live', core: { address: '12 Elm St', city: 'Wall' }, asana: { name: '12 Elm St', fields: { '📍 City/Hood': 'Wall' } }, drive_folder: NJR + '/Wall/12 Elm St' })], [NJR + '/Wall/12 Elm St', NJR + '/Red Bank'], NJH({ address: '12 Elm St' }));
       check('the same address in another town is another home', [farTown.req.status, farTown.fake.posts().length, farTown.oldSame], ['done', 1, true]);
       const NJQ = { market: 'NJ', address: '19 Colts Gait Ln', unit: null, town: 'Colts Neck' };

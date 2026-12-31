@@ -124,7 +124,7 @@ const state = { job: null, closed: false, refused: false, blanks: (() => { try {
 let builder = null, S = null;
 const W = window.GVC_WS;
 // what GVC_WS.buildJobs reads of a listing, so the scope rules are asked of a built job, never a raw row
-const COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid';
+const COLS = 'id,slug,label,kind,market,stage,core,place_id,dev_project_id,milestones,de,side,asana_gid,stage_source';
 const jobsOf = rows => W.buildJobs({ properties: rows, pitches: [], devProjects: [] }, W.today(new Date()), { archived: true });
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

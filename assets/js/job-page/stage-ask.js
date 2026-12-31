@@ -1,5 +1,5 @@
 /* ============================================================
-   JOB PAGE: "Change the stage", "Take it off the market", "Bring it back" and "The deal fell through" (0074, R3, R3b and R3c, D158, D164 and D165), the quiet link in the
+   JOB PAGE: "Change the stage", "Take it off the market", "Bring it back" and "The deal fell through" (0075, R3, R3b and R3c, D158, D164 and D165), the quiet link in the
    header of a listing's Stages and dates card. One trigger, whose words follow the stage. Every market since R11, each on its own switch.
 
      GVC_JP.stageAsk.html(ctx)       → the two hosts' HTML: { control, line } (drawn from what has been read so far)
@@ -14,7 +14,7 @@
    Asana then does, by that market's own rules (GVC_MARKETS.asanaAdds): a checklist comes only on the way into In Prep to List, in New York and
    New Jersey, while the Exclusive Date is empty. When that date was not read, New York keeps its old sentence and New Jersey says what may happen.
 
-   Moving it forward (0074): on the market, offer accepted, signed, closed and "everything is done" come first in the same sheet, which then reads
+   Moving it forward (0075): on the market, offer accepted, signed, closed and "everything is done" come first in the same sheet, which then reads
    "Change the stage". Each asks for the day it happened (today filled in; the date Asana has beside it, or filled in for a closing whose contract date
    is known) and goes through ask_forward with the date the person saw, so a newer one in Asana is never written over. They are offered while the
    market's switch is on+back and the 'stage-forward' row names it, and while one is on its way nothing else is. The card's own link to Asana
@@ -42,7 +42,8 @@
    of it only where the market's quietPrep is true. A line names Start a fresh folder when the Folder card will offer it (folder.js freshNext).
 
    How did the pitch go? (0072): on a pitch the same link asks that, with "We won it" (to In Prep to List, loud: on+back) and "We didn't get it" (to the
-   Graveyard; the read then archives it as Pitch lost). With only the second offered the sheet still opens on its row, never straight on the
+   Graveyard; the read then archives it as Pitch lost), and "It was added by mistake" (the same move, archived as Added by mistake; its folder is left
+   alone). An archived pitch then offers "Bring the pitch back" (to Leads, loud), unless Matt archived it or its home is live again. With only the second offered the sheet still opens on its row, never straight on the
    confirm step, and the card's own "Moved on? Change the stage in Asana" stays; it is hidden only while "We won it" is offered here.
 
    How it is drawn (the styles are in workspace/job/index.html):
@@ -122,6 +123,8 @@
     'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, bring it back', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
     'won':        { label: 'We won it', says: function (n) { return 'We won ' + n + '. It goes to In Prep to List.'; }, yes: 'Yes, we won it', did: 'said we won it', trigger: 'How did the pitch go?' },
     'pitch-lost': { label: 'We didn\'t get it', says: function (n) { return 'We didn\'t get ' + n + '. It is archived here.'; }, yes: 'Yes, we didn\'t get it', did: 'said we didn\'t get it', trigger: 'How did the pitch go?' },
+    'pitch-mistake': { label: 'It was added by mistake', says: function (n) { return n + ' was added by mistake. It is archived here and nothing is deleted. In a few minutes the same home can be added again.'; }, yes: 'Yes, it was a mistake', did: 'said it was added by mistake', trigger: 'How did the pitch go?' },
+    'pitch-back': { label: 'Bring the pitch back', says: function (n) { return n + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.'; }, yes: 'Yes, bring it back', did: 'brought the pitch back', trigger: 'Bring the pitch back' },
     'deal-fell-through': { label: 'The deal fell through', small: 'It goes back to Active.', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
       rental: { label: 'Application fell through', small: 'It goes back to Active.', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
@@ -158,6 +161,7 @@
     'bad date': 'Pick a day that has already happened.',
     'no field': 'Asana has no place for that date on this listing. Change it in Asana.',
     'still being built': 'This house is still being built. Move it in Asana when it\'s ready to list.',
+    'there already': 'This home is already a pitch or a listing again. Reload the page.',
     'on the pipeline': 'This listing is on the new development pipeline too. Move it in Asana.'
   };
   var JUST_DONE = 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.';   // ask_stage's busy for a loud move the page did not know about
@@ -233,9 +237,17 @@
       if (!switchOn(ctx, k) || SM().dateOf(k, ctx.row) === false) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
+      if (k === 'pitch-back' && !backPitch(ctx)) return false;
       if (m.group === 'pitch' && !preview && answered(ctx)) return false;   // one answer to the question, whichever it was
       return !(single(k) && !preview && inFlight(ctx, k));
     });
+  }
+
+  /* an archived pitch that may come back: Asana archived it (never one Matt did by hand), it was never listed, and its home isn't live again */
+  function backPitch(ctx) {
+    var r = ctx.row, GP = global.GVC_PLACES;
+    return !!GP && r.stage_source === 'Asana' && GP.lostPitch(r) && !(ctx.deals || []).some(function (d) {
+      return d.id !== r.id && d.side !== 'buy' && (d.kind || 'sale') === (r.kind || 'sale') && GP.LIVE.indexOf(d.stage) !== -1; });
   }
 
   function firstName(n) { return String(n || '').trim().split(/\s+/)[0] || 'Someone'; }
@@ -327,6 +339,8 @@
     // back to In Prep to relist: never quietOff's words, which are about the Graveyard
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
       ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
+    if (move === 'pitch-back') return text;
+    if (move === 'pitch-mistake' && ctx.row.drive_folder) text += ' Its folder and files stay where they are.';
     if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
     // a lead's own picture step (New Jersey adds one) is not a checklist
     var pic = function (x) { return move === 'won' && /^attach image/i.test(String((x && x.name) || '')); };
@@ -416,19 +430,19 @@
   /* a house still being built, for the people who would have the control: why there is none, and what to do when it is ready */
   function buildingHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageBuilding">This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.</p>';
   }
   /* a listing on the new development pipeline too, not released: why there is no control. Off the market and in a deal the quiet line above says how */
   function pipelineHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
+    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || s === 'Archived' || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : s === 'Sold' || s === 'Rented' ? 'When everything is done, ' : 'To change its stage, ') + asanaLink(ctx, s === 'Sold' || s === 'Rented' ? 'move it to Complete in Asana' : 'move it in Asana') + '.</p>';
   }
   /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }
@@ -525,7 +539,7 @@
   }
 
   /* ask_stage's refusal in plain words. A busy for a loud move (or one back to In Prep to relist) says "That was just done" unless the newest row the page has is still waiting or working. */
-  function said(e, move, ctx) { var t = saidOf(e, move); return ctx.row.stage === 'Pitch' ? t.replace(/([Tt])his listing/g, '$1his pitch') : t; }
+  function said(e, move, ctx) { var t = saidOf(e, move); return ctx.row.stage === 'Pitch' || move === 'pitch-back' ? t.replace(/([Tt])his listing/g, '$1his pitch') : t; }
   function saidOf(e, move) {
     var m = String((e && e.message) || '');
     if (m.indexOf('busy') !== -1 && single(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }

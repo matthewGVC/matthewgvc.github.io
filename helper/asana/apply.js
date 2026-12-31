@@ -38,10 +38,11 @@
    - a linked listing: stage (stage_source 'Asana'; never over Archived; only
      from a task that has the Listing Status field, and never on a run that
      found the field missing from every task: a renamed field must not move
-     stages by section alone; never back to Pitch. A deal at Pitch that Asana puts off
+     stages by section alone; back to Pitch only from Prep, for one that was a pitch
+     here and whose task is in Leads again). A deal at Pitch that Asana puts off
      market is archived, note "Pitch lost"; a deal archived that way (Archived, stage_source
-     'Asana') that Asana moves to Prep or later comes back, note "Pitch back in Asana"; a
-     deal Matt archived stays archived), the
+     'Asana') that Asana moves to Leads, Prep or later comes back, note "Pitch back in Asana"; a
+     deal Matt archived stays archived, the
      `asana` snapshot (status, section, the stage each implies, kept fields,
      checklist names and ticks), `milestones` (deal dates, planned flagged),
      facts at Asana's rank through GVC_FACTS (a fact DE or Matt holds stays
@@ -187,7 +188,7 @@ async function writePeople(client, people, now) {
 
 /* the allowlisted snapshot kept on the job; both stages kept for M14 (D69),
    statusSince (the day Asana's stage last changed to this one) for M1's grace (S8).
-   offWhy and offWhyAt (R3b, D164) are the reason a listing is off the market (lost, withdrawn or paused), which Asana
+   offWhy and offWhyAt (R3b, D164) are the reason a listing is off the market (lost, withdrawn or paused; 'mistake' for a pitch added by mistake), which Asana
    cannot hold: the desktop app writes them just BEFORE it moves the task into the Graveyard (helper/asana-write.js
    keepWhy), and this read only carries them forward. Both keys are left out unless set (never null), so an existing
    row compares equal and nothing is rewritten. They carry while the task's section is the Graveyard, while the section
@@ -540,6 +541,13 @@ async function writeRun(o, sr, out, now) {
     out.created++; out.changes++;
   }
 
+  // only a listing that was a pitch here goes back to one, and only once its task is in Leads again (a status can lag behind the section)
+  async function wasPitch(p, t) {
+    if (t.section && MAP.norm(t.section) !== MAP.norm('Leads')) return false;
+    const was = await client.select('changes', { property_id: p.id, field: 'stage' }, 'old_value,new_value', { limit: 200 }).catch(() => []);
+    return (was || []).some(c => c.old_value === 'Pitch' || c.new_value === 'Pitch');
+  }
+
   async function updateListing(p, t, stage, link, fromPitch) {
     const own = { property_id: p.id };
     let core = clone(p.core) || {};
@@ -552,10 +560,13 @@ async function writeRun(o, sr, out, now) {
     // Matt archived (stage_source 'Matt') stays archived: Asana itself never maps to Archived
     if (p.stage === 'Pitch' && stage === 'Off market') {
       patch.stage = 'Archived'; patch.stage_source = 'Asana';
-      changes.push(log(own, 'stage', 'Pitch', 'Archived', 'Pitch lost'));
-    } else if (p.stage === 'Archived' && p.stage_source === 'Asana' && ACTIVE.indexOf(stage) !== -1) {
+      changes.push(log(own, 'stage', 'Pitch', 'Archived', snapshotOf(t, p.asana, Date.parse(now)).offWhy === 'mistake' ? 'Added by mistake' : 'Pitch lost'));
+    } else if (p.stage === 'Archived' && p.stage_source === 'Asana' && (stage === 'Pitch' || ACTIVE.indexOf(stage) !== -1)) {
       patch.stage = stage;
       changes.push(log(own, 'stage', 'Archived', stage, 'Pitch back in Asana'));
+    } else if (stage === 'Pitch' && p.stage === 'Prep' && !link && p.stage_source === 'Asana' && await wasPitch(p, t)) {   // "We won it" was a mistake: back in Leads in Asana, back to a pitch here
+      patch.stage = 'Pitch';
+      changes.push(log(own, 'stage', 'Prep', 'Pitch', 'Back in Leads in Asana'));
     } else if (stage && stage !== 'Pitch' && p.stage !== 'Archived' && p.stage !== stage) {
       patch.stage = stage; patch.stage_source = 'Asana';
       changes.push(log(own, 'stage', p.stage || null, stage));
@@ -687,7 +698,7 @@ async function writeRun(o, sr, out, now) {
       if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
       return;
     }
-    if (!prop && homes.of(t.gid)) return;               // a home the workspace knows: never a second listing (listed below)
+    if (!prop && homes.of(t.gid) && !homes.fresh(t, props)) return;   // a home the workspace knows: never a second listing (listed below)
     if (st.unknown) { out.errors.push({ what: 'unknown status', detail: 'Listing Status not known yet: "' + st.unknown + '"', gid: t.gid }); return; }
     if (!hasStatus(t)) {                                // no Listing Status field: facts and snapshot only
       noStatus++;

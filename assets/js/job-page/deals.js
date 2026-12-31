@@ -54,6 +54,7 @@
   function rows(deals, currentId) {
     var live = [], past = [];
     (deals || []).forEach(function (d) {
+      if (d.id !== currentId && places().mistaken(d)) return;   // a pitch added by mistake was never a deal
       if (places().LIVE.indexOf(d.stage) !== -1) {
         live.push({ slug: d.slug, word: word(d), kind: typeOf(d), here: d.id === currentId });
       } else if (d.id !== currentId) {
@@ -67,7 +68,7 @@
   }
 
   function html(ctx, foot) {
-    var deals = ctx.deals || [];
+    var deals = (ctx.deals || []).filter(function (d) { return d.id === ctx.row.id || !places().mistaken(d); });
     if (deals.length < 2) return '';
     var esc = ctx.esc, I = ctx.I, W_ = W(), r = rows(deals, ctx.row.id);
     function link(slug, text) { return '<a href="../job/?listing=' + encodeURIComponent(slug) + '">' + I('arrow') + esc(text) + '</a>'; }

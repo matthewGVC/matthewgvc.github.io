@@ -5,6 +5,7 @@ paths:
   - "helper/de/**"
   - "workspace/new-dev/**"
   - "assets/js/dev-*.js"
+  - "assets/js/pipeline-edit.js"
   - "assets/js/workspace-data.js"
 ---
 
@@ -18,7 +19,9 @@ is `LINKS` in `assets/js/dev-pipeline.js`, keyed by the task's gid (not its name
 unlinked, never matched by guess.
 The New Dev board (a phone has its own list: `phone-and-photos.md`) groups by state and draws the lines in life order, with the pipeline's section word, and says when a line has gone stale
 (`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
-`assets/js/who-sees.js`). It only reads: nothing in the pipeline project is ever written.
+`assets/js/who-sees.js`). That read only reads. What a person changes from the board goes through `dev_asks` (below, and `roles-and-asana-moves.md`).
+**Edit and Add to the pipeline** (`assets/js/pipeline-edit.js`, migration 0073): whoever may start a development there changes a line's section, est. listing date and number of homes, and adds a line, from New Dev. Only what was changed is sent, with what
+the page had seen; a row changes only once Asana has it. Closed and Graveyard ask first. A line with no State has no Edit, and a name that is on the board already points to its line. `node scripts/test-dev-edit.js`.
 
 ## A new development home shows once
 One rule in `assets/js/workspace-data.js` decides where a home shows (D169). How many homes a house development has is its own `facts.homes`, written when it is started from the form (R12),

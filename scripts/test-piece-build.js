@@ -144,6 +144,26 @@ function fakeDb(T, o) {
   check('rebuild: a new file, the older one moved into Archive', [again.name, a2.p_version, a2.p_archived && a2.p_archived.to],
     ['Showsheet - 100 Example St 4A - 2026-10-29 (2).pdf', 5, 'Showsheet/Archive/Showsheet - 100 Example St 4A - 2026-10-29.pdf']);
 
+  // older files that couldn't be moved are recorded with the piece: eight named, the rest counted
+  {
+    const T7 = JSON.parse(JSON.stringify(T)), sheets = path.join(jobAbs, 'Showsheet'), was = new Date('2026-06-12T12:00:00Z'), realRename = fs.renameSync;
+    T7.documents = [];
+    const make = async () => {
+      T7.piece_requests = [{ id: 'k1', property_id: 'p1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z' }];
+      const db7 = fakeDb(T7), said = [];
+      await createBuilder({ db: db7, driveRoot: root, siteBase: 'x', today: () => '2026-10-30', now: () => NOW, sleep: async () => {}, treeOf, log: m => said.push(m),
+        layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }), render: async () => ({ pdf: Buffer.from('%PDF'), pages: 1 }), driveLink: () => null }).runOne();
+      return { out: db7.calls.rpc[0][1].p_output, said };
+    };
+    for (let i = 0; i < 10; i++) { const f = path.join(sheets, 'Open file ' + i + '.ai'); fs.writeFileSync(f, 'x'); fs.utimesSync(f, was, was); }
+    fs.renameSync = (f, t) => { if (/Open file/.test(f)) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return realRename(f, t); };
+    let g;
+    try { g = await make(); } finally { fs.renameSync = realRename; }
+    check('left: eight named, the rest counted, all said in the log', [g.out.left[0], g.out.left.length, g.out.leftMore, g.said.filter(m => /^not archived \(stuck\)/.test(m)).length], [{ name: 'Open file 0.ai', why: 'stuck' }, 8, 2, 8]);
+    g = await make();
+    check('left: once they can be moved they go, and nothing is said', ['left' in g.out, 'leftMore' in g.out, fs.readdirSync(sheets).filter(n => /Open file/.test(n))], [false, false, []]);
+  }
+
   // the piece saved elsewhere while the helper made it: the file is said, the request failed
   const T2 = JSON.parse(JSON.stringify(T)); T2.piece_requests = [{ id: 'c1', property_id: 'p1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T11:00:00Z' }];
   const db2 = fakeDb(T2, { conflict: true });

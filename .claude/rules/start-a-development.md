@@ -6,6 +6,7 @@ paths:
   - "assets/js/dev-start.js"
   - "assets/js/dev-addresses.js"
   - "assets/js/dev-pipeline.js"
+  - "assets/js/job-page/dev-edit.js"
 ---
 
 ## Starting a development
@@ -15,8 +16,13 @@ template; without a date the project waits, and **Make its Asana project** in th
 owner, admins, and an ops manager in their own markets; never marketing or an agent. A market is offered only when `usualDev` in `markets.js` names what is usually built there.
 An ask is a row in `dev_requests`; the desktop app (`helper/dev-make.js`) works them one at a time, and the rules and every sentence both ends share are `assets/js/dev-start.js`.
 **One ask never makes two projects**: the request to Asana goes once (`projectMaker` in `helper/asana-write.js`), and an answer that can't be told from a made project is "may have been made", with only Check Asana
-again, never a retry. A stopped ask can be put away by the person who asked or the owner, only when nothing reached Asana or Asana refused. Three projects a day (`start-dev-count.json`). Nothing in Drive is moved, renamed or deleted; the South Street folders are never written; the home's task in TJ New Dev and the project's portfolio stay a person's to do.
+again, never a retry. A stopped ask can be put away by the person who asked or the owner, only when nothing reached Asana or Asana refused. Three projects a day (`start-dev-count.json`). Nothing in Drive is moved, renamed or deleted; the South Street folders are never written; the project's portfolio stays a person's to do. The home's task in TJ New Dev is made from its page (below).
 The switch is `%USERPROFILE%\.gvc-helper\start-dev.json`, made by hand; the templates' numbers and the projects' privacy live only there, never in the repo (`helper/README.md` has its shape). The app says it in the `sync_state` row
 `start-dev`; `+existing` there means Make its Asana project is also offered on developments that were here before. `helper/dev-prove.js` is the proof, run by a person on Matt's own OK before the file is made.
 **On a development's page** the owner alone has two more rows under Facts, **All facts and milestones**: What it is (House or Building, `facts.kind`) and Asana project, a box for its link (`link_dev_project`; it is checked in Asana first, so only on Matt's own computer).
 A development's own street and town are `facts.address` and `facts.town`, its number of homes `facts.homes`, and its pipeline lines `facts.pipeline`; `assets/js/dev-addresses.js` and `LINKS` hold only those from before the form. The same street in two towns is two places.
+
+**A house's own task** (migration 0073): a New Jersey house with no listing here says so in its Schedule card, with **Make its Asana task**, one for each home on a two-home lot. The desktop app looks first: the house's own pipeline
+line is used, so there is one task; a task at that address in New Jersey's list or the pipeline stops it, and so does the same number and name with another ending (304 Union is Ave in Asana and Ln here). The page then names what it found and links to
+its page here, its line on New Dev, or Asana when it has neither. A task that has left TJ New Dev is never moved. Asana's own rule adds New Jersey's people to the task, so they may get a notice; the question says so.
+`node helper/dev-asks-prove.js` runs the real code against live Asana with every write caught and printed.

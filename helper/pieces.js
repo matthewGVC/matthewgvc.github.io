@@ -3,7 +3,7 @@
 
      PIECES[tool] = {
        prefix   the file name's first words ("Showsheet - <Address Unit> - <date>.pdf")
-       words    how the piece is named in a sentence ("older brochure left in place: …")
+       words    how the piece is named in a sentence ("The brochure took too long to draw")
        folder   the folder it goes in, looked for at the job's top first, then in the old
                 Marketing\ (only read: nothing new is made there) (exactly the folder names
                 folder-health.js counts as that piece's folder, so a file the helper writes

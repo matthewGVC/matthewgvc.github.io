@@ -109,6 +109,11 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana'); check('two: Save again never puts their start back', [t.asks[2].p_value, t.asks[2].p_seen], [{ start: D(11), due: D(18) }, { start: D(11), due: D(16) }]);
     await p.click('#dvAdd'); await p.fill('#dvName', 'Half typed'); t.answer('failed', { start: D(12), due: D(17) }, 'Asana has something newer. Nothing was changed');
     await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(900); check('two: the page read again: what is half typed is still there', [await p.inputValue('#dvName').catch(() => null), t.errs], ['Half typed', []]); await t.ctx.close();
+    // the focus is somewhere with no box of its own: an answer leaves it there. A form only looked at follows a step Asana moved
+    t = await open(browser, JOB, world()); p = t.page; await jobReady(t); await openAll(p);
+    await p.click('[data-date="11"]'); await p.fill('#dvDue', D(9)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana'); await p.click('[data-date="13"]'); await p.focus('[data-date="12"]');
+    t.answer('done', { start: D(2), due: D(9), moved: [{ gid: '13', name: 'x', start: null, due: D(30) }], overlap: [] }); await t.see('.st-said', 'Saved in Asana: Framing'); await p.waitForTimeout(300);
+    check('focus: an answer leaves another step\'s button focused; the untouched form has the moved date', [await t.alone('[data-date="12"]'), await p.inputValue('#dvDue')], [true, D(30)]); await t.ctx.close();
     // an ask that never came back lets go after ten minutes, and says so
     const LOST = { id: 'z', kind: 'dates', market: 'NJ', dev_project_id: 'd1', task_gid: '11', label: 'Framing', value: { start: null, due: D(9) }, seen: { start: D(2), due: D(6) }, status: 'waiting', error: null, result: null, asked_at: iso(-20 * 6e4), done_at: null };
     t = await open(browser, JOB, world({ asks: [LOST] })); await jobReady(t); await openAll(t.page);
@@ -204,6 +209,8 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     check('board: a second one waits for the first', await p.isDisabled('#ndAdd'), true);
     await p.click('[data-pe="90002"]'); await p.focus('#peUnits'); await p.fill('#peUnits', '3');
     t.answer('done', { gid: '90099' }); check('board: on the board once Asana has it', [await t.see('#ndAddHost .pe-say', 'Added in Asana: Zulu Court.'), await t.text('#line-90099 .nd-pl-name span'), t.errs], [true, 'Zulu Court', []]); check('board: the form open meanwhile keeps its text and the focus', [await p.inputValue('#peUnits'), await t.alone('#peUnits')], ['3', true]); await t.ctx.close();
+    t = await nd(world({ lines: LINES() })); p = t.page; await p.click('[data-pe="90001"]'); await p.fill('#peUnits', '9'); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); await p.focus('#ndList summary');
+    t.answer('done', { section: 'Imminent', est: null, units: 9 }); await t.see('.pe-say', 'Saved in Asana'); check('board: an answer leaves a focused group heading focused', [await t.alone('#ndList summary'), t.errs], [true, []]); await t.ctx.close();
     t = await open(browser, ND + '#line-90002', world({ lines: LINES() })); await t.page.waitForSelector('[data-pe]'); check('board: a link to a line keeps the focus on it', await t.alone('#line-90002'), true); await t.ctx.close();
     t = await nd(world({ lines: LINES() }), { noTable: true }); check('board: before the database has it, as before', [await t.page.$$eval('[data-pe]', l => l.length), await t.page.$$eval('.nd-pl', l => l.length), t.errs], [0, 3, []]); await t.ctx.close();
     t = await nd(world({ lines: LINES() }), { drop: /pipeline-edit\.js|dev-asks\.js/ }); check('board: its scripts didn\'t arrive: as before', [await t.page.$$eval('.nd-pl', l => l.length), t.errs], [3, []]); await t.ctx.close();

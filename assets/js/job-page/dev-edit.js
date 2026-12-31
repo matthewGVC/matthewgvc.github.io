@@ -166,19 +166,26 @@
     var mine = st;
     client().wait(a, function () { return st === mine; }).then(function (b) {
       if (st !== mine) return;
+      var ok = free();
       if (!b) return redraw();   // ten minutes: standing() says to check Asana
       mine.rows = mine.rows.map(function (x) { return x.id === b.id ? b : x; });
       var key = keyOf(b);
-      if (b.status === 'done') { mine.last = b; if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); return draw(redraw, true), land(b.kind === 'house' ? key : null); }
-      if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key); }
-      redraw(); land(key);
+      if (b.status === 'done') { mine.last = b; if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
+      if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
+      redraw(); land(key, ok);
     });
   }
-  /* the button that was pressed is gone: a keyboard or a screen reader goes on from what was said about it. An answer that comes later (no `now`) never
-     takes the focus from something else */
-  function land(key, now) {
-    var on = global.document.activeElement, x = global.document.querySelector(key ? '#schedCard [data-dv="' + CSS.escape(key) + '"]' : '#schedCard .st-said');
-    if (x && (now || !on || on === global.document.body || on.tagName === 'H2' || on.matches('.st-line,.st-said'))) x.focus({ preventScroll: true });
+  /* a step's form that was only looked at has the dates as they are now; one that was typed in keeps what was typed */
+  function unread(ctx, key) {
+    var t = key && task(ctx, key), was = st.draft[key], old = st.seen[key]; if (!t) return;
+    if (!was || !old || ((was.start || null) === old.start && (was.due || null) === old.due)) { st.draft[key] = dates(t); st.seen[key] = dates(t); }
+  }
+  /* may an answer that comes later take the focus? Asked before the page is drawn again, which drops it: only when nobody is anywhere else */
+  function free() { var on = global.document.activeElement; return !on || on === global.document.body || on.tagName === 'H2' || on.matches('.st-line,.st-said'); }
+  /* the button that was pressed is gone: a keyboard or a screen reader goes on from what was said about it */
+  function land(key, ok) {
+    var x = global.document.querySelector(key ? '#schedCard [data-dv="' + CSS.escape(key) + '"]' : '#schedCard .st-said');
+    if (x && ok) x.focus({ preventScroll: true });
   }
   function send(ctx, redraw, key, kind, gid, value, seen) {
     if (st.busy || preview(ctx)) return;
@@ -203,8 +210,7 @@
       var t = task(ctx, gid); if (!t || locked(gid)) return;
       if (st.open === gid) return shut();
       st.open = gid; st.last = null; delete st.msg[gid];
-      var was = st.draft[gid], old = st.seen[gid];   // one that was only looked at starts from the dates as they are now
-      if (!was || !old || ((was.start || null) === old.start && (was.due || null) === old.due)) { st.draft[gid] = dates(t); st.seen[gid] = dates(t); }
+      unread(ctx, gid);
       show(gid, clear); redraw(); to(t.milestone ? '#dvDue' : '#dvStart');
     };
     each('[data-date]', function (b) { b.addEventListener('click', function () { openDates(b.dataset.date); }); });

@@ -371,12 +371,12 @@
     }
     /* drawn again after a change here: the folds stay as they were, and so does the focus, with its place in a box being typed in */
     function redraw() {
-      var on = document.activeElement, id = on && host.contains(on) ? on.id || (on.dataset.pe ? 'pe:' + on.dataset.pe : '') : '', at = null; try { at = on.selectionStart; } catch (e) { /* a date has none */ }
+      var on = document.activeElement, id = on && host.contains(on) ? on.id || (on.dataset.pe ? 'pe:' + on.dataset.pe : '') : '', at = null, other = on && !id && host.contains(on) ? on : null; try { at = on.selectionStart; } catch (e) { /* a date has none */ }
       var open = [].map.call($('ndList').querySelectorAll('details[open]'), function (d) { return [((d.closest('.nd-state') || {}).dataset || {}).state, d.dataset.group]; });
       render();
       $('ndList').querySelectorAll('details').forEach(function (d) { var s = ((d.closest('.nd-state') || {}).dataset || {}).state; if (open.some(function (x) { return x[0] === s && x[1] === d.dataset.group; }) || d.querySelector('.pe-form')) d.open = true; });
       if (global.GVC_WORDS) global.GVC_WORDS.tidy(host);
-      var x = !id ? null : id.indexOf('pe:') === 0 ? host.querySelector('[data-pe="' + id.slice(3) + '"]') : document.getElementById(id);
+      var x = other ? [].find.call(host.querySelectorAll(other.tagName), function (e) { return e.textContent === other.textContent && e.getAttribute('href') === other.getAttribute('href'); }) : !id ? null : id.indexOf('pe:') === 0 ? host.querySelector('[data-pe="' + id.slice(3) + '"]') : document.getElementById(id);
       if (x && x !== document.activeElement) { x.focus({ preventScroll: true }); try { if (typeof at === 'number') x.setSelectionRange(at, at); } catch (e) { /* the same */ } }
     }
     /* a link to one pipeline line (#line-<id>, from the search): its group opened, the line on screen and focused. On the board

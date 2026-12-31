@@ -142,7 +142,7 @@
       var late = g.rows.filter(function (t) { return B.statusOf(t, today) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
       var now = g.rows.some(function (t) { return t === next || (t.startOn && t.startOn <= today); });
       var word = late ? late + ' late' : (g.rows.length > 3 || !end ? plural(g.rows.length, 'step') : '') + (end ? (g.rows.length > 3 ? ', due ' : 'due ') + day(W, end) : '');
-      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now), g.rows.map(item).join(''));
+      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now && !g.rows.some(function (t) { return edit('under', ctx, t); })), g.rows.map(item).join(''));
     }).join('');
     return '<div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'step') + '">' +
       (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + (open.every(function (t) { return !t.dueOn || Date.parse(t.dueOn) < t0; }) ? '' : ticks) + '</div></div>' + body : '') +

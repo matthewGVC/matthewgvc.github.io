@@ -85,15 +85,17 @@
 
     /* ---------- asked, and followed ---------- */
     function where(key) { return key === 'add' ? '#ndAddHost' : '[data-pe-of~="' + CSS.escape(key) + '"]'; }
-    /* on from what was said about it. An answer that comes later (no `now`) never takes the focus from something else; its group is opened, so it is in sight */
-    function land(key, now) {
-      var x = host && host.querySelector(where(key) + ' [role="alert"],' + where(key) + ' [role="status"]'), on = global.document.activeElement, shut = x && x.closest('details');
+    /* may an answer that comes later take the focus? Asked before the board is drawn again, which drops it: only when nobody is anywhere else */
+    function free() { var on = global.document.activeElement; return !on || on === global.document.body || on.matches('.pe-say'); }
+    /* on from what was said about it; its group is opened, so it is in sight */
+    function land(key, ok) {
+      var x = host && host.querySelector(where(key) + ' [role="alert"],' + where(key) + ' [role="status"]'), shut = x && x.closest('details');
       if (shut) shut.open = true;
-      if (x && (now || !on || on === global.document.body || (on.matches && on.matches('.pe-say')))) x.focus({ preventScroll: true });
+      if (x && ok) x.focus({ preventScroll: true });
     }
     function to(sel) { var x = host && host.querySelector(sel); if (x) x.focus(); }
     function settled(a) {
-      var key = keyOf(a), r = a.result || {}, line = rowOf(key);
+      var key = keyOf(a), r = a.result || {}, line = rowOf(key), ok = free();
       st.asks = st.asks.map(function (x) { return x.id === a.id ? a : x; });
       if (a.kind === 'line') {
         if (line && r.section !== undefined) o.changed(Object.assign(line, { section: r.section, est_listing: r.est || null, units: r.units || null, touched_at: new Date().toISOString() }));
@@ -113,8 +115,8 @@
       } else delete st.ok.add;
       o.redraw();
       // moved to Closed or Graveyard, its row has left the board: the answer is said at the top
-      if (a.kind === 'line' && !host.querySelector(where(key) + ' .pe-say')) { st.note = esc(a.label) + '. ' + (st.ok[key] || esc(D.failed(a.kind, a.error))); o.redraw(); var n = host.querySelector('#peNote .pe-say'), on = global.document.activeElement; if (n && (!on || on === global.document.body)) n.focus(); return; }
-      land(key);
+      if (a.kind === 'line' && !host.querySelector(where(key) + ' .pe-say')) { st.note = esc(a.label) + '. ' + (st.ok[key] || esc(D.failed(a.kind, a.error))); o.redraw(); var n = host.querySelector('#peNote .pe-say'); if (n && ok) n.focus(); return; }
+      land(key, ok);
     }
     function follow(a) { C.wait(a, function () { return true; }).then(function (b) { if (b) settled(b); else o.redraw(); }); }
     function send(key, kind, value, seen) {

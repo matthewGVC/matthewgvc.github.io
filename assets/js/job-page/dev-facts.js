@@ -29,6 +29,7 @@
   var KINDS = [['sfh', 'House'], ['multi', 'Building']];
   var LINK = { none: 'Asana has no project with that link, or doesn’t show it to this account.', archived: 'That project is archived in Asana.', ours: 'That is one of the team’s own lists, not a development’s project.',
     away: 'Asana couldn’t be reached. Try again in a few minutes.', app: 'This can only be checked on your own computer, with the desktop app running.' };
+  var failed = null;    // { id, text } why its status or what it is couldn't be saved: said until the next press
   var editing = null;   // { key, value, msg } while the owner edits one fact; for the Asana link also { gid, name } once Asana has said what it is
 
   var label = function (k) { return (FIELDS.filter(function (f) { return f[0] === k; })[0] || [k, k])[1]; };
@@ -112,7 +113,7 @@
         return '<button type="button" data-status="' + s[0] + '" aria-pressed="' + (status === s[0]) + '">' + esc(s[1]) + '</button>';
       }).join('') + '</div>' : ctx.slim ? '' : '<span class="chip pre">' + esc((STATUS.filter(function (s) { return s[0] === status; })[0] || STATUS[0])[1]) + '</span>') + '</div>' +
       (note ? '<p class="df-stale" id="dfStale">' + esc(note) + '</p>' : '') +
-      '<p class="fmsg" id="dfMsg" role="alert">' + esc((editing && editing.msg) || '') + '</p>' +
+      '<p class="fmsg" id="dfMsg" role="alert">' + esc((editing && editing.msg) || (failed && failed.id === r.id && failed.text) || '') + '</p>' +
       (rows ? '<ul class="log df-list" id="dfList">' + rows + '</ul>' : '<p class="soft" id="dfNone">No facts yet.</p>') +
       (dil.length ? '<p class="df-dil" id="dfDil"><span class="df-k">Diligence</span> ' + esc(dil.join(', ')) + '</p>' : '') + '</div>';
   }
@@ -121,10 +122,11 @@
     var W = ctx.W;
     if (ctx.slim) return;
     if (ctx.loading || !ctx.row) { if (global.GVC_SKEL) global.GVC_SKEL.show(host.querySelector('#devFactsSkel'), 'line', 5); return; }
-    var redraw = function () { host.innerHTML = html(ctx); wire(host, ctx); };
+    // the page may have been drawn again while a save or a check was out: then what came of it is drawn there
+    var redraw = function () { if (!host.isConnected && JP.redraw) return JP.redraw(); host.innerHTML = html(ctx); wire(host, ctx); };
     var msg = host.querySelector('#dfMsg');
     var lock = function (on) { host.querySelectorAll('#devFactsCard button,#devFactsCard input').forEach(function (b) { b.disabled = on; }); };
-    var fail = function (e) { if (editing) editing.msg = e.message; if (msg) msg.textContent = e.message; lock(false); };
+    var fail = function (e) { if (editing) editing.msg = e.message; else failed = { id: ctx.row.id, text: e.message }; if (!host.isConnected && JP.redraw) return JP.redraw(); if (msg) msg.textContent = e.message; lock(false); };
     // one change on top of the freshest row; a version conflict reloads (JP.save does) and tries once more
     function attempt(make, tries) {
       var row = (ctx.currentRow && ctx.currentRow()) || ctx.row, m = make(row);
@@ -133,12 +135,12 @@
         throw e;
       });
     }
-    function done() { editing = null; return JP.reload ? JP.reload() : null; }
+    function done() { editing = null; failed = null; return JP.reload ? JP.reload() : null; }
 
     host.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.dataset.edit, v = (ctx.row.facts || {})[k];
-        editing = { key: k, value: v == null ? '' : String(v), msg: '' }; redraw();
+        failed = null; editing = { key: k, value: v == null ? '' : String(v), msg: '' }; redraw();
         var i = host.querySelector('#dfIn'); if (i) i.focus();
       });
     });
@@ -177,10 +179,11 @@
       });
     });
     var on = function (id, fn) { var e = host.querySelector(id); if (e) e.addEventListener('click', fn); };
-    var draw = function (id) { redraw(); var e = host.querySelector(id); if (e) e.focus(); };
-    on('#dfLink', function () { editing = { key: 'asana', value: '', msg: '' }; draw('#dfUrl'); });
+    var draw = function (id) { redraw(); var e = global.document.querySelector('#devFactsCard ' + id); if (e) e.focus(); };
+    on('#dfLink', function () { failed = null; editing = { key: 'asana', value: '', msg: '' }; draw('#dfUrl'); });
     on('#dfLinkNo', function () { editing = null; draw('#dfLink'); });
     var url = host.querySelector('#dfUrl');
+    if (url) url.addEventListener('input', function () { editing.value = url.value; });
     if (url) url.addEventListener('keydown', function (e) { if (e.key === 'Enter') host.querySelector('#dfCheck').click(); if (e.key === 'Escape') host.querySelector('#dfLinkNo').click(); });
     on('#dfCheck', function () {
       var p = projectOf(url.value), mine = editing; mine.value = url.value;

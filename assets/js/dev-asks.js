@@ -164,15 +164,16 @@
     return {
       sw: function () { return call('/rest/v1/sync_state?kind=eq.' + KIND + '&select=kind,checked_at,ok,detail').then(one); },
       ask: function (kind, dev, gid, value, seen) { return call('/rest/v1/rpc/ask_dev', { method: 'POST', body: JSON.stringify({ p_kind: kind, p_dev: dev || null, p_gid: gid || null, p_value: value, p_seen: seen || null }) }).then(one); },
-      wait: function (row, still) {
-        var end = Date.parse(row.asked_at) + WAIT_MS;
+      /* slow: past the ten minutes, a look a minute for the rest of a day, so what became of it is said on a page left open */
+      wait: function (row, still, slow) {
+        var end = Date.parse(row.asked_at) + (slow ? 24 * 3600000 : WAIT_MS);
         return new Promise(function (tell) {
           var look = function () {
             if (!still() || !(Date.now() < end)) return tell(null);
             setTimeout(function () {
               if (!still()) return tell(null);
               call('/rest/v1/dev_asks?id=eq.' + encodeURIComponent(row.id) + '&select=*').then(function (r) { var a = one(r); if (a && (a.status === 'done' || a.status === 'failed')) tell(a); else look(); }, look);
-            }, every || 4000);
+            }, every || (slow ? 60000 : 4000));
           };
           look();
         });

@@ -62,7 +62,7 @@
     if (!isDev(ctx) || !ready(ctx)) return '';
     if (t.completed) { if (st.undoing === t.gid && standing(ctx, t.gid)) return ''; var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + standing(ctx, t.gid) : standing(ctx, t.gid); }
     if (st.open !== t.gid) return standing(ctx, t.gid);
-    return '<div class="st-line" role="group" tabindex="-1" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
+    return '<div class="st-line" role="group" tabindex="-1" data-step-q="' + ctx.esc(t.gid) + '" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
       '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' + (st.msg[t.gid] ? standing(ctx, t.gid) : '');
   }
@@ -136,13 +136,15 @@
     return call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args) }).then(function (w) {
       w = Array.isArray(w) ? w[0] : w;
       if (st !== mine) { st.busy = null; st.row = null; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
-      mine.busy = null; mine.open = null;
+      var ok = still(); mine.busy = null; if (mine.open === gid) mine.open = null;   // another step's question opened meanwhile stays
       if (w) mine.rows.unshift(w);
-      redraw(); follow(ctx, redraw); land(ctx);
+      redraw(); follow(ctx, redraw); if (ok) land(ctx);
     }, function (e) {
-      st.busy = null; st.msg[gid] = global.GVC_ASANA_FIX.stepSaid(e); redraw(); land(ctx);
+      var ok = still(); st.busy = null; st.msg[gid] = global.GVC_ASANA_FIX.stepSaid(e); redraw(); if (ok) land(ctx);
     });
   }
+  /* a slow reply takes the focus only from nowhere: the page, a card's own button (where it went as the pressed one was drawn again), or a line like its own */
+  function still() { var on = global.document.activeElement; return !on || on === global.document.body || on.matches('h2,.cz-btn,.st-line[role="status"],.st-line[role="alert"],.st-said,[data-step-yes],[data-step-undo]'); }
   /* the button that was pressed is gone: a keyboard or a screen reader goes on from what was said */
   function land(ctx) { var x = global.document.querySelector((isDev(ctx) ? '#schedCard' : '#folderStep') + ' .st-line[role="status"], ' + (isDev(ctx) ? '#schedCard' : '#folderStep') + ' .st-line[role="alert"]'); if (x) x.focus({ preventScroll: true }); }
   function wireUndo(host, ctx, redraw) {

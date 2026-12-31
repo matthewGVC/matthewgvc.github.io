@@ -25,6 +25,7 @@
   function known(ctx) { return able(ctx) && st.row === ctx.row && st.read; }   // what became of an ask is said with the switch off too
   function tasks(ctx) { return (ctx.row.schedule || {}).tasks || []; }
   function task(ctx, gid) { return tasks(ctx).filter(function (t) { return String(t.gid) === String(gid); })[0] || null; }
+  function parent(ctx, t) { return tasks(ctx).some(function (x) { return x.parentGid === t.gid; }); }
   function age(iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : Date.now() - t; }
   function going(a) { return !!a && (a.status === 'waiting' || a.status === 'working'); }
   function locked(key) { var a = newest(key); return st.busy === key || going(a) && age(a.asked_at) < D().WAIT_MS; }   // one ask at a time for each thing; one that never came back lets go after ten minutes
@@ -33,6 +34,10 @@
   function dates(t) { return { start: t.startOn || null, due: t.dueOn || null }; }
   function days(ctx, d) { var f = ctx.W.fmtDay; return d.due ? (d.start ? f(d.start) + ' to ' + f(d.due) : 'due ' + f(d.due)) : 'no date'; }
 
+  var shownFor = {};   // by ask: opened once, so a phase someone folds again stays folded
+  function unfold(a) { if (!shownFor[a.id]) { shownFor[a.id] = true; showStep(keyOf(a)); } }
+  var showStep = function () {};   // opens a step's phase (build.js), so that a failed save isn't inside a shut one
+
   /* ---------- drawn ---------- */
   function line(html, role, key) { return '<div class="st-line" data-dv="' + key + '" role="' + role + '" tabindex="-1">' + html + '</div>'; }
   /* name: said at the top of the card, for a step with no row of its own any more: only what became of the ask */
@@ -40,7 +45,7 @@
     var a = newest(key), m = !name && st.msg[key], pre = name ? ctx.esc(name) + '. ' : '';
     if (m) return line('<span class="st-bad">' + ctx.esc(m) + '</span>', 'alert', ctx.esc(key));
     if (going(a)) return line(pre + (age(a.asked_at) > D().WAIT_MS ? 'This is taking longer than it should. Check Asana.' : 'Going to Asana'), 'status', ctx.esc(key));
-    if (a && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY) return line('<span class="st-bad">' + pre + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
+    if (a && failed(a)) return line('<span class="st-bad">' + pre + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
     return '';
   }
   /* a house that Asana may have already: what stopped it, by name, with a way to it: its page here, its line on New Dev, or Asana when it has neither */
@@ -58,7 +63,7 @@
   function shutIn() { return st.busy && st.busy === st.open ? ' disabled' : ''; }   // while it is being sent, what is typed is what was sent
 
   function date(ctx, t, word) {
-    if (t.completed || !may(ctx, 'dates') || tasks(ctx).some(function (x) { return x.parentGid === t.gid; })) return word;   // a step with smaller steps under it is changed in Asana
+    if (t.completed || !may(ctx, 'dates') || parent(ctx, t)) return word;   // a step with smaller steps under it is changed in Asana
     return '<button class="dv-date" type="button" data-date="' + ctx.esc(t.gid) + '" aria-expanded="' + (st.open === String(t.gid)) + '"' + (locked(String(t.gid)) ? ' disabled' : '') + '>' + (word || 'No date') + '<span class="sr">. Change the dates of ' + ctx.esc(t.name) + '</span></button>';
   }
   function under(ctx, t) {
@@ -114,10 +119,13 @@
     if (!able(ctx) || st.row !== ctx.row) return '';
     return st.told.map(function (a) { return tellOf(ctx, a); }).join('') + lost(ctx);
   }
-  /* an ask about a step that is finished or gone since: its row is folded away or not there, so it is said here, by name */
+  /* an ask about a step that is finished or gone since: or has smaller steps under it now: it has no row of its own, so it is said here, by name */
   function lost(ctx) {
-    return !st.read ? '' : st.rows.filter(function (a) { var t = task(ctx, a.task_gid); return a.kind === 'dates' && newest(keyOf(a)) === a && (!t || t.completed); }).map(function (a) { return standing(ctx, keyOf(a), a.label); }).join('');
+    return !st.read ? '' : st.rows.filter(function (a) { var t = task(ctx, a.task_gid); return a.kind === 'dates' && newest(keyOf(a)) === a && (!t || t.completed || parent(ctx, t)); }).map(function (a) { return standing(ctx, keyOf(a), a.label); }).join('');
   }
+  function failed(a) { return a.status === 'failed' && age(a.done_at || a.asked_at) < DAY; }
+  /* in the card's heading, which shows while the card is folded (a phone starts that way) */
+  function headNote(ctx) { return known(ctx) && st.rows.some(function (a) { return a.kind !== 'house' && newest(keyOf(a)) === a && failed(a); }) ? 'A change wasn\'t saved. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
@@ -129,7 +137,6 @@
   /* an answer is told until the next thing is done here; one with news about other steps stays, so a warning is never lost to a later answer */
   function hush(ctx) { st.told = st.told.filter(function (a) { return !!news(ctx, a); }); }
   function tell(ctx, b) {
-    hush(ctx);
     var was = b.kind === 'dates' && st.told.filter(function (a) { return keyOf(a) === keyOf(b); })[0], old = was ? news(ctx, was) || {} : {}, r = b.result || {};
     // the same step changed again: what its last answer said about the others stays while it is true. `here`: on this schedule now, so gone later means deleted
     var all = function (now, then) { return (now || []).concat((then || []).filter(function (x) { return !(now || []).some(function (y) { return y.gid === x.gid; }); })).map(function (x) { return Object.assign({ here: !!task(ctx, x.gid) }, x); }); };
@@ -139,10 +146,13 @@
   function tellOf(ctx, a) {
     var r = a.result || {}, n = news(ctx, a) || { moved: [], overlap: [] }, esc = ctx.esc, go = function (l) { return l.map(function (x) {
       var t = task(ctx, x.gid), text = esc(x.name) + (x.due ? ', ' + esc(days(ctx, x)) : '');
-      return t && !t.completed && may(ctx, 'dates') ? '<button class="linkq" type="button" data-date-go="' + esc(x.gid) + '">' + text + '</button>' : '<span>' + text + '</span>'; }).join(' '); };
+      return t && !t.completed && !parent(ctx, t) && may(ctx, 'dates') ? '<button class="linkq" type="button" data-date-go="' + esc(x.gid) + '">' + text + '</button>' : '<span>' + text + '</span>'; }).join(' '); };
     if (a.kind === 'house') return '';
     if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label) + '</div>';
-    return '<div class="st-said" role="status" tabindex="-1"><span>' + esc('Saved in Asana: ' + a.label + ', ' + days(ctx, r) + '.') + '</span>' + (n.moved.length ? '<i class="dv-br"></i><span>Asana also moved:</span> ' + go(n.moved) : '') +
+    // changed again since, here or in Asana: these are not its dates any more, and only what still stands about other steps is said
+    var t = task(ctx, a.task_gid), same = !t || (t.startOn || null) === (r.start || null) && (t.dueOn || null) === (r.due || null);
+    if (!same && !n.moved.length && !n.overlap.length && !r.unread) return '';
+    return '<div class="st-said" role="status" tabindex="-1"><span>' + esc(same ? 'Saved in Asana: ' + a.label + ', ' + days(ctx, r) + '.' : a.label + ', ' + days(ctx, dates(t)) + '.') + '</span>' + (n.moved.length ? '<i class="dv-br"></i><span>Asana also moved:</span> ' + go(n.moved) : '') +
       (n.overlap.length ? '<i class="dv-br"></i><span>' + esc(a.label) + ' now overlaps:</span> ' + go(n.overlap) : '') + (r.unread ? '<span>The steps after it couldn\'t be checked. Look at them in Asana.</span>' : '') + '</div>';
   }
 
@@ -165,9 +175,9 @@
   function isNewer(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result && b.error === D().SAY.changed; }
 
   function begin(ctx, redraw) {
-    var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; };
+    var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
     var mine = st = { row: d, sw: null, rows: [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, houses: null, lines: null };
-    Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString()) + '&select=*&order=asked_at.desc&limit=100'),
+    Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&or=(asked_at.gte.' + since + ',done_at.gte.' + since + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=100'),
       call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1'),
       nj ? call('/rest/v1/properties?or=(dev_project_id.eq.' + id + (d.house_listing_id ? ',id.eq.' + encodeURIComponent(d.house_listing_id) : '') + ')&select=id,side,stage,core,dev_project_id').then(null, none) : null,
       nj ? call('/rest/v1/dev_pipeline?dev_project_id=eq.' + id + '&select=lot,gone_at').then(null, none) : null]).then(function (r) {
@@ -176,11 +186,21 @@
       mine.sw = r[0]; mine.rows = r[1] || []; mine.houses = r[3]; mine.lines = r[4]; mine.at = Date.now(); mine.read = true;
       if (mine.open && mine.open !== 'add' && !/^house/.test(mine.open)) { var t = task(ctx, mine.open); if (!t || t.completed) mine.open = null; }
       var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || isNewer(a)) && !(from > Date.parse(a.done_at)); }).reverse();
+      var waited = function (a) { return (kept.rows || []).some(function (x) { return x.id === a.id && going(x); }); };   // it came back while the page was being read again
+      // every answer is laid on the schedule first: only then is it known which warnings still stand
       fresh.forEach(function (a) {
-        var key = keyOf(a), waited = (kept.rows || []).some(function (x) { return x.id === a.id && going(x); });   // it came back while the page was being read again
-        if (a.status === 'done') { lay(ctx, a); if (waited) { tell(ctx, a); if (mine.open !== key) delete mine.draft[key]; } else if (!mine.told.some(function (x) { return x.id === a.id; }) && a.asked_by === (ctx.me || {}).name && news(ctx, a)) tell(ctx, a); }   // the page opened again: a warning about another step still stands
-        else if (waited && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
+        var key = keyOf(a);
+        if (a.status === 'done') { lay(ctx, a); if (waited(a) && mine.open !== key) delete mine.draft[key]; }
+        else if (waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
       });
+      var done = fresh.filter(function (a) { return a.status === 'done'; });
+      if (done.some(waited)) hush(ctx);
+      done.forEach(function (a) {   // each step once, at its last save, with what its earlier ones said that is still true
+        var key = keyOf(a), all = done.filter(function (x) { return keyOf(x) === key; }), last = all[all.length - 1];
+        if (a !== last || mine.told.some(function (x) { return x.id === a.id; })) return;
+        if (all.some(waited) || all.some(function (x) { return x.asked_by === (ctx.me || {}).name && news(ctx, x); })) all.forEach(function (x) { tell(ctx, x); });   // the page opened again: a warning about another step still stands
+      });
+      mine.rows.forEach(function (a) { if (a.kind === 'dates' && failed(a) && newest(keyOf(a)) === a) unfold(a); });
       unread(ctx, mine.open);
       if (fresh.length && JP.redraw) JP.redraw(); else redraw();
       mine.rows.filter(function (a) { return going(a) && age(a.asked_at) < D().WAIT_MS; }).forEach(function (a) { follow(ctx, redraw, a); });
@@ -201,8 +221,9 @@
       if (!b) return redraw();   // ten minutes: standing() says to check Asana
       mine.rows = mine.rows.map(function (x) { return x.id === b.id ? b : x; });
       var key = keyOf(b);
-      if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
+      if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
+      if (b.kind === 'dates') unfold(b);
       redraw(); land(key, ok);
     });
   }
@@ -234,6 +255,7 @@
 
   function wire(card, ctx, redraw, show) {
     if (!able(ctx)) return;
+    showStep = show;
     if (st.row !== ctx.row || st.again) return begin(ctx, redraw);
     var $ = function (s) { return global.document.querySelector('#schedCard ' + s); }, to = function (s) { var x = $(s); if (x) x.focus(); };
     var each = function (s, fn) { card.querySelectorAll(s).forEach(fn); };
@@ -271,5 +293,5 @@
     });
   }
 
-  JP.devEdit = { date: date, under: under, addBtn: addBtn, addForm: addForm, house: house, said: said, wire: wire };
+  JP.devEdit = { date: date, under: under, addBtn: addBtn, addForm: addForm, house: house, said: said, headNote: headNote, wire: wire };
 })(window);

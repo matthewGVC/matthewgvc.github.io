@@ -111,7 +111,7 @@ function createWriter(o) {
     let now = answer && datesOf(answer);
     if (!now || !same(now, a.value)) {
       try { now = datesOf(await call('GET', at)); } catch (e) { throw stop(S.maybe); }
-      if (!same(now, a.value)) throw stop(answer || same(now, has) ? S.unsaved : S.changed, now);
+      if (!same(now, a.value)) throw stop(!same(now, has) && !answer ? S.changed : answer ? S.unsaved : S.maybe, now);   // no answer, and not there yet: it may still land
     }
     // the write is confirmed: what follows only adds to the answer, so nothing here may fail it
     const out = Object.assign({ moved: [], overlap: [] }, now);
@@ -322,24 +322,25 @@ function createWriter(o) {
     if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = v.est ? { date: v.est } : null; }
     if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units === undefined ? null : v.units; }
     const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
-    let bad = null;
-    if (Object.keys(fields).length) await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
-    if (section) { try { await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })); } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
+    let bad = null, lost = false;
+    if (Object.keys(fields).length) lost = null === await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
+    if (section) { try { lost = null === await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })) || lost; } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
     let after; try { after = await call('GET', at); } catch (e) { throw stop(S.maybe); }
     let now; try { now = lineOf(after); } catch (e) { throw stop(S.maybe); }   // it left the pipeline meanwhile, after the write
     const wrong = left.filter(k => !sameLine(k, now[k], v[k]));
     await keep(now, after.modified_at);
-    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || S.unsaved, now);
+    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || (lost ? S.maybe : S.unsaved), now);
     return now;
   }
 
   /* ---------- a new pipeline line ---------- */
   async function newline(a) {
     const v = a.value, P = String(o.asana.pipeline), F = o.asana.pipelineFields, state = MK.get(a.market).name;
-    const look = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
-      const s = onTask(t, { gid: F.state }); return D.sameName(LINK.withoutDuplicate(t.name), v.name) && !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
+    const all = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
+      const s = onTask(t, { gid: F.state }); return !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
+    const exact = l => l.filter(t => D.sameName(t.name, v.name)), look = async () => exact(await all());
     const keep = gid => keepLine({ asana_gid: gid, name: v.name, section: v.section, town: townLeftOut ? null : v.town || null, state: a.market, units: v.units || null, est_listing: v.est || null, done: false, touched_at: iso(), gone_at: null }, true);
-    const there = await look(), sh = await shape([P]), fields = {};
+    const lines = await all(), there = exact(lines), sh = await shape([P]), fields = {};
     const st = sh.byGid(F.state), city = sh.byGid(F.town), town = v.town ? sh.choice(city, v.town) : null, townLeftOut = v.town && !town ? v.town : null;
     if (there.length) {
       const lost = (await db.select('dev_asks', { kind: 'newline', market: a.market, status: 'failed', error: S.maybeAdded }, 'label,sent_at', { order: 'asked_at.desc', limit: OPEN_CAP })).filter(x => x.sent_at && D.sameName(x.label, v.name));
@@ -349,6 +350,9 @@ function createWriter(o) {
       let now = null; try { const t = await call('GET', '/tasks/' + enc(hit.gid) + '?opt_fields=' + LINE_READ); now = lineOf(t); await keepLine({ asana_gid: String(hit.gid), name: t.name, section: now.section, state: a.market, units: now.units, est_listing: now.est, done: false, touched_at: iso(), gone_at: null }, true); } catch (e) { now = null; }
       return Object.assign(added(hit, true), now || {});
     }
+    // "304 Union Avenue" is "304 Union Ave", "Le Rêve" is "Le Reve": one that may be the same place is named, never doubled
+    const alike = lines.find(t => { const c = onTask(t, { gid: F.town }); return D.near(t.name, v.name, blank(c) ? '' : c.display_value, v.town); });
+    if (alike) throw stop(S.unclear, { like: { gid: String(alike.gid), name: String(alike.name || '') } });
     if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
     if (town) fields[F.town] = town;
     if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }
@@ -372,7 +376,9 @@ function createWriter(o) {
       return hit.length ? done(a, added(hit[0])) : failed(a, S.maybeAdded);
     }
     if (a.kind === 'line') {
-      const now = lineOf(await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ)), keys = Object.keys(a.value), n = keys.filter(k => sameLine(k, now[k], a.value[k])).length;
+      const t = await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ), now = lineOf(t);
+      await keepLine({ asana_gid: String(a.task_gid), section: now.section, est_listing: now.est, units: now.units, touched_at: t.modified_at || iso() });
+      const keys = Object.keys(a.value), n = keys.filter(k => sameLine(k, now[k], a.value[k])).length;
       return n === keys.length ? done(a, now) : failed(a, n ? S.halfLine : S.unsaved, now);
     }
     return failed(a, S.maybeAdded);   // a house or a new line: asked for again, it is looked for first

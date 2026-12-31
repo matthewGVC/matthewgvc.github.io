@@ -73,6 +73,23 @@
   function blank(v) { return v === null || v === undefined || v === ''; }
   function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
   function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
+  /* what a pipeline line is called, however it is typed: accents, dots, capitals, "The", a bracket, and for an address its ending (Ave, Avenue) and what follows it */
+  var TYPE = /\s(?:avenue|ave|av|street|st|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)$/, WAY = { north: 'n', south: 's', east: 'e', west: 'w' };
+  function nameKey(name) {
+    var s = tidy(name).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), lot = null, m;
+    if (/^\d/.test(s)) {
+      if ((m = /(?:\b(?:house|home|lot|unit)\s*#?|\s-|[#,])\s*(\d+)\s*\)?$/.exec(s))) { lot = m[1]; s = s.slice(0, m.index); }
+      s = tidy(s.split(/\s-(?:\s|$)|,|\(/)[0].replace(/[^a-z0-9 -]/g, ' ')).replace(/\b(north|south|east|west)\b/g, function (w) { return WAY[w]; });
+      return { street: s.replace(TYPE, ''), lot: lot };
+    }
+    return { name: (tidy(s.replace(/\([^)]*\)/g, ' ')) || s).replace(/&/g, ' and ').replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '') };
+  }
+  /* may these two lines be one place? Two different towns, where both are known, are two places; so are two different homes of one lot */
+  function near(a, b, townA, townB) {
+    var x = nameKey(a), y = nameKey(b), t = tidy(townA).toLowerCase(), u = tidy(townB).toLowerCase();
+    if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0) return false;
+    return x.street ? x.street === y.street && !(x.lot && y.lot && x.lot !== y.lot) : !!x.name && x.name === y.name;
+  }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     var d = new Date(s + 'T12:00:00Z');
@@ -111,7 +128,8 @@
 
   function said(e) {
     var m = String((e && e.message) || e || ''), hit = Object.keys(SAID).filter(function (k) { return m.indexOf(k) !== -1; }).sort(function (a, b) { return b.length - a.length; })[0];
-    return hit ? SAID[hit] : 'It couldn\'t be sent. Try again.';
+    if (hit) return SAID[hit];
+    return e && e.status && e.status < 500 ? 'It couldn\'t be sent. Try again.' : 'No answer came back, so it may have been sent. Load the page again to see.';
   }
   /* only a sentence of ours is ever shown */
   function failed(kind, error) {
@@ -130,7 +148,8 @@
     if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' + (o.name ? ' If its title isn\'t the address, it becomes ' + o.name + '.' : '') : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
     if (kind === 'newline') return 'This adds it to Asana\'s pipeline list.';
-    return LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.';
+    return (LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.') +
+      (o.listing ? ' It is this house\'s own task, so its date changes on its listing too.' : '');
   }
 
   function switchHas(row, kind, market, now) {
@@ -183,5 +202,5 @@
   }
 
   return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, tidy: tidy };
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

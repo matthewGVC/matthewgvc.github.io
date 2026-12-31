@@ -14,6 +14,8 @@
          "The name can't be read", "No town in City/Hood", "No development folder",
          "A unit of a development has no folder of its own" (newdev: units have no folders)
      buildingFolder(name) -> '400 E59' (folderNameOf the street part), or null
+     sameBuilding(names, name) -> the building folders in `names` that are this name's building under another
+                             spelling ("565 WEA" for "565 West End Avenue - 3G"); more than one: ask, never guess
      unitFolder(name)     -> '18 19E' (the unit, "/" as a space), or null when there is none
 
    The table (globals): NYC <NY>/Building Information/<building>/<unit> (no unit: the building);
@@ -60,6 +62,21 @@ function unitFolder(name) {
   return s && tidy(s.unit) ? tidy(s.unit).replace(/\//g, ' ').replace(/\s+/g, ' ') : null;
 }
 
+/* a building's folder may be spelled another way than the address typed. The whole name has to be the street: a folder that also
+   names a unit, a town or a second address is another folder. Where only one side says its street type, it has to be the Street or
+   Avenue the team leaves off ("1050 Park" is Park Avenue, never Park Place) */
+function sameBuilding(names, name) {
+  const s = partsOf(name);
+  if (!s) return [];
+  const want = A.full(s.street);
+  return (names || []).filter(n => {
+    const x = A.splitName(n);
+    if (x.unit || x.town || x.house || !A.sameStreet(x.street, s.street)) return false;
+    const have = A.full(x.street), long = have.length > want.length ? have : want, short = long === have ? want : have;
+    return long === short || long === short + ' street' || long === short + ' avenue';
+  });
+}
+
 function placeFolder(o) {
   o = o || {};
   const no = why => ({ path: null, why });
@@ -86,5 +103,5 @@ function placeFolder(o) {
   return { path: roots.resale + '/' + own, why: null };
 }
 
-return { placeFolder, buildingFolder, unitFolder, NYC_ROOT, NJ_RESALE, NJ_RENTALS, FL_RESALE };
+return { placeFolder, sameBuilding, buildingFolder, unitFolder, NYC_ROOT, NJ_RESALE, NJ_RENTALS, FL_RESALE };
 });

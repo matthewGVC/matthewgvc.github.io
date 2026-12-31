@@ -171,7 +171,12 @@
     [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
     return true;
   }
-  function plan() { return FP.of(Object.assign({}, f, home())); }
+  function plan() { return FP.of(Object.assign({ folders: linkedHere() }, f, home())); }
+  // the folders of the listings at this street number, so the path shown is in the building's own folder however the address is typed
+  function linkedHere() {
+    var m = /^\d+/.exec(FR.tidy(f.address));
+    return ((m && there[f.market + '|' + m[0]]) || []).filter(function (r) { return r.folder_state === 'linked' && r.drive_folder; }).map(function (r) { return r.drive_folder; });
+  }
   // the new form is for a market the switch names; a request on screen says for itself which kind it is
   // with no market pressed yet, it is the new form when every market the person may use is on
   function onIn(list) { return f.market ? list.indexOf(f.market) !== -1 : list.length > 0 && list.length === mine.length; }

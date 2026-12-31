@@ -152,10 +152,12 @@ const flagsOk = m => !!m && typeof m.needsTownFolder === 'boolean' && typeof m.b
      root     the market's folder for this type (NYC Building Information; NJ Resale or Rentals; Florida Resale)
      parent   the folder that must already exist for the place folder to be made in it (null for NYC with no unit)
      parentOk the parent is there (for a root parent: it lists at least one entry, so a half-synced one isn't taken)
-     building NYC: the building's folder path as the rule names it; buildingExists the real-cased one, or null */
+     building NYC: the building's folder path as the rule names it; buildingExists the one on the drive, or null: the same name, or
+              the building's only folder under another spelling ("565 WEA" for "565 West End Avenue")
+     twins    NYC: its folders when there are several under other spellings, so which one can't be told; else [] */
 async function planPlace(D, o, mk) {
   const m = (mk || MK).get(o.market);
-  const out = { ok: false, why: null, path: null, town: o.town || null, rootThere: false, root: null, parent: null, parentOk: false, rootCount: 0, townMissing: false, building: null, buildingExists: null };
+  const out = { ok: false, why: null, path: null, town: o.town || null, rootThere: false, root: null, parent: null, parentOk: false, rootCount: 0, townMissing: false, building: null, buildingExists: null, twins: [] };
   if (!flagsOk(m)) { out.why = 'The folder rule for ' + (o.market || 'this market') + ' isn\'t known here.'; return out; }
   const type = o.type === 'rental' ? 'rental' : 'resale';
   out.root = m.buildingFolders ? NYC_ROOT : type === 'rental' ? m.folders.rental : m.folders.resale;
@@ -176,6 +178,10 @@ async function planPlace(D, o, mk) {
     const b = WHERE.buildingFolder(o.name), u = WHERE.unitFolder(o.name);
     out.building = NYC_ROOT + '/' + b;
     out.buildingExists = await resolveCI(D, NYC_ROOT, [b]);
+    if (!out.buildingExists) {
+      const others = WHERE.sameBuilding(rootNames, o.name);
+      if (others.length === 1) out.buildingExists = NYC_ROOT + '/' + others[0]; else out.twins = others;
+    }
     if (out.buildingExists) out.path = out.buildingExists + (u ? '/' + u : '');
     out.parent = u ? (out.buildingExists || out.building) : NYC_ROOT;
     out.parentOk = u ? !!out.buildingExists : !!rootNames;

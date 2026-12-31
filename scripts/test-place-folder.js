@@ -38,6 +38,12 @@ check('every market states both flags as booleans', MK.LIST.every(m => typeof m.
 check('the flags agree with placeFolder: NJ resale needs a town, NJ rental does not, NYC puts a unit in its building',
   [W.placeFolder({ market: 'NJ', type: 'resale', name: '5 Main St' }).path, W.placeFolder({ market: 'NJ', type: 'rental', name: '5 Main St (Rental)' }).path, W.placeFolder({ market: 'NYC', type: 'resale', name: '5 Main St - 2A' }).path],
   [null, 'GVC - New Jersey/Rentals/5 Main St', NY + '/5 Main St/2A']);
+{
+  const FP = require('../assets/js/folder-preview.js'), at = (address, folders, unit) => FP.of({ market: 'NYC', type: 'resale', address, unit: unit === undefined ? '3G' : unit, folders }).path, ten = NY + '/565 WEA/10E/2026 Sale';
+  check('preview: the path is in the building\'s own folder, as a linked listing shows it', [at('565 West End Avenue', [ten]), at('565 West End Avenue', [ten.replace(/\//g, '\\')], ''), at('565 WEA', [ten])], [NY + '/565 WEA/3G', NY + '/565 WEA', NY + '/565 WEA/3G']);
+  check('preview: no linked folder, another street\'s, or two for one building: the rule\'s own path', [at('565 West End Avenue'), at('565 West End Avenue', [NY + '/565 W57/1A', 'GVC - Florida/Resale/565 WEA']), at('565 West End Avenue', [ten, NY + '/565 West End/2B'])],
+    [NY + '/565 West End Avenue/3G', NY + '/565 West End Avenue/3G', NY + '/565 West End Avenue/3G']);
+}
 check('pitches root', MK.PITCHES, 'GVC - Marketing/02 - Assets/Pitches');
 check('constants read from folders()', [W.NYC_ROOT, W.NJ_RESALE, W.NJ_RENTALS, W.FL_RESALE], [MK.folders('NYC').resale, MK.folders('NJ').resale, MK.folders('NJ').rental, MK.folders('FL').resale]);
 /* the market differences other code asks for (moved out of 'NYC' / 'NJ' tests) */

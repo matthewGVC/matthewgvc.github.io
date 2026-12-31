@@ -237,7 +237,33 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // the building folder is named differently: never a second building folder
     const root = drive([NYB + '/153 East 57th/8F']), T = baseTables(), before = tree(root);
     const r = await run(root, T, { market: 'NYC', address: '153 E57', unit: '9K' });
-    check('an NYC building under another name stops it, naming that folder (never a second building)', [r.req.status, /153 East 57th/.test(r.req.message || '') && /rename it first/.test(r.req.message || ''), newOnes(before, tree(root))], ['failed', true, []]);
+    check('an NYC building under another spelling is used (never a second building)', [r.req.status, r.req.result && r.req.result.path, newOnes(before, tree(root)).filter(x => x.split('/').length <= 5)], ['done', NYB + '/153 East 57th/9K', [NYB + '/153 East 57th/9K/']]);
+    // every way the team shortens a street, long typed with the short folder there, and the other way round
+    const got = [], want = [];
+    for (const [long, short] of [['565 West End Avenue', '565 WEA'], ['210 Riverside Drive', '210 RSD'], ['200 Riverside Boulevard', '200 RSB'], ['106 Central Park South', '106 CPS'], ['415 Central Park West', '415 CPW'],
+      ['404 Park Avenue South', '404 PAS'], ['200 East End Avenue', '200 EEA'], ['36 Sutton Place South', '36 SPS'], ['160 Prospect Park West', '160 PPW'], ['104 East 37th Street', '104 E37'], ['310 West 99th Street', '310 W99'], ['1050 Fifth Avenue', '1050 Fifth'], ['1050 Park Avenue', '1050 Park']])
+      for (const [typed, there] of [[long, short], [short, long]]) {
+        const rs = drive([NYB + '/' + there + '/10E/Photos']), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+        got.push([typed, x.req.status, newOnes(bs, tree(rs)).filter(y => y.split('/').length <= 5)]);
+        want.push([typed, 'done', [NYB + '/' + there + '/3G/']]);
+      }
+    check('NYC: long and short spellings of one building share its folder', got, want);
+    // not this building: another street, a street type that differs, a folder that also names a unit or a second address
+    const no = [];
+    for (const [typed, there] of [['106 Central Park West', '106 CPS'], ['132 East 65th Street', '132A E65'], ['200 Riverside Drive', '200 RSB']]) {
+      const rs = drive([NYB + '/' + there + '/10E']), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+      no.push([x.req.status, x.req.result && x.req.result.path]);
+    }
+    check('NYC: a building with no folder still gets one under its own name', no, ['106 Central Park West', '132 East 65th Street', '200 Riverside Drive'].map(a => ['done', NYB + '/' + a + '/3G']));
+    const stops = [];
+    for (const [typed, there] of [['1050 Park Place', ['1050 Park']], ['404 Park Avenue', ['404 PAS']], ['238 East 58th Street', ['238 E58 - 7']], ['30 West 60th Street', ['30 W60 - 345 W58 - Coliseum Park']], ['115 4th Ave', ['115 Fourth', '115 Fourth Avenue']], ['225 East 74th Street', ['225 E74', '225 E74 (1)']]]) {
+      const rs = drive(there.map(n => NYB + '/' + n + '/10E')), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+      stops.push([typed, x.req.status, there.length < 2 || there.every(n => x.req.message.indexOf(n) !== -1), newOnes(bs, tree(rs))]);
+    }
+    check('NYC: a folder that may be another building, or two for one building, still stops and nothing is made', stops, ['1050 Park Place', '404 Park Avenue', '238 East 58th Street', '30 West 60th Street', '115 4th Ave', '225 East 74th Street'].map(a => [a, 'failed', true, []]));
+    // the exact name wins over another spelling beside it
+    const rx = drive([NYB + '/962 Park/1A', NYB + '/962 Park Ave/2A']), x2 = await run(rx, baseTables(), { market: 'NYC', address: '962 Park Ave', unit: '3G' });
+    check('NYC: a folder with the very name typed is used, whatever is beside it', [x2.req.status, x2.req.result.path], ['done', NYB + '/962 Park Ave/3G']);
     // the sixth similar hit past the cap fails safe
     const names = ['153 E57', '153 East 57', '153 E 57th', '153 East 57th St', '153 E57 St', '153 East 57th Street', '153 E. 57th St'];
     const root2 = drive(names.map(n => NYB + '/' + n)), T2 = baseTables(), b2 = tree(root2);

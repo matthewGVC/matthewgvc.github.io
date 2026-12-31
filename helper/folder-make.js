@@ -284,6 +284,7 @@ function createMaker(o) {
     if (m.buildingFolders) {
       const bReal = plan.buildingExists || plan.building;
       if (!plan.buildingExists) {
+        if (plan.twins.length) throw fail('This building has more than one folder: ' + plan.twins.join(' and ') + '. Nothing was made. Ask Matt which one to use.');
         const depth = WHERE.NYC_ROOT.split('/').length + 1;
         const odd = all.find(p => p.split('/').length === depth && lc(p.split('/').pop()) !== lc(plan.building.split('/').pop()));
         if (odd) throw fail('The building folder is named ' + odd.split('/').pop() + '; rename it first, or make this one by hand.');

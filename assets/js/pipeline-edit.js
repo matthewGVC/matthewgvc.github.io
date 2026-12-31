@@ -22,7 +22,7 @@
     var st = { sw: null, at: 0, asks: [], open: null, draft: {}, seen: {}, msg: {}, ok: {}, sure: false, busy: false, note: '' }, host = null;
     var age = function (iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : Date.now() - t; };
     var going = function (a) { return !!a && (a.status === 'waiting' || a.status === 'working'); };
-    var locked = function (key) { var a = newest(key); return going(a) && age(a.asked_at) < D.WAIT_MS; };   // one ask at a time for each line; one that never came back lets go after ten minutes
+    var locked = function (key) { var a = newest(key); return st.busy === key || going(a) && age(a.asked_at) < D.WAIT_MS; };   // one ask at a time for each line; one that never came back lets go after ten minutes
     var may = function (kind, market) { return !!market && S.can('startDev', market) && D.switchHas(st.sw, kind, market, st.at); };   // as it stood when it was read: the database refuses an ask once it is off
     var keyOf = function (a) { return a.kind === 'line' ? String(a.task_gid) : 'add'; };
     var newest = function (key) { return st.asks.filter(function (a) { return keyOf(a) === key; })[0] || null; };
@@ -32,6 +32,10 @@
     var same = function (a, b) { return String(a === undefined || a === null ? '' : a).trim().toLowerCase() === String(b === undefined || b === null ? '' : b).trim().toLowerCase(); };
     var states = function () { return ['NJ', 'FL'].filter(function (m) { return may('newline', m); }); };
     var mayLine = function (r) { return !r.gone_at && may('line', r.state); };
+    // what became of an ask is said, and an open form stays, with the switch off too
+    var known = function (r) { return !r.gone_at && !!r.state && S.can('startDev', r.state); };
+    var formStates = function () { var on = states(); return on.length ? on : ['NJ', 'FL'].filter(function (m) { return S.can('startDev', m); }); };
+    var shutIn = function () { return st.busy && st.busy === st.open ? ' disabled' : ''; };   // while it is being sent, what is typed is what was sent
 
     function say(html, role) { return '<p class="pe-say"' + (role ? ' role="' + role + '" tabindex="-1"' : '') + '>' + html + '</p>'; }
     function standing(key) {
@@ -42,7 +46,7 @@
       if (a && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY) return say('<span class="pe-bad">' + (key === 'add' ? esc(a.label) + '. ' : '') + esc(D.failed(a.kind, a.error)) + '</span>', 'status');
       return '';
     }
-    function field(id, label, html) { return '<label class="pe-f"><span class="lbl">' + label + '</span>' + html.replace(/^<X( sel)?/, function (m, sel) { return '<' + (sel ? 'select' : 'input') + ' id="' + id + '" class="inp"'; }) + '</label>'; }
+    function field(id, label, html) { return '<label class="pe-f"><span class="lbl">' + label + '</span>' + html.replace(/^<X( sel)?/, function (m, sel) { return '<' + (sel ? 'select' : 'input') + ' id="' + id + '" class="inp"' + shutIn(); }) + '</label>'; }
     function sections(now, first) {
       var l = D.SECTIONS.slice(); if (now && !l.some(function (x) { return same(x, now); })) l.unshift(now);
       return (first ? '<option value="">Choose</option>' : '') + l.map(function (x) { return '<option value="' + esc(x) + '"' + (same(x, now) ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('');
@@ -58,7 +62,7 @@
       }).join('');
     }
     function under(lines) {
-      return (lines || []).filter(mayLine).map(function (r) {
+      return (lines || []).filter(known).map(function (r) {
         var key = String(r.asana_gid); if (st.open !== key) return standing(key);
         var d = st.draft[key] || (st.seen[key] = facts(r), st.draft[key] = facts(r));
         var leaves = d.section !== st.seen[key].section && /^(Closed|Graveyard)$/.test(d.section);
@@ -72,9 +76,9 @@
     function busyAdd() { return locked('add'); }
     function add() {
       var note = st.note ? '<div id="peNote">' + say(st.note, 'status') + '</div>' : '';
-      if (!canAdd()) return note;
+      if (!formStates().length) return note;
       if (st.open !== 'add') return note + standing('add');
-      var d = st.draft.add = st.draft.add || {}, in2 = states(), names = { NJ: 'New Jersey', FL: 'Florida' }, towns = [];
+      var d = st.draft.add = st.draft.add || {}, in2 = formStates(), names = { NJ: 'New Jersey', FL: 'Florida' }, towns = [];
       o.rows().forEach(function (r) { if (r.town && r.state === (d.state || in2[0]) && towns.indexOf(r.town) === -1) towns.push(r.town); });
       return note + '<form class="card pe-form" id="peAdd" data-collapse="off" aria-label="Add to the pipeline"><h3>Add to the pipeline</h3>' + field('peName', 'Name', '<X type="text" maxlength="' + D.NAME_MAX + '" autocomplete="off" value="' + esc(d.name || '') + '">') +
         (in2.length > 1 ? field('peState', 'State', '<X sel><option value="">Choose</option>' + in2.map(function (m) { return '<option value="' + m + '"' + (m === d.state ? ' selected' : '') + '>' + names[m] + '</option>'; }).join('') + '</select>') : '') +
@@ -126,7 +130,7 @@
       var bad = D.problem(kind, value, o.today);
       delete st.msg[key]; delete st.ok[key]; st.note = '';
       if (bad) { st.msg[key] = esc(bad); o.redraw(); return land(key, true); }
-      st.busy = true; o.redraw();
+      st.busy = key; o.redraw();
       C.ask(kind, null, kind === 'line' ? key : null, value, seen).then(function (a) { var ok = still(key); st.busy = false; if (st.open === key) { st.open = null; st.sure = false; } st.asks.unshift(a); o.redraw(); land(key, ok); follow(a); },
         function (e) { var ok = still(key); st.busy = false; st.msg[key] = esc(D.said(e)); o.redraw(); land(key, ok); });
     }
@@ -138,7 +142,7 @@
       send(key, 'line', v, seen);
     }
     function saveNew() {
-      var d = st.draft.add, in2 = states(), v = { name: D.tidy(d.name), state: d.state || (in2.length === 1 ? in2[0] : ''), section: d.section || '' };
+      var d = st.draft.add, in2 = formStates(), v = { name: D.tidy(d.name), state: d.state || (in2.length === 1 ? in2[0] : ''), section: d.section || '' };
       if (D.tidy(d.town)) v.town = D.tidy(d.town); if (d.units !== null && d.units !== undefined) v.units = d.units; if (d.est) v.est = d.est;
       var twin = o.rows().filter(function (r) { return !r.gone_at && r.state === v.state && D.sameName(r.name, v.name); })[0];
       if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (on ? '<a href="#line-' + esc(twin.asana_gid) + '">' + esc(twin.name) + '</a>' : esc(twin.name)) + ' is in the pipeline already' + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.'; o.redraw(); return land('add', true); }

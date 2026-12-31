@@ -40,7 +40,8 @@
     if (!sel) [].some.call(el.attributes, function (a) { if (/^data-/.test(a.name) && a.value) sel = '[' + a.name + '="' + CSS.escape(a.value) + '"]'; return !!sel; });
     if (!sel && el.tagName === 'A' && el.getAttribute('href')) sel = 'a[href="' + CSS.escape(el.getAttribute('href')) + '"]';
     if (!sel) [].some.call(el.attributes, function (a) { if (/^data-/.test(a.name)) sel = el.tagName + '[' + a.name + ']'; return !!sel; });   // a Cancel, named by a bare attribute
-    return { sel: sel, card: card ? card.id : '', el: el };
+    var all = sel ? [].slice.call((card || doc).querySelectorAll(sel)) : [];
+    return { sel: sel, card: card ? card.id : '', el: el, n: all.indexOf(el), of: all.length };
   }
   var waits = '', late = null;
   function wait(card) { waits = card; late = null; }
@@ -51,7 +52,9 @@
     var card = note.card && doc.getElementById(note.card);
     if (!card && note.card && note.card === waits) { late = note; return; }
     var can = function (e) { return e && !e.disabled && e.getClientRects().length ? e : null; };
-    var same = can(note.sel && (card || doc).querySelector(note.sel)), to = same || can(card && card.querySelector('.cz-btn')) || can(card ? card.querySelector('h2') : doc.querySelector('#moreMenu > summary'));
+    var all = note.sel ? (card || doc).querySelectorAll(note.sel) : [];
+    var same = can(all[all.length === note.of && note.n > 0 ? note.n : 0]),   // two that share a name: the same one of them
+      to = same || can(card && card.querySelector('.cz-btn')) || can(card ? card.querySelector('h2') : doc.querySelector('#moreMenu > summary'));
     if (!to) return;
     if (to.tagName === 'H2' && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
     to.focus({ preventScroll: true });

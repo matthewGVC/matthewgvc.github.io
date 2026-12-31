@@ -22,11 +22,12 @@
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function able(ctx) { return !!D() && ctx.table === 'dev_projects' && !!ctx.see && !ctx.row.archived_at && ctx.see.can('startDev', ctx.row.market || null); }
   function may(ctx, kind) { return able(ctx) && st.row === ctx.row && st.read && D().switchHas(st.sw, kind, ctx.row.market, st.at); }   // as it stood when the page read it: a page left open keeps its controls and what is typed, and the database refuses an ask once it is off
+  function known(ctx) { return able(ctx) && st.row === ctx.row && st.read; }   // what became of an ask is said with the switch off too
   function tasks(ctx) { return (ctx.row.schedule || {}).tasks || []; }
   function task(ctx, gid) { return tasks(ctx).filter(function (t) { return String(t.gid) === String(gid); })[0] || null; }
   function age(iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : Date.now() - t; }
   function going(a) { return !!a && (a.status === 'waiting' || a.status === 'working'); }
-  function locked(key) { var a = newest(key); return going(a) && age(a.asked_at) < D().WAIT_MS; }   // one ask at a time for each thing; one that never came back lets go after ten minutes
+  function locked(key) { var a = newest(key); return st.busy === key || going(a) && age(a.asked_at) < D().WAIT_MS; }   // one ask at a time for each thing; one that never came back lets go after ten minutes
   function keyOf(a) { return a.kind === 'dates' ? String(a.task_gid) : a.kind === 'house' ? 'house' + (a.value.lot || '') : 'add'; }
   function newest(key) { return st.rows.filter(function (a) { return keyOf(a) === key; })[0] || null; }
   function dates(t) { return { start: t.startOn || null, due: t.dueOn || null }; }
@@ -34,11 +35,12 @@
 
   /* ---------- drawn ---------- */
   function line(html, role, key) { return '<div class="st-line" data-dv="' + key + '" role="' + role + '" tabindex="-1">' + html + '</div>'; }
-  function standing(ctx, key) {
-    var a = newest(key), m = st.msg[key];
+  /* name: said at the top of the card, for a step with no row of its own any more: only what became of the ask */
+  function standing(ctx, key, name) {
+    var a = newest(key), m = !name && st.msg[key], pre = name ? ctx.esc(name) + '. ' : '';
     if (m) return line('<span class="st-bad">' + ctx.esc(m) + '</span>', 'alert', ctx.esc(key));
-    if (going(a)) return line(age(a.asked_at) > D().WAIT_MS ? 'This is taking longer than it should. Check Asana.' : 'Going to Asana', 'status', ctx.esc(key));
-    if (a && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY) return line('<span class="st-bad">' + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
+    if (going(a)) return line(pre + (age(a.asked_at) > D().WAIT_MS ? 'This is taking longer than it should. Check Asana.' : 'Going to Asana'), 'status', ctx.esc(key));
+    if (a && a.status === 'failed' && age(a.done_at || a.asked_at) < DAY) return line('<span class="st-bad">' + pre + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
     return '';
   }
   /* a house that Asana may have already: what stopped it, by name, with a way to it: its page here, its line on New Dev, or Asana when it has neither */
@@ -52,7 +54,8 @@
     return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
       (preview(ctx) ? '<span class="sa-pre">Preview only</span>' : '') + '</div>';
   }
-  function field(id, label, type, value, more) { return '<label class="dv-f"><span class="lbl">' + label + '</span><input class="inp" type="' + type + '" id="' + id + '" value="' + value + '"' + (more || '') + '></label>'; }
+  function field(id, label, type, value, more) { return '<label class="dv-f"><span class="lbl">' + label + '</span><input class="inp" type="' + type + '" id="' + id + '" value="' + value + '"' + (more || '') + shutIn() + '></label>'; }
+  function shutIn() { return st.busy && st.busy === st.open ? ' disabled' : ''; }   // while it is being sent, what is typed is what was sent
 
   function date(ctx, t, word) {
     if (t.completed || !may(ctx, 'dates') || tasks(ctx).some(function (x) { return x.parentGid === t.gid; })) return word;   // a step with smaller steps under it is changed in Asana
@@ -60,7 +63,7 @@
   }
   function under(ctx, t) {
     var key = String(t.gid);
-    if (t.completed || !may(ctx, 'dates')) return '';
+    if (t.completed || !known(ctx)) return '';
     if (st.open !== key) return standing(ctx, key);
     var d = st.draft[key] || (st.seen[key] = dates(t), st.draft[key] = dates(t));
     return '<form class="dv-form" data-dates="' + ctx.esc(key) + '" aria-label="Dates of ' + ctx.esc(t.name) + '">' + (t.milestone ? '' : field('dvStart', 'Start', 'date', ctx.esc(d.start || ''))) + field('dvDue', 'Due', 'date', ctx.esc(d.due || '')) + acts(ctx, 'Save', 'dvSave') +
@@ -77,18 +80,18 @@
     return !ctx.row.schedule || !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (locked('add') ? ' disabled' : '') + '>Add a step</button>';
   }
   function addForm(ctx) {
-    if (!ctx.row.schedule || !may(ctx, 'step')) return '';
+    if (!ctx.row.schedule || !known(ctx)) return '';
     if (st.open !== 'add') return standing(ctx, 'add');
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
     return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
-      '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
       field('dvStart', 'Start, if known', 'date', esc(d.start || '')) + field('dvDue', 'Due, if known', 'date', esc(d.due || '')) + acts(ctx, 'Add it', 'dvAddGo') +
       '<p class="soft">' + esc(D().question('step')) + '</p>' + standing(ctx, 'add') + '</form>';
   }
   /* the houses with no listing yet: [null] for one home, 1 and 2 on a two-home lot */
   function lots(ctx) {
     var W = ctx.W, d = ctx.row, n = W.homesOf(d) === 2 ? 2 : 1;
-    if (!may(ctx, 'house') || (d.facts || {}).kind !== 'sfh' || (d.status || 'active') !== 'active' || !st.houses || !/^\s*\d/.test((d.facts || {}).address || d.label || '')) return [];
+    if (!known(ctx) || (d.facts || {}).kind !== 'sfh' || (d.status || 'active') !== 'active' || !st.houses || !/^\s*\d/.test((d.facts || {}).address || d.label || '')) return [];
     var live = st.houses.filter(function (p) { return p.side !== 'buy' && p.stage !== 'Archived'; });
     return n === 1 ? (live.length ? [] : [null]) : [1, 2].filter(function (l) { return !live.some(function (p) { return W.homeNo(d, p) === l; }); });
   }
@@ -101,25 +104,38 @@
           (/^\d+$/.test(String(r.gid || '')) ? ' <a class="linkq" href="' + esc(D().taskLink(r.gid)) + '" target="_blank" rel="noopener">Open in Asana</a>' : ''), 'status', key);
       }
       var used = (st.lines || []).some(function (l) { return !l.gone_at && (lot === null || String(l.lot) === String(lot)); });
-      if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '">' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + standing(ctx, key) + '</div>';
+      var on = may(ctx, 'house'), how = standing(ctx, key);
+      if (st.open !== key && !on && !how) return '';
+      if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) || !on ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '">' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + how + '</div>';
       return '<form class="dv-form" data-house-form="' + (lot || '') + '" aria-label="' + name + ' in Asana"><p class="dv-q">' + (lot ? 'House ' + lot + '. ' : '') + esc(D().question('house', { line: used })) + '</p>' + acts(ctx, used ? 'Add it' : 'Make the task', 'dvHouseGo') + standing(ctx, key) + '</form>';
     }).join('');
   }
   function said(ctx) {
     if (!able(ctx) || st.row !== ctx.row) return '';
-    return st.told.map(function (a) { return tellOf(ctx, a); }).join('');
+    return st.told.map(function (a) { return tellOf(ctx, a); }).join('') + lost(ctx);
+  }
+  /* an ask about a step that is finished or gone since: its row is folded away or not there, so it is said here, by name */
+  function lost(ctx) {
+    return !st.read ? '' : st.rows.filter(function (a) { var t = task(ctx, a.task_gid); return a.kind === 'dates' && newest(keyOf(a)) === a && (!t || t.completed); }).map(function (a) { return standing(ctx, keyOf(a), a.label); }).join('');
   }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
     if (a.kind !== 'dates') return null;
-    var moved = (r.moved || []).filter(function (x) { var t = task(ctx, x.gid); return !t || !t.completed && (t.startOn || null) === (x.start || null) && (t.dueOn || null) === (x.due || null); });
-    var over = (r.overlap || []).filter(function (x) { var t = task(ctx, x.gid); return !t || !t.completed && !!due && !!(t.startOn || t.dueOn) && (t.startOn || t.dueOn) < due; });
+    var moved = (r.moved || []).filter(function (x) { var t = task(ctx, x.gid); return !t ? !x.here : !t.completed && (t.startOn || null) === (x.start || null) && (t.dueOn || null) === (x.due || null); });
+    var over = (r.overlap || []).filter(function (x) { var t = task(ctx, x.gid); return !t ? !x.here : !t.completed && !!due && !!(t.startOn || t.dueOn) && (t.startOn || t.dueOn) < due; });
     return moved.length || over.length || r.unread ? { moved: moved, overlap: over } : null;
   }
   /* an answer is told until the next thing is done here; one with news about other steps stays, so a warning is never lost to a later answer */
   function hush(ctx) { st.told = st.told.filter(function (a) { return !!news(ctx, a); }); }
-  function tell(ctx, b) { hush(ctx); st.told = [b].concat(st.told.filter(function (a) { return keyOf(a) !== keyOf(b); })); }
+  function tell(ctx, b) {
+    hush(ctx);
+    var was = b.kind === 'dates' && st.told.filter(function (a) { return keyOf(a) === keyOf(b); })[0], old = was ? news(ctx, was) || {} : {}, r = b.result || {};
+    // the same step changed again: what its last answer said about the others stays while it is true. `here`: on this schedule now, so gone later means deleted
+    var all = function (now, then) { return (now || []).concat((then || []).filter(function (x) { return !(now || []).some(function (y) { return y.gid === x.gid; }); })).map(function (x) { return Object.assign({ here: !!task(ctx, x.gid) }, x); }); };
+    var told = Object.assign({}, b, { result: Object.assign({}, r, { moved: all(r.moved, old.moved), overlap: all(r.overlap, old.overlap), unread: r.unread || !!was && !b.sent_at && was.result.unread }) });
+    st.told = [told].concat(st.told.filter(function (a) { return keyOf(a) !== keyOf(b); }));
+  }
   function tellOf(ctx, a) {
     var r = a.result || {}, n = news(ctx, a) || { moved: [], overlap: [] }, esc = ctx.esc, go = function (l) { return l.map(function (x) {
       var t = task(ctx, x.gid), text = esc(x.name) + (x.due ? ', ' + esc(days(ctx, x)) : '');
@@ -162,7 +178,7 @@
       var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || isNewer(a)) && !(from > Date.parse(a.done_at)); }).reverse();
       fresh.forEach(function (a) {
         var key = keyOf(a), waited = (kept.rows || []).some(function (x) { return x.id === a.id && going(x); });   // it came back while the page was being read again
-        if (a.status === 'done') { lay(ctx, a); if (waited) { tell(ctx, a); if (mine.open !== key) delete mine.draft[key]; } }
+        if (a.status === 'done') { lay(ctx, a); if (waited) { tell(ctx, a); if (mine.open !== key) delete mine.draft[key]; } else if (!mine.told.some(function (x) { return x.id === a.id; }) && a.asked_by === (ctx.me || {}).name && news(ctx, a)) tell(ctx, a); }   // the page opened again: a warning about another step still stands
         else if (waited && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
       });
       unread(ctx, mine.open);
@@ -209,7 +225,7 @@
     var bad = D().problem(kind, value, ctx.W.today());
     hush(ctx); delete st.msg[key];
     if (bad) { st.msg[key] = bad; redraw(); return land(key, true); }
-    var mine = st; st.busy = true; redraw();
+    var mine = st; st.busy = key; redraw();
     client().ask(kind, ctx.row.id, gid, value, seen).then(function (a) {
       if (st !== mine) { st.busy = false; if (st.open === key) st.open = null; st.again = true; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
       var ok = still(key); mine.busy = false; if (mine.open === key) mine.open = null; mine.rows.unshift(a); redraw(); land(key, ok); follow(ctx, redraw, a);   // another step's form opened meanwhile stays

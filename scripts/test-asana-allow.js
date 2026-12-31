@@ -191,8 +191,8 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('findField: case does not matter, a missing field is null', [(allow.findField(ff, '📍 city/hood') || {}).gid, allow.findField(ff, 'Listing Copy'), allow.findField(null, 'x')], ['h', null, null]);
   check('the name fix is not in helper/asana/', fs.existsSync(path.join(helperDir, 'asana', 'asana-name-fix.js')), false);
   // R6 part 2: the new-listing task is made in asana-write.js and nowhere else; the proof reaches it only through the creator and the shared reads
-  check('CREATE_FIELDS: exactly the seven fields a new listing is made with, each a kept field name', [allow.CREATE_FIELDS, allow.CREATE_FIELDS.filter(n => allow.KEPT_FIELDS.indexOf(n) === -1)],
-    [['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person'], []]);
+  check('CREATE_FIELDS: exactly the eight fields a new listing or pitch is made with, each a kept field name', [allow.CREATE_FIELDS, allow.CREATE_FIELDS.filter(n => allow.KEPT_FIELDS.indexOf(n) === -1)],
+    [['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person', '🗓️ Pitch'], []]);
   const zf = fs.readFileSync(path.join(helperDir, 'zip-fill.js'), 'utf8');
   check('zip-fill.js is not a writer: no Asana address, no asanaCall and no write verb (asana-backfill.js writes for it)', [/app\.asana\.com|\basanaCall\b/.test(zf), writeVerb(zf), writers.indexOf('zip-fill.js')], [false, false, -1]);
   const sp = fs.readFileSync(path.join(helperDir, 'status-prove.js'), 'utf8');

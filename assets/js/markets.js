@@ -58,6 +58,8 @@
                                     Only In Prep to List ever does; not once the Exclusive Date is filled in, and not for a New Development
      GVC_MARKETS.startWords(code, type) → { before, after }: what Asana does with a new listing's task there, before it is made and once it is
                                     done ('' when there is nothing sure to say)
+     GVC_MARKETS.pitchWords(code) → what Asana does with a new pitch's task there, before it is made (seen on real leads in New York and New Jersey,
+                                    2026-12-31; Florida had none to look at)
      GVC_MARKETS.cheatSheet(code) → does the market have the Cheat Sheet (its facts, the seller
                                     lines, the pied-a-terre figure); true for NYC only. The database
                                     asks the same question in cheat_sheet_market() (0031): change both.
@@ -141,6 +143,10 @@
     if (adds === false) return { before: 'Asana adds the ' + BY[code].name + ' team to the task, and they may be emailed. It also adds one step for its picture.' + wait, after: '' };
     return { before: 'Asana ' + (adds ? 'adds its checklist and may email people.' : 'may add its checklist and email people.') + wait, after: '' };
   }
+  function pitchWords(code) {
+    var add = 'Asana adds teammates to the task, and they may be emailed.', wait = ' It takes a few minutes.';
+    return (code === 'NYC' ? add + ' No checklist is made.' : code === 'NJ' ? add + ' It also adds one step for its picture.' : 'Asana may add teammates to the task and email them.') + wait;
+  }
   function flag(k) { return function (code) { var m = get(code); return !!(m && m[k]); }; }
 
   return {
@@ -153,7 +159,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords,
+    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, pitchWords: pitchWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

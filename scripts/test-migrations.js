@@ -3040,7 +3040,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL46 = fs.readFileSync(path.join(DIR, F46), 'utf8');
     const undo46 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0046_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
-    const MOVES6 = Object.keys(SM.MOVES).filter(k => k !== 'to-prep');   // the move table gained 'to-prep' in 0053
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
     // the 0045 block above puts 0045's body back for its own checks: 0046 goes on top again, as a numbered run leaves it
     await db.exec(SQL46);
     for (const [k, role, nm, mk] of [['ops46', 'ops', 'Ops New York 46', ['NYC']], ['agent46', 'team', 'Agent New York 46', ['NYC']]]) {
@@ -3635,7 +3635,7 @@ const UNCONFIRMED = ['tvfake'];
     const SQL52 = fs.readFileSync(path.join(DIR, F52), 'utf8');
     const undo52 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0052_undo.sql'), 'utf8');
     const SM = require('../assets/js/stage-moves.js');
-    const MOVES6 = Object.keys(SM.MOVES).filter(k => k !== 'to-prep');   // the move table gained 'to-prep' in 0053
+    const MOVES6 = Object.keys(SM.MOVES).filter(k => ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);   // the move table gained 'to-prep' in 0053 and a pitch's two in 0072
     // the 0033, 0045 and 0046 sections above put their own bodies back: 0052 goes on top again, as a numbered run leaves it
     await db.exec(SQL52);
     for (const [k, role, mk, only] of [['ops52', 'ops', ['NYC']], ['opsnj52', 'ops', ['NJ']], ['opsboth52', 'ops', ['NJ', 'FL']], ['opsnone52', 'ops', null], ['opsone52', 'ops', null, 'NJ'], ['opsmoved52', 'ops', ['FL'], 'NJ'], ['opsoneny52', 'ops', null, 'NYC'], ['agent52', 'team', ['NJ']]]) {
@@ -3814,7 +3814,7 @@ const UNCONFIRMED = ['tvfake'];
     /* the table and the row it reads are stage-moves.js's */
     const sqlMoves = {};
     for (const m of SQL53.matchAll(/when '([^']+)'\s+then array\[([^\]]*)\]/g)) sqlMoves[m[1]] = [...m[2].matchAll(/'([^']+)'/g)].map(x => x[1]);
-    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.map(k => [k, SM.MOVES[k].from])), true]);
+    check('0053: the SQL move table is stage-moves.js\'s, move by move, and to-prep is not loud in it', [sqlMoves, /v_loud\s+boolean := p_move in \('back-prep', 'back-active', 'deal-fell-through'\)/.test(SQL53)], [Object.fromEntries(SM.ORDER.filter(k => SM.MOVES[k].group !== 'pitch').map(k => [k, SM.MOVES[k].from])), true]);
     check('0053: the second row it reads is stage-moves.js\'s', SQL53.includes(`kind = '${PREP}'`), true);
 
     /* the switches */
@@ -3859,7 +3859,7 @@ const UNCONFIRMED = ['tvfake'];
 
     /* everything 0052 did */
     await all('on+back');
-    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => k !== 'to-prep');
+    const g2 = {}, w2 = {}, OLD6 = SM.ORDER.filter(k => ['to-prep', 'won', 'pitch-lost'].indexOf(k) === -1);
     for (const mv of OLD6) for (const s of STAGES) { g2[mv + s] = await one('matt', await mk53('NJ', s), mv) === 'asked'; w2[mv + s] = SM.allowedFrom(mv, s); }
     check('0053: the six older moves are allowed exactly where they were', g2, w2);
     const body = t => { t = t.replace(/\r\n/g, '\n'); const i = t.indexOf('$$', t.indexOf('create or replace function public.ask_stage(')) + 2; return t.slice(i, t.indexOf('$$;', i)); };

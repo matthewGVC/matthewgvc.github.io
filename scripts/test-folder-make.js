@@ -1034,7 +1034,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const held = await go2([earlier({ place_id: 'here' }), earlier({ id: 'nb', asana_gid: 'gnb', core: { address: '1 Test St', unit: '9Z' } })], FILES);
       check('another home is linked to the same folder', stop(held), ['failed', 'This folder holds other homes too: ' + HOME + '. Nothing was made. Ask Matt to make this one by hand.', [], 0]);
       const live = await go2([earlier({ stage: 'Live', core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES), pitchSt = await go2([earlier({ stage: 'Pitch', core: { address: '1 Test Street', unit: '4A' } })], FILES);
-      check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.taken]);
+      check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.pitch]);
       // the unit typed in the address: the same home, so never a second listing, task or folder (2026-12-27)
       const here = () => [earlier({ stage: 'Live', core: { address: '1 Test St', unit: '4A' } })], typed = [];
       for (const a of ['1 Test St #4A', '1 Test St, #4A', '1 Test St - 4A', '1 Test St Apt 4A', '1 Test St, Residence 4A', '1 Test St 4A']) typed.push(stop(await go2(here(), FILES, { address: a, unit: null })));

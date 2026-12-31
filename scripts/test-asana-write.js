@@ -810,7 +810,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('sync_state: said once in a minute, on the kind key, ok true, the word on', d.said, [['sync_state', [{ kind: 'stage-write', checked_at: '2026-12-18T15:00:00.000Z', ok: true, detail: 'on' }], 'kind']]);
       fs.writeFileSync(path.join(h, 'stage-write.json'), STRAY); await go('2026-12-18T15:01:00.000Z'); await go('2026-12-18T15:05:00.000Z');
       fs.unlinkSync(path.join(h, 'stage-write.json')); await go('2026-12-18T15:06:01.000Z');
-      check('sync_state: the word follows the file: a stray deals key still says on (the same word every few minutes), then off', d.said.slice(1).map(x => [x[1][0].detail, x[1][0].ok, x[1][0].checked_at]), [['on', true, '2026-12-18T15:05:00.000Z'], ['off', true, '2026-12-18T15:06:01.000Z']]);
+      check('sync_state: the word follows the file: a stray deals key still says on (the same word every few minutes), then off', d.said.filter(x => x[1][0].kind !== 'start-pitch').slice(1).map(x => [x[1][0].detail, x[1][0].ok, x[1][0].checked_at]), [['on', true, '2026-12-18T15:05:00.000Z'], ['off', true, '2026-12-18T15:06:01.000Z']]);
       fs.writeFileSync(path.join(h, 'stage-write.json'), '{"on":true,"back":true}'); await go('2026-12-18T15:07:01.000Z');
       check('sync_state: a file that says back is said as on+back, and that word is one the page knows', [d.said[d.said.length - 1][1][0].detail, MOVES.isOn('on+back'), MOVES.isOn('on+back', 'back-active')], ['on+back', true, true]);
       check('sync_state: every word said is one the page and ask_stage know, or off (the start-listing row has its own words, held below)', d.said.filter(x => x[1][0].kind !== FRQ.START_KIND).map(x => x[1][0].detail).every(x => x === 'off' || MOVES.isOn(x)), true);
@@ -843,7 +843,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const hOn = sHome('{"on":true,"markets":["NYC","NJ","FL"]}');
       const run = fakeDb([], props()); await AW.writeWaiting({ db: run, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: hOn, now: NOW, stageState: { at: 0 } });
       const noTok = fakeDb([], []); await AW.writeWaiting({ db: noTok, cfg: {}, fetch: () => { throw new Error('asked'); }, home: hOn, stageState: { at: 0 } });
-      check('start switch: with the file on, a run says it (one start-listing row, beside the stage one); with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind + ':' + x[1][0].detail), noTok.said], [['stage-write:off', 'start-listing:on:NYC,NJ,FL'], []]);
+      check('start switch: with the file on, a run says it (one start-listing row and one for a pitch, beside the stage one); with no Asana sign-in it writes nothing at all', [run.said.map(x => x[1][0].kind + ':' + x[1][0].detail), noTok.said], [['stage-write:off', 'start-listing:on:NYC,NJ,FL', 'start-pitch:on:NYC,NJ,FL'], []]);
       const body = awSrc.slice(awSrc.indexOf("'use strict'")), wbody = body.slice(body.indexOf('async function writeWaiting'), body.indexOf('module.exports'));
       check('start switch: sayStartSwitch is written once and called once, inside writeWaiting, after the check for a sign-in and after the stage switch\'s word',
         [(body.match(/sayStartSwitch\(/g) || []).length, /function sayStartSwitch\(/.test(body), (wbody.match(/sayStartSwitch\(/g) || []).length, wbody.indexOf('if (!token)') < wbody.indexOf('sayStartSwitch(') && wbody.indexOf('sayStageSwitch(') < wbody.indexOf('sayStartSwitch(')], [2, true, 1, true]);
@@ -1227,7 +1227,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const steps = [], a1 = asana(), cf1 = countFile();
     const r1 = await go(a1, hooks(steps, { countFile: cf1 }));
     check('creator: one task is made; the step goes to sending before it and the task is saved after', [r1, steps], [['ok', { gid: 'g-new', sentLink: false }], ['sending', 'created g-new']]);
-    check('creator: the two project reads, then one post, and nothing else', a1.calls.map(c => c[0] + ' ' + c[1]), ['GET /projects/PRJ-1/custom_field_settings', 'GET /projects/PRJ-1/sections', 'POST /tasks']);
+    check('creator: the two project reads, a look in In Prep to List, then one post, and nothing else', a1.calls.map(c => c[0] + ' ' + c[1]), ['GET /projects/PRJ-1/custom_field_settings', 'GET /projects/PRJ-1/sections', 'GET /sections/sec1/tasks', 'POST /tasks']);
     check('creator: the post names the task as the folder is named, puts it in the project\'s In Prep to List section with that status, and sends only the sale fields',
       a1.posts()[0][2], { data: { name: '1 Test St - 4A', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'sec1' }], custom_fields: { fS: 's1', fD: 'd0', fR: 'r0', fT: 't0', fP: 'JG' } } });
     check('creator: no assignee, follower, note, comment or subtask is ever sent', /assignee|followers|notes|html_notes|subtasks|stories/.test(JSON.stringify(a1.posts()[0][2])), false);

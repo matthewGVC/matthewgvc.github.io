@@ -590,6 +590,20 @@ function req(method, p, headers, body) {
   const dlk = archiveOld(Object.assign({}, swOpt, { outputs: [dRec] }));
   check('archive: a paperwork word in the name keeps it where it is, unnamed', [dlk.moved, dlk.left.some(l => l.name === D)], [[], false]);
   check('archive: our own sheet for a Deal address moves', archiveOld(Object.assign({}, swOpt, { outputs: [dRec], allowed: () => true })).moved.map(m => m.to), ['Showsheet/Archive/' + D]);
+  // the same name and size with another date is not the file we recorded
+  const G = 'Showsheet - 9 Sweep St - 2026-09-01.pdf', gRec = Object.assign({ path: 'Showsheet/' + G }, put(swDir, G)), gOpt = Object.assign({}, swOpt, { outputs: [gRec] });
+  fs.utimesSync(path.join(swDir, G), was, was);
+  const gGot = archiveOld(gOpt);
+  check('archive: same name and size, another date: stays, and is said', [gGot.moved, gGot.left.filter(l => l.name === G)], [[], [{ name: G, why: 'changed' }]]);
+  // one of ours that can't be read is said; one that went meanwhile isn't
+  const realStat = fs.statSync, statAs = code => { fs.statSync = function (f) { if (path.basename(String(f)) === G) throw Object.assign(new Error(code), { code }); return realStat.apply(fs, arguments); };
+    try { return archiveOld(gOpt).left.filter(l => l.name === G); } finally { fs.statSync = realStat; } };
+  check('archive: one that can\'t be read is said, one that is gone isn\'t', [statAs('EPERM'), statAs('ENOENT')], [[{ name: G, why: 'stuck' }], []]);
+  // a file called Archive: nothing can move, ours is said, and "Archive" isn't listed as a file
+  const afJob = path.join(pRoot, 'GVC - New Jersey', '9 Flat St'), afDir = path.join(afJob, 'Showsheet'), H = 'Showsheet - 9 Flat St - 2026-11-01.pdf';
+  fs.mkdirSync(afDir, { recursive: true });
+  const hRec = Object.assign({ path: 'Showsheet/' + H }, put(afDir, H)); put(afDir, 'Archive'); put(afDir, 'Showsheet - new.pdf');
+  check('archive: a file called Archive stops the move, and only ours is said', archiveOld({ jobAbs: afJob, dir: afDir, keep: path.join(afDir, 'Showsheet - new.pdf'), spec: PCS.showsheet, outputs: [hRec] }), { moved: [], left: [{ name: H, why: 'stuck' }] });
   // ours in the job's old Marketing folder: said, not moved
   const mk = path.join(swJob, 'Marketing', 'Showsheet'); fs.mkdirSync(mk, { recursive: true });
   const E = 'Showsheet - 9 Sweep St - 2026-10-01.pdf', eRec = Object.assign({ path: 'Marketing/Showsheet/' + E }, put(mk, E));

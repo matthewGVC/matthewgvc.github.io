@@ -13,7 +13,7 @@
    Every recorded version still at the top goes, so one that was open last time goes the next time.
 
    Everything else stays where it is and is named, with why:
-     stuck    ours, and it couldn't be moved (open on a computer, no permission)
+     stuck    ours, and it couldn't be read or moved (open on a computer, no permission, no usable Archive)
      changed  our name, but the size or the date isn't what we recorded
      unknown  not in our record: made by hand, a designer's file, another home's sheet
      elsewhere  ours, still in the job's other folder for this piece (an old Marketing\ one)
@@ -59,12 +59,12 @@ function plan(o) {
   const move = [], left = [];
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
-    if (!d.isFile() || isJunk(name) || same(name, path.basename(o.keep)) || others.some(x => low.indexOf(x) === 0)) return;
+    if (!d.isFile() || isJunk(name) || same(name, 'Archive') || same(name, path.basename(o.keep)) || others.some(x => low.indexOf(x) === 0)) return;
     const named = low.indexOf(prefix) === 0 && path.extname(low) === ext ? ours.filter(x => same(lastPart(x.path), name)) : [];
     if (hasPaperworkWord(name) && !(named.length && o.allowed && o.allowed(name))) return;
     if (!named.length) { left.push({ name, why: 'unknown' }); return; }
     let st;
-    try { st = fs.statSync(path.join(o.dir, name)); } catch (e) { return; }   // gone since the folder was read
+    try { st = fs.statSync(path.join(o.dir, name)); } catch (e) { if (e.code !== 'ENOENT') left.push({ name, why: 'stuck' }); return; }   // ENOENT: gone since the folder was read
     if (named.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
     else left.push({ name, why: 'changed' });
   });

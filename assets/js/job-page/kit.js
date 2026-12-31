@@ -251,10 +251,11 @@
     var say = function (t) { return '<div class="d" data-piece-left="' + ctx.esc(tool) + '">' + ctx.esc(t) + '</div>'; };
     var stuck = names(['stuck']), changed = names(['changed']), other = names(['elsewhere']), rest = names(['unknown']), more = +out.leftMore || 0;
     return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
-      (stuck ? say('Couldn\'t be moved to Archive, maybe because it was open: ' + stuck + '. Move it in Drive.') : '') +
-      (changed ? say('Not moved to Archive, because it was changed after it was made here: ' + changed + '. Check it in Drive.') : '') +
-      (other ? say('An older version is in another folder of this job: ' + other + '.') : '') +
-      (rest || more ? say('Also in the folder when it was made, left alone: ' + (rest ? rest : '') + (more ? (rest ? ' and ' : '') + more + ' more' : '') + '.') : '');
+      (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + '. Move it in Drive.') : '') +
+      (changed ? say('When it was made, this stayed out of Archive, because it isn\'t the same file the workspace recorded: ' + changed + '. Check it in Drive.') : '') +
+      (other ? say('When it was made, an older version was in another folder of this job: ' + other + '.') : '') +
+      (rest ? say('Also in the folder when it was made, left alone: ' + rest + '.') : '') +
+      (more ? say(more + ' more file' + (more === 1 ? '' : 's') + ' there ' + (more === 1 ? 'wasn' : 'weren') + '\'t moved. Look in Drive.') : '');
   }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its

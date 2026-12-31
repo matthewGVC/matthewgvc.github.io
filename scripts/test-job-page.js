@@ -1896,9 +1896,9 @@ function part(n) {
       return got;
     };
     check('kit: an old version that couldn\'t go to Archive is on the closed row, and named inside', await leftOf(LEFT, 3), ['Old one not archived', [
-      'Couldn\'t be moved to Archive, maybe because it was open: Brochure - 100 Example St 4A - 2026-10-01.pdf. Move it in Drive.',
-      'Not moved to Archive, because it was changed after it was made here: Brochure - 100 Example St 4A - 2026-10-02.pdf. Check it in Drive.',
-      'Also in the folder when it was made, left alone: Old deck.ai and 3 more.']]);
+      'When it was made, this couldn\'t be moved to Archive: Brochure - 100 Example St 4A - 2026-10-01.pdf. Move it in Drive.',
+      'When it was made, this stayed out of Archive, because it isn\'t the same file the workspace recorded: Brochure - 100 Example St 4A - 2026-10-02.pdf. Check it in Drive.',
+      'Also in the folder when it was made, left alone: Old deck.ai.', '3 more files there weren\'t moved. Look in Drive.']]);
     check('kit: files made by hand are only named inside', await leftOf([LEFT[2]]), ['22 Oct', ['Also in the folder when it was made, left alone: Old deck.ai.']]);
     check('kit: an agent isn\'t told about the folder', (await leftOf(LEFT, 3, [{ name: 'Katie Cook', initials: 'KC', role: 'team' }]))[1], []);
     check('kit: a piece that fits says nothing of it', await p.$$eval('#kitCard [data-piece-cut]', e => e.map(x => x.dataset.pieceCut)), ['brochure']);

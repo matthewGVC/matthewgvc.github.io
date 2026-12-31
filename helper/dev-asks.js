@@ -216,9 +216,10 @@ function createWriter(o) {
     if (!/^\s*\d/.test(a.street)) return 'no';
     const same = ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
     if (!same && bare(a.street) !== bare(v.address)) return 'no';
-    if (field && v.town && !GP.sameTown(field, v.town)) return 'no';
+    const ours = !!tail && !!v.town && GP.sameTown(tail, v.town), clash = !!field && !!v.town && !GP.sameTown(field, v.town);
+    if (clash && !ours) return 'no';
     // words after the street ("12 Oak St - The Cottage") read as a town, and only the town field can say it is another town's house
-    const lotTail = lotIn(tail), odd = !!tail && !!v.town && !lotTail && !GP.sameTown(tail, v.town);
+    const lotTail = lotIn(tail), odd = clash || (!!tail && !!v.town && !lotTail && !ours);
     const side = show(t, 'Deal Side'), m = inside(t, o.asana.listings.NJ);
     if (side && /^buy side$/i.test(side.trim())) return 'no';   // our own purchase of the land
     if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there; one off the market may be this one, so a person looks
@@ -270,7 +271,8 @@ function createWriter(o) {
       const was = m ? await leftAs(a) : null;
       if (was && !D.sameName(t.name, was) && !D.sameName(t.name, name)) throw stop(S.there, await like(t));   // somebody has named it since: theirs stays
       // a title that reads as this house is the team's own and stays; a two-home lot's needs its "(House 1)", which is how the sync knows the home
-      const reads = isHouse(t, v) === 'yes' && (!v.lot || /\(\s*house\s*\d+\s*\)/i.test(t.name)), title = reads ? t.name : name;
+      const tail = nameOf(t).town, plain = !tail || !!lotIn(tail) || (!!v.town && GP.sameTown(tail, v.town));   // with no town here, words after the street would be read as one
+      const reads = isHouse(t, v) === 'yes' && plain && (!v.lot || /\(\s*house\s*\d+\s*\)/i.test(t.name)), title = reads ? t.name : name;
       const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (was ? open.length > 0 || !reads : reads && open.some(x => x.must));   // put there by somebody else: only its blanks, never its title
       if (m && !half) throw stop(S.there, await like(t));
       if (!m && D.LEAVES.some(s => MAP.norm(s) === MAP.norm(secName(inside(t, PIPE))))) throw stop(S.left, await like(t));

@@ -143,7 +143,7 @@
   var MAYBE = 'Asana did not answer. Check Asana';              // a move that may have landed (STAGE_SAY.awayMaybe)
   var ONLYDATE = 'the date was saved, but the listing was not moved';   // a forward move's date landed and its move did not (STAGE_SAY.dateOnly)
   var NEWER = 'Asana has a different date for this now';                 // (STAGE_SAY.dateNewer; the row's `seen` says which)
-  var BOTH = ' It\'s for sale and for rent. If this is the rental, set Sale/Rent to For Rent in Asana first.';
+  var BOTH = 'It\'s for sale and for rent. If this is the rental, ';   // then the link: Asana keeps one task for both, as a sale
   var UNSURE = / Check Asana$/;
   /* ask_stage's refusals, in plain words */
   var SAID = {
@@ -320,7 +320,7 @@
     var w = wordOf(move, ctx), text = w.says(ctx.job.name);
     if (isForward(move)) {
       var add = MK().moveWords(ctx.row, move, dayChanges(ctx, move));
-      return text + (move !== 'go-active' && move !== 'finished' && saleRent(ctx.row) !== 'For Rent' && JP.alsoRent && JP.alsoRent.open(ctx) ? BOTH : '') + (add ? ' ' + add : '');
+      return text + (add ? ' ' + add : '');
     }
     // back to In Prep to relist: never quietOff's words, which are about the Graveyard
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
@@ -343,6 +343,11 @@
   function firstDay(ctx, move) {
     var has = heldDay(ctx, SM().dateOf(move, ctx.row)), signed = heldDay(ctx, SM().MOVE_DATES.contractOn);
     return SM().of(move).date === 'closedOn' && has && signed && has >= signed && has <= today() ? has : today();
+  }
+  /* a deal on a home that is for sale and for rent at once: which of the two is it */
+  function bothHtml(ctx, move) {
+    return ['go-active', 'finished'].indexOf(move) !== -1 || saleRent(ctx.row) === 'For Rent' || !JP.alsoRent || !JP.alsoRent.open(ctx) ? '' :
+      '<p class="sa-note" id="stageBoth">' + ctx.esc(BOTH) + asanaLink(ctx, 'set Sale/Rent to For Rent in Asana') + ' first.</p>';
   }
   function dayChanges(ctx, move) { var name = SM().dateOf(move, ctx.row); return !!name && st.day !== heldDay(ctx, name); }
   function dayHtml(ctx, move) {
@@ -373,7 +378,7 @@
     if (st.asking === 'to-prep' && MK().relistReady(ctx.row) === 'blank') return blankHtml(ctx);
     if (own(WORDS, st.asking)) {
       var next = st.asking === 'to-prep' && JP.folder && JP.folder.freshNext && JP.folder.freshNext(ctx);
-      return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' + (isForward(st.asking) ? dayHtml(ctx, st.asking) : '') +
+      return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' + (isForward(st.asking) ? bothHtml(ctx, st.asking) + dayHtml(ctx, st.asking) : '') +
         (ofPitch(st.asking) ? '' : '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>') + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
         '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
@@ -451,7 +456,7 @@
     if (!d) return;
     d.innerHTML = sheetHtml(ctx);
     if (st.asking) { d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'stageConfirmText'); 
-      var by = ['stageConfirmNote', 'stageConfirmNext'].filter($).join(' ');
+      var by = ['stageBoth', 'stageConfirmNote', 'stageConfirmNext'].filter($).join(' ');
       if (by) d.setAttribute('aria-describedby', by); else d.removeAttribute('aria-describedby'); }
     else { d.removeAttribute('role'); d.removeAttribute('aria-describedby'); d.setAttribute('aria-labelledby', 'stageSheetH'); }
     if (focus) { var to = st.asking ? $('stageConfirmText') : rows()[0]; if (to) to.focus(); }

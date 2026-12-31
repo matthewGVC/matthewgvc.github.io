@@ -262,11 +262,12 @@ async function open(browser, opts) {
       if (cur) Object.assign(cur, body.p_set, { version: cur.version + 1 }); else (T.deal_sellers = T.deal_sellers || []).push(Object.assign({ property_id: body.p_property, version: 1 }, body.p_set));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1 }) });
     }
-    if (table === 'ask_stage') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
+    if (table === 'ask_stage' || table === 'ask_forward') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
       const body = JSON.parse(r.request().postData() || '{}');
       asks.push(body);
       if (opts.askFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.askFail }) });
       const row = { id: 'sw' + asks.length, property_id: body.p_id, field: 'stage', asana_field: 'Listing Status', value: body.p_move, asked_by: 'Avery Sample', status: 'waiting', error: null, asked_at: new Date().toISOString(), done_at: null };
+      if (table === 'ask_forward') Object.assign(row, { stage_on: body.p_on, stage_from: body.p_from });   // 0074
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
@@ -372,7 +373,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -4855,7 +4856,7 @@ function part(n) {
     check('still being built: the line is for those who may mark a stage there', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ), { members: [JAMES] }), drawn(book('sale', { stage: 'Prep' }, TJ), AG('NJ'))]), [[null, null, BUILT], [null, null, null]]);
     /* on the pipeline too */
     const REL = S('stage-write-pipeline', 'on'), NJ = S(KIND.NJ, 'on+back'), held = (sw, o) => drawn(book('sale', Object.assign({ asana_gid: HELD }, o), null, sw));
-    const PIPE = 'This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, move it in Asana.';
+    const PIPE = 'This listing is on the new development pipeline too, so it can\'t be moved from here. To change its stage, move it in Asana.';
     { const line = async (sw, o, a, who) => { const x = await go(book('sale', Object.assign({ asana_gid: HELD }, o), a, sw), who), r = [await text(x.page, '#stagePipeline'), await text(x.page, '#stageBringBack'), await text(x.page, '#stageBuilding')]; await x.ctx.close(); return r; };
       check('on the pipeline too: one line says why there is no control, switched on or off, and goes once it is released', await Promise.all([line([NJ]), line([]), line([NJ, REL]), line([NJ], { asana_gid: '1207' })]), [[PIPE, null, null], [PIPE, null, null], [null, null, null], [null, null, null]]);
       check('on the pipeline too: off the market, or in a deal, the line that says how stands alone; still being built says so instead; nothing once sold or completed', await Promise.all([line([NJ], { stage: 'Off market' }, Object.assign({ fields: { [X]: '2026-11-02' } }, GR)), line([NJ], { stage: 'In contract' }), line([NJ], { stage: 'Prep' }, TJ), line([NJ], { stage: 'Sold' }), line([NJ], {}, { completed: true })]),
@@ -4865,7 +4866,7 @@ function part(n) {
     check('on the pipeline too: no control until it is released, by a fresh word that says on; the same home off that list has it', [(await held([NJ]))[0], (await held([NJ, REL]))[0], (await held([REL]))[0], (await held([NJ, S('stage-write-pipeline', 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await held([NJ, S('stage-write-pipeline', 'off')]))[0], (await held([NJ], { asana_gid: '1207' }))[0]],
       [null, OFF, null, null, null, OFF]);
     { const x = await go(book('sale'));
-      check('markets: the market\'s word and the pipeline\'s are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write-nj,stage-write-pipeline,stage-write-prep)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
+      check('markets: the market\'s word and the pipeline\'s are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write-nj,stage-write-pipeline,stage-write-prep,stage-forward)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
     /* the folder button: an ops manager's own states only */
     const fold = async (shape, who) => { const x = await go(book(shape), { members: [who] }); const r = await n(x.page, '#folderMake'); await x.ctx.close(); return r; };
     check('folder: Make its folder is for an ops manager\'s own states', await Promise.all([fold('sale', JAMES), fold('sale', KARL), fold('florida', KARL)]), [1, 0, 1]);
@@ -4935,7 +4936,7 @@ function part(n) {
     check('relist: its own row missing, off, old or not ok: today\'s three', await Promise.all([[], [S(PREP, 'off')], [S(PREP, 'on:NYC', { checked_at: iso(Date.now() - 16 * 60e3) })], [S(PREP, 'on:NYC', { ok: false })], [S(PREP, 'on')]].map(more => menu({ sw: [S('stage-write', 'on')].concat(more) }))), Array(5).fill(plain(THREE)));
     check('relist: the market\'s own switch off: no control, whatever the prep row says', await menu({ sw: [S('stage-write', 'off'), S(PREP, 'on:NYC')] }), null);
     check('relist: named in New Jersey and Florida, the same four there', [await menu({ market: 'NJ', date: D }), await menu({ market: 'FL' })], [four, four]);
-    { const x = await go(); check('relist: the switches are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write,stage-write-prep)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
+    { const x = await go(); check('relist: the switches are one read', x.urls.filter(u => /stage-write/.test(u)).map(decodeURIComponent), ['sync_state?kind=in.(stage-write,stage-write-prep,stage-forward)&select=kind,checked_at,ok,detail']); await x.ctx.close(); }
 
     /* --- who --- */
     check('relist: the owner, an admin and New York\'s ops manager; not another market\'s, an agent or marketing', await Promise.all([OWNER, ADMIN, OPS(['NYC']), OPS(['NJ', 'FL']), { name: 'Agent Sample', initials: 'AG', role: 'team', market: 'NYC', markets: ['NYC'] }, { name: 'Marketing Sample', initials: 'MS', role: 'marketing' }].map(who => menu({ who, date: D }))), [four, four, four, null, null, null]);
@@ -5264,6 +5265,90 @@ function part(n) {
     await p.click('#folderStep [data-step-undo]'); await settle(p);
     check('steps: and its Undo works', [t.writes.filter(w => /undo_step/.test(w)), await text(p, '#folderStep')], [['POST undo_step {"p_write":"old"}'], 'Taking the tick off in Asana']);
     await t.ctx.close();
+  }
+
+  /* ---------- 0074: a listing moved forward from its page, with the day it happened (stage-ask.js) ---------- */
+  if (part(36)) {
+    const FX = require('../assets/js/asana-fix.js'), DAY = 864e5, day = n => FX.nyDay(Date.now() - n * DAY), TODAY = day(0), PERMA = 'https://app.asana.com/0/1/1201', N = '100 Example St 4A';
+    const S = (kind, detail, over) => Object.assign({ kind, checked_at: iso(Date.now()), ok: true, detail }, over || {}), KIND = { NYC: 'stage-write', NJ: 'stage-write-nj', FL: 'stage-write-fl' };
+    const SEC = { Prep: '🛠️ In Prep to List', Live: '🟢 Active', 'Accepted offer': '✍️ Accepted Offer/Attorney Review', 'In contract': '🤝 In Contract', Sold: '🎉 Post-Closing', Rented: '🎉 Post-Closing' };
+    const NAMES = require('../assets/js/stage-moves.js').MOVE_DATES;
+    // o: { stage, market, rent, dates { listedOn … }, asana, prop, sw, writes, also }
+    const book = o => {
+      const R = rowsFor(), r = R.properties[0], market = o.market || 'NYC', fields = { 'Sale/Rent': o.rent ? 'For Rent' : 'For Sale' };
+      Object.keys(NAMES).forEach(k => { if (k !== 'acceptedOfferOn' || market === 'NYC') fields[NAMES[k]] = (o.dates || {})[k] || null; });
+      Object.assign(r, { market, stage: o.stage, kind: o.rent ? 'rental' : 'sale' }, o.prop || {});
+      r.asana = Object.assign({}, r.asana, { projectGid: 'PX', permalink: PERMA, section: SEC[o.stage], checklist: [], fields: Object.assign(fields, o.fields || {}) }, o.asana || {});
+      R.sync_state = o.sw || [S(KIND[market], 'on+back'), S('stage-forward', 'on:NYC,NJ,FL')];
+      R.asana_writes = o.writes || [];
+      if (o.also) R.de_listings = (R.de_listings || []).concat({ id: 'r9', property_id: 'p1', kind: 'rental', feed: 'featured', ignored: false, last_seen: iso(Date.now()), raw: { status: 'Active', price: 1 } });
+      return R;
+    };
+    const OWNER = { name: 'Owner Sample', initials: 'OS', role: 'owner' }, OPS = m => ({ name: 'Ops Sample', initials: 'OP', role: 'ops', market: m, markets: [m] });
+    const go = (o, extra) => open(browser, Object.assign({ path: LISTING, rows: book(o), members: [o.who || OWNER] }, extra || {}));
+    const n = (pg, sel) => pg.$$eval(sel, e => e.length), shown = (pg, sel) => pg.$eval(sel, e => e.getClientRects().length > 0).catch(() => null), focusId = pg => pg.evaluate(() => (document.activeElement || {}).id || null);
+    const rows = pg => pg.$$eval('#stageAskMenu [data-stage-move]', b => b.map(x => [x.dataset.stageMove, (x.querySelector('span') || x).firstChild.textContent, !!x.querySelector('small')]));
+    const pick = async (pg, move) => { await pg.click('#stageAskBtn'); await pg.click('[data-stage-move="' + move + '"]'); };
+    const look = async o => { const x = await go(o), p = x.page, r = [await text(p, '#stageAskBtn'), await shown(p, '#moveOn')]; if (await n(p, '#stageAskBtn:not([disabled])')) { await p.click('#stageAskBtn'); r.push(await text(p, '#stageSheetH'), (await rows(p)).map(q => q[0])); } if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
+    const say = async (o, move) => { const x = await go(o); await pick(x.page, move); const r = [await text(x.page, '#stageConfirmText'), await x.page.$eval('#stageDay', e => e.value).catch(() => null), await text(x.page, '#stageDayHint')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
+    const wr = (value, status, over) => Object.assign({ id: 'w1', property_id: 'p1', field: 'stage', asana_field: 'Listing Status', value, asked_by: 'Avery Sample', status, error: null, seen: null, stage_on: day(3), stage_from: null, asked_at: iso(Date.now() - 2 * 60e3), done_at: null }, over || {});
+    const H = 'What happened with ' + N + '?', OFF3 = ['lost', 'withdrawn', 'paused'];
+
+    /* --- what is offered --- */
+    check('forward: each stage\'s control: its words, the link to Asana hidden, the sheet\'s heading, the forward move first', [await look({ stage: 'Prep' }), await look({ stage: 'Live' }), await look({ stage: 'Accepted offer' }), await look({ stage: 'In contract' })],
+      [['Change the stage', false, H, ['go-active'].concat(OFF3)], ['Change the stage', false, H, ['offer-in'].concat(OFF3)], ['Change the stage', false, H, ['signed', 'deal-fell-through']], ['Change the stage', false, H, ['closed-done', 'closed-open', 'deal-fell-through']]]);
+    { const x = await go({ stage: 'In contract', rent: true }); await x.page.click('#stageAskBtn'); check('forward: a rental\'s own words, each row with a small line', await rows(x.page), [['closed-done', 'It\'s rented, all done', true], ['closed-open', 'It\'s rented, not all done', true], ['deal-fell-through', 'Application fell through', true]]); await x.ctx.close(); }
+    check('forward: New Jersey and Florida have the same, for their own ops manager; another market\'s has no control', [(await look({ stage: 'Live', market: 'NJ', who: OPS('NJ') }))[0], (await look({ stage: 'In contract', market: 'FL', who: OPS('FL') }))[0], (await look({ stage: 'Live', who: OPS('NJ') }))[0], (await look({ stage: 'Live', who: { name: 'Agent Sample', initials: 'AG', role: 'team' } }))[0]], ['Change the stage', 'Change the stage', null, null]);
+    for (const [name, sw] of [['missing', [S('stage-write', 'on+back')]], ['old', [S('stage-write', 'on+back'), S('stage-forward', 'on:NYC', { checked_at: iso(Date.now() - 16 * 60e3) })]], ['naming other markets', [S('stage-write', 'on+back'), S('stage-forward', 'on:NJ')]], ['there, with the market only on', [S('stage-write', 'on'), S('stage-forward', 'on:NYC')]]])
+      check('forward: its own switch row ' + name + ': the control is as it was, with the link to Asana', (await look({ stage: 'Live', sw })).slice(0, 2), ['Take it off the market', true]);
+    check('forward: a date Asana has no field for: that move is not offered', (await look({ stage: 'In contract', asana: { fields: {} } })).slice(0, 2), ['Did the deal fall through?', true]);
+    { const x = await go({ stage: 'Sold' }), y = await go({ stage: 'Rented', rent: true }), z = await go({ stage: 'Sold', asana: { section: '✅ Complete' } });
+      const r = [await text(x.page, '#stageAskBtn'), await text(y.page, '#stageAskBtn'), await n(z.page, '#stageAskBtn'), await n(z.page, '#stageLineHost p')];
+      await x.page.click('#stageAskBtn'); r.push(await text(x.page, '#stageConfirmText'), await n(x.page, '#stageDay')); await x.page.click('#stageYes'); await x.page.waitForSelector('#stageLine'); r.push(x.asks);
+      check('forward: Post-Closing asks if everything is done, with no date; a listing in Complete shows nothing', r, ['Is everything done?', 'Is everything done?', 0, 0, 'Everything is done for ' + N + '. It goes to Complete in Asana.', 0, [{ p_id: 'p1', p_move: 'finished', p_on: null, p_from: null }]]);
+      for (const c of [x, y, z]) await c.ctx.close(); }
+
+    /* --- what it says Asana does --- */
+    const adds = async (o, move) => { const s = (await say(o, move))[0], i = s.indexOf('Asana adds'), j = s.indexOf('Asana may'); return i !== -1 ? s.slice(i) : j !== -1 ? s.slice(j) : ''; };
+    check('forward: New York: what Asana adds, for each', [await adds({ stage: 'Prep' }, 'go-active'), await adds({ stage: 'Live' }, 'offer-in'), await adds({ stage: 'Accepted offer' }, 'signed'), await adds({ stage: 'Accepted offer', rent: true }, 'signed'), await adds({ stage: 'In contract' }, 'closed-open'), await adds({ stage: 'In contract' }, 'closed-done')],
+      ['Asana adds its Just Listed step and may email people.', 'Asana adds 4 steps for Ayuen and may email him.', 'Asana adds 14 steps and may email the people on them.', '', 'Asana adds 10 steps and may email the people on them.', '']);
+    check('forward: going active says it only when the date changes, never for a New York New Development; New Jersey and Florida say their own', [await adds({ stage: 'Prep', dates: { listedOn: TODAY } }, 'go-active'), await adds({ stage: 'Prep', fields: { 'ℹ️ Property Type': '🏗️ New Development' } }, 'go-active'), await adds({ stage: 'Prep', market: 'NJ' }, 'go-active'), await adds({ stage: 'Prep', market: 'FL' }, 'go-active'), await adds({ stage: 'Accepted offer', market: 'NJ' }, 'signed')],
+      ['', '', 'Asana adds its Just Listed steps and may email people.', 'Asana may add steps and email people.', '']);
+
+    /* --- the day --- */
+    check('forward: the box holds today; a date Asana has is beside it, not in it', [(await say({ stage: 'Live' }, 'offer-in')).slice(1), (await say({ stage: 'Live', dates: { acceptedOfferOn: day(400) } }, 'offer-in')).slice(1), (await say({ stage: 'Prep', dates: { listedOn: day(-9) } }, 'go-active')).slice(1)],
+      [[TODAY, ''], [TODAY, 'Asana has ' + FX.words(day(400)) + '. Use it'], [TODAY, 'Asana has ' + FX.words(day(-9)) + '. It will be changed to the day you pick.']]);
+    check('forward: a closing holds Asana\'s own date when it is past and not before the contract', [(await say({ stage: 'In contract', dates: { contractOn: day(60), closedOn: day(2) } }, 'closed-done'))[1], (await say({ stage: 'In contract', dates: { contractOn: day(60), closedOn: day(300) } }, 'closed-done'))[1], (await say({ stage: 'In contract', dates: { closedOn: day(2) } }, 'closed-done'))[1]], [day(2), TODAY, TODAY]);
+    check('forward: New Jersey has no date for an offer, so none is asked', (await say({ stage: 'Live', market: 'NJ' }, 'offer-in')).slice(1), [null, null]);
+    { const x = await go({ stage: 'Live', dates: { acceptedOfferOn: day(400) } }), p = x.page; await pick(p, 'offer-in');
+      const first = await focusId(p); await p.fill('#stageDay', ''); await p.click('#stageYes'); const blank = [await text(p, '#stageDayMsg'), await focusId(p), x.asks.length];
+      await p.fill('#stageDay', day(-1)); await p.click('#stageYes'); const ahead = [await text(p, '#stageDayMsg'), x.asks.length];
+      await p.click('#stageDayUse'); const used = await p.$eval('#stageDay', e => e.value); await p.fill('#stageDay', day(5)); await p.focus('#stageDay'); await p.keyboard.press('ArrowDown'); const kept = await focusId(p); await p.fill('#stageDay', day(5));
+      await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('forward: a blank or a coming day is refused in place, Use it fills it, the arrows stay in the box, and Yes sends the day with the one the person saw', [first, blank, ahead, used, kept, x.asks, x.errors], ['stageConfirmText', ['Pick the day it happened.', 'stageDay', 0], ['That day hasn\'t come yet. Change the stage once it has happened.', 0], day(400), 'stageDay', [{ p_id: 'p1', p_move: 'offer-in', p_on: day(5), p_from: day(400) }], []]);
+      check('forward: while it is on its way there is no control and no link to Asana', [await n(p, '#stageAskBtn'), await shown(p, '#moveOn'), /^Avery said an offer was accepted at .* Asana is updating\.$/.test(await text(p, '#stageLine')), await focusId(p)], [0, false, true, 'stageLine']); await x.ctx.close(); }
+
+    /* --- after it is sent --- */
+    const line = async (o, w) => { const x = await go(Object.assign({ writes: [w] }, o)), r = [await text(x.page, '#stageLine'), await n(x.page, '#stageRetry'), await n(x.page, '#stageAskBtn')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
+    check('forward: only the date landed: it says so, never "Nothing changed", and can be tried again', await line({ stage: 'Live' }, wr('offer-in', 'failed', { error: 'the date was saved, but the listing was not moved' })), ['The date was saved in Asana, but the listing was not moved. Try again', 1, 1]);
+    check('forward: a newer date in Asana is named, with no Try again', [await line({ stage: 'Live', dates: { acceptedOfferOn: day(8) } }, wr('offer-in', 'failed', { error: 'Asana has a different date for this now', seen: { acceptedOfferOn: day(8) } })), (await line({ stage: 'Live' }, wr('offer-in', 'failed', { error: 'Asana has a different date for this now', seen: { acceptedOfferOn: null } })))[0]],
+      [['Asana has ' + FX.words(day(8)) + ' for this, which isn\'t what this page showed. Nothing changed. Look again, then change the stage.', 0, 1], 'Asana\'s date for this is blank, which isn\'t what this page showed. Nothing changed. Look again, then change the stage.']);
+    check('forward: done, and not here yet: when it moved; once the stage has caught up, sale or rental, no line', [/^Moved in Asana at/.test((await line({ stage: 'In contract' }, wr('closed-done', 'done', { done_at: iso(Date.now() - 60e3) })))[0]), (await line({ stage: 'Sold', asana: { section: '✅ Complete' } }, wr('closed-done', 'done', { done_at: iso(Date.now() - 60e3) })))[0], (await line({ stage: 'Rented', rent: true, asana: { section: '✅ Complete' } }, wr('closed-done', 'done', { done_at: iso(Date.now() - 60e3) })))[0], (await line({ stage: 'Sold', asana: { section: '✅ Complete' } }, wr('finished', 'done', { done_at: iso(Date.now() - 60e3) })))[0], /^Moved in Asana at/.test((await line({ stage: 'Sold' }, wr('finished', 'done', { done_at: iso(Date.now() - 60e3) })))[0])], [true, null, null, null, true]);
+    { const x = await go({ stage: 'Live', writes: [wr('offer-in', 'failed', { error: 'the date was saved, but the listing was not moved', stage_on: day(3), stage_from: day(400) })], dates: { acceptedOfferOn: day(3) } }); await x.page.click('#stageRetry'); await settle(x.page);
+      check('forward: Try again sends the same day and the same day seen, whatever today is', x.asks, [{ p_id: 'p1', p_move: 'offer-in', p_on: day(3), p_from: day(400) }]); await x.ctx.close(); }
+    { const x = await go({ stage: 'Live' }, { askFail: 'changed' }); await pick(x.page, 'offer-in'); await x.page.click('#stageYes'); await settle(x.page);
+      check('forward: refused as changed: it says to reload and look again', await text(x.page, '#stageMsg'), 'Asana has changed since this page loaded. Reload the page and look again.'); await x.ctx.close(); }
+
+    /* --- for sale and for rent, View as, and the phone --- */
+    { const x = await go({ stage: 'Live', also: true }), y = await go({ stage: 'Live' }); await pick(x.page, 'offer-in'); await pick(y.page, 'offer-in');
+      check('forward: a home that is for rent too says what to do first, with its task\'s link; any other doesn\'t', [await text(x.page, '#stageBoth'), await x.page.$eval('#stageBoth a', a => a.href), await n(y.page, '#stageBoth')], ['It\'s for sale and for rent. If this is the rental, set Sale/Rent to For Rent in Asana first.', PERMA, 0]); await x.ctx.close(); await y.ctx.close(); }
+    for (const w of [390, 1280]) {
+      const x = await go({ stage: 'In contract', dates: { contractOn: day(60) } }), p = x.page; await p.setViewportSize({ width: w, height: 844 }); await p.reload(); await p.waitForSelector('#stageAskBtn');
+      await p.locator('#stagesCard').scrollIntoViewIfNeeded(); await p.click('#stageAskBtn'); await p.waitForTimeout(350); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/forward-sheet-' + w + '.png' });
+      await p.click('[data-stage-move="closed-open"]'); await p.waitForTimeout(150); if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/forward-day-' + w + '.png' });
+      check('forward: at ' + w + ' the day and both buttons are a finger tall and inside the screen, and nothing runs sideways', await p.evaluate(() => [['stageDay', 'stageYes', 'stageNo'].map(i => document.getElementById(i).getBoundingClientRect()).every(r => r.height >= 43.5 && r.left >= 0 && r.right <= innerWidth), document.documentElement.scrollWidth <= innerWidth]), [true, true]);
+      await x.ctx.close();
+    }
   }
 
   await browser.close();

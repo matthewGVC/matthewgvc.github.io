@@ -11,9 +11,10 @@
      GVC_JP.devFacts.stale(facts, today) → why the facts may be out of date, or ''
 
    ctx: { row, canEdit, slim, W, esc, me?, loading?, currentRow?() } as the other cards. Each fact shows where it
-   came from ("From the fact sheet, checked 8 May"); a note says when the facts may be out of date (the
-   completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner
-   edits a fact in place (save_job facts, source 'Matt') and sets the status: Active, Possible return,
+   came from ("From the fact sheet, checked 8 May", "Set by James Huber on 5 January"); a note says when the facts may be out of date (the
+   completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner,
+   an admin and an ops manager in their own markets (can('editDevFacts')) edit a fact in place (save_dev_fact, 0075: one fact, refused if it changed
+   since they opened it); the owner sets the status: Active, Possible return,
    Finished (save_job status). Two rows are the owner's alone (R12): What it is (House or Building, facts.kind) and Asana project, a box for
    the project's link: Matt's desktop app asks Asana what it is called, and link_dev_project (0054) links it, never one another
    development has. A version conflict reloads the row and tries once more. No price, ever.
@@ -29,6 +30,8 @@
   var KINDS = [['sfh', 'House'], ['multi', 'Building']];
   var LINK = { none: 'Asana has no project with that link, or doesn’t show it to this account.', archived: 'That project is archived in Asana.', ours: 'That is one of the team’s own lists, not a development’s project.',
     away: 'Asana couldn’t be reached. Try again in a few minutes.', app: 'This can only be checked on your own computer, with the desktop app running.' };
+  var SAID = { changed: null, 'bad value': 'That can’t be saved as it is. Check it and try again.', 'not allowed': 'Only the owner, admins and ops managers in their own markets can change this.', 'not this': 'This development isn’t here any more. Load the page again.' };
+  function mayFact(ctx) { return !!ctx.canEdit || !ctx.slim && !!(ctx.see && ctx.row && ctx.see.can('editDevFacts', ctx.row.market)); }
   var failed = null;    // { id, text } why its status or what it is couldn't be saved: said until the next press
   var editing = null;   // { key, value, msg } while the owner edits one fact; for the Asana link also { gid, name } once Asana has said what it is
 
@@ -56,7 +59,7 @@
     var f = ctx.row.facts || {}, s = (f.sources || {})[k], W = ctx.W;
     if (!s) return '';
     var on = s.on || f.checkedOn;
-    return (FROM[s.from] || 'From ' + s.from) + (on ? (s.from === 'Matt' ? ' on ' : ', checked ') + W.fmtDay(on) : '');
+    return (s.by ? 'Set by ' + s.by : FROM[s.from] || 'From ' + s.from) + (on ? (s.from === 'Matt' ? ' on ' : ', checked ') + W.fmtDay(on) : '');
   }
   function valueHtml(ctx, k, v) {
     var esc = ctx.esc;
@@ -92,9 +95,10 @@
     // and with no unit count typed or on a fact sheet, the one the card's own line and the Units card go by (overview.units)
     var counted = ((r.overview || {}).units || {}).total || null, noUnits = f.units == null || f.units === '';
     var shownOf = function (k) { return k === 'completion' ? job.completion : k === 'units' && noUnits ? counted : f[k]; };
-    var rows = FIELDS.filter(function (x) { return ctx.canEdit || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
+    var may = mayFact(ctx);
+    var rows = FIELDS.filter(function (x) { return may || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
       var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : k === 'units' && noUnits ? 'Counted from its homes' : ctx.slim ? '' : sourceLine(ctx, k), act = '';
-      if (ctx.canEdit) {
+      if (may) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
             ' value="' + esc(editing.value) + '"><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span></li>';
@@ -140,7 +144,7 @@
     host.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.dataset.edit, v = (ctx.row.facts || {})[k];
-        failed = null; editing = { key: k, value: v == null ? '' : String(v), msg: '' }; redraw();
+        failed = null; editing = { key: k, value: v == null ? '' : String(v), was: v == null ? null : v, msg: '' }; redraw();
         var i = host.querySelector('#dfIn'); if (i) i.focus();
       });
     });
@@ -157,12 +161,17 @@
         }
         if (k === 'website' && v !== null && !/^https:\/\/[^\s"'<>]+$/.test(v)) { msg.textContent = 'A website starts with https://'; return; }
         lock(true); msg.textContent = 'Saving…';
-        attempt(function (row) {
-          var facts = JP.clone(row.facts || {}), before = facts[k] == null ? null : facts[k];
-          if (v === null) { delete facts[k]; if (facts.sources) delete facts.sources[k]; }
-          else { facts[k] = v; facts.sources = facts.sources || {}; facts.sources[k] = { from: 'Matt', on: W.today() }; }
-          return { set: { facts: facts }, changes: [{ field: 'facts', old_value: before, new_value: v, note: label(k) + (v === null ? ' cleared.' : ' set by hand.') }] };
-        }, 0).then(done, fail);
+        var mine = editing;
+        global.GVC_PROPS.call('/rest/v1/rpc/save_dev_fact', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_key: k, p_value: v, p_seen: mine.was }) }).then(done, function (e) {
+          var hit = Object.keys(SAID).filter(function (x) { return String((e && e.message) || '').indexOf(x) !== -1; })[0];
+          if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e);
+          // somebody was there first: what they put is shown, what was typed stays, and saving again is the person's own choice
+          return Promise.resolve(JP.reload ? JP.reload() : null).catch(function () {}).then(function () {
+            var now = (((ctx.currentRow && ctx.currentRow()) || ctx.row).facts || {})[k];
+            mine.was = now == null ? null : now;
+            fail(new Error('Someone changed this a moment ago. It is now ' + (now == null || now === '' ? 'blank' : '“' + now + '”') + '. Save again to use yours.'));
+          });
+        });
       });
     }
     host.querySelectorAll('[data-kind]').forEach(function (b) {

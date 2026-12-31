@@ -314,7 +314,7 @@
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
     if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
-    if (k === 'extra' && h.extra.charAt(0) === '(') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.extra) + ' as part of the address. Ask Matt.</p>';
+    if (k === 'extra' && h.extra.charAt(0) === '(') return '<p class="ap-need">A house can\'t be started by its number from here yet. Ask Matt to add ' + esc(h.address) + '.</p>';
     if (k === 'extra' && /^(?:rear|front|commercial|retail|store|office|studio|cottage|carriage house)$/i.test(h.extra)) return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.extra) + ' as a unit. If it has no other name, ask Matt.</p>';
     if (k === 'extra') return '<p class="ap-need">Only the street goes in the address. Take out ' + esc(h.extra) + '.' + (townAsked() && !h.town ? ' If it\'s the town, put it in the Town box.' : '') + '</p>';
     if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse. If it has no other name, ask Matt.</p>';

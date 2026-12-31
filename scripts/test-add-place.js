@@ -949,6 +949,8 @@ function part(n) {
     await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null } }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
     const river = [await put2(p, '12 Test Elm St, Rumson, NJ'), await put2(p, '9 Test River Rd')];
     check('pitch: in New Jersey too, a town the address brought goes when another address takes its place', river, ['Rumson', '']);
+    await put2(p, '12 Test Elm St (House 2), Rumson, NJ'); check('pitch: one of two houses: why it stops and what to do next are said, and it cannot go', [await text(p, '#apUnitAsk'), (await goState(p))[0]], ['A house can\'t be started by its number from here yet. Ask Matt to add 12 Test Elm St (House 2).', true]);
+    await put2(p, '9 Test River Rd');
     await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.dispatchEvent('#apAddress', 'change');
     check('pitch: a town typed for New Jersey is not a New York home\'s', await (async () => { const x = [await p.inputValue('#apTown')]; await p.click('[data-mkt="NYC"]'); x.push(await p.$('#apTown')); await p.click('[data-mkt="NJ"]'); x.push(await p.inputValue('#apTown')); return x; })(), ['Fair Haven', null, 'Fair Haven']);
     check('pitch: two different towns: said, and it waits', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed'), await p.inputValue('#apTown')], [true, 'The address says Rumson and the Town box says Fair Haven. Keep one of them.', 'Settle the town first.', 'Fair Haven']);

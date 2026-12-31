@@ -28,7 +28,7 @@ const POLL_S = 5, WAIT_S = 600;      // how often it looks for the move, and for
 const USAGE = 'node helper/stage-look.js <NJ|FL|NYC>   or   node helper/stage-look.js <task gid> [watch]';
 
 /* the choices the desktop app picks by name, field by field */
-const CHOICES = code => ({ 'Listing Status': ['In Prep to List'], 'Deal Side': ['List Side', 'Landlord'], 'Sale/Rent': ['For Sale', 'For Rent'], '📍 State': [MK.name(code)] });
+const CHOICES = code => ({ 'Listing Status': ['In Prep to List', 'Lead'], 'Deal Side': ['List Side', 'Landlord'], 'Sale/Rent': ['For Sale', 'For Rent'], '📍 State': [MK.name(code)] });
 
 function getOnly(call) {
   return async (method, path) => {
@@ -44,7 +44,7 @@ async function market(code, o) {
   const read = await AW.readProject(o.call, String(gid));
   say(MK.name(code) + ' listings project');
   say('Sections: ' + read.sections.map(s => s.name).join(' | '));
-  const wanted = Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k].section).concat('in prep to list').filter((s, i, a) => a.indexOf(s) === i);
+  const wanted = Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k].section).concat('in prep to list', 'leads').filter((s, i, a) => a.indexOf(s) === i);
   wanted.forEach(w => { const n = read.sections.filter(s => MAP.norm(s.name) === MAP.norm(w)).length; if (n !== 1) missing.push('section "' + w + '": ' + n + ' found, one is needed'); });
   const choices = CHOICES(code);
   AW.CREATE_FIELDS.filter(n => n !== AW.POINT_FIELD || MK.pointPerson(code)).forEach(n => {

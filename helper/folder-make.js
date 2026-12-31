@@ -77,6 +77,7 @@ const FRESH_TRIES = 3;
 const RECLAIM_MS = 60 * 1000;
 const LOOKUPS = 6, LOOKUP_MS = 5000;
 const NOT_ON = 'The listing was not started: starting listings is not on for this market.';
+const PITCH_NOT_ON = 'Adding a pitch is not on for this market. Nothing was made.';
 const NOT_APPEARED = 'The Asana task is made but the listing has not appeared. Ask Matt.';
 // why the sync left the new task unlinked, in plain words
 const UNLINKED = { 'same address': 'The task is made, but another listing in the workspace already holds this address, so the new one was not linked. Ask Matt.',
@@ -639,7 +640,7 @@ function createMaker(o) {
     if (byTown && !tidy(mine.town)) throw fail(S.noTown);
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
-    let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false;
+    let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false, unanswered = false;
     const home = { address: mine.address, unit: mine.unit, town: mine.town }, kind = mine.type === 'rental' ? 'rental' : 'sale';
     const before = async () => {
       const b = AW.makeBudget(LS.checkMs || 30000);
@@ -659,6 +660,7 @@ function createMaker(o) {
       if (other && other.shares && !taken && !task && !pitch) throw fail(AW.sharedSay(other.town));
       const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken, takenPitch: taken && live.every(r => r.stage === 'Pitch'), takenNoTown: byTown && taken && live.every(r => !tidy(r.city)) });
       if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
+      unanswered = found.unanswered === true;
       if (found.adopt) {
         task = found.adopt;
         // whenever a task is adopted it is saved on this row first, so finishTasks and recover find it after a stop
@@ -680,7 +682,7 @@ function createMaker(o) {
     // step 3: the task, once and only once
     if (!task) {
       const sw = readSwitch(o.switchFile);
-      const made = await AW.createListingTask(call, { req: mine, project, countFile: LS.countFile, dailyCap: LS.dailyCap, driveLink: sw.on === true && r.url ? r.url : null,
+      const made = await AW.createListingTask(call, { req: mine, project, unanswered, countFile: LS.countFile, dailyCap: LS.dailyCap, driveLink: sw.on === true && r.url ? r.url : null,
         now, log, initials: LS.initials, roster: LS.roster, budgetMs: LS.readMs,
         onSending: () => setStatus(mine, { step: 'sending' }),
         onCreated: (gid, x) => { Object.assign(folder, x); return setStatus(mine, Object.assign({ task_gid: gid, step: 'task' }, x.townLeftOut ? { result: Object.assign({ partial: true }, folder) } : {})); },

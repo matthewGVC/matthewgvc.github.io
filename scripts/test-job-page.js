@@ -4024,6 +4024,34 @@ function part(n) {
       await t.ctx.close();
     }
 
+    /* ---------- how did the pitch go (0072) ---------- */
+    {
+      const A = Object.assign({}, rowsFor().properties[0].asana, { section: '🟠 Leads', status: 'Lead', checklist: [], permalink: 'https://app.asana.com/0/1/2' }), BK = SW('on+back');
+      const pit = over => Object.assign({ stage: 'Pitch', asana: A }, over || {}), link = pg => pg.$eval('#moveOn', e => e.getClientRects().length > 0).catch(() => null);
+      const T = 'How did the pitch go?', ctl = async (o, extra) => { const x = await see(o, extra), r = [(await has(x.page, '#stageAskBtn')) ? await text(x.page, '#stageAskBtn') : null, await link(x.page)], e = x.errors.slice(); await x.ctx.close(); return e.length ? e : r; };
+      check('pitch: the question is there for the owner and New York\'s ops manager, in place of the link to Asana; for an agent or another market\'s ops manager it is not', [await ctl({ prop: pit(), sw: BK }), await ctl({ prop: pit(), sw: BK, who: OPS }), (await ctl({ prop: pit(), sw: BK, who: AGENT }))[0], (await ctl({ prop: pit(), sw: BK, who: Object.assign({}, OPS, { market: 'NJ', markets: ['NJ'] }) }))[0]], [[T, false], [T, false], null, null]);
+      check('pitch: when "We won it" can\'t be done here the link to Asana stays; with the switch off or old there is only the link', [await ctl({ prop: pit(), sw: SW('on') }), await ctl({ prop: pit(), sw: SW('off') }), await ctl({ prop: pit(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) })], [[T, true], [null, true], [null, true]]);
+      t = await see({ prop: pit(), sw: BK }); p = t.page; await p.click('#stageAskBtn');
+      const sheet = [await text(p, '#stageSheetH'), await rowsOf(p), (await covers(p))[3]];
+      if (process.env.SHOTS) await p.locator('#stagesCard').screenshot({ path: process.env.SHOTS + '/pitch-ask.png' });
+      await p.click('[data-stage-move="won"]');
+      check('pitch: its two answers, and what winning it does', [sheet, await text(p, '#stageConfirmText'), await has(p, '#stageConfirmNote'), await text(p, '#stageYes'), await focusId(p)],
+        [['How did the pitch for ' + NAME + ' go?', ['We won it', 'We didn\'t get it', 'Cancel'], []], 'We won ' + NAME + '. It goes to In Prep to List. Asana adds its checklist and emails the team.', 0, 'Yes, we won it', 'stageConfirmText']);
+      await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('pitch: won: one ask, and it says Asana is updating, never that it is done', [t.asks.map(x => x.p_move), /^Owner said we won it at .* Asana is updating\.$|^Avery said we won it at .* Asana is updating\.$/.test(await text(p, '#stageLine')), t.errors], [['won'], true, []]);
+      await t.ctx.close();
+      t = await see({ prop: pit(), sw: SW('on') }); p = t.page; await p.click('#stageAskBtn');
+      const only = await rowsOf(p); await p.click('[data-stage-move="pitch-lost"]');
+      check('pitch: with one answer on offer it still asks first; losing it says it is archived and nobody is emailed', [only, await text(p, '#stageConfirmText')], [['We didn\'t get it', 'Cancel'], 'We didn\'t get ' + NAME + '. It is archived here.' + WILL]);
+      await t.ctx.close();
+      const nj = await see({ prop: pit({ market: 'NJ', asana: Object.assign({}, A, { checklist: [{ block: null, steps: [{ name: 'Attach Image to Listing Task for Board View', done: false }] }] }) }), sw: SW('on+back', { kind: 'stage-write-nj' }) }); await pick(nj.page, 'won');
+      check('pitch: New Jersey\'s one picture step is not called a checklist', /two/.test(await text(nj.page, '#stageConfirmText')), false); await nj.ctx.close();
+      const said = async (stage, w) => { const x = await see({ prop: pit({ stage }), sw: BK, writes: [w] }), r = [await text(x.page, '#stageLine'), await has(x.page, '#stageRetry')]; await x.ctx.close(); return r; };
+      check('pitch: moved by someone else meanwhile; a loss that failed can be asked again; once it is archived no line is left', [await said('Pitch', wr('won', 'failed', { error: 'it has already been moved in Asana' })), (await said('Pitch', wr('pitch-lost', 'failed', { error: 'Asana couldn\'t be reached' })))[1], await said('Archived', wr('pitch-lost', 'done', { done_at: iso(real - 60e3) }))],
+        [['It has already been moved in Asana. Nothing changed. Try again', 1], 1, [null, 0]]);
+      if (process.env.SHOTS) { t = await see({ prop: pit(), sw: BK }); await t.page.setViewportSize({ width: 390, height: 844 }); await t.page.reload(); await t.page.waitForSelector('#stageAskBtn'); await t.page.screenshot({ path: process.env.SHOTS + '/pitch-page-390.png' }); await t.page.click('#stageAskBtn'); await t.page.waitForTimeout(400); await t.page.screenshot({ path: process.env.SHOTS + '/pitch-ask-390.png' }); await t.ctx.close(); }
+    }
+
     /* ---------- R3c (D165): Bring it back, and the deal that fell through: behind the switch word "on+back" ---------- */
     {
       const BK = SW('on+back'), A0 = Object.assign({}, rowsFor().properties[0].asana, { checklist: [] });   // (no open step unless a test gives one)

@@ -482,6 +482,15 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('a bring-back with the switch at "on" (no back word): the row is failed "switched off", never left waiting; not one call to Asana, and nothing stored', [r.res, r.row.status, r.row.error, a.calls, r.d.propLog], [FAILED, 'failed', SAY.dark, [], []]);
     a = stageAsana(Object.assign({}, GRAVE)); r = await run(a, [stageRow('back-prep')], '{"on":true,"back":"true"}');
     check('a bring-back with back as a string is the same: failed "switched off", no call', [r.row.status, r.row.error, a.calls], ['failed', SAY.dark, []]);
+    /* how a pitch went (0072) */
+    { const LEAD = { status: 'Lead', section: '👋 Leads' }, pit = () => [{ ...PROP, stage: 'Pitch', asana: { ...PROP.asana, status: 'Lead' } }], end = async (move, st, json) => { const x = stageAsana(Object.assign({}, st)), q = await runP(x, [stageRow(move)], json || BACK, pit()); return [q.row.status, q.row.error || null, writes(x), q.d.propLog]; };
+      check('pitch: won goes from Leads to In Prep to List and lost to the Graveyard: one move each, and nothing stored', [await end('won', LEAD), await end('pitch-lost', LEAD), await end('pitch-lost', LEAD, ON)],
+        [['done', null, ['POST /sections/s-prep/addTask'], []], ['done', null, ['POST /sections/s-grave/addTask'], []], ['done', null, ['POST /sections/s-grave/addTask'], []]]);
+      check('pitch: won needs the second word', await end('won', LEAD, ON), ['failed', SAY.dark, [], []]);
+      const gone = [await end('won', { section: '🟢 Active' }), await end('pitch-lost', { section: '🛠️ In Prep to List' })];
+      check('pitch: moved in Asana meanwhile: said so, and nothing is sent', gone, Array(2).fill(['failed', SAY.moved, [], []]));
+      check('pitch: already where it was going: done, nothing sent', [await end('won', { section: '🛠️ In Prep to List' }), await end('pitch-lost', GRAVE)], Array(2).fill(['done', null, [], []]));
+      check('pitch: a task marked complete is refused', (await end('won', Object.assign({ completed: true }, LEAD)))[2], []); }
     a = stageAsana(DEAL); r = await run(a, [stageRow('deal-fell-through')], ON);
     check('the deal move with the switch at "on": failed "switched off", no call', [r.row.status, r.row.error, a.calls], ['failed', SAY.dark, []]);
     { const order = [], x = stageAsana(Object.assign({}, GRAVE)), d = fakeDb([stageRow('back-active')], WHYPROP()), upd = d.update;
@@ -839,6 +848,11 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('start switch: no file means no write, not even "off", and no memory of one', [await AW.sayStartSwitch(none, rd(undefined), at(0), stOff), await AW.sayStartSwitch(none, rd('{"on":false,"markets":["NYC"]}'), at(120), stOff), none.said, stOff.at], [false, false, [], 0]);
       const bad = fakeDb([], []); bad.upsert = async () => { throw new Error('database away'); }; const stBad = { at: 0 };
       check('start switch: a failed write is not thrown and is tried again next time', [await AW.sayStartSwitch(bad, on, at(0), stBad), stBad.at], [false, 0]);
+      // a pitch's own word (0072): the same markets, 'off' when the file holds pitches back or the switch is off
+      { const dp = fakeDb([], []), sp = { at: 0 }, hold = rd('{"on":true,"markets":["NYC","NJ"],"pitch":false}');
+        const w3 = [await AW.sayPitchSwitch(dp, on, at(0), sp), await AW.sayPitchSwitch(dp, on, at(100), sp), await AW.sayPitchSwitch(dp, hold, at(120), sp), await AW.sayPitchSwitch(dp, rd(undefined), at(400), sp)];
+        check('pitch switch: on wherever listings start, held back by "pitch": false, and off is said out loud', [w3, dp.said.map(x => x[1][0].kind + ' ' + x[1][0].detail), AW.pitchOn(on), AW.pitchOn(hold), AW.pitchOn(rd(undefined)), hold.on], [[true, false, true, true], ['start-pitch on:NYC,NJ', 'start-pitch off', 'start-pitch off'], true, false, false, true]);
+        check('pitch switch: the page reads that word as the same markets', FRQ.startMarkets(dp.said[0][1][0], at(60)), ['NYC', 'NJ']); }
       // the run says the start-listing switch beside the stage one, once a minute, only with a sign-in, and nothing at all while the file is off
       const hOn = sHome('{"on":true,"markets":["NYC","NJ","FL"]}');
       const run = fakeDb([], props()); await AW.writeWaiting({ db: run, cfg: { asanaToken: 'tok' }, fetch: stageAsana({}).fetch, home: hOn, now: NOW, stageState: { at: 0 } });
@@ -1307,6 +1321,26 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('creator: yesterday\'s count is a new day', (await go(asana(), hooks([], { countFile: cf1b })))[0], 'ok');
     const cfp = countFile(), p1 = await go(asana(), hooks([], { countFile: cfp, dailyCap: 1 })), p2 = await go(asana(), hooks([], { countFile: cfp, dailyCap: 1 }));
     check('creator: a cap of one (the proof\'s) lets one through and stops the second', [p1[0], p2], ['ok', ['stop', 'A listing was already started today. Ask Matt.']]);
+    /* a pitch (0072): one task in Leads, with its day when it is known */
+    {
+      const F = () => FIELDS().map(f => f.gid === 'fS' ? Object.assign({}, f, { enum_options: opts('s', ['Active', 'In Prep to List', 'Sold', 'Lead']) }) : f).concat([{ gid: 'fY', name: '🗓️ Pitch', resource_subtype: 'date' }]);
+      const SX = [{ gid: 'secL', name: '👋 Leads' }].concat(SECTIONS), world = o => asana(Object.assign({ fields: F(), sections: SX }, o)), PIT = x => REQ(Object.assign({ pitch: true, pitch_on: '2027-01-05' }, x));
+      const a = world(), r = await go(a, hooks([], { req: PIT() }));
+      check('pitch: New York: the task is in Leads, Lead, with its day and its point person, and nothing else', [r, a.posts()[0][2]], [['ok', { gid: 'g-new', sentLink: false }],
+        { data: { name: '1 Test St - 4A', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'secL' }], custom_fields: { fS: 's3', fY: { date: '2027-01-05' }, fD: 'd0', fR: 'r0', fT: 't0', fP: 'JG' } } }]);
+      check('pitch: it looks in Leads and In Prep to List, then posts once', a.calls.map(c => c[0] + ' ' + c[1]).slice(2), ['GET /sections/secL/tasks', 'GET /sections/sec1/tasks', 'POST /tasks']);
+      const noDay = world(); await go(noDay, hooks([], { req: PIT({ pitch_on: null, type: 'rental' }) }));
+      check('pitch: with no day the field is left alone; a rental is Landlord, For Rent', noDay.posts()[0][2].data.custom_fields, { fS: 's3', fD: 'd3', fR: 'r1', fT: 't0', fP: 'JG' });
+      for (const [m, st] of [['NJ', 't1'], ['FL', 't2']]) {
+        const w = world({ fields: F().filter(f => f.name !== PPF) }); await go(w, hooks([], { req: PIT({ market: m, unit: '', town: 'Red Bank' }) }));
+        check('pitch: ' + m + ': its State and town, with no Point Person field and no assignee', w.posts()[0][2].data, { name: '1 Test St', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'secL' }], custom_fields: { fS: 's3', fY: { date: '2027-01-05' }, fD: 'd0', fR: 'r0', fT: st, fC: 'c0' } });
+      }
+      const stops = [];
+      for (const o of [{ sections: SECTIONS }, { sections: SX.concat([{ gid: 'secL2', name: 'Leads' }]) }, { fields: F().map(f => f.gid === 'fS' ? Object.assign({}, f, { enum_options: f.enum_options.map(x => x.name === 'Lead' ? Object.assign({}, x, { enabled: false }) : x) }) : f) }, { fields: F().filter(f => f.gid !== 'fY') }, { fields: F().map(f => f.gid === 'fY' ? Object.assign({}, f, { resource_subtype: 'text' }) : f) }]) {
+        const w = world(o), x = await go(w, hooks([], { req: PIT() })); stops.push([x[0], /Nothing was made/.test(x[1]), w.posts().length]);
+      }
+      check('pitch: no Leads section, two of them, Lead switched off, no Pitch field, or one that is no date: it stops, and nothing is made', stops, Array(5).fill(['stop', true, 0]));
+    }
     // budgets
     const aSlow = asana({ onCall: () => new Promise(r => setTimeout(r, 30)) });
     const rS = await go(aSlow, hooks([], { budgetMs: 1 }));

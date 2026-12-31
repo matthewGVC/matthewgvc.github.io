@@ -1259,7 +1259,7 @@ async function checkBefore(call, req, rows, o) {
     if ((r.pitch === true) !== pitch) throw stop(r.pitch === true ? START_SAY.pitch : START_SAY.taken);   // the other sort: never one task for both
     return { adopt: { gid: String(r.task_gid), own: false, from: r.id } };
   }
-  // one that got no answer: a pitch looks at what is here first, as its task may have been read by now, and stops for this only when it isn't
+  // one that got no answer: a pitch, which has no folder to make first, goes on to the live look (createListingTask), takes the task if it is there, and stops for this when it isn't
   const unanswered = earlier.some(r => r.step === 'sending' && !r.task_gid && now - (Date.parse(r.asked_at) || 0) < FAILING_MS);
   if (unanswered && !pitch) throw stop(START_SAY.look);
   // its properties rows (every stage), by the sync's own match
@@ -1288,8 +1288,7 @@ async function checkBefore(call, req, rows, o) {
       return (a === -1 ? 9 : a) - (c === -1 ? 9 : c) || String(y.modified_at || '').localeCompare(String(x.modified_at || '')); });
   if (hits.length && (MAP.stageOf(hits[0]).stage === 'Pitch') !== pitch) throw stop(pitch ? START_SAY.taken : START_SAY.pitch);   // the other sort: never one task for both
   if (hits.length) return { adopt: { gid: String(hits[0].gid), own: false, cached: true } };
-  if (unanswered) throw stop(START_SAY.look);
-  return { adopt: null };
+  return unanswered ? { adopt: null, unanswered: true } : { adopt: null };
 }
 
 /* an option of an enum field by its exact name, case folded: none, two, or a disabled one fails by the field's name */
@@ -1425,6 +1424,7 @@ async function createListingTask(call, o) {
   const built = buildCreate(req, o.project, read, o);
   const there = await openHere(call, req, read, b.until);
   if (there) return { gid: there, adopted: true, sentLink: false };
+  if (o.unanswered) throw stop(START_SAY.look);
   // the count first, then the post: a crash between the two costs one of the ten, never an extra task
   const at = new Date(clock()), c = readCount(o.countFile, at);
   if (c.bad) throw stop(START_SAY.countBad);

@@ -18,6 +18,7 @@
      GVC_FOLDER_ASK.get(id)          → Promise<request | null>
      GVC_FOLDER_ASK.startSwitch()    → Promise<markets[]>: the markets Start a listing is on for, from the sync_state row
                                        'start-listing' (one small read, made by the page only for someone who may ask; [] when it is missing, stale, off or unreadable).
+                                       .pitch on the answer: the ones of them where a pitch can be added too ('start-pitch', the same read).
                                        send() carries startListing and pointPerson to the row only when the page passes them,
                                        which it does only for a market this names
      GVC_FOLDER_ASK.open(req)        → true while waiting or working
@@ -80,9 +81,10 @@
     }, function () { return null; });
   }
   function startSwitch() {
-    return P().call('/rest/v1/sync_state?kind=eq.' + FR().START_KIND + '&select=kind,checked_at,ok,detail&limit=1')
+    return P().call('/rest/v1/sync_state?kind=in.(' + FR().START_KIND + ',' + FR().PITCH_KIND + ')&select=kind,checked_at,ok,detail')
       .then(function (r) {
-        var row = r && r[0], on = FR().startMarkets(row);
+        var of = function (k) { return (r || []).filter(function (x) { return x.kind === k; })[0]; }, row = of(FR().START_KIND), on = FR().startMarkets(row);
+        on.pitch = FR().startMarkets(of(FR().PITCH_KIND)).filter(function (c) { return on.indexOf(c) !== -1; });
         on.paused = on.length || !row ? [] : FR().startMarkets(row, row.checked_at);   // switched on there, but the desktop app has gone quiet
         return on;
       }, function () { return []; });

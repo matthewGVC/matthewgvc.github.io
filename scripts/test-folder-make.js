@@ -678,7 +678,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const PERSON = ROSTER.rosterInitials().JG, S = AW.START_SAY, PPF = '🧑‍💼 Point Person', DF = '🛜 Google Drive Link';
     const opts = (id, names) => names.map((n, i) => ({ gid: id + i, name: n, enabled: true }));
     const FIELDS = () => [
-      { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List']) },
+      { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List', 'Lead']) }, { gid: 'fH', name: '🗓️ Pitch', resource_subtype: 'date' },
       { gid: 'fD', name: 'Deal Side', resource_subtype: 'enum', enum_options: opts('d', ['List Side', 'Direct', 'Buy Side', 'Landlord']) },
       { gid: 'fR', name: 'Sale/Rent', resource_subtype: 'enum', enum_options: opts('r', ['For Sale', 'For Rent']) },
       { gid: 'fT', name: '📍 State', resource_subtype: 'enum', enum_options: opts('t', ['New York', 'New Jersey', 'Florida']) },
@@ -690,7 +690,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const call = async (method, p, body) => {
         calls.push([method, p.split('?')[0], body || null]);
         if (/custom_field_settings/.test(p)) return FIELDS().map(f => ({ custom_field: f }));
-        if (/\/sections/.test(p)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }];
+        if (/^\/sections\/[^/]+\/tasks/.test(p)) return ((o.open || {})[p.split('/')[2]] || []);
+        if (/\/sections/.test(p)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }, { gid: 'sec0', name: '🟠 Leads' }];
         if (method === 'POST') { if (o.post) return o.post(body); const g = 'g-new' + (seq ? seq : ''); seq++; tasks[g] = { gid: g, custom_fields: [{ gid: 'fL', name: DF, resource_subtype: 'text', text_value: null }] }; return { gid: g }; }
         if (method === 'PUT') return {};
         if (/\/subtasks/.test(p)) return [];
@@ -748,6 +749,47 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('listing: the sync is asked for that one task, in its market, once', w.sync.calls, [['g-new', 'NYC']]);
       check('listing: step 5 links the folder to the new listing\'s row, with a change line', [prop.drive_folder, prop.folder_state, T.changes.filter(c => c.property_id === prop.id).map(c => [c.field, c.new_value])], [NYB + '/1 Test St/4A', 'linked', [['drive_folder', NYB + '/1 Test St/4A']]]);
       check('listing: no property_id is ever put on the request, and no rename, remove or move ran', [q.property_id, forbidden], [null, []]);
+    }
+    // ---- a pitch (0072): one task in Leads and its row, and never a folder
+    {
+      const P = x => REQ(Object.assign({ pitch: true, pitch_on: '2027-01-05' }, x || {}));
+      const lead = (gid, name, x) => Object.assign({ gid, name, completed: false, custom_fields: [{ name: 'Deal Side', display_value: 'List Side' }, { name: 'Sale/Rent', display_value: 'For Sale' }] }, x || {});
+      const T = tables(), fake = asanaFake(), root = drive(), before = tree(root), r = await go(P(), T, fake, null, root), d = ((fake.posts()[0] || [])[2] || { data: { memberships: [{}], custom_fields: {} } }).data;
+      check('pitch: one task in Leads with the Lead status and its day, its row, done', [r.req.status, r.req.step, r.req.listing_id === (T.properties[0] || {}).id, fake.posts().length, d.name, d.memberships[0].section, d.custom_fields.fS, d.custom_fields.fH, r.req.message],
+        ['done', 'listing', true, 1, '1 Test St - 4A', 'sec0', 's2', { date: '2027-01-05' }, null]);
+      check('pitch: no folder is made and none is named, on the drive, the row or the task', [newOnes(before, tree(root)), r.req.result.path, T.properties[0].drive_folder, d.custom_fields.fL, fake.puts().length, T.places.length], [[], undefined, null, undefined, 0, 0]);
+      const off = [];
+      for (const sw of [{ on: false }, { on: true, markets: ['NYC'], pitch: false }, { on: true, markets: ['NJ'] }]) {
+        const f = asanaFake(), rt = drive(), was = tree(rt), q = await go(P(), tables(), f, { listing: { switch: () => sw } }, rt); off.push([q.req.status, q.req.message, f.calls.length, newOnes(was, tree(rt)).length]);
+      }
+      check('pitch: switched off, off for a pitch, or not on in the market: it fails and nothing is made, never a folder in its place', off,
+        [['failed', S.pitchOff, 0, 0], ['failed', S.pitchOff, 0, 0], ['failed', 'Adding a pitch is not on for this market. Nothing was made.', 0, 0]]);
+      const ls = asanaFake(), lr = await go(REQ(), tables(), ls, { listing: { switch: () => ({ on: true, markets: ['NYC'], pitch: false }) } });
+      check('pitch: its own word off leaves a new listing as it was', [lr.req.status, ls.posts().length], ['done', 1]);
+      const has = async (q, x) => { const T2 = tables(), f = asanaFake(x && x.asana), rt = drive(), was = tree(rt); Object.assign(T2, (x && x.T) || {}); const z = await go(q, T2, f, null, rt); return [z.req.status, z.req.message, z.req.task_gid, f.posts().length, newOnes(was, tree(rt)).length]; };
+      const row = stage => ({ properties: [{ id: 'px', asana_gid: 'gx', market: 'NYC', side: 'list', stage, kind: 'sale', place_id: null, drive_folder: null, folder_state: 'unlinked', version: 1, core: { address: '1 Test Street', unit: '4A' } }] });
+      check('pitch: the home is a pitch here already, or a listing already: said in words, nothing made', [await has(P(), { T: row('Pitch') }), await has(P(), { T: row('Live') }), await has(REQ(), { T: row('Pitch') })],
+        [['failed', S.pitch, null, 0, 0], ['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0, 0]]);
+      check('pitch: a task made in Leads by hand a moment ago, not read yet, is taken, spelled another way too', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test Street - 4A')] } } })], [['done', null, 'gl', 0, 0]]);
+      check('pitch: never beside one it can\'t read: the unit unmarked, or its sides blank', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St 4A')] } } }), await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A', { custom_fields: [] })] } } })],
+        [['failed', S.unclear, null, 0, 0], ['failed', S.unclear, null, 0, 0]]);
+      const side = v => ({ custom_fields: [{ name: 'Deal Side', display_value: v[0] }, { name: 'Sale/Rent', display_value: v[1] }] });
+      check('pitch: another unit, a buyer\'s, a rental, a [Duplicate] and a finished one are passed by', [await has(P(), { asana: { open: { sec0: [lead('a', '1 Test St - 9Z'), lead('b', '1 Test St - 4A', side(['Buy Side', 'For Sale'])), lead('c', '1 Test St - 4A', side(['Landlord', 'For Rent'])), lead('d', '1 Test St - 4A [Duplicate]'), lead('e', '1 Test St - 4A', { completed: true })] } } })],
+        [['done', null, 'g-new', 1, 0]]);
+      check('pitch and listing never make one home twice: a pitch stops at a task in In Prep, a listing at one in Leads', [await has(P(), { asana: { open: { sec1: [lead('gp', '1 Test St - 4A')] } } }), (await has(REQ(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A')] } } })).slice(0, 4)],
+        [['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0]]);
+      check('pitch: a hundred open leads is too many to be sure: nothing is sent', (await has(P(), { asana: { open: { sec0: Array.from({ length: 100 }, (_, i) => lead('n' + i, (i + 10) + ' Elm St')) } } })).slice(0, 4), ['failed', S.wide, null, 0]);
+      // no answer from Asana: never said to be added, and asking again finds the first task
+      const T3 = tables(), f3 = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 503'), { status: 503 }); } }), at = SYSNEW(), a = await go(P({ asked_at: at }), T3, f3);
+      const f4 = asanaFake({ open: { sec0: [lead('first', '1 Test St - 4A')] } }), b = await go(P({ asked_at: at }), T3, f4), f5 = asanaFake();
+      T3.folder_requests.pop(); T3.properties.length = 0; const c = await go(P({ asked_at: at }), T3, f5);
+      check('pitch: no answer: it says so and is not marked added', [a.req.status, a.req.message, a.req.step], ['failed', S.maybe, 'sending']);
+      check('pitch: asked again: the first task is found and taken; while it isn\'t there yet, nothing is sent', [b.req.status, b.req.task_gid, f4.posts().length, c.req.status, c.req.message, f5.posts().length], ['done', 'first', 0, 'failed', S.look, 0]);
+      const no = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 400'), { status: 400 }); } }), n = await go(P(), tables(), no);
+      check('pitch: plainly refused: back to no step, never "folder"', [n.req.status, n.req.message, n.req.step], ['failed', S.refused, null]);
+      const T6 = tables(), f6 = asanaFake(), slow = await go(P(), T6, f6, { sync: { nothing: true } }), was6 = [slow.req.status, slow.req.step];
+      T6.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await slow.m.finishTasks(); guard.on = false;
+      const q6 = T6.folder_requests[0]; check('pitch: its row comes later: it waits at the task, then is done with that row, with no folder and no second task', [was6, q6.status, q6.step, q6.listing_id, f6.posts().length, T6.properties[0].drive_folder], [['working', 'task'], 'done', 'listing', 'px', 1, null]);
     }
     // ---- with the folder switch on, the Drive link goes in the create call and is not filled again
     {

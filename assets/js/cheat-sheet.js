@@ -55,6 +55,7 @@
   var browser = typeof window !== 'undefined' ? window : globalThis;
   var F = isNode ? require('./job-facts.js') : browser.GVC_FACTS;
   var MK = isNode ? require('./markets.js') : browser.GVC_MARKETS;
+  function places() { return isNode ? require('./places.js') : browser.GVC_PLACES; }
 
   /* The two halves, then the sections in the order both pages draw them. A row is the building's when its field is a
      building fact (it has a group in job-facts.js) or is one of SEVEN_LISTING_FIELDS, the listing fields that describe the
@@ -256,7 +257,7 @@
   function pick(rows, opts) {
     var stages = opts && opts.closed ? LIVE.concat(CLOSED) : LIVE;
     var nm = function (r) { return String((r && (r.label || r.slug)) || ''); };
-    return (rows || []).filter(function (r) { return r && MK.cheatSheet(r.market) && stages.indexOf(r.stage) !== -1; })
+    return (rows || []).filter(function (r) { return r && MK.cheatSheet(r.market) && stages.indexOf(r.stage) !== -1 && !places().lostPitch(r); })   // a pitch we didn't win was never a listing
       .sort(function (a, b) { return nm(a).localeCompare(nm(b), 'en', { numeric: true, sensitivity: 'base' }); });
   }
 

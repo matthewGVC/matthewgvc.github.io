@@ -95,6 +95,9 @@ check('split trims whitespace', A.splitName('  12 Dup Street - 4A\n'), { street:
 check('a bare unit after a comma is the unit', [A.splitName('235 East 80th Street, PHB').unit, A.splitName('148 Jonas Place, 12').unit], ['PHB', '12']);
 check('Suite is a unit', A.splitName('58 Southwest 6th Avenue, Suite 4').unit, '4');
 check('a town after a comma is still a town', [A.splitName('441 Hartley Rd, Keyport').town, A.splitName('9 Perry St, Rumson 07760').unit], ['Keyport', '']);
+check('a unit written as a word is the unit, after a dash or a comma', ['99 W13 - PH A', '99 W13 - PH-A', '99 W13 - Townhouse', '99 W13 - Ground Floor', '99 W13, Penthouse B', '99 W13, Garden Apt'].map(x => A.splitName(x)).map(s => [s.unit, s.town]),
+  [['PH A', ''], ['PH-A', ''], ['Townhouse', ''], ['Ground Floor', ''], ['Penthouse B', ''], ['Garden Apt', '']]);
+check('...and a town that only starts like one is a town', ['12 Oak St - Garden City', '12 Oak St - Topsfield', '12 Oak St, Lower Township', '12 Oak St - Thea'].map(x => A.splitName(x).town), ['Garden City', 'Topsfield', 'Lower Township', 'Thea']);
 check('a town that starts with PH is still a town', A.splitName('12 Oak St, Phillipsburg'), { street: '12 Oak St', unit: '', town: 'Phillipsburg', house: '' });
 check('an apostrophe is dropped, straight or curly: Colt\'s is Colts', [A.same('19 Colt\'s Gait Ln', '19 COLTS GAIT LN'), A.same('19 Colt\u2019s Gait Lane', '19 Colts Gait Ln')], [true, true]);
 check('it never reads as South', A.normalize('19 Colt\'s Gait Ln'), '19 colts gait lane');

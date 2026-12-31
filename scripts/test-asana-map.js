@@ -334,23 +334,23 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
   const SM = require('../assets/js/stage-moves.js');
   check('exports: norm and the stage table (the move table holds no copy of either)', [typeof M.norm, typeof M.STAGES, M.STAGES['graveyard'], M.norm('🪦 Graveyard'), M.norm('In Prep to List'), M.norm('Accepted Offer/Attorney Review')],
     ['function', 'object', 'Off market', 'graveyard', 'in prep to list', 'accepted offer/attorney review']);
-  check('stage moves: the nine moves: the three reasons into the Graveyard, one back to In Prep to relist, two ways back, one for a deal that fell through, two for how a pitch ended', Object.keys(SM.MOVES).sort().map(k => [k, SM.MOVES[k].section]),
-    [['back-active', 'active'], ['back-prep', 'in prep to list'], ['deal-fell-through', 'active'], ['lost', 'graveyard'], ['paused', 'graveyard'], ['pitch-lost', 'graveyard'], ['to-prep', 'in prep to list'], ['withdrawn', 'graveyard'], ['won', 'in prep to list']]);
+  check('stage moves: the eleven moves: the three reasons into the Graveyard, one back to In Prep to relist, two ways back, one for a deal that fell through, three for how a pitch ended and one that brings it back', Object.keys(SM.MOVES).sort().map(k => [k, SM.MOVES[k].section]),
+    [['back-active', 'active'], ['back-prep', 'in prep to list'], ['deal-fell-through', 'active'], ['lost', 'graveyard'], ['paused', 'graveyard'], ['pitch-back', 'leads'], ['pitch-lost', 'graveyard'], ['pitch-mistake', 'graveyard'], ['to-prep', 'in prep to list'], ['withdrawn', 'graveyard'], ['won', 'in prep to list']]);
   check('stage moves: the menu order names every move once', SM.ORDER.slice().sort(), Object.keys(SM.MOVES).sort());
   for (const [k, m] of Object.entries(SM.MOVES)) {
     check('stage move ' + k + ': no status is written, and the section word is a key of the stage table, written as norm() writes it',
       [Object.prototype.hasOwnProperty.call(m, 'status'), Object.prototype.hasOwnProperty.call(M.STAGES, m.section), M.norm(m.section) === m.section], [false, true, true]);
     check('stage move ' + k + ': the section reads back as the stage it ends in (' + m.to + ')', [M.STAGES[m.section], M.stageOf(st(m.section, m.section)).stage], [m.to, m.to]);
     check('stage move ' + k + ': its group, whether it is loud (Asana emails people) and the section a bring-back must start from',
-      [m.group, m.loud, m.fromSection], [{ lost: 'off', withdrawn: 'off', paused: 'off', 'to-prep': 'prep', 'back-active': 'back', 'back-prep': 'back', 'deal-fell-through': 'fell', won: 'pitch', 'pitch-lost': 'pitch' }[k], ['back-active', 'back-prep', 'deal-fell-through', 'won'].indexOf(k) !== -1, k.indexOf('back-') === 0 ? ['graveyard'] : k === 'to-prep' ? ['active'] : m.from[0] === 'Pitch' ? ['leads'] : undefined]);
+      [m.group, m.loud, m.fromSection], [{ lost: 'off', withdrawn: 'off', paused: 'off', 'to-prep': 'prep', 'back-active': 'back', 'back-prep': 'back', 'deal-fell-through': 'fell', won: 'pitch', 'pitch-lost': 'pitch', 'pitch-mistake': 'pitch', 'pitch-back': 'back' }[k], ['back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-back'].indexOf(k) !== -1, k.indexOf('back-') === 0 || k === 'pitch-back' ? ['graveyard'] : k === 'to-prep' ? ['active'] : m.from[0] === 'Pitch' ? ['leads'] : undefined]);
     check('stage move ' + k + ': every stage it is allowed from is a stored stage the table can produce, and never the one it ends in',
-      m.from.filter(s => Object.values(M.STAGES).indexOf(s) === -1 || s === m.to), []);
+      m.from.filter(s => (Object.values(M.STAGES).indexOf(s) === -1 && !(k === 'pitch-back' && s === 'Archived')) || s === m.to), []);
   }
   check('stage moves: a name with an emoji in front matches once normed (made-up emoji but for the Graveyard one)',
     ['🪦 Graveyard', '✅ Active', 'TOTM', 'Listing Removed', '📝 In Prep to List'].map(M.norm), ['graveyard', 'active', 'totm', 'listing removed', 'in prep to list']);
-  check('stage moves: from Prep or Live, the three ways off; from Off market the two ways back; from a deal stage the one; from Pitch the two ways it ends; nothing elsewhere',
+  check('stage moves: from Prep or Live, the three ways off; from Off market the two ways back; from a deal stage the one; from Pitch the three ways it ends; from Archived a pitch\'s way back; nothing elsewhere',
     [SM.movesFrom('Prep'), SM.movesFrom('Live'), SM.movesFrom('Off market'), SM.movesFrom('Accepted offer'), SM.movesFrom('In contract'), SM.movesFrom('Pitch'), SM.movesFrom('Sold'), SM.movesFrom('Rented'), SM.movesFrom('Archived'), SM.movesFrom(null)],
-    [['lost', 'withdrawn', 'paused'], ['lost', 'withdrawn', 'paused', 'to-prep'], ['back-active', 'back-prep'], ['deal-fell-through'], ['deal-fell-through'], ['won', 'pitch-lost'], [], [], [], []]);
+    [['lost', 'withdrawn', 'paused'], ['lost', 'withdrawn', 'paused', 'to-prep'], ['back-active', 'back-prep'], ['deal-fell-through'], ['deal-fell-through'], ['won', 'pitch-lost', 'pitch-mistake'], [], [], ['pitch-back'], []]);
   check('stage moves: R3\'s back and fell-through are gone, and a second argument opens nothing', [SM.of('back'), SM.of('fell-through'), SM.allowedFrom('back', 'Off market'), SM.allowedFrom('fell-through', 'In contract', true), SM.allowedFrom('lost', 'In contract', true), SM.movesFrom('In contract', true)],
     [null, null, false, false, false, ['deal-fell-through']]);
   check('stage moves: the stages where the control may not be drawn, so the quiet line may show', [SM.ASANA_ONLY, SM.ASANA_ONLY.map(s => SM.movesFrom(s).length)], [['Off market', 'Accepted offer', 'In contract'], [2, 1, 1]]);

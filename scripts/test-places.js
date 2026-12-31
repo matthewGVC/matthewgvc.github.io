@@ -93,10 +93,12 @@ const past = P.group([{ id: 's19', placeId: 'v', kind: 'sale', stage: 'Archived'
   { id: 'r23', placeId: 'v', kind: 'rental', stage: 'Archived', createdAt: '2023-05-01' }], []);
 check('nothing live: an archived 2023 rental beats an archived 2019 sale', past[0].lead.id, 'r23');
 const lost = { id: 'l', place_id: 'u', stage: 'Archived', stage_source: 'Asana', milestones: { pitchedOn: { on: '2026-03-01' } } };
-check('lostPitch: archived, pitched, never listed', [P.lostPitch(lost), P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: {} }),
+check('lostPitch: archived, pitched, never listed', [P.lostPitch(lost), P.lostPitch({ stage: 'Archived', stage_source: 'Matt', milestones: {} }),
   P.lostPitch({ stage: 'Archived', stage_source: 'Matt', milestones: { pitchedOn: '2025-01-01', listedOn: { on: '2025-02-01' } } }),
   P.lostPitch({ stage: 'Archived', stage_source: 'Matt', milestones: { listedOn: { on: '2027-01-01', planned: true } } }),
   P.lostPitch({ stage: 'Sold', milestones: { pitchedOn: '2026-01-01' } })], [true, false, false, false, false]);
+check('...and one Asana archived is a pitch lost with no date, or before its day; one that was listed never is', [P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: {} }), P.lostPitch({ stage: 'Archived', stageSource: 'Asana' }),
+  P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: { pitchedOn: { on: '2099-01-05', planned: true } } }), P.lostPitch({ stage: 'Archived', stage_source: 'Asana', milestones: { listedOn: { on: '2026-01-05' } } })], [true, true, true, false]);
 const withLost = P.group([{ id: 'n', placeId: 'u', stage: 'Live', kind: 'sale' }], [{ id: 'n', place_id: 'u', stage: 'Live' }, lost, { id: 'o', place_id: 'u', stage: 'Sold' }]);
 check('a lost pitch is no past deal: it was never listed', withLost[0].history, 1);
 const lone = { id: 'n1', kind: 'sale', stage: 'Live' }, other = { id: 'z', placeId: 'q', kind: 'sale', stage: 'Live' };

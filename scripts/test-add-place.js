@@ -958,7 +958,7 @@ function part(n) {
     // a press made straight from the Address box lands, by mouse and by finger, though leaving the box asks something that moves the page
     for (const touch of [false, true]) {
       const how = touch ? 'a tap' : 'a click', hit = async q => { const b = await p.$eval(q, e => { e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); if (touch) await p.touchscreen.tap(b[0], b[1]); else { await p.mouse.move(b[0], b[1]); await p.mouse.down(); await p.waitForTimeout(80); await p.mouse.up(); } await p.waitForTimeout(150); };
-      const seat = async o => { t = await open(browser, Object.assign({ sw: ON_ALL, pitch: 'on:NYC,NJ,FL', member: NYC, buildings: BUILDINGS, places: PLACES, touch }, o)); p = t.page; await p.click('#apWhatPitch'); await p.selectOption('#apLead', { index: 1 }); };
+      const seat = async o => { t = await open(browser, Object.assign({ sw: ON_ALL, pitch: 'on:NYC,NJ,FL', member: NYC, buildings: BUILDINGS, places: PLACES, touch }, o)); p = t.page; if ((o || {}).member) await p.click('[data-mkt="NJ"]'); await p.click('#apWhatPitch'); await p.selectOption('#apLead', { index: 1 }); };
       await seat(); await p.focus('#apAddress'); await p.keyboard.type('1 Test'); await hit('#apSug button');
       check('pitch: ' + how + ' on a suggestion lands the first time', [await p.inputValue('#apAddress'), await text(p, '#apUnitAsk')], ['1 Test St', '']);
       await p.fill('#apAddress', ''); await p.focus('#apAddress'); await p.keyboard.type('235 Test Amsterdam'); await hit('#apWhatNew');
@@ -971,6 +971,21 @@ function part(n) {
         check('pitch: a press let go somewhere else is over, and the question comes', (await text(p, '#apUnitAsk')).slice(0, 25), 'Is 235 Test Columbus only');
       }
       check('pitch: ' + how + ': no errors', t.errors, []); await t.ctx.close();
+      // a box is reached with what the address held already in it
+      await seat(); await p.focus('#apAddress'); await p.keyboard.type('435 Test St Apt 12'); await hit('#apUnit'); await p.keyboard.type('12');
+      check('pitch: ' + how + ' into Unit, then the unit typed again: once', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit')], ['435 Test St', '12']);
+      // Add pressed straight from the Address box sends what the address says now
+      await p.fill('#apUnit', ''); await p.focus('#apUnit'); await p.fill('#apAddress', '99 Test Ave, Brooklyn, NY'); await p.focus('#apPitchOn'); const had = await townIn(p);
+      await p.click('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('435 Test St'); await hit('#apGo'); await p.waitForSelector('#apSteps');
+      check('pitch: ' + how + ' on Add straight from the address: the borough of the one before is not sent', [had, t.writes.map(w => [w.address, w.unit, w.town])], ['Brooklyn', [['435 Test St', null, null]]]); await t.ctx.close();
+      await seat({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null } });
+      await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.focus('#apLead'); const nj = await townIn(p);
+      await p.click('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('45 Test Ocean Ave'); await hit('#apGo');
+      check('pitch: ...and in New Jersey, where a sale needs its town, it stops and says so', [nj, await townIn(p), t.writes.length, (await goState(p))[0], !!(await text(p, '#apNeed'))], ['Rumson', '', 0, true, true]);
+      // a press on Add while it is off, and on the point person: the question still comes
+      await p.fill('#apTown', 'Rumson'); await p.focus('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('235 Test Amsterdam'); await hit('#apGo');
+      const offAdd = (await text(p, '#apUnitAsk')).slice(0, 26); await p.focus('#apAddress'); await p.keyboard.press('Control+A'); await p.keyboard.type('235 Test Columbus'); await hit('#apLead'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+      check('pitch: ' + how + ' on Add while it is off, or on the point person, brings the question', [offAdd, (await text(p, '#apUnitAsk')).slice(0, 25), t.writes.length], ['Is 235 Test Amsterdam only', 'Is 235 Test Columbus only', 0]); await t.ctx.close();
       await seat({ props: [deal({ id: 'op', stage: 'Pitch' })] }); await p.fill('#apUnit', '4A'); await p.focus('#apAddress'); await p.keyboard.type('1 Test St'); await p.waitForSelector('#apOpenIt');
       await p.route('**/workspace/job/**', r => r.fulfill({ contentType: 'text/html', body: '<h1>the listing</h1>' })); await hit('#apOpenIt'); await p.waitForTimeout(300);
       check('pitch: ' + how + ' on Open lands the first time', /\/job\/\?listing=slug-op$/.test(p.url()), true); await t.ctx.close();

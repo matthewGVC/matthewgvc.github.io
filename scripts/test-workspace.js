@@ -3239,7 +3239,7 @@ function part(n) {
       await t.ctx.close();
     }
     for (const [n, word] of [[5, 'Pitch '], [-5, 'Pitched ']]) {
-      const T = HR(''); T.properties[0].stage = 'Pitch'; T.properties[0].milestones = { pitchedOn: { on: plus(n), planned: n > 0 } };
+      const T = HR('', {}); T.properties[0].stage = 'Pitch'; T.properties[0].milestones = { pitchedOn: { on: plus(n), planned: n > 0 } };
       t = await open(browser, { path: '/workspace/jobs/', rows: T, members: [OWN], viewport: PH, folded: true }); p = t.page;
       await p.click('#grps button[data-v="pitch"]');
       const day = await p.evaluate(s => window.GVC_WS.fmtDay(s), plus(n)), said = await p.$eval('#list .rs[href*="100-example"]', e => e.textContent);

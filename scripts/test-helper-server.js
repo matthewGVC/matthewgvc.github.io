@@ -479,8 +479,8 @@ function req(method, p, headers, body) {
   let renders = 0, linkTries = 0;
   const pdb = { select: async (t, m) => t === 'properties' ? (ROWS[m.id] ? [ROWS[m.id]] : []) : (DOCS[m.property_id] ? [DOCS[m.property_id]] : []) };
   // files made back to back share one time on this PC (258 of 300 pairs, 2026-12-31), and only an older one is archived: builds are kept apart as real ones are
-  const piece = async (...a) => { await new Promise(r => setTimeout(r, 40)); return made(...a); };
-  const made = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
+  const apart = route => async (...a) => { await new Promise(r => setTimeout(r, 40)); return route(...a); };
+  const piece = apart((...a) => made(...a)), made = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
     render: async o => { renders++; return { pdf: Buffer.alloc(1024, 'x'), label: o.state.address + (o.state.unit ? ' ' + o.state.unit : ''), pages: 2 }; },
     driveLink: () => (++linkTries >= 3 ? 'https://drive.google.com/file/d/FILEID1234567/view' : null) });
   const cfgP = { siteBase: 'http://localhost:8080' };
@@ -688,7 +688,7 @@ function req(method, p, headers, body) {
       return D5[k] ? [D5[k]] : [];
     } };
     let drawn = [];
-    const p5 = pieceRoute({ db: db5, driveRoot: r5, today: () => '2026-10-22', sleep: async () => {},
+    const p5 = apart((...a) => made5(...a)), made5 = pieceRoute({ db: db5, driveRoot: r5, today: () => '2026-10-22', sleep: async () => {},
       render: async o => { drawn.push([o.tool, o.paper]); return { pdf: Buffer.alloc(2048, 'y'), pages: o.tool === 'brochure' ? 5 : 2 }; },
       driveLink: () => null });
     const e5 = b => p5(b, cfgP).then(() => null, e => [e.status, e.message]);

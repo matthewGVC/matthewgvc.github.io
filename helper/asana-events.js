@@ -121,6 +121,7 @@ async function checkEvents(o) {
   const log = o.log || (m => console.log(now.toISOString() + ' ' + m));
   ['looked', 'unheard', 'heard', 'restarted', 'named', 'old'].forEach(k => { next[k] = Object.assign({}, saved[k]); });
   const at = now.toISOString(), since = t => now.getTime() - Date.parse(t);
+  const leave = (project, sync) => { next.old[project] = (next.old[project] || []).concat({ sync, since: at }); };   // a place just left, read a while longer
   const restarted = [], byFeed = new Set();
   let deferred = 0, waitingSince = saved.plainWaiting || null;
   const failures = Number(saved.failures) || 0;
@@ -147,23 +148,25 @@ async function checkEvents(o) {
         token = r.sync;
         next[project] = r.sync;
         if (!r.more) {
-          if (fresh) { next.old[project] = { sync: r.sync, since: at }; next[project] = fresh; next.heard[project] = at; }
+          if (fresh) { leave(project, r.sync); next[project] = fresh; next.heard[project] = at; }
           break;
         }
       }
-      /* the place left a few minutes ago, for what was still on its way to it */
-      const old = saved.old && saved.old[project];
-      if (old && !(fresh && !expired)) {
-        delete next.old[project];
+      /* the places left a few minutes ago, for what was still on its way to them */
+      const left = (saved.old && saved.old[project]) || [], still = [];
+      for (const old of left) {
         let sync = old.sync, page = null;
-        for (let pages = 0; pages < MAX_PAGES && !(page && !page.more); pages++) {
-          page = await asana.events(project, sync);
-          if (page.expired) break;
-          page.events.forEach(e => { const g = taskOf(e); if (g) named.add(g); if (g && !found.has(g)) found.set(g, market); });
-          sync = page.sync;
-        }
-        if (page && !page.expired && since(old.since) < KEEP_OLD) next.old[project] = { sync, since: old.since };
+        try {
+          for (let pages = 0; pages < MAX_PAGES && !(page && !page.more); pages++) {
+            page = await asana.events(project, sync);
+            if (page.expired) break;
+            page.events.forEach(e => { const g = taskOf(e); if (g) named.add(g); if (g && !found.has(g)) found.set(g, market); });
+            sync = page.sync;
+          }
+        } catch (e) { if (stopFor(e)) throw e; page = null; }     // an extra: it never fails the check the place in use passed
+        if (!(page && page.expired) && since(old.since) < KEEP_OLD) still.push({ sync, since: old.since });
       }
+      next.old[project] = still.concat((next.old[project] || []).slice(left.length));
 
       /* and what the project itself says was modified, whether or not the feed named it */
       const looked = saved.looked && saved.looked[project];
@@ -183,7 +186,7 @@ async function checkEvents(o) {
         if (looked && !expired && !lately[g] && !unheard[g]) unheard[g] = at;
       });
       if (Object.keys(unheard).some(g => since(unheard[g]) >= QUIET_AFTER) && !(since(next.restarted[project]) < SAY_FOR)) {   // once an hour at most: the changes themselves are read either way
-        next.old[project] = { sync: next[project], since: at };
+        leave(project, next[project]);
         next[project] = (await asana.events(project, null)).sync;
         next.heard[project] = next.restarted[project] = at;
         next.unheard[project] = {};
@@ -230,12 +233,16 @@ async function checkEvents(o) {
     const n = Object.keys(out.gids).length;
     if (plain) await run({ kind: 'plain' });
     // a task Asana wouldn't give is only a warning to the read: the same tasks are asked for again on the next checks
-    const again = saved.again && saved.again.gids ? saved.again : { gids: {}, tries: 0 }, gids = Object.assign({}, again.gids, out.gids);
-    delete next.again;
+    const again = saved.again || {}, gids = Object.assign({}, out.gids);          // gid → { market, tries }
+    Object.keys(again).forEach(g => { gids[g] = gids[g] || again[g].market; });
+    next.again = {};
     if (Object.keys(gids).length) {
       const res = await run({ kind: 'events', gids });
-      const unread = ((res && res.report && res.report.warnings) || []).some(x => /could not be read/.test(String(x)));
-      if (unread && again.tries < AGAIN) next.again = { gids, tries: again.tries + 1 };
+      const unread = ((res && res.report && res.report.warnings) || []).map(String).filter(x => /could not be read/.test(x));
+      const told = Object.keys(gids).filter(g => unread.some(x => x.indexOf('(' + g + ')') !== -1));
+      // a warning can name the listing a step belongs to and not the step: then all of them are asked for again
+      const which = !unread.length ? [] : told.length >= unread.length ? told : Object.keys(gids);
+      which.forEach(g => { const tries = again[g] ? again[g].tries : 0; if (tries < AGAIN) next.again[g] = { market: gids[g], tries: tries + 1 }; });
     }
     delete next.failures; delete next.firstFailedAt; delete next.lastFailedAt;
     if (plain) { delete next.plainWaiting; next.lastPlainAt = now.toISOString(); }

@@ -19,11 +19,11 @@
 
   function make(o) {
     var D = global.GVC_DEV_EDIT, esc = o.esc, S = o.see, C = D.client(o.call, global.__stepPollMs), preview = !!(o.me && o.me.preview);
-    var st = { sw: null, asks: [], open: null, draft: {}, seen: {}, msg: {}, ok: {}, sure: false, busy: false, note: '' }, host = null;
+    var st = { sw: null, at: 0, asks: [], open: null, draft: {}, seen: {}, msg: {}, ok: {}, sure: false, busy: false, note: '' }, host = null;
     var age = function (iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : Date.now() - t; };
     var going = function (a) { return !!a && (a.status === 'waiting' || a.status === 'working'); };
     var locked = function (key) { var a = newest(key); return going(a) && age(a.asked_at) < D.WAIT_MS; };   // one ask at a time for each line; one that never came back lets go after ten minutes
-    var may = function (kind, market) { return !!market && S.can('startDev', market) && D.switchHas(st.sw, kind, market); };
+    var may = function (kind, market) { return !!market && S.can('startDev', market) && D.switchHas(st.sw, kind, market, st.at); };   // as it stood when it was read: the database refuses an ask once it is off
     var keyOf = function (a) { return a.kind === 'line' ? String(a.task_gid) : 'add'; };
     var newest = function (key) { return st.asks.filter(function (a) { return keyOf(a) === key; })[0] || null; };
     var rowOf = function (gid) { return o.rows().filter(function (r) { return String(r.asana_gid) === String(gid); })[0] || null; };
@@ -93,6 +93,8 @@
       if (shut) shut.open = true;
       if (x && ok) x.focus({ preventScroll: true });
     }
+    /* the reply to the button just pressed: also while they are still in its form */
+    function still(key) { return free() || st.open === key && global.document.activeElement.matches('.pe-form *'); }
     function to(sel) { var x = host && host.querySelector(sel); if (x) x.focus(); }
     function settled(a) {
       var key = keyOf(a), r = a.result || {}, line = rowOf(key), ok = free();
@@ -125,8 +127,8 @@
       delete st.msg[key]; delete st.ok[key]; st.note = '';
       if (bad) { st.msg[key] = esc(bad); o.redraw(); return land(key, true); }
       st.busy = true; o.redraw();
-      C.ask(kind, null, kind === 'line' ? key : null, value, seen).then(function (a) { st.busy = false; st.open = null; st.sure = false; st.asks.unshift(a); o.redraw(); land(key, true); follow(a); },
-        function (e) { st.busy = false; st.msg[key] = esc(D.said(e)); o.redraw(); land(key, true); });
+      C.ask(kind, null, kind === 'line' ? key : null, value, seen).then(function (a) { var ok = still(key); st.busy = false; if (st.open === key) { st.open = null; st.sure = false; } st.asks.unshift(a); o.redraw(); land(key, ok); follow(a); },
+        function (e) { var ok = still(key); st.busy = false; st.msg[key] = esc(D.said(e)); o.redraw(); land(key, ok); });
     }
     function saveLine(key) {
       var d = st.draft[key], was = st.seen[key], v = {}, seen = {};
@@ -171,7 +173,7 @@
     }
     function load() {
       return Promise.all([C.sw(), o.call('/rest/v1/dev_asks?kind=in.(line,newline)&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - DAY).toISOString()) + '&select=*&order=asked_at.desc&limit=100')]).then(function (r) {
-        st.sw = r[0]; st.asks = r[1] || [];
+        st.sw = r[0]; st.at = Date.now(); st.asks = r[1] || [];
         st.asks.filter(function (a) { return going(a) && age(a.asked_at) < D.WAIT_MS; }).forEach(follow);
       }, function () { /* unreadable: nothing to press */ });
     }

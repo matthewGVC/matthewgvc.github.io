@@ -21,7 +21,7 @@
   function call(p) { return global.GVC_PROPS.call(p); }
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function able(ctx) { return !!D() && ctx.table === 'dev_projects' && !!ctx.see && !ctx.row.archived_at && ctx.see.can('startDev', ctx.row.market || null); }
-  function may(ctx, kind) { return able(ctx) && st.row === ctx.row && st.read && D().switchHas(st.sw, kind, ctx.row.market); }
+  function may(ctx, kind) { return able(ctx) && st.row === ctx.row && st.read && D().switchHas(st.sw, kind, ctx.row.market, st.at); }   // as it stood when the page read it: a page left open keeps its controls and what is typed, and the database refuses an ask once it is off
   function tasks(ctx) { return (ctx.row.schedule || {}).tasks || []; }
   function task(ctx, gid) { return tasks(ctx).filter(function (t) { return String(t.gid) === String(gid); })[0] || null; }
   function age(iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : Date.now() - t; }
@@ -106,14 +106,28 @@
     }).join('');
   }
   function said(ctx) {
-    if (!able(ctx) || st.row !== ctx.row || !st.last) return '';
-    var a = st.last, r = a.result || {}, esc = ctx.esc, go = function (l) { return l.map(function (x) {
+    if (!able(ctx) || st.row !== ctx.row) return '';
+    return st.told.map(function (a) { return tellOf(ctx, a); }).join('');
+  }
+  /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
+  function news(ctx, a) {
+    var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
+    if (a.kind !== 'dates') return null;
+    var moved = (r.moved || []).filter(function (x) { var t = task(ctx, x.gid); return !t || !t.completed && (t.startOn || null) === (x.start || null) && (t.dueOn || null) === (x.due || null); });
+    var over = (r.overlap || []).filter(function (x) { var t = task(ctx, x.gid); return !t || !t.completed && !!due && !!(t.startOn || t.dueOn) && (t.startOn || t.dueOn) < due; });
+    return moved.length || over.length || r.unread ? { moved: moved, overlap: over } : null;
+  }
+  /* an answer is told until the next thing is done here; one with news about other steps stays, so a warning is never lost to a later answer */
+  function hush(ctx) { st.told = st.told.filter(function (a) { return !!news(ctx, a); }); }
+  function tell(ctx, b) { hush(ctx); st.told = [b].concat(st.told.filter(function (a) { return keyOf(a) !== keyOf(b); })); }
+  function tellOf(ctx, a) {
+    var r = a.result || {}, n = news(ctx, a) || { moved: [], overlap: [] }, esc = ctx.esc, go = function (l) { return l.map(function (x) {
       var t = task(ctx, x.gid), text = esc(x.name) + (x.due ? ', ' + esc(days(ctx, x)) : '');
       return t && !t.completed && may(ctx, 'dates') ? '<button class="linkq" type="button" data-date-go="' + esc(x.gid) + '">' + text + '</button>' : '<span>' + text + '</span>'; }).join(' '); };
     if (a.kind === 'house') return '';
     if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label) + '</div>';
-    return '<div class="st-said" role="status" tabindex="-1"><span>' + esc('Saved in Asana: ' + a.label + ', ' + days(ctx, r) + '.') + '</span>' + ((r.moved || []).length ? '<i class="dv-br"></i><span>Asana also moved:</span> ' + go(r.moved) : '') +
-      ((r.overlap || []).length ? '<i class="dv-br"></i><span>' + esc(a.label) + ' now overlaps:</span> ' + go(r.overlap) : '') + (r.unread ? '<span>The steps after it couldn\'t be checked. Look at them in Asana.</span>' : '') + '</div>';
+    return '<div class="st-said" role="status" tabindex="-1"><span>' + esc('Saved in Asana: ' + a.label + ', ' + days(ctx, r) + '.') + '</span>' + (n.moved.length ? '<i class="dv-br"></i><span>Asana also moved:</span> ' + go(n.moved) : '') +
+      (n.overlap.length ? '<i class="dv-br"></i><span>' + esc(a.label) + ' now overlaps:</span> ' + go(n.overlap) : '') + (r.unread ? '<span>The steps after it couldn\'t be checked. Look at them in Asana.</span>' : '') + '</div>';
   }
 
   /* ---------- what was done here since Asana was last read ---------- */
@@ -136,21 +150,22 @@
 
   function begin(ctx, redraw) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; };
-    var mine = st = { row: d, sw: null, rows: [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, last: kept.last || null, busy: kept.busy || false, houses: null, lines: null };
+    var mine = st = { row: d, sw: null, rows: [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, houses: null, lines: null };
     Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString()) + '&select=*&order=asked_at.desc&limit=100'),
       call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1'),
       nj ? call('/rest/v1/properties?or=(dev_project_id.eq.' + id + (d.house_listing_id ? ',id.eq.' + encodeURIComponent(d.house_listing_id) : '') + ')&select=id,side,stage,core,dev_project_id').then(null, none) : null,
       nj ? call('/rest/v1/dev_pipeline?dev_project_id=eq.' + id + '&select=lot,gone_at').then(null, none) : null]).then(function (r) {
       if (st !== mine) return;
       var from = Date.parse(((r[2] || [])[0] || {}).started_at);
-      mine.sw = r[0]; mine.rows = r[1] || []; mine.houses = r[3]; mine.lines = r[4]; mine.read = true;
+      mine.sw = r[0]; mine.rows = r[1] || []; mine.houses = r[3]; mine.lines = r[4]; mine.at = Date.now(); mine.read = true;
       if (mine.open && mine.open !== 'add' && !/^house/.test(mine.open)) { var t = task(ctx, mine.open); if (!t || t.completed) mine.open = null; }
       var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || isNewer(a)) && !(from > Date.parse(a.done_at)); }).reverse();
       fresh.forEach(function (a) {
         var key = keyOf(a), waited = (kept.rows || []).some(function (x) { return x.id === a.id && going(x); });   // it came back while the page was being read again
-        if (a.status === 'done') { lay(ctx, a); if (waited) { mine.last = a; if (mine.open !== key) delete mine.draft[key]; } }
+        if (a.status === 'done') { lay(ctx, a); if (waited) { tell(ctx, a); if (mine.open !== key) delete mine.draft[key]; } }
         else if (waited && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
       });
+      unread(ctx, mine.open);
       if (fresh.length && JP.redraw) JP.redraw(); else redraw();
       mine.rows.filter(function (a) { return going(a) && age(a.asked_at) < D().WAIT_MS; }).forEach(function (a) { follow(ctx, redraw, a); });
     }, function () { /* unreadable: nothing to press, and the schedule reads as Asana was last read */ });
@@ -170,7 +185,7 @@
       if (!b) return redraw();   // ten minutes: standing() says to check Asana
       mine.rows = mine.rows.map(function (x) { return x.id === b.id ? b : x; });
       var key = keyOf(b);
-      if (b.status === 'done') { mine.last = b; if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
+      if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
       redraw(); land(key, ok);
     });
@@ -181,7 +196,9 @@
     if (!was || !old || ((was.start || null) === old.start && (was.due || null) === old.due)) { st.draft[key] = dates(t); st.seen[key] = dates(t); }
   }
   /* may an answer that comes later take the focus? Asked before the page is drawn again, which drops it: only when nobody is anywhere else */
-  function free() { var on = global.document.activeElement; return !on || on === global.document.body || on.tagName === 'H2' || on.matches('.st-line,.st-said'); }
+  function free() { var on = global.document.activeElement; return !on || on === global.document.body || on.tagName === 'H2' || on.matches('.st-line[data-dv],.st-said'); }   // step-ask.js's question is somewhere
+  /* the reply to the button just pressed, slow or not: also while they are still in its form, or on the card's own button, where the focus went as the form was drawn again */
+  function still(key) { var on = global.document.activeElement; return free() || st.open === key && on.matches('.dv-form *,#schedCard .cz-btn'); }
   /* the button that was pressed is gone: a keyboard or a screen reader goes on from what was said about it */
   function land(key, ok) {
     var x = global.document.querySelector(key ? '#schedCard [data-dv="' + CSS.escape(key) + '"]' : '#schedCard .st-said');
@@ -190,13 +207,13 @@
   function send(ctx, redraw, key, kind, gid, value, seen) {
     if (st.busy || preview(ctx)) return;
     var bad = D().problem(kind, value, ctx.W.today());
-    st.last = null; delete st.msg[key];
+    hush(ctx); delete st.msg[key];
     if (bad) { st.msg[key] = bad; redraw(); return land(key, true); }
     var mine = st; st.busy = true; redraw();
     client().ask(kind, ctx.row.id, gid, value, seen).then(function (a) {
-      if (st !== mine) { st.busy = false; st.open = null; st.again = true; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
-      mine.busy = false; mine.open = null; mine.rows.unshift(a); redraw(); land(key, true); follow(ctx, redraw, a);
-    }, function (e) { st.busy = false; st.msg[key] = D().said(e); redraw(); land(key, true); });
+      if (st !== mine) { st.busy = false; if (st.open === key) st.open = null; st.again = true; if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile, perhaps before this ask: read it once more
+      var ok = still(key); mine.busy = false; if (mine.open === key) mine.open = null; mine.rows.unshift(a); redraw(); land(key, ok); follow(ctx, redraw, a);   // another step's form opened meanwhile stays
+    }, function (e) { var ok = still(key); st.busy = false; st.msg[key] = D().said(e); redraw(); land(key, ok); });
   }
 
   function wire(card, ctx, redraw, show) {
@@ -209,14 +226,14 @@
     var openDates = function (gid, clear) {
       var t = task(ctx, gid); if (!t || locked(gid)) return;
       if (st.open === gid) return shut();
-      st.open = gid; st.last = null; delete st.msg[gid];
+      st.open = gid; hush(ctx); delete st.msg[gid];
       unread(ctx, gid);
       show(gid, clear); redraw(); to(t.milestone ? '#dvDue' : '#dvStart');
     };
     each('[data-date]', function (b) { b.addEventListener('click', function () { openDates(b.dataset.date); }); });
     each('[data-date-go]', function (b) { b.addEventListener('click', function () { if (locked(b.dataset.dateGo)) return; st.open = null; openDates(b.dataset.dateGo, true); }); });
     each('[data-dv-no]', function (b) { b.addEventListener('click', shut); });
-    if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); st.open = 'add'; st.last = null; st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
+    if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); st.open = 'add'; hush(ctx); st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
     each('[data-house]', function (b) { b.addEventListener('click', function () { st.open = 'house' + b.dataset.house; delete st.msg[st.open]; redraw(); to('[data-dv-no]'); }); });
     // what is typed is kept as it is typed: a redraw draws it again
     [['#dvStart', 'start'], ['#dvDue', 'due'], ['#dvName', 'name'], ['#dvPlace', 'place']].forEach(function (x) {

@@ -32,13 +32,15 @@
   });
 
   /* ---------- focus ----------
-     A redraw replaces the control a person is on. of() notes which one it is (its id, else the data attribute that names it) and its card;
-     back() returns to it, else to the card's own button or title. It never takes the focus from something that holds it. */
+     A redraw replaces the control a person is on. of() notes which one it is (its id, else the data attribute that names it, else a link's address) and its card;
+     back() returns to it, and to the place in a box being typed in, else to the card's own button or title. It never takes the focus from something that holds it. */
   function of(el) {
     if (!el || !el.closest || el === doc.body) return null;
     var sel = el.id ? '#' + CSS.escape(el.id) : '', card = el.closest('.card[id]');
     if (!sel) [].some.call(el.attributes, function (a) { if (/^data-/.test(a.name) && a.value) sel = '[' + a.name + '="' + CSS.escape(a.value) + '"]'; return !!sel; });
-    return { sel: sel, card: card ? card.id : '' };
+    if (!sel && el.tagName === 'A' && el.getAttribute('href')) sel = 'a[href="' + CSS.escape(el.getAttribute('href')) + '"]';
+    if (!sel) [].some.call(el.attributes, function (a) { if (/^data-/.test(a.name)) sel = el.tagName + '[' + a.name + ']'; return !!sel; });   // a Cancel, named by a bare attribute
+    return { sel: sel, card: card ? card.id : '', el: el };
   }
   var waits = '', late = null;
   function wait(card) { waits = card; late = null; }
@@ -49,10 +51,11 @@
     var card = note.card && doc.getElementById(note.card);
     if (!card && note.card && note.card === waits) { late = note; return; }
     var can = function (e) { return e && !e.disabled && e.getClientRects().length ? e : null; };
-    var to = can(note.sel && (card || doc).querySelector(note.sel)) || can(card && card.querySelector('.cz-btn')) || can(card ? card.querySelector('h2') : doc.querySelector('#moreMenu > summary'));
+    var same = can(note.sel && (card || doc).querySelector(note.sel)), to = same || can(card && card.querySelector('.cz-btn')) || can(card ? card.querySelector('h2') : doc.querySelector('#moreMenu > summary'));
     if (!to) return;
     if (to.tagName === 'H2' && !to.hasAttribute('tabindex')) to.setAttribute('tabindex', '-1');
     to.focus({ preventScroll: true });
+    var was = note.el; try { if (same && was && was !== to && to.value === was.value && typeof was.selectionStart === 'number') to.setSelectionRange(was.selectionStart, was.selectionEnd); } catch (e) { /* a box with no place in its text */ }
   }
 
   JP.held = { of: of, back: back, wait: wait, came: came };

@@ -30,7 +30,7 @@
   // kept across redraws. shut: phase name → folded, once a person has chosen
   var view = { mode: 'gantt', status: 'all', section: '', q: '', shut: {} };
   var FINISHED = '__finished', LOOSE = 3;
-  var upgrades = false, linking = false, allLines = false;
+  var upgrades = false, linking = false, allLines = false, pasted = null;   // pasted: a budget sheet's link, half typed, kept while the page is drawn again
 
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
   // a day in this year but half a year away or more says its year: "13 Jan" in December reads as next month
@@ -203,7 +203,7 @@
   /* ---------- Budget: each line's spending against its estimate ---------- */
   function linkForm(ctx, again) {
     return '<form class="blink" id="budgetLink"><label for="budgetSheet">Pro-forma sheet link</label><div><input class="inp" id="budgetSheet" type="text" inputmode="url" autocomplete="off" required placeholder="https://docs.google.com/spreadsheets/d/…"' +
-      ' value="' + ctx.esc(again ? 'https://docs.google.com/spreadsheets/d/' + ctx.budget.sheet_id + '/edit' : '') + '">' +
+      ' value="' + ctx.esc(pasted && pasted.id === ctx.row.id ? pasted.v : again ? 'https://docs.google.com/spreadsheets/d/' + ctx.budget.sheet_id + '/edit' : '') + '">' +
       '<button class="b primary sm" type="submit">' + (again ? 'Save' : 'Link sheet') + '</button>' + (again ? '<button class="b sm" type="button" id="budgetCancel">Cancel</button>' : '') + '</div>' +
       '<p class="soft">The sheet must open in Matt\'s Google account. Only its Hard Costs table and its expense tab are read.</p>' +
       '<p class="fmsg" id="budgetMsg" role="alert"></p></form>';
@@ -280,7 +280,7 @@
       : P.call('/rest/v1/dev_budgets', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(body) });
     return req.then(function (rows) {
       if (!rows || !rows.length) throw new Error('Someone changed this budget meanwhile. Reload the page and try again.');
-      linking = false;
+      linking = false; pasted = null;
       return P.call('/rest/v1/changes', { method: 'POST', body: JSON.stringify({ dev_project_id: r.id, field: 'budget_sheet', old_value: old ? old.sheet_id : null,
         new_value: id, note: old ? 'Budget sheet changed.' : 'Budget sheet linked.', source: 'Matt' }) }).then(JP.reload, function (e) {
         return JP.reload().then(function () { var m = global.document.getElementById('actMsg'); if (m) m.textContent = 'Saved, but the change log didn\'t save (' + e.message + ').'; });
@@ -337,8 +337,9 @@
       card.querySelectorAll('[data-up]').forEach(function (b) { b.addEventListener('click', function () { upgrades = b.dataset.up === '1'; redrawBudget(); }); });
       if ($('budgetAll')) $('budgetAll').addEventListener('click', function () { allLines = !allLines; redrawBudget(); });
       if ($('budgetChange')) $('budgetChange').addEventListener('click', function () { linking = true; redrawBudget(); $('budgetSheet').focus(); });
-      if ($('budgetCancel')) $('budgetCancel').addEventListener('click', function () { linking = false; redrawBudget(); $('budgetChange').focus(); });
+      if ($('budgetCancel')) $('budgetCancel').addEventListener('click', function () { linking = false; pasted = null; redrawBudget(); $('budgetChange').focus(); });
       var form = $('budgetLink');
+      if (form) $('budgetSheet').addEventListener('input', function (e) { pasted = { id: ctx.row.id, v: e.target.value }; });
       if (form) form.addEventListener('submit', function (e) {
         e.preventDefault();
         var id = sheetIdOf($('budgetSheet').value);

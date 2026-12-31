@@ -37,10 +37,10 @@ revoke all on public.dev_asks from anon, authenticated;
 grant select, update on public.dev_asks to authenticated;
 drop policy if exists "askers read dev asks" on public.dev_asks;
 create policy "askers read dev asks" on public.dev_asks for select to authenticated
-  using (public.may_start_dev(market) or (select public.member_role()) = 'helper');
+  using (public.may_start_dev(market) or public.member_role() = 'helper');
 drop policy if exists "helper works dev asks" on public.dev_asks;
 create policy "helper works dev asks" on public.dev_asks for update to authenticated
-  using ((select public.member_role()) = 'helper') with check ((select public.member_role()) = 'helper');
+  using (public.member_role() = 'helper') with check (public.member_role() = 'helper');
 
 -- a date as the pages write it: null for blank, an exception for anything that is not a real day in range
 create or replace function public.dev_ask_day(p jsonb) returns date

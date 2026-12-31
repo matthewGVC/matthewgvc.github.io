@@ -47,7 +47,8 @@
     RSD: 'RIVERSIDE DRIVE',
     CPW: 'CENTRAL PARK WEST',
     CPS: 'CENTRAL PARK SOUTH',
-    SPS: 'SUTTON PLACE SOUTH'
+    SPS: 'SUTTON PLACE SOUTH',
+    PPW: 'PROSPECT PARK WEST'
   };
 
   /* single-word abbreviations */

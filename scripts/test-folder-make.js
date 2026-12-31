@@ -237,7 +237,48 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     // the building folder is named differently: never a second building folder
     const root = drive([NYB + '/153 East 57th/8F']), T = baseTables(), before = tree(root);
     const r = await run(root, T, { market: 'NYC', address: '153 E57', unit: '9K' });
-    check('an NYC building under another name stops it, naming that folder (never a second building)', [r.req.status, /153 East 57th/.test(r.req.message || '') && /rename it first/.test(r.req.message || ''), newOnes(before, tree(root))], ['failed', true, []]);
+    check('an NYC building under another spelling is used (never a second building)', [r.req.status, r.req.result && r.req.result.path, newOnes(before, tree(root)).filter(x => x.split('/').length <= 5)], ['done', NYB + '/153 East 57th/9K', [NYB + '/153 East 57th/9K/']]);
+    // every way the team shortens a street, long typed with the short folder there, and the other way round
+    const got = [], want = [];
+    for (const [long, short] of [['565 West End Avenue', '565 WEA'], ['210 Riverside Drive', '210 RSD'], ['200 Riverside Boulevard', '200 RSB'], ['106 Central Park South', '106 CPS'], ['415 Central Park West', '415 CPW'],
+      ['404 Park Avenue South', '404 PAS'], ['200 East End Avenue', '200 EEA'], ['36 Sutton Place South', '36 SPS'], ['160 Prospect Park West', '160 PPW'], ['104 East 37th Street', '104 E37'], ['310 West 99th Street', '310 W99'], ['1050 Fifth Avenue', '1050 Fifth'], ['1050 Park Avenue', '1050 Park']])
+      for (const [typed, there] of [[long, short], [short, long]]) {
+        const rs = drive([NYB + '/' + there + '/10E/Photos']), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+        got.push([typed, x.req.status, newOnes(bs, tree(rs)).filter(y => y.split('/').length <= 5)]);
+        want.push([typed, 'done', [NYB + '/' + there + '/3G/']]);
+      }
+    check('NYC: long and short spellings of one building share its folder', got, want);
+    // not this building: another street, a street type that differs, a folder that also names a unit or a second address
+    const no = [];
+    for (const [typed, there] of [['106 Central Park West', '106 CPS'], ['132 East 65th Street', '132A E65'], ['200 Riverside Drive', '200 RSB']]) {
+      const rs = drive([NYB + '/' + there + '/10E']), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+      no.push([x.req.status, x.req.result && x.req.result.path]);
+    }
+    check('NYC: a building with no folder still gets one under its own name', no, ['106 Central Park West', '132 East 65th Street', '200 Riverside Drive'].map(a => ['done', NYB + '/' + a + '/3G']));
+    const stops = [];
+    for (const [typed, there] of [['1050 Park Place', ['1050 Park']], ['404 Park Avenue', ['404 PAS']], ['220 Madison Street', ['220 Madison']], ['59 Fourth Street', ['59 Fourth', '59 Fourth Ave']], ['565 West End Avenue', ['565 WEA (old)']], ['238 East 58th Street', ['238 E58 - 7']], ['30 West 60th Street', ['30 W60 - 345 W58 - Coliseum Park']], ['115 4th Ave', ['115 Fourth', '115 Fourth Avenue']], ['225 East 74th Street', ['225 E74', '225 E74 (1)']]]) {
+      const rs = drive(there.map(n => NYB + '/' + n + '/10E')), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit: '3G' });
+      stops.push([typed, x.req.status, there.length < 2 || typed === '59 Fourth Street' || there.every(n => x.req.message.indexOf(n) !== -1), newOnes(bs, tree(rs))]);
+    }
+    check('NYC: a folder that may be another building, or two for one building, still stops and nothing is made', stops, ['1050 Park Place', '404 Park Avenue', '220 Madison Street', '59 Fourth Street', '565 West End Avenue', '238 East 58th Street', '30 West 60th Street', '115 4th Ave', '225 East 74th Street'].map(a => [a, 'failed', true, []]));
+    // an apartment folder with a word after the unit, in a building found under another spelling: asked about, never doubled
+    const near = [];
+    for (const [typed, there, unit] of [['565 West End Avenue', '565 WEA/3G Smith', '3G'], ['200 Riverside Boulevard', '200 RSB/35E - Smith', '35E'], ['565 West End Avenue', '565 WEA/3GH', '3G']]) {
+      const rs = drive([NYB + '/' + there + '/Photos']), bs = tree(rs), x = await run(rs, baseTables(), { market: 'NYC', address: typed, unit });
+      near.push([x.req.status, x.req.status === 'done' || x.req.message.indexOf(NYB + '/' + there) !== -1, newOnes(bs, tree(rs)).filter(y => y.split('/').length <= 5).length]);
+    }
+    check('NYC: a unit folder with more in its name stops; another unit does not', near, [['failed', true, 0], ['failed', true, 0], ['done', true, 1]]);
+    // the night's scan makes folders with nobody asking: another spelling is never sure enough for it
+    const sure = [];
+    for (const label of ['565 West End Avenue - 3G', '565 WEA - 3G', '115 4th Ave - 3G']) {
+      const D = FW.driveLister(drive([NYB + '/565 WEA/3G Smith', NYB + '/115 Fourth', NYB + '/115 Fourth Avenue']));
+      const w = await FW.wouldGoFor({ id: 'p', market: 'NYC', label, stage: 'Prep', kind: 'sale', core: { address: label.split(' - ')[0], unit: '3G' }, scan: { candidateAiAt: '2026-12-10T00:00:00Z' } }, null, D, new Date('2026-12-11T00:00:00Z'));
+      sure.push([w.certain, w.why]);
+    }
+    check('scan: a building found under another spelling, or two for one building, is never made by itself', [sure[0], sure[2]], [[false, 'The building\'s folder is spelled another way: 565 WEA.'], [false, 'This building has more than one folder: 115 Fourth and 115 Fourth Avenue.']]);
+    // the exact name wins over another spelling beside it
+    const rx = drive([NYB + '/962 Park/1A', NYB + '/962 Park Ave/2A']), x2 = await run(rx, baseTables(), { market: 'NYC', address: '962 Park Ave', unit: '3G' });
+    check('NYC: a folder with the very name typed is used, whatever is beside it', [x2.req.status, x2.req.result.path], ['done', NYB + '/962 Park Ave/3G']);
     // the sixth similar hit past the cap fails safe
     const names = ['153 E57', '153 East 57', '153 E 57th', '153 East 57th St', '153 E57 St', '153 East 57th Street', '153 E. 57th St'];
     const root2 = drive(names.map(n => NYB + '/' + n)), T2 = baseTables(), b2 = tree(root2);
@@ -637,7 +678,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const PERSON = ROSTER.rosterInitials().JG, S = AW.START_SAY, PPF = '🧑‍💼 Point Person', DF = '🛜 Google Drive Link';
     const opts = (id, names) => names.map((n, i) => ({ gid: id + i, name: n, enabled: true }));
     const FIELDS = () => [
-      { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List']) },
+      { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List', 'Lead']) }, { gid: 'fH', name: '🗓️ Pitch', resource_subtype: 'date' },
       { gid: 'fD', name: 'Deal Side', resource_subtype: 'enum', enum_options: opts('d', ['List Side', 'Direct', 'Buy Side', 'Landlord']) },
       { gid: 'fR', name: 'Sale/Rent', resource_subtype: 'enum', enum_options: opts('r', ['For Sale', 'For Rent']) },
       { gid: 'fT', name: '📍 State', resource_subtype: 'enum', enum_options: opts('t', ['New York', 'New Jersey', 'Florida']) },
@@ -649,7 +690,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const call = async (method, p, body) => {
         calls.push([method, p.split('?')[0], body || null]);
         if (/custom_field_settings/.test(p)) return FIELDS().map(f => ({ custom_field: f }));
-        if (/\/sections/.test(p)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }];
+        if (/^\/sections\/[^/]+\/tasks/.test(p)) return ((o.open || {})[p.split('/')[2]] || []);
+        if (/\/sections/.test(p)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }, { gid: 'sec0', name: '🟠 Leads' }];
         if (method === 'POST') { if (o.post) return o.post(body); const g = 'g-new' + (seq ? seq : ''); seq++; tasks[g] = { gid: g, custom_fields: [{ gid: 'fL', name: DF, resource_subtype: 'text', text_value: null }] }; return { gid: g }; }
         if (method === 'PUT') return {};
         if (/\/subtasks/.test(p)) return [];
@@ -707,6 +749,53 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('listing: the sync is asked for that one task, in its market, once', w.sync.calls, [['g-new', 'NYC']]);
       check('listing: step 5 links the folder to the new listing\'s row, with a change line', [prop.drive_folder, prop.folder_state, T.changes.filter(c => c.property_id === prop.id).map(c => [c.field, c.new_value])], [NYB + '/1 Test St/4A', 'linked', [['drive_folder', NYB + '/1 Test St/4A']]]);
       check('listing: no property_id is ever put on the request, and no rename, remove or move ran', [q.property_id, forbidden], [null, []]);
+    }
+    // ---- a pitch (0072): one task in Leads and its row, and never a folder
+    {
+      const P = x => REQ(Object.assign({ pitch: true, pitch_on: '2027-01-05' }, x || {}));
+      const lead = (gid, name, x) => Object.assign({ gid, name, completed: false, custom_fields: [{ name: 'Deal Side', display_value: 'List Side' }, { name: 'Sale/Rent', display_value: 'For Sale' }] }, x || {});
+      const T = tables(), fake = asanaFake(), root = drive(), before = tree(root), r = await go(P(), T, fake, null, root), d = ((fake.posts()[0] || [])[2] || { data: { memberships: [{}], custom_fields: {} } }).data;
+      check('pitch: one task in Leads with the Lead status and its day, its row, done', [r.req.status, r.req.step, r.req.listing_id === (T.properties[0] || {}).id, fake.posts().length, d.name, d.memberships[0].section, d.custom_fields.fS, d.custom_fields.fH, r.req.message],
+        ['done', 'listing', true, 1, '1 Test St - 4A', 'sec0', 's2', { date: '2027-01-05' }, null]);
+      check('pitch: no folder is made and none is named, on the drive, the row or the task', [newOnes(before, tree(root)), r.req.result.path, T.properties[0].drive_folder, d.custom_fields.fL, fake.puts().length, T.places.length], [[], undefined, null, undefined, 0, 0]);
+      const off = [];
+      for (const sw of [{ on: false }, { on: true, markets: ['NYC'], pitch: false }, { on: true, markets: ['NJ'] }]) {
+        const f = asanaFake(), rt = drive(), was = tree(rt), q = await go(P(), tables(), f, { listing: { switch: () => sw } }, rt); off.push([q.req.status, q.req.message, f.calls.length, newOnes(was, tree(rt)).length]);
+      }
+      check('pitch: switched off, off for a pitch, or not on in the market: it fails and nothing is made, never a folder in its place', off,
+        [['failed', S.pitchOff, 0, 0], ['failed', S.pitchOff, 0, 0], ['failed', 'Adding a pitch is not on for this market. Nothing was made.', 0, 0]]);
+      const ls = asanaFake(), lr = await go(REQ(), tables(), ls, { listing: { switch: () => ({ on: true, markets: ['NYC'], pitch: false }) } });
+      check('pitch: its own word off leaves a new listing as it was', [lr.req.status, ls.posts().length], ['done', 1]);
+      const has = async (q, x) => { const T2 = tables(), f = asanaFake(x && x.asana), rt = drive(), was = tree(rt); Object.assign(T2, (x && x.T) || {}); const z = await go(q, T2, f, null, rt); return [z.req.status, z.req.message, z.req.task_gid, f.posts().length, newOnes(was, tree(rt)).length]; };
+      const row = stage => ({ properties: [{ id: 'px', asana_gid: 'gx', market: 'NYC', side: 'list', stage, kind: 'sale', place_id: null, drive_folder: null, folder_state: 'unlinked', version: 1, core: { address: '1 Test Street', unit: '4A' } }] });
+      check('pitch: the home is a pitch here already, or a listing already: said in words, nothing made', [await has(P(), { T: row('Pitch') }), await has(P(), { T: row('Live') }), await has(REQ(), { T: row('Pitch') })],
+        [['failed', S.pitch, null, 0, 0], ['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0, 0]]);
+      check('pitch: a task made in Leads by hand a moment ago, not read yet, is taken, spelled another way too', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test Street - 4A')] } } })], [['done', null, 'gl', 0, 0]]);
+      check('pitch: never beside one it can\'t read: the unit unmarked, or its sides blank', [await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St 4A')] } } }), await has(P(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A', { custom_fields: [] })] } } })],
+        [['failed', S.unclear, null, 0, 0], ['failed', S.unclear, null, 0, 0]]);
+      const side = v => ({ custom_fields: [{ name: 'Deal Side', display_value: v[0] }, { name: 'Sale/Rent', display_value: v[1] }] });
+      check('pitch: another unit, a buyer\'s, a rental, a [Duplicate] and a finished one are passed by', [await has(P(), { asana: { open: { sec0: [lead('a', '1 Test St - 9Z'), lead('b', '1 Test St - 4A', side(['Buy Side', 'For Sale'])), lead('c', '1 Test St - 4A', side(['Landlord', 'For Rent'])), lead('d', '1 Test St - 4A [Duplicate]'), lead('e', '1 Test St - 4A', { completed: true })] } } })],
+        [['done', null, 'g-new', 1, 0]]);
+      check('pitch and listing never make one home twice: a pitch stops at a task in In Prep, a listing at one in Leads', [await has(P(), { asana: { open: { sec1: [lead('gp', '1 Test St - 4A')] } } }), (await has(REQ(), { asana: { open: { sec0: [lead('gl', '1 Test St - 4A')] } } })).slice(0, 4)],
+        [['failed', S.taken, null, 0, 0], ['failed', S.pitch, null, 0]]);
+      check('pitch: a hundred open leads is too many to be sure: nothing is sent', (await has(P(), { asana: { open: { sec0: Array.from({ length: 100 }, (_, i) => lead('n' + i, (i + 10) + ' Elm St')) } } })).slice(0, 4), ['failed', S.crowded, null, 0]);
+      // no answer from Asana: never said to be added, and asking again finds the first task
+      const T3 = tables(), f3 = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 503'), { status: 503 }); } }), at = SYSNEW(), a = await go(P({ asked_at: at }), T3, f3);
+      const f4 = asanaFake({ open: { sec0: [lead('first', '1 Test St - 4A')] } }), b = await go(P({ asked_at: at }), T3, f4), f5 = asanaFake();
+      T3.folder_requests.pop(); T3.properties.length = 0; const c = await go(P({ asked_at: at }), T3, f5);
+      check('pitch: no answer: it says so and is not marked added', [a.req.status, a.req.message, a.req.step], ['failed', S.maybe, 'sending']);
+      check('pitch: asked again: the first task is found and taken; while it isn\'t there yet, nothing is sent', [b.req.status, b.req.task_gid, f4.posts().length, c.req.status, c.req.message, f5.posts().length], ['done', 'first', 0, 'failed', 'Look in Asana for this pitch\'s task before trying again. Ask Matt.', 0]);
+      const no = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 400'), { status: 400 }); } }), n = await go(P(), tables(), no);
+      check('pitch: plainly refused: back to no step, never "folder"', [n.req.status, n.req.message, n.req.step], ['failed', S.refused, null]);
+      // Asana refuses the Point Person alone: the pitch is added once and the request says who to add; so when its row comes later, too
+      const noPerson = () => { let n = 0; return asanaFake({ post: b => { if ('fP' in b.data.custom_fields) throw Object.assign(new Error('Asana answered 400'), { status: 400 }); return { gid: 'g-new' + (n++ || '') }; } }); };
+      const TP = tables(), fp = noPerson(), rp = await go(P(), TP, fp), TQ = tables(), fq = noPerson(), rq = await go(P(), TQ, fq, { sync: { nothing: true } }), kept = (rq.req.result || {}).pointLeftOut;
+      TQ.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await rq.m.finishTasks(); guard.on = false;
+      check('pitch: Asana refuses only the point person: added once, done, and the person to add is named', [rp.req.status, rp.req.step, rp.req.message, rp.req.result.pointLeftOut, TP.properties.length, fp.posts().length], ['done', 'listing', null, PERSON, 1, 2]);
+      check('pitch: and still named when its row comes later', [kept, TQ.folder_requests[0].status, TQ.folder_requests[0].result.pointLeftOut, fq.posts().length], [PERSON, 'done', PERSON, 2]);
+      const T6 = tables(), f6 = asanaFake(), slow = await go(P(), T6, f6, { sync: { nothing: true } }), was6 = [slow.req.status, slow.req.step];
+      T6.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await slow.m.finishTasks(); guard.on = false;
+      const q6 = T6.folder_requests[0]; check('pitch: its row comes later: it waits at the task, then is done with that row, with no folder and no second task', [was6, q6.status, q6.step, q6.listing_id, f6.posts().length, T6.properties[0].drive_folder], [['working', 'task'], 'done', 'listing', 'px', 1, null]);
     }
     // ---- with the folder switch on, the Drive link goes in the create call and is not filled again
     {
@@ -993,7 +1082,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const held = await go2([earlier({ place_id: 'here' }), earlier({ id: 'nb', asana_gid: 'gnb', core: { address: '1 Test St', unit: '9Z' } })], FILES);
       check('another home is linked to the same folder', stop(held), ['failed', 'This folder holds other homes too: ' + HOME + '. Nothing was made. Ask Matt to make this one by hand.', [], 0]);
       const live = await go2([earlier({ stage: 'Live', core: { address: '1 Test Street', unit: 'Apt 4A' } })], FILES), pitchSt = await go2([earlier({ stage: 'Pitch', core: { address: '1 Test Street', unit: '4A' } })], FILES);
-      check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.taken]);
+      check('a live listing under another spelling, which the sync would miss: it already exists', [stop(live), stop(pitchSt)[1]], [['failed', S.taken, [], 0], S.pitch]);
       // the unit typed in the address: the same home, so never a second listing, task or folder (2026-12-27)
       const here = () => [earlier({ stage: 'Live', core: { address: '1 Test St', unit: '4A' } })], typed = [];
       for (const a of ['1 Test St #4A', '1 Test St, #4A', '1 Test St - 4A', '1 Test St Apt 4A', '1 Test St, Residence 4A', '1 Test St 4A']) typed.push(stop(await go2(here(), FILES, { address: a, unit: null })));
@@ -1080,7 +1169,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     {
       const cf = countFile(), T = tables(), f1 = asanaFake(); fs.writeFileSync(cf, JSON.stringify({ day: require('../helper/fub/counts.js').nyDay(new Date()), n: 10 }));
       const r = await go(REQ(), T, f1, { listing: { countFile: cf } });
-      check('daily cap: at ten the request fails in those words, after its folder (the folder is made), with the step at folder and nothing posted', [r.req.status, r.req.message, r.req.step, f1.posts().length], ['failed', 'Ten listings were started today. Ask Matt.', 'folder', 0]);
+      check('daily cap: at ten the request fails in those words, after its folder (the folder is made), with the step at folder and nothing posted', [r.req.status, r.req.message, r.req.step, f1.posts().length], ['failed', 'Ten listings and pitches were started today. Ask Matt.', 'folder', 0]);
       const T2 = tables(), f2 = asanaFake(), r2 = await go(REQ({ market: 'FL', address: '5 Palm Way' }), T2, f2, { listing: { switch: () => ({ on: true, markets: ['NYC'] }) } });
       check('market: a market the file does not name is a folder only: no step, no task, no sync, ending "not on for this market"', [r2.req.status, r2.req.step, r2.req.task_gid, r2.req.listing_id, r2.req.message, f2.calls.length, T2.properties.length], ['done', null, null, null, 'The listing was not started: starting listings is not on for this market.', 0, 0]);
       const T3 = tables(), f3 = asanaFake(), r3 = await go(REQ(), T3, f3, { listing: { switch: () => ({ on: false, markets: [] }) } });

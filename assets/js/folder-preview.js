@@ -3,11 +3,13 @@
    (stage 9). The name and path are the rule's own (naming.js, place-folder.js, markets.js), the same ones
    the desktop uses to make the folder, so the preview and the result agree.
 
-     GVC_FOLDER_PREVIEW.of({ market, type, address, unit, town, name })
+     GVC_FOLDER_PREVIEW.of({ market, type, address, unit, town, name, folders })
          → { name, path, needsTown, why, text }
            type 'resale' | 'rental'; name the place's name by the rule ("153 E57 - 8F", "84 Diane Dr (Rental)");
            needsTown true when this market files a Sale under its town (NJ) and none was given;
            path null, with why in plain words, when the folder can't be told yet;
+           folders (optional): Drive folders other listings are linked to. In New York, when they show this building's
+           folder under another spelling, the path is in that one, as the desktop would put it;
            text "This makes <path>, with Photos, Photos/1 Raw and Floorplan inside."
      GVC_FOLDER_PREVIEW.townRequired(market, type) → true for a Sale where markets.js says needsTownFolder
      GVC_FOLDER_PREVIEW.STARTER_WORDS              → "Photos, Photos/1 Raw and Floorplan"
@@ -35,6 +37,19 @@
     return !!(m && m.needsTownFolder && type !== 'rental');
   }
 
+  function inOwnBuilding(o, name, path) {
+    if (!MK.get(o.market).buildingFolders) return path;
+    var root = MK.folders(o.market).resale + '/', rest = path.slice(root.length).split('/'), names = [];
+    (o.folders || []).forEach(function (f) {
+      var p = String(f || '').replace(/\\/g, '/');
+      if (p.indexOf(root) !== 0) return;
+      var b = p.slice(root.length).split('/')[0];
+      if (b && names.indexOf(b) === -1) names.push(b);
+    });
+    rest[0] = PF.buildingAmong(names, name) || rest[0];
+    return root + rest.join('/');
+  }
+
   function of(o) {
     o = o || {};
     var type = o.type === 'rental' ? 'rental' : 'resale', address = tidy(o.address), unit = tidy(o.unit), town = tidy(o.town);
@@ -50,8 +65,8 @@
     if (townRequired(o.market, type) && !town) { out.needsTown = true; out.why = 'This market files a sale under its town: type the town.'; return out; }
     var r = PF.placeFolder({ market: o.market, type: type, name: name, town: town });
     if (!r.path) { out.why = /name can't be read/i.test(r.why || '') ? 'Start the address with its number, like 153 E57.' : (r.why || 'The folder can\'t be told yet.'); return out; }
-    out.path = r.path;
-    out.text = 'This makes ' + r.path + ', with ' + STARTER_WORDS + ' inside.';
+    out.path = inOwnBuilding(o, name, r.path);
+    out.text = 'This makes ' + out.path + ', with ' + STARTER_WORDS + ' inside.';
     return out;
   }
 

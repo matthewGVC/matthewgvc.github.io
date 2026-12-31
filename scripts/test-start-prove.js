@@ -18,7 +18,7 @@ function check(name, got, want) {
 const PRIV = '9990000000000001', REAL = '9990000000000002', NJ = '9990000000000003', FL = '9990000000000004', ME = 'u-me';
 const opts = (id, names) => names.map((n, i) => ({ gid: id + i, name: n, enabled: true }));
 const FIELDS = (o) => [
-  { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List']) },
+  { gid: 'fS', name: 'Listing Status', resource_subtype: 'enum', enum_options: opts('s', ['Active', 'In Prep to List', 'Lead']) }, { gid: 'fH', name: '🗓️ Pitch', resource_subtype: 'date' },
   { gid: 'fD', name: 'Deal Side', resource_subtype: 'enum', enum_options: opts('d', ['List Side', 'Direct', 'Buy Side', 'Landlord']) },
   { gid: 'fR', name: 'Sale/Rent', resource_subtype: 'enum', enum_options: opts('r', ['For Sale', 'For Rent']) },
   { gid: 'fT', name: '📍 State', resource_subtype: 'enum', enum_options: opts((o && o.stateId) || 't', ['New York', 'New Jersey', 'Florida']) },
@@ -37,7 +37,8 @@ function asana(o) {
     if (method === 'GET' && bare === '/projects/' + PRIV) return Object.assign({ gid: PRIV, privacy_setting: 'private', public: false, members: [{ gid: ME }] }, o.project || {});
     if (method === 'GET' && bare === '/projects/' + PRIV + '/custom_field_settings') return FIELDS(o.mineFields).map(f => ({ custom_field: f }));
     if (method === 'GET' && [REAL, NJ, FL].some(g => bare === '/projects/' + g + '/custom_field_settings')) return FIELDS(o.realFields).map(f => ({ custom_field: f }));
-    if (method === 'GET' && /\/sections$/.test(bare)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }];
+    if (method === 'GET' && /\/sections$/.test(bare)) return [{ gid: 'sec1', name: '🟡 In Prep to List' }].concat(o.noLeads ? [] : [{ gid: 'sec0', name: '🟠 Leads' }]);
+    if (method === 'GET' && /^\/sections\/sec[01]\/tasks$/.test(bare)) return [];
     if (method === 'POST' && bare === '/tasks') { st.made = 'g-made-000111'; return { gid: st.made }; }
     if (st.made && bare === '/tasks/' + st.made) return { gid: st.made, name: '1 Test St - 4A', completed: false, followers: JSON.parse(JSON.stringify(st.followers)),
       memberships: [{ project: { gid: PRIV }, section: { gid: 'sec1', name: '🟡 In Prep to List' } }],
@@ -70,6 +71,17 @@ const run = async (a, extra) => {
     check('Florida: a rental of a house; a town its list lacks is said, and left out', [y.r && y.r.ok, sent(f), y.said.some(s => /has no Delray Beach/.test(s))], [true, ['12 Test Ln (Rental)', [PRIV], 'd3', 'r1', 't2', undefined, false], true]);
     check('each reads its own market\'s project and no other', [a, f].map(q => [REAL, NJ, FL].filter(g => q.calls.some(c => c[1].indexOf(g) !== -1))), [[NJ], [FL]]);
     check('one task a day for each market, each with its own count', [z.r.made, again.posts().length, fs.readdirSync(home).sort()], [false, 0, ['start-prove-count-fl.json', 'start-prove-count-nj.json']]);
+  }
+  /* a pitch (0072): a home of its own, in Leads, with a day; its own count */
+  check('the command line: pitch may come last', [bad([PRIV, 'pitch']), bad([PRIV, 'NJ', 'pitch']), bad([PRIV, 'pitch', 'NJ']), bad(['pitch'])], [PRIV, PRIV, 'refused', 'refused']);
+  {
+    const home = fs.mkdtempSync(path.join(HOME, 'h-')), a = asana(), x = await run(a, { home, pitch: true, now: () => new Date('2026-12-31T20:00:00Z') });
+    const d = ((a.posts()[0] || [])[2] || { data: { memberships: [{}], custom_fields: {} } }).data;
+    check('a pitch: one task in Leads with the Lead status and its day, and its own count', [x.r && x.r.made, d.name, d.memberships[0].section, d.custom_fields.fS, d.custom_fields.fH, fs.readdirSync(home)], [true, '1 Test St - 4P', 'sec0', 's2', { date: '2026-12-31' }, ['start-prove-count-pitch.json']]);
+    const b = asana({ noLeads: true }), y = await run(b, { pitch: true });
+    check('a pitch: a private project with no Leads section is refused, and nothing is made', [/Leads/.test(y.err || ''), b.writes().length], [true, 0]);
+    const c = asana({ realFields: { without: ['🗓️ Pitch'] }, mineFields: { without: ['🗓️ Pitch'] } }), z = await run(c), w = await run(asana({ mineFields: { without: ['🗓️ Pitch'] } }), { pitch: true });
+    check('the pitch date is asked of the project for a pitch only', [z.r && z.r.ok, /Pitch is missing/.test(w.err || '')], [true, true]);
   }
   /* the real New Jersey and Florida projects have no Point Person field: that is how they are, not a fault */
   {

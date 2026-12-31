@@ -77,6 +77,7 @@ const FRESH_TRIES = 3;
 const RECLAIM_MS = 60 * 1000;
 const LOOKUPS = 6, LOOKUP_MS = 5000;
 const NOT_ON = 'The listing was not started: starting listings is not on for this market.';
+const PITCH_NOT_ON = 'Adding a pitch is not on for this market. Nothing was made.';
 const NOT_APPEARED = 'The Asana task is made but the listing has not appeared. Ask Matt.';
 // why the sync left the new task unlinked, in plain words
 const UNLINKED = { 'same address': 'The task is made, but another listing in the workspace already holds this address, so the new one was not linked. Ask Matt.',
@@ -284,10 +285,18 @@ function createMaker(o) {
     if (m.buildingFolders) {
       const bReal = plan.buildingExists || plan.building;
       if (!plan.buildingExists) {
+        if (plan.twins.length) throw fail('This building has more than one folder: ' + plan.twins.join(' and ') + '. Nothing was made. Ask Matt which one to use.');
         const depth = WHERE.NYC_ROOT.split('/').length + 1;
         const odd = all.find(p => p.split('/').length === depth && lc(p.split('/').pop()) !== lc(plan.building.split('/').pop()));
         if (odd) throw fail('The building folder is named ' + odd.split('/').pop() + '; rename it first, or make this one by hand.');
         mkdir(path.resolve(root, ...bReal.split('/')));
+      }
+      // a building found under another spelling: the search above may not have looked inside it, so a folder there that starts with this unit
+      // ("3G Smith" for 3G) is asked about, never doubled
+      if (plan.respelled && finalPath !== bReal) {
+        const unit = lc(path.posix.basename(finalPath)), inside = fs.readdirSync(path.resolve(root, ...bReal.split('/')), { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
+        const like = inside.find(n => lc(n) !== unit && lc(n).indexOf(unit) === 0 && !/[a-z0-9]/.test(lc(n).charAt(unit.length)));
+        if (like) throw fail('There is a folder that looks like this home: ' + bReal + '/' + like + '. Nothing was made. If it is this home, ask Matt to rename it to ' + path.posix.basename(finalPath) + ', then try again. If it is another home, ask Matt to make this folder by hand.');
       }
       if (finalPath !== bReal) mkdir(finalAbs);
     } else {
@@ -548,7 +557,7 @@ function createMaker(o) {
   function startMode(req) {
     if (req.start_listing !== true || !LS) return 'off';
     const sw = (LS.switch && LS.switch()) || { on: false, markets: [] };
-    if (!sw || sw.on !== true) return 'off';
+    if (!sw || sw.on !== true || (req.pitch === true && sw.pitch === false)) return 'off';
     return (sw.markets || []).indexOf(req.market) !== -1 ? 'on' : 'market';
   }
 
@@ -597,10 +606,10 @@ function createMaker(o) {
     }
     const asana = !sentLink && folder.url ? await quiet(req, req.task_gid, folder.url) : null;
     if (ours) waitStep(row, folder.url);
-    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder, townLeftOut: folder.townLeftOut };
+    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder, townLeftOut: folder.townLeftOut, pointLeftOut: folder.pointLeftOut };
   }
   const doneRow = (r, extra) => Object.assign({ status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
-    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}, r.townLeftOut ? { townLeftOut: r.townLeftOut } : {}) }, extra || {});
+    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}, r.townLeftOut ? { townLeftOut: r.townLeftOut } : {}, r.pointLeftOut ? { pointLeftOut: r.pointLeftOut } : {}) }, extra || {});
 
   /* New Jersey and Florida (R11), before anything is made: a development's own house is made by hand, and a home at the same street, number and
      unit in another town. → { town, shares }, or null. shares: that home's folder would be this one's too, by the rule (not where the town is in the
@@ -621,8 +630,9 @@ function createMaker(o) {
     return { town: (shared || near[0]).town, shares: !!shared };
   }
 
+  /* a listing: its folder, its task, its row. A pitch (0072): its task in Leads and its row, never a folder (that comes from the pitch's page) */
   async function makeListing(mine) {
-    const S = AW.START_SAY, call = LS.call && LS.call();
+    const pitch = mine.pitch === true, S = AW.START_SAY, call = LS.call && LS.call();
     if (!call) throw fail(S.noSignIn);
     const pattern = AW.addressPattern(mine.address);
     if (!pattern) throw fail(S.noNumber);
@@ -630,13 +640,13 @@ function createMaker(o) {
     if (byTown && !tidy(mine.town)) throw fail(S.noTown);
     const project = LS.project && LS.project(mine.market);
     if (!project) throw fail(S.noProject);
-    let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false;
+    let task = mine.task_gid ? { gid: String(mine.task_gid), own: true } : null, sentLink = false, unanswered = false;
     const home = { address: mine.address, unit: mine.unit, town: mine.town }, kind = mine.type === 'rental' ? 'rental' : 'sale';
     const before = async () => {
       const b = AW.makeBudget(LS.checkMs || 30000);
       const read = p => b.race(p);
       const rows = {
-        requests: await read(db.select('folder_requests', { market: mine.market, start_listing: true }, 'id,market,address,unit,town,type,status,step,task_gid,asked_at', { order: 'asked_at.desc', limit: 20 })),
+        requests: await read(db.select('folder_requests', { market: mine.market, start_listing: true }, 'id,market,address,unit,town,type,status,step,task_gid,asked_at,pitch', { order: 'asked_at.desc', limit: 20 })),
         properties: await read(db.select('properties', { market: mine.market }, 'id,place_id,kind,stage,side,asana_gid,address:core->>address,unit:core->>unit,city:core->>city,driveLink:core->>driveLink,asana', { where: ['core->>address=ilike.' + pattern], limit: 200 })),
         tasks: await read(db.select('asana_tasks', { project_gid: String(project), kind: 'listing', ignored: false }, 'gid,name,section,fields,modified_at,property_id,ignored', { where: ['name=ilike.' + pattern], order: 'modified_at.desc', limit: 200 }))
       };
@@ -647,9 +657,10 @@ function createMaker(o) {
       const same = all.props.filter(r => r.side !== 'buy' && FF.sameHome(FF.homeOf(r), home));
       const live = same.filter(not(mine.task_gid)).filter(r => GP.LIVE.indexOf(r.stage) !== -1 && (r.kind || 'sale') === kind), taken = live.length > 0;
       const other = byTown ? await otherTown(mine, home, all, read, !!task) : null;
-      if (other && other.shares && !taken && !task) throw fail(AW.sharedSay(other.town));
-      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken, takenNoTown: byTown && taken && live.every(r => !tidy(r.city)) });
+      if (other && other.shares && !taken && !task && !pitch) throw fail(AW.sharedSay(other.town));
+      const found = await AW.checkBefore(call, mine, rows, { budget: b, now, taken, takenPitch: taken && live.every(r => r.stage === 'Pitch'), takenNoTown: byTown && taken && live.every(r => !tidy(r.city)) });
       if (other && !found.adopt && !AW.hasTown(await AW.readProject(call, project, b.until), mine.town)) throw fail(AW.townSay(tidy(mine.town)));
+      unanswered = found.unanswered === true;
       if (found.adopt) {
         task = found.adopt;
         // whenever a task is adopted it is saved on this row first, so finishTasks and recover find it after a stop
@@ -663,19 +674,20 @@ function createMaker(o) {
       const last = same.filter(theirs).filter(linkedAlready).sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0))[0];
       return { rows: all.props.filter(theirs).concat(all.pitches), linked: last ? last.drive_folder : null, otherTown: other ? other.town : null };
     };
-    const r = await make(mine, { before });
+    const r = pitch ? (await before(), {}) : await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
     const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
-    if ((mine.result || {}).townLeftOut) folder.townLeftOut = mine.result.townLeftOut;   // worked again after its task was made
-    await setStatus(mine, Object.assign({ result: Object.assign({ partial: true }, folder) }, task ? {} : { step: 'folder' }));
+    ['townLeftOut', 'pointLeftOut'].forEach(k => { if ((mine.result || {})[k]) folder[k] = mine.result[k]; });   // worked again after its task was made
+    if (!pitch) await setStatus(mine, Object.assign({ result: Object.assign({ partial: true }, folder) }, task ? {} : { step: 'folder' }));
     // step 3: the task, once and only once
     if (!task) {
       const sw = readSwitch(o.switchFile);
-      const made = await AW.createListingTask(call, { req: mine, project, countFile: LS.countFile, dailyCap: LS.dailyCap, driveLink: sw.on === true && r.url ? r.url : null,
+      const made = await AW.createListingTask(call, { req: mine, project, unanswered, countFile: LS.countFile, dailyCap: LS.dailyCap, driveLink: sw.on === true && r.url ? r.url : null,
         now, log, initials: LS.initials, roster: LS.roster, budgetMs: LS.readMs,
         onSending: () => setStatus(mine, { step: 'sending' }),
-        onCreated: (gid, x) => { Object.assign(folder, x); return setStatus(mine, Object.assign({ task_gid: gid, step: 'task' }, x.townLeftOut ? { result: Object.assign({ partial: true }, folder) } : {})); },
-        onReset: () => setStatus(mine, { step: 'folder' }) });
+        onCreated: (gid, x) => { Object.assign(folder, x); return setStatus(mine, Object.assign({ task_gid: gid, step: 'task' }, x.townLeftOut || x.pointLeftOut ? { result: Object.assign({ partial: true }, folder) } : {})); },
+        onReset: () => setStatus(mine, { step: pitch ? null : 'folder' }) });
+      if (made.adopted) { try { await setStatus(mine, { task_gid: made.gid, step: 'task' }); } catch (e) { throw fail(S.unsaved); } }
       task = { gid: made.gid }; sentLink = made.sentLink;
       mine.task_gid = task.gid;
       watch = true;
@@ -683,10 +695,10 @@ function createMaker(o) {
     // step 4: the sync of that one task, then the listing it made
     const sy = await AW.syncOneTask({ gid: task.gid, market: mine.market, sync: LS.sync, runAsana: LS.runAsana, slotMs: LS.slotMs, syncMs: LS.syncMs });
     const unlinked = sy.res && Array.isArray(sy.res.unlinked) ? sy.res.unlinked.find(u => u && String(u.gid) === String(task.gid)) : null;
-    if (unlinked) throw fail(UNLINKED[unlinked.why] || 'The task is made, but the workspace could not make a listing of it (' + String(unlinked.why || 'no reason given').slice(0, 80) + '). Ask Matt.');
+    if (unlinked) throw fail(UNLINKED[unlinked.why] || 'The task is made, but the workspace could not make a ' + (pitch ? 'pitch' : 'listing') + ' of it (' + String(unlinked.why || 'no reason given').slice(0, 80) + '). Ask Matt.');
     // a sync that timed out leaves the task for finishTasks; one that threw or said not ok may still have been overtaken, so look
     const row = sy.slow ? null : await listingOf(task.gid);
-    if (!row) { log('a listing was asked for at ' + r.path + ' and its task is made; the listing has not appeared yet'); return { pending: true, path: r.path }; }
+    if (!row) { log((pitch ? 'a pitch was asked for' : 'a listing was asked for at ' + r.path) + ' and its task is made; it has not appeared yet'); return { pending: true, path: r.path }; }
     const f = await finish(mine, row, Object.assign({ place_id: r.place_id }, folder), sentLink);
     return Object.assign(f, { listing: true });
   }
@@ -711,8 +723,9 @@ function createMaker(o) {
       return { failed: mine.id, message: AW.START_SAY.maybe };
     }
     let r;
-    const mode = startMode(mine);
+    const mode = startMode(mine), pitch = mine.pitch === true;
     try {
+      if (pitch && mode !== 'on') throw fail(mode === 'market' ? PITCH_NOT_ON : AW.START_SAY.pitchOff);   // never a folder in its place
       typedHome(mine);
       r = mine.fresh_folder === true ? await makeFresh(mine) : mode === 'on' ? await makeListing(mine) : await make(mine);
       if (mode === 'market') r.notes.push(NOT_ON);
@@ -725,14 +738,14 @@ function createMaker(o) {
         if (f.say) e = fail(f.say);
         e.existing = f.existing;
       }
-      await failed(mine, mode === 'on' && e.status !== 409 && !('said' in e) ? 'Something went wrong on this computer, so the listing was not finished. Try again, or ask Matt.' : e.message, e.existing ? { result: { existing: e.existing } } : null);
+      await failed(mine, mode === 'on' && e.status !== 409 && !('said' in e) ? 'Something went wrong on this computer, so the ' + (pitch ? 'pitch was not added' : 'listing was not finished') + '. Try again, or ask Matt.' : e.message, e.existing ? { result: { existing: e.existing } } : null);
       return { failed: mine.id, message: e.message };
     }
     if (r.pending) return { working: mine.id, path: r.path };
     // the folder exists now: a lost 'done' write must never turn into 'failed' (the row is taken back after 10 minutes and finishes)
     try { await setStatus(mine, doneRow(r, r.listing ? { listing_id: r.listing_id, step: 'listing' } : null)); }
-    catch (e) { log('folder request ' + mine.id + ': the folder ' + r.path + ' exists, but its done mark could not be written: ' + e.message); }
-    log('made folder ' + r.path + (r.listing ? ' and started its listing' : mine.start_listing === true ? ' (a listing was asked for, and was not started)' : ''));
+    catch (e) { log('folder request ' + mine.id + ': the ' + (pitch ? 'pitch' : 'folder ' + r.path) + ' exists, but its done mark could not be written: ' + e.message); }
+    log(pitch ? 'added a pitch' : 'made folder ' + r.path + (r.listing ? ' and started its listing' : mine.start_listing === true ? ' (a listing was asked for, and was not started)' : ''));
     return { done: mine.id, path: r.path };
   }
 
@@ -747,17 +760,17 @@ function createMaker(o) {
     for (const r of rows) {
       const found = ((await db.select('properties', { asana_gid: String(r.task_gid) }, '*', { limit: 1 })) || [])[0];
       const res = r.result || {};
-      if (found && res.partial && res.path) {
+      if (found && (r.pitch === true || (res.partial && res.path))) {
         const f = await finish(r, found, res, false);
         await setStatus(r, doneRow(f, { listing_id: found.id, step: 'listing' }));
-        log('made folder ' + res.path + ' and started its listing');
+        log(r.pitch === true ? 'added a pitch' : 'made folder ' + res.path + ' and started its listing');
         out.push({ done: r.id, path: res.path });
       } else if (found) {
         // the folder step never finished (the app stopped between adopting the task and making the folder): work the request again; its task is kept
         await db.update('folder_requests', { id: r.id, status: 'working' }, { status: 'waiting', started_at: null });
       } else {
         const t = Date.parse(r.started_at) || Date.parse(r.asked_at);
-        if (Number.isFinite(t) && now().getTime() - t > TASK_WAIT_MS) { await failed(r, NOT_APPEARED); out.push({ failed: r.id }); }
+        if (Number.isFinite(t) && now().getTime() - t > TASK_WAIT_MS) { await failed(r, r.pitch === true ? NOT_APPEARED.replace(/listing/g, 'pitch') : NOT_APPEARED); out.push({ failed: r.id }); }
         else open++;
       }
     }

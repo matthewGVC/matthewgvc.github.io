@@ -6,7 +6,7 @@
      Who may ask is GVC_SEES.can(who, 'folders') (who-sees.js: owner, admins and ops, an ops manager in their own markets; never
      an agent or marketing; the database's may_ask_folder_for() says the same). Nothing here tests a role.
      GVC_FOLDER_REQUEST.tidy(s)            → the text trimmed, runs of spaces made one
-     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson, fresh })
+     GVC_FOLDER_REQUEST.rowOf({ market, type, address, unit, town, propertyId, startListing, pointPerson, pitch, pitchOn, fresh })
                                            → the folder_requests row to insert, every text tidied the same way
                                              everywhere (the database's one-open-ask-per-place index compares the
                                              strings, so the scan, the Errors line and the page must agree).
@@ -36,6 +36,8 @@
                                                    stopped desktop app closes the form by itself
      GVC_FOLDER_REQUEST.STEPS                    → the three lines a listing ask moves through, in order
      GVC_FOLDER_REQUEST.stepStates(req)          → each line's state for a request: done, doing, wait or failed
+     GVC_FOLDER_REQUEST.PITCH_KIND, isPitch(req), PITCH_STEPS, stepsOf(req) → a pitch ask (0072: pitch, pitch_on on a start_listing row): its own
+                                                   switch row, and its two lines, as no folder is made. stepsOf gives either sort's lines
      GVC_FOLDER_REQUEST.LIVE_STAGES / CLOSED_STAGES → the stages a deal is open in, and the ones it is over in
                                                    (the stage check of migration 0025; a test holds them to it)
    The desktop app writes that sync_state row (asana-write.js, from start-listing.json; off with no file) beside the code that makes the task.
@@ -58,7 +60,7 @@
     o = o || {};
     var row = { market: o.market, type: o.type === 'rental' ? 'rental' : 'resale', address: tidy(o.address), unit: tidy(o.unit) || null, town: tidy(o.town) || null };
     if (o.propertyId) { row.property_id = o.propertyId; if (o.fresh === true) row.fresh_folder = true; }
-    else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); }
+    else if (o.startListing === true && tidy(o.pointPerson)) { row.start_listing = true; row.point_person = tidy(o.pointPerson); if (o.pitch === true) { row.pitch = true; if (o.pitchOn) row.pitch_on = String(o.pitchOn); } }
     return row;
   }
 
@@ -123,7 +125,7 @@
     return R.LISTING_FOLDER.test(last) && last.indexOf(R.freshName(row.kind, year)) === 0;
   }
 
-  var START_KIND = 'start-listing', START_FRESH_MS = 15 * 60 * 1000;
+  var START_KIND = 'start-listing', PITCH_KIND = 'start-pitch', START_FRESH_MS = 15 * 60 * 1000;
   function known(list) {
     var codes = mk().CODES, want = (Array.isArray(list) ? list : []).map(String);
     return codes.filter(function (c) { return want.indexOf(c) !== -1; });
@@ -145,10 +147,15 @@
     { key: 'listing', name: 'Make the listing', done: 'Listing made', doing: 'Making the listing', failed: 'The listing is not ready' }
   ];
   var REACHED = { folder: 1, sending: 1, task: 2, listing: 3 };
+  /* a pitch's two (0072): no folder is made; that comes from the pitch's own page */
+  var PITCH_STEPS = [STEPS[1], { key: 'listing', name: 'Add the pitch', done: 'Pitch added', doing: 'Adding the pitch', failed: 'The pitch is not ready' }];
+  var PITCH_REACHED = { sending: 0, task: 1, listing: 2 };
+  function isPitch(req) { return !!req && req.pitch === true; }
+  function stepsOf(req) { return isPitch(req) ? PITCH_STEPS : STEPS; }
   function stepStates(req) {
-    var n = (req && REACHED[req.step]) || 0, failed = !!req && req.status === 'failed', over = !!req && req.status === 'done';
-    if (over && !n) n = 1;   // done with no step: the folder was made and the listing was never started
-    return STEPS.map(function (s, i) {
+    var pitch = isPitch(req), n = (req && (pitch ? PITCH_REACHED : REACHED)[req.step]) || 0, failed = !!req && req.status === 'failed', over = !!req && req.status === 'done';
+    if (over && !n && !pitch) n = 1;   // done with no step: the folder was made and the listing was never started
+    return stepsOf(req).map(function (s, i) {
       if (i < n) return 'done';
       if (i > n) return 'wait';
       return failed ? 'failed' : over ? 'wait' : 'doing';
@@ -160,5 +167,5 @@
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
   return { tidy: tidy, rowOf: rowOf, homeTyped: homeTyped, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
-    fits: fits, nyYear: nyYear, onThisYears: onThisYears, STEPS: STEPS, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
+    fits: fits, nyYear: nyYear, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

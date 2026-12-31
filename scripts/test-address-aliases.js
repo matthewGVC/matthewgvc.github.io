@@ -56,6 +56,7 @@ check('CPS short form', A.same('106 CPS', '106 Central Park South'), true);
 check('E86 short form', A.same('170 E86', '170 East 86th Street'), true);
 check('Park S short form', A.same('404 Park S', '404 Park Avenue South'), true);
 check('SPS short form', A.same('2 SPS', '2 Sutton Place South'), true);
+check('PPW short form', A.same('160 PPW', '160 Prospect Park West'), true);
 check('NJ town and "- 1st" suffix', A.same('619 Bradley Ave, Brielle - 1st', '619 Bradley Ave'), true);
 check('NJ "Ln, Wall"', A.same('1006 Pheasant Ln, Wall', '1006 Pheasant Lane'), true);
 check('a unit on one side is another address', A.same('555 W59 - PHC', '555 W 59TH ST'), false);

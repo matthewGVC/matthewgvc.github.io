@@ -5,7 +5,7 @@
    One table, read by everything that needs it, so the page, the database and the desktop app cannot drift:
      - the job page's "Take it off the market" menu (assets/js/job-page/stage-ask.js) offers a listing only the moves
        allowed from its stored stage;
-     - ask_stage() (migration 0046, 0052 for New Jersey and Florida, 0053 for 'to-prep') holds an SQL copy of `from` and of which moves are `loud`; scripts/test-migrations.js holds
+     - ask_stage() (migration 0046, 0052 for New Jersey and Florida, 0053 for 'to-prep', 0072 for the pitch's two) holds an SQL copy of `from` and of which moves are `loud`; scripts/test-migrations.js holds
        that copy to this file;
      - the desktop app's writer turns a move into ONE write to Asana, a move of the task into one section, and checks
        Asana's own stage (or, for a bring-back, its section) before it writes. It never writes the Listing Status: Asana's own rule
@@ -15,10 +15,10 @@
      section   the section to move the task to, written as asana-map.js's norm() writes it (lower case, emoji dropped)
      from      the stored stages (properties.stage; Active is stored as 'Live') the move is allowed from
      to        the stored stage the move ends in, once the next read brings it back
-     group     'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back) or 'fell' (a deal that fell through)
+     group     'off' (the three reasons), 'prep' (Active back to In Prep to be relisted), 'back' (the two ways back), 'fell' (a deal that fell through) or 'pitch' (how a pitch ended)
      loud      true when Asana will email people (it rebuilds a checklist): the switch word 'on+back' is needed, and one
                loud move at a time per listing
-     fromSection  (a bring-back and 'to-prep') the task must be in this section in Asana too; a status can lag a section move
+     fromSection  (a bring-back, 'to-prep' and the pitch's two) the task must be in this section in Asana too; a status can lag a section move
 
    Three moves are REASONS, not Asana states: Asana cannot hold "lost" versus "withdrawn" versus "paused"
    (it has no Listing Removed status and no TOTM section), so the desktop app keeps the reason itself, in the listing's
@@ -27,6 +27,8 @@
    'to-prep' (R11b) is an Active listing taken off to be relisted: it goes to In Prep to List, no reason is kept, and the desktop app moves it only
    when Asana adds no second checklist (GVC_MARKETS.relistReady, asked of the task as it is). It has a switch row of its own beside the
    market's, PREP_KIND, whose word names its markets ('on:NYC'): isOn never says yes to it, ask isOn(detail) and prepOn(row, market, now) both.
+   A pitch (0072) ends one of two ways: 'won' moves the same task on to In Prep to List, loud as any move there; 'pitch-lost' goes to the Graveyard,
+   where the sync keeps the listing as Archived, "Pitch lost". Neither keeps a reason word.
    ASANA_ONLY are the stages where the control may not be drawn (the switch is not on+back, the task is complete, or a bring-back is
    not offered), so the job page may show a quiet line saying to do it in Asana.
 
@@ -58,10 +60,12 @@
     'to-prep':   { section: 'in prep to list', from: ['Live'], fromSection: ['active'], to: 'Prep', group: 'prep', loud: false },
     'back-active':       { section: 'active', from: ['Off market'], fromSection: ['graveyard'], to: 'Live', group: 'back', loud: true },
     'back-prep':         { section: 'in prep to list', from: ['Off market'], fromSection: ['graveyard'], to: 'Prep', group: 'back', loud: true },
-    'deal-fell-through': { section: 'active', from: ['Accepted offer', 'In contract'], to: 'Live', group: 'fell', loud: true }
+    'deal-fell-through': { section: 'active', from: ['Accepted offer', 'In contract'], to: 'Live', group: 'fell', loud: true },
+    'won':        { section: 'in prep to list', from: ['Pitch'], fromSection: ['leads'], to: 'Prep', group: 'pitch', loud: true },
+    'pitch-lost': { section: 'graveyard', from: ['Pitch'], fromSection: ['leads'], to: 'Off market', group: 'pitch', loud: false }   // the sync then keeps it as Archived, "Pitch lost"
   };
   /* the order the menu lists them in */
-  var ORDER = ['lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through'];
+  var ORDER = ['lost', 'withdrawn', 'paused', 'to-prep', 'back-active', 'back-prep', 'deal-fell-through', 'won', 'pitch-lost'];
   /* the stages where the control may not be there, so the quiet line may show (the job page) */
   var ASANA_ONLY = ['Off market', 'Accepted offer', 'In contract'];
 

@@ -35,6 +35,10 @@
    link to the task, then "It's filled in, go ahead". The desktop app reads the task itself and is the one that decides. "Nobody is emailed" is said
    of it only where the market's quietPrep is true. A line names Start a fresh folder when the Folder card will offer it (folder.js freshNext).
 
+   How did the pitch go? (0072): on a pitch the same link asks that, with "We won it" (to In Prep to List, loud: on+back) and "We didn't get it" (to the
+   Graveyard; the read then archives it as Pitch lost). With only the second offered the sheet still opens on its row, never straight on the
+   confirm step, and the card's own "Moved on? Change the stage in Asana" stays; it is hidden only while "We won it" is offered here.
+
    How it is drawn (the styles are in workspace/job/index.html):
      - the trigger is a text link with a small chevron, right-aligned in the card's header: no fill, never a pill;
      - it opens one native <dialog>. On a phone (640px and under) that is a sheet from the bottom of the screen, opened
@@ -100,6 +104,8 @@
        follows the sentence (after(), below). */
     'back-active': { label: 'Back to Active', says: function (n) { return n + ' goes back to Active.'; }, yes: 'Yes, bring it back', did: 'brought it back to Active', trigger: 'Bring it back' },
     'back-prep':   { label: 'Back to In Prep to List', says: function (n) { return n + ' goes back to In Prep to List.'; }, yes: 'Yes, bring it back', did: 'brought it back to In Prep to List', trigger: 'Bring it back' },
+    'won':        { label: 'We won it', says: function (n) { return 'We won ' + n + '. It goes to In Prep to List.'; }, yes: 'Yes, we won it', did: 'said we won it', trigger: 'How did the pitch go?' },
+    'pitch-lost': { label: 'We didn\'t get it', says: function (n) { return 'We didn\'t get ' + n + '. It is archived here.'; }, yes: 'Yes, we didn\'t get it', did: 'said we didn\'t get it', trigger: 'How did the pitch go?' },
     'deal-fell-through': { label: 'The deal fell through', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
       rental: { label: 'Application fell through', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
@@ -166,6 +172,7 @@
   function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && r.kind === 'rental' ? w.rental : w; }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
+  function ofPitch(move) { return !!(SM() && SM().of(move) && SM().of(move).group === 'pitch'); }
   /* made one at a time, and not again for ten minutes: a loud move, or one back to In Prep to relist (ask_stage says the same) */
   function single(move) { return move === 'to-prep' || loud(move); }
   /* the workspace's copy of the Asana task is complete: nothing can be done from here (the writer refuses a completed task as well) */
@@ -178,6 +185,8 @@
     if (w.status === 'waiting' || w.status === 'working') return age(w.asked_at) < WAIT_MS;
     return w.status === 'done' && w.value === move && age(w.done_at || w.asked_at) < WAIT_MS;
   }
+  /* "How did the pitch go?" has been answered and Asana or this page is still catching up: neither answer is offered, nor the link to Asana */
+  function answered(ctx) { return ctx.row.stage === 'Pitch' && !!st.write && ofPitch(st.write.value) && inFlight(ctx, st.write.value); }
   /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
      back to In Prep to relist needs the market's word (either one) and its own row naming the market */
   function switchOn(ctx, move) {
@@ -193,6 +202,7 @@
       if (!switchOn(ctx, k)) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
+      if (m.group === 'pitch' && !preview && answered(ctx)) return false;   // one answer to the question, whichever it was
       return !(single(k) && !preview && inFlight(ctx, k));
     });
   }
@@ -228,7 +238,7 @@
     if (w.status === 'failed') return age(w.asked_at) < DAY_MS ? { kind: 'failed', move: move, text: failed(w) } : null;
     if (w.status === 'done') {
       var to = SM() && SM().of(move) ? SM().of(move).to : null;
-      if (ctx.row.stage === to || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
+      if (ctx.row.stage === to || (ofPitch(move) && ctx.row.stage !== 'Pitch') || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
       // a loud move says only what was done and when, with no claim about the present
       if (loud(move)) { var when = clock(w.done_at || w.asked_at); return { kind: 'done', move: move, text: 'Moved in Asana' + (when ? ' at ' + when : '') + '. This page catches up in a few minutes.' }; }
       return { kind: 'done', move: move, text: 'Asana has been updated. The stage here follows shortly.' };
@@ -268,7 +278,7 @@
     if (adds === false) return quiet ? '' : ' Asana adds no new checklist.';
     if (quiet) return emails && adds === null ? ' Asana then rebuilds its checklist and tells the team.' :
       ' Moved to In Prep to List, it ' + (adds ? 'gets' : 'may get') + ' a new checklist and ' + (emails ? 'the team is emailed.' : 'people may be emailed.');
-    if (emails) return ' Asana rebuilds its checklist and emails the team.';
+    if (emails) return ' Asana ' + (ctx.row.stage === 'Pitch' ? 'adds' : 'rebuilds') + ' its checklist and emails the team.';
     return ' Asana ' + (adds ? 'adds its checklist and may email people.' : 'may add its checklist and email people.');
   }
   /* the confirm step's sentence: the move's own, plus (for the three reasons) what the workspace does, or (for a loud move) what Asana does, with a
@@ -279,7 +289,9 @@
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
       ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
     if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
-    var steps = (ctx.row.asana && ctx.row.asana.checklist) || [], stage = SM().of(move).to, adds = MK().asanaAdds(ctx.row, stage);
+    // a lead's own picture step (New Jersey adds one) is not a checklist
+    var pic = function (x) { return move === 'won' && /^attach image/i.test(String((x && x.name) || '')); };
+    var steps = ((ctx.row.asana && ctx.row.asana.checklist) || []).map(function (b) { return { steps: (b && b.steps || []).filter(function (x) { return !pic(x); }) }; }), stage = SM().of(move).to, adds = MK().asanaAdds(ctx.row, stage);
     text += after(ctx, stage);
     if (adds === false) return text;
     if (MK().asanaRule(ctx.row.market, 'openStepsOnly') !== true) return text + (steps.some(function (b) { return (b && b.steps || []).length; }) ? ' It already has a checklist, so there ' + (adds ? 'will' : 'may') + ' be two. Nothing here removes the old one.' : '');
@@ -302,13 +314,13 @@
     if (own(WORDS, st.asking)) {
       var next = st.asking === 'to-prep' && JP.folder && JP.folder.freshNext && JP.folder.freshNext(ctx);
       return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' +
-        '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>' + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
+        (ofPitch(st.asking) ? '' : '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>') + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
         '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
     }
     var list = sheetOrder(ctx, movesOf(ctx)), back = list.length && SM().of(list[0]).group === 'back';
     var four = list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
-    return '<h3 class="sa-h" id="stageSheetH">' + esc(back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
+    return '<h3 class="sa-h" id="stageSheetH">' + esc(list.length && ofPitch(list[0]) ? 'How did the pitch for ' + name + ' go?' : back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
       list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(wordOf(k, ctx).small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
@@ -337,20 +349,20 @@
   function pipelineHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
     if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
-    return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. To take it off the market, ' + asanaLink(ctx, 'move it in Asana') + '.</p>';
+    return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : 'To take it off the market, ') + asanaLink(ctx, 'move it in Asana') + '.</p>';
   }
   /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
     if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
-    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This listing\'s Asana task is gone' : 'This listing has no Asana task') + ', so its stage can\'t be changed from here. ' +
+    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
     if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return false;
-    if (single(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
+    if (single(l.move) || ofPitch(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
     return switchOn(ctx, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
   }
   function lineHtml(ctx) {
@@ -361,7 +373,7 @@
         retry = preview ? ' <button class="linkb" type="button" id="stageRetry" disabled>Try again</button> <span class="sa-pre">Preview only</span>'
           : ' <button class="linkb" type="button" id="stageRetry" data-stage-move="' + esc(l.move) + '"' + (st.busy ? ' disabled' : '') + '>Try again</button>';
       }
-      out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
+      out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" tabindex="-1" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
     return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
@@ -396,7 +408,7 @@
     if (!d || d.open || st.busy) return;
     // one move offered (the deal that fell through, or a bring-back with one target): no list to pick from, straight to the confirm step
     var one = movesOf(ctx);
-    st.open = true; st.asking = one.length === 1 ? one[0] : null; st.msg = '';
+    st.open = true; st.asking = one.length === 1 && !ofPitch(one[0]) ? one[0] : null; st.msg = '';
     var m = $('stageMsg'); if (m) m.textContent = '';
     if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();
     if (btn) btn.setAttribute('aria-expanded', 'true');
@@ -410,6 +422,8 @@
     if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focus !== false) btn.focus(); }
   }
 
+  /* the card's own link to Asana goes while this page can move a pitch on itself */
+  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = answered(ctx) || movesOf(ctx, !!(ctx.me && ctx.me.preview)).indexOf('won') !== -1; }
   function paint(ctx) {
     var a = $('stageAskHost'), b = $('stageLineHost');
     if (!a || !b) return;
@@ -422,13 +436,15 @@
       if (!h || !was || was.disabled !== dis || !!sheet() === dis) { st.grew = null; a.innerHTML = h; }
     }
     b.innerHTML = lineHtml(ctx);
+    moveLink(ctx);
     var mm = $('stageMsg'); if (mm) mm.textContent = st.msg;   // the one alert node is never recreated: only its text changes
     bind(ctx);
     follow(ctx);
   }
 
   /* ask_stage's refusal in plain words. A busy for a loud move (or one back to In Prep to relist) says "That was just done" unless the newest row the page has is still waiting or working. */
-  function said(e, move) {
+  function said(e, move, ctx) { var t = saidOf(e, move); return ctx.row.stage === 'Pitch' ? t.replace(/([Tt])his listing/g, '$1his pitch') : t; }
+  function saidOf(e, move) {
     var m = String((e && e.message) || '');
     if (m.indexOf('busy') !== -1 && single(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }
     for (var k in SAID) if (Object.prototype.hasOwnProperty.call(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
@@ -447,8 +463,8 @@
       closeSheet(false);
       st.since = now();
       paint(ctx);
-      var btn = $('stageAskBtn');
-      if (inSheet && btn) btn.focus();   // the sheet is gone: the focus goes back to what opened it
+      var to = $('stageAskBtn') || $('stageLine');
+      if (inSheet && to) to.focus();   // the sheet is gone: the focus goes back to what opened it, or to the line that took its place
     };
     call('/rest/v1/rpc/ask_stage', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_move: move }) }).then(function (r) {
       var row = Array.isArray(r) ? r[0] : r;
@@ -456,7 +472,7 @@
       if (row && row.property_id === ctx.row.id && row.status) { st.write = row; after(); }
       else readWrite(ctx).then(after);
     }, function (e) {
-      st.msg = said(e, move);
+      st.msg = said(e, move, ctx);
       after();
     });
   }
@@ -562,7 +578,7 @@
        the same load only wires (the page drew the trigger closed, so anything that was open is gone) */
     wire: function (ctx) {
       if (!$('stageAskHost')) return;
-      if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.grew = null; bind(ctx); follow(ctx); } return; }
+      if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.grew = null; moveLink(ctx); bind(ctx); follow(ctx); } return; }
       stop();
       st = fresh(ctx.row);
       // the line is for everyone who opens the listing, and the switch is only asked about where the control could be drawn

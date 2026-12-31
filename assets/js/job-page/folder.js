@@ -222,7 +222,7 @@
   }
 
   /* ---------- Make its folder ---------- */
-  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', note: '', sure: false, older: null, timer: null };
+  var mk = { pid: null, seed: null, req: null, type: null, town: '', busy: false, msg: '', note: '', sure: false, older: null, there: null, timer: null };
 
   function dealTown(row) {
     var f = (row.asana && row.asana.fields) || {};
@@ -235,7 +235,7 @@
   }
   function seed(ctx) {
     var r = ctx.row;
-    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', note: '', sure: false, older: null, timer: mk.timer }; }
+    if (mk.pid !== r.id) { mk = { pid: r.id, seed: null, req: null, type: null, town: dealTown(r), busy: false, msg: '', note: '', sure: false, older: null, there: null, timer: mk.timer }; }
     if (mk.seed !== ctx.folderReq) { mk.seed = ctx.folderReq; mk.req = ctx.folderReq || null; }
     if (!mk.type) mk.type = r.kind === 'rental' ? 'rental' : 'resale';
   }
@@ -251,7 +251,7 @@
   function wanted(ctx) {
     var r = ctx.row, c = r.core || {};
     // the name is the rule's, made from the deal's address and unit (the desktop reads the Asana label, which the same rule writes)
-    return global.GVC_FOLDER_PREVIEW.of(c.address ? { market: r.market, type: mk.type, address: c.address, unit: c.unit, town: mk.town }
+    return global.GVC_FOLDER_PREVIEW.of(c.address ? { market: r.market, type: mk.type, address: c.address, unit: c.unit, town: mk.town, folders: mk.there || [] }
       : { market: r.market, type: mk.type, name: r.label, address: r.label, town: mk.town });
   }
   /* the fresh folder this card may offer: { confirm }, { stop } or null. older: is an earlier listing on this same folder */
@@ -374,6 +374,17 @@
       if (g) g.disabled = !w.path || mk.busy || preview(ctx);
     });
     poll(host, ctx);
+    // the folders of the listings at this street number, so the path shown is in the building's own folder ("565 WEA"), where the desktop will make it
+    var at = ctx.row, num = /^\d+/.exec(String((at.core || {}).address || '').trim()), m = global.GVC_MARKETS.get(at.market);
+    if (mk.there === null && num && m && m.buildingFolders && canMake(ctx)) {
+      mk.there = [];
+      global.GVC_PROPS.call('/rest/v1/properties?select=id,drive_folder&market=eq.' + encodeURIComponent(at.market) + '&folder_state=eq.linked&core->>address=ilike.' + num[0] + encodeURIComponent(' ') + '*&order=created_at.desc&limit=50').then(function (list) {
+        if (mk.pid !== at.id) return;
+        mk.there = (list || []).map(function (x) { return x.drive_folder; }).filter(Boolean);
+        var p = host.querySelector('#fmkPath'), w = p && wanted(ctx);
+        if (p) p.textContent = w.path ? w.text : w.why;
+      }, function () { /* the page then shows only the rule's path */ });
+    }
     // on this year's folder already: only an older listing linked to the same one (by hand) lets this one have the next
     var row = ctx.row;
     if (mk.older === null && row.stage === 'Prep' && mode(ctx) !== 'none' && onYears(row)) {

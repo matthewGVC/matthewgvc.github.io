@@ -31,7 +31,7 @@
      findField(fields, name)     the custom field with that name, found the same way (asana-write.js, asana-name-fix.js)
                                  (helper/asana-backfill.js finds a field the same way)
      KEPT_FIELDS, TASK_FIELDS    the names kept; the opt_fields string asked for
-     CREATE_FIELDS               the seven fields a new listing's task is made with (and no others), by name
+     CREATE_FIELDS               the eight fields a new listing's or pitch's task is made with (and no others), by name
      POST_FIELDS                 the opt_fields string for the social posts project
      PIPELINE_FIELDS             the opt_fields string for the ND Pipeline read: a narrow list of its own (no assignee, link or
                                  created/completed times; a custom field's gid comes back by itself)
@@ -58,7 +58,7 @@ const ALIASES = { '📍 Zip Code': '📍 Zip' };
 
 /* the seven fields a new listing's task is made with (R6 part 2, helper/asana-write.js createListingTask): the creator and the proof
    find each by its name in the project's field list and send nothing else */
-const CREATE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person'];
+const CREATE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person', '🗓️ Pitch'];
 
 const TASK_FIELDS = [
   'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name',

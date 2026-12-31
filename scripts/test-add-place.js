@@ -437,7 +437,7 @@ function part(n) {
   check('slow: nothing is said before the time is up', await p.$('#apSlow'), null);
   await p.waitForSelector('#apSlow');
   check('slow: the sentence (in place of the line about leaving), the lines as they stood, and a way on', [await text(p, '#apSlow'), await p.$('#apLeave'), await lines(p), await text(p, '#apAgain')],
-    ['This is taking longer than usual. It will finish on its own, within half an hour; look in Resell then.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Make the listing'], 'Start another']);
+    ['This is taking longer than usual. You can leave; this page shows where it stands when you come back.', null, ['doing:Making the folder', 'wait:Make the Asana task', 'wait:Make the listing'], 'Start another']);
   const before = mine(t, /^folder_requests\?id=/).length;
   await p.waitForTimeout(400);
   check('slow: the page has stopped asking', mine(t, /^folder_requests\?id=/).length, before);

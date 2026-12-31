@@ -343,7 +343,7 @@
   function picOf(ctx, key, live) {
     var P = global.GVC_PHOTO, whole = (ctx.row.de || {}).cover, at = key === 'photos' && P ? P.src(whole, 480) : '', cur = current[key];
     if (at) return '<img src="' + ctx.esc(at) + '" alt="" data-whole="' + ctx.esc(whole) + '" loading="lazy" onerror="var w=this.dataset.whole;if(w){delete this.dataset.whole;this.src=w}else this.remove()">';   // no small copy yet: Elliman's own
-    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || global.matchMedia('(max-width:720px)').matches) return '';
+    if (!live || !cur || !cur.path || !/\.(jpe?g|png|webp|pdf)$/i.test(cur.name || '') || !JP.photos.small || (/(^|\/)(photos?|pictures)\//i.test(cur.path) && global.GVC_DRIVE_RULES.privateName(cur.path)) || global.matchMedia('(max-width:720px)').matches) return '';
     return JP.photos.small(ctx, cur.path);
   }
 

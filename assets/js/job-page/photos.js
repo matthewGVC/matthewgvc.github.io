@@ -161,7 +161,7 @@
       var key = global.GVC_DRIVE_RULES.usablePhotos(counts).first, set = sets.filter(function (s) { return s.key === (key || 'loose') && s.count; })[0];
       return set ? listing(ctx, set.path).then(function (xs) {
         number(set.path, xs);
-        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')); }).map(function (e) { return set.path + '/' + e.name; })
+        return xs.filter(function (e) { return e.kind === 'file' && IMG.test(e.name) && !/\b(storage|parking|floor ?plan)\b/i.test(e.name.replace(/_/g, ' ')) && !global.GVC_DRIVE_RULES.privateName(set.path + '/' + e.name); }).map(function (e) { return set.path + '/' + e.name; })
           .sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
       }).then(function (files) { files.total = set.count; return files; }) : [];
     }).then(function (files) {
@@ -362,10 +362,13 @@
       var p = picks(ctx.row);
       number(cur.path, xs[0]);
       if (edited && cur.key === 'staged') number(edited.path, xs[1]);
-      var files = xs[0].filter(function (e) { return e.kind === 'file' && IMG.test(e.name); });
+      var shown = function (at) { return function (e) { return e.kind === 'file' && IMG.test(e.name) && !global.GVC_DRIVE_RULES.privateName(at + '/' + e.name); }; };
+      var files = xs[0].filter(shown(cur.path)), held = xs[0].filter(function (e) { return e.kind === 'file' && IMG.test(e.name); }).length - files.length;
+      if (held) body.querySelector('#phMore').insertAdjacentHTML('afterend', '<p class="soft" data-ph-held>' + held + ' more here, not shown: ' + (held === 1 ? 'its name looks' : 'their names look') + ' private.</p>');
+      if (!files.length && held) { g.innerHTML = ''; return; }
       if (!files.length) { g.innerHTML = '<p class="soft">No JPG, PNG or WebP photos in this folder.</p>'; return; }
       var originals = {};
-      xs[1].forEach(function (e) { if (e.kind === 'file' && IMG.test(e.name)) originals[e.name.replace(/\.[^.]+$/, '').toLowerCase()] = edited.path + '/' + e.name; });
+      xs[1].filter(shown(edited && edited.path)).forEach(function (e) { originals[e.name.replace(/\.[^.]+$/, '').toLowerCase()] = edited.path + '/' + e.name; });
       g.innerHTML = files.map(function (f) {
         var path = cur.path + '/' + f.name, orig = originals[f.name.replace(/\.[^.]+$/, '').toLowerCase()];
         return orig ? '<div class="pair">' + tile(path, ctx, p) + tile(orig, ctx, p) + '</div>' : tile(path, ctx, p);

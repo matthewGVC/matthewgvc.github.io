@@ -150,7 +150,12 @@ const FAKE_DRIVE = `(function () {
     top('Photos').children = [d('5 Finals', Array.from({ length: 30 }, function (x, i) { return pic('Room ' + (i + 1) + '.jpg', '08'); }).concat([pic('Newest <b>one</b>.jpg', '20'), pic('Invoice 4471.jpg', '21'), f('Price List.xlsx', '21')])),
       d('1 Raw', [f('IMG_1.CR3', '07')]), d('Deep', [d('Deeper', [])])];
     top('Photos').children[2].children[0].more = true;
-    tree.children.push(d('Brochure', [pic('Room 1.pdf', '09'), f('Smith POF.pdf', '10')]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    tree.children.push(d('Brochure', [pic('Room 1 plan.pdf', '09'), f('Smith POF.pdf', '10')]), d('Pitch', [f('Jane Client deck.pdf', '10')]));
+    if (cfg.odd) {   // names Drive allows: a slash, a quote, HTML, two folders of one name, and folders whose files are all held
+      top('Photos').children.push(d('10/12 shoot', [pic('Slash.jpg', '11')]), d('Final', [pic('First.jpg', '11')]), d('Final', [pic('Second.jpg', '12')]), d('"<i>Ω</i>\\'s', [pic('Marks.jpg', '12')]), Object.assign(d('Twin', []), { more: true }), Object.assign(d('Twin', []), { more: true }));
+      tree.children.push(d('Signage', [f('For Lease Sign.pdf', '10')]));
+      top('Photos').children[0].children.push(pic('A very long photo name from the photographer that goes on 100 Example Street Apartment 4A final v2.jpg', '22'));
+    }
     window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
   })();
   if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '12'));
@@ -187,7 +192,7 @@ const FAKE_DRIVE = `(function () {
     },
     listJob: function (folder, sub) {
       log.list.push(sub);
-      if (/Deeper$/.test(sub)) return window.__deepFail ? Promise.reject(new Error('Google Drive answered 500.')) : Promise.resolve(window.__deep.map(function (x) { return Object.assign({ url: 'https://drive.google.com/file/d/' + encodeURIComponent(x.name) + '/view' }, x); }));
+      if (/Deeper$/.test(sub)) return window.__deepFail ? Promise.reject(new Error('Google Drive answered 500.')) : new Promise(function (ok) { setTimeout(ok, window.__deepWait || 0); }).then(function () { return window.__deep.map(function (x) { return Object.assign({ url: 'https://drive.google.com/file/d/' + encodeURIComponent(x.name) + '/view' }, x); }); });
       var n = find(sub);
       if (!n || n.kind !== 'directory') { var e = new Error('not found'); e.name = 'NotFoundError'; return Promise.reject(e); }
       return Promise.resolve(n.children.map(function (c) { return { name: c.name, kind: c.kind, size: c.size, modified: c.modified }; }));
@@ -5275,9 +5280,9 @@ function part(n) {
   check('files: a folder read only in part is read when it is opened', [await names(q, dir('Photos/Deep/Deeper')), await q.evaluate(() => window.__driveLog.list.filter(l => /Deeper/.test(l)))], [['Terrace.jpg'], ['Photos/Deep/Deeper']]);
   check('files: no private file is named, found or pictured with every folder open', [SECRET.test(await q.$eval('#folderCard', e => e.outerHTML)), x.pics.some(u => SECRET.test(u))], [false, false]);
   check('files: a pitch folder and a raw set are only counts', [await text(q, dir('Pitch') + ' .troff'), await text(q, dir('Photos/1 Raw') + ' .troff')], ['1 file here, not shown. Open in Drive', '1 file here, not shown. Open in Drive']);
-  check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1.pdf', 'Copy link to Room 1.pdf']]);
+  check('files: no file name is written on a button; a screen reader hears which file', [await q.$$eval('#folderBody .ff-b > *', e => [...new Set(e.map(b => b.textContent))]), await q.$eval(dir('Brochure') + ' .ff-b', e => [...e.children].map(b => b.getAttribute('aria-label')))], [['Open', 'Copy link'], ['Open Room 1 plan.pdf', 'Copy link to Room 1 plan.pdf']]);
   await q.click(dir('Brochure') + ' [data-ff-copy]'); await settle(q);
-  check('files: Copy link copies the file\'s Drive link and says who can open it', [await q.evaluate(() => navigator.clipboard.readText()), await text(q, '#folderMsg'), await text(q, dir('Brochure') + ' [data-ff-copy]')], ['https://drive.google.com/file/d/Room%201.pdf/view', 'Copied the Drive link. It opens for people on the team\'s Drive.', 'Copied']);
+  check('files: Copy link copies the file\'s Drive link and says who can open it', [await q.evaluate(() => navigator.clipboard.readText()), await text(q, '#folderMsg'), await text(q, dir('Brochure') + ' [data-ff-copy]')], ['https://drive.google.com/file/d/Room%201%20plan.pdf/view', 'Copied the Drive link. It opens for people on the team\'s Drive.', 'Copied']);
   // finding one
   const find = async v => { await q.fill('#folderBody .ff-q', v); await q.waitForTimeout(60); };
   await find('room 1');
@@ -5311,14 +5316,55 @@ function part(n) {
   check('files: and Try again reads it', await names(r, dir('Photos/Deep/Deeper')), ['Terrace.jpg']);
   y.noPics = true;
   await press(r, 'Brochure'); await press(r, 'Photos/5 Finals'); await r.locator(F).scrollIntoViewIfNeeded(); await settle(r); await settle(r);
-  check('files: pictures that fail become icons, and the folder is read again once', [await r.evaluate(() => window.__fresh), await r.evaluate(() => window.__driveLog.tree), (await names(r, F)).length, y.errors], [1, 2, 12, []]);
+  check('files: pictures that fail become icons, and the folder is read again once', [await r.$$eval(F + ' .ff-pic', e => e.every(p => !p.querySelector('img') && !!p.querySelector('.ph, svg'))), await r.evaluate(() => window.__fresh), await r.evaluate(() => window.__driveLog.tree), (await names(r, F)).length, y.errors], [true, 1, 2, 12, []]);
   await y.ctx.close();
 
+  // folder names Drive allows and a path can't hold
+  const o = await shown({ drive: { files: true, web: true, odd: true } }), n = o.page;
+  await press(n, 'Photos');
+  const at = i => n.$$eval(dir('Photos') + ' > .tri > details', (e, i) => { const d = e[i]; d.querySelector('summary').click(); return new Promise(ok => setTimeout(() => ok([d.querySelector('.x').textContent, [...d.querySelectorAll('.ff-n')].map(x => x.textContent).join(), (d.querySelector('.troff') || {}).textContent || '']), 80)); }, i);
+  check('files: a folder with a slash, two of one name and one with quotes and HTML each show their own files', [await at(3), await at(4), await at(5), await at(6)],
+    [['10/12 shoot\\', 'Slash.jpg', ''], ['Final\\', 'First.jpg', ''], ['Final\\', 'Second.jpg', ''], ['"<i>Ω</i>\'s\\', 'Marks.jpg', '']]);
+  check('files: two unread folders of one name are a way to Drive, never one read for the other', [await at(7), await at(8), await n.evaluate(() => window.__driveLog.list.filter(l => /Twin/.test(l)).length)],
+    [['Twin\\', '', 'Not shown here. Open in Drive'], ['Twin\\', '', 'Not shown here. Open in Drive'], 0]);
+  await press(n, 'Signage');
+  check('files: a folder whose files are all held is never called empty', [await text(n, dir('Signage') + ' summary .k'), await text(n, dir('Signage') + ' .troff')], ['nothing to show', 'Nothing to show here. Open in Drive']);
+  // a read that ends while the person is searching, or after the page was drawn again
+  await n.evaluate(() => { window.__deepWait = 220; });
+  await press(n, 'Photos/Deep'); await press(n, 'Photos/Deep/Deeper');
+  await n.fill('#folderBody .ff-q', 'terrace'); await n.waitForTimeout(60);
+  const early = (await names(n)).length;
+  await n.evaluate(() => GVC_JP.redraw()); await n.waitForTimeout(1200);
+  check('files: a read that ends during a search, after a redraw, adds what it found', [early, await names(n)], [0, ['Terrace.jpg']]);
+  await n.focus('#folderBody .ff-q'); await n.evaluate(() => GVC_JP.redraw()); await n.waitForSelector('#folderBody .ff'); await n.waitForTimeout(300);
+  await n.keyboard.type('x');
+  check('files: a redraw under someone typing: the box has the focus back, at the end', await n.$eval('#folderBody .ff-q', e => e.value), 'terracex');
+  await n.fill('#folderBody .ff-q', ''); await n.waitForTimeout(60);
+  await n.focus(dir('Photos') + ' > summary'); await n.evaluate(() => GVC_JP.redraw()); await n.waitForSelector('#folderBody .ff'); await n.waitForTimeout(300);
+  check('files: and a folder that had the focus has it again', [await n.evaluate(() => document.activeElement.getAttribute('data-ff-sum')), o.errors], ['Photos', []]);
+  await o.ctx.close();
+  // an agent has no Folder card: only the finished pieces, in Marketing. Everyone else sees one list, and none a private name
+  const g = await open(browser, { path: LISTING, drive: { files: true, web: true }, members: [{ name: 'Pat Example', initials: 'PE', role: 'team', market: 'NYC' }] });
+  await g.page.waitForSelector('#kitCard'); await g.page.waitForTimeout(800);
+  check('files: an agent has no list of the folder, and no private name on the page', [await g.page.$$eval('#folderCard, .ff, [data-ff-dir]', e => e.length), (SECRET.exec(await g.page.evaluate(() => document.body.outerHTML.replace(/<script[\s\S]*?<\/script>/g, '').replace(/([\s\S]{0,160})(Invoice 4471|Price List|Smith POF|Jane Client|Seller Report|IMG_1)/, (m, b, c) => { window.__near = b + c; return m; }))) ? await g.page.evaluate(() => window.__near) : false), g.errors], [0, false, []]);
+  await g.ctx.close();
+  const held = await shown();
+  await held.page.waitForSelector('#phGrid [data-ph]'); await held.page.waitForTimeout(500);
+  check('files: the photo grid leaves a private name out and says so', [await held.page.$$eval('[data-ph*="Invoice"], [data-pkt*="Invoice"]', e => e.length), await text(held.page, '[data-ph-held]')], [0, '1 more here, not shown: its name looks private.']);
+  await held.ctx.close();
+  for (const role of ['ops', 'marketing', 'admin']) {
+    const v = await shown({ members: [{ name: 'Pat Example', initials: 'PE', role, market: 'NYC' }] });
+    for (const p of ['Photos', 'Photos/5 Finals', 'Brochure', 'Pitch', 'Photos/Deep', 'Photos/Deep/Deeper']) await press(v.page, p);
+    await v.page.waitForTimeout(100);
+    check('files: ' + role + ' sees the same files, and no private name', [(await names(v.page)).length, SECRET.test(await v.page.$eval('#folderCard', e => e.outerHTML)), v.errors], [14, false, []]);
+    await v.ctx.close();
+  }
+
   // a phone: nothing runs off the side, and what is pressed is big enough
-  const z = await shown({ phone: true }), m = z.page;
+  const z = await shown({ phone: true, drive: { files: true, web: true, odd: true } }), m = z.page;
   await press(m, 'Photos'); await press(m, 'Photos/5 Finals');
   check('files: a phone', [await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await m.$$eval('#folderBody .ff-b > *, #folderBody .ff-more, #folderBody .ff-q', e => e.every(b => b.getBoundingClientRect().height >= 43.5)),
-    await m.$$eval(F + ' .ff', e => e.every(l => l.getBoundingClientRect().height < 80))], [true, true, true]);
+    await m.$$eval(F + ' .ff', e => e.filter(l => !/very long/.test(l.textContent)).every(l => l.getBoundingClientRect().height < 80))], [true, true, true]);
   await m.click(F + ' [data-ff-copy]'); await settle(m);
   check('files: on a phone the row\'s buttons are icons, and the one pressed still says Copied', [await m.$eval(F + ' .ff-b > a', a => Math.round(a.getBoundingClientRect().width)), await text(m, F + ' [data-ff-copy]'), await m.$eval(F + ' [data-ff-copy]', b => getComputedStyle(b).fontSize !== '0px'), await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [44, 'Copied', true, true]);
   await z.ctx.close();

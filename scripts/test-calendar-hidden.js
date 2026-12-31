@@ -50,15 +50,23 @@ const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-hidden-'));
   check('upcoming first, then the latest', L.inOrder(rows, NOW).map(r => r.event_key), ['soon', 'soon2', 'mine', 'fb', 'late', 'party', 'old']);
   const file = path.join(HOME, 'look.json'), asked = [], usage = createUsage(HOME);
   const ask = async q => { asked.push(/Title: (.*)/.exec(q)[1]); return { work: /party/.test(q) ? 'no' : 'yes', kind: 'other_work', cancelled: false, place: -1, agentInitials: '' }; };
-  const go = (max, a) => L.look({ rows, places: [], file, ask: a || ask, usage, max, now: NOW });
+  const never = () => false;
+  const go = (max, a) => L.look({ rows, twice: never, places: [], file, ask: a || ask, usage, max, now: NOW });
   check('it stops at the day\'s number', [await go(2), asked], ['today\'s questions are used', ['Planning call', 'Spring party']]);
   check('it carries on, one question for a title and place', [await go(100), asked.length, usage.status().jobs[L.JOB]], [null, 4, 4]);
   check('the answers hold no title', /party|review|call/i.test(read(file)), false);
-  check('the counts', L.tally(rows, JSON.parse(read(file))), { events: 7, work: 4, personal: 3, unsure: 0, 'not asked yet': 0, hidden: 0 });
+  check('the counts', L.tally(rows, JSON.parse(read(file)), never), { events: 7, work: 4, personal: 3, unsure: 0, 'read twice by the hourly job': 0, 'not asked yet': 0, hidden: 0 });
+  { /* what the hourly job has read since it asks two models needs no question; its older "work", an unsure one and one it never read do */
+    const home = path.join(HOME, 'twice'); fs.mkdirSync(home); const seenBy = { soon: { work: 'yes', at: '2026-12-31T07:05:00Z' }, soon2: { work: 'yes', at: '2026-12-31T07:05:00Z' }, late: { work: 'yes', at: '2026-12-11T09:00:00Z' }, party: { work: 'unsure', at: '2026-12-31T07:05:00Z' } };
+    const twice = L.twiceIn({ get: k => seenBy[k] || null }), n = [], f = path.join(home, 'l.json');
+    check('read twice already: only a new "work" counts', rows.filter(twice).map(r => r.event_key), ['soon', 'soon2']);
+    await L.look({ rows, twice, places: [], file: f, ask: async q => { n.push(/Title: (.*)/.exec(q)[1]); return ask(q); }, usage: createUsage(home), max: 2, now: NOW });
+    check('and the day\'s questions go to the others', n, ['Spring party', 'Budget review']);
+    check('the counts say so', L.tally(rows, JSON.parse(read(f)), twice), { events: 7, work: 1, personal: 3, unsure: 0, 'read twice by the hourly job': 2, 'not asked yet': 1, hidden: 0 }); }
   { const home = path.join(HOME, 'full'); fs.mkdirSync(home); const u = createUsage(home); for (let i = 0; i < 140; i++) u.count('folders');
-    let n = 0; check('it leaves the desktop app its questions', [await L.look({ rows, places: [], file: path.join(home, 'l.json'), ask: async () => { n++; }, usage: u, max: 100, now: NOW }), n], ['today\'s questions are used', 0]); }
+    let n = 0; check('it leaves the desktop app its questions', [await L.look({ rows, twice: never, places: [], file: path.join(home, 'l.json'), ask: async () => { n++; }, usage: u, max: 100, now: NOW }), n], ['today\'s questions are used', 0]); }
   { const home = path.join(HOME, 'down'); fs.mkdirSync(home); let n = 0;
-    check('three failures in a row end the run', [await L.look({ rows, places: [], file: path.join(home, 'l.json'), ask: async () => { n++; throw new Error('down'); }, usage: createUsage(home), max: 100, now: NOW }), n], ['three questions failed in a row', 3]); }
+    check('three failures in a row end the run', [await L.look({ rows, twice: never, places: [], file: path.join(home, 'l.json'), ask: async () => { n++; throw new Error('down'); }, usage: createUsage(home), max: 100, now: NOW }), n], ['three questions failed in a row', 3]); }
   const wrote = [], client = { update: async (t, m, patch) => { wrote.push([t, m.event_key, Object.keys(patch).join()]); } };
   const h = await L.hide({ rows, said: JSON.parse(read(file)), feedback: new Set(['fb']), his: {}, client, home: HOME, now: NOW });
   check('it hides only what wasn\'t called work, and leaves a linked one and one with feedback', [h, wrote], [{ hidden: 1, left: 2 }, [['calendar_events', 'party', 'hidden_at']]]);

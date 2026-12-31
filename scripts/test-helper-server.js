@@ -478,7 +478,9 @@ function req(method, p, headers, body) {
   const DOCS = {};
   let renders = 0, linkTries = 0;
   const pdb = { select: async (t, m) => t === 'properties' ? (ROWS[m.id] ? [ROWS[m.id]] : []) : (DOCS[m.property_id] ? [DOCS[m.property_id]] : []) };
-  const piece = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
+  // files made back to back share one time on this PC (258 of 300 pairs, 2026-12-31), and only an older one is archived: builds are kept apart as real ones are
+  const piece = async (...a) => { await new Promise(r => setTimeout(r, 40)); return made(...a); };
+  const made = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
     render: async o => { renders++; return { pdf: Buffer.alloc(1024, 'x'), label: o.state.address + (o.state.unit ? ' ' + o.state.unit : ''), pages: 2 }; },
     driveLink: () => (++linkTries >= 3 ? 'https://drive.google.com/file/d/FILEID1234567/view' : null) });
   const cfgP = { siteBase: 'http://localhost:8080' };
@@ -520,7 +522,6 @@ function req(method, p, headers, body) {
   }
   const first = await piece({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St', '4A') }, cfgP);
   check('piece: first build', [first.path, first.archived], ['Showsheet/Showsheet - 1 Example St 4A - 2026-10-22.pdf', null]);
-  { const t = new Date(Date.parse(first.modified) - 5000); fs.utimesSync(path.join(job('1 Example St'), ...first.path.split('/')), t, t); first.modified = t.toISOString(); }   // two builds in one millisecond would leave neither the older
   const rec = x => ({ path: x.path, name: x.name, size: x.size, modified: x.modified, via: 'helper' });
   DOCS.p1 = { output: rec(first), outputs: [rec(first)] };
   let before = countFiles(job('1 Example St'));

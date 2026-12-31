@@ -4,10 +4,11 @@
 
      startDevAsks(cfg, { look })   the real one, or null with no account or no Asana token. helper/server.js starts it once the app has its port, so
                                    only one copy ever works the asks
-     createWriter({ db, call, post, list, home, on?, now?, sleep?, log? }) → { run(), say() }
+     createWriter({ db, call, post, list, home, asana, on?, now?, sleep?, log? }) → { run(), say() }
        db     the app's Supabase client;  call  reads and PUTs (asana-write.js folderCaller);  post  the one POST of something new (creatorCaller:
               repeated only after Asana's own "too busy", which makes nothing);  list  reads that run over pages (asana/client.js get)
        home   the app's folder: the day's counts (dev-asks-dates.json, dev-asks-step.json, dev-asks-new.json) and the off file
+       asana  the projects and field numbers, cfg.asana (config.js): listings.NJ, pipeline, pipelineFields
        on     what is on, by kind and market; default ON
 
    ON is changed by a release, one go-live batch at a time. A file called dev-asks-off.json in the app's folder, whatever is in it, turns all of it off
@@ -15,6 +16,8 @@
 
    Never twice: a new step whose answer never came is failed as "may have been added"; asked for again, it is looked for first and found. A row this copy
    isn't working (the app was restarted, or the last save failed) is settled by reading Asana, never sent again.
+   A house: its development's own pipeline line, found by its number, is put in TJ New Dev and its blank fields filled; only with no line, and no task
+   at that address in either project, is a new one made. A task that is in New Jersey's list already is never moved.
    It never assigns, comments, follows or completes anything, and sends no field but the ones named here. The sentences are assets/js/dev-asks.js.
    ============================================================ */
 'use strict';
@@ -23,11 +26,16 @@ const fs = require('fs'), path = require('path');
 const D = require('../assets/js/dev-asks.js');
 const MAP = require('../assets/js/asana-map.js');
 const { readCount, writeCount } = require('./asana-write.js');
+const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
+const MK = require('../assets/js/markets.js');
 
 const ON = { dates: [], step: [], house: [], line: [], newline: [] };
 const OFF_FILE = 'dev-asks-off.json';
 const CAPS = { dates: 60, step: 20, new: 5 }, COUNTS = { dates: 'dates', line: 'dates', step: 'step', house: 'new', newline: 'new' };
-const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 };
+const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
+const NEW_DEV = 'TJ New Dev', IMMINENT = 'Imminent';
+const FIELD_READ = 'custom_fields.gid,custom_fields.name,custom_fields.display_value,custom_fields.number_value,custom_fields.date_value';
+const SETTING_READ = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
 const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
 
 const S = D.SAY;
@@ -153,6 +161,175 @@ function createWriter(o) {
     throw stop(S.maybeAdded);
   }
 
+  /* ---------- what a project has: its fields and sections, by name, exactly one each ---------- */
+  const inside = (t, project) => ((t && t.memberships) || []).find(m => m && m.project && String(m.project.gid) === String(project)) || null;
+  const secName = m => String((m && m.section && m.section.name) || '');
+  async function shape(projects) {
+    const fields = new Map(), sections = {};
+    for (const p of projects) {
+      (await list('/projects/' + enc(p) + '/custom_field_settings', { opt_fields: SETTING_READ }, PAGES)).forEach(s => { if (s && s.custom_field) fields.set(String(s.custom_field.gid), s.custom_field); });
+      sections[p] = await list('/projects/' + enc(p) + '/sections', { opt_fields: 'name' }, PAGES);
+    }
+    const sectionOf = (p, name) => { const hit = sections[p].filter(s => MAP.norm(s.name) === MAP.norm(name)); if (hit.length !== 1) throw stop(S.noPlace); return String(hit[0].gid); };
+    const fieldOf = name => { const hit = Array.from(fields.values()).filter(f => MAP.norm(f.name) === MAP.norm(name)); return hit.length === 1 ? hit[0] : null; };
+    /* the choice called that: its number in the shape Asana takes, or null */
+    const choice = (f, name) => {
+      const hit = ((f && f.enum_options) || []).filter(x => x.enabled !== false && D.sameName(x.name, name));
+      return hit.length !== 1 ? null : f.resource_subtype === 'multi_enum' ? [String(hit[0].gid)] : String(hit[0].gid);
+    };
+    return { byGid: g => fields.get(String(g)) || null, sectionOf, fieldOf, choice };
+  }
+  /* the four fields the sync needs, then the ones that may be missing. → [{ field, name, value, want }] and the town Asana's list lacks */
+  function houseFields(sh, town) {
+    const out = [], must = (n, want) => { const f = sh.fieldOf(n), v = sh.choice(f, want); if (!v) throw stop(S.noField); out.push({ field: f, value: v, want, must: true }); };
+    must('Listing Status', NEW_DEV); must('Deal Side', 'List Side'); must('Sale/Rent', 'For Sale'); must('📍 State', MK.get('NJ').name);
+    const may = (f, v) => { if (f && v !== null) out.push({ field: f, value: v }); return !!f && v !== null; };
+    const city = sh.fieldOf('📍 City/Hood'), there = !!town && may(city, sh.choice(city, town)), type = sh.fieldOf('ℹ️ Property Type'), units = sh.byGid(o.asana.pipelineFields.units);
+    may(type, sh.choice(type, 'Single Family Home')); may(units && units.resource_subtype === 'number' ? units : null, 1);
+    return { list: out, townLeftOut: town && !there ? town : null };
+  }
+  const valuesOf = l => Object.assign({}, ...l.map(x => ({ [x.field.gid]: x.value })));
+  const onTask = (t, f) => ((t && t.custom_fields) || []).find(x => x && String(x.gid) === String(f.gid)) || null;
+  const blank = cf => !cf || cf.display_value === null || cf.display_value === undefined || String(cf.display_value).trim() === '';
+
+  /* ---------- the board's own copy of a line, so it is right before the next daily read; Asana has it already, so a failure here is only logged ---------- */
+  async function keepLine(row, fresh) {
+    try { if (fresh) await db.upsert('dev_pipeline', [row], 'asana_gid', { quiet: true }); else await db.update('dev_pipeline', { asana_gid: row.asana_gid }, row); }
+    catch (e) { log('dev asks: the pipeline line could not be kept here: ' + e.message); }
+  }
+
+  /* ---------- a New Jersey house's own task ---------- */
+  const HOUSE_READ = 'name,completed,created_at,modified_at,memberships.project.gid,memberships.section.name,' + FIELD_READ;
+  const streetKey = s => LINK.oneSpelling(D.tidy(s));
+  /* "304 Union Ln" here is "304 Union Ave" in Asana: the same number and name with another ending is never taken for a different house */
+  const bare = s => streetKey(s).toLowerCase().replace(/[.,]/g, '').replace(/\s+(?:avenue|ave|av|street|st|road|rd|lane|ln|drive|dr|court|ct|place|pl|terrace|ter|boulevard|blvd|way|circle|cir|parkway|pkwy)$/, '');
+  const lotIn = unit => (/^(?:house|home|lot|unit)?\s*#?\s*(\d+)$/i.exec(D.tidy(unit)) || [])[1] || null;
+  function nameOf(t) {   // "12 Oak St House 2", with no dash, reads as one street: its lot is taken off first
+    const a = LINK.addrOf(LINK.withoutDuplicate(t.name)), tail = a.unit ? null : /^(.*\S)\s+(?:house|lot)\s*#?\s*(\d+)$/i.exec(a.street);
+    return tail ? { street: tail[1], unit: tail[2], town: a.town } : a;
+  }
+  const show = (t, name) => { const f = ((t && t.custom_fields) || []).find(x => x && MAP.norm(x.name) === MAP.norm(name)); return f && !blank(f) ? String(f.display_value) : null; };
+  /* is this task the house? 'yes', 'no', or 'unsure' for one on its street that can't be told apart */
+  function isHouse(t, v) {
+    if (!t || t.completed || LINK.isDuplicate(t.name)) return 'no';
+    const a = nameOf(t), town = a.town || show(t, '📍 City/Hood');
+    if (!/^\s*\d/.test(a.street)) return 'no';
+    const same = ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
+    if (!same && bare(a.street) !== bare(v.address)) return 'no';
+    if (town && v.town && !GP.sameTown(town, v.town)) return 'no';
+    const side = show(t, 'Deal Side'), m = inside(t, o.asana.listings.NJ);
+    if (side && /^buy side$/i.test(side.trim())) return 'no';   // our own purchase of the land
+    if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented', 'Off market'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there
+    if (v.lot === null || v.lot === undefined) return a.unit || !same ? 'unsure' : 'yes';
+    const lot = lotIn(a.unit); return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same ? 'yes' : 'unsure';
+  }
+  async function ownLine(d, v) {
+    const lines = new Map(), put = (gid, lot) => { gid = String(gid); lot = lot === null || lot === undefined || lot === '' ? null : String(lot); if (!lines.get(gid)) lines.set(gid, lot); };
+    ((d.facts || {}).pipeline || []).forEach(x => { if (x && x.gid) put(x.gid, x.lot); });
+    Object.keys(PL.LINKS).forEach(g => { if (PL.LINKS[g].slug === d.slug) put(g, PL.LINKS[g].lot); });
+    (await db.select('dev_pipeline', { dev_project_id: d.id }, 'asana_gid,lot,gone_at', { limit: OPEN_CAP })).forEach(x => { if (!x.gone_at) put(x.asana_gid, x.lot); });
+    const all = Array.from(lines.keys());
+    if (v.lot === null || v.lot === undefined) { if (all.length > 1) throw stop(S.unclear); return all[0] || null; }
+    if (all.some(g => !lines.get(g))) throw stop(S.unclear);
+    const mine = all.filter(g => lines.get(g) === String(v.lot)); if (mine.length > 1) throw stop(S.unclear);
+    return mine[0] || null;
+  }
+  async function house(a) {
+    const d = await devOf(a), v = a.value, NJ = String(o.asana.listings.NJ), PIPE = String(o.asana.pipeline), name = D.houseName(v.address, v.lot), line = await ownLine(d, v);
+    const near = new Map();
+    for (const p of [NJ, PIPE]) (await list('/projects/' + enc(p) + '/tasks', { completed_since: 'now', opt_fields: HOUSE_READ }, WIDE)).forEach(t => near.set(String(t.gid), t));
+    const others = Array.from(near.values()).filter(t => String(t.gid) !== line).map(t => ({ t, is: isHouse(t, v) })).filter(x => x.is !== 'no');
+    if (others.some(x => x.is === 'yes' && inside(x.t, NJ))) throw stop(S.there);
+    if (others.length) throw stop(S.unclear);
+    const sh = await shape([NJ, PIPE]), want = houseFields(sh, v.town), section = sh.sectionOf(NJ, NEW_DEV);
+    const row = gid => ({ asana_gid: gid, name, dev_project_id: d.id, lot: v.lot ? String(v.lot) : null });
+    const out = (gid, used) => ({ gid, link: D.taskLink(gid), used, townLeftOut: want.townLeftOut });
+
+    if (line) {
+      const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
+      if (t.completed || !inside(t, PIPE)) throw stop(S.unclear);
+      const open = want.list.filter(x => blank(onTask(t, x.field)));
+      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && open.some(x => x.must);
+      if (m && !half) throw stop(S.there);
+      const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
+      if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear);
+      if (!m) {
+        const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }));
+        if (sent === null) { let now; try { now = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } if (!inside(now, NJ)) throw stop(S.maybeAdded); }
+      }
+      let ok; try { ok = await call('PUT', at, { data: { name, custom_fields: valuesOf(open) } }); } catch (e) { ok = null; }
+      if (!ok) { try { ok = await call('GET', at); } catch (e) { ok = null; } }
+      if (!ok || !inside(ok, NJ) || want.list.some(x => x.must && blank(onTask(ok, x.field)))) throw stop(S.half);
+      await keepLine(row(line));
+      return out(line, 'line');
+    }
+
+    const pipeSection = sh.sectionOf(PIPE, IMMINENT);
+    const t = await send(a, () => post('POST', '/tasks?opt_fields=name', { data: { name, projects: [NJ, PIPE], memberships: [{ project: NJ, section }, { project: PIPE, section: pipeSection }], custom_fields: valuesOf(want.list) } }));
+    let gid = t && t.gid ? String(t.gid) : null;
+    if (!gid) {
+      let late = []; try { late = madeSince((await list('/sections/' + enc(section) + '/tasks', { opt_fields: 'name,created_at' }, PAGES)).filter(x => D.sameName(x.name, name)), a.sent_at); } catch (e) { /* asked again, it is found */ }
+      if (!late.length) throw stop(S.maybeAdded);
+      gid = String(late[0].gid);
+    }
+    await keepLine(Object.assign(row(gid), { state: 'NJ', section: IMMINENT, town: want.townLeftOut ? null : v.town || null, units: 1, done: false, touched_at: iso(), gone_at: null }), true);
+    return out(gid, 'new');
+  }
+
+  /* ---------- a pipeline line ---------- */
+  const LINE_READ = 'name,completed,modified_at,memberships.project.gid,memberships.section.name,' + FIELD_READ;
+  function lineOf(t) {
+    const F = o.asana.pipelineFields, m = inside(t, o.asana.pipeline), est = onTask(t, { gid: F.estListing }), units = onTask(t, { gid: F.units });
+    if (!m) throw stop(S.wrong);
+    const d = est && est.date_value && (est.date_value.date || est.date_value.date_time);
+    return { section: secName(m).trim() || null, est: d ? String(d).slice(0, 10) : null, units: units && units.number_value !== null && units.number_value !== undefined ? Math.round(units.number_value) : null };
+  }
+  const sameLine = (k, x, y) => (k === 'section' ? MAP.norm(x) === MAP.norm(y) : (x === undefined ? null : x) === (y === undefined ? null : y));
+  async function line(a) {
+    const at = '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ, v = a.value, keys = Object.keys(v), t = await call('GET', at), has = lineOf(t);
+    const keep = (now, touched) => keepLine({ asana_gid: String(a.task_gid), section: now.section, est_listing: now.est, units: now.units, touched_at: touched || iso() });
+    const left = keys.filter(k => !sameLine(k, has[k], v[k]));
+    if (left.some(k => !sameLine(k, has[k], a.seen[k]))) { await keep(has, t.modified_at); throw stop(S.changed, has); }
+    if (!left.length) { await keep(has, t.modified_at); return has; }
+    const F = o.asana.pipelineFields, sh = await shape([o.asana.pipeline]), fields = {};
+    if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = v.est ? { date: v.est } : null; }
+    if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units === undefined ? null : v.units; }
+    const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
+    let bad = null;
+    if (Object.keys(fields).length) await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
+    if (section) { try { await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })); } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
+    let after; try { after = await call('GET', at); } catch (e) { throw stop(S.maybe); }
+    const now = lineOf(after), wrong = left.filter(k => !sameLine(k, now[k], v[k]));
+    await keep(now, after.modified_at);
+    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || S.unsaved, now);
+    return now;
+  }
+
+  /* ---------- a new pipeline line ---------- */
+  async function newline(a) {
+    const v = a.value, P = String(o.asana.pipeline), F = o.asana.pipelineFields, state = MK.get(a.market).name;
+    const look = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
+      const s = onTask(t, { gid: F.state }); return D.sameName(LINK.withoutDuplicate(t.name), v.name) && !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
+    const keep = gid => keepLine({ asana_gid: gid, name: v.name, section: v.section, town: townLeftOut ? null : v.town || null, state: a.market, units: v.units || null, est_listing: v.est || null, done: false, touched_at: iso(), gone_at: null }, true);
+    const there = await look(), sh = await shape([P]), fields = {};
+    const st = sh.byGid(F.state), city = sh.byGid(F.town), town = v.town ? sh.choice(city, v.town) : null, townLeftOut = v.town && !town ? v.town : null;
+    if (there.length) {
+      const lost = (await db.select('dev_asks', { kind: 'newline', market: a.market, status: 'failed', error: S.maybeAdded }, 'label,sent_at', { order: 'asked_at.desc', limit: OPEN_CAP })).filter(x => x.sent_at && D.sameName(x.label, v.name));
+      const hit = lost.map(x => madeSince(there, x.sent_at)[0]).filter(Boolean)[0];
+      if (!hit) throw stop(S.there);
+      await keep(String(hit.gid)); return Object.assign(added(hit, true), { townLeftOut });
+    }
+    if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
+    if (town) fields[F.town] = town;
+    if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }
+    if (v.est) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = { date: v.est }; }
+    const section = sh.sectionOf(P, v.section);
+    let t = await send(a, () => post('POST', '/tasks?opt_fields=name', { data: { name: v.name, projects: [P], memberships: [{ project: P, section }], custom_fields: fields } }));
+    if (!t || !t.gid) { try { t = madeSince(await look(), a.sent_at)[0]; } catch (e) { t = null; } if (!t) throw stop(S.maybeAdded); }
+    await keep(String(t.gid));
+    return Object.assign(added(t), { townLeftOut });
+  }
+
   /* ---------- a row this copy isn't working: read Asana, never send ---------- */
   async function settle(a) {
     if (!a.sent_at) return failed(a, S.away);
@@ -164,10 +341,14 @@ function createWriter(o) {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);
       return hit.length ? done(a, added(hit[0])) : failed(a, S.maybeAdded);
     }
-    return failed(a, S.maybe);
+    if (a.kind === 'line') {
+      const now = lineOf(await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ)), keys = Object.keys(a.value), n = keys.filter(k => sameLine(k, now[k], a.value[k])).length;
+      return n === keys.length ? done(a, now) : failed(a, n ? S.halfLine : S.unsaved, now);
+    }
+    return failed(a, S.maybeAdded);   // a house or a new line: asked for again, it is looked for first
   }
 
-  const DO = { dates, step };
+  const DO = { dates, step, house, line, newline };
   async function work(a) {
     if (!DO[a.kind]) return failed(a, S.dark);
     let result;
@@ -186,7 +367,7 @@ function createWriter(o) {
       if (mine.has(a.id)) continue;
       mine.add(a.id);
       try {
-        if (a.status === 'working') { await settle(a).catch(e => (e.say || refused(e) ? failed(a, a.kind === 'step' ? S.maybeAdded : S.maybe) : Promise.reject(e))); continue; }
+        if (a.status === 'working') { await settle(a).catch(e => (e.say || refused(e) ? failed(a, a.kind === 'dates' || a.kind === 'line' ? S.maybe : S.maybeAdded) : Promise.reject(e))); continue; }
         if (!(clock() - Date.parse(a.asked_at) < D.WAIT_MS)) { await failed(a, S.old); continue; }
         if (!allowed(a)) { await failed(a, S.dark); continue; }
         const got = (await db.update('dev_asks', { id: a.id, status: 'waiting' }, { status: 'working', started_at: iso() }))[0];
@@ -220,7 +401,7 @@ function startDevAsks(cfg, x) {
   const W = require('./asana-write.js'), db = x.db || require('./supabase.js').createClient(cfg);
   if (!db.ready() || !cfg.asanaToken) return null;
   const asana = require('./asana/client.js').createAsana(cfg);
-  const w = createWriter({ db, call: W.folderCaller(cfg), post: W.creatorCaller(cfg), list: asana.get, home: cfg.home || require('./config.js').home(), log: t => console.log(new Date().toISOString() + ' ' + t) });
+  const w = createWriter({ db, call: W.folderCaller(cfg), post: W.creatorCaller(cfg), list: asana.get, asana: cfg.asana, home: cfg.home || require('./config.js').home(), log: t => console.log(new Date().toISOString() + ' ' + t) });
   w.say(); w.run();
   const timers = [setInterval(w.say, TICK_MS)];
   if (x.look) x.look.add(r => (!r || r.devs ? w.run() : null)); else timers.push(setInterval(w.run, TICK_MS));

@@ -14,6 +14,7 @@
      switchWord(on)         { dates: ['NJ'] } → 'on:dates:NJ', none → 'off'
      phasesOf(schedule)     where a new step can go: [{ label, section } | { label, parentGid, section }], each section then its phases, finished phases last
      houseName(address, lot) → '315 Forman Ave (House 2)'
+     taskLink(gid)           → the task's own page in Asana
      sameName(a, b)         one name, whatever its capitals and spaces
    Dates are 'YYYY-MM-DD'.
    ============================================================ */
@@ -149,8 +150,9 @@
     });
     return open.concat(over);
   }
+  function taskLink(gid) { return 'https://app.asana.com/0/0/' + gid; }
   function houseName(address, lot) { return tidy(address) + (blank(lot) ? '' : ' (House ' + lot + ')'); }
 
   return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, sameName: sameName, tidy: tidy };
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, sameName: sameName, tidy: tidy };
 });

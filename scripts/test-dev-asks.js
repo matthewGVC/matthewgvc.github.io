@@ -59,7 +59,7 @@ function fakeDb(tables) {
       return JSON.parse(JSON.stringify(rows.slice(0, (o && o.limit) || 1000)));
     },
     async update(t, m, patch) { if (db.fail && db.fail(patch)) throw new Error('the database is away'); log.push([t, patch]); return (tables[t] || []).filter(r => hit(r, m)).map(r => JSON.parse(JSON.stringify(Object.assign(r, patch)))); },
-    async upsert(t, rows) { log.push([t, rows[0]]); return rows; } };
+    async upsert(t, rows, key) { log.push([t, rows[0]]); const T = tables[t] = tables[t] || [], h = T.find(x => x[key] === rows[0][key]); if (h) Object.assign(h, rows[0]); else T.push(Object.assign({}, rows[0])); return rows; } };
   return db;
 }
 /* a made-up Asana: tasks by gid. `sent` is every write; `answer(kind, body)` may throw in place of an answer, before or after the write lands */
@@ -167,6 +167,101 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }] }); fs.writeFileSync(path.join(s.home, 'dev-asks-dates.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.dates })); await s.w.run(); check('the day\'s cap', [s.A.sent, s.row().error], [[], D.SAY.cap]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); fs.writeFileSync(path.join(s.home, 'dev-asks-dates.json'), '{'); await s.w.run(); check('a damaged count stops', [s.A.sent, s.row().error], [[], D.SAY.count]);
   s = set({ asks: [{ value: V, seen: SEEN }, Object.assign({}, N)] }); await Promise.all([s.w.run(), s.w.run()]); check('two looks at once: each ask sent once', [s.A.sent.length, s.row(0).status, s.row(1).status], [2, 'done', 'done']);
+
+  /* ---------- 3. a house's own task, and the pipeline's lines ---------- */
+  const NJ = 'NJL', PIPE = 'PL', OPT = (...n) => n.map(name => ({ gid: 'o:' + name, name, enabled: true }));
+  const FIELDS = { fst: ['Listing Status', 'enum', OPT('TJ New Dev', 'In Prep to List', 'Active')], fside: ['Deal Side', 'enum', OPT('List Side', 'Buy Side')], fsr: ['Sale/Rent', 'enum', OPT('For Sale', 'For Rent')], fstate: ['📍 State', 'enum', OPT('New Jersey', 'Florida')],
+    ftown: ['📍 City/Hood', 'enum', OPT('Rumson', 'Brielle', 'Delray Beach')], ftype: ['ℹ️ Property Type', 'multi_enum', OPT('Single Family Home')], funits: ['# of Units', 'number'], fest: ['🗓️ Est. Listing Date', 'date'] };
+  const ASANA = { listings: { NJ }, pipeline: PIPE, pipelineFields: { town: 'ftown', state: 'fstate', units: 'funits', estListing: 'fest' } };
+  const SECS = { [NJ]: [['nd', '🏗️TJ New Dev'], ['prep', 'In Prep to List'], ['act', '🟢  Active']], [PIPE]: [['im', 'Imminent'], ['pa', 'Active'], ['gr', 'Graveyard']] };
+  /* a made-up Asana with two projects: t.in = { project: section }, t.f = { field: value as written } */
+  function two(tasks, o) {
+    o = o || {}; const T = {}; tasks.forEach(t => { T[t.gid] = Object.assign({ in: {}, f: {}, created_at: '2026-01-01T00:00:00.000Z' }, JSON.parse(JSON.stringify(t))); });
+    const X = { T, sent: [], how: null, down: false, n: 900 }, drop = o.drop || [];
+    const word = (g, v) => (v === null || v === undefined ? null : FIELDS[g][1] === 'date' ? v.date : FIELDS[g][1] === 'number' ? String(v) : [].concat(v).map(x => x.replace(/^o:/, '')).join(', '));
+    const view = t => ({ gid: t.gid, name: t.name, completed: !!t.completed, created_at: t.created_at, modified_at: '2026-12-31T20:00:01.000Z', memberships: Object.keys(t.in).map(p => ({ project: { gid: p }, section: { gid: t.in[p], name: SECS[p].find(s => s[0] === t.in[p])[1] } })),
+      custom_fields: Object.keys(FIELDS).map(g => ({ gid: g, name: FIELDS[g][0], display_value: word(g, t.f[g]), number_value: FIELDS[g][1] === 'number' && t.f[g] !== undefined ? t.f[g] : null, date_value: FIELDS[g][1] === 'date' && t.f[g] ? { date: t.f[g].date } : null })) });
+    const write = async (method, at, body) => {
+      const p = at.split('?')[0], d = body.data; X.sent.push([method, p, d]); let m; const how = X.how ? X.how(method, p) : 'ok'; if (typeof how === 'number') throw err(how); let r = {};
+      if (how !== 'lost') {
+        if (p === '/tasks') { const t = T['n' + X.n] = { gid: 'n' + X.n++, name: d.name, in: {}, f: Object.assign({}, d.custom_fields), created_at: new Date(NOW).toISOString() }; d.memberships.forEach(z => { t.in[z.project] = z.section; }); r = { gid: t.gid, name: t.name }; }
+        else if ((m = /^\/tasks\/(\w+)\/addProject$/.exec(p))) T[m[1]].in[d.project] = d.section;
+        else if ((m = /^\/sections\/(\w+)\/addTask$/.exec(p))) T[d.task].in[PIPE] = m[1];
+        else if ((m = /^\/tasks\/(\w+)$/.exec(p))) { if (d.name) T[m[1]].name = d.name; Object.assign(T[m[1]].f, d.custom_fields); r = view(T[m[1]]); }
+        else throw new Error('unknown write ' + p);
+      }
+      if (how !== 'ok') throw err(0, 'no answer'); return r;
+    };
+    X.call = async (method, at, body) => { if (method !== 'GET') return write(method, at, body); if (X.down) throw err(0, 'away'); const g = /^\/tasks\/(\w+)/.exec(at)[1]; if (!T[g]) throw err(404); return view(T[g]); };
+    X.post = write;
+    X.list = async (at, q) => { if (X.down) throw err(0, 'away'); let m;
+      if ((m = /^\/projects\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => t.in[m[1]] && !(q.completed_since && t.completed)).map(view);
+      if ((m = /^\/projects\/(\w+)\/sections$/.exec(at))) return SECS[m[1]].map(s => ({ gid: s[0], name: s[1] }));
+      if ((m = /^\/projects\/(\w+)\/custom_field_settings$/.exec(at))) return Object.keys(FIELDS).filter(g => drop.indexOf(g) === -1).map(g => ({ custom_field: { gid: g, name: FIELDS[g][0], resource_subtype: FIELDS[g][1], enum_options: FIELDS[g][2] } }));
+      if ((m = /^\/sections\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => Object.values(t.in).indexOf(m[1]) !== -1).map(view);
+      throw new Error('unknown list ' + at); };
+    return X;
+  }
+  function world(tasks, asks, o) {
+    o = o || {}; const X = two(tasks, o), home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-dev-asks-')); homes.push(home);
+    const base = { status: 'waiting', dev_project_id: 'D', market: 'NJ', asked_at: new Date(NOW - 5000).toISOString(), sent_at: null, task_gid: null };
+    const db = fakeDb({ dev_projects: [Object.assign({ id: 'D', slug: '12-oak-st', label: '12 Oak St', market: 'NJ', archived_at: null, facts: {} }, o.dev)], dev_pipeline: o.lines || [], sync_state: [], dev_asks: asks.map((a, i) => Object.assign({ id: 'q' + i }, base, a)) });
+    const w = createWriter({ db, call: X.call, post: X.post, list: X.list, home, asana: ASANA, on: ALL, now: () => new Date(NOW), sleep: async () => {}, log: () => {} });
+    return { X, db, home, w, row: i => db.tables.dev_asks[i || 0], put: a => db.tables.dev_asks.push(Object.assign({ id: 'q' + db.tables.dev_asks.length }, base, a)) };
+  }
+  const play = async (t, a, o) => { const s = world(t, a, o); await s.w.run(); return s; };
+  const H = (lot, address) => { address = address || '12 Oak St'; return { kind: 'house', label: D.houseName(address, lot), value: { lot, address, town: 'Rumson' } }; };
+  const FULL = { fst: 'o:TJ New Dev', fside: 'o:List Side', fsr: 'o:For Sale', fstate: 'o:New Jersey', ftown: 'o:Rumson', ftype: ['o:Single Family Home'], funits: 1 };
+  s = await play([], [H(null)]);
+  check('a house with no line: one new task in both projects, and only the named fields', s.X.sent, [['POST', '/tasks', { name: '12 Oak St', projects: [NJ, PIPE], memberships: [{ project: NJ, section: 'nd' }, { project: PIPE, section: 'im' }], custom_fields: FULL }]]);
+  check('...its answer, the board\'s line, the day\'s count', [end(s.row()), s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.state, l.section, l.dev_project_id, 'read_at' in l]), count(s, 'new')], [['done', null, { gid: 'n900', link: 'https://app.asana.com/0/0/n900', used: 'new', townLeftOut: null }], [['n900', '12 Oak St', 'NJ', 'Imminent', 'D', false]], 1]);
+  s = await play([], [Object.assign(H(2), { value: { lot: 2, address: '12 Oak St', town: 'Nowhere' } })]); check('a town Asana lacks is left out and named', [s.X.sent[0][2].name, 'ftown' in s.X.sent[0][2].custom_fields, s.row().result.townLeftOut], ['12 Oak St (House 2)', false, 'Nowhere']);
+
+  const L1 = { gid: 'l1', name: 'Oak House', in: { [PIPE]: 'im' }, f: { fstate: 'o:New Jersey' } }, DEV1 = { label: 'Oak House', facts: { homes: 1, pipeline: [{ gid: 'l1', lot: null }] } };
+  s = await play([L1], [H(null)], { dev: DEV1, lines: [{ asana_gid: 'l1', name: 'Oak House' }] });
+  check('its pipeline line is used: added once, then named and only its blanks filled', s.X.sent, [['POST', '/tasks/l1/addProject', { project: NJ, section: 'nd' }], ['PUT', '/tasks/l1', { name: '12 Oak St', custom_fields: Object.assign({}, FULL, { fstate: undefined }) }]].map(x => JSON.parse(JSON.stringify(x))));
+  check('...no second task, and the board\'s line has its name', [Object.keys(s.X.T), s.row().result.used, s.db.tables.dev_pipeline[0].name], [['l1'], 'line', '12 Oak St']);
+  s = world([L1], [H(null)], { dev: DEV1 }); s.X.how = m => (m === 'PUT' ? 500 : 'ok'); await s.w.run(); check('added, but its details refused: half finished', [s.row().status, s.row().error], ['failed', D.SAY.half]);
+  s.X.how = null; s.put(H(null)); await s.w.run(); check('...asked again: only the details', [s.row(1).status, s.X.sent.map(x => x[0] + ' ' + x[1])], ['done', ['POST /tasks/l1/addProject', 'PUT /tasks/l1', 'PUT /tasks/l1']]);
+  s = world([L1], [H(null)], { dev: DEV1 }); s.X.how = (m, p) => (/addProject/.test(p) ? 'landed' : 'ok'); await s.w.run(); check('no answer to the add, but it landed: finished', s.row().status, 'done');
+
+  const TWO = { label: '304 Union Ln', slug: '304-union-ln', facts: { kind: 'sfh' } }, U = (gid, n, o) => Object.assign({ gid, name: '304 Union Ave (House ' + n + ')', in: { [PIPE]: 'im' }, f: {} }, o);
+  const G1 = '1216663619002346', G2 = '1216663619002352', UH = n => H(n, '304 Union Ln');
+  s = await play([U(G1, 1, { in: { [PIPE]: 'im', [NJ]: 'nd' }, f: Object.assign({}, FULL) }), U(G2, 2, { in: { [PIPE]: 'im', [NJ]: 'act' }, f: Object.assign({}, FULL, { fst: 'o:Active' }) })], [UH(1), UH(2)], { dev: TWO });
+  check('found by its number though Asana says Ave and here says Ln; one that is Active is never moved', [s.X.sent, s.row(0).error, s.row(1).error], [[], D.SAY.there, D.SAY.there]);
+  const near = async (t, lot, o) => { const x = await play(t, [H(lot)], o); return [x.X.sent.length, x.row().error]; }, IN = { [NJ]: 'nd' };
+  check('a task at that address in New Jersey\'s list: there already', [await near([{ gid: 'x', name: '12 Oak Street, Rumson', in: IN }], null), await near([{ gid: 'x', name: '12 Oak St (House 1)', in: IN }], 1), await near([{ gid: 'x', name: '12 Oak St - 1', in: IN }], 1), await near([{ gid: 'x', name: '12 Oak St House 1', in: { [NJ]: 'prep' } }], 1)], [[0, D.SAY.there], [0, D.SAY.there], [0, D.SAY.there], [0, D.SAY.there]]);
+  check('one that can\'t be told apart, or an unlinked pipeline line there: ask Matt', [await near([{ gid: 'x', name: '12 Oak St', in: IN }], 1), await near([{ gid: 'x', name: '12 Oak St - 3B', in: IN }], null), await near([{ gid: 'x', name: '12 Oak St', in: { [PIPE]: 'im' } }], null)], [[0, D.SAY.unclear], [0, D.SAY.unclear], [0, D.SAY.unclear]]);
+  check('the same number and name with another ending (Asana\'s Ave for a Ln): ask Matt, never a second', [await near([{ gid: 'x', name: '12 Oak Ave', in: IN }], null), await near([{ gid: 'x', name: '12 Oak Lane (House 1)', in: IN }], 1)], [[0, D.SAY.unclear], [0, D.SAY.unclear]]);
+  check('another number, or another street that starts the same', [await near([{ gid: 'x', name: '14 Oak Ave', in: IN }], null), await near([{ gid: 'x', name: '12 Oak Hill Ave', in: IN }], null), await near([{ gid: 'x', name: '12 Oak Ave (House 2)', in: IN }], 1)].map(x => x[0]), [1, 1, 1]);
+  check('not this house: the other lot, another town, our own purchase, one completed, a duplicate', [await near([{ gid: 'x', name: '12 Oak St (House 2)', in: IN }], 1), await near([{ gid: 'x', name: '12 Oak St, Brielle', in: IN }], null), await near([{ gid: 'x', name: '12 Oak St', in: { [NJ]: 'act' }, f: { fside: 'o:Buy Side' } }], null), await near([{ gid: 'x', name: '12 Oak St', in: IN, completed: true }], null), await near([{ gid: 'x', name: '[Duplicate] 12 Oak St', in: IN }], null)].map(x => x[0]), [1, 1, 1, 1, 1]);
+  check('its line says something else (For Rent), has another street, or its lot isn\'t known: nothing sent', [await near([Object.assign({}, L1, { f: { fsr: 'o:For Rent' } })], null, { dev: DEV1 }), await near([{ gid: 'l1', name: '9 Elm St', in: { [PIPE]: 'im' } }], null, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] }), await near([L1], 1, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] })], [[0, D.SAY.unclear], [0, D.SAY.unclear], [0, D.SAY.unclear]]);
+  check('a field it needs is missing: nothing sent', await near([], null, { drop: ['fside'] }), [0, D.SAY.noField]);
+  s = world([], [H(1)]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); const first = s.row().error; s.X.down = false; s.X.how = null; s.put(H(1)); await s.w.run(); check('may have been made, asked again: found, never a second', [first, s.row(1).error, s.X.sent.length], [D.SAY.maybeAdded, D.SAY.there, 1]);
+  s = world([], [H(1)]); s.X.how = () => 'landed'; await s.w.run(); check('no answer, but it is there', [s.row().status, s.X.sent.length], ['done', 1]);
+
+  /* a line */
+  const LN = o => Object.assign({ gid: 'p1', name: 'Sample Point', in: { [PIPE]: 'im' }, f: { funits: 10, fstate: 'o:Florida' } }, o), A1 = (value, seen) => ({ kind: 'line', market: 'FL', dev_project_id: null, task_gid: 'p1', label: 'Sample Point', value, seen });
+  const KEPT = { lines: [{ asana_gid: 'p1', section: 'Imminent', units: 10, est_listing: null, read_at: 'r' }] };
+  s = await play([LN()], [A1({ section: 'Active', units: 12, est: '2027-05-01' }, { section: 'Imminent', units: 10, est: null })], KEPT);
+  check('a line: the fields in one write, then the section', s.X.sent, [['PUT', '/tasks/p1', { custom_fields: { fest: { date: '2027-05-01' }, funits: 12 } }], ['POST', '/sections/pa/addTask', { task: 'p1' }]]);
+  check('...done with what Asana has, and the board\'s copy with it', [end(s.row()), s.db.tables.dev_pipeline[0]], [['done', null, { section: 'Active', est: '2027-05-01', units: 12 }], { asana_gid: 'p1', section: 'Active', units: 12, est_listing: '2027-05-01', read_at: 'r', touched_at: '2026-12-31T20:00:01.000Z' }]);
+  s = await play([LN({ f: { funits: 14 } })], [A1({ units: 12 }, { units: 10 })], KEPT); check('newer in Asana: nothing sent, and the board shows Asana\'s', [s.X.sent, s.row().error, s.row().result, s.db.tables.dev_pipeline[0].units], [[], D.SAY.changed, { section: 'Imminent', est: null, units: 14 }, 14]);
+  s = await play([LN()], [A1({ units: 10 }, { units: 9 })], KEPT); check('it is that already', [s.X.sent, s.row().status], [[], 'done']);
+  s = await play([LN({ f: { funits: 10, fest: { date: '2027-01-01' } } })], [A1({ est: null, units: null }, { est: '2027-01-01', units: 10 })], KEPT); check('cleared', s.X.sent[0][2], { custom_fields: { fest: null, funits: null } });
+  s = world([LN()], [A1({ section: 'Active', units: 12 }, { section: 'Imminent', units: 10 })], KEPT); s.X.how = (m, p) => (/addTask/.test(p) ? 400 : 'ok'); await s.w.run(); check('the move refused after the fields went: only part of it, and which', [s.row().error, s.row().result], [D.SAY.halfLine, { section: 'Imminent', est: null, units: 12 }]);
+  s = world([LN()], [A1({ section: 'Active' }, { section: 'Imminent' })], KEPT); s.X.how = () => 403; await s.w.run(); check('refused outright', [s.row().error, count(s, 'dates')], [D.SAY.refused, 0]);
+  s = await play([LN({ in: { [NJ]: 'nd' } })], [A1({ units: 12 }, { units: 10 })], KEPT); check('no longer in the pipeline', [s.X.sent, s.row().error], [[], D.SAY.wrong]);
+  s = await play([LN({ f: { funits: 12 } })], [Object.assign(A1({ units: 12 }, { units: 10 }), { status: 'working', sent_at: new Date(NOW - 9000).toISOString() })], KEPT); check('half done after a restart: read, not sent', [s.X.sent, s.row().status], [[], 'done']);
+
+  /* a new line */
+  const NW = o => ({ kind: 'newline', market: 'FL', dev_project_id: null, label: 'Sample Point', value: Object.assign({ name: 'Sample Point', state: 'FL', town: 'Delray Beach', units: 8, est: '2027-05-01', section: 'Imminent' }, o) });
+  s = await play([], [NW()]); check('a new line: one task, five fields at most', s.X.sent, [['POST', '/tasks', { name: 'Sample Point', projects: [PIPE], memberships: [{ project: PIPE, section: 'im' }], custom_fields: { fstate: 'o:Florida', ftown: 'o:Delray Beach', funits: 8, fest: { date: '2027-05-01' } } }]]);
+  check('...and the board has it at once', s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.town, l.state, l.units, l.est_listing, l.section]), [['n900', 'Sample Point', 'Delray Beach', 'FL', 8, '2027-05-01', 'Imminent']]);
+  s = await play([LN({ name: 'sample  point' })], [NW()]); check('the same name in that state', [s.X.sent, s.row().error], [[], D.SAY.there]);
+  s = await play([LN({ f: { fstate: 'o:New Jersey' } })], [NW({ town: 'Nowhere' })]); check('the same name in the other state is another; a town Asana lacks is named', [s.X.sent.length, s.row().result], [1, { gid: 'n900', townLeftOut: 'Nowhere' }]);
+  s = world([], [NW()]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); s.X.down = false; s.X.how = null; s.put(NW()); await s.w.run(); check('may have been added, asked again: found, sent once, on the board', [s.row().error, s.row(1).result.found, s.X.sent.length, s.db.tables.dev_pipeline.length], [D.SAY.maybeAdded, true, 1, 1]);
+  s = world([], [NW()]); fs.writeFileSync(path.join(s.home, 'dev-asks-new.json'), JSON.stringify({ day: '2026-12-31', n: CAPS.new })); await s.w.run(); check('five new tasks a day', [s.X.sent, s.row().error], [[], D.SAY.cap]);
   homes.forEach(h => fs.rmSync(h, { recursive: true, force: true }));
 
   if (failures.length) { console.log('FAILED ' + failures.length + '\n  ' + failures.join('\n  ')); process.exit(1); }

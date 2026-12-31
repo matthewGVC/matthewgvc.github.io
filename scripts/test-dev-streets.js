@@ -158,6 +158,25 @@ async function sync(seed, tasks, o) {
   check('the same job twice is seen by the development\'s own address, in its own town', [m29('Rumson', one), m29('', one), m29('Fair Haven', one)], [1, 1, 0]);
   check('today\'s: by its name, whatever the town', m29('Fair Haven', old('z', '14 Sample Ave', 'Rumson')), 1);
 
+  /* ---------- a house's own task put in TJ New Dev from the workspace (helper/dev-asks.js): one listing, joined to its development ---------- */
+  {
+    const NEW = { section: '🏗️TJ New Dev', fields: { 'Deal Side': 'List Side', 'Listing Status': 'TJ New Dev', 'Sale/Rent': 'For Sale', '📍 City/Hood': 'Rumson' } };
+    const at = (gid, name, o) => task(gid, name, null, Object.assign({}, NEW, o));
+    const lots = o => dev('9-sample-ct', '9 Sample Ct', 'Rumson', Object.assign({ facts: { homes: 2, pipeline: [{ gid: '901', lot: '1' }, { gid: '902', lot: '2' }] } }, o));
+    const made = s => s.db.T.properties.filter(p => !/^h/.test(p.id)).map(p => [p.asana_gid, (p.core || {}).unit, p.dev_project_id, p.stage]);
+    let s = await sync({ dev_projects: [lots()] }, [at('901', '9 Sample Ct (House 1)'), at('902', '9 Sample Ct (House 2)')]);
+    check('two homes, from their pipeline lines: one listing each', made(s), [['901', 'House 1', '9-sample-ct', 'Prep'], ['902', 'House 2', '9-sample-ct', 'Prep']]);
+    const again = await sync({ dev_projects: s.db.T.dev_projects, properties: s.db.T.properties, places: s.db.T.places }, [at('901', '9 Sample Ct (House 1)'), at('902', '9 Sample Ct (House 2)')]);
+    check('the next sync makes no more', again.db.T.properties.length, 2);
+    s = await sync({ dev_projects: [lots({ facts: { homes: 2 } })] }, [at('77', '9 Sample Ct (House 2)')]); check('two homes, a new task with no line', made(s), [['77', 'House 2', '9-sample-ct', 'Prep']]);
+    s = await sync({ dev_projects: [dev('9-sample-ct', '9 Sample Ct', 'Rumson', { facts: { homes: 1 } })] }, [at('78', '9 Sample Ct')]); check('one home', [made(s), s.db.T.dev_projects[0].house_listing_id === s.db.T.properties[0].id], [[['78', '', '9-sample-ct', 'Prep']], true]);
+    const none = async (d, t, props) => made(await sync({ dev_projects: [d], properties: props || [] }, [t])).length;
+    check('still none: another section, a name that says no house, another street, a home with its listing, the house listing with no unit, an archived development', [
+      await none(lots(), at('901', '9 Sample Ct (House 1)', { section: 'Active' })), await none(lots(), at('901', '9 Sample Ct - 1')), await none(lots(), at('901', '10 Sample Ct (House 1)')),
+      await none(lots(), at('901', '9 Sample Ct (House 1)'), [house('h1', '9-sample-ct', '9 Sample Ct', 'House 1', 'Rumson')]), await none(lots({ house_listing_id: 'h1' }), at('901', '9 Sample Ct (House 1)'), [house('h1', '9-sample-ct', '9 Sample Ct', '', 'Rumson')]),
+      await none(lots({ status: 'finished' }), at('901', '9 Sample Ct (House 1)'))], [0, 0, 0, 0, 0, 0]);
+  }
+
   if (failures.length) {
     console.log(pass + ' passed, ' + failures.length + ' failed\n');
     failures.forEach(f => console.log('  FAIL ' + f));

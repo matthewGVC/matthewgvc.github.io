@@ -67,16 +67,16 @@ function createWriter(o) {
     throw err;   // the row stays half done: the next look settles it by reading Asana
   }
   const done = (a, result) => finish(a, { status: 'done', error: null, result: result || null });
-  const failed = (a, say, result) => finish(a, { status: 'failed', error: say, result: result || null });
+  const failed = (a, say, result) => finish(a, { status: 'failed', error: say, result: result || (a.result && a.result.was ? { was: a.result.was } : null) });
 
   /* the one write: the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
-  async function send(a, request) {
+  async function send(a, request, was) {   // was: the title the task had, kept with the stamp so a restart or a lost answer still knows it
     const kind = COUNTS[a.kind], file = path.join(o.home, 'dev-asks-' + kind + '.json'), c = readCount(file, clock());
     if (c.bad) throw stop(S.count);
     if (c.n >= CAPS[kind]) throw stop(S.cap);
     try { writeCount(file, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
     const back = () => { try { writeCount(file, { day: c.day, n: c.n }); } catch (e) { /* one of the day's is lost, no more */ } };
-    try { const r = await db.update('dev_asks', { id: a.id }, { sent_at: iso() }); a.sent_at = r[0].sent_at; }
+    try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
     catch (e) { back(); throw stop(S.away); }
     try { return await request(); }
     catch (e) { if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
@@ -212,16 +212,18 @@ function createWriter(o) {
   /* is this task the house? 'yes', 'no', or 'unsure' for one on its street that can't be told apart */
   function isHouse(t, v) {
     if (!t || t.completed || LINK.isDuplicate(t.name)) return 'no';
-    const a = nameOf(t), town = a.town || show(t, '📍 City/Hood');
+    const a = nameOf(t), tail = a.town, field = show(t, '📍 City/Hood');
     if (!/^\s*\d/.test(a.street)) return 'no';
     const same = ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
     if (!same && bare(a.street) !== bare(v.address)) return 'no';
-    if (town && v.town && !GP.sameTown(town, v.town)) return 'no';
+    if (field && v.town && !GP.sameTown(field, v.town)) return 'no';
+    // words after the street ("12 Oak St - The Cottage") read as a town, and only the town field can say it is another town's house
+    const lotTail = lotIn(tail), odd = !!tail && !!v.town && !lotTail && !GP.sameTown(tail, v.town);
     const side = show(t, 'Deal Side'), m = inside(t, o.asana.listings.NJ);
     if (side && /^buy side$/i.test(side.trim())) return 'no';   // our own purchase of the land
     if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there; one off the market may be this one, so a person looks
-    if (v.lot === null || v.lot === undefined) return a.unit || !same ? 'unsure' : 'yes';
-    const lot = lotIn(a.unit); return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same ? 'yes' : 'unsure';
+    if (v.lot === null || v.lot === undefined) return a.unit || lotTail || odd || !same ? 'unsure' : 'yes';
+    const lot = lotIn(a.unit) || lotTail; return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same && !odd ? 'yes' : 'unsure';
   }
   async function ownLine(d, v) {
     const lines = new Map(), put = (gid, lot) => { gid = String(gid); lot = lot === null || lot === undefined || lot === '' ? null : String(lot); if (!lines.get(gid)) lines.set(gid, lot); };
@@ -267,20 +269,23 @@ function createWriter(o) {
       const open = want.list.filter(x => blank(onTask(t, x.field)));
       const was = m ? await leftAs(a) : null;
       if (was && !D.sameName(t.name, was) && !D.sameName(t.name, name)) throw stop(S.there, await like(t));   // somebody has named it since: theirs stays
-      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || D.sameName(t.name, was) || (!!was && open.length > 0));
+      // a title that reads as this house is the team's own and stays; a two-home lot's needs its "(House 1)", which is how the sync knows the home
+      const reads = isHouse(t, v) === 'yes' && (!v.lot || /\(\s*house\s*\d+\s*\)/i.test(t.name)), title = reads ? t.name : name;
+      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (was ? open.length > 0 || !reads : reads && open.some(x => x.must));   // put there by somebody else: only its blanks, never its title
       if (m && !half) throw stop(S.there, await like(t));
+      if (!m && D.LEAVES.some(s => MAP.norm(s) === MAP.norm(secName(inside(t, PIPE))))) throw stop(S.left, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
       if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));
       if (!m) {
-        const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }));
+        const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }), t.name);
         if (sent === null) { let now; try { now = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } if (!inside(now, NJ)) throw stop(S.maybeAdded); }
       }
       // its name and its blanks: part of the write above, or the one write when it was in TJ New Dev already
-      const fill = () => call('PUT', at, { data: { name, custom_fields: valuesOf(open) } });
-      let ok; if (m) ok = await send(a, fill); else { try { ok = await fill(); } catch (e) { ok = null; } }
+      const fill = () => call('PUT', at, { data: Object.assign(reads ? {} : { name }, { custom_fields: valuesOf(open) }) });
+      let ok; if (m) ok = await send(a, fill, was || t.name); else { try { ok = await fill(); } catch (e) { ok = null; } }
       if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded, { was: t.name }); } }
-      if (!inside(ok, NJ) || !D.sameName(ok.name, name) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half, { was: t.name });
-      await keepLine(row(line));
+      if (!inside(ok, NJ) || !D.sameName(ok.name, title) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half, { was: t.name });
+      await keepLine(Object.assign(row(line), { name: title }));
       return out(line, 'line');
     }
 

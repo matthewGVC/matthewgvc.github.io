@@ -43,6 +43,7 @@
     changed: 'Asana has something newer. Nothing was changed',
     there: 'it is in Asana already. Nothing was added',
     long: 'Asana\'s list is too long to check. Nothing was changed. Ask Matt',
+    left: 'its pipeline line is in Closed or Graveyard. Nothing was changed. Move the line first if this house is going ahead',
     unclear: 'Asana has a task that may be this one already. Nothing was made. Ask Matt',
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
     noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
@@ -126,7 +127,7 @@
     o = o || {};
     if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
     if (kind === 'step') return 'This adds the step in Asana, with nobody assigned to it.';
-    if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
+    if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' + (o.name ? ' If its title isn\'t the address, it becomes ' + o.name + '.' : '') : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
     if (kind === 'newline') return 'This adds it to Asana\'s pipeline list.';
     return LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.';
@@ -181,6 +182,6 @@
     };
   }
 
-  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
+  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
     problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, tidy: tidy };
 });

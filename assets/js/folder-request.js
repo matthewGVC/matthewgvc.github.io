@@ -16,7 +16,7 @@
                                              with a propertyId: a clean year folder for a listing already here
      GVC_FOLDER_REQUEST.homeTyped({ address, unit, town }) → the same home however it was typed: a unit written in the
                                              address ("435 E57 #12B", "435 E57, Apt 12B") is taken out of it, by GVC_ADDR.splitName.
-                                             clash: that unit, when the Unit box holds another one. maybe: { address, unit } when the
+                                             clash: that unit, when the Unit box holds another one. townClash: the address's town, when the Town box holds another. maybe: { address, unit } when the
                                              address only may end in one ("435 E57 12B"): the page asks, and nothing here decides
      GVC_FOLDER_REQUEST.readings(home)     → the homes that address could be: itself, and `maybe`. A listing is already here when
                                              any reading of the one is any reading of the other, or a second one is started
@@ -84,19 +84,22 @@
     m = LAST.exec(s) || JOINED.exec(s);
     return m && !ORDINAL.test(m[2]) && (/[A-Z]/i.test(m[2]) || STREET_WORD.test(m[1])) ? out(m[1], m[2]) : null;
   }
-  /* an address pasted with its city, state and zip: they come off, and the city is the town where nobody typed one (never New York's own names,
-     which are no town to the rule). A piece with a digit in it is a unit, so it always stays */
+  /* an address pasted with its city, state and zip: they come off, and the city is the town where nobody typed one (never New York City's or
+     Manhattan's own names, which are no town to the rule; the other boroughs are in Asana's City/Hood list, so they stay the town). A piece with a digit in it is a unit, so it always stays */
   var END = '(?:\\s*,?\\s*\\d{5}(?:-\\d{4})?)?(?:\\s*,?\\s*(?:USA|United States))?$';
-  var CITY = new RegExp('^(\\d.*?\\S)\\s*,\\s*(?:new york(?: city)?|nyc|manhattan|brooklyn|queens|(?:the )?bronx|staten island)(?:\\s*,?\\s*(?:NY|New York)\\.?)?' + END, 'i');
+  var CITY = new RegExp('^(\\d.*?\\S)\\s*,\\s*(new york(?: city)?|nyc|manhattan|brooklyn|queens|(?:the )?bronx|staten island)(?:\\s*,?\\s*(?:NY|New York)\\.?)?' + END, 'i');
   var STATE = new RegExp('^(\\d.*?\\S)\\s*,\\s*([^,\\d]+?)\\s*,?\\s+(?:NY|NJ|FL|New Jersey|Florida)\\.?' + END, 'i');
   function pasted(address, town) {
     var a = address.replace(/[\s,;]+$/, ''), m = CITY.exec(a);
-    if (m) return { address: m[1], town: town };
+    if (m) return with_(m[1], BOROUGHS[m[2].toLowerCase().replace(/^the /, '')] || '', town);
     m = STATE.exec(a);
     // "435 E57, PHB, NY 10022": what sits before the state is the unit, and no town was given
     if (m && (SPACED.test(m[2]) || addr().splitName('1 Main St, ' + m[2]).unit)) return { address: m[1] + ', ' + m[2], town: town };
-    return m ? { address: m[1], town: town || m[2] } : { address: a, town: town };
+    return m ? with_(m[1], m[2], town) : { address: a, town: town };
   }
+  var BOROUGHS = { brooklyn: 'Brooklyn', queens: 'Queens', bronx: 'Bronx', 'staten island': 'Staten Island' };
+  function with_(address, said, town) { return { address: address, town: town || said, other: twoTowns(said, town) ? said : '' }; }
+  function twoTowns(said, town) { return !!said && !!town && !places().sameTown(said, town); }
   function plainUnit(u) { return u.replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "(3G)", "3G,", "b"
   /* does the name Asana gets ("99 W13 - PH A") read back as this home? With a unit that doesn't ("Rear Left") the desktop app would refuse it after the press */
   function readsBack(h) {
@@ -107,15 +110,19 @@
   function homeTyped(o) {
     o = o || {};
     var p = pasted(tidy(o.address), tidy(o.town));
-    var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: p.town, clash: '', maybe: null };
+    var out = { address: p.address, unit: plainUnit(tidy(o.unit)), town: p.town, clash: '', townClash: '', maybe: null };
+    // two different towns: nothing is changed, and the page and the desktop app both ask for one
+    var two = function (said) { return { address: tidy(o.address), unit: out.unit, town: tidy(o.town), clash: '', townClash: said, maybe: null }; };
+    if (p.other) return two(p.other);
     var s = addr().splitName(out.address.replace(/\bste\b\.?(?=\s*#?\s*\d)/i, 'Suite')), m, unit = s.unit, street = s.street, town = s.unit ? s.town : '';
     if (s.house) return out;   // "12 Elm St (House 1)": its number is part of its name
     if (!unit && (m = SPACED.exec(s.town))) unit = m[1] || m[2];
     if (!unit && (m = AFTER.exec(s.street))) { street = m[1]; unit = m[2]; town = s.town; }
     if (unit) {
       if (out.unit && addr().unitKey(out.unit) !== addr().unitKey(unit)) { out.clash = unit; return out; }
+      if (twoTowns(town, out.town)) return two(town);
       out.address = street; out.unit = out.unit || unit; out.town = out.town || town;
-    } else if (out.unit && s.town && (!out.town || out.town.toLowerCase() === s.town.toLowerCase())) { out.address = street; out.town = s.town; }   // "12 Main St, Hoboken" with its unit in the box: the town goes to its own
+    } else if (out.unit && s.town) { if (twoTowns(s.town, out.town)) return two(s.town); out.address = street; out.town = out.town && out.town.toLowerCase() !== s.town.toLowerCase() ? out.town : s.town; }   // "12 Main St, Hoboken" with its unit in the box: the town goes to its own
     else if (!out.unit) out.maybe = mayBe(out.address);
     return out;
   }

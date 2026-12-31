@@ -38,10 +38,11 @@
    - a linked listing: stage (stage_source 'Asana'; never over Archived; only
      from a task that has the Listing Status field, and never on a run that
      found the field missing from every task: a renamed field must not move
-     stages by section alone; never back to Pitch. A deal at Pitch that Asana puts off
+     stages by section alone; back to Pitch only from Prep, for one that was a pitch
+     here and whose task is in Leads again). A deal at Pitch that Asana puts off
      market is archived, note "Pitch lost"; a deal archived that way (Archived, stage_source
-     'Asana') that Asana moves to Prep or later comes back, note "Pitch back in Asana"; a
-     deal Matt archived stays archived), the
+     'Asana') that Asana moves to Leads, Prep or later comes back, note "Pitch back in Asana"; a
+     deal Matt archived stays archived, the
      `asana` snapshot (status, section, the stage each implies, kept fields,
      checklist names and ticks), `milestones` (deal dates, planned flagged),
      facts at Asana's rank through GVC_FACTS (a fact DE or Matt holds stays
@@ -540,6 +541,13 @@ async function writeRun(o, sr, out, now) {
     out.created++; out.changes++;
   }
 
+  // only a listing that was a pitch here goes back to one, and only once its task is in Leads again (a status can lag behind the section)
+  async function wasPitch(p, t) {
+    if (t.section && MAP.norm(t.section) !== MAP.norm('Leads')) return false;
+    const was = await client.select('changes', { property_id: p.id, field: 'stage' }, 'old_value,new_value', { limit: 200 }).catch(() => []);
+    return (was || []).some(c => c.old_value === 'Pitch' || c.new_value === 'Pitch');
+  }
+
   async function updateListing(p, t, stage, link, fromPitch) {
     const own = { property_id: p.id };
     let core = clone(p.core) || {};
@@ -556,7 +564,7 @@ async function writeRun(o, sr, out, now) {
     } else if (p.stage === 'Archived' && p.stage_source === 'Asana' && (stage === 'Pitch' || ACTIVE.indexOf(stage) !== -1)) {
       patch.stage = stage;
       changes.push(log(own, 'stage', 'Archived', stage, 'Pitch back in Asana'));
-    } else if (stage === 'Pitch' && p.stage === 'Prep' && !link && p.stage_source === 'Asana') {   // "We won it" was a mistake: back in Leads in Asana, back to a pitch here
+    } else if (stage === 'Pitch' && p.stage === 'Prep' && !link && p.stage_source === 'Asana' && await wasPitch(p, t)) {   // "We won it" was a mistake: back in Leads in Asana, back to a pitch here
       patch.stage = 'Pitch';
       changes.push(log(own, 'stage', 'Prep', 'Pitch', 'Back in Leads in Asana'));
     } else if (stage && stage !== 'Pitch' && p.stage !== 'Archived' && p.stage !== stage) {

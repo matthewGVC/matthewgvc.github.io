@@ -352,6 +352,7 @@ const STAGE_SAY = {
   buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
   gone: 'the Asana task is gone',
   again: 'this home is already a pitch or a listing again',
+  unsure: 'Asana may already have an open task for this home, or could not be checked. Look in Leads and In Prep to List first',
   wrong: 'something went wrong. Tell Matt'
 };
 /* a refusal: `message` is the full reason (the log's and the proof's), `said` the row's (one of STAGE_SAY) */
@@ -639,12 +640,23 @@ async function sayStartSwitch(db, sw, at, state) {
    'pitch-mistake' is that same move with the word 'mistake' kept on the listing first, and 'pitch-back' the way back from either, to Leads.
    'to-prep' (R11b, an Active listing taken off to be relisted) keeps no reason: it needs the switch to name the market (sw.prep) and a listing of
    ours to sell or rent, is tested by prepOptions on the task as it is now, and stores relistAt just before the move. */
+/* the last look before a pitch comes back: the same home added again a moment ago may have a task Asana holds and no page here yet */
+async function nowhereElse(p, gid, x, projectGid) {
+  const c = p.core || {};
+  let there;
+  try {
+    if (!FR.tidy(c.address)) throw stop('The pitch has no address');
+    there = await openHere(x.call, { pitch: true, market: p.market || 'NYC', type: p.kind === 'rental' ? 'rental' : 'resale', address: c.address, unit: c.unit, town: c.city }, { sections: (x.sections || SECTIONS).get(String(projectGid)) });
+  } catch (e) { if (e && (e.message === START_SAY.pitch || e.message === START_SAY.taken)) throw stop('The home is a pitch or a listing in Asana again', STAGE_SAY.again); throw stop('Asana could not say that the home has no other open task', STAGE_SAY.unsure); }
+  if (there && String(there) !== String(gid)) throw stop('The home is a pitch again', STAGE_SAY.again);
+}
+
 async function writeStageRow(w, x) {
   if (stageTooOld(w, x.at)) throw stop('Took too long', STAGE_SAY.old);
   if (w.asana_field !== STAGE_FIELD) throw stop('The workspace does not write that as a stage', STAGE_SAY.link);
   const word = typeof w.value === 'string' ? w.value : '', move = MOVES.of(word);
   if (!move) throw stop('The workspace does not know that change', STAGE_SAY.link);
-  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,kind,dev_project_id,asana_gid,asana,place_id', { limit: 1 }) : [];
+  const props = w.property_id ? await x.db.select('properties', { id: w.property_id }, 'id,version,stage,side,market,kind,dev_project_id,asana_gid,asana,place_id,core', { limit: 1 }) : [];
   const p = props && props[0];
   if (!p) throw stop('The listing is no longer in the workspace', STAGE_SAY.link);
   if (p.side === 'buy') throw stop('The listing is a buyer\'s deal', STAGE_SAY.buy);   // every move, every market; ask_stage() refuses one too
@@ -685,6 +697,7 @@ async function writeStageRow(w, x) {
   const opts = { call: x.call, sections: x.sections };
   if (more) opts.notBuilt = p.market;
   let marked = false;
+  if (word === 'pitch-back') opts.before = () => nowhereElse(p, w.task_gid, x, projectGid);
   // the marker goes in just before the move, after every refusal; one that can't be stored is logged and the move is still made
   if (prep) Object.assign(opts, prepOptions(market, p.kind, p.side), { before: async () => { marked = await markRelist(x.db, p, x.at, x.log); } });
   else if (move.fromSection) { opts.fromSection = move.fromSection; if (move.group === 'pitch') opts.moved = true; } else opts.allowed = stage => MOVES.allowedFrom(word, stage);

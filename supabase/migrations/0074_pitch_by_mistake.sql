@@ -19,7 +19,7 @@ begin
   select md5(btrim(regexp_replace(p.prosrc, '\s+', ' ', 'g'))), p.prosecdef and p.proconfig = array['search_path=public']
     into v_body, v_safe from pg_proc p where p.oid = to_regprocedure('public.ask_stage(uuid,text)');
   if v_safe is not true or v_body not in ('45c7baf894ef0b490597675acf75b50f',   -- 0072's
-                                          '97c4b85888f5f4b649cbd013ead73ed3') then -- 0074's
+                                          'f21f82122ebd05aec720bfdaa21ee24e') then -- 0074's
     raise exception 'ask_stage is not the one from 0072: nothing was changed';
   end if;
 end $$;
@@ -107,9 +107,12 @@ begin
     raise exception 'not from this stage';
   end if;
 
-  -- how a pitch went is answered once: while one answer is on its way another never replaces it
-  if p_move in ('won', 'pitch-lost', 'pitch-mistake') and exists (select 1 from public.asana_writes where property_id = p_id and field = 'stage'
-       and status in ('waiting', 'working') and asked_at > now() - interval '10 minutes' and value <@ '["won", "pitch-lost", "pitch-mistake"]'::jsonb) then
+  -- how a pitch went is answered once: while one is on its way, or done and not read back yet, another never replaces it
+  if p_move in ('won', 'pitch-lost', 'pitch-mistake') and exists (select 1 from public.asana_writes a where a.property_id = p_id and a.field = 'stage' and a.value <@ '["won", "pitch-lost", "pitch-mistake"]'::jsonb
+       and ((a.status in ('waiting', 'working') and a.asked_at > now() - interval '10 minutes')
+         -- or one is done and the stage hasn't been read back since
+         or (a.status = 'done' and coalesce(a.done_at, a.asked_at) > now() - interval '1 day' and not exists (select 1 from public.changes c
+              where c.property_id = p_id and c.field = 'stage' and c.at > coalesce(a.done_at, a.asked_at))))) then
     raise exception 'busy';
   end if;
 

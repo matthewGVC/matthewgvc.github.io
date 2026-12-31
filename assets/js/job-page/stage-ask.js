@@ -356,19 +356,19 @@
   /* a house still being built, for the people who would have the control: why there is none, and what to do when it is ready */
   function buildingHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || s === 'Archived' || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageBuilding">This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.</p>';
   }
   /* a listing on the new development pipeline too, not released: why there is no control. Off the market and in a deal the quiet line above says how */
   function pipelineHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
+    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || s === 'Archived' || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : 'To take it off the market, ') + asanaLink(ctx, 'move it in Asana') + '.</p>';
   }
   /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }

@@ -172,7 +172,7 @@
   // the address as the boxes will show it: a unit that is certain moves to the Unit box when the address is left
   function settle() {
     var h = home();
-    if (h.clash || h.maybe || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return false;
+    if (h.clash || h.townClash || h.maybe || (h.address === FR.tidy(f.address) && h.unit === FR.tidy(f.unit))) return false;
     f.address = h.address; f.unit = h.unit; f.town = h.town; split = '';
     [['apAddress', 'address'], ['apUnit', 'unit'], ['apTown', 'town']].forEach(function (x) { if ($(x[0])) $(x[0]).value = f[x[1]]; });
     return true;
@@ -302,20 +302,30 @@
   var peek = false;   // the request on screen was opened from the list, so there is a way back to the form
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.maybe ? 'maybe' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
+  function unitAsk() { var h = home(); return h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : starting() && !FR.readsBack(h) ? 'odd' : ''; }
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
+    if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
     if (k === 'odd' && h.address.indexOf(',') !== -1) return '<p class="ap-need">Only the street goes in the address.' + (townAsked() ? ' Put the town in the Town box.' : '') + '</p>';
     if (k === 'odd') return '<p class="ap-need">Asana wouldn\'t read ' + esc(h.unit) + ' as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse.</p>';
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? 'Settle the unit first.' : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'town' ? 'Settle the town first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
+  // one that failed and whose home is here now (its page came late, or it was made another way) is no longer missing
+  function cameLate(r) {
+    return r.status === 'failed' && known.deals.some(function (d) {
+      if (d.market !== r.market || d.side === 'buy' || FR.LIVE_STAGES.indexOf(d.stage) === -1) return false;
+      return (!!r.task_gid && String(d.asana_gid) === String(r.task_gid)) || ((d.kind === 'rental') === (r.type === 'rental') && GVC_PLACES.sameTown(d.city, r.town) &&
+        !!d.address && ADDR.sameStreet(d.address, r.address) && ADDR.unitKey(d.unit) === ADDR.unitKey(r.unit));
+    });
+  }
   function askedHtml() {
+    asked = asked.filter(function (r) { return !cameLate(r); });
     if (!asked.length) return '';
     return '<div class="ap-row" id="apAsked"><span class="lbl" id="apAskedL">Asked for, not there yet</span><div class="ap-sug-list" role="group" aria-labelledby="apAskedL">' + asked.map(function (r) {
       return '<button class="b ghost" type="button" data-ask="' + esc(r.id) + '">' + esc(r.address + (r.unit ? ', ' + r.unit : '') + ' · ' + (FR.isPitch(r) ? 'Pitch' : 'Listing') + ', ' + (r.status === 'failed' ? 'not finished' : r.status === 'working' ? 'being added' : 'waiting')) + '</button>'; }).join('') + '</div></div>';
@@ -326,6 +336,8 @@
     asked = asked.filter(function (r) { return r.id !== req.id && ASK.homeKey(r) !== ASK.homeKey(req); });
     if (ASK.missing(req)) asked.unshift(req);
   }
+  // where a town isn't asked for (New York) the box is there only when the address brought one ("…, Brooklyn, NY"), so it is seen and can be changed
+  function townHtml() { return '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>'; }
   function formHtml() {
     var w = plan(), needTown = townAsked(), on = starting(), pitch = pitching(), house = on && MK.townMatters(f.market), s = stopNow(), ways = waysHtml(s), here = !!(s && s.listing);
     if (canStart()) readThere();
@@ -339,7 +351,7 @@
     var address = '<div class="ap-two"><label class="ap-row"><span class="lbl">Address</span><input class="inp" id="apAddress" maxlength="120" autocomplete="off" placeholder="' + (house ? 'For example 12 Elm St' : 'For example 153 E57') + '" value="' + esc(f.address) + '"></label>' +
         '<label class="ap-row"><span class="lbl">Unit</span><input class="inp" id="apUnit" maxlength="40" autocomplete="off" placeholder="' + (house ? 'Blank for a house' : 'For example 8F') + '" value="' + esc(f.unit) + '"></label></div><div class="ap-sug" id="apUnitAsk" role="status">' + unitHtml(s) + '</div>';
     var hint = '<p class="ap-hint">Write the address as Asana does. Leave the unit blank for a house or a whole building.</p>';
-    var town = needTown ? '<label class="ap-row"><span class="lbl">Town</span><input class="inp" id="apTown" maxlength="80" autocomplete="off" value="' + esc(f.town) + '"></label>' : '';
+    var town = needTown || f.town ? townHtml() : '';
     var go = whereHtml(w, s), where = '<div><span class="lbl">Where it goes</span><p class="ap-path' + (w.path ? '' : ' soft') + '" id="apPath" style="margin-top:6px">' + esc(go.path) + '</p>' + (on ? '<p class="ap-note" id="apInside">' + esc(go.note) + '</p>' : '') + '</div>';
     var error = '<p class="ap-err" id="apErr" role="alert" tabindex="-1">' + esc(sure ? '' : err) + '</p></div>';
     var box = '<div class="ap-here' + (here ? ' on' : '') + '" id="apHere"><p class="ap-stop" id="apStop" role="status">' + stopHtml(s) + '</p><div id="apFresh">' + ways + '</div></div>';
@@ -459,6 +471,7 @@
   function land() { var to = $(req ? 'apState' : sure ? 'apFreshErr' : 'apErr'); if (to) to.focus(); }
   // what typing changes, without a redraw (focus stays put): the path, the matches, the stop and the button
   function refresh() {
+    var spot = $('apHere') || $('apRest'); if (f.town && !$('apTown') && spot) spot.insertAdjacentHTML('beforebegin', townHtml());
     var w = plan(), p = $('apPath'), g = $('apGo'), on = starting(), s = stopNow(), go = whereHtml(w, s);
     if (canStart()) readThere();
     if (p) { p.textContent = go.path; p.classList.toggle('soft', !w.path); }

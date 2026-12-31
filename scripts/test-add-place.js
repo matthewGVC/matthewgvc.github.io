@@ -853,7 +853,7 @@ function part(n) {
     check('pitch: nor when it says off', await what(t.page), ['A new listing:true', 'Only a Drive folder:false']); await t.ctx.close();
     await go({ member: OWNER, pitch: 'on:NYC' });
     const inNy = await what(p); await p.click('[data-mkt="NJ"]');
-    check('pitch: offered only in the market it is on for; another market falls back to a new listing', [inNy, await what(p), (await goState(p))[1]], [['A new listing:false', 'A pitch:true', 'Only a Drive folder:false'], ['A new listing:true', 'Only a Drive folder:false'], 'Start the listing']);
+    check('pitch: offered only in the market it is on for; in another market it says so and never turns into a listing by itself', [inNy, await what(p), await goState(p), await text(p, '#apNeed')], [['A new listing:false', 'A pitch:true', 'Only a Drive folder:false'], ['A new listing:false', 'Only a Drive folder:false'], [true, 'Start the listing'], 'A pitch can\'t be added right now. Try again later, or choose A new listing.']);
     await t.ctx.close();
 
     await go();
@@ -927,6 +927,26 @@ function part(n) {
     await p.fill('#apUnit', 'Rear Left');
     check('pitch: a unit Asana would not read is said before the press', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed')], [true, 'Asana wouldn\'t read Rear Left as a unit. Write it like 3G, PHA, 2nd Floor or Townhouse.', 'Settle the unit first.']);
     await t.ctx.close();
+
+    // a town in the address: New York shows the box only when one came with it; two different towns are asked about
+    await go(); await p.selectOption('#apLead', { index: 1 }); const noBox = await p.$('#apTown');
+    await p.fill('#apAddress', '200 Test Water St, Apt 5, Brooklyn, NY 11201'); await p.dispatchEvent('#apAddress', 'change');
+    check('pitch: a Brooklyn address keeps its borough, in a box that can be seen', [noBox, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apTown').catch(() => null), await goState(p)], [null, '200 Test Water St', '5', 'Brooklyn', [false, 'Add the pitch']]);
+    await p.click('#apGo'); await p.waitForSelector('#apSteps'); check('pitch: ...and it is asked for with it', t.writes.map(w => [w.address, w.unit, w.town]), [['200 Test Water St', '5', 'Brooklyn']]);
+    await t.ctx.close();
+    await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null } }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
+    await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.dispatchEvent('#apAddress', 'change');
+    check('pitch: two different towns: said, and it waits', [(await goState(p))[0], await text(p, '#apUnitAsk'), await text(p, '#apNeed'), await p.inputValue('#apTown')], [true, 'The address says Rumson and the Town box says Fair Haven. Keep one of them.', 'Settle the town first.', 'Fair Haven']);
+    await t.ctx.close();
+    await go({ member: { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }, requests: [{ id: 'fr9', market: 'NJ', type: 'resale', address: '12 Test Elm St', unit: null, town: 'Rumson', status: 'waiting', step: null, start_listing: true, pitch: true, message: null, result: {} }] }, { market: 'NJ' });
+    await p.selectOption('#apLead', { index: 1 }); await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St'); await p.click('#apGo'); await p.waitForFunction(() => (document.getElementById('apErr') || {}).textContent);
+    check('pitch: the same street in another town is being added: said in those words', await text(p, '#apErr'), 'The same address was just asked for in another town. Try again in a few minutes.');
+    await t.ctx.close();
+
+    // one that failed, whose home is here now, is no longer missing: by its task, or by its address
+    { const f = x => Object.assign(openAsk({ pitch: true, status: 'failed', message: 'x', asked_at: new Date().toISOString() })[0], x);
+      await go({ requests: [f({ id: 'c1', task_gid: '77' }), f({ id: 'c2', unit: '5B' }), f({ id: 'c3', unit: '6C' })], props: [deal({ stage: 'Pitch', asana_gid: '77', address: '9 Other St', unit: '1' }), deal({ stage: 'Pitch', address: '1 Test Street', unit: '5b' })] });
+      check('pitch: a failed ask whose page came later is not called missing', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask)), ['c3']); await t.ctx.close(); }
 
     // asked for earlier and not there yet: seen again when the page is opened again
     const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: '2027-01-05' })[0], x);

@@ -703,6 +703,12 @@ function part(n) {
     check('earlier listing: the finished screen has the real path and says the older folder is untouched', [await text(p, '#apMade'), await text(p, '#apOlder')], [HOME + '/' + YEAR + ' listing', 'This address had an older folder. It is untouched, and the new listing has its own folder inside it.']);
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/r7-done.png', fullPage: true });
     await t.ctx.close();
+    // another apartment's folder says how the building's folder is spelled
+    t = await open(browser, { sw: ON_ALL, there: [OLD({ address: '12 West End Avenue', unit: '10E', drive_folder: 'GVC - New York/Building Information/12 WEA/10E/2026 Sale' })] }); p = t.page;
+    await p.click('[data-mkt="NYC"]'); await p.fill('#apAddress', '12 West End Avenue'); await p.fill('#apUnit', '3G');
+    await p.waitForFunction(() => /12 WEA/.test(document.querySelector('#apPath').textContent), null, { timeout: 5000 }).catch(() => {});
+    check('one building, one folder: the path is in the building\'s own folder however the address is typed', await text(p, '#apPath'), 'GVC - New York/Building Information/12 WEA/3G');
+    await t.ctx.close();
     for (const [what, x] of [['is not linked', { folder_state: 'unlinked' }], ['is linked to the building', { drive_folder: 'GVC - New York/Building Information/1 Test St' }], ['is another unit', { unit: '4B' }], ['is our own purchase', { side: 'buy' }]]) {
       await at({ there: [OLD(x)] });
       check('earlier listing: one that ' + what + ' gives the rule\'s path', await where(), [HOME, IF('listing')]);

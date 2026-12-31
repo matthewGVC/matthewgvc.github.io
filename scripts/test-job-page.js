@@ -2745,6 +2745,10 @@ function part(n) {
     check('folder: a Prep deal is not asked Sale or Rental; the button is on', [await p.$('#fmkType'), await p.$eval('#fmkGo', b => [b.disabled, b.textContent.trim()])], [null, [false, 'Make its folder']]);
     check('folder: no page errors', t.errors, []);
     await t.ctx.close();
+    // the building's own folder, spelled another way: the path shown is the one the desktop uses
+    { const R = rowsFor(), home = R.properties.find(x => x.slug === '30-first-ave-2c'); R.properties.push(Object.assign({}, home, { id: 'nb', slug: 'nb', label: '30 1st Ave - 9Z', drive_folder: 'GVC - New York/Building Information/30 1st Ave/9Z', folder_state: 'linked', core: Object.assign({}, home.core, { address: '30 1st Ave', unit: '9Z' }) }));
+      t = await open(browser, { path: FOLD, rows: R }); await t.page.waitForFunction(() => /1st Ave/.test(document.getElementById('fmkPath').textContent), null, { timeout: 4000 }).catch(() => {});
+      check('folder: in a building we already have, the path is in that building\'s own folder', [await text(t.page, '#fmkPath'), t.errors], ['This makes GVC - New York/Building Information/30 1st Ave/2C' + STARTERS, []]); await t.ctx.close(); }
     // a deal with no market never shows Make its folder (the insert would be refused with a raw database error)
     const noMk = rowsFor(); noMk.properties.find(x => x.slug === '30-first-ave-2c').market = null;
     t = await open(browser, { path: FOLD, rows: noMk });
@@ -4038,7 +4042,7 @@ function part(n) {
       check('pitch: its two answers, and what winning it does', [sheet, await text(p, '#stageConfirmText'), await has(p, '#stageConfirmNote'), await text(p, '#stageYes'), await focusId(p)],
         [['How did the pitch for ' + NAME + ' go?', ['We won it', 'We didn\'t get it', 'Cancel'], []], 'We won ' + NAME + '. It goes to In Prep to List. Asana adds its checklist and emails the team.', 0, 'Yes, we won it', 'stageConfirmText']);
       await p.click('#stageYes'); await p.waitForSelector('#stageLine');
-      check('pitch: won: one ask, and it says Asana is updating, never that it is done', [t.asks.map(x => x.p_move), /^Owner said we won it at .* Asana is updating\.$|^Avery said we won it at .* Asana is updating\.$/.test(await text(p, '#stageLine')), t.errors], [['won'], true, []]);
+      check('pitch: won: one ask, and it says Asana is updating, never that it is done', [t.asks.map(x => x.p_move), await has(p, '#stageAskBtn'), await link(p), await focusId(p), /^Owner said we won it at .* Asana is updating\.$|^Avery said we won it at .* Asana is updating\.$/.test(await text(p, '#stageLine')), t.errors], [['won'], 0, false, 'stageLine', true, []]);
       await t.ctx.close();
       t = await see({ prop: pit(), sw: SW('on') }); p = t.page; await p.click('#stageAskBtn');
       const only = await rowsOf(p); await p.click('[data-stage-move="pitch-lost"]');
@@ -4046,9 +4050,15 @@ function part(n) {
       await t.ctx.close();
       const nj = await see({ prop: pit({ market: 'NJ', asana: Object.assign({}, A, { checklist: [{ block: null, steps: [{ name: 'Attach Image to Listing Task for Board View', done: false }] }] }) }), sw: SW('on+back', { kind: 'stage-write-nj' }) }); await pick(nj.page, 'won');
       check('pitch: New Jersey\'s one picture step is not called a checklist', /two/.test(await text(nj.page, '#stageConfirmText')), false); await nj.ctx.close();
+      const asked = async w => { const x = await see({ prop: pit(), sw: BK, writes: [w] }), r = [await has(x.page, '#stageAskBtn'), await link(x.page)]; await x.ctx.close(); return r; };
+      check('pitch: once answered neither answer nor the link to Asana is offered, whichever it was, until it lands; ten minutes on, or after a failure, it asks again', [await asked(wr('pitch-lost', 'done')), await asked(wr('won', 'waiting')), await asked(wr('pitch-lost', 'done', { asked_at: iso(real - 20 * 60e3), done_at: iso(real - 19 * 60e3) })), await asked(wr('won', 'failed', { error: 'x' }))], [[0, false], [0, false], [1, false], [1, false]]);
       const said = async (stage, w) => { const x = await see({ prop: pit({ stage }), sw: BK, writes: [w] }), r = [await text(x.page, '#stageLine'), await has(x.page, '#stageRetry')]; await x.ctx.close(); return r; };
       check('pitch: moved by someone else meanwhile; a loss that failed can be asked again; once it is archived no line is left', [await said('Pitch', wr('won', 'failed', { error: 'it has already been moved in Asana' })), (await said('Pitch', wr('pitch-lost', 'failed', { error: 'Asana couldn\'t be reached' })))[1], await said('Archived', wr('pitch-lost', 'done', { done_at: iso(real - 60e3) }))],
         [['It has already been moved in Asana. Nothing changed. Try again', 1], 1, [null, 0]]);
+      // a pitch Asana made without its point person: New York's ops manager adds them here, and the save is what queues the write to Asana
+      const bare = pit({ asana: Object.assign({}, A, { pointPerson: null }) }); bare.core = Object.assign({}, rowsFor().properties[0].core); delete bare.core.agentIds; delete bare.core.agentsConfirmed; delete bare.core.suggestedAgentIds;
+      t = await see({ prop: bare, sw: BK, who: OPS }); p = t.page; const asks = await text(p, '#agentsBtn'); if (!(await p.isVisible('#agChange'))) await p.click('#agentsBtn'); await p.click('#agChange'); await p.click('#agentsCard [data-add="jonathan-conlon"]'); await p.click('#agSave'); await settle(p);
+      check('pitch: with no point person its page asks for one, and the ops manager can add them', [asks, t.saves.map(x => x.p_set.core.agentIds), t.errors], ['Add the agents', [['jonathan-conlon']], []]); await t.ctx.close();
       if (process.env.SHOTS) { t = await see({ prop: pit(), sw: BK }); await t.page.setViewportSize({ width: 390, height: 844 }); await t.page.reload(); await t.page.waitForSelector('#stageAskBtn'); await t.page.screenshot({ path: process.env.SHOTS + '/pitch-page-390.png' }); await t.page.click('#stageAskBtn'); await t.page.waitForTimeout(400); await t.page.screenshot({ path: process.env.SHOTS + '/pitch-ask-390.png' }); await t.ctx.close(); }
     }
 

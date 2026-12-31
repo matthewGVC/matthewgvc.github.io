@@ -275,7 +275,7 @@ function part(n) {
   await t.ctx.close();
   t = await open(browser, { sw: { detail: 'on:NYC', at: new Date(Date.now() - 16 * 60000).toISOString() }, buildings: BUILDINGS });
   await t.page.click('[data-mkt="NYC"]');
-  check('off: a switch gone quiet says new listings are paused in its own market, and nowhere else', [await (async () => { await t.page.click('[data-mkt="NYC"]'); return /^New listings are paused.*Reload this page in a few minutes.*still ask for only a folder/.test(await text(t.page, '#apPaused')) && !(await t.page.$('#apWhat')); })(), await (async () => { await t.page.click('[data-mkt="NJ"]'); const n = await t.page.$('#apPaused'); await t.page.click('[data-mkt="NYC"]'); return n; })()], [true, null]);
+  check('off: a switch gone quiet says new listings are paused in its own market, and nowhere else', [await (async () => { await t.page.click('[data-mkt="NYC"]'); return /^New listings and pitches are paused.*Reload this page in a few minutes.*still ask for only a folder/.test(await text(t.page, '#apPaused')) && !(await t.page.$('#apWhat')); })(), await (async () => { await t.page.click('[data-mkt="NJ"]'); const n = await t.page.$('#apPaused'); await t.page.click('[data-mkt="NYC"]'); return n; })()], [true, null]);
   check('off: a switch row older than 15 minutes reads as off', [await text(t.page, 'h1'), await goState(t.page), KNOWN.map(re => mine(t, re).length)], ['Add a property/building', [true, 'Make the folder'], [0, 0, 0]]);
   await t.ctx.close();
   for (const [name, sw] of [['says off', { detail: 'off' }], ['is not ok', { detail: 'on:NYC', ok: false }], ['names no market the workspace knows', { detail: 'on:CT' }], ['says on with no market', { detail: 'on' }]]) {
@@ -875,6 +875,15 @@ function part(n) {
     check('pitch: ready, with the way to its page and no folder named', [await at({ status: 'done', step: 'listing', listing_id: 'N1', result: {} }), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href')]), await p.$('#form .ap-path'), t.errors],
       [['Pitch ready', ['done:Asana task made', 'done:Pitch added'], true], ['Open the pitch', '../job/?listing=N1'], null, []]);
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/pitch-done.png', fullPage: true });
+    check('pitch: with nothing left blank there is no note about the point person', await p.$('#apPointLeft'), null);
+    await t.ctx.close();
+
+    // Asana took the pitch but not its point person
+    await go(); await startForm(p); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    const whoId = t.writes[0].point_person, whoName = await p.evaluate(id => GVC_ROSTER.find(a => a.id === id).name, whoId);
+    Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { pointLeftOut: whoId } }); await p.waitForSelector('#apListing');
+    check('pitch: Asana didn\'t take the point person: it is added, and says who to add and where', [(await text(p, '#apState')).split(':')[0], await text(p, '#apPointLeft'), await p.$eval('#apListing', a => a.getAttribute('href'))], ['Pitch ready', 'Asana didn\'t take the point person, so it was left blank. Add ' + whoName + ' on the pitch\'s page.', '../job/?listing=N1']);
+    if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-no-person-' + w + '.png', fullPage: true }); }
     await t.ctx.close();
 
     // no answer from Asana
@@ -899,9 +908,15 @@ function part(n) {
 
     // an ask already open for the address
     const openAsk = x => [Object.assign({ id: 'fr9', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, status: 'working', step: 'task', start_listing: true, message: null, result: {} }, x)];
+    check('pitch: a folder is being made there already: add the pitch after', await (async () => { await go({ requests: [{ id: 'fr8', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, status: 'working', start_listing: false, message: null, result: {} }] }); await startForm(p); await p.click('#apGo'); await p.waitForFunction(() => (document.getElementById('apErr') || {}).textContent); const x = await text(p, '#apErr'); await t.ctx.close(); return x; })(), 'A folder is already being made for this address. Add the pitch when it is done.');
     const joined = async (requests, pitch) => { await go({ requests }); if (!pitch) await p.click('#apWhatNew'); await startForm(p); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apSteps') || (document.getElementById('apErr') || {}).textContent); const x = [await text(p, '#apErr'), await text(p, '[data-joined]')]; await t.ctx.close(); return x; };
     check('pitch: a second ask joins the first; an ask of the other sort is never shown as this one', [await joined(openAsk({ pitch: true }), true), await joined(openAsk({}), true), await joined(openAsk({ pitch: true }), false)],
       [[null, 'This pitch is still being made. Give it a few minutes.'], ['A new listing is already being started for this address.', null], ['This address is already being added as a pitch. Give it a few minutes.', null]]);
+
+    // a folder ask that meets a pitch: a pitch makes no folder, so it is not called one
+    await go({ requests: openAsk({ pitch: true }) }); await p.click('#apWhatFolder'); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apSteps') || (document.getElementById('apErr') || {}).textContent);
+    check('pitch: only a folder, while the pitch is being added: it says so, and never that the folder was asked for', [await text(p, '#apErr'), await p.$('#apSteps')], ['This address is already being added as a pitch. Give it a few minutes.', null]);
+    await t.ctx.close();
 
     // New Jersey: the town
     await go({ member: OWNER }, { market: 'NJ' }); await p.fill('#apAddress', '12 Elm St'); await p.selectOption('#apLead', { index: 1 });

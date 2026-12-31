@@ -185,6 +185,8 @@
     if (w.status === 'waiting' || w.status === 'working') return age(w.asked_at) < WAIT_MS;
     return w.status === 'done' && w.value === move && age(w.done_at || w.asked_at) < WAIT_MS;
   }
+  /* "How did the pitch go?" has been answered and Asana or this page is still catching up: neither answer is offered, nor the link to Asana */
+  function answered(ctx) { return !!st.write && ofPitch(st.write.value) && inFlight(ctx, st.write.value); }
   /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
      back to In Prep to relist needs the market's word (either one) and its own row naming the market */
   function switchOn(ctx, move) {
@@ -200,6 +202,7 @@
       if (!switchOn(ctx, k)) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
+      if (m.group === 'pitch' && !preview && answered(ctx)) return false;   // one answer to the question, whichever it was
       return !(single(k) && !preview && inFlight(ctx, k));
     });
   }
@@ -370,7 +373,7 @@
         retry = preview ? ' <button class="linkb" type="button" id="stageRetry" disabled>Try again</button> <span class="sa-pre">Preview only</span>'
           : ' <button class="linkb" type="button" id="stageRetry" data-stage-move="' + esc(l.move) + '"' + (st.busy ? ' disabled' : '') + '>Try again</button>';
       }
-      out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
+      out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" tabindex="-1" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
     // the quiet line only when no control is drawn and no line is drawn under the name
     return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
@@ -420,7 +423,7 @@
   }
 
   /* the card's own link to Asana goes while this page can move a pitch on itself */
-  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = movesOf(ctx, !!(ctx.me && ctx.me.preview)).indexOf('won') !== -1; }
+  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = answered(ctx) || movesOf(ctx, !!(ctx.me && ctx.me.preview)).indexOf('won') !== -1; }
   function paint(ctx) {
     var a = $('stageAskHost'), b = $('stageLineHost');
     if (!a || !b) return;
@@ -440,7 +443,8 @@
   }
 
   /* ask_stage's refusal in plain words. A busy for a loud move (or one back to In Prep to relist) says "That was just done" unless the newest row the page has is still waiting or working. */
-  function said(e, move) {
+  function said(e, move, ctx) { var t = saidOf(e, move); return ctx.row.stage === 'Pitch' ? t.replace(/([Tt])his listing/g, '$1his pitch') : t; }
+  function saidOf(e, move) {
     var m = String((e && e.message) || '');
     if (m.indexOf('busy') !== -1 && single(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }
     for (var k in SAID) if (Object.prototype.hasOwnProperty.call(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
@@ -459,8 +463,8 @@
       closeSheet(false);
       st.since = now();
       paint(ctx);
-      var btn = $('stageAskBtn');
-      if (inSheet && btn) btn.focus();   // the sheet is gone: the focus goes back to what opened it
+      var to = $('stageAskBtn') || $('stageLine');
+      if (inSheet && to) to.focus();   // the sheet is gone: the focus goes back to what opened it, or to the line that took its place
     };
     call('/rest/v1/rpc/ask_stage', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_move: move }) }).then(function (r) {
       var row = Array.isArray(r) ? r[0] : r;
@@ -468,7 +472,7 @@
       if (row && row.property_id === ctx.row.id && row.status) { st.write = row; after(); }
       else readWrite(ctx).then(after);
     }, function (e) {
-      st.msg = said(e, move);
+      st.msg = said(e, move, ctx);
       after();
     });
   }

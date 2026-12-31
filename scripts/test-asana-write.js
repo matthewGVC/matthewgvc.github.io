@@ -1257,7 +1257,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const njOdd = asana(), nj = await go(njOdd, hooks([], { req: REQ({ market: 'NJ', unit: '', town: 'Nowhere' }) }));
     check('creator: in New Jersey and Florida the answer names a town Asana has no choice for', [nj[1].townLeftOut, rental.posts().length, 'fC' in njOdd.posts()[0][2].data.custom_fields], ['Nowhere', 1, false]);
     const noPP = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), np = await go(noPP, hooks([]));
-    check('creator: a listings project with no Point Person field: a plain sentence and no task', [np, noPP.posts().length], [['stop', 'The Asana listings project has no 🧑‍💼 Point Person field. Nothing was made. Ask Matt.'], 0]);
+    check('creator: New York with no Point Person field: one task, made without it, and it says who was left out', [np, noPP.posts().length, 'fP' in noPP.posts()[0][2].data.custom_fields], [['ok', { gid: 'g-new', sentLink: false, pointLeftOut: person }], 1, false]);
     // New Jersey's and Florida's projects have no such field: the task is made without it, by nobody else's name (no assignee), and the person must still be ours
     for (const m of ['NJ', 'FL']) {
       const a = asana({ fields: FIELDS().filter(f => f.name !== PPF) }), r = await go(a, hooks([], { req: REQ({ market: m, unit: '', town: 'Red Bank' }) })), sent = (a.posts()[0] || [])[2];
@@ -1278,9 +1278,11 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     const off = () => { const f = FIELDS(); f[0].enum_options[1].enabled = false; return f; }, noOpt = () => { const f = FIELDS(); f[1].enum_options = f[1].enum_options.filter(o => o.name !== 'List Side'); return f; };
     const notText = () => { const f = FIELDS(); f[6].resource_subtype = 'enum'; return f; };
     const fails = async (fields, name) => { const a = asana({ fields }); const r = await go(a, hooks([])); return [r[0], r[0] === 'stop' && r[1].indexOf(name) !== -1 && /Nothing was made/.test(r[1]), a.posts().length]; };
-    check('creator: a missing field, a choice Asana has twice, switched off or not at all, and a point person field that is not text: each fails naming the field, nothing is posted',
-      [await fails(without('Deal Side'), 'Deal Side'), await fails(twice(), '📍 State'), await fails(off(), 'Listing Status'), await fails(noOpt(), 'Deal Side'), await fails(notText(), PPF)],
-      [['stop', true, 0], ['stop', true, 0], ['stop', true, 0], ['stop', true, 0], ['stop', true, 0]]);
+    check('creator: a missing field, a choice Asana has twice, switched off or not at all: each fails naming the field, nothing is posted',
+      [await fails(without('Deal Side'), 'Deal Side'), await fails(twice(), '📍 State'), await fails(off(), 'Listing Status'), await fails(noOpt(), 'Deal Side')],
+      [['stop', true, 0], ['stop', true, 0], ['stop', true, 0], ['stop', true, 0]]);
+    const nt = asana({ fields: notText() }), rnt = await go(nt, hooks([]));
+    check('creator: a point person field that is no longer text is left out, not guessed at', [rnt[1].pointLeftOut, nt.posts().length, 'fP' in nt.posts()[0][2].data.custom_fields], [person, 1, false]);
     const oneSec = await go(asana({ sections: [{ gid: 'x', name: 'Active' }] }), hooks([])), twoSec = await go(asana({ sections: SECTIONS.concat([{ gid: 'y', name: 'in prep to list' }]) }), hooks([]));
     check('creator: a missing section, or two of it, fails and posts nothing', [oneSec, twoSec[0]], [['stop', 'The Asana listings project has no single "In Prep to List" section. Nothing was made. Ask Matt.'], 'stop']);
     const nobody = await go(asana(), hooks([], { req: REQ({ point_person: 'not-on-the-roster' }) }));
@@ -1293,8 +1295,19 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       ['a 500 (it carries a status)', st4(500), false, S.maybe], ['a 503', st4(503), false, S.maybe], ['no answer (no status)', new Error('Asana couldn\'t be reached'), false, S.maybe], ['a slow call', Object.assign(new Error('Asana was slow'), { slow: true }), false, S.maybe]]) {
       const sp = [], a = asana({ failPost: err }), cf = countFile(), r = await go(a, hooks(sp, { countFile: cf }));
       check('creator: ' + what + ': ' + (resets ? 'the request goes back to no step and the count is given back' : 'it stays at sending, the count stays, and it is never run again'),
-        [r, sp, todayCount(cf), a.posts().length], [['stop', say], resets ? ['sending', 'reset'] : ['sending'], resets ? 0 : 1, 1]);
+        [r, sp, todayCount(cf), a.posts().length], [['stop', say], resets ? ['sending', 'reset'] : ['sending'], resets ? 0 : 1, /40[03]/.test(what) ? 2 : 1]);   // a 400 or 403 is asked once more without the Point Person, then stops
     }
+    // Asana refuses the Point Person alone (2027's first real pitch must not fail over one field): the task is made without it, once
+    for (const status of [400, 403]) for (const pitch of [false, true]) {
+      const F = pitch ? FIELDS().map(f => (f.gid === 'fS' ? Object.assign({}, f, { enum_options: opts('s', ['Active', 'In Prep to List', 'Sold', 'Lead']) }) : f)) : FIELDS(), made = [], sp = [], cf = countFile();
+      const a = asana({ fields: F, sections: [{ gid: 'secL', name: 'Leads' }].concat(SECTIONS) }), call = async (m, p, body, until) => { const r = await a.call(m, p, body, until); if (m === 'POST') { if ('fP' in body.data.custom_fields) throw st4(status); made.push(body.data); } return r; };
+      const told = [], r = await go({ call }, hooks(sp, { countFile: cf, req: REQ({ pitch }), onCreated: async (g, x) => { sp.push('created ' + g); told.push(x); } })), first = a.posts()[0][2].data, rest = Object.assign({}, first.custom_fields); delete rest.fP;
+      check('creator: a ' + status + ' for the Point Person, ' + (pitch ? 'a pitch' : 'a listing') + ': one task, everything else the same, counted once, and the person left out is named and saved',
+        [r, made.length, made[0], a.posts().length, sp, told, todayCount(cf)], [['ok', { gid: 'g-new', sentLink: false, pointLeftOut: person }], 1, Object.assign({}, first, { custom_fields: rest }), 2, ['sending', 'created g-new'], [{ pointLeftOut: person }], 1]);
+    }
+    // the second ask gets no answer: the task may be there, so it stays at sending like any other
+    { let n = 0; const sp = [], a = asana(), call = async (m, p, body, until) => { if (m === 'POST') { n++; throw n === 1 ? st4(400) : st4(503); } return a.call(m, p, body, until); }, cf = countFile();
+      check('creator: refused, then no answer without the Point Person: may have been made, and never sent a third time', [await go({ call }, hooks(sp, { countFile: cf })), n, sp, todayCount(cf)], [['stop', S.maybe], 2, ['sending'], 1]); }
     const notSaved = [], aN = asana(), rN = await go(aN, hooks(notSaved, { onCreated: async () => { throw new Error('database away'); } }));
     check('creator: the task made but not saved on its request: it says it may have been made, never resets, and never posts again', [rN, notSaved, aN.posts().length], [['stop', S.maybe], ['sending'], 1]);
     const noGid = await go(asana({ postData: {} }), hooks([]));
@@ -1308,7 +1321,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     // the daily cap
     const cfc = countFile(); fs.writeFileSync(cfc, JSON.stringify({ day: require('../helper/fub/counts.js').nyDay(new Date()), n: 10 }));
     const aC = asana(), rC = await go(aC, hooks([], { countFile: cfc }));
-    check('creator: at the daily cap of ten nothing is sent', [rC, aC.posts().length, todayCount(cfc)], [['stop', 'Ten listings were started today. Ask Matt.'], 0, 10]);
+    check('creator: at the daily cap of ten nothing is sent', [rC, aC.posts().length, todayCount(cfc)], [['stop', 'Ten listings and pitches were started today. Ask Matt.'], 0, 10]);
     // a count file that is there but cannot be read counts as the cap reached; a missing one is zero
     const cfd = countFile(); fs.writeFileSync(cfd, '{not json');
     const aD = asana(), rD = await go(aD, hooks([], { countFile: cfd }));
@@ -1341,6 +1354,17 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       }
       check('pitch: no Leads section, two of them, Lead switched off, no Pitch field, or one that is no date: it stops, and nothing is made', stops, Array(5).fill(['stop', true, 0]));
     }
+    // the live look knows two towns apart, and never calls a task with no Deal Side a pitch
+    {
+      const cf = (side, sr, town) => [{ name: 'Deal Side', display_value: side }, { name: 'Sale/Rent', display_value: sr }, { name: '📍 City/Hood', display_value: town }], F = () => FIELDS().map(f => f.gid === 'fS' ? Object.assign({}, f, { enum_options: opts('s', ['Active', 'In Prep to List', 'Sold', 'Lead']) }) : f);
+      const look = async (sec, tasks, x) => { const a = asana({ fields: F().filter(f => (x || {}).market === undefined || f.name !== PPF), sections: [{ gid: 'secL', name: 'Leads' }, { gid: 'sec1', name: 'In Prep to List' }] });
+        const call = async (m, p, b, u) => { const r = await a.call(m, p, b, u); return /^\/sections\/[^/]+\/tasks/.test(p) ? (p.indexOf(sec) !== -1 ? tasks : []) : r; };
+        const r = await go({ call }, hooks([], { req: REQ(x) })); return [r[0] === 'ok' ? r[1].gid : r[1], a.posts().length]; };
+      const elm = town => [{ gid: 'e1', name: '12 Elm St', completed: false, custom_fields: cf('List Side', 'For Sale', town) }], NJ = p => ({ market: 'NJ', address: '12 Elm St', unit: '', town: 'Red Bank', pitch: p });
+      check('creator: the same street in another town is another home, in either section, for a pitch or a listing', [await look('sec1', elm('Wall'), NJ(false)), await look('secL', elm('Wall'), NJ(true)), await look('secL', elm('Wall'), NJ(false)), await look('sec1', elm('Wall'), NJ(true))], Array(4).fill(['g-new', 1]));
+      check('creator: in the same town, or with Asana\'s town blank, it is still found', [await look('sec1', elm('Red Bank'), NJ(false)), await look('secL', elm('Red Bank'), NJ(false)), (await look('sec1', elm(null), NJ(false)))[1]], [['e1', 0], [S.pitch, 0], 0]);
+      check('creator: a lead with no Deal Side is said to be unclear, not called a pitch', await look('secL', [{ gid: 'b1', name: '1 Test St - 4A', completed: false, custom_fields: cf(null, null, null) }]), [S.unclear, 0]);
+    }
     // budgets
     const aSlow = asana({ onCall: () => new Promise(r => setTimeout(r, 30)) });
     const rS = await go(aSlow, hooks([], { budgetMs: 1 }));
@@ -1350,7 +1374,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('creator: every sentence it can show is plain: no helper, no code, no DE, no gid', Object.keys(S).filter(k => /helper|\bDE\b|gid|\bM\d+\b/i.test(S[k])), []);
     // the pattern for a read: the number, a space, % for digits only; the leading digits then % when hyphenated or lettered
     check('creator: the address pattern keeps 1 from reaching 10 or 100, and takes a hyphenated or lettered number whole', ['1 Test St', '12 Main St', '37-10 Test St', '12A Test St', 'Test St', '  7   Test St'].map(AW.addressPattern), ['1 %', '12 %', '37%', '12%', null, '7 %']);
-    check('creator: one task per run: the creator makes the post once and nothing in it can post again', (fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8').match(/call\('POST', '\/tasks'/g) || []).length, 1);
+    check('creator: one task per run: the creator makes the post once and nothing in it can post again (its one retry, without the Point Person, is counted above)', (fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8').match(/call\('POST', '\/tasks'/g) || []).length, 1);
   }
 
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

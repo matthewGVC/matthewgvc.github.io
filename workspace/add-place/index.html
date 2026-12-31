@@ -140,7 +140,7 @@
   var FOLDER_LEAD = $('apIntro').innerHTML, LEAD = FOLDER_LEAD;
   var START_LEAD = 'Starts a new listing: its folder, its Asana task, then its page here, ready to fill in. <a href="../guide/">How we name and file</a>';
   var PITCH_LEAD = 'Adds a pitch: its Asana task, then its page here. <a href="../guide/">How we name and file</a>';
-  var JOINED_FOLDER = 'A folder is already being made for this address. Start the listing when it is done.';
+  var JOINED_FOLDER = 'A folder is already being made for this address. ', JOINED_THEN = 'Start the listing when it is done.', JOINED_ADD = 'Add the pitch when it is done.';
   var JOINED_LISTING = 'A new listing is already being started for this address.', JOINED_PITCH = 'This address is already being added as a pitch. Give it a few minutes.';
   var NOT_STARTED = 'The listing was not started: starting listings is switched off just now.';
   function FIND() { return 'Open Asana and search for this address. If the task is there, ask Matt to finish the ' + (FR.isPitch(req) ? 'pitch' : 'listing') + '.'; }
@@ -269,7 +269,7 @@
   function stopOf() {
     var a = FR.tidy(f.address);
     if (!a || !plan().path) return null;   // the path box already says what is missing
-    if (!/^\d/.test(a)) return { text: 'Start the address with its street number, like 153 E57. A listing can\'t be started without one.' };
+    if (!/^\d/.test(a)) return { text: 'Start the address with its street number, like 153 E57. A ' + (pitching() ? 'pitch can\'t be added' : 'listing can\'t be started') + ' without one.' };
     var kind = f.type === 'rental' ? 'rental' : 'sale', here = atHome();
     var at = known.deals.filter(function (r) {
       return r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && here(r);
@@ -312,7 +312,7 @@
     if (canStart()) readThere();
     var market = '<div class="ap-row"><span class="lbl" id="apMktL">Market</span><div class="seg" role="group" aria-labelledby="apMktL" id="apMkt">' +
         mine.map(function (c) { return '<button type="button" id="apMkt' + c + '" data-mkt="' + c + '" aria-pressed="' + (f.market === c) + '">' + c + '</button>'; }).join('') + '</div></div>';
-    var what = !canStart() ? (!onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for only a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
+    var what = !canStart() ? (!onIn(paused) ? '' : '<p class="ap-need" id="apPaused">New listings and pitches are paused: Matt\'s computer hasn\'t checked in. Reload this page in a few minutes, or ask Matt. You can still ask for only a folder now, and it\'s made when the computer is back.</p>') : '<div class="ap-row"><span class="lbl" id="apWhatL">What to add</span><div class="seg" role="group" aria-labelledby="apWhatL" id="apWhat">' +
         '<button type="button" id="apWhatNew" data-only="" aria-pressed="' + (!f.only && !pitch) + '">A new listing</button>' +
         (canPitch() ? '<button type="button" id="apWhatPitch" data-only="" data-pitch="1" aria-pressed="' + pitch + '">A pitch</button>' : '') + '<button type="button" id="apWhatFolder" data-only="1" aria-pressed="' + f.only + '">Only a Drive folder</button></div></div>';
     var type = '<div class="ap-row"><span class="lbl" id="apTypeL">Sale or rental</span><div class="seg" role="group" aria-labelledby="apTypeL" id="apType">' +
@@ -371,6 +371,8 @@
     var after = made && !pitch ? MK.startWords(req.market, req.type).after : '', left = made && ASK.result(req).townLeftOut;
     if (after) tail += '<p class="ap-note" id="apDoneNote">' + esc(after) + '</p>';
     if (left) tail += '<p class="ap-note" id="apTownLeft">' + esc('Asana\'s City/Hood list has no ' + left + ', so it was left blank. Add it in Asana.') + '</p>';
+    var noOne = made && ASK.result(req).pointLeftOut, who = noOne && (window.GVC_ROSTER || []).filter(function (a) { return a.id === noOne; })[0];
+    if (noOne) tail += '<p class="ap-note" id="apPointLeft">' + esc('Asana didn\'t take the point person, so it was left blank. Add ' + (who ? who.name : 'them') + ' on the ' + what + '\'s page.') + '</p>';
     if (made && ASK.result(req).path) tail += '<p class="ap-path" id="apMade" style="margin-top:12px">' + esc(ASK.result(req).path) + '</p>';
     if (made && ASK.result(req).olderFolder) tail += '<p class="ap-note" id="apOlder">' + esc(OLDER) + '</p>';
     if (copied) tail += '<p class="ap-note" data-joined>' + esc(copied) + '</p>';
@@ -535,8 +537,8 @@
       ASK.send(ask).then(function (x) {
         busy = false; req = x.req; slow = false;
         if (!req) { err = 'It was asked for, but the page can\'t find it. Reload the page.'; }
-        else if (on && x.joined && req.start_listing !== true) { req = null; err = JOINED_FOLDER; }   // nothing to wait for: the folder ask is someone else's
-        else if (on && x.joined && FR.isPitch(req) !== pitch) { err = pitch ? JOINED_LISTING : JOINED_PITCH; req = null; }   // the other sort is never shown as this one
+        else if (on && x.joined && req.start_listing !== true) { req = null; err = JOINED_FOLDER + (pitch ? JOINED_ADD : JOINED_THEN); }   // nothing to wait for: the folder ask is someone else's
+        else if (x.joined && FR.isPitch(req) !== pitch) { err = pitch ? JOINED_LISTING : JOINED_PITCH; req = null; }   // the other sort is never shown as this one
         else if (x.joined) copied = on ? (req.status === 'working' && req.step === 'task' ? 'This ' + (pitch ? 'pitch' : 'listing') + STILL : 'This ' + (pitch ? 'pitch' : 'listing') + ' was already asked for. Here is where it stands.') : 'This folder was already asked for. Here is where it stands.';
         paint(); land(); follow();
       }, function (er) { busy = false; err = er.message || (on ? 'That didn\'t go through. Try again in a minute.' : 'The request didn\'t go through.'); paint(); land(); });

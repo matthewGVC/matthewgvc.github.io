@@ -1170,7 +1170,7 @@ const START_SAY = {
 /* two homes at one street and number in two towns (R11): they would share a folder, or the sync could not tell them apart */
 const sharedSay = town => 'There is another home at this address in ' + town + ', and they would share a folder. Ask Matt to make this one by hand.';
 const townSay = town => 'Asana\'s City/Hood list has no ' + town + ', and there is another home at this address. Ask Matt.';
-const capSay = cap => (cap === START_DAILY ? 'Ten listings were started today. Ask Matt.' : cap === 1 ? 'A listing was already started today. Ask Matt.' : cap + ' listings were started today. Ask Matt.');
+const capSay = cap => (cap === START_DAILY ? 'Ten listings and pitches were started today. Ask Matt.' : cap === 1 ? 'A listing was already started today. Ask Matt.' : cap + ' listings were started today. Ask Matt.');
 
 /* the caller the creator uses: two asks and a wait of at most ten seconds, so one call takes at most 70 */
 function creatorCaller(cfg, fetch) {
@@ -1344,9 +1344,10 @@ async function openHere(call, req, read, until) {
         const task = { gid: String(t.gid), name: t.name, market: req.market, fields };
         task.exact = LINK.sameHome(task, coreOf(req), FR.tidy(req.town));
         return task;
-      }).filter(t => (t.exact || FF.sameHome(FF.homeOf({ label: t.name, market: req.market }), home)) && LINK.saleRentOf(t) !== other && (MAP.isGvcListing(t) || !FR.tidy(t.fields['Deal Side'])));
+      }).filter(t => LINK.townsAgree(t, FR.tidy(req.town)) && (t.exact || FF.sameHome(FF.homeOf({ label: t.name, market: req.market }), home)) && LINK.saleRentOf(t) !== other && (MAP.isGvcListing(t) || !FR.tidy(t.fields['Deal Side'])));
       if (!near.length) continue;
-      if (!mine) throw stop(name === PITCH_SECTION ? START_SAY.pitch : START_SAY.taken);
+      // one with no Deal Side has no page here, so it is never called a pitch or a listing
+      if (!mine && near.some(t => MAP.isGvcListing(t))) throw stop(name === PITCH_SECTION ? START_SAY.pitch : START_SAY.taken);
       const sure = near.find(t => t.exact && MAP.isGvcListing(t) && LINK.saleRentOf(t));
       if (sure) return sure.gid;
       throw stop(START_SAY.unclear);
@@ -1382,14 +1383,15 @@ function buildCreate(req, project, read, o) {
   const townThere = !!town && hasTown(read, town);
   if (townThere) fields[city.gid] = optionGid(city, town);
   const people = o.roster || ROSTER.roster();
+  let pointGid = null, pointLeftOut = null;
   if (!MK.pointPerson(req.market)) {   // no such field there: folder-make.js keeps the person on the listing
     if (!people.some(p => p.id === req.point_person)) throw stop('The point person is not on the roster. Nothing was made.');
   } else if (skip.indexOf(POINT_FIELD) === -1) {
-    const pp = need(POINT_FIELD);
+    const pp = find(POINT_FIELD);
     const initials = MAP.pointPersonOf([req.point_person], o.initials || ROSTER.rosterInitials(), people, '');
     if (!initials || initials.error) throw stop((initials && initials.error) || 'The point person is not on the roster. Nothing was made.');
-    if ((pp.resource_subtype || pp.type) !== 'text') throw stop('Asana\'s ' + pp.name + ' field is not a text field here. Nothing was made. Ask Matt.');
-    fields[pp.gid] = valueFor(pp, initials);
+    // a field that is gone or no longer text never stops the task: it is left out, and the page says who to add
+    if (pp && (pp.resource_subtype || pp.type) === 'text') { fields[pp.gid] = valueFor(pp, initials); pointGid = pp.gid; } else pointLeftOut = req.point_person;
   }
   // the Drive link goes in the create call only when the folder's link is known and the folder switch lets it (the caller decides: o.driveLink)
   const dl = find(DRIVE_FIELD);
@@ -1399,7 +1401,7 @@ function buildCreate(req, project, read, o) {
   const sections = (read.sections || []).filter(s => s && s.gid && MAP.norm(s.name) === wantSection);
   if (sections.length !== 1) throw stop('The Asana listings project has no single "' + toSection + '" section. Nothing was made. Ask Matt.');
   // Asana refuses a new task with memberships alone ("You should specify one of workspace, parent, projects": the proof, 2026-12-20), so the project is named too
-  return { data: { name, projects: [String(project)], memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink, townLeftOut: town && !townThere && MK.townMatters(req.market) ? town : null };
+  return { data: { name, projects: [String(project)], memberships: [{ project: String(project), section: sections[0].gid }], custom_fields: fields }, sentLink, townLeftOut: town && !townThere && MK.townMatters(req.market) ? town : null, pointGid, pointLeftOut };
 }
 
 /* the daily count: one file { day, n } (a New York day), added to BEFORE the post and given back when Asana refuses */
@@ -1413,7 +1415,7 @@ function readCount(file, at) {
 function writeCount(file, c) { fs.writeFileSync(file, JSON.stringify(c)); }
 
 /* ----- step 3: the task. o: { req, project, countFile, dailyCap, onSending, onCreated, onReset, driveLink, now, log, budgetMs, initials, roster }
-     → { gid, sentLink }, { adopted: true } too when its task was in Asana already (openHere) (nothing is posted, and the caller saves it), and townLeftOut when buildCreate says one (onCreated is handed it too, as { townLeftOut }), or throws a stop. Never edits the task afterwards: no status, section, comment, follower or subtask. */
+     → { gid, sentLink }, { adopted: true } too when its task was in Asana already (openHere) (nothing is posted, and the caller saves it), and what was left blank: townLeftOut (the town) and pointLeftOut (the person's roster id, when Asana has no usable Point Person field or refused the task with it) (onCreated is handed them too), or throws a stop. Never edits the task afterwards: no status, section, comment, follower or subtask. */
 const RESETS = [400, 401, 403, 404, 409, 422, 429];
 async function createListingTask(call, o) {
   const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
@@ -1432,8 +1434,20 @@ async function createListingTask(call, o) {
   try { writeCount(o.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(START_SAY.notSent); }
   const giveBack = () => { try { const x = readCount(o.countFile, at); if (x.bad) return; writeCount(o.countFile, { day: x.day, n: Math.max(0, x.n - 1) }); } catch (e) { /* the count only ever errs on the safe side */ } };
   try { await o.onSending(); } catch (e) { giveBack(); throw stop(START_SAY.notSent); }
-  let data;
-  try { data = await call('POST', '/tasks', { data: built.data }); }
+  let data, pointLeftOut = built.pointLeftOut;
+  const send = d => call('POST', '/tasks', { data: d }), post = async () => {
+    try { return await send(built.data); }
+    catch (e) {
+      // Asana read the request and said no, so nothing was made. The Point Person is the one field a listing can do without: asked once more without it
+      if (!e || (e.status !== 400 && e.status !== 403) || !built.pointGid) throw e;
+      log('start a listing: Asana refused the new task (' + e.status + '); asked once more without the Point Person');
+      const fields = Object.assign({}, built.data.custom_fields); delete fields[built.pointGid];
+      const again = await send(Object.assign({}, built.data, { custom_fields: fields }));
+      pointLeftOut = req.point_person;
+      return again;
+    }
+  };
+  try { data = await post(); }
   catch (e) {
     if (e && RESETS.indexOf(e.status) !== -1) {
       // Asana answered and plainly refused: nothing was made, so the request may post again (any other answer, 408 and 418 too, stays 'sending')
@@ -1446,7 +1460,7 @@ async function createListingTask(call, o) {
   }
   const gid = data && data.gid ? String(data.gid) : '';
   if (!gid) throw stop(START_SAY.maybe);
-  const left = built.townLeftOut ? { townLeftOut: built.townLeftOut } : {};
+  const left = Object.assign({}, built.townLeftOut ? { townLeftOut: built.townLeftOut } : {}, pointLeftOut ? { pointLeftOut } : {});
   try { await o.onCreated(gid, left); }
   catch (e) { log('start a listing: the task ' + gid + ' was made but could not be saved on its request: ' + e.message); throw stop(START_SAY.maybe); }
   return Object.assign({ gid, sentLink: built.sentLink }, left);

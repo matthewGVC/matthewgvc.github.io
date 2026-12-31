@@ -131,6 +131,11 @@ async function prove(o) {
     say('The task was NOT made: ' + AW.fullReason(e));
     return { ok: false, made: false, looks: [], differences: ['The task was not made: ' + AW.fullReason(e)] };
   }
+  // a test task left by an earlier run is found and taken, so nothing was made and nothing is proved
+  if (made.adopted) {
+    say('Nothing was made: the test task from an earlier run is still there. Delete it, or move it out of its section, and run this again.');
+    return { ok: false, made: false, looks: [], differences: ['Nothing was made: an earlier test task was found.'] };
+  }
   say('One task made: ' + mask(made.gid) + '. It is left where it is.');
 
   /* instead of the sync: read it back, at once and then 5, 15 and 30 seconds later */

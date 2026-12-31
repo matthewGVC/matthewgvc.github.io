@@ -606,10 +606,10 @@ function createMaker(o) {
     }
     const asana = !sentLink && folder.url ? await quiet(req, req.task_gid, folder.url) : null;
     if (ours) waitStep(row, folder.url);
-    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder, townLeftOut: folder.townLeftOut };
+    return { path: folder.path, url: folder.url || null, place_id: row.place_id || folder.place_id || null, asana, listing_id: row.id, notes, olderFolder: folder.olderFolder, townLeftOut: folder.townLeftOut, pointLeftOut: folder.pointLeftOut };
   }
   const doneRow = (r, extra) => Object.assign({ status: 'done', finished_at: now().toISOString(), message: r.notes.join(' ') || null,
-    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}, r.townLeftOut ? { townLeftOut: r.townLeftOut } : {}) }, extra || {});
+    result: Object.assign({ path: r.path, url: r.url, place_id: r.place_id, asana: r.asana }, r.olderFolder ? { olderFolder: r.olderFolder } : {}, r.townLeftOut ? { townLeftOut: r.townLeftOut } : {}, r.pointLeftOut ? { pointLeftOut: r.pointLeftOut } : {}) }, extra || {});
 
   /* New Jersey and Florida (R11), before anything is made: a development's own house is made by hand, and a home at the same street, number and
      unit in another town. → { town, shares }, or null. shares: that home's folder would be this one's too, by the rule (not where the town is in the
@@ -677,7 +677,7 @@ function createMaker(o) {
     const r = pitch ? (await before(), {}) : await make(mine, { before });
     // step 2 done: the path and link are kept on the row, where finishTasks reads them after a stop
     const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
-    if ((mine.result || {}).townLeftOut) folder.townLeftOut = mine.result.townLeftOut;   // worked again after its task was made
+    ['townLeftOut', 'pointLeftOut'].forEach(k => { if ((mine.result || {})[k]) folder[k] = mine.result[k]; });   // worked again after its task was made
     if (!pitch) await setStatus(mine, Object.assign({ result: Object.assign({ partial: true }, folder) }, task ? {} : { step: 'folder' }));
     // step 3: the task, once and only once
     if (!task) {
@@ -685,7 +685,7 @@ function createMaker(o) {
       const made = await AW.createListingTask(call, { req: mine, project, unanswered, countFile: LS.countFile, dailyCap: LS.dailyCap, driveLink: sw.on === true && r.url ? r.url : null,
         now, log, initials: LS.initials, roster: LS.roster, budgetMs: LS.readMs,
         onSending: () => setStatus(mine, { step: 'sending' }),
-        onCreated: (gid, x) => { Object.assign(folder, x); return setStatus(mine, Object.assign({ task_gid: gid, step: 'task' }, x.townLeftOut ? { result: Object.assign({ partial: true }, folder) } : {})); },
+        onCreated: (gid, x) => { Object.assign(folder, x); return setStatus(mine, Object.assign({ task_gid: gid, step: 'task' }, x.townLeftOut || x.pointLeftOut ? { result: Object.assign({ partial: true }, folder) } : {})); },
         onReset: () => setStatus(mine, { step: pitch ? null : 'folder' }) });
       if (made.adopted) { try { await setStatus(mine, { task_gid: made.gid, step: 'task' }); } catch (e) { throw fail(S.unsaved); } }
       task = { gid: made.gid }; sentLink = made.sentLink;

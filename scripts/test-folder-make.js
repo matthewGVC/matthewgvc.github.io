@@ -787,6 +787,12 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('pitch: asked again: the first task is found and taken; while it isn\'t there yet, nothing is sent', [b.req.status, b.req.task_gid, f4.posts().length, c.req.status, c.req.message, f5.posts().length], ['done', 'first', 0, 'failed', S.look, 0]);
       const no = asanaFake({ post: () => { throw Object.assign(new Error('Asana answered 400'), { status: 400 }); } }), n = await go(P(), tables(), no);
       check('pitch: plainly refused: back to no step, never "folder"', [n.req.status, n.req.message, n.req.step], ['failed', S.refused, null]);
+      // Asana refuses the Point Person alone: the pitch is added once and the request says who to add; so when its row comes later, too
+      const noPerson = () => { let n = 0; return asanaFake({ post: b => { if ('fP' in b.data.custom_fields) throw Object.assign(new Error('Asana answered 400'), { status: 400 }); return { gid: 'g-new' + (n++ || '') }; } }); };
+      const TP = tables(), fp = noPerson(), rp = await go(P(), TP, fp), TQ = tables(), fq = noPerson(), rq = await go(P(), TQ, fq, { sync: { nothing: true } }), kept = (rq.req.result || {}).pointLeftOut;
+      TQ.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await rq.m.finishTasks(); guard.on = false;
+      check('pitch: Asana refuses only the point person: added once, done, and the person to add is named', [rp.req.status, rp.req.step, rp.req.message, rp.req.result.pointLeftOut, TP.properties.length, fp.posts().length], ['done', 'listing', null, PERSON, 1, 2]);
+      check('pitch: and still named when its row comes later', [kept, TQ.folder_requests[0].status, TQ.folder_requests[0].result.pointLeftOut, fq.posts().length], [PERSON, 'done', PERSON, 2]);
       const T6 = tables(), f6 = asanaFake(), slow = await go(P(), T6, f6, { sync: { nothing: true } }), was6 = [slow.req.status, slow.req.step];
       T6.properties.push(Object.assign(row('Pitch').properties[0], { asana_gid: 'g-new' })); guard.on = true; await slow.m.finishTasks(); guard.on = false;
       const q6 = T6.folder_requests[0]; check('pitch: its row comes later: it waits at the task, then is done with that row, with no folder and no second task', [was6, q6.status, q6.step, q6.listing_id, f6.posts().length, T6.properties[0].drive_folder], [['working', 'task'], 'done', 'listing', 'px', 1, null]);
@@ -1163,7 +1169,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     {
       const cf = countFile(), T = tables(), f1 = asanaFake(); fs.writeFileSync(cf, JSON.stringify({ day: require('../helper/fub/counts.js').nyDay(new Date()), n: 10 }));
       const r = await go(REQ(), T, f1, { listing: { countFile: cf } });
-      check('daily cap: at ten the request fails in those words, after its folder (the folder is made), with the step at folder and nothing posted', [r.req.status, r.req.message, r.req.step, f1.posts().length], ['failed', 'Ten listings were started today. Ask Matt.', 'folder', 0]);
+      check('daily cap: at ten the request fails in those words, after its folder (the folder is made), with the step at folder and nothing posted', [r.req.status, r.req.message, r.req.step, f1.posts().length], ['failed', 'Ten listings and pitches were started today. Ask Matt.', 'folder', 0]);
       const T2 = tables(), f2 = asanaFake(), r2 = await go(REQ({ market: 'FL', address: '5 Palm Way' }), T2, f2, { listing: { switch: () => ({ on: true, markets: ['NYC'] }) } });
       check('market: a market the file does not name is a folder only: no step, no task, no sync, ending "not on for this market"', [r2.req.status, r2.req.step, r2.req.task_gid, r2.req.listing_id, r2.req.message, f2.calls.length, T2.properties.length], ['done', null, null, null, 'The listing was not started: starting listings is not on for this market.', 0, 0]);
       const T3 = tables(), f3 = asanaFake(), r3 = await go(REQ(), T3, f3, { listing: { switch: () => ({ on: false, markets: [] }) } });

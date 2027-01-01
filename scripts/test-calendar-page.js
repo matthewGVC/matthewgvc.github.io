@@ -753,7 +753,7 @@ function part(n) {
   await p.click('#howBox > summary');
   { const SN = require('../assets/js/showing-name.js');
     check('how to write a showing: the examples with their Location, then every rule, the same words as "How we name and file"', [await p.$$eval('.cal-how-ex', e => e.map(x => [...x.children].map(c => c.textContent))), await p.$$eval('.cal-how-r li', e => e.map(x => x.textContent))], [SN.EXAMPLES.map(e => [e.name, 'Location: ' + e.where]), SN.RULES]); }
-  if (process.env.SHOTS) await p.locator('#howBox').screenshot({ path: process.env.SHOTS + '/calendar-how-375.png' });
+  if (process.env.SHOTS) { await p.locator('#howBox').screenshot({ path: process.env.SHOTS + '/calendar-how-375.png' }); const was = p.viewportSize(); await p.setViewportSize({ width: 1280, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/calendar-how-1280.png', fullPage: true }); await p.setViewportSize(was); }
   await p.click('#meetBox > summary');
   await p.click('.cal-row[data-key="m5"] [data-tog]');
   check('375 px, Meetings open: no sideways scroll, nothing wider than the screen', await p.evaluate(() => {

@@ -177,7 +177,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 @media (max-width:640px){
   .sa-sheet,.sa-sheet:has(.sa-row small){position:fixed;inset:auto 0 0 0;width:100%;max-width:100%;max-height:85vh;overflow:auto;padding:8px 16px calc(12px + env(safe-area-inset-bottom));border-radius:16px 16px 0 0}
   .sa-line button.linkb{display:inline-block;padding:14px 0}
-  #stagesCard .card-h{flex-wrap:wrap;column-gap:12px;row-gap:0}
+  #stagesCard .card-h,#readyCard .card-h{flex-wrap:wrap;column-gap:12px;row-gap:0}
   #stagesCard .card-h > div:first-child{flex:1 1 0}
   #stageAskHost{order:1;flex:1 0 100%;margin:0}
 }
@@ -497,7 +497,7 @@ button.kt-row[aria-expanded="true"] .ln-go,.g-tog[aria-expanded="true"] .ln-go{t
   #stagesCard > .bars{order:2}
   #stagesCard > .card-h > #allDates{order:4;grid-column:1;justify-self:start;margin:0;font-size:1rem}
   #stagesCard > .card-h > .sa{order:4;grid-column:1/-1;justify-self:start}
-  #stagesCard .sa-trig{min-height:44px;padding-left:0;color:var(--gvc-link);font-size:1rem;font-weight:600}
+  #stagesCard .sa-trig,#readyCard .sa-trig{min-height:44px;padding-left:0;color:var(--gvc-link);font-size:1rem;font-weight:600}
   #stagesCard > .bars ~ *{order:5}
   #stagesCard:has(#stageAway) > #stageLineHost{order:4;margin:0 0 6px}   /* a shut button's reason is right under it */
   #stagesCard:has(#stageAway) > .card-h > #allDates{order:5}
@@ -1252,6 +1252,12 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + '</div>';
   }
 
+  /* a development that is one house, still being built: it has no Stages and dates card, so "Is it ready to list?" (stage-ask.js) has this box */
+  function readyBox(ask) {
+    return '<div class="card" id="readyCard" data-collapse="off"><div class="card-h"><div><h2>Still being built</h2></div><div class="sa" id="stageAskHost">' + ask.control + '</div></div>' +
+      '<div id="stageLineHost" role="status" aria-live="polite">' + ask.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(ask.msg) + '</p></div>';
+  }
+
   /* S13: the folder's Drive link, from the helper, else last night's scan, else the G: path (GVC_JP.drive) */
 
   /* a save or a read draws the page again: the focus goes back to the control it was on, else to that card. Kept from the last one focused, as a
@@ -1382,7 +1388,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var carded = !!dv && !!JP.stageAsk && JP.stageAsk.houseCard(c), two = !!dv && (state.listed || carded);
     var stage = isArchived() ? '<span class="pill">Archived' + (kind === 'listing' && !dv && GVC_PLACES.lostPitch(r) ? ' · ' + (GVC_PLACES.mistaken(r) ? 'added by mistake' : 'pitch lost') : '') + '</span>' : kind === 'dev' ? phase(false, j) : dv ? (two ? own + ' ' : '') + phase(carded, state.devJob) : own;
     // "Take it off the market" (stage-ask.js, R3) and its line, in the stages card; nothing where there is nothing to ask
-    var sa = kind === 'listing' && JP.stageAsk && JP.stageAsk.houseCard(c) ? JP.stageAsk.html(c) : null;
+    var sa = kind === 'listing' && JP.stageAsk && (JP.stageAsk.houseCard(c) || JP.stageAsk.houseBox(c)) ? JP.stageAsk.html(c) : null;
     var box = function (id, html) { return '<div id="' + id + '">' + (html || '') + '</div>'; }, main = [], rest = [], asks = JP.asks.html(c);
     if (asks) asks = box('asksHost', asks);
     var sc = Object.assign({}, c, { dev: dv, canFacts: state.see.can('editSellers') });   // the seller and attorney: New York deals only (stage 7)
@@ -1391,7 +1397,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         posts: JP.slim ? undefined : box('postsHost', JP.posts.html(c)), postsWord: JP.posts.word(c), files: dv && !JP.slim ? JP.devFiles.html(dc) : '', filesWord: dv ? JP.devFiles.word(dc) : '' })) + asks;
       var facts = box('factsHost', JP.facts.html(factsCtx())), build = dv ? box('ovHost', JP.build.steps(dc)) : '', plan = dv ? box('schedHost', JP.build.schedule(dc)) + JP.build.phases(dc) + box('budgetHost', JP.build.budget(dc)) : '';
       // a house still being built opens on its build; from its listing on it reads as a listing, with the build after its facts
-      main = dv && !two ? [build, plan, kit, facts] : [steps(sa), kit, facts, build, plan];
+      main = dv && !two ? [build, !isArchived() && JP.stageAsk && JP.stageAsk.houseBox(c) ? readyBox(sa) : '', plan, kit, facts] : [steps(sa), kit, facts, build, plan];
       if (PHONE.matches && !(dv && !two)) main = [box('askHost'), main[0], box('showingsHost'), kit, whoCard(), box('logHost', JP.log.html(c)), facts, build, plan];
       if (dv) rest.push(box('finHost', JP.finishes.html(dc)));
       var seller = JP.sellers.html(sc);

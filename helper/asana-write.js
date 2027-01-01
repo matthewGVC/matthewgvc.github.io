@@ -51,6 +51,8 @@
        Three refusals are theirs alone, before anything is sent: the market is off, the house is still being built, or its task is on ND
        Pipeline too. (A task that is not in its market's own listings project is refused in every market.) That last one of
        the three is let through once the file also says "pipeline": true (row 'stage-write-pipeline').
+       A new house's own two moves ('ready-to-list' and 'still-building', migration 0079) are the exception to the second: they move its one task
+       between TJ New Dev and In Prep to List, tested on the task as Asana has it now, and only for a house of a New Jersey development.
      - Back to In Prep to be relisted (R11b, migration 0053): 'to-prep' moves an Active listing's task into In Prep to List, only where the file
        also says "prep": ["NYC"] (row 'stage-write-prep', 'on:NYC'), and only while Asana adds no second checklist: its Exclusive Date is
        filled in on the task as it is now (Florida has no such rule). No reason is kept. relistAt goes on the listing just before the move.
@@ -146,6 +148,7 @@ const FIX = require('../assets/js/asana-fix.js');
 const STEP = FIX.STEP;
 const MK = require('../assets/js/markets.js');
 const GP = require('../assets/js/places.js');
+const ADDR = require('../assets/js/address-aliases.js');
 const { findField, valueOf, keptFields } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
@@ -353,7 +356,8 @@ const STAGE_SAY = {
   moved: 'it has already been moved in Asana',
   notGrave: 'it is not in Asana\'s Graveyard any more',
   busy: 'Asana is busy. Try again in a few minutes',
-  built: 'this house is still being built. Move it in Asana when it\'s ready to list',
+  built: 'this house is still being built, so it can\'t be moved that way yet',
+  house: 'only a new house in a New Jersey development can be moved that way',
   noDate: 'its Exclusive Date is blank in Asana. Fill it in, then try again',
   noDateField: 'Asana has no Exclusive Date on this listing. Tell Matt',
   dateNewer: 'Asana has a different date for this now',
@@ -748,14 +752,17 @@ async function writeStageRow(w, x) {
   if (more) {
     if (!stageFor(x.sw, p.market).on) throw stop('That market is switched off', STAGE_SAY.dark);
     // its development may name it as the house without the listing naming the development (the database asks the same)
-    const bare = p.market === 'NJ' && p.stage === 'Prep' && !p.dev_project_id && !p.asana.section;
+    const bare = p.market === 'NJ' && p.stage === 'Prep' && !p.dev_project_id && (move.group === 'house' || !p.asana.section);
     const house = bare && ((await x.db.select('dev_projects', { house_listing_id: p.id }, 'id', { limit: 1 })) || [])[0];
-    if (MOVES.beingBuilt(house ? Object.assign({}, p, { dev_project_id: house.id }) : p)) throw stop('The house is still being built', STAGE_SAY.built);
+    // a house's own two moves: where its task is now is tested on the task itself (fromSection)
+    if (move.group === 'house') { if (!MOVES.houseOk(p, !!house)) throw stop('That is no house of a New Jersey development', STAGE_SAY.house); }
+    else if (MOVES.beingBuilt(house ? Object.assign({}, p, { dev_project_id: house.id }) : p)) throw stop('The house is still being built', STAGE_SAY.built);
     if (!x.sw || x.sw.pipeline !== true) {
       const line = ((await x.db.select('dev_pipeline', { asana_gid: String(w.task_gid) }, 'id,gone_at', { limit: 1 })) || [])[0];
       if (line && !line.gone_at) throw stop('The task is on ND Pipeline too, and that is not released', STAGE_SAY.pipeline);
     }
   }
+  if (move.group === 'house' && !more) throw stop('That is no house of a New Jersey development', STAGE_SAY.house);
   if (move.loud && !back) throw stop('That change is switched off', STAGE_SAY.dark);
   const prep = move.group === 'prep', forward = move.group === 'forward', market = p.market || 'NYC';
   if (forward && x.sw && x.sw.forward === false) throw stop('Moving a listing forward is switched off', STAGE_SAY.dark);
@@ -782,13 +789,13 @@ async function writeStageRow(w, x) {
     .some(q => q.id !== p.id && q.side !== 'buy' && (q.kind || 'sale') === (p.kind || 'sale') && GP.LIVE.indexOf(q.stage) !== -1)) throw stop('The home is a pitch or a listing again', STAGE_SAY.again);
   // a bring-back is tested by the Graveyard section alone (a status can lag), the deal move by Asana's stage alone
   const opts = { call: x.call, sections: x.sections };
-  if (more) opts.notBuilt = p.market;
+  if (more && move.group !== 'house') opts.notBuilt = p.market;
   let marked = false;
   const date = forward ? moveDate(w, move, x, w.task_gid) : null;
   if (word === 'pitch-back') opts.before = () => nowhereElse(p, w.task_gid, x, projectGid);
   // the marker goes in just before the move, after every refusal; one that can't be stored is logged and the move is still made
   if (prep) Object.assign(opts, prepOptions(market, p.kind, p.side), { before: async () => { marked = await markRelist(x.db, p, x.at, x.log); } });
-  else if (move.fromSection) { opts.fromSection = move.fromSection; if (move.group === 'pitch' || forward) opts.moved = true; if (forward) Object.assign(opts, { again: true, hold: date.hold, before: date.send }); } else opts.allowed = stage => MOVES.allowedFrom(word, stage);
+  else if (move.fromSection) { opts.fromSection = move.fromSection; if (['pitch', 'house'].indexOf(move.group) !== -1 || forward) opts.moved = true; if (move.group === 'house') opts.again = true; if (forward) Object.assign(opts, { again: true, hold: date.hold, before: date.send }); } else opts.allowed = stage => MOVES.allowedFrom(word, stage);
   let res;
   try { res = await writeStage(w.task_gid, projectGid, { section: move.section }, opts); }
   catch (e) {
@@ -854,7 +861,7 @@ async function writeWaiting(o) {
   const same = (a, b) => a.task_gid === b.task_gid && a.asked_at === b.asked_at && a.asked_by === b.asked_by && a.field !== 'stage' && b.field !== 'stage', presses = [];
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
   const askingFor = async w => {
-    if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: (MOVES.of(w.value) || {}).section === 'graveyard' ? 0 : NT.STEPS });   // Asana adds nothing in the Graveyard
+    if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: { graveyard: 0, 'in prep to list': NT.PREP }[(MOVES.of(w.value) || {}).section] ?? NT.STEPS });   // Asana adds nothing in the Graveyard, and its longest checklist in In Prep to List
     let p = presses.find(x => same(x.w, w));
     if (!p) {
       const more = rows.length < BATCH ? rows : (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 }).catch(() => [])).concat(w);   // the batch may have cut it in two
@@ -1418,6 +1425,10 @@ async function checkBefore(call, req, rows, o) {
   if (unanswered && !pitch) throw stop(START_SAY.look);
   // its properties rows (every stage), by the sync's own match
   if (props.length >= READ_CAP) throw stop(START_SAY.wide);
+  // one of two houses on a lot, said another way: "2" or "House 2" here, the other there. The form sends people to its page; this is for an ask that got past it
+  const no = MK.townMatters(req.market) && kindOf(req) !== 'rental' ? FR.houseOf(req) : null;
+  if (no && props.some(p => { const q = FR.houseOf(p); return !!q && q.n === no.n && (q.said || no.said) && p.side !== 'buy' && (p.kind || 'sale') === 'sale' && GP.LIVE.indexOf(p.stage) !== -1 &&
+    ADDR.sameStreet(q.address, no.address) && (!p.city || !req.town || GP.sameTown(p.city, req.town)); })) throw stop(START_SAY.taken);
   const task = { gid: 'new-listing', name: taskNameOf(req), market: req.market, fields: { 'Sale/Rent': kindOf(req) === 'rental' ? 'For Rent' : 'For Sale', '📍 City/Hood': FR.tidy(req.town) || null } };
   const withCore = props.map(p => Object.assign({}, p, { core: { address: p.address, unit: p.unit, city: p.city, driveLink: p.driveLink } }));
   const m = LINK.matchTask(task, { properties: withCore, pitches: [] }, 'listing');
@@ -1577,7 +1588,7 @@ async function createListingTask(call, o) {
   const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
   const log = o.log || (() => {}), cap = o.dailyCap > 0 ? o.dailyCap : START_DAILY;
   const b = makeBudget(o.budgetMs || READ_MS, clock);
-  call = NT.telling(call, NT.press('a new listing', { extra: NT.STEPS }));
+  call = NT.telling(call, NT.press('a new listing', { extra: NT.NEW }));
   if (!o.project) throw stop(START_SAY.noProject);
   const read = await readProject(call, o.project, b.until);
   const built = buildCreate(req, o.project, read, o);

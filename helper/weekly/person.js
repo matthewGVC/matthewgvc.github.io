@@ -261,7 +261,7 @@ async function build(rows, who, o) {
   const stage = j => plain(j.phase || j.stage), dayOf = (j, k) => { const d = (j.dates || []).filter(x => x.key === k)[0]; return d && d.on; }, told = j => ((news[j.id] || {}).says || []).join(' ');
   const status = j => {
     if (behind[j.id]) {   // late first, then the day it lists unless this week's news has just said it
-      const on = listOn(j), said = on && told(j).includes(on.replace('expected to list ', ''));
+      const on = listOn(j), said = on && (' ' + told(j)).includes(' ' + on.replace('expected to list ', ''));
       return 'past due: ' + j.next.label.trim() + ', ' + D(j.next.on) + (on && !said ? '. ' + cap(on) : '');
     }
     if (j.type === 'development') return listOn(j) || (j.next ? 'next: ' + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');

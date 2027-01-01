@@ -131,7 +131,7 @@ function labelOf(o) {
 function archiveArgs(o, dir) {
   const core = o.row.core || {}, doc = o.doc || {};
   return { jobAbs: o.jobAbs, dir, spec: o.spec, tool: o.tool, home: { address: core.address, unit: core.unit, label: labelOf(o) }, outputs: [doc.output].concat(doc.outputs || []),
-    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf };
+    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf, pressed: o.pressed || null };
 }
 function wouldMove(o) {
   const dir = findPieceDir(o.jobAbs, o.spec);

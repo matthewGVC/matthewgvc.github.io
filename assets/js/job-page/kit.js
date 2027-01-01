@@ -273,7 +273,7 @@
     return (left.some(function (l) { return l && l.why === 'unread'; }) ? say('When it was made, its folder couldn\'t be checked for older versions. Look in Drive.') : '') +
       (stuck ? say('When it was made, this couldn\'t be moved to Archive: ' + stuck + (more ? ' and ' + more + ' more' : '') + '.' + clears) : '') +
       (changed ? say('Changed since it was made, so it wasn\'t moved to Archive: ' + changed + '.' + clears) : '') +
-      (late ? say('Added while it was being made, so it stayed: ' + late + '.') : '');
+      (late ? say('Saved after it was asked for, so it stayed: ' + late + '.') : '');
   }
   /* one piece's line and its way in. The row says the piece's word (its date, Not made, Out of date), so the line never repeats it: when it
      was made and how many older versions, and what changed. named: this row holds two pieces (the two postcards, the Seller Package and its

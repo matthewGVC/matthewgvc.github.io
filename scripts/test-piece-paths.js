@@ -64,7 +64,7 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
     files.forEach((f, i) => { const a = path.join(dir, f); fs.writeFileSync(a, 'x'); fs.utimesSync(a, new Date(t0 + i), new Date(t0 + i)); });
     const keep = path.join(dir, keepName);
     fs.writeFileSync(keep, 'x');
-    archiveOld({ jobAbs: path.dirname(dir), dir, keep, spec });
+    archiveOld({ jobAbs: path.dirname(dir), dir, keep, spec, tool: Object.keys(PIECES).find(k => PIECES[k] === spec) });
     return { top: fs.readdirSync(dir).filter(n => n !== 'Archive').sort(), archived: fs.existsSync(path.join(dir, 'Archive')) ? fs.readdirSync(path.join(dir, 'Archive')).sort() : [] };
   };
   let r = sweepOf('J1/Postcard', ['Just Listed Postcard - 5 A St - 2026-12-01.pdf', 'Just Sold Postcard - 5 A St - 2026-11-01.pdf', 'Old hand made card.pdf'],
@@ -79,6 +79,8 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
     'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller);
   check('seller package made: the map stays, the older package goes', [r.top, r.archived],
     [['Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-12-13.pdf'], ['Seller Package - 5 A St - 2026-11-01.pdf']]);
+  r = sweepOf('J4b/Pitch', ['5 A St Seller Package v2.ai', 'Seller net sheet.pdf', 'Seller Package passport.jpg'], 'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller);
+  check('seller package made: one made by hand goes too; what is private stays', r.archived, ['5 A St Seller Package v2.ai']);
   r = sweepOf('J4/Pitch', ['Map - 5 A St - 2026-11-01.png', 'Seller Package - 5 A St - 2026-12-01.pdf'],
     'Map - 5 A St - 2026-12-13.png', PIECES['pitch-map']);
   check('map made: the package stays, the older map goes', [r.top, r.archived],

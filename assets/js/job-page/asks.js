@@ -13,7 +13,7 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {}, A = global.GVC_ASKS, SHOW = 14 * 24 * 3600 * 1000, kept = {}, now = null;
 
-  function st(ctx) { var k = ctx.kind + ctx.row.id; return kept[k] || (kept[k] = { rows: null, bad: '', open: false, what: '', change: false, note: '', need: '', id: null, busy: false, msg: '', already: null, end: null, older: false }); }
+  function st(ctx) { var k = ctx.kind + ctx.row.id; return kept[k] || (kept[k] = { rows: null, bad: '', open: false, what: '', change: false, note: '', need: '', id: null, busy: false, msg: '', already: null, end: null, older: false, wrote: 0 }); }
   function may(ctx) { return !!(A && ctx.see && ctx.see.mayAsk(ctx.kind, ctx.row, !!ctx.dev)); }
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function owner(ctx) { var r = ctx.row.id; return { p_property: ctx.kind === 'listing' ? r : null, p_pitch: ctx.kind === 'pitch' ? r : null, p_development: ctx.kind === 'dev' ? r : null }; }
@@ -73,11 +73,11 @@
 
   /* ---------- reading and sending ---------- */
   function read(ctx) {
-    var S = st(ctx);
-    return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); },
+    var S = st(ctx), n = S.wrote;   // what was read before a press is older than the press's own answer
+    return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy || S.wrote !== n) return; S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); },
       function () { S.bad = 'What\'s been asked for couldn\'t be read. Open the page again to try once more.'; paint(); });
   }
-  function put(S, a) { var i = (S.rows || []).map(function (x) { return x.id; }).indexOf(a.id); if (i === -1) (S.rows = S.rows || []).unshift(a); else S.rows[i] = a; }
+  function put(S, a) { S.wrote++; var i = (S.rows || []).map(function (x) { return x.id; }).indexOf(a.id); if (i === -1) (S.rows = S.rows || []).unshift(a); else S.rows[i] = a; }
   function send(ctx) {
     var S = st(ctx);
     if (S.busy || preview(ctx) || !S.what || !S.note.trim()) return;

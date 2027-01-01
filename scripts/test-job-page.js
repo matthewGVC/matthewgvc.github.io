@@ -159,6 +159,7 @@ const FAKE_DRIVE = `(function () {
     window.__deep = [pic('Terrace.jpg', '11'), f('Seller Report.pdf', '11')];
   })();
   if (cfg.html) tree.children.filter(function (c) { return c.name === 'Video'; })[0].children.push(f('Video page - 100 Example St 4A.html', '12'));
+  if (cfg.noSheet) (function cut(n) { n.children = (n.children || []).filter(function (c) { return c.name !== 'Showsheet'; }); n.children.forEach(cut); })(tree);
   // Drive through Google: every file and folder carries its real Drive link
   if (cfg.web) (function link(n) { n.url = 'https://drive.google.com/' + (n.kind === 'directory' ? 'drive/folders/' : 'file/d/') + encodeURIComponent(n.name) + (n.kind === 'directory' ? '' : '/view'); (n.children || []).forEach(link); })(tree);
   var log = window.__driveLog ={ tree: 0, list: [], read: [], fin: [], inflight: 0, max: 0 };
@@ -3349,8 +3350,8 @@ function part(n) {
     /* --- 9. a first visit: what is open, and that everything else is one click away, in place --- */
     {
       t = await open(browser, { path: LISTING, firstVisit: true }); p = t.page;
-      check('first visit: the stages, Marketing and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
-        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'factsCard'], true]);
+      check('first visit: the stages, Marketing, Asks and Facts cards never fold; every other card starts folded', await p.evaluate(() => { const c = [...document.querySelectorAll('.jp .card')].filter(e => !e.parentElement.closest('.card') && e.getClientRects().length);
+        const shut = c.filter(e => e.classList.contains('cz-shut')).map(e => e.id); return [c.filter(e => !shut.includes(e.id)).map(e => e.id), shut.length > 2]; }), [['stagesCard', 'kitCard', 'asksCard', 'factsCard'], true]);
       check('first visit: every row and "All" link starts shut', await p.$$eval('#page [data-fold]', e => [e.length > 5, e.filter(b => b.getAttribute('aria-expanded') !== 'false').map(b => b.dataset.fold)]), [true, []]);
       check('first visit: every folded card still says its one figure', await p.$$eval('.jp .card.cz-shut', e => e.filter(c => !(c.querySelector('.card-h .card-n') || {}).textContent).map(c => c.id)), ['folderCard']);   // the folder speaks up only when it is missing or moved
       const bodyOf = k => p.isVisible('#kitCard [data-kit="' + k + '"] .kt-in');
@@ -5655,13 +5656,14 @@ function part(n) {
     const ONE = files => ({ state: 'one', id: 'FOLDER' + LOW, name: 'Showsheet', url: 'https://drive.google.com/drive/folders/SS', files });
     const OPS = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Sydney Manno', initials: 'SM', role: 'marketing' };
     const go = async (who, o, P) => {
-      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true }, members: who ? [who] : undefined }, o || {}));
+      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true, noSheet: !o || !o.sheet }, members: who ? [who] : undefined }, o || {}));
       x.local = 0; x.page.on('request', r => { if (/localhost:47610|127\.0\.0\.1:47610/.test(r.url())) x.local++; });
       await x.page.evaluate(P => { window.__piece = P; }, P || ONE([F('OLD', 'Old sheet.pdf'), F('ART', 'scan.ai'), F('DEAL', 'Signed contract Jane Client.pdf'), F('PASS', 'passport.jpg')]));
       x.sheet = () => text(x.page, '#makeSheet'); x.press = async () => { await x.page.click('[data-build="showsheet"]'); await settle(x.page); };
       return x;
     };
-    const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); return Object.assign(r, more || {}); };
+    // no showsheet anywhere: no record, none in last night's scan, and none in Drive (noSheet)
+    const none = more => { const r = rowsFor(); r.documents = (r.documents || []).filter(d => d.tool !== 'showsheet'); delete r.properties[0].scan.pieces.showsheet; return Object.assign(r, more || {}); };
     const sends = x => x.writes.filter(w => /piece_requests/.test(w));
     const shot = async (x, name) => { if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/' + name + '.png', fullPage: true }); };
 
@@ -5704,6 +5706,11 @@ function part(n) {
     await x.page.evaluate(() => { window.__pieceFail = false; }); await x.page.click('[data-ms="look"]'); await settle(x.page);
     check('ops: look again', /These 2 move/.test(await x.sheet()), true); await x.ctx.close();
 
+    x = await go(OPS, { rows: none() }); await x.page.evaluate(() => { const r = GVC_DRIVE_WEB.fresh; window.__fresh = 0; GVC_DRIVE_WEB.fresh = function () { window.__fresh++; return r && r.apply(this, arguments); }; }); await x.press(); await x.page.waitForTimeout(50);
+    check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
+    { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
+    x = await go(OPS, { rows: none(), sheet: true });
+    check('ops: one made by hand, never marked: no Make, and a way to ask', [await x.page.$$eval('[data-build]', e => e.length), await x.page.$$eval('#kitCard [data-kit="showsheet"] [data-ask-for]', e => e.map(b => b.textContent))], [0, ['Ask for a change']]); await x.ctx.close();
     const seen = [];
     for (const [who, rows] of [[OPS, r => { r.properties[0].market = 'NJ'; }], [OPS, r => { r.properties[0].stage = 'Sold'; }], [AGENT, null], [MKT, null], [OPS, r => { r.properties[0].drive_folder = 'South Street Development Docs/1. Projects/1 Sample Ave'; }]]) {
       const r = none(); if (rows) rows(r); const y = await go(who, { rows: r }); seen.push(await y.page.$$eval('[data-build]', e => e.length)); await y.ctx.close();
@@ -5715,7 +5722,7 @@ function part(n) {
     // one that came while it was being made
     { const r = rowsFor(), d = r.documents.filter(y => y.tool === 'showsheet')[0]; d.output = Object.assign({}, d.output, { left: [{ name: 'Came in.pdf', why: 'new' }] });
       x = await go(null, { rows: r }); const t = await x.page.$$eval('[data-piece-left="showsheet"]', e => e.map(n => n.textContent));
-      check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Added while it was being made, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
+      check('a file that came meanwhile: said, not called untidy', [t, /Old one not archived/.test(await text(x.page, '#kitCard'))], [['Saved after it was asked for, so it stayed: Came in.pdf.'], false]); await x.ctx.close(); }
 
     /* ---------- asking ---------- */
     x = await go(AGENT); q = x.page;

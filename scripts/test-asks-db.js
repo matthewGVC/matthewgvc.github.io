@@ -96,6 +96,9 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   const r1 = (await q('select * from public.piece_requests'))[0];
   check('the row is the asker\'s, waiting, with the list', [r1.asked_by === id.opsnj, r1.asked_name, r1.status, r1.seen], [true, 'opsnj', 'waiting', SEEN]);
   check('the app asks again: still allowed', await call('helper', 'may_make_piece_for', [r1.id]), true);
+  await db.query("update public.piece_requests set asked_at = now() - interval '90 seconds' where id = $1", [r1.id]);
+  const age = await call('helper', 'piece_request_age', [r1.id]);
+  check('how long ago it was pressed, for the app alone; none that isn\'t there', [typeof age, age >= 90 && age < 120, await call('helper', 'piece_request_age', [nj]), await call('matt', 'piece_request_age', [r1.id]), /permission denied/.test(await call('anon', 'piece_request_age', [r1.id]))], ['number', true, null, NO, true]);
   check('nobody else may ask that', [await call('opsnj', 'may_make_piece_for', [r1.id]), await call('matt', 'may_make_piece_for', [r1.id])], [NO, NO]);
   await db.query("update public.properties set stage = 'Sold' where id = $1", [nj]); const sold = await call('helper', 'may_make_piece_for', [r1.id]);
   await db.query("update public.properties set stage = 'Live' where id = $1", [nj]); await active('opsnj', false); const left0 = await call('helper', 'may_make_piece_for', [r1.id]); await active('opsnj', true);
@@ -199,7 +202,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
     let err = null; const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
     await wipeR(); await make('opsnj'); await make('matt', { tool: 'brochure' });
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
-    const left = await q("select (select count(*)::int from pg_proc where proname in ('may_make_piece', 'may_make_piece_as', 'may_make_piece_for', 'piece_requests_ended', 'ask_piece', 'work_piece_ask', 'asks_of', 'may_ask_on')) f, to_regclass('public.piece_asks') t, (select count(*)::int from information_schema.columns where table_name = 'piece_requests' and column_name = 'seen') c");
+    const left = await q("select (select count(*)::int from pg_proc where proname in ('piece_request_age', 'may_make_piece', 'may_make_piece_as', 'may_make_piece_for', 'piece_requests_ended', 'ask_piece', 'work_piece_ask', 'asks_of', 'may_ask_on')) f, to_regclass('public.piece_asks') t, (select count(*)::int from information_schema.columns where table_name = 'piece_requests' and column_name = 'seen') c");
     check('the undo runs, twice, and leaves nothing behind', [err, left[0]], [null, { f: 0, t: null, c: 0 }]);
     check('a waiting request of somebody else\'s is closed, the owner\'s is not', (await q('select tool, status from public.piece_requests order by tool')), [{ tool: 'brochure', status: 'waiting' }, { tool: 'showsheet', status: 'failed' }]);
     await wipeR(); const plain = w => as(w, "insert into public.piece_requests (property_id, tool) values ($1, 'showsheet')", [nj]).then(() => 'ok', e => /row-level/.test(e.message) ? 'no' : e.message);

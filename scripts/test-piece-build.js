@@ -60,6 +60,7 @@ function fakeDb(T, o) {
       return gone;
     },
     async rpc(name, args) {
+      if (name === 'piece_request_age') return o.age === undefined ? null : o.age;
       if (name === 'may_make_piece_for') { calls.asked = (calls.asked || []).concat(args.p_request); return o.may === undefined ? true : o.may; }
       calls.rpc.push([name, JSON.parse(JSON.stringify(args))]);
       if (o.conflict) throw Object.assign(new Error('POST /rest/v1/rpc/save_piece_build failed (400): conflict'), { status: 400 });
@@ -173,10 +174,10 @@ function fakeDb(T, o) {
     const top = () => fs.readdirSync(dir8).filter(n => n !== 'Archive').sort(), old = () => { try { return fs.readdirSync(path.join(dir8, 'Archive')).sort(); } catch (e) { return []; } };
     const fill = () => {
       fs.rmSync(dir8, { recursive: true, force: true }); Object.keys(ids).forEach(k => delete ids[k]);
-      const own = file(OWN, 'own-id'); file('Showsheet final.pdf', 'hand-id'); file('Sheet.ai', null); file('passport.jpg', 'pass-id'); file('Offer.pdf', 'offer-id'); file('510 Deal Lake Drive flyer.pdf', 'added-id'); file('Notes.gdoc', 'doc-id');
+      const own = file(OWN, 'own-id'); file('Showsheet final.pdf', 'hand-id'); file('Sheet.ai', 'ai-id'); file('passport.jpg', 'pass-id'); file('Offer.pdf', 'offer-id'); file('510 Deal Lake Drive flyer.pdf', 'added-id'); file('Notes.gdoc', 'doc-id');
       return [{ via: 'helper', name: OWN, path: 'Showsheet/' + OWN, size: own.size, modified: own.mtime.toISOString() }, { via: 'added', name: '510 Deal Lake Drive flyer.pdf', path: 'x', files: [{ id: 'added-id', name: '510 Deal Lake Drive flyer.pdf' }] }];
     };
-    const ALL8 = [['own-id', OWN], ['hand-id', 'Showsheet final.pdf'], ['ai-id-not-yet-known', 'Sheet.ai'], ['added-id', '510 Deal Lake Drive flyer.pdf'], ['doc-id', 'Notes']].map(x => ({ id: x[0], name: x[1] }));
+    const ALL8 = [['own-id', OWN], ['hand-id', 'Showsheet final.pdf'], ['ai-id', 'Sheet.ai'], ['added-id', '510 Deal Lake Drive flyer.pdf'], ['doc-id', 'Notes']].map(x => ({ id: x[0], name: x[1] }));
     const go = async (seen, o) => {
       o = o || {}; const outputs = fill(); if (o.before) o.before();
       const T8 = { properties: [{ id: 'd1', label: '510 Deal Lake Drive', market: 'NJ', core: { address: '510 Deal Lake Drive' }, drive_folder: JOB8 }], documents: [{ property_id: 'd1', tool: 'showsheet', version: 1, state: {}, output: outputs[0], outputs }],
@@ -188,7 +189,7 @@ function fakeDb(T, o) {
       return { r, laid, asked: db8.calls.asked, out: rec && rec[1].p_output, top: top(), old: old() };
     };
     let g = await go(ALL8);
-    check('ops: what was shown moves (own by its record, by hand, added, a Google Doc; the design file by name as it has no id yet); paperwork and private stay, never named', [g.r.status, g.top, g.old, 'left' in g.out, g.asked],
+    check('ops: what was shown moves (own by its record, by hand, added, a Google Doc); paperwork and private stay, never named', [g.r.status, g.top, g.old, 'left' in g.out, g.asked],
       ['done', ['Offer.pdf', PDFNAME, 'passport.jpg'], ['510 Deal Lake Drive flyer.pdf', 'Notes.gdoc', 'Sheet.ai', 'Showsheet final.pdf', OWN].sort(), false, ['s1']]);
     const owner = await go(null);
     check('the owner: the same move, with no list', [owner.r.status, owner.top, owner.old], [g.r.status, g.top, g.old]);
@@ -198,6 +199,10 @@ function fakeDb(T, o) {
     check('the same name but another file: not the one they saw', [g.r.status, g.laid, g.old], ['failed', 0, []]);
     g = await go(ALL8, { during: () => file('Came in.pdf', 'late-id') });
     check('one that turns up while it is made stays, and is said', [g.r.status, g.top, g.out.left, 'leftMore' in g.out], ['done', ['Came in.pdf', 'Offer.pdf', PDFNAME, 'passport.jpg'].sort(), [{ name: 'Came in.pdf', why: 'new' }], false]);
+    g = await go(ALL8, { before: () => { delete ids['Sheet.ai']; } });
+    check('the same name saved again, with no Drive id yet: not the one they saw', [g.r.status, g.laid, g.old], ['failed', 0, []]);
+    g = await go(ALL8, { during: () => { delete ids['Sheet.ai']; } });
+    check('and while it is made: it stays, and is said', [g.r.status, g.top.indexOf('Sheet.ai') !== -1, g.out.left], ['done', true, [{ name: 'Sheet.ai', why: 'new' }]]);
     g = await go(ALL8, { before: () => { fs.renameSync(path.join(dir8, 'Showsheet final.pdf'), path.join(dir8, 'Client notes.pdf')); ids['Client notes.pdf'] = 'hand-id'; } });
     check('renamed to something private since: it stays, unsaid', [g.r.status, g.top.indexOf('Client notes.pdf') !== -1, 'left' in g.out], ['done', true, false]);
     g = await go([]); check('shown an empty folder, and there is something in it: nothing is made', [g.r.status, g.laid], ['failed', 0]);
@@ -207,6 +212,33 @@ function fakeDb(T, o) {
     fs.mkdirSync(job8, { recursive: true });
     await createBuilder({ db: fakeDb(T9), driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }), render: async () => ({ pdf: Buffer.from('%PDF'), pages: 1 }), driveLink: () => null }).runOne();
     check('no folder yet: made, with the folder', [T9.piece_requests[0].status, top()], ['done', [PDFNAME]]);
+  }
+
+  // what was saved after the press stays (the coordinator, 2027-01-01: not an older version); what was there before it goes, as Matt kept it (2026-12-31)
+  {
+    const JOB9 = 'GVC - New York/Building Information/900 Press St/1A', job9 = path.join(root, ...JOB9.split('/')), dir9 = path.join(job9, 'Showsheet'), MIN = 60000;
+    const PDF = d => 'Showsheet - 900 Press St 1A - ' + d + '.pdf', put9 = (n, at) => { const f = path.join(dir9, n); fs.mkdirSync(dir9, { recursive: true }); fs.writeFileSync(f, n); fs.utimesSync(f, new Date(at), new Date(at)); };
+    const T9 = { properties: [{ id: 'n1', label: '900 Press St 1A', market: 'NYC', core: { address: '900 Press St', unit: '1A' }, drive_folder: JOB9 }], documents: [], piece_requests: [] };
+    const press = async (age, o9) => {
+      o9 = o9 || {}; T9.piece_requests = [{ id: 'q' + Math.random(), property_id: 'n1', tool: 'showsheet', status: 'waiting', asked_at: 'the database\'s own time, never compared with this computer\'s' }];
+      const d9 = fakeDb(T9, { age });
+      await createBuilder({ db: d9, driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }),
+        render: async () => { if (o9.during) o9.during(); return { pdf: Buffer.from('%PDF'), pages: 1 }; }, driveLink: () => null }).runOne();
+      const r = d9.calls.rpc.filter(c => c[0] === 'save_piece_build')[0]; if (T9.piece_requests[0].status !== 'done') T9.piece_requests[0].status = r ? 'done' : 'failed';
+      return { status: T9.piece_requests[0].status, left: r ? r[1].p_output.left || [] : null, top: fs.readdirSync(dir9).filter(n => n !== 'Archive').sort() };
+    };
+    const t0 = Date.now();
+    put9('before.ai', t0 - 20 * MIN); put9('while the PC was off.ai', t0 - 5 * MIN); put9(PDF('2026-10-28'), t0 - 4 * MIN); put9('Showsheet - 900 Press St 1A - by hand.pdf', t0 - 3 * MIN);
+    let x = await press(600, { during: () => put9('just now.ai', Date.now() - 1) });
+    check('pressed ten minutes ago: before it goes; after it, or during the make, stays and is said; the workspace\'s own goes whenever it was made', [x.status, x.top, x.left],
+      ['done', ['Showsheet - 900 Press St 1A - by hand.pdf', PDF('2026-10-29'), 'just now.ai', 'while the PC was off.ai'].sort(), ['just now.ai', 'Showsheet - 900 Press St 1A - by hand.pdf', 'while the PC was off.ai'].map(name => ({ name, why: 'new' }))]);
+    x = await press(0);
+    check('pressed again: what had stayed is older now, so it goes, and so does the last press\'s PDF', [x.top.length, /^Showsheet - 900 Press St 1A - 2026-10-29/.test(x.top[0]), x.left], [1, true, []]);
+    x = await press(600);
+    check('a second press made before the first was finished, or a try after a failure: the earlier PDF isn\'t left behind', [x.top.length, x.left], [1, []]);
+    put9('old.ai', Date.now() - 5000); x = await press(null);
+    check('the time can\'t be told: as before', [x.top.length, x.left], [1, []]);
+    fs.rmSync(job9, { recursive: true, force: true });
   }
 
   // the piece saved elsewhere while the helper made it: the file is said, the request failed

@@ -4,6 +4,7 @@
 --   may_make_piece(listing, pitch, tool)   who may have the app make a piece: the owner, and an ops manager for a showsheet of a live listing
 --                    in their own markets, with a Drive folder of its own. In place of may_ask_piece() in the insert rule.
 --   may_make_piece_for(request)            the app asks again when it picks a request up: it may have waited for days
+--   piece_request_age(request)             how many seconds ago it was pressed: the app leaves alone what was saved in that folder since
 --   piece_requests.seen                    the files the person was told would move to Archive, [{id, name}]. Required from anyone but the owner;
 --                    emptied when the request ends. 30 requests a day a person, the owner apart
 --   piece_asks       what people ask a person for: a piece, or a change to one. Never deleted by the site
@@ -40,6 +41,15 @@ begin
 end $$;
 revoke execute on function public.may_make_piece_for(uuid) from public, anon;
 grant  execute on function public.may_make_piece_for(uuid) to authenticated;
+
+create or replace function public.piece_request_age(p_request uuid) returns double precision
+language plpgsql volatile security definer set search_path = public as $$
+begin
+  if public.member_role() is distinct from 'helper' then raise exception 'not allowed'; end if;
+  return (select extract(epoch from clock_timestamp() - r.asked_at)::double precision from public.piece_requests r where r.id = p_request);
+end $$;
+revoke execute on function public.piece_request_age(uuid) from public, anon;
+grant  execute on function public.piece_request_age(uuid) to authenticated;
 
 alter table public.piece_requests add column if not exists seen jsonb;
 comment on column public.piece_requests.seen is 'The files the person was told would move to Archive, [{id, name}] (0079). Null for the owner, and once the request has ended.';

@@ -1309,6 +1309,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const world = Object.assign({ gid: '55', name: folder ? FOLD : 'Pour the slab', completed: false, completed_at: null, completed_by: null, resource_subtype: 'default_task', num_subtasks: 0, parent: folder ? { gid: '900' } : null, memberships: folder ? [] : [{ project: { gid: '700' } }] }, o.task);
       const db = fakeDb([row], [Object.assign({ id: 'p1', market: 'NYC', asana_gid: '900' }, o.prop)]), sel = db.select, words = [], calls = [], team = o.members && (db.members = o.members), up = db.upsert;
       db.upsert = async (t, r, key) => { if (r[0].kind === 'step-write') { words.push(r[0].detail); return r; } return up(t, r, key); };
+      db.rpc = async (f, a) => { asked.push(a.p_n); return { ok: true }; }; const asked = [];
       db.select = async (t, m, c, x) => (t === 'dev_projects' ? (o.dev === null ? [] : [Object.assign({ id: 'd1', market: 'NJ', archived_at: null, asana_project_gid: '700', schedule: { tasks: [{ gid: '55', parentGid: null }, { gid: '56', parentGid: '50' }] } }, o.dev)]) : sel(t, m, c, x));
       const land = done => Object.assign(world, { completed: done, completed_at: done ? new Date(clock.t + 400).toISOString() : null, completed_by: done ? { gid: 'me' } : null });
       const fetch = async (url, init) => {
@@ -1316,6 +1317,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         const res = (data, status) => ({ ok: !status || status < 400, status: status || 200, headers: { get: () => null }, json: async () => ({ data }) });
         if (u === '/users/me' || u.startsWith('/users/me?')) return res({ gid: 'me' });
         if (/\/subtasks\?/.test(u)) return res(o.subs || []);
+        if (/\/dependents\?/.test(u)) return o.after === null ? res(null, 400) : res(o.after || []);
         if (init.method !== 'GET') { if (o.put) return o.put({ world, land, res, clock }); land(body.data.completed); return res(JSON.parse(JSON.stringify(world))); }
         if (o.onRead && !/followers/.test(u)) o.onRead(world);
         if (o.gone) return res(null, 404);
@@ -1324,7 +1326,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       };
       const run = () => AW.writeWaiting({ db, cfg: { asanaToken: 't' }, fetch, sleep: async () => {}, home: dir, now: () => clock.t, stageState: { at: 0 }, stepState: { at: 0 }, fixState: { at: 0 }, log: () => {}, onSent: q => back.push(q.task_gid) });
       const back = [], out = await run(); if (o.twice) await run();
-      return { row, world, calls, words, out, back, writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
+      return { row, world, calls, words, out, back, asked, prop: db.rows && db.rows.properties && db.rows.properties[0], writes: calls.filter(c => c[0] === 'PUT').map(c => [c[1], c[2]]), n: (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'step-write-count.json'), 'utf8')).n; } catch (e) { return null; } })() };
     };
     const said = r => [r.row.status, r.row.error, r.writes.length];
     let r = await go({ twice: true });
@@ -1338,9 +1340,11 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
 
     const NO = [['a smaller step open', { task: { num_subtasks: 2 }, subs: [{ completed: true }, { completed: false }] }, S.open], ['its smaller steps not all read', { task: { num_subtasks: 2 }, subs: [{ completed: true }] }, S.open], ['an approval', { task: { resource_subtype: 'approval' } }, S.approval],
       ['moved out of the development\'s project', { task: { memberships: [{ project: { gid: '701' } }] } }, S.wrong], ['now under another step', { task: { parent: { gid: '50' } } }, S.wrong], ['under another phase', { row: { task_gid: '56' }, task: { gid: '56', parent: { gid: '51' } } }, S.wrong],
-      ['not in the schedule', { row: { task_gid: '57' } }, S.wrong], ['an archived development', { dev: { archived_at: 'x' } }, S.wrong], ['no such development', { dev: null }, S.wrong], ['a step of another listing', { prop: { asana_gid: '901' } }, S.wrong], ['another step of the listing', { prop: {}, task: { name: 'Take photos' } }, S.wrong],
+      ['not in the schedule', { row: { task_gid: '57' } }, S.wrong], ['an archived development', { dev: { archived_at: 'x' } }, S.wrong], ['no such development', { dev: null }, S.wrong], ['a step of another listing', { prop: { asana_gid: '901' } }, S.wrong], ['another step of the listing, that nobody asked for', { prop: {}, row: { asked_by: null } , task: { name: 'Take photos', followers: [] } }, S.wrong], ['a listing\'s step that is in a project too', { prop: {}, task: { name: 'Take photos', memberships: [{ project: { gid: '701' } }] } }, S.wrong],
+      ['a listing\'s step put in a project just before', { prop: {}, task: { name: 'Take photos' }, onRead: w => { w.memberships = [{ project: { gid: '701' } }]; } }, S.wrong],
+      ['the app\'s own folder tick, with a smaller step open', { prop: {}, row: { asked_by: null }, task: { num_subtasks: 2, followers: [] }, subs: [{ completed: true }, { completed: false }] }, S.open],
       ['both a listing and a development', { row: { property_id: 'p1' } }, S.wrong], ['no yes or no', { row: { value: { done: 'yes' } } }, S.wrong], ['a market the switch leaves out', { sw: { on: true, markets: ['NYC'], steps: true } }, S.dark], ['deleted in Asana', { gone: true }, S.gone],
-      ['over ten minutes old', { row: { asked_at: '2026-12-28T16:49:00Z' } }, S.old], ['half-done for ten minutes', { row: { status: 'working', asked_at: '2026-12-28T16:49:00Z' } }, S.maybe], ['the day\'s sixty are used', { count: '{"day":"2026-12-28","n":60}' }, S.cap], ['a damaged count', { count: 'oops' }, S.count]];
+      ['over ten minutes old', { row: { asked_at: '2026-12-28T16:49:00Z' } }, S.old], ['half-done for ten minutes', { row: { status: 'working', asked_at: '2026-12-28T16:49:00Z' } }, S.maybe], ['the day\'s two hundred are used', { count: '{"day":"2026-12-28","n":200}' }, S.cap], ['a damaged count', { count: 'oops' }, S.count]];
     for (const [what, o, why] of NO) check('step refused, nothing sent: ' + what, said(await go(o)), ['failed', why, 0]);
     { const up = [], put = [], d = { upsert: async (t, r) => { put.push(r[0].detail); }, update: async (t, m, p) => { up.push([t, m.kind, p.detail]); return []; } }, st = { at: 0 }, OFF = { on: false, markets: [] }, ONN = { on: true, markets: ['NJ'] }, at = m => new Date(Date.UTC(2026, 11, 28, 15, m));
       await AW.sayStepSwitch(d, OFF, at(0), st); await AW.sayStepSwitch(d, OFF, at(9), st); await AW.sayStepSwitch(d, ONN, at(18), st); await AW.sayStepSwitch(d, OFF, at(27), st);
@@ -1362,7 +1366,19 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
 
     r = await go({ put: ({ land }) => { land(true); throw new Error('cut off'); } }); check('no answer, but it is there: done, and the tick is known as ours', [said(r), r.row.seen], [['done', null, 1], { completedAt: '2026-12-28T17:00:00.400Z' }]);
     r = await go({ put: ({ world, res }) => { Object.assign(world, { completed: true, completed_at: '2026-12-28T16:59:30.000Z' }); return res(null, 500); } }); check('no clear answer, and ticked at another moment: done, with no Undo', [said(r), r.row.seen], [['done', null, 1], null]);
-    r = await go({ put: ({ res }) => res(null, 500) }); check('an error and it is not there: not saved', said(r), ['failed', S.unsaved, 1]);
+    r = await go({ put: ({ res }) => res(null, 500) }); check('an error and it is not there: it may not have saved it', said(r), ['failed', S.unsure, 1]);
+    r = await go({ put: ({ world, res }) => res(JSON.parse(JSON.stringify(world))) }); check('an answer that shows it still open: not saved', said(r), ['failed', S.unsaved, 1]);
+    { const day = n => JSON.stringify({ day: '2026-12-28', n });
+      check('the day\'s count: kept for a tick and for a lost answer, given back when nothing was written, not touched when it was done already', [(await go({ count: day(7) })).n, (await go({ count: day(7), put: () => { throw new Error('cut off'); } })).n, (await go({ count: day(7), put: ({ res }) => res(null, 403) })).n, (await go({ count: day(7), task: { completed: true, completed_at: 'x' } })).n], [8, 8, 7, 7]); }
+    { const two = [{ followers: [{ gid: '1' }, { gid: '2' }] }, { followers: [{ gid: '3' }] }], many = n => [{ followers: Array.from({ length: n }, (_, i) => ({ gid: String(i) })) }], own = { prop: {}, row: { asked_by: null }, task: { followers: [{ gid: '9' }] } };
+      r = await go(Object.assign({ after: two }, own)); check('the app\'s own tick: the people on the steps waiting on it count toward the hour', [said(r), r.asked], [['done', null, 1], [3]]);
+      r = await go(Object.assign({ after: null }, own)); check('...and when they can\'t be read, it waits', [r.row.status, r.writes.length], ['waiting', 0]);
+      r = await go({ prop: {}, task: { name: 'Take photos', followers: [{ gid: '9' }] }, after: null }); check('...a person\'s press still goes', said(r), ['done', null, 1]);
+      r = await go({ prop: {}, task: { name: 'Take photos', followers: [{ gid: '9' }] }, after: many(51), count: '{"day":"2026-12-28","n":7}' }); check('a press that could tell 51: refused before anything is sent, and the day has it back', [r.row.status, r.writes.length, r.n], ['failed', 0, 7]); }
+    // a step of the listing's own checklist, that a person asked for (0085)
+    r = await go({ prop: {}, task: { name: 'Take photos' } }); check('a listing\'s step: ticked, one write of `completed`', [said(r), r.writes], [['done', null, 1], [['/tasks/55', { data: { completed: true } }]]]);
+    r = await go({ prop: {}, task: { name: 'Activate Listing', num_subtasks: 2 }, subs: [{ completed: true }, { completed: false }] }); check('a listing\'s step with a smaller one open: ticked, the page said so first', said(r), ['done', null, 1]);
+    r = await go({ prop: {}, task: { name: 'Take photos', parent: { gid: '901' } } }); check('a listing\'s step that is under another task now: refused', said(r), ['failed', S.wrong, 0]);
     r = await go({ deaf: true, put: () => { throw new Error('cut off'); } }); check('no answer at all: Check Asana', said(r), ['failed', S.maybe, 1]);
     r = await go({ put: ({ res }) => res(null, 403) }); check('refused outright', said(r), ['failed', S.refused, 1]);
     check('every reason starts small, ends without a full stop and names nothing of the insides', Object.values(S).filter(s => !/^([a-z]|Asana)/.test(s) || /\.$/.test(s) || /helper|\bDE\b|row|task gid/i.test(s)), []);

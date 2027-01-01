@@ -65,7 +65,7 @@ async function told(req, read) {
     const gid = decodeURIComponent(m[1]);
     let n = await people(read, gid);
     const own = n;
-    if (n !== null && !m[2] && ('due_on' in data || 'start_on' in data)) {   // Asana may move the steps that wait on it
+    if (n !== null && !m[2] && ('due_on' in data || 'start_on' in data || 'completed' in data)) {   // Asana may move the steps that wait on it with it, or tell them it is done
       try { const w = (await twice(read, '/tasks/' + m[1] + '/dependents?limit=100&opt_fields=followers.gid')) || []; n += w.reduce((s, t) => s + ((t && t.followers) || []).length, 0); }
       catch (e) { n = null; }
     }

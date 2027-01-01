@@ -237,6 +237,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .ck-block li.done{color:var(--ink)}
 .ck-block li.done .bx{background:var(--ink);border-color:var(--ink);color:var(--bone)}
 .ck-block li .bx .ph{font-size:12px}
+.ck-block li .ck-t{flex:1;min-width:0}
 .ck-block li .w{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--ink-soft);white-space:nowrap}
 .as-st{font-size:13.5px;color:var(--ink-soft);margin-top:4px}
 .as-mm{margin-top:14px}
@@ -1151,7 +1152,6 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   }
 
   /* the read-only Asana card on a listing (Slice 2, spec §7) */
-  var BLOCK = { prep: 'Prep', 'price change': 'Price change', contract: 'Contract', 'post-closing': 'Post-closing' };
   function fixLines() { return state.job.match.filter(function (m) { return !state.see || state.see.errorInScope(m, state.job); }); }
   /* where a line is put right: its Asana task, or its page on Elliman; both for a price or a room count, whose line names both. A listing gone from Elliman has no page there, and its line says the stage can change in Asana */
   function fixWay(m) {
@@ -1164,7 +1164,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var r = state.row, j = state.job, a = r.asana, one = !!state.dev;
     var steps = ((a || {}).checklist || []).reduce(function (all, b) { return all.concat(b.steps || []); }, []), ticked = steps.filter(function (x) { return x.done; }).length;
     // Asana opens from the top of the page
-    var head = '<div class="card-h"><div><h2>Asana tasks</h2></div><span class="card-n' + ((a || {}).gone ? ' soon' : '') + '">' + ((a || {}).gone ? 'Task gone' : steps.length ? ticked + ' of ' + steps.length + ' done' : !a && !r.asana_gid ? 'Not linked' : 'No checklist') + '</span></div>';
+    var head = '<div class="card-h"><div><h2>Asana tasks</h2></div><span class="card-n' + ((a || {}).gone ? ' soon' : '') + '"' + (steps.length && !a.gone ? ' id="stepsCount"' : '') + '>' + ((a || {}).gone ? 'Task gone' : steps.length ? ticked + ' of ' + steps.length + ' done' : !a && !r.asana_gid ? 'Not linked' : 'No checklist') + '</span></div>';
     var lines = fixLines();
     var mm = lines.length ? '<div class="as-mm" tabindex="-1"><h3>To fix</h3><ul class="mm">' + lines.map(function (m) {
       return '<li><span class="code" title="' + esc(m.code) + '">' + esc((window.GVC_WORDS ? GVC_WORDS.check(m.code) : m.code)) + '</span><span>' + esc(m.text) + fixWay(m) + '</span></li>';
@@ -1175,15 +1175,10 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var st = [];
     if (a.status) st.push('Listing Status: ' + a.status);
     if (a.section && !one) st.push('Section: ' + a.section);
-    var ck = (a.checklist || []).map(function (b) {
-      return '<div class="ck-block"><h3>' + esc(BLOCK[b.block] || b.block) + '</h3><ul>' + (b.steps || []).map(function (x) {
-        return '<li class="' + (x.done ? 'done' : '') + '"><span class="bx">' + (x.done ? I('check') : '') + '</span>' + esc(x.name) + (x.doneOn ? '<span class="w">' + esc(W.fmtDay(x.doneOn)) + '</span>' : '') + '</li>';
-      }).join('') + '</ul></div>';
-    }).join('');
     return '<div class="card" id="asanaCard">' + head +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ' + esc(W.chipOf(stage)) + '">' + esc(stage) + '</span>' + (a.gone ? '<span class="chip stale">Asana task gone</span>' : '') + '</div>' +
       (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + mm +
-      ck + '</div>';
+      '<div id="stepsHost">' + JP.stepAsk.list(ctx()) + '</div></div>';   // the checklist, and ticking a step of it (step-ask.js)
   }
 
   /* the stages as thin bars, where it is and since when, and what is next. "All dates" opens every date the deal has, with "Change the dates"
@@ -1447,6 +1442,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     [['kitHost', 'kit'], ['fpHost', 'floorplans'], ['photosHost', 'photos'], ['docHost', 'doc'], ['folderHost', 'folder']].forEach(function (x) {
       if ($(x[0])) JP[x[1]].wire($(x[0]), c);
     });
+    if (kind === 'listing') JP.stepAsk.wireList(c);
 
     // Open folder: the folder on drive.google.com in a new tab, File Explorer only when no Drive link is known (Matt, 10-30)
     // More closes when its form opens or a click lands outside it (render wires once per draw; the document listener is set once below)

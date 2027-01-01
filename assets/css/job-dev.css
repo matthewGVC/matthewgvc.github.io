@@ -43,6 +43,17 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .st-bad{color:var(--gvc-danger)}
 .st-said{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-bottom:10px;font-size:14px}
 #folderStep .st-line{padding:8px 0 0}
+/* a listing's checklist, with the same circles: the finished ones keep to the same line of circles */
+#stepsHost .ck-block li{flex-wrap:wrap}
+#stepsHost .ck-block li:focus{outline:none}
+#stepsHost .ck-can li{gap:4px}
+#stepsHost .ck-can ul{margin-left:-8px}
+#stepsHost .ck-can .bx{margin:2px 8px 0}
+#stepsHost .ck-can .st-tick{margin:-6px 0}
+#stepsHost .ck-can .st-tick::before{width:16px;height:16px}
+#stepsHost .st-line{flex:1 0 100%;padding:4px 0 4px 24px}
+#stepsHost .ck-can .st-line{padding-left:36px}
+#stepsHost > .st-line{padding:12px 0 0;margin:0;max-width:60ch}
 .st-said .st-line{padding:0;font-size:inherit}
 /* a step's dates, a new step, a house's own task: the form opens where it was pressed (dev-edit.js) */
 .sched-f .linkq + .linkq{margin-left:12px}
@@ -130,6 +141,12 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
   .st-tick::before{width:18px;height:18px}
   .st-line,.g-one .st-line{padding:0 0 12px 30px}
   .st-line .b,.dv-form .b{min-height:44px}
+  #stepsHost .ck-can li{min-height:44px}
+  #stepsHost .ck-can ul{margin-left:-14px}
+  #stepsHost .ck-can .bx{margin:0 14px}
+  #stepsHost .ck-can li > .bx,#stepsHost .ck-can li > .ck-t,#stepsHost .ck-can li > .w{margin-top:3px}
+  #stepsHost .ck-can .st-tick{margin:-10px 0}
+  #stepsHost .ck-can .st-line{padding-left:48px}
   .dv-date{min-height:44px;margin:0;padding:0 0 0 12px}
   .dv-form,.g-one .dv-form{padding-left:0}
   .dv-form .inp{min-height:44px;font-size:16px}

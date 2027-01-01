@@ -18,7 +18,7 @@ function page(o) {
     const ans = (/sync_state/.test(p) ? [o.sw === undefined ? { kind: 'step-write', ok: true, checked_at: ago(1), detail: 'on:NYC,NJ' } : o.sw].filter(Boolean) : /sync_runs/.test(p) ? [{ started_at: o.read || ago(20) }] : JSON.parse(JSON.stringify(o.rows || [])));
     return /asana_writes/.test(p) && o.hold ? o.hold.then(() => ans) : Promise.resolve(ans); } };
   w.window = w; vm.runInNewContext(SRC, w);
-  return { A: w.GVC_JP.stepAsk, calls, drawn };
+  return { A: w.GVC_JP.stepAsk, calls, drawn, w };
 }
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const dev = extra => Object.assign({ table: 'dev_projects', kind: 'dev', esc, me: { role: 'ops' }, see: { can: (c, m) => c === 'tickSteps' && m === 'NJ' }, row: { id: 'd1', market: 'NJ', schedule: { tasks: [{ gid: '5', name: 'Pour <slab>', completed: false }, { gid: '6', name: 'Frame', completed: true }] } } }, extra);
@@ -39,7 +39,7 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   const row = tick({ status: 'waiting', seen: null, asked_at: ago(0), done_at: null });
   p = await open({ answer: row, rows: [] });
   press(p, 'data-step:5');
-  check('the circle asks first, in words that say who may hear', [/Its person and anyone following it may get a notice/.test(p.A.under(p.c, p.t[0])), p.calls.some(c => /rpc/.test(c[0]))], [true, false]);
+  check('the circle asks first, in words that say who may hear', [/Its person, anyone following it and anyone waiting on it may get a notice/.test(p.A.under(p.c, p.t[0])), p.calls.some(c => /rpc/.test(c[0]))], [true, false]);
   press(p, 'data-step-no'); check('Cancel sends nothing', [p.A.under(p.c, p.t[0]), p.calls.some(c => /rpc/.test(c[0]))], ['', false]);
   press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
   const sent = p.calls.filter(c => /rpc/.test(c[0]));
@@ -91,5 +91,41 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   p = page({ rows: [tick(F)] }); p.A.wireFolder({ querySelectorAll: () => [] }, home); await wait(5);
   check('the Folder card says what was ticked, with Undo', [/Ticked in Asana: Create New Folder in Teams Files/.test(p.A.folder(home)), /data-step-undo/.test(p.A.folder(home)), /property_id=eq\.p1/.test(p.calls[0][0])], [true, true, true]);
   p = page({ rows: [] }); p.A.wireFolder({ querySelectorAll: () => [] }, home); await wait(5); check('and nothing where nothing was ticked', p.A.folder(home), '');
+  // the Folder card names the folder step alone, whatever else of the listing was ticked or undone
+  const OTHER = { asana_field: 'Send Price Change Email', task_gid: '78' };
+  p = page({ rows: [tick(Object.assign({ id: 'w5' }, OTHER)), tick(Object.assign({}, F, { asked_at: ago(9), done_at: ago(9) }))] }); p.A.wireFolder({ querySelectorAll: () => [] }, home); await wait(5);
+  check('the Folder card: another step just ticked is not named there', [/Price Change/.test(p.A.folder(home)), /Ticked in Asana: Create New Folder/.test(p.A.folder(home))], [false, true]);
+
+  /* ---------- a listing's whole checklist ---------- */
+  const step = (gid, o) => Object.assign({ gid, name: 'Step ' + gid, done: false, doneOn: null }, o);
+  const LC = (o, steps) => Object.assign({ table: 'properties', kind: 'listing', esc, I: () => '*', W: { fmtDay: d => d }, job: { asanaUrl: 'https://app.asana.com/0/1/9' }, me: { role: 'ops' }, see: { can: c => c === 'tickSteps' },
+    row: { id: 'p1', market: 'NJ', stage: 'Live', asana_gid: '9', asana: { gid: '9', name: 'A Sample St', checklist: [{ block: 'prep', steps: steps || [step('1'), step('2', { done: true, doneOn: '2026-12-30' }), step('3', { fixed: 'approval' }), step('4', { fixed: 'elsewhere' }), { name: 'No id', done: false }, step('5', { under: 2 })] }] } } }, o);
+  const listed = async (o, c) => { const q = page(o); q.c = c; const html = { h: '' }, on = {}; q.on = on;   // #stepsHost, as the page draws it
+    const w = q.w.document, box = { set innerHTML(x) { html.h = x; }, querySelectorAll: sel => { const k = sel.replace(/[[\]]/g, ''), out = [], re = new RegExp(k + '(?:="([^"]*)")?[ >]', 'g'); let m; while ((m = re.exec(q.A.list(c)))) { const val = m[1], key = k.replace(/^data-/, '').replace(/-(\w)/g, (x, l) => l.toUpperCase()); out.push({ dataset: { [key]: val }, addEventListener: (e, f) => { on[k + (val ? ':' + val : '')] = f; } }); } return out; } };
+    w.getElementById = id => (id === 'stepsHost' ? box : null); w.activeElement = null; q.A.wireList(c); await wait(5); q.html = () => q.A.list(c); return q; };
+  const circles = h => (h.match(/data-step="([^"]*)"/g) || []).map(x => x.slice(11, -1));
+  p = await listed({}, LC()); let h = p.html();
+  check('a listing: a circle on each open step that can be ticked from here, and none on the others', circles(h), ['1', '5']);
+  check('an approval and a step in another project are ticked in Asana, with the way there', (h.match(/href="https:\/\/app\.asana\.com\/0\/1\/9"[^>]*>Tick this one in Asana/g) || []).length, 2);
+  p.on['data-step:5'](); h = p.html();
+  check('the question says what stays open under it, and who may hear', /Any smaller step under it that isn't done stays open\. Its person, anyone following it and anyone waiting on it may get a notice\./.test(h), true);
+  p.on['data-step:1'](); check('and says nothing of smaller steps where there are none', /smaller step/.test(p.html()), false);
+  const LR = tick({ id: 'w7', task_gid: '1', asana_field: 'Step 1', status: 'waiting', seen: null, asked_at: ago(0), done_at: null }), lo = { answer: LR, rows: [] };
+  p = await listed(lo, LC()); p.on['data-step:1'](); await p.on['data-step-yes:1']();
+  const ls = p.calls.filter(c => /rpc/.test(c[0])); check('Mark it done asks the database once, for that listing and step', [ls.length, ls[0][0], JSON.parse(ls[0][1].body)], [1, '/rest/v1/rpc/ask_listing_step', { p_listing: 'p1', p_gid: '1' }]);
+  lo.rows = [Object.assign({}, LR, { status: 'done', done_at: ago(0), seen: { completedAt: '2027-01-01T03:30:00.000Z' } })]; await wait(50);
+  const s1 = p.c.row.asana.checklist[0].steps[0]; check('once Asana has it: done on the page, on its New York day, with who and Undo', [s1.done, s1.doneOn, /Marked done here by Ayuen.*data-step-undo="w7"/.test(p.html()), circles(p.html())], [true, '2026-12-31', true, ['5']]);
+  p = await listed({ rows: [tick({ id: 'w7', task_gid: '1', asana_field: 'Step 1' })] }, LC()); check('opened in Asana since: as it loads, Asana is believed', [circles(p.html()), /Undo/.test(p.html())], [['1', '5'], false]);
+  p = await listed({ rows: [tick({ id: 'w7', task_gid: '2', asana_field: 'Step 2', seen: { completedAt: '2026-12-20T17:00:00.000Z' } })] }, LC()); check('ticked here once, and again in Asana on another day: that one is not ours to undo', /Undo|Marked done here/.test(p.html()), false);
+  p = await listed({}, LC({}, [step('1', { name: 'Update ReSource & SE' }), step('2', { name: 'Update ReSource & SE' }), step('3')])); check('two steps of one name say which part they are in', [(p.html().match(/Mark done: Update ReSource &amp; SE, Prep/g) || []).length, /Mark done: Step 3</.test(p.html())], [2, true]);
+  p = await listed({ sw: { kind: 'step-write', ok: true, checked_at: ago(16), detail: 'on:NJ' } }, LC()); h = p.html();
+  check('the app quiet: circles shut, and why, once', [circles(h), (h.match(/id="stepAway"/g) || []).length, (h.match(/disabled aria-describedby="stepAway"/g) || []).length, /dvAway/.test(h)], [['1', '5'], 1, 2, false]);
+  p = await listed({ sw: null }, LC()); h = p.html(); check('switched off: no circle; the two that are ticked in Asana still say so', [circles(h), (h.match(/Tick this one in Asana/g) || []).length], [[], 2]);
+  p = await listed({}, LC({ see: { can: () => false } })); h = p.html(); check('nobody else: the list as it was, and nothing read', [circles(h), /Tick this one|data-li/.test(h), p.calls.length, (h.match(/<li/g) || []).length], [[], false, 0, 6]);
+  const five = []; for (const o of [{ stage: 'Archived' }, { asana_gid: null }, { asana_gid: '8' }, { asana: Object.assign({}, LC().row.asana, { gone: '2027-01-01' }) }, { asana: Object.assign({}, LC().row.asana, { name: 'A Sample St [Duplicate]' }) }]) { const c = LC(); Object.assign(c.row, o); p = await listed({}, c); five.push(/data-step=|Tick this one/.test(p.html())); }
+  check('archived, no task, another task\'s, gone, a duplicate: the list as it was', five, [false, false, false, false, false]);
+  const was = LC(); was.row.asana.checklist[0].steps.forEach(s => { delete s.gid; }); was.row.asana.kept = { checklist: was.row.asana.checklist }; p = await listed({}, was);
+  check('an earlier task\'s steps: said, and none can be ticked', [/These steps are from the earlier Asana task/.test(p.html()), circles(p.html())], [true, []]);
+  p = await listed({}, LC({ me: { role: 'owner', preview: 'ops' } })); p.on['data-step:1'](); check('View as: the question is a preview only', /data-step-yes="1" disabled>.*Preview only/.test(p.html()), true);
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log(e.stack); process.exit(1); });

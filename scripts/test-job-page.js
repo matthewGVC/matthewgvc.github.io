@@ -282,13 +282,13 @@ async function open(browser, opts) {
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'ask_step' || table === 'undo_step') {   // 0070: a finished step ticked in Asana, or the tick taken back
+    if (table === 'ask_step' || table === 'undo_step' || table === 'ask_listing_step') {   // 0070, 0085: a finished step ticked in Asana, or the tick taken back
       const body = JSON.parse(r.request().postData() || '{}'), all = T.asana_writes = T.asana_writes || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.stepFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.stepFail }) });
       const was = all.find(x => x.id === body.p_write), undo = table === 'undo_step';
-      const row = { id: 'st' + (all.length + 1), property_id: undo ? was.property_id : null, dev_project_id: undo ? was.dev_project_id : body.p_dev, task_gid: undo ? was.task_gid : body.p_gid, field: 'step', value: { done: !undo },
-        asana_field: undo ? was.asana_field : T.dev_projects[0].schedule.tasks.find(x => x.gid === body.p_gid).name, asked_by: 'Owner Sample', status: 'waiting', error: null, seen: undo ? was.seen : null, asked_at: new Date().toISOString(), done_at: null };
+      const row = { id: 'st' + (all.length + 1), property_id: undo ? was.property_id : body.p_listing || null, dev_project_id: undo ? was.dev_project_id : body.p_dev || null, task_gid: undo ? was.task_gid : body.p_gid, field: 'step', value: { done: !undo },
+        asana_field: undo ? was.asana_field : body.p_listing ? T.properties.find(x => x.id === body.p_listing).asana.checklist.flatMap(b => b.steps).find(x => x.gid === body.p_gid).name : T.dev_projects[0].schedule.tasks.find(x => x.gid === body.p_gid).name, asked_by: 'Owner Sample', status: 'waiting', error: null, seen: undo ? was.seen : null, asked_at: new Date().toISOString(), done_at: null };
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
@@ -5428,7 +5428,7 @@ function part(n) {
     check('steps: an open step has its circle, a done one and a phase have none', [await circles(), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], []]);
     await snap('circles');
     await p.click('[data-step="s1"]');
-    check('steps: it asks first, and says who may hear of it', [await lines(), await p.evaluate(() => document.activeElement.getAttribute('role'))], [['Mark this done in Asana? Its person and anyone following it may get a notice.Mark it doneCancel'], 'group']);
+    check('steps: it asks first, and says who may hear of it', [await lines(), await p.evaluate(() => document.activeElement.getAttribute('role'))], [['Mark this done in Asana? Its person, anyone following it and anyone waiting on it may get a notice.Mark it doneCancel'], 'group']);
     await snap('asks');
     await p.click('[data-step-no]');
     check('steps: Cancel sends nothing and goes back to the circle', [await lines(), await focused(), t.writes.length], [[], 's1', 0]);
@@ -5476,6 +5476,43 @@ function part(n) {
     await p.click('#folderStep [data-step-undo]'); await settle(p);
     check('steps: and its Undo works', [t.writes.filter(w => /undo_step/.test(w)), await text(p, '#folderStep')], [['POST undo_step {"p_write":"old"}'], 'Taking the tick off in Asana']);
     await t.ctx.close();
+
+    // a listing's own checklist (0085)
+    const STEPS = () => [{ block: 'prep', steps: [{ gid: 'c1', name: 'Create Show Sheet', done: true, doneOn: '2026-12-02', who: null }, { gid: 'c2', name: 'Order Photos', done: false, doneOn: null, who: null }, { gid: 'c3', name: '123 Example St - Pics/Video/FP', done: false, doneOn: null, who: null, fixed: 'elsewhere' },
+      { gid: 'c4', name: 'Activate Listing', done: false, doneOn: null, who: null, under: 4 }, { gid: 'c7', name: 'Brand Floor Plan', done: false, doneOn: null, who: null }] }, { block: 'contract', steps: [{ gid: 'c5', name: 'Update ReSource & SE', done: false, doneOn: null, who: null }] }, { block: 'post-closing', steps: [{ gid: 'c6', name: 'Update ReSource & SE', done: false, doneOn: null, who: null }] }];
+    const CK = o => { const X = rowsFor(), r = X.properties[0]; r.asana = Object.assign({}, r.asana, { gid: r.asana_gid, checklist: STEPS() }); X.sync_state = o && o.off ? [] : [Object.assign({}, SWITCH, o && o.quiet ? { checked_at: iso(now - 20 * 60000) } : {})]; X.asana_writes = []; return X; };
+    const own = () => p.$$eval('#stepsHost .st-tick', e => e.map(b => b.textContent)), show = async () => { const b = await p.$('#asanaCard .cz-btn[aria-expanded="false"]'); if (b) await b.click(); };
+    const ALL = ['Mark done: Order Photos', 'Mark done: Activate Listing', 'Mark done: Brand Floor Plan', 'Mark done: Update ReSource & SE, Contract', 'Mark done: Update ReSource & SE, Post-closing'];
+    const pic = async w => { if (process.env.SHOTS) await p.locator('#asanaCard').screenshot({ path: process.env.SHOTS + '/list-' + w + '.png' }); };
+    t = await open(browser, { path: LISTING, rows: CK() }); p = t.page; await show();
+    check('listing steps: a circle on each open one, and a step in another project is ticked in Asana', [await own(), await p.$$eval('#stepsHost a', e => e.map(a => a.textContent + ' ' + a.target)), t.errors], [ALL, ['Tick this one in Asana: 123 Example St - Pics/Video/FP _blank'], []]);
+    await pic('1280'); await p.click('#stepsHost [data-step="c4"]'); await pic('asks-1280');
+    check('listing steps: it asks under its own step, with the focus on the question', [await text(p, '#stepsHost [data-li="c4"] .st-line'), await p.evaluate(() => document.activeElement.getAttribute('role'))], ['Mark this done in Asana? Any smaller step under it that isn\'t done stays open. Its person, anyone following it and anyone waiting on it may get a notice.Mark it doneCancel', 'group']);
+    await p.click('#stepsHost [data-step-no]'); check('listing steps: Cancel sends nothing and goes back to the circle', [await focused(), t.writes.length], ['c4', 0]);
+    await p.focus('#stepsHost [data-step="c7"]'); await p.keyboard.press('Enter'); await p.keyboard.press('Tab'); await p.keyboard.press('Enter'); await p.waitForSelector('#stepsHost .st-line[role="status"]');
+    check('listing steps: by keyboard: one press, one ask, and the focus is on what it says', [t.writes, await p.evaluate(() => document.activeElement.textContent)], [['POST ask_listing_step {"p_listing":"p1","p_gid":"c7"}'], 'Going to Asana']);
+    await p.fill('#noteText', 'half a note').catch(() => null); const kitWas = await text(p, '#kitCount'), noteWas = await p.$eval('#noteText', e => e.value).catch(() => null);
+    Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()), seen: { completedAt: iso(Date.now()) } });
+    await p.waitForSelector('#stepsHost [data-step-undo]');
+    check('listing steps: done: the count, the line under it and the Marketing checklist follow, the card stays open and what was being typed stays', [await text(p, '#stepsCount'), (await text(p, '#stepsHost [data-li="c7"] .st-line')).replace(/Undo.*/, ''), (await text(p, '#kitCount')) !== kitWas, await p.isVisible('#stepsHost'), await p.$eval('#noteText', e => e.value).catch(() => null) === noteWas, /Price|Brand/.test(await text(p, '#folderStep'))],
+      ['2 of 7 done', 'Marked done here by Owner Sample', true, true, true, false]);
+    await pic('done-1280'); await p.click('#stepsHost [data-step-undo]'); await settle(p);
+    check('listing steps: Undo asks for that tick, said under the step', [t.writes[1], /Taking the tick off in Asana/.test(await text(p, '#stepsHost [data-li="c7"]'))], ['POST undo_step {"p_write":"st1"}', true]);
+    Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()), seen: null }); await p.waitForFunction(() => document.querySelectorAll('#stepsHost .st-tick').length === 5);
+    check('listing steps: undone: open again, and counted so', [await own(), await text(p, '#stepsCount'), await text(p, '#kitCount'), t.errors], [ALL, '1 of 7 done', kitWas, []]); await t.ctx.close();
+
+    t = await open(browser, { path: LISTING, rows: CK(), stepFail: 'not this step' }); p = t.page; await show(); await p.click('#stepsHost [data-step="c2"]'); await p.click('#stepsHost [data-step-yes]'); await p.waitForSelector('#stepsHost .st-bad');
+    check('listing steps: a refusal is one plain sentence under the step', [await text(p, '#stepsHost [data-li="c2"] .st-bad'), (await own()).length], ['This step can\'t be marked done here. Change it in Asana.', 5]); await t.ctx.close();
+    const M = (role, markets) => [{ user_id: 'u1', email: 'x@example.com', name: 'Sample Person', role, market: (markets || [])[0] || null, markets: markets || null, agent_id: null, active: true }];
+    for (const [name, o, want] of [['switched off', { rows: CK({ off: true }) }, [0, 1, 7]], ['marketing', { rows: CK(), members: M('marketing') }, [0, 0, 7]], ['another market\'s ops', { rows: CK(), members: M('ops', ['FL']) }, [0, 0, 0]], ['this market\'s ops', { rows: CK(), members: M('ops', ['NYC', 'NJ']) }, [5, 1, 7]]]) {
+      t = await open(browser, Object.assign({ path: LISTING }, o)); p = t.page; check('listing steps: ' + name, [(await own()).length, await p.$$eval('#stepsHost a', e => e.length), await p.$$eval('#stepsHost li', e => e.length), t.errors], want.concat([[]])); await t.ctx.close(); }
+    t = await open(browser, { path: LISTING, rows: CK(), members: M('team', ['NYC', 'NJ']) }); check('listing steps: an agent has no checklist card', await t.page.$$eval('#stepsHost', e => e.length), 0); await t.ctx.close();
+    t = await open(browser, { path: LISTING, rows: CK({ quiet: true }) }); p = t.page; await show();
+    check('listing steps: the app quiet: every circle shut, and why, once', [await p.$$eval('#stepsHost .st-tick:disabled', e => e.length), (await text(p, '#stepAway')).slice(0, 60)], [5, 'Matt\'s computer hasn\'t checked in, so which steps are done c']); await pic('quiet-1280'); await t.ctx.close();
+
+    t = await open(browser, { path: LISTING, rows: CK(), phone: true }); p = t.page; await show(); await p.click('#stepsHost [data-step="c4"]');
+    check('listing steps on a phone: the circles and both buttons are 44 px, and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('#stepsHost .st-tick, #stepsHost .st-line button')].filter(b => { const r = b.getBoundingClientRect(); return r.height < 43.5 || (b.className === 'st-tick' && r.width < 43.5); }).length, document.documentElement.scrollWidth <= innerWidth + 1]), [0, true]);
+    await pic('asks-390'); await t.ctx.close();
   }
 
   /* ---------- 0075: a listing moved forward from its page, with the day it happened (stage-ask.js) ---------- */

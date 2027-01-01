@@ -92,7 +92,8 @@
     open: 'a smaller step under it is still open', hand: 'someone has changed it in Asana since. Change it there',
     cap: 'that is all the changes for today. Change it in Asana', count: 'today\'s count of changes could not be read. Tell Matt',
     refused: 'Asana refused the change. Tell Matt', no: 'Asana did not accept the change', busy: 'Asana is busy. Try again in a few minutes',
-    away: 'Asana couldn\'t be reached. Try again', unsaved: 'Asana did not save it. Try again', maybe: 'Asana did not answer. Check Asana'
+    away: 'Asana couldn\'t be reached. Try again', unsaved: 'Asana did not save it. Try again', maybe: 'Asana did not answer. Check Asana',
+    unsure: 'Asana may not have saved it. Check Asana'
   }, SAID: {   // the database's refusals (ask_step, undo_step)
     'switched off': 'This is switched off right now. Change it in Asana instead.', 'busy': 'This step is on its way to Asana already.',
     'done already': 'It is done already. Reload the page to see it.', 'too many': 'That is a lot of steps in an hour. Try again later, or tick it in Asana.',

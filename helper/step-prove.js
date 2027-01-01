@@ -79,7 +79,7 @@ async function prove(o) {
     may = { gid, done };
     try {
       const r = await AW.writeStepRow({ id: 'proof', field: 'step', dev_project_id: 'proof', property_id: null, task_gid: gid, asked_at: clock().toISOString(), value: { done }, seen: done ? null : { completedAt: kept } },
-        { db, call, at: clock(), clock, sw: { on: true, markets: ['NYC'] }, countFile: o.countFile });
+        { db, call, at: clock(), clock, sw: { on: true, markets: ['NYC'] }, log: () => {}, countFile: o.countFile });
       if (!r.wrote) throw new Error('Asana had it that way already');
       if (done && !(kept = r.completedAt)) throw new Error('Asana did not say when it was ticked, so it could not be undone');
     } catch (e) { result.found.push('It did not go through, or gave no clear answer: ' + AW.fullReason(e)); return false; } finally { may = null; }

@@ -11,7 +11,8 @@
      keepTask(raw, projectGid?)  → { gid, name, completed, completedAt, dueOn,
                                      modifiedAt, createdAt, assignee, section,
                                      projectGid, parentGid, permalink, fields }
-     keepSubtask(raw)            → the same without fields, section or project
+     keepSubtask(raw)            → the same without fields, section or project, and { under, fixed }: how many steps are under it, and why it is
+                                   ticked in Asana only ('approval', 'elsewhere'), or null
      keepScheduleTask(raw)       → { gid, name, section, parentGid, startOn, dueOn,
                                      completed, completedAt, milestone, deps, link }
                                    (a 🚧 task or work item on the schedule, D110)
@@ -151,7 +152,9 @@ function keepSubtask(raw) {
     completedAt: raw.completed_at || null,
     dueOn: raw.due_on || null,
     assignee: nm(raw.assignee),
-    parentGid: gidOf(raw.parent)
+    parentGid: gidOf(raw.parent),
+    under: +raw.num_subtasks || 0,
+    fixed: raw.resource_subtype === 'approval' ? 'approval' : (raw.memberships || []).some(m => m && m.project) ? 'elsewhere' : null   // ticked in Asana only (0085): an approval, or a step that is also in a project, whose own rules a tick there starts
   };
 }
 

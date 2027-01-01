@@ -692,5 +692,15 @@
 
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  JP.kit = { nameOf: nameOf, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
+  /* the Marketing checklist's row alone, after a step was ticked on the page (step-ask.js): drawn in a page of its own, so no picture is asked for again */
+  function recount(ctx) {
+    var was = global.document.querySelector('#kitHost [data-kit="checklist"]');
+    if (!was) return;
+    var now = new global.DOMParser().parseFromString(html(ctx, {}), 'text/html').querySelector('[data-kit="checklist"]');
+    if (!now) return;
+    was.querySelector('#kitCount').textContent = now.querySelector('#kitCount').textContent;
+    was.querySelector('.ck-block').innerHTML = now.querySelector('.ck-block').innerHTML;
+  }
+
+  JP.kit = { recount: recount, nameOf: nameOf, row: row, columns: columns, html: html, wire: wire, judge: judge, judgeAll: judgeAll, piecesHtml: piecesHtml, wirePieces: wirePieces, remember: remember, HELPER_MAKES: HELPER_MAKES, openRequest: openRequest, askedHtml: askedHtml, soldYet: soldYet };
 })(window);

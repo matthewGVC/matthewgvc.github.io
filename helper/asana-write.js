@@ -142,6 +142,7 @@ const FIELDS = ['ℹ️ Acreage', '📍 Zip', '📍 County', 'Google Maps Link',
 const BATCH = 20;
 const fs = require('fs'), path = require('path');
 const NT = require('./notices.js'), NT_PEOPLE = 'or=(field.neq.step,asked_by.not.is.null)';   // never more than 50 told at once
+const { keepTick } = require('./keep-tick.js');
 const MAP = require('../assets/js/asana-map.js');
 const MOVES = require('../assets/js/stage-moves.js');
 const FR = require('../assets/js/folder-request.js');
@@ -922,7 +923,7 @@ async function writeWaiting(o) {
   // the app's own row is counted before it is touched: while it has to wait it stays 'waiting', and costs none of the day's ticks
   const mayGo = async w => {
     if (!readStepSwitch(fixFile).on || await NT.holding(db)) return false;
-    const n = await NT.people(p => fixCall('GET', p), w.task_gid);
+    const n = (await NT.told({ path: '/tasks/' + w.task_gid, body: { data: { completed: true } } }, p => fixCall('GET', p))).n;   // its own followers, and those of the steps waiting on it
     return n !== null && await NT.take(db, 'a change the app makes itself', n);
   };
   for (const w of rows) {
@@ -975,7 +976,7 @@ async function writeWaiting(o) {
       if (!got || !got.length) continue;
       let patch;
       try {
-        const res = await writeStepRow(w, { db, call: NT.telling(fixCall, tells), at: clock(), clock, sw: now_, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
+        const res = await writeStepRow(w, { db, call: NT.telling(fixCall, tells), at: clock(), clock, sw: now_, log: o.log || console.log, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
         sent(w);
         patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
         done++;
@@ -1272,10 +1273,12 @@ async function writeFixRow(w, x) {
 }
 /* ---------- a finished step ticked, or its tick taken back (0070) ----------
    A row of field 'step': task_gid is the step's own id, value { done: true | false }. With dev_project_id it is a development's step a person pressed; with
-   property_id a listing's "Create New Folder in Teams Files", queued by folder-make.js once that folder is made (or its Undo). One write of `completed`
-   and nothing else: no comment, person or date. A tick is refused on an approval, or with a smaller step still open under it. A tick is taken back only
+   property_id a step of a listing's own checklist a person pressed (0085), or its "Create New Folder in Teams Files", queued by folder-make.js once that
+   folder is made. One write of `completed` and nothing else: no comment, person or date. A tick is refused on an approval, on a listing's step that is
+   also in a project (that project's rules would start), and with a smaller step still open under it, but for a listing's step a person asked for: the page
+   says they stay open. Our own copy is ticked with it (keep-tick.js). A tick is taken back only
    while Asana still shows the very tick this app made (`seen.completedAt`, and its own account): one made by hand is never undone from here. */
-const STEP_DAILY = 60;             // ticks and undos in a New York day
+const STEP_DAILY = 200;            // ticks and undos in a New York day
 const STEP_WINDOW_MS = 5000;       // an unclear answer: a completed_at this near the write is taken as ours
 const STEP_STATE = { at: 0 };      // when the switch's word last went to sync_state
 const STEP_READ = '?opt_fields=name,completed,completed_at,completed_by.gid,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
@@ -1315,6 +1318,11 @@ function stepReason(e) {
 /* the one kind of call writeStepRow writes with, for its proof's gate (step-prove.js) */
 const isStepTick = method => method === 'PUT';
 async function writeStepRow(w, x) {
+  const r = await tickStep(w, x);
+  await keepTick(x.db, w, r.completedAt || null, x.log || console.log);
+  return r;
+}
+async function tickStep(w, x) {
   const S = STEP.SAY, want = w.value && w.value.done, gid = String(w.task_gid || '');
   if (w.asked_by && fixTooOld(w, x.at)) throw stop('Waited too long', S.old);
   if (typeof want !== 'boolean' || !/^\d+$/.test(gid) || !w.property_id === !w.dev_project_id) throw stop('The workspace does not know that change', S.wrong);
@@ -1330,11 +1338,13 @@ async function writeStepRow(w, x) {
       const step = ((owner.schedule && owner.schedule.tasks) || []).find(t => t && String(t.gid) === gid);
       const inside = (task.memberships || []).some(m => m && m.project && String(m.project.gid) === String(owner.asana_project_gid));
       if (!step || (step.parentGid ? parent !== String(step.parentGid) : parent || !inside)) throw stop('The step is not in that development any more', S.wrong);
-    } else if (!STEP.FOLDER.test(String(task.name || '')) || !parent || parent !== String(owner.asana_gid || '')) throw stop('Not the folder step of that listing', S.wrong);
+    } else if (!parent || parent !== String(owner.asana_gid || '')) throw stop('Not a step of that listing', S.wrong);
+    else if (!w.asked_by && !STEP.FOLDER.test(String(task.name || ''))) throw stop('Not the folder step of that listing', S.wrong);
+    else if ((task.memberships || []).some(m => m && m.project)) throw stop('The step is in a project of its own', S.wrong);
     if (task.completed === want) return true;
     if (want) {
       if (task.resource_subtype === 'approval') throw stop('The step is an approval', S.approval);
-      if (task.num_subtasks > 0) {
+      if (task.num_subtasks > 0 && !(w.property_id && w.asked_by)) {
         const under = (await x.call('GET', '/tasks/' + encodeURIComponent(gid) + '/subtasks?limit=100&opt_fields=completed')) || [];
         if (under.length < Math.min(task.num_subtasks, 100) || task.num_subtasks > 100 || under.some(t => !t.completed)) throw stop('A step under it is open', S.open);
       }
@@ -1349,18 +1359,20 @@ async function writeStepRow(w, x) {
   if (c.bad) throw stop('The day\'s count of ticks could not be read', S.count);
   if (c.n >= STEP_DAILY) throw stop('The day\'s ticks are used up', S.cap);
   try { writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop('The day\'s count of ticks could not be saved', S.count); }
+  // nothing was written after all: the day has it back. Never after a lost answer, which may have landed
+  const giveBack = () => { try { const k = readCount(x.countFile, x.at); if (!k.bad && k.day === c.day && k.n > 0) writeCount(x.countFile, { day: k.day, n: k.n - 1 }); } catch (e) { /* one tick fewer today */ } };
   const from = +x.clock();
   let answer = null;
   try {
     const r = await lastLook(x.call, 'PUT', at, { data: { completed: want } }, look);
-    if (r.there) return { wrote: false };
+    if (r.there) { giveBack(); return { wrote: false }; }
     answer = r.data;
-  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) { giveBack(); throw e; } }   // refused: nothing was written. Anything else may have landed
   if (answer && answer.completed === want) return { wrote: true, completedAt: want ? answer.completed_at || null : null };
   const to = +x.clock();
   let again;
   try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the change was sent', S.maybe); }
-  if (!again || again.completed !== want) throw stop('Asana did not save it', S.unsaved);
+  if (!again || again.completed !== want) throw answer ? stop('Asana did not save it', S.unsaved) : stop('Asana may not have saved it', S.unsure);
   const when = Date.parse(again.completed_at);
   return { wrote: true, completedAt: want && when >= from - STEP_WINDOW_MS && when <= to + STEP_WINDOW_MS ? again.completed_at : null };
 }

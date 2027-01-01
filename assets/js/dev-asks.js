@@ -11,6 +11,7 @@
      failed(kind, error)    a failed ask's stored reason, as the page says it
      question(kind, o)      what is asked before it is sent; o { line: true } a house whose pipeline task is used, o { section } a line moved there
      switchHas(row, kind, market, now)   the desktop app said within 15 minutes that this is on there
+     switchAway(row, kind, market, now)  it is on there, but the desktop app had gone quiet at `now` (when the page read it)
      switchWord(on)         { dates: ['NJ'] } → 'on:dates:NJ', none → 'off'
      phasesOf(schedule)     where a new step can go: [{ label, section } | { label, parentGid, section }], each section then its phases, finished phases last
      houseName(address, lot) → '315 Forman Ave (House 2)'
@@ -67,7 +68,7 @@
   var SAID = {
     'not allowed': 'You can\'t change this from here.',
     'not your market': 'You can change this in your own market.',
-    'switched off': 'This is switched off right now. Change it in Asana instead.',
+    'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'not this': 'This can\'t be changed from here. Change it in Asana.',
     'bad value': 'Asana can\'t take that. Check what you typed.',
     'busy': 'This is on its way to Asana already.',
@@ -174,6 +175,7 @@
     var at = row ? Date.parse(row.checked_at) : NaN, d = String((row && row.detail) || '');
     return !!row && row.ok === true && !isNaN(at) && (now === undefined ? Date.now() : +now) - at < FRESH_MS && d.slice(0, 3) === 'on:' && d.slice(3).split(',').indexOf(kind + ':' + market) !== -1;
   }
+  function switchAway(row, kind, market, now) { return !!row && switchHas(row, kind, market, Date.parse(row.checked_at)) && !switchHas(row, kind, market, now); }
   function switchWord(on) {
     var all = [];
     KINDS.forEach(function (k) { ((on || {})[k] || []).forEach(function (m) { all.push(k + ':' + m); }); });
@@ -220,5 +222,5 @@
   }
 
   return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, NOTHING: NOTHING, MANY: MANY, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchAway: switchAway, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

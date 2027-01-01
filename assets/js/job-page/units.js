@@ -84,7 +84,7 @@
       if (mine) mark(u, mine);
     });
     var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit) && h.rent === !!u.rent; }); });   // a unit for sale and for rent is two lines
-    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over && !units.some(function (u) { return key(h.unit) === key(u.unit); }); var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine && W.droppedOn(mine, dev)) mark(h, mine); });
+    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over && !units.some(function (u) { return key(h.unit) === key(u.unit) && (!u.rent || h.rent); }); var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine && W.droppedOn(mine, dev)) mark(h, mine); });
     return units.concat(ours).sort(sortUnits);
   }
 

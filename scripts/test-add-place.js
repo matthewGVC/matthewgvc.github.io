@@ -248,7 +248,7 @@ function part(n) {
     if (o.market) await p.click('[data-mkt="' + o.market + '"]');
     if (o.type) await p.click('[data-type="' + o.type + '"]');
     await p.selectOption('#apLead', { index: 1 });   // first: an address already here takes the rest of the form away
-    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit);
+    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); if (o.unit !== null) await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit); else await p.dispatchEvent('#apAddress', 'change');   // null: the unit is in the address, and the form moves it
     if (o.town !== undefined) await p.fill('#apTown', o.town);
     return p.inputValue('#apLead');
   };
@@ -505,7 +505,7 @@ function part(n) {
   { const unit = o => deal(Object.assign({ id: 'live1', dev_project_id: 'd1', found: [{ code: 'M44', values: { lastSeen: '2026-12-01' } }] }, o)), said = async (o, dev) => { const x = await open(browser, { sw: ON_ALL, props: [unit(o)], places: PLACES, devs: dev === null ? [] : [Object.assign({ id: 'd1', house_listing_id: null, homes: null }, dev)] }); await startForm(x.page, { market: 'NYC' }); const r = (await text(x.page, '#apStop')).split(' \u00b7 ').pop(); await x.ctx.close(); return r; };
     check('stop: a unit Elliman has dropped is never said to be active; one still there, a house of its own, or one whose development can\'t be read, is', [await said({}), await said({ found: [] }), await said({ found: null }), await said({}, { homes: 2 }), await said({}, { house_listing_id: 'live1' }), await said({ dev_project_id: null }), await said({}, null)], ['Not on Elliman', 'Live', 'Live', 'Live', 'Live', 'Live', 'Live']); }
   for (const u of ['Penthouse A', 'PH-A', 'PH A', 'Apt PHA', '#PHA', 'Unit PH A']) check('stop: a penthouse we have, typed as ' + u, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: u }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
-  for (const a of ['1 Test St, Penthouse A', '1 Test St - PH A', '1 Test St #PHA']) check('stop: the same in the address box: ' + a, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { address: a, unit: '' }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  for (const a of ['1 Test St, Penthouse A', '1 Test St - PH A', '1 Test St #PHA']) check('stop: the same in the address box: ' + a, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { address: a, unit: null }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
   check('no stop: another penthouse there', (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: 'Penthouse B' }))[2], null);
   check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=slug-live2']);
   check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);

@@ -715,6 +715,7 @@
 
   var wired = false;
   function show(me, markets) {
+    if (!me || !me.role) return gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
     if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner, admins and ops managers', 'Ask Matt or your ops manager to add it.');
     preview = !!me.preview;
     mine = MK.CODES.filter(function (c) { return GVC_SEES.can(me, 'folders', c); });

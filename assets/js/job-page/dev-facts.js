@@ -14,7 +14,7 @@
    came from ("From the fact sheet, checked May 8", "Set by James Huber on 5 January"); a note says when the facts may be out of date (the
    completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner,
    an admin and an ops manager in their own markets (can('editDevFacts')) edit a fact in place (save_dev_fact, 0076: one fact, refused if it changed
-   since they opened it); the owner sets the status: Active, Possible return,
+   since they opened it); the owner sets the status: Active, Paused,
    Finished (save_job status). Two rows are the owner's alone (R12): What it is (House or Building, facts.kind) and Asana project, a box for
    the project's link: Matt's desktop app asks Asana what it is called, and link_dev_project (0054) links it, never one another
    development has. A version conflict reloads the row and tries once more. No price, ever.
@@ -24,7 +24,7 @@
   var JP = global.GVC_JP = global.GVC_JP || {};
   var FIELDS = [['town', 'Town'], ['units', 'Units'], ['completion', 'Completion'], ['developer', 'Developer'], ['architect', 'Architect'],
     ['builder', 'Builder'], ['interiors', 'Interiors'], ['size', 'Size'], ['website', 'Website']];
-  var STATUS = [['active', 'Active'], ['dormant', 'Possible return'], ['finished', 'Finished']];
+  var STATUS = [['active', 'Active'], ['dormant', 'Paused'], ['finished', 'Finished']];
   var FROM = { 'Fact sheet': 'From the fact sheet', SSDG: 'From the South Street folders', Matt: 'Set by Matt' };
   var STALE_DAYS = 90;
   var KINDS = [['sfh', 'House'], ['multi', 'Building']];

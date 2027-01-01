@@ -134,7 +134,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('owner: every field listed, the empty ones say so', (await facts(q)).map(x => x[0]), ['town', 'units', 'completion', 'developer', 'architect', 'builder', 'interiors', 'size', 'website', 'kind', 'asana']);
     check('owner: Not set', (await facts(q)).filter(x => x[0] === 'architect')[0][1], 'Not set');
     check('owner: status control', await q.evaluate(() => [...document.querySelectorAll('#dfStatus button')].map(b => [b.textContent, b.getAttribute('aria-pressed')])),
-      [['Active', 'true'], ['Possible return', 'false'], ['Finished', 'false']]);
+      [['Active', 'true'], ['Paused', 'false'], ['Finished', 'false']]);
     await q.click('[data-edit="units"]');
     check('owner: number input for units, focused', await q.evaluate(() => [document.getElementById('dfIn').type, document.activeElement.id, document.getElementById('dfIn').value]), ['number', 'dfIn', '8']);
     await q.fill('#dfIn', '0');
@@ -160,7 +160,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.click('[data-edit="builder"]'); await q.click('[data-edit="architect"]'); check('only looked at: the next one opens', await q.evaluate(() => [document.querySelectorAll('#dfIn').length, document.getElementById('dfMsg').textContent]), [1, '']); await q.click('#dfCancel');
     await q.click('[data-status="dormant"]');
     await q.waitForFunction(() => window.__reloads > 0);
-    check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Possible return.' }]]);
+    check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Paused.' }]]);
     await o.ctx.close();
 
     /* ---------- no completion on the row: Asana's open date, and it says so (D169) ---------- */

@@ -165,21 +165,22 @@
     /* choosing whose deal it is. Only that list is drawn again, so the folds below stay as they are */
     function redrawOpen(id, to) {
       var was = $('trOpen'), box = global.document.createElement('div'); box.innerHTML = trackResults(T, DS, rows, f, labels, names, null, full, ix, X).list;
-      was.replaceWith(box.querySelector('#trOpen')); var el = out.querySelector('[data-open="' + id + '"] ' + to); if (el) el.focus();
+      var now = box.querySelector('#trOpen'); if (!was || !now) return draw();   // a search or another choice has moved the list on
+      was.replaceWith(now); var el = out.querySelector('[data-open="' + id + '"] ' + to); if (el) el.focus();
     }
     out.addEventListener('click', function (e) {
-      var li = e.target.closest('[data-open]'), id = li && li.getAttribute('data-open'); if (!li || !X) return;
+      var li = e.target.closest('[data-open]'), id = li && li.getAttribute('data-open'); if (!li || !X || X.busy) return;
       if (e.target.closest('[data-choose]')) { X.edit = id; redrawOpen(id, 'select'); }
       else if (e.target.closest('[data-cancel]')) { X.edit = null; redrawOpen(id, '[data-choose]'); }
     });
     out.addEventListener('submit', function (e) {
       var form = e.target.closest('.tr-whose'); if (!form) return; e.preventDefault(); if (X.preview || form.busy) return;
       var id = form.closest('[data-open]').getAttribute('data-open'), msg = form.querySelector('.tr-msg'), who = [form.elements.a.value, form.elements.b.value].filter(function (x, i, all) { return x && all.indexOf(x) === i; });
-      var hold = function (on) { form.busy = on; form.querySelectorAll('button, select').forEach(function (b) { b.disabled = on; }); };
+      var hold = function (on) { form.busy = X.busy = on; form.querySelectorAll('button, select').forEach(function (b) { b.disabled = on; }); };
       hold(true); msg.textContent = 'Saving…';
       global.GVC_PROPS.call('/rest/v1/rpc/set_client_deal_agents', { method: 'POST', body: JSON.stringify({ p_deal: id, p_agents: who }) }).then(function () {
         return rest('/rpc/client_deals').then(function (list) { setUnder(list); redrawOpen(id, '[data-choose]'); $('trStatus').textContent = 'Saved.'; },
-          function () { msg.textContent = 'Saved. Reload the page to see it.'; });
+          function () { X.busy = false; msg.textContent = 'Saved. Reload the page to see it.'; });
       }, function (er) { hold(false); msg.textContent = (er && er.message) || 'That didn\'t save. Try again.'; });
     });
     /* one button for every fold: Expand all until all are open, then Collapse all */

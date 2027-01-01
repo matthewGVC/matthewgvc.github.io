@@ -176,7 +176,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
     const T = { properties: opts.properties || [], deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], client_deals: opts.under || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
-    await page.route('**/rest/v1/**', r => {
+    await page.route('**/rest/v1/**', async r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
       if (table === 'members') {
         if (opts.hang) return;                                   // never answered: nobody is decided
@@ -186,6 +186,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
       if (table === 'deal_back') { posts.push(r.request().postData()); if (opts.backFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }); T.deal_records.forEach(x => { if (x.id === JSON.parse(r.request().postData()).p_id) x.fell_at = null; }); return r.fulfill(json(null)); }
       if (table === 'client_deals' && opts.underFails) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"no such function"}' });
       if (table === 'set_client_deal_agents') {
+        if (opts.chooseSlow) await new Promise(ok => setTimeout(ok, 600));
         posts.push(r.request().postData()); const b = JSON.parse(r.request().postData());
         if (opts.chooseFails) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"P0001","message":"This deal has changed since the page opened. Reload the page."}' });
         T.client_deals.forEach(x => { if (x.deal === b.p_deal) Object.assign(x, { agents: b.p_agents, chosen_by: b.p_agents.length ? 'James' : null, chosen_at: b.p_agents.length ? new Date().toISOString() : null }); });
@@ -798,6 +799,11 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   t = await tk({ closings: ROWS(), under: UNDER(), chooseFails: true }); p = t.page;
   await p.click('[data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.waitForFunction(() => /changed/.test(document.querySelector('.tr-msg').textContent));
   check('a choice that is refused says why, keeps what was picked and lets them try again', [await texts(p, '.tr-msg'), await p.$eval('.tr-whose [name="a"]', s => [s.value, s.disabled])], [['This deal has changed since the page opened. Reload the page.'], ['john-gasdaska', false]]); await t.ctx.close();
+  t = await tk({ closings: ROWS(), under: UNDER().map(d => Object.assign(d, { agents: [] })), chooseSlow: true }); p = t.page;
+  await p.click('[data-open="' + id(7021) + '"] [data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.click('[data-open="' + id(7022) + '"] [data-choose]');
+  check('while one is saving no other opens', await p.$$eval('.tr-whose', f => f.map(x => x.closest('[data-open]').getAttribute('data-open'))), [id(7021)]);
+  await p.fill('#trSearch', 'nothing is called this'); await p.waitForTimeout(1200);
+  check('...and a search meanwhile breaks nothing', [t.posts.length, t.errors], [1, []]); await p.fill('#trSearch', ''); check('...the choice is there after it', /^John Gasdaska, chosen here/.test((await sub(p, 21))[1]), true); await t.ctx.close();
   t = await tk({ closings: ROWS(), underFails: true });
   check('when it can\'t be read the lines are the plain ones and nothing else is lost', [await texts(t.page, '#trOpen small'), await t.page.$$eval('#trOpen button, #trOpen a', e => e.length), t.errors], [['Sampleton', '<i>Sampleton</i>'], 0, []]); await t.ctx.close();
   t = await tk({ closings: ROWS(), under: UNDER(), viewAs: 'ops-nj-fl' });
@@ -883,7 +889,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   const MAPPED = ON.map(x => x.r).concat([cl(5, { address: '99 Nowhere Street', closed_on: '2021-03-01' })]), POINTS = ON.map(x => x.p).filter((x, i, l) => l.findIndex(y => y.key === x.key) === i);
   const rowsOf = q => q.$$eval('#trResults li b', e => e.map(x => x.textContent));
   t = await tk({ closings: MAPPED, points: POINTS }); p = t.page;
-  check('the map: one read more, of the points alone', t.reads.filter(x => /^rpc\//.test(x)), ['rpc/team_deal_points?limit=1000']);
+  check('the map: one read more, of the points alone; and one of the deals under way', t.reads.filter(x => /^rpc\//.test(x)).sort(), ['rpc/client_deals', 'rpc/team_deal_points?limit=1000']);
   check('a plate for each market with a deal, each with its count, and what is not on the map is counted', [await texts(p, '.tm-plate b'), (await texts(p, '#tmOff'))[0]], [['New York', 'New Jersey'], '1 not on the map']);
   await p.click('.tm-plate[data-m="NYC"]'); await p.waitForSelector('.tm-live');
   check('a plate opens its market, on the map and in the list', [await p.$eval('#trMarket', e => e.value), await texts(p, '#trSay')], ['NYC', ['4 sales since 2021, $4 million in all.']]);

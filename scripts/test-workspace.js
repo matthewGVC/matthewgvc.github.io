@@ -3322,8 +3322,7 @@ function part(n) {
     }
     const t = await open(browser, { rows: Object.assign(rowsFor(), { client_deals: WHOLE }) });
     await t.page.evaluate(() => sessionStorage.setItem('gvc.viewas', 'agent-nyc')); await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
-    const me = await t.page.evaluate(() => GVC_PROPS.whoAmI().then(w => ((window.GVC_ROSTER || []).filter(p => p.name === w.name)[0] || {}).id || null));
-    check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), WHOLE.filter(d => me && d.agents.includes(me)).map(d => d.address)); await t.ctx.close();
+    check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), ['1 Buyer Example St']); await t.ctx.close();
   }
 
   await browser.close();

@@ -346,7 +346,7 @@ function build(o) {
   const zipAt = new Map((o.points || []).filter(p => p.zip).map(p => [p.key, p.zip]));
   const cache = { places: o.places || [], buildings: o.buildings || [] };
   function finish(r, state) {
-    const ts = r.tasks.slice().sort((a, b) => (state === 'contract' ? (b.at < a.at ? -1 : b.at > a.at ? 1 : 0) : 0) || byGid(a.gid, b.gid)), l = r.line || {}, t0 = ts[0] || {}, market = r.spot.market, closedRow = state === 'closed', d = r.sheet && r.sheet.d;
+    const ts = r.tasks.slice().sort((a, b) => byGid(a.gid, b.gid)), l = r.line || {}, t0 = ts[0] || {}, market = r.spot.market, closedRow = state === 'closed', d = r.sheet && r.sheet.d;
     const pick = k => { const t = ts.find(x => !blank(x[k])); return t ? t[k] : null; };
     const row = { market, state, kind: closedRow ? r.kind : t0.was, address: l.address || t0.address, unit: r.line ? l.unit || null : pick('unit'), town: str(l.town) || (market === 'NYC' ? null : pick('town')), zip: l.zip || pick('zip') };
     const matched = row.town;   // what the deals and places were matched by; Asana's City/Hood is only shown
@@ -377,7 +377,11 @@ function build(o) {
     row.deal_id = d ? d.id : null;
     row.from_list = !!r.line;
     row.asana_gids = ts.map(t => t.gid);
-    if (!closedRow) ['stage', 'offer_on', 'signed_on', 'closing_on'].forEach(k => { row[k] = t0[k]; });   // from the task changed last
+    if (!closedRow) {   // the stage and days are those of the task changed last, and it comes first. The address stays the oldest's: a choice made in the workspace is held to it
+      const last = ts.slice().sort((a, b) => (b.at < a.at ? -1 : b.at > a.at ? 1 : 0) || byGid(a.gid, b.gid));
+      row.asana_gids = last.map(t => t.gid);
+      ['stage', 'offer_on', 'signed_on', 'closing_on'].forEach(k => { row[k] = last[0][k]; });
+    }
     return row;
   }
   const out = rows.map(r => finish(r, 'closed')).concat(underway.map(r => finish(r, 'contract')));

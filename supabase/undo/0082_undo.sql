@@ -1,5 +1,5 @@
 -- ============================================================
--- UNDO 0083: an agent only suggested on a listing can't add its showings again.
+-- UNDO 0082: an agent only suggested on a listing can't add its showings again.
 --   Puts add_showing() and add_feedback() back as 0047 wrote them (copied word for word), then removes suggested_to_me().
 --   What anyone wrote meanwhile stays.
 -- ============================================================

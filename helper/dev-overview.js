@@ -89,7 +89,8 @@ function unitsOf(dev, o) {
   const facts = (dev && dev.facts) || {};
   // a new house Elliman doesn't show speaks by its own stage; where a unit has two deals, the open one does (a resale after a sale)
   const own = { listed: 0, contract: 0, sold: 0 }, byUnit = new Map(), linked = new Set((o.deRows || []).map(d => d && d.property_id));
-  if (facts.kind === 'sfh') houses.filter(h => h.side === 'list' && h.kind !== 'rental').forEach(h => { const k = A.unitKey(h.unit); byUnit.set(k, (byUnit.get(k) || []).concat(h)); });
+  const houseKey = u => A.unitKey(String(u == null ? '' : u).replace(/^\s*(?:(?:house|home|lot|unit)\b)?[\s#.]*(?=\d)/i, ''));   // "House 1" and "1" are one house
+  if (facts.kind === 'sfh') houses.filter(h => h.side === 'list' && h.kind !== 'rental').forEach(h => { const k = houseKey(h.unit); byUnit.set(k, (byUnit.get(k) || []).concat(h)); });
   for (const hs of byUnit.values()) {
     if (hs.some(h => shown.has(h.id))) continue;
     const is = s => hs.some(h => h.stage === s);

@@ -85,9 +85,9 @@ function createWriter(o) {
   const whyUnsent = e => (e.say ? e : stop(refused(e) ? whyRefused(e) : D.MANY.test(e.said + D.NOTHING) ? e.said + D.NOTHING : e.said ? S.unsent : S.away));
 
   /* whoever asked may still ask: on the team today, with a role and a market that may (0073 asks the same when it is pressed) */
-  async function stillMay(a) {
-    let m; try { m = await db.select('members', { name: a.asked_by, active: true }, 'role,markets'); } catch (e) { throw stop(S.away); }
-    if (!(m || []).some(x => x.role === 'owner' || x.role === 'admin' || (x.role === 'ops' && (x.markets || []).indexOf(a.market) !== -1))) throw stop(S.person);
+  async function stillMay(a) {   // the same rule as the database's may_start_dev: no markets of their own means their one market
+    let m; try { m = await db.select('members', { name: a.asked_by, active: true }, 'role,market,markets'); } catch (e) { throw stop(S.away); }
+    if (!(m || []).some(x => x.role === 'owner' || x.role === 'admin' || (x.role === 'ops' && ((x.markets || []).length ? x.markets : [x.market]).indexOf(a.market) !== -1))) throw stop(S.person);
   }
 
   /* the one write: who asked, the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */

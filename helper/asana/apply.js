@@ -460,8 +460,9 @@ async function writeRun(o, sr, out, now) {
         changes.push(log({ dev_project_id: row.id }, 'milestone_hints', (row.milestone_hints || []).length, hints.length,
           hints.length + ' milestone' + (hints.length === 1 ? '' : 's') + ' suggested from Asana'));
       }
-      // a step changed from the workspace since this read began (dev-asks.js keepSteps): what was read may be from before it, so the next read says
-      const older = Date.parse((row.overview || {}).askedAt) >= Date.parse(now);
+      // a step changed from the workspace since this read began (dev-asks.js keepSteps): what was read may be from before it, so the next read says.
+      // No read takes an hour: a stamp further ahead than that came from a PC whose clock was wrong, and counts for nothing
+      const ahead = Date.parse((row.overview || {}).askedAt) - Date.parse(now), older = ahead >= 0 && ahead < 3600000;
       if (!older && !eq(next, row.next_milestone)) patch.next_milestone = next;
       const schedule = steps && !older ? { tasks: steps } : row.schedule;
       if (schedule !== row.schedule && !eq(schedule, row.schedule)) patch.schedule = schedule;

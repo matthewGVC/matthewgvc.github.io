@@ -147,6 +147,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   // whoever asked may have left the team, or the market, while it waited
   const who = async m => { const x = set({ asks: [{ value: V, seen: SEEN }] }); x.db.tables.members = m; await x.w.run(); return [x.A.sent.length, x.row().status, x.row().error, count(x, 'dates')]; }, M1 = { name: 'Sam Ops', active: true, role: 'ops', markets: ['NJ'] }, NOT = [0, 'failed', D.SAY.person, null];
   check('whoever asked: off the team, no longer active, another market, another role: nothing is sent', [await who([]), await who([Object.assign({}, M1, { active: false })]), await who([Object.assign({}, M1, { markets: ['FL'] })]), await who([Object.assign({}, M1, { role: 'agent' })])], [NOT, NOT, NOT, NOT]);
+  check('an ops manager with one market and no list, as the database allows; another one market is not this one', [(await who([Object.assign({}, M1, { markets: null, market: 'NJ' })]))[1], (await who([Object.assign({}, M1, { markets: [], market: 'NJ' })]))[1], await who([Object.assign({}, M1, { markets: null, market: 'FL' })]), await who([Object.assign({}, M1, { markets: ['FL'], market: 'NJ' })])], ['done', 'done', NOT, NOT]);
   check('...and an ops manager in this market, an admin and the owner still can', (await Promise.all([M1, Object.assign({}, M1, { role: 'admin', markets: null }), Object.assign({}, M1, { role: 'owner', markets: null })].map(m => who([m])))).map(x => x[1]), ['done', 'done', 'done']);
 
   // what Asana confirmed is on the kept schedule and its open work at once

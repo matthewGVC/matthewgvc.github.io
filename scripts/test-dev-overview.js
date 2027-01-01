@@ -113,6 +113,7 @@ check('in contract, and for sale', [sfh([H('h', 'In contract')]), sfh([H('h', 'L
 check('still being built, and our own purchase of the lot sold', sfh([H('h', 'Prep'), H('b', 'Sold', { side: 'buy' })]), [0, 0, 0, 1, 0, []]);
 check('sold once and being got ready again: not called sold', sfh([H('h', 'Sold'), H('h2', 'Prep')]).slice(0, 3), [0, 0, 0]);
 check('two houses on a lot, one sold', sfh([H('h1', 'Sold', { unit: 'House 1' }), H('h2', 'Prep', { unit: 'House 2' })]), [0, 0, 1, 1, 0, []]);
+check('"House 1", "#1" and "1" are one house; House 2 and Lot 12 are others', [sfh([H('h1', 'Sold', { unit: 'House 1' }), H('h2', 'Live', { unit: '1' }), H('h3', 'Live', { unit: '#1' })]).slice(0, 3), sfh([H('h1', 'Sold', { unit: 'House 1' }), H('h2', 'Sold', { unit: 'House 2' }), H('h3', 'Sold', { unit: 'Lot 12' })]).slice(0, 3)], [[1, 0, 0], [0, 0, 3]]);
 check('on Elliman: Elliman\'s word, counted once', sfh([H('h', 'Sold')], [row(1, 'h', '', 'Sold')]), [0, 0, 1, 0, 1, ['listedUnits', 'contractsSales']]);
 check('Elliman dropped it: never for sale', sfh([H('h', 'Live')], [row(1, 'h', '', 'Active', { last_seen: old })]), [0, 0, 0, 1, 0, []]);
 check('a rental is no sale', sfh([H('h', 'Live', { kind: 'rental' })]), [0, 0, 0, 1, 0, []]);

@@ -6,6 +6,7 @@
      E.load()              → a promise: the switch and the last asks are read (nothing is drawn before it)
      E.buttons(lines)      → "Edit" for each line this person may change; on a development's own row, "Edit pipeline", and its house where it has two lines
      E.under(lines)        → the form of the one that is open, or where a line's change stands
+     E.away()              the desktop app is quiet: the buttons are shut, and E.add() says why
      E.canAdd(), E.busyAdd()   may they add a line, now? is one on its way?
      E.add()               → "Add to the pipeline": its form, or how the last one went ('' when shut)
      E.wire(host)          one listener for all of it; host holds everything above
@@ -227,7 +228,7 @@
         if (Object.keys(st.top).length) o.redraw();
       }, function () { if ((tries || 0) < 20) setTimeout(function () { load((tries || 0) + 1); }, global.__stepPollMs || 15000); });   // unreadable: nothing to press; tried again for five minutes
     }
-    return { load: load, buttons: buttons, under: under, canAdd: canAdd, busyAdd: busyAdd, add: add, isOpen: function () { return st.open; }, wire: wire };
+    return { load: load, buttons: buttons, under: under, canAdd: canAdd, busyAdd: busyAdd, away: shutNow, add: add, isOpen: function () { return st.open; }, wire: wire };
   }
   global.GVC_PIPE_EDIT = { make: make };
 })(window);

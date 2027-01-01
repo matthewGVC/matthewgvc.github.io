@@ -63,7 +63,7 @@
     if (t.completed) { if (st.undoing === t.gid && standing(ctx, t.gid)) return ''; var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + standing(ctx, t.gid) : standing(ctx, t.gid); }
     if (st.open !== t.gid) return standing(ctx, t.gid);
     return '<div class="st-line" role="group" tabindex="-1" data-step-q="' + ctx.esc(t.gid) + '" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
-      '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
+      '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.busy || st.away || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' + (st.msg[t.gid] ? standing(ctx, t.gid) : '');
   }
   function said(ctx) {
@@ -187,10 +187,11 @@
     wireUndo(host, ctx, paint);
   }
   /* drawn shut because the desktop app is quiet: the card says why, once */
-  function quiet(ctx) { return isDev(ctx) && ready(ctx) && st.away; }
-  return { mark: mark, under: under, said: said, quiet: quiet, wire: wire, folder: folder, wireFolder: wireFolder };
+  function quiet(ctx) { return isDev(ctx) && ready(ctx) && st.away && ((ctx.row.schedule || {}).tasks || []).some(function (t) { return !t.completed || undoable(t.gid); }); }
+  function live(ctx) { return isDev(ctx) && ready(ctx) && st.on; }
+  return { mark: mark, under: under, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder };
   }
 
   var dev = unit(), home = unit();
-  JP.stepAsk = { mark: dev.mark, under: dev.under, said: dev.said, quiet: dev.quiet, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
+  JP.stepAsk = { mark: dev.mark, under: dev.under, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
 })(window);

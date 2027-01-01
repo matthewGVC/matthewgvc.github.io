@@ -84,7 +84,7 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], startSw = {}, covers = {}, E = null, me = null, own = {};   // own: the pipeline lines that are a listing's own task
+    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {}, E = null, me = null, own = {};   // own: the pipeline lines that are a listing's own task
     var PHONE = global.matchMedia('(max-width:720px)');
     host.classList.add('nd');
     host.innerHTML = '<div class="ph-only" id="ndPhone" hidden><div class="ov-chips" id="ndTabs" role="group" aria-label="Show"></div>' +
@@ -258,7 +258,7 @@
       var none = function (w) { return '<div class="empty"><b>Nothing ' + w + '</b>' + (f.market ? '<button class="b" type="button" data-clear>Show every market</button>' : '') + '</div>'; };
       var body = on === 'under' ? (under.length ? '<ul class="rss" data-turn>' + under.map(function (it) { return item(it, 'under'); }).join('') + '</ul>' : none('is under way')) + listedHtml(all('listed'))
         : lines.length ? '<ul class="card nd-lns" data-collapse="off">' + lines.map(function (r) { return phoneLine(r, 'pipeline'); }).join('') + '</ul>' : none('is in the pipeline');
-      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + ' aria-describedby="peAway">Add to the pipeline</button>';
+      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + (E.away() ? ' aria-describedby="peAway"' : '') + '>Add to the pipeline</button>';
       return body + FOLDED.map(function (k) {
         var list = all(k[0]);
         return list.length ? '<details class="card nd-fold" data-group="' + k[0] + '" data-collapse="off"><summary>' + k[1] + ' <span class="n">' + list.length + '</span></summary><ul>' + list.map(function (it) { return item(it, k[0]); }).join('') + '</ul></details>' : '';
@@ -295,17 +295,12 @@
     function readStart() {
       var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK;
       if (!F || !A || !S.can('startDev') || !S.pageAllowed('start-dev')) return Promise.resolve([]);
-      return A.readSwitch().then(function (sw) { startSw = sw; return F.offered(S.markets).filter(function (m) { return sw.markets.indexOf(m) !== -1; }); });
-    }
-    /* the desktop app is quiet: the way to the form stays, and the form's page says why nothing can be started */
-    function startAway() {
-      var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK;
-      return !!F && !!A && S.can('startDev') && S.pageAllowed('start-dev') && F.offered(S.markets).some(function (m) { return (startSw.quiet || []).indexOf(m) !== -1; });
+      return A.readSwitch().then(function (sw) { var on = sw.markets.concat(sw.quiet || []); return F.offered(S.markets).filter(function (m) { return on.indexOf(m) !== -1; }); });   // while the desktop app is quiet the way to the form stays: its page says why nothing can be started
     }
     /* a phone's + in the top bar, for whoever has the button */
     function topAdd() {
       var s = document.getElementById('wsSearchBtn');
-      if (!startIn.length && !startAway() || !s || document.getElementById('addTop')) return;
+      if (!startIn.length || !s || document.getElementById('addTop')) return;
       var t = document.createElement('a'); t.id = 'addTop'; t.className = 'ph-add ph-only'; t.href = '../start-development/'; t.setAttribute('aria-label', 'Start a development');
       t.innerHTML = '<i class="ph ph-plus" aria-hidden="true"></i>'; s.parentNode.insertBefore(t, s);
     }
@@ -371,7 +366,7 @@
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
       $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
-      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); $('ndAdd').setAttribute('aria-describedby', 'peAway'); $('ndAddHost').innerHTML = E ? E.add() : '';
+      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); if (E && E.away()) $('ndAdd').setAttribute('aria-describedby', 'peAway'); else $('ndAdd').removeAttribute('aria-describedby'); $('ndAddHost').innerHTML = E ? E.add() : '';
       if (SK) SK.done($('ndList'));
     }
     /* drawn again after a change here: the folds stay as they were, and so does the focus, with its place in a box being typed in */
@@ -429,7 +424,7 @@
         S.can('startDev') && pipe.length ? rest('/properties?select=asana_gid&asana_gid=in.' + ids(pipe.map(function (x) { return x.asana_gid; }))).then(null, function () { return null; }) : []]);
     }).then(function (r) {
       houses = r[0] || []; leads = r[1]; if (!r[4]) own.failed = true; else r[4].forEach(function (p) { own[p.asana_gid] = true; });
-      startIn = r[2]; $('ndStart').hidden = !startIn.length && !startAway();
+      startIn = r[2]; $('ndStart').hidden = !startIn.length;
       rows.forEach(function (d) { covers[d.id] = W.coversOf((r[3] || []).filter(function (p) { return p.dev_project_id === d.id || p.id === d.house_listing_id; })); });
       if (global.GVC_PIPE_EDIT && global.GVC_DEV_EDIT && S.can('startDev')) {
         E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; }, listing: function (gid) { return own[gid] || houses.some(function (p) { return String(p.asana_gid || '') === String(gid); }) || (own.failed ? 'maybe' : false); },

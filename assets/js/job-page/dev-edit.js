@@ -59,7 +59,7 @@
     return ' <a class="linkq" href="' + ctx.esc(here || D().taskLink(x.gid)) + '"' + (here ? '' : ' target="_blank" rel="noopener"') + '>Open ' + ctx.esc(x.name) + (here ? '' : ' in Asana') + '</a>';
   }
   function acts(ctx, go, id) {
-    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
+    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) || quiet(ctx, st.open === 'add' ? 'step' : /^house/.test(st.open) ? 'house' : 'dates') ? ' disabled' : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
       (preview(ctx) ? '<span class="sa-pre">Preview only</span>' : '') + '</div>';
   }
   function field(id, label, type, value, more) { return '<label class="dv-f"><span class="lbl">' + label + '</span><input class="inp" type="' + type + '" id="' + id + '" value="' + value + '"' + (more || '') + shutIn() + '></label>'; }
@@ -89,11 +89,15 @@
     return !ctx.row.schedule || !shut && !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (shut ? ' disabled aria-describedby="dvAway"' : locked('add') ? ' disabled' : '') + '>Add a step</button>';
   }
   /* why nothing can be pressed while the desktop app is quiet: once on the card, beside the house's button where there is one */
-  function houseShut(ctx) { return quiet(ctx, 'house') && lots(ctx).some(function (lot) { var key = 'house' + (lot || ''), a = newest(key); return !(a && a.status === 'done') && st.open !== key; }); }
+  function houseShut(ctx) { return quiet(ctx, 'house') && lots(ctx).some(function (lot) { var a = newest('house' + (lot || '')); return !(a && a.status === 'done'); }); }
   function away(ctx, at) {
-    var sched = !!ctx.row.schedule && (quiet(ctx, 'dates') || quiet(ctx, 'step') || !!JP.stepAsk && JP.stepAsk.quiet(ctx)) && tasks(ctx).some(function (t) { return !t.completed; }), house = houseShut(ctx);
-    if (at !== (house ? 'house' : 'add') || !house && !sched) return '';
-    return '<div class="st-line" id="dvAway">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(house ? sched ? 'this house and its schedule' : 'this house' : 'the schedule')) + '</div>';
+    var T = JP.stepAsk, some = !!ctx.row.schedule, house = houseShut(ctx), ticks = some && !!T && T.quiet(ctx),
+      ours = some && (quiet(ctx, 'step') && places(ctx).length > 0 || quiet(ctx, 'dates') && tasks(ctx).some(function (t) { return !t.completed && !parent(ctx, t); }));
+    if (at !== (house ? 'house' : 'add') || !house && !ticks && !ours) return '';
+    // the two switches are stamped minutes apart: while one is still good, only what is shut is said to be
+    var what = ticks && !ours && (may(ctx, 'dates') || may(ctx, 'step')) ? 'what is marked done' : ours && !ticks && !!T && T.live(ctx) ? 'the dates and steps' : ticks || ours ? 'the schedule' : '';
+    if (house) what = 'this house' + (what === 'the schedule' ? ' and its schedule' : what ? ' and ' + what : '');
+    return '<div class="st-line" id="dvAway">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(what)) + '</div>';
   }
   function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
   function addBody(ctx) {

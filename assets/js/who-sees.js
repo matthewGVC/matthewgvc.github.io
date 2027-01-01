@@ -79,6 +79,8 @@
                                                  is, its status and its Asana project stay editJob's
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
+     readClientDeals  team                       the Overview's card of an agent's own buyers' and tenants' deals under way (0081): the database gives them only
+                                                 theirs. The owner, admins and ops have them on the track record instead
      readTrack    owner, admin, marketing, ops, team   read the track record of closed deals (same page). Without readDeals it comes from a database
                                                  function that has no price, day, deal under contract or deal sheet to give
 
@@ -123,6 +125,7 @@
     /* 0076: a development's own facts, an ops manager in their own markets */
     editDevFacts: EDITORS,
     /* R5: the private deal tables (0040) */
+    readClientDeals: ['team'],   // client deals: an agent's own buyers' and tenants', on their Overview
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the Overview's "To make next" card */
     marketingHome: ['marketing']

@@ -153,7 +153,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -3297,6 +3297,33 @@ function part(n) {
     }
     check('turn: no page errors', [hrefs.length > 1, t.errors], [true, []]);
     await t.ctx.close();
+  }
+
+  /* an agent's own buyers' and tenants' deals (client-deals-card.js, 0081) */
+  if (part(20)) {
+    const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }];
+    const deal = (n, o) => Object.assign({ deal: 'd' + n, market: 'NJ', kind: 'sale', address: n + ' Buyer Example St', unit: null, town: '<i>Sampleton</i>', stage: 'In contract', offer_on: null, signed_on: null, closing_on: '2099-01-15', asana_gid: '70' + n, built_at: new Date().toISOString(), agents: null, chosen_by: null, chosen_at: null }, o);
+    const asks = t => t.urls.filter(u => /client_deals/.test(u)).length, WHOLE = [deal(1, { agents: ['katie-cook'] }), deal(2, { agents: ['gary-kasparov'] }), deal(3, { agents: [] })];
+    for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
+      const t = await open(browser, { members: KATIE, rows: Object.assign(rowsFor(), { client_deals: [deal(1), deal(2, { kind: 'rental', stage: 'Accepted offer', closing_on: null, asana_gid: null })] }), viewport }), p = t.page;
+      check('an agent at ' + viewport.width + ': their own deals, each line, its task, as text', [await p.$$eval('#clients b', e => e.map(x => x.textContent)), await p.$$eval('#clients small', e => e.map(x => x.textContent)), await p.$$eval('#clients a', a => a.map(x => x.getAttribute('href'))), await text(p, '#clients .soft'), await p.$$eval('#clients i', e => e.length)],
+        [['1 Buyer Example St', '2 Buyer Example St'], ['<i>Sampleton</i> \u00b7 In contract \u00b7 Closing 15 Jan 2099', '<i>Sampleton</i> \u00b7 Application accepted'], ['https://app.asana.com/0/0/701'], 'From Asana today', 0]);
+      check('...no sideways scroll, 44 px to tap, no page errors', [await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), await p.$$eval('#clients a', a => a.every(x => x.getBoundingClientRect().height >= 44)), t.errors], [false, true, []]);
+      if (process.env.SHOTS) await p.screenshot({ path: require('path').join(process.env.SHOTS, 'clients-' + viewport.width + '.png') });
+      await t.ctx.close();
+    }
+    for (const [say, o] of [['none of their own', { rows: Object.assign(rowsFor(), { client_deals: [] }) }], ['the function not there yet', { missing: ['client_deals'] }]]) {
+      const t = await open(browser, Object.assign({ members: KATIE }, o));
+      check('an agent, ' + say + ': no card, and the Overview is whole', [await t.page.$eval('#clients', e => e.innerHTML), await visible(t.page, '#board'), t.errors], ['', true, []]); await t.ctx.close();
+    }
+    for (const [role, m] of [['owner', undefined], ['admin', [{ name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }]], ['ops', [{ name: 'James Huber', initials: 'JH', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }]], ['marketing', [{ name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]]]) {
+      const t = await open(browser, Object.assign({ rows: Object.assign(rowsFor(), { client_deals: WHOLE }) }, m && { members: m }));
+      check(role + ': no card on the Overview and nothing asked', [await t.page.$eval('#clients', e => e.innerHTML), asks(t)], ['', 0]); await t.ctx.close();
+    }
+    const t = await open(browser, { rows: Object.assign(rowsFor(), { client_deals: WHOLE }) });
+    await t.page.evaluate(() => sessionStorage.setItem('gvc.viewas', 'agent-nyc')); await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
+    const me = await t.page.evaluate(() => GVC_PROPS.whoAmI().then(w => ((window.GVC_ROSTER || []).filter(p => p.name === w.name)[0] || {}).id || null));
+    check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), WHOLE.filter(d => me && d.agents.includes(me)).map(d => d.address)); await t.ctx.close();
   }
 
   await browser.close();

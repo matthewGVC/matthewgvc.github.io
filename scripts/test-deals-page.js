@@ -174,7 +174,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await page.addInitScript(() => { delete window.showDirectoryPicker; });
     if (opts.viewAs) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.viewAs);
     if (opts.fastFallback) await page.addInitScript(() => { const st = window.setTimeout; window.setTimeout = function (fn, ms) { return st.call(window, fn, ms === 20000 ? 50 : ms, ...[].slice.call(arguments, 2)); }; });
-    const T = { properties: opts.properties || [], deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
+    const T = { properties: opts.properties || [], deal_records: opts.records || RECORDS, deal_parties: opts.parties || PARTIES, deal_closings: opts.closings || [], client_deals: opts.under || [], team_track_record: opts.team || [], team_deal_points: opts.points || [], buildings: opts.closings ? [{ id: 'b1', label: 'Example House' }, { id: 'b2', label: 'Sample Court' }] : [] };
     const json = b => ({ status: 200, contentType: 'application/json', body: JSON.stringify(b) });
     await page.route('**/rest/v1/**', r => {
       const u = new URL(r.request().url()), table = u.pathname.split('/').pop();
@@ -184,6 +184,13 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
         return r.fulfill(json(WHO[opts.who || 'owner']));
       }
       if (table === 'deal_back') { posts.push(r.request().postData()); if (opts.backFails) return r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"down"}' }); T.deal_records.forEach(x => { if (x.id === JSON.parse(r.request().postData()).p_id) x.fell_at = null; }); return r.fulfill(json(null)); }
+      if (table === 'client_deals' && opts.underFails) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"no such function"}' });
+      if (table === 'set_client_deal_agents') {
+        posts.push(r.request().postData()); const b = JSON.parse(r.request().postData());
+        if (opts.chooseFails) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"P0001","message":"This deal has changed since the page opened. Reload the page."}' });
+        T.client_deals.forEach(x => { if (x.deal === b.p_deal) Object.assign(x, { agents: b.p_agents, chosen_by: b.p_agents.length ? 'James' : null, chosen_at: b.p_agents.length ? new Date().toISOString() : null }); });
+        return r.fulfill({ status: 204, body: '' });
+      }
       if (table === 'claim_member' || table === 'my_member') return r.fulfill(json(null));
       if (r.request().method() !== 'GET') return r.fulfill(json([]));
       if (/^deal_/.test(table) && fail > 0) { fail--; return r.abort(); }
@@ -766,6 +773,39 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   await p.emulateMedia({ media: 'print' });
   check('printing it prints one line, no row and no price', [await p.isVisible('#trMain'), await texts(p, '.dl-print'), /\$|Example St/.test(await p.$eval('main', m => m.innerText))], [false, ['The track record is not printed from this page.'], false]);
   await t.ctx.close();
+
+  /* ---------- a buyer's or tenant's deal under way: stage, days, whose, its task (0081) ---------- */
+  const und = (n, o) => Object.assign({ deal: id(7000 + n), market: 'NJ', kind: 'sale', address: n + ' Ledger Example St', unit: null, town: 'Sampleton', stage: 'In contract', offer_on: null, signed_on: '2026-12-01', closing_on: '2099-01-15', asana_gid: '90' + n, built_at: new Date().toISOString(), agents: [], chosen_by: null, chosen_at: null }, o);
+  const ROWS = () => CLOSINGS.filter(c => c.state === 'closed').concat([cl(21, { market: 'NJ', town: 'Sampleton', state: 'contract', side: 'buy', closed_on: null, price: null }), cl(22, { market: 'NJ', town: '<i>Sampleton</i>', state: 'contract', side: 'buy', closed_on: null, price: null }), cl(23, { market: 'NJ', state: 'contract', kind: 'rental', side: 'buy', closed_on: null, price: null })]);
+  const UNDER = () => [und(21), und(22, { town: '<i>Sampleton</i>', agents: ['john-gasdaska'] }), und(23, { kind: 'rental', stage: 'Accepted offer', signed_on: null, closing_on: null })];
+  const sub = async (p, n) => p.$$eval('[data-open="' + id(7000 + n) + '"] .tr-what small', e => e.map(x => x.textContent));
+  for (const who of ['owner', 'opsNjFl']) {
+    t = await tk({ who, closings: ROWS(), under: UNDER() }); p = t.page;
+    check('under way, ' + who + ': the line, whose it is and the day it was read', [await sub(p, 21), (await sub(p, 22))[1], await texts(p, '.tr-from')], [['Sampleton \u00b7 In contract, signed 1 Dec' + (new Date().getFullYear() === 2026 ? '' : ' 2026') + ' \u00b7 Closing 15 Jan 2099', 'No agent we can match'], 'John Gasdaska', ['From Asana today']]);
+    check('...its task opens in Asana, and only where Asana names nobody is there a choice', [await p.$$eval('[data-open] a', a => a.map(x => x.getAttribute('href'))), await p.$$eval('[data-choose]', b => b.map(x => x.closest('[data-open]').getAttribute('data-open')))], [['https://app.asana.com/0/0/9021', 'https://app.asana.com/0/0/9022'], [id(7021)]]);
+    check('...a town is text, not markup', [await p.$$eval('#trOpen i', e => e.length), (await sub(p, 22))[0].startsWith('<i>Sampleton</i>')], [0, true]);
+    await p.click('[data-choose]');
+    check('...the two lists open, on the first', [await p.$$eval('.tr-whose select', s => s.length), await p.evaluate(() => document.activeElement.name), await p.$eval('.tr-whose [name="a"]', s => s.value)], [2, 'a', '']);
+    await p.click('[data-cancel]'); check('...Cancel saves nothing', [t.posts, await has(p, '.tr-whose')], [[], false]);
+    await p.click('[data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.selectOption('.tr-whose [name="b"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.waitForSelector('.tr-whose', { state: 'detached' });
+    check('...chosen: sent once, and the page says by whom', [t.posts.map(x => JSON.parse(x)), /^John Gasdaska, chosen here by James on \d+ \w+/.test((await sub(p, 21))[1]), await texts(p, '[data-choose]'), await p.evaluate(() => document.activeElement.hasAttribute('data-choose'))], [[{ p_deal: id(7021), p_agents: ['john-gasdaska'] }], true, ['Change'], true]);
+    await p.click('[data-choose]'); check('...Change opens on the one chosen', await p.$eval('.tr-whose [name="a"]', s => s.value), 'john-gasdaska');
+    await p.selectOption('.tr-whose [name="a"]', ''); await p.click('.tr-whose [type="submit"]'); await p.waitForSelector('.tr-whose', { state: 'detached' });
+    check('...and can take it away', [JSON.parse(t.posts[1]).p_agents, (await sub(p, 21))[1]], [[], 'No agent we can match']);
+    await p.selectOption('#trKind', 'rental'); check('...a tenant\'s, in a rental\'s words', [await texts(p, '#trOpen h2'), await sub(p, 23)], [['Under way for our tenants, not counted yet'], ['Sampleton \u00b7 Application accepted', 'No agent we can match']]);
+    check('...no page errors', t.errors, []); await t.ctx.close();
+  }
+  t = await tk({ closings: ROWS(), under: UNDER(), chooseFails: true }); p = t.page;
+  await p.click('[data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.waitForFunction(() => /changed/.test(document.querySelector('.tr-msg').textContent));
+  check('a choice that is refused says why, keeps what was picked and lets them try again', [await texts(p, '.tr-msg'), await p.$eval('.tr-whose [name="a"]', s => [s.value, s.disabled])], [['This deal has changed since the page opened. Reload the page.'], ['john-gasdaska', false]]); await t.ctx.close();
+  t = await tk({ closings: ROWS(), underFails: true });
+  check('when it can\'t be read the lines are the plain ones and nothing else is lost', [await texts(t.page, '#trOpen small'), await t.page.$$eval('#trOpen button, #trOpen a', e => e.length), t.errors], [['Sampleton', '<i>Sampleton</i>'], 0, []]); await t.ctx.close();
+  t = await tk({ closings: ROWS(), under: UNDER(), viewAs: 'ops-nj-fl' });
+  check('View as: drawn, and nothing can be chosen', [await t.page.$eval('[data-choose]', b => b.disabled), /Preview only/.test(await t.page.$eval('#trOpen', e => e.textContent))], [true, true]); await t.ctx.close();
+  t = await tk({ closings: ROWS(), under: UNDER(), viewport: { width: 375, height: 812 } }); p = t.page; await p.click('[data-choose]');
+  check('on a phone (375): no sideways scroll, and 44 px to tap', [await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), await p.$$eval('#trOpen a, #trOpen button, #trOpen select', e => e.map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 44))], [false, []]);
+  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'under-way-phone.png') }); await t.ctx.close();
+  if (SHOTS) { t = await tk({ closings: ROWS(), under: UNDER() }); await t.page.screenshot({ path: path.join(SHOTS, 'under-way.png') }); await t.ctx.close(); }
 
   const TEAM = [{ market: 'NYC', kind: 'sale', side: 'list', address: '100 Example St', unit: '4A', town: 'New York', building: 'Example House', year: 2024, agents: ['john-gasdaska'] }, { market: 'NJ', kind: 'sale', side: 'buy', address: '4 Ledger Example St', unit: null, town: 'Sampleton', building: null, year: 2025, agents: [] },
     { market: 'FL', kind: 'sale', side: null, address: '5 Ledger Example St', unit: null, town: '<i>Palm</i>', building: null, year: null, agents: [] }, { market: 'NYC', kind: 'rental', side: 'buy', address: '6 Ledger Example St', unit: null, town: 'New York', building: null, year: 2024, agents: [] }];

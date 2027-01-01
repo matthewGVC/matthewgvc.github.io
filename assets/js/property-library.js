@@ -165,12 +165,12 @@
   }
   var UNHEARD = 'You\'re signed out on this device, but we couldn\'t confirm it with the sign-in service.';
   /* a Sign out button: out, a way to try again if the server couldn't be told, then the page again */
-  function leave(again, who) {   // who: who to tell, when it isn't Matt (the site page)
+  function leave(again) {
     var back = function () { global.location.reload(); };
     return (again === true ? endRest() : signOut()).catch(function () { return false; }).then(function (heard) {
       if (heard) return back();
       global.document.documentElement.style.visibility = 'hidden';   // what was on the page isn't left showing behind the question
-      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it' + (unended.length && unended.every(function (s) { return s.id && left().indexOf(s.id) !== -1; }) ? ' for the next time the workspace is opened here' : ' there') + '. If this device isn\'t yours, tell ' + (who || 'Matt') + '.') ? leave(true, who) : back(); });
+      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it' + (unended.length && unended.every(function (s) { return s.id && left().indexOf(s.id) !== -1; }) ? ' for the next time the workspace is opened here' : ' there') + '. If this device isn\'t yours, tell ' + (outsiderPage() ? 'James' : 'Matt') + '.') ? leave(true) : back(); });
     });
   }
   function endOnServer(s) {

@@ -4587,6 +4587,10 @@ function part(n) {
     check('dates: Back returns to the form with what was typed', [await p.$eval('#datesForm', f => f.hidden), await p.$eval('#da-contractOn', i => i.value)], [false, '']);
     await p.click('#datesSave'); await p.keyboard.press('Escape');
     check('dates: so does Escape on the question', [await isOpen(p), await p.$eval('#datesForm', f => f.hidden), await p.$eval('#da-contractOn', i => i.value), t.fixes.length], [true, false, '', 0]);
+    { const far = FX.nyDay(real - 300 * 864e5), was = await p.$eval('#da-ccOn', i => i.value);
+      await p.fill('#da-ccOn', far); await p.click('#datesSave'); await p.dblclick('#datesYes');
+      check('dates: after the clearing (its yes pressed twice), a year that may be a slip is asked about too, with its year', [await text(p, '#datesSureText'), await text(p, '#datesYes'), t.fixes.length], ['Is the year right? Contract closing: ' + FX.words(far) + '.', 'Yes, save it', 0]);
+      await p.click('#datesBack'); await p.fill('#da-ccOn', was); }
     await p.click('#datesSave'); await p.click('#datesYes');
     await p.waitForSelector('#datesLine');
     check('dates: one call, only what changed, with what the person saw', t.fixes, [{ p_id: 'p1', p_set: { contractOn: { from: '2026-11-20', to: null } } }]);
@@ -5052,7 +5056,7 @@ function part(n) {
       check('relist: and the form has boxes by those very names', await p.$$eval('#datesSheet label', l => ['Exclusive starts', 'Exclusive ends'].map(n => l.some(e => e.textContent.trim().startsWith(n)))), [true, true]);
       await p.fill('#da-exclusiveOn', '2026-10-01'); await p.click('#datesSave');
       check('relist: an exclusive already ended: a start after its end is refused there', [/can't end before it starts/.test(await text(p, '#datesErr')), x.fixes.length], [true, 0]);
-      await p.fill('#da-exclusiveOn', '2026-03-01'); await p.click('#datesSave'); await p.waitForSelector('#datesLine');
+      await p.fill('#da-exclusiveOn', '2026-03-01'); await p.click('#datesSave'); await p.waitForTimeout(700); await p.click('#datesYes'); await p.waitForSelector('#datesLine');   // long ago, so its year is asked about
       check('relist: the day it began is taken', x.fixes.map(f => f.p_set.exclusiveOn), [{ from: null, to: '2026-03-01' }]);
       await pick(p); check('relist: while that is on its way: the link to Asana, and the way on still there', (({ say, buttons }) => [say, buttons])(await step(p)), [BLANK, ['Open it in Asana', GO, 'Cancel']]); await x.ctx.close();
       const y = await go({ sw, asana: { fields: ENDED, permalink: PERMA }, market: 'NYC' }); await pick(y.page); check('relist: a task with no such field asks as normal', (await step(y.page)).say, UNREAD); await y.ctx.close(); }
@@ -5546,6 +5550,12 @@ function part(n) {
       await p.click('#stageYes'); await p.waitForSelector('#stageLine');
       check('forward: a blank or a coming day is refused in place, Use it fills it, the arrows stay in the box, and Yes sends the day with the one the person saw', [first, blank, ahead, used, kept, x.asks, x.errors], ['stageConfirmText', ['Pick the day it happened.', 'stageDay', 0], ['That day hasn\'t come yet. Change the stage once it has happened.', 0], day(400), 'stageDay', [{ p_id: 'p1', p_move: 'offer-in', p_on: day(5), p_from: day(400) }], []]);
       check('forward: while it is on its way there is no control and no link to Asana', [await n(p, '#stageAskBtn'), await shown(p, '#moveOn'), /^Avery said an offer was accepted at .* Asana is updating\.$/.test(await text(p, '#stageLine')), await focusId(p)], [0, false, true, 'stageLine']); await x.ctx.close(); }
+
+    { const x = await go({ stage: 'Live' }), p = x.page; await pick(p, 'offer-in'); const yes = await text(p, '#stageYes');
+      await p.fill('#stageDay', day(364)); await p.dblclick('#stageYes'); const asked = [await text(p, '#stageDayMsg'), await text(p, '#stageYes'), x.asks.length];
+      await p.fill('#stageDay', day(3)); const back = [await text(p, '#stageDayMsg'), await text(p, '#stageYes')];
+      await p.fill('#stageDay', day(364)); await p.click('#stageYes'); await p.waitForTimeout(700); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('forward: a year that may be a slip is asked about once, a double press is not a yes, and Yes sends it', [/^Is the year right\? /.test(asked[0]) && asked[0].endsWith(': ' + FX.words(day(364)) + '.'), asked.slice(1), back, x.asks.map(a => a.p_on), x.errors], [true, ['Yes, that\'s the day', 0], ['', yes], [day(364)], []]); await x.ctx.close(); }
 
     /* --- after it is sent --- */
     const line = async (o, w) => { const x = await go(Object.assign({ writes: [w] }, o)), r = [await text(x.page, '#stageLine'), await n(x.page, '#stageRetry'), await n(x.page, '#stageAskBtn')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };

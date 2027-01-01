@@ -113,6 +113,7 @@
 <script src="../../assets/js/folder-request.js"></script>
 <script src="../../assets/js/folder-preview.js"></script>
 <script src="../../assets/js/stage-moves.js"></script>
+<script src="../../assets/js/asana-fix.js"></script>
 <script src="../../assets/js/folder-ask.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/sheet.js"></script>
@@ -389,7 +390,7 @@
       '<div class="ap-form" id="apRest"' + (here ? ' hidden' : '') + '><label class="ap-row"><span class="lbl">Point person</span><select class="inp" id="apLead"><option value="">' + (f.market ? 'Choose an agent' : 'Choose a market first') + '</option>' +
         people.map(function (a) { return '<option value="' + esc(a.id) + '"' + (a.id === f.lead ? ' selected' : '') + '>' + esc(a.name) + '</option>'; }).join('') + '</select></label>' +
       '<p class="ap-hint">' + (pitch ? 'The agent who leads the pitch.' : 'The agent who leads the listing. Every other fact is filled in on the listing\'s page.') + '</p>' +
-      (pitch ? '<label class="ap-row"><span class="lbl">Pitch date</span><input class="inp" type="date" id="apPitchOn" value="' + esc(f.on) + '"></label><p class="ap-hint">Leave it blank if there is no date yet.</p><p class="ap-hint" id="apNoFolder">No folder is made yet. Make it from the pitch\'s page.</p>' : where) +
+      (pitch ? '<label class="ap-row"><span class="lbl">Pitch date</span><input class="inp" type="date" id="apPitchOn" value="' + esc(f.on) + '" aria-describedby="apDayMsg"></label><p class="ap-err" id="apDayMsg" role="alert"></p><p class="ap-hint">Leave it blank if there is no date yet.</p><p class="ap-hint" id="apNoFolder">No folder is made yet. Make it from the pitch\'s page.</p>' : where) +
       // why the button waits sits beside the button
       '<div><p class="ap-mail" id="apMail">' + esc(!f.market ? '' : pitch ? MK.pitchWords(f.market) : MK.startWords(f.market, f.type).before) + '</p><div class="ap-acts" style="margin-top:0"><button class="b primary" type="button" id="apGo" aria-describedby="apNeed apMail"' + (ready(w, s) ? '' : ' disabled') + '>' + GVC_ICON('plus') + (pitch ? 'Add the pitch' : 'Start the listing') + '</button>' + PRE() + '</div><p class="ap-need" id="apNeed" style="margin-top:8px">' + esc(needWord(w, s)) + '</p></div></div>' + error;
   }
@@ -419,6 +420,7 @@
     var open = ASK.open(req), failed = req.status === 'failed', made = madeListing(), states = FR.stepStates(req), tail = '';
     if (open && !slow) tail += '<p class="ap-note" id="apLeave">' + esc(LEAVE) + '</p>';
     var pitch = FR.isPitch(req), what = pitch ? 'pitch' : 'listing';
+    if (pitch && req.pitch_on) tail += '<p class="ap-note" id="apPitchDay">' + esc('Pitch date: ' + GVC_ASANA_FIX.words(req.pitch_on) + '.') + '</p>';
     var after = made && !pitch ? MK.startWords(req.market, req.type).after : '', left = made && ASK.result(req).townLeftOut;
     if (after) tail += '<p class="ap-note" id="apDoneNote">' + esc(after) + '</p>';
     if (left) tail += '<p class="ap-note" id="apTownLeft">' + esc('Asana\'s City/Hood list has no ' + left + ', so it was left blank. Add it in Asana.') + '</p>';
@@ -482,7 +484,7 @@
   }
   function paint() {
     var box = $('form'), keep = document.activeElement && document.activeElement.id;
-    head();
+    head(); yearAt = 0;   // the button is drawn fresh, so nothing has been answered
     if (!(req && req.start_listing === true && startMove())) box.innerHTML = req ? (req.start_listing === true ? startHtml() : statusHtml()) : formHtml();
     var again = keep && $(keep);
     if (again && again.focus) again.focus();
@@ -512,6 +514,18 @@
     if (on && $('apNeed')) $('apNeed').textContent = needWord(w, s);
     if (g) g.disabled = !ready(w, s);
   }
+
+  /* the pitch's day, before it is asked for: half typed or with a year that can't be right, it stops; with a year that may be a slip it asks once, and the
+     same button then says yes (a double press is one press). Written into the page as it is, as drawing it again would lose a half-typed day */
+  var yearAt = 0;
+  function dayGood(go) {
+    var FX = GVC_ASANA_FIX, box = $('apPitchOn'), today = FX.nyDay(Date.now()), half = box.validity && box.validity.badInput, no = half ? 'Finish the pitch date, or clear it.' : f.on ? FX.yearWrong(f.on, today) : '';
+    if (no) { $('apDayMsg').textContent = no; box.focus(); return false; }
+    if (!f.on || !FX.yearOdd('pitchOn', f.on, today) || (yearAt && Date.now() - yearAt >= 600)) { yearAt = 0; return true; }
+    if (!yearAt) { yearAt = Date.now(); $('apDayMsg').textContent = FX.yearAsk([['Pitch date', f.on]]); go.lastChild.textContent = 'Yes, add the pitch'; }
+    return false;
+  }
+  function dayFresh() { var go = $('apGo'); if ($('apDayMsg')) $('apDayMsg').textContent = ''; if (yearAt && go) go.lastChild.textContent = 'Add the pitch'; yearAt = 0; }
 
   function follow() {
     if (timer) clearInterval(timer);
@@ -612,7 +626,7 @@
       var go = e.target.closest('#apGo');
       if (!go || go.disabled || busy) return;
       var w = plan(), on = starting(), pitch = pitching();
-      if (!ready(w, stopNow())) return;
+      if (!ready(w, stopNow()) || (pitch && !dayGood(go))) return;
       busy = true; err = ''; go.disabled = true;
       var h = home(), ask = { market: f.market, type: f.type, address: h.address, unit: h.unit, town: h.town };
       if (on) { ask.startListing = true; ask.pointPerson = f.lead; }
@@ -631,6 +645,7 @@
       var k = { apAddress: 'address', apUnit: 'unit', apTown: 'town', apLead: 'lead', apPitchOn: 'on' }[e.target.id];
       if (!k) return;
       f[k] = e.target.value;
+      if (k === 'on') dayFresh();
       if (k === 'town' && came) { came.town = f.town; came.own = true; }
       if (k === 'address' || k === 'unit') { split = ''; typing = true; }   // a changed address is asked about again
       refresh();

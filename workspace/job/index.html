@@ -825,7 +825,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         state.units = JP.units.of(r[9], row);
         // an Elliman unit that is a deal here (helper/dev-units.js, decision 71) opens that deal
         state.units.forEach(function (u) {
-          var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0];
+          var deal = state.houses.filter(function (h) { return h.de_listing_id && h.de_listing_id === u.id; })[0] || state.houses.filter(function (h) { return u.prop && h.id === u.prop; })[0];   // put back on under a new number, it is still that deal
           if (deal) u.jobUrl = '../job/?listing=' + encodeURIComponent(deal.slug);
         });
         // no units on Elliman: the development's own house listings (overhaul 7b-2)

@@ -73,15 +73,15 @@
     };
     units.forEach(function (u) {
       // Elliman's last word on a home that has left it: once its listing here is off the market, so is the line
-      if (own.some(function (h) { return h.deId && h.deId === u.id && h.word === 'Off market'; })) u.word = 'Off market';
+      if (own.some(function (h) { return (h.deId && h.deId === u.id || building && !!u.prop && h.pid === u.prop && h.rent === !!u.rent) && h.word === 'Off market'; })) u.word = 'Off market';
       var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
       u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
       u.inCount = ago > COUNT_DAYS;
-      var mine = ourRow(function (r) { return r.de_listing_id === u.id || !!u.prop && r.id === u.prop; });
+      var mine = ourRow(function (r) { return r.de_listing_id === u.id || !!u.prop && r.id === u.prop && (r.kind === 'rental') === !!u.rent; });   // a rental there can hang on the sale's listing: the sale's day isn't its own
       if (mine) mark(u, mine);
     });
     var ours = own.filter(function (h) { return !units.some(function (u) { return (h.deId && h.deId === u.id) || key(h.unit) === key(u.unit); }); });
-    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine) mark(h, mine); });
+    ours.forEach(function (h) { h.off = units.length && !h.over ? 'Not on Elliman' : ''; h.inCount = !h.over; var mine = h.over ? null : ourRow(function (r) { return r.id === h.pid; }); if (mine && W.droppedOn(mine, dev)) mark(h, mine); });
     return units.concat(ours).sort(sortUnits);
   }
 

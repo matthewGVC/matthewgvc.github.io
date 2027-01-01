@@ -30,6 +30,8 @@
    card shows Earlier files and the place's past listings.
    Under the owner's View as both are drawn and neither can be sent: the buttons are greyed and say Preview only.
 
+   Add files, and the line that says where the last ones asked for stand, are add-files.js.
+
    The folders and the files in them are files.js: readable folders only, shut to begin with. Loose top files are a count;
    paperwork is one greyed "Paperwork, open it in Drive" line. No paperwork name is ever shown. A file's name is never on a button
    (Matt, 11-03): it is plain text, inside a folder someone opened.
@@ -72,7 +74,7 @@
       cache[key] = timed(global.GVC_DRIVE.tree(key, { depth: 4, timeoutMs: ms() })).then(function (raw) {
         var tree = global.GVC_DRIVE_RULES.jobTree(raw);   // again here: whatever GVC_DRIVE returns, only the allowed shape is used
         var root = String(key).split('/')[0];
-        return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false }) };
+        return { tree: tree, health: global.GVC_HEALTH.health(tree, { market: r.market, driveRoot: root, isNew: false, together: global.GVC_HEALTH.togetherOf(ctx.docs) }) };
       });
       cache[key].catch(function () { /* each card shows the failure itself */ });
     }
@@ -413,13 +415,14 @@
     else if (m === 'scan') body = scanBody(ctx);
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
     return '<div class="card" id="folderCard"><div class="card-h"><div><h2>Folder</h2></div>' + (r.drive_folder && r.folder_state !== 'broken' ? '' : '<span class="card-n' + (r.drive_folder ? ' soon' : '') + '">' + (r.drive_folder ? 'Moved or renamed' : 'None yet') + '</span>') + '</div>' +
-      (r.drive_folder ? '<p class="soft" data-folder-name>' + esc(nameOf(r)) + '</p><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button></div>' : '') + earlierHtml(ctx) + (JP.stepAsk && ctx.kind === 'listing' ? '<div id="folderStep">' + JP.stepAsk.folder(ctx) + '</div>' : '') + mismatchLines(ctx) +
+      (r.drive_folder ? '<p class="soft" data-folder-name>' + esc(nameOf(r)) + '</p><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button>' + JP.addFiles.button(ctx) + '</div>' + JP.addFiles.html(ctx) : '') + earlierHtml(ctx) + (JP.stepAsk && ctx.kind === 'listing' ? '<div id="folderStep">' + JP.stepAsk.folder(ctx) + '</div>' : '') + mismatchLines(ctx) +
       '<div id="folderBody">' + body + '</div>' + (ctx.canFolder && ctx.kind === 'listing' ? '<div class="fmk" id="folderMake">' + makeHtml(ctx) + '</div>' : '') + '<p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
   }
 
   function wire(host, ctx) {
     var msg = host.querySelector('#folderMsg');
     if (ctx.canFolder && ctx.kind === 'listing') wireMake(host, ctx);
+    JP.addFiles.wire(host, ctx);
     if (JP.stepAsk) JP.stepAsk.wireFolder(host, ctx);
     host.querySelectorAll('[data-copy-folder]').forEach(function (b) {
       b.addEventListener('click', function () { copyLink(ctx.row, null, null, msg, b).then(function () { msgs.folder = msg.textContent; }); });

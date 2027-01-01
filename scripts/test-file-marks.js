@@ -25,6 +25,10 @@ check('says neither, or both', [M.held('postcard.pdf', NY, 'postcard-sold'), M.h
 check('Soldier Hill is not sold', M.held('12 Soldier Hill Rd postcard.pdf', SOLDIER, 'postcard-listed'), null);
 check('only the postcards ask', M.held('Just Sold flyer.pdf', NY, 'brochure'), null);
 
+/* ---------- the pieces: the page's list and the office app's are one ---------- */
+const HP = require('../helper/pieces.js'), all = HP.PIECES || HP, of = o => Object.keys(M.PIECES).map(k => [k, o[k].prefix, o[k].make, String(o[k].folder)]);
+check('the same folders and names as the office app', of(M.PIECES), of(all));
+
 /* ---------- the new names ---------- */
 const O = { prefix: 'Showsheet', label: '200 E57 17A', date: '2026-12-31' }, B = 'Showsheet - 200 E57 17A - 2026-12-31';
 const names = (fs, o) => M.newNames(fs.map((n, i) => ({ id: 'i' + i, name: n })), Object.assign({}, O, o)).map(x => x.was + ' > ' + x.name + (x.main ? ' *' : '')).sort();

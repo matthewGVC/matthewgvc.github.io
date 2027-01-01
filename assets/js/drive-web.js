@@ -25,7 +25,9 @@
    sessionStorage for its hour, never in a log.
 
    Each file and folder object also carries its real Drive link (url), so the
-   job page opens a file or folder on drive.google.com, never a downloaded copy.
+   job page opens a file or folder on drive.google.com, never a downloaded copy,
+   its Drive id, and when it arrived in Drive (created: a copied-in file keeps its
+   old saved date). A folder read from two says so (joined).
    ============================================================ */
 (function (global) {
   'use strict';
@@ -93,7 +95,7 @@
   function children(id, driveId) {
     var out = [];
     function page(token) {
-      var q = { q: "'" + id + "' in parents and trashed = false", fields: 'nextPageToken,files(id,name,mimeType,size,modifiedTime,thumbnailLink)',
+      var q = { q: "'" + id + "' in parents and trashed = false", fields: 'nextPageToken,files(id,name,mimeType,size,createdTime,modifiedTime,thumbnailLink)',
         pageSize: '1000', supportsAllDrives: 'true', includeItemsFromAllDrives: 'true' };
       if (driveId) { q.corpora = 'drive'; q.driveId = driveId; }
       if (token) q.pageToken = token;
@@ -118,21 +120,22 @@
     return { next: function () { return list().then(function (xs) { return i < xs.length ? { value: xs[i++], done: false } : { value: undefined, done: true }; }); } };
   }
   function fileHandle(f, path) {
-    return { kind: 'file', name: f.name, _path: path, url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view',
-      meta: { size: f.size == null ? undefined : +f.size, modified: f.modifiedTime, thumb: f.thumbnailLink || undefined },
+    return { kind: 'file', name: f.name, id: f.id, _path: path, url: 'https://drive.google.com/file/d/' + encodeURIComponent(f.id) + '/view',
+      meta: { size: f.size == null ? undefined : +f.size, modified: f.modifiedTime, created: f.createdTime || undefined, thumb: f.thumbnailLink || undefined },
       getFile: function () {
         return get('/files/' + encodeURIComponent(f.id), { alt: 'media', supportsAllDrives: 'true' }).then(function (b) {
           return new File([b], f.name, { type: b.type, lastModified: Date.parse(f.modifiedTime) || Date.now() });
         });
       } };
   }
-  function dirHandle(name, path, list, id) {
+  /* joined: two folders in Drive are read as this one (folderOf) */
+  function dirHandle(name, path, list, id, joined) {
     var cache = null;
     var kids = function () { return cache || (cache = list().catch(function (e) { cache = null; throw e; })); };
     var find = function (n, kind) {
       return kids().then(function (xs) { var h = xs.filter(function (x) { return x.name === n && x.kind === kind; })[0]; if (!h) throw notFound(n); return h; });
     };
-    return { kind: 'directory', name: name, _path: path, url: id ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(id) : undefined,
+    return { kind: 'directory', name: name, id: id, joined: !!joined, _path: path, url: id ? 'https://drive.google.com/drive/folders/' + encodeURIComponent(id) : undefined,
       values: function () { return iterate(kids); },
       getDirectoryHandle: function (n) { return find(named(n), 'directory'); },
       getFileHandle: function (n) { return find(n, 'file'); } };
@@ -161,7 +164,7 @@
         });
         return out.map(function (o) { return o.dir ? folderOf(o.dir, path + '/' + o.dir.name, driveId) : fileHandle(o.file, path + '/' + o.file.name); });
       });
-    }, f.id);
+    }, f.id, !!(f.more && f.more.length));
   }
   var top = null;
   function root() {

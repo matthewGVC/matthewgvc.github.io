@@ -35,6 +35,9 @@
        is under Earlier files. stale() asks it first, and so does whatever draws the PDF's link. With no fresh
        folder, or no drive-rules.js (the TV page), every record counts.
 
+     GVC_STALE.added(doc, row) → is it the record of a file a person added and marked current? Its state is 'added': nobody can
+       say what it was made from, so it is never out of date, and it is never "not made".
+
      GVC_STALE.words(changes) → 'price, agents'
      GVC_STALE.UNSURE → what every page says of an 'untracked' piece: nothing tells whether it is current, so it is never called out of date
 
@@ -137,9 +140,15 @@
     return !isNaN(at) && !(at < Date.parse(fresh.since));
   }
 
+  /* the record of a file a person put in the folder and marked current (0076, job-page/add-files.js), this folder's */
+  function added(doc, row) {
+    return !!doc && !doc.built_from && !!doc.output && doc.output.via === 'added' && counts(doc, row);
+  }
+
   function stale(doc, row, opts) {
     opts = opts || {};
     var bf = doc && doc.built_from;
+    if (added(doc, row)) return { state: 'added', changes: [] };
     if (!bf || typeof bf !== 'object' || Array.isArray(bf) || !counts(doc, row)) return { state: opts.fileFound ? 'untracked' : 'none', changes: [] };
     var changes = [], add = function (field, label, was, now) { changes.push({ field: field, label: label, was: was, now: now }); };
     if (bf.v === 2) {
@@ -190,5 +199,5 @@
 
   var UNSURE = 'Saved by hand, so the workspace can\'t tell if it\'s still current. Check its facts before you send it.';
 
-  return { stale: stale, counts: counts, words: words, UNSURE: UNSURE };
+  return { stale: stale, counts: counts, added: added, words: words, UNSURE: UNSURE };
 });

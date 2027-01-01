@@ -203,8 +203,8 @@ function treeOf(abs, depth) {
 
 /* what the job page and the phone show without Drive: the folder's link, the newest 5 files of each kit
    piece with their links, the health notes and counts, the details doc. Names of allowed files only. */
-function richScan(abs, tree, r) {
-  const h = HEALTH.health(tree, { market: r.market, driveRoot: String(r.drive_folder || '').split('/')[0], isNew: false });
+function richScan(abs, tree, r, together) {
+  const h = HEALTH.health(tree, { market: r.market, driveRoot: String(r.drive_folder || '').split('/')[0], isNew: false, together });
   const pieces = {};
   HEALTH.KEYS.forEach(k => {
     const loose = f => f.path.indexOf('/') === -1 ? 1 : 0;   // a file loose at the top ranks after one in the piece's own folder
@@ -399,6 +399,9 @@ async function scanAll(o) {
   const log = (owner, id, field, oldV, newV) => Object.assign({ [owner]: id, at: now.toISOString(), field,
     old_value: oldV, new_value: newV, source: 'folder', run_id: run.id });
 
+  // files a person marked as one version (0076): together they are one current file, not two. Unreadable: each is judged by itself
+  let addedDocs = [];
+  try { addedDocs = (await client.select('documents', { 'output->>via': 'added' }, 'property_id,output')) || []; } catch (e) { /* as before */ }
   let devRows = null;
   try { devRows = await client.select('dev_projects'); } catch (e) { devRows = null; say('Folder rules not stored tonight: development rows unreadable (' + e.message + ').'); }
   for (const [table, owner] of [['properties', 'property_id'], ['pitches', 'pitch_id']]) {
@@ -415,7 +418,7 @@ async function scanAll(o) {
         const keep = {};
         CAND_KEYS.forEach(k => { if (r.scan && r.scan[k] !== undefined) keep[k] = r.scan[k]; });
         if (RULES.freshOf(r)) keep.fresh = r.scan.fresh;
-        patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4), r), keep);
+        patch.scan = Object.assign({ weeks: s.weeks, found: s.found, scannedAt: now.toISOString() }, richScan(abs, treeOf(abs, 4), r, HEALTH.togetherOf(addedDocs.filter(d => d.property_id === r.id))), keep);
         if (table === 'properties' && devRows && r.stage && r.asana_gid) {
           try { patch.scan.folderRule = folderRuleOf(r, devRows, o.driveRoot); } catch (e) { /* no rule this night */ }
         }

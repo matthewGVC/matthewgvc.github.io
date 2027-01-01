@@ -56,7 +56,7 @@
     var pieces = (row.scan && row.scan.pieces) || {};
     return KIT.realFiles(pieces[key], key).filter(function (f) { return !f.archived; });
   }
-  function madeHere(row, docs, tool) { return (docs || []).some(function (d) { return d.tool === tool && !!d.built_from && ST.counts(d, row); }); }
+  function madeHere(row, docs, tool) { return (docs || []).some(function (d) { return d.tool === tool && (ST.added(d, row) || (!!d.built_from && ST.counts(d, row))); }); }
   function stepsOf(row) {
     return ((row.asana && row.asana.checklist) || []).reduce(function (out, b) { return out.concat(b.steps || []); }, []);
   }

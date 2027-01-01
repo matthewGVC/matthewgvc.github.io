@@ -168,13 +168,15 @@
     else if (open) out.line = 'Waiting for the helper (asked ' + timeOf(open.asked_at) + (open.asked_name ? ' by ' + open.asked_name : '') + ')';
     else if (r) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
-    if (s.state !== 'stale' && s.state !== 'none') return out;
+    if (s.state !== 'stale' && s.state !== 'none' && s.state !== 'added') return out;
     if (!ctx.row.drive_folder) {
       out.line += '<div class="d" data-build-state="' + esc(tool) + '">Link the Drive folder so the helper can make it.</div>';
       return out;
     }
     var label = open ? (open.status === 'working' ? 'Making…' : 'Waiting for the helper') : s.state === 'stale' ? 'Update ' + (name || 'showsheet') : 'Make ' + (name || 'showsheet');
-    out.btn = '<button class="b sm primary" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + '>' + esc(label) + '</button>';
+    // a file a person added is replaced when one is made here: said before the press, by name
+    if (s.state === 'added') out.line += '<div class="d" data-build-moves="' + esc(tool) + '">' + esc('Making one here moves ' + addedFiles(doc).join(', ') + ' to Archive.') + '</div>';
+    out.btn = '<button class="b sm ' + (s.state === 'added' ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + '>' + esc(label) + '</button>';
     return out;
   }
 
@@ -191,6 +193,11 @@
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
   var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
   var TIDY = 'Old one not archived';   // an older version the desktop app couldn't move (leftLines), on its row
+  /* the names of the files a person added and marked current (0076): one version, whatever how many */
+  function addedFiles(doc) { var o = (doc && doc.output) || {}; return o.via === 'added' ? (Array.isArray(o.files) && o.files.length ? o.files.map(function (f) { return f.name; }) : [o.name]).filter(Boolean) : []; }
+  /* may this person say which file is current, here and now (add-files.js) */
+  function marking(ctx, tool) { return !!(JP.addFiles && JP.addFiles.may(ctx) && JP.drive.mode(ctx) === 'live' && JP.addFiles.tools(ctx).indexOf(tool) !== -1); }
+  function current_(s) { return s.state === 'fresh' || s.state === 'stale' || s.state === 'added'; }
   function untidy(ctx, out) { return !ctx.slim && !!out && Array.isArray(out.left) && out.left.length > 0; }
   function docOf(ctx, tool) {
     if (tool === 'showsheet') return ctx.doc || (ctx.docs || []).filter(function (d) { return d && d.tool === tool; })[0] || null;
@@ -266,20 +273,24 @@
     if (tool === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') return { lines: named ? piece('Once the job is sold') : '', act: '', url: null, at: 0, linked: false, made: false };
     var got = DRIVE_LINK.test(String((out && out.url) || '')) ? out.url : null;   // the PDF in Drive, if the helper wrote one
     var at = Date.parse((doc && doc.built_at) || (out && out.madeAt) || 0) || 0;   // the same date buildBits reads
-    if (out && (s.state === 'fresh' || s.state === 'stale')) {
+    if (out && s.state === 'added') {
+      var on = dayOf(ctx, out.madeAt || doc.built_at);
+      lines = piece(esc(['Added' + (on ? ' ' + on : '') + (out.by ? ' by ' + out.by : ''), extra].filter(Boolean).join(', ')), true);
+    } else if (out && (s.state === 'fresh' || s.state === 'stale')) {
       var when = dayOf(ctx, out.madeAt || doc.built_at), paper = String(out.paper || '').toUpperCase();
       lines = piece(esc(['Made' + (when ? ' ' + when : ''), paper === 'LETTER' ? 'Letter' : paper, out.via === 'print' ? 'printed by hand' : '', extra].filter(Boolean).join(', ')), true);
     } else if (named) lines = piece(s.state === 'none' ? 'Not made yet' : s.state === 'stale' ? 'Out of date' : 'On Drive');
     var why = reasonOf(s);
     if (s.state === 'untracked' && !ctx.docsUnread) lines += '<div class="d" data-piece-unsure="' + esc(tool) + '">' + esc(global.GVC_STALE.UNSURE) + '</div>';
+    var pick = s.state === 'untracked' && marking(ctx, tool) ? '<button class="b sm ghost" type="button" data-mark-piece="' + esc(tool) + '">Mark the current one</button>' : '';
     if (why) lines += '<div class="d" data-piece-why="' + esc(tool) + '">' + esc(why) + '</div>';
     // text the made PDF had no room for: said to everyone, as the PDF may be sent on
     var cut = out && (s.state === 'fresh' || s.state === 'stale') ? global.GVC_PIECEJOB.cutWords(doc, ctx.canAsk) : '';
     if (cut) lines += '<div class="d" data-piece-cut="' + esc(tool) + '">' + esc(cut) + '</div>';
-    var shown = !!out && (s.state === 'fresh' || s.state === 'stale');
+    var shown = !!out && current_(s);
     if (shown) lines += leftLines(ctx, tool, out);
     // the made PDF: Open and Copy Drive link, the same two buttons as the Marketing track's files, for everyone
-    var get = got && (s.state === 'fresh' || s.state === 'stale') && out.via !== 'print'
+    var get = got && current_(s) && out.via !== 'print'
       ? '<a class="b sm ghost" data-piece-get="' + esc(tool) + '" href="' + esc(got) + '" target="_blank" rel="noopener">' + ctx.I('arrow') + 'Open</a>' +
         '<button class="b sm ghost" type="button" data-piece-copy="' + esc(tool) + '" aria-label="Copy the ' + esc(name || tool) + '\'s Drive link">' + ctx.I('copy') + 'Copy link</button>' : '';
     if (HELPER_MAKES.indexOf(tool) !== -1) {
@@ -290,7 +301,7 @@
       // its own page, where the wording changes: Edit, for whoever may make it (no View: a tool opens for the owner only)
       var open = tool === 'showsheet' || !ctx.canAsk ? '' : '<a class="b sm ghost" data-piece="' + esc(tool) + '" href="' +
         esc(pieceHref(ctx, tool, s.state === 'stale')) + '">' + esc('Edit ' + name) + '</a>';
-      return { lines: lines + b.line, act: b.btn + get + open, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut, untidy: shown && untidy(ctx, out) };
+      return { lines: lines + b.line, act: b.btn + get + open + pick, url: got && get ? got : null, at: at, linked: !!get, made: lines.indexOf('data-piece-made') !== -1, cut: !!cut, untidy: shown && untidy(ctx, out) };
     }
     // the map: made by a person in Map Studio; a teammate gets the file or asks Matt
     var flags = { linked: !!get, made: lines.indexOf('data-piece-made') !== -1, url: got && get ? got : null, at: at, untidy: shown && untidy(ctx, out) };
@@ -374,6 +385,7 @@
         JP.drive.copy(url, 'Copied the Drive link.', el, b).then(function () { if (el) JP.drive.msgs.kit = el.textContent; });
       });
     });
+    host.querySelectorAll('[data-mark-piece]').forEach(function (b) { b.addEventListener('click', function () { JP.addFiles.open(ctx, b.dataset.markPiece); }); });
     restoreFocus(host);
   }
 
@@ -439,9 +451,9 @@
       var s = judgeTool(ctx, t, pieces, live), doc = s && docOf(ctx, t);
       // a file on Drive the workspace never recorded (made before it kept track) is not "Not made yet"
       // (unless it is the other tool's own file: the Just Sold card says nothing of the Just Listed one)
-      var others = cur && tools.some(function (o) { return o !== t && ((docOf(ctx, o) || {}).output || {}).name === cur.name; });
+      var others = cur && tools.some(function (o) { return o !== t && (((docOf(ctx, o) || {}).output || {}).name === cur.name || addedFiles(docOf(ctx, o)).indexOf(cur.name) !== -1); });
       if (s && s.state === 'none' && cur && !others && t !== 'postcard-sold') s = { state: 'untracked', changes: [] };
-      if (tools.length > 1 && (cur || (doc && doc.output && (s.state === 'fresh' || s.state === 'stale')))) named = true;
+      if (tools.length > 1 && (cur || (doc && doc.output && s && current_(s)))) named = true;
       return s;
     });
     tools.forEach(function (t, i) {
@@ -458,7 +470,7 @@
       if (b.cut) cutOff = true;
       if (b.untidy) messy = true;
       if (b.made) made = true;
-      if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'untracked') done = false;
+      if (!(t === 'postcard-sold' && !soldYet(ctx) && s.state === 'none') && s.state !== 'fresh' && s.state !== 'added' && s.state !== 'untracked') done = false;
     });
     if (!any) return null;
     if (cur && !linked) {
@@ -545,10 +557,23 @@
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
+  /* the files marked as one version count as one, and it is the one Open uses: a design file or the back of a card is not an older version, nor
+     the newest file. Looked for by name: last night's scan keeps no ids */
+  function oneVersion(ctx, pieces) {
+    var out = Object.assign({}, pieces), drop = {};
+    ['showsheet', 'brochure', 'postcard-listed', 'postcard-sold', 'signage'].forEach(function (t) {
+      var d = docOf(ctx, t), names = global.GVC_STALE && global.GVC_STALE.added(d, ctx.row) ? addedFiles(d) : [], key = t.replace(/-.*/, '');
+      if (names.length > 1 && (out[key] || []).some(function (f) { return !f.archived && f.name === d.output.name; })) names.forEach(function (n) { if (n !== d.output.name) (drop[key] = drop[key] || []).push(n); });
+    });
+    Object.keys(drop).forEach(function (key) { out[key] = out[key].filter(function (f) { return f.archived || drop[key].indexOf(f.name) === -1; }); });
+    return out;
+  }
+
   /* slots: the sections that open inside a row. A repaint passes none ({}): wire() then puts the ones already on the page back in place */
   function rowsHtml(pieces, ctx, live, slots) {
     var r = ctx.row, esc = ctx.esc, I = ctx.I;
     slots = slots || {};
+    pieces = oneVersion(ctx, pieces);
     var t = global.GVC_KIT.track({ kind: r.kind, market: r.market, pieces: pieces, checklist: (r.asana || {}).checklist, match: r.match, fresh: global.GVC_DRIVE_RULES.freshOf(r) });
     current = {};
     var by = {}, made = 0, steps = [];

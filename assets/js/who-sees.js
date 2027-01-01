@@ -53,6 +53,8 @@
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
                                                  (0055; it also lets the helper in)
+     markFiles    owner, admin, marketing, ops   say which files in a piece's folder are current (Add files on a listing's page), an ops manager in their own
+                                                 markets only: may_mark_files() (0076)
      fixErrors    owner, admin, marketing        claim and fix ANY Errors line: can_fix_errors() (0011). Dismiss is not this: whoever sees a line may dismiss it
      linkErrors   owner, admin, ops              link an Errors line to a job by hand: writes a job's links, so editFacts' rule (0028)
      addNote      owner, admin, marketing, ops, team   add a note to a job's log: "members add changes" policy (0034, not the shared sign-in)
@@ -100,6 +102,7 @@
     readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
     editJob: ['owner'], makePieces: ['owner'],
     folders: EDITORS,
+    markFiles: ['owner', 'admin', 'marketing', 'ops'],
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,
     addNote: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the calendar (0032): add_feedback() lets these add to any showing (a showing's own agents add to theirs: calendar-page.js);
@@ -145,7 +148,7 @@
   /* `market` is for folders (R11) and startDev (R12) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'markFiles') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }

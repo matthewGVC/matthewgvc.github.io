@@ -15,6 +15,8 @@
        "Showsheet - 200 E57 17A - 2026-12-31.pdf"; a PDF and its design file share a name; two of one kind are Front and Back
        where their names say so, else 1 and 2. main: the one Open uses (a PDF first, then the front or number 1).
 
+     GVC_FILE_MARKS.PIECES[tool] → { prefix, make, folder }: the pieces a file can be added to
+
    Nothing here reads or writes a file. Tests: scripts/test-file-marks.js
    ============================================================ */
 (function (global, factory) {
@@ -24,6 +26,16 @@
   if (node) module.exports = api; else global.GVC_FILE_MARKS = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (rules) {
   'use strict';
+
+  /* the pieces a file can be added to: the file name's first words, the folder's standard name, and every name it goes by. The same as
+     helper/pieces.js, which no page can read (scripts/test-file-marks.js holds the two together) */
+  var PIECES = {
+    showsheet: { prefix: 'Showsheet', make: 'Showsheet', folder: /^(showsheets?|show sheets?)$/i },
+    brochure: { prefix: 'Brochure', make: 'Brochure', folder: /^(brochure|brochures)$/i },
+    'postcard-listed': { prefix: 'Just Listed Postcard', make: 'Postcard', folder: /^(postcard|postcards)$/i },
+    'postcard-sold': { prefix: 'Just Sold Postcard', make: 'Postcard', folder: /^(postcard|postcards)$/i },
+    signage: { prefix: 'For Sale Sign', make: 'Signage', folder: /^(signage|signs)$/i }
+  };
 
   var TYPES = { st: 'street', street: 'st', ave: 'avenue', av: 'avenue', avenue: 'ave', rd: 'road', road: 'rd', dr: 'drive', drive: 'dr', ln: 'lane', lane: 'ln', ct: 'court', court: 'ct',
     pl: 'place', place: 'pl', blvd: 'boulevard', boulevard: 'blvd', ter: 'terrace', terr: 'terrace', terrace: 'ter', cir: 'circle', circle: 'cir', way: 'way', hwy: 'highway', highway: 'hwy', pkwy: 'parkway', parkway: 'pkwy' };
@@ -88,5 +100,5 @@
     return out.map(function (x) { return { id: x.id, was: x.was, name: x.name, main: x.main }; });
   }
 
-  return { held: held, newNames: newNames, withoutHome: withoutHome, ending: ending };
+  return { PIECES: PIECES, held: held, newNames: newNames, withoutHome: withoutHome, ending: ending };
 });

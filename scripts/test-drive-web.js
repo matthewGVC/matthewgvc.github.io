@@ -18,7 +18,7 @@ const FILES = {   // folder id → its children
   d1: [{ id: 'f1', name: 'ACTIVE LISTINGS & DEALS', mimeType: F }],
   f1: [{ id: 'f2', name: '1 Test St', mimeType: F }, { id: 'f9', name: '2 Test Ln.', mimeType: F }],
   f9: [{ id: 'g9', name: 'Floorplan', mimeType: F }],
-  g9: [{ id: 'g8', name: 'plan.png', mimeType: 'image/png', size: '3' }],
+  g9: [{ id: 'g8', name: 'plan.png', mimeType: 'image/png', size: '3', createdTime: '2026-12-30T10:00:00.000Z' }],
   f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'f6', name: 'Floorplan ', mimeType: F }, { id: 'f7', name: 'Offers ', mimeType: F }, { id: 'f8', name: 'Photos ', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
   f3: [{ id: 'r1', name: '1 Raw', mimeType: F }, { id: 'j1', name: '.DS_Store', mimeType: 'x', size: '1' }, { id: 'p1', name: 'a.jpg', mimeType: 'image/jpeg', size: '3', modifiedTime: '2026-11-01T10:00:00.000Z', thumbnailLink: 'https://lh3.googleusercontent.com/p1=s220' }],
   f6: [{ id: 'g1', name: 'plan.png', mimeType: 'image/png', size: '3', modifiedTime: '2026-11-02T10:00:00.000Z' }],
@@ -40,7 +40,7 @@ async function page(browser, who, token, server) {
   const p = await ctx.newPage();
   const asked = [];
   await p.route('https://www.googleapis.com/drive/v3/**', r => {
-    const u = new URL(r.request().url()); asked.push(u.pathname + (/thumbnailLink/.test(u.searchParams.get('fields') || '') ? ' +pic' : '') + (u.searchParams.get('q') ? ' ' + u.searchParams.get('q') : '') + (u.searchParams.get('alt') ? ' media' : ''));
+    const u = new URL(r.request().url()); asked.push(u.pathname + (/thumbnailLink/.test(u.searchParams.get('fields') || '') ? ' +pic' : '') + (/createdTime/.test(u.searchParams.get('fields') || '') ? ' +made' : '') + (u.searchParams.get('q') ? ' ' + u.searchParams.get('q') : '') + (u.searchParams.get('alt') ? ' media' : ''));
     if (r.request().headers().authorization !== 'Bearer tok') return r.fulfill({ status: 401, body: '{}' });
     if (u.pathname.endsWith('/drives')) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ drives: [{ id: 'd1', name: 'GVC - New York' }] }) });
     const one = u.pathname.match(/\/drives\/([^/]+)$/);
@@ -98,6 +98,11 @@ async function page(browser, who, token, server) {
   check('a folder inside both is one too, junk stays out, and a path saved with the space still opens', [
     await p.evaluate(() => GVC_DRIVE.listJob('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/1 Raw').then(x => x.map(f => f.name), e => e.message)), JSON.stringify(tree).includes('DS_Store'),
     await p.evaluate(() => GVC_DRIVE_WEB.root().then(r => r.getDirectoryHandle('GVC - New York')).then(d => d.getDirectoryHandle('ACTIVE LISTINGS & DEALS ')).then(d => d.name, e => e.message))], [['one.jpg', 'two.jpg'], false, 'ACTIVE LISTINGS & DEALS']);
+  // Add files (add-files.js): one piece's folder, each file by its Drive id
+  const pieceOf = (job, re) => p.evaluate(([j, re]) => GVC_DRIVE.pieceFolder(j, { folder: new RegExp(re, 'i'), held: n => /^\./.test(n) ? 'junk' : null, loose: () => true }).then(r => [r.state, r.id, (r.files || []).map(f => [f.id, f.name, f.url, f.created]), r.names, r.loose], e => e.message), ['GVC - New York/ACTIVE LISTINGS & DEALS/' + job, re]);
+  check('one folder of a job: its id, and its files with id, link and the day each came to Drive', await pieceOf('2 Test Ln', '^floorplan$'), ['one', 'g9', [['g8', 'plan.png', 'https://drive.google.com/file/d/g8/view', '2026-12-30T10:00:00.000Z']], null, 0]);
+  check('two folders that differ by a space at the end are never taken for one', (await pieceOf('1 Test St', '^photos$')).slice(0, 2), ['several', null]);
+  check('Google is asked when each file came to Drive', t.asked.some(a => / \+made/.test(a)), true);
   check('a paperwork file is refused before Google is asked', await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Contracts/contract.pdf').then(() => 'read', e => 'refused')), 'refused');
   check('a missing job folder is "broken", as with the local folder', await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/Gone St').then(t => t.broken)), true);
   check('Google is only ever asked to read', t.asked.every(a => !/POST|PATCH|DELETE/.test(a)), true);

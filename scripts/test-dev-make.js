@@ -151,7 +151,7 @@ function asana(o) {
 const ON = { on: true, markets: ['NJ', 'FL'], existing: false, privacy: 'private_to_team', templates: { house: { gid: '901', name: 'Sample House Template' }, building: { gid: '902', name: 'Sample Building Template' } } };
 let n = 0;
 const uid = () => '00000000-0000-4000-8000-' + String(++n).padStart(12, '0');
-const ask = r => Object.assign({ id: uid(), asked_by: 'u1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, confirmed_new: false,
+const ask = r => Object.assign({ id: uid(), asked_by: 'u1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, notices_ok: !!(r && r.start_on), confirmed_new: false,
   pipeline: [], listing_id: null, dev_project_id: null, status: 'waiting', step: null, sent_name: null, team_gid: null, job_gid: null, project_gid: null, sent_at: null, check_asked_at: null, checked_at: null, check_found: null,
   cleared_at: null, message: null, asked_name: 'James', asked_at: '2026-12-22T15:00:' + String(n % 60).padStart(2, '0') + 'Z' }, r);
 const dev = r => Object.assign({ id: uid(), slug: 's' + n, label: 'Sample', market: 'NJ', status: 'active', archived_at: null, facts: {}, drive_folder: null, folder_state: 'unlinked', asana_project_gid: null, house_listing_id: null, version: 1 }, r);
@@ -196,6 +196,17 @@ const only = (a, b) => a.sent.length - a.refused;
     check('...an admin, whatever their market: it goes on', (await may(M({ role: 'admin', market: null, markets: null })))[2], 1);
     { const w = world({ D: { dev_requests: [ask({ start_on: '2027-01-04', status: 'waiting', step: 'folder' })], members: M({ active: false }) } }), x = await w.run(); check('...one taken up again keeps how far it got, so its page and folder are not called unmade', [x.status, x.step], ['failed', 'folder']); }
     let n = 0; const late = await may(null, null, { onSelect: t => { if (t === 'members' && ++n === 2) throw new Error('down'); } }); check('...asked again right before Asana: unreadable, so no project is asked for', [late[0], late[1], late[3], n], ['failed', F.SAY.noRecords, 0, 2]);
+  }
+  /* ---------- nobody was told how many notices it could send (Matt, 2027-01-01) ---------- */
+  {
+    const go = async r => { const w = world({ D: { dev_requests: [ask(r)] } }), x = await w.run(); return { w, x, made: [w.D.dev_projects.length, tree(w.root).length === tree(world({}).root).length, w.a.sent.length] }; };
+    const un = await go({ start_on: '2027-02-01', notices_ok: false });
+    check('a start with a day and no second press: no page, no folder, no project, and it says to reload', [un.x.status, un.made, /^The page has to say first how many Asana notices .*Nothing was made\. Reload the page, then try again\.$/.test(un.x.message)], ['failed', [0, true, 0], true]);
+    check('...the mark missing altogether, or not exactly true: the same', [(await go({ start_on: '2027-02-01', notices_ok: undefined })).made[2], (await go({ start_on: '2027-02-01', notices_ok: 'yes' })).made[2]], [0, 0]);
+    un.x.status = 'waiting'; un.x.notices_ok = true; un.x.message = null; await un.w.run(); check('...tried again with the second press: it is made, once', [un.w.D.dev_projects.length, un.w.a.sent.length], [1, 1]);
+    check('a start with no day copies nothing, so it needs no mark', (await go({ start_on: null, notices_ok: false })).x.status, 'done');
+    const w = world({ D: { dev_projects: [dev({ label: '12 Sample St', facts: { kind: 'sfh', homes: 1 } })], dev_requests: [] } }); w.D.dev_requests.push(ask({ ask: 'project', kind: null, dev_project_id: w.D.dev_projects[0].id, start_on: '2027-02-01', notices_ok: false })); const x = await w.run();
+    check('Make its Asana project without it: nothing is asked of Asana', [x.status, /^The page has to say first/.test(x.message), w.a.sent.length], ['failed', true, 0]);
   }
   /* ---------- 3. the rules the page and the app share ---------- */
   {

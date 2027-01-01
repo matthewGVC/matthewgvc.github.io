@@ -20,7 +20,7 @@ refuses a write with no `tells`. So a new write to Asana, or a new email, has to
 - **Scripts** (`chunk`, `fit`; the `*-prove.js` files use `proof`, with the most writes the file can make) share that hour. A part over 50 by itself is refused without stopping the app.
 - **Which queued changes are the app's:** only a `step` row with nobody in `asked_by`. Every other row comes from a person's save, even one with no name on it.
 - **The one exception** is starting a development, which copies a template with up to 156 task notices: `EXCEPT` in `notices.js`. Set it to `false` and that press is refused before
-  anything is made.
+  anything is made. It also needs the person's yes: the page says first how many notices and to whom, and `refusedPress(what, agreed)` refuses unless the ask carries the mark of its second button (`start-a-development.md`).
 - A refusal carries `notSent`. A `catch` around a write checks that first, so nobody is told "it may have been sent" when nothing was. `held` means it waits for Matt: put the work back.
 - If the count can't be reached or the followers can't be read, the app's own work waits. A person's press goes on.
 - Not covered: campaigns made in MailerLite, and what Claude does through its own Asana or Gmail connection.

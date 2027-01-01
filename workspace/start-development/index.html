@@ -65,7 +65,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
   var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], lost = '', there = {};
-  var f = null, req = null, slug = '', busy = false, err = '', year = {}, timer = null, readWait = null, joined = false;
+  var f = null, req = null, slug = '', busy = false, err = '', year = {}, timer = null, readWait = null, joined = false, warned = null;
 
   function gate(title, text, button) {
     ['dsForm', 'dsAsk', 'dsList', 'dsIntro'].forEach(function (k) { $(k).hidden = true; });
@@ -144,6 +144,7 @@
     readThere();
     var v = look(), w = why(v), h = sayHtml(v);
     if (h !== was) { $('dsSay').innerHTML = h; was = h; }
+    if (warned) { warned.close(); warned = null; }   // what it was about has changed
     $('dsPromise').innerHTML = F.promise(form()).map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
     $('dsWhy').textContent = F.tidy(f.address) || f.from ? w : '';   // picked from the pipeline: say what is still missing, even with no address yet
     $('dsGo').disabled = !!(busy || v.stop || w || (me && me.preview));
@@ -250,18 +251,30 @@
     $('dsAsk').addEventListener('click', function (e) {
       var b = e.target.closest('[data-press]');
       if (!b || busy || (me && me.preview) || !own(req)) return;
-      busy = true; err = ''; paintAsk();
-      ASK.press(b.dataset.press, req.id).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
-        .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
+      if (b.dataset.press !== 'retry' || !req.start_on) return pressed(b.dataset.press);
+      // it copies Asana's template again, and may be somebody else's ask by now: said again
+      ASK.warn({ after: b.closest('.ds-acts'), kind: req.kind, go: 'Yes, try again', yes: function () { pressed('retry', true); }, no: function () { var r = $('dsAsk').querySelector('[data-press="retry"]'); if (r) r.focus(); } });
     });
+    function pressed(what, agreed) {
+      if (busy) return;
+      busy = true; err = ''; paintAsk();
+      ASK.press(what, req.id, agreed).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
+        .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
+    }
   }
   function go() {
     var v = look();
     if (busy || !mayStart() || (me && me.preview) || v.stop || why(v) || onHere().indexOf(f.market) === -1) return;
     err = F.yearFirst(year, 'devStart', [['Construction starts', form().startOn]], GVC_ASANA_FIX.nyDay(Date.now()), 'Start the development'); if (err) return refresh();
-    busy = true; err = ''; refresh();
+    err = ''; refresh();
     var x = form(); if (v.house) x.listingId = v.house.id;
-    ASK.send(x).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
+    if (!x.startOn) return send(x);   // no day, no Asana project: nobody is told anything
+    warned = ASK.warn({ after: $('dsGo').closest('.ds-end'), kind: x.kind, go: 'Yes, start it', yes: function () { warned = null; send(x, true); }, no: function () { warned = null; $('dsGo').focus(); } });
+  }
+  function send(x, agreed) {
+    if (busy) return;
+    busy = true; err = ''; refresh();
+    ASK.send(x, agreed).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
   }
 
   function load() {

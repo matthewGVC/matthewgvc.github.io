@@ -40,6 +40,10 @@ const ago = ms => new Date(Date.now() - ms).toISOString();
 const ask = r => Object.assign({ id: 'a1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Madeup', homes: 1, units: null, start_on: null, confirmed_new: false, pipeline: [], listing_id: null, dev_project_id: null,
   status: 'waiting', step: null, sent_at: null, job_gid: null, project_gid: null, check_asked_at: null, checked_at: null, check_found: null, message: null, asked_at: ago(1000), asked_name: 'James Huber' }, r);
 
+const NOTICES = x => Object.assign({ kind: 'start-dev-notices', ok: true, checked_at: new Date().toISOString(), detail: JSON.stringify({ t: 'x', house: { n: 103, who: [['Sample Person', 61], ['Another Person', 35], ['Third Person', 7]] }, building: null }) }, x);
+const warned = p => p.waitForSelector('[data-warn="yes"]');
+const yes = async p => { await warned(p); await p.waitForTimeout(750); await p.click('[data-warn="yes"]'); };   // the button doesn't take the second half of a double press
+
 async function open(browser, o) {
   o = o || {};
   const ctx = await browser.newContext({ viewport: o.phone ? { width: 390, height: 844 } : { width: 1280, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 });
@@ -52,6 +56,7 @@ async function open(browser, o) {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), post = r.request().method() === 'POST', q = decodeURIComponent(u.search);
     if (!post) t.reads.push(table + q);
     if (table === 'members') return json(r, 200, [o.who || JAMES]);
+    if (table === 'sync_state' && /start-dev-notices/.test(q)) return o.slow ? setTimeout(() => json(r, 200, [NOTICES()]), o.slow) : json(r, 200, o.notices === undefined ? [NOTICES()] : o.notices);
     if (table === 'sync_state' && /start-dev/.test(q)) return json(r, 200, o.sw === null ? [] : [{ kind: 'start-dev', ok: true, detail: o.sw || 'on:NJ,FL', checked_at: o.swAt || new Date().toISOString() }]);
     if (table === 'dev_projects' && o.dev) return json(r, 200, [Object.assign({ id: 'd9', slug: '12-sample-st', label: '12 Sample St', market: 'NJ', status: 'active', version: 3, archived_at: null, asana_project_gid: null, house_listing_id: null, facts: { kind: 'sfh', town: 'Madeup' }, overview: {}, milestones: [], match: [] }, o.dev)]);
     if (table === 'dev_projects') return json(r, 200, /select=slug/.test(q) ? [{ slug: '12-sample-st' }] : DEVS);
@@ -64,7 +69,7 @@ async function open(browser, o) {
     }
     if (table === 'dev_requests') { const id = u.searchParams.get('id'), of = u.searchParams.get('dev_project_id'); if (of) return json(r, 200, t.asks.filter(a => 'eq.' + a.dev_project_id === of)); if (u.searchParams.get('status') === 'eq.done') return json(r, 200, t.asks.filter(a => a.status === 'done')); return json(r, 200, id ? t.asks.filter(a => 'eq.' + a.id === id) : t.asks.filter(a => /waiting|working|failed/.test(a.status))); }
     if (/_dev_request$/.test(table)) {
-      t.calls.push([table, JSON.parse(r.request().postData()).p_id]);
+      { const b = JSON.parse(r.request().postData()); t.calls.push([table, b.p_id].concat('p_notices_ok' in b ? [b.p_notices_ok] : [])); }
       const a = t.asks[0];
       if (table === 'check_dev_request') a.check_asked_at = new Date().toISOString();
       if (table === 'retry_dev_request') Object.assign(a, { status: 'waiting', step: null, message: null, sent_at: null });
@@ -160,7 +165,7 @@ const FINE = { wide: false, small: [], narrow: [] };
     await p.click('#dsGo'); check('...and its yes with it: asked again, nothing sent', [/^Is the year right\?/.test(await text(p, '#dsErr')), t.sent.length], [true, 0]);
   }
   await p.fill('#dsDate', '2027-03-01'); check('the question goes as the day is changed', await text(p, '#dsErr'), '');
-  check('with a date: the project too, and the email', [await off(p, '#dsGo'), await text(p, '#dsPromise')], [false, 'This makes its page, its Drive folder and its Asana project. Asana may email people.']);
+  check('with a date: the project too, and the email', [await off(p, '#dsGo'), await text(p, '#dsPromise')], [false, 'This makes its page, its Drive folder and its Asana project. You’ll see how many Asana notices that could send before it starts.']);
   await shot(t, '03-form-with-date');
   await p.click('#dsMarket [data-v="NJ"]');
   check('back to New Jersey: a house again', await text(p, '#dsKind [aria-pressed="true"]'), 'One house');
@@ -303,9 +308,48 @@ const FINE = { wide: false, small: [], narrow: [] };
   Object.assign(t.asks[0], { status: 'done', project_gid: '9', dev_project_id: 'x', checked_at: new Date(Date.now() + 1000).toISOString() }); await p.waitForTimeout(300);
   check('found: done', await text(p, '.ds-title'), '12 Sample St is ready');
   await t.ctx.close();
-  t = await open(browser, { asks: [stopped()], q: '?ask=a1' }); await t.page.click('[data-press="retry"]'); await t.page.waitForTimeout(150);
+  t = await open(browser, { asks: [stopped({ start_on: null })], q: '?ask=a1' }); await t.page.click('[data-press="retry"]'); await t.page.waitForTimeout(150);
   check('Try again: one call, waiting', [t.calls, await t.page.$eval('#dsAsk', e => e.dataset.state)], [[['retry_dev_request', 'a1']], 'waiting']);
   await t.ctx.close();
+  // one with a day copies the template again: said again first
+  t = await open(browser, { asks: [stopped({ start_on: '2027-03-01' })], q: '?ask=a1' }); await t.page.click('[data-press="retry"]'); await warned(t.page);
+  check('Try again with a day: the warning first, nothing pressed', [t.calls, await vis(t.page, '[data-press="retry"]'), /up to about 110 Asana notices/.test(await text(t.page, '.ds-warn'))], [[], false, true]);
+  await shot(t, '23-try-again-warning'); await t.page.click('[data-warn="no"]');
+  check('Go back: the button is there again with the focus, and nothing pressed', [t.calls, await t.page.evaluate(() => document.activeElement.dataset.press), await t.page.$('.ds-warn') === null], [[], 'retry', true]);
+  await t.page.click('[data-press="retry"]'); await yes(t.page); await t.page.waitForTimeout(150); check('its second button: one call, with the mark', t.calls, [['retry_dev_request', 'a1', true]]); await t.ctx.close();
+
+  /* ---------- the warning before a start with a day ---------- */
+  {
+    const fill = async x => { await x.page.fill('#dsAddress', '12 Sample St'); await x.page.fill('#dsTown', 'Madeup'); await x.page.click('#dsStart [data-v="yes"]'); await x.page.fill('#dsDate', '2027-03-01'); await settle(x.page); };
+    t = await open(browser); p = t.page; await fill(t); await p.dblclick('#dsGo'); await warned(p);
+    check('the first press, even a double one: nothing is sent', [t.sent, await vis(p, '#dsGo')], [[], false]);
+    check('how many, who, that it is an estimate, and what each button does', (await p.$eval('.ds-warn', e => e.innerText)).split(/\n+/).map(x => x.trim()).filter(Boolean), ['This could send up to about 110 Asana notices', 'Sample Person', 'up to 70', 'Another Person', 'up to 35', 'Third Person', 'up to 7',
+      'Asana copies its template, and may tell people about each task in it. This is an estimate, counted from the last development made from the same template.', 'Some may come as emails too, depending on each person’s Asana settings.', 'Go back', 'Yes, start it']);
+    await shot(t, '40-warning');
+    check('the focus is on what it says, not on the yes', [await p.evaluate(() => document.activeElement.tagName)], ['H3']);
+    
+    await t.ctx.close();
+    t = await open(browser); p = t.page; await fill(t); await p.click('#dsGo'); await p.evaluate(() => new Promise(go => { const look = () => { const b = document.querySelector('[data-warn="yes"]'); if (b) { b.click(); go(); } else setTimeout(look, 5); }; look(); })); await p.waitForTimeout(150);
+    check('a press in the same moment it appears is not a yes', [t.sent.length, await vis(p, '[data-warn="yes"]')], [0, true]);
+    await p.keyboard.press('Escape'); check('Escape: back to the button, nothing sent', [t.sent.length, await vis(p, '#dsGo'), await p.evaluate(() => document.activeElement.id)], [0, true, 'dsGo']);
+    await p.click('#dsGo'); await warned(p); await p.fill('#dsTown', 'Another town'); check('something changed: the warning goes, and has to be read again', [await p.$('.ds-warn') === null, await vis(p, '#dsGo'), t.sent.length], [true, true, 0]);
+    await p.click('#dsGo'); await warned(p); await p.reload({ waitUntil: 'load' }); await p.waitForTimeout(400); check('the page loaded again: nothing sent', [t.sent.length, await p.$('.ds-warn') === null], [0, true]);
+    await fill(t); await p.click('#dsGo'); await warned(p); await p.waitForTimeout(750); await p.evaluate(() => { const b = document.querySelector('[data-warn="yes"]'); b.click(); b.click(); }); await p.waitForSelector('#dsAsk .ds-title');
+    check('the second button, pressed twice: one ask, with the mark', [t.sent.length, t.sent[0].notices_ok, t.sent[0].start_on], [1, true, '2027-03-01']); await t.ctx.close();
+    for (const [n, x] of [['never counted', []], ['over a week old', [NOTICES({ checked_at: ago(8 * 864e5) })]], ['one that can\'t be read', [NOTICES({ detail: 'x' })]], ['the last look failed', [NOTICES({ ok: false })]]]) {
+      t = await open(browser, { notices: x }); await fill(t); await t.page.click('#dsGo'); await warned(t.page); const w = await text(t.page, '.ds-warn');
+      check('the count ' + n + ': it says so, with no number', [/couldn’t be counted/.test(w), /\d/.test(w)], [true, false]); if (!x.length) await shot(t, '41-warning-not-counted'); await t.ctx.close();
+    }
+    t = await open(browser); await fill(t); await t.page.click('#dsKind [data-v="building"]'); await t.page.fill('#dsName', 'Sample Court').catch(() => {}); await settle(t.page); await t.page.click('#dsGo'); await warned(t.page);
+    check('a building, when only the house template was counted: not the house\'s number', [/couldn’t be counted/.test(await text(t.page, '.ds-warn')), /\d/.test(await text(t.page, '.ds-warn'))], [true, false]); await t.ctx.close();
+    t = await open(browser, { slow: 900 }); await fill(t); await t.page.click('#dsGo'); await t.page.waitForTimeout(200);
+    check('while it is being counted: it says so, and there is no yes', [/Checking how many/.test(await text(t.page, '.ds-warn')), await t.page.$('[data-warn="yes"]') === null, t.sent.length], [true, true, 0]); await t.ctx.close();
+    t = await open(browser, { phone: true }); await fill(t); await t.page.click('#dsGo'); await warned(t.page); await t.page.waitForTimeout(700);
+    if (SHOTS) await t.page.screenshot({ path: path.join(SHOTS, '40-warning-phone-as-seen.png') });
+    check('on a phone: nothing wider than it, both buttons a finger\'s size and in view', await t.page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll('.ds-warn .b')].every(e => { const b = e.getBoundingClientRect(); return b.height >= 43.5 && b.top >= 0 && b.bottom <= innerHeight - 56; })]), [false, true]); await t.ctx.close();
+    t = await open(browser); await t.page.fill('#dsAddress', '12 Sample St'); await t.page.fill('#dsTown', 'Madeup'); await settle(t.page); await t.page.click('#dsGo'); await t.page.waitForSelector('#dsAsk .ds-title');
+    check('no day: no Asana project, so no warning and no mark', [t.sent.length, 'notices_ok' in t.sent[0]], [1, false]); await t.ctx.close();
+  }
   t = await open(browser, { asks: [stopped()], q: '?ask=a1', sw: 'on:FL' });
   check('no Try again where it is switched off, but it can be put away', await t.page.$$eval('[data-press]', x => x.map(b => b.innerText)), ['Put this away']); await t.ctx.close();
   t = await open(browser, { asks: [stopped()], q: '?ask=a1' }); await t.page.click('[data-press="away"]'); await t.page.waitForTimeout(200);
@@ -343,7 +387,7 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('its line: what it is, then the town and the state, with no dot between them', (await p.$eval('.hd .sub', e => e.textContent)).replace(/\s+/g, ' ').trim(), 'House in Madeup, New Jersey');
     await shot(t, '30-development-page-offered');
     await p.click('#dpOpen');
-    check('it asks for the day alone, and says Asana may email', [await p.$$eval('#devProjHost input', x => x.length), await off(p, '#dpGo'), await text(p, '#dpNote')], [1, true, 'This makes its Asana project from the template. Asana may email people.']);
+    check('it asks for the day alone, and says Asana may email', [await p.$$eval('#devProjHost input', x => x.length), await off(p, '#dpGo'), await text(p, '#dpNote')], [1, true, 'This makes its Asana project from the template. You’ll see how many Asana notices that could send before it starts.']);
     await p.fill('#dpDate', '2047-03-01');
     check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
     await p.fill('#dpDate', '2026-03-01'); await p.dblclick('#dpGo');
@@ -358,9 +402,13 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('the page read again: the same', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo')], ['2027-03-01', false]);
     { const wide = p.viewportSize(); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); const thin = await p.inputValue('#dpDate').catch(() => null); await p.setViewportSize(wide); await p.waitForTimeout(400);
       check('narrowed to a phone\'s width and back: the form and its day stay', [thin, await p.inputValue('#dpDate').catch(() => null)], ['2027-03-01', '2027-03-01']); }
-    await p.evaluate(() => { document.querySelector('#dpGo').click(); GVC_JP.redraw(); }); await p.waitForSelector('#devProjHost[data-ask]');
+    await p.dblclick('#dpGo'); await warned(p); await shot(t, '42-development-page-warning');
+    check('the warning first: nothing sent', [t.sent.length, await vis(p, '#dpGo'), /up to about 110 Asana notices/.test(await text(p, '.ds-warn'))], [0, false, true]);
+    await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200); check('the page drawn again: the warning stays', [await vis(p, '[data-warn="yes"]'), t.sent.length], [true, 0]);
+    await p.fill('#dpDate', '2027-03-02'); check('another day: it goes', [await p.$('.ds-warn') === null, await vis(p, '#dpGo')], [true, true]); await p.fill('#dpDate', '2027-03-01'); await p.click('#dpGo'); await warned(p); await p.waitForTimeout(750);
+    await p.evaluate(() => { const b = document.querySelector('[data-warn="yes"]'); b.click(); b.click(); GVC_JP.redraw(); }); await p.waitForSelector('#devProjHost[data-ask]');
     await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200); check('drawn again as it is sent, and after: how it is going, never the button again', [await btn(t), await p.$('#devProjHost[data-ask]') !== null], [false, true]);
-    check('one ask, naming the development and the day', t.sent, [{ ask: 'project', market: 'NJ', dev_project_id: 'd9', start_on: '2027-03-01', name: '12 Sample St' }]);
+    check('one ask, naming the development and the day', t.sent, [{ ask: 'project', market: 'NJ', dev_project_id: 'd9', start_on: '2027-03-01', name: '12 Sample St', notices_ok: true }]);
     check('and how it is going, in its place', [await vis(p, '#dpOpen'), /This starts in about a minute/.test(await text(p, '#devProjHost'))], [false, true]);
     Object.assign(t.asks[0], { status: 'working', step: 'making', sent_at: ago(1000) }); await p.waitForFunction(() => /Being made|You can leave this page/.test(document.getElementById('devProjHost').innerText));
     await shot(t, '32-development-page-being-made');
@@ -376,8 +424,12 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('a stopped one put away elsewhere: the page read again offers it afresh', [before, await btn(t), t.errors], [[false, true], true, []]); await t.ctx.close();
     t = await open(browser, mine({ asks: [ask({ id: 'd9', status: 'failed', step: 'folder', dev_project_id: 'd9', message: 'x' })] }));
     check('one not finished being started: sent to where it is finished', [await btn(t), await text(t.page, '#devProjHost'), await t.page.$eval('#devProjHost a', a => a.getAttribute('href'))], [false, 'This development isn’t finished being started. See how it is going', '../start-development/?ask=d9']); await t.ctx.close();
-    t = await open(browser, mine({ asks: [made], refuse: [400, 'may have been made'] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await t.page.waitForTimeout(200);
+    t = await open(browser, mine({ asks: [made], refuse: [400, 'may have been made'] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await yes(t.page); await t.page.waitForTimeout(200);
     check('refused by the database: said in words, and nothing lost', [/may already have been made/.test(await text(t.page, '#dpErr')), await t.page.$eval('#dpDate', e => e.value)], [true, '2027-03-01']); await t.ctx.close();
+    t = await open(browser, mine({ asks: [proj({ status: 'failed', step: 'ready', message: 'x' }), made] })); await t.page.click('[data-press="retry"]'); await warned(t.page); const first = t.calls.length; await yes(t.page); await t.page.waitForTimeout(200);
+    check('Try again here: the warning, then one call with the mark', [first, t.calls], [0, [['retry_dev_request', 'p1', true]]]); await t.ctx.close();
+    t = await open(browser, mine({ dev: { slug: 'sample-place', facts: {} }, asks: [made] })); await t.page.click('#dpOpen'); await t.page.fill('#dpDate', '2027-03-01'); await t.page.click('#dpGo'); await warned(t.page);
+    check('nothing says if it is a house or a building: no number', [/couldn’t be counted/.test(await text(t.page, '.ds-warn')), /\d/.test(await text(t.page, '.ds-warn'))], [true, false]); await t.ctx.close();
     t = await open(browser, mine({ who: MATT, viewas: 'ops-nj-fl', asks: [made] }));
     check('View as: drawn, disabled, and it says so', [await off(t.page, '#dpOpen'), /Preview only/.test(await text(t.page, '#devProjHost'))], [true, true]); await t.ctx.close();
     t = await open(browser, mine({ phone: true, asks: [made] })); await t.page.click('#dpOpen');

@@ -75,7 +75,8 @@ async function told(req, read) {
 }
 
 /* why a template may not be copied now, or null */
-const refusedPress = what => (EXCEPT[what] ? null : tooMany(EXCEPT_MOST));
+const UNWARNED = 'The page has to say first how many Asana notices this could send. Nothing was made. Reload the page, then try again.';
+const refusedPress = (what, agreed) => (!EXCEPT[what] ? tooMany(EXCEPT_MOST) : agreed === true ? null : refuse(UNWARNED));   // agreed: the second button's mark, notices_ok on the ask (Matt, 2027-01-01)
 
 function press(what, o) {
   const times = (o && o.times) || 1, extra = (o && o.extra) || 0;
@@ -83,7 +84,7 @@ function press(what, o) {
   return async (req, read) => {
     if (/^\/project_templates\/\d+\/instantiateProject/.test(String(req.path))) {
       if (!Object.prototype.hasOwnProperty.call(EXCEPT, what)) throw NOBODY();
-      if (refusedPress(what)) throw refusedPress(what);
+      if (refusedPress(what, true)) throw refusedPress(what, true);   // whether the person was warned is asked before this (dev-make.js)
       log('a press, ' + what + ': up to ' + EXCEPT_MOST + ' (the one exception)');
       return;
     }

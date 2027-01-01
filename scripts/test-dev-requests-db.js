@@ -230,6 +230,9 @@ const D = 'gvcrealestateteam.com';
     await db.query("update public.dev_requests set status = 'cleared' where id = $1", [other.id]);
     check('...but not once that is cleared', await fn('opsnj', 'retry_dev_request', i), true);
     { const k = await put('failed', 'folder'), by = async () => (await q('select asked_by, asked_name, status from public.dev_requests where id = $1', [k]))[0], was = await by(); await fn('admin', 'retry_dev_request', k); const r = await by(); check('Try again is the ask of whoever pressed it', [was.asked_by === id.opsnj, r.asked_by === id.admin, r.asked_name, r.status], [true, true, 'admin', 'waiting']); await db.query('delete from public.dev_requests where id = $1', [k]); }
+    { const mark = async (sql, set) => { const k = await put('failed', 'folder', { notices_ok: set }); await as('opsnj', sql, [k]); return (await q('select notices_ok from public.dev_requests where id = $1', [k]))[0].notices_ok; };
+      check('Try again sets the mark afresh: an old page never carries the last yes over', [await mark('select public.retry_dev_request(p_id => $1)', true), await mark('select public.retry_dev_request(p_id => $1, p_notices_ok => true)', false), await mark('select public.retry_dev_request(p_id => $1, p_notices_ok => null)', true)], [false, true, false]);
+      check('a new ask says no unless the page says yes', [(await ask('matt', { address: '77 Sample St', name: '77 Sample St' })).notices_ok, (await ask('matt', { address: '78 Sample St', name: '78 Sample St', notices_ok: true })).notices_ok], [false, true]); }
     check('an id nobody has', [await fn('matt', 'retry_dev_request', D1), await fn('matt', 'check_dev_request', D1), await fn('matt', 'clear_dev_request', D1)], [NO, NO, NO]);
 
     i = await put('failed', 'sending');
@@ -279,6 +282,11 @@ const D = 'gvcrealestateteam.com';
     const undo = fs.readFileSync(path.join(UNDO, file.slice(0, 4) + '_undo.sql'), 'utf8');
     await wipe(); await ask('matt');
     let err = null;
+    {   // the mark of the second button (*_start_warning.sql)
+      const mark = files.find(f => /_start_warning\.sql$/.test(f)), un = fs.readFileSync(path.join(UNDO, mark.slice(0, 4) + '_undo.sql'), 'utf8'), has = async () => (await q("select (select count(*)::int from information_schema.columns where table_name = 'dev_requests' and column_name = 'notices_ok') c, (select array_agg(pg_get_function_identity_arguments(oid)) from pg_proc where proname = 'retry_dev_request') f"))[0];
+      const before = await has(); await db.exec(un); await db.exec(un); const gone = await has(); await db.exec(sqlOf(mark)); const back = await has(); await db.exec(un);
+      check('the mark\'s own undo, twice, and the migration again: one function each time', [before, gone, back], [{ c: 1, f: ['p_id uuid, p_notices_ok boolean'] }, { c: 0, f: ['p_id uuid'] }, { c: 1, f: ['p_id uuid, p_notices_ok boolean'] }]);
+    }
     await db.exec(fs.readFileSync(path.join(UNDO, '0073_undo.sql'), 'utf8'));   // the later table that leans on may_start_dev goes first
     try { await db.exec(undo); await db.exec(undo); } catch (e) { err = e.message; }
     const left = await q("select (select count(*)::int from pg_proc where proname in ('retry_dev_request','check_dev_request','clear_dev_request','put_away_dev_request','dev_requests_stamp','dev_requests_guard','may_start_dev','link_dev_project')) f, to_regclass('public.dev_requests') t, (select count(*)::int from public.dev_projects) d");

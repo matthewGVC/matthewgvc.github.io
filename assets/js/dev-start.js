@@ -23,6 +23,9 @@
                                          development is done (done: those rows); one that may have made a project always stays
      GVC_DEV_START.stateOf(req, o)       everything the page draws for a request (below); o = { now, owner, mine: they asked for it, away: Matt's
                                          computer isn't running, behind: another is being made, since: when it was last sent, in ms }
+     GVC_DEV_START.noticesOf(row, kind, now)  sync_state's `start-dev-notices` row (helper/dev-notices.js) for what is being started: { n, who: [[name, n]] }, or null when it
+                                         isn't known or is over a week old
+     GVC_DEV_START.warning(count)        what is said before a start that copies Asana's template: { title, lines }; with no count it says so, and no number
      GVC_DEV_START.SAY                   the sentences the app stops with
 
    Loads in the browser (window.GVC_DEV_START) and in Node (require). Needs address-aliases.js, places.js, markets.js, naming.js,
@@ -43,7 +46,7 @@
   function DA() { return inNode ? require('./dev-addresses.js') : global.GVC_DEV_ADDRESSES; }
 
   var KINDS = [{ id: 'house', label: 'One house' }, { id: 'two', label: 'Two houses on one lot' }, { id: 'building', label: 'A building' }];
-  var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000, SOON_MS = 90 * 1000;
+  var SWITCH_KIND = 'start-dev', FRESH_MS = 15 * 60 * 1000, NOTICES_MS = 7 * 864e5, SLOW_MS = 2 * 60 * 1000, CLEAR_MS = 60 * 60 * 1000, SOON_MS = 90 * 1000;
   var LISTING_COLS = 'id,slug,label,stage,side,market,version,dev_project_id,place_id,drive_folder,folder_state,address:core->>address,unit:core->>unit,city:core->>city,section:asana->>section,gone:asana->>gone';
   var LISTING_CAP = 200;
 
@@ -302,10 +305,25 @@
       });
     });
   }
+  /* ---------- the notices Asana could send ---------- */
+  function noticesOf(row, kind, now) {
+    var clock = now == null ? Date.now() : +new Date(now), at = row ? Date.parse(row.checked_at) : NaN, d = null;
+    if (!row || row.ok !== true || !(Math.abs(clock - at) < NOTICES_MS)) return null;
+    try { d = JSON.parse(row.detail)[kind === 'two' ? 'house' : kind]; } catch (e) { return null; }
+    if (!d || !(d.n > 0) || !Array.isArray(d.who) || !d.who.length) return null;
+    return { n: d.n, who: d.who.filter(function (w) { return Array.isArray(w) && tidy(w[0]) && w[1] > 0; }) };
+  }
+  function about(n) { return n <= 10 ? n : n <= 50 ? Math.ceil(n / 5) * 5 : Math.ceil(n / 10) * 10; }   // up, never down: it is a ceiling
+  function warning(c) {
+    var mail = 'Some may come as emails too, depending on each person’s Asana settings.';
+    if (!c) return { title: 'This could send a lot of Asana notices', lines: ['How many, and to whom, couldn’t be counted. Asana may tell people about every task in its template.', mail] };
+    return { title: 'This could send up to about ' + about(c.n) + ' Asana notices', who: c.who.map(function (w) { return [tidy(w[0]), 'up to ' + about(w[1])]; }),
+      lines: ['Asana copies its template, and may tell people about each task in it. This is an estimate, counted from the last development made from the same template.', mail] };
+  }
   /* what the button will do, said above it */
-  function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'Asana may email people.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
+  function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'You’ll see how many Asana notices that could send before it starts.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
   return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
     wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
-    mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise };
+    mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise, NOTICE_KIND: 'start-dev-notices', noticesOf: noticesOf, warning: warning };
 });

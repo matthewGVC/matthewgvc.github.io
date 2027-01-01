@@ -282,7 +282,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const failRow = db.T.changes.find(c => c.property_id === 'p-h1');
     check('fixNames: a failure is logged', [r, failRow && failRow.source, failRow && failRow.field, failRow && failRow.note],
       [{ done: 1, failed: 1, skipped: 0 }, 'Helper', 'asana name', 'Not renamed in Asana: Asana answered 500']);
-    for (const [status, says] of [[500, 'Asana did not answer when it was renamed, so it may have the new name: '], [400, 'Not renamed in Asana: ']]) {
+    for (const [status, says] of [[500, 'Asana may or may not have the new name: '], [400, 'Not renamed in Asana: ']]) {
       const d2 = fakeDb({ properties: [deal('300 E 57 - 2A', { gid: 'lost' + status })] }), q = await NF.fixNames({ db: d2, cfg: ON, fetch: fakeAsana({ ['lost' + status]: task('300 E 57 - 2A') }, [], status).fetch, now: NOW });
       check('fixNames: a rename sent and answered ' + status + ' says what is known', [q.failed, d2.T.changes.map(c => c.note.indexOf(says))], [1, [0]]);
     }

@@ -293,7 +293,7 @@
     if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana.';
     if (raw === ONLYDATE) return 'The date was saved in Asana, but the listing was not moved.';
     if (raw === DATEMAYBE) return 'The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again.';
-    if (raw === DATELOST) return 'Asana did not answer, so it may or may not have the date. The listing was not moved from here. Check Asana before trying again.';
+    if (raw === DATELOST) return 'We can\'t tell if Asana took the date, so the listing was not moved from here. Check Asana before trying again.';
     if (newer(w)) { var s = w.seen || {}, k = Object.keys(s)[0], d = k && global.GVC_ASANA_FIX.label(k, st.row && st.row.kind); return 'Asana\'s ' + (d ? d.toLowerCase() + ' date' : 'date') + (k && s[k] ? ' is ' + dayOf(s[k]) : ' is blank') + ', not what the page showed. Nothing changed.'; }
     if (raw === MAYBE) return 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.';
     var t = global.GVC_WORDS ? global.GVC_WORDS.plain(raw) : raw;

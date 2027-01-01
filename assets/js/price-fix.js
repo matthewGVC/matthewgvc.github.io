@@ -197,7 +197,9 @@
     if (!w) return null;
     f = w.value.field;
     if (w.status === 'done') return landed(w, now) && isOld(list, row, now) ? { kind: 'done', text: 'Asana has ' + money(w.value.to) + '. This page catches up in a minute or two.', act: null, row: w } : null;
-    if (w.status === 'failed' && held(row, f) === w.value.to) return null;   // Asana says it already
+    // Asana says it already. Not for an unanswered one when an earlier save landed minutes ago as another price: our copy may be from before that one
+    var e = String(w.error || '').trim().replace(/[.\s]+$/, ''), behind = (e === SAY.maybe || e === SAY.unsure) && list.slice(1).some(function (r) { return landed(r, now) && r.value.field === f && r.value.to !== w.value.to; });
+    if (w.status === 'failed' && !behind && held(row, f) === w.value.to) return null;
     l = tryLine({ status: w.status, error: w.error, to: w.value.to, seen: w.seen, asked_at: w.asked_at, done_at: w.done_at }, NAME[f], now, false);
     if (!l) return null;
     if (l.act && (fieldFor(row) !== f || held(row, f) !== l.act.from)) l.act = null;   // offered only once our copy holds what Asana had

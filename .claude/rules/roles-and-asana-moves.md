@@ -56,9 +56,10 @@ A development's step, its construction start and a pipeline line's est. listing 
 
 **New developments, changed from here** (migration 0073; Matt, 2026-12-31): whoever may start a development in that market (`startDev`: the owner, admins, an ops manager in their own markets) changes a step's dates, adds a step and makes a New Jersey
 house's own task from the Schedule card (`assets/js/job-page/dev-edit.js`), and edits or adds a pipeline line on New Dev (`assets/js/pipeline-edit.js`). Each asks the database (`ask_dev`, a row in `dev_asks`; 20 an hour a person); the desktop app
-(`helper/dev-asks.js`) reads the task first, writes once, only if Asana still holds what the person saw, and reads it back. The page says saved only then, and says what Asana has when somebody changed it meanwhile. After a date change it names the later steps
-that moved or now overlap; it moves none itself. Nobody is assigned, and no comment is written. What each ask may hold and every sentence are `assets/js/dev-asks.js`. 60 date changes, 20 steps and 5 new tasks or lines a day. It is switched on for each kind and market by
+(`helper/dev-asks.js`) reads the task first, writes once, only if Asana still holds what the person saw, and reads it back. Right before the write goes, and again before each new try after Asana's "too busy", it looks once more (`write`): a teammate's newer edit stops it. The page says saved only then, and says what Asana has when somebody changed it meanwhile. After a date change it names the steps linked
+right after it that moved or now overlap; it moves none itself. Nobody is assigned, and no comment is written. What each ask may hold and every sentence are `assets/js/dev-asks.js`. 60 date changes, 20 steps and 5 new tasks or lines a day. It is switched on for each kind and market by
 `ON` in `helper/dev-asks.js`, a release at a time; a file called `dev-asks-off.json` in `%USERPROFILE%\.gvc-helper`, whatever is in it, turns all of it off. The page draws a control only while the `sync_state` row `dev-asks` names that kind and market.
+When Closed or Graveyard has been renamed in Asana, a house's ask stops and nothing is sent. Under View as the facts card saves nothing either (`preview` in `dev-facts.js`).
 Tests: `test-dev-asks.js`, `test-dev-asks-db.js`, `test-dev-edit.js`.
 An ops manager edits facts and agents only on listings in their own markets (`GVC_SEES` `mayEdit(job)`; `save_job` says the same).
 Who sees what is `assets/js/who-sees.js` (`GVC_SEES`): every page asks it, never a role test of its own; each workspace page

@@ -50,6 +50,7 @@
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
     noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
     half: 'the house is in TJ New Dev now, but its details were not filled in. Press it again to finish',
+    halfSeen: 'the house is in TJ New Dev now, but somebody changed it in Asana meanwhile, so the rest was not filled in. Look at it there',
     halfLine: 'only part of it was saved. Look at what Asana has now',
     cap: 'that is all the changes for today. Try tomorrow, or change it in Asana',
     count: 'today\'s count of changes could not be read. Nothing was changed. Tell Matt',
@@ -156,7 +157,7 @@
     if (e === SAY.halfLine) return 'Only part of it was saved. Look at what Asana has now.';
     if (e === SAY.maybeAdded) return 'Asana did not answer, so it may have been added. Try again: it won\'t be added twice.';
     if (!known || e === SAY.maybe) return 'Asana did not answer, so it may have been changed. Check Asana.';
-    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? (e === SAY.half ? 'Not finished: ' : 'Not made: ') : 'Not saved: ') + e + '.';
+    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? (e === SAY.half || e === SAY.halfSeen ? 'Not finished: ' : 'Not made: ') : 'Not saved: ') + e + '.';
   }
 
   function question(kind, o) {

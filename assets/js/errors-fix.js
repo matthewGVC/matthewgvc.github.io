@@ -82,7 +82,7 @@
   function openForm(li, it, a) {
     var f = li.querySelector('.fxf'), b = li.querySelector('[data-here]');
     if (!f || !b || b.disabled) return;
-    f.innerHTML = formHtml(it, a);
+    f.innerHTML = formHtml(it, a); f._year = null;
     f.hidden = false; b.setAttribute('aria-expanded', 'true');
     li.querySelector('.msg').textContent = '';
     if (!f._fx) { f._fx = true; f.addEventListener('input', function (e) { chose(f, e.target); }); f.addEventListener('keydown', function (e) { 
@@ -103,7 +103,9 @@
     if (r && el.value) r.checked = true;
     var o = f.querySelector('input[type="radio"]') ? f.querySelector('input[type="radio"]:checked') : { value: '0' };
     var box = o && f.querySelector('[data-herein="' + o.value + '"]');
-    f.querySelector('[data-heresave]').disabled = !o || !!(box && !box.value);
+    var go = f.querySelector('[data-heresave]');
+    go.disabled = !o || !!(box && !box.value);
+    if (f._year) { f._year = null; go.textContent = 'Save to Asana'; }
     f.closest('.mline').querySelector('.msg').textContent = '';
   }
   function setOf(f, a) {
@@ -120,6 +122,11 @@
     if (busy || (C.me && C.me.preview)) return;
     var no = Object.keys(p).length ? FX().refuse(FX().changes(p), a.row, C.today, now(a)) : 'That is what Asana already says.';
     if (no) { msg.textContent = no; b.focus(); return; }
+    // a year that may be a slip is asked about once: the same button then says yes. A double press is one press
+    var set = FX().changes(p), odd = Object.keys(set).filter(function (k) { return set[k] !== null && FX().yearOdd(k, set[k], C.today); }), f = li.querySelector('.fxf');
+    if (odd.length && f && (!f._year || Date.now() - f._year < 600)) {
+      f._year = f._year || Date.now(); msg.textContent = FX().yearAsk(odd.map(function (k) { return [FX().label(k, a.row.kind), set[k]]; })); b.textContent = 'Yes, save it'; b.focus(); return;
+    }
     var off = function (on) { [].slice.call(li.querySelectorAll('button')).forEach(function (b) { b.disabled = on; }); };
     busy = true; msg.textContent = ''; off(true);
     global.GVC_PROPS.call('/rest/v1/rpc/ask_fix', { method: 'POST', body: JSON.stringify({ p_id: a.row.id, p_set: p }) }).then(function (r) {
@@ -128,7 +135,7 @@
       if (w && w.id) (C.rows = C.rows || []).unshift(w);   // the page's own list: it hands the same one back when it draws again
       draw(it, true);
       watch();
-    }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); if (b.isConnected) b.focus(); });
+    }, function (e) { busy = false; off(false); msg.textContent = FX().said(e); if (f && f._year) { f._year = null; b.textContent = 'Save to Asana'; } if (b.isConnected) b.focus(); });
   }
   function draw(it, focus) {
     var li = C.redraw(it), s = li && focus && li.querySelector('.fxs');

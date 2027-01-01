@@ -193,7 +193,7 @@
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
   var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
   var TIDY = 'Old one not archived';   // an older version the desktop app couldn't move (leftLines), on its row
-  /* the names of the files a person added and marked current (0094): one version, whatever how many */
+  /* the names of the files a person added and marked current (0096): one version, whatever how many */
   function addedFiles(doc) { var o = (doc && doc.output) || {}; return o.via === 'added' ? (Array.isArray(o.files) && o.files.length ? o.files.map(function (f) { return f.name; }) : [o.name]).filter(Boolean) : []; }
   /* may this person say which file is current, here and now (add-files.js) */
   function marking(ctx, tool) { return !!(JP.addFiles && JP.addFiles.may(ctx) && JP.drive.mode(ctx) === 'live' && JP.addFiles.tools(ctx).indexOf(tool) !== -1); }

@@ -7,6 +7,7 @@
      BASE=http://127.0.0.1:8096 node scripts/test-job-page.js
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 
 const { chromium } = require('playwright');
 const SJ = require('../assets/js/sheet-job.js');
@@ -408,7 +409,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -482,8 +483,8 @@ function part(n) {
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('facts: no page errors', t.errors, []);
-  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002');
-  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
+  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002. Change it in Asana');
+  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'A document says 10003');
   check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
   check('facts: the header shows the price the job now shows, with no says-warning', [(await text(p, '#price')).includes('$2,250,000'), (await text(p, '.hd')).includes(' says ')], [true, false]);
   check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 1 filled']);
@@ -492,8 +493,8 @@ function part(n) {
     [0, [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener']]]);
   // the seven read-only facts: Elliman or Asana holds them, so nobody edits them here; each says where to change it
   check('read-only: no editor for any of the seven when Elliman or Asana holds a value', await p.$$eval('[data-edit="price"], [data-edit="sqft"], [data-edit="beds"], [data-edit="baths"], [data-edit="halfBaths"], [data-edit="originalPrice"], [data-edit="description"]', e => e.length), 0);
-  check('read-only: a linked deal says Change it in Elliman first for price, beds, baths, half baths and sq ft', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
-    Array(5).fill('Change it in Elliman first'));
+  check('read-only: a linked deal says Change it in Elliman first for beds, baths, half baths and sq ft; for the price, where Asana says something else, which one may be wrong', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
+    ['If Elliman is the wrong one, change it there first'].concat(Array(4).fill('Change it in Elliman first')));
   check('read-only: original price and description say Change it in Asana, with the task\'s link', await p.$$eval('tr[data-fact="originalPrice"] [data-home] a, tr[data-fact="description"] [data-home] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target])),
     [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank']]);
   check('facts: zip, lot size, rent and the others still edit', await p.$$eval('tr[data-fact="zip"] [data-edit], tr[data-fact="neighborhood"] [data-edit]', e => e.length), 2);
@@ -3400,7 +3401,7 @@ function part(n) {
       const diff = rowsFor(); diff.properties[0].core.facts.zip = { value: '10001', source: 'Matt', bySource: { Matt: '10001', DE: '10002' } }; diff.properties[0].core.zip = '10001';
       t = await seen(OWNER, diff, LISTING, shut); p = t.page;
       const said = parseInt(await text(p, '#factsCheck'), 10); await p.click('#factsCheck');
-      check('to check with Elliman: it opens the facts at the ones that differ, and only those', [said > 0, await inSight(BLANKS) === said, await p.isVisible('tr[data-fact="zip"]')], [true, true, true]);
+      check('facts that disagree: it opens the facts at the ones that differ, and only those', [said > 0, await inSight(BLANKS) === said, await p.isVisible('tr[data-fact="zip"]')], [true, true, true]);
       await t.ctx.close();
 
       for (const [who, label] of [[MKT, 'marketing'], [AGENT, 'an agent']]) {
@@ -3866,9 +3867,24 @@ function part(n) {
           }
           return out;
         })(), [[0, 3, 0], [0, 1, 0], [0, 3, 0]]);
-      check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or a row older than 15 minutes means no control; 10 minutes old still draws it (a margin for a slow run)',
+      check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or an old row that never allowed it means no control; a row that says on but is over 15 minutes old draws it shut (below); 10 minutes old is still on',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
-          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 0, 0, 0, 1]);
+          await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 1, 0, 0, 1]);
+      const AWAY = w => 'Matt\'s computer hasn\'t checked in, so ' + w + ' can\'t be changed from here right now. Reload this page in a few minutes, or change it in Asana.', OLD = iso(real - 16 * 60e3);
+      const shut = async (o, extra) => { const x = await see(o, extra), b = await x.page.$('#stageAskBtn'), r = [b ? await b.textContent() : null, b ? await b.isDisabled() : null, b ? await b.getAttribute('aria-describedby') : null, await text(x.page, '#stageAway'), await has(x.page, '#stageSheet, #stageAskPreview')]; if (process.env.SHOTS && b && await b.isDisabled()) for (const w of [1280, 390]) { await x.page.setViewportSize({ width: w, height: 900 }); await x.page.locator('#stagesCard').screenshot({ path: process.env.SHOTS + '/away-stage-' + w + '.png' }); } const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : r; };
+      const FW = at => ({ kind: 'stage-forward', checked_at: at, ok: true, detail: 'on:NYC' }), rowsWith = list => { const R = RS(), a = R.properties[0].asana || {}; R.properties[0].asana = Object.assign({}, a, { fields: Object.assign({}, a.fields, { [require('../assets/js/stage-moves.js').MOVE_DATES.acceptedOfferOn]: null }) }); R.sync_state = list; return R; };
+      check('stage ask, the app gone quiet: the button stays, shut, in the words it would have, with the reason beside it; for an ops manager too', [await shut({ sw: SW('on', { checked_at: OLD }) }), await shut({ who: OPS }, { rows: rowsWith([SW('on+back', { checked_at: OLD }), FW(OLD)]) })],
+        [['Take it off the market', true, 'stageAway', AWAY('the stage'), 0], ['Change the stage', true, 'stageAway', AWAY('the stage'), 0]]);
+      check('stage ask, the app gone quiet: nothing is said to an agent, with the switch off, or where no move is offered anyway', [(await shut({ who: AGENT, sw: SW('on', { checked_at: OLD }) }))[3], (await shut({ sw: SW('off', { checked_at: OLD }) }))[3], (await shut({ sw: SW('on', { checked_at: OLD }), prop: { asana_gid: null } }))[3]], [null, null, null]);
+      check('stage ask, the app gone quiet with an ask it never sent: that line is the one reason, and the shut button points at it', await (async () => {
+        const x = await see({ sw: SW('on+back', { checked_at: OLD }), writes: [wr('lost', 'waiting', { asked_at: iso(Date.now() - 20 * 60e3) })] });
+        const r = [await x.page.$eval('#stageLine', e => e.dataset.state).catch(() => null), await has(x.page, '#stageAway'), await x.page.$eval('#stageAskBtn', b => [b.disabled, b.getAttribute('aria-describedby')]).catch(() => null), x.errors]; await x.ctx.close(); return r; })(), ['late', 0, [true, 'stageLine'], []]);
+      check('stage ask, the app gone quiet, off the market: the one reason has the way to Asana in it, and no second line; on a phone it is right under the button, above All dates', await (async () => {
+        const x = await see({ sw: SW('on+back', { checked_at: OLD }), prop: { stage: 'Off market', asana: Object.assign({}, RS().properties[0].asana, { section: '🪦 Graveyard', permalink: 'https://app.asana.com/0/1/1201' }) } }), y = id => x.page.$eval(id, e => e.getBoundingClientRect().top);
+        await x.page.setViewportSize({ width: 390, height: 844 }); await x.page.waitForTimeout(400); const r = [await x.page.$eval('#stageAway a', a => [a.textContent, a.href]).catch(() => null), await has(x.page, '#stageBringBack'), await y('#stageAskBtn') < await y('#stageAway') && await y('#stageAway') < await y('#allDates'), x.errors]; if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/away-off-market-390.png', fullPage: true }); await x.ctx.close(); return r; })(), [['change it in Asana', 'https://app.asana.com/0/1/1201'], 0, true, []]);
+      check('stage ask: a page left open for an hour still offers its moves, and none of it is called quiet', await (async () => {
+        const x = await see({ sw: SW('on') }); await x.page.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 3600e3; });
+        await x.page.click('#stageAskBtn'); const r = [(await rowsOf(x.page)).length, await has(x.page, '#stageAway')]; await x.ctx.close(); return r; })(), [4, 0]);
       check('stage ask: a person who cannot mark a stage is never asked about the switch', await (async () => { const x = await see({ who: AGENT }); const n = x.reads.filter(r => r === 'GET sync_state').length; await x.ctx.close(); return n; })(), 0);
     }
 
@@ -3974,7 +3990,7 @@ function part(n) {
         const out = [await text(x.page, '#stageMsg'), await has(x.page, '#stageConfirm, #stageLine'), await x.page.$eval('#stageMsg', m => m.getAttribute('role')), await isOpen(x.page), await focusId(x.page)]; await x.ctx.close(); return out; };
       check('stage ask: refusals in plain words: switched off, busy, too many, moved on, not allowed, and anything else',
         [await no('switched off'), await no('busy'), await no('too many'), await no('not from this stage'), await no('not allowed'), await no('relation "asana_writes" exploded at line 7')].map(x => x[0]),
-        ['This is switched off right now. Change it in Asana instead.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
+        ['This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
           'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change did not go through. Try again.']);
       check('stage ask: a refusal is announced, the popover is taken away and the focus goes back to the trigger', (await no('busy')).slice(1), [0, 'alert', false, 'stageAskBtn']);
     }
@@ -4091,7 +4107,7 @@ function part(n) {
       const headed = async (n, more) => { const x = await see({ prop: pit({ milestones: Object.assign({ pitchedOn: { on: local(n), planned: n > 0 } }, more || {}) }), sw: BK }), r = await text(x.page, '#stagesCard h2') + ' | ' + await text(x.page, '#nextTile'); const day = await x.page.evaluate(s => window.GVC_WS.fmtDay(s), local(n)); await x.ctx.close(); return r.replace(day, 'DAY'); };
       check('pitch: its heading says on a day still to come, today, or since a day gone by, and what is next is never the same day again', [await headed(5), await headed(0), await headed(-5)], ['Pitch on DAY | Next: Prep', 'Pitch today | Next: Prep', 'Pitch since DAY | Next: Prep']);
       check('pitch: a later date is still what is next', /^Pitch on DAY \| Next: Est\. listing, /.test(await headed(5, { estListingOn: { on: local(30), planned: true } })), true);
-      check('pitch: when "We won it" can\'t be done here the link to Asana stays; with the switch off or old there is only the link', [await ctl({ prop: pit(), sw: SW('on') }), await ctl({ prop: pit(), sw: SW('off') }), await ctl({ prop: pit(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) })], [[T, true], [null, true], [null, true]]);
+      check('pitch: when "We won it" can\'t be done here the link to Asana stays; with the switch off there is only the link, and with the app gone quiet the question is there, shut, beside the link', [await ctl({ prop: pit(), sw: SW('on') }), await ctl({ prop: pit(), sw: SW('off') }), await ctl({ prop: pit(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) })], [[T, true], [null, true], [T, true]]);
       t = await see({ prop: pit(), sw: BK }); p = t.page; await p.click('#stageAskBtn');
       const sheet = [await text(p, '#stageSheetH'), await rowsOf(p), (await covers(p))[3]];
       if (process.env.SHOTS) await p.locator('#stagesCard').screenshot({ path: process.env.SHOTS + '/pitch-ask.png' });
@@ -4144,10 +4160,10 @@ function part(n) {
       check('R3c: with on+back the trigger says what it does by stage: Take it off the market, Bring it back, The deal fell through (and, for a rental, Application fell through); and no quiet line where a control is',
         [await ctl({ sw: BK }), await ctl({ prop: grave(), sw: BK }), await ctl({ prop: deal('Accepted offer'), sw: BK }), await ctl({ prop: deal('In contract'), sw: BK }), await ctl({ prop: deal('In contract', { kind: 'rental' }), sw: BK }), await ctl({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK })],
         [[T_OFF, 0, 0], [T_BACK, 0, 0], [T_DEAL, 0, 0], [T_DEAL, 0, 0], [T_APP, 0, 0], [T_APP, 0, 0]]);
-      check('R3c: the switch table: at "on" the take-off shows and nothing new (Off market and the deal stages show the quiet line, no control); stale, off or missing shows no control at all and the quiet line where it applies',
+      check('R3c: the switch table: at "on" the take-off shows and nothing new (Off market and the deal stages show the quiet line, no control); off or missing shows no control at all and the quiet line where it applies; the app gone quiet shows the control, shut, with its own reason and no second line',
         [await ctl({ sw: SW('on') }), await ctl({ prop: grave(), sw: SW('on') }), await ctl({ prop: deal('In contract'), sw: SW('on') }), await ctl({ prop: grave(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) }), await ctl({ prop: grave(), sw: SW('off') }), await ctl({ prop: grave(), sw: null }),
           await ctl({ sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) }), await ctl({ prop: grave(), sw: SW('on+back', { ok: false }) })],
-        [[T_OFF, 0, 0], [null, 1, 0], [null, 1, 0], [null, 1, 0], [null, 1, 0], [null, 1, 0], [null, 0, 0], [null, 1, 0]]);
+        [[T_OFF, 0, 0], [null, 1, 0], [null, 1, 0], [T_BACK, 0, 0], [null, 1, 0], [null, 1, 0], [T_OFF, 0, 0], [null, 1, 0]]);
       check('R3c: a bring-back needs the stored section to be the Graveyard: an Off market listing whose section is not shows the quiet line and no control; so does a completed task; a completed Live listing shows neither',
         [await ctl({ prop: grave({ section: '🟢 Active' }), sw: BK }), await ctl({ prop: grave({ completed: true }), sw: BK }), await ctl({ prop: deal('In contract', { asana: Object.assign({}, A0, { completed: true }) }), sw: BK }), await ctl({ prop: { asana: Object.assign({}, A0, { completed: true }) }, sw: BK }), await ctl({ prop: { stage: 'Prep', asana: Object.assign({}, A0, { completed: true }) }, sw: BK })],
         [[null, 1, 0], [null, 1, 0], [null, 1, 0], [null, 0, 0], [null, 0, 0]]);
@@ -4247,7 +4263,7 @@ function part(n) {
       const rb = { prop: grave(), sw: BK }, rd = { prop: deal('In contract'), sw: BK };
       check('R3c: ask_stage refusals for a loud move in plain words: busy reads "This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong." when the page had no waiting row; the others as before',
         [await refused(rb, 'back-active', 'busy'), await refused(rd, null, 'busy'), await refused(rb, 'back-prep', 'switched off'), await refused(rd, null, 'too many'), await refused(rd, null, 'not from this stage'), await refused(rb, 'back-active', 'not this listing'), await refused(rb, 'back-active', 'bad move'), await refused(rd, null, 'weird'), await refused({ sw: BK }, 'lost', 'busy')],
-        ['This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'This is switched off right now. Change it in Asana instead.', 'That is ten changes in an hour. Try again later, or change it in Asana.', 'This listing has moved on since the page loaded. Reload the page.',
+        ['This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.', 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.', 'This listing has moved on since the page loaded. Reload the page.',
           'This listing cannot be changed here. Change it in Asana.', 'This listing cannot be changed here. Change it in Asana.', 'The change did not go through. Try again.', 'Asana is being updated for this listing right now. Try again in a few minutes.']);
 
       // who sees it: the same people as the take-off; an agent and marketing nothing
@@ -4262,9 +4278,9 @@ function part(n) {
       check('R3c: View as draws what the real control would, disabled with Preview only: Bring it back, The deal fell through, Application fell through, Take it off the market',
         [await va({ prop: grave(), sw: BK }), await va({ prop: deal('In contract'), sw: BK }), await va({ prop: deal('Accepted offer', { kind: 'rental' }), sw: BK }), await va({ sw: BK })],
         [[[true, 'Bring it back'], 1, 0, 0], [[true, 'Did the deal fall through?'], 1, 0, 0], [[true, 'Did the application fall through?'], 1, 0, 0], [[true, 'Take it off the market'], 1, 0, 0]]);
-      check('R3c: View as shows the quiet line where the real viewer would (switch at on, stale, off, a completed task, an Off market listing outside the Graveyard) and never a disabled Bring it back the real viewer could not see',
+      check('R3c: View as shows the quiet line where the real viewer would (switch at on, off, a completed task, an Off market listing outside the Graveyard) and never a disabled Bring it back the real viewer could not see; with the app gone quiet, the same shut control the real viewer has',
         [await va({ prop: grave(), sw: SW('on') }), await va({ prop: grave(), sw: SW('on+back', { checked_at: iso(real - 16 * 60e3) }) }), await va({ prop: grave(), sw: SW('off') }), await va({ prop: grave({ completed: true }), sw: BK }), await va({ prop: grave({ section: '🟢 Active' }), sw: BK }), await va({ prop: deal('In contract'), sw: SW('on') })],
-        Array(6).fill([null, 0, 1, 0]));
+        [0, 1, 2, 3, 4, 5].map(i => [i === 1 ? [true, 'Bring it back'] : null, 0, i === 1 ? 0 : 1, 0]));
       check('R3c: View as ignores only the in-flight rule: a waiting row still shows the disabled control; and Try again there is disabled by the same rule',
         [await va({ prop: grave(), sw: BK, writes: [wr('back-active', 'waiting')] }), (await (async () => { const x = await see({ prop: grave(), sw: BK, writes: [wr('back-active', 'failed', { error: 'x' })] }, { init: AS }); const r = await x.page.$eval('#stageRetry', b => [b.disabled, b.hasAttribute('data-stage-move')]).catch(() => null); const a = x.asks.length; await x.ctx.close(); return [r, a]; })())],
         [[[true, 'Bring it back'], 1, 0, 0], [[true, false], 0]]);
@@ -4701,7 +4717,10 @@ function part(n) {
     check('dates: an ops manager on a listing in their market', await drawn({ who: OPS }), [1, 0]);
     check('dates: an agent and marketing get neither the link nor the line', [await drawn({ who: AGENT, writes: FAILED }), await drawn({ who: MKT, writes: FAILED })], [[0, 0], [0, 0]]);
     check('dates: an agent still sees the new date itself', await (async () => { const x = await see({ who: AGENT, writes: [wr('waiting', END)] }); const d = await dates(x.page); await x.ctx.close(); return d.some(y => /1 Sep 2027/.test(y)); })(), true);
-    check('dates: not when off, unsaid, stale, or on only for another market', [await drawn({ sw: { detail: 'off' } }), await drawn({ sw: null }), await drawn({ sw: { checked_at: iso(real - 16 * 60e3) } }), await drawn({ sw: { detail: 'on:NJ' } })], [[0, 0], [0, 0], [0, 0], [0, 0]]);
+    check('dates, the app gone quiet: the link stays, shut, with the reason', await (async () => { const x = await see({ sw: { checked_at: iso(real - 16 * 60e3) } }); const b = await x.page.$('#datesBtn'); await shot(x.page, 'away-dates'); const r = [await b.textContent(), await b.isDisabled(), await b.getAttribute('aria-describedby'), await text(x.page, '#datesAway'), await has(x.page, '#datesSheet'), x.errors]; await x.ctx.close(); return r; })(),
+      ['Change the dates', true, 'datesAway', FX.awaySays('the dates'), 0, []]);
+    check('dates: a page left open for an hour still opens its form', await (async () => { const x = await see(); await x.page.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 3600e3; }); await x.page.setViewportSize({ width: 390, height: 844 }); await x.page.waitForTimeout(400); await x.page.setViewportSize({ width: 1280, height: 900 }); await x.page.waitForTimeout(400); if (!(await x.page.$eval('#datesBtn', b => b.offsetParent !== null).catch(() => false))) await x.page.click('#allDates'); const a = await x.page.$eval('#datesBtn', b => b.disabled); await x.page.click('#datesBtn'); const r = [a, await isOpen(x.page), await has(x.page, '#datesAway')]; await x.ctx.close(); return r; })(), [false, true, 0]);
+    check('dates: not when off, unsaid, or on only for another market; shut when the app has gone quiet', [await drawn({ sw: { detail: 'off' } }), await drawn({ sw: null }), await drawn({ sw: { checked_at: iso(real - 16 * 60e3) } }), await drawn({ sw: { detail: 'on:NJ' } })], [[0, 0], [0, 0], [1, 0], [0, 0]]);
     check('dates: not with no Asana task, a gone one, or an archived listing', [await drawn({ prop: { asana_gid: null } }), await drawn({ asana: { gone: true } }), await drawn({ prop: { stage: 'Archived' } })], [[0, 0], [0, 0], [0, 0]]);
     check('dates: not on a development', await drawn(null, { path: '/workspace/job/?dev=619-example-ave' }), [0, 0]);
     // the edit buttons follow the market (0051): an ops manager reads another state's listing, and edits none of it
@@ -4721,7 +4740,11 @@ function part(n) {
 
     // a changed zip on its way: the Asana value is named as the old one, with nothing left for the person to do
     { const own = { core: { facts: { zip: { value: '10001', source: 'Matt', bySource: { Asana: '10002', Matt: '10001' } } } } };
-      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]')), /1 to check with Elliman/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close(); return r; };
+      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close(); return r; };
+      own.core.facts.zip.bySource.DE = '10004';
+      { const x = await see({ sw: null, writes: [sent('zip', '10001', 'waiting')], prop: own }); const row = await text(x.page, '[data-fact="zip"]'); await x.ctx.close();
+        check('facts: with Elliman\'s different too, the one being sent is still nobody\'s to change', [/Asana still says 10002/.test(row), /Change it in Asana/.test(row), /DE says 10004/.test(row)], [true, false, true]); }
+      delete own.core.facts.zip.bySource.DE;
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
         [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]); }
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
@@ -4863,7 +4886,7 @@ function part(n) {
         [['Stop this listing', null, null], [OFF, null, null], [BACK, null, null], [deal, null, null], [deal, null, null], [null, null, null]]);
       check('markets, ' + shape + ', switched off (another market\'s switch lends it nothing): no control, and the quiet line on the stages New York shows it', await Promise.all([b('Live', null, [S('stage-write', 'on+back')]), b('Off market', DATED, []), b('In contract', null, [S(other, 'on+back')])]),
         [[null, null, null], [null, QOFF, null], [null, QDEAL, null]]);
-      check('markets, ' + shape + ': a word 16 minutes old, or one that failed, is off', [(await b('Live', null, [S(mine, 'on', { checked_at: iso(Date.now() - 16 * 60e3) })]))[0], (await b('Live', null, [S(mine, 'on', { ok: false })]))[0]], [null, null]);
+      check('markets, ' + shape + ': a word 16 minutes old leaves the control there, shut; one that failed is off', [await (async () => { const x = await go(book(shape, { stage: 'Live' }, null, [S(mine, 'on', { checked_at: iso(Date.now() - 16 * 60e3) })])), q = [await text(x.page, '#stageAskBtn'), await x.page.$eval('#stageAskBtn', e => e.disabled).catch(() => null), !!(await text(x.page, '#stageAway'))]; await x.ctx.close(); return q; })(), (await b('Live', null, [S(mine, 'on', { ok: false })]))[0]], [[OFF, true, true], null]);
     }
     /* what each says Asana does, true for that market and that listing */
     check('markets: a take-off emails nobody in any market', await Promise.all([confirm(book('sale'), 'lost'), confirm(book('florida'), 'paused')]), ['We lost ' + N + '. The workspace moves the task in Asana. Nobody is emailed.', N + ' is off the market for now. The workspace moves the task in Asana. Nobody is emailed.']);
@@ -4912,7 +4935,7 @@ function part(n) {
     /* what each refusal and each reason reads as */
     { const no = async msg => { const x = await go(book('sale'), { askFail: msg }); await x.page.click('#stageAskBtn'); await x.page.click('[data-stage-move="lost"]'); await x.page.click('#stageYes'); await x.page.waitForFunction(() => document.getElementById('stageMsg').textContent); const s = await text(x.page, '#stageMsg'); await x.ctx.close(); return s; };
       check('markets: the database\'s two new refusals, one sentence each', await Promise.all([no('still being built'), no('on the pipeline'), no('switched off')]),
-        ['This house is still being built. Move it in Asana when it\'s ready to list.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This is switched off right now. Change it in Asana instead.']);
+        ['This house is still being built. Move it in Asana when it\'s ready to list.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.']);
       const SAY = require('../helper/asana-write.js').STAGE_SAY;
       const line = async k => { const R = book('sale'); R.asana_writes = [{ id: 'w', property_id: 'p7', field: 'stage', value: 'lost', asked_by: 'Avery Sample', status: 'failed', error: SAY[k], asked_at: iso(Date.now() - 6e4), done_at: null }]; const x = await go(R); const s = await text(x.page, '#stageLine'); await x.ctx.close(); return s; };
       check('markets: the desktop app\'s three new reasons read on after the colon', await Promise.all([line('built'), line('pipeline'), line('project')]),
@@ -5740,6 +5763,95 @@ function part(n) {
       check('forward: at ' + w + ' the day and both buttons are a finger tall and inside the screen, and nothing runs sideways', await p.evaluate(() => [['stageDay', 'stageYes', 'stageNo'].map(i => document.getElementById(i).getBoundingClientRect()).every(r => r.height >= 43.5 && r.left >= 0 && r.right <= innerWidth), document.documentElement.scrollWidth <= innerWidth]), [true, true]);
       await x.ctx.close();
     }
+  }
+
+  /* ---------- what Elliman and Asana have otherwise: one count, one list, and the way to put each right ---------- */
+  if (part(39)) {
+    const EL = 'https://www.elliman.com/newyorkcity/sale/100-example-st-9001', AS = 'https://app.asana.com/0/1/1201';
+    const ROWS = (over, match) => { const r = rowsFor(), x = r.properties[0]; x.de.listingUrl = EL; if (match) x.match = { list: match, dismissed: {} }; if (over) over(x, r); return r; };
+    const WHO = (role, o) => [Object.assign({ name: 'Someone', initials: 'S', role }, o)];
+    const go = async (rows, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows }, o)); await settle(x.page); return x; };
+    const said = q => q.$eval('#factsCheck', e => e.textContent).catch(() => null);
+    const list = async q => { await q.click('#factsCheck'); return q.$$eval('#fold-facts .ft tr', e => e.filter(x => x.getClientRects().length).map(x => x.dataset.fact)); };
+    const links = (q, sel) => q.$$eval(sel + ' a', e => e.map(a => a.textContent + ' ' + a.href));
+    const facts = (x, more) => { Object.keys(more).forEach(k => { x.core[k] = more[k].value; x.core.facts[k] = more[k]; }); };
+
+    t = await go(ROWS()); p = t.page;
+    check('disagree: the count says facts, and the list is exactly those', [await said(p), (await list(p)).sort(), t.errors], ['3 facts disagree', ['price', 'rooms', 'zip'], []]);
+    check('disagree: an Asana value says so with the way to change it there', [await text(p, 'tr[data-fact="price"] .fo'), await links(p, 'tr[data-fact="price"] .fo')], ['Asana says $2,300,000. Change it in Asana', ['Change it in Asana ' + AS]]);
+    check('disagree: what starts on Elliman links to its page, five facts on a sale', await p.$$eval('[data-home="Elliman"] a', e => e.map(a => a.closest('tr').dataset.fact + ' ' + a.textContent + ' ' + a.href)),
+      ['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => n + ' See it on Elliman ' + EL));
+    check('disagree: with nothing on the Errors page there is no way to it', await p.$('#factsFix'), null);
+    await p.click('#factsCheck');
+    check('disagree: pressed again it shuts', await p.isVisible('#fold-facts'), false);
+    await t.ctx.close();
+
+    // the note on the card is counted too; the same value in other words, a building's, and one on its way to Asana are not
+    t = await go(ROWS(x => { x.core.facts = {}; facts(x, { price: { value: 2250000, source: 'DE', bySource: { DE: 2250000, Asana: '2,250,000' } }, propertyType: { value: 'Condop', source: 'Matt', bySource: { Matt: 'Condop', Asana: 'Co-op, Residential' } },
+      maintenance: { value: 1800, source: 'Matt', bySource: { Matt: 1800, DE: 1850 } } }); })); p = t.page;
+    check('disagree: one noted on the card counts, the same value written another way doesn\'t', [await said(p), await list(p), /DE has \$1,850/.test(await text(p, '#factsCard .fk-2'))], ['1 fact disagrees', ['maintenance'], true]);
+    await t.ctx.close();
+
+    // a rental: its rent is the one price both keep
+    t = await go(ROWS(x => { x.kind = 'rental'; x.core.facts = { price: { value: 4000, source: 'DE', bySource: { DE: 4000, Asana: 4200 } } }; x.core.price = 4000; })); p = t.page;
+    check('disagree: a rent that differs counts, and its row says who has what', [await said(p), await list(p), await text(p, 'tr[data-fact="rent"] .fo'), await p.$$eval('[data-home="Elliman"] a', e => e.length)], ['1 fact disagrees', ['rent'], 'Asana says $4,200. Change it in Asana', await p.$$eval('[data-home="Elliman"]', e => e.length)]);
+    await t.ctx.close();
+
+    // for sale and for rent at once: Asana's one price is the other deal's, so it is said and never counted or sent to be changed (555 W59 - PHC)
+    for (const [kind, sr, n, line] of [['sale', 'For Rent', null, 'Asana has the rent, $29,995 a month'], ['rental', 'For Sale', null, 'Asana has the sale price, $8,995,000'], ['sale', 'For Sale', '1 fact disagrees', 'Asana says $29,995. Change it in Asana'], ['sale', 'For Sale or Rent', '1 fact disagrees', 'Asana says $29,995. Change it in Asana']]) {
+      t = await go(ROWS(x => { x.kind = kind; x.asana.fields = Object.assign({}, x.asana.fields, { 'Sale/Rent': sr }); const [v, a] = kind === 'sale' ? [8650000, 29995] : [29000, 8995000]; x.core.facts = { price: { value: v, source: 'DE', bySource: { DE: v, Asana: a } } }; x.core.price = v; })); p = t.page;
+      const row = 'tr[data-fact="' + (kind === 'sale' ? 'price' : 'rent') + '"]';
+      if (!n) await p.click('#factsAll');
+      check('disagree: a ' + kind + ' Asana has as ' + sr, [await said(p), await p.$eval(row + ' .fo', e => e.textContent), /Change it in Asana/.test(await p.$eval(row, e => e.textContent)), t.errors], [n, line, !!n, []]);
+      await t.ctx.close();
+    }
+
+    // over: Asana is left as it is, Elliman's still counts; off the market may come back, so it all counts
+    const both = st => ROWS(x => { x.stage = st; x.core.facts.yearBuilt = { value: 1960, source: 'Matt', bySource: { Matt: 1960, DE: 1961 } }; x.core.yearBuilt = 1960; });
+    for (const [st, n] of [['Sold', '1 fact disagrees'], ['Off market', '4 facts disagree']]) { t = await go(both(st)); check('disagree: ' + st, [await said(t.page), /Asana says \$2,300,000/.test(await t.page.$eval('tr[data-fact="price"]', e => e.textContent))], [n, true]); await t.ctx.close(); }
+
+    // the Errors lines stay in the Asana card, each with its way out
+    const M = [{ code: 'M1', key: 'M1', text: 'The stage differs.', fixAt: 'DE' }, { code: 'M3', key: 'M3', text: 'The price differs.', fixAt: 'Asana' }, { code: 'M6', key: 'M6', text: 'No folder is linked.' }];
+    t = await go(ROWS(null, M)); p = t.page;
+    const ways = q => q.$$eval('#asanaCard .mm li', e => e.map(l => [...l.querySelectorAll('a')].map(a => a.textContent + ' ' + a.href).join(' | ')));
+    check('to fix: each line opens where it is put right', await ways(p), ['See it on Elliman ' + EL, 'Open in Asana ' + AS + ' | See it on Elliman ' + EL, '']);
+    check('disagree: the price has one instruction, the Errors line\'s own: Asana follows Elliman', [await text(p, 'tr[data-fact="price"] [data-home]'), await text(p, 'tr[data-fact="beds"] [data-home]')], ['If Elliman is the wrong one, change it there first. See it on Elliman', 'Change it in Elliman first. See it on Elliman']);
+    check('to fix: the way there shows only with the facts that disagree', [await p.isVisible('#factsFix'), (await p.click('#factsAll'), await p.isVisible('#factsFix')), (await p.click('#factsCheck'), await p.isVisible('#factsFix')), await text(p, '#factsFix')], [false, false, true, '3 to fix under Asana tasks']);
+    const shutIt = await p.$('#asanaCard .cz-btn[aria-expanded="true"]'); if (shutIt) await shutIt.click();
+    const hid = await p.isVisible('#asanaCard .as-mm'); await p.click('#factsFix');
+    check('to fix: pressing it opens the card at the lines', [hid, await p.isVisible('#asanaCard .as-mm'), await p.evaluate(() => document.activeElement.className), t.errors], [false, true, 'as-mm', []]);
+    await t.ctx.close();
+
+    const GONE = [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 10 Dec.', fixAt: 'DE', values: { lastSeen: '2026-12-10' } }];
+    t = await go(ROWS(null, GONE)); p = t.page;
+    check('gone from Elliman: no link to a page that isn\'t there; the line opens Asana', [await ways(p), await p.$$eval('a[href*="elliman.com"]', e => e.filter(a => a.closest('.jp, .acts')).length)], [['Open in Asana ' + AS], 0]);
+    await t.ctx.close();
+    t = await go(ROWS(x => { x.asana.gone = true; }, M)); p = t.page;
+    check('the Asana task is gone: nothing opens it', [await ways(p), await p.$$eval('#factsCard a[href*="asana.com"]', e => e.length)], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], 0]);
+    await t.ctx.close();
+    t = await go(ROWS(x => { delete x.asana; x.asana_gid = null; }, M)); p = t.page;
+    check('no Asana task: its lines still show', [await ways(p), t.errors], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], []]);
+    await t.ctx.close();
+    // what Elliman says of the status, and a document by its name
+    t = await go(ROWS(x => { x.de_status = null; x.details_doc = { file: 'Listing details.docx', found: ['zip'] }; })); p = t.page;
+    check('on Elliman: a status we don\'t hold is left out, never called none', /^On Elliman(, listing \S+)?$/.test(await text(p, '#onElliman')), true);
+    check('the details doc is named, its file in the hover', await p.$eval('tr[data-fact="zip"] .fo [title]', e => [e.textContent, e.title, e.closest('.fo').textContent]), ['The details doc', 'Listing details.docx', 'The details doc says 10003']);
+    await t.ctx.close();
+
+    for (const [name, who] of [['marketing', WHO('marketing')], ['an agent', WHO('team')], ['the shared sign-in', WHO('shared')], ['ops of another state', WHO('ops', { market: 'FL', markets: ['FL'] })]]) {
+      t = await go(ROWS(null, M), { members: who }); check('disagree: no count for ' + name, [await said(t.page), await t.page.$('#factsFix'), t.errors], [null, null, []]); await t.ctx.close();
+    }
+
+    t = await go(ROWS((x, r) => { x.dev_project_id = 'd1'; r.dev_projects[0].house_listing_id = 'p1'; }), { path: '/workspace/job/?dev=619-example-ave' });
+    check('disagree: a development that is one house counts like a listing', [await said(t.page), t.errors], ['3 facts disagree', []]); await t.ctx.close();
+
+    t = await go(ROWS(null, M)); p = t.page; await p.setViewportSize({ width: 375, height: 812 }); await settle(p);
+    for (const c of ['factsCard', 'asanaCard']) { const b = await p.$('#' + c + ' .cz-btn[aria-expanded="false"]'); if (b) await b.click(); }
+    await p.click('#factsCheck');
+    check('disagree on a phone: the links are there, and look like links', await p.evaluate(() => ['.fl', '.mm-go'].map(s => { const a = [...document.querySelectorAll(s)].filter(x => x.getClientRects().length)[0]; return !!a && getComputedStyle(a).color !== getComputedStyle(a.parentElement).color; })), [true, true]);
+    check('disagree on a phone: every link and button is 44 px tall and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('.fl, .mm-go, #factsCheck, #factsFix')].filter(a => { const r = a.getBoundingClientRect(); return r.height && r.height < 44; }).length, document.documentElement.scrollWidth <= 375]), [0, true]);
+    if (process.env.SHOTS) for (const c of ['factsCard', 'asanaCard']) await p.locator('#' + c).screenshot({ path: process.env.SHOTS + '/' + c + '-phone.png' });
+    await t.ctx.close();
   }
 
   await browser.close();

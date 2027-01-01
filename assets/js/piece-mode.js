@@ -368,7 +368,7 @@
     var fields = RU.FIELDS(r, A.state());
     var rows = fields.filter(function (n) { return LISTS.indexOf(n) === -1; }).map(function (n) {
       var val = RU.value(r, n);
-      var x = shown[n] && J.PITCH_FACTS.indexOf(n) === -1 ? shown[n] : { value: val, badge: val !== null ? (J.PITCH_FACTS.indexOf(n) !== -1 ? 'Matt' : 'earlier tool') : null, others: [] };
+      var x = shown[n] && J.PITCH_FACTS.indexOf(n) === -1 ? shown[n] : { value: val, badge: val !== null ? (J.PITCH_FACTS.indexOf(n) !== -1 ? 'Matt' : 'Earlier tool') : null, others: [] };
       var v = n === 'baths' && RU.value(r, 'halfBaths') > 0 ? String(x.value) + '.5' : shownValue(n, x.value);
       var out = '<div class="jf" data-jf="' + esc(n) + '"><span class="jl">' + esc(labelOf(n)) + '</span><span class="jv">' + esc(x.value === null || x.value === undefined ? 'Not set' : v) + '</span>' +
         (x.badge ? '<span class="chip">' + esc(inWords(x.badge)) + '</span>' : '');

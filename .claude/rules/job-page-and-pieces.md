@@ -73,3 +73,13 @@ Google lists only the shared drives a person is on. A job in one they aren't on 
 **What may be listed** is one rule, `held` in `assets/js/file-marks.js`, used by the page and the app: a name with a private word (deal, offer, contract, invoice) is only counted, never named, never moved; on a postcard, the other card's files stay where they are. The folder's names there must match `helper/pieces.js` (`node scripts/test-file-marks.js` holds them together).
 An ask lasts an hour: after that the page says the office computer was off and the button works again (`told` in `add-files.js`, the same times as `file_marks_tidy`). One that fails opens the panel again on the same piece with its ticks. Names carry New York's day at the press (`asked_at`), so the page and the app always agree. When a piece has a folder at the top and one in the old Marketing folder, the top one is used and the other is only mentioned.
 The record it leaves has `output.via: 'added'` and no `built_from`, so its state is `added` (`GVC_STALE.added`): never "not made", never "out of date", and "Added 31 Dec by ..." on its row. Making a piece over it is allowed, and the row names the files that will move. While files are being sorted no piece and no fresh folder can be made for that listing, and the reverse. Tests: `test-file-marks*.js`, `test-file-filing.js`, `test-job-page.js` part 37, `test-drive-web.js`.
+
+### What disagrees about a listing
+"N facts disagree" on the Facts card counts every fact where Elliman or Asana has another value than the one shown (`GVC_FACTS.differing`, read through
+`disagree` in `assets/js/job-page/facts.js`), and opens exactly those rows; the same value written another way is not a difference, and on a listing that is
+over Asana's isn't counted. Only the people who may edit the facts see it. The Errors page's own lines stay under "To fix" in the Asana card, each with a link to
+where it is put right, and are never repeated in the Facts card. `GVC_WS.ellimanPage(job)` is the one answer for a listing's page on Elliman (none once it is
+gone from there); that page only shows the listing, so its link says "See it on Elliman", never "change it". Nothing is written to Elliman.
+On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
+and if Elliman is the wrong one, change it there first. Those two lines carry both links.
+A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).

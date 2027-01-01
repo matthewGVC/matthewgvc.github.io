@@ -162,7 +162,7 @@ check('M2: DE listing not GVC → nothing', M.checkDeListing({ de_listing_id: '9
 
 /* ---------- M3: price ---------- */
 let m3 = has(M.check(job({ asana: { fields: Object.assign({}, job().asana.fields, { '💵 Current Price': 2100000 }) } }), ctx()), 'M3');
-check('M3: Asana price ≠ DE price', m3.map(m => [m.text, m.values, m.fixAt]), [['Asana says $2.1M; DE says $2.25M. Correct whichever is wrong: the Current Price in Asana, or the price on DE.', { asana: 2100000, de: 2250000 }, 'Asana']]);
+check('M3: Asana price ≠ DE price', m3.map(m => [m.text, m.values, m.fixAt]), [['Asana says $2.1M; DE says $2.25M. Change the Current Price in Asana to match. If DE is the wrong one, change it there first.', { asana: 2100000, de: 2250000 }, 'Asana']]);
 check('M3: same price → nothing', has(M.check(job(), ctx()), 'M3').length, 0);
 const m3f = o => Object.assign({}, job().asana.fields, o);
 check('M3: Current Price blank, Original differs → nothing (435 E57)',
@@ -172,14 +172,14 @@ check('M3: For Rent in Asana on a sale job → nothing (a linking problem, 404 P
   has(M.check(job({ kind: 'sale', asana: { fields: m3f({ 'Sale/Rent': 'For Rent', '💵 Current Price': 12200 }) } }), ctx()), 'M3').length, 0);
 check('M3: rental job, For Rent, prices differ → fires (84 Diane)',
   has(M.check(job({ kind: 'rental', de: { price: 2400 }, asana: { fields: m3f({ 'Sale/Rent': 'For Rent', '💵 Current Price': 2600 }) } }), ctx()), 'M3').map(m => m.text),
-  ['Asana says $2,600/mo; DE says $2,400/mo. Correct whichever is wrong: the Current Price in Asana, or the price on DE.']);
+  ['Asana says $2,600/mo; DE says $2,400/mo. Change the Current Price in Asana to match. If DE is the wrong one, change it there first.']);
 check('M3: For Sale or Rent on a rental job still compares',
   has(M.check(job({ kind: 'rental', de: { price: 17000 }, asana: { fields: m3f({ 'Sale/Rent': 'For Sale or Rent', '💵 Current Price': 16000 }) } }), ctx()), 'M3').length, 1);
 
 /* ---------- M4: beds / baths / sq ft ---------- */
 const m4 = has(M.check(job({ de: { beds: 3, sqft: 1250 } }), ctx()), 'M4');
 check('M4: beds and sq ft differ', m4.map(m => [m.text, m.values]),
-  [['Asana says 2 beds, 1,200 sq ft; DE says 3 beds, 1,250 sq ft. Correct whichever is wrong, Asana or DE.', { beds: { asana: 2, de: 3 }, sqft: { asana: 1200, de: 1250 } }]]);
+  [['Asana says 2 beds, 1,200 sq ft; DE says 3 beds, 1,250 sq ft. Change Asana to match. If DE is the wrong one, change it there first.', { beds: { asana: 2, de: 3 }, sqft: { asana: 1200, de: 1250 } }]]);
 check('M4: missing on one side → nothing', has(M.check(job({ de: { beds: null, sqft: null } }), ctx()), 'M4').length, 0);
 check('M4: the fix is in Asana, and nothing is written or copied', m4.map(m => [m.fixAt, Object.keys(m).sort().join()]), [['Asana', 'code,fixAt,key,since,text,values,who']]);
 const WORDS = require('../assets/js/words.js');

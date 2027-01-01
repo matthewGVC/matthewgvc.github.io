@@ -4970,7 +4970,7 @@ function part(n) {
       check('a lone house: moved in Asana, its stage the same as before: the box waits for the section', [await n(q, '#readyCard'), await text(q, '#stageAskBtn')], [1, null]); await shot('moved');
       h.asana = Object.assign({}, h.asana, { section: IN, checklist: [{ steps: [{ name: 'Step', done: false }] }] }); await q.waitForSelector('#stagesCard'); await q.waitForSelector('#stageAskBtn');
       check('a lone house: once the section is read the page draws itself as a listing, with nothing left saying it is on its way', [await n(q, '#readyCard'), await text(q, '#stageAskBtn'), await text(q, '#stageLine')], [0, 'Change the stage', null]);
-      await q.click('#stageAskBtn'); const offered = await q.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await shot('listing');
+      await q.click('#stageAskBtn'); const offered = await q.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await shot('listing'); if (!(await q.$('#stageSheet[open]'))) await q.click('#stageAskBtn');   // a picture changes the width, which closes it
       check('a lone house: the way back is last, at once', [offered.slice(-1), offered[0], offered.indexOf('ready-to-list')], [['still-building'], 'go-active', -1]);
       await q.click('[data-stage-move="still-building"]');
       check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people. The checklist already on it stays, and Asana may add a second one the next time it is ready to list.');

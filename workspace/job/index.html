@@ -106,6 +106,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .linkq{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0;padding:0;border:0;background:none;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-link);text-decoration:none;cursor:pointer}
 .linkq:hover{text-decoration:underline;text-underline-offset:3px}
 .linkq.quiet{color:var(--gvc-text-2);font-weight:400}
+.linkq:disabled{opacity:.6;cursor:default;text-decoration:none}
 /* the stages: thin bars */
 .bars{list-style:none;display:flex;gap:6px;margin:0;padding:0}
 .bars .step{display:block;flex:1 1 0;min-width:0;overflow-wrap:anywhere;font:600 13px/1.3 var(--gvc-font-body);color:var(--gvc-text-2);text-decoration:none}
@@ -642,7 +643,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP', 'GVC_PHOTO'];
+  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP', 'GVC_PHOTO', 'GVC_ASANA_FIX', 'GVC_DEV_START'];
   if (!window.GVC_SHELL) return void (function (h) { h.innerHTML = '<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>This page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })(document.getElementById('page'));
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: document.getElementById('page'), title: 'This page couldn\'t load', needs: NEEDS, style: 'margin-top:20px' });
   var P = window.GVC_PROPS, W = window.GVC_WS, F = window.GVC_FACTS, JP = window.GVC_JP, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };

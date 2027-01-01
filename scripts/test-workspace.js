@@ -123,7 +123,7 @@ async function open(browser, opts) {
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
+    if (m !== 'GET') { writes.push(m + ' ' + table + ' ' + (r.request().postData() || '').replace(/,"id":"[0-9a-f-]{36}"(?=}$)/, '')); return r.fulfill({ status: 201, contentType: 'application/json', body: '[]' }); }
     if (opts.missing && opts.missing.indexOf(table) !== -1) return r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ message: 'relation "public.' + table + '" does not exist' }) });
     if (eqs.length) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((T[table] || []).filter(hit)) });
     r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T[table] || []) });

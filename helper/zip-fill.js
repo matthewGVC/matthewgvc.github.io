@@ -480,6 +480,8 @@ function runOf(d, kind, cmd) {
       name = field.name;
       const pair = pairOf(e.gid, want);
       if (how === 'fill' && written[pair]) return 'This zip was sent before';
+      // asked here, before it is counted, listed or logged as sent: a refusal leaves no trace, and the zip can still go another day
+      try { await r.tells({ method: 'PUT', path: '/tasks/' + e.gid, body: {} }, p => d.call('GET', p)); } catch (x) { throw new Stop('"' + e.label + '" was not sent: ' + (x.said || x.message) + '. Nothing more is sent.'); }
       count();
       if (how === 'fill') addWritten(d.dir, written, pair, clock().toISOString());   // before the log and the write: at worst a zip is never sent
       log({ event: 'writing', gid: e.gid, name, old: want === null ? ours : null, want, ours, own });
@@ -487,7 +489,7 @@ function runOf(d, kind, cmd) {
       return null;
     };
     const op = { op: 'asana-field', gid: e.gid, field: ZIP, value: want };
-    const call = NT.telling(d.call, r.tells);
+    const call = NT.telling(d.call, async () => {});   // check, above, has asked already
     try { res = want === null ? await AB.undoAsana(op, { value: null }, { call, after: { value: ours }, check }) : await AB.applyAsana(op, { call, check }); }
     catch (x) {
       if (sent) err = x;
@@ -597,14 +599,15 @@ function runOf(d, kind, cmd) {
     }
   }
   /* a run sends only what could tell 50 people at most, and takes the whole of it first (notices.js); the rest waits for the next run */
+  r.took = 0;
   r.take = async (list, job) => {
     if (!list.length) return list;
-    const some = await NT.fit(p => d.call('GET', p), list);
-    if (!some.part.length) throw new Stop('The people who follow "' + list[0].label + '" could not be read. Nothing was sent.');
+    const some = await NT.fit(p => d.call('GET', p), list, { room: NT.LIMIT - r.took });
+    if (!some.part.length && some.unread) throw new Stop('The people who follow "' + list[0].label + '" could not be read. Nothing was sent.');
     const got = await NT.chunk(d.db, job, some.counts);
     if (got.tooMany) throw new Stop('That would tell ' + got.tooMany + ' people at once, and the limit is ' + NT.LIMIT + '. Nothing was sent.');
     if (got.held) throw new Stop('Automatic changes are stopped at ' + NT.LIMIT + ' people in an hour. Matt starts them again on the Errors page. Nothing was sent.');
-    r.tells = got.tells;
+    r.tells = got.tells; r.took += got.n;
     if (some.left) say('  This run stops after ' + some.part.length + ', so that no more than ' + NT.LIMIT + ' people are told. ' + some.left + ' more wait: run it again in an hour.');
     return some.part;
   };

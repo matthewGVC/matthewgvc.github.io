@@ -394,7 +394,8 @@ function req(method, p, headers, body) {
     const w1 = withDb([{ id: 1, status: 'waiting' }]);
     await w1.r.poll(pollNow);
     // (R3: the read names the writer's own field keys; a listing's stage rows join it only while the stage switch is on, test-asana-write.js)
-    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: ['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)'] }]]]);
+    // the first look after a start also asks whether the app's own changes are stopped (notices.js); once, not each time
+    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['notices', { stop: true }, 'id,at,job,n,told_at,cleared_at', { order: 'id.desc', limit: 1 }], ['asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: ['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)'] }]]]);
     check('poll: the run is recorded for /health', w1.r.lastRuns().asanaWrite, { at: pollNow.toISOString(), ok: true });
     const w2 = withDb([{ id: 1, status: 'done' }, { id: 2, status: 'working' }]);
     await w2.r.poll(pollNow);

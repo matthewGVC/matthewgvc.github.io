@@ -29,7 +29,7 @@
       var t = new Date(s.at), when = t.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
       el.innerHTML = '<span></span><button class="b sm" type="button">Start them again</button>';
       var say = el.firstChild, b = el.lastChild;
-      say.textContent = 'Automatic changes have stopped. They could have told more than 50 people in an hour. It happened ' + when + ' New York time. The one that stopped it: ' + s.job + '. What people do themselves still goes through, and what is waiting is kept, except a Sunday email: one that waits past Sunday night isn’t sent.';
+      say.textContent = 'Automatic changes have stopped. They could have told more than 50 people in an hour. It happened ' + when + ' New York time. The one that stopped it: ' + s.job + '. What people do themselves still goes through, and what is waiting is kept, except a Sunday email: one that waits too long isn’t sent.';
       b.onclick = function () {
         b.disabled = true;
         o.call('/rest/v1/rpc/clear_stop', { method: 'POST', body: JSON.stringify({ p_id: s.id }) }).then(function () {

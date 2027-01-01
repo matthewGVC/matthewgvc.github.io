@@ -9,7 +9,7 @@
                                      `held: true`, and the work waits
      proof(call, cfg, job, { writes, extra })   a *-prove.js file: its whole run, put-backs too, taken before its first write, so a run that won't fit
                                      is refused before anything is changed. whole(db, job, o) is its `tells` alone
-     fit(read, items, { times, extra })   the first items that together could tell 50 at most → { part, counts, left, unread } (items: [{ gid }])
+     fit(read, items, { times, extra, room })   the first items that together could tell 50 at most (or `room`, what a run has left of it) → { part, counts, left, unread } (items: [{ gid }])
      chunk(db, job, counts, own)     a script's next part, or several of the app's tasks: { gid: people x writes } is taken whole, once → { n, tells },
                                      { held: true }, or { tooMany: n } when it is over 50 by itself: nothing is asked then, so the app's own work
                                      goes on. With `own` it is the app's own work, and too many is a stop like any other
@@ -144,13 +144,13 @@ function whole(db, job, o) {
 const proof = (call, cfg, job, o) => telling(call, whole(require('./supabase.js').createClient(cfg), job, o));
 
 async function fit(read, items, o) {
-  const times = (o && o.times) || 1, extra = (o && o.extra) || 0, counts = {}, part = [];
+  const times = (o && o.times) || 1, extra = (o && o.extra) || 0, room = o && o.room !== undefined ? o.room : LIMIT, counts = {}, part = [];
   let sum = 0;
   for (const x of items) {
     const n = await people(read, x.gid);
     if (n === null) return { part, counts, left: items.length - part.length, unread: true };
     const more = n * times + extra;
-    if (part.length && sum + more > LIMIT) break;
+    if ((part.length || room < LIMIT) && sum + more > room) break;
     counts[x.gid] = (counts[x.gid] || 0) + more; sum += more; part.push(x);
   }
   return { part, counts, left: items.length - part.length, unread: false };

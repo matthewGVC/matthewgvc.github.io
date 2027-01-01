@@ -462,6 +462,17 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
       const big = await ready(many(1)); big.tasks[big.rows[0].asana_gid].followers = Array.from({ length: 51 }, (_, i) => ({ gid: 'f' + i, name: 'N' + i })); r = await big.go(FNO);
       check('one task with 51 followers is refused, in words, and nobody else is stopped', [/tell 51 people at once, and the limit is 50/.test(r.err), big.puts.length, big.taken], [true, 0, []]);
     }
+    {   // first: what one run takes adds up to 50 at most, even when every task it looks at is skipped; then it says so and nobody is stopped
+      const c = await ready(many(20)), fans = Array.from({ length: 8 }, (_, i) => ({ gid: 'f' + i, name: 'N' + i }));
+      c.rows.forEach(x => { const t = c.tasks[x.asana_gid]; if (t) t.followers = fans; }); c.taken.length = 0;
+      r = await c.go(FNO); const sum = c.taken.reduce((a, b) => a + b, 0); check('first never takes more than 50 in a run', [r.err, sum <= 50, sum > 0, c.puts.length > 0], [null, true, true, true]);
+      // a follower added between the count and the write: refused, and the zip is not on the permanent list, in the log or in the day's count
+      const e = await ready(many(1)), t = e.tasks[e.rows[0].asana_gid]; let reads = 0; const all = [{ gid: 'a', name: 'A' }, { gid: 'b', name: 'B' }];
+      Object.defineProperty(t, 'followers', { configurable: true, enumerable: true, get: () => (++reads > 1 ? all : all.slice(0, 1)) });
+      r = await e.go(FNO); const f = path.join(e.dir, 'zip-fill-written.json'), list = fs.existsSync(f) ? Object.keys(JSON.parse(fs.readFileSync(f, 'utf8'))) : [];
+      check('refused at the last moment: nothing sent, and no trace of it as sent', [/was not sent/.test(r.err || ''), e.puts.length, list.length, e.events().some(x => x.event === 'writing')], [true, 0, 0, false]);
+      check('a plain follower list: it can still go', [(delete t.followers, t.followers = all, (await e.go(FNO)).err), e.puts.length], [null, 1]);
+    }
     const b = await ready(many(120)); b.rows.forEach(x => { if (b.tasks[x.asana_gid]) b.tasks[x.asana_gid].followers = []; }); r = await b.go(FNO); await b.go('pass NYC open'); r = await b.go('rest NYC open');
     check('rest stops at the hundredth, with every one read again', [/used up/.test(r.err), b.puts.length, b.events().filter(x => x.event === 'checked').length], [true, 100, 100]);
     b.t += 864e5; r = await b.go('rest NYC open'); check('a plan over a day old is refused', [/over a day old/.test(r.err), b.puts.length], [true, 100]);

@@ -37,6 +37,8 @@ const check = (name, got, want) => { const flat = x => JSON.stringify(x, (k, v) 
   check('the same save again: no second line, no new version', [(await save('opsnj', d, 'completion', 'Q1 2028', 'Q4 2027')).version, (await log(d)).length], [v + 1, 1]);
   await save('opsnj', d, 'completion', null, 'Q1 2028'); const c = (await row(d)).facts;
   check('cleared: the fact and its source go', ['completion' in c, Object.keys(c.sources), (await log(d)).pop().note], [false, ['units'], 'Completion cleared.']);
+  { const M = require('../assets/js/dev-milestones.js'), f = await dev('NJ', { kind: 'multi', units: 8 }), ou = { total: 8, left: 8, seen: 0, typed: true }; await save('opsnj', f, 'units', null, 8); const g = (await row(f)).facts;
+    check('cleared on one made from the form, with no sources: the old count goes with it', [g, M.unitsNow({ facts: g, overview: { units: ou } }), M.unitsNow({ facts: { kind: 'multi', units: 8 }, overview: { units: ou } }).total], [{ kind: 'multi', sources: {} }, null, 8]); }
   check('a first value for a blank one', (await save('opsnj', d, 'architect', 'Sample Architects', null)).facts.architect, 'Sample Architects');
   check('the owner\'s own carries no name beside it', (await save('matthew', d, 'units', 9, 8)).facts.sources.units, { from: 'Matt', on: TODAY });
   check('a development with no facts at all', (await save('opsnj', await dev('NJ', {}), 'town', 'Rumson', null)).facts.town, 'Rumson');

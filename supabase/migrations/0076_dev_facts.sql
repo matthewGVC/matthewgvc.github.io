@@ -102,8 +102,8 @@ begin
   if v_now is distinct from v_seen then raise exception 'changed'; end if;
 
   if v_new is null then
-    v_facts := v_facts - p_key;
-    if jsonb_typeof(v_facts -> 'sources') = 'object' then v_facts := jsonb_set(v_facts, '{sources}', (v_facts -> 'sources') - p_key); end if;
+    -- always leaves `sources`, which a development made from the form doesn't have: unitsNow (dev-milestones.js) reads a cleared count by it
+    v_facts := (v_facts - p_key) || jsonb_build_object('sources', case when jsonb_typeof(v_facts -> 'sources') = 'object' then (v_facts -> 'sources') - p_key else '{}'::jsonb end);
   else
     v_facts := v_facts || jsonb_build_object(p_key, v_new, 'sources', case when jsonb_typeof(v_facts -> 'sources') = 'object' then v_facts -> 'sources' else '{}'::jsonb end
       || jsonb_build_object(p_key, jsonb_build_object('from', 'Matt', 'on', (now() at time zone 'America/New_York')::date)   -- 'Matt' is the pages' word for "by a person"

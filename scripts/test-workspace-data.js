@@ -276,9 +276,8 @@ check('no date, no NaN', W.fmtDay(null), '');
   check('a sync time stays on the reader\'s own clock', W.fmtWhen('2026-12-29T22:30:00Z'), 'Tue, Dec 29, 3:30 PM');
   process.env.TZ = was;
 }
-check('today is the local date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
+check('today is New York\'s date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
 check('Monday of a week', W.mondayOf('2026-10-21'), '2026-10-19');
-check('Aug 31 minus six months is Feb 28', W.today(W.addMonths(new Date(2026, 7, 31), -6)), '2026-02-28');
 
 /* ---------- odd rows ---------- */
 const odd = W.buildJobs({ properties: [

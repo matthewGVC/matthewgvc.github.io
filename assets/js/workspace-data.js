@@ -163,25 +163,20 @@
   function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // the one writer of dates
 
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
-  /* a timestamp's day on this computer's clock (a 9:30 pm change in New York
+  /* a timestamp's day in New York, the team's day on every device (a 9:30 pm change there
      is that day, not the next UTC day); a plain date is left as it is */
   function day(s) {
     if (!s) return null;
     s = String(s);
-    return s.indexOf('T') === -1 ? s.slice(0, 10) : ymd(new Date(s));
+    return s.indexOf('T') === -1 ? s.slice(0, 10) : MK.nyDay(s);
   }
-  function today(now) { return ymd(now || new Date()); }
-  /* n months from d, kept inside the target month (Aug 31 - 6 months = Feb 28) */
-  function addMonths(d, n) {
-    var t = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-    t.setDate(Math.min(d.getDate(), last)); return t;
-  }
+  function today(now) { return MK.nyDay(now); }   // New York's too: "late" and "today" are the same for everyone
   function mondayOf(s) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); }
   // a date outside this year says its year, so last December never reads as coming up (overhaul 1b)
   function fmtDay(s) {
     if (!s) return '';
     var d = new Date(day(s) + 'T12:00:00');
-    return WD().date(d, { year: d.getFullYear() !== new Date().getFullYear() });
+    return WD().date(d, { year: String(d.getFullYear()) !== today().slice(0, 4) });
   }
   function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return WD().date(d, { year: true }); }
   // on the reader's own clock: for when something synced or changed, never for an appointment (apptOf)
@@ -1203,7 +1198,7 @@
     return out;
   }
 
-  return { DATE_KEY: DATE_KEY, leftOver: leftOver, oldWord: oldWord, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { DATE_KEY: DATE_KEY, leftOver: leftOver, oldWord: oldWord, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, isBuilding: isBuilding, droppedOn: droppedOn, goneNow: goneNow, stageShown: stageShown, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,

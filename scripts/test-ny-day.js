@@ -48,8 +48,17 @@ check('...and half an hour later', at('2027-01-01T05:00:00Z', () => D.problem('d
 const post = (today, on) => TM.items({ stage: 'In contract', milestones: { contractOn: on }, asana: { checklist: [{ steps: [{ name: 'Discuss Contract Signed Post', done: false }] }] } }, { stage: 'In contract' }, [], today).map(x => x.kind).join();
 check('thirty days back', [['2027-01-31', '2027-01-01', '2026-12-31'], ['2027-03-20', '2027-02-18', '2027-02-17'], ['2027-11-20', '2027-10-21', '2027-10-20']].map(([t, a, b]) => [post(t, a), post(t, b)]), [['post', ''], ['post', ''], ['post', '']]);
 
+/* the workspace's own day, and a moment's: every page's "late", "today" and "ago" come from these two */
+const W = require('../assets/js/workspace-data.js'), FX = require('../assets/js/asana-fix.js');
+for (const k of Object.keys(AT)) check('the workspace, ' + k, [at(k, () => W.today()), W.today(new Date(k)), W.day(k), W.day(k.replace('Z', '+00:00')), FX.nyDay(Date.parse(k))], Array(5).fill(AT[k]));
+check('a plain date stays as it is', [W.day('2027-01-01'), W.day(null), W.day('')], ['2027-01-01', null, null]);
+const LATE = iso => at(iso, () => { const j = W.buildJobs({ properties: [], pitches: [], devProjects: [{ id: 'd', slug: 'x', name: 'Sample House', market: 'NJ', status: 'active', facts: {}, milestones: {}, overview: { open: [{ label: 'Frame', on: '2027-01-01' }] } }] }, W.today(), {})[0]; return [!!j, W.dateLine(j, W.today(), 14).tone]; });
+const before = LATE('2027-01-02T04:59:59Z'), after = LATE('2027-01-02T05:00:00Z');
+check('a step due January 1 is late once New York\'s day is over, not before', [before[0], before[1] === 'late', after[1] === 'late'], [true, false, true]);
+check('the year is said by New York\'s year', [at('2027-01-01T04:30:00Z', () => W.fmtDay('2026-12-20')), at('2027-01-01T05:00:00Z', () => W.fmtDay('2026-12-20'))].map(s => /2026/.test(s)), [false, true]);
+
 /* one calculation: the files that were on the device's clock or the PC's ask markets.js */
 const read = f => require('fs').readFileSync(path.join(__dirname, '..', f), 'utf8');
-check('no file works the day out for itself again', ['assets/js/dev-asks.js', 'assets/js/deals-page.js', 'helper/asana-sync.js', 'helper/de-sync.js'].filter(f => !/nyDay\(\)/.test(read(f)) || /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)|\.getFullYear\(\)/.test(read(f))), []);
+check('no file works the day out for itself again', ['assets/js/dev-asks.js', 'assets/js/deals-page.js', 'assets/js/asana-fix.js', 'helper/asana-sync.js', 'helper/de-sync.js'].filter(f => !/nyDay\((ms)?\)/.test(read(f)) || /new Date\(\)\.toISOString\(\)\.slice\(0, 10\)|\.getFullYear\(\)/.test(read(f))), []);
 
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

@@ -83,6 +83,7 @@
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function blank(v) { return v === null || v === undefined || v === ''; }
+  function MK() { return typeof module === 'object' && module.exports ? require('./markets.js') : GVC_MARKETS; }
   function AD() { return typeof module === 'object' && module.exports ? require('./address-aliases.js') : GVC_ADDR; }
   function tidy(s) { return String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim(); }
   function sameName(a, b) { return tidy(a).toLowerCase() === tidy(b).toLowerCase(); }
@@ -136,7 +137,7 @@
   function emptied(e) { return e.type === 'keyup' && (e.key === 'Delete' || e.key === 'Backspace') && e.target.type === 'date'; }
 
   function problem(kind, v, today) {
-    today = today || new Date().toISOString().slice(0, 10);
+    today = today || MK().nyDay();
     if (!own(KEYS, kind) || !v || typeof v !== 'object') return SAID['bad value'];
     if (Object.keys(v).some(function (k) { return KEYS[kind].indexOf(k) === -1; })) return SAID['bad value'];
     if (kind === 'dates') return badDates(v, today);

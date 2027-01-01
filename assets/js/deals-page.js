@@ -496,7 +496,7 @@
       '<footer class="ts-foot"><span>' + esc(sheet.foot) + '</span><span>Printed <span id="tsDate">' + esc(today()) + '</span></span></footer></div></div>';
   }
   /* the day of printing, by the person's own clock: written at the draw, on the button and on every print (Ctrl P, a page left open overnight) */
-  function today() { var n = new Date(); return fmt(n.getFullYear() + '-' + ('0' + (n.getMonth() + 1)).slice(-2) + '-' + ('0' + n.getDate()).slice(-2)); }
+  function today() { return fmt(global.GVC_MARKETS.nyDay()); }
   function stamp() { var el = global.document && global.document.getElementById('tsDate'); if (el) el.textContent = today(); }
   if (global.addEventListener) global.addEventListener('beforeprint', stamp);
   /* the sheet's faces are not on the screen page, so they are asked for at the draw: a first print never falls back to another face */

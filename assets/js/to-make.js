@@ -107,8 +107,8 @@
   }
 
   function dayBefore(today, n) {
-    var d = new Date(today + 'T12:00:00'); d.setDate(d.getDate() - n);
-    return W.today(d);
+    var d = new Date(today + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - n);   // a day is a day: no clock comes into it
+    return d.toISOString().slice(0, 10);
   }
   function dateOf(row, key) {
     var m = (row.milestones || {})[key], on = typeof m === 'string' ? m : m && m.on;

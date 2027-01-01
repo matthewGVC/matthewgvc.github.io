@@ -167,6 +167,7 @@ const FAKE_DRIVE = `(function () {
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.refused) return Promise.reject(new Error('Drive said no.'));
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
@@ -5791,6 +5792,69 @@ function part(n) {
     x = await go(MKT, rows(), { phone: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm');
     check('video line: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('.vl button,.vl .inp', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
     if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-phone.png', fullPage: true });
+    await x.ctx.close();
+  }
+
+  if (part(41)) {   // after a price change: which pieces still show the old one, at the top of Marketing (job-page/old-price.js)
+    const PJ = require('../assets/js/piece-job.js'), who = (role, name, markets) => ({ name, initials: 'XX', role, market: markets ? markets[0] : null, markets: markets || null });
+    const OPS = who('ops', 'Ayuen Gai', ['NYC']), MKT = who('marketing', 'Sydney Manno'), ADMIN = who('admin', 'Jonathan Conlon'), AGENT = who('team', 'Katie Cook', ['NYC']);
+    // a brochure the workspace made at the old price, a showsheet made by hand (last night's scan has it), and the cut three days ago
+    const cut = () => { const r = rowsFor(), row = r.properties[0], old = JSON.parse(JSON.stringify(row)); old.core.facts.price = { value: 2400000, source: 'DE', bySource: { DE: 2400000 } }; old.core.price = 2400000;
+      const at = iso(NOW - 20 * 864e5); r.documents = [{ property_id: 'p1', tool: 'brochure', version: 1, built_from: PJ.builtFrom('brochure', {}, old, { photos: [] }), built_at: at, output: { name: 'brochure.pdf', url: 'https://drive.google.com/file/d/BR/view', madeAt: at, via: 'helper' } }];
+      row.scan.pieces.showsheet[0].modified = iso(NOW - 30 * 864e5);
+      r.changes.push({ id: 'cp', property_id: 'p1', at: iso(NOW - 3 * 864e5), field: 'price', old_value: 2400000, new_value: 2250000, source: 'DE' });
+      row.milestones = Object.assign({}, row.milestones, { listedOn: ymd(NOW - 40 * 864e5) }); r.asana_tasks = [{ gid: 'po1', property_id: 'p1', kind: 'post', name: 'Just Listed', completed_at: iso(NOW - 10 * 864e5), fields: {} }]; return r; };
+    // firstVisit: the page as a person meets it, every row shut (the other sections open everything first)
+    const go = async (m, rows, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows, firstVisit: true, members: m ? [m] : undefined }, o || {})); await settle(x.page); return x; };
+    const lines = q => q.$$eval('#oldPrice li', e => e.map(l => l.textContent.replace(/\d+ [A-Z][a-z]{2}( \d{4})?/g, 'DAY'))), acts = q => q.$$eval('#oldPrice li button', e => e.map(b => b.dataset.oldpriceRow ? 'row ' + b.dataset.oldpriceRow : 'ask ' + b.dataset.oldpriceAsk));
+    const LINES = ['Brochure, made DAYUpdate', 'Showsheet, saved DAY. We can\'t read its price.Look at it'];
+    let x = await go(null, cut()), q = x.page;
+    check('old price: the line, shut', [/^Price changed \d+ [A-Z][a-z]{2}( \d{4})?2 to check$/.test(await text(q, '#oldPrice .op-h')), await q.$eval('#fold-kit-oldprice', e => e.hidden)], [true, true]);
+    await q.click('#oldPrice .op-h');
+    check('old price: Matt: both, each to its own row', [await lines(q), await acts(q)], [LINES, ['row brochure', 'row showsheet']]);
+    check('old price: the post that went out first, and the page asks whose each post is', [/1 social post went out before/.test(await text(q, '#oldPrice')), x.urls.some(u => /kind=eq\.post/.test(u) && /select=gid,property_id/.test(decodeURIComponent(u)))], [true, true]);
+    check('old price: no price on it, and Matt isn\'t told to ask himself', /\$|2,?400|2,?250|ask Matt/.test(await text(q, '#oldPrice')), false);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/oldprice-owner.png', fullPage: true });
+    await q.click('[data-oldprice-row="brochure"]'); await settle(q);
+    check('old price: Update opens the brochure\'s row, on its button, and asks for nothing', [await q.$eval('#fold-kit-brochure', e => e.hidden), await q.evaluate(() => document.activeElement.dataset.build), x.writes, x.errors], [false, 'brochure', [], []]);
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('old price: a redraw keeps it open', await q.$eval('#fold-kit-oldprice', e => e.hidden), false);
+    await x.ctx.close();
+
+    for (const m of [OPS, MKT, ADMIN]) { x = await go(m, cut()); await x.page.click('#oldPrice .op-h'); check('old price: ' + m.role + ' sees both, and who to ask; nothing to press that they may not do', [(await lines(x.page)).length, await acts(x.page), /If one is old, ask Matt for a new one\./.test(await text(x.page, '#oldPrice')), x.writes, x.errors], [2, [], true, [], []]); await x.ctx.close(); }
+    x = await go(AGENT, cut()); check('old price: an agent has no line', [await x.page.$('#oldPrice'), x.errors], [null, []]); await x.ctx.close();
+
+    const shown = async rows => { const y = await go(null, rows), r = await y.page.$eval('#oldPrice', e => e.hidden ? '' : e.querySelector('.op-h').textContent); await y.ctx.close(); return r; };
+    const same = cut(); same.changes.pop(); same.documents = [];
+    const sides = rowsFor(); sides.properties[0].match = { list: [{ key: 'M3', code: 'M3', text: 'x', values: { asana: 2300000, de: 2250000 } }], dismissed: {} };
+    const gone = cut(); gone.documents = []; gone.properties[0].drive_folder = null; gone.properties[0].folder_state = 'unlinked';
+    check('old price: no change, no line; the two sources; a folder that isn\'t there', [await shown(same), await shown(sides), (await shown(gone)).replace(/\d+ [A-Z][a-z]{2}( \d{4})?/, 'DAY')],
+      ['', 'Elliman and Asana have different prices', 'Price changed DAYWe couldn\'t check the folder']);
+
+    x = await go(OPS, cut(), { phone: true }); q = x.page; await q.click('#oldPrice .op-h');
+    check('old price: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('#oldPrice button', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/oldprice-phone.png', fullPage: true });
+    await x.ctx.close();
+
+    // the two sources: who can change the facts is taken to them
+    x = await go(null, sides); q = x.page; await q.click('#oldPrice .op-h'); await q.click('[data-oldprice-facts]');
+    check('old price: See the facts goes to Facts', [await q.evaluate(() => document.activeElement.textContent), /website uses Elliman's price/.test(await text(q, '#oldPrice'))], ['Facts', true]);
+    await x.ctx.close();
+
+    // the folder can't be read: with no scan to fall back on it says so, and the keyboard stays where it was
+    for (const [what, drive, doc] of [['a read that fails', { web: true, refused: true }], ['a folder that is gone', { web: true, broken: true }], ['a folder that is gone, and a brochure we made', { web: true, broken: true }, true]]) {
+      const dark = cut(); if (!doc) dark.documents = []; delete dark.properties[0].scan;
+      x = await go(null, dark, { drive }); q = x.page;
+      await q.waitForFunction(() => /We couldn't check the folder/.test((document.querySelector('#oldPrice') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+      check('old price: ' + what + ' is said', [/We couldn't check the folder/.test(await text(q, '#oldPrice')), await q.$eval('#oldPrice', e => e.hidden), (await lines(q)).length, x.errors], [true, false, doc ? 1 : 0, []]);
+      await x.ctx.close();
+    }
+
+    // read live from Drive: the line is drawn again with the rows
+    x = await go(null, cut(), { drive: { web: true } }); q = x.page; await openKit(q, 'brochure');
+    check('old price: still one line after Drive is read', [await q.$$eval('#oldPrice', e => e.length), /^Price changed/.test(await text(q, '#oldPrice .op-h')), x.errors], [1, true, []]);
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); GVC_JP.redraw(); document.querySelector('#oldPrice .op-h').focus(); }, cut().properties[0].drive_folder); await settle(q);
+    check('old price: the keyboard stays on the line when the rows are drawn again', await q.evaluate(() => document.activeElement.className), 'op-h');
     await x.ctx.close();
   }
 

@@ -579,7 +579,9 @@
     if (slots.files) last.push(row(ctx, { key: 'files', title: 'More in the Drive folder', val: slots.filesWord || '', slot: slots.files }));
     var isPic = function (k) { return PICS.indexOf(k) !== -1 && /\bkt-tile\b/.test(by[k] || ''); };
     var pics = PICS.filter(isPic).map(function (k) { return by[k]; }).join('');
-    return { html: (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
+    var lost = live && !!lastTree && !!lastTree.broken, read = live && !lost;   // the linked folder isn't there any more: nothing was read, which is not the same as an empty folder
+    var old = JP.oldPrice ? JP.oldPrice.html(ctx, { pieces: pieces, live: read, lost: lost, withDev: !!withDev(ctx), judge: function (tool) { return judgeTool(ctx, tool, pieces, read); }, docOf: function (tool) { return docOf(ctx, tool); } }) : '';
+    return { html: old + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
       made: made, all: judgeAll(ctx, pieces, live) };
   }
 
@@ -640,6 +642,7 @@
       }, function (e) { say(e.timeout ? JP.drive.FAIL : e.message); });
     };
     var hook = function () {
+      if (JP.oldPrice) JP.oldPrice.wire(body, ctx);
       wirePieces(ctx, body);
       body.querySelectorAll('[data-copy]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -673,7 +676,9 @@
       if (kept.files) words.filesWord = says('files');
       var out = rowsHtml(x.health.pieces, ctx, true, words);
       var at = global.document.activeElement, slot = at && at.closest && body.contains(at) ? at.closest('[data-slot]') : null;
-      remember();   // focus goes back to the same row
+      remember();   // focus goes back to the same row, or to the same button of the old-price line
+      var onOld = at && at.closest && at.closest('#oldPrice') ? JP.held.of(at) : null;
+      if (onOld) pending = null;
       body.innerHTML = out.html;
       body.querySelectorAll('[data-slot]').forEach(function (s) { if (kept[s.dataset.slot]) s.replaceWith(kept[s.dataset.slot]); });
       if (JP.videoLine) JP.videoLine.drawn();   // Drive may know a newer video than last night's scan did
@@ -683,9 +688,11 @@
       if (madeN) madeN.textContent = countWords(out.made);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) reading.remove();
+      if (onOld) JP.held.back(onOld);
       if (ctx.onSheet && body.isConnected) ctx.onSheet(out.all);   // a read that lands after a redraw paints nothing
       hook();
     }, function (e) {
+      if (JP.oldPrice && body.isConnected) JP.oldPrice.failed(body, ctx);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) { reading.className = 'fmsg'; reading.setAttribute('role', 'alert'); reading.textContent = e.timeout ? JP.drive.FAIL : e.message; }
     });

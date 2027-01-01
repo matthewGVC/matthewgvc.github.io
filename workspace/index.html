@@ -335,7 +335,7 @@ a.ov-more{display:flex;align-items:center}
   var SMALL = window.matchMedia('(max-width:720px)'), phone = SMALL.matches;
   var picOf = function (j, w) { return window.GVC_PHOTO.html({ name: j.name, cover: j.cover, others: j.covers }, { w: w || 240 }); };
 
-  $('today').textContent = TODAY.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).replace(',', '');
+  $('today').textContent = GVC_WORDS.date(TODAY, { weekday: 'long', long: true });
   $('si').innerHTML = I('search');
   $('addBtn').innerHTML = I('plus') + ' Add';
 

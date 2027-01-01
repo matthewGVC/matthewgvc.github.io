@@ -16,7 +16,10 @@ function check(name, got, want) {
 const F = 'application/vnd.google-apps.folder';
 const FILES = {   // folder id → its children
   d1: [{ id: 'f1', name: 'ACTIVE LISTINGS & DEALS', mimeType: F }],
-  f1: [{ id: 'f2', name: '1 Test St', mimeType: F }, { id: 'f9', name: '2 Test Ln.', mimeType: F }],
+  f1: [{ id: 'f2', name: '1 Test St', mimeType: F }, { id: 'f9', name: '2 Test Ln.', mimeType: F }, { id: 'e1', name: '3 Test Rd', mimeType: F }],
+  e1: [{ id: 'e2', name: 'Photos', mimeType: F }],   // files saved with no ending (435 E57 12B, 2027-01-01)
+  e2: [{ id: 'e3', name: 'Bathroom 1 ', mimeType: 'image/jpeg', size: '3' }, { id: 'e4', name: 'Den.JPG', mimeType: 'image/jpeg', size: '3' }, { id: 'e5', name: 'Hall', mimeType: 'image/jpeg', size: '3' }, { id: 'e6', name: 'Hall.jpg', mimeType: 'image/jpeg', size: '3' },
+    { id: 'e7', name: 'Sheet', mimeType: 'application/pdf', size: '3' }, { id: 'e8', name: 'Notes', mimeType: 'application/vnd.google-apps.document' }],
   f9: [{ id: 'g9', name: 'Floorplan', mimeType: F }],
   g9: [{ id: 'g8', name: 'plan.png', mimeType: 'image/png', size: '3' }],
   f2: [{ id: 'f3', name: 'Photos', mimeType: F }, { id: 'f4', name: 'Contracts', mimeType: F }, { id: 'f6', name: 'Floorplan ', mimeType: F }, { id: 'f7', name: 'Offers ', mimeType: F }, { id: 'f8', name: 'Photos ', mimeType: F }, { id: 'x1', name: 'Listing Agreement.pdf', mimeType: 'application/pdf', size: '9' }],
@@ -75,6 +78,10 @@ async function page(browser, who, token, server) {
   const tree = await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St'));
   check('the job tree: photos with size and date, paperwork never opened', [JSON.stringify(tree).includes('"a.jpg"'), JSON.stringify(tree).includes('2026-11-01'),
     JSON.stringify(tree).includes('contract.pdf'), t.asked.some(a => a.includes("'f4' in parents")), t.asked.some(a => / media$/.test(a))], [true, true, false, false, false]);
+  const bare = await p.evaluate(() => GVC_DRIVE.tree('GVC - New York/ACTIVE LISTINGS & DEALS/3 Test Rd', { depth: 2 }).then(t => t.children[0].children.map(c => c.name).sort()));
+  check('a photo or a PDF saved with no ending has its own, as on a PC; not when that name is taken, and a Google Doc is left alone', bare, ['Bathroom 1 .jpg', 'Den.JPG', 'Hall', 'Hall.jpg', 'Notes', 'Sheet.pdf']);
+  const opened = await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/3 Test Rd', 'Photos/Bathroom 1 .jpg').then(f => f.text()));
+  check('and it opens by that name', [opened, asked.some(a => a.includes('/files/e3'))], ['abc', true]);
   const file = await p.evaluate(() => GVC_DRIVE.readJobFile('GVC - New York/ACTIVE LISTINGS & DEALS/1 Test St', 'Photos/a.jpg').then(f => f.text()));
   check('a photo is read through Google', file, 'abc');
   // "Floorplan " in Drive is "Floorplan" on a PC, which drops the space at the end

@@ -207,7 +207,7 @@
   var DEAL = ['Accepted offer', 'In contract'], OPEN = ['Prep', 'Live'].concat(DEAL);
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending' };
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var RANK = { 'Prep': 0, 'Live': 1, 'Accepted offer': 2, 'In contract': 3, 'Sold': 4, 'Rented': 4, 'Off market': 5 };
   var PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // M6 / M18 (D88)
   var ONCE_LIVE = ['Live', 'Accepted offer', 'In contract', 'Sold', 'Rented'];
@@ -251,8 +251,7 @@
     return Math.round((p(b) - p(a)) / 86400000);
   }
   function fmtDay(d, now) {
-    var x = String(d).split('-');
-    return +x[2] + ' ' + MONTHS[+x[1] - 1] + (now && now.slice(0, 4) !== x[0] ? ' ' + x[0] : '');
+    return WD().date(d, { year: !!now && now.slice(0, 4) !== String(d).slice(0, 4) });
   }
   function trim(n, dp) { return String(+n.toFixed(dp)); }
   function money(v) {

@@ -11,7 +11,7 @@
      GVC_JP.devFacts.stale(facts, today) → why the facts may be out of date, or ''
 
    ctx: { row, canEdit, slim, W, esc, me?, loading?, currentRow?() } as the other cards. Each fact shows where it
-   came from ("From the fact sheet, checked 8 May", "Set by James Huber on 5 January"); a note says when the facts may be out of date (the
+   came from ("From the fact sheet, checked May 8", "Set by James Huber on 5 January"); a note says when the facts may be out of date (the
    completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner,
    an admin and an ops manager in their own markets (can('editDevFacts')) edit a fact in place (save_dev_fact, 0076: one fact, refused if it changed
    since they opened it); the owner sets the status: Active, Possible return,

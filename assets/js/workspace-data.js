@@ -60,7 +60,7 @@
      changeTitle(change, nameOf?) → the change in words (stage, price, agents, photo picks,
                            facts by label, milestones, floorplan versions, notes), always
                            with the value: "MLS number set to 123456", "Exclusive date set
-                           to 27 May", "DE stage moved to In contract". DE's 0 sq ft or
+                           to May 27", "DE stage moved to In contract". DE's 0 sq ft or
                            0 baths reads as blank (GVC_FACTS.deBlank, Match's M4 rule).
      alsoRent(row, rentals, now?) → { rent, status, href, active, onRental } | null: a home for sale that Elliman lists as a rental too.
                            `row` is a listing row or its Job; `rentals` the de_listings rows read with alsoRentPath(propertyId?). Null unless
@@ -116,7 +116,7 @@
      its steps are the stages it reached (from its deal dates and stage moves)
      then Off market, its chip and timeline bar are 'off', it is neither live nor
      in contract on the overview, and it is never asked to match DE.
-     fmtDay('2026-10-12') → '12 Oct'; money(4500000) → '$4,500,000'
+     fmtDay('2026-10-12') → 'Oct 12'; money(4500000) → '$4,500,000'
 
    Pure: no fetch, no DOM. Loads in the browser (window.GVC_WS) and in Node.
    buildJobs needs places.js (GVC_PLACES.ellimanOnly): loaded by the page, required in Node.
@@ -157,8 +157,7 @@
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
   var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS;   // what differs by market (markets.js)
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // the one writer of dates
 
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   /* a timestamp's day on this computer's clock (a 9:30 pm change in New York
@@ -169,7 +168,7 @@
     return s.indexOf('T') === -1 ? s.slice(0, 10) : ymd(new Date(s));
   }
   function today(now) { return ymd(now || new Date()); }
-  /* n months from d, kept inside the target month (31 Aug - 6 months = 28 Feb) */
+  /* n months from d, kept inside the target month (Aug 31 - 6 months = Feb 28) */
   function addMonths(d, n) {
     var t = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
     t.setDate(Math.min(d.getDate(), last)); return t;
@@ -179,13 +178,13 @@
   function fmtDay(s) {
     if (!s) return '';
     var d = new Date(day(s) + 'T12:00:00');
-    return d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+    return WD().date(d, { year: d.getFullYear() !== new Date().getFullYear() });
   }
-  function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
+  function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return WD().date(d, { year: true }); }
   // on the reader's own clock: for when something synced or changed, never for an appointment (apptOf)
   function fmtWhen(iso) {
     var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
-    return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()] + ', ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');   // 12-hour, AM / PM
+    return WD().date(d, { weekday: true }) + ', ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');   // 12-hour, AM / PM
   }
   /* a showing or an open house: its day and time where the home is, whatever clock the reader's device is on, said as the Calendar says it
      (calendar-page.js when): { day: '2026-12-29', at: '5:30 PM ET' }, at '' for an all-day one */
@@ -905,7 +904,7 @@
     if (good) {
       var min = Math.floor((now - good) / 60e3), h = Math.floor(min / 60);
       words = min < 1 ? 'Synced just now' : min < 60 ? 'Synced ' + min + ' min ago' : h < 24 ? 'Synced ' + h + ' h ago'
-        : 'Synced on ' + DAY[good.getDay()] + ' ' + good.getDate() + ' ' + MON[good.getMonth()];
+        : 'Synced on ' + WD().date(good, { weekday: true });
     }
     var failed = null;   // the newest failed attempt that came after the last good one
     if (stAt && state.ok === false && (!good || stAt > good)) failed = { at: stAt, why: state.detail };
@@ -1049,7 +1048,7 @@
                the Errors line M34 or M9, so this row and the Errors page never disagree), or a development's overdue next step
        'soon'  the nearest deal date from today on, in its planned wording (today counts as ahead)
        'next'  a development's next step (on may be null: a step with no date yet)
-       'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Active since 8 May", "No closing date"
+       'soft'  nothing to act on: "Pitched Aug 4", "Lead", "Active since May 8", "No closing date"
      A listing date means nothing once a home is in a deal, so it is never one of these there.
      closingDate(job, today) → the same shape for a sale in a deal: its contract closing, due or was due, else "No closing date".
      An exclusive's end ahead only counts inside 60 days. A Closing Date
@@ -1064,7 +1063,7 @@
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
-  /* "Not on Elliman since 20 Dec" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
+  /* "Not on Elliman since Dec 20" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
      when the exclusive has ended too (offSince, kept when that line is dismissed: it was the exclusive that was answered), in the same words, for its page */
   function offElliman(j) {
     var on = (j && j.offSince) || [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
@@ -1076,7 +1075,7 @@
     var u = String((j && j.listingUrl) || '');
     return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) ? u : null;
   }
-  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since 20 Dec", "Elliman: not linked" (soon: one that needs a look) */
+  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since Dec 20", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {
     var off = offElliman(j), w = deLabel(j.deStatus), due = DE_EXPECTED.indexOf(j.stage) !== -1;
     if (off) return { text: off.replace(/^Not on Elliman/, 'Elliman: gone'), soon: true };
@@ -1145,8 +1144,8 @@
     return { text: k.kind === 'late' ? lateWords(k, j.type === 'development') : k.kind === 'soon' ? aheadWords(k.label, k.on, today) : k.text || '', tone: k.kind === 'late' ? 'late' : near ? 'soon' : '' };
   }
   function roomsOf(j) { return String(j.rooms || '').replace(/^0 bd/, 'studio').replace(' bd', ' bed').replace(' ba', ' bath').replace(' · ', ', '); }
-  /* "Thu 17 Dec": a date with its weekday, for the Coming up list */
-  function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; }
+  /* "Thu, Dec 17": a date with its weekday, for the Coming up list */
+  function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return WD().date(d, { weekday: true }); }
 
   /* the agents on a development: those on any of its listings (each carries its development's id), and its own when it is one house
      (its job takes its house's). Suggested agents don't count. `jobs` = anything with { devProjectId, agentIds } or a development job. */

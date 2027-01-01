@@ -315,7 +315,7 @@
       if (mins < 60) return mins + ' minute' + (mins > 1 ? 's' : '') + ' ago';
       var hrs = Math.round(mins / 60);
       if (hrs < 24) return hrs + ' hour' + (hrs > 1 ? 's' : '') + ' ago';
-      return 'on ' + new Date(iso).toLocaleDateString();
+      return 'on ' + GVC_WORDS.date(new Date(iso), { year: new Date(iso).getFullYear() !== new Date().getFullYear() });
     }
 
     /* ---------------- wiring ---------------- */

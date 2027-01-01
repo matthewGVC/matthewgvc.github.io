@@ -16,7 +16,7 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], DAY = 864e5;
+  var DAY = 864e5;
 
   function make(o) {
     var D = global.GVC_DEV_EDIT, esc = o.esc, S = o.see, C = D.client(o.call, global.__stepPollMs), preview = !!(o.me && o.me.preview);
@@ -31,7 +31,7 @@
     var newest = function (key) { return st.asks.filter(function (a) { return keyOf(a) === key; })[0] || null; };
     var rowOf = function (gid) { return o.rows().filter(function (r) { return String(r.asana_gid) === String(gid); })[0] || null; };
     var facts = function (r) { return { section: String(r.section || '').trim(), est: r.est_listing ? String(r.est_listing).slice(0, 10) : null, units: r.units === null || r.units === undefined ? null : +r.units }; };
-    var words = function (x) { return [x.section, x.units ? x.units + (x.units === 1 ? ' home' : ' homes') : '', x.est ? 'est. listing ' + +x.est.slice(8, 10) + ' ' + MON[+x.est.slice(5, 7) - 1] + ' ' + x.est.slice(0, 4) : ''].filter(Boolean).join(', '); };
+    var words = function (x) { return [x.section, x.units ? x.units + (x.units === 1 ? ' home' : ' homes') : '', x.est ? 'est. listing ' + global.GVC_WORDS.date(x.est, { year: true }) : ''].filter(Boolean).join(', '); };
     var same = function (a, b) { return String(a === undefined || a === null ? '' : a).trim().toLowerCase() === String(b === undefined || b === null ? '' : b).trim().toLowerCase(); };
     var states = function () { return ['NJ', 'FL'].filter(function (m) { return may('newline', m); }); };
     var mayLine = function (r) { return !r.gone_at && (may('line', r.state) || quiet('line', r.state)); };

@@ -53,14 +53,14 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   }
   /* ---------- an agent ---------- */
   const ann = await make(ANN);
-  check('an agent: what is late, then the showing that waits for feedback', groups(ann), [['exclusive', [['10 Apple St - 1A', 'ended 20 Dec']]], ['feedback', [['10 Apple St - 1A', 'shown 23 Dec']]]]);
+  check('an agent: what is late, then the showing that waits for feedback', groups(ann), [['exclusive', [['10 Apple St - 1A', 'ended Dec 20']]], ['feedback', [['10 Apple St - 1A', 'shown Dec 23']]]]);
   check('each says what to do: an agent sends it to the ops manager, and feedback opens the showings', [/Send your ops manager/.test(group(ann, 'exclusive').say), group(ann, 'feedback').rows[0].href.endsWith('#showingsCard')], [true, true]);
   check('an agent: their dates and their own open house, in order, in New York time; a cancelled one and another agent\'s are not there',
-    sec(ann, 'soon').rows.map(r => [r.name, r.text, r.side]), [['10 Apple St - 1A', 'Open house', 'Sun 3 Jan, 12:00 PM'], ['20 Berry St - 2B', 'Closes', 'Mon 4 Jan']]);
+    sec(ann, 'soon').rows.map(r => [r.name, r.text, r.side]), [['10 Apple St - 1A', 'Open house', 'Sun, Jan 3, 12:00 PM'], ['20 Berry St - 2B', 'Closes', 'Mon, Jan 4']]);
   check('an agent: only their own listings\' changes', sec(ann, 'since').rows.map(r => [r.name, r.text]), [['20 Berry St - 2B', 'Price changed']]);
   check('an agent: a listing already named above isn\'t listed again', sec(ann, 'own').rows, []);
   const more = await make(ANN, { properties: rows().properties.concat(prop({ id: 'n9', slug: '9-fig', label: '9 Fig St', core: { agentIds: ['ann-ny'] }, milestones: { listedOn: { on: '2026-11-02' }, exclusiveExpiresOn: { on: '2027-06-01' } } })) });
-  check('an agent: the others, with the stage and the date that matters', [sec(more, 'own').title, sec(more, 'own').rows.map(r => [r.name, r.text, r.side])], ['Your other listings', [['9 Fig St', 'Exclusive ends 1 Jun 2027', 'Active']]]);
+  check('an agent: the others, with the stage and the date that matters', [sec(more, 'own').title, sec(more, 'own').rows.map(r => [r.name, r.text, r.side])], ['Your other listings', [['9 Fig St', 'Exclusive ends Jun 1, 2027', 'Active']]]);
   check('the subject says what it is about', ann.subject, 'Your week: 1 exclusive ended, 1 showing needs feedback');
   check('a New York agent: no development, another\'s listing, the test listing or our own purchase', /Palm House|Cedar|Dune|Test St|Elm St/.test(ann.html), false);
   check('an agent: nothing about errors', /to fix|Errors/.test(ann.html), false);
@@ -79,18 +79,18 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('a detail to fix says which one', [await fixes([{ code: 'M10', key: 'M10', values: { missing: ['Listing Date'] } }, { code: 'M43', key: 'M43' }]), await fixes([{ code: 'M23', key: 'M23', values: { stage: 'Accepted offer', missing: 'AO Date' } }]), await fixes([{ code: 'M8', key: 'M8:showsheet', values: { piece: 'showsheet' } }])],
     [['No listing date. No zip code'], ['No accepted offer date'], ['Showsheet done, not ticked in Asana']]);
   {   // M45: the line itself, since its short name can't say which source; only in its own state, and gone once claimed
-    const m45 = { code: 'M45', key: 'M45:exclusiveExpiresOn', values: { field: 'exclusiveExpiresOn', had: null }, text: 'Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends 19 May 2027. Put that date in Asana.' };
+    const m45 = { code: 'M45', key: 'M45:exclusiveExpiresOn', values: { field: 'exclusiveExpiresOn', had: null }, text: 'Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends May 19, 2027. Put that date in Asana.' };
     const k45 = { properties: [prop({ id: 'k', slug: 'k', label: '7 Kiwi St', match: { list: [m45, { code: 'M43', key: 'M43' }] } })] };
-    check('a detail that differs from its source is said in full, with no code and one full stop', await fixes([m45, { code: 'M43', key: 'M43' }]), ['Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends 19 May 2027. Put that date in Asana. No zip code']);
+    check('a detail that differs from its source is said in full, with no code and one full stop', await fixes([m45, { code: 'M43', key: 'M43' }]), ['Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends May 19, 2027. Put that date in Asana. No zip code']);
     check('and it is only in its own state\'s email', /Kiwi|signed exclusive/.test(((await make(JIM, k45)) || { html: '' }).html), false);
     check('and goes once somebody has claimed or fixed it', [await make(OLGA, Object.assign({ claims: [{ owner_table: 'properties', owner_id: 'k', key: m45.key, claimed_at: NOW }] }, k45)), await make(OLGA, Object.assign({ claims: [{ owner_table: 'properties', owner_id: 'k', key: m45.key, fixed_at: NOW }] }, k45))].map(m => group(m, 'fix').rows.map(r => r.text)), [['No zip code'], ['No zip code']]);
   }
   const past = await make(OLGA, { properties: [prop({ id: 'c1', slug: 'c1', label: '8 Lime St', stage: 'In contract', milestones: { ccOn: { on: '2026-12-22' } } })] });
-  check('a closing that passed asks whether it closed, from the day after', [groups(past), past.subject], [[['closing', [['8 Lime St', 'was due 22 Dec']]]], 'Your week: 1 closing to confirm']);
+  check('a closing that passed asks whether it closed, from the day after', [groups(past), past.subject], [[['closing', [['8 Lime St', 'was due Dec 22']]]], 'Your week: 1 closing to confirm']);
   check('an ops manager: every open listing of their state by stage', sec(olga, 'own').rows.map(r => [r.name, r.items.map(i => i.name)]), [['In a deal (1)', ['20 Berry St - 2B']], ['Active (2)', ['10 Apple St - 1A', '30 Cedar St - 3C']]]);
   check('New York\'s ops manager has no other state\'s listing or development', /Dune|Palm House/.test(olga.html), false);
   check('an ops manager for two states has both, and not New York', [sec(jim, 'devs').rows.map(r => r.items.map(i => i.name)), /40 Dune Rd/.test(jim.html), /Apple|Berry|Cedar/.test(jim.html)], [[['Palm House']], true, false]);
-  check('a building step past its date, with the day it was due', groups(jim).filter(g => g[0] === 'steps'), [['steps', [['Palm House', 'was due 10 Dec']]]]);
+  check('a building step past its date, with the day it was due', groups(jim).filter(g => g[0] === 'steps'), [['steps', [['Palm House', 'was due Dec 10']]]]);
   const unit = await make(JIM, { properties: [prop({ id: 'u1', slug: 'u1', label: 'Palm House - 2', market: 'FL', dev_project_id: 'd1', stage: 'Off market' })], changes: [{ property_id: 'u1', field: 'stage', old_value: 'Live', new_value: 'Off market', at: '2026-12-24T15:00:00Z', source: 'DE' }] });
   check('a unit that came off the market is its ops manager\'s news', sec(unit, 'since').rows.map(r => [r.name, r.text]), [['Palm House - 2', 'Moved to Off market']]);
 
@@ -126,9 +126,9 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('one whose house is a listing isn\'t under Developments too', await oak({ stage: 'Live' }), [[], false]);
   const late2of = (o, changes) => make(NED, { properties: [nj(Object.assign({ dev_project_id: 'd1', stage: 'Prep', asana: { section: '🏗️TJ New Dev' } }, o))], events: [], changes: changes || [], devProjects: [{ id: 'd1', slug: 'oak-row', label: 'Oak Row', market: 'NJ', status: 'active', house_listing_id: 'z', milestones: {}, facts: { kind: 'sfh', homes: 1 },
     overview: { steps: { done: 0, total: 3 }, open: [{ label: 'Windows', on: '2026-12-01' }, { label: 'Framing', on: '2026-12-29' }] } }] }), part = (m, k) => ((m.sections.filter(s => s.key === k)[0] || {}).rows || []).map(r => r.text);
-  check('an agent hears both of their development\'s late step and of the one coming up', [part(await late2of(), 'soon'), part(await late2of(), 'own')], [['Framing'], ['Past due: Windows, 1 Dec']]);
+  check('an agent hears both of their development\'s late step and of the one coming up', [part(await late2of(), 'soon'), part(await late2of(), 'own')], [['Framing'], ['Past due: Windows, Dec 1']]);
   const est = { milestones: { estListingOn: { on: '2027-04-01' } } }, estNews = [{ property_id: 'z', field: 'estListingOn', old_value: null, new_value: '2027-04-01', at: '2026-12-24T15:00:00Z', source: 'Asana' }];
-  check('...and with a listing date too: the late step first, then the date, which isn\'t said twice', [part(await late2of(est), 'own'), part(await late2of(est, estNews), 'own')], [['Past due: Windows, 1 Dec. Expected to list 1 Apr 2027'], ['Past due: Windows, 1 Dec']]);
+  check('...and with a listing date too: the late step first, then the date, which isn\'t said twice', [part(await late2of(est), 'own'), part(await late2of(est, estNews), 'own')], [['Past due: Windows, Dec 1. Expected to list Apr 1, 2027'], ['Past due: Windows, Dec 1']]);
   const lot = [['h1', '2026-12-01', 1], ['h2', '2027-04-01', 2]].map(h => prop({ id: h[0], slug: h[0], label: 'Palm House (House ' + h[2] + ')', market: 'FL', stage: 'Prep', dev_project_id: 'd1', unit: 'House ' + h[2], milestones: { estListingOn: { on: h[1] } } })), lotDev = [Object.assign({}, rows().devProjects[0], { facts: { homes: 2 } })];
   const two2 = await make(JIM, { devProjects: lotDev, properties: lot, changes: lot.map(h => ({ property_id: h.id, field: 'estListingOn', old_value: null, new_value: h.milestones.estListingOn.on, at: '2026-12-24T15:00:00Z', source: 'Asana' })) });
   check('a home whose date has passed doesn\'t hide the next one\'s', /xpected to list 1&nbsp;Apr&nbsp;2027/.test(two2.html), true);
@@ -149,13 +149,13 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   /* ---------- the last 7 days ---------- */
   const ch = (field, o, n, at, x) => Object.assign({ property_id: 'w1', field, old_value: o, new_value: n, at: '2026-12-2' + (at || 4) + 'T15:00:00Z', source: 'Asana' }, x);
   const wk = (changes, ms, w, o) => make(w || ANN, { properties: [prop(Object.assign({ id: 'w1', slug: 'w1', label: '5 Wren St', core: { agentIds: ['ann-ny'] }, milestones: ms || {} }, o))], changes }).then(m => sec(m, 'since').rows.map(r => r.text));
-  check('a date says which, and what it is now', await wk([ch('exclusiveExpiresOn', '2026-12-20', '2027-03-20')], { exclusiveExpiresOn: { on: '2027-03-20' } }), ['Exclusive now ends 20 Mar 2027']);
+  check('a date says which, and what it is now', await wk([ch('exclusiveExpiresOn', '2026-12-20', '2027-03-20')], { exclusiveExpiresOn: { on: '2027-03-20' } }), ['Exclusive now ends Mar 20, 2027']);
   check('a date changed and put back says nothing', await wk([ch('ccOn', '2027-02-01', '2027-03-01', 2), ch('ccOn', '2027-03-01', '2027-02-01', 4)], { ccOn: { on: '2027-02-01' } }), []);
   check('a piece by name, once however often it was made', await wk([ch('piece:showsheet', null, 'a.pdf', 2, { source: 'Helper' }), ch('piece:showsheet', null, 'b.pdf', 4, { source: 'Helper' })]), ['New showsheet']);
   check('a detail tidied up is not news', await wk([ch('beds', 2, 3)]), []);
   check('marketing hears a stage, not a price, a date or its own piece', await wk([ch('price', 1, 2), ch('ccOn', '2027-02-01', '2027-03-01'), ch('piece:showsheet', null, 'a.pdf', 4, { source: 'Helper' })], { ccOn: { on: '2027-03-01' } }, MIA), []);
   check('and a stage', (await wk([ch('stage', 'Prep', 'Live')], {}, MIA)).length, 1);
-  check('a date that moved says what it was', await wk([ch('ccOn', '2027-02-01', '2027-03-01')], { ccOn: { on: '2027-03-01' } }), ['Contract closing 1 Mar 2027 (was 1 Feb 2027)']);
+  check('a date that moved says what it was', await wk([ch('ccOn', '2027-02-01', '2027-03-01')], { ccOn: { on: '2027-03-01' } }), ['Contract closing Mar 1, 2027 (was Feb 1, 2027)']);
   check('the same day kept in another field is not news', await wk([ch('listedOn', '2027-02-01', null), ch('estListingOn', null, '2027-02-01')], { estListingOn: { on: '2027-02-01' } }), []);
   const two = await make(ANN, { properties: ['w1', 'w2'].map(id => prop({ id, slug: id, label: id + ' Wren St', core: { agentIds: ['ann-ny'] } })), changes: ['w1', 'w2'].map(property_id => ch('piece:showsheet', null, 'a.pdf', 4, { property_id, source: 'Helper' })) });
   check('the same news on two homes is one row', sec(two, 'since').rows.map(r => [r.name, r.items.map(i => i.name)]), [['New showsheet', ['w1 Wren St', 'w2 Wren St']]]);
@@ -163,20 +163,20 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   /* ---------- what is asked, and of whom ---------- */
   const ask = (o, w) => make(w || OLGA, { properties: [prop(Object.assign({ id: 'q', slug: 'q', label: '6 Quince St', core: { agentIds: ['ann-ny'] } }, o))], events: [] });
   const ending = { milestones: { exclusiveExpiresOn: { on: '2027-01-02' } } }, e1 = await ask(ending);
-  check('an exclusive about to end is asked about before it does, and not again under the dates', [groups(e1), names(e1, 'soon'), e1.subject], [[['exclusive', [['6 Quince St', 'ends Sat 2 Jan']]]], [], 'Your week: 1 exclusive ending']);
+  check('an exclusive about to end is asked about before it does, and not again under the dates', [groups(e1), names(e1, 'soon'), e1.subject], [[['exclusive', [['6 Quince St', 'ends Sat, Jan 2']]]], [], 'Your week: 1 exclusive ending']);
   check('an ops manager sees whose listing it is; an agent doesn\'t', [group(e1, 'exclusive').rows[0].text, group(await ask(ending, ANN), 'exclusive').rows[0].text], ['Ann', undefined]);
   check('in contract with no closing date is asked about', groups(await ask({ stage: 'In contract' })).map(g => g[0]), ['undated']);
   const old = await ask({ milestones: { exclusiveExpiresOn: { on: '2026-01-05' } }, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: { exclusiveExpiresOn: '2026-01-05' } }] } });
-  check('a day almost a year ago says its year', group(old, 'exclusive').rows[0].side, 'ended 5 Jan 2026');
+  check('a day almost a year ago says its year', group(old, 'exclusive').rows[0].side, 'ended Jan 5, 2026');
   const dev = await make(JIM, { devProjects: [Object.assign({}, rows().devProjects[0], { house_listing_id: 'hh' })], properties: [prop({ id: 'hh', slug: 'hh', label: 'Palm House', market: 'FL', stage: 'Prep', dev_project_id: 'd1', milestones: { estListingOn: { on: '2027-01-11' } } })] });
-  check('a late development says when it is expected to list, and the date never breaks across two lines', [(group(dev, 'steps').rows[0] || {}).then, /Expected to list 11&nbsp;Jan&nbsp;2027/.test(dev.html)], ['Expected to list 11 Jan 2027', true]);
+  check('a late development says when it is expected to list, and the date never breaks across two lines', [(group(dev, 'steps').rows[0] || {}).then, /Expected to list 11&nbsp;Jan&nbsp;2027/.test(dev.html)], ['Expected to list Jan 11, 2027', true]);
 
   /* ---------- marketing ---------- */
   const mia = await make(MIA);
   check('marketing opens on To make next and has no list of what is late or to fix', [mia.sections[0].key, mia.sections.some(s => s.key === 'need'), /to fix/.test(mia.html)], ['make', false, false]);
 
   const make1 = seen => make(MIA, { properties: [prop({ id: 'g', slug: 'g', label: '3 Gale St', de_listing_id: 7, scan: { scannedAt: NOW, found: {}, health: { counts: { photos: { usable: 9, raw: 9 } } } }, folder_state: 'linked' })], elliman: [{ de_listing_id: 7, last_seen: seen }, { de_listing_id: 8, last_seen: '2026-12-27T14:00:00Z' }] })
-    .then(m => (sec(m, 'make').groups || []).map(g => [g.key, g.rows.map(r => ((r.then || '') + ' ' + r.text).split('Last on Elliman\'s site 24 Dec, so check it\'s still for sale').length - 1)]));
+    .then(m => (sec(m, 'make').groups || []).map(g => [g.key, g.rows.map(r => ((r.then || '') + ' ' + r.text).split('Last on Elliman\'s site Dec 24, so check it\'s still for sale').length - 1)]));
   check('a home Elliman\'s latest read didn\'t show is never ready to make', await make1('2026-12-24T14:00:00Z'), [['sure', [1]]]);
   check('one it did show has no such line', (await make1('2026-12-27T14:00:00Z')).map(g => g[1]), [[0]]);
   check('and an unread Elliman table says nothing', (await make(MIA, { elliman: null })).html.indexOf('Last on Elliman'), -1);

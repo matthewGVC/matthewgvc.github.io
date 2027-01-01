@@ -12,6 +12,10 @@
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
                                 root, and keep doing it as the page redraws; anything inside an element
                                 with data-raw is left as typed (names, firms and facts the team entered)
+     GVC_WORDS.date(d, o)     → the day as the team writes it, month first: 'Dec 12'. d: '2026-12-12' (a day, used as it stands) or a Date (its day on the
+                                reader's clock). o.year: 'Dec 12, 2026'; o.weekday: 'Thu, Dec 12', or 'long' for 'Thursday, Dec 12'; o.long: 'December 12'. '' for no day.
+                                Every date a person reads is written here (scripts/test-date-words.js); whether the year is needed is the caller's to say
+     GVC_WORDS.MONTHS         → 'Jan' to 'Dec', for a month said on its own
      GVC_WORDS.kind(k)        → a calendar event's kind in words: 'listing_showing' → 'Showing' (stage 10)
      GVC_WORDS.KINDS          → those words by kind
      data-raw                 an element with this attribute, and everything inside it, is never rewritten:
@@ -34,6 +38,17 @@
   else global.GVC_WORDS = api;
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
+
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function date(d, o) {
+    o = o || {};
+    var x = d instanceof Date ? [d.getFullYear(), d.getMonth() + 1, d.getDate()] : (/^(\d{4})-(\d\d)-(\d\d)/.exec(String(d == null ? '' : d)) || []).slice(1).map(Number);
+    if (!x.length || !(x[1] >= 1 && x[1] <= 12) || !x[2]) return '';
+    var wd = o.weekday ? DAYS[new Date(Date.UTC(x[0], x[1] - 1, x[2])).getUTCDay()] : '';
+    return (wd ? (o.weekday === 'long' ? wd : wd.slice(0, 3)) + ', ' : '') + (o.long ? MONTHS_LONG : MONTHS)[x[1] - 1] + ' ' + x[2] + (o.year ? ', ' + x[0] : '');
+  }
 
   // the order matters: the longer phrases first
   var SWAPS = [
@@ -170,5 +185,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { plain: plain, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { date: date, MONTHS: MONTHS, plain: plain, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

@@ -24,7 +24,6 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   /* where each development's finish sheet sits, under its Drive folder; a label only when there is
      more than one place (a development of several houses). Not listed: the standard 'Finishes'. */
@@ -51,7 +50,7 @@
     var t = Date.parse(v);
     if (isNaN(t)) return '';
     var d = new Date(t);
-    return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+    return global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() });
   }
   function asMe(u) { var P = global.GVC_PROPS; return P && P.asMe ? P.asMe(u) : u; }
   function preview(url) { return String(url || '').replace(/\/view(\?.*)?$/, '/preview'); }

@@ -12,6 +12,7 @@
 global.window = global;
 const R = require('../assets/js/drive-rules.js');
 global.GVC_DRIVE_RULES = R;
+global.GVC_WORDS = require('../assets/js/words.js');
 require('../assets/js/job-page/finishes.js');
 const F = global.GVC_JP.finishes;
 

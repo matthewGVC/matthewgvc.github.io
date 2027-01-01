@@ -5458,8 +5458,8 @@ function part(n) {
     await t.ctx.close();
 
     // for sale and for rent at once: Asana's one price is the other deal's, so it is said and never counted or sent to be changed (555 W59 - PHC)
-    for (const [kind, sr, n, line] of [['sale', 'For Rent', null, 'Asana has the rent, $29,995 a month'], ['rental', 'For Sale', null, 'Asana has the sale price, $29,995'], ['sale', 'For Sale', '1 fact disagrees', 'Asana says $29,995. Change it in Asana'], ['sale', 'For Sale or Rent', '1 fact disagrees', 'Asana says $29,995. Change it in Asana']]) {
-      t = await go(ROWS(x => { x.kind = kind; x.asana.fields = Object.assign({}, x.asana.fields, { 'Sale/Rent': sr }); x.core.facts = { price: { value: 8650000, source: 'DE', bySource: { DE: 8650000, Asana: 29995 } } }; x.core.price = 8650000; })); p = t.page;
+    for (const [kind, sr, n, line] of [['sale', 'For Rent', null, 'Asana has the rent, $29,995 a month'], ['rental', 'For Sale', null, 'Asana has the sale price, $8,995,000'], ['sale', 'For Sale', '1 fact disagrees', 'Asana says $29,995. Change it in Asana'], ['sale', 'For Sale or Rent', '1 fact disagrees', 'Asana says $29,995. Change it in Asana']]) {
+      t = await go(ROWS(x => { x.kind = kind; x.asana.fields = Object.assign({}, x.asana.fields, { 'Sale/Rent': sr }); const [v, a] = kind === 'sale' ? [8650000, 29995] : [29000, 8995000]; x.core.facts = { price: { value: v, source: 'DE', bySource: { DE: v, Asana: a } } }; x.core.price = v; })); p = t.page;
       const row = 'tr[data-fact="' + (kind === 'sale' ? 'price' : 'rent') + '"]';
       if (!n) await p.click('#factsAll');
       check('disagree: a ' + kind + ' Asana has as ' + sr, [await said(p), await p.$eval(row + ' .fo', e => e.textContent), /Change it in Asana/.test(await p.$eval(row, e => e.textContent)), t.errors], [n, line, !!n, []]);

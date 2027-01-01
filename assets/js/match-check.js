@@ -569,7 +569,7 @@
       /* M21: the deal looks stuck: Closing Date (the day it closed) gone by with the status not moved, or a long time with no date at all.
          Dates are read against `now`, never by the stored planned flag (it goes stale between syncs). */
       var closeOn = ms.closedOn && ms.closedOn.on ? day(ms.closedOn.on) : null;
-      var ccOn = ms.ccOn && ms.ccOn.on && !WS().leftOver(stage, ms, a.statusSince).ccOn ? day(ms.ccOn.on) : null;   // the last deal's closing isn't this one's
+      var ccOn = ms.ccOn && ms.ccOn.on && WS().leftOver(stage, ms, a.statusSince).ccOn !== 1 ? day(ms.ccOn.on) : null;   // the last deal's closing isn't this one's
       if (DEAL.indexOf(stage) !== -1) {
         if (closeOn) {
           if (stage === 'In contract' && closeOn < now && days(closeOn, now) > GRACE_CLOSING) {
@@ -604,7 +604,10 @@
           if (leftAo) kept.push('an AO Date of ' + fmtDay(leftAo, now));
           if (leftCs) kept.push('a CS Date of ' + fmtDay(leftCs, now));
           more.forEach(function (k) { also[k[0]] = day(ms[k[0]].on); kept.push(k[1] + ' of ' + fmtDay(also[k[0]], now)); });
-          add('M24', 'M24', 'Asana still has ' + (kept.length > 2 ? kept.slice(0, -1).join(', ') + ' and ' + kept[kept.length - 1] : kept.join(' and ')) + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.',
+          // Fix it here clears AO and CS only: the others are named as left to do in Asana. Comes out once asana-fix.js clears values.also too
+          var and = function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]; }, its = more.map(function (k) { return k[1].slice(2, -5); });
+          var rest = !more.length ? '' : (leftAo || leftCs ? ' Fix it here clears the ' + and([leftAo && 'AO', leftCs && 'CS'].filter(Boolean)) + ' Date' + (leftAo && leftCs ? 's' : '') + ' only. ' : ' ') + 'Clear the ' + and(its) + ' Date' + (its.length > 1 ? 's' : '') + ' in Asana.';
+          add('M24', 'M24', 'Asana still has ' + (kept.length > 2 ? kept.slice(0, -1).join(', ') + ' and ' + kept[kept.length - 1] : kept.join(' and ')) + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.' + rest,
             Object.assign({ aoDate: leftAo, csDate: leftCs, liveSince: ls }, more.length ? { also: also } : {}), 'Asana', ls);
         }
       }

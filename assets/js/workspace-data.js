@@ -335,26 +335,29 @@
   /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
   function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
 
-  /* the deal dates left over from a deal that is no longer on, as { key: 1 }. Asana keeps them when a deal falls through, so an active listing
+  /* the deal dates left over from a deal that is no longer on, as { key: 1 }, or 2 where nothing says which deal it is. Asana keeps them when a deal falls through, so an active listing
      would read "Contract closing Dec 15". With no deal on, every one is left over, unless an offer or a contract is dated after the day the listing
      came back (since, asana.statusSince): then a new deal is being put in and its stage is a step behind. At Accepted offer, a contract signed
-     before this offer was the last deal's, and so are the closing and board days that came with it. One closed keeps them all. */
+     before this offer was the last deal's, and so are the closing and board days up to this offer. A later one may be either's (2): it is listed as one to check, never as a plan. A
+     closing day from before the listing came back (since) is the earlier sale's. One closed keeps them all. */
   var DEAL_DATES = ['acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn'];
   function leftOver(stage, ms, since) {
     var out = {}, at = function (k) { var m = (ms || {})[k]; return day(typeof m === 'string' ? m : m && m.on) || ''; };
     var ao = at('acceptedOfferOn'), cs = at('contractOn'), from = day(since) || '', gone = [];
     if (stage === 'Accepted offer') { if (ao && cs && cs < ao) gone = DEAL_DATES.slice(1); }
-    else if (['Prep', 'Live', 'Off market'].indexOf(stage) !== -1 && !(from && stage !== 'Off market' && (ao > from || cs > from))) gone = DEAL_DATES;
-    gone.forEach(function (k) { if (at(k)) out[k] = 1; });
+    else if (['Prep', 'Live', 'Off market'].indexOf(stage) !== -1 && !(from && stage !== 'Off market' && (ao >= from || cs >= from))) gone = DEAL_DATES;
+    if (from && at('closedOn') && at('closedOn') <= from && ['Prep', 'Live', 'Accepted offer', 'In contract'].indexOf(stage) !== -1) gone = gone.concat('closedOn');
+    gone.forEach(function (k) { if (at(k)) out[k] = stage === 'Accepted offer' && k !== 'closedOn' && at(k) > ao ? 2 : 1; });
     return out;
   }
+  function oldWord(n) { return n === 2 ? ' (maybe the earlier deal\'s, check Asana)' : n ? ' (earlier deal)' : ''; }
   function datesOf(ms, today, stage, since) {
     ms = ms || {};
     var old = leftOver(stage, ms, since);
     return Object.keys(DATE_LABEL).filter(function (k) { return ms[k] && ms[k].on; }).map(function (k) {
       var on = day(ms[k].on), planned = on > today;
       // a left-over one is still listed, and said to be, but it is never a plan
-      return old[k] ? { key: k, label: DATE_LABEL[k][0] + ' (earlier deal)', on: on, planned: false, old: true } : { key: k, label: DATE_LABEL[k][planned ? 1 : 0], on: on, planned: planned };
+      return old[k] ? { key: k, label: DATE_LABEL[k][0] + oldWord(old[k]), on: on, planned: false, old: true } : { key: k, label: DATE_LABEL[k][planned ? 1 : 0], on: on, planned: planned };
     }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
 
@@ -1197,7 +1200,7 @@
     return out;
   }
 
-  return { DATE_KEY: DATE_KEY, leftOver: leftOver, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
+  return { DATE_KEY: DATE_KEY, leftOver: leftOver, oldWord: oldWord, dayWord: dayWord, aheadWords: aheadWords, lateWords: lateWords, dateLine: dateLine, roomsOf: roomsOf, ellimanWord: ellimanWord, ellimanPage: ellimanPage, devAgentIds: devAgentIds, keyDate: keyDate, closingDate: closingDate, offElliman: offElliman, lateDevs: lateDevs, comingUp: comingUp, fmtWeekday: fmtWeekday, STAGES: STAGES, DEV_KEYS: DEV_KEYS, DEV_LABEL: DEV_LABEL, deLabel: deLabel, day: day, today: today, mondayOf: mondayOf, addMonths: addMonths,
     HOMES: HOMES, onceEach: onceEach, lotHomes: lotHomes, homesOf: homesOf, homeNo: homeNo, buildJobs: buildJobs, devJob: devJob, coversOf: coversOf, isLiveDev: isLiveDev, activeMatch: activeMatch, isArchived: isArchived, archivedWork: archivedWork, STALE_LABEL: STALE_LABEL, syncOf: syncOf, overviewStats: overviewStats, taskFlags: taskFlags,
     recentChanges: recentChanges, runReason: runReason, syncHealth: syncHealth, asanaHealth: asanaHealth, syncedAgo: syncedAgo, asanaStatus: asanaStatus, matchByJob: matchByJob, looseMatch: looseMatch,
     chipOf: chipOf, fmtDay: fmtDay, fmtDayYear: fmtDayYear, stageWord: stageWord, isBuilding: isBuilding, droppedOn: droppedOn, goneNow: goneNow, stageShown: stageShown, offReason: offReason, offFrom: offFrom, fmtWhen: fmtWhen, apptOf: apptOf, money: money,

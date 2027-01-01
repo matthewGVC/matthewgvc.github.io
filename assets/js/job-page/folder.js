@@ -250,10 +250,10 @@
   function listen(done) {
     var FR = global.GVC_FOLDER_REQUEST;
     global.GVC_PROPS.call('/rest/v1/sync_state?kind=in.(' + FR.START_KIND + ',' + FR.PITCH_KIND + ')&select=checked_at').then(function (rows) {
-      var at = (rows || []).map(function (x) { return Date.parse(x.checked_at); }).filter(isFinite), was = quiet;
+      var at = (rows || []).map(function (x) { return Date.parse(x.checked_at); }).filter(isFinite), was = away();
       quiet = at.length ? Date.now() - Math.max.apply(null, at) >= FR.START_FRESH_MS : null;
-      if (quiet !== was) done();
-    }, function () { /* not known: as before */ });
+      if (away() !== was) done();
+    }, function () { var was = away(); quiet = null; if (was) done(); });   // not known: nothing is shut
   }
   function away() { return quiet === true; }
   function awayLine() { return '<p class="sa-line sa-quiet" id="fmkAway">Matt\'s computer hasn\'t checked in, so a folder can\'t be made right now. Reload this page in a few minutes.</p>'; }

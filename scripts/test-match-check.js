@@ -694,7 +694,7 @@ check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: nu
 {
   const f = { '🗓️ AO Date': '2026-08-19', '🗓️ CS Date': '2026-09-01' }, x = fellBack(f);
   x.milestones = Object.assign({}, x.milestones, { acceptedOfferOn: { on: '2026-08-19' }, contractOn: { on: '2026-09-01' }, ccOn: { on: '2026-12-15' } });
-  check('M24: the closing day is named too', has(M.check(x, ctx()), 'M24').map(m => [m.text, m.values.also]), [['Asana still has an AO Date of Aug 19, a CS Date of Sep 1 and a CC Date of Dec 15, but the listing went back to Live on Sep 16. Clear them if the deal fell through.', { ccOn: '2026-12-15' }]]);
+  check('M24: the closing day is named too', has(M.check(x, ctx()), 'M24').map(m => [m.text, m.values.also]), [['Asana still has an AO Date of Aug 19, a CS Date of Sep 1 and a CC Date of Dec 15, but the listing went back to Live on Sep 16. Clear them if the deal fell through. Fix it here clears the AO and CS Dates only. Clear the CC Date in Asana.', { ccOn: '2026-12-15' }]]);
   const y = job({ stage: 'Accepted offer', asana: { statusSince: '2026-10-05', fields: Object.assign({}, job().asana.fields, f) } });
   const late = ao => { y.milestones = { acceptedOfferOn: { on: ao }, contractOn: { on: '2026-09-01' }, ccOn: { on: '2026-10-01' } }; return has(M.check(y, ctx()), 'M34').length; };
   check('M34: a new offer is not late for the last deal\'s closing day; a deal of its own is', [late('2026-10-05'), late('2026-08-19')], [0, 1]);

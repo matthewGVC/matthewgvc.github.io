@@ -225,7 +225,9 @@ function build(o) {
     const market = marketOf[t.project_gid], stage = MAP.stageOf(t).stage, f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
     if (!market || (t.kind && t.kind !== 'listing')) return;
     const done = stage === 'Sold' || stage === 'Rented', open = stage === 'Accepted offer' || stage === 'In contract';
-    const before = MAP.soldBefore(t.history);
+    const log = !t.property_id ? [] : (o.changes || []).filter(c => c.property_id === t.property_id).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)), closings = log.filter(c => c.field === 'closedOn');
+    const held0 = day((t.fields || {})['🗓️ Closing Date']), known = closings.reduce((l, c) => l.concat(dayIn(c.old_value), dayIn(c.new_value)), [held0]).filter(Boolean);
+    const before = MAP.soldBefore(t.history).filter(b => !b.slip || known.some(d => d > b.to));
     if (!done && !(open && side === 'buy') && !before.length) return;
     if (!o.lastFull || Date.parse(t.last_seen) < Date.parse(o.lastFull)) { counts.notSeen++; return; }
     if (isDuplicate(t.name)) { counts.duplicates++; return; }   // someone marked it [Duplicate] on purpose: listed nowhere (D167)
@@ -240,14 +242,18 @@ function build(o) {
       address: street, typed: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, street, a.unit, town) };
     if (side === 'buy' && it.kind === 'sale' && ours(it)) return hold(t, 'our own purchase');   // a tenant's lease is never a purchase
     /* the sales before this one, on the same task */
-    const log = before.length && t.property_id ? (o.changes || []).filter(c => c.property_id === t.property_id) : [];
     before.forEach((b, i) => {
-      const after = i ? before[i - 1].to : '', days = log.filter(c => c.field === 'closedOn').reduce((l, c) => l.concat(dayIn(c.old_value), dayIn(c.new_value)), [it.on]).filter(d => d && d > after && d <= b.to).sort();
-      if (!days.length) return hold(t, 'sold before on the same task, and no closing date is known');
-      const moved = log.filter(c => c.field === 'agentIds' && day(c.at) >= b.to && Array.isArray(c.old_value)).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0))[0];
-      closed.push(Object.assign({}, it, { on: days[days.length - 1], signed: null }, moved ? { agents: moved.old_value } : {}));
+      // the closing date as it stood when the home came back: a corrected one, never the slip it replaced; cleared a little sooner, the last it had
+      const after = i ? before[i - 1].to : '', fits = d => d && d > after && d <= b.to, n = closings.findIndex(c => day(c.at) >= b.to), then = n === -1 ? closings : closings.slice(0, n);
+      const on = [n === -1 ? it.on : dayIn(closings[n].old_value)].concat(then.slice().reverse().reduce((l, c) => l.concat(dayIn(c.new_value), dayIn(c.old_value)), [])).find(fits);
+      if (!on) return hold(t, 'sold before on the same task, and no closing date is known');
+      // its agents and its kind as they were then: the first change since says what it was (Asana's Point Person is logged as suggestedAgentIds)
+      const was = (k, ok) => { const c = log.find(x => x.field === k && day(x.at) >= b.to && ok(x.old_value)); return c ? c.old_value : null; }, agents = was('suggestedAgentIds', Array.isArray) || was('agentIds', Array.isArray), kind = was('kind', v => v === 'sale' || v === 'rental');
+      closed.push(Object.assign({}, it, { on, signed: null }, agents ? { agents } : {}, kind ? { kind } : {}));
     });
-    if (before.length && it.on && it.on <= before[before.length - 1].to) it.on = null;   // the old sale's date, left on the task
+    const last = before.length ? before[before.length - 1].to : null;   // the old sale's dates, left on the task
+    if (last && it.on && it.on <= last) it.on = null;
+    if (last && it.signed && it.signed <= last) it.signed = null;
     if (!done && !(open && side === 'buy')) return;
     if (!done) {
       const whose = MAP.agentsOf(t, o.initials, o.roster), names = whose.ids.concat(whose.ask.map(x => '?' + x.toUpperCase()), whose.others.map(x => '?' + x.initials.toUpperCase())).sort();
@@ -453,7 +459,7 @@ async function gather(o) {
     properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
     answers: await client.select('buy_side_answers', {}, 'task_gid,ours').catch(() => []) || [],
-    changes: (await read(client, 'changes', { field: 'closedOn' }, LOGGED)).concat(await read(client, 'changes', { field: 'agentIds' }, LOGGED)),
+    changes: (await read(client, 'changes', { field: 'closedOn' }, LOGGED)).concat(await read(client, 'changes', { field: 'agentIds' }, LOGGED), await read(client, 'changes', { field: 'suggestedAgentIds' }, LOGGED), await read(client, 'changes', { field: 'kind' }, LOGGED)),
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
     people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours'),

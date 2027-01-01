@@ -883,6 +883,14 @@ check('a one-house development that is a possible return keeps its house as its 
     W.changeTitle({ field: 'history', new_value: true })], ['From Asana\'s past listings', 'From past listings']);
 }
 
+/* ---------- which dates are an earlier deal's: the edges ---------- */
+{
+  const L = (stage, ms, since) => Object.keys(W.leftOver(stage, ms, since));
+  check('Accepted offer with the last contract day still there: a closing after this offer could be either\'s', W.leftOver('Accepted offer', { acceptedOfferOn: '2026-12-20', contractOn: '2026-09-01', boardInterviewOn: '2026-10-01', ccOn: '2027-02-15' }), { contractOn: 1, boardInterviewOn: 1, ccOn: 2 });
+  check('an offer on the day it came back is the new one', L('Live', { acceptedOfferOn: '2026-12-20', ccOn: '2027-02-15' }, '2026-12-20'), []);
+  check('a relisted home\'s old closing is the earlier sale\'s; a later one isn\'t; with no day known nothing is said', [L('Live', { closedOn: '2025-06-09' }, '2026-10-01'), L('In contract', { closedOn: '2026-12-01' }, '2026-10-01'), L('Live', { closedOn: '2025-06-09' })], [['closedOn'], [], []]);
+}
+
 /* ---------- an archived listing's steps: only what it reached (the listings audit, L2) ---------- */
 {
   const go = (o, ch) => W.buildJobs({ properties: [Object.assign({ id: 'x', slug: 'x', label: 'x', kind: 'sale', market: 'NYC', stage: 'Archived', core: {}, milestones: {} }, o)], pitches: [], devProjects: [],
@@ -909,6 +917,7 @@ check('a one-house development that is a possible return keeps its house as its 
   check('lost deal: an exclusive\'s end is not a deal\'s date', says(go('Live', Object.assign({ exclusiveExpiresOn: '2026-12-10' }, LOST), '2026-11-10'))[1], ['Exclusive expires']);
   const next = Object.assign({}, LOST, { acceptedOfferOn: '2026-11-18' });
   check('a new offer: the last deal\'s contract, board and closing days are not its own', [says(go('Accepted offer', next, '2026-11-18')), Object.keys(W.leftOver('Accepted offer', D(next)))], [['No closing date', [], 'No closing date'], ['contractOn', 'boardApprovedOn', 'ccOn']]);
+  check('a new offer: a closing day after it is one to check, one before it is the last deal\'s', go('Accepted offer', Object.assign({}, next, { boardInterviewOn: '2026-11-02' }), '2026-11-18').dates.filter(d => d.old).map(d => d.label), ['Contract signed (earlier deal)', 'Board interview (earlier deal)', 'Board approved (maybe the earlier deal\'s, check Asana)', 'Contract closing (maybe the earlier deal\'s, check Asana)']);
   check('a new offer with no contract yet keeps the closing day it was given', says(go('Accepted offer', { acceptedOfferOn: '2026-11-18', ccOn: '2026-12-30' }, '2026-11-18'))[1], ['Contract closing']);
   check('a first deal is as it was, offer and contract', ['Accepted offer', 'In contract'].map(s => says(go(s, LOST, '2026-10-20'))[1]), [['Board approval', 'Contract closing'], ['Board approval', 'Contract closing']]);
   check('a new deal put in before its stage is moved keeps its dates', says(go('Live', Object.assign({}, LOST, { acceptedOfferOn: '2026-11-15', contractOn: '2026-11-19' }), '2026-11-10'))[1], ['Board approval', 'Contract closing']);

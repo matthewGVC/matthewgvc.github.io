@@ -60,7 +60,8 @@ function plan(o) {
   const move = [], left = [];
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
-    if (o.shared && !ours.some(x => same(lastPart(x.path), name))) return;
+    const own = ours.filter(x => same(lastPart(x.path), name));
+    if (o.shared && !own.length) return;
     if (!d.isFile() || isJunk(name) || same(name, 'Archive') || same(name, path.basename(o.keep)) || others.some(x => low.indexOf(x) === 0)) return;
     // named like paperwork: only this piece's own, by its record, on an address that may carry the word
     const paper = hasPaperworkWord(name);
@@ -68,8 +69,10 @@ function plan(o) {
     if (paper && !mine.length) return;
     let st;
     try { st = fs.statSync(path.join(o.dir, name)); } catch (e) { if (e.code !== 'ENOENT') left.push({ name, why: 'stuck' }); return; }   // ENOENT: gone since the folder was read
+    const asMade = l => l.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS);
+    if (o.shared && !asMade(own)) return;   // the other listing's may have taken this name since
     if (paper) {
-      if (mine.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
+      if (asMade(mine)) move.push(name);
       else left.push({ name, why: 'changed' });
     } else if (st.mtimeMs < before) move.push(name);
   });

@@ -122,10 +122,13 @@ function jobFolderOf(row, root, noun) {
 
 /* Is this folder another open listing's too? A home with one Asana task for its sale and one for its rental has one folder for both, and each keeps
    its own current pieces there. When it can't be told, it counts as shared: then only this listing's own earlier pieces are moved. */
-const OVER = ['Sold', 'Rented', 'Off market', 'Archived'];
-async function sharedFolder(client, row) {
+const OVER = ['Sold', 'Rented', 'Archived'];   // off the market counts as open when it is the other kind: it may come back, its pieces with it
+async function sharedFolder(client, row, pitch) {
   if (!row || !row.drive_folder) return false;
-  try { return (await client.select('properties', { drive_folder: row.drive_folder }, 'id,stage,side')).some(p => p.id !== row.id && p.side !== 'buy' && OVER.indexOf(p.stage) === -1); } catch (e) { return true; }
+  try {
+    if ((await client.select('properties', { drive_folder: row.drive_folder }, 'id,kind,stage,side')).some(p => p.id !== row.id && p.id !== row.won_property_id && p.side !== 'buy' && OVER.indexOf(p.stage) === -1 && !(p.stage === 'Off market' && p.kind === row.kind))) return true;
+    return (await client.select('pitches', { drive_folder: row.drive_folder }, 'id,outcome')).some(p => p.id !== (pitch ? row.id : null) && !p.outcome);
+  } catch (e) { return true; }
 }
 
 /* A drawn piece written into its folder (never overwriting), every older file there moved into
@@ -205,7 +208,7 @@ function pieceRoute(o) {
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, shared: !hasQ && await sharedFolder(client, row), today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, row, file: r, doc, shared: await sharedFolder(client, row, hasQ), today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };

@@ -105,9 +105,15 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
   /* one folder for a home's sale and its rental: neither's piece archives the other's (the listings audit, L9) */
   {
     const { sharedFolder } = require('../helper/piece.js'), F = NJ + '/Deal/7 A St', wait = () => new Promise(r => setTimeout(r, 30));
-    const both = [{ id: 's', stage: 'Live', side: 'list' }, { id: 'r', stage: 'Live', side: 'list' }], db = rows => ({ select: async (t, m) => t === 'properties' && m.drive_folder === F ? rows : [] });
+    const both = [{ id: 's', stage: 'Live', side: 'list', kind: 'sale' }, { id: 'r', stage: 'Live', side: 'list', kind: 'rental' }], db = (rows, pitches) => ({ select: async (t, m) => m.drive_folder !== F ? [] : t === 'properties' ? rows : pitches || [] });
+    const off = k => [both[1], { id: 's', stage: 'Off market', side: 'list', kind: k }], R = { id: 'r', kind: 'rental', drive_folder: F };
+    check('shared: an off-market one of the other kind; an open pitch there; a pitch beside a listing, but not the listing it won', [await sharedFolder(db(off('sale')), R), await sharedFolder(db(off('rental')), R), await sharedFolder(db([both[1]], [{ id: 'q', outcome: null }]), R), await sharedFolder(db([both[1]], [{ id: 'q', outcome: 'won' }]), R), await sharedFolder(db([both[1]]), { id: 'q', drive_folder: F }, true), await sharedFolder(db([both[1]], [{ id: 'q', outcome: null }]), { id: 'q', drive_folder: F, won_property_id: 'r' }, true)], [true, false, true, false, true, false]);
     check('shared: another open listing on the folder; not one that is over, a purchase, or itself; unreadable counts as shared', [await sharedFolder(db(both), { id: 'r', drive_folder: F }), await sharedFolder(db([both[1], { id: 's', stage: 'Sold', side: 'list' }, { id: 'b', stage: 'Prep', side: 'buy' }]), { id: 'r', drive_folder: F }),
       await sharedFolder({ select: async () => { throw new Error('down'); } }, { id: 'r', drive_folder: F })], [true, false, true]);
+    { // the record has the name, but the file under it now is the other listing's
+      const jobAbs = mk('J7-name'), dir = mk('J7-name/Showsheet'), N = 'Showsheet - 7 A St - 2026-12-01.pdf'; fs.writeFileSync(path.join(dir, N), 'the sale\'s'); const was = new Date('2026-12-01T12:00:00Z'); fs.utimesSync(path.join(dir, N), was, was);
+      const w = await writePiece({ jobAbs, spec: PIECES.showsheet, row: { kind: 'rental', drive_folder: F, core: { address: '7 A St' } }, shared: true, doc: { outputs: [{ path: 'Showsheet/' + N, size: 4, modified: '2026-12-01T09:00:00Z', via: 'helper' }] }, file: { pdf: Buffer.from('%PDF') }, today: () => '2026-12-31', driveLink: () => null, sleep: async () => {}, linkMs: 1 });
+      check('a name in the record that is another file now stays', w.moved, []); }
     for (const tool of Object.keys(PIECES).filter(k => PIECES[k].owners.indexOf('properties') !== -1)) {
       const jobAbs = mk('J7-' + tool), spec = PIECES[tool], seen = {};
       const make = async (kind, day) => {

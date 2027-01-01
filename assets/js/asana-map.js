@@ -542,7 +542,7 @@
     var before = signed.concat(began || []).filter(Boolean).sort()[0];
     return (lands || []).map(function (l) { return { gid: l.gid, name: l.name, side: field(l, 'Deal Side'), on: dayOf(field(l, '🗓️ Closing Date')) }; }).filter(function (l) {
       var a = addr().splitName(l.name);
-      return l.on && String(l.side || '').trim().toLowerCase() === 'buy side' && !a.unit && !a.house && !(before && l.on >= before);
+      return l.on && String(l.side || '').trim().toLowerCase() === 'buy side' && (!a.unit || /^lot\b/i.test(a.unit)) && !a.house && !(before && l.on >= before);
     }).sort(function (x, y) { return x.on < y.on ? -1 : x.on > y.on ? 1 : 0; })[0] || null;
   }
 
@@ -592,8 +592,13 @@
       var cs = dd.contractOn || dd.closedOn;
       if (cs) hint('contractsSales', cs.on, false, 'house', src, h.gid);
     });
-    var began = hints.filter(function (h) { return h.key === 'groundbreaking' || h.key === 'tco'; }).map(function (h) { return h.date; });
-    var bought = landOf(ex.lands, ex.houses, began.concat(ex.began || []), now, tz);
+    // the day work began or ended: what a person or Elliman says (ex.began: null for one turned down) comes before Asana's own step
+    var said = ex.began || {}, began = ['groundbreaking', 'tco'].map(function (k) {
+      if (Object.prototype.hasOwnProperty.call(said, k)) return said[k];
+      var h = hints.filter(function (x) { return x.key === k && ((ex.dismissed || {})[k] || []).indexOf(x.asanaGid) === -1; })[0];
+      return h && h.date;
+    });
+    var bought = landOf(ex.lands, ex.houses, began, now, tz);
     if (bought) hint('landClosed', bought.on, false, 'land', 'Asana: the land purchase\'s closing date', bought.gid);
     // loose tasks the caller already matched to this development
     (ex.loose || []).forEach(function (l) {

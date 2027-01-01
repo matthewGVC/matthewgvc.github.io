@@ -421,6 +421,11 @@ async function writeRun(o, sr, out, now) {
     const batch = MAP.batchDays(tasks);
     read.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
+    // one met here before its side was known: its stored line keeps no name
+    for (const gid of theirs) {
+      const c = cache.get(gid), name = 'Asana task ' + gid;
+      if (c && c.kind === 'dev' && c.name !== name) { await client.update('asana_tasks', { gid }, { name, fields: {}, dev_project_id: null }); Object.assign(c, { name, fields: {}, dev_project_id: null }); }
+    }
     if (!dev) continue;
     const addrs = L.devAddresses(dev, d.project).concat(DA.ofDev(dev).filter(s => s === (dev.facts || {}).address));
     const onIt = siteTasks.filter(t => addrs.some(x => A.sameStreet(t.name, x))).map(t => ({ t, is: homes.ofProject(dev, t, props) }));   // the same street in another town is not this one (R12)
@@ -432,9 +437,10 @@ async function writeRun(o, sr, out, now) {
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => !otherSide(l.gid) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
-    if (!tasks.length) continue;                        // a project that answers with no tasks is no news: its milestones and schedule stay
-    const began = ['groundbreaking', 'tco'].map(k => (dev.milestones || {})[k]).filter(m => m && m.done && !m.off).map(m => m.on);
-    const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose, began }, now);
+    if (!tasks.length && !theirs.size) continue;        // a project that answers with no tasks is no news: its milestones and schedule stay
+    const began = {};
+    ['groundbreaking', 'tco'].forEach(k => { const m = (dev.milestones || {})[k]; if (m && (m.off || (m.done && m.source !== 'Asana'))) began[k] = m.off ? null : m.on || null; });
+    const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose, began, dismissed: (dev.asana_map || {}).dismissed }, now);
     // one development's patch, from the row as it stands (built again on the fresh row after a version conflict)
     const build = row => {
       // a hint Matt turned down on the job page stays down (asana_map.dismissed: { key: [gid] })
@@ -458,7 +464,7 @@ async function writeRun(o, sr, out, now) {
         mg.changed.filter(c => !(c.was && c.now && c.was.done === c.now.done && c.was.on === c.now.on && c.was.source === c.now.source)).forEach(c => {
           const why = c.now ? (c.now.note ? (/^Asana: /.test(c.now.note) ? c.now.note.replace(/^Asana: /, 'Filled from Asana: ') : 'Filled from Asana: ' + c.now.note) : 'Filled from Asana')
             : 'No longer ticked in Asana';
-          changes.push(log({ dev_project_id: row.id }, 'milestones', c.was, c.now, (DEV_LABEL[c.key] ? DEV_LABEL[c.key] + ': ' : '') + why));
+          changes.push(log({ dev_project_id: row.id }, 'milestones', c.was && theirs.has(c.was.asanaGid) ? { done: c.was.done, on: c.was.on, source: c.was.source } : c.was, c.now, (DEV_LABEL[c.key] ? DEV_LABEL[c.key] + ': ' : '') + why));
         });
       }
       if (!eq(hints, row.milestone_hints || [])) {
@@ -473,7 +479,11 @@ async function writeRun(o, sr, out, now) {
       const ov = Object.assign({}, row.overview || {}, { open: openOf(schedule), asanaOpen: DEVMS.openIn(tasks, res.mapped, ae.entries), steps: stepsOf(schedule), lastDone: lastDoneOf(schedule) });
       if (!eq(ov, row.overview || {})) patch.overview = ov;
       const mu = matchUpdate(row, GM.check(Object.assign({}, row, { milestones: filled }), { asana: { tasks, early }, now }), now, { dev_project_id: row.id }, sr.id);
-      if (mu) { patch.match = mu.match; changes.push(...mu.changes); }
+      if (mu) {
+        patch.match = mu.match;
+        mu.changes.forEach(c => { if (theirs.has(String(c.old_value || c.new_value).split(':').pop())) c.note = 'Mismatch cleared: a task that is no step of this development'; });
+        changes.push(...mu.changes);
+      }
       return { patch, changes };
     };
     await saveDev(dev, build);
@@ -628,9 +638,11 @@ async function writeRun(o, sr, out, now) {
     const nf = home && !homes.names(home, t.name, core) ? { label: p.label, core, changes: [], moved: false } : nameFlow(Object.assign({}, p, { core }), t.name);
     core = nf.core;
     // a client's name can be in a buyer's or a tenant's task, as it was or as it is now: the log says it was renamed, not from what to what
-    const ours = MAP.isGvcListing(t), said = v => (ours ? v : null);
-    nf.changes.forEach(c => changes.push(log(own, c.field, said(c.old), said(c.new), c.note)));
-    if (nf.label !== p.label) { patch.label = nf.label; changes.push(log(own, 'label', said(p.label || null), said(nf.label), ours ? undefined : 'Renamed in Asana')); }
+    // (nor the old one of a listing a client's task held until now, or until its side was put right: the snapshot remembers, until the name changes)
+    const ours = MAP.isGvcListing(t), wasTheirs = !!(p.asana && p.asana.fields && (!MAP.isGvcListing(p.asana) || p.asana.wasTheirs));
+    const said = v => (ours ? v : null), was = v => (ours && !wasTheirs ? v : null);
+    nf.changes.forEach(c => changes.push(log(own, c.field, was(c.old), said(c.new), c.note)));
+    if (nf.label !== p.label) { patch.label = nf.label; changes.push(log(own, 'label', was(p.label || null), said(nf.label), ours ? undefined : 'Renamed in Asana')); }
     // a row from before places, or one linked by hand: its place, found or made, at the address its name gives now
     if (!p.place_id) {
       const place = await findOrMakePlace(client, places, { core: nf.moved ? core : (p.core || {}), market: p.market || t.market || null, devId: p.dev_project_id || devOfListing[t.gid] || null });
@@ -647,6 +659,7 @@ async function writeRun(o, sr, out, now) {
     const snap = snapshotOf(t, other ? Object.assign({}, p.asana, { checklist: [] }) : p.asana, Date.parse(now));
     if (kept.checklist) snap.checklist = kept.checklist;
     if (Object.keys(kept).length) snap.kept = kept;
+    if (ours && wasTheirs && nf.label === p.label) snap.wasTheirs = true;
     if (p.asana && p.asana.gone) changes.push(log(own, null, null, null, 'Asana task back'));
     if (!eq(snap, p.asana)) patch.asana = snap;
     if (!eq(ms, old)) {

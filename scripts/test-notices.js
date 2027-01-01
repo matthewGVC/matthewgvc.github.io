@@ -92,6 +92,12 @@ const put = (c, gid, data) => c('PUT', '/tasks/' + gid, { data: data || { name: 
     const e = await fell(put(a.call.telling(NT.app(d, 'job two')), 2));
     check('over 50 in the hour, by two jobs together: the second waits', [a.sent.length, e.held, e.notSent, d.stop.job], [1, true, true, 'job two']);
     check('and the app knows it is stopped', await NT.holding(d), true);
+    {   // the app restarted: a fresh copy of the file remembers nothing, and the stop still stands, because the database keeps it
+      const at = require.resolve('../helper/notices.js'), old = require.cache[at]; delete require.cache[at];
+      const N2 = require('../helper/notices.js'), was = N2.state.held, knows = await N2.holding(d), n = a.sent.length, e9 = await fell(a.call.telling(N2.app(d, 'job three'))('PUT', '/tasks/1', {}));
+      check('after a restart it is still stopped, before and after it asks', [N2 !== NT, was, knows, e9.held, a.sent.length - n], [true, false, true, true, 0]);
+      require.cache[at] = old;
+    }
     d.stop = null;
     check('looked at once a minute', [await NT.holding(d), await NT.holding(d, Date.now() + 61000)], [true, false]);
     const b = asana({}, { bad: ['1'] }), d2 = db(); fresh();

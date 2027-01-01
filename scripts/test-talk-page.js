@@ -90,7 +90,7 @@ const ids = (p, k) => p.$$eval('#' + k + 'Say p', l => l.map(e => e.dataset.say)
 const says = (p, k) => p.$$eval('#' + k + 'Say p', l => l.map(e => e.textContent));
 const noSideways = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll('dialog[open]')].every(d => d.scrollWidth <= d.clientWidth));
 const tall = (p, sel) => p.$$eval(sel, l => l.length > 0 && l.every(e => Math.round(e.getBoundingClientRect().height) >= 44));
-const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkHost', e => e.scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
+const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkHost', e => e.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(p, 500); await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
 
 (async () => {
   const browser = await chromium.launch();
@@ -215,9 +215,9 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
       for (const code of Object.keys(T.SAID).concat('something odd')) { t.D.fail = code; await p.click('#' + k + 'Save'); await wait(p); check(k + ', database: ' + code, [await txt(p, '#' + k + 'Err'), await p.inputValue(box), await p.$eval('#' + k + 'Save', b => b.disabled)], [T.said({ message: code, status: 400 }), v, false]); }
       t.D.fail = null;
       for (const lost of [500, 'dropped']) { t.D.lost = lost; await p.click('#' + k + 'Save'); await wait(p); check(k + ', no answer (' + lost + ')', [await txt(p, '#' + k + 'Err'), await p.inputValue(box)], ['No answer came back, so it may have been sent. Load the page again to see.', v]); }
-      t.D.lost = null;
-      const n = t.asks.length; await t.ctx.setOffline(true); await p.click('#' + k + 'Save'); await wait(p); await t.ctx.setOffline(false);
-      check(k + ', offline: nothing sent', [await txt(p, '#' + k + 'Err'), t.asks.length - n], ['You\'re offline. Connect to the internet, then try again.', 0]);
+      t.D.lost = 'dropped';   // the mock answers whatever the network is, so it drops these itself
+      const n = t.asks.length; await t.ctx.setOffline(true); await p.click('#' + k + 'Save'); await wait(p); await t.ctx.setOffline(false); t.D.lost = null;
+      check(k + ', offline: said so, and tried once (the mock sees the try; the browser has no network to send it on)', [await txt(p, '#' + k + 'Err'), await isOpen(p, k), t.asks.length - n], ['You\'re offline. Connect to the internet, then try again.', true, 1]);
     }
     await p.fill('#comment-box', 'x'.repeat(1001)); const n = t.asks.length; await p.click('#commentSave');
     check('too long: said here, never sent', [await txt(p, '#commentErr'), t.asks.length - n], ['Keep it to 1,000 characters. This is 1,001.', 0]);

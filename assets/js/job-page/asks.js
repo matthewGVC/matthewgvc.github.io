@@ -3,7 +3,7 @@
 
      GVC_JP.asks.html(ctx)           the card, or '' for somebody who can't ask on this job (GVC_SEES mayAsk, the database's own rule)
      GVC_JP.asks.wire(host, ctx)     reads the job's asks and draws them
-     GVC_JP.asks.open(ctx, what, note)  opens the form on one piece, as a change (a showsheet's "Ask for a change"); note: words to start from, never over what is typed
+     GVC_JP.asks.open(ctx, what, note)  opens the form on one piece, as a change (a showsheet's "Request a change"); note: words to start from, never over what is typed
 
    Writes go through ask_piece(), work_piece_ask(), press_ask() and want_ask() alone; nothing is emailed. Once an ask is a task in Asana (0098) its
    buttons are press_ask(): the desktop app sends the change, the card says "Sent to Asana" and reads again every 5 seconds until Asana has answered;
@@ -38,7 +38,7 @@
     if (at === 'asana') {
       if (works && !held) acts = on ? (a.status === 'open' ? P('take', 'Take it', ' primary') : '') + P('done', 'Done', a.status === 'taken' ? ' primary' : '') + (t.mine ? P('back', 'Give it back') : '') : a.status === 'done' && Date.now() - Date.parse(a.ended_at) < SHOW ? P('undo', 'Not done after all') : '';
     } else if (on && works && at !== 'between') acts = (a.status === 'open' ? btn(ctx, a, 'take', 'Take it', ' primary') : '') + btn(ctx, a, 'done', 'Done', a.status === 'taken' ? ' primary' : '') + (a.status === 'taken' ? btn(ctx, a, 'back', 'Give it back') : '') + btn(ctx, a, 'close', 'Can\'t do it');
-    if (on && mine) acts += at === 'asana' || at === 'between' ? btn(ctx, a, a.unwanted_at ? 'want' : 'unwant', a.unwanted_at ? 'It\'s needed after all' : 'No longer needed') : btn(ctx, a, 'cancel', 'Cancel the ask');
+    if (on && mine) acts += at === 'asana' || at === 'between' ? btn(ctx, a, a.unwanted_at ? 'want' : 'unwant', a.unwanted_at ? 'It\'s needed after all' : 'No longer needed') : btn(ctx, a, 'cancel', 'Cancel the request');
     return '<li class="ask' + (on ? '' : ' over') + '" data-ask-row="' + esc(a.id) + '" tabindex="-1"><p class="ask-t"><b>' + esc(A.title(a)) + '</b>' + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</p><p class="ask-n" data-raw>' + esc(a.note) + '</p>' +
       '<p class="ask-w">' + esc(A.line(a)) + (on ? (newer(ctx, a) ? ' ' + esc(newer(ctx, a)) : '') : ' <span data-raw>' + esc(A.ended(a)) + '</span>') + '</p>' + (A.unwanted(a) ? '<p class="ask-w"><b>' + esc(A.unwanted(a)) + '</b></p>' : '') +
       (A.where(a) && (on || at === 'asana') ? '<p class="ask-w">' + esc(A.where(a)) + (t.gid ? ' <a href="https://app.asana.com/0/0/' + esc(t.gid) + '" target="_blank" rel="noopener">Open in Asana</a>' : at === 'asana' ? ' Ask Matt or Sydney if you need to know more.' : '') + '</p>' : '') +
@@ -56,18 +56,18 @@
       '<div><span class="lbl" id="askKind">Is it new?</span><div class="seg" role="group" aria-labelledby="askKind"><button type="button" data-ask-new="0" aria-pressed="' + !S.change + '">A new one</button><button type="button" data-ask-new="1" aria-pressed="' + S.change + '">A change</button></div></div>' +
       '<label class="ask-wide"><span class="lbl">' + (S.change ? 'What should change?' : 'What should it say or show?') + '</span><textarea class="inp" id="askNote" maxlength="500" rows="3" aria-describedby="askOpen">' + esc(S.note) + '</textarea></label><p class="fmk-note ask-wide" id="askOpen">People who can open this page can read it: no client names or prices.</p>' +
       '<label><span class="lbl">Needed by, if there\'s a day</span><input class="inp" id="askNeed" type="date" min="' + A.today() + '" max="' + A.today(1) + '" value="' + esc(S.need) + '"></label>' +
-      (S.already ? '<p class="fmk-state ask-wide" role="alert">You already asked for this on ' + esc(A.day(S.already.asked_at)) + '. ' + (/^(asana|between)$/.test(A.at(S.already)) ? btn(ctx, S.already, 'unwant', 'That one is no longer needed') : btn(ctx, S.already, 'cancel', 'Cancel that one')) + '</p>' : '') +
+      (S.already ? '<p class="fmk-state ask-wide" role="alert">You already requested this on ' + esc(A.day(S.already.asked_at)) + '. ' + (/^(asana|between)$/.test(A.at(S.already)) ? btn(ctx, S.already, 'unwant', 'That one is no longer needed') : btn(ctx, S.already, 'cancel', 'Cancel that one')) + '</p>' : '') +
       (S.msg && !S.at ? '<p class="fmsg ask-wide" role="alert">' + esc(S.msg) + '</p>' : '') +
       (S.word === 'on' || S.word === 'late' ? '<p class="fmk-note ask-wide">' + (S.word === 'on' ? 'This also goes to Asana.' : 'This goes to Asana when the office computer is back.') + '</p>' : '') +
-      '<div class="fbtn ask-wide"><button class="b primary" type="button" id="askSend"' + (can ? '' : ' disabled') + '>Send the ask</button><button class="b" type="button" id="askShut">Cancel</button>' + (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div></div>';
+      '<div class="fbtn ask-wide"><button class="b primary" type="button" id="askSend"' + (can ? '' : ' disabled') + '>Send the request</button><button class="b" type="button" id="askShut">Cancel</button>' + (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div></div>';
   }
   function inner(ctx) {
     var S = st(ctx), rows = S.rows || [], on = A.order(rows.filter(A.going)), over = rows.filter(function (a) { return !A.going(a); });
     var fresh = over.filter(function (a) { return a.status !== 'cancelled' && Date.now() - Date.parse(a.ended_at) < SHOW; }), old = over.filter(function (a) { return fresh.indexOf(a) === -1; });
     var ul = function (xs) { return xs.length ? '<ul class="asks">' + xs.map(function (a) { return askHtml(ctx, S, a); }).join('') + '</ul>' : ''; };
-    return '<div class="card-h"><div><h2 tabindex="-1">Asks</h2></div>' + (S.open ? '' : '<button class="b" type="button" id="askOpenForm">' + ctx.I('plus') + 'Ask for something</button>') + '</div>' +
+    return '<div class="card-h"><div><h2 tabindex="-1">Requests</h2></div>' + (S.open ? '' : '<button class="b" type="button" id="askOpenForm">' + ctx.I('plus') + 'Request something</button>') + '</div>' +
       (S.bad ? '<p class="fmsg" role="alert">' + ctx.esc(S.bad) + '</p>' : '') + (S.open ? formHtml(ctx, S) : '') + ul(on) + ul(fresh) +
-      (old.length ? '<button class="linkb ask-old" type="button" id="askOld" aria-expanded="' + S.older + '">' + (S.older ? 'Hide earlier asks' : 'Earlier asks (' + old.length + ')') + '</button>' + (S.older ? ul(old) : '') : '');
+      (old.length ? '<button class="linkb ask-old" type="button" id="askOld" aria-expanded="' + S.older + '">' + (S.older ? 'Hide earlier requests' : 'Earlier requests (' + old.length + ')') + '</button>' + (S.older ? ul(old) : '') : '');
   }
   function html(ctx) { return may(ctx) ? '<div class="card asks-c" id="asksCard" data-collapse="off">' + inner(ctx) + '</div>' : ''; }
   function paint(to) {
@@ -85,7 +85,7 @@
   function read(ctx) {
     var S = st(ctx), n = S.wrote;   // what was read before a press is older than the press's own answer
     return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy) { S.missed = true; return; } if (S.wrote !== n) return read(ctx); S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); follow(ctx); },
-      function () { S.bad = 'What\'s been asked for couldn\'t be read. Open the page again to try once more.'; paint(); follow(ctx); });
+      function () { S.bad = 'The requests couldn\'t be read. Open the page again to try once more.'; paint(); follow(ctx); });
   }
   /* while a press is on its way: read again, until it has ended or is ten minutes old (the database says so itself). One timer, and none once the card is gone */
   function follow(ctx) {
@@ -149,7 +149,7 @@
       else if (b.id === 'askOld') { S.older = !S.older; paint(); }
       else if (b.hasAttribute('data-ask-new')) { S.change = b.getAttribute('data-ask-new') === '1'; S.id = null; paint(); }
       else if (b.hasAttribute('data-ask-keep')) { id = S.end.id; S.end = null; S.msg = ''; paint('[data-ask-row="' + id + '"] button'); }
-      else if (b.hasAttribute('data-ask-end')) { if (S.end.act === 'close' && !S.end.text.trim()) { S.at = S.end.id; S.msg = 'Say why, so the person who asked knows.'; paint('#askAnswer'); } else work(ctx, S.end.id, S.end.act, S.end.text.trim()); }
+      else if (b.hasAttribute('data-ask-end')) { if (S.end.act === 'close' && !S.end.text.trim()) { S.at = S.end.id; S.msg = 'Say why, so the person who requested it knows.'; paint('#askAnswer'); } else work(ctx, S.end.id, S.end.act, S.end.text.trim()); }
       else if (act === 'done' || act === 'close') { S.end = { id: id, act: act, text: '' }; S.msg = ''; paint('#askAnswer'); }
       else if (act) work(ctx, id, act);
     });

@@ -32,7 +32,7 @@ const READ = '?opt_fields=completed,completed_at,completed_by.gid,completed_by.n
 const SETTINGS = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
 const SAY = {
   changed: 'Somebody changed this in Asana. Here is how it stands now.', unsent: 'This didn\'t reach Asana. Press again.', off: 'Sending to Asana is off for now.',
-  person: 'You can\'t do that on this ask any more.', account: 'Your Asana account wasn\'t found. Ask Matt.', cap: 'That\'s 60 changes to Asana today, the most there can be. Change this one in Asana.',
+  person: 'You can\'t do that on this request any more.', account: 'Your Asana account wasn\'t found. Ask Matt.', cap: 'That\'s 60 changes to Asana today, the most there can be. Change this one in Asana.',
   refused: 'Asana didn\'t take this.', gone: 'This was deleted in Asana.', lost: 'It may not be in Asana. Ask Matt or Sydney to look.'
 };
 /* [Request type, Graphics Type]: only a choice that is there and plainly means the same. null: left empty for a person */
@@ -55,14 +55,14 @@ function fieldsFor(what, settings, log) {
     if (!want) return;
     const f = findField(settings, name);
     try { if (!f) throw new Error('no such field'); out[f.gid] = W.valueFor(f, want); }
-    catch (e) { if (log) log('ask tasks: ' + name + ' was left empty: Asana has no choice "' + want + '" there'); }
+    catch (e) { if (log) log('requests in Asana: ' + name + ' was left empty: Asana has no choice "' + want + '" there'); }
   });
   return out;
 }
 function taskOf(c, project, fields) {
   const a = c.ask;
   const data = { name: A.title(a) + ', ' + a.job_name, projects: [project],
-    notes: 'Asked for by ' + a.asked_name + ' in the workspace on ' + A.day(a.asked_at) + '. ' + (a.change ? 'A change to the one there is.' : 'A new one.') + '\n\n' + a.note + '\n\n' + (c.path ? SITE + c.path + '\n\n' : '') + 'Ask ' + a.id };
+    notes: 'Requested by ' + a.asked_name + ' in the workspace on ' + A.day(a.asked_at) + '. ' + (a.change ? 'A change to the one there is.' : 'A new one.') + '\n\n' + a.note + '\n\n' + (c.path ? SITE + c.path + '\n\n' : '') + 'Request ' + a.id };
   if (a.need_by) data.due_on = a.need_by;
   if (fields && Object.keys(fields).length) data.custom_fields = fields;
   return data;
@@ -73,7 +73,7 @@ function createWorker(o) {
   const file = n => path.join(home, n), isOff = () => fs.existsSync(file(OFF_FILE));
   // sending and settling take turns, so whatever settle() finds part way is nobody's: this copy is the only one (server.js), and it isn't working it
   let tail = Promise.resolve(), waiting = {};
-  const turn = (key, f) => waiting[key] || (waiting[key] = tail = tail.then(() => { waiting[key] = null; return f(); }).catch(e => log('ask tasks: ' + e.message)));
+  const turn = (key, f) => waiting[key] || (waiting[key] = tail = tail.then(() => { waiting[key] = null; return f(); }).catch(e => log('requests in Asana: ' + e.message)));
   let me = null, fields = null, fieldsAt = -Infinity, rest = -Infinity, copying = false, said = null, saidAt = -Infinity;
 
   /* ---------- reading one task, and copying it ---------- */
@@ -129,7 +129,7 @@ function createWorker(o) {
         await db.update('piece_ask_presses', { id: p.id }, { want });   // from here on a restart knows something may have been sent
         await W.lastLook(NT.telling(o.call, NT.press('a marketing request')), 'PUT', taskAt(p.task_gid), { data: Object.prototype.hasOwnProperty.call(want, 'gid') ? { assignee: want.gid } : { completed: want.completed } }, last);
       }
-    } catch (e) { if (e.say) say = e.say; else if (e.said) say = e.said; log('ask tasks: a press was not sent, or had no answer: ' + (e.say || e.message)); }
+    } catch (e) { if (e.say) say = e.say; else if (e.said) say = e.said; log('requests in Asana: a press was not sent, or had no answer: ' + (e.say || e.message)); }
     await settled(p, want, say);
   }
   /* read again whatever happened: what Asana says is what the ask says. A read that fails leaves the press working, for settle() */
@@ -149,10 +149,10 @@ function createWorker(o) {
   async function settings() {
     if (fields && +clock() - fieldsAt < HOUR) return fields;
     try { fields = (await list('/projects/' + enc(project) + '/custom_field_settings', { opt_fields: SETTINGS })).map(s => s && s.custom_field).filter(Boolean); fieldsAt = +clock(); }
-    catch (e) { fields = null; log('ask tasks: the sorting fields could not be read, so they are left empty'); return []; }
+    catch (e) { fields = null; log('requests in Asana: the sorting fields could not be read, so they are left empty'); return []; }
     return fields;
   }
-  const keep = gid => { try { const v = readFile(file(IDS), []); if (v.indexOf(gid) === -1) writeFile(file(IDS), v.concat(gid).slice(-5000)); } catch (e) { log('ask tasks: a task\'s number could not be kept here'); } };
+  const keep = gid => { try { const v = readFile(file(IDS), []); if (v.indexOf(gid) === -1) writeFile(file(IDS), v.concat(gid).slice(-5000)); } catch (e) { log('requests in Asana: a task\'s number could not be kept here'); } };
   async function saveSent(ask, gid) {
     keep(gid);
     try { await db.rpc('sent_ask', { p_ask: ask, p_gid: gid }); return true; }
@@ -176,10 +176,10 @@ function createWorker(o) {
       t = await post('POST', '/tasks', { data: taskOf(c, project, sorted) });
       if (!t || !t.gid) throw new Error('Asana\'s answer named no task');
     } catch (e) {
-      if (!sent || e.notSent || [401, 403, 429].indexOf(e.status) !== -1) { writeBack(at); await row(id, 'sending', { state: 'waiting', sent_at: null }); log('ask tasks: nothing was made, so it waits: ' + e.message); return pause(); }
+      if (!sent || e.notSent || [401, 403, 429].indexOf(e.status) !== -1) { writeBack(at); await row(id, 'sending', { state: 'waiting', sent_at: null }); log('requests in Asana: nothing was made, so it waits: ' + e.message); return pause(); }
       if (e.status === 400 && Object.keys(sorted).length) { fields = null; await row(id, 'sending', { state: 'waiting', plain: true, sent_at: null }); return pause(); }
-      if (refused(e)) { await row(id, 'sending', { state: 'lost', say: SAY.refused, sent_at: null }); log('ask tasks: Asana refused a new task (' + e.status + ')'); return true; }
-      await row(id, 'sending', { state: 'unsure' }); log('ask tasks: no answer for a new task, so it is looked for'); return true;
+      if (refused(e)) { await row(id, 'sending', { state: 'lost', say: SAY.refused, sent_at: null }); log('requests in Asana: Asana refused a new task (' + e.status + ')'); return true; }
+      await row(id, 'sending', { state: 'unsure' }); log('requests in Asana: no answer for a new task, so it is looked for'); return true;
     }
     await saveSent(id, String(t.gid));
     return true;
@@ -188,7 +188,7 @@ function createWorker(o) {
   /* ---------- what was left part way ---------- */
   async function find(x) {
     const since = new Date(Date.parse(x.sent_at) - 5 * MINUTE).toISOString();
-    const rows = await list('/tasks', { project, modified_since: since, opt_fields: 'notes' }), hit = rows.find(t => t && String(t.notes || '').indexOf('Ask ' + x.ask_id) !== -1);
+    const rows = await list('/tasks', { project, modified_since: since, opt_fields: 'notes' }), hit = rows.find(t => t && String(t.notes || '').indexOf('Request ' + x.ask_id) !== -1);
     return hit ? String(hit.gid) : null;
   }
   async function halfDone() {
@@ -203,7 +203,7 @@ function createWorker(o) {
         if (gid) await saveSent(x.ask_id, gid);
         await db.update('piece_ask_tasks', { ask_id: x.ask_id }, { looked_at: iso() });
         if (!gid && x.late && x.state !== 'lost') await gone(x.ask_id, ['unsure'], SAY.lost);
-      } catch (e) { log('ask tasks: a task could not be looked for: ' + e.message); }
+      } catch (e) { log('requests in Asana: a task could not be looked for: ' + e.message); }
     }
     for (const p of h.presses || []) if (p.task_gid) await settled(p, p.want, SAY.unsent);
   }
@@ -216,10 +216,10 @@ function createWorker(o) {
       for (const x of ((await db.rpc('asks_to_read')) || {}).asks || []) {
         let r;
         try { r = await look(x.task_gid); }
-        catch (e) { if (e.status === 429 || e.status === 401) throw e; if (e.status === 404) await gone(x.ask_id, ['sent'], SAY.gone); else log('ask tasks: how one ask stands could not be read: ' + e.message); continue; }
+        catch (e) { if (e.status === 429 || e.status === 401) throw e; if (e.status === 404) await gone(x.ask_id, ['sent'], SAY.gone); else log('requests in Asana: how one request stands could not be read: ' + e.message); continue; }
         if (await copied(x.ask_id, r)) n++;
       }
-    } catch (e) { log('ask tasks: how the asks stand could not be read: ' + e.message); }
+    } catch (e) { log('requests in Asana: how the requests stand could not be read: ' + e.message); }
     finally { copying = false; }
     return n;
   }
@@ -246,12 +246,12 @@ function createWorker(o) {
 async function known(db, home, log) {
   const say = log || (t => console.log(new Date().toISOString() + ' ' + t));
   const gids = new Set(), names = new Set();
-  try { readFile(path.join(home, IDS), []).forEach(g => gids.add(String(g))); } catch (e) { say('ask tasks: the numbers kept here could not be read, so the database\'s alone are left out of the hints: ' + e.message); }
+  try { readFile(path.join(home, IDS), []).forEach(g => gids.add(String(g))); } catch (e) { say('requests in Asana: the numbers kept here could not be read, so the database\'s alone are left out of the hints: ' + e.message); }
   try {
     (await db.select('piece_ask_tasks', null, 'ask_id,task_gid')).forEach(t => { if (t.task_gid) gids.add(String(t.task_gid)); });
     const open = (await db.select('piece_ask_tasks', {}, 'ask_id', { where: ['state=in.(sending,unsure)'] })).map(t => t.ask_id);
     if (open.length) (await db.select('piece_asks', {}, 'id,what,change,job_name', { where: ['id=in.(' + open.join(',') + ')'] })).forEach(a => names.add(A.title(a) + ', ' + a.job_name));
-  } catch (e) { say('ask tasks: piece_ask_tasks could not be read, so only the numbers kept here are left out of the hints: ' + e.message); }
+  } catch (e) { say('requests in Asana: piece_ask_tasks could not be read, so only the numbers kept here are left out of the hints: ' + e.message); }
   return { gids, names };
 }
 

@@ -113,7 +113,7 @@ const D = 'gvcrealestateteam.com', NO = 'not allowed', P = '1211384244337827', M
   /* ---------- making it ---------- */
   a = await made({ what: 'brochure', by: null }); let t = await task(a);
   check('one task: its name, its words, nobody on it', [n('POST'), t.name, t.assignee, Object.keys(sent[0][2]).sort(), sent[0][2].projects], [1, 'Brochure, 1 Test St - 1A', null, ['custom_fields', 'name', 'notes', 'projects'], [P]]);
-  check('who asked, the note, the job and the ask\'s own number', [/Asked for by agent in the workspace on /.test(t.notes), /For the open house/.test(t.notes), /workspace\/job\/\?listing=one/.test(t.notes), t.notes.indexOf('Ask ' + a.id) > 0], [true, true, true, true]);
+  check('who asked, the note, the job and the ask\'s own number', [/Requested by agent in the workspace on /.test(t.notes), /For the open house/.test(t.notes), /workspace\/job\/\?listing=one/.test(t.notes), t.notes.indexOf('Request ' + a.id) > 0], [true, true, true, true]);
   await w.run(); await w.settle(); await w.run(); check('looked at again and again: still one', n('POST'), 1);
   const sorted = {}; for (const x of A.WHAT) { const v = T.fieldsFor(x[0], SETTINGS().map(s => s.custom_field)); sorted[x[0]] = [v.f1 || null, v.f2 || null]; }
   check('the two sorting fields, for everything that can be asked for', sorted, { showsheet: ['o-Graphics', 'o-Show Sheet'], brochure: ['o-Graphics', 'o-Brochure'], 'postcard-listed': ['o-Graphics', null], 'postcard-sold': ['o-Graphics', null], seller: ['o-Graphics', null], signage: ['o-Graphics', 'o-Signage'],

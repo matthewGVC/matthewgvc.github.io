@@ -1,10 +1,10 @@
 /* ============================================================
-   ASKS: a piece, or a change to one, that somebody asked a person for (piece_asks, 0097). The words the job's page and the
+   ASKS: a piece, or a change to one, that somebody asked a person for (piece_asks, 0097). People read "request", never "ask" (Matt's team's word); the code says ask. The words the job's page and the
    Overview's card share, so an ask reads the same on both.
 
      GVC_ASKS.WHAT                [[key, label]] what can be asked for, as the form lists it
      GVC_ASKS.title(ask)          "Brochure, a change"
-     GVC_ASKS.line(ask)           "Asked by X on Oct 12, needed Oct 15. Taken by Y."
+     GVC_ASKS.line(ask)           "Requested by X on Oct 12, needed Oct 15. Taken by Y."
      GVC_ASKS.ended(ask)          "Done by Y on Oct 14." and the answer, or ''
      GVC_ASKS.day(value)          a day ("2026-10-15") or a moment, as "Oct 15", with its year when that isn't this one
      GVC_ASKS.today(addYears)     New York's day, as the database reads it
@@ -27,7 +27,7 @@
   'use strict';
   var WHAT = [['showsheet', 'Showsheet'], ['brochure', 'Brochure'], ['postcard-listed', 'Just Listed postcard'], ['postcard-sold', 'Just Sold postcard'], ['seller', 'Seller package'], ['signage', 'Sign'],
     ['floorplan', 'Floorplan'], ['photos', 'Photos'], ['video', 'Video'], ['email', 'Email'], ['social', 'Social post'], ['other', 'Something else']];
-  var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'off': 'Sending to Asana is off for now. Change it in Asana.', 'too many': 'That\'s 20 asks today, the most one person can send. Try again tomorrow.' };
+  var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'off': 'Sending to Asana is off for now. Change it in Asana.', 'too many': 'That\'s 20 requests today, the most one person can send. Try again tomorrow.' };
 
   function label(key) { var w = WHAT.filter(function (x) { return x[0] === key; })[0]; return w ? w[1] : 'Something else'; }
   function title(a) { return label(a.what) + (a.change ? ', a change' : ''); }
@@ -48,7 +48,7 @@
   function going(a) { return a.status === 'open' || a.status === 'taken'; }
   function late(a) { return going(a) && !!a.need_by && a.need_by < today(); }
   function line(a) {
-    return 'Asked by ' + a.asked_name + ' on ' + day(a.asked_at) + (a.need_by ? ', ' + (late(a) ? 'was needed ' : 'needed ') + day(a.need_by) : '') + '.' + (a.status === 'taken' && a.taken_name ? ' Taken by ' + a.taken_name + '.' : '');
+    return 'Requested by ' + a.asked_name + ' on ' + day(a.asked_at) + (a.need_by ? ', ' + (late(a) ? 'was needed ' : 'needed ') + day(a.need_by) : '') + '.' + (a.status === 'taken' && a.taken_name ? ' Taken by ' + a.taken_name + '.' : '');
   }
   function ended(a) {
     var word = { done: 'Done', closed: 'Can\'t be done', cancelled: 'Cancelled' }[a.status];

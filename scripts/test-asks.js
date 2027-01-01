@@ -9,12 +9,18 @@ const Y = +A.today().slice(0, 4), shift = n => { const d = new Date(A.today() + 
 const ask = o => Object.assign({ id: 'a', what: 'brochure', change: true, note: 'n', need_by: null, asked_name: 'Avery Sample', asked_at: (Y - 1) + '-10-12T15:00:00Z', status: 'open' }, o);
 
 check('title', [A.title(ask()), A.title(ask({ what: 'photos', change: false })), A.title(ask({ what: 'nonsense', change: false }))], ['Brochure, a change', 'Photos', 'Something else']);
-check('line: asked, needed, taken', A.line(ask({ need_by: (Y + 1) + '-01-15', status: 'taken', taken_name: 'Blake Sample' })), 'Asked by Avery Sample on Oct 12, ' + (Y - 1) + ', needed Jan 15, ' + (Y + 1) + '. Taken by Blake Sample.');
+check('line: asked, needed, taken', A.line(ask({ need_by: (Y + 1) + '-01-15', status: 'taken', taken_name: 'Blake Sample' })), 'Requested by Avery Sample on Oct 12, ' + (Y - 1) + ', needed Jan 15, ' + (Y + 1) + '. Taken by Blake Sample.');
 check('a moment is New York\'s day, a day is itself', [A.day('2020-10-13T02:00:00Z'), A.day('2020-10-13'), A.day(''), A.day('x')], ['Oct 12, 2020', 'Oct 13, 2020', '', '']);
 check('late: only before today, only while it is going', [shift(-1), shift(0), shift(1)].map(d => A.late(ask({ need_by: d }))).concat(A.late(ask({ need_by: shift(-1), status: 'done' }))), [true, false, false, false]);
 check('ended, each way', ['done', 'closed', 'cancelled', 'open'].map(s => A.ended(ask({ status: s, ended_name: 'B', ended_at: '2020-10-14T15:00:00Z', answer: s === 'closed' ? 'No photos yet.' : null }))), ['Done by B on Oct 14, 2020.', 'Can\'t be done, says B on Oct 14, 2020. No photos yet.', 'Cancelled by B on Oct 14, 2020.', '']);
 check('order: late, then by day, then oldest; no day last', A.order([ask({ id: 1, asked_at: '2020-02-02' }), ask({ id: 2, asked_at: '2020-01-01' }), ask({ id: 3, need_by: shift(3) }), ask({ id: 4, need_by: shift(-3) })]).map(a => a.id), [4, 3, 2, 1]);
-check('what the database says no with', ['not allowed', 'too many', 'bad value'].map(m => /^(You can't do that|That's 20 asks|Something in it)/.test(A.said({ message: m }))).concat(A.said(null)), [true, true, true, 'It didn\'t go through. Try again.']);
+{ // "ask" is the code's word: people read "request" (2027-01-01). Comments and names in the code are left out of the look
+  const fs = require('fs'), path = require('path'), bad = [];
+  for (const f of ['assets/js/asks.js', 'assets/js/asks-card.js', 'assets/js/job-page/asks.js', 'assets/js/job-page/kit.js', 'assets/js/job-page/old-price.js', 'helper/ask-tasks.js'])
+    fs.readFileSync(path.join(__dirname, '..', f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/).forEach(l => { const m = /\bAsks\b(?![_.])|[>'](Ask for|Your asks|Earlier asks|Asked (by|for))|\b(the|this|earlier|\d+) asks?\b/.exec(l.replace(/\s\/\/ .*$/, '')); if (m) bad.push(f + ': ' + m[0]); });
+  check('people read "request", never "ask"', bad, []);
+}
+check('what the database says no with', ['not allowed', 'too many', 'bad value'].map(m => /^(You can't do that|That's 20 requests|Something in it)/.test(A.said({ message: m }))).concat(A.said(null)), [true, true, true, 'It didn\'t go through. Try again.']);
 // the form offers exactly what the table takes
 const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', fs.readdirSync(path.join(__dirname, '..', 'supabase', 'migrations')).filter(f => /ask_for_a_piece/.test(f))[0]), 'utf8');
 check('the list is the table\'s', A.WHAT.map(w => w[0]), /what\s+text not null check \(what in \(([^)]*)\)/.exec(sql)[1].split(',').map(s => s.trim().replace(/'/g, '')));

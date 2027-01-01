@@ -156,7 +156,7 @@
   }
   /* somebody who can't open the tool, after a showsheet that couldn't be made: who answers it, and the way to ask for it instead */
   function sheetAsk(ctx, why) {
-    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Ask for a change</button>' : '');
+    return (/^Is "/.test(why) ? ' <span>Matt answers that.</span>' : '') + (JP.asks.may(ctx) ? ' <button class="linkb" type="button" data-ask-for="showsheet">Request a change</button>' : '');
   }
   // a request's time of day (named apart from clockOf: a second declaration would replace it)
   function timeOf(v) {
@@ -175,7 +175,7 @@
     else if (r) out.line = 'The helper couldn\'t make it: ' + (r.message || 'it stopped.');
     if (out.line) out.line = '<div class="d" data-build-state="' + esc(tool) + '">' + esc(out.line) + '</div>';
     if (s.state !== 'stale' && s.state !== 'none' && s.state !== 'added') {
-      if (!ctx.canAsk && JP.asks.may(ctx)) out.btn = '<button class="b sm ghost" type="button" data-ask-for="' + esc(tool) + '">Ask for a change</button>';
+      if (!ctx.canAsk && JP.asks.may(ctx)) out.btn = '<button class="b sm ghost" type="button" data-ask-for="' + esc(tool) + '">Request a change</button>';
       return out;
     }
     var never = ctx.canAsk ? '' : JP.makeSheet.never(ctx);

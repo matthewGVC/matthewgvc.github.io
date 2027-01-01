@@ -1,8 +1,8 @@
 /* ============================================================
    OVERVIEW: what has been asked for (piece_asks, 0097).
 
-     GVC_ASKS_CARD.mount(host, { me, see })   "Asked for" for whoever takes asks (the owner, admins and marketing): every open one, late first.
-                                              "Your asks" for anyone else: their own, and those ended in the last 14 days. Nothing when there are none.
+     GVC_ASKS_CARD.mount(host, { me, see })   "Requests" for whoever takes asks (the owner, admins and marketing): every open one, late first.
+                                              "Your requests" for anyone else: their own, and those ended in the last 14 days. Nothing when there are none.
 
    Read once, when the page opens. The open ones and the ended ones are read apart, so old ones never push an open one off. Each
    line opens its job; a job the person can't open any more (an agent's sold listing) is named with no link: the database gives
@@ -38,8 +38,8 @@
         xs.forEach(function (a) { a.task = (got[0] || {})[a.id] || null; a.dev_projects = slug[a.dev_project_id] || null; }); xs.open = (r[0] || []).length; return xs; });
     }).then(function (xs) {
       host.hidden = !xs.length;
-      host.innerHTML = xs.length ? '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div><span class="card-n">' + xs.open + ' open</span></div><ul class="asks">' + xs.map(item).join('') + '</ul></div>' : '';
-    }, function () { host.hidden = false; host.innerHTML = '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div></div><p class="soft" role="status">This couldn\'t be read. Open the page again to try once more.</p></div>'; });
+      host.innerHTML = xs.length ? '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Requests' : 'Your requests') + '</h2></div><span class="card-n">' + xs.open + ' open</span></div><ul class="asks">' + xs.map(item).join('') + '</ul></div>' : '';
+    }, function () { host.hidden = false; host.innerHTML = '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Requests' : 'Your requests') + '</h2></div></div><p class="soft" role="status">This couldn\'t be read. Open the page again to try once more.</p></div>'; });
   }
   global.GVC_ASKS_CARD = { mount: mount };
 })(window);

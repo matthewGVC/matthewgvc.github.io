@@ -43,6 +43,7 @@ Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `m
 - Twenty a day each. The same piece asked for twice while the first is open is told so. Pressing Send again after a dropped line is the same ask, by its id.
 - An ask never closes by itself. A newer file made by the workspace is only said beside it.
 - The form says that people who can open the page can read the note: no client names or prices.
+- People read "request" everywhere (the cards, the log, the task in Asana); "ask" is only the code's word. `test-asks.js` checks.
 - The words and the day's format are in `assets/js/asks.js`, for the job's page and the Overview's card (`asks-card.js`) both. New York's day, as the database has it.
 - A sign is offered only where `GVC_MARKETS.signage` says the market has them.
 

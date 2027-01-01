@@ -83,7 +83,7 @@
   function openRow(DS, r, X) {
     var C = global.GVC_CLIENT_DEALS, d = X.by[r.id], to = C.asana(d), none = !(d.agents || []).length, can = none || !!d.chosen_by, label = none ? 'Choose the agent' : 'Change';
     var people = function (n) {
-      var now = (d.agents || [])[n] || '';
+      var now = ((X.edit === r.id && X.picked) || d.agents || [])[n] || '';   // picked: what was chosen here before somebody else's save got in first
       return '<option value="">' + (n ? 'Nobody else' : 'No agent') + '</option>' + (global.GVC_ROSTER || []).slice().sort(function (a, b) { return (b.market === d.market) - (a.market === d.market) || a.name.localeCompare(b.name); })
         .map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === now ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
     };
@@ -91,7 +91,7 @@
       (to ? '<a class="lnk" href="' + to + '" target="_blank" rel="noopener" aria-label="' + esc('Open ' + DS.title(r) + ' in Asana') + '">Open in Asana</a>' : '') +
       (can && X.edit !== r.id ? '<button class="lnk" type="button" data-choose aria-label="' + esc(label + ': ' + DS.title(r)) + '"' + (X.preview ? ' disabled' : '') + '>' + label + '</button>' + (X.preview ? '<span>Preview only</span>' : '') : '') + '</div>' +
       (can && X.edit === r.id ? '<form class="tr-whose"><label class="tr-pick"><span>Agent</span><select class="inp" name="a">' + people(0) + '</select></label><label class="tr-pick"><span>Second agent, if shared</span><select class="inp" name="b">' + people(1) + '</select></label>' +
-        '<p class="dl-note">An agent sees it on their Overview. Asana isn\'t changed.</p><div class="tr-acts"><button class="b" type="submit">Save</button><button class="b ghost" type="button" data-cancel>Cancel</button></div><p class="tr-msg" role="status"></p></form>' : '') + '</li>';
+        '<p class="dl-note">An agent sees it on their Overview. Asana isn\'t changed.</p><div class="tr-acts"><button class="b" type="submit">Save</button><button class="b ghost" type="button" data-cancel>Cancel</button></div><p class="tr-msg" role="status">' + esc((X.edit === r.id && X.told) || '') + '</p></form>' : '') + '</li>';
   }
   function trackRow(T, DS, r, full) {
     var soft = T.soft(r, fmt), price = full && r.state === 'closed' && r.kind === 'sale' ? (Number(r.price) > 0 ? raw('span', 'tr-price', global.GVC_WS.money(r.price)) : '<span class="tr-price tr-none">No price recorded</span>') : '';
@@ -170,7 +170,7 @@
     }
     out.addEventListener('click', function (e) {
       var li = e.target.closest('[data-open]'), id = li && li.getAttribute('data-open'); if (!li || !X || X.busy) return;
-      if (e.target.closest('[data-choose]')) { X.edit = id; redrawOpen(id, 'select'); }
+      if (e.target.closest('[data-choose]')) { X.edit = id; X.picked = X.told = null; redrawOpen(id, 'select'); }
       else if (e.target.closest('[data-cancel]')) { X.edit = null; redrawOpen(id, '[data-choose]'); }
     });
     out.addEventListener('submit', function (e) {
@@ -178,10 +178,19 @@
       var id = form.closest('[data-open]').getAttribute('data-open'), msg = form.querySelector('.tr-msg'), who = [form.elements.a.value, form.elements.b.value].filter(function (x, i, all) { return x && all.indexOf(x) === i; });
       var hold = function (on) { form.busy = X.busy = on; form.querySelectorAll('button, select').forEach(function (b) { b.disabled = on; }); };
       hold(true); msg.textContent = 'Saving…';
-      global.GVC_PROPS.call('/rest/v1/rpc/set_client_deal_agents', { method: 'POST', body: JSON.stringify({ p_deal: id, p_agents: who }) }).then(function () {
+      global.GVC_PROPS.call('/rest/v1/rpc/set_client_deal_agents', { method: 'POST', body: JSON.stringify({ p_deal: id, p_agents: who, p_seen: X.by[id].agents || [] }) }).then(function () {
         return rest('/rpc/client_deals').then(function (list) { setUnder(list); redrawOpen(id, '[data-choose]'); $('trStatus').textContent = 'Saved.'; },
           function () { X.busy = false; msg.textContent = 'Saved. Reload the page to see it.'; });
-      }, function (er) { hold(false); msg.textContent = (er && er.message) || 'That didn\'t save. Try again.'; });
+      }, function (er) {
+        var say = function () { hold(false); msg.textContent = (er && er.message) || 'That didn\'t save. Try again.'; };
+        if (!er || !/^Somebody else changed the agent/.test(er.message)) return say();
+        return rest('/rpc/client_deals').then(function (list) {   // somebody else's save got in first: theirs is shown, and what was picked here stays in the form
+          setUnder(list); var d = X && X.by[id];
+          if (!d || ((d.agents || []).length && !d.chosen_by)) { redrawOpen(id, 'a'); $('trStatus').textContent = d ? 'Asana names the agent now, so nothing was saved.' : 'This deal has changed since the page opened. Nothing was saved.'; return; }
+          X.edit = id; X.picked = who; X.told = ((d.agents || []).length ? 'Somebody else chose first: ' + global.GVC_CLIENT_DEALS.whose(d, X.o) + '.' : 'Somebody else took the agent off while you had this open.') + ' Nothing of yours is saved yet. Save again to use yours.';
+          redrawOpen(id, 'button[type="submit"]');
+        }, say);
+      });
     });
     /* one button for every fold: Expand all until all are open, then Collapse all */
     function folds() { return Array.prototype.slice.call(out.querySelectorAll('details')); }

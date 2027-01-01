@@ -189,6 +189,8 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
         if (opts.chooseSlow) await new Promise(ok => setTimeout(ok, 600));
         posts.push(r.request().postData()); const b = JSON.parse(r.request().postData());
         if (opts.chooseFails) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"P0001","message":"This deal has changed since the page opened. Reload the page."}' });
+        const at = T.client_deals.filter(x => x.deal === b.p_deal)[0]; if (opts.first) { Object.assign(at, opts.first); opts.first = null; }   // somebody else's save, in first
+        if (String(b.p_seen) !== String(at.agents)) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"code":"P0001","message":"Somebody else changed the agent since this page opened. Reload the page."}' });
         T.client_deals.forEach(x => { if (x.deal === b.p_deal) Object.assign(x, { agents: b.p_agents, chosen_by: b.p_agents.length ? 'James' : null, chosen_at: b.p_agents.length ? new Date().toISOString() : null }); });
         return r.fulfill({ status: 204, body: '' });
       }
@@ -789,7 +791,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     check('...the two lists open, on the first', [await p.$$eval('.tr-whose select', s => s.length), await p.evaluate(() => document.activeElement.name), await p.$eval('.tr-whose [name="a"]', s => s.value)], [2, 'a', '']);
     await p.click('[data-cancel]'); check('...Cancel saves nothing', [t.posts, await has(p, '.tr-whose')], [[], false]);
     await p.click('[data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.selectOption('.tr-whose [name="b"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.waitForSelector('.tr-whose', { state: 'detached' });
-    check('...chosen: sent once, and the page says by whom', [t.posts.map(x => JSON.parse(x)), /^John Gasdaska, chosen here by James on \d+ \w+/.test((await sub(p, 21))[1]), await texts(p, '[data-choose]'), await p.evaluate(() => document.activeElement.hasAttribute('data-choose'))], [[{ p_deal: id(7021), p_agents: ['john-gasdaska'] }], true, ['Change'], true]);
+    check('...chosen: sent once, and the page says by whom', [t.posts.map(x => JSON.parse(x)), /^John Gasdaska, chosen here by James on \d+ \w+/.test((await sub(p, 21))[1]), await texts(p, '[data-choose]'), await p.evaluate(() => document.activeElement.hasAttribute('data-choose'))], [[{ p_deal: id(7021), p_agents: ['john-gasdaska'], p_seen: [] }], true, ['Change'], true]);
     await p.click('[data-choose]'); check('...Change opens on the one chosen', await p.$eval('.tr-whose [name="a"]', s => s.value), 'john-gasdaska');
     await p.selectOption('.tr-whose [name="a"]', ''); await p.click('.tr-whose [type="submit"]'); await p.waitForSelector('.tr-whose', { state: 'detached' });
     check('...and can take it away', [JSON.parse(t.posts[1]).p_agents, (await sub(p, 21))[1]], [[], 'No agent we can match']);
@@ -799,6 +801,16 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   t = await tk({ closings: ROWS(), under: UNDER(), chooseFails: true }); p = t.page;
   await p.click('[data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.waitForFunction(() => /changed/.test(document.querySelector('.tr-msg').textContent));
   check('a choice that is refused says why, keeps what was picked and lets them try again', [await texts(p, '.tr-msg'), await p.$eval('.tr-whose [name="a"]', s => [s.value, s.disabled])], [['This deal has changed since the page opened. Reload the page.'], ['john-gasdaska', false]]); await t.ctx.close();
+  /* two people at once: somebody else's save got in first */
+  const pick = async o => { t = await tk(Object.assign({ closings: ROWS(), under: UNDER() }, o)); p = t.page; await p.click('[data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); };
+  await pick({ first: { agents: ['marli-silver'], chosen_by: 'Jonathan', chosen_at: '2026-12-31T17:00:00Z' } }); await p.waitForFunction(() => /first/.test((document.querySelector('.tr-msg') || {}).textContent));
+  check('somebody else chose first: nothing is saved, theirs is shown, and what was picked here stays', [/^Somebody else chose first: Marli Silver, chosen here by Jonathan on .*Dec.*\. Nothing of yours is saved yet\. Save again to use yours\.$/.test((await texts(p, '.tr-msg'))[0]), /^Marli Silver, chosen here by Jonathan/.test((await sub(p, 21))[1]), await p.$eval('.tr-whose [name="a"]', s => [s.value, s.disabled]), await p.evaluate(() => document.activeElement.type), t.errors], [true, true, ['john-gasdaska', false], 'submit', []]);
+  await p.click('.tr-whose [type="submit"]'); await p.waitForSelector('.tr-whose', { state: 'detached' });
+  check('...Save again, having seen it, uses mine', [t.posts.map(x => JSON.parse(x).p_seen), /^John Gasdaska, chosen here/.test((await sub(p, 21))[1])], [[[], ['marli-silver']], true]); await t.ctx.close();
+  await pick({ first: { agents: ['marli-silver'], chosen_by: 'Jonathan', chosen_at: '2026-12-31T17:00:00Z' } }); await p.waitForFunction(() => /first/.test((document.querySelector('.tr-msg') || {}).textContent)); await p.click('[data-cancel]'); await p.click('[data-choose]');
+  check('...or Cancel keeps theirs, and Change opens on it with no old message', [await p.$eval('.tr-whose [name="a"]', s => s.value), (await p.$eval('.tr-msg', e => e.textContent)), t.posts.length], ['marli-silver', '', 1]); await t.ctx.close();
+  await pick({ first: { agents: ['marli-silver'] } }); await p.waitForSelector('.tr-whose', { state: 'detached' });
+  check('Asana named somebody meanwhile: the form goes, and it says nothing was saved', [await p.$eval('#trStatus', e => e.textContent), (await sub(p, 21))[1], t.errors], ['Asana names the agent now, so nothing was saved.', 'Marli Silver', []]); await t.ctx.close();
   t = await tk({ closings: ROWS(), under: UNDER().map(d => Object.assign(d, { agents: [] })), chooseSlow: true }); p = t.page;
   await p.click('[data-open="' + id(7021) + '"] [data-choose]'); await p.selectOption('.tr-whose [name="a"]', 'john-gasdaska'); await p.click('.tr-whose [type="submit"]'); await p.click('[data-open="' + id(7022) + '"] [data-choose]');
   check('while one is saving no other opens', await p.$$eval('.tr-whose', f => f.map(x => x.closest('[data-open]').getAttribute('data-open'))), [id(7021)]);

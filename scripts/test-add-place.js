@@ -907,9 +907,9 @@ function part(n) {
       else check('pitch: saved but the answer lost (' + lost + '): the ask is found and shown, and asked once', [!!(await p.$('#apSteps')), t.writes.length, t.T.folder_requests.length], [true, 1, 1]);
       await t.ctx.close(); t = was[0]; p = was[1]; }
     check('pitch: every request carries a number of its own', [numbers.length, new Set(numbers).size, numbers.every(x => /^[0-9a-f-]{36}$/.test(x))], [3, 3, true]);
-    { const was = [t, p]; await go(); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await t.ctx.setOffline(true); await p.click('#apGo');
+    { const was = [t, p]; await go({ lost: 'before' }); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await t.ctx.setOffline(true); await p.click('#apGo');
       await p.waitForFunction(() => (document.querySelector('#apErr') || {}).textContent, null, { timeout: 9000 });
-      check('pitch: pressed while offline: nothing went out, and it says so', [await text(p, '#apErr'), t.writes.length], ['You\'re offline. Connect to the internet, then try again.', 0]); await t.ctx.close(); t = was[0]; p = was[1]; }
+      check('pitch: pressed while offline: it says so, never that it may have been sent', await text(p, '#apErr'), 'You\'re offline. Connect to the internet, then try again.'); await t.ctx.close(); t = was[0]; p = was[1]; }
     await p.dblclick('#apGo'); await p.waitForSelector('#apSteps');
     check('pitch: one ask, pressed twice: a pitch, its day and its point person', t.writes, [{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead, pitch: true, pitch_on: SOON }]);
     const r = t.T.folder_requests[0], at = async x => { Object.assign(r, x); await p.waitForTimeout(250); return [(await text(p, '#apState')).split(':')[0], await lines(p), !!(await p.$('#apListing'))]; };

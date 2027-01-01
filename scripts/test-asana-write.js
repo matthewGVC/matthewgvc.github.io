@@ -1208,7 +1208,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ failPut: () => 'down' }); r = await go(a, [FIX1()]);
     check('no answer to the write, but it landed: read once more, done, one note', [brief(r), r.d.notes.length], [['done', null, 'GET GET PUT GET'], 1]);
     a = fake({ failPut: () => 500, noLand: true }); r = await go(a, [FIX1()]);
-    check('a server error and it did not land: "did not save it"', [brief(r), r.d.notes], [['failed', S.unsaved, 'GET GET PUT GET'], []]);
+    check('a server error and it is not there yet: Check Asana, as it may still land', [brief(r), r.d.notes], [['failed', S.maybe, 'GET GET PUT GET'], []]);
     a = fake({ failPut: () => 'down', failGet: n => (n > 2 ? 'down' : null) }); r = await go(a, [FIX1()]);
     check('no answer twice: Check Asana', brief(r), ['failed', S.maybe, 'GET GET PUT GET']);
     a = fake({ emptyPut: true }); r = await go(a, [FIX1()]);

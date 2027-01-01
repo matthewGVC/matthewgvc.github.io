@@ -1320,12 +1320,12 @@ async function writeFixRow(w, x) {
   if (c.bad) throw stop('The day\'s count of changes could not be read', FIX_SAY.count);
   if (c.n >= FIX_DAILY) throw stop('The day\'s changes are used up', FIX_SAY.cap);
   try { writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop('The day\'s count of changes could not be saved', FIX_SAY.count); }
-  let answer = null;
+  let answer = null, lost = false;
   try {
     const r = await lastLook(x.call, 'PUT', at, { data: { custom_fields: set } }, async () => { await read(); return !todo.length; });
     if (r.there) return { wrote: false, kind: p.kind };
     answer = r.data;
-  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
   const has = t => { try { return fixLandedIn(w, t); } catch (e) { return false; } };
   if (has(answer)) return { wrote: true, kind: p.kind };
   let again;
@@ -1333,6 +1333,7 @@ async function writeFixRow(w, x) {
   if (has(again)) return { wrote: true, kind: p.kind };
   let old = false;
   try { old = fixParts(w, again).every(q => sameIn(q.field, q.now, parts.find(o => o.k === q.k).now)); } catch (e) { /* the task changed shape */ }
+  if (old && lost) throw stop('Asana did not answer, and the change is not there yet', FIX_SAY.maybe);   // it may still land
   throw old ? stop('Asana did not save it', FIX_SAY.unsaved) : stop('Asana holds something else after the change was sent', FIX_SAY.maybe);
 }
 /* ---------- a finished step ticked, or its tick taken back (0070) ----------

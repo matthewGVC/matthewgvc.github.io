@@ -42,7 +42,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 
 const TABLES = ['properties', 'documents', 'photos', 'developments', 'todos', 'members', 'pitches',
   'dev_projects', 'dev_budgets', 'changes', 'floorplans', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people',
-  'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'calendar_events', 'showing_feedback', 'typed_showings', 'folder_requests',
+  'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'client_deal_agents', 'calendar_events', 'showing_feedback', 'typed_showings', 'folder_requests',
   'match_claims', 'piece_requests', 'asana_writes', 'sync_state', 'lead_doors', 'lead_days', 'lead_state', 'dev_pipeline', 'deal_records', 'deal_parties',
   'deal_sold_list', 'deal_closings', 'deal_points', 'deal_address_fixes', 'dev_requests', 'dev_asks', 'source_findings', 'notices', 'job_video', 'job_video_changes'];
 // Not here, on purpose: invites, google_tokens and screen_logins. No signed-in account may read google_tokens or

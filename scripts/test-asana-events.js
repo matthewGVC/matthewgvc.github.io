@@ -223,8 +223,10 @@ async function check1(o) {
     check('the day is counted as it goes, and nothing is said yet', [stateIn(f).day, said.filter(x => /on \d{4}-/.test(x))], [{ on, checks: 1, restarts: 1, plains: 1, named: 1, own: 0, again: 0 }, []]);
     await go({ modified: { [NYC]: [mod('g1', 0.2)] } });
     check('one found only by looking is counted apart', stateIn(f).day, { on, checks: 2, restarts: 1, plains: 1, named: 1, own: 1, again: 0 });
+    await go({ modified: { [NYC]: [mod('g1', 0.1)] }, events: { [NJ]: [{ expired: true, sync: 'tJ3' }] } });
+    check('and on a check with a catch-up read too', stateIn(f).day, { on, checks: 3, restarts: 1, plains: 2, named: 1, own: 2, again: 0 });
     await go({ now: new Date(NOW.getTime() + 864e5) });
-    check('once the day is over, one line says it', said.filter(x => /on \d{4}-/.test(x)), ["Asana's change feed on " + on + ' (UTC): 2 checks, started again 1 time, 1 catch-up read; 1 changed task the feed named, 1 found only by looking, 0 asked for again']);
+    check('once the day is over, one line says it', said.filter(x => /on \d{4}-/.test(x)), ["Asana's change feed on " + on + ' (UTC): 3 checks, started again 1 time, 2 catch-up reads; 1 changed task the feed named, 2 found only by looking, 0 asked for again']);
     await go({ now: new Date(NOW.getTime() + 864e5 + 60000) });
     check('and only once', said.filter(x => /on \d{4}-/.test(x)).length, 1);
   }

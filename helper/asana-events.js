@@ -232,6 +232,7 @@ async function checkEvents(o) {
     const lastPlain = Date.parse(saved.lastPlainAt);
     const plain = out.gap || (!!waitingSince && (!lastPlain || now.getTime() - lastPlain >= PLAIN_EVERY));
     // the plain read has every modified task: read again after it only what the feed named (a tick, a comment)
+    const own = Object.keys(out.gids).filter(g => !byFeed.has(g)).length;      // found only by looking
     if (plain) Object.keys(out.gids).forEach(g => { if (!byFeed.has(g)) delete out.gids[g]; });
     const n = Object.keys(out.gids).length;
     if (plain) await run({ kind: 'plain' });
@@ -253,7 +254,7 @@ async function checkEvents(o) {
     /* the day's count, in the log once the day is over: how often a feed was started again, and what was read beyond what the feed named */
     const day = at.slice(0, 10), was = saved.day && saved.day.on ? saved.day : null, c = was && was.on === day ? was : { on: day };
     const plus = (k, by) => { c[k] = (c[k] || 0) + by; };
-    plus('checks', 1); plus('restarts', restarted.length); plus('plains', plain ? 1 : 0); plus('named', byFeed.size); plus('own', Object.keys(out.gids).filter(g => !byFeed.has(g)).length); plus('again', Object.keys(again).length);
+    plus('checks', 1); plus('restarts', restarted.length); plus('plains', plain ? 1 : 0); plus('named', byFeed.size); plus('own', own); plus('again', Object.keys(again).length);
     next.day = c;
     saveTokens(stateFile, next);
     if (was && was.on !== day) log(dayLine(was));

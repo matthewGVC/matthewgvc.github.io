@@ -1158,8 +1158,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var on = function (s) { return s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s]; };
     var here = j.steps[j.stageIdx], since = here && on(here), first = j.steps.slice(0, Math.max(0, j.stageIdx)).filter(function (s) { return on(s) && s !== 'Pitch'; })[0] || (j.stageIdx > 0 && on('Pitch') ? 'Pitch' : '');
     var after = j.steps[j.stageIdx + 1], k = W.keyDate(j, today), over = W.isArchived(state.row);
-    // the nearest date ahead when there is one, else the next stage
-    var next = over ? '' : k && k.kind === 'soon' ? k.label + (k.on === today ? ' today' : ', ' + W.fmtDay(k.on)) : after ? said(after, '') : '';
+    // the nearest date ahead when there is one, else the next stage (an open pitch's own day is already in the heading)
+    var next = over ? '' : k && k.kind === 'soon' && !(here === 'Pitch' && W.DATE_KEY[k.label] === 'pitchedOn') ? k.label + (k.on === today ? ' today' : ', ' + W.fmtDay(k.on)) : after ? said(after, '') : '';
     var dates = JP.datesAsk.html(ctx()), listed = (j.dates || []).map(function (d) { return d.on; });
     // a stage's day the dates below don't have (the day the workspace saw it move)
     var own = j.steps.filter(function (s) { return on(s) && listed.indexOf(W.day(on(s))) === -1; });

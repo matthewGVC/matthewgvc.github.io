@@ -83,13 +83,22 @@
   function press(what, id, agreed) {
     return P().call('/rest/v1/rpc/' + { retry: 'retry_dev_request', check: 'check_dev_request', clear: 'clear_dev_request', away: 'put_away_dev_request' }[what], { method: 'POST', body: JSON.stringify(Object.assign({ p_id: id }, what === 'retry' && agreed === true ? { p_notices_ok: true } : {})) }).then(function (r) { return r === true; }, function (e) { throw plain(e); });
   }
+  /* which template the desktop app will copy for a development already here (dev-make.js kindOf); null when its own facts don't say, and then the notices can't be counted */
+  function kindOf(d) {
+    var k = d && (d.facts || {}).kind;
+    return !d ? null : k === 'multi' ? 'building' : k === 'sfh' || global.GVC_WS.homesOf(d) || d.house_listing_id ? 'house' : null;
+  }
   /* ---------- the warning before the notices ---------- */
   function warn(o) {
-    var box = document.createElement('div'), up = Date.now(), over = false, go = null;
+    var box = document.createElement('div'), up = Date.now(), over = false, go = null, doc = document;
     box.className = 'ds-warn'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Before it starts');
-    box.innerHTML = '<p class="ds-hint">Checking how many Asana notices this could send.</p>';
-    o.after.hidden = true; o.after.insertAdjacentElement('afterend', box);
-    function close() { if (over) return; over = true; box.remove(); o.after.hidden = false; }
+    box.innerHTML = '<p class="ds-hint" role="status" tabindex="-1">Checking how many Asana notices this could send.</p><div class="ds-acts"><button class="b" type="button" data-warn="no">Go back</button></div>';
+    o.after.hidden = true; o.after.insertAdjacentElement('afterend', box); box.querySelector('p').focus({ preventScroll: true });
+    function close() { if (over) return; over = true; doc.removeEventListener('keydown', esc1); box.remove(); o.after.hidden = false; }
+    function back() { close(); if (o.no) o.no(); }
+    // Escape wherever the focus is, but not one that closes something on top of it
+    function esc1(e) { if (!box.isConnected) return doc.removeEventListener('keydown', esc1); if (e.key === 'Escape' && !e.defaultPrevented && !over) back(); }
+    doc.addEventListener('keydown', esc1);
     P().call('/rest/v1/sync_state?kind=eq.' + F().NOTICE_KIND + '&select=kind,checked_at,ok,detail&limit=1').then(function (r) { return F().noticesOf(r && r[0], o.kind); }, function () { return null; }).then(function (c) {
       if (over || !box.isConnected) return;
       var w = F().warning(c);
@@ -102,12 +111,12 @@
     box.addEventListener('click', function (e) {
       var b = e.target.closest('[data-warn]'); if (!b || over) return;
       e.stopPropagation();
-      if (b !== go) { close(); if (o.no) o.no(); return; }
+      if (b !== go) { if (!go && Date.now() - up < 400) return; return back(); }   // a double press of the first button never lands on Go back
       if (Date.now() - up < 700) return;   // the second half of a double press is not a yes
       close(); o.yes();
     });
-    box.addEventListener('keydown', function (e) { if (e.repeat && e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape' && !over) { close(); if (o.no) o.no(); } });
-    return { close: close };
+    box.addEventListener('keydown', function (e) { if (e.repeat && e.key === 'Enter') e.preventDefault(); });
+    return { close: close, holds: function (el) { return box.contains(el); } };
   }
   function open(req) { return !!req && (req.status === 'waiting' || req.status === 'working' || F().checking(req)); }
 
@@ -145,5 +154,5 @@
     return v;
   }
 
-  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, press: press, warn: warn, open: open, card: card, NOT_YOURS: NOT_YOURS };
+  global.GVC_DEV_ASK = { readSwitch: readSwitch, get: get, unfinished: unfinished, forDev: forDev, send: send, sendProject: sendProject, press: press, kindOf: kindOf, warn: warn, open: open, card: card, NOT_YOURS: NOT_YOURS };
 })(window);

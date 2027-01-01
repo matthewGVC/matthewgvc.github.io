@@ -53,12 +53,7 @@
       if (busy || preview || !day || F.startProblem(day)) return;
       err = F.yearFirst(year, 'devStart', [['Construction starts', day]], global.GVC_ASANA_FIX.nyDay(Date.now()), 'Make the project'); if (err) return fresh();
       err = ''; fresh();
-      warned = A.warn({ after: $('dpGo').closest('.ds-end'), kind: kind(), go: 'Yes, make the project', yes: function () { warned = null; send(); }, no: function () { warned = null; $('dpGo').focus(); } });
-    }
-    // which template the desktop app will copy (dev-make.js kindOf); when its own facts don't say, the notices can't be counted
-    function kind() {
-      var k = (d.facts || {}).kind;
-      return k === 'multi' ? 'building' : k === 'sfh' || ctx.W.homesOf(d) || d.house_listing_id ? 'house' : null;
+      warned = A.warn({ after: $('dpGo').closest('.ds-end'), kind: A.kindOf(d), go: 'Yes, make the project', yes: function () { warned = null; send(); }, no: function () { warned = null; $('dpGo').focus(); } });
     }
     function send() {
       if (busy || !day || F.startProblem(day)) return;
@@ -72,7 +67,7 @@
       host.querySelectorAll('[data-press]').forEach(function (b) { b.onclick = function () {
         var what = b.getAttribute('data-press'); if (busy || preview) return;
         if (what !== 'retry' || !req.start_on) return press(what);
-        A.warn({ after: b.closest('.ds-acts'), kind: kind(), go: 'Yes, try again', yes: function () { press('retry', true); }, no: function () { b.focus(); } });   // it copies the template again
+        A.warn({ after: b.closest('.ds-acts'), kind: A.kindOf(d), go: 'Yes, try again', yes: function () { press('retry', true); }, no: function () { b.focus(); } });   // it copies the template again
       }; });
     }
     function press(what, agreed) {

@@ -127,16 +127,19 @@
     return have.indexOf(want + ' ') === 0;
   }
 
-  /* words that end a street's name with no Street or Road after it: "12 Oak Hill" is not 12 Oak St. None that starts a town's name (Point Pleasant, Park Ridge) */
-  var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|KNOLL|CREST|BROOK|CREEK|VIEW|WOODS?|MEADOWS?|RUN|VALLEY)$/;
+  /* a street's own name going on with no Street or Road after it: "12 Oak Hill" and "12 Oak Way" are not 12 Oak St. ENDS: right after the name only, as a town can hold one
+     later on (Short Hills, Park Ridge); WAYS: anywhere after it, as no town does */
+  var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|CREST|BROOK|CREEK|VIEW|WOODS?|MEADOWS?|VALLEY|MANOR|BEND|ESTATES?|GARDENS?|COMMONS?|GREEN|GLEN|CROSSING|HEIGHTS|PLAZA)$/;
+  var WAYS = /^(WAY|RUN|KNOLL|LOOP|ROW|PATH|PIKE|TURNPIKE|TPKE|HIGHWAY|HWY|ROUTE|RTE|ALLEY|CRESCENT|WALK|MEWS|CAUSEWAY|EXTENSION|EXT)$/;
   function names(title, street) {
     var want = parts(splitName(street).street), have = parts(String(title || '').replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' '));
     if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
     var all = have.core.concat(have.type ? [have.type] : []), isType = function (w) { return !!TYPES[w]; };
     return all.some(function (w, i) {
       if (want.core.some(function (c, k) { return all[i + k] !== c; })) return false;
-      var next = all[i + want.core.length];
-      return !next || !ENDS.test(next) && (isType(next) ? !want.type || next === want.type : !all.slice(i + want.core.length).some(isType));   // "12 Oak Hill Rd" is not 12 Oak St
+      var rest = all.slice(i + want.core.length), next = rest[0];
+      if (next && isType(next)) return !want.type || next === want.type;
+      return !next || !ENDS.test(next) && !rest.some(function (x) { return isType(x) || WAYS.test(x); });   // "12 Oak Hill Rd" is not 12 Oak St
     });
   }
 

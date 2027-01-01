@@ -61,6 +61,7 @@ async function open(browser, o) {
     if (table === 'dev_projects' && o.dev) return json(r, 200, [Object.assign({ id: 'd9', slug: '12-sample-st', label: '12 Sample St', market: 'NJ', status: 'active', version: 3, archived_at: null, asana_project_gid: null, house_listing_id: null, facts: { kind: 'sfh', town: 'Madeup' }, overview: {}, milestones: [], match: [] }, o.dev)]);
     if (table === 'dev_projects') return json(r, 200, /select=slug/.test(q) ? [{ slug: '12-sample-st' }] : DEVS);
     if (table === 'dev_pipeline') return json(r, 200, LINES);
+    if (table === 'properties' && o.slowHomes) return setTimeout(() => json(r, 200, HOMES.filter(h => q.indexOf('ilike.' + h.address.slice(0, 2)) !== -1).concat(o.lateHome || [])).catch(() => {}), o.slowHomes);
     if (table === 'properties') return json(r, 200, HOMES.filter(h => q.indexOf('ilike.' + h.address.slice(0, 2)) !== -1));
     if (table === 'dev_requests' && post) {
       const b = JSON.parse(r.request().postData()); t.sent.push(b);
@@ -318,6 +319,10 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('Go back: the button is there again with the focus, and nothing pressed', [t.calls, await t.page.evaluate(() => document.activeElement.dataset.press), await t.page.$('.ds-warn') === null], [[], 'retry', true]);
   await t.page.click('[data-press="retry"]'); await yes(t.page); await t.page.waitForTimeout(150); check('its second button: one call, with the mark', t.calls, [['retry_dev_request', 'a1', true]]); await t.ctx.close();
 
+  // an ask for a project only doesn't say what it is until the desktop app has looked: the development does
+  t = await open(browser, { dev: {}, asks: [stopped({ ask: 'project', kind: null, dev_project_id: 'd9', start_on: '2027-03-01' })], q: '?ask=a1' }); await t.page.click('[data-press="retry"]'); await warned(t.page);
+  check('Try again on a project ask that doesn\'t say its kind: counted from its development', /up to about 110 Asana notices/.test(await text(t.page, '.ds-warn')), true); await t.ctx.close();
+
   /* ---------- the warning before a start with a day ---------- */
   {
     const fill = async x => { await x.page.fill('#dsAddress', '12 Sample St'); await x.page.fill('#dsTown', 'Madeup'); await x.page.click('#dsStart [data-v="yes"]'); await x.page.fill('#dsDate', '2027-03-01'); await settle(x.page); };
@@ -343,7 +348,13 @@ const FINE = { wide: false, small: [], narrow: [] };
     t = await open(browser); await fill(t); await t.page.click('#dsKind [data-v="building"]'); await t.page.fill('#dsName', 'Sample Court').catch(() => {}); await settle(t.page); await t.page.click('#dsGo'); await warned(t.page);
     check('a building, when only the house template was counted: not the house\'s number', [/couldn’t be counted/.test(await text(t.page, '.ds-warn')), /\d/.test(await text(t.page, '.ds-warn'))], [true, false]); await t.ctx.close();
     t = await open(browser, { slow: 900 }); await fill(t); await t.page.click('#dsGo'); await t.page.waitForTimeout(200);
-    check('while it is being counted: it says so, and there is no yes', [/Checking how many/.test(await text(t.page, '.ds-warn')), await t.page.$('[data-warn="yes"]') === null, t.sent.length], [true, true, 0]); await t.ctx.close();
+    check('while it is being counted: it says so, and there is no yes', [/Checking how many/.test(await text(t.page, '.ds-warn')), await t.page.$('[data-warn="yes"]') === null, t.sent.length], [true, true, 0]);
+    await t.page.waitForTimeout(350); await t.page.click('[data-warn="no"]'); check('...and there is a way back', [await t.page.$('.ds-warn') === null, await t.page.evaluate(() => document.activeElement.id), t.sent.length], [true, 'dsGo', 0]); await t.ctx.close();
+    t = await open(browser); await fill(t); await t.page.click('#dsGo'); await warned(t.page); await t.page.click('h1'); await t.page.keyboard.press('Escape'); check('Escape after a click somewhere else: back too', [await t.page.$('.ds-warn') === null, t.sent.length], [true, 0]); await t.ctx.close();
+    t = await open(browser, { slowHomes: 1500 }); await fill(t); await t.page.click('#dsGo'); await warned(t.page); const n = t.reads.filter(x => /^properties/.test(x)).length; await t.page.waitForTimeout(1600);
+    check('the listings answer while it is up, and change nothing: it stays', [n > 0, await vis(t.page, '[data-warn="yes"]'), await t.page.evaluate(() => document.activeElement.tagName)], [true, true, 'H3']); await t.ctx.close();
+    t = await open(browser, { slowHomes: 1500, lateHome: [Object.assign({}, HOMES[0], { id: 'late', address: '12 Sample St', stage: 'Prep' })] }); await fill(t); await t.page.click('#dsGo'); await warned(t.page); await t.page.waitForTimeout(1600);
+    check('...and when they stop it: it goes, and the page says why', [await t.page.$('.ds-warn') === null, (await text(t.page, '#dsSay')).length > 0, t.sent.length], [true, true, 0]); await t.ctx.close();
     t = await open(browser, { phone: true }); await fill(t); await t.page.click('#dsGo'); await warned(t.page); await t.page.waitForTimeout(700);
     if (SHOTS) await t.page.screenshot({ path: path.join(SHOTS, '40-warning-phone-as-seen.png') });
     check('on a phone: nothing wider than it, both buttons a finger\'s size and in view', await t.page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, [...document.querySelectorAll('.ds-warn .b')].every(e => { const b = e.getBoundingClientRect(); return b.height >= 43.5 && b.top >= 0 && b.bottom <= innerHeight - 56; })]), [false, true]); await t.ctx.close();

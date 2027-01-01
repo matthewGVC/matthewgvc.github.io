@@ -99,7 +99,7 @@
     if (!address) return 'Type its street address.';
     if (!hasNumber(address) || !/\s\S/.test(address)) return 'Start the address with its number, like 12 Main St.';
     var a = A().splitName(address);
-    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address) || UNIT_AFTER.test(address) && !/\b(county|state|old)\s+(road|rd|route|highway)\s+\d+$/i.test(address)) return 'Type the street address alone, like 12 Main St.';
+    if (a.unit || a.house || a.town || /[#,]|\b(apt|unit|suite)\b/i.test(address) || UNIT_AFTER.test(address) && !/\b(county|co|cty|state|old|township|twp)\.?\s+(road|rd|route|rte|rt|highway|hwy)\.?\s+\d+$/i.test(address)) return 'Type the street address alone, like 12 Main St.';
     if (badFolder(address) || badFolder(nameOf(f))) return 'That name can’t be used for a folder on Drive. Leave out signs like / : ? and words like contract or offer.';
     if (!tidy(f.town)) return 'Type its town.';
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';

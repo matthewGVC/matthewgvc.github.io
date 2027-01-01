@@ -189,11 +189,11 @@
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
     // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
-    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(headNote(ctx) + (items.length ? all + ' of ' + items.length + ' done' : 'No steps yet')) + '</span>' +
+    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(headNote(ctx) + (items.length ? all + ' of ' + items.length + ' done' : (ctx.row.schedule.hid ? 'No steps to show' : 'No steps yet'))) + '</span>' +
       (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools + edit('addForm', ctx) +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : 'Its Asana project has no steps yet.') + '</p>') + '</div>';
-    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(headNote(ctx) + (items.length ? all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done' : 'No steps yet')) + saidOf(ctx) + tools + edit('addForm', ctx) +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : 'Its Asana project has no steps yet.') + '</p>') + '</div>';
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : (ctx.row.schedule.hid ? 'There are no building steps to show here.' : 'Its Asana project has no steps yet.')) + '</p>') + '</div>';
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(headNote(ctx) + (items.length ? all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done' : (ctx.row.schedule.hid ? 'No steps to show' : 'No steps yet'))) + saidOf(ctx) + tools + edit('addForm', ctx) +
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : (ctx.row.schedule.hid ? 'There are no building steps to show here.' : 'Its Asana project has no steps yet.')) + '</p>') + '</div>';
   }
 
   /* ---------- a phone's phases ---------- */

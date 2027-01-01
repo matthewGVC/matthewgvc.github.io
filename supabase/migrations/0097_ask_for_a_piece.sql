@@ -5,13 +5,14 @@
 --                    in their own markets, with a Drive folder of its own. In place of may_ask_piece() in the insert rule.
 --   may_make_piece_for(request)            the app asks again when it picks a request up: it may have waited for days
 --   piece_request_age(request)             how many seconds ago it was pressed: the app leaves alone what was saved in that folder since
---   piece_requests.seen                    the files the person was told would move to Archive, [{id, name}]. Required from anyone but the owner;
+--   piece_requests.seen                    the files the person was told would move to Archive, sent as [{id, name}] and kept as [{id}]: everyone on the team
+--                    can read a request, and a file's name is for those who can open the folder. Required from anyone but the owner;
 --                    emptied when the request ends. 30 requests a day a person, the owner apart
 --   piece_asks       what people ask a person for: a piece, or a change to one. Never deleted by the site
 --   ask_piece(), work_piece_ask()          the only ways in: asking; take, give back, done, can't do, cancel
 --   asks_of(listing, pitch, development)   a job's asks, for whoever may ask on that job
 --
--- Needs 0058 and the add-files migration (file_mark_list). Safe to run more than once. The way back is supabase/undo/0095_undo.sql, once the
+-- Needs 0058 and the add-files migration (file_mark_list). Safe to run more than once. The way back is supabase/undo/0097_undo.sql, once the
 -- pages and the app are back.
 -- ============================================================
 
@@ -52,7 +53,7 @@ revoke execute on function public.piece_request_age(uuid) from public, anon;
 grant  execute on function public.piece_request_age(uuid) to authenticated;
 
 alter table public.piece_requests add column if not exists seen jsonb;
-comment on column public.piece_requests.seen is 'The files the person was told would move to Archive, [{id, name}] (0097). Null for the owner, and once the request has ended.';
+comment on column public.piece_requests.seen is 'The files the person was told would move to Archive, [{id}]: no names, as every member can read a request (0097). Null for the owner, and once the request has ended.';
 
 drop policy if exists "askers add piece requests" on public.piece_requests;
 create policy "askers add piece requests" on public.piece_requests for insert to authenticated with check (public.may_make_piece(property_id, pitch_id, tool));
@@ -69,6 +70,7 @@ begin
   if public.member_role() is not distinct from 'owner' then new.seen := null; return new; end if;
   if not public.may_make_piece(new.property_id, new.pitch_id, new.tool) then new.seen := null; return new; end if;   -- the insert rule refuses it
   new.seen := public.file_mark_list(new.seen, 200);   -- 'bad value' when it is missing
+  new.seen := (select coalesce(jsonb_agg(jsonb_build_object('id', x ->> 'id')), '[]'::jsonb) from jsonb_array_elements(new.seen) x);
   perform pg_advisory_xact_lock(hashtext('piece-requests:' || auth.uid()));
   if (select count(*) from public.piece_requests where asked_by = auth.uid() and asked_at > now() - interval '1 day') >= 30 then raise exception 'too many'; end if;
   return new;

@@ -74,7 +74,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   const active = (who, on) => db.query('update public.members set active = $2 where user_id = $1', [id[who], on]);
 
   /* ---------- A. a make ---------- */
-  const wipeR = () => db.exec('delete from public.piece_requests'), SEEN = [F(1, 'Old.pdf')];
+  const wipeR = () => db.exec('delete from public.piece_requests'), SEEN = [F(1, 'Old.pdf')], KEPT = SEEN.map(f => ({ id: f.id }));
   const make = async (who, o) => { o = Object.assign({ p: nj, tool: 'showsheet', seen: SEEN }, o);
     try { await as(who, 'insert into public.piece_requests (property_id, pitch_id, tool, seen) values ($1, $2, $3, $4)', [o.p, o.q || null, o.tool, o.seen === null ? null : JSON.stringify(o.seen)]); return 'ok'; }
     catch (e) { return /row-level security/.test(e.message) ? 'no' : e.message; } };
@@ -94,7 +94,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   check('the list they saw: needed, may be empty, ids and names only', [await once('opsnj', { seen: null }), await once('opsnj', { seen: [] }), await once('opsnj', { seen: [{ id: 'x', name: 'a' }] }), await once('opsnj', { seen: Array.from({ length: 201 }, (_, i) => F(i)) }), await once('matt', { seen: null })], ['bad value', 'ok', 'bad value', 'bad value', 'ok']);
   await make('opsnj', { seen: [Object.assign({ path: 'C:/x' }, F(1, 'Old.pdf'))] });
   const r1 = (await q('select * from public.piece_requests'))[0];
-  check('the row is the asker\'s, waiting, with the list', [r1.asked_by === id.opsnj, r1.asked_name, r1.status, r1.seen], [true, 'opsnj', 'waiting', SEEN]);
+  check('the row is the asker\'s, waiting, with the list, and no file\'s name in it: an agent can read it', [r1.asked_by === id.opsnj, r1.asked_name, r1.status, r1.seen, (await as('agent', 'select seen from public.piece_requests')).rows[0].seen], [true, 'opsnj', 'waiting', KEPT, KEPT]);
   check('the app asks again: still allowed', await call('helper', 'may_make_piece_for', [r1.id]), true);
   await db.query("update public.piece_requests set asked_at = now() - interval '90 seconds' where id = $1", [r1.id]);
   const age = await call('helper', 'piece_request_age', [r1.id]);
@@ -105,7 +105,7 @@ const fid = n => 'File_id-' + String(n).padStart(12, '0'), F = (n, name) => ({ i
   check('sold since, or the asker has left: no; a request that isn\'t there: no', [sold, left0, await call('helper', 'may_make_piece_for', [nj])], [false, false, false]);
   check('the inner function is nobody\'s to call', /permission denied/.test(await call('matt', 'may_make_piece_as', [id.matt, nj, null, 'showsheet'])), true);
   const seenAt = async s => { await as('helper', 'update public.piece_requests set status = $1', [s]); return (await q('select seen from public.piece_requests'))[0].seen; };
-  check('the list stays while it is worked on, and goes when it ends', [await seenAt('working'), await seenAt('waiting'), await seenAt('failed')], [SEEN, SEEN, null]);
+  check('the list stays while it is worked on, and goes when it ends', [await seenAt('working'), await seenAt('waiting'), await seenAt('failed')], [KEPT, KEPT, null]);
   await wipeR(); await make('opsnj'); check('and when it is done', await seenAt('done'), null);
   await wipeR(); await db.query("insert into public.piece_requests (property_id, tool, status, asked_by) select $1, 'showsheet', 'done', $2 from generate_series(1, 30)", [nj, id.opsnj]);
   await db.query("insert into public.piece_requests (property_id, tool, status, asked_by) select $1, 'showsheet', 'done', $2 from generate_series(1, 30)", [nj, id.matt]);

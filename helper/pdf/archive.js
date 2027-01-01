@@ -13,7 +13,7 @@
    What stays:
      - system files, folders, and anything newer than keep
      - a file saved after the press (pressed: when Make or Update was pressed, by this computer's clock), 'new'; it goes at the next make. The
-       workspace's own file, by its name ("Showsheet - … - 2026-10-29.pdf"), goes whenever it was made: an earlier try's, or the last press's
+       workspace's own file, by its name ("Showsheet - … - 2026-10-29.pdf"), goes whenever it was made: an earlier try's, or the last press's (with seen, below, only when it was shown)
      - the other piece that shares the folder (Just Listed / Just Sold, the seller package / the map): it is that piece's
        current file
      - anything named like paperwork or something private ("passport.jpg", "W9.pdf": held in file-marks.js), never moved and never named. An address can hold such a word ("510 Deal Lake
@@ -24,7 +24,7 @@
    left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
    is tried again the next time; 'changed' (this piece's own file on such an address, not as the record has it) is a
    person's to move. One file that can't be moved never stops the others.
-   seen: [{ id, name }], the files the person was shown before they pressed (piece_requests.seen, 0097): only those move, known by Drive id, or by
+   seen: [{ id }], the files the person was shown before they pressed (piece_requests.seen, 0097): only those move, known by Drive id, or by
    name while a file has none. Any other that would have gone stays ('new'). Left out for the owner.
    Nothing is overwritten or deleted; a name already in Archive\ gets ' (2)'.
    ============================================================ */
@@ -95,8 +95,8 @@ function plan(o) {
   });
   if (!o.seen) return { move, left };
   // by Drive's id alone: everything they were shown had one, so a file with none yet was saved since, whatever its name
-  // the app's own, made since the press, is an earlier try's (the PC restarted before it was recorded): no one else's to be asked about
-  const ids = new Set(o.seen.map(f => f.id)), shown = name => { if (madeHere(name.toLowerCase()) && since(name)) return true; const id = (o.idOf || idOf)(path.join(o.dir, name)); return !!id && ids.has(id); };
+  // the workspace's own name is no exception: anyone can save a file under it, so one nobody was shown stays
+  const ids = new Set(o.seen.map(f => f.id)), shown = name => { const id = (o.idOf || idOf)(path.join(o.dir, name)); return !!id && ids.has(id); };
   return { move: move.filter(shown), left: left.concat(move.filter(n => !shown(n)).map(name => ({ name, why: 'new' }))) };
 }
 

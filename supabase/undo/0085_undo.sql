@@ -1,5 +1,6 @@
 -- ============================================================
 -- 0085 UNDO: ask_fix() as 0068 made it, word for word: the pitch, est. listing and board dates can no longer be changed from the workspace.
+--   Run it after 0086_undo and before 0084_undo: out of order, one puts the other's version back.
 --   A change of one already waiting is still sent by a desktop app that knows these dates.
 --   Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================

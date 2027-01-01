@@ -1,5 +1,6 @@
 -- ============================================================
 -- 0086 UNDO: ask_fix() as 0085 made it and ask_forward() as 0075 made it, word for word: the Listed date can no longer be changed from the workspace.
+--   Run it first, before 0085_undo and 0084_undo: out of order, it puts 0085's version back.
 --   A change of it already waiting is still sent by a desktop app that knows it.
 --   Owner SQL, in the Supabase SQL editor. Safe to run more than once. Back up first (node helper/backup.js).
 -- ============================================================

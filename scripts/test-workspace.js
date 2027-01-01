@@ -3306,7 +3306,7 @@ function part(n) {
     await t.ctx.close();
   }
 
-  /* an agent's own buyers' and tenants' deals (client-deals-card.js, 0084) */
+  /* an agent's own buyers' and tenants' deals (client-deals-card.js, 0080) */
   if (part(20)) {
     const KATIE = [{ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }];
     const deal = (n, o) => Object.assign({ deal: 'd' + n, market: 'NJ', kind: 'sale', address: n + ' Buyer Example St', unit: null, town: '<i>Sampleton</i>', stage: 'In contract', offer_on: null, signed_on: null, closing_on: '2099-01-15', asana_gid: '70' + n, built_at: new Date().toISOString(), agents: null, chosen_by: null, chosen_at: null }, o);

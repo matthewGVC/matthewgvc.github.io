@@ -64,7 +64,7 @@ Client names and prices stay in the database: none in the repo, a test, a commit
 
 ## A buyer's or tenant's deal under way
 The track record's "Under contract for our buyers" and "Under way for our tenants", and an agent's Overview ("Your buyers and tenants"), show each one's stage, days and
-Asana task (`0084_client_deals.sql`, `assets/js/client-deals.js`, `client-deals-card.js`). **No client's name, price or note is in the rows, the answer or the page**, and the person who gets a row is
+Asana task (`0080_client_deals.sql`, `assets/js/client-deals.js`, `client-deals-card.js`). **No client's name, price or note is in the rows, the answer or the page**, and the person who gets a row is
 only ever the owner, an admin, ops in that market, or the deal's own agent: `client_deals()` decides, and nothing else reads them for an agent. The morning job writes the rows from Asana's own tasks
 (never the listing's agents; two tasks are one deal only when they name the same people), so a change in Asana shows the next morning. Where Asana names nobody, the owner, admins and ops
 **choose the agent** there: kept in `client_deal_agents`, laid over the row when it is read, shown with who chose and when. Asana wins once it names somebody, and a choice stops counting when the home

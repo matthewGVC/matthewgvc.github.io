@@ -775,7 +775,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('printing it prints one line, no row and no price', [await p.isVisible('#trMain'), await texts(p, '.dl-print'), /\$|Example St/.test(await p.$eval('main', m => m.innerText))], [false, ['The track record is not printed from this page.'], false]);
   await t.ctx.close();
 
-  /* ---------- a buyer's or tenant's deal under way: stage, days, whose, its task (0084) ---------- */
+  /* ---------- a buyer's or tenant's deal under way: stage, days, whose, its task (0080) ---------- */
   const und = (n, o) => Object.assign({ deal: id(7000 + n), market: 'NJ', kind: 'sale', address: n + ' Ledger Example St', unit: null, town: 'Sampleton', stage: 'In contract', offer_on: null, signed_on: '2026-12-01', closing_on: '2099-01-15', asana_gid: '90' + n, built_at: new Date().toISOString(), agents: [], chosen_by: null, chosen_at: null }, o);
   const ROWS = () => CLOSINGS.filter(c => c.state === 'closed').concat([cl(21, { market: 'NJ', town: 'Sampleton', state: 'contract', side: 'buy', closed_on: null, price: null }), cl(22, { market: 'NJ', town: '<i>Sampleton</i>', state: 'contract', side: 'buy', closed_on: null, price: null }), cl(23, { market: 'NJ', state: 'contract', kind: 'rental', side: 'buy', closed_on: null, price: null })]);
   const UNDER = () => [und(21), und(22, { town: '<i>Sampleton</i>', agents: ['john-gasdaska'] }), und(23, { kind: 'rental', stage: 'Accepted offer', signed_on: null, closing_on: null })];

@@ -24,7 +24,7 @@
      never becomes a town, a unit or an address.
    - Asana's own price is never used: it is usually the asking price.
    - A buyer's or tenant's deal under contract takes its stage, dates and agents from its own tasks, never the listing's agents; an agent
-     reads it only through client_deals() (0084), and a choice made in the workspace is laid over it there, never written here.
+     reads it only through client_deals() (0080), and a choice made in the workspace is laid over it there, never written here.
    - No name of a client, no address and no price is ever printed or logged. Gids and sheet row numbers are.
    - Written only through replace_deal_sold_list and replace_deal_closings (migration 0048), whole sets at a time.
    - The daily job (04:45) costs nothing: no Claude, Google or Asana call (the map's two address services are free). One run a New York day, kept in

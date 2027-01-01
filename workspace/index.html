@@ -810,6 +810,7 @@ a.ov-more{display:flex;align-items:center}
     var soon = mineOf(cu.soon).map(soonLine);
     // an agent's own showings and open houses, between the dates
     var byId = {}; deals.forEach(function (j) { byId[j.id] = j; (j.homes || []).forEach(function (h) { byId[h.id] = h; }); });   // a home folded into its development keeps its own name and link
+    if ((data.showings || []).length) W.buildJobs(data, today).forEach(function (j) { if (j.unitOf) byId[j.id] = j; });   // a building's units aren't among the cards' deals; a showing at one still says which, in another market too
     var ny = W.apptOf({ starts_at: Date.now() }).day;   // New York's today: the showings' days are New York's
     (data.showings || []).forEach(function (e) {
       var j = e.property_id && byId[e.property_id], t = W.apptOf(e), on = t.day, at = t.at, word = KIND_WORD[e.kind] || 'Showing';

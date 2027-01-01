@@ -71,6 +71,7 @@ check('notes under What changed; pieces made under Marketing', [/What changed th
     devProjects: [d({ label: '12 Sample Ct', market: 'NJ', house_listing_id: 'b1', facts: { homes: 1 }, schedule: step(done) })] }, { today: '2026-11-02' }).html;
   check('the heading reads month first', />?The week to November&nbsp;2|The week to November 2/.test(house('Live', true)), true);
   check('a finished house on the market leaves New developments; one with a step open stays', [/1 of 1 done/.test(house('Live', true)), /0 of 1 done/.test(house('Live', false))], [false, true]);
+  check('one with a step open is a listing in the totals, not a development in work too', [/0 of 1 done, counted in the listings/.test(house('Live', false)), /0 in work/.test(house('Live', false)), /1 in work/.test(house('Live', false))], [true, true, false]);
 }
 
 check('a listing new this week says Active, never Live', /New on the board, (Active|Live)/.exec(R.build({ properties: [prop({ stage: 'Live', milestones: {}, created_at: '2026-11-01T12:00:00Z' })] }, { today: '2026-11-02' }).html)[1], 'Active');

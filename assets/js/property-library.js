@@ -486,10 +486,15 @@
 
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
+  /* "View as" only draws: whatever a page's own button forgets, a save stops here, so nothing is saved in the owner's name by accident */
+  var VIEWING = 'You\'re viewing as someone else, so nothing was saved. Go back to your own view first.';
+  function asksOnly(path) { return PLACING.test(path) || READS_BY_POST.test(path) || path.indexOf('/storage/v1/object/sign/') === 0; }
+
   function call(path, opts, attempt) {
     opts = opts || {};
     attempt = attempt || 0;
     var reading = !opts.method || opts.method === 'GET';
+    if (!reading && !asksOnly(path) && me && viewAs(me).preview) { var no = new Error(VIEWING); no.viewing = true; return Promise.reject(no); }
     var canRetry = function () { return reading && attempt < RETRY_WAITS.length; };
     var retry = function () {
       return wait(RETRY_WAITS[attempt]).then(function () { return call(path, opts, attempt + 1); });

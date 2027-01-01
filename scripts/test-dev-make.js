@@ -151,7 +151,7 @@ function asana(o) {
 const ON = { on: true, markets: ['NJ', 'FL'], existing: false, privacy: 'private_to_team', templates: { house: { gid: '901', name: 'Sample House Template' }, building: { gid: '902', name: 'Sample Building Template' } } };
 let n = 0;
 const uid = () => '00000000-0000-4000-8000-' + String(++n).padStart(12, '0');
-const ask = r => Object.assign({ id: uid(), ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, confirmed_new: false,
+const ask = r => Object.assign({ id: uid(), asked_by: 'u1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, confirmed_new: false,
   pipeline: [], listing_id: null, dev_project_id: null, status: 'waiting', step: null, sent_name: null, team_gid: null, job_gid: null, project_gid: null, sent_at: null, check_asked_at: null, checked_at: null, check_found: null,
   cleared_at: null, message: null, asked_name: 'James', asked_at: '2026-12-22T15:00:' + String(n % 60).padStart(2, '0') + 'Z' }, r);
 const dev = r => Object.assign({ id: uid(), slug: 's' + n, label: 'Sample', market: 'NJ', status: 'active', archived_at: null, facts: {}, drive_folder: null, folder_state: 'unlinked', asana_project_gid: null, house_listing_id: null, version: 1 }, r);
@@ -161,7 +161,7 @@ const line = r => Object.assign({ asana_gid: String(4000 + (++n)), name: '🚧 1
 /* one world: tables, Drive, Asana, a clock that moves when the maker sleeps, and a maker over them */
 function world(o) {
   o = o || {};
-  const w = { D: Object.assign({ dev_requests: [], dev_projects: [], dev_pipeline: [], properties: [], changes: [] }, o.D || {}), root: o.root || drive(o.drive), a: o.asana || asana(), now: Date.parse('2026-12-22T15:00:00Z'), logs: [], sleeps: [] };
+  const w = { D: Object.assign({ dev_requests: [], dev_projects: [], dev_pipeline: [], properties: [], changes: [], members: [{ user_id: 'u1', name: 'Sam Ops', active: true, role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] }, o.D || {}), root: o.root || drive(o.drive), a: o.asana || asana(), now: Date.parse('2026-12-22T15:00:00Z'), logs: [], sleeps: [] };
   w.a.clock = () => w.now;
   w.sw = path.join(w.root, 'start-dev.json'); w.count = path.join(w.root, 'count.json');
   w.set = s => { const was = guard.on; guard.on = false; if (s) fs.writeFileSync(w.sw, JSON.stringify(s)); else fs.rmSync(w.sw, { force: true }); guard.on = was; };
@@ -188,6 +188,15 @@ const say = r => [r.status, r.step, r.message];
 const only = (a, b) => a.sent.length - a.refused;
 
 (async () => {
+  /* ---------- whoever asked may have gone since ---------- */
+  {
+    const may = async (members, r, change) => { const w = world({ D: Object.assign({ dev_requests: [ask(Object.assign({ start_on: '2027-01-04' }, r))] }, members ? { members } : {}), db: change }); const x = await w.run(); return [x.status, x.message, w.D.dev_projects.length, w.a.sent.length]; };
+    const M = o => [Object.assign({ user_id: 'u1', name: 'Sam Ops', active: true, role: 'ops', market: 'NJ', markets: ['NJ'] }, o)], NO = ['failed', F.SAY.person, 0, 0];
+    check('a start that waited while its person was taken off the team, lost the market or the role, or is nobody: nothing is made', [await may(M({ active: false })), await may(M({ markets: ['FL'], market: 'FL' })), await may(M({ role: 'team' })), await may(null, { asked_by: null })], [NO, NO, NO, NO]);
+    check('...an admin, whatever their market: it goes on', (await may(M({ role: 'admin', market: null, markets: null })))[2], 1);
+    { const w = world({ D: { dev_requests: [ask({ start_on: '2027-01-04', status: 'waiting', step: 'folder' })], members: M({ active: false }) } }), x = await w.run(); check('...one taken up again keeps how far it got, so its page and folder are not called unmade', [x.status, x.step], ['failed', 'folder']); }
+    let n = 0; const late = await may(null, null, { onSelect: t => { if (t === 'members' && ++n === 2) throw new Error('down'); } }); check('...asked again right before Asana: unreadable, so no project is asked for', [late[0], late[1], late[3], n], ['failed', F.SAY.noRecords, 0, 2]);
+  }
   /* ---------- 3. the rules the page and the app share ---------- */
   {
     const form = f => Object.assign({ market: 'NJ', kind: 'house', address: '12 Sample St', town: 'Red Bank' }, f);
@@ -196,7 +205,7 @@ const only = (a, b) => a.sent.length - a.refused;
     check('an address is asked for, a building with a name too', [F.problem(form({ address: '' })), F.problem(form({ kind: 'building', name: 'Sample House', address: ' ' })), F.problem(form({ address: 'Sample St' }))],
       ['Type its street address.', 'Type its street address.', 'Start the address with its number, like 12 Main St.']);
     check('a unit or a house number in the address is refused', F.problem(form({ address: '12 Sample St #4' })), 'Type the street address alone, like 12 Main St.');
-    check('a name that can\'t be a folder, units, a day', [!!F.problem(form({ kind: 'building', name: '../Up' })), !!F.problem(form({ kind: 'building', name: 'Offer House' })), !!F.problem(form({ kind: 'building', units: 'ten' })), !!F.problem(form({ startOn: '2027-02-30' }))], [true, true, true, true]);
+    check('a name that can\'t be a folder, units, a day', [!!F.problem(form({ kind: 'building', name: '../Up' })), !!F.problem(form({ kind: 'building', name: 'Offer House' })), !!F.problem(form({ kind: 'building', units: 'ten' })) && F.problem(form({ kind: 'building', units: '5000' })) === null && /up to 5,000/.test(F.problem(form({ kind: 'building', units: '5001' }))), !!F.problem(form({ startOn: '2027-02-30' }))], [true, true, true, true]);
     const NOW = '2026-12-22T15:00:00Z', when = d => F.problem(form({ startOn: d }), NOW);
     check('the town is asked for', [F.problem(form({ town: ' ' })), F.problem(form({ kind: 'building', name: 'Sample House', town: '' }))], ['Type its town.', 'Type its town.']);
     check('a start no more than two years back or five ahead', [when('2024-12-22'), when('2031-12-22'), when('2024-12-21'), when('2031-12-23')], [null, null, F.SAY.startRange, F.SAY.startRange]);
@@ -549,7 +558,7 @@ const only = (a, b) => a.sent.length - a.refused;
     check('who may put one away', [at({}).buttons, at({}, { owner: true }).buttons, at({}, { mine: true }).buttons, at({ step: 'ready', sent_at: '2026-12-22T15:00:00Z' }, { mine: true }).buttons, at({ step: 'sending' }, { mine: true, owner: true }).buttons], [['retry'], ['retry', 'away'], ['retry', 'away'], ['retry', 'away'], ['check']]);
     check('put away: said, with its page when it has one', [at({ status: 'cleared' }).lead, at({ status: 'cleared' }).buttons, at({ status: 'cleared', step: 'folder', dev_project_id: 'x' }).buttons, at({ status: 'cleared', step: 'making' }).lead], [['This was put away. Nothing was sent to Asana.'], [], ['open'], ['No Asana project was made. Make it from its page when the schedule is ready.']]);
     const next = m => at(Object.assign({ status: 'done', project_gid: '1', message: null }, m)).next;
-    check('the two next steps start alike', [next({ kind: 'house' }), next({ kind: 'building' }), next({ ask: 'project', kind: null })], [['Add it to Single Family Homes in Asana.', 'Add the house to TJ New Dev in Asana. It joins this page by itself.'], ['Add it to Multi-Unit in Asana.'], ['Add it to Single Family Homes or Multi-Unit in Asana, whichever it is.']]);
+    check('the two next steps start alike', [next({ kind: 'house' }), next({ kind: 'two' }), next({ kind: 'house', market: 'FL' }), next({ kind: 'two', market: 'FL' }), next({ kind: 'building' }), next({ ask: 'project', kind: null })], [['Add it to Single Family Homes in Asana.', 'Then make the house’s task in TJ New Dev, from the development’s page.'], ['Add it to Single Family Homes in Asana.', 'Then make each house’s task in TJ New Dev, from the development’s page.'], ['Add it to Single Family Homes in Asana.'], ['Add it to Single Family Homes in Asana.'], ['Add it to Multi-Unit in Asana.'], ['Add it to Single Family Homes or Multi-Unit in Asana, whichever it is.']]);
     const F1 = ask({ id: 'f1', status: 'failed', step: 'check', asked_at: '2026-12-20T10:00:00Z' }), later1 = { ask: 'new', market: 'NJ', address: '12 Sample Street', town: 'Red Bank', asked_at: '2026-12-21T10:00:00Z' };
     check('a stopped ask is hidden once a later one for its address is done; an earlier one, another town, or one that may have made a project doesn\'t hide', [
       F.stillOpen([F1], [later1]).length, F.stillOpen([F1], [Object.assign({}, later1, { asked_at: '2026-12-19T10:00:00Z' })]).length, F.stillOpen([F1], [Object.assign({}, later1, { town: 'Brick' })]).length, F.stillOpen([Object.assign({}, F1, { step: 'sending' })], [later1]).length], [0, 1, 1, 1]);

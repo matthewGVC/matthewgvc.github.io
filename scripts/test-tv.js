@@ -138,6 +138,7 @@ async function newPage(browser, st, opts) {
       if (st.refuse) return route.fulfill({ status: 403, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: JSON.stringify({ code: '42501', message: 'Not allowed.' }) });
       return route.fulfill({ status: 200, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: JSON.stringify(st.board) });
     }
+    if (/\/auth\/v1\/logout/.test(url)) { st.out = (st.out || 0) + 1; return route.fulfill({ status: 204, headers: CORS }); }
     st.other.push(url);
     return route.fulfill({ status: 404, headers: Object.assign({ 'content-type': 'application/json' }, CORS), body: '{}' });
   });
@@ -523,7 +524,7 @@ function part(n) {
     check('refused: the retry loop stopped (no more reads in half an hour)', st.calls, calls);
     await page.locator('#say button').click();
     await page.waitForSelector('dialog.gvc-signin[open]');
-    check('refused: the Sign in button signs out and asks for the office login', [await page.locator('dialog.gvc-signin').count(), await page.evaluate(() => !!localStorage.getItem('gvc.props.session'))], [1, false]);
+    check('refused: the Sign in button signs out and asks for the office login', [await page.locator('dialog.gvc-signin').count(), await page.evaluate(() => !!localStorage.getItem('gvc.props.session')), st.out], [1, false, 1]);
     check('refused: no console errors', page.errs, []);
     await page.context().close();
   }

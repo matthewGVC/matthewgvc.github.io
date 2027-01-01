@@ -331,9 +331,9 @@
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
 
   /* a change of another kind is on its way for the same listing (the trigger one_ask_at_a_time): which one, or '' */
-  var OTHER = { stage: 'stage', fix: 'dates', name: 'address' };
+  var OTHER = { stage: 'stage', fix: 'dates', name: 'address', price: 'price', contract: 'contract price' };
   function onItsWay(e) {
-    var m = /busy with the (stage|fix|name)/.exec(String((e && e.message) || ''));
+    var m = /busy with the (stage|fix|name|price|contract)/.exec(String((e && e.message) || ''));
     return m ? 'A change to this listing\'s ' + OTHER[m[1]] + ' is on its way to Asana. Try again in a few minutes.' : '';
   }
   /* none of our own refusals: not sent at all (property-library.js says why), refused, or sent with its answer lost on the way, when it may be saved all the same */

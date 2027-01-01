@@ -298,7 +298,7 @@ function part(n) {
   check('on: no page errors', t.errors, []);
   check('on: the three reads are made once each, ordered and capped at 1,000; houses are asked for only where a market files by house; closed stages are left out',
     KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
-      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
+      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
   await p.click('[data-mkt="NJ"]');
   check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property/building', ['Market', 'Sale or rental', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
   await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');
@@ -502,8 +502,8 @@ function part(n) {
     await x.ctx.close();
   }
   check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This property already exists. 1 Test St - 4A \u00b7 Sale \u00b7 Live', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
-  { const unit = o => deal(Object.assign({ id: 'live1', stage_source: 'DE', dev_project_id: 'd1', found: [{ code: 'M44', values: { lastSeen: '2026-12-01' } }] }, o)), said = async o => (await stopFor([unit(o)]))[0].split(' \u00b7 ').pop();
-    check('stop: a unit Elliman has dropped is never said to be active; one still there, or a listing of its own, is', [await said({}), await said({ found: [] }), await said({ found: null }), await said({ stage_source: 'Asana' })], ['Not on Elliman', 'Live', 'Live', 'Live']); }
+  { const unit = o => deal(Object.assign({ id: 'live1', dev_project_id: 'd1', found: [{ code: 'M44', values: { lastSeen: '2026-12-01' } }] }, o)), said = async (o, dev) => { const x = await open(browser, { sw: ON_ALL, props: [unit(o)], places: PLACES, devs: dev === null ? [] : [Object.assign({ id: 'd1', house_listing_id: null, homes: null }, dev)] }); await startForm(x.page, { market: 'NYC' }); const r = (await text(x.page, '#apStop')).split(' \u00b7 ').pop(); await x.ctx.close(); return r; };
+    check('stop: a unit Elliman has dropped is never said to be active; one still there, a house of its own, or one whose development can\'t be read, is', [await said({}), await said({ found: [] }), await said({ found: null }), await said({}, { homes: 2 }), await said({}, { house_listing_id: 'live1' }), await said({ dev_project_id: null }), await said({}, null)], ['Not on Elliman', 'Live', 'Live', 'Live', 'Live', 'Live', 'Live']); }
   for (const u of ['Penthouse A', 'PH-A', 'PH A', 'Apt PHA', '#PHA', 'Unit PH A']) check('stop: a penthouse we have, typed as ' + u, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: u }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
   for (const a of ['1 Test St, Penthouse A', '1 Test St - PH A', '1 Test St #PHA']) check('stop: the same in the address box: ' + a, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { address: a, unit: '' }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
   check('no stop: another penthouse there', (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: 'Penthouse B' }))[2], null);

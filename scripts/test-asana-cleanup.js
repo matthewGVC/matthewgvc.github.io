@@ -384,11 +384,11 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const plan = [row('a', 'TCO', null, '2027-03-01'), row('g9', theirs.name, null, '2026-12-24'), row('g9a', 'Call ' + PERSON, 'g9', '2026-12-23'), row('g9b', PERSON + ' again', 'g9a', '2026-12-23')];
     const inDev = async (lines, t, full, o) => { const db = fakeDb({ dev_projects: [dev0], asana_tasks: [line('z', 'z', { ignored: true })].concat(lines) });
       const s = site([t, own], plan, full); Object.assign(s.run, o); await go(db, [], {}, s); const d = db.T.dev_projects[0];
-      return [JSON.stringify([d, db.T.changes, db.T.sync_runs]).indexOf(PERSON) === -1, (d.schedule || { tasks: [] }).tasks.map(x => x.gid), (d.next_milestone || {}).key, (C(db, 'g9') || {}).kind || null, (C(db, 'a') || {}).kind]; };
+      return [JSON.stringify([d, db.T.changes, db.T.sync_runs, db.T.asana_tasks.filter(x => x.kind !== 'listing')]).indexOf(PERSON) === -1, (d.schedule || { tasks: [] }).tasks.map(x => x.gid), (d.next_milestone || {}).key, (C(db, 'g9') || {}).kind || null, (C(db, 'a') || {}).kind]; };
     const held = line('g9', '30 Lot Rd - ' + PERSON, { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } });
     const clean = kind => [true, ['a'], 'tco', kind, 'dev'];
     check('a client\'s task in the development\'s own project is no step of it, nor the work under it, and keeps its listing line', [await inDev([held], theirs, false), await inDev([held], theirs, true, { readProjects: [NYC] })], [clean('listing'), clean('listing')]);
-    check('so is one never stored, by the side it says itself', await inDev([], Object.assign({}, theirs, { fields: { 'Deal Side': 'Buy Side' } }), true, { readProjects: [NYC] }), clean(null));
+    check('so is one never stored, by the side it says itself: its line is kept without a name', await inDev([], Object.assign({}, theirs, { fields: { 'Deal Side': 'Buy Side' } }), true, { readProjects: [NYC] }), clean('dev'));
     {
       const db = fakeDb({ dev_projects: [dev0], asana_tasks: [line('z', 'z', { ignored: true })] });
       await go(db, [], {}, site([own, Object.assign({}, step('b', 'TCO', { dueOn: '2027-05-01' }), { fields: { 'Deal Side': 'List Side' } })], null, false));
@@ -410,11 +410,11 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       const bt = task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: DEVP, fields: { 'Deal Side': 'Buy Side' } }), sub = task('b2', '30 Lot Rd ' + PERSON + ' floor plan', { projectGid: DEVP, parentGid: 'b1' });
       const done = { completed: true, completedAt: '2026-12-02T15:00:00.000Z' }, loose = [bt, sub].map(t => task(t.gid, t.name, Object.assign({ projectGid: 'LOOSE' }, done))), dv = tasks => [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks }], pour = task('s1', 'Pour slab', { projectGid: DEVP });
       const told = db => [db.T.dev_projects, db.T.changes, db.T.asana_tasks].map(x => JSON.stringify(x).indexOf(PERSON));
-      for (const old of [[], [line('b1', bt.name, { kind: 'dev', project_gid: DEVP, dev_project_id: 'd1', fields: {} }), line('b2', sub.name, { kind: 'dev', project_gid: DEVP, dev_project_id: 'd1', fields: {} })]]) for (const full of [true, false]) {
+      for (const old of [[]].concat(['dev', 'loose'].map(kind => [bt, sub].map(t => line(t.gid, t.name, { kind, project_gid: DEVP, dev_project_id: 'd1', fields: {} }))))) for (const full of [true, false]) {
         const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old.map(x => Object.assign({}, x))) }), seen = [];
         await go(db, [], {}, { run: { full, devs: dv([bt, sub, pour]), loose } }); seen.push(told(db));
-        if (old.length) { await go(db, [], {}, { run: { full, devs: [], loose } }); seen.push(told(db)); }
-        check('a client\'s task in a development and a loose project, ' + (old.length ? 'stored before' : 'new') + (full ? ', full read' : ', half-hourly read') + ': its name is nowhere', seen, seen.map(() => [-1, -1, -1]));
+        await go(db, [], {}, { run: { full, devs: [], loose } }); seen.push(told(db));
+        check('a client\'s task in a development and a loose project, ' + (old.length ? 'stored before as ' + old[0].kind : 'new') + (full ? ', full read' : ', half-hourly read') + ': its name is nowhere', seen, seen.map(() => [-1, -1, -1]));
         await go(db, [], {}, { run: { full, devs: dv([Object.assign({}, bt, { fields: { 'Deal Side': 'List Side' } }), sub, pour]), loose } });
         check('and once its side is put right it is a step again', [C(db, 'b1').kind, C(db, 'b1').name === bt.name], ['dev', true]);
       }

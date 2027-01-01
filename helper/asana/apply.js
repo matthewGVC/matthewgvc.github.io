@@ -427,11 +427,11 @@ async function writeRun(o, sr, out, now) {
     const batch = MAP.batchDays(tasks);
     read.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
-    // one met here before its side was known: its stored line keeps no name
-    for (const gid of theirs) {
-      const c = cache.get(gid), name = nameless(gid);
-      if (c && c.kind === 'dev' && c.name !== name) { await client.update('asana_tasks', { gid }, { name, fields: {}, dev_project_id: null }); Object.assign(c, { name, fields: {}, dev_project_id: null }); }
-    }
+    // a client's task is stored without its name, whatever an earlier read stored of it (its listing line, if it has one, is the listings' to write)
+    d.tasks.filter(t => theirs.has(t.gid)).forEach(t => {
+      const c = cache.get(t.gid);
+      if (!c || c.kind === 'dev' || c.kind === 'loose') entries.push(cacheEntry(Object.assign({}, t, { name: nameless(t.gid), fields: {}, history: [] }), 'dev', { dev_project_id: null }));
+    });
     if (!dev) continue;
     const addrs = L.devAddresses(dev, d.project).concat(DA.ofDev(dev).filter(s => s === (dev.facts || {}).address));
     const onIt = siteTasks.filter(t => addrs.some(x => A.sameStreet(t.name, x))).map(t => ({ t, is: homes.ofProject(dev, t, props) }));   // the same street in another town is not this one (R12)

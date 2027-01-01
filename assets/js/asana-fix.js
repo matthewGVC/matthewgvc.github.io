@@ -22,6 +22,10 @@
      stored(row)            { key: value or null } as the workspace last read Asana; a field the task lacks is absent
      refuse(set, row, today, saved) → '' or the one sentence that says why { key: new value } can't be saved; saved: { key: value } what our
                             own saves put there and the workspace has not read back yet (overlay's), for the exclusive's other date
+     yearWrong(day, today)  → '' or why a day can't be right at all: not a real day, before 2010, or more than ten years ahead. The app asks it too, of every
+                            date the workspace sends to a listing's task (asana-write.js)
+     yearOdd(key, day, today)  a day that may be right but is far from today for that date (FAR: days back, days ahead), as a year typed from habit is
+     yearAsk(days)          → the question for those: days = [[label, day], ...], each said with its year
      ask(set, seen, hold)   → ask_fix's p_set, only what differs from `seen`, with the dates in `hold` that must still be there
      changes(value)         → { key: new value } without the dates that only stay
      offerOf(line, row, today) → what an Errors line offers, or null:
@@ -108,6 +112,21 @@
     var d = new Date(s + 'T12:00:00Z');
     return !isNaN(d) && d.toISOString().slice(0, 10) === s;
   }
+
+  /* the year. FAR: how many days back and ahead need no question. A day still to come, typed with last year's year, is nearly a year back, and one typed
+     with next year's is more than a year ahead: both fall outside. A day late in December, typed in January, never does */
+  var FAR = { pitchOn: [60, 180], listedOn: [180, 180], exclusiveOn: [180, 180], exclusiveExpiresOn: [60, 366], acceptedOfferOn: [180, 0], contractOn: [180, 0], ccOn: [60, 366], closedOn: [180, 0],
+    devStep: [180, 550], devStart: [180, 550], devEst: [60, 1100] };   // a development's steps, the day its construction starts and its est. listing date run years ahead
+  function yearWrong(d, today) {
+    if (!realDay(d)) return 'Pick a real day.';
+    return d < FIRST_DAY || d > (+today.slice(0, 4) + YEARS_AHEAD) + today.slice(4) ? 'Check the year: ' + words(d) + '.' : '';
+  }
+  function yearOdd(k, d, today) {
+    if (!own(FAR, k) || !realDay(d)) return false;
+    var n = Math.round((Date.parse(d + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z')) / DAY_MS);
+    return n < -FAR[k][0] || n > FAR[k][1];
+  }
+  function yearAsk(days) { return 'Is the year right? ' + days.map(function (x) { return x[0] + ': ' + words(x[1]) + '.'; }).join(' '); }
 
   /* ---------- which listings ---------- */
   /* a development's home that is not listed yet: Prep in Asana's TJ New Dev section, or with no section (D169). Asana's own
@@ -246,6 +265,7 @@
     initials: 'an agent has no initials in Asana yet. Tell Matt',
     field: 'the Asana task has no field for that. Tell Matt',
     number: 'Asana takes only a number there',
+    year: 'the year can\'t be right. Check the date and save it again',
     choice: 'Asana has no such choice. Tell Matt',
     zipList: 'Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task',   // Facts sends an unchanged zip only once
     link: 'this listing\'s Asana link has changed. Tell Matt',
@@ -376,6 +396,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

@@ -45,6 +45,12 @@ const home = () => fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-weekly-'));
 const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string' ? x : JSON.stringify(x));
 
 (async () => {
+  /* ---------- a building's unit: its showings are on the Overview's line, not in these emails ---------- */
+  {
+    const at = id => ({ event_key: 'u-' + id, kind: 'listing_showing', starts_at: '2026-12-23T18:00:00Z', ends_at: '2026-12-23T18:30:00Z', cancelled: false, market: 'FL', property_id: id, agent_ids: [], notes_feedback: [] });
+    const m = await make(JIM, { properties: [prop({ id: 'u1', slug: 'palm-b', label: '10 Palm Rd - B', market: 'FL', dev_project_id: 'd1' }), prop({ id: 'f1', slug: '12-palm', label: '12 Palm Rd', market: 'FL' })], events: [at('u1'), at('f1')] });
+    check('ops: how the showings went is asked of the listing, never of a building\'s unit', group(m, 'feedback').rows.map(r => r.name), ['12 Palm Rd']);
+  }
   /* ---------- an agent ---------- */
   const ann = await make(ANN);
   check('an agent: what is late, then the showing that waits for feedback', groups(ann), [['exclusive', [['10 Apple St - 1A', 'ended 20 Dec']]], ['feedback', [['10 Apple St - 1A', 'shown 23 Dec']]]]);

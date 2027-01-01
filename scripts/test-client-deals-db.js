@@ -50,7 +50,7 @@ const STUBS = fs.readFileSync(path.join(__dirname, 'test-locks-db.js'), 'utf8').
 
   // ---------- saying whose it is ----------
   const dealOf = async n => (await db.query('select id from public.deal_closings where address like $1', [n + ' %'])).rows[0].id;
-  // seen: what that person's page showed; left out, it is what a page read this minute shows. null: a page opened before 0088, which says nothing
+  // seen: what that person's page showed; left out, it is what a page read this minute shows. null: a page opened before 0090, which says nothing
   const choose = async (who, n, list, seen) => { const at = typeof n === 'number' ? await dealOf(n) : n; if (seen === undefined) { const now = (await as('matthew', 'select * from public.client_deals()')).filter(x => x.deal === at)[0]; seen = now ? now.agents : []; }
     const r = await as(who, 'select public.set_client_deal_agents($1, $2' + (seen === null ? ')' : ', $3)'), [at, list].concat(seen === null ? [] : [seen])); return Array.isArray(r) ? 'yes' : r; };
   const NO = 'no: not allowed', MOVED = 'no: This deal has changed since the page opened. Reload the page.';

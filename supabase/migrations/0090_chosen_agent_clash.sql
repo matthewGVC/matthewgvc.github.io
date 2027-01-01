@@ -1,9 +1,9 @@
--- 0088: two people choosing the agent of one deal (a placeholder number: take the next free one just before it goes live).
+-- 0090: two people choosing the agent of one deal.
 -- "Choose the agent" on the Track record (0083) kept whatever was saved last, with no word to either person. Now a save says what its page
 -- showed (p_seen). If somebody has changed it since, nothing is written and the page is told. A page opened before this sends no p_seen,
 -- which counts as having seen nobody: it can still choose for a deal without one, and can't write over anybody's choice.
 -- Run before the page goes live. Running it twice is fine; running 0083 again
--- brings the old function back beside this one, so run this again after it. The way back: supabase/undo/0088_undo.sql.
+-- brings the old function back beside this one, so run this again after it. The way back: supabase/undo/0090_undo.sql.
 drop function if exists public.set_client_deal_agents(uuid, text[]);
 create or replace function public.set_client_deal_agents(p_deal uuid, p_agents text[], p_seen text[] default null) returns void
 language plpgsql security definer set search_path = public as $$

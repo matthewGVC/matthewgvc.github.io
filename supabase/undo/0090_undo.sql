@@ -1,5 +1,5 @@
--- The way back from 0088 (owner SQL, never a script): choosing the agent is as 0083 had it, and the last save wins. No choice is lost.
--- Put the page back first: the one that came with 0088 sends p_seen, which this function doesn't take.
+-- The way back from 0090 (owner SQL, never a script): choosing the agent is as 0083 had it, and the last save wins. No choice is lost.
+-- Put the page back first: the one that came with 0090 sends p_seen, which this function doesn't take.
 drop function if exists public.set_client_deal_agents(uuid, text[], text[]);
 create or replace function public.set_client_deal_agents(p_deal uuid, p_agents text[]) returns void
 language plpgsql security definer set search_path = public as $$

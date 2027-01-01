@@ -2596,6 +2596,7 @@ function part(n) {
     const R = E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5))] }); Object.assign(R.properties[0].core, { agentIds: [], suggestedAgentIds: ['katie-cook'] }); R.calendar_events[0].agent_ids = [];
     t = await open(browser, Object.assign({ path: LISTING, phone, rows: R }, agentK)); p = t.page; await settle(p); await p.click('#shwAdd');
     check('showings, a suggested agent' + (phone ? ', 375 px' : '') + ': the form opens, with no sideways scroll', [await p.isVisible('#shwForm'), await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)], [true, true]);
+    if (process.env.SHOTS) await p.$eval('#showingsCard', e => e.scrollIntoView()).then(() => p.waitForTimeout(800));
     if (process.env.SHOTS) await (await p.$('#showingsCard')).screenshot({ path: process.env.SHOTS + '/suggested-' + (phone ? 'phone' : 'wide') + '.png' });
     await t.ctx.close();
   }

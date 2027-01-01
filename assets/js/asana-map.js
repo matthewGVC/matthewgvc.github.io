@@ -581,7 +581,7 @@
     });
     (ex.lands || []).forEach(function (l) {
       var c = dayOf(field(l, '🗓️ Closing Date'));
-      if (c) hint('landClosed', c, false, 'land', 'Asana: land row ' + l.name, l.gid);
+      if (c) hint('landClosed', c, false, 'land', 'Asana: the land purchase\'s closing date', l.gid);
     });
     // loose tasks the caller already matched to this development
     (ex.loose || []).forEach(function (l) {

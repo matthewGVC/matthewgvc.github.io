@@ -44,7 +44,7 @@ async function market(code, o) {
   const read = await AW.readProject(o.call, String(gid));
   say(MK.name(code) + ' listings project');
   say('Sections: ' + read.sections.map(s => s.name).join(' | '));
-  const wanted = Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k].section).concat('in prep to list', 'leads').filter((s, i, a) => a.indexOf(s) === i);
+  const wanted = Object.keys(MOVES.MOVES).filter(k => MOVES.MOVES[k].group !== 'house' || code === 'NJ').map(k => MOVES.MOVES[k].section).concat('in prep to list', 'leads').filter((s, i, a) => a.indexOf(s) === i);
   wanted.forEach(w => { const n = read.sections.filter(s => MAP.norm(s.name) === MAP.norm(w)).length; if (n !== 1) missing.push('section "' + w + '": ' + n + ' found, one is needed'); });
   Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k]).filter(m => m.date && !(m.ifField && code !== 'NYC')).map(m => MOVES.MOVE_DATES[m.date]).filter((n, i, a) => a.indexOf(n) === i)
     .forEach(n => { const f = findField(read.fields, n); if (!f || (f.resource_subtype || f.type) !== 'date') missing.push('date field ' + n); });

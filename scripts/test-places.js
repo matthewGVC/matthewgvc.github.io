@@ -70,6 +70,7 @@ check('in a building: the place\'s own facts still are, with their records', [in
 check('in a building: price and the per-deal money facts still stay on the deal', ['price' in inB, 'maintenance' in inB], [false, false]);
 const outB = P.inherit(prevB, { address: '1 Main St' });
 check('no building: a board rule and a building fact still inherit, as today (money facts never did: placeFacts names rules and building only)', [outB.petPolicy, outB.assessmentPurpose, outB.buildingStaff, outB.facts.petPolicy], ['Cats only', undefined, 'Doorman', recM]);
+[['1 Test St, PHB', 'PHB'], ['1 Test St, PH B', 'PHB'], ['1 Test St, Penthouse B', 'PHB'], ['1 Test St, Penthouse', 'PH'], ['1 Test St, Apt. 2E', '2E']].forEach(([a, u]) => check('a penthouse left in the address is that unit: ' + a, P.placeKey({ address: a }, 'NYC'), P.placeKey({ address: '1 Test St', unit: u }, 'NYC')));
 check('opt.building false is the same as none', P.inherit(prevB, { address: '1 Main St' }, { building: false }), outB);
 check('placeFacts is unchanged: it still names the board rules and the building\'s facts', [P.placeFacts().indexOf('petPolicy') !== -1, P.placeFacts().indexOf('buildingStaff') !== -1], [true, true]);
 const s = { id: 's', placeId: 'x', kind: 'sale', stage: 'Live' }, r = { id: 'r', placeId: 'x', kind: 'rental', stage: 'Live' };

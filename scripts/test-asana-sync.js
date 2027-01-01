@@ -457,7 +457,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     clone(fx('tasks-1211384244337827.json').data[0], '9000000000951', 'Unrelated social post')];
   const rl = await read(wl, { looseNames: ['30 lot rd'] });
   check('loose: only the matching task is kept', rl.loose.map(l => l.gid), ['9000000000950']);
-  check('loose: kept fields only', Object.keys(rl.loose[0]).sort(), ['assignee', 'completedAt', 'dueOn', 'gid', 'name', 'projectGid']);
+  check('loose: kept fields only', Object.keys(rl.loose[0]).sort(), ['assignee', 'completedAt', 'dueOn', 'gid', 'name', 'projectGid', 'side']);
 
   /* ================= stops (plan §8a) ================= */
   let db4 = fakeDb({ properties: [STARTER] });

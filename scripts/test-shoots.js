@@ -15,6 +15,8 @@ check('work about the pictures, and everything else', kinds(['AB/CD to discuss 1
   'NO SHOOT today', 'Hold: shoot', 'Order photos', 'Upload photos', 'Photos ready', 'Photographer invoice', 'Pay the photographer', 'Post video on Instagram', 'Publish video', 'OK video with Avery', 'Sign off on video', 'Watch video', 'Floor plans to print', 'Open house - bring floor plans', 'Meeting about photographer']), Array(39).fill(null));
 
 check('called off, moved, not settled, or still to arrange', kinds(['CXL shoot', 'Shoot called off', 'Shoot pushed to next week', 'Photo shoot - moved to Friday', 'Shoot - TBD', 'Tentative shoot', 'Schedule photo shoot', 'Book photographer', 'Confirm photographer', 'Prep for photo shoot', 'Floor plan revisions', 'Request floor plan', 'Filming notice', 'Remind Avery: photos', 'Follow up on photos']).filter(Boolean), []);
+check('called off in other words, wanted, or about something else', kinds(['Photo shoot off', 'No photos', 'Need photos', 'Get photos from seller', 'Appraisal photos', 'Inspection - photos', 'Team photo', 'Headshots and video', 'Virtual showing video', 'Video walkthrough for buyer', 'Floor plan update']).filter(Boolean), []);
+check('a home\'s number is no "no"', kinds(['Photos - No. 4', 'Photos no.4']), ['photo', 'photo']);
 check('...and one that is settled', kinds(['Confirmed: photo shoot', 'Scheduled shoot', 'Booked - video']), ['photo', 'plain', 'video']);
 
 const Y = new Date().getFullYear(), ev = (title, starts_at, o) => Object.assign({ title, starts_at, ends_at: null, all_day: false, cancelled: false }, o), at = (es, now) => S.lines(es, 'NYC', now);

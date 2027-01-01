@@ -5572,6 +5572,13 @@ function part(n) {
     x = await go(MKT, back); await openKit(x.page, 'video');
     check('video line: a home that came back says which lines are from before', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYFootage: Old drive From the last time it was listed.New noteJonathan Conlon OK\'d the video on DAY, noted by SM. From the last time it was listed.No OK noted for this video.Change'); await x.ctx.close();
 
+    // Google's date moves when a file is only renamed: with the scan's own date from before the OK nothing is claimed; with both after it, it is
+    x = await go(MKT, rows({ job_video: [saved({ ok_on: ymd(NOW - 3 * 864e5) })] })); q = x.page;
+    const claims = await q.evaluate(([after, before]) => { let c; const V = GVC_JP.videoLine, t = V.tail; V.tail = (ctx, ...a) => { c = ctx; return t(ctx, ...a); }; GVC_JP.redraw(); V.tail = t;
+      const said = (name, scan, clock) => { c.row.scan.pieces.video[0].modified = scan; return /changed after that OK/.test(t(c, 'video', { name, modified: after, clock }).html); };
+      return [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)]; }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
+    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true]); await x.ctx.close();
+
     // the line drops, then somebody else got there first
     x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
     check('video line: a save that fails keeps what was typed', [/didn't save/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value)], [true, 'Mine']);
@@ -5588,8 +5595,8 @@ function part(n) {
     const again = rows(), g0 = again.properties[0]; g0.drive_folder = g0.drive_folder + '/2026 listing'; g0.scan.fresh = { since: iso(NOW - 2 * 864e5) };
     x = await go(MKT, again); await openKit(x.page, 'video'); check('video line: no shoot from the last time it was listed', /was on the calendar/.test(await say(x.page, 'video')), false); await x.ctx.close();
 
-    // who may add: the listing's own agent, file or no file; an ops manager of another market reads only; a failed read never says "No OK noted"
-    x = await go(who('ops', 'James Huber', ['NJ', 'FL']), rows()); if (await x.page.$('[data-slot="vl-video"]')) check('video line: ops of another market reads only', await x.page.$$eval('#vlOpenForm', e => e.length), 0); await x.ctx.close();
+    // who may add: the listing's own agent, file or no file; an ops manager of another market has neither; a failed read never says "No OK noted"
+    x = await go(who('ops', 'James Huber', ['NJ', 'FL']), rows()); check('video line: ops of another market doesn\'t get the listing, so no line and no button', await x.page.$$eval('.vl, #vlOpenForm', e => e.length), 0); await x.ctx.close();
     const bare = rows(); bare.properties[0].scan.pieces.video = []; bare.properties[0].core.agentIds = ['katie-cook'];
     x = await go(AGENT, bare); q = x.page; await openKit(q, 'video');
     check('video line: the listing\'s agent, before there is a video', [await say(q, 'video'), x.errors], ['A video shoot was on the calendar for DAYAdd footage or OK', []]); await x.ctx.close();

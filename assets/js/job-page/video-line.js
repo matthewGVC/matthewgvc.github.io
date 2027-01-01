@@ -19,6 +19,13 @@
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function here(ctx) { return S.id === ctx.row.id; }
   function person(id) { return (global.GVC_ROSTER || []).filter(function (p) { return p.id === id; })[0]; }
+  /* was the file changed after that day? Google's own date moves when anything about a file is touched, a new name included, so last night's scan of the folder has to agree */
+  function changedAfter(ctx, f, on) {
+    if (!f || !f.modified || !(nyDay(f.modified) > on)) return false;
+    if (f.clock !== 'google') return true;
+    var same = (((ctx.row.scan || {}).pieces || {}).video || []).filter(function (x) { return x && x.name === f.name; });
+    return same.length === 1 && !!same[0].modified && nyDay(same[0].modified) > on;
+  }
   function nyDay(v) { return global.GVC_WS.apptOf({ starts_at: v, market: 'NYC', all_day: true }).day; }
   /* when the listing's fresh folder began: a home back on the market. What was written before it was about the last time */
   function since(ctx) { var f = global.GVC_DRIVE_RULES.freshOf(ctx.row); return f && f.since ? String(f.since) : ''; }
@@ -32,13 +39,13 @@
     var old = !!(v && v.ok_on && fromDay && v.ok_on < fromDay);
     if (v && v.ok_by) {
       out += '<div class="d">' + esc((person(v.ok_by) || {}).name || 'Someone no longer on the team') + ' OK\'d the video on ' + esc(ctx.W.fmtDay(v.ok_on)) + (v.ok_noted_by ? ', noted by ' + esc(v.ok_noted_by) : '') + '.' + (old ? last : '') + '</div>';
-      if (!old && file && file.modified && nyDay(file.modified) > v.ok_on) out += '<div class="d soon">The video changed after that OK.</div>';
+      if (!old && changedAfter(ctx, file, v.ok_on)) out += '<div class="d soon">The video changed after that OK.</div>';
     }
     if (file && !(v && v.ok_by && !old) && !ctx.W.isArchived(ctx.row)) out += '<div class="d">No OK noted' + (old ? ' for this video' : '') + '.</div>';
     return out;
   }
   function formHtml(ctx) {
-    var esc = ctx.esc, f = S.form, off = S.busy || preview(ctx), t = ctx.W.today(), held = S.busy ? ' disabled' : '';   // nothing is typed or cancelled while it saves: the answer would be lost
+    var esc = ctx.esc, f = S.form, off = S.busy || preview(ctx), t = nyDay(new Date().toISOString()), held = S.busy ? ' disabled' : '';   // nothing is typed or cancelled while it saves: the answer would be lost
     return '<div class="vl-f" id="vlForm"><label class="vl-wide"><span class="lbl">Where is the raw footage?</span><input class="inp" id="vlFootage" maxlength="200" value="' + esc(f.footage) + '"' + held + '></label>' +
       '<label class="vl-wide"><span class="lbl">Note</span><textarea class="inp" id="vlNote" maxlength="300" rows="2" aria-describedby="vlOpen"' + held + '>' + esc(f.note) + '</textarea></label>' +
       '<p class="soft vl-wide" id="vlOpen">The whole team sees this. No door codes or client names.</p>' +

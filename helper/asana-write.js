@@ -662,18 +662,18 @@ function moveDate(w, move, x, taskGid) {
     if (c.n >= FIX_DAILY) throw stop('The day\'s changes are used up', STAGE_SAY.dateCap);
     try { writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop('The day\'s count of changes could not be saved', STAGE_SAY.dateCount); }
     const at = '/tasks/' + encodeURIComponent(taskGid) + FIX_READ, has = t => { const f = fieldOf(t); return !!f && sameIn(f, valueOf(f), on); };
-    let answer = null;
+    let answer = null, lost = false;
     try {
       const r = await lastLook(x.call, 'PUT', at, { data: { custom_fields: { [field.gid]: valueFor(field, on) } } }, async () => { d.hold(await x.call('GET', at)); return !d.owed; });
       if (r.there) { d.landed = true; return; }
       answer = r.data;
-    } catch (e) { if (e.notSent || (e.status >= 400 && e.status < 500)) throw e; }   // refused: nothing was written. Anything else may have landed
+    } catch (e) { if (e.notSent || (e.status >= 400 && e.status < 500)) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
     if (!has(answer)) {
       let again;
       try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the date was sent', STAGE_SAY.dateMaybe); }
       if (!has(again)) {
         const f = fieldOf(again);
-        throw f && sameIn(f, valueOf(f), from) ? stop('Asana did not save the date', STAGE_SAY.no) : stop('Asana holds another date after it was sent', STAGE_SAY.dateMaybe);
+        throw !lost && f && sameIn(f, valueOf(f), from) ? stop('Asana did not save the date', STAGE_SAY.no) : stop('Asana holds another date after it was sent', STAGE_SAY.dateMaybe);
       }
     }
     d.owed = null; d.landed = true;

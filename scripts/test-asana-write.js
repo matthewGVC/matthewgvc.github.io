@@ -562,7 +562,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('forward: no such date on the task, or not a date: refused before anything is written', [(await go('signed', { dates: {} })).is, (await go('signed', { asText: true })).is].map(x => x.slice(0, 3)), Array(2).fill(['failed', SAY.dateNoField, []]));
       check('forward: a market with no AO Date: the row has no day, and only the move is made', (await go('offer-in', { dates: {} }, { stage_on: null })).is, ['done', null, [to('offer-in')], name('offer-in')]);
       check('forward: a day to come, or not a day, is never sent', [(await go('signed', null, { stage_on: '2026-12-19' })).is, (await go('signed', null, { stage_on: '2026-02-31' })).is].map(x => x.slice(0, 3)), Array(2).fill(['failed', SAY.wrong, []]));
-      check('forward: the date refused, not saved, or unanswered: the task is not moved', [(await go('signed', { failPut: 400 })).is, (await go('signed', { dropPut: true })).is, (await go('signed', { lostPut: true, dropPut: true })).is].map(x => [x[0], x[1], x[2].includes(to('signed'))]), [['failed', SAY.no, false], ['failed', SAY.no, false], ['failed', SAY.no, false]]);
+      check('forward: the date refused, not saved, or unanswered: the task is not moved', [(await go('signed', { failPut: 400 })).is, (await go('signed', { dropPut: true })).is, (await go('signed', { lostPut: true, dropPut: true })).is].map(x => [x[0], x[1], x[2].includes(to('signed'))]), [['failed', SAY.no, false], ['failed', SAY.no, false], ['failed', SAY.dateMaybe, false]]);
       check('forward: the date\'s answer lost but the date there: the move goes on', (await go('signed', { lostPut: true })).is[0], 'done');
       check('forward: the date saved and the move refused is said as that; a move with no answer says check Asana', [(await go('signed', { failAdd: 400 })).is.slice(0, 2), (await go('signed', { failAdd: 500 })).is.slice(0, 2)], [['failed', SAY.dateOnly], ['failed', SAY.dateAway]]);
       check('forward: with no date to save, a move with no answer says check Asana alone', (await go('signed', Object.assign({ failAdd: 500 }, dates(DAY)))).is.slice(0, 2), ['failed', SAY.awayMaybe]);
@@ -1209,6 +1209,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('no answer to the write, but it landed: read once more, done, one note', [brief(r), r.d.notes.length], [['done', null, 'GET GET PUT GET'], 1]);
     a = fake({ failPut: () => 500, noLand: true }); r = await go(a, [FIX1()]);
     check('a server error and it is not there yet: Check Asana, as it may still land', [brief(r), r.d.notes], [['failed', S.maybe, 'GET GET PUT GET'], []]);
+    a = fake({ failPut: () => 'down', noLand: true }); r = await go(a, [FIX1()]);
+    check('no answer and it is not there yet: the same', [brief(r), r.d.notes], [['failed', S.maybe, 'GET GET PUT GET'], []]);
     a = fake({ failPut: () => 'down', failGet: n => (n > 2 ? 'down' : null) }); r = await go(a, [FIX1()]);
     check('no answer twice: Check Asana', brief(r), ['failed', S.maybe, 'GET GET PUT GET']);
     a = fake({ emptyPut: true }); r = await go(a, [FIX1()]);

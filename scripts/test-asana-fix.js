@@ -205,6 +205,8 @@ check('Asana had been cleared', line([w({ status: 'failed', error: FX.SAY.change
 check('Look again waits for every date it named', [FX.caughtUp(newer, held), FX.caughtUp(newer, { exclusiveExpiresOn: '2027-03-14' }), FX.caughtUp({ seen: { ccOn: null } }, { ccOn: null })], [false, true, true]);
 check('refused, and nothing was changed', line([w({ status: 'failed', error: FX.SAY.busy })]), ['failed', 'Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 'look']);
 check('nobody knows', line([w({ status: 'failed', error: FX.SAY.maybe })]), ['unsure', 'Asana did not answer. Check Asana before trying again.', null]);
+{ const r = w({ status: 'failed', error: FX.SAY.maybe }), now_ = {}; Object.keys(r.value).forEach(k => { now_[k] = r.value[k].to; });
+  check('nobody knew, and it landed after all: the line goes', [FX.lineOf([r], now_, 'sale', Date.now()), FX.lineOf([Object.assign({}, r, { error: FX.SAY.unsure })], now_, 'sale', Date.now())], [null, null]); }
 check('failed as too old', line([w({ status: 'failed', error: FX.SAY.old })]), ['old', 'It waited too long, so nothing was sent.', 'look']);
 check('still waiting after ten minutes: the page says it itself', line([w({ asked_at: mins(11) })]), ['old', 'It waited too long, so nothing was sent.', 'look']);
 // nothing is ever sent again by itself: every failure leads to the form

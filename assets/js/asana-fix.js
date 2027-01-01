@@ -415,10 +415,10 @@
     if (w.status !== 'failed' || stale(w, now)) return null;
     var e = String(w.error || '').trim().replace(/[.\s]+$/, '');
     if (e === SAY.changed) return say('newer', newerText(w, kind), 'look');
+    var c = changes(w.value);
+    if (Object.keys(c).every(function (k) { return same(held[k], c[k]); })) return null;   // Asana says it already, an unanswered one that landed after all too
     if (e === SAY.maybe) return say('unsure', 'Asana did not answer. Check Asana before trying again.');
     if (e === SAY.unsure) return say('unsure', UNSURE);
-    var c = changes(w.value);
-    if (Object.keys(c).every(function (k) { return same(held[k], c[k]); })) return null;   // Asana says it already
     if (e === SAY.old) return say('old', OLD, 'look');
     return say('failed', 'Asana could not be updated: ' + (e || SAY.wrong) + '. Nothing changed.', 'look');
   }

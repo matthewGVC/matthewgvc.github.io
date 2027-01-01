@@ -343,6 +343,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.deal_closings (market, state, kind, side, address, closed_on, price, price_from) values ('NYC', 'closed', 'sale', 'list', '1 Seed St', '2020-01-02', 1000000, 'list'), ('NJ', 'closed', 'sale', 'buy', '2 Seed St', '2021-01-02', 1000000, 'list'), ('FL', 'closed', 'rental', 'buy', '3 Seed St', '2022-01-02', null, null)`);
   await sup(`insert into public.deal_sold_list (market, address, price, closed_on) values ('NYC', '1 Seed St', 1000000, '2020-01-02')`);
   await sup(`insert into public.deal_points (key, market, status, lat, lng, source) values ('NYC|1 seed st|', 'NYC', 'placed', 40.7, -73.9, 'geosearch')`);   // 0056: where it is on the map
+  await sup(`insert into public.client_deal_agents (market, kind, address, asana_gids, agents, chosen_by) values ('NJ', 'sale', '1 Seed St', '{1}', '{katie-cook}', 'x')`);   // 0083: read by the owner and the helper; the pages ask client_deals()
   await sup(`insert into public.deal_address_fixes (market, was, zip, lat, lng, found_in) values ('NYC', '1 Seed St', '10001', 40.7, -73.9, 'one; two')`);   // 0057: read by the helper only
   await sup(`insert into public.source_findings (property_id, field, asana_field, says, fix) values ($1, 'propertyType', 'Property Type', 'the building is a co-op', 'Change it to Co-op')`, [ap.nyc]);   // 0061: read by the helper only
   await sup(`insert into public.notices (job, n) values ('a seed job', 1)`);   // 0077: read by the owner and the helper only

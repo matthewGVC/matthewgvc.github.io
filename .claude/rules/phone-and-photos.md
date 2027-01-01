@@ -12,7 +12,7 @@ paths:
 stylesheet on every workspace page but `tv/` (TJ's `site/` page has it too, with no tabs and his account alone in the bar), with `media="screen and (max-width:720px)"`, so a computer and a printed page never use it. What only a phone draws
 carries `ph-only`.
 
-- **Light and small at the top.** No navy bands and no large headline blocks. The page's title is large in the page, then small in the bar once it has scrolled away.
+- **Light and small at the top.** No navy bands and no large headline blocks. The page's title is large in the page, then small in the bar once it has scrolled away. The bar is clear at the top and solid as soon as the page slides behind it (`under`); the tabs at the bottom are always solid. Nothing shows through either.
 - **Tabs.** Four at most, then More. `under` in `assets/js/who-sees.js` says what sits under More: Errors, Tools and anything past the first four. More is a page
   (`workspace/more/`) with those, then the footer's links by the footer's own rules, so the footer steps aside. A new tab or footer link needs nothing else. A computer has no More.
 - **Back** shows on every page that isn't a tab: the page you came from, else the tab it belongs to (`GVC_PANEL.back`).

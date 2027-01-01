@@ -341,8 +341,10 @@
   var SHUT = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];
   function onListing(deal, id) {
     if (!deal || !id) return false;
-    if ((deal.agentIds || []).length) return has(deal.agentIds, id);
-    return has(deal.suggestedAgentIds, id) && (deal.stage === undefined || (!!deal.stage && !has(SHUT, deal.stage)));
+    var on = deal.agentIds || [];
+    if (!Array.isArray(on)) return false;
+    if (on.length) return has(on, id);
+    return Array.isArray(deal.suggestedAgentIds) && has(deal.suggestedAgentIds, id) && (deal.stage === undefined || (!!deal.stage && !has(SHUT, deal.stage)));
   }
 
   return { onListing: onListing, of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };

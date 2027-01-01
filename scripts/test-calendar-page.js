@@ -538,8 +538,8 @@ function part(n) {
 
   /* ---------- who may add feedback ---------- */
   if (part(7)) {
-  const boxes = async (members, rosterId, core) => {
-    const x = await open(browser, Object.assign({ members, rosterId }, core ? { rows: Object.assign(rowsFor(), { properties: rowsFor().properties.map(r => r.id === 'p1' ? Object.assign({}, r, { core }) : r) }) } : {}));
+  const boxes = async (members, rosterId, core, stage) => {
+    const x = await open(browser, Object.assign({ members, rosterId }, core ? { rows: Object.assign(rowsFor(), { properties: rowsFor().properties.map(r => r.id === 'p1' ? Object.assign({}, r, { core }, stage ? { stage } : {}) : r) }) } : {}));
     for (const k of ['k1', 'k2', 'k4']) await x.page.click('.cal-row[data-key="' + k + '"] .cal-t').catch(() => {});
     const r = (await x.page.$$eval('.cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.getAttribute('data-key')))).sort();
     const rm = await x.page.$$eval('.cal-row [data-rm]', e => e.length);
@@ -554,6 +554,8 @@ function part(n) {
   check('an agent Asana names on the deal has the box while nobody is confirmed, and not once someone is; another name, or none, gives nothing',
     [await said({ suggestedAgentIds: ['gary-kasparov'] }), await said({ agentIds: [], suggestedAgentIds: ['gary-kasparov'] }), await said({ agentIds: ['katie-cook'], suggestedAgentIds: ['gary-kasparov'] }), await said({ suggestedAgentIds: ['john-gasdaska'] }), await said({})],
     [['k1', 'k4'], ['k1', 'k4'], [], [], []]);
+  const named = { suggestedAgentIds: ['gary-kasparov'] };
+  check('...only while the listing is open, and only for an agent', [(await boxes(as('team'), 'gary-kasparov', named, 'Accepted offer'))[0], (await boxes(as('team'), 'gary-kasparov', named, 'Off market'))[0], (await boxes(as('marketing'), 'gary-kasparov', named))[0]], [['k1', 'k4'], [], []]);
   check('a team member with no roster id: no box', (await boxes(as('team'), null))[0], []);
   check('marketing (not on it) and the shared sign-in: no box', [(await boxes(as('marketing'), null))[0], (await boxes(as('shared'), null))[0]], [[], []]);
   t = await open(browser, { members: as('team'), rosterId: 'john-gasdaska' });

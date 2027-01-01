@@ -354,6 +354,7 @@ const wonById = job({ id: 'w2', type: 'pitch', market: 'NYC', stage: 'Pitch', wo
 { const on = (a, s, id) => SEES.onListing({ agentIds: a, suggestedAgentIds: s }, id);
   check('whose listing to add to: the confirmed; the suggested only while nobody is confirmed; no id or no listing is nobody',
     [on(['a'], ['b'], 'a'), on(['a'], ['b'], 'b'), on([], ['b'], 'b'), on(null, ['b'], 'b'), on(undefined, undefined, 'b'), on([], ['b'], null), SEES.onListing(null, 'b')], [true, false, true, true, false, false, false]);
+  check('onListing: a list that isn\'t one names nobody', [on(null, 'xbx', 'b'), on('abc', ['b'], 'b'), on({}, ['b'], 'b'), on('b', null, 'b')], [false, false, false, false]);
   const st = (a, s, stage) => SEES.onListing({ agentIds: a, suggestedAgentIds: s, stage }, 'b');
   check('a suggested agent adds to an open listing only; a confirmed one as before, whatever its stage',
     [['Prep', 'Live', 'In contract', 'Archived', 'Off market', 'Not won', 'Sold', 'Rented', null].map(x => st([], ['b'], x)), st(['b'], [], 'Sold')], [[true, true, true, false, false, false, false, false, false], true]); }

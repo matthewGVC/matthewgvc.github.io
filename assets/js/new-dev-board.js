@@ -11,7 +11,7 @@
    next. Grouped by STATE (New Jersey, Florida, New York, then "No state yet": order from GVC_MARKETS.devOrder, a person's own
    state first), and inside a state in a development's life order: under way (overdue, then next date), "In the pipeline" (lines
    from Jonathan's ND Pipeline the workspace has no development for: lighter rows, no job page), then folded Paused and Finished.
-   A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline carries the
+   A development with no milestones says "No phase set yet", never six empty bars. Every line fed by the pipeline carries the
    pipeline's own section word and the month it was last touched, in grey (assets/js/dev-pipeline.js does the grouping and the words);
    one sentence at the top says what the grey words are. A development with no town or homes of its own takes its line's.
    One the person may list but not open (an agent and a paused or finished one) is a name without a link.
@@ -74,7 +74,7 @@
   function lifeline(j) {
     var step = !j.next ? '' : '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
     var count = j.work ? '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>' : '';
-    if (j.stageIdx < 0) return '<div class="nd-line nd-none">' + (step + count || 'No steps entered yet') + '</div>';
+    if (j.stageIdx < 0) return '<div class="nd-line nd-none">' + (step + count || 'No phase set yet') + '</div>';
     var held = false, segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
       if (cur) { note = step; held = true; }
@@ -234,7 +234,7 @@
     function phoneRow(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
       var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
-      var when = n ? n.label + (n.on ? (n.overdue ? ', overdue since ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && !j.work && group === 'under' ? 'No steps entered yet' : '';
+      var when = n ? n.label + (n.on ? (n.overdue ? ', overdue since ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && !j.work && group === 'under' ? 'No phase set yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
       var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';
       var bad = S.syncs ? (W.syncOf(j) || []).filter(function (b) { return b.ok === false; }) : [];

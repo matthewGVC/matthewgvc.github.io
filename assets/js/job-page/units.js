@@ -57,9 +57,10 @@
     }).sort(sortUnits);
   }
 
+  function key(u) { var A = global.GVC_ADDR; return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); }
   var GONE_DAYS = 3, COUNT_DAYS = 30;   // the nightly count (helper/dev-overview.js) still counts a home for 30 days after it was last seen
   function withOff(units, rows, dev) {
-    var A = global.GVC_ADDR, key = function (u) { return A && A.unitKey ? A.unitKey(u) : String(u || '').toUpperCase(); };
+    var A = global.GVC_ADDR;
     units = units || [];
     var own = houses(rows), W = global.GVC_WS, building = W && W.isBuilding(dev);
     var over = function (u) { return u.word === 'Sold' || u.word === 'Rented'; };   // a finished deal's line stays what it was
@@ -79,7 +80,8 @@
       if (own.some(function (h) { return (h.deId && h.deId === u.id || building && !over(u) && !!u.prop && h.pid === u.prop && h.rent === !!u.rent) && h.word === 'Off market'; })) u.word = 'Off market';
       var ago = u.word !== 'Sold' && u.word !== 'Rented' && u.lastSeen ? (Date.now() - Date.parse(u.lastSeen)) / 864e5 : 0;
       u.off = ago > GONE_DAYS ? 'Not on Elliman since ' + global.GVC_WS.fmtDay(u.lastSeen) : '';
-      u.inCount = ago > COUNT_DAYS;
+      // the count is of homes for sale: one that left Elliman, or that is only for rent there, isn't in it, but it has its line here
+      u.inCount = ago > COUNT_DAYS || !!u.rent && !units.some(function (x) { return !x.rent && key(x.unit) === key(u.unit); });
       var mine = ourRow(function (r) { return r.de_listing_id === u.id || !!u.prop && r.id === u.prop && (r.kind === 'rental') === !!u.rent; });   // a rental there can hang on the sale's listing: the sale's day isn't its own
       if (mine) mark(u, mine);
     });
@@ -97,7 +99,8 @@
     if (u.sold) parts.push(u.sold + ' sold');
     if (u.contract) parts.push(u.contract + ' in contract');
     parts.push((u.left != null ? u.left : Math.max(0, u.total - (u.sold || 0) - (u.contract || 0))) + ' left');
-    var named = (rows || []).filter(function (r) { return r.inCount; }).length, rest = Math.max(0, (u.offElliman || 0) - named);
+    var once = {}; (rows || []).forEach(function (r, i) { if (r.inCount) once[key(r.unit) || '#' + i] = true; });   // a unit for sale and for rent is one unit
+    var named = Object.keys(once).length, rest = Math.max(0, (u.offElliman || 0) - named);
     return u.total + ' unit' + (u.total === 1 ? '' : 's') + ': ' + parts.join(', ') + '.' + (rest ? ' ' + rest + (rest === 1 ? ' has no listing yet, so it isn\'t shown.' : ' have no listing yet, so they aren\'t shown.') : '');
   }
 

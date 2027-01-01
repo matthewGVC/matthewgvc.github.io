@@ -270,7 +270,8 @@ async function build(rows, who, o) {
   if (ops) {
     const all1 = (word, js, says) => js.length ? { name: word + ' (' + js.length + ')', items: js.sort(byName).map(j => ({ name: j.name, href: url(j.href), text: says ? plain(says(j)) : '' })) } : null;
     const of = is => live.filter(is), phases = {};
-    all.filter(j => j.type === 'development' && W.isLiveDev(j) && S.inState(j)).forEach(j => { const w = stage(j) === 'Not tracked yet' ? 'No phase set yet' : stage(j); (phases[w] = phases[w] || []).push(j); });
+    // from the lists above, so a development whose every home is a listing is there once, as its listing
+    of(j => j.type === 'development').forEach(j => { const w = stage(j); (phases[w] = phases[w] || []).push(j); });
     add({ key: 'own', title: 'Listings', rows: [all1('In a deal', of(j => listing(j) && inDeal(j)), status), all1('Active', of(j => listing(j) && j.stage === 'Live')), all1('Prep', of(j => listing(j) && j.stage === 'Prep')),
       all1('Pitches', of(j => j.type === 'pitch'))].filter(Boolean) });
     add({ key: 'devs', title: 'Developments', rows: Object.keys(phases).sort((a, b) => (a === 'No phase set yet') - (b === 'No phase set yet') || (a < b ? -1 : 1)).map(w => all1(w, phases[w], listOn)) });

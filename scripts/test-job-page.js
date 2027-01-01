@@ -5239,6 +5239,12 @@ function part(n) {
     await t.ctx.close();
 
     /* the unit list names the homes that aren't on Elliman */
+    { const RR = rowsFor(), e1 = (id, unit, kind) => ({ de_listing_id: id, kind, last_seen: iso(NOW), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 5000, status: 'Active' } });
+      RR.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 5, sold: 0, contract: 0, left: 5, offElliman: 3 } } });
+      RR.de_listings = [e1('1', 'E', 'sale'), e1('2', 'C', 'sale'), e1('3', 'C', 'rental'), e1('4', 'B', 'rental')];
+      await go(RR, '/workspace/job/?dev=le-reve');
+      check('units: one only for rent has its line, so it isn\'t counted as missing; one for sale and for rent changes nothing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [4, '5 units: 5 left. 2 have no listing yet, so they aren\'t shown', []]);
+      await t.ctx.close(); }
     const RU2 = rowsFor();
     RU2.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 6, sold: 0, contract: 0, left: 6, offElliman: 3 } } });
     const el = (id, unit, seen) => ({ de_listing_id: id, last_seen: iso(NOW - seen * 864e5), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 1000000, status: 'Active' } });

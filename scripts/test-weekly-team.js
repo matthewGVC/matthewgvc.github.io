@@ -216,7 +216,8 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   /* ---------- the sending ---------- */
   const R = rows(), asked = [];
   const table = { properties: R.properties, dev_projects: R.devProjects, changes: R.changes, calendar_events: R.events, members };
-  const client = { select: async t => { asked.push(t); return table[t] || []; } };
+  const rpc = async () => ({ ok: true, stopped: false });
+  const client = { rpc, select: async t => { asked.push(t); return table[t] || []; } };
   const box = f => { const got = []; return { got, ready: () => true, send: async m => { got.push(m); if (f) throw new Error('no answer'); return 'id'; } }; };
   const h1 = home(), off = box();
   check('off: nothing is read and nothing is sent', [await T.sendTeam({ cfg: { home: h1 }, client, mail: off, now: new Date(NOW), roster }), off.got.length, asked.length, fs.readdirSync(h1)], [{ ok: true, off: true, sent: 0, quiet: 0, failed: 0 }, 0, 0, []]);
@@ -243,16 +244,23 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const next = box(); await T.sendTeam({ cfg: { home: h2 }, client, mail: next, now: new Date('2027-01-03T23:00:00Z'), roster });
   check('the next week goes', next.got.length, 2);
   const h3 = home(), m5 = box(); put(h3, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
-  const boss = { select: async t => t === 'members' ? [mem('Jo Admin', 'admin', 'jo' + G)] : table[t] || [] };
+  const boss = { rpc, select: async t => t === 'members' ? [mem('Jo Admin', 'admin', 'jo' + G)] : table[t] || [] };
   await T.sendTeam({ cfg: { home: h3 }, client: boss, mail: m5, now: new Date(NOW), roster });
   check('an admin gets the every-market email, not a "Your week"', [m5.got.map(m => m.to), /^GVC week/.test((m5.got[0] || {}).subject), /Your week/.test((m5.got[0] || {}).html)], [['jo' + G], true, false]);
   const h4 = home(), m6 = box(); put(h4, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
-  const down = { select: async t => { if (t === 'properties') throw new Error('down'); return table[t] || []; } }; let fell = false;
+  const down = { rpc, select: async t => { if (t === 'properties') throw new Error('down'); return table[t] || []; } }; let fell = false;
   try { await T.sendTeam({ cfg: { home: h4 }, client: down, mail: m6, now: new Date(NOW), roster }); } catch (e) { fell = true; }
   check('a read that failed emails nobody and leaves the week open', [fell, m6.got.length, fs.readdirSync(h4)], [true, 0, ['team-emails.json']]);
   const h5 = home(), m7 = box(); put(h5, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
   await T.sendTeam({ cfg: { home: h5, weeklyTo: ['matt' + G, 'Jo' + G] }, client: boss, mail: m7, now: new Date(NOW), roster });
   check('an admin already on the every-market email isn\'t sent it twice', m7.got.length, 0);
+  {   // stopped at 50 in an hour (notices.js): nothing is sent, and the week stays open
+    const h = home(), mh = box(); put(h, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
+    const no = Object.assign({}, client, { rpc: async () => ({ ok: false, stopped: true }) }), NT = require('../helper/notices.js');
+    const r = await T.sendTeam({ cfg: { home: h }, client: no, mail: mh, now: new Date(NOW), roster }); NT.state.held = false;
+    const again = await T.sendTeam({ cfg: { home: h }, client, mail: mh, now: new Date(NOW), roster });
+    check('stopped: no email, and the same week goes once it is started again', [r.held, r.sent, again.sent > 0, mh.got.length === again.sent], [true, 0, true, true]);
+  }
   const h6 = home(), m8 = box(), m9 = box(); put(h6, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
   const tooLate = await T.sendTeam({ cfg: { home: h6 }, client, mail: m8, now: new Date('2026-12-28T02:00:00Z'), roster });
   let ticks = 0; const partly = await T.sendTeam({ cfg: { home: h6 }, client, mail: m9, now: new Date(NOW), roster, clock: () => new Date(++ticks > 2 ? '2026-12-28T02:00:00Z' : NOW) });

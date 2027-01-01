@@ -11,9 +11,10 @@
      GVC_JP.devFacts.stale(facts, today) → why the facts may be out of date, or ''
 
    ctx: { row, canEdit, slim, W, esc, me?, loading?, currentRow?() } as the other cards. Each fact shows where it
-   came from ("From the fact sheet, checked 8 May"); a note says when the facts may be out of date (the
-   completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner
-   edits a fact in place (save_job facts, source 'Matt') and sets the status: Active, Possible return,
+   came from ("From the fact sheet, checked 8 May", "Set by James Huber on 5 January"); a note says when the facts may be out of date (the
+   completion (GVC_WS.devJob's: the fact, else the date Asana has open, marked From Asana) has passed, or they were last checked over 90 days ago). Diligence sits on one line. The owner,
+   an admin and an ops manager in their own markets (can('editDevFacts')) edit a fact in place (save_dev_fact, 0076: one fact, refused if it changed
+   since they opened it); the owner sets the status: Active, Possible return,
    Finished (save_job status). Two rows are the owner's alone (R12): What it is (House or Building, facts.kind) and Asana project, a box for
    the project's link: Matt's desktop app asks Asana what it is called, and link_dev_project (0054) links it, never one another
    development has. A version conflict reloads the row and tries once more. No price, ever.
@@ -29,7 +30,11 @@
   var KINDS = [['sfh', 'House'], ['multi', 'Building']];
   var LINK = { none: 'Asana has no project with that link, or doesn’t show it to this account.', archived: 'That project is archived in Asana.', ours: 'That is one of the team’s own lists, not a development’s project.',
     away: 'Asana couldn’t be reached. Try again in a few minutes.', app: 'This can only be checked on your own computer, with the desktop app running.' };
+  var SAID = { changed: null, 'bad value': 'That can’t be saved as it is. Check it and try again.', 'not allowed': 'Only the owner, admins and ops managers in their own markets can change this.', 'not this': 'This development isn’t here any more. Load the page again.' };
+  function mayFact(ctx) { return !!ctx.canEdit || !ctx.slim && !!(ctx.see && ctx.row && ctx.see.can('editDevFacts', ctx.row.market)); }
   var failed = null;    // { id, text } why its status or what it is couldn't be saved: said until the next press
+  var TOWN_NOTE = 'Its homes are matched by street and town, so spell the town the way Elliman and Asana do.';
+  var WAIT_MS = 30000;  // a save with no answer by then says so; saving again is safe (save_dev_fact gives the row back when it is so already)
   var editing = null;   // { key, value, msg } while the owner edits one fact; for the Asana link also { gid, name } once Asana has said what it is
 
   var label = function (k) { return (FIELDS.filter(function (f) { return f[0] === k; })[0] || [k, k])[1]; };
@@ -45,6 +50,7 @@
     if ((m = /^(\d{4})$/.exec(s))) return m[1] + '-12-31';
     return null;
   }
+  function realDay(s) { var x = new Date(s + 'T12:00:00Z'); return !isNaN(x) && x.toISOString().slice(0, 10) === s; }
   function stale(facts, today) {
     facts = facts || {};
     var end = completionEnd(facts.completion);
@@ -56,7 +62,7 @@
     var f = ctx.row.facts || {}, s = (f.sources || {})[k], W = ctx.W;
     if (!s) return '';
     var on = s.on || f.checkedOn;
-    return (FROM[s.from] || 'From ' + s.from) + (on ? (s.from === 'Matt' ? ' on ' : ', checked ') + W.fmtDay(on) : '');
+    return (s.by ? 'Set by ' + s.by : FROM[s.from] || 'From ' + s.from) + (on ? (s.from === 'Matt' ? ' on ' : ', checked ') + W.fmtDay(on) : '');
   }
   function valueHtml(ctx, k, v) {
     var esc = ctx.esc;
@@ -90,14 +96,16 @@
     var status = r.status || 'active';
     // the completion is the job's (workspace-data.js devJob): the fact, else the date Asana has open; an edit still starts from the fact
     // and with no unit count typed or on a fact sheet, the one the card's own line and the Units card go by (overview.units)
-    var counted = ((r.overview || {}).units || {}).total || null, noUnits = f.units == null || f.units === '';
+    var counted = (global.GVC_DEVMS.unitsNow(r) || {}).total || null, noUnits = f.units == null || f.units === '';
     var shownOf = function (k) { return k === 'completion' ? job.completion : k === 'units' && noUnits ? counted : f[k]; };
-    var rows = FIELDS.filter(function (x) { return ctx.canEdit || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
+    var may = mayFact(ctx);
+    var rows = FIELDS.filter(function (x) { return may || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
       var k = x[0], v = shownOf(k), has = v != null && v !== '', src = !has ? '' : k === 'completion' && job.completionFrom ? 'From ' + job.completionFrom : k === 'units' && noUnits ? 'Counted from its homes' : ctx.slim ? '' : sourceLine(ctx, k), act = '';
-      if (ctx.canEdit) {
+      if (may) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
-            ' value="' + esc(editing.value) + '"><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span></li>';
+            ' value="' + esc(editing.value) + '"' + (k === 'town' ? ' aria-describedby="dfNote"' : '') + '><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span>' +
+            (k === 'town' ? '<small class="df-note" id="dfNote">' + esc(TOWN_NOTE) + '</small>' : '') + '</li>';
         }
         act = '<button class="b sm" type="button" data-edit="' + k + '" aria-label="Edit ' + esc(x[1]) + '">Edit</button>';
       }
@@ -140,7 +148,7 @@
     host.querySelectorAll('[data-edit]').forEach(function (b) {
       b.addEventListener('click', function () {
         var k = b.dataset.edit, v = (ctx.row.facts || {})[k];
-        failed = null; editing = { key: k, value: v == null ? '' : String(v), msg: '' }; redraw();
+        failed = null; editing = { key: k, value: v == null ? '' : String(v), was: v == null ? null : v, msg: '' }; redraw();
         var i = host.querySelector('#dfIn'); if (i) i.focus();
       });
     });
@@ -156,13 +164,23 @@
           v = +raw;
         }
         if (k === 'website' && v !== null && !/^https:\/\/[^\s"'<>]+$/.test(v)) { msg.textContent = 'A website starts with https://'; return; }
+        if (k === 'completion' && /^\d{4}-\d\d-\d\d$/.test(raw) && !realDay(raw)) { msg.textContent = 'That day doesn’t exist. Check it and try again.'; return; }
         lock(true); msg.textContent = 'Saving…';
-        attempt(function (row) {
-          var facts = JP.clone(row.facts || {}), before = facts[k] == null ? null : facts[k];
-          if (v === null) { delete facts[k]; if (facts.sources) delete facts.sources[k]; }
-          else { facts[k] = v; facts.sources = facts.sources || {}; facts.sources[k] = { from: 'Matt', on: W.today() }; }
-          return { set: { facts: facts }, changes: [{ field: 'facts', old_value: before, new_value: v, note: label(k) + (v === null ? ' cleared.' : ' set by hand.') }] };
-        }, 0).then(done, fail);
+        var mine = editing, timer = null;
+        var wait = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error('No answer came back, so it may not have saved. Save again to make sure.')); }, JP.devFacts.WAIT_MS); });
+        var save = global.GVC_PROPS.call('/rest/v1/rpc/save_dev_fact', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_key: k, p_value: v, p_seen: mine.was }) });
+        Promise.race([save, wait]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; }).then(done, function (e) {
+          var hit = Object.keys(SAID).filter(function (x) { return String((e && e.message) || '').indexOf(x) !== -1; })[0];
+          if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e);
+          // somebody was there first: what they put is shown, what was typed stays, and saving again is the person's own choice
+          return Promise.resolve(JP.reload ? JP.reload() : null).catch(function () {}).then(function () {
+            var now = (((ctx.currentRow && ctx.currentRow()) || ctx.row).facts || {})[k];
+            now = now == null ? null : now;
+            if (now === mine.was) return fail(new Error('Someone changed this a moment ago, and what it is now couldn’t be read. Load the page again before you save.'));
+            mine.was = now;
+            fail(new Error('Someone changed this a moment ago. It is now ' + (now == null || now === '' ? 'blank' : '“' + now + '”') + '. Save again to use yours.'));
+          });
+        });
       });
     }
     host.querySelectorAll('[data-kind]').forEach(function (b) {
@@ -222,7 +240,7 @@
 
   function inner(ctx) { var own = html(ctx); return (own ? '<div id="devFactsHost">' + own + '</div>' : '') + '<div id="msHost">' + JP.dev.html(ctx) + '</div>'; }
   function card(ctx, who) {
-    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = ((ctx.row.overview || {}).units || {}).total || f.units;
+    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = (global.GVC_DEVMS.unitsNow(ctx.row) || {}).total || f.units;
     var rows = function (list) { return list.filter(function (x) { return x[1]; }).slice(0, 4).map(function (x) { return X.line(x[0], x[1]); }); };
     var sum = X.columns(rows([['Address', [who.street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
       rows((ctx.shared ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));
@@ -230,5 +248,5 @@
     return '<div class="card" id="devCard" data-open><div class="card-h"><div><h2>Facts</h2></div></div>' + sum + X.ways({ want: !!editing, all: 'All facts and milestones', missing: X.blanksIn(all) }) + X.panel(all, !!editing, editing ? 'both' : '') + '</div>';
   }
 
-  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, FIELDS: FIELDS, STATUS: STATUS };
+  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, WAIT_MS: WAIT_MS, FIELDS: FIELDS, STATUS: STATUS };
 })(window);

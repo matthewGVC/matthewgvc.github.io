@@ -319,7 +319,7 @@ function req(method, p, headers, body) {
     const fetchE = async u => /\/tasks\?/.test(u) ? { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [] }) } : ({ ok: false, status: 412, headers: { get: () => null }, json: async () => ({ errors: [], sync: 'tok1' }) });
     const rE = await asanaJobs(cE, okE, syncE, { fetch: fetchE }).asanaEvents();
     check('the events job: a first check catches up through the plain sync', [rE.ok, seenE], [true, ['plain', 'sync_state:asana-events:true']]);
-    check('the events job keeps its tokens in the helper home', (({ lastPlainAt, looked, unheard, heard, restarted, named, old, again, ...tokens }) => [tokens, typeof lastPlainAt])(JSON.parse(fs2.readFileSync(path2.join(homeE, 'asana-events.json'), 'utf8'))), [{ pN: 'tok1' }, 'string']);
+    check('the events job keeps its tokens in the helper home', (({ lastPlainAt, looked, unheard, heard, restarted, named, old, again, day, ...tokens }) => [tokens, typeof lastPlainAt])(JSON.parse(fs2.readFileSync(path2.join(homeE, 'asana-events.json'), 'utf8'))), [{ pN: 'tok1' }, 'string']);
     const fetchBad = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [{ resource: { gid: 'g', resource_type: 'task' } }], sync: 'tok2', has_more: false }) });
     const okLinked = Object.assign({}, okE, { select: async () => [{ gid: 'g', property_id: 'p1' }] });
     const badE = await asanaJobs(cE, okLinked, async () => { throw new Error('boom'); }, { fetch: fetchBad }).asanaEvents();
@@ -394,7 +394,8 @@ function req(method, p, headers, body) {
     const w1 = withDb([{ id: 1, status: 'waiting' }]);
     await w1.r.poll(pollNow);
     // (R3: the read names the writer's own field keys; a listing's stage rows join it only while the stage switch is on, test-asana-write.js)
-    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: ['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)'] }]]]);
+    // the first look after a start also asks whether the app's own changes are stopped (notices.js); once, not each time
+    check('poll: a waiting row starts the writer now, from one cheap read of one row', [w1.ran, w1.db.seen], [['write'], [['notices', { stop: true }, 'id,at,job,n,told_at,cleared_at', { order: 'id.desc', limit: 1 }], ['asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: ['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)'] }]]]);
     check('poll: the run is recorded for /health', w1.r.lastRuns().asanaWrite, { at: pollNow.toISOString(), ok: true });
     const w2 = withDb([{ id: 1, status: 'done' }, { id: 2, status: 'working' }]);
     await w2.r.poll(pollNow);

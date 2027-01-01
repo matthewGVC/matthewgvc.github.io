@@ -98,7 +98,7 @@ async function run(o) {
     // the lines a development was started from (R12): facts.pipeline = [{ gid, lot }]; one two developments claim links neither
     const claims = new Map();
     devs.forEach(d => { const p = d.facts && d.facts.pipeline; (Array.isArray(p) ? p : []).forEach(x => { const g = x && x.gid ? String(x.gid) : ''; if (g) claims.set(g, claims.has(g) && claims.get(g).dev !== d ? { dev: null } : { dev: d, lot: x.lot }); }); });
-    const existing = await client.select('dev_pipeline', {}, 'asana_gid,gone_at');
+    const existing = await client.select('dev_pipeline', {}, 'asana_gid,gone_at,touched_at');
     const homes = devs.length ? (await client.select('properties', {}, 'asana_gid,dev_project_id,unit:core->>unit', { where: ['dev_project_id=in.(' + devs.map(d => d.id).join(',') + ')'] })) || [] : [];
     const homeOf = new Map(homes.filter(p => p.asana_gid && p.dev_project_id).map(p => [String(p.asana_gid), p]));
     const lotNo = unit => (/^(?:house\s+)?(\d+)$/i.exec(String(unit || '').trim()) || [])[1] || null;
@@ -120,7 +120,9 @@ async function run(o) {
         gone_at: isDuplicate(t.name) ? goneAt.get(t.gid) || readAt : null
       };
     });
-    await client.upsert('dev_pipeline', rows, 'asana_gid');
+    // a line changed from New Dev since this read began is newer than what was read: it stands until tomorrow's read
+    const newer = new Set(existing.filter(r => Date.parse(r.touched_at) > +at).map(r => String(r.asana_gid)));
+    await client.upsert('dev_pipeline', rows.filter(r => !newer.has(String(r.asana_gid))), 'asana_gid');
     const back = new Set(rows.map(r => r.asana_gid));
     const missing = existing.filter(r => !back.has(r.asana_gid) && !r.gone_at);
     const asked = await askAll({ asana, home, key: 'pipeline', lists: [{ gids: missing.map(r => r.asana_gid) }], max: MAX_ASKED, now: at });

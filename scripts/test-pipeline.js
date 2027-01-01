@@ -145,6 +145,14 @@ const go = (db, net, extra) => P.run(Object.assign({ client: db, asana: net.asan
     check('town and company are plain strings: a list joined, a number null', [by('g1').town, by('g1').company, by('g2').town, by('g2').company], ['Madeup Town A, Madeup Town B', null, null, 'Made Up Homes']);
   }
 
+  /* a line changed from New Dev while the read was running is newer than what the read holds: it stands */
+  {
+    const at = s => new Date(NOW + s * 1000).toISOString(), row = (g, t) => ({ asana_gid: g, name: 'Kept', section: 'Active', units: 9, touched_at: t, gone_at: null });
+    const db = fakeDb({ rows: [row('g1', at(5)), row('g2', at(-5))] }); await go(db, network([thirtyEight()]));
+    const now = g => db.T.dev_pipeline.find(x => x.asana_gid === g);
+    check('changed since the read began: left as it is; changed before: read again', [now('g1').name, now('g1').units, now('g1').gone_at, now('g2').name !== 'Kept', db.T.dev_pipeline.length], ['Kept', 9, null, true, 38]);
+  }
+
   /* a missing task gets gone_at; a returning one loses it; nothing is deleted */
   {
     const db = fakeDb(), h = home();

@@ -45,6 +45,7 @@ const DP = require(path.join(JS, 'dev-pipeline.js'));
 const W = require(path.join(JS, 'workspace-data.js'));
 const { slugOf } = require(path.join(JS, 'property-library.js'));
 const { linked, under, slashes } = require('./fresh-folder.js');
+const NT = require('./notices.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const T = 'dev_requests';
@@ -369,6 +370,8 @@ function createDevMaker(o) {
   }
   /* the template for what it is: there, and named as expected. → { gid, team, privacy } */
   async function template(req, house) {
+    const over = NT.refusedPress('start a development');   // said before anything is made, if the one exception is ever switched off
+    if (over) throw stop(over.message);
     const s = mayGo(req), t = s.templates[house ? 'house' : 'building'];
     if (!t || !s.privacy || !o.asana || !o.instantiate) throw stop(F.SAY.notReady);
     let row;
@@ -432,9 +435,9 @@ function createDevMaker(o) {
 
     let job = null, err = null;
     try { job = await o.instantiate(t.gid, data); } catch (e) { err = e; }
-    if (err && REFUSED.indexOf(err.status) !== -1) {
+    if (err && (err.notSent || REFUSED.indexOf(err.status) !== -1)) {
       log('start a development: Asana refused (' + err.status + ')');
-      await failed(req, F.SAY.refusedBy[err.status] || F.SAY.refusedBy.other, { step: 'ready' });   // if this can't be saved it stays "may exist"
+      await failed(req, err.notSent ? err.message : F.SAY.refusedBy[err.status] || F.SAY.refusedBy.other, { step: 'ready' });   // if this can't be saved it stays "may exist"
       giveBack(day);
       return;
     }

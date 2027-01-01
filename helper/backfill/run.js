@@ -433,7 +433,8 @@ async function liveOf(db, after) {
 }
 
 async function undo(o) {
-  const file = o.logFile, name = path.basename(file), log = o.log, db = o.db, call = o.call;
+  const file = o.logFile, name = path.basename(file), log = o.log, db = o.db;
+  let call = o.call;
   // an earlier undo of this log (any undo file beside the log, or where this one goes, naming it): its lines that were
   // put back are never done twice; the ones that failed are tried again, so a partly failed undo can simply be run again
   const dirs = [path.dirname(file)].concat(log && log.file ? [path.dirname(log.file)] : []).filter((d, i, a) => a.indexOf(d) === i);
@@ -462,11 +463,13 @@ async function undo(o) {
   const lines = [];
   fs.readFileSync(file, 'utf8').split(/\r?\n/).forEach(l => { if (!l.trim()) return; try { lines.push(JSON.parse(l)); } catch (e) { /* torn */ } });
   const rowsTouched = [];
-  lines.forEach(l => { if (l.state === 'done' && l.row && rowsTouched.indexOf(l.row) === -1) rowsTouched.push(l.row); });
+  lines.forEach(l => { if (l.state === 'done' && l.row && (!o.rows || o.rows.indexOf(l.row) !== -1) && rowsTouched.indexOf(l.row) === -1) rowsTouched.push(l.row); });
   const whereOf = l => l.path ? { path: l.path } : l.from || l.to ? { from: l.to, to: l.from } : {};
   const todo = lines.map((l, i) => [l, i]).filter(x => x[0].state === 'done' && REVERSIBLE.indexOf(x[0].op) !== -1 && !putBack.has(keyOf(x[0].row, x[0].op, whereOf(x[0]))))
+    .filter(x => !o.rows || o.rows.indexOf(x[0].row) !== -1)
     .sort((a, b) => String(b[0].at) < String(a[0].at) ? -1 : String(b[0].at) > String(a[0].at) ? 1 : b[1] - a[1]).map(x => x[0]);
   if (earlier.length && !todo.length) throw new Error(name + ' was undone already (' + earlier.join(', ') + '): nothing done');
+  if (o.take) call = await o.take(todo.filter(l => /^asana-/.test(l.op)).map(l => l.before || {}));   // everyone it could tell, before the first change
   const out = { undone: 0, failed: [], notes: [], rows: rowsTouched, retried: earlier.length > 0 };
   const write = line => log(Object.assign({ at: stamp(o.now) }, line, { undoes: name }));
   const ssdg = (...ps) => ps.some(p => p && P.drive(p) === P.SSDG);

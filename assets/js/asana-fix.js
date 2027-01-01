@@ -194,7 +194,7 @@
     switch (line.code) {
       case 'M9': case 'M27': return one({ id: 'end', label: 'New end date', input: 'exclusiveExpiresOn' }, { off: true });
       case 'M34': return kind === 'rental' ? null : one([{ id: 'closed', label: 'It closed on', input: 'closedOn' }, { id: 'expect', label: 'New expected closing', input: 'ccOn' }],
-        { pick: true, note: 'This fills in the date. The stage is still changed in Asana.' });
+        { pick: true, note: 'This fills in the date only. Once it has closed, change its stage too, on its page or in Asana.' });
       case 'M33': {
         var c = now.closedOn;   // Asana's own, as last read: never the line's older copy
         if (!c) return null;
@@ -372,6 +372,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

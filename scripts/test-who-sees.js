@@ -247,7 +247,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], tickSteps: ['owner', 'admin', 'ops'],
+  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
   readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
@@ -268,6 +268,9 @@ check('an ops manager with no market is not offered Add a property/building', of
 // R12: a development is started in a market (may_start_dev, 0054, says the same)
 check('starting a development, by market: the owner and an admin everywhere; an ops manager in their own markets; nobody else',
   [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('startDev', m))).join('')),
+  ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
+check('a development\'s facts, by market: the same people (save_dev_fact, 0076)',
+  [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('editDevFacts', m))).join('')),
   ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
 check('its page: the owner, an admin, and an ops manager with New Jersey or Florida; never marketing, an agent or a New York ops manager',
   [P.matt, P.jonathan, P.james, P.karl, P.ayuen, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper, P.nullRole].map(w => w.pageAllowed('start-dev')), [true, true, true, true, false, false, false, false, false, false, false, false]);

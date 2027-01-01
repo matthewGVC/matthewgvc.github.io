@@ -499,7 +499,7 @@
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
       next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
-      work: work, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
+      work: work, hints: (d.milestone_hints || []).length, units: M && M.unitsNow ? M.unitsNow(d) : ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
   }
@@ -802,6 +802,12 @@
     if (c.field === 'house_listing_id') return c.new_value ? 'Joined with its house\'s listing' : 'Its house is a listing of its own again';
     if (c.field === 'from_pitch_id') return 'Made from a won pitch';
     if (!c.field) return c.note || 'Changed';
+    // a development's own fact (save_dev_fact): which one, and what it was
+    var df = c.field === 'facts' && /^(.+) (?:set by hand|cleared)\.$/.exec(c.note || '');
+    if (df) {
+      var fv = function (v) { return v === null || v === undefined || typeof v === 'object' ? '' : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? fmtDayYear(v) : String(v); }, was = fv(c.old_value), is = fv(c.new_value);
+      return df[1] + (!is ? ' cleared' + (was ? ', it was ' + was : '') : was && was !== is ? ' ' + was + ' → ' + is : ' set to ' + is);
+    }
     if (/^piece:/.test(c.field)) return c.note || 'A piece was made';   // "Showsheet made"; its value is the file's name
     var F = factsApi(), f = factField(c.field), label = fieldLabel(c.field);
     var kind = f ? f.kind : DATE_LABEL[c.field] || DATES.indexOf(c.field) !== -1 ? 'date' : LINKS.indexOf(c.field) !== -1 ? 'link' : 'text';
@@ -1024,12 +1030,13 @@
      closingDate(job, today) → the same shape for a sale in a deal: its contract closing, due or was due, else "No closing date".
      An exclusive's end ahead only counts inside 60 days. A Closing Date
      ahead of today is a data error (M33), never a plan. */
+  // a pitch's own date counts while it is an open pitch: a date still to come is a meeting to get ready for
   var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
   function addDays(s, n) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
   function inDeal(j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }
   function aheadDates(j, today) {
     return (j.dates || []).filter(function (d) {
-      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
+      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && (!KEY_SKIP[d.key] || (d.key === 'pitchedOn' && j.type === 'pitch' && j.stage === 'Pitch')) && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }

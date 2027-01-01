@@ -56,6 +56,8 @@
                                     desktop app of the task as it is now, and moves it on 'ok' only. Not asanaAdds, which lets a New Development through
      GVC_MARKETS.asanaAdds(row, stage) → will Asana add a checklist when this listing enters that stage: true, false, or null when it can't be told.
                                     Only In Prep to List ever does; not once the Exclusive Date is filled in, and not for a New Development
+     GVC_MARKETS.moveWords(row, move, dateChanges) → what Asana does when a listing moves forward there (stage-moves.js), or '' when nothing is known to follow.
+                                    Going active counts only when its Listing Date changes, and never on a New York New Development; a lease adds nothing
      GVC_MARKETS.startWords(code, type) → { before, after }: what Asana does with a new listing's task there, before it is made and once it is
                                     done ('' when there is nothing sure to say)
      GVC_MARKETS.pitchWords(code) → what Asana does with a new pitch's task there, before it is made (seen on real leads in New York and New Jersey,
@@ -79,7 +81,8 @@
       needsTownFolder: false, buildingFolders: true,
       // street names the New York way; the name's town must be the hood; co-ops show maintenance; the Just Listed email leaves no file
       nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, piedATerre: true, listedEmailNoFile: true, devHousesOnResale: false, townMatters: false, oneHouseStages: false, pointPerson: true,
-      asana: { prepSteps: true, prepEmails: true, quietOff: true, quietPrep: null, openStepsOnly: true },
+      asana: { prepSteps: true, prepEmails: true, quietOff: true, quietPrep: null, openStepsOnly: true,
+        moveAdds: { 'go-active': 'Asana adds its Just Listed step and may email people.', 'offer-in': 'Asana adds 4 steps for Ayuen and may email him.', signed: 'Asana adds 14 steps and may email the people on them.', 'closed-open': 'Asana adds 10 steps and may email the people on them.' } },   // its own rules, read 2026-12-22 and 2026-12-31
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
@@ -88,7 +91,7 @@
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, piedATerre: false, listedEmailNoFile: false, devHousesOnResale: true, townMatters: true, oneHouseStages: true, pointPerson: false,
-      asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true },   // its checklist is for the list side
+      asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true, moveAdds: { 'go-active': 'Asana adds its Just Listed steps and may email people.' } },   // its checklist is for the list side
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
@@ -96,7 +99,7 @@
       signage: true, houses: true, deck: 'nj', streeteasy: false, cheatSheet: false, comingUp: true, usualDev: 'building', guideCard: 'fl-resale',
       needsTownFolder: false, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, piedATerre: false, listedEmailNoFile: false, devHousesOnResale: false, townMatters: true, oneHouseStages: true, pointPerson: false,
-      asana: { prepSteps: false, prepEmails: false, quietOff: true, quietPrep: null },
+      asana: { prepSteps: false, prepEmails: false, quietOff: true, quietPrep: null, moveAdds: { 'go-active': 'Asana may add steps and email people.' } },   // not confirmed
       // a rental is filed under Resale
       folders: { resale: 'GVC - Florida/Resale', rental: 'GVC - Florida/Resale', newdev: 'GVC - Florida/New Development' },
       mls: ['BeachesMLS', 'Miami MLS', 'Stellar MLS'], timeZone: 'America/New_York', zoneLabel: 'ET' }
@@ -137,6 +140,13 @@
     if (asanaRule(code, 'listSideOnly') && row.kind === 'rental') return null;   // its Deal Side is Landlord: nobody has seen whether the rule counts that
     return X in f ? true : null;
   }
+  function moveWords(row, move, dateChanges) {
+    var code = row && row.market, all = (BY[code] && BY[code].asana.moveAdds) || {}, f = (row && row.asana && row.asana.fields) || {};
+    if (!Object.prototype.hasOwnProperty.call(all, move)) return '';
+    if (move === 'go-active' && (!dateChanges || (code === 'NYC' && /new dev/i.test(String(f['ℹ️ Property Type'] || ''))))) return '';
+    if (move === 'signed' && (row.kind === 'rental' || f['Sale/Rent'] === 'For Rent')) return '';
+    return all[move];
+  }
   function startWords(code, type) {
     var adds = asanaAdds({ market: code, side: 'list', kind: type === 'rental' ? 'rental' : 'sale', asana: { fields: { '🗓️ Exclusive Date': '' } } }, 'Prep'), wait = ' It takes a few minutes.';
     if (adds && asanaRule(code, 'prepEmails')) return { before: 'Asana will email your teammates on the listing\'s checklist.' + wait, after: 'The checklist is in Asana and your teammates have been emailed.' };
@@ -159,7 +169,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, pitchWords: pitchWords,
+    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, moveWords: moveWords, pitchWords: pitchWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

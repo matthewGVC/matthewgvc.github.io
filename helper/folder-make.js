@@ -54,6 +54,7 @@ const RULES = require('../assets/js/drive-rules.js');
 const MK = require('../assets/js/markets.js');
 const FR = require('../assets/js/folder-request.js');
 const AW = require('./asana-write.js');
+const NT = require('./notices.js');
 const CK = require('./backfill/check.js');
 const PS = require('./place-store.js');
 const FF = require('./fresh-folder.js');
@@ -213,7 +214,8 @@ function createMaker(o) {
     try {
       const call = o.call && o.call();
       if (!call) return { skipped: 'No Asana token.' };
-      return await o.writeFolderStep(call, Object.assign({ taskGid, url }, replaces ? { replaces } : {}));
+      // a person's press; the nightly scan has counted its own before it asked (scan.js)
+      return await o.writeFolderStep(NT.telling(call, NT.press('a folder')), Object.assign({ taskGid, url }, replaces ? { replaces } : {}));
     } catch (e) { log('folder request ' + req.id + ': the Asana step failed: ' + e.message); return { error: String(e.message).slice(0, 200) }; }
   }
 

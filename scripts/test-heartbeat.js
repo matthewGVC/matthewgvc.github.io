@@ -17,7 +17,7 @@ const setup = o => {
 };
 
 (async () => {
-  {   // the stop at 50 emails or notices in an hour (0076): Matt is emailed once
+  {   // the stop at 50 emails or notices in an hour (0077): Matt is emailed once
     const row = { id: 7, job: 'the name fix', stop: true, told_at: null, cleared_at: null }, told = [], s = setup();
     const client = { upsert: async () => {}, select: async () => [Object.assign({}, row)], rpc: async (f, a) => { if (f !== 'told_stop') throw new Error('no such function'); told.push(a.p_id); return true; } };
     const b = H.createHeartbeat({ home: s.home, now: () => s.x.t, log: () => {}, fetch: async () => { throw new Error('offline'); }, mail: { ready: () => true, send: async m => { s.sent.push(m); } }, client });

@@ -3,7 +3,7 @@
    the plain sentence for it is words.js's. The Errors page shows every stop; the Overview shows only a sign-out, which waits on a person.
 
      GVC_USAGE.show(el, { can, call, signedOutOnly }) → Promise, never rejects: the page works without the line
-     GVC_USAGE.stopped(el, { can, call }) → the same, for the stop at 50 emails or notices in an hour (0076): what stopped it, when, and the
+     GVC_USAGE.stopped(el, { can, call }) → the same, for the stop at 50 emails or notices in an hour (0077): what stopped it, when, and the
        button that starts automatic changes again. The Errors page shows it, to the owner only */
 (function () {
   'use strict';

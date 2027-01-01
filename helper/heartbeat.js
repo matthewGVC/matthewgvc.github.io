@@ -159,7 +159,7 @@ function createHeartbeat(o) {
         try {
           const s = await soon(NT.openStop(o.client));
           if (s && !s.told_at) { if (state.stop !== s.id) { state.stop = s.id; tell(stopEmail(s)); write(state); } await soon(o.client.rpc('told_stop', { p_id: s.id })); }
-        } catch (e) { if (e.status !== 404) log('heartbeat: ' + e.message); }   // 404: 0076 isn't there yet
+        } catch (e) { if (e.status !== 404) log('heartbeat: ' + e.message); }   // 404: 0077 isn't there yet
         write(state);
       }
       // what isn't sent is remembered through a restart and tried again every ten minutes; the row says so meanwhile

@@ -1,5 +1,5 @@
 -- ============================================================
--- 0076: NEVER MORE THAN 50 EMAILS OR NOTICES AT ONCE (Matt, 2026-12-31)
+-- 0077: NEVER MORE THAN 50 EMAILS OR NOTICES AT ONCE (Matt, 2026-12-31)
 --
 --   notices                the desktop app's own work and its scripts: how many people each could tell, and every stop
 --   take_notices(job, n)   asked before anything is sent: { ok, stopped }. Over 50 in an hour puts a stop on, and it stays on until the owner
@@ -9,7 +9,7 @@
 --
 --   A person's own press is not in here: it never waits for the hour (helper/notices.js checks it by itself).
 --   No names of people told and no subjects are kept. Takes go after 30 days; a stop nobody cleared never does.
---   Safe to run more than once. The way back is supabase/undo/0076_undo.sql, once the desktop app is back on the older code.
+--   Safe to run more than once. The way back is supabase/undo/0077_undo.sql, once the desktop app is back on the older code.
 -- ============================================================
 create table if not exists public.notices (
   id         bigint generated always as identity primary key,
@@ -23,7 +23,7 @@ create table if not exists public.notices (
   check (stop or (told_at is null and cleared_at is null and cleared_by is null))
 );
 comment on table public.notices is
-  'How many people the desktop app''s own work could have told, and each stop at 50 in an hour (0076). Written by its functions only.';
+  'How many people the desktop app''s own work could have told, and each stop at 50 in an hour (0077). Written by its functions only.';
 create index if not exists notices_at on public.notices (at);
 create unique index if not exists notices_one_stop on public.notices (stop) where stop and cleared_at is null;   -- one stop at a time
 

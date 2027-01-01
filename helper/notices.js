@@ -1,4 +1,4 @@
-/* helper/notices.js: NEVER MORE THAN 50 EMAILS OR NOTICES AT ONCE (Matt, 2026-12-31; database part 0076).
+/* helper/notices.js: NEVER MORE THAN 50 EMAILS OR NOTICES AT ONCE (Matt, 2026-12-31; database part 0077).
 
    Every write to Asana (asana-write.js asanaCall) and every email to anyone but Matt (mail/gmail.js) asks a `tells` first, and is refused when it has none.
    A `tells` is (request, read) → resolves when it may go, or throws with `notSent: true`: nothing has been sent, so nobody reads it as "it may have landed".

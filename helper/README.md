@@ -576,7 +576,7 @@ Each day at 7:30 on the PC's clock, once `framer.json` (Matt's two keys) and `si
 
 Tests: `node scripts/test-site-job.js`, `node scripts/test-site-plan.js`.
 
-## Never more than 50 told at once (`helper/notices.js`, migration 0076)
+## Never more than 50 told at once (`helper/notices.js`, migration 0077)
 
 Every write to Asana and every email to anyone but Matt is counted before it is sent. What counts, who waits and how to start it again:
 `.claude/rules/fifty-stop.md`. The log says `notices:` with the job and the number, never a name. Scripts share the hour's count with the app, and each

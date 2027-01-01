@@ -2,11 +2,11 @@
 paths:
   - "helper/**"
   - "assets/js/usage-note.js"
-  - "supabase/migrations/0076_fifty_stop.sql"
+  - "supabase/migrations/0077_fifty_stop.sql"
 ---
 # Never more than 50 emails or notices at once (Matt, 2026-12-31)
 
-`helper/notices.js` counts; `take_notices` (0076) keeps the hour's count. Every write goes through `asanaCall` (`helper/asana-write.js`) or `send` (`helper/mail/gmail.js`), and each
+`helper/notices.js` counts; `take_notices` (0077) keeps the hour's count. Every write goes through `asanaCall` (`helper/asana-write.js`) or `send` (`helper/mail/gmail.js`), and each
 refuses a write with no `tells`. So a new write to Asana, or a new email, has to say who is asking, or it never goes.
 
 - **How many:** the followers of the task, the most it could tell (nobody has proved which changes make Asana tell a follower). A project's: its members. A date on a step adds the

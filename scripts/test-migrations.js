@@ -2043,6 +2043,7 @@ const UNCONFIRMED = ['tvfake'];
     await ref.exec(STUBS);
     for (const k of ['matt', 'helper', 'team']) await ref.query('insert into auth.users (email, email_confirmed_at) values ($1, now())', [USERS[k]]);
     for (const f of old.concat(fresh).filter(f => f !== F99)) await ref.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
+    await ref.exec('drop function if exists public.guard_dev_project_facts()');   // 0035's own function, which 0076 rebuilds: without 0035 there is no trigger for it, and the undo must take it away
     const hRef = (await ref.query(SNAP)).rows.map(r => r.x);
     check('0035 reference: the state before it differs from the state after it', diff99(hRef, h0).length > 0, true);
     const undo99 = fs.readFileSync(UNDO99, 'utf8');
@@ -4143,39 +4144,39 @@ const UNCONFIRMED = ['tvfake'];
     for (const k of ['ops75', 'admin75', 'agent75']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
-  /* ---------- 0076: never more than 50 emails or notices at once ---------- */
-  if (UPTO >= '0076') {
+  /* ---------- 0077: never more than 50 emails or notices at once ---------- */
+  if (UPTO >= '0077') {
     const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
-    const SQL = at('migrations', '0076'), undo = at('undo', '0076');
+    const SQL = at('migrations', '0077'), undo = at('undo', '0077');
     const take = (n, who, job) => as(who || 'helper', 'select public.take_notices($1, $2) r', [job || 'a job', n]).then(r => r.rows[0].r, e => e.message);
     const call = (who, fn, n) => as(who, `select public.${fn}($1) r`, [n]).then(r => r.rows[0].r, e => e.message);
     const stop = async () => (await db.query('select id, job, n, told_at is not null told, cleared_by by from public.notices where stop order by id desc limit 1')).rows[0];
     const wipe = () => db.query('delete from public.notices'), YES = { ok: true, stopped: false }, NO = { ok: false, stopped: true };
     await wipe();
-    check('0076: 50 goes; nothing to tell takes nothing; one more stops', [await take(50), await take(0), await take(1)], [YES, YES, NO]);
+    check('0077: 50 goes; nothing to tell takes nothing; one more stops', [await take(50), await take(0), await take(1)], [YES, YES, NO]);
     let s = await stop();
-    check('0076: while it is stopped everything waits, even nothing to tell, and there is only the one stop', [await take(1), await take(0), (await db.query('select count(*)::int n from public.notices where stop')).rows[0].n, s.n], [NO, NO, 1, 1]);
-    check('0076: only the owner starts it again, and only the desktop app says it was told', [await call('helper', 'clear_stop', s.id), await call('matt', 'told_stop', s.id), await call('helper', 'told_stop', s.id), await call('helper', 'told_stop', s.id)], ['not allowed', 'not allowed', true, false]);
-    check('0076: cleared once, by name; the hour starts again', [await call('matt', 'clear_stop', s.id), await call('matt', 'clear_stop', s.id), (await stop()).by, await take(50)], [true, false, (await db.query(`select name from public.members where role = 'owner'`)).rows[0].name, YES]);
-    check('0076: an old page never clears a newer stop', [await take(7), await call('matt', 'clear_stop', s.id), await take(1)], [NO, false, NO]);
+    check('0077: while it is stopped everything waits, even nothing to tell, and there is only the one stop', [await take(1), await take(0), (await db.query('select count(*)::int n from public.notices where stop')).rows[0].n, s.n], [NO, NO, 1, 1]);
+    check('0077: only the owner starts it again, and only the desktop app says it was told', [await call('helper', 'clear_stop', s.id), await call('matt', 'told_stop', s.id), await call('helper', 'told_stop', s.id), await call('helper', 'told_stop', s.id)], ['not allowed', 'not allowed', true, false]);
+    check('0077: cleared once, by name; the hour starts again', [await call('matt', 'clear_stop', s.id), await call('matt', 'clear_stop', s.id), (await stop()).by, await take(50)], [true, false, (await db.query(`select name from public.members where role = 'owner'`)).rows[0].name, YES]);
+    check('0077: an old page never clears a newer stop', [await take(7), await call('matt', 'clear_stop', s.id), await take(1)], [NO, false, NO]);
     await wipe();
-    check('0076: 51 at once is a stop', await take(51), NO); await wipe();
-    check('0076: 49 and then 7 is a stop', [await take(49), await take(7)], [YES, NO]); await wipe();
+    check('0077: 51 at once is a stop', await take(51), NO); await wipe();
+    check('0077: 49 and then 7 is a stop', [await take(49), await take(7)], [YES, NO]); await wipe();
     await take(50); await db.query(`update public.notices set at = at - interval '61 minutes'`);
-    check('0076: what went over an hour ago no longer counts', await take(50), YES); await wipe();
+    check('0077: what went over an hour ago no longer counts', await take(50), YES); await wipe();
     await take(51); await db.query(`update public.notices set at = at - interval '90 days'`);
-    check('0076: a stop nobody cleared still stands after 90 days', await take(1), NO); await wipe();
+    check('0077: a stop nobody cleared still stands after 90 days', await take(1), NO); await wipe();
     await take(5); await db.query(`update public.notices set at = at - interval '31 days'`); await take(3);
-    check('0076: takes go after 30 days', (await db.query('select n from public.notices')).rows, [{ n: 3 }]);
-    check('0076: a count that is not one', [await take(-1), await take(null), await take(3, 'helper', 'x')], Array(3).fill('not a count'));
-    check('0076: nobody else takes', [await take(1, 'matt'), /denied|not allowed/.test(await take(1, 'stranger')), /denied/.test(await take(1, 'anon'))], ['not allowed', true, true]);
+    check('0077: takes go after 30 days', (await db.query('select n from public.notices')).rows, [{ n: 3 }]);
+    check('0077: a count that is not one', [await take(-1), await take(null), await take(3, 'helper', 'x')], Array(3).fill('not a count'));
+    check('0077: nobody else takes', [await take(1, 'matt'), /denied|not allowed/.test(await take(1, 'stranger')), /denied/.test(await take(1, 'anon'))], ['not allowed', true, true]);
     const reads = who => as(who, 'select count(*)::int n from public.notices').then(r => r.rows[0].n, () => 'refused'), writes = (who, sql) => as(who, sql).then(r => r.affectedRows || 0, () => 'refused');
-    check('0076: the owner and the desktop app read it; nobody writes it by hand', [await reads('matt'), await reads('helper'), await reads('team'), await reads('stranger'), await reads('anon'),
+    check('0077: the owner and the desktop app read it; nobody writes it by hand', [await reads('matt'), await reads('helper'), await reads('team'), await reads('stranger'), await reads('anon'),
       await writes('helper', `insert into public.notices (job, n) values ('a job', 1)`), await writes('matt', `update public.notices set n = 1`), await writes('helper', 'delete from public.notices'), await writes('matt', 'truncate public.notices')],
       [1, 1, 0, 0, 'refused', 'refused', 'refused', 'refused', 'refused']);
-    await db.exec(SQL); check('0076: run again, what it holds stays', await reads('matt'), 1);
+    await db.exec(SQL); check('0077: run again, what it holds stays', await reads('matt'), 1);
     await db.exec(undo); await db.exec(undo);
-    check('0076: the undo takes the functions off and keeps the record; then it goes on again', [/does not exist/.test(await take(1)), await reads('matt'), (await db.exec(SQL), await take(1))], [true, 1, YES]);
+    check('0077: the undo takes the functions off and keeps the record; then it goes on again', [/does not exist/.test(await take(1)), await reads('matt'), (await db.exec(SQL), await take(1))], [true, 1, YES]);
     await wipe();
   }
 

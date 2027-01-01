@@ -25,7 +25,7 @@ function asana(followers, o) {
   };
   return { call: AW.asanaCall({ token: 't', fetch, sleep: async () => {} }), sent, reads };
 }
-/* the database's count, as 0076 does it */
+/* the database's count, as 0077 does it */
 function db(o) {
   o = o || {}; const d = { taken: [], stop: null, had: o.had || 0, asks: 0 };
   d.rpc = async (f, a) => { d.asks++; if (o.down) throw new Error('no answer'); if (d.stop) return { ok: false, stopped: true }; if (d.had + a.p_n > 50) { d.stop = { id: 7, job: a.p_job, cleared_at: null }; return { ok: false, stopped: true }; } d.had += a.p_n; d.taken.push([a.p_job, a.p_n]); return { ok: true, stopped: false }; };

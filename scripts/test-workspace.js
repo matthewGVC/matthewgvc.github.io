@@ -488,7 +488,7 @@ function part(n) {
       /signed out on Matt's PC/.test(await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [signedOut] }) }) || ''),
       await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [stop] }) }),
       await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [signedOut] }), members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] })], [true, null, null]);
-    {   // automatic changes stopped at 50 people in an hour (0076)
+    {   // automatic changes stopped at 50 people in an hour (0077)
       const rows = () => rowsFor({ notices: [{ id: 7, at: iso(NOW - 3600e3), job: 'the name fix', n: 9, stop: true, cleared_at: null }] });
       const at = o => open(browser, Object.assign({ path: '/workspace/match/' }, o)), say = x => x.page.evaluate(() => { const e = document.getElementById('stopNote'); return e.hidden ? null : e.textContent; });
       const a = await at({ rows: rows() }); await a.page.waitForTimeout(300);

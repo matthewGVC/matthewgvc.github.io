@@ -599,7 +599,7 @@ function moveDate(w, move, x, taskGid) {
   const fieldOf = task => findField(task && task.custom_fields, name) || null;
   const d = { owed: null, landed: false };
   if (!name || !on) return Object.assign(d, { hold: () => {}, send: async () => {} });
-  if (!FIX.realDay(on) || on > NY.nyDay(x.at)) throw stop('That is not a day this can have happened', STAGE_SAY.wrong);
+  if (FIX.yearWrong(on, NY.nyDay(x.at)) || on > NY.nyDay(x.at)) throw stop('That is not a day this can have happened', STAGE_SAY.wrong);
   d.hold = task => {
     const field = fieldOf(task);
     if (!field || (field.resource_subtype || field.type) !== 'date') throw stop('The Asana task has no ' + name + ' field', STAGE_SAY.dateNoField);
@@ -959,7 +959,7 @@ async function writeWaiting(o) {
         await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
         done++; continue;
       }
-      const body = { data: { custom_fields: { [field.gid]: valueFor(field, value) } } };
+      const body = { data: { custom_fields: { [field.gid]: toSend(field, value) } } };
       put = true;
       await NT.telling(call, tells)('PUT', '/tasks/' + encodeURIComponent(w.task_gid), body);
       sent(w);
@@ -1015,6 +1015,12 @@ function fixReason(e, put) {
   if (s >= 400 && s < 500) return FIX_SAY.no;
   if (s >= 500 || /^Asana couldn.t be reached/.test(t)) return put ? FIX_SAY.maybe : FIX_SAY.away;
   return put ? FIX_SAY.maybe : FIX_SAY.wrong;
+}
+
+/* what goes to Asana in a field. A date whose year can't be right is never sent, whatever asked for it */
+function toSend(field, value, say) {
+  if ((field.resource_subtype || field.type) === 'date' && FIX.yearWrong(String(value).slice(0, 10), FIX.nyDay(Date.now()))) throw say ? stop(say) : stop('That date\'s year can\'t be right', FIX_SAY.year);
+  return valueFor(field, value);
 }
 
 /* two values of one Asana field, whatever either side typed them as: blank is null, the rest goes through valueFor, so 0.5 is "0.50" */
@@ -1095,7 +1101,7 @@ function fixParts(w, task) {
 }
 /* what goes to Asana for one key. Clearing is allowed for the four deal dates only */
 function fixValue(p) {
-  if (p.to !== null && p.to !== undefined && p.to !== '') return valueFor(p.field, p.to);
+  if (p.to !== null && p.to !== undefined && p.to !== '') return toSend(p.field, p.to);
   if (!FIX.TABLE[p.k].clear) throw stop('Asana\'s ' + p.field.name + ' can not be cleared from here', FIX_SAY.no);
   return null;
 }
@@ -1309,6 +1315,7 @@ const START_SAY = {
   noSignIn: 'Asana is not signed in on this computer. Nothing was made. Ask Matt.',
   noNumber: 'The address needs a street number. Nothing was made.',
   noTown: 'The town is missing. Reload the page and fill it in.',
+  year: 'The year of the pitch date can\'t be right. Nothing was made. Press Try again and correct it.',
   refused: 'Asana refused the new task. Nothing was made. Ask Matt.',
   busy: 'Asana is busy. Nothing was made. Try again in a few minutes.',
   countBad: 'Today\'s count of started listings could not be read. Nothing was made. Ask Matt.',
@@ -1523,7 +1530,7 @@ function buildCreate(req, project, read, o) {
   if (pitch && req.pitch_on) {
     const day = need(PITCH_FIELD);
     if ((day.resource_subtype || day.type) !== 'date') throw stop('Asana\'s ' + day.name + ' field is not a date here. Nothing was made. Ask Matt.');
-    fields[day.gid] = valueFor(day, req.pitch_on);
+    fields[day.gid] = toSend(day, String(req.pitch_on), START_SAY.year);
   }
   const side = need('Deal Side'); fields[side.gid] = optionGid(side, rental ? 'Landlord' : 'List Side');
   const sr = need('Sale/Rent'); fields[sr.gid] = optionGid(sr, rental ? 'For Rent' : 'For Sale');

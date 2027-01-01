@@ -5686,6 +5686,7 @@ function part(n) {
     Object.assign(x.T.piece_requests[0], { status: 'failed', message: 'A file was added to the Showsheet folder after you looked. Look again, then press Make.', finished_at: new Date().toISOString() });
     await q.waitForSelector('[data-act-fail="showsheet"]'); await settle(q);
     check('ops: why it failed, with no link into the tool, and the way to ask', [/A file was added to the Showsheet folder after you looked/.test(await text(q, '[data-act-fail]')), await q.$$eval('[data-act-fail] a', e => e.length), await text(q, '[data-act-fail] [data-ask-for]')], [true, 0, 'Ask for a change']);
+    await q.setViewportSize({ width: 375, height: 812 }); check('ops: on a phone that button is a full tap high', await q.$eval('[data-act-fail] [data-ask-for]', b => b.getBoundingClientRect().height >= 44), true); await q.setViewportSize({ width: 1280, height: 900 });
     await q.click('[data-act-fail] [data-ask-for]');
     check('ops: that opens the ask, as a change to the showsheet', [await q.$eval('#askWhat', s => s.value), await q.$eval('[data-ask-new="1"]', b => b.getAttribute('aria-pressed')), await q.evaluate(() => document.activeElement.id)], ['showsheet', 'true', 'askNote']);
     check('ops: the app on this computer is never asked', [x.local, x.errors], [0, []]);
@@ -5709,6 +5710,12 @@ function part(n) {
     x = await go(OPS, { rows: none() }); await x.page.evaluate(() => { const r = GVC_DRIVE_WEB.fresh; window.__fresh = 0; GVC_DRIVE_WEB.fresh = function () { window.__fresh++; return r && r.apply(this, arguments); }; }); await x.press(); await x.page.waitForTimeout(50);
     check('ops: one press reads Drive afresh, once, with the keyboard in the confirm', [await x.page.evaluate(() => [window.__fresh, window.__driveLog.piece, !!document.activeElement.closest('#makeSheet')])], [[1, 1, true]]); await x.ctx.close();
     { const r = none(); r.properties[0].folder_state = 'broken'; x = await go(OPS, { rows: r }); await x.press(); check('ops: a broken folder link says so, with no Connect Drive', [/link to this listing's Drive folder is broken/.test(await x.sheet()), !!(await x.page.$('#makeSheet [data-connect-drive]'))], [true, false]); await x.ctx.close(); }
+    // one of ours at an address with a paperwork word in it: the app knows it by its size and date, the page only by its name
+    { const r = rowsFor(), SH = 'Showsheet - 510 Deal Lake Drive - 2026-10-01.pdf', d = r.documents.filter(y => y.tool === 'showsheet')[0];
+      r.properties[0].core = Object.assign({}, r.properties[0].core, { address: '510 Deal Lake Drive', unit: null });
+      d.output = { via: 'added', name: 'Flyer.pdf', files: [{ id: 'FLY' + LOW, name: 'Flyer.pdf' }] }; d.outputs = [{ via: 'helper', name: SH, path: 'Showsheet/' + SH }, d.output];
+      x = await go(OPS, { rows: r }, ONE([F('FLY', 'Flyer.pdf'), F('OURS', SH)])); await x.press();
+      check('ops: one that moves unless somebody changed it is said apart', /This moves to ArchiveFlyer\.pdfThis moves too, unless it was changed by hand since it was madeShowsheet - 510 Deal Lake Drive - 2026-10-01\.pdf/.test(await x.sheet()), true); await x.ctx.close(); }
     x = await go(OPS, { rows: none(), sheet: true });
     check('ops: one made by hand, never marked: no Make, and a way to ask', [await x.page.$$eval('[data-build]', e => e.length), await x.page.$$eval('#kitCard [data-kit="showsheet"] [data-ask-for]', e => e.map(b => b.textContent))], [0, ['Ask for a change']]); await x.ctx.close();
     const seen = [];

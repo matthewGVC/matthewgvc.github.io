@@ -104,7 +104,7 @@
       if (d !== undefined) check.push({ tool: tool, label: p[2], at: d });
     });
     var differ = W.activeMatch(row.match).some(function (x) { return x.code === 'M3'; });
-    var unread = !!at && !o.withDev && (!!o.docsUnread || (!seen && !o.pending));
+    var unread = !!at && !o.withDev && (!!o.docsUnread || !!o.failed || (!seen && !o.pending));
     if (!old.length && !check.length && !unread && !differ) return null;
     var from = (row.milestones || {}).listedOn;
     return { at: at, old: old, check: check, unread: unread, lastNight: !!at && !o.withDev && !o.live && !o.pending && seen, differ: differ,

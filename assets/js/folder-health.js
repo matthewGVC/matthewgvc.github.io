@@ -90,7 +90,7 @@
   // (and says when its date is Google's, not G:'s: GVC_STALE never compares the two clocks)
   function withUrl(f, c) { if (/^https:\/\/drive\.google\.com\//.test(c.url || '')) f.url = c.url; if (c.clock === 'google') f.clock = 'google'; return f; }
   function ms(v) { var t = typeof v === 'number' ? v : Date.parse(v); return isNaN(t) ? 0 : t; }
-  function fmt(v) { return WD().date(new Date(ms(v)).toISOString()); }
+  function fmt(v) { return WD().date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms(v)))); }   // New York's day, wherever it is read
   function folderKey(name) {
     var n = low(name).trim();
     if (USABLE[RULES.photoSet(n)]) return 'photos';

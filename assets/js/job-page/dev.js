@@ -36,7 +36,7 @@
 
   /* what one entry says: its day (or that it is under way, and the newest sign of it: never a start, which no source gives) and where it came from */
   function wordsOf(W, x, owner) {
-    if (x.off) return { w: '', sub: owner ? ['Turned down' + (x.by ? ' by ' + x.by : '') + (x.at ? ', ' + W.fmtDay(String(x.at).slice(0, 10)) : '')] : [] };
+    if (x.off) return { w: '', sub: owner ? ['Turned down' + (x.by ? ' by ' + x.by : '') + (x.at ? ', ' + W.fmtDay(/^\d{4}-\d\d-\d\d$/.test(x.at) ? x.at : W.apptOf({ starts_at: x.at, market: 'NYC', all_day: true }).day) : '')] : [] };
     var w = x.inProgress ? 'in progress'
       : x.on ? (x.approx ? 'about ' : '') + W.fmtDay(x.on) + (x.done ? '' : ' (planned)') : x.done ? 'done' : '';
     var sub = [];

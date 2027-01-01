@@ -23,7 +23,7 @@
   function changedAfter(ctx, f, on) {
     if (!f || !f.modified || !(nyDay(f.modified) > on)) return false;
     if (f.clock !== 'google') return true;
-    var same = (((ctx.row.scan || {}).pieces || {}).video || []).filter(function (x) { return x && x.name === f.name; });
+    var same = (((ctx.row.scan || {}).pieces || {}).video || []).filter(function (x) { return x && x.name === f.name && !x.archived; });
     return same.length === 1 && !!same[0].modified && nyDay(same[0].modified) > on;
   }
   function nyDay(v) { return global.GVC_WS.apptOf({ starts_at: v, market: 'NYC', all_day: true }).day; }
@@ -90,7 +90,7 @@
     if (!on(ctx)) return;
     var row = ctx.row, same = S.id === row.id;
     if (same && S.row === row) return;   // a redraw paints what is known; a reload brings a new row, and asks again
-    S = { id: row.id, row: row, shoots: same ? S.shoots : null, saved: same ? S.saved : null, read: same && S.read, form: same ? S.form : null, msg: same ? S.msg : '', busy: same && S.busy, seen: same ? S.seen : null, was: same ? S.was : null };
+    S = { id: row.id, row: row, shoots: same ? S.shoots : null, saved: same ? S.saved : null, read: same && S.read, form: same ? S.form : null, msg: same ? S.msg : '', busy: same && S.busy, seen: same ? S.seen : null, was: same ? S.was : null, maybe: same ? S.maybe : null };
     var P = global.GVC_PROPS, id = encodeURIComponent(row.id), from = wrote;
     // each lands on its own: one that is slow or fails never holds the other back
     var landed = function () { if (S.form) paintShoots(); else paint(); };   // somebody is typing: only the other row is drawn
@@ -109,10 +109,12 @@
   }
   function paintShoots() { var h = doc.querySelector('[data-slot="vl-photos"]'); if (h) h.innerHTML = inner(now, 'photos'); }
 
+  /* no word back: it may have been saved. Said no to, or never sent, is not that */
+  function lost(e) { return !(e && (e.signIn || e.unsent || (e.status && e.status < 500))); }
   function held(v) { v = v || {}; return { footage: v.footage || '', note: v.note || '', who: v.ok_by || '', day: v.ok_on || '' }; }
   function open() {
     var v = S.saved || {};
-    S.form = held(v); S.was = held(v); S.seen = v.updated_at || null; S.msg = '';
+    S.form = held(v); S.was = held(v); S.seen = v.updated_at || null; S.msg = ''; S.maybe = null;
     paint('#vlFootage');
   }
   function save(ctx) {
@@ -120,9 +122,20 @@
     if (S.busy || preview(ctx)) return;
     if (!f.who !== !f.day) { S.msg = f.who ? 'Pick the day they OK\'d it.' : 'Pick who OK\'d it, or clear the day.'; paint(f.who ? '#vlDay' : '#vlWho'); return; }
     S.busy = true; S.msg = ''; wrote++; paint();
-    global.GVC_PROPS.call('/rest/v1/rpc/set_job_video', { method: 'POST', body: JSON.stringify({ p_property: ctx.row.id, p_footage: f.footage.trim() || null, p_note: f.note.trim() || null, p_ok_by: f.who || null, p_ok_on: f.day || null, p_seen: S.seen }) }).then(function (r) {
+    var sent = { footage: f.footage.trim(), note: f.note.trim(), who: f.who, day: f.day }, unheard = false;
+    var send = function () {
+      return JP.drive.timed(global.GVC_PROPS.call('/rest/v1/rpc/set_job_video', { method: 'POST', body: JSON.stringify({ p_property: ctx.row.id, p_footage: sent.footage || null, p_note: sent.note || null, p_ok_by: sent.who || null, p_ok_on: sent.day || null, p_seen: S.seen }) }));
+    };
+    // no answer: it is sent once more, as saying what is there already is no clash (0087)
+    send().then(null, function (e) { if (!lost(e) || S.id !== mine.id) throw e; unheard = true; return send(); }).then(function (r) {
+      // what is there is our own, from the try before whose answer never came: that is no one else's change
+      var ours = r && !r.ok && S.maybe && JSON.stringify(held(r.row)) === JSON.stringify(S.maybe);
+      if (!ours || S.id !== mine.id) return r;
+      S.seen = (r.row || {}).updated_at || null; S.was = held(r.row); S.maybe = null;
+      return send();
+    }).then(function (r) {
       if (S.id !== mine.id) return;
-      S.busy = false; S.saved = r.row || null;
+      S.busy = false; S.saved = r.row || null; S.maybe = null;
       if (r.ok) { S.form = null; paint('#vlOpenForm'); return; }
       // theirs is said in words. What was typed stays; what wasn't touched becomes theirs, so a second Save takes nothing of theirs away unseen
       S.seen = (r.row || {}).updated_at || null;
@@ -136,6 +149,10 @@
     }, function (e) {
       if (S.id !== mine.id) return;
       var m = String((e && e.message) || '');
+      if ((unheard || lost(e)) && !/not allowed|bad value/.test(m)) {
+        S.busy = false; S.maybe = sent; S.msg = 'No answer came back, so it may have saved. What you typed is still here: press Save again to make sure.';
+        paint('#vlSave'); return;
+      }
       S.busy = false; S.msg = /not allowed/.test(m) ? 'You can\'t change this on this listing.' : /bad value/.test(m) ? 'Something in it couldn\'t be saved. The day must be in the past year and not ahead.' : 'It didn\'t save. What you typed is still here: try again.';
       paint('#vlSave');
     });
@@ -147,7 +164,7 @@
   doc.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('.vl button');
     if (!b || !now || b.disabled) return;
-    if (b.id === 'vlOpenForm') open(); else if (b.id === 'vlShut') { S.form = null; S.msg = ''; paint('#vlOpenForm'); } else if (b.id === 'vlSave') save(now);
+    if (b.id === 'vlOpenForm') open(); else if (b.id === 'vlShut') { S.form = null; S.msg = ''; paint('#vlOpenForm'); if (S.maybe) { S.maybe = null; S.row = null; wire(now); } /* it may have saved: read again */ } else if (b.id === 'vlSave') save(now);
   });
 
   JP.videoLine = { tail: tail, drawn: drawn, wire: wire };

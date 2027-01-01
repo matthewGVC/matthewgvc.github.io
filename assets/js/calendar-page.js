@@ -56,7 +56,11 @@
     var p = key.split('-');
     return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(Date.UTC(+p[0], +p[1] - 1, +p[2]));
   }
-  function shortDay(iso) { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' }).format(new Date(iso)); }
+  /* the year only when it isn't this one */
+  function shortDay(iso) {
+    var d = new Date(iso), part = function (x, o) { return new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: 'America/New_York' }, o)).format(x); };
+    return part(d, part(d, { year: 'numeric' }) === part(new Date(), { year: 'numeric' }) ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  }
 
   /* ---------- who is signed in ---------- */
   var ident = null;
@@ -470,7 +474,7 @@
     return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '" data-key="' + esc(e.event_key) + '">' +
       '<div class="cal-main"><div class="cal-time">' + esc(when(e)) + '</div>' +
       '<div class="cal-what"><button class="cal-t" type="button" data-tog aria-expanded="' + on + '"><span class="cal-ttl" data-words="raw">' + esc(e.title) + '</span></button>' +
-      '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + (isMeeting(e) ? '' : '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>') + where +
+      '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Canceled</span>' : '') + (isMeeting(e) ? '' : '<span class="chip made">' + esc(GVC_WORDS.kind(e.kind)) + '</span>') + where +
       (d && !GVC_CAL.joinLabel(e.location) ? '' : locHtml(e)) + '</div></div>' +   // a linked listing already says where; only a meeting link adds to it
       '<div class="cal-side">' + agents + '<button class="cal-n' + (count ? '' : ' zero') + '" type="button" data-tog aria-expanded="' + on + '" aria-label="Feedback: ' + count + '"><i class="ph ph-chat-text" aria-hidden="true"></i>' + (count || '') + '</button></div></div>' +
       '<div class="cal-more"' + (on ? '' : ' hidden') + '>' + (on ? GVC_CAL.detailHtml(who, e, mine, d) : '') + '</div></li>';

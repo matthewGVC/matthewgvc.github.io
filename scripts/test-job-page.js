@@ -298,9 +298,13 @@ async function open(browser, opts) {
       writes.push('POST set_job_video ' + JSON.stringify(b));
       if (opts.videoSlow) await new Promise(ok => setTimeout(ok, 700));
       if (opts.videoDrop && !opts.videoDropped) { opts.videoDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
+      if (opts.videoHang) return;   // it never answers
       if (opts.videoTheirs && !opts.videoTold) { opts.videoTold = true; T.job_video = [opts.videoTheirs]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, row: opts.videoTheirs }) }); }
       const row = b.p_footage || b.p_note || b.p_ok_by ? { property_id: b.p_property, footage: b.p_footage, note: b.p_note, ok_by: b.p_ok_by, ok_on: b.p_ok_on, ok_noted_by: b.p_ok_by ? 'XX' : null, updated_at: new Date().toISOString() } : null;
-      T.job_video = row ? [row] : [];
+      const same = was && row && ['footage', 'note', 'ok_by', 'ok_on'].every(k => (was[k] || null) === (row[k] || null));   // saying what is there already is no clash (0087)
+      if (opts.videoLost !== undefined && was && !same && b.p_seen !== was.updated_at) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, row: was }) });
+      T.job_video = row ? [same ? was : row] : [];
+      if (opts.videoLost > 0) { opts.videoLost--; return r.abort(); }   // saved, and the answer is lost
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, row: row, was: was }) });
     }
     if (table === 'save_job') {
@@ -2511,7 +2515,7 @@ function part(n) {
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);
   check('showings: coming up first (soonest first), then past', await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), ['Coming up', 'Past', 'Removed from the calendar']);
   check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [DE - John]']);
-  check('showings: a cancelled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Cancelled', ['Katie Cook']]);
+  check('showings: a canceled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Canceled', ['Katie Cook']]);
   check('showings: the calendar\'s note and the workspace line sit under their date; text is as typed',
     await p.$$eval('#showingsCard .cal-row:last-child .cal-fbt', e => e.map(x => x.textContent)), ['Liked it; thinks the price is high.', 'Buyer asked about the board package [helper]']);
   check('showings: feedback on a date that left the calendar is under Removed from the calendar', await p.$$eval('#showingsGone .cal-fbt', e => e.map(x => x.textContent)), ['Feedback on a date that left the calendar [DE]']);
@@ -5779,8 +5783,10 @@ function part(n) {
     x = await go(MKT, rows({ job_video: [saved({ ok_on: ymd(NOW - 3 * 864e5) })] })); q = x.page;
     const claims = await q.evaluate(([after, before]) => { let c; const V = GVC_JP.videoLine, t = V.tail; V.tail = (ctx, ...a) => { c = ctx; return t(ctx, ...a); }; GVC_JP.redraw(); V.tail = t;
       const said = (name, scan, clock) => { c.row.scan.pieces.video[0].modified = scan; return /changed after that OK/.test(t(c, 'video', { name, modified: after, clock }).html); };
-      return [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)]; }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
-    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true]); await x.ctx.close();
+      const four = [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)], v = c.row.scan.pieces.video;
+      v.push({ name: 'Tour.mp4', path: 'Video/Archive/Tour.mp4', archived: true, modified: before });
+      return four.concat(said('Tour.mp4', after, 'google')); }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
+    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true, true]); await x.ctx.close();
 
     // the line drops, then somebody else got there first
     x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
@@ -5789,6 +5795,27 @@ function part(n) {
     x = await go(MKT, rows(), { videoTheirs: saved({ note: 'Theirs', footage: 'Their drive' }) }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
     check('video line: theirs is said, mine stays', [/It now says: footage, Their drive; note, Theirs; Jonathan Conlon OK'd it/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value), await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], [true, 'Mine', 'Their drive', 'jonathan-conlon']);
     await q.click('#vlShut'); check('video line: Cancel shows theirs', /Theirs/.test(await say(q, 'video')), true); await x.ctx.close();
+
+    // saved, but the answer is lost: it asks again by itself, and says so only when that gets no answer either; a word of your own is never called somebody else's
+    x = await go(MKT, rows(), { videoLost: 1 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: an answer lost once is asked for again, and it is saved', [/Mine/.test(await say(q, 'video')), await q.$$eval('#vlForm', e => e.length), sent(x).length], [true, 0, 2]); await x.ctx.close();
+    x = await go(MKT, rows(), { videoLost: 2 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: lost twice, it says it may have saved', [/it may have saved/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value)], [true, 'Mine']);
+    await q.fill('#vlNote', 'Mine, longer'); await q.click('#vlSave'); await settle(q);
+    check('video line: ...then another word on it is saved, and nobody else is blamed', [/Mine, longer/.test(await say(q, 'video')), await q.$$eval('#vlForm', e => e.length)], [true, 0]); await x.ctx.close();
+    x = await go(MKT, rows(), { videoLost: 2 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q); await q.click('#vlShut'); await settle(q);
+    check('video line: ...or Cancel reads what is there', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
+    x = await go(MKT, rows(), { videoHang: true, init: () => { window.GVC_JP_TIMEOUT_MS = 400; } }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave');
+    await q.waitForFunction(() => /may have saved/.test((document.querySelector('#vlForm [role="alert"]') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    check('video line: one that never answers gives the form back', [/may have saved/.test(await text(q, '#vlForm')), await q.$eval('#vlSave', e => e.disabled)], [true, false]); await x.ctx.close();
+
+    // the folder was moved: its photos, plan and video aren't "None yet", and an agent is told why
+    for (const [what, w, slim] of [['the owner', null, false], ['the listing\'s agent', AGENT, true]]) {
+      const r = rows(); r.properties[0].folder_state = 'broken'; r.properties[0].core.agentIds = ['katie-cook'];
+      x = await go(w, r); q = x.page;
+      check('moved folder, ' + what + ': the rows say so', [await q.$$eval('#kitCard .ln-v', e => e.map(n => n.textContent.trim()).filter(t => t === 'Folder moved').length > 1), /None yet/.test(await q.$$eval('#kitCard [data-kit="photos"], #kitCard [data-kit="floorplan"], #kitCard [data-kit="video"]', e => e.map(n => n.textContent).join(' '))), /moved or renamed, so its files can't be read here\.( Ask Matt to link it again\.)?$/.test(await text(q, '[data-moved]')), /Ask Matt/.test(await text(q, '[data-moved]')), x.errors], [true, false, true, slim, []]);
+      await x.ctx.close();
+    }
 
     // while it saves nothing can be typed or cancelled; View as saves nothing; a shoot from the last time it was listed isn't this one's
     x = await go(MKT, rows(), { videoSlow: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave');

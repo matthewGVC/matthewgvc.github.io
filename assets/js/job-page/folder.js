@@ -59,11 +59,12 @@
   }
   function day(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));   // a plain date is that day wherever the page is
-    if (m) return global.GVC_WORDS.date(m[0]);
+    var now = new Date().getFullYear();   // the year only when it isn't this one
+    if (m) return global.GVC_WORDS.date(m[0], { year: +m[1] !== now });
     var t = typeof v === 'number' ? v : Date.parse(v);
     if (isNaN(t)) return '';
     var d = new Date(t);
-    return global.GVC_WORDS.date(d);
+    return global.GVC_WORDS.date(d, { year: d.getFullYear() !== now });
   }
   function folder(ctx) {
     var r = ctx.row, key = r.drive_folder;
@@ -154,7 +155,7 @@
     }).catch(function (e) { if (tab) tab.close(); say(e.message); });
   }
   JP.drive = { FAIL: FAIL, ms: ms, timed: timed, mode: mode, folder: folder, forget: forget, link: link, gPath: gPath,
-    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs };
+    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs, justMade: justMade };
 
   /* ---------- the card ---------- */
   function stat(node) {

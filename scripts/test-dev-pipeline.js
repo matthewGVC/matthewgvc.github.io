@@ -57,7 +57,7 @@ check('window: nothing known, nothing said', w({}), '');
 const ago = h => new Date(NOW - h * 36e5).toISOString();
 check('stalled: read this morning', D.stalled([{ read_at: ago(8) }, { read_at: ago(500) }], NOW), null);
 check('stalled: exactly two days is not yet stalled', D.stalled([{ read_at: ago(48) }], NOW), null);
-check('stalled: over two days says since when (the newest read)', D.stalled([{ read_at: '2026-12-14T04:30:00Z' }, { read_at: '2026-12-10T04:30:00Z' }], NOW), { since: 'Dec 14' });
+check('stalled: over two days says since when (the newest read), by New York\'s day', D.stalled([{ read_at: '2026-12-14T04:30:00Z' }, { read_at: '2026-12-10T04:30:00Z' }], NOW), { since: 'Dec 13' });
 check('stalled: no lines, no rows with a read: nothing to say', [D.stalled([], NOW), D.stalled([{ read_at: null }], NOW)], [null, null]);
 
 /* two homes */

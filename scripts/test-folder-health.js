@@ -45,6 +45,8 @@ tree = d('x', [
 ]);
 r = H.health(tree, NYC);
 check('twoCurrent only', codes(r), ['twoCurrent']);
+check('twoCurrent goes by New York\'s day, not London\'s', /Dec 30 and Dec 31/.test(H.health(d('x', [f('details.docx'), d('Floorplan', [f('fp.pdf')]), d('Photos', [d('Edited', [f('a.jpg')])]),
+  d('ShowSheet', [f('A.pdf', '2026-12-31T02:00:00Z'), f('B.pdf', '2027-01-01T03:00:00Z')])]), NYC).notes.map(n => n.text).join(' ')), true);
 check('twoCurrent names the dates', /Sep 2 and Sep 14/.test(r.notes[0].text) && /ShowSheet\\/.test(r.notes[0].text), true);
 check('archived marked', r.pieces.showsheet.map((p) => [p.name, p.archived]).sort(), [['Old.pdf', true], ['Showsheet A.pdf', false], ['Showsheet B.pdf', false]]);
 

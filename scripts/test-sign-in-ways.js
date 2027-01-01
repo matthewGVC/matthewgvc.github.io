@@ -27,7 +27,7 @@ async function person(browser, o) {
   const s = Object.assign({ google: 'karl@gvcrealestateteam.com', invited: false, hold: false }, o), ctx = await browser.newContext(s.device), out = [], stored = [];
   const json = (r, body, status) => r.fulfill({ status: status || 200, contentType: 'application/json', body: JSON.stringify(body) });
   const who = r => decodeURIComponent(((r.request().headers().authorization || '').split('pass-')[1] || '').split('|')[0]);
-  const session = email => ({ access_token: 'pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
+  const session = email => ({ access_token: 'h.' + Buffer.from(JSON.stringify({ sub: 'u-' + email.split('@')[0], session_id: '00000000-aaaa-4bbb-8ccc-' + String(s.n + 1).padStart(12, '0') })).toString('base64url') + '.pass-' + encodeURIComponent(email) + '|' + (++s.n), refresh_token: 'r' + s.n, expires_in: 3600 });
   s.n = 0;
   await ctx.route('http://localhost:47610/**', r => r.abort());
   await ctx.route('**/rest/v1/**', r => {
@@ -170,6 +170,16 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       await b.evaluate(() => { GVC_PROPS.signOut(); }); await b.close(); check('the page closed straight after signing out: still ended on the server', await srv.hears(1), [KARL]);
       srv.close(); await me.ctx.close();
     },
+    async 'out with no connection, and the next page finishes it'() {
+      const me = await person(browser), srv = await outServer(), ended = []; let up = false; await srv.take(me.ctx);
+      await me.ctx.route('**/rest/v1/rpc/end_sign_in', r => { ended.push([up, JSON.parse(r.request().postData()).p_session, !!r.request().headers().authorization]); return up ? r.fulfill({ status: 204, body: '' }) : r.abort(); });
+      const a = await me.tab('/workspace/'); await google(a); await isIn(a); srv.close();
+      const id = await a.evaluate(() => { for (const k of Object.keys(localStorage)) { try { return JSON.parse(atob(JSON.parse(localStorage.getItem(k)).access_token.split('.')[1])).session_id; } catch (e) { /* not it */ } } return null; });
+      const gone = async f => { await Promise.all([a.waitForEvent('load', { timeout: 9000 }), f()]); await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); await a.waitForTimeout(300); return [await a.evaluate(() => GVC_PROPS.signedIn()), ended.splice(0), await a.evaluate(() => localStorage.getItem('gvc.signin.left'))]; };
+      check('no connection at all: out here, and only the id is kept', await gone(() => a.evaluate(() => { GVC_PROPS.signOut(); location.reload(); })), [false, [[false, id, false]], JSON.stringify([id])]);
+      up = true; check('the next page ends it, and keeps nothing', await gone(() => a.reload()), [false, [[true, id, false]], null]);
+      check('...once', await gone(() => a.reload()), [false, [], null]); await me.ctx.close();
+    },
     async 'the Sign out button'() {
       const me = await person(browser), srv = await outServer(); await srv.take(me.ctx); srv.wait = 800;   // slow, so a button that didn't wait is back long before it is heard
       const a = await me.tab('/workspace/'), said = []; let then = d => d.dismiss();
@@ -177,7 +187,7 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       const out = async () => { await google(a); await isIn(a); said.length = 0; await a.click('#wsMe'); await Promise.all([a.waitForEvent('load', { timeout: 9000 }), a.locator('#wsMenu button', { hasText: 'Sign out' }).click()]);
         await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); return [said.slice(), await a.evaluate(() => GVC_PROPS.signedIn()), srv.heard.splice(0)]; };   // what was heard by the time the page is back, so a button that didn't wait is caught
       check('the Sign out button: asked once, out, the server told, and nothing more said', await out(), [['?'], false, [KARL]]);
-      const TRY = "You're signed out on this device, but we couldn't confirm it with the sign-in service. Check the internet connection, then press OK to try again.\n\nCancel leaves it there. If this device isn't yours, tell Matt.";
+      const TRY = "You're signed out on this device, but we couldn't confirm it with the sign-in service. Check the internet connection, then press OK to try again.\n\nCancel leaves it for the next time the workspace is opened here. If this device isn't yours, tell Matt.";
       srv.status = 500; check('the server in trouble: out here, it says so, and Cancel leaves it', await out(), [['?', TRY], false, [KARL]]);
       then = d => { srv.status = 204; return d.accept(); }; check('OK tries again, and the server hears it', await out(), [['?', TRY], false, [KARL, KARL]]);
       srv.close(); await me.ctx.close();

@@ -20,15 +20,16 @@ const browser = o => {
     t.hear = e => t.ears.forEach(f => f(e)); tabs.push(t);
     const loc = { origin: u.origin, host: u.host, hostname: u.hostname, protocol: u.protocol, pathname: u.pathname, search: u.search, hash: u.hash, href: url, assign: x => { t.went = String(x); }, reload: () => {} };
     const w = { location: loc, history: { replaceState: (a, b, x) => { const n = new URL(x, u.origin); loc.pathname = n.pathname; loc.search = n.search; loc.hash = n.hash; t.addr = x; } }, navigator: {}, console,
-      localStorage: store(all, t), sessionStorage: store(t.session), URL, URLSearchParams, setTimeout, clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, Promise, Date, JSON,
+      localStorage: store(all, t), sessionStorage: store(t.session), URL, URLSearchParams, setTimeout, clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, atob: globalThis.atob, Promise, Date, JSON,
       addEventListener: (k, f) => { if (k === 'storage') t.ears.push(f); },
-      fetch: async (x, i) => { t.calls.push([String(x), i || {}]); const j = t.answer ? t.answer(String(x), i) : {}, st = j && j.http || 200; return { ok: st < 400, status: st, json: async () => j, text: async () => JSON.stringify(j), headers: { get: () => null } }; },
+      fetch: async (x, i) => { t.calls.push([String(x), i || {}]); const say = t.answer || (o && o.answer), j = (say ? await say(String(x), i) : {}), st = j && j.http || 200; return { ok: st < 400, status: st, json: async () => j, text: async () => JSON.stringify(j), headers: { get: () => null } }; },
       GVC_SUPABASE: { url: 'https://db.example', publishableKey: 'k', siteGoogleClient: 'c' } };
     if (o && o.none) { delete w.localStorage; Object.defineProperty(w, 'localStorage', { get() { throw new Error('SecurityError'); } }); }
     w.window = w; w.self = w; w.globalThis = w; vm.createContext(w); vm.runInContext(SRC, w);
     t.P = w.GVC_PROPS; t.loc = loc; return t;
   };
-  return { tab, all, kept: () => { const s = [...all.entries()].map(([k, v]) => { try { return JSON.parse(v).access_token; } catch (e) { return null; } }).filter(Boolean); return s[0] || null; } };
+  o = o || {};
+  return { tab, all, set answer(f) { o.answer = f; }, kept: () => { const s = [...all.entries()].map(([k, v]) => { try { return JSON.parse(v).access_token; } catch (e) { return null; } }).filter(Boolean); return s[0] || null; } };
 };
 const HOME = 'https://matthewgvc.github.io', TOK = a => '#access_token=' + a + '&refresh_token=r' + a + '&expires_in=3600&provider_token=drive-' + a + '&provider_refresh_token=pr-' + a;
 const back = t => new URL(t.went).searchParams.get('redirect_to');
@@ -147,6 +148,22 @@ const tick = () => new Promise(r => setTimeout(r, 20));
       check('a renewed pass is used for the next try, and kept nowhere', [first, await p.P.endRest(), p.calls.map(c => c[0].split('/v1/')[1].split('?')[0] + ' ' + (c[1].headers.authorization || '')), b.kept()], [false, true, ['token ', 'logout Bearer renewed', 'logout Bearer renewed'], null]);
     }
     { const b = browser(), t = b.tab(HOME + '/workspace/'); check('nobody signed in: nothing to tell', [await t.P.signOut(), t.calls.length], [true, 0]); }
+  }
+  {
+    // the request never got out, whatever the reason: the next page on this device ends it, by an id that signs nobody in
+    const ID = n => '0000000' + n + '-aaaa-4bbb-8ccc-dddddddddddd', JWT = n => 'h.' + Buffer.from(JSON.stringify({ sub: 'me', session_id: ID(n) })).toString('base64url') + '.s', L = 'gvc.signin.left';
+    const inAs = async (b, n) => { const t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const p = b.tab(back(t) + TOK(JWT(n))); await tick(); p.calls.length = 0; return p; };
+    const asked = t => t.calls.filter(c => /end_sign_in/.test(c[0])).map(c => [JSON.parse(c[1].body).p_session, 'authorization' in c[1].headers]);
+    const b = browser(), p = await inAs(b, 1); p.answer = () => new Promise(() => {}); p.P.signOut();
+    check('out, and nothing answers: the device keeps the id and nothing that signs in', [b.all.get(L), [...b.all.values()].some(v => /h\.|rh\./.test(v))], [JSON.stringify([ID(1)]), false]);
+    const next = b.tab(HOME + '/workspace/'); await tick(); check('the next page ends that one, as nobody, and forgets it', [asked(next), b.all.has(L), next.P.signedIn()], [[[ID(1), false]], false, false]);
+    const then = b.tab(HOME + '/workspace/'); await tick(); check('...once', asked(then), []);
+    const c = browser(), q = await inAs(c, 2); q.answer = () => ({}); await q.P.signOut(); check('heard the first time: nothing is kept', c.all.has(L), false);
+    const d = browser(), r = await inAs(d, 3); r.answer = () => ({ http: 500 }); await r.P.signOut(); d.answer = () => ({ http: 503 });
+    const sick = d.tab(HOME + '/workspace/'); await tick(); check('the next page isn\'t answered either: kept for the one after', [asked(sick).length, d.all.get(L)], [1, JSON.stringify([ID(3)])]);
+    d.answer = null; const other = await inAs(d, 4); check('somebody else signs in here: only the one left behind is ended, and they stay in', [d.all.has(L), other.P.signedIn(), d.kept() === JWT(4)], [false, true, true]);
+    const e = browser(); e.all.set(L, '["x", 7, "' + ID(5) + '"]'); const odd = e.tab(HOME + '/workspace/'); await tick(); check('what isn\'t an id is never sent', asked(odd), [[ID(5), false]]);
+    const f = browser(); f.all.set(L, '{'); check('a broken list: the page opens all the same', f.tab(HOME + '/workspace/').P.signedIn(), false);
   }
   {
     // another tab has renewed since, or signed in afresh: what the browser keeps is what is ended

@@ -133,19 +133,34 @@
   }
   /* Signed out here at once, whatever the server says. Resolves true once the server has ended that sign-in, or false when it couldn't be confirmed in a few
      seconds. What it couldn't end stays in this page's memory alone, and endRest() tries that again, touching nothing else: someone may have signed in since.
+     The sign-in's id, which signs nobody in, is kept on the device until then, so a page that never got its request out is finished by the next one (endLeft).
      The request outlives the page (keepalive); only a sign-in whose hour has run out, by the server's clock, needs the page to stay, as it is renewed first */
-  var unended = [];
+  var unended = [], LEFT = 'gvc.signin.left', LEFT_MAX = 10;
+  function idOf(s) { return String(claims(s).session_id || ''); }
+  function left() { try { var l = JSON.parse(global.localStorage.getItem(LEFT) || '[]'); return Array.isArray(l) ? l.filter(function (x) { return /^[0-9a-f-]{36}$/i.test(x); }) : []; } catch (e) { return []; } }
+  function keepLeft(id, on) {
+    if (!id) return;
+    var l = left().filter(function (x) { return x !== id; }); if (on) l.push(id);
+    try { if (l.length) global.localStorage.setItem(LEFT, JSON.stringify(l.slice(-LEFT_MAX))); else global.localStorage.removeItem(LEFT); } catch (e) { /* no storage: this page's own tries are all there is */ }
+  }
+  /* what an earlier page couldn't end, asked for by id (end_sign_in, migration 0080); only an answer takes it off the list */
+  function endLeft() {
+    return Promise.all(left().map(function (id) {
+      return ask('/rest/v1/rpc/end_sign_in', { method: 'POST', headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' }, body: JSON.stringify({ p_session: id }) }, 8000)
+        .then(function (r) { if (r.ok) keepLeft(id, false); }, function () { /* offline: the next page */ });
+    }));
+  }
   function signOut() {
     var mine = session, kept = loadSession(), ends = [kept || mine];
     if (mine && kept && mine.access_token !== kept.access_token && Date.now() < mine.expires_at) ends.push(mine);   // another tab signed in afresh since
-    ends.forEach(function (s) { if (s && s.access_token) unended.push({ at: s.access_token, rt: s.refresh_token, until: s.expires_at }); });
+    ends.forEach(function (s) { if (s && s.access_token) { unended.push({ at: s.access_token, rt: s.refresh_token, until: s.expires_at, id: idOf(s) }); keepLeft(idOf(s), true); } });
     forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
     return endRest();
   }
   function endRest() {
     return Promise.race([Promise.all(unended.map(function (s) {
-      return s.going = s.going || endOnServer(s).then(function (ok) { s.going = null; if (ok) unended = unended.filter(function (x) { return x !== s; }); return ok; });   // one that is on its way is waited for, never sent twice
+      return s.going = s.going || endOnServer(s).then(function (ok) { s.going = null; if (ok) { unended = unended.filter(function (x) { return x !== s; }); keepLeft(s.id, false); } return ok; });   // one that is on its way is waited for, never sent twice
     })), wait(4000)]).then(function (all) { return Array.isArray(all) && all.every(Boolean); });
   }
   var UNHEARD = 'You\'re signed out on this device, but we couldn\'t confirm it with the sign-in service.';
@@ -155,7 +170,7 @@
     return (again === true ? endRest() : signOut()).catch(function () { return false; }).then(function (heard) {
       if (heard) return back();
       global.document.documentElement.style.visibility = 'hidden';   // what was on the page isn't left showing behind the question
-      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it there. If this device isn\'t yours, tell Matt.') ? leave(true) : back(); });
+      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it for the next time the workspace is opened here. If this device isn\'t yours, tell Matt.') ? leave(true) : back(); });
     });
   }
   function endOnServer(s) {
@@ -316,6 +331,7 @@
   // a Drive pass that landed while its person was signing out is nobody's now
   try { if (!signedIn()) global.sessionStorage.removeItem('gvc.drive.web.token'); } catch (e) { /* no storage */ }
   try { takeGoogleReturn(); } catch (e) { /* not a page */ }
+  endLeft();
 
   /* Who is signed in: { email, name, initials, role } from the members table
      (migration 0004). For an account that isn't a member yet, the email
@@ -576,7 +592,8 @@
      The rows sit in this tab's own storage under the person's id and go with it, at sign-out too. Whatever goes wrong, the plain
      read is made instead. The path names its columns and has no offset. */
   var KEPT = 'gvc.kept.', KEPT_FOR = 12 * 3600 * 1000;
-  function whoIs(s) { try { return JSON.parse(global.atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub || ''; } catch (e) { return ''; } }
+  function claims(s) { try { return JSON.parse(global.atob(s.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))) || {}; } catch (e) { return {}; } }   // what a sign-in's pass says of itself
+  function whoIs(s) { return claims(s).sub || ''; }
   function keptAt(path) { return fresh().then(function (s) { var id = whoIs(s); return id ? KEPT + id + '.' + path : ''; }); }
   function readKept(k) {
     try { var x = JSON.parse(global.sessionStorage.getItem(k)); return x && Array.isArray(x.rows) && Math.abs(Date.now() - x.at) < KEPT_FOR ? x : null; } catch (e) { return null; }

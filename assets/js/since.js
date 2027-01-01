@@ -25,6 +25,7 @@
                           detail, new on the board, finished, and what changed on a home folded into it (never its stage).
                           A tick is news only when a person made it, or the day it happened is within 30 days before
                           the row: a late fill of an old day says nothing.
+     o.sees(key)           devLines: false for a milestone this person is never told about (GVC_SEES' seesMilestone).
      GVC_SINCE.byTime(a, b)  the order both kinds of line are drawn in, newest first.
      GVC_SINCE.fold(lines) → { top, rest, over }  three lines, then up to seventeen more behind
                           the fold; over = there were more than twenty.
@@ -184,7 +185,7 @@
       var g = { n: {}, at: {}, rentOnly: false }, seen = {}, price = false;
       var add = function (kind, at, n) { g.n[kind] = (g.n[kind] || 0) + (n || 1); if (!g.at[kind] || at > g.at[kind]) g.at[kind] = at; };
       // the milestones, and the phase they leave it in against the one before them
-      var hits = ticked(row.milestones, of('milestones')).sort(function (a, b) { return a.at - b.at; }), names = '', phase = '';
+      var hits = ticked(row.milestones, of('milestones')).filter(function (h) { return !o.sees || o.sees(h.key); }).sort(function (a, b) { return a.at - b.at; }), names = '', phase = '';
       if (hits.length) {
         hits.forEach(function (h) { add('done', h.at); });
         names = hits.length > 2 ? hits.length + ' milestones' : join(hits.map(function (h) { return labels[h.key] || '1 milestone'; }));

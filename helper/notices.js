@@ -64,11 +64,12 @@ async function told(req, read) {
   if ((m = /^\/tasks\/([^/]+)(\/(stories|addProject))?$/.exec(path))) {
     const gid = decodeURIComponent(m[1]);
     let n = await people(read, gid);
+    const own = n;
     if (n !== null && !m[2] && ('due_on' in data || 'start_on' in data)) {   // Asana may move the steps that wait on it
       try { const w = (await twice(read, '/tasks/' + m[1] + '/dependents?limit=100&opt_fields=followers.gid')) || []; n += w.reduce((s, t) => s + ((t && t.followers) || []).length, 0); }
       catch (e) { n = null; }
     }
-    return { gid, n };
+    return n === null && own ? { gid, n, least: own } : { gid, n };   // least: the ones that could be read, which still count
   }
   throw refuse('The app doesn\'t know who that change could tell, so nothing was sent');
 }
@@ -87,7 +88,7 @@ function press(what, o) {
       return;
     }
     if (left > 0) { left--; return; }
-    const t = await told(req, read), n = (t.n || 0) * (sum ? 1 : times) + (sum ? 0 : extra);
+    const t = await told(req, read), n = (t.n || t.least || 0) * (sum ? 1 : times) + (sum ? 0 : extra);
     if (sum + n > LIMIT) { log('a press, ' + what + ': refused, up to ' + (sum + n)); throw tooMany(sum + n); }
     if (!sum) left = times - 1;
     sum += n;

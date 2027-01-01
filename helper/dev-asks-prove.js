@@ -24,7 +24,7 @@ async function check(o) {
   async function ask(a, hide) {
     const row = Object.assign({ id: 'prove', status: 'waiting', asked_at: new Date().toISOString(), sent_at: null, task_gid: null, dev_project_id: null }, a), from = sent.length;
     const db = {
-      select: async (t, m, c, x) => (t === 'dev_asks' ? (x && x.where && ['waiting', 'working'].indexOf(row.status) !== -1 ? [Object.assign({}, row)] : []) :
+      select: async (t, m, c, x) => (t === 'members' ? [{ role: 'owner' }] : t === 'dev_asks' ? (x && x.where && ['waiting', 'working'].indexOf(row.status) !== -1 ? [Object.assign({}, row)] : []) :
         hide && t === 'dev_pipeline' ? [] : (await o.db.select(t, m, c, x)).map(d => (hide && t === 'dev_projects' ? Object.assign({}, d, { slug: 'hidden', facts: Object.assign({}, d.facts, { pipeline: null }) }) : d))),
       update: async (t, m, p) => { if (t !== 'dev_asks') return []; Object.assign(row, p); return [Object.assign({}, row)]; }, upsert: async () => []
     };

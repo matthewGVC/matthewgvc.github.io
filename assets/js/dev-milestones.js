@@ -154,8 +154,12 @@
   var started = function (e) { return !!(e && !e.off && (e.done || e.inProgress)); };
 
   function unitsNow(row) {
-    var u = (row && row.overview && row.overview.units) || null, f = (row && row.facts) || {}, n = Number(f.units);
+    var u = (row && row.overview && row.overview.units) || null, f = (row && row.facts) || {}, n = Number(f.units), own = u && u.own;
     if (!u) return null;
+    if (own) {   // new houses Elliman doesn't show, by their own stage
+      u = Object.assign({}, u, { listed: (+u.listed || 0) + (+own.listed || 0), contract: (+u.contract || 0) + (+own.contract || 0), sold: (+u.sold || 0) + (+own.sold || 0) });
+      u.left = Math.max(0, (+u.total || 0) - u.contract - u.sold);
+    }
     if (n > 0 && Math.floor(n) === n) {
       if (n === +u.total) return u;
       return Object.assign({}, u, { total: n, left: Math.max(0, n - (+u.contract || 0) - (+u.sold || 0)), offElliman: Math.max(0, n - (+u.seen || 0)) });

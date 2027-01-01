@@ -289,7 +289,7 @@
         if (l) { f.market = l.state; useLine(l); }
         // a link to a line that can't be used any more never opens an empty form without a word
         var far = lines.filter(function (x) { return x.asana_gid === q.get('line'); })[0];
-        lost = !q.get('line') || l ? '' : far ? 'That pipeline line is in ' + (F.marketName(far.state) || 'no state yet') + ', where a development can’t be started from here just now.' : !r[4] ? 'The pipeline couldn’t be read just now, so its line isn’t filled in. Reload the page to try again.' : 'That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.';
+        lost = !q.get('line') || l ? '' : far && !far.state ? 'That pipeline line has no state yet, so it can’t be started from here. Give it one in Asana first.' : far ? 'That pipeline line is in ' + F.marketName(far.state) + ', where you can’t start a development here.' : !r[4] ? 'The pipeline couldn’t be read just now, so its line isn’t filled in. Reload the page to try again.' : 'That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.';
         $('dsForm').hidden = false; $('dsIntro').hidden = false; paintForm();
       });
     }).then(null, function (e) { GVC_SKEL.done($('dsWait')); GVC_SHELL.couldntLoad({ host: $('gate'), hide: $('dsForm'), title: 'This page couldn’t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES', 'GVC_DEV_START', 'GVC_DEV_ASK', 'GVC_ADDR', 'GVC_PLACES', 'GVC_DEV_ADDRESSES'] }); $('gate').hidden = false; });

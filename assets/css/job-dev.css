@@ -129,7 +129,7 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
   .g-name a{display:block;padding:14px 0}
   .g-name:has(.st-tick){padding:0;gap:0;margin-left:-14px}
   .sl-n{gap:0}
-  .sl-n .st-tick{margin-left:-4px}
+  .sl-n .st-tick{margin-left:0}
   .g-one .g-name:has(.st-tick){margin-left:-14px}
   .st-tick{width:44px;height:44px;margin:0}
   .st-tick::before{width:18px;height:18px}

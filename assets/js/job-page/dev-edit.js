@@ -259,9 +259,9 @@
       if (mine.rows.some(function (x) { return x !== b && key !== 'add' && keyOf(x) === key && x.status === 'done' && Date.parse(x.done_at) > Date.parse(b.done_at); })) return redraw();   // a later save of the same step came back first: its dates stand
       if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
-      if (hasNow(b)) setDates(ctx, key, b.result);
+      if (hasNow(b)) { setDates(ctx, key, b.result); if (mine.open) unread(ctx, mine.open); }
       if (b.kind === 'dates') unfold(b);
-      redraw(); land(key, ok);
+      draw(redraw, hasNow(b)); land(key, ok);   // Asana's dates are on the other cards too
     });
   }
   /* a step's form that was only looked at has the dates as they are now; one that was typed in keeps what was typed */

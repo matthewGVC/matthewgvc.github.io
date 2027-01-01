@@ -234,6 +234,7 @@ function snapshotOf(t, prev, at) {
     if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
   }
   if (prev && prev.gid === t.gid && prev.nameAsk) out.nameAsk = prev.nameAsk;   // the "Fix the address" this listing has used: kept while it is the same task, so it is never used twice
+  if (prev && prev.gid === t.gid && prev.priceAsk) out.priceAsk = prev.priceAsk;   // the last price saved from the listing's page (price-write.js): the Errors page's M3 and M22 read it
   if (prev && prev.gid === t.gid) {
     const here = s => /TJ New Dev/i.test(String(s || '')), prep = s => /In Prep to List/i.test(String(s || ''));   // once it goes on, to Active say, the day is dropped: relisted later, it is no house being built
     const was = here(prev.section) || prev.wasNewDev === true;   // a read with no section in between must not lose where it came from

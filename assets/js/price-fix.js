@@ -156,8 +156,8 @@
   }
 
   var SAY = Object.assign({}, lib('FX').SAY, {
-    kind: 'Asana\'s Sale/Rent has changed. Reload the page and look again',
-    moved: 'its stage has changed in Asana. Reload the page and look again',
+    kind: 'Asana\'s Sale/Rent isn\'t what this page shows. Check it there',
+    moved: 'Asana has it at another stage now. Check it there',
     complete: 'the Asana task is marked complete. Change it in Asana'
   });
   var SAID = Object.assign({}, lib('FX').SAID, {

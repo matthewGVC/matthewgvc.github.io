@@ -73,6 +73,7 @@
    helper/stage-prove.js, helper/back-prove.js and helper/prep-prove.js (the proofs on the test listing) are the only other callers of writeStage.
 
    A listing's street and unit ("Fix the address", field 'name') are helper/address-write.js's: this file only queues, starts and says them.
+   An asking price and a contract price (fields 'price' and 'contract') are helper/price-write.js's in the same way.
 
    Start a listing (R6, migration 0044; docs/superpowers/plans/2026-12-18-2300-r6-born-in-the-workspace.md). This file holds the ONE
    place the desktop app creates anything in Asana: a listing's task, made only for a request the person asked for on the Start a
@@ -153,6 +154,8 @@ const GP = require('../assets/js/places.js');
 const ADDR = require('../assets/js/address-aliases.js');
 const AF = require('../assets/js/address-fix.js');
 const AD = require('./address-write.js');
+const PF = require('../assets/js/price-fix.js');
+const PW = require('./price-write.js');
 const { findField, valueOf, keptFields } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
@@ -357,7 +360,7 @@ const anyStageOn = sw => !!sw && (sw.on === true || MORE_MARKETS.some(m => stage
 function stageSwitchFile(home) { return path.join(home || require('./config.js').home(), 'stage-write.json'); }
 function stageWord(sw) { return sw && sw.on === true ? (sw.back === true ? 'on+back' : 'on') : 'off'; }
 /* the queue's read: only the workspace's field edits, stage rows only while the stage switch is on in some market (each is then held to its own), fix rows (R9) only while theirs is */
-function queueFilter(sw, fix, step, name) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : [], step && step.on === true ? [STEP.FIELD] : [], name && name.on === true ? [AF.FIELD] : []).join(',') + ')'; }
+function queueFilter(sw, fix, step, name, price) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : [], step && step.on === true ? [STEP.FIELD] : [], name && name.on === true ? [AF.FIELD] : [], price && price.on === true ? PW.KINDS : []).join(',') + ')'; }
 
 /* every reason a stage row can store. The job page shows it after "Asana could not be updated: ", so each starts
    lower-case (or with "Asana"), ends without a full stop and uses no word of the workspace's insides. The page reads
@@ -900,7 +903,15 @@ async function writeWaiting(o) {
   } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   const nameSw = AD.readNameSwitch(fixFile);
   await AD.sayNameSwitch(db, nameSw, clock(), o.nameState || AD.STATE);
-  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw, nameSw)].concat(await NT.holding(db) ? [NT_PEOPLE] : []) });
+  // an asking price and a contract price (price-write.js): the same three
+  if (!idle) try {
+    for (const k of PW.KINDS) failed += await AD.failOldNameRows(db, clock(), k);
+    const h = await PW.finishHalfDonePrices(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED, sent, log: o.log || console.log });
+    done += h.done; failed += h.failed;
+  } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
+  const priceSw = AD.readNameSwitch(fixFile, 'prices');
+  await AD.sayNameSwitch(db, priceSw, clock(), o.priceState || PW.STATE, PF.KIND);
+  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw, nameSw, priceSw)].concat(await NT.holding(db) ? [NT_PEOPLE] : []) });
   // who is asking (notices.js): the fields a person saved in one go are one press; the app's own row may have to wait
   const same = (a, b) => a.task_gid === b.task_gid && a.asked_at === b.asked_at && a.asked_by === b.asked_by && a.field !== 'stage' && b.field !== 'stage', presses = [];
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
@@ -911,6 +922,10 @@ async function writeWaiting(o) {
     if (l && l.from !== l.to) {
       let p; try { p = ((await db.select('properties', { id: w.property_id }, 'id,market,asana', { limit: 1 })) || [])[0]; } catch (e) { return null; }
       return NT.press('a change', { extra: MK.listedSteps(p) });
+    }
+    if (PW.KINDS.indexOf(w.field) !== -1) {   // Asana's price change steps come with a Current Price, at any stage (markets.js priceSteps)
+      let p; try { p = ((await db.select('properties', { id: w.property_id }, 'id,market', { limit: 1 })) || [])[0]; } catch (e) { return null; }
+      return NT.press('a price', { extra: w.field === PF.ASKING && w.value && w.value.field === 'current' ? MK.priceSteps(p) : 0 });
     }
     let p = presses.find(x => same(x.w, w));
     if (!p) {
@@ -944,6 +959,14 @@ async function writeWaiting(o) {
       if (!now_.on) continue;
       const got = await AD.runNameRow(w, { db, call: NT.telling(fixCall, tells), clock, sw: now_, listings: listingsOf(o.cfg), sent, log: o.log || console.log, fullReason,
         countFile: path.join(home || require('./config.js').home(), 'name-write-count.json') });
+      if (got === 'done') done++; else if (got === 'failed') failed++;
+      continue;
+    }
+    if (PW.KINDS.indexOf(w.field) !== -1) {
+      const now_ = AD.readNameSwitch(fixFile, 'prices');   // read again before each row
+      if (!now_.on) continue;
+      const got = await PW.runPriceRow(w, { db, call: NT.telling(fixCall, tells), clock, sw: now_, listings: listingsOf(o.cfg), sent, log: o.log || console.log,
+        countFile: path.join(home || require('./config.js').home(), 'price-write-count.json') });
       if (got === 'done') done++; else if (got === 'failed') failed++;
       continue;
     }
@@ -1749,7 +1772,7 @@ async function syncOneTask(o) {
 }
 
 module.exports = { stillMay, NT_PEOPLE, accountOf, writeWaiting, asanaCall, lastLook, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, sayStepSwitch, STEP_DAILY,
-  writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
+  writeStage, prepOptions, storeWhy, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch, sayPitchSwitch, pitchOn, forwardWord, sayForwardSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,
   creatorCaller, projectMaker, createListingTask, checkBefore, buildCreate, readProject, syncOneTask, makeBudget, addressPattern, taskNameOf, nameReads, optionGid, hasTown, sharedSay, townSay, START_SAY, START_DAILY, CREATE_FIELDS, CHOICE_FIELDS, POINT_FIELD, PITCH_FIELD };

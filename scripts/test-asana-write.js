@@ -401,7 +401,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     for (const json of offs) { const x = stageAsana({}), r = await run(x, [stageRow('lost')], json); offOut.push([r.res, r.row.status, x.calls.length, r.d.log.length]); }
     check('queue: off, a missing file and each malformed file: no call to Asana and no claim', offOut.filter(x => JSON.stringify(x) !== JSON.stringify([{ done: 0, failed: 0 }, 'waiting', 0, 0])), []);
     a = stageAsana({});
-    let r = await run(a, [stageRow('lost'), { id: 'z1', status: 'waiting', task_gid: 't1', field: 'price', asana_field: '📍 Zip', value: '1' }], undefined);
+    let r = await run(a, [stageRow('lost'), { id: 'z1', status: 'waiting', task_gid: 't1', field: 'made-up', asana_field: '📍 Zip', value: '1' }], undefined);
     check('queue: off: the read asks only for the workspace\'s field keys; a row of any other field is never claimed', [r.d.reads.filter(x => x[0] === 'asana_writes' && x[1].status === 'waiting' && !x[1].field).map(x => x[2]), r.d.rows.map(x => x.status)],
       [[['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)']], ['waiting', 'waiting']]);
     r = await run(stageAsana({}), [stageRow('lost')], ON);

@@ -25,6 +25,7 @@ const ALLOWED = [
   'supabase/migrations/0057_deal_address_fixes.sql',  // the addresses put right by hand: the table, not the addresses
   'supabase/migrations/0067_agents_from.sql',        // whether an agent's name came from the MLS, and the same rebuild with that column
   'supabase/migrations/0083_client_deals.sql',       // deals under way for our buyers and tenants: who reads which, and whose each one is
+  'supabase/migrations/0088_prices.sql',             // who may read a contract price asked for: the same people, and no deal table is read
   'assets/js/client-deals-card.js',                  // an agent's own, on their Overview: the one reader there
   'supabase/migrations/0069_mark_taken_off.sql',   // a mark taken off is remembered
   'supabase/migrations/0066_whole_deal_records.sql',   // the mark kept on a record set aside, and the import's one write

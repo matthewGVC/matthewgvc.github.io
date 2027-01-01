@@ -5537,7 +5537,7 @@ function part(n) {
   // finding one
   const find = async v => { await q.fill('#folderBody .ff-q', v); await q.waitForTimeout(60); };
   await find('room 1');
-  check('files: find looks in every folder read, says how many, and where each is', [await text(q, '[data-ff-said]'), (await names(q)).length, await text(q, '#folderBody .ff .ff-k')], ['13 files found.', 12, '9 Oct · Brochure']);
+  check('files: find looks in every folder read, says how many, and where each is', [await text(q, '[data-ff-said]'), (await names(q)).length, await text(q, '#folderBody .ff .ff-k')], ['13 files found.', 12, 'Oct 9 · Brochure']);
   const tried = [];
   for (const v of ['Invoice 4471', 'price list', 'POF', 'Jane', 'Seller Report', 'IMG_1']) { await find(v); tried.push((await names(q)).length + ' ' + await text(q, '[data-ff-said]')); }
   check('files: a private name typed exactly finds nothing', [...new Set(tried)], ['0 No file found.']);

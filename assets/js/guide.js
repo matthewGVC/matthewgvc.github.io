@@ -90,8 +90,6 @@
   /* the team's other how-tos, each where it is kept. This file is public: a document that opens for anyone with its link is
      never linked here, only the private folder it sits in. who: the views of who-sees.js that are shown the line (none = all) */
   var HOWTOS = [
-    { id: 'open-house', name: 'Open house playbook', where: 'Drive', url: 'https://drive.google.com/file/d/1rxvHaLmjg1jBwbGw8Y3TkA42a8wqTjoK/view',
-      what: 'Every piece an open house needs, who approves it and when to start it. Written from 619 Bradley Ave, November 2026.' },
     { id: 'upload', name: 'Putting photos and files in Drive', where: 'Drive', url: 'https://docs.google.com/document/d/1Jz-p2UiJRrkl7ia2xUsp9422TviUn_D08qAmEVFOhoY/view',
       what: 'Step by step, for anyone new to shared drives. Written in 2024.' },
     { id: 'new-person', name: 'Setting up a new person', where: 'Drive folder', url: 'https://drive.google.com/drive/folders/1mjECx_yNG2yVA1Tv3DC56TNkxwJYizUq',
@@ -168,8 +166,9 @@
   }
 
   function howtosHtml(view) {
-    return '<article class="card gcard" id="how-tos"><div class="card-h"><div><h2>Other how-tos</h2><p>Kept in Drive and Asana.</p></div></div><ul class="ghow">' +
-      howtosFor(view).map(function (h) { return '<li><a class="link" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.name) + '</a><span class="chip">' + esc(h.where) + '</span><p>' + esc(h.what) + '</p></li>'; }).join('') + '</ul></article>';
+    var list = howtosFor(view), asana = list.some(function (h) { return h.where === 'Asana'; });
+    return '<article class="card gcard" id="how-tos"><div class="card-h"><div><h2>Other how-tos</h2><p>Kept in Drive' + (asana ? ' and Asana' : '') + '.</p></div></div><ul class="ghow">' +
+      list.map(function (h) { return '<li><a class="link" href="' + esc(h.url) + '" target="_blank" rel="noopener">' + esc(h.name) + '</a><span class="chip">' + esc(h.where) + '</span><p>' + esc(h.what) + '</p></li>'; }).join('') + '</ul></article>';
   }
 
   function render(el, view) {

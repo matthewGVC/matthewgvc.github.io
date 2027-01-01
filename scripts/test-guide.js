@@ -122,8 +122,8 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
   /* signed in: eight cards */
   t = await open(browser);
   check('cards render, in order: the other how-tos, the shared rules, then one each', await t.page.$$eval('.gcard', n => n.map(e => e.id)), ['how-tos', 'every-job'].concat(IDS));
-  check('the how-tos: a name, where it is kept and what it says, each opening in a new tab', await t.page.$$eval('#how-tos li', n => n.map(e => [e.querySelector('a').textContent, e.querySelector('a').target, e.querySelector('a').rel, e.querySelector('.chip').textContent, e.querySelector('p').textContent.length > 20])),
-    G.HOWTOS.map(h => [h.name, '_blank', 'noopener', h.where, true]));
+  check('the how-tos: a name, where it is kept and what it says, each opening in a new tab', await t.page.$$eval('#how-tos li', n => n.map(e => [e.querySelector('a').textContent, e.querySelector('a').getAttribute('href'), e.querySelector('a').target, e.querySelector('a').rel, e.querySelector('.chip').textContent, e.querySelector('p').textContent.length > 20])),
+    G.HOWTOS.map(h => [h.name, h.url, '_blank', 'noopener', h.where, true]));
   const common = await t.page.$$eval('#every-job .grules li', n => n.map(e => e.textContent));
   check('the shared rules are said once, on their own card, and on no place card',
     [common.length, await t.page.$$eval('.gcard:not(#every-job):not(#how-tos) .grules li', (n, c) => n.filter(e => c.indexOf(e.textContent) !== -1).length, common)], [5, 0]);

@@ -179,7 +179,7 @@
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
-  function fresh(row) { return { row: row, at: 0, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
+  function fresh(row) { return { row: row, at: 0, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', dayYear: 0, forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
 
   function SM() { return global.GVC_STAGE_MOVES; }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -433,7 +433,7 @@
       var next = st.asking === 'to-prep' && JP.folder && JP.folder.freshNext && JP.folder.freshNext(ctx);
       return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' + (isForward(st.asking) ? bothHtml(ctx, st.asking) + dayHtml(ctx, st.asking) : '') +
         (ofPitch(st.asking) ? '' : '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>') + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
-        '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
+        '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(st.dayYear ? 'Yes, that\'s the day' : wordOf(st.asking, ctx).yes) + '</button>' +
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
     }
     var list = listed(ctx), fwd = list.some(isForward), back = list.length && SM().of(list[0]).group === 'back';
@@ -532,7 +532,7 @@
     var over = d.getBoundingClientRect().bottom + 12 - card.getBoundingClientRect().bottom;
     if (over > 0) { st.grew = card.style.minHeight || ''; card.style.minHeight = Math.ceil(card.getBoundingClientRect().height + over) + 'px'; }
   }
-  function choose(ctx, move) { st.asking = move; st.dayMsg = ''; st.day = move && isForward(move) && SM().dateOf(move, ctx.row) ? firstDay(ctx, move) : null; }
+  function choose(ctx, move) { st.asking = move; st.dayMsg = ''; st.dayYear = 0; st.day = move && isForward(move) && SM().dateOf(move, ctx.row) ? firstDay(ctx, move) : null; }
   function openSheet(ctx, off) {
     var d = sheet(), btn = $('stageAskBtn');
     if (!d || d.open || st.busy) return;
@@ -591,6 +591,10 @@
       // Try again sends the same day and the same day seen: the date may be in Asana already, and is then left alone
       var name = SM().dateOf(move, ctx.row), old = again ? st.write || {} : null;
       if (!again && (st.dayMsg = dayWrong(ctx, move))) { fill(ctx, false); $('stageDay').focus(); return; }
+      // a year that may be a slip is asked about once: the same button then says yes. A double press is one press
+      if (!again && name && global.GVC_ASANA_FIX.yearOdd(SM().of(move).date, st.day, today()) && (!st.dayYear || Date.now() - st.dayYear < 600)) {
+        st.dayYear = st.dayYear || Date.now(); st.dayMsg = global.GVC_ASANA_FIX.yearAsk([[wordOf(move, ctx).day, st.day]]); fill(ctx, false); $('stageYes').focus(); return;
+      }
       body.p_on = !name ? null : again ? old.stage_on || null : st.day;
       body.p_from = !name ? null : again ? old.stage_from || null : heldDay(ctx, name);
     }
@@ -636,13 +640,13 @@
         if (b.id === 'stageSheetCancel' || b.id === 'stageNo') closeSheet();
         else if (b.id === 'stageYes') send(ctx, st.asking);
         else if (b.id === 'stageDates') { closeSheet(); JP.datesAsk.open(ctx, 'exclusiveOn'); }
-        else if (b.id === 'stageDayUse') { st.day = heldDay(ctx, SM().dateOf(st.asking, ctx.row)); st.dayMsg = ''; fill(ctx, false); $('stageDay').focus(); }
+        else if (b.id === 'stageDayUse') { st.day = heldDay(ctx, SM().dateOf(st.asking, ctx.row)); st.dayMsg = ''; st.dayYear = 0; fill(ctx, false); $('stageDay').focus(); }
         else if (b.hasAttribute('data-stage-move')) { choose(ctx, b.getAttribute('data-stage-move')); fill(ctx, true); }
       });
       // the day, as it is typed: only the words that depend on it are written again, never the box
       d.addEventListener('input', function (e) {
         if (e.target.id !== 'stageDay') return;
-        st.day = e.target.value; st.dayMsg = '';
+        st.day = e.target.value; st.dayMsg = ''; if (st.dayYear) { st.dayYear = 0; $('stageYes').textContent = wordOf(st.asking, ctx).yes; }
         $('stageDayMsg').textContent = ''; $('stageDayHint').innerHTML = hintHtml(ctx, st.asking); $('stageConfirmText').textContent = sayOf(ctx, st.asking); grow();
       });
       // Escape closes it (a modal's own Escape arrives as `cancel`); the arrow keys move between rows; Tab stays inside

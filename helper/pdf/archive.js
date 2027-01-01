@@ -1,7 +1,7 @@
 /* ============================================================
    ARCHIVE MOVE: only the current version stays at a piece folder's top (spec S18; D124, Matt 2026-11-02, kept 2026-12-31).
 
-     plan({ jobAbs, dir, keep, spec, outputs, allowed, before?, tool?, home? })   reads only
+     plan({ jobAbs, dir, keep, spec, outputs, allowed, before?, tool?, home?, seen? })   reads only
        → { move: [name], left: [{ name, why }] }
      archiveOld({ the same })
        → { moved: [{ from, to }], left: [{ name, why }] }   (paths relative to the job folder, '/')
@@ -22,6 +22,8 @@
    left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
    is tried again the next time; 'changed' (this piece's own file on such an address, not as the record has it) is a
    person's to move. One file that can't be moved never stops the others.
+   seen: [{ id, name }], the files the person was shown before they pressed (piece_requests.seen, 0079): only those move, known by Drive id, or by
+   name while a file has none. Any other that would have gone stays ('new'). Left out for the owner.
    Nothing is overwritten or deleted; a name already in Archive\ gets ' (2)'.
    ============================================================ */
 'use strict';
@@ -82,7 +84,10 @@ function plan(o) {
       else left.push({ name, why: 'changed' });
     } else if (st.mtimeMs < before) move.push(name);
   });
-  return { move, left };
+  if (!o.seen) return { move, left };
+  const ids = new Set(o.seen.map(f => f.id)), names = new Set(o.seen.map(f => String(f.name).toLowerCase()));
+  const shown = name => { const id = (o.idOf || idOf)(path.join(o.dir, name)); return id ? ids.has(id) : names.has(name.toLowerCase()); };
+  return { move: move.filter(shown), left: left.concat(move.filter(n => !shown(n)).map(name => ({ name, why: 'new' }))) };
 }
 
 function archiveOld(o) {

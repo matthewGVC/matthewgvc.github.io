@@ -60,6 +60,7 @@ function fakeDb(T, o) {
       return gone;
     },
     async rpc(name, args) {
+      if (name === 'may_make_piece_for') { calls.asked = (calls.asked || []).concat(args.p_request); return o.may === undefined ? true : o.may; }
       calls.rpc.push([name, JSON.parse(JSON.stringify(args))]);
       if (o.conflict) throw Object.assign(new Error('POST /rest/v1/rpc/save_piece_build failed (400): conflict'), { status: 400 });
       const req = T.piece_requests.find(r => r.id === args.p_request);
@@ -162,6 +163,50 @@ function fakeDb(T, o) {
     check('left: eight named, the rest counted, all said in the log', [g.out.left[0], g.out.left.length, g.out.leftMore, g.said.filter(m => /^not archived \(stuck\)/.test(m)).length], [{ name: 'Open file 0.ai', why: 'stuck' }, 8, 2, 8]);
     g = await make();
     check('left: once they can be moved they go, and nothing is said', ['left' in g.out, 'leftMore' in g.out, fs.readdirSync(sheets).filter(n => /Open file/.test(n))], [false, false, []]);
+  }
+
+  // showsheets for ops (0079): only the files the person was shown move; the asker is checked again
+  {
+    const JOB8 = 'GVC - New Jersey/1. Residential Sales/1. Resale/Deal/510 Deal Lake Drive', job8 = path.join(root, ...JOB8.split('/')), dir8 = path.join(job8, 'Showsheet'), was = new Date('2026-06-12T12:00:00Z');
+    const OWN = 'Showsheet - 510 Deal Lake Drive - 2026-06-01.pdf', PDFNAME = 'Showsheet - 510 Deal Lake Drive - 2026-10-29.pdf', ids = {};
+    const file = (name, id) => { const f = path.join(dir8, name); fs.mkdirSync(dir8, { recursive: true }); fs.writeFileSync(f, 'x ' + name); fs.utimesSync(f, was, was); if (id) ids[name] = id; return fs.statSync(f); };
+    const top = () => fs.readdirSync(dir8).filter(n => n !== 'Archive').sort(), old = () => { try { return fs.readdirSync(path.join(dir8, 'Archive')).sort(); } catch (e) { return []; } };
+    const fill = () => {
+      fs.rmSync(dir8, { recursive: true, force: true }); Object.keys(ids).forEach(k => delete ids[k]);
+      const own = file(OWN, 'own-id'); file('Showsheet final.pdf', 'hand-id'); file('Sheet.ai', null); file('passport.jpg', 'pass-id'); file('Offer.pdf', 'offer-id'); file('510 Deal Lake Drive flyer.pdf', 'added-id'); file('Notes.gdoc', 'doc-id');
+      return [{ via: 'helper', name: OWN, path: 'Showsheet/' + OWN, size: own.size, modified: own.mtime.toISOString() }, { via: 'added', name: '510 Deal Lake Drive flyer.pdf', path: 'x', files: [{ id: 'added-id', name: '510 Deal Lake Drive flyer.pdf' }] }];
+    };
+    const ALL8 = [['own-id', OWN], ['hand-id', 'Showsheet final.pdf'], ['ai-id-not-yet-known', 'Sheet.ai'], ['added-id', '510 Deal Lake Drive flyer.pdf'], ['doc-id', 'Notes']].map(x => ({ id: x[0], name: x[1] }));
+    const go = async (seen, o) => {
+      o = o || {}; const outputs = fill(); if (o.before) o.before();
+      const T8 = { properties: [{ id: 'd1', label: '510 Deal Lake Drive', market: 'NJ', core: { address: '510 Deal Lake Drive' }, drive_folder: JOB8 }], documents: [{ property_id: 'd1', tool: 'showsheet', version: 1, state: {}, output: outputs[0], outputs }],
+        piece_requests: [{ id: 's1', property_id: 'd1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z', seen }] };
+      const db8 = fakeDb(T8, { may: o.may }); let laid = 0;
+      await createBuilder({ db: db8, driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, idOf: abs => ids[path.basename(abs)] || null,
+        layPiece: async () => { laid++; return { state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }; }, render: async () => { if (o.during) o.during(); return { pdf: Buffer.from('%PDF'), pages: 1 }; }, driveLink: () => null }).runOne();
+      const r = T8.piece_requests[0], rec = db8.calls.rpc[0];
+      return { r, laid, asked: db8.calls.asked, out: rec && rec[1].p_output, top: top(), old: old() };
+    };
+    let g = await go(ALL8);
+    check('ops: what was shown moves (own by its record, by hand, added, a Google Doc; the design file by name as it has no id yet); paperwork and private stay, never named', [g.r.status, g.top, g.old, 'left' in g.out, g.asked],
+      ['done', ['Offer.pdf', PDFNAME, 'passport.jpg'], ['510 Deal Lake Drive flyer.pdf', 'Notes.gdoc', 'Sheet.ai', 'Showsheet final.pdf', OWN].sort(), false, ['s1']]);
+    const owner = await go(null);
+    check('the owner: the same move, with no list', [owner.r.status, owner.top, owner.old], [g.r.status, g.top, g.old]);
+    g = await go(ALL8, { before: () => file('Another.pdf', 'late-id') });
+    check('a file added after they looked: nothing laid out, made or moved, and it says so', [g.r.status, g.r.message, g.laid, g.old, g.top.length], ['failed', 'A file was added to the Showsheet folder after you looked. Look again, then press Make.', 0, [], 8]);
+    g = await go(ALL8.map(f => (f.id === 'hand-id' ? { id: 'another-id', name: f.name } : f)));
+    check('the same name but another file: not the one they saw', [g.r.status, g.laid, g.old], ['failed', 0, []]);
+    g = await go(ALL8, { during: () => file('Came in.pdf', 'late-id') });
+    check('one that turns up while it is made stays, and is said', [g.r.status, g.top, g.out.left, 'leftMore' in g.out], ['done', ['Came in.pdf', 'Offer.pdf', PDFNAME, 'passport.jpg'].sort(), [{ name: 'Came in.pdf', why: 'new' }], false]);
+    g = await go(ALL8, { before: () => { fs.renameSync(path.join(dir8, 'Showsheet final.pdf'), path.join(dir8, 'Client notes.pdf')); ids['Client notes.pdf'] = 'hand-id'; } });
+    check('renamed to something private since: it stays, unsaid', [g.r.status, g.top.indexOf('Client notes.pdf') !== -1, 'left' in g.out], ['done', true, false]);
+    g = await go([]); check('shown an empty folder, and there is something in it: nothing is made', [g.r.status, g.laid], ['failed', 0]);
+    g = await go(ALL8, { may: false });
+    check('whoever asked may not any more: nothing is made', [g.r.status, g.r.message, g.laid, g.old], ['failed', 'Whoever asked for this can\'t make it any more, so nothing was made.', 0, []]);
+    fs.rmSync(dir8, { recursive: true, force: true }); const T9 = { properties: [{ id: 'd1', label: 'x', market: 'NJ', core: { address: '510 Deal Lake Drive' }, drive_folder: JOB8 }], documents: [], piece_requests: [{ id: 's2', property_id: 'd1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z', seen: [] }] };
+    fs.mkdirSync(job8, { recursive: true });
+    await createBuilder({ db: fakeDb(T9), driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }), render: async () => ({ pdf: Buffer.from('%PDF'), pages: 1 }), driveLink: () => null }).runOne();
+    check('no folder yet: made, with the folder', [T9.piece_requests[0].status, top()], ['done', [PDFNAME]]);
   }
 
   // the piece saved elsewhere while the helper made it: the file is said, the request failed

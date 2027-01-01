@@ -8,7 +8,9 @@
      pieceRoute({ db, render, driveRoot, driveLink, today, sleep })
        → async (body, cfg) → { ok, path, name, size, modified, url, pages, archived, moved, left, leftMore, folderMade }
      jobFolderOf(row, root, noun)      → the job folder's absolute path, checked (or throws)
-     writePiece({ jobAbs, spec, row, file, doc, today, driveLink, sleep, linkMs })
+     wouldMove({ jobAbs, spec, tool, row, doc, seen })
+                                       → what the move below would do now (archive.js plan); reads only
+     writePiece({ jobAbs, spec, row, file, doc, today, driveLink, sleep, linkMs, seen })
                                        → the file written, the older one archived, its link
                                          (looked for once a second for linkMs, 10 s unless said)
 
@@ -27,8 +29,8 @@ const fs = require('fs'), path = require('path');
 const { isPaperworkFolder, hasPaperworkWord } = require('../assets/js/drive-rules.js');
 const { ROOTS, isDealPaperwork } = require('./backfill/snapshot.js');
 const { PIECES } = require('./pieces.js');
-const { pieceDir } = require('./pdf/piece-folder.js');
-const { archiveOld } = require('./pdf/archive.js');
+const { pieceDir, findPieceDir } = require('./pdf/piece-folder.js');
+const { plan, archiveOld } = require('./pdf/archive.js');
 const { insideJobPiece } = require('./pdf/guard.js');
 const { placeTrouble, realTrouble } = require('./drive-guard.js');
 const { savePdf } = require('./pdf/name.js');
@@ -120,6 +122,23 @@ function jobFolderOf(row, root, noun) {
   return jobAbs;
 }
 
+/* the address part of the piece's file name */
+function labelOf(o) {
+  const core = o.row.core || {};
+  return safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel((o.file || {}).label) || 'Job';
+}
+/* what archive.js is told, the same for the look beforehand and the move itself */
+function archiveArgs(o, dir) {
+  const core = o.row.core || {}, doc = o.doc || {};
+  return { jobAbs: o.jobAbs, dir, spec: o.spec, tool: o.tool, home: { address: core.address, unit: core.unit, label: labelOf(o) }, outputs: [doc.output].concat(doc.outputs || []),
+    allowed: n => labelAllowed(n, o.row.drive_folder), seen: o.seen || null, idOf: o.idOf };
+}
+function wouldMove(o) {
+  const dir = findPieceDir(o.jobAbs, o.spec);
+  if (!dir) return { dir: null, move: [], left: [] };
+  return Object.assign({ dir }, plan(Object.assign(archiveArgs(o, dir), { keep: path.join(dir, 'the new one'), before: Date.now() })));
+}
+
 /* A drawn piece written into its folder (never overwriting), every older file there moved into
    Archive\ (archive.js), and its Drive link looked up. file = { pdf, label? }; doc = the piece's record { output, outputs }. */
 async function writePiece(o) {
@@ -132,8 +151,7 @@ async function writePiece(o) {
   }
   const rel = abs => path.relative(jobAbs, abs).split(path.sep).join('/');
   if (rel(dir).split('/').some(s => isPaperworkFolder(s) || hasPaperworkWord(s))) throw fail(403, 'The workspace doesn\'t write into that folder.');
-  const core = o.row.core || {};
-  const label = safeLabel([core.address, core.unit].filter(Boolean).join(' ')) || safeLabel(o.row.label) || safeLabel(o.file.label) || 'Job';
+  const label = labelOf(o);
   if (!labelAllowed(label, o.row.drive_folder)) throw fail(403, 'The workspace doesn\'t write a file with that name.');
   const file = await savePdf(o.file.pdf, dir, spec.prefix, label, o.today(), spec.ext);
   if (!insideJobPiece(file, jobAbs, dir)) throw fail(500, 'The helper wrote somewhere it shouldn\'t have: ' + file);
@@ -143,10 +161,11 @@ async function writePiece(o) {
   // only the current version stays at the folder's top (D124); one that couldn't be moved is said (archive.js)
   let moved = [], left = [];
   try {
-    ({ moved, left } = archiveOld({ jobAbs, dir, keep: file, spec, tool: o.tool, home: { address: core.address, unit: core.unit, label }, outputs: [doc.output].concat(doc.outputs || []), allowed: n => labelAllowed(n, o.row.drive_folder) }));
+    ({ moved, left } = archiveOld(Object.assign(archiveArgs(o, dir), { keep: file })));
   } catch (e) { left = [{ name: null, why: 'unread' }]; }   // the folder couldn't be looked through: said, never swallowed
-  const leftMore = Math.max(0, left.length - MAX_LEFT);
-  left = left.slice(0, MAX_LEFT);
+  const late = left.filter(l => l.why === 'new'), rest = left.filter(l => l.why !== 'new');   // one that turned up during the make is nothing to tidy
+  const leftMore = Math.max(0, rest.length - MAX_LEFT);
+  left = rest.slice(0, MAX_LEFT).concat(late.slice(0, MAX_LEFT));
   const prev = doc.output && doc.output.via === 'helper' && doc.output.path ? String(doc.output.path).split(/[\\/]+/).pop().toLowerCase() : null;
   const gone = prev && moved.filter(m => m.from.split('/').pop().toLowerCase() === prev)[0], stays = prev && left.filter(l => l.name && l.name.toLowerCase() === prev)[0];
   const archived = gone || (stays ? { left: doc.output.path, why: stays.why } : null);
@@ -210,4 +229,4 @@ function pieceRoute(o) {
   };
 }
 
-module.exports = { pieceRoute, labelAllowed, safeLabel, jobFolderOf, writePiece, capped, fail, localDay, RENDER_MS };
+module.exports = { pieceRoute, labelAllowed, safeLabel, jobFolderOf, wouldMove, writePiece, capped, fail, localDay, RENDER_MS };

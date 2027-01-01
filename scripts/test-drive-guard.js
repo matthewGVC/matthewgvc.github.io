@@ -83,7 +83,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   unswap();
   const said = [], asked = { id: 'q1', property_id: 'p3', tool: 'showsheet', status: 'waiting', asked_at: '2026-11-02T11:00:00Z' };
   await require('../helper/piece-build.js').createBuilder({ driveRoot: root, siteBase: 'x', treeOf: () => ({}), layPiece: async () => ({ state: {}, builtFrom: {} }), render: async () => swap(), driveLink: () => null,
-    db: { select: async t => (t === 'piece_requests' ? (asked.status === 'waiting' ? [asked] : []) : db3.select(t)), rpc: async () => ({}), insert: async () => [],
+    db: { select: async t => (t === 'piece_requests' ? (asked.status === 'waiting' ? [asked] : []) : db3.select(t)), rpc: async n => (n === 'may_make_piece_for' ? true : {}), insert: async () => [],
       update: async (t, m, patch) => { said.push(patch); Object.assign(asked, patch); return [asked]; } } }).runAll();
   check('the queue: the same', [JSON.stringify(said).indexOf(SSDG_SAY) !== -1, fs.readdirSync(abs(there))], [true, []]);
   unswap();

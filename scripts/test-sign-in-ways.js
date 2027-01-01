@@ -59,11 +59,11 @@ async function person(browser, o) {
   const tab = async path => { const p = await ctx.newPage(); await p.goto(BASE + path, { waitUntil: 'load' }); return p; };
   return { ctx, s, out, stored, tab };
 }
-/* the database's own sign-out address, as a server on this PC: the browser asks leave first (OPTIONS), each answer takes `wait`, and `heard` is what arrived */
+/* the database's own sign-out address, as a server on this PC (every address of the database comes here; only a sign-out is counted): the browser asks leave first (OPTIONS), each answer takes `wait`, and `heard` is what arrived */
 async function outServer() {
   const o = { heard: [], wait: 200, status: 204 };
   const srv = http.createServer((q, r) => setTimeout(() => {
-    if (q.method === 'POST') o.heard.push([q.url, decodeURIComponent((q.headers.authorization || '').split('pass-')[1] || '').split('|')[0]]);
+    if (q.method === 'POST' && q.url.indexOf('/auth/v1/logout') === 0) o.heard.push([q.url, decodeURIComponent((q.headers.authorization || '').split('pass-')[1] || '').split('|')[0]]);
     r.writeHead(q.method === 'OPTIONS' ? 200 : o.status, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Max-Age': '0' }); r.end();
   }, o.wait));
   await new Promise(r => srv.listen(0, 'localhost', r));

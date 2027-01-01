@@ -157,6 +157,10 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   err = null;
   try { await L.setAside(api, AS); } catch (e) { err = e; }
   check('ignore: a task the workspace has no copy of: said so', err && err.message, 'The workspace has no copy of this Asana task yet. Wait for the next Asana sync, then try again.');
+  api = fakeApi([['PATCH', '/rest/v1/asana_tasks', []]]);
+  err = null;
+  try { await L.setAside(api, AS, true); } catch (e) { err = e; }
+  check('ignore: somebody who isn\'t given a buyer\'s task is told who can', err && err.message, 'Only ops or an admin can ignore this one: in Asana it isn\'t on our side of a deal.');
   api = fakeApi([], false);
   err = null;
   try { await L.setAside(api, DE); } catch (e) { err = e; }

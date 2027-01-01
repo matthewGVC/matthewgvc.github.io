@@ -915,7 +915,7 @@
     if (!it || busy) return;
     busy = true; msg.textContent = 'Saving…';
     li.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
-    L.setAside(P, it.link).then(function () { busy = false; return load(); }, function (e) {
+    L.setAside(P, it.link, !data.canLink).then(function () { busy = false; return load(); }, function (e) {
       busy = false;
       // set aside already; only the log failed: reload, then say so (as Dismiss does)
       if (e.linked) return load().then(function () { $('lead').textContent = e.message; });

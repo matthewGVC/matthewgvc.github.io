@@ -1018,6 +1018,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     check('off: a waiting row is not touched and Asana is not asked', brief(r), ['waiting', null, '']);
 
     // the compare
+    a = fake(); r = await go(a, [fr(END('2026-12-20', '0027-06-20'))]);
+    check('a year that can\'t be right is never sent, whatever asked for it', [brief(r), a.bodies, a.st.exclusiveExpiresOn], [['failed', S.year, 'GET'], [], '2026-12-20']);
     a = fake(); r = await go(a, [FIX1()]);
     check('as seen: one read, one write of that field alone, done', [brief(r), a.bodies, a.st.exclusiveExpiresOn], [['done', null, 'GET PUT'], [{ data: { custom_fields: { 'g-exclusiveExpiresOn': { date: NEW } } } }], NEW]);
     check('...with one note in the listing\'s log, in the person\'s name, that names no field', r.d.notes, [{ property_id: 'p7', field: null, note: FX.note(END('2026-12-20', NEW), 'sale'), asked_by: 'Avery Sample', source: 'Helper' }]);
@@ -1421,6 +1423,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('pitch: New York: the task is in Leads, Lead, with its day and its point person, and nothing else', [r, a.posts()[0][2]], [['ok', { gid: 'g-new', sentLink: false }],
         { data: { name: '1 Test St - 4A', projects: ['PRJ-1'], memberships: [{ project: 'PRJ-1', section: 'secL' }], custom_fields: { fS: 's3', fY: { date: '2027-01-05' }, fD: 'd0', fR: 'r0', fT: 't0', fP: 'JG' } } }]);
       check('pitch: it looks in Leads and In Prep to List, then posts once', a.calls.map(c => c[0] + ' ' + c[1]).slice(2), ['GET /sections/secL/tasks', 'GET /sections/sec1/tasks', 'POST /tasks']);
+      for (const d of ['0027-01-05', '2206-01-05']) { const w = world(), r0 = await go(w, hooks([], { req: PIT({ pitch_on: d }) })); check('pitch: a year that can\'t be right (' + d + ') makes no task', [r0, w.posts().length], [['stop', AW.START_SAY.year], 0]); }
       const noDay = world(); await go(noDay, hooks([], { req: PIT({ pitch_on: null, type: 'rental' }) }));
       check('pitch: with no day the field is left alone; a rental is Landlord, For Rent', noDay.posts()[0][2].data.custom_fields, { fS: 's3', fD: 'd3', fR: 'r1', fT: 't0', fP: 'JG' });
       for (const [m, st] of [['NJ', 't1'], ['FL', 't2']]) {

@@ -172,12 +172,14 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
     },
     async 'the Sign out button'() {
       const me = await person(browser), srv = await outServer(); await srv.take(me.ctx);
-      const a = await me.tab('/workspace/'), said = []; a.on('dialog', d => { said.push(d.type() === 'confirm' ? '?' : d.message()); d.accept(); });
+      const a = await me.tab('/workspace/'), said = []; let then = d => d.dismiss();
+      a.on('dialog', d => { const ours = /^You're signed out/.test(d.message()); said.push(ours ? d.message() : '?'); return ours ? then(d) : d.accept(); });
       const out = async () => { await google(a); await isIn(a); said.length = 0; await a.click('#wsMe'); await Promise.all([a.waitForEvent('load', { timeout: 9000 }), a.locator('#wsMenu button', { hasText: 'Sign out' }).click()]);
-        await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); return [said.slice(), await a.evaluate(() => GVC_PROPS.signedIn()), await srv.hears(1)]; };
+        await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); return [said.slice(), await a.evaluate(() => GVC_PROPS.signedIn()), srv.heard.splice(0)]; };   // what was heard by the time the page is back, so a button that didn't wait is caught
       check('the Sign out button: asked once, out, the server told, and nothing more said', await out(), [['?'], false, [KARL]]);
-      srv.status = 500; const UNHEARD = await a.evaluate(() => GVC_PROPS.UNHEARD);
-      check('the server in trouble: out here, and it says the server wasn\'t told', [/^You're signed out on this device, but we couldn't reach the workspace/.test(UNHEARD), await out()], [true, [['?', UNHEARD], false, [KARL]]]);
+      const TRY = "You're signed out on this device, but we couldn't confirm it with the sign-in service. Check the internet connection, then press OK to try again.\n\nCancel leaves it there. If this device isn't yours, tell Matt.";
+      srv.status = 500; check('the server in trouble: out here, it says so, and Cancel leaves it', await out(), [['?', TRY], false, [KARL]]);
+      then = d => { srv.status = 204; return d.accept(); }; check('OK tries again, and the server hears it', await out(), [['?', TRY], false, [KARL, KARL]]);
       srv.close(); await me.ctx.close();
     },
     async 'the office screen, signed in as someone it refuses'() {
@@ -186,8 +188,8 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
         await me.ctx.route('**/rest/v1/rpc/**', r => r.fulfill({ status: 403, contentType: 'application/json', body: '{"code":"42501","message":"permission denied"}' }));
         const s = await me.tab('/workspace/tv/?NYC'); await box(s); await type(s, 'karl@gvcrealestateteam.com');
         const b = s.locator('#say:not([hidden]) button'); await b.waitFor({ timeout: 8000 }); await b.click();
-        if (status === 500) { await s.waitForFunction(() => document.getElementById('sayText').textContent === GVC_PROPS.UNHEARD, null, { timeout: 8000 }); await b.click(); }
-        await box(s); check('the office screen\'s Sign in, server answering ' + status + ': that sign-in ended first, or it says it wasn\'t', [await srv.hears(1), await s.evaluate(() => GVC_PROPS.signedIn())], [[KARL], false]);
+        if (status === 500) { await s.waitForFunction(() => document.getElementById('sayText').textContent === GVC_PROPS.UNHEARD + ' Sign in tries once more.', null, { timeout: 8000 }); await b.click(); }
+        await box(s); const by = srv.heard.splice(0); check('the office screen\'s Sign in, server answering ' + status + ': that sign-in ended first, or it says it wasn\'t', [by, await s.evaluate(() => GVC_PROPS.signedIn())], [status === 500 ? [KARL, KARL] : [KARL], false]);
         srv.close(); await me.ctx.close();
       }
     }

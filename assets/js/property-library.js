@@ -131,39 +131,47 @@
     session = null; me = null; asking = null; forgetKept();
     ['gvc.drive.web.token', 'gvc.ws.panel'].forEach(function (k) { try { global.sessionStorage.removeItem(k); } catch (e) { /* no storage */ } });
   }
-  /* resolves once the server has heard (true), or couldn't be told (false: it refused to answer, or took more than a few seconds).
-     This tab is signed out at once either way, and the request outlives the page (keepalive), so closing it straight away loses nothing */
+  /* Signed out here at once, whatever the server says. Resolves true once the server has ended that sign-in, or false when it couldn't be confirmed in a few
+     seconds. What it couldn't end stays in this page's memory alone, so signOut() again tries again. The request outlives the page (keepalive); only a sign-in
+     whose hour has run out needs the page to stay, as it is renewed first */
+  var unended = [];
   function signOut() {
     var mine = session, kept = loadSession(), ends = [kept || mine];
     if (mine && kept && mine.access_token !== kept.access_token && Date.now() < mine.expires_at) ends.push(mine);   // another tab signed in afresh since
+    ends.forEach(function (s) { if (s && s.access_token) unended.push({ at: s.access_token, rt: s.refresh_token, until: s.expires_at }); });
     forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
-    return Promise.race([Promise.all(ends.map(endOnServer)), wait(4000)]).then(function (all) { return Array.isArray(all) && all.every(Boolean); });
+    return Promise.race([Promise.all(unended.map(function (s) {
+      return s.going = s.going || endOnServer(s).then(function (ok) { s.going = null; if (ok) unended = unended.filter(function (x) { return x !== s; }); return ok; });   // one that is on its way is waited for, never sent twice
+    })), wait(4000)]).then(function (all) { return Array.isArray(all) && all.every(Boolean); });
   }
-  var UNHEARD = 'You\'re signed out on this device, but we couldn\'t reach the workspace to end this sign-in there too. If this device isn\'t yours, tell Matt.';
-  /* a Sign out button: out, a word if the server couldn't be told, then the page again */
+  var UNHEARD = 'You\'re signed out on this device, but we couldn\'t confirm it with the sign-in service.';
+  /* a Sign out button: out, a way to try again if the server couldn't be told, then the page again */
   function leave() {
     var again = function () { global.location.reload(); };
-    return signOut().catch(function () { return false; }).then(function (heard) { if (!heard) global.alert(UNHEARD); }).then(again, again);
+    return signOut().catch(function () { return false; }).then(function (heard) {
+      if (heard) return again();
+      global.document.documentElement.style.visibility = 'hidden';   // what was on the page isn't left showing behind the question
+      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it there. If this device isn\'t yours, tell Matt.') ? leave() : again(); });
+    });
   }
   function endOnServer(s) {
-    if (!s || !s.access_token) return Promise.resolve(true);
-    // the server takes this only with a pass that hasn't run out, so one that has is renewed first, and never kept
-    var renew = function () { return auth('token?grant_type=refresh_token', { refresh_token: s.refresh_token }, 3000).then(function (r) {
-      if (r.ok && r.body.access_token) return r.body.access_token;
-      if (refusedSession(r.status, r.body)) return '';   // over already
-      throw reachError(CANT_REACH);
-    }); };
-    var over = function (t, last) {
-      if (!t) return true;
-      return ask('/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + t } }, 3000)
-        .then(function (r) {
-          if (r.ok || r.status === 404) return true;
-          if (!refusedSession(r.status, parsed(r.text))) return false;
-          return last || renew().then(function (n) { return over(n, true); });   // over already, or this device's clock is behind and the pass had run out: a renewal tells which
-        });
+    var over = function (j) { return /^(session_not_found|session_expired|user_not_found|refresh_token_not_found|refresh_token_already_used)$/.test(String((j && (j.error_code || j.code)) || '')); };   // that sign-in is gone already (Supabase's auth error codes)
+    // the server takes this only with a pass that hasn't run out, so one that has is renewed first, and never kept past this page
+    var renew = function () {
+      return auth('token?grant_type=refresh_token', { refresh_token: s.rt }, 3000).then(function (r) {
+        if (r.ok && r.body.access_token) { s.at = r.body.access_token; s.rt = r.body.refresh_token || s.rt; s.until = Date.now() + (+r.body.expires_in || 3600) * 1000; return tell(true); }
+        return over(r.body);
+      });
     };
-    return (Date.now() < s.expires_at ? over(s.access_token) : renew().then(function (n) { return over(n, true); })).then(Boolean).catch(function () { return false; /* offline: signed out here all the same */ });
+    var tell = function (renewed) {
+      return ask('/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + s.at } }, 3000).then(function (r) {
+        var j = parsed(r.text);
+        if (r.ok || over(j)) return true;
+        return !renewed && refusedSession(r.status, j) ? renew() : false;   // refused: this device's clock may be behind, and the pass had run out
+      });
+    };
+    return (Date.now() < s.until ? tell() : renew()).catch(function () { return false; /* offline: signed out here all the same */ });
   }
 
   /* signed out in another tab of this browser: this one goes too, or it would go on showing and saving until its pass ran out */

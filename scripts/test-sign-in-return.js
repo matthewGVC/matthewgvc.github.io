@@ -126,10 +126,18 @@ const tick = () => new Promise(r => setTimeout(r, 20));
     check('the server heard', await out(() => ({})), [true, ['Bearer me'], false, null]);
     check('the server is in trouble: not heard, and out here all the same', await out(() => ({ http: 500 })), [false, ['Bearer me'], false, null]);
     check('no connection: the same', await out(() => { throw new TypeError('Failed to fetch'); }), [false, ['Bearer me'], false, null]);
-    const NO = { http: 403, code: 403, error_code: 'session_not_found', msg: 'no' };
+    const NO = { http: 403, code: 403, error_code: 'bad_jwt', msg: 'no' }, NEW = { access_token: 'renewed', refresh_token: 'r3', expires_in: 3600 };
+    check('the server says it is gone: it was over already', await out(() => ({ http: 403, code: 403, error_code: 'session_not_found', msg: 'no' })), [true, ['Bearer me'], false, null]);
+    check('renewed, so it was alive, and refused again: never called ended', await out(x => /logout/.test(x) ? NO : NEW), [false, ['Bearer me', 'Bearer renewed'], false, null]);
+    check('a refusal that isn\'t about the sign-in: never called ended', await out(x => /logout/.test(x) ? NO : { http: 401, message: 'Invalid API key' }), [false, ['Bearer me'], false, null]);
     check('refused, and so is a renewal: it was over already', await out(x => /logout/.test(x) ? NO : { http: 400, error_code: 'refresh_token_not_found', msg: 'no' }), [true, ['Bearer me'], false, null]);
     check('refused because this device\'s clock is behind: renewed, and ended', await out((x, i) => !/logout/.test(x) ? { access_token: 'renewed', refresh_token: 'r3', expires_in: 3600 } : i.headers.authorization === 'Bearer me' ? NO : {}), [true, ['Bearer me', 'Bearer renewed'], false, null]);
     check('refused, and the renewal can\'t be reached: not heard', await out(x => /logout/.test(x) ? NO : { http: 503 }), [false, ['Bearer me'], false, null]);
+    {
+      const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const p = b.tab(back(t) + TOK('me')); await tick(); p.calls.length = 0; p.answer = () => ({ http: 500 });
+      const both = [p.P.signOut(), p.P.signOut()]; check('pressed twice: one request, and both are told', [await Promise.all(both), p.calls.length], [[false, false], 1]);
+      p.answer = () => ({}); check('signing out again really tries again, and then there is nothing left', [await p.P.signOut(), p.calls.length, await p.P.signOut(), p.calls.length, b.kept()], [true, 2, true, 2, null]);
+    }
     { const b = browser(), t = b.tab(HOME + '/workspace/'); check('nobody signed in: nothing to tell', [await t.P.signOut(), t.calls.length], [true, 0]); }
   }
   {

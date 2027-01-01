@@ -99,7 +99,10 @@
         board = null;
         say("This sign-in can't show the board.", 'Sign in', function () {
           say('Signing out');
-          P.signOut().then(function (heard) { if (heard) return go(); say(P.UNHEARD, 'Sign in', go); });
+          P.signOut().then(function (heard) {
+            if (heard) return go();
+            say(P.UNHEARD + ' Sign in tries once more.', 'Sign in', function () { say('Signing out'); P.signOut().then(go, go); });
+          });
         });
         return;
       }

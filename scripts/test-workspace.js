@@ -2998,6 +2998,10 @@ function part(n) {
     t = await see({ list: NONE });
     check('fix here: no button on the lines it can\'t answer', [await has(t.page, '[data-here]'), await has(t.page, '#groups .mline') > 10], [0, true]); await t.ctx.close();
     const n = async (o, extra) => { const x = await see(Object.assign({}, M9, o), extra); const v = await has(x.page, '[data-here]') + (await has(x.page, '.fxs')); await x.ctx.close(); return v; };
+    check('fix here, the app gone quiet: one line at the top says why, and the line keeps Fix in Asana; no such line with the switch on or off, or for marketing', await (async () => {
+      const q = async o => { const x = await see(Object.assign({ list: [L('M9', { expires: plus(-3) })], days: { exclusiveOn: '2026-01-05', exclusiveExpiresOn: plus(-3) } }, o)); const r = [await visible(x.page, '#awayNote') ? await text(x.page, '#awayNote') : null, await has(x.page, '[data-here]'), /Fix in Asana/.test(await text(x.page, li('M9')))]; if (process.env.SHOTS && o.sw) await x.page.screenshot({ path: process.env.SHOTS + '/away-errors.png' }); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : r; }, OLD = iso(real - 16 * 60e3);
+      return [await q({ sw: { checked_at: OLD } }), (await q({}))[0], (await q({ sw: { detail: 'off', checked_at: OLD } }))[0], (await q({ who: MKT, sw: { checked_at: OLD } }))[0]]; })(),
+      [['Matt\'s computer hasn\'t checked in, so dates, zips and Elliman links can\'t be fixed from here right now. Reload this page in a few minutes, or use Fix in Asana.', 0, true], null, null, null]);
     check('fix here: an ops manager in their market has it; marketing, off, unsaid, stale and another market do not',
       [await n({ who: OPS }), await n({ who: MKT }), await n({ sw: { detail: 'off' } }), await n({ sw: null }), await n({ sw: { checked_at: iso(real - 16 * 60e3) } }), await n({ sw: { detail: 'on:NJ' } })], [1, 0, 0, 0, 0, 0]);
     check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } }), 0);
@@ -3225,6 +3229,14 @@ function part(n) {
     check('question: not for an agent or marketing, not with the switch off or missing, not with nothing to ask, not on a computer', await Promise.all([
       ask(HR('M27', { exclusiveExpiresOn: plus(5) }), AG), ask(HR('M27', { exclusiveExpiresOn: plus(5) }), MKT), ask(HR('M27', { exclusiveExpiresOn: plus(5) }, 'off'), OWN), ask(HR('M27', { exclusiveExpiresOn: plus(5) }, null), OWN), ask(HR(null, {}), OWN),
       ask(HR('M27', { exclusiveExpiresOn: plus(5) }), OWN, { width: 1280, height: 900 })]), [null, null, null, null, null, null]);
+
+    /* the desktop app gone quiet, and a page left open */
+    { const T = HR('M9', { exclusiveExpiresOn: plus(-5) }); T.sync_state[T.sync_state.length - 1].checked_at = iso(real - 16 * 60e3);
+      const x = await open(browser, { path: JOB, rows: T, members: [OPS], viewport: PH }); await x.page.waitForSelector('#askCard', { timeout: 6000 }).catch(() => {}); if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/away-question-390.png' });
+      check('question, the app gone quiet: still asked, its button shut, with the reason', [await card(x.page), await x.page.$eval('#askCard .ask-b button', b => [b.disabled, b.getAttribute('aria-describedby')]).catch(() => null), await text(x.page, '#askAway'), x.errors], [['Has the exclusive been renewed?', ['Yes, renewed']], [true, 'askAway'], FX.awaySays('the dates'), []]); await x.ctx.close();
+      const y = await open(browser, { path: JOB, rows: HR('M9', { exclusiveExpiresOn: plus(-5) }), members: [OPS], viewport: PH }); await y.page.waitForSelector('#askCard [data-here]', { timeout: 6000 }).catch(() => {});
+      await y.page.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 3600e3; }); await y.page.setViewportSize({ width: 1280, height: 900 }); await y.page.waitForTimeout(300); await y.page.setViewportSize(PH); await y.page.waitForTimeout(500);
+      check('question: a page left open for an hour and drawn again still has its answer', [(await card(y.page) || [])[0], await y.page.$$eval('#askCard [data-here]', e => e.length), await y.page.$$eval('#askAway', e => e.length)], ['Has the exclusive been renewed?', 1, 0]); await y.ctx.close(); }
 
     /* Resell */
     t = await open(browser, { path: '/workspace/jobs/', viewport: PH, folded: true }); p = t.page;

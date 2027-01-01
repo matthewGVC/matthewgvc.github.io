@@ -61,6 +61,10 @@ has a `data-page` key the shell gates on. Every tool loads `supabase-config.js` 
 (`check-tools.js` checks it). The shared password was switched off on 2026-12-14 (the read-only `shared` role remains, no one can sign in with it), and the office TV login reads only `tv_board`.
 A builder's site lead (role `site`, migration 0041, TJ for the New Jersey builds) is a stranger to every table in the database (`is_member()` is false for him) and reads only `site_board()`, a New Jersey development's schedule tasks with money-worded ones left out, and his own row through `my_member()`; his one page is `workspace/site/` (`assets/js/site-board.js`: a folding card for each build, the first open, which is one with something late whenever any has), and only an outside address may be invited with that role.
 
+**When the desktop app is quiet.** A switch row that says yes but hasn't been checked for 15 minutes means Matt's computer hasn't checked in, which is not the same as switched off. Switched off: the button isn't drawn, as before.
+Quiet: the stage and dates buttons stay, shut, with the reason beside them (`isAway` and `awaySays` in `assets/js/asana-fix.js`), and the Errors page says so once at the top and keeps Fix in Asana. The row's age is judged as of when the page
+read it, never at the press, so a page left open doesn't open a sheet with no choices in it; the database still refuses what came too late.
+
 ## The database keeps the same rules (migration 0058, live 2026-12-23)
 What a page hides or refuses, the database refuses too. **When a page starts changing a new column** on `properties`, `dev_projects`, `asana_tasks` or `de_listings`,
 add it to that role's list in `guard_member_writes()` in a new migration, or the save is refused for everyone but the owner ("You can't change this from here.").

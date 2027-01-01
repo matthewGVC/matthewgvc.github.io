@@ -147,6 +147,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }], tasks: later }); s.A.after = () => { s.A.tasks.c.due_on = '2027-03-08'; }; await s.w.run();
   check('later steps: the one Asana moved, and the one that now overlaps', [s.row().result.moved, s.row().result.overlap], [[{ gid: 'c', name: 'Windows', start: null, due: '2027-03-08' }], [{ gid: 'b', name: 'Roof' }]]);
 
+  s = set({ asks: [{ value: V, seen: SEEN, status: 'working', sent_at: new Date(NOW - 9000).toISOString() }], tasks: Object.assign({}, later, { a: { gid: 'a', name: 'Framing', start_on: V.start, due_on: V.due, memberships: [{ project: { gid: 'P' } }] } }) }); await s.w.run();
+  check('saved, then the app was restarted: what overlaps is still named, and that the rest wasn\'t watched', [s.row().status, s.row().result.overlap, s.row().result.unread, s.A.sent], ['done', [{ gid: 'b', name: 'Roof' }], true, []]);
   for (const st of [400, 403, 404, 429]) { s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => st; await s.w.run(); check('refused with ' + st + ': nothing changed, and the count is given back', [s.row().status, s.row().error, count(s, 'dates')], ['failed', { 400: D.SAY.no, 403: D.SAY.refused, 404: D.SAY.gone, 429: D.SAY.busy }[st], 0]); }
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => 'landed'; await s.w.run(); check('no answer, but it landed: done, and sent once', [s.row().status, s.A.sent.length], ['done', 1]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => 'lost'; await s.w.run(); check('no answer, and it isn\'t there yet: it may still land, so never "not saved"', [s.row().error, s.A.sent.length], [D.SAY.maybe, 1]);
@@ -236,7 +238,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
     X.post = write;
     X.list = async (at, q) => { if (X.down) throw err(0, 'away'); let m;
       if ((m = /^\/projects\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => t.in[m[1]] && !(q.completed_since && t.completed)).map(view);
-      if ((m = /^\/projects\/(\w+)\/sections$/.exec(at))) return SECS[m[1]].map(s => ({ gid: s[0], name: s[1] }));
+      if ((m = /^\/projects\/(\w+)\/sections$/.exec(at))) return SECS[m[1]].filter(s => (o.unnamed || []).indexOf(s[1]) === -1).map(s => ({ gid: s[0], name: s[1] }));
       if ((m = /^\/projects\/(\w+)\/custom_field_settings$/.exec(at))) return Object.keys(FIELDS).filter(g => drop.indexOf(g) === -1).map(g => ({ custom_field: { gid: g, name: FIELDS[g][0], resource_subtype: FIELDS[g][1], enum_options: FIELDS[g][2] } }));
       if ((m = /^\/sections\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => Object.values(t.in).indexOf(m[1]) !== -1).map(view);
       throw new Error('unknown list ' + at); };
@@ -321,6 +323,16 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   check('its line says something else (For Rent), has another street, or its lot isn\'t known: nothing sent', [await near([Object.assign({}, L1, { f: { fsr: 'o:For Rent' } })], null, { dev: DEV1 }), await near([{ gid: 'l1', name: '9 Elm St', in: { [PIPE]: 'im' } }], null, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] }), await near([L1], 1, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] })], [[0, D.SAY.unclear], [0, D.SAY.unclear], [0, D.SAY.unclear]]);
   s = world([], [H(null)]); s.db.fail = x => { if ('sent_at' in x) s.X.T.late = { gid: 'late', name: '12 Oak St, Rumson', in: { [NJ]: 'nd' }, f: {} }; return false; }; await s.w.run();
   check('a teammate made the house\'s task meanwhile: no second one, and it is named', [s.X.sent, s.row().error, ((s.row().result || {}).like || {}).gid], [[], D.SAY.there, 'late']);
+  // a teammate's edit right before each write goes: `meanwhile` runs when the ask is stamped, after everything was read
+  const meanwhile = async (t, a, o, f) => { const x = world(t, a, o); let once = true; x.db.fail = q => { if ('sent_at' in q && once) { once = false; f(x.X.T); } return false; }; await x.w.run(); return x; };
+  s = await meanwhile([L1], [H(null)], { dev: DEV1 }, T => { T.l1.in[PIPE] = 'gr'; }); check('its line went to Graveyard meanwhile: not added', [s.X.sent, s.row().error], [[], D.SAY.changed]);
+  s = await meanwhile([L1], [H(null)], { dev: DEV1 }, T => { T.own = { gid: 'own', name: '12 Oak St', in: { [NJ]: 'nd' }, f: {} }; }); check('a task of its own was made meanwhile: its line isn\'t added too', [s.X.sent, s.row().error, s.row().result.like.gid], [[], D.SAY.unclear, 'own']);
+  const after = async f => { const x = world([L1], [H(null)], { dev: DEV1 }); x.X.how = (m, p) => { if (/addProject/.test(p)) f(x.X.T.l1); return 'ok'; }; await x.w.run(); return x; };
+  s = await after(t => { t.f.fst = 'o:TJ New Dev'; }); check('Asana\'s own rule set the status as it was added: still finished', [s.row().status, s.X.T.l1.name, s.X.sent.length], ['done', '12 Oak St', 2]);
+  s = await after(t => { t.name = 'The Cottage'; }); check('added, then a teammate named it: their name stays, and it says to look there', [s.row().error, s.X.T.l1.name, s.X.sent.length], [D.SAY.halfSeen, 'The Cottage', 1]);
+  s = await after(t => { t.f.ftown = 'o:Brielle'; }); check('...or filled in another town: theirs stays', [s.row().error, s.X.T.l1.f.ftown, s.X.sent.length], [D.SAY.halfSeen, 'o:Brielle', 1]);
+  check('that is called not finished, never not made', D.failed('house', D.SAY.halfSeen).indexOf('Not finished: the house is in TJ New Dev now'), 0);
+  for (const gone of D.LEAVES) { s = await play([L1], [H(null)], { dev: DEV1, unnamed: [gone] }); check(gone + ' has another name in Asana: nothing sent', [s.X.sent, s.row().error], [[], D.SAY.noPlace]); }
   check('a field it needs is missing: nothing sent', await near([], null, { drop: ['fside'] }), [0, D.SAY.noField]);
   s = world([], [H(1)]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); const first = s.row().error; s.X.down = false; s.X.how = null; s.put(H(1)); await s.w.run(); check('may have been made, asked again: found, never a second', [first, s.row(1).error, s.X.sent.length], [D.SAY.maybeAdded, D.SAY.there, 1]);
   s = world([], [H(1)]); s.X.how = () => 'landed'; await s.w.run(); check('no answer, but it is there', [s.row().status, s.X.sent.length], ['done', 1]);
@@ -342,11 +354,19 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = world([LN()], [A1({ units: 12 }, { units: 10 })], KEPT); s.X.how = () => 'lost'; await s.w.run(); check('a line: no answer, and it isn\'t there yet: may have been changed', [s.row().error, s.row().result.units], [D.SAY.maybe, 10]);
   s = await play([LN({ f: { funits: 12 } })], [Object.assign(A1({ units: 12 }, { units: 10 }), { status: 'working', sent_at: new Date(NOW - 9000).toISOString() })], KEPT); check('half done after a restart: read, not sent, and the board has it', [s.X.sent, s.row().status, s.db.tables.dev_pipeline[0].units], [[], 'done', 12]);
 
+  s = await meanwhile([LN()], [A1({ units: 12 }, { units: 10 })], KEPT, T => { T.p1.f.funits = 14; }); check('a line: its units changed meanwhile: nothing sent, and the board has theirs', [s.X.sent, s.row().error, s.row().result.units, s.db.tables.dev_pipeline[0].units], [[], D.SAY.changed, 14, 14]);
+  s = await meanwhile([LN()], [A1({ section: 'Active' }, { section: 'Imminent' })], KEPT, T => { T.p1.in[PIPE] = 'gr'; }); check('...its section changed meanwhile: not moved', [s.X.sent, s.row().error, s.row().result.section], [[], D.SAY.changed, 'Graveyard']);
+  s = await meanwhile([LN()], [A1({ units: 12 }, { units: 10 })], KEPT, T => { T.p1.f.fest = { date: '2027-09-09' }; }); check('...something else on it changed: saved, and theirs stays', [s.row().status, s.X.T.p1.f.fest], ['done', { date: '2027-09-09' }]);
+  s = world([LN()], [A1({ section: 'Active', units: 12 }, { section: 'Imminent', units: 10 })], KEPT); s.X.how = m => { if (m === 'PUT') delete s.X.T.p1.in[PIPE]; return 'ok'; }; await s.w.run(); check('its units saved, then it left the pipeline: only part of it, never "did not answer"', [s.row().error, s.X.sent.length], [D.SAY.halfLine, 1]);
+
   /* a new line */
   const NW = o => ({ kind: 'newline', market: 'FL', dev_project_id: null, label: 'Sample Point', value: Object.assign({ name: 'Sample Point', state: 'FL', town: 'Delray Beach', units: 8, est: '2027-05-01', section: 'Imminent' }, o) });
   s = await play([], [NW()]); check('a new line: one task, five fields at most', s.X.sent, [['POST', '/tasks', { name: 'Sample Point', projects: [PIPE], memberships: [{ project: PIPE, section: 'im' }], custom_fields: { fstate: 'o:Florida', ftown: 'o:Delray Beach', funits: 8, fest: { date: '2027-05-01' } } }]]);
   check('...and the board has it at once', s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.town, l.state, l.units, l.est_listing, l.section]), [['n900', 'Sample Point', 'Delray Beach', 'FL', 8, '2027-05-01', 'Imminent']]);
   s = await play([LN({ name: 'sample  point' })], [NW()]); check('the same name in that state', [s.X.sent, s.row().error], [[], D.SAY.there]);
+  s = await meanwhile([], [NW()], {}, T => { T.z = { gid: 'z', name: 'Sample Point', in: { [PIPE]: 'im' }, f: { fstate: 'o:Florida' } }; }); check('a teammate added the line meanwhile: no second one', [s.X.sent, s.row().error], [[], D.SAY.there]);
+  s = await meanwhile([], [NW({ name: '304 Union Ave' })], {}, T => { T.z = { gid: 'z', name: '304 Union Avenue', in: { [PIPE]: 'im' }, f: { fstate: 'o:Florida' } }; }); check('...nor one that is nearly the same', [s.X.sent, s.row().error, s.row().result.like.gid], [[], D.SAY.unclear, 'z']);
+  s = await play([LN({ f: { fstate: 'o:Florida', ftown: 'o:Rumson' } })], [NW()]); check('the same name in another town is another place', [s.X.sent.length, s.row().status], [1, 'done']);
   // the review's cases, 2026-12-31: a name that is nearly there is never a second line
   const nw = async (n, asked, f, town) => { const x = await play([LN({ name: n, f: Object.assign({ fstate: 'o:Florida' }, f) })], [Object.assign(NW({ name: asked, town: town === undefined ? 'Delray Beach' : town }), { label: asked })]); return [x.X.sent.length, x.row().error, ((x.row().result || {}).like || {}).name || null]; };
   for (const [is, asked] of [['304 Union Ave', '304 Union Avenue'], ['304 Union Ave.', '304 Union Ave'], ['Le Reve', 'Le Rêve'], ['405 Old Bridge - 1', '405 Old Bridge Rd'], ['405 Old Bridge Rd (House 1)', '405 Old Bridge Road - House 1'], ['366 N 3rd St', '366 North 3rd Street'], ['The Chelsea (Cigar Bar)', 'Chelsea'], ['12 Oak St - Rumson', '12 Oak St']]) check('nearly the same name: ' + is + ' and ' + asked, await nw(is, asked), [0, D.SAY.unclear, is]);

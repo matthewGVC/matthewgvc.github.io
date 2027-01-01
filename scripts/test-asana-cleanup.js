@@ -420,6 +420,16 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       }
     }
 
+    {   // only in a loose-task project, and it says its side itself
+      const l = side => Object.assign(task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: 'LOOSE', completed: true, completedAt: '2026-12-02T15:00:00.000Z' }), side ? { side } : {});
+      const go3 = async (side, old) => { const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old) }), run = { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [l(side)] };
+        for (const full of [true, false, true]) await go(db, [], {}, { run: Object.assign({ full }, run) });
+        return [JSON.stringify([db.T.dev_projects, db.T.changes, db.T.asana_tasks]).indexOf(PERSON) === -1, C(db, 'b1').name === 'Asana task b1', C(db, 'b1').dev_project_id]; };
+      const was = [line('b1', l().name, { kind: 'loose', project_gid: 'LOOSE', dev_project_id: 'd1', fields: {} })];
+      for (const side of ['Buy Side', 'Tenant']) check('a ' + side + ' task in a loose project alone is stored without its name, new or stored before', [await go3(side, []), await go3(side, was)], [[true, true, null], [true, true, null]]);
+      check('one of our side, or with no side, is a loose task as before', [await go3('List Side', []), await go3('', [])], [[false, false, 'd1'], [false, false, 'd1']]);
+    }
+
     const flip = async (between, o) => { const from = '7 Made Up Rd (' + PERSON + ')', p = listing('p1', 'g1', '7 Made Up Rd', '', { label: from, asana: { gid: 'g1', name: from, projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } });
       const db = fakeDb({ properties: [p], asana_tasks: [line('g1', from, { property_id: 'p1' })] });
       if (between) await go(db, [task('g1', from)], {});

@@ -407,10 +407,11 @@ async function writeRun(o, sr, out, now) {
   };
   const noDuplicates = list => without(list, t => L.isDuplicate(t.name));
 
-  // a client's task in any development's project, with the work under it: it may sit in a loose-task project too, which doesn't say whose it is.
+  // a client's task in any development's project, with the work under it: it may sit in a loose-task project too, which may not say whose it is.
   // One whose project could not be read this time is known by its stored line, kept without a name
   const nameless = gid => 'Asana task ' + gid, clients = new Set();
   (run.devs || []).forEach(d => { const ours = new Set(without(d.tasks, buyers).map(t => t.gid)); d.tasks.forEach(t => { if (!ours.has(t.gid)) clients.add(t.gid); }); });
+  (run.loose || []).forEach(l => { if (l.side && !MAP.isGvcListing({ fields: { 'Deal Side': l.side } })) clients.add(l.gid); });
   const hidden = gid => otherSide(gid) || clients.has(gid) || (cache.get(gid) || {}).name === nameless(gid);
 
   for (const d of run.devs || []) {
@@ -495,6 +496,11 @@ async function writeRun(o, sr, out, now) {
     await saveDev(dev, build);
   }
   (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l.gid))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
+  // one that only a loose-task project shows us: its line is kept without a name, as above
+  (run.loose || []).filter(l => clients.has(l.gid)).forEach(l => {
+    const c = cache.get(l.gid);
+    if (!c || ((c.kind === 'dev' || c.kind === 'loose') && c.name !== nameless(l.gid))) entries.push(cacheEntry(Object.assign({}, l, { name: nameless(l.gid), fields: {} }), 'loose', { dev_project_id: null }));
+  });
   const listingTasks = siteTasks;   // MAP.ownPurchase's TJ New Dev listings
 
   /* ---------- listings ---------- */

@@ -18,7 +18,7 @@
      keepStory(raw)              → { type, at, from, to } | null  (comments etc. → null)
      keepPerson(raw)             → { gid, name, section, title, state, team,
                                      deBioUrl, deProfileUrl, past }
-     keepLoose(raw, projectGid?) → { gid, name, projectGid, dueOn, completedAt, assignee }
+     keepLoose(raw, projectGid?) → { gid, name, projectGid, dueOn, completedAt, assignee, side? }
      keepPost(raw, projectGid?)  → { gid, name, completed, completedAt, dueOn, section,
                                      projectGid, tags, format, stage, link }   (💬 Social Media)
      keepPipelineTask(raw, projectGid, fieldGids) → { gid, name, completed, modifiedAt, startOn, dueOn, section, town,
@@ -208,15 +208,15 @@ function keepPerson(raw) {
 }
 
 function keepLoose(raw, projectGid) {
-  const m = (raw.memberships || [])[0] || {};
-  return {
+  const m = (raw.memberships || [])[0] || {}, side = (raw.custom_fields || []).filter(cf => spaced(cf.name) === 'Deal Side').map(valueOf)[0];
+  return Object.assign({
     gid: raw.gid,
     name: nameOf(raw),
     projectGid: gidOf(m.project) || projectGid || null,
     dueOn: raw.due_on || null,
     completedAt: raw.completed_at || null,
     assignee: nm(raw.assignee)
-  };
+  }, side ? { side: String(side) } : {});   // a deal's task put in this project too: apply.js asks whose it is
 }
 
 /* Social posts (💬 Social Media): only what a job's post count needs. The listing

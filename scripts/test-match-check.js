@@ -183,7 +183,7 @@ check('M3: For Sale or Rent on a rental job still compares',
   const C = '💵 Current Price', O = '💵 Original Price', codes = l => l.map(m => m.code + ' ' + m.fixAt);
   const first = run({ [C]: 2100000, [O]: 2400000 }, ask());
   check('price saved here: Elliman is the one behind, in words, on the New York day, and M22 is quiet', first.map(m => [m.code, m.text, m.values, m.fixAt]),
-    [['M3', 'The price was changed here to $2,100,000 on 8 Oct. DE last showed $2,250,000. If the new price is right and it is listed there, change it there.', { asana: 2100000, de: 2250000, changedOn: '2026-10-08' }, 'DE']]);
+    [['M3', 'The price was changed here to $2,100,000 on Oct 8. DE last showed $2,250,000. If the new price is right and it is listed there, change it there.', { asana: 2100000, de: 2250000, changedOn: '2026-10-08' }, 'DE']]);
   check('without the note, as before: both lines, Asana to fix', codes(run({ [C]: 2100000, [O]: 2400000 })), ['M3 Asana', 'M22 Asana']);
   check('Asana holds something else now: as before', codes(run({ [C]: 2150000, [O]: 2400000 }, ask())), ['M3 Asana', 'M22 Asana']);
   check('Elliman has moved to something else: as before', codes(run({ [C]: 2100000, [O]: 2400000 }, ask(), { price: 2200000 })), ['M3 Asana', 'M22 Asana']);

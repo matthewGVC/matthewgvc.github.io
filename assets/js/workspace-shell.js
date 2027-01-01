@@ -490,7 +490,7 @@
       }, function () { return { rows: [], withB: false }; });
       searchRows = Promise.all([
         whoP,
-        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone,off_why:asana->>offWhy&stage=not.is.null').then(function (rows) {
+        ask('/properties?select=id,slug,label,kind,market,stage,core,dev_project_id,side,milestones,asana_gid,de,place_id,stage_source,asana_section:asana->>section,sale_rent:asana->fields->>Sale/Rent,gone:asana->>gone,off_why:asana->>offWhy,status_since:asana->>statusSince&stage=not.is.null').then(function (rows) {
           // the few homes for sale or rent under a development: whether Elliman still shows each (M44). Without it they are found as before
           if (!rows.some(function (x) { return x.dev_project_id && x.stage === 'Live'; })) return rows;
           return ask('/properties?select=id,match&dev_project_id=not.is.null&stage=eq.Live&limit=300').then(function (ms) {
@@ -695,6 +695,24 @@
     /* coming back to a page (Back button, a restored tab): the browser may hand over the old, frozen copy, so
        re-read it. Only when it really was restored from history, never on a normal load. */
     global.addEventListener('pageshow', function (e) { if (e.persisted) { drawnFor = undefined; global.location.reload(); } });   // its panel is as old as it is: not kept
+    /* ...and put it back where the person was: what is on the page is drawn after the browser has tried. Once the real rows are drawn and the page is tall enough again, or 8
+       seconds, or the person scrolls, types or taps first. Kept for this tab only, one place for each address */
+    (function () {
+      var KEY = 'gvc.at', here = global.location.pathname + global.location.search, at = null, was = global.performance && global.performance.getEntriesByType ? (global.performance.getEntriesByType('navigation')[0] || {}).type : '';
+      function all() { try { return JSON.parse(global.sessionStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+      global.addEventListener('pagehide', function () { try { var a = all(); a[here] = Math.round(at === null ? global.scrollY : at); global.sessionStorage.setItem(KEY, JSON.stringify(a)); } catch (e) { /* nothing kept: the top, as before */ } });
+      if ((was !== 'back_forward' && was !== 'reload') || global.location.hash) return;
+      if (global.history.state && global.history.state.track) return;   // the track record puts itself back: its list may have been narrowed by a search it doesn't keep (deals-page.js)
+      at = +all()[here] || null;
+      if (at === null) return;
+      var end = Date.now() + 8000, held = 0, stops = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+      function stop() { at = null; clearInterval(timer); stops.forEach(function (n) { global.removeEventListener(n, stop, true); }); }
+      var timer = setInterval(function () {
+        if (!doc.querySelector('main .skel, main [aria-busy="true"]') && doc.documentElement.scrollHeight - global.innerHeight >= at - 2) { if (Math.abs(global.scrollY - at) > 1) { global.scrollTo({ top: at, behavior: 'instant' }); held = 0; } else if (++held >= 10) stop(); }
+        if (Date.now() > end) stop();   // held for a second: a line drawn late above it, or the fonts, would move it
+      }, 100);
+      stops.forEach(function (n) { global.addEventListener(n, stop, true); });
+    })();
 
     /* ---------- who is signed in ---------- */
     var me = doc.getElementById('wsMe');

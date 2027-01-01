@@ -104,7 +104,7 @@
     var newest = null;
     (lines || []).forEach(function (r) { var t = r && r.read_at ? Date.parse(r.read_at) : NaN; if (!isNaN(t) && (newest === null || t > newest)) newest = t; });
     if (newest === null || nowMs(now) - newest <= STALL_DAYS * 864e5) return null;
-    var d = new Date(newest).toISOString().slice(0, 10);
+    var d = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(newest));
     return { since: WD().date(d) };
   }
 

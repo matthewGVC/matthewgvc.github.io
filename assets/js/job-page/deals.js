@@ -38,9 +38,9 @@
   /* the dates it reached, in date order, each with the workspace's word for it ('Listed', 'Closed');
      a planned date with no day yet, and a key the workspace has no word for, stay out */
   function days(d) {
-    var ms = d.milestones || {}, words = W().DATE_LABEL;
+    var ms = d.milestones || {}, words = W().DATE_LABEL, old = W().leftOver(d.stage, ms, d.status_since);
     return Object.keys(ms).filter(function (k) { return words[k] && dayOf(ms[k]); })
-      .map(function (k) { return { word: words[k][0], day: dayOf(ms[k]) }; })
+      .map(function (k) { return { word: words[k][0] + W().oldWord(old[k]), day: dayOf(ms[k]) }; })
       .sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : 0; });
   }
   /* the row's chip: 'Sale · Live', 'Rental · Live', 'Purchase · Live', and plain 'Pitch' like the Overview */

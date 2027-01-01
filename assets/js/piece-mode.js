@@ -88,7 +88,7 @@
   function rpc(name, body) {
     return P.call('/rest/v1/rpc/' + name, { method: 'POST', body: JSON.stringify(body) }).then(function (r) { return Array.isArray(r) ? r[0] : r; });
   }
-  function day(v) { var d = new Date(v); return isNaN(d) ? '' : global.GVC_WORDS.date(d); }
+  function day(v) { var d = new Date(v); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }); }
   function clock(v) {
     var d = new Date(v);
     if (isNaN(d)) return '';

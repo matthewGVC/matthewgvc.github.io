@@ -341,6 +341,7 @@ details.fx summary{cursor:pointer;font-weight:600;font-size:13.5px;padding:12px 
 .sd .v{color:var(--gvc-text);font-weight:600;white-space:nowrap}
 .sd li.ahead .k::after{content:" (planned)"}
 button.linkb{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--gvc-link);text-decoration:underline;cursor:pointer}
+@media (max-width:640px){ .kit-note .linkb,[data-connect-drive].linkb,.fw.hint a{display:inline-block;padding:12px 0;margin:-12px 0} }   /* a thumb's height, and no taller to look at */
 #postsCard .ph3{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:12px 0 4px}
 #postsCard .posts{list-style:none;margin:0;padding:0;font-size:13.5px}
 #postsCard .posts li{display:flex;gap:10px;align-items:baseline;padding:5px 0;border-bottom:1px solid var(--rule)}
@@ -851,7 +852,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         dv ? rest('/asana_tasks?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
         dv ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(dv.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the place's other deals (a sale's rental, an earlier listing); unreadable means none
-        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,stage_source,dev_project_id,match,core,milestones,created_at,off_why:asana->>offWhy').catch(function () { return []; }) : Promise.resolve([]),
+        kind === 'listing' && row.place_id ? rest('/properties?place_id=eq.' + encodeURIComponent(row.place_id) + '&select=id,slug,kind,side,stage,stage_source,dev_project_id,match,core,milestones,created_at,status_since:asana->>statusSince,off_why:asana->>offWhy').catch(function () { return []; }) : Promise.resolve([]),
         // its building (stage 5, 0025): the place's building and the facts it holds for every unit; unreadable means none, as the deals read does
         kind === 'listing' && row.place_id ? rest('/places?id=eq.' + encodeURIComponent(row.place_id) + '&select=building_id,buildings(id,key,label,facts,version)').catch(function () { return []; }) : Promise.resolve([]),
         // the newest agents write to Asana's Point Person (0021, 0028; New York's Asana alone has that field); unreadable means none

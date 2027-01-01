@@ -145,6 +145,9 @@ check('the finished one is shown beside a newer one in Links, and the archived o
 check('STEPS pieces', K.STEPS.pieces.map((p) => p[0]), ['showsheet', 'floorplan', 'photos', 'postcard']);
 check('never-file pattern', K.STEPS.neverFile.test('send just listed email'), true);
 
+/* whose date it is goes with the file: Google's moves when a file is only renamed (video-line.js) */
+check('a file keeps the mark of its clock', ['google', undefined].map(c => K.track({ kind: 'sale', market: 'NJ', pieces: { video: [{ path: 'Video/a.mp4', name: 'a.mp4', modified: '2026-09-01T00:00:00Z', clock: c }] } }).rows.filter(r => r.key === 'video')[0].file.clock), ['google', undefined]);
+
 /* output has no dashes of the em/en kind */
 check('no long dashes', /[–—]/.test(JSON.stringify(res)), false);
 

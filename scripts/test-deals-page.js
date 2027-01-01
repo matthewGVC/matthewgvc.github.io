@@ -896,6 +896,10 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   await p.click('details[open] a.tr-row >> nth=0'); await p.waitForSelector('#dsBack'); await p.click('#dsBack'); await p.waitForSelector('#trBy');
   check('...and so does the page\'s own link', [await p.$eval('#trBy', s => s.value), await p.$$eval('details', d => d.map(x => x.open).slice(0, 2))], ['agent', [false, true]]);
   check('...with no address in what the browser keeps', /Example|Sample/.test(await p.evaluate(() => JSON.stringify(history.state))), false);
+  // the list a search narrowed isn't kept, so neither is the place in it
+  await p.fill('#trSearch', 'Example'); await p.waitForTimeout(400); await p.evaluate(() => scrollTo({ top: 300, behavior: 'instant' })); await p.waitForTimeout(200); const searched = await p.evaluate(() => scrollY);
+  await p.evaluate(() => document.querySelector('a.tr-row').click()); await p.waitForSelector('#dsBack'); await p.goBack(); await p.waitForSelector('#trBy'); await p.waitForTimeout(500);
+  check('back after a search: the whole list, from the top', [searched > 100, await p.$eval('#trSearch', e => e.value), await p.evaluate(() => scrollY)], [true, '', 0]);
   await t.ctx.close();
   t = await tk({ query: '?id=' + D.coop + '&from=record' }); await t.page.click('#dsBack'); await t.page.waitForSelector('#trMain');
   check('a copied link to a deal still leads back to the track record', await has(t.page, '#trSay'), true);

@@ -119,6 +119,7 @@
       if (current) {
         file = { name: current.name, modified: current.modified || null };
         if (current.url) file.url = current.url;
+        if (current.clock) file.clock = current.clock;   // whose date it is: Google's moves when a file is only renamed (video-line.js)
       }
       return {
         key: key, label: LABELS[key], state: state, file: file,

@@ -364,6 +364,9 @@ async function writeRun(o, sr, out, now) {
   // a run's record is read by marketing too, and a client's name can be in a buyer's or a tenant's task: only our own side is named in it
   const named = t => MAP.isGvcListing(t) ? t.name : 'Asana task ' + t.gid;
 
+  // a buyer's or tenant's task, by the read or by its stored line: one that is also in a loose project is never a development's loose task, and keeps its line
+  const otherSide = gid => { const c = cache.get(gid), t = fresh.get(gid) || (c && c.kind === 'listing' ? c : null); return !!t && !MAP.isGvcListing(t); };
+
   // more than one development a home could belong to (R12): it joins none, and the run says so, once a task
   const notSure = (t, n) => {
     if (out.errors.some(e => e.what === 'development not sure' && e.gid === t.gid)) return;
@@ -373,6 +376,10 @@ async function writeRun(o, sr, out, now) {
   // nor one in another town than the home's: the run names the listing and both towns, once a task
   const awayFrom = (t, town, away) => {
     if (!away || !away.length || out.errors.some(e => e.what === 'development in another town' && e.gid === t.gid)) return;
+    if (!MAP.isGvcListing(t)) {   // the town read from its name can be a client's: no town is said
+      out.errors.push({ what: 'development in another town', gid: t.gid, detail: named(t) + ': the development at this address is in another town, so it was not joined to it.' });
+      return;
+    }
     const them = away.map(x => (x.dev.label || x.dev.slug) + ' in ' + x.town).join(' and '), one = away.length === 1;
     out.errors.push({ what: 'development in another town', gid: t.gid, detail: named(t) + ': its town is ' + town + ', and the development' + (one ? '' : 's') + ' at this address ' + (one ? 'is ' : 'are ') + them +
       ', so it was ' + (one ? 'not joined to it.' : 'joined to neither.') });
@@ -416,7 +423,7 @@ async function writeRun(o, sr, out, now) {
     const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
     onIt.filter(x => x.is.joins && MAP.isGvcListing(x.t)).forEach(x => { devOfListing[x.t.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
-    const loose = (run.loose || []).filter(l => namesOne(l.name, needles));
+    const loose = (run.loose || []).filter(l => !otherSide(l.gid) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
     if (!tasks.length) continue;                        // a project that answers with no tasks is no news: its milestones and schedule stay
     const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose }, now);
@@ -814,7 +821,8 @@ async function writeRun(o, sr, out, now) {
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);
-      const at = devs.find(d => d.slug === home.slug), ours = (row && row.label) || (at && at.label ? at.label + (home.lot ? ' - ' + home.lot : '') : null);   // a buyer's or tenant's task here is said by our own home's address, never by its own name
+      // a buyer's or tenant's task here is said by our own home and its number, never by its own name; nor by the listing's label, which is a task's name too
+      const at = devs.find(d => d.slug === home.slug), ours = at && at.label ? at.label + (home.lot ? ' - House ' + home.lot : '') + ' (task ' + e.gid + ')' : null;
       if (CLOSED.indexOf(stage) === -1) out.unlinked.push(Object.assign({ gid: e.gid, name: MAP.isGvcListing(t) ? t.name : ours, home: true, why: row ? 'same address' : 'no job yet',
         market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }, row ? { propertyId: row.id } : {}));
       return;
@@ -874,13 +882,14 @@ async function writeRun(o, sr, out, now) {
   const byGid = new Map();
   entries.forEach(e => { if (!byGid.has(e.gid) || e.kind === 'listing') byGid.set(e.gid, e); });
   // a full read writes every row (deals/closings.js counts a listing task only when that read saw it); the others only what changed
-  // and one that met a listing's task only in its 🚧 project leaves the listing's line alone. A social post is posts.js's to write, on any
+  // and one that met a listing's task only in its 🚧 project, or in a loose one, leaves the listing's line alone (who may read a line goes by its kind and side: 0078). A social post is posts.js's to write, on any
   // read: written here too, it was stored twice each time and a completed post lost the listing it was on. One on no job may still become a 🚧 project's
   const isPost = (c, kind) => !!c && c.kind === 'post' && (kind === 'loose' || !!(c.property_id || c.dev_project_id));
   const rows = Array.from(byGid.values()).filter(r => {
     const c = cache.get(r.gid);
     if (r.kind !== 'listing' && isPost(c, r.kind)) return false;
-    return run.full || (!sameTask(c, r) && !(c && c.kind === 'listing' && r.kind === 'dev'));
+    if (r.kind === 'loose' && otherSide(r.gid)) return false;
+    return run.full || (!sameTask(c, r) && !(c && c.kind === 'listing' && r.kind !== 'listing'));
   });
   for (let i = 0; i < rows.length; i += 500) await client.upsert('asana_tasks', rows.slice(i, i + 500), 'gid', { quiet: true });
 }

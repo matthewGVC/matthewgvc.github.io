@@ -113,6 +113,13 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
       check('applyPosts: a stored ' + k + ' that differs is written, that post alone', (await again([Object.assign({}, stored[0], { [k]: v }), stored[1]]))[0], ['p1']);
   }
 
+  // a buyer's task that is in the Social Media project as well: never stored as a post, so its listing line keeps its Deal Side (a client's name can be in it)
+  {
+    const w = [], lines = [{ gid: 'p1', kind: 'listing' }], asked = [];
+    const out = await P.applyPosts({ client: { select: async (t, m) => { if (t === 'asana_tasks') asked.push(m.kind); return t === 'properties' ? props : t === 'dev_projects' ? [{ id: 'lr', label: 'Le Reve' }] : lines.filter(x => x.kind === m.kind); }, upsert: async (t, x) => { w.push(...x.map(y => y.gid)); } }, posts, now: new Date('2026-10-23T12:30:00Z') });
+    check('applyPosts: a listing project\'s task in this project is no post; the other is', [w, out.rows.map(r => r.gid), asked.sort()], [['p2'], ['p2'], ['listing', 'post']]);
+  }
+
   // a posted (completed) post stays with the listing it was made for; a new listing at the place never takes it (D166)
   {
     const rows = [deal('old', '41 Bay Rd', { stage: 'Sold', created_at: '2024-01-01T00:00:00Z' }), deal('new', '41 Bay Rd', { created_at: '2026-10-01T00:00:00Z' })];

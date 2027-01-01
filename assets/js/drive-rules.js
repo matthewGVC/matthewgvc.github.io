@@ -173,6 +173,24 @@
     var s = segs[1].toLowerCase();
     return PLACES.test(s) ? s : null;
   }
+  /* is this file what a showsheet, brochure, postcard or sign was made with (Brochure/Links, Brochure/Design/v2...)?
+     Only folders inside the piece's own folder are asked, so Design/Brochure/x.pdf is a brochure.
+     Archive isn't one: its files carry their own mark (archived), and count as older versions */
+  var PIECE_DIR = /^(show ?sheets?|brochures?|postcards?|signage|signs)$/i;
+  /* a folder is one only when its whole name says so ("Brochure Design", "2 - Links & Fonts", "Old Versions", "Archive 2026"): "New Design", "Final Design",
+     "Photo Finals" or "Link St" may hold the finished one, and a piece is never lost to its folder's name */
+  var WORK_WORD = /^(designs?|indesign|links?|sources?|working|photos?|renders?|renderings?|fonts?|old|previous|archived?|archives)$/, PAST_WORD = /^(old|previous|archived?|archives)$/;
+  var WITH_WORD = /^(and|files?|folders?|docs?|documents?|assets?|art|images?|versions?|drafts?|prices?|v\d+|show|sheets?|showsheets?|brochures?|postcards?|signs?|signage)$/;
+  function workDir(name) {
+    var words = String(name).toLowerCase().replace(/^\s*\d{1,2}(?=[\s._-])/, '').split(/[^a-z0-9]+/).filter(Boolean), past = words.some(function (w) { return PAST_WORD.test(w); });
+    return words.some(function (w) { return WORK_WORD.test(w); }) && words.every(function (w) { return WORK_WORD.test(w) || WITH_WORD.test(w) || (past && /^\d+$/.test(w)); });
+  }
+  function inWorkFolder(path) {
+    var dirs = String(path == null ? '' : path).split(/[\\/]/).slice(0, -1), at = -1;
+    dirs.some(function (d, i) { if (PIECE_DIR.test(d.trim())) { at = i; return true; } return false; });
+    dirs = at === -1 ? [] : dirs.slice(at + 1);
+    return !dirs.some(function (d) { return d.trim().toLowerCase() === 'archive'; }) && dirs.some(workDir);
+  }
   /* a floorplan file of an alternate layout, by its name: "x Alternate v2.jpg", "x_Alternate.jpg", "Alt.png", "Option B.pdf" */
   function isAlternate(name) { return /(^|[^a-z0-9])(alt|alternate|option)([^a-z0-9]|$)/i.test(String(name == null ? '' : name)); }
   function isPaperwork(name) { return isPaperworkFolder(name) || hasPaperworkWord(name); }
@@ -362,7 +380,7 @@
   }
 
   return { rel: rel, allowedInJob: allowedInJob, finishFile: finishFile, isPaperworkFolder: isPaperworkFolder, hasPaperworkWord: hasPaperworkWord,
-    isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, isAlternate: isAlternate,
+    isPaperwork: isPaperwork, isJunk: isJunk, jobTree: jobTree, planPlace: planPlace, inWorkFolder: inWorkFolder, isAlternate: isAlternate,
     layout: layout, missingFolders: missingFolders, TYPES: Object.keys(TYPES),
     standardName: standardName, ownChange: ownChange, photoSet: photoSet, usablePhotos: usablePhotos,
     STARTER: STARTER.slice(), DEAL_FOLDER: DEAL_FOLDER, LISTING_FOLDER: LISTING_FOLDER, isYearFolder: isYearFolder, isDealFolder: isDealFolder,

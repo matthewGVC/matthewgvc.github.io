@@ -58,6 +58,9 @@ const name = (h, end) => 'Brochure - ' + h.T.properties[0].label + ' - 2026-12-3
     check('a home in the town of Deal is filed like any other', [k.status, x.look()], ['done', ['Brochure - 5 Deal Lake Dr - 2026-12-31.pdf']]); }
   { const x = home({ 'a.pdf': 'a' }, { core: { address: 'Offer House' } }), k = x.ask(['a'], []); await x.b.runAll(); check('a name that would read as paperwork is never given', [k.status, x.look()], ['failed', ['a.pdf']]); }
 
+  { const x = home({ 'a.pdf': 'a' }), k = x.ask(['a'], [], { asked_at: '2027-01-01T04:30:00Z' }); await x.b.runAll(); check('named for New York\'s day when it was asked', x.look(), [name(x, '.pdf')]); }
+  await no('a folder outside the market drives: its own words, nothing about making', home({ 'a.pdf': 'a' }, { folder: 'GVC - Nowhere/x/y' }), 'The listing\'s Drive folder is one the workspace doesn\'t change. Nothing was moved.');
+
   /* ---------- stops ---------- */
   h = home({ 'new.pdf': 'new', 'o1.pdf': 'o1', 'o2.pdf': 'o2' }, { onBeat: (k, db) => { db.T.beats = (db.T.beats || 0) + 1; if (db.T.beats === 3) throw new Error('503'); } }); m = h.ask(['new'], ['o1', 'o2']);
   r = await h.b.runAll(); check('the database goes away half way: the ask is left as it is', [r, m.status, h.arch(), h.look().length], [[{ later: 'm1' }], 'working', ['o1.pdf'], 2]);

@@ -6,7 +6,7 @@
          'junk'     a system file
          'private'  a private or paperwork word in its name: it stays where it is and is only counted
          'other'    the other postcard's file (Just Sold while adding Just Listed, and the reverse)
-       home = { address, unit, label }: the listing's own address is taken out of the name before the words are tested, so
+       home = { address, unit, label, city }: the listing's own address is taken out of the name before the words are tested, so
        "510 Deal Lake Drive brochure.pdf" is a brochure and "Deal sheet.pdf" is still paperwork.
 
      GVC_FILE_MARKS.newNames(files, { prefix, label, date, taken })  → [{ id, was, name, main }]
@@ -41,7 +41,7 @@
     pl: 'place', place: 'pl', blvd: 'boulevard', boulevard: 'blvd', ter: 'terrace', terr: 'terrace', terrace: 'ter', cir: 'circle', circle: 'cir', way: 'way', hwy: 'highway', highway: 'hwy', pkwy: 'parkway', parkway: 'pkwy' };
   function esc(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function str(v) { return String(v == null ? '' : v); }
-  function ending(name) { var m = /\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,6}$/i.exec(str(name)); return m ? m[0].toLowerCase() : ''; }
+  function ending(name) { var m = /\.(?=[a-z0-9]*[a-z])[a-z0-9]{1,12}$/i.exec(str(name)); return m ? m[0].toLowerCase() : ''; }
   /* words parted by single spaces, the ending gone */
   function words(name) { var s = str(name); return s.slice(0, s.length - ending(s).length).replace(/['’‘`]/g, '').replace(/[-–—_.+,()#\s]+/g, ' ').trim(); }
 
@@ -57,8 +57,11 @@
       if (type && w.length > 2) body += '(?: (?:' + Object.keys(TYPES).filter(function (k) { return k === last || TYPES[k] === last || k === type || TYPES[k] === type; }).join('|') + '))?';
       else if (type) body += ' ' + esc(last);
       if (unit) body += '(?: (?:unit |apt )?' + esc(unit) + ')?';
+      // its town too, only with the state after it ("… Deal NJ"): "12 Ocean Ave Deal sheet" is still a deal sheet
+      if (words(str(h.city) + ' ')) body += '(?: ' + esc(words(str(h.city) + ' ')) + ' (?:nj|ny|fl)(?: \\d{5})?)?';
       s = s.replace(new RegExp('(^| )' + body + '(?= |$)', 'ig'), '$1|');
     });
+    s = s.replace(/\b(show ?sheets?|brochures?|postcards?)( v ?\d+)?( us)? letter\b/ig, '$1');   // the paper size, not a letter to somebody
     return s.replace(/\s+/g, ' ').trim();
   }
 

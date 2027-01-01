@@ -30,6 +30,7 @@ const { realTrouble } = require('./drive-guard.js');
 const { driveLink } = require('./drive-link.js');
 
 const CHANGED = 'The folder changed since you looked. Look again, then press again. Nothing was moved.';
+const GONE = 'A file you ticked isn\'t in the folder on the office computer. If you just added it, give it a few minutes, then look again. Nothing was moved.';
 const LATE = 'A file hasn\'t reached the office computer yet. Press again in a few minutes. Nothing was moved.';
 const before = msg => Object.assign(new Error(msg), { before: true });
 const low = s => String(s).toLowerCase();
@@ -47,7 +48,16 @@ function freeName(names, name) {
   for (let n = 1; ; n++) { const c = n === 1 ? name : stem + ' (' + n + ')' + ext; if (!taken.has(low(c))) return c; }
 }
 
+/* an error from the disk itself ("EPERM … scandir …") is never shown, and until something has moved every error says so */
 async function fileMarks(o) {
+  const run = { moved: !!o.plan };
+  try { return await work(o, run); } catch (e) {
+    if (e.before || e.later) throw e;
+    const say = e.code ? 'The office computer couldn\'t read that folder.' : e.message;
+    throw run.moved ? new Error(say) : before(say + ' Nothing was moved.');
+  }
+}
+async function work(o, run) {
   const id = o.idOf || idOf, mv = o.mv || winMove, beat = o.beat || (async () => {});
   const held = n => M.held(n, o.home, o.tool), rel = abs => path.relative(o.jobAbs, abs).split(path.sep).join('/');
   const real = p => low(fs.realpathSync(p)), within = (p, q) => real(p).indexOf(real(q) + path.sep) === 0;
@@ -71,7 +81,8 @@ async function fileMarks(o) {
     if (!keepIds.length || new Set(keepIds.concat(moveIds)).size !== keepIds.length + moveIds.length) throw before('The request didn\'t say which files. Nothing was moved.');
     if (id(dir, true) !== o.folderId) throw before(CHANGED);
     const now = top(dir), may = now.filter(f => !held(f.name));
-    if (may.some(f => !f.id) || keepIds.some(k => !at(now, k))) throw before(LATE);
+    if (may.some(f => !f.id)) throw before(LATE);
+    if (keepIds.some(k => !at(now, k))) throw before(GONE);
     if (may.length !== keepIds.length + moveIds.length || may.some(f => keepIds.indexOf(f.id) === -1 && moveIds.indexOf(f.id) === -1)) throw before(CHANGED);
     plan = { date: o.date, keep: keepIds.map(k => ({ id: k, was: at(now, k).name })), names: null };
     plan.names = names(now.filter(f => keepIds.indexOf(f.id) === -1 && moveIds.indexOf(f.id) === -1));
@@ -83,6 +94,7 @@ async function fileMarks(o) {
   const out = { files: [], main: null, moved: [], left: [], unnamed: [], gone: 0, newcomers: 0 };
   const guarded = async (from, to) => {
     if (!insideJobPiece(from, o.jobAbs, dir) || !insideJobPiece(to, o.jobAbs, dir)) throw new Error('outside');
+    run.moved = true;
     await mv(from, to);
   };
 
@@ -137,4 +149,4 @@ async function fileMarks(o) {
   return out;
 }
 
-module.exports = { fileMarks, idOf, winMove, CHANGED, LATE };
+module.exports = { fileMarks, idOf, winMove, CHANGED, LATE, GONE };

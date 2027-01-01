@@ -477,7 +477,8 @@ function req(method, p, headers, body) {
   };
   const DOCS = {};
   let renders = 0, linkTries = 0;
-  const pdb = { select: async (t, m) => t === 'properties' ? (ROWS[m.id] ? [ROWS[m.id]] : []) : (DOCS[m.property_id] ? [DOCS[m.property_id]] : []) };
+  const FILING = [];   // file_marks: files a person added that are waiting to be sorted
+  const pdb = { select: async (t, m) => t === 'file_marks' ? FILING.filter(r => r.property_id === m.property_id && r.status === m.status) : t === 'properties' ? (ROWS[m.id] ? [ROWS[m.id]] : []) : (DOCS[m.property_id] ? [DOCS[m.property_id]] : []) };
   // files made back to back share one time on this PC (258 of 300 pairs, 2026-12-31), and only an older one is archived: builds are kept apart as real ones are
   const apart = route => async (...a) => { await new Promise(r => setTimeout(r, 40)); return route(...a); };
   const piece = apart((...a) => made(...a)), made = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
@@ -495,6 +496,9 @@ function req(method, p, headers, body) {
   check('piece: gone folder', await pErr({ propertyId: 'gone', tool: 'showsheet', state: {} }), [404, 'The listing\'s Drive folder isn\'t on this computer.']);
   check('piece: paperwork path', (await pErr({ propertyId: 'paper', tool: 'showsheet', state: {} }))[0], 403);
   check('piece: a climbing folder is refused', (await pErr({ propertyId: 'climb', tool: 'showsheet', state: {} }))[0], 400);
+  FILING.push({ property_id: 'p1', status: 'waiting' });
+  check('piece: not while a person\'s files wait to be sorted there', (await pErr({ propertyId: 'p1', tool: 'showsheet', state: S('1 Example St') }))[0], 409);
+  FILING.length = 0;
   check('piece: refused before drawing, nothing written', [renders, countFiles(job('1 Example St'))], [0, 1]);
 
   let out = await piece({ propertyId: 'p2', tool: 'showsheet', state: S('2 Example St'), paper: 'a5' }, cfgP);

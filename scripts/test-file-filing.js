@@ -51,7 +51,8 @@ const refused = async (name, j, keep, move, msg, x) => { const was = [j.look(), 
   /* ---------- nothing moves unless the folder is what the person saw ---------- */
   await refused('a file added since', job({ 'a.pdf': 'a', 'late.pdf': 'l' }), ['a'], [], F.CHANGED);
   await refused('a listed one gone', job({ 'a.pdf': 'a' }), ['a'], ['o'], F.CHANGED);
-  await refused('the ticked one not here yet', job({ 'o.pdf': 'o' }), ['a'], ['o'], F.LATE);
+  await refused('the ticked one not here yet', job({ 'o.pdf': 'o' }), ['a'], ['o'], F.GONE);
+  await refused('the disk says no before anything moves: no path is shown', job({ 'a.pdf': 'a' }), ['a'], [], 'The office computer couldn\'t read that folder. Nothing was moved.', { idOf: () => { throw Object.assign(new Error('EPERM: scandir G:/x'), { code: 'EPERM' }); } });
   await refused('one still without an id', job({ 'a.pdf': 'a', 'b.pdf': 'local-7' }), ['a'], [], F.LATE);
   await refused('another folder', job({ 'a.pdf': 'a' }), ['a'], [], F.CHANGED, { folderId: 'OTHER' });
   await refused('a file in both lists', job({ 'a.pdf': 'a' }), ['a'], ['a'], 'The request didn\'t say which files. Nothing was moved.');

@@ -411,10 +411,10 @@
     var r = ctx.row, m = mode(ctx), esc = ctx.esc;
     var body;
     if (ctx.canFolder && ctx.kind === 'listing') seed(ctx);
-    if (m === 'none') body = '<p class="soft">' + (r.drive_folder ? 'The folder link is broken.' + (ctx.canEdit ? ' Relink it from the top of the page.' : '') : 'No Drive folder linked yet.') + '</p>';
+    if (m === 'none') body = '<p class="soft">' + (r.drive_folder ? 'The folder link is broken.' + (ctx.canEdit ? ' Relink it from the top of the page.' : '') : 'No Drive folder linked yet.' + (!ctx.canFolder && JP.addFiles.may(ctx) ? ' Ops can make it.' : '')) + '</p>';
     else if (m === 'scan') body = scanBody(ctx);
     else body = '<p class="soft skel-wait" data-reading>' + (m === 'checking' ? 'Checking Drive…' : 'Reading the folder…') + '</p>';
-    return '<div class="card" id="folderCard"><div class="card-h"><div><h2>Folder</h2></div>' + (r.drive_folder && r.folder_state !== 'broken' ? '' : '<span class="card-n' + (r.drive_folder ? ' soon' : '') + '">' + (r.drive_folder ? 'Moved or renamed' : 'None yet') + '</span>') + '</div>' +
+    return '<div class="card" id="folderCard"' + (JP.addFiles.telling(ctx) ? ' data-open' : '') + '><div class="card-h"><div><h2>Folder</h2></div>' + (r.drive_folder && r.folder_state !== 'broken' ? '' : '<span class="card-n' + (r.drive_folder ? ' soon' : '') + '">' + (r.drive_folder ? 'Moved or renamed' : 'None yet') + '</span>') + '</div>' +
       (r.drive_folder ? '<p class="soft" data-folder-name>' + esc(nameOf(r)) + '</p><div class="fbtn"><button class="b sm" type="button" data-copy-folder>' + ctx.I('link') + 'Copy Drive link</button>' + JP.addFiles.button(ctx) + '</div>' + JP.addFiles.html(ctx) : '') + earlierHtml(ctx) + (JP.stepAsk && ctx.kind === 'listing' ? '<div id="folderStep">' + JP.stepAsk.folder(ctx) + '</div>' : '') + mismatchLines(ctx) +
       '<div id="folderBody">' + body + '</div>' + (ctx.canFolder && ctx.kind === 'listing' ? '<div class="fmk" id="folderMake">' + makeHtml(ctx) + '</div>' : '') + '<p class="soft" id="folderMsg" role="status" style="font-size:13px;margin-top:8px">' + esc(msgs.folder || '') + '</p></div>';
   }

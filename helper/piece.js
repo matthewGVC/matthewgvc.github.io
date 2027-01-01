@@ -185,6 +185,13 @@ function pieceRoute(o) {
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
+    // files a person added are waiting to be named and moved in this folder (file_marks, 0076): the builder's makes are refused by the database
+    const filing = async () => {
+      if (!hasP) return;
+      const rows = await Promise.all(['waiting', 'working'].map(s => client.select('file_marks', { property_id: row.id, status: s }, 'id', { limit: 1 }).catch(e => { if (e.status === 404) return []; throw e; })));
+      if (rows.some(r => r && r.length)) throw fail(409, 'Files are waiting to be sorted into this listing\'s folder, or being sorted now. Nothing was made. Try again when that\'s done.');
+    };
+    await filing();
 
     const owner = table === 'pitches' ? { pitch_id: row.id, tool: body.tool } : { property_id: row.id, tool: body.tool };
     const doc = (await client.select('documents', owner, 'output,outputs'))[0] || {};
@@ -195,6 +202,7 @@ function pieceRoute(o) {
       r = await capped(o.render({ tool: body.tool, state: body.state, paper, siteBase: cfg.siteBase }), renderMs,
         'The ' + spec.words + ' took too long to draw. Nothing was saved; try again.');
     }
+    await filing();
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
     const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,

@@ -4,15 +4,15 @@
 const M = require('../assets/js/file-marks.js');
 let pass = 0; const bad = [];
 const check = (n, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) pass++; else bad.push(n + '\n      expected ' + w + '\n      got      ' + g); };
-const DEAL = { address: '510 Deal Lake Drive', unit: '4C', label: '510 Deal Lake Drive 4C' }, NY = { address: '200 E57', unit: '17A', label: '200 E57 17A' }, SOLDIER = { address: '12 Soldier Hill Rd' };
+const DEAL = { address: '510 Deal Lake Drive', unit: '4C', label: '510 Deal Lake Drive 4C' }, NY = { address: '200 E57', unit: '17A', label: '200 E57 17A' }, SOLDIER = { address: '12 Soldier Hill Rd' }, TOWN = { address: '12 Ocean Ave', city: 'Deal' };
 
 /* ---------- what may be listed ---------- */
 [['scan.pdf', NY], ['Untitled design.pdf', NY], ['Final FINAL v3.ai', NY], ['Showsheet - 200 E57 17A - 2026-12-31.pdf', NY], ['200 E57 17A.pdf', NY],
   ['510 Deal Lake Drive brochure.pdf', DEAL], ['510 Deal Lake Dr brochure.pdf', DEAL], ['510 deal lake brochure.pdf', DEAL], ['510_Deal_Lake_Drive_4C.pdf', DEAL],
-  ['Showsheet - 510 Deal Lake Drive 4C - 2026-12-31.pdf', DEAL], ['Brochure - 510 Deal Lake Drive - 2026-12-31 (2).ai', DEAL], ['Private Cabana sheet.pdf', NY]
+  ['Showsheet - 510 Deal Lake Drive 4C - 2026-12-31.pdf', DEAL], ['Brochure - 510 Deal Lake Drive - 2026-12-31 (2).ai', DEAL], ['Private Cabana sheet.pdf', NY], ['Brochure Letter.pdf', NY], ['Showsheet v2 US Letter.pdf', NY], ['12 Ocean Ave Deal NJ showsheet.pdf', TOWN], ['12 Ocean Avenue, Deal, NJ 07723.pdf', TOWN]
 ].forEach(([n, h]) => check('listed: ' + n, M.held(n, h, 'showsheet'), null));
 [['Deal sheet.pdf', DEAL], ['Deal Lake Drive brochure.pdf', DEAL], ['510 Deal Lake Drive contract.pdf', DEAL], ['510 Deal Lake Drive deal.pdf', DEAL], ['510 Deal Lake Drive offer 4C.pdf', DEAL],
-  ['510 Deal Lake Drive brochure.pdf', NY], ['Offer Smith.pdf', NY], ['Seller copy.pdf', NY], ['Invoice 4471.pdf', NY], ['200 E57 17A signed.pdf', NY], ['2510 Deal Lake Drive.pdf', DEAL]
+  ['510 Deal Lake Drive brochure.pdf', NY], ['Offer Smith.pdf', NY], ['Seller copy.pdf', NY], ['Invoice 4471.pdf', NY], ['200 E57 17A signed.pdf', NY], ['2510 Deal Lake Drive.pdf', DEAL], ['12 Ocean Ave Deal sheet.pdf', TOWN], ['12 Ocean Ave Deal NJ contract.pdf', TOWN], ['Attorney v2 letter.pdf', NY], ['Brochure offer letter.pdf', NY]
 ].forEach(([n, h]) => check('left alone: ' + n, M.held(n, h, 'showsheet'), 'private'));
 ['desktop.ini', '~$sheet.docx', '.DS_Store', 'Thumbs.db'].forEach(n => check('junk: ' + n, M.held(n, NY, 'showsheet'), 'junk'));
 check('no address known: the words alone decide', [M.held('brochure.pdf', null, 'brochure'), M.held('Deal.pdf', {}, 'brochure')], [null, 'private']);
@@ -36,6 +36,7 @@ check('one file', names(['scan.PDF']), ['scan.PDF > ' + B + '.pdf *']);
 check('a PDF and its design file', names(['a.ai', 'b.pdf']), ['a.ai > ' + B + '.ai', 'b.pdf > ' + B + '.pdf *']);
 check('front and back', names(['Card back.pdf', 'Card front.pdf']), ['Card back.pdf > ' + B + ' - Back.pdf', 'Card front.pdf > ' + B + ' - Front.pdf *']);
 check('front and back with one design file', names(['back.pdf', 'front.pdf', 'card.ai']), ['back.pdf > ' + B + ' - Back.pdf', 'card.ai > ' + B + '.ai', 'front.pdf > ' + B + ' - Front.pdf *']);
+check('a long ending is kept', names(['x.afdesign', 'y.afphoto']), ['x.afdesign > ' + B + '.afdesign *', 'y.afphoto > ' + B + '.afphoto']);
 check('two that don\'t say', names(['p10.png', 'p2.png']), ['p10.png > ' + B + ' - 2.png', 'p2.png > ' + B + ' - 1.png *']);
 check('front, and one that doesn\'t say: numbers', names(['front.pdf', 'other.pdf']), ['front.pdf > ' + B + ' - 1.pdf *', 'other.pdf > ' + B + ' - 2.pdf']);
 check('two called front: numbers', names(['front a.pdf', 'front b.pdf']), ['front a.pdf > ' + B + ' - 1.pdf *', 'front b.pdf > ' + B + ' - 2.pdf']);

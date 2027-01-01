@@ -40,7 +40,7 @@ function createBuilder(o) {
   const now = o.now || (() => new Date());
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const log = o.log || (() => {});
-  const marks = require('./file-marks-run.js').createMarks({ db, driveRoot: root, now, today, log, file: o.fileMarks });
+  const marks = require('./file-marks-run.js').createMarks({ db, driveRoot: root, now, log, file: o.fileMarks });
   let running = null, again = false, timer = null, cleanedOn = null;
 
   async function oldest() {

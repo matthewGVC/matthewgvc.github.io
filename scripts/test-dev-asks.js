@@ -398,6 +398,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
 
   /* a line */
   const LN = o => Object.assign({ gid: 'p1', name: 'Sample Point', in: { [PIPE]: 'im' }, f: { funits: 10, fstate: 'o:Florida' } }, o), A1 = (value, seen) => ({ kind: 'line', market: 'FL', dev_project_id: null, task_gid: 'p1', label: 'Sample Point', value, seen });
+  s = world([{ gid: 'x', name: '12 Oak St', in: { [NJ]: 'nd' }, f: FULL }], [H(null)]); { const was = s.db.select; s.db.select = async (t, ...x) => { if (t === 'properties') throw new Error('away'); return was.call(s.db, t, ...x); }; await s.w.run(); }
+  check('a house already there, and its page can\'t be read: still refused, nothing sent, named with its Asana link', [s.X.sent, s.row().status, s.row().result.like.gid], [[], 'failed', 'x']);
   // a task marked [Duplicate] in Asana since the page was drawn is never changed, whatever was asked of it
   s = await play([LN({ name: 'Sample Point [Duplicate]' })], [A1({ section: 'Pause' }, { section: 'Imminent' })]); check('a pipeline line marked a duplicate: nothing sent, and it says so', [s.X.sent, s.row().status, s.row().error], [[], 'failed', D.SAY.duplicate]);
   s = await play([LN({ name: '[duplicate] Sample Point' })], [A1({ units: 12 }, { units: 10 })]); check('...its homes neither', [s.X.sent, s.row().error], [[], D.SAY.duplicate]);

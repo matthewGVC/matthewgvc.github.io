@@ -216,7 +216,7 @@ function createWriter(o) {
     const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if (v.parentGid) await placeOf(d, v); if ((await named(place, v.name)).length) throw stop(S.there); }));
     const keep = t => keepNew(a, v, t.gid, v);
     if (t && t.gid) { await keep(t); return added(t); }
-    let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { late = []; }
+    let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { log('dev asks: whether a step landed could not be read: ' + e.message); late = []; }
     if (late.length) { await keep(late[0]); return added(late[0]); }
     throw stop(S.maybeAdded);
   }
@@ -330,7 +330,7 @@ function createWriter(o) {
       try {
         const p = (await db.select('properties', { asana_gid: gid }, 'slug', { limit: 1 }))[0]; if (p && p.slug) out.listing = p.slug;
         else if ((await db.select('dev_pipeline', { asana_gid: gid }, 'gone_at,dev_project_id', { limit: 1 })).some(x => !x.gone_at && !x.dev_project_id)) out.line = true;
-      } catch (e) { /* the Asana link still stands */ }
+      } catch (e) { log('dev asks: the page link for what stopped a house could not be read: ' + e.message); }   // nothing is made either way, and the Asana link still stands
       return { like: out };
     };
     const same = others.filter(x => x.is === 'yes' && inside(x.t, NJ))[0];
@@ -380,7 +380,7 @@ function createWriter(o) {
       async () => { const now = await around(); if (now.length) throw stop(now.some(x => x.is === 'yes' && inside(x.t, NJ)) ? S.there : S.unclear, await like(now[0].t)); }));
     let gid = t && t.gid ? String(t.gid) : null;
     if (!gid) {
-      let late = []; try { late = madeSince((await list('/sections/' + enc(section) + '/tasks', { opt_fields: 'name,created_at' }, PAGES)).filter(x => D.sameName(x.name, name)), a.sent_at); } catch (e) { /* asked again, it is found */ }
+      let late = []; try { late = madeSince((await list('/sections/' + enc(section) + '/tasks', { opt_fields: 'name,created_at' }, PAGES)).filter(x => D.sameName(x.name, name)), a.sent_at); } catch (e) { log('dev asks: whether a house landed could not be read: ' + e.message); }   // asked again, it is found
       if (!late.length) throw stop(S.maybeAdded);
       gid = String(late[0].gid);
     }

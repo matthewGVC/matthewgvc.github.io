@@ -1,5 +1,5 @@
 -- ============================================================
--- 0097 (a placeholder until go-live): ASK FOR A PIECE, AND SHOWSHEETS MADE BY OPS (Matt, 2026-12-31: "I'll allow showsheets to ops for now")
+-- 0097: ASK FOR A PIECE, AND SHOWSHEETS MADE BY OPS (Matt, 2026-12-31: "I'll allow showsheets to ops for now")
 --
 --   may_make_piece(listing, pitch, tool)   who may have the app make a piece: the owner, and an ops manager for a showsheet of a live listing
 --                    in their own markets, with a Drive folder of its own. In place of may_ask_piece() in the insert rule.

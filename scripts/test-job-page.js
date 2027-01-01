@@ -6171,7 +6171,7 @@ function part(n) {
     await q.click('#askSend'); await settle(q);
     const first = JSON.parse(x.writes.filter(w => /ask_piece /.test(w))[0].replace('POST ask_piece ', ''));
     check('asks: what is sent', [/^[0-9a-f]{8}-[0-9a-f]{4}-4/.test(first.p_id), first.p_property, first.p_pitch, first.p_development, first.p_what, first.p_change, first.p_note, first.p_need_by], [true, 'p1', null, null, 'brochure', false, 'Two for <b>Sunday</b>', null]);
-    check('asks: its line, as text, with only Cancel for an agent', [await text(q, '.ask-t'), await text(q, '.ask-n'), /^Requested by Katie Cook on \w+ \d+\.$/.test(await text(q, '.ask-w')), await q.$$eval('[data-ask-do]', e => e.map(b => b.textContent))], ['Brochure', 'Two for <b>Sunday</b>', true, ['Cancel the ask']]);
+    check('asks: its line, as text, with only Cancel for an agent', [await text(q, '.ask-t'), await text(q, '.ask-n'), /^Requested by Katie Cook on \w+ \d+\.$/.test(await text(q, '.ask-w')), await q.$$eval('[data-ask-do]', e => e.map(b => b.textContent))], ['Brochure', 'Two for <b>Sunday</b>', true, ['Cancel the request']]);
     await q.click('#askOpenForm'); await q.selectOption('#askWhat', 'brochure'); await q.fill('#askNote', 'Again'); await q.click('#askSend'); await settle(q);
     check('asks: the same again is told so, with Cancel beside it', [/You already requested this on \w+ \d+\. Cancel that one/.test(await text(q, '#askForm')), x.T.piece_asks.length], [true, 1]);
     await q.click('#askForm [data-ask-do="cancel"]'); await settle(q);

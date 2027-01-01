@@ -1,5 +1,5 @@
 -- ============================================================
--- 0096 (a placeholder until go-live): A PERSON ADDS A FILE TO A LISTING'S PIECE (Matt, 2026-12-31: the workspace as the front end to Drive)
+-- 0096: A PERSON ADDS A FILE TO A LISTING'S PIECE (Matt, 2026-12-31: the workspace as the front end to Drive)
 --
 --   file_marks       one row an ask: "these files in the piece's own Drive folder are the current version; move these others to Archive".
 --                    Files are known by their Drive id. No file passes through the database.
@@ -225,7 +225,7 @@ grant  execute on function public.note_file_mark(uuid, jsonb) to authenticated;
 grant  execute on function public.fail_file_mark(uuid, text) to authenticated;
 grant  execute on function public.finish_file_mark(uuid, jsonb, jsonb) to authenticated;
 
--- 0073's, with `marks`. At go-live: built again from whatever main has then
+-- 0073's, with `marks`
 create or replace function public.helper_look() returns json
 language sql stable security invoker set search_path = '' as $$
   select case when public.member_role() = 'helper' then json_build_object(

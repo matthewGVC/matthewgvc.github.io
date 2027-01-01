@@ -60,7 +60,7 @@ async function page(browser, who, token, server) {
       googleSignIn: o => window.__signIns.push(o) };
     if (t) sessionStorage.setItem('gvc.drive.web.token', JSON.stringify({ value: t, until: Date.now() + 3600e3 }));
   }, [who, token, server]);
-  for (const f of ['drive-rules.js', 'drive-web.js', 'drive.js']) await p.addScriptTag({ url: BASE + '/assets/js/' + f });
+  for (const f of ['markets.js', 'drive-rules.js', 'drive-web.js', 'drive.js']) await p.addScriptTag({ url: BASE + '/assets/js/' + f });
   return { p, ctx, asked };
 }
 

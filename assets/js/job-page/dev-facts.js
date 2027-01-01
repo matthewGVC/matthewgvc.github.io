@@ -35,6 +35,7 @@
   var failed = null;    // { id, text } why its status or what it is couldn't be saved: said until the next press
   var TOWN_NOTE = 'Its homes are matched by street and town, so spell the town the way Elliman and Asana do.';
   var WAIT_MS = 30000;  // a save with no answer by then says so; saving again is safe (save_dev_fact gives the row back when it is so already)
+  var UNHEARD = 'No answer came back, so it may not have saved. Save again to make sure.';
   var editing = null;   // { key, value, msg } while the owner edits one fact; for the Asana link also { gid, name } once Asana has said what it is
 
   var label = function (k) { return (FIELDS.filter(function (f) { return f[0] === k; })[0] || [k, k])[1]; };
@@ -173,13 +174,13 @@
         if (k === 'completion' && /^\d{4}-\d\d-\d\d$/.test(raw) && !realDay(raw)) { msg.textContent = 'That day doesn’t exist. Check it and try again.'; return; }
         lock(true); msg.textContent = 'Saving…';
         var mine = editing, timer = null;
-        var wait = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error('No answer came back, so it may not have saved. Save again to make sure.')); }, JP.devFacts.WAIT_MS); });
+        var wait = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error(UNHEARD)); }, JP.devFacts.WAIT_MS); });
         var save = global.GVC_PROPS.call('/rest/v1/rpc/save_dev_fact', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_key: k, p_value: v, p_seen: mine.was }) });
         Promise.race([save, wait]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; }).then(function () {
           return Promise.resolve(done()).then(function () { var on = global.document.activeElement; if (!on || on === global.document.body) back(k); });   // the button pressed is gone: a keyboard goes on from this fact's Edit
         }, function (e) {
           var hit = Object.keys(SAID).filter(function (x) { return String((e && e.message) || '').indexOf(x) !== -1; })[0];
-          if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e);
+          if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e && !e.unsent && !e.signIn && (e.reach || e.status >= 500) ? new Error(UNHEARD) : e);
           // somebody was there first: what they put is shown, what was typed stays, and saving again is the person's own choice
           return Promise.resolve(JP.reload ? JP.reload() : null).catch(function () {}).then(function () {
             var now = (((ctx.currentRow && ctx.currentRow()) || ctx.row).facts || {})[k];
@@ -230,8 +231,8 @@
         return global.GVC_PROPS.call('/rest/v1/rpc/link_dev_project', { method: 'POST', body: JSON.stringify({ p_id: row.id, p_version: row.version, p_gid: gid }) }).catch(function (e) {
           var m = String((e && e.message) || ''), t = /taken: (.+)/.exec(m);
           if (/conflict/.test(m) && !tries) return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { return go(1); });
-          if (e && (e.signIn || /^Couldn't reach sign-in/.test(m))) throw e;   // stopped before anything was sent
-          throw new Error(t ? 'That project already belongs to ' + t[1] + '.' : /team list/.test(m) ? LINK.ours : /not allowed/.test(m) ? 'Only the owner can link a project.' : /conflict/.test(m) ? 'This development changed a moment ago. Try again.' : e && e.status && e.status < 500 ? 'It couldn’t be linked. Try again in a minute.' : 'No answer came back, so it may have been linked. Load the page again to see.');
+          if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) throw e;   // stopped before anything was sent: signed out, offline
+          throw new Error(t ? 'That project already belongs to ' + t[1] + '.' : /team list/.test(m) ? LINK.ours : /not allowed/.test(m) ? 'Only the owner can link a project.' : /conflict/.test(m) ? 'This development changed a moment ago. Try again.' : e && (e.unsent || e.status && e.status < 500) ? 'It couldn’t be linked. Try again in a minute.' : 'No answer came back, so it may have been linked. Load the page again to see.');
         });
       })(0).then(done, fail);
     });

@@ -46,6 +46,7 @@ async function open(browser, opts) {
   });
   const facts = [];
   await page.route('**/rest/v1/rpc/save_dev_fact', r => {
+    if (opts.cut) return r.abort();   // no internet: a made-up answer would come back all the same
     const b = JSON.parse(r.request().postData()), m = (opts.factSays || [])[facts.length]; facts.push(b);
     if (m === 'offline') return r.abort();
     if (m === 'silent') return;   // never answered
@@ -53,6 +54,7 @@ async function open(browser, opts) {
   });
   const links = [], asked = [];
   await page.route('**/rest/v1/rpc/link_dev_project', r => {
+    if (opts.cut) return r.abort();
     links.push(JSON.parse(r.request().postData()));
     const m = (opts.linkSays || [])[links.length - 1];
     if (m === 'dropped') return r.abort();
@@ -287,6 +289,17 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('no answer: it says so, keeps what was typed, and can be pressed again', [await said(o), await q.inputValue('#dfIn'), await q.isDisabled('#dfSave')], ['No answer came back, so it may not have saved. Save again to make sure.', 'Q1 2028', false]);
     await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
     check('pressed again: saved', o.facts.length, 2); await o.ctx.close();
+
+    // the line dropped as it went: it may have saved. No internet at all: it can't have, and both forms say which
+    let set = { row: ROW, canEdit: false, who: JAMES, factSays: ['offline'] }; o = await open(browser, set); q = o.page;
+    const saidNow = async re => { await q.waitForFunction(r => new RegExp(r).test((document.getElementById('dfMsg') || {}).textContent), re); return said(o); };
+    await q.click('[data-edit="completion"]'); await q.fill('#dfIn', 'Q1 2028'); await q.click('#dfSave');
+    check('the line dropped: it may not have saved', await saidNow('No answer'), 'No answer came back, so it may not have saved. Save again to make sure.');
+    const OFF = 'You\'re offline. Connect to the internet, then try again.', sentBefore = o.facts.length; set.cut = true; await o.ctx.setOffline(true); await q.click('#dfSave');
+    check('no internet: it says so, sends nothing and keeps what was typed', [await saidNow('offline'), o.facts.length - sentBefore, await q.inputValue('#dfIn')], [OFF, 0, 'Q1 2028']);
+    set.cut = false; await o.ctx.setOffline(false); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0); check('back on the internet: saved', o.facts.length - sentBefore, 1); await o.ctx.close();
+    set = { row: PLAIN, canEdit: true }; o = await open(browser, set); q = o.page; await q.click('#dfLink'); await paste(q, 'https://app.asana.com/0/123456'); set.cut = true; await o.ctx.setOffline(true); await q.click('#dfLinkYes');
+    check('linking with no internet says so, never that it may have been linked', [await saidNow('offline'), o.links.length], [OFF, 0]); await o.ctx.close();
 
     /* ---------- a conflict: reloads and tries once more on the fresh version ---------- */
     o = await open(browser, { row: ROW, canEdit: true, conflicts: 1 });

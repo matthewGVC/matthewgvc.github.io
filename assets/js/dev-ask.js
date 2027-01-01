@@ -52,9 +52,9 @@
     var m = String((e && e.message) || '');
     if (e && (e.status === 401 || e.status === 403) || /not allowed|row-level security|permission/i.test(m)) return new Error(NOT_YOURS);
     for (var i = 0; i < REASONS.length; i++) if (REASONS[i][0].test(m)) return new Error(REASONS[i][1]());
-    if (e && (e.signIn || /^Couldn't reach sign-in/.test(m))) return new Error(m);   // stopped before anything was sent
+    if (e && (e.signIn || e.unsent && e.reach || /^Couldn't reach sign-in/.test(m))) return new Error(m);   // stopped before anything was sent: signed out, offline
     // no answer, or a server's trouble: the ask may be saved, and the desktop app works it. Never "not sent" (as GVC_DEV_ASKS.said)
-    if (e && (!e.status || e.status >= 500)) return new Error(MAYBE);
+    if (e && !e.unsent && (!e.status || e.status >= 500)) return new Error(MAYBE);
     return new Error('It could not be sent. Try again in a minute.');
   }
   function send(form) {

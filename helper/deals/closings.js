@@ -243,12 +243,14 @@ function build(o) {
     if (side === 'buy' && it.kind === 'sale' && ours(it)) return hold(t, 'our own purchase');   // a tenant's lease is never a purchase
     /* the sales before this one, on the same task */
     before.forEach((b, i) => {
-      // the closing date as it stood when the home came back: a corrected one, never the slip it replaced; cleared a little sooner, the last it had
-      const after = i ? before[i - 1].to : '', fits = d => d && d > after && d <= b.to, n = closings.findIndex(c => day(c.at) >= b.to), then = n === -1 ? closings : closings.slice(0, n);
+      // the closing date as it stood when the home came back: a corrected one, never the slip it replaced, nor a day long after it was marked sold
+      // (the next deal's plan); cleared a little sooner, the last it had
+      const after = i ? before[i - 1].to : '', fits = d => d && d > after && d <= b.to && (!b.from || daysFrom(b.from, d) <= NEAR), n = closings.findIndex(c => day(c.at) >= b.to), then = n === -1 ? closings : closings.slice(0, n);
       const on = [n === -1 ? it.on : dayIn(closings[n].old_value)].concat(then.slice().reverse().reduce((l, c) => l.concat(dayIn(c.new_value), dayIn(c.old_value)), [])).find(fits);
       if (!on) return hold(t, 'sold before on the same task, and no closing date is known');
       // its agents and its kind as they were then: the first change since says what it was (Asana's Point Person is logged as suggestedAgentIds)
-      const was = (k, ok) => { const c = log.find(x => x.field === k && day(x.at) >= b.to && ok(x.old_value)); return c ? c.old_value : null; }, agents = was('suggestedAgentIds', Array.isArray) || was('agentIds', Array.isArray), kind = was('kind', v => v === 'sale' || v === 'rental');
+      const settled = b.from && daysFrom(b.from, b.to) > NEAR ? NEAR : null, since = x => (settled === null ? day(x.at) >= b.to : daysFrom(b.from, day(x.at)) > settled);   // a fix just after the sale is its own
+      const was = (k, ok) => { const c = log.find(x => x.field === k && since(x) && ok(x.old_value)); return c ? c.old_value : null; }, agents = was('suggestedAgentIds', Array.isArray) || was('agentIds', Array.isArray), real = v => v === 'sale' || v === 'rental', now = (props.get(t.property_id) || {}).kind, kind = was('kind', real) || (real(now) ? now : null);   // past Pitch the workspace's own kind never follows the task's name
       closed.push(Object.assign({}, it, { on, signed: null }, agents ? { agents } : {}, kind ? { kind } : {}));
     });
     const last = before.length ? before[before.length - 1].to : null;   // the old sale's dates, left on the task
@@ -438,7 +440,12 @@ async function read(client, table, match, cols, opts) {
   return rows;
 }
 
-const LOGGED = 'property_id,field,old_value,new_value,at';
+/* what changed on the homes sold and back on one task, and on no others: few, whatever the log grows to */
+async function logged(client, tasks) {
+  const ids = tasks.filter(t => t.property_id && MAP.soldBefore(t.history).length).map(t => t.property_id), out = [];
+  for (let i = 0; i < ids.length; i += 50) out.push(...await read(client, 'changes', null, 'property_id,field,old_value,new_value,at', { where: ['property_id=in.(' + ids.slice(i, i + 50).join(',') + ')'] }));
+  return out;
+}
 /* everything build() needs. lines: the sold list in memory (a hand run), else read from the database */
 async function gather(o) {
   const { client, cfg } = o, at = o.at;
@@ -453,13 +460,14 @@ async function gather(o) {
   if (!(history || []).length || !elliman.length) throw plain('the New Jersey sales from the MLS could not be read');
   // the map's zips only put a slip right: without them the set is still built
   const points = await client.select('deal_points', {}, 'key,zip').catch(() => []);
+  const tasks = await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at,modified_at');
   return {
     points: points || [], fixes: await FIX.load(client), list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
-    tasks: await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at,modified_at'),
-    properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
+    tasks,
+    properties: await read(client, 'properties', {}, 'id,side,kind,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
     answers: await client.select('buy_side_answers', {}, 'task_gid,ours').catch(() => []) || [],
-    changes: (await read(client, 'changes', { field: 'closedOn' }, LOGGED)).concat(await read(client, 'changes', { field: 'agentIds' }, LOGGED), await read(client, 'changes', { field: 'suggestedAgentIds' }, LOGGED), await read(client, 'changes', { field: 'kind' }, LOGGED)),
+    changes: await logged(client, tasks),
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
     people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours'),

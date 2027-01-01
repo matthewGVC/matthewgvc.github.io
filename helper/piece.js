@@ -127,7 +127,7 @@ async function sharedFolder(client, row, pitch) {
   if (!row || !row.drive_folder) return false;
   try {
     if ((await client.select('properties', { drive_folder: row.drive_folder }, 'id,kind,stage,side')).some(p => p.id !== row.id && p.id !== row.won_property_id && p.side !== 'buy' && OVER.indexOf(p.stage) === -1 && !(p.stage === 'Off market' && p.kind === row.kind))) return true;
-    return (await client.select('pitches', { drive_folder: row.drive_folder }, 'id,outcome')).some(p => p.id !== (pitch ? row.id : null) && !p.outcome);
+    return (await client.select('pitches', { drive_folder: row.drive_folder }, 'id,outcome,asana_gid')).some(p => p.id !== (pitch ? row.id : null) && p.outcome === 'open' && !(p.asana_gid && p.asana_gid === row.asana_gid));   // a listing's own pitch is no other job
   } catch (e) { return true; }
 }
 
@@ -193,7 +193,7 @@ function pieceRoute(o) {
     const client = db(cfg);
     if (client.ready && !client.ready()) throw fail(503, 'The helper has no account yet, so it can\'t read the job.');
 
-    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core' + (hasQ ? '' : ',kind')))[0];
+    const row = (await client.select(table, { id: hasQ ? body.pitchId : body.propertyId }, 'id,drive_folder,label,market,core,asana_gid,' + (hasQ ? 'won_property_id' : 'kind')))[0];
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);

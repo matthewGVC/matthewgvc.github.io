@@ -346,7 +346,7 @@
     var ao = at('acceptedOfferOn'), cs = at('contractOn'), from = day(since) || '', gone = [];
     if (stage === 'Accepted offer') { if (ao && cs && cs < ao) gone = DEAL_DATES.slice(1); }
     else if (['Prep', 'Live', 'Off market'].indexOf(stage) !== -1 && !(from && stage !== 'Off market' && (ao >= from || cs >= from))) gone = DEAL_DATES;
-    if (from && at('closedOn') && at('closedOn') <= from && ['Prep', 'Live', 'Accepted offer', 'In contract'].indexOf(stage) !== -1) gone = gone.concat('closedOn');
+    if (from && at('closedOn') && at('closedOn') <= from && ['Prep', 'Live', 'Accepted offer', 'In contract', 'Off market'].indexOf(stage) !== -1) gone = gone.concat('closedOn');
     gone.forEach(function (k) { if (at(k)) out[k] = stage === 'Accepted offer' && k !== 'closedOn' && at(k) > ao ? 2 : 1; });
     return out;
   }

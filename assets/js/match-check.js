@@ -117,7 +117,7 @@
      M23  No date for the stage: Accepted offer with no AO Date, In contract with
           no CS Date, after 7 days from the status change (else from the day
           first found).
-     M24  An AO or CS Date dated on or before the day the listing went back to
+     M24  An AO or CS Date dated before the day the listing went back to
           Live, 7 days on: the deal fell through and the date was left.
      M25  Retired 2026-12-11 (Matt's pick B): a deal kept off Elliman is often on
           purpose (waiting to list, pulled for timing, a private sale). Never reused.
@@ -597,7 +597,7 @@
       /* M24: a deal's dates left behind after the listing went back to Live: AO and CS, and the closing and board days that came with them */
       if (stage === 'Live' && a.statusSince) {
         var ls = a.statusSince, aoD = day(f['🗓️ AO Date']), csD = day(f['🗓️ CS Date']);
-        var leftAo = aoD && aoD <= ls ? aoD : null, leftCs = csD && csD <= ls ? csD : null;
+        var leftAo = aoD && aoD < ls ? aoD : null, leftCs = csD && csD < ls ? csD : null;
         var left = WS().leftOver(stage, ms, ls), more = [['ccOn', 'a CC Date'], ['boardPackageOn', 'a BPS Date'], ['boardInterviewOn', 'a BI Date'], ['boardApprovedOn', 'a BA Date']].filter(function (k) { return left[k[0]]; });
         if ((leftAo || leftCs || more.length) && days(ls, now) > GRACE_FELL_BACK) {
           var kept = [], also = {};

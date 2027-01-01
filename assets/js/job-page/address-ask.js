@@ -28,22 +28,23 @@
   var MADE = ['showsheet', 'brochure', 'postcard', 'signage', 'openhouse'];   // the folder's pieces that print the address
   var out = null;   // a change on its way, across the page's own reload: { id, typed, why }; why: it was refused, and the form that says so isn't open yet
   var st = fresh(null);
-  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, others: undefined, draft: null, busy: false, timer: null, idle: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], readAt: 0, read: false, others: undefined, draft: null, busy: false, timer: null, idle: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
 
   function may(ctx) { return ctx.kind === 'listing' && !!F() && F().fits(ctx.row) === '' && !!ctx.see && ctx.see.can('fixInAsana') && ctx.see.mayEdit(ctx.row); }
-  function line(ctx) { return F().lineOf(st.rows, ctx.row, Date.now()); }
+  function asOf() { return global.GVC_ASANA_FIX.asOf(st.rows, st.readAt, Date.now()); }   // never said to be late before it has been read again
+  function line(ctx) { return F().lineOf(st.rows, ctx.row, asOf()); }
   function free(ctx) { var l = line(ctx); return may(ctx) && !(l && l.kind === 'waiting') && !F().unread(st.rows, ctx.row, Date.now()); }
   function canAsk(ctx) { return free(ctx) && F().isOn(st.sw, ctx.row.market, st.at); }
   function away(ctx) { return free(ctx) && F().isAway(st.sw, ctx.row.market, st.at); }
-  /* was anything made for this listing? With `before`: is a piece the workspace made still the one from before then? */
+  /* was anything made for this listing (a file in Links or Design is what a piece was made with, never one)? With `before`: is a piece the workspace made still the one from before then? */
   function pieces(ctx, before) {
     var t = before ? Date.parse(before) : Infinity, scan = (ctx.row.scan && ctx.row.scan.pieces) || {};
     return (ctx.docs || []).some(function (d) { return d && d.built_at && !(Date.parse(d.built_at) >= t); }) ||
-      MADE.some(function (k) { return (scan[k] || []).some(function (f) { return f && !f.archived && !f.design && (!before || Date.parse(f.modified) < t); }); });
+      MADE.some(function (k) { return global.GVC_KIT.realFiles(scan[k], k).some(function (f) { return !f.archived && !f.design && (!before || Date.parse(f.modified) < t); }); });
   }
 
   /* ---------- the link and the status line ---------- */
@@ -146,7 +147,7 @@
       var row = Array.isArray(r) ? r[0] : r;
       st.busy = false; st.since = Date.now();
       closeForm(false);
-      if (row && row.id) { st.added = row; st.rows = withAdded(st.rows); }
+      if (row && row.id) { st.added = row; st.rows = withAdded(st.rows); st.readAt = Date.now(); }
       if (!st.read) return;   // the page is reading the listing again: it draws the line when it has
       off(false);
       paint(st.ctx);
@@ -222,13 +223,13 @@
     if (!l || (l.kind !== 'waiting' && l.kind !== 'done')) return;
     if (!st.since) st.since = Date.now();
     var gone = Date.now() - st.since;
-    if (gone > F().WAIT_MS) return;
+    if (gone > F().WAIT_MS && l.kind !== 'waiting') return;
     st.timer = setTimeout(function () { tick(ctx, st); }, global.__addressPollMs || (gone < FAST_MS ? 5000 : 30000));
   }
   function tick(ctx, mine) {
     if (st !== mine || (ctx.currentRow && ctx.currentRow() !== st.row)) return;
     var was = line(ctx), next = function () { if (st === mine) follow(ctx); };
-    if (!was || Date.now() - st.since > F().WAIT_MS) return paint(ctx);
+    if (!was || was.kind !== 'waiting' && Date.now() - st.since > F().WAIT_MS) return paint(ctx);
     if (was.kind === 'waiting') {
       readRows(ctx).then(function () { if (st !== mine) return; var is = line(ctx); if (!is || is.kind !== was.kind) paint(ctx); else follow(ctx); });
       return;
@@ -245,7 +246,7 @@
   function readRows(ctx) {
     var mine = st;
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.' + F().FIELD + '&select=*&order=asked_at.desc&limit=5')
-      .then(function (rows) { if (st === mine) st.rows = withAdded(rows || []); }, function () { /* unreadable: the line stays as it was */ });
+      .then(function (rows) { if (st === mine) { st.rows = withAdded(rows || []); st.readAt = Date.now(); } }, function () { /* unreadable: the line stays as it was */ });
   }
   function readSwitch() {
     var mine = st;

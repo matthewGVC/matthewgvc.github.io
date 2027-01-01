@@ -65,7 +65,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
   var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], lost = '', there = {};
-  var f = null, req = null, slug = '', busy = false, err = '', year = {}, timer = null, readWait = null, joined = false;
+  var f = null, req = null, slug = '', busy = false, err = '', year = {}, timer = null, readWait = null, joined = false, warned = null, asked = '';
 
   function gate(title, text, button) {
     ['dsForm', 'dsAsk', 'dsList', 'dsIntro'].forEach(function (k) { $(k).hidden = true; });
@@ -92,7 +92,7 @@
     readWait = setTimeout(function () {
       if (there[k]) return;
       there[k] = [];
-      P.call('/rest/v1/properties?select=' + F.LISTING_COLS + '&market=eq.' + k.split('|')[0] + '&core->>address=ilike.' + encodeURIComponent(k.split('|')[1]) + '*&limit=' + F.LISTING_CAP)
+      P.call('/rest/v1/properties?select=' + F.LISTING_COLS + '&market=eq.' + k.split('|')[0] + '&or=(' + encodeURIComponent(F.patterns(k.split('|')[1] + 'x').map(function (s) { return 'core->>address.ilike.' + s + ',label.ilike.' + s; }).join(',')) + ')&limit=' + F.LISTING_CAP)
         .then(function (r) { there[k] = r || []; refresh(); }, function () { /* the desktop app looks again before it makes anything */ });
     }, 350);
   }
@@ -131,7 +131,7 @@
       '<div class="ds-say" id="dsSay" role="status"></div>' +
       (b ? field('dsName', 'Name', f.name, 'maxlength="120" aria-describedby="dsNameH"') + '<p class="ds-hint" id="dsNameH" style="margin-top:-14px">Leave it empty to use the address.</p>' : '') +
       field('dsTown', 'Town', f.town, 'maxlength="80"') +
-      (b ? '<div class="ds-short">' + field('dsUnits', 'Number of units', f.units, 'inputmode="numeric" maxlength="4" placeholder="If known"') + '</div>' : '') +
+      (b ? '<div class="ds-short">' + field('dsUnits', 'Number of units', f.units, 'inputmode="numeric" maxlength="9" placeholder="If known"') + '</div>' : '') +
       seg('dsStart', 'Construction start', [{ id: 'no', label: 'Not yet' }, { id: 'yes', label: 'On a date' }], f.dated ? 'yes' : 'no') +
       (f.dated ? '<div class="ds-short">' + field('dsDate', 'The day it starts', f.startOn, 'type="date"') + '</div>' : '') +
       '<div class="ds-end"><div id="dsPromise"></div><button class="b primary" type="button" id="dsGo" aria-describedby="dsWhy dsPromise">Start the development</button><p class="ds-hint" id="dsWhy"></p>' +
@@ -144,11 +144,16 @@
     readThere();
     var v = look(), w = why(v), h = sayHtml(v);
     if (h !== was) { $('dsSay').innerHTML = h; was = h; }
+    // the warning stays through a read that changes nothing it was about; anything else takes it away, and it has to be read again
+    var held = !!warned && warned.holds(document.activeElement), off = !!(busy || v.stop || w || (me && me.preview));
+    if (warned && (off || err || sure(v) !== asked)) { warned.close(); warned = null; } else held = false;
     $('dsPromise').innerHTML = F.promise(form()).map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
     $('dsWhy').textContent = F.tidy(f.address) || f.from ? w : '';   // picked from the pipeline: say what is still missing, even with no address yet
-    $('dsGo').disabled = !!(busy || v.stop || w || (me && me.preview));
+    $('dsGo').disabled = off;
     $('dsErr').textContent = err;
+    if (held && !busy) (off ? $('dsAddress') : $('dsGo')).focus();
   }
+  function sure(v) { return JSON.stringify([form(), v.house ? v.house.id : null]); }
   function paintForm() { var k = document.activeElement && document.activeElement.id; was = ''; $('dsForm').innerHTML = formHtml(); refresh(); if (k && $(k)) $(k).focus(); }
 
   /* a line that left the pipeline says so: it is still the same place, but nobody should tie a new development to it unawares */
@@ -250,18 +255,31 @@
     $('dsAsk').addEventListener('click', function (e) {
       var b = e.target.closest('[data-press]');
       if (!b || busy || (me && me.preview) || !own(req)) return;
-      busy = true; err = ''; paintAsk();
-      ASK.press(b.dataset.press, req.id).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
-        .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
+      if (b.dataset.press !== 'retry' || !req.start_on) return pressed(b.dataset.press);
+      // it copies Asana's template again, and may be somebody else's ask by now: said again
+      ASK.warn({ after: b.closest('.ds-acts'), kind: req.kind || ASK.kindOf(devs.filter(function (d) { return d.id === req.dev_project_id; })[0]), go: 'Yes, try again', yes: function () { pressed('retry', true); }, no: function () { var r = $('dsAsk').querySelector('[data-press="retry"]'); if (r) r.focus(); } });
     });
+    function pressed(what, agreed) {
+      if (busy) return;
+      busy = true; err = ''; paintAsk();
+      ASK.press(what, req.id, agreed).then(function () { return ASK.get(req.id); }).then(function (q) { busy = false; since = Date.now(); if (q) req = q; relist(); return findSlug(); }, function (x) { busy = false; err = x.message; })
+        .then(function () { paintAsk(); $('dsAsk').querySelector('.ds-title').focus(); follow(); });
+    }
   }
   function go() {
     var v = look();
     if (busy || !mayStart() || (me && me.preview) || v.stop || why(v) || onHere().indexOf(f.market) === -1) return;
     err = F.yearFirst(year, 'devStart', [['Construction starts', form().startOn]], GVC_ASANA_FIX.nyDay(Date.now()), 'Start the development'); if (err) return refresh();
-    busy = true; err = ''; refresh();
+    err = ''; refresh();
     var x = form(); if (v.house) x.listingId = v.house.id;
-    ASK.send(x).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
+    if (!x.startOn) return send(x);   // no day, no Asana project: nobody is told anything
+    asked = sure(v);
+    warned = ASK.warn({ after: $('dsGo').closest('.ds-end'), kind: x.kind, go: 'Yes, start it', yes: function () { warned = null; send(x, true); }, no: function () { warned = null; $('dsGo').focus(); } });
+  }
+  function send(x, agreed) {
+    if (busy) return;
+    busy = true; err = ''; refresh();
+    ASK.send(x, agreed).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
   }
 
   function load() {
@@ -271,7 +289,7 @@
       if (!mayStart()) return w && w.checkFailed ? gate('Couldn’t check your account', GVC_SHELL.CANT_CHECK) : gate('This page isn’t open to you', 'Starting a development is for the owner, admins and the ops managers in New Jersey and Florida.');
       var q = new URLSearchParams(location.search), rest = function (path) { return P.call('/rest/v1' + path); };
       return Promise.all([ASK.readSwitch(), ASK.unfinished(), q.get('ask') ? ASK.get(q.get('ask')) : null,
-        rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts'),
+        rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts,house_listing_id'),
         rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300').then(null, function () { return null; })
       ]).then(function (r) {
         sw = r[0]; swAt = Date.now(); asks = r[1]; devs = r[3] || []; lines = r[4] || [];

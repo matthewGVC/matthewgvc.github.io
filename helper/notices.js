@@ -18,7 +18,8 @@
 
    How many: the task's followers, the most a change could tell. Nobody has proved which changes make Asana tell a follower. A project's: its members.
    A date moved on a step adds the followers of the steps waiting on it. STEPS, PREP or NEW is added where Asana's own rules make a checklist for others.
-   EXCEPT is the one exception, a development's template, copied in one press: change it here and nowhere else.
+   EXCEPT is the one exception, a development's template, copied in one press and with no number to stop it (the page counts it for the person first):
+   change it here and nowhere else.
    Presses and emails go to the app's log, never to the database, and no name is ever written down. */
 'use strict';
 
@@ -28,7 +29,6 @@ const PREP = 38;                                    // In Prep to List, the most
                                                     // photo step, and 13 smaller steps under four of them. New Jersey's was 34 (16, 5 and 13; 2026-10-19)
 const NEW = PREP + 7;                               // a new task: the same, and the 7 people its state's own rule or the form puts on it
 const EXCEPT = { 'start a development': true };     // false: that press is refused like any other over the limit
-const EXCEPT_MOST = 156;                            // the most one copy of a template could tell, counted from four developments
 const LOOK_MS = 60000;
 
 const log = m => console.log(new Date().toISOString() + ' notices: ' + m);
@@ -75,7 +75,8 @@ async function told(req, read) {
 }
 
 /* why a template may not be copied now, or null */
-const refusedPress = what => (EXCEPT[what] ? null : tooMany(EXCEPT_MOST));
+const UNWARNED = 'The page has to say first how many Asana notices this could send. Nothing was sent to Asana. Reload the page, then try again.';
+const refusedPress = (what, agreed) => (!EXCEPT[what] ? tooMany('more than ' + LIMIT) : agreed === true ? null : refuse(UNWARNED));   // agreed: the second button's mark, notices_ok on the ask (Matt, 2027-01-01)
 
 function press(what, o) {
   const times = (o && o.times) || 1, extra = (o && o.extra) || 0;
@@ -83,8 +84,8 @@ function press(what, o) {
   return async (req, read) => {
     if (/^\/project_templates\/\d+\/instantiateProject/.test(String(req.path))) {
       if (!Object.prototype.hasOwnProperty.call(EXCEPT, what)) throw NOBODY();
-      if (refusedPress(what)) throw refusedPress(what);
-      log('a press, ' + what + ': up to ' + EXCEPT_MOST + ' (the one exception)');
+      if (refusedPress(what, true)) throw refusedPress(what, true);   // whether the person was warned is asked before this (dev-make.js)
+      log('a press, ' + what + ': copies a template, over ' + LIMIT + ' (the one exception)');   // whole or not at all: however big the template grows, nothing here stops it
       return;
     }
     if (left > 0) { left--; return; }
@@ -179,4 +180,4 @@ const reader = cfg => { const call = require('./asana-write.js').folderCaller(cf
 /* the same call with a `tells`; a test's plain function goes as it is */
 const telling = (call, t) => (call && typeof call.telling === 'function' ? call.telling(t) : call);
 
-module.exports = { LIMIT, STEPS, PREP, NEW, EXCEPT, EXCEPT_MOST, press, refusedPress, app, proof, whole, fit, chunk, people, told, reader, take, holding, openStop, telling, NOBODY, state };
+module.exports = { LIMIT, STEPS, PREP, NEW, EXCEPT, press, refusedPress, app, proof, whole, fit, chunk, people, told, reader, take, holding, openStop, telling, NOBODY, state };

@@ -1,5 +1,5 @@
 -- ============================================================
--- 0087: A LISTING'S OWN CHECKLIST STEP, TICKED FROM ITS PAGE (Matt, 2026-12-28: "Yes workspace may tick items that are complete")
+-- 0099: A LISTING'S OWN CHECKLIST STEP, TICKED FROM ITS PAGE (Matt, 2026-12-28: "Yes workspace may tick items that are complete")
 --
 --   ask_listing_step(listing, step)   a step of the listing's checklist (properties.asana, which now keeps each step's id) a person says is done. The same
 --                                     people, switch and queue as a development's (0070); its undo is undo_step, as it is.
@@ -10,7 +10,7 @@
 --     queue_folder_step   only an undone FOLDER step stops the app ticking that listing's folder step for good, not any step undone
 --
 -- Safe to run more than once. Running 0070 again takes the last two back: run this again after it.
--- The way back is supabase/undo/0087_undo.sql, once the pages and the desktop app are back on the older code (and before 0070's own undo).
+-- The way back is supabase/undo/0099_undo.sql, once the pages and the desktop app are back on the older code (and before 0070's own undo).
 -- ============================================================
 create or replace function public.ask_listing_step(p_listing uuid, p_gid text) returns jsonb
 language plpgsql security definer set search_path = public as $$

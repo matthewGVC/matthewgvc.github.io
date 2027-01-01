@@ -12,6 +12,10 @@
      GVC_WORDS.tidy(root)     → rewrite the shown text and hover titles under
                                 root, and keep doing it as the page redraws; anything inside an element
                                 with data-raw is left as typed (names, firms and facts the team entered)
+     GVC_WORDS.date(d, o)     → the day as the team writes it, month first: 'Dec 12'. d: '2026-12-12' (a day, used as it stands) or a Date (its day on the
+                                reader's clock). o.year: 'Dec 12, 2026'; o.weekday: 'Thu, Dec 12', or 'long' for 'Thursday, Dec 12'; o.long: 'December 12'. '' for no day.
+                                Every date a person reads is written here (scripts/test-date-words.js); whether the year is needed is the caller's to say
+     GVC_WORDS.MONTHS         → 'Jan' to 'Dec', for a month said on its own
      GVC_WORDS.kind(k)        → a calendar event's kind in words: 'listing_showing' → 'Showing' (stage 10)
      GVC_WORDS.KINDS          → those words by kind
      data-raw                 an element with this attribute, and everything inside it, is never rewritten:
@@ -34,6 +38,17 @@
   else global.GVC_WORDS = api;
 })(typeof window !== 'undefined' ? window : globalThis, function () {
   'use strict';
+
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function date(d, o) {
+    o = o || {};
+    var x = d instanceof Date ? [d.getFullYear(), d.getMonth() + 1, d.getDate()] : (/^(\d{4})-(\d\d)-(\d\d)/.exec(String(d == null ? '' : d)) || []).slice(1).map(Number);
+    if (!x.length || !(x[1] >= 1 && x[1] <= 12) || !x[2]) return '';
+    var wd = o.weekday ? DAYS[new Date(Date.UTC(x[0], x[1] - 1, x[2])).getUTCDay()] : '';
+    return (wd ? (o.weekday === 'long' ? wd : wd.slice(0, 3)) + ', ' : '') + (o.long ? MONTHS_LONG : MONTHS)[x[1] - 1] + ' ' + x[2] + (o.year ? ', ' + ('000' + x[0]).slice(-4) : '');
+  }
 
   // the order matters: the longer phrases first
   var SWAPS = [
@@ -82,7 +97,7 @@
     M40: 'Unlinked showing',
     /* M41 and M42 (stage 11d): leads gone quiet, and leads from a place nobody has named; drawn by the Errors page itself, as M40 is */
     M41: 'Leads gone quiet', M42: 'Leads from somewhere new',
-    M43: 'No zip code', M44: 'Gone from Elliman', M45: 'Doesn\'t match its source'
+    M43: 'No zip code', M44: 'Gone from Elliman', M45: 'Doesn\'t match its source', M46: 'Section agents don\'t see', M47: 'Asana project gone', M48: 'Asana section renamed'
   };
 
   // why the daily read of the lead counts failed (stage 11d); the codes are fixed, never the service's own text
@@ -114,7 +129,7 @@
     M23: 'When did it happen?', M5: 'Which closing date is right?', M24: 'Did the deal fall through?', M7: 'Is this the right link?', M35: 'Should it have a folder?',
     M1: 'Which stage is right?', M3: 'Which price is right?', M22: 'Which first price is right?', M28: 'Is the deal finished?', M21: 'Where does the deal stand?', M44: 'Should it be back on Elliman?',
     M2: 'Where did it go?', M10: 'What is missing in Asana?', M8: 'Is the piece done?', M15: 'When will it be listed?', M16: 'Who is the new Point Person?', M11: 'Who are the agents?',
-    M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?',
+    M4: 'Which size is right?', M17: 'Which value is right?', M45: 'Is Asana right?', M46: 'May agents see these steps?', M48: 'What is the section called?', M31: 'What type of property is it?', M14: 'Which Asana section is right?', M13: 'Are the steps done?', M12: 'Is this step done?', M47: 'Where is its Asana project?',
     M6: 'Where is its folder?', M18: 'Is this the right folder?', M32: 'Is the folder name right?', M30: 'Is the name right?', M19: 'Is it the same listing?', M29: 'Is it one home or two?', M20: 'Is this an old record?'
   };
   function ask(code) { return ASK[code] || check(code); }
@@ -170,5 +185,5 @@
     }).observe(root, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label'] });
   }
 
-  return { plain: plain, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
+  return { date: date, MONTHS: MONTHS, plain: plain, check: check, ask: ask, ASK: ASK, kind: kind, KINDS: KINDS, leadReason: leadReason, LEAD_REASONS: LEAD_REASONS, tidy: tidy, BANNED: BANNED, CHECK: CHECK, REFUSED: REFUSED, refused: refused };
 });

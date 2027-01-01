@@ -80,6 +80,12 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('keepTask picks the section of the asked project', [t.section, t.projectGid], ['Active', '555']);
   check('keepTask shape', Object.keys(t), ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'modifiedAt', 'createdAt', 'assignee', 'section', 'projectGid', 'parentGid', 'permalink', 'fields']);
   check('keepTask assignee is a name', t.assignee, 'Agent A');
+  {
+    const of = (f, assignee) => f(Object.assign({ gid: '1', name: 'x' }, assignee === undefined ? {} : { assignee }));
+    for (const [what, f] of [['keepTask', allow.keepTask], ['keepSubtask', allow.keepSubtask]])
+      check(what + ': the account that has it, null for nobody, and no key when the read did not carry it', [of(f, { gid: '77', name: 'A' }).assigneeGid, of(f, null).assigneeGid, 'assigneeGid' in of(f), 'assigneeGid' in of(f, { name: 'A' })], ['77', null, false, false]);
+    check('the reads ask for the account', [/\bassignee\.gid\b/.test(allow.TASK_FIELDS), /assignee\.gid/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana', 'read.js'), 'utf8').match(/const SUBTASK_FIELDS = .*/)[0])], [true, true]);
+  }
   check('keepSubtask has no fields it was not given', Object.keys(allow.keepSubtask({ gid: '2', name: 's', completed: true, completed_at: 'x', due_on: null, parent: { gid: '1' }, notes: 'secret' })),
     ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid', 'under', 'fixed']);
   check('a step that is ticked in Asana only says why, and no project is kept with it', [{}, { resource_subtype: 'approval' }, { num_subtasks: 3, memberships: [{ project: { gid: '701', name: 'secret' } }] }, { memberships: [] }].map(o => { const k = allow.keepSubtask(Object.assign({ gid: '2', name: 's' }, o)); return [k.under, k.fixed, /701|secret/.test(JSON.stringify(k))]; }),
@@ -176,6 +182,9 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     return /app\.asana\.com|asanaCall/.test(src) && writeVerb(src);
   });
   check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
+  // talk-write.js writes too (an assignee, a comment), through the labelled caller asana-write.js hands it: it makes none of its own, and only these two files load it
+  check('talk-write.js has no writing caller of its own', /app\.asana\.com|asanaCall\(|asanaCaller\(/.test(fs.readFileSync(path.join(helperDir, 'talk-write.js'), 'utf8')), false);
+  check('only the writer and the runner load talk-write.js', fs.readdirSync(helperDir).filter(f => f.endsWith('.js') && /require\('\.\/talk-write\.js'\)/.test(fs.readFileSync(path.join(helperDir, f), 'utf8'))), ['asana-write.js', 'runner.js']);
   check('the backfill CLI is not a writer (no write verb in it)', fs.existsSync(path.join(helperDir, 'backfill.js')) && !writeVerb(fs.readFileSync(path.join(helperDir, 'backfill.js'), 'utf8')), true);
   /* never more than 50 told at once (helper/notices.js): every file that takes a caller that can write says who is asking, or only reads. A new file
      fails here until it does one or the other. This looks at whole files: a write with no label inside a file that labels others is caught by `strict` in
@@ -263,14 +272,15 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
       ]
     };
     const k = allow.keepPipelineTask(task, 'PIPE', PF), kd = JSON.stringify(k);
-    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing']);
+    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing', 'side']);
+    check('its Deal Side, by name, for pipeline.js to ask whose it is', [k.side, allow.keepPipelineTask({ gid: 'g3', custom_fields: [{ gid: 'z', name: ' Deal  Side ', display_value: 'Tenant' }] }, 'PIPE', PF).side], [undefined, 'Tenant']);
     check('keepPipelineTask takes the pipeline section of a task in two projects', k.section, 'Imminent');
     check('keepPipelineTask values', [k.town, k.state, k.units, k.company, k.estListing, k.listing, k.startOn, k.dueOn, k.modifiedAt, k.completed],
       ['Madeup Town', 'New Jersey', 12, 'Made Up Homes', '2027-01-15', null, '2027-01-01', '2027-02-01', '2026-12-01T10:00:00.000Z', false]);
     ['987654', '555-0100', 'Pat Madeup', 'SECRET', 'example.com'].forEach(w => check('keepPipelineTask drops: ' + w, kd.indexOf(w) === -1, true));
     check('keepPipelineTask: a task in no pipeline membership has no section', allow.keepPipelineTask({ gid: 'g2', memberships: [{ project: { gid: 'NJL' }, section: { name: 'Active' } }], custom_fields: [] }, 'PIPE', PF).section, null);
     check('PIPELINE_FIELDS is its own narrow list, exactly', allow.PIPELINE_FIELDS.split(','), ['name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
-      'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
+      'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
     check('PIPELINE_FIELDS asks for no assignee, link, created or completed time, notes or attachments', /assignee|permalink|created_at|completed_at|notes|html_text|\btext\b|attachments/.test(allow.PIPELINE_FIELDS), false);
   }
 

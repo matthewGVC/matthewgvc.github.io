@@ -12,7 +12,7 @@
                                      modifiedAt, createdAt, assignee, section,
                                      projectGid, parentGid, permalink, fields }
      keepSubtask(raw)            → the same without fields, section or project, and { under, fixed }: how many steps are under it, and why it is
-                                   ticked in Asana only ('approval', 'elsewhere'), or null
+                                   changed in Asana only ('approval', 'elsewhere'), or null
      keepScheduleTask(raw)       → { gid, name, section, parentGid, startOn, dueOn,
                                      completed, completedAt, milestone, deps, link }
                                    (a 🚧 task or work item on the schedule, D110)
@@ -23,7 +23,8 @@
      keepPost(raw, projectGid?)  → { gid, name, completed, completedAt, dueOn, section,
                                      projectGid, tags, format, stage, link }   (💬 Social Media)
      keepPipelineTask(raw, projectGid, fieldGids) → { gid, name, completed, modifiedAt, startOn, dueOn, section, town,
-                                     state, units, company, estListing, listing }   (ND Pipeline, the daily read;
+                                     state, units, company, estListing, listing, side }   (ND Pipeline, the daily read; side: its Deal Side, or
+                                     undefined when the task has no such field: pipeline.js asks whose it is, and stores none of it;
                                      cfg.asana.pipeline and cfg.asana.pipelineFields { town, state, units, company,
                                      estListing, listing }, each field picked by its Asana gid, so a rename changes nothing)
      (projectGid: the project being read, used when Asana sent no memberships)
@@ -62,7 +63,7 @@ const ALIASES = { '📍 Zip Code': '📍 Zip' };
 const CREATE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person', '🗓️ Pitch'];
 
 const TASK_FIELDS = [
-  'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name',
+  'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name', 'assignee.gid',
   'memberships.section.name', 'memberships.project.gid', 'parent.gid',
   'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value',
   'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name',
@@ -125,9 +126,16 @@ function membership(raw, projectGid) {
   return ms.find(m => projectGid && m.project && m.project.gid === projectGid) || ms[0] || {};
 }
 
+/* `assigneeGid`: the account that has it, null for nobody. Written only when the read carried the assignee: a missing key means not known */
+function keepWho(out, raw) {
+  const a = raw.assignee;
+  if (a === null || (a && a.gid)) out.assigneeGid = a ? String(a.gid) : null;
+  return out;
+}
+
 function keepTask(raw, projectGid) {
   const m = membership(raw, projectGid);
-  return {
+  return keepWho({
     gid: raw.gid,
     name: nameOf(raw),
     completed: !!raw.completed,
@@ -141,11 +149,11 @@ function keepTask(raw, projectGid) {
     parentGid: gidOf(raw.parent),
     permalink: raw.permalink_url || null,
     fields: keptFields(raw)
-  };
+  }, raw);
 }
 
 function keepSubtask(raw) {
-  return {
+  return keepWho({
     gid: raw.gid,
     name: nameOf(raw),
     completed: !!raw.completed,
@@ -154,8 +162,8 @@ function keepSubtask(raw) {
     assignee: nm(raw.assignee),
     parentGid: gidOf(raw.parent),
     under: +raw.num_subtasks || 0,
-    fixed: raw.resource_subtype === 'approval' ? 'approval' : (raw.memberships || []).some(m => m && m.project) ? 'elsewhere' : null   // ticked in Asana only (0087): an approval, or a step that is also in a project, whose own rules a tick there starts
-  };
+    fixed: raw.resource_subtype === 'approval' ? 'approval' : (raw.memberships || []).some(m => m && m.project) ? 'elsewhere' : null   // ticked, or given to somebody, in Asana only (0099, 0089): an approval, or a step that is also in a project, whose own rules a change there starts
+  }, raw);
 }
 
 /* a schedule row: dates, the milestone flag and what it waits on; never assignee, notes or fields */
@@ -255,7 +263,7 @@ function keepPost(raw, projectGid) {
    membership's own (a task can sit in two projects). Notes and comments are never requested. */
 const PIPELINE_FIELDS = [
   'name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
-  'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name',
+  'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name',
   'custom_fields.multi_enum_values.name'
 ].join(',');
 
@@ -278,7 +286,8 @@ function keepPipelineTask(raw, projectGid, fieldGids) {
     units: pick('units'),
     company: pick('company'),
     estListing: pick('estListing'),
-    listing: pick('listing')
+    listing: pick('listing'),
+    side: (raw.custom_fields || []).filter(cf => cf && spaced(cf.name) === 'Deal Side').map(valueOf)[0]
   };
 }
 

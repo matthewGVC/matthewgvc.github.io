@@ -24,7 +24,7 @@ function check(name, got, want) {
 
 const NOW = Date.now();
 const dayOff = n => new Date(NOW + n * 864e5).toISOString().slice(0, 10);
-const said = s => { const d = new Date(s + 'T12:00:00'); return d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + (d.getFullYear() !== new Date(NOW).getFullYear() ? ' ' + d.getFullYear() : ''); };   // another year is said
+const said = s => { const d = new Date(s + 'T12:00:00'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() !== new Date(NOW).getFullYear() ? ', ' + d.getFullYear() : ''); };   // another year is said
 const done = on => ({ done: true, on: on || '2026-03-01', source: 'Asana', auto: true, evidence: 'g' });
 
 const DEVS = [
@@ -305,7 +305,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const casa2 = await p2.evaluate(() => document.querySelectorAll('.nd-row[data-slug="casa"] .nd-feed').length);
     check('a development with a next step shows no target of its own; the line\'s word Active would only repeat Under way, and a month alone would read as the building\'s date: nothing', casa2, 0);
     const amalfi = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="amalfi"]'); return [li.closest('.nd-group').dataset.group, li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim().replace(/ · /g, ' ')]; });
-    check('a development the workspace has paused stays under Paused though the pipeline calls it Imminent, and says so, with its age', amalfi, ['paused', 'Imminent Not updated since ' + mon(dayOff(-120))]);
+    check('a development the workspace has paused is under Paused and no other word is beside it (the pipeline calls it Imminent), with its line\'s age', amalfi, ['paused', 'Not updated since ' + mon(dayOff(-120))]);
     check('the pipeline\'s words are said once, at the top; a line keeps them on hover', await p2.evaluate(() => [(document.body.innerText.match(/pipeline list/gi) || []).length, document.querySelector('.nd-pl .nd-from').title]), [1, 'Pipeline list: Imminent']);
     const dsn = await p2.evaluate(() => {
       const lines = Object.fromEntries([...document.querySelectorAll('.nd-pl')].map(li => [li.dataset.line.slice(-2), li.textContent.replace(/\s+/g, ' ').trim()]));
@@ -346,7 +346,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     o = await open(browser, { pipeline: PIPE.map(r => Object.assign({}, r, { read_at: ISO(-3) })) });
     await o.page.waitForFunction(() => window.__ndOut);
     check('stalled read (newest read over two days old): one muted line with the date, and no line says how fresh it is', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-stall:not(.nd-fed)')].map(x => x.textContent), document.querySelectorAll('.nd-fresh').length, document.querySelectorAll('.nd-pl').length]),
-      [['The pipeline list hasn\'t been read since ' + (d => +d.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1])(ISO(-3))], 0, 5]);
+      [['The pipeline list hasn\'t been read since ' + (d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10))(ISO(-3))], 0, 5]);
     await o.ctx.close();
     o = await open(browser, { pipeFail: true });
     await o.page.waitForFunction(() => window.__ndOut);
@@ -425,7 +425,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: the headline, the board\'s own search and filters step aside', ph.hidden, [false, false, false, false]);
     check('phone: every row has its photo or its tile, its phase and what is left', [ph.pics, /selling/.test(units), /left/.test(units)], [true, true, true]);
     check('phone: a row says its completion, and the pipeline\'s own word for it', [/Completion Q4 2027/.test(units), await o.page.evaluate(() => [...document.querySelectorAll('.nd .rs small')].some(x => /date has passed/.test(x.textContent)) || !document.querySelector('.nd [data-slug="fair"]')), await o.page.evaluate(() => { const w = [...document.querySelectorAll('.nd .rss .rs small')].map(x => x.textContent); return w.some(x => x === 'Active') ; })], [true, true, false]);
-    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, overdue since \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
+    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, overdue since [A-Z][a-z]{2} \d+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
     if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/new-dev-board-phone.png', fullPage: true });
     check('phone: no sideways scroll', ph.wide, false);
     await o.page.click('#ndTabs button[data-v="pipe"]');

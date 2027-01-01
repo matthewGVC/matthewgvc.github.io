@@ -73,7 +73,7 @@ const UNCONFIRMED = ['tvfake'];
   }
 
   // 0058 and 0059 narrow what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js and test-rules-db.js run them, on top of every file here
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_/.test(f)).sort();
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_|_(folder_requests_by_state|showings_for_suggested)\.sql$/.test(f)).sort();   // these two need 0058's my_markets(): test-folder-reads-db.js, test-showings-db.js
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));
@@ -134,8 +134,24 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes'], UPTO >= '0083' ? ['client_deal_agents'] : [], ['de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members'], UPTO >= '0076' ? ['notices'] : [], ['photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0089' ? ['asana_users'] : [], UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0091' ? ['buy_side_answers'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes'], UPTO >= '0083' ? ['client_deal_agents'] : [], ['de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0087' ? ['job_video', 'job_video_changes'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members'], UPTO >= '0076' ? ['notices'] : [], ['photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
+  {
+    /* the desktop app reads a table in the order of a key that is really there, one row to each: with a key that isn't, every read of it is
+       refused and the backup stops (0091's buy_side_answers, 2027-01-01) */
+    const asked = {}, H = require('../helper/supabase.js').createClient({ supabaseUrl: 'https://x.test', publishableKey: 'k', helperEmail: 'h@x.test', helperPassword: 'p' }, { fetch: async (u, o) => {
+      const url = new URL(u), body = /token$/.test(url.pathname) ? { access_token: 't', refresh_token: 'r', expires_in: 3600 } : [];
+      if (/\/rest\//.test(url.pathname)) asked[url.pathname.split('/').pop()] = url.searchParams.get('order');
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => body, text: async () => JSON.stringify(body) };
+    } });
+    const read = tables.filter(t => ['invites', 'google_tokens', 'screen_logins'].indexOf(t) === -1);   // the three its account may not read (test-helper-db.js)
+    for (const t of read) await H.select(t);
+    const uniq = (await db.query(`select c.relname t, (select string_agg(a.attname, ',' order by a.attname) from pg_attribute a where a.attrelid = c.oid and a.attnum = any (i.indkey)) k
+      from pg_index i join pg_class c on c.oid = i.indrelid where i.indisunique and c.relnamespace = 'public'::regnamespace`)).rows.filter(r => r.k);
+    const cells = (await db.query(`select table_name || '.' || column_name c from information_schema.columns where table_schema = 'public'`)).rows.map(r => r.c);
+    check('every table the desktop app reads is read in the order of its own key', read.filter(t => !asked[t] || asked[t].split(',').some(k => cells.indexOf(t + '.' + k) === -1) || !uniq.some(u => u.t === t && u.k.split(',').every(k => asked[t].split(',').indexOf(k) !== -1))).map(t => t + ' by ' + asked[t]), []);
+    if (UPTO >= '0091') check('0091: the answers about Buy Side tasks by their task', asked.buy_side_answers, 'task_gid');
+  }
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -3640,6 +3656,7 @@ const UNCONFIRMED = ['tvfake'];
     check('0051: the owner, the desktop app and SQL can', [await upd('matt', MKT), await upd('helper', ASN), (await db.query(`update public.properties set market = 'NYC' where id = $1`, [p1])).affectedRows], [1, 1, 1]);
     const ins = (who, cols, vals) => as(who, `insert into public.properties (slug, label, core${cols}) values ($1, 'New', '{}'${vals})`, ['50-test-ins-' + (++n50)]).then(() => 'in', e => /come from Asana/.test(e.message) ? 'refused' : e.message);
     check('0051: nor set them on a new row; a tool\'s own new property (address and facts only) still goes in', [await ins('ops50', ', market', `, 'NYC'`), await ins('adminu', ', asana', `, '{"gid":"1"}'`), await ins('ops50', '', ''), await ins('matt', ', market', `, 'NYC'`), await ins('helper', ', market, asana', `, 'NYC', '{}'`)], ['refused', 'refused', 'in', 'in', 'in']);
+    if (UPTO >= '0091') await db.query(`insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('another2', '1', 'listing', 'Another 2', '{"Deal Side":"List Side"}')`);
     check('0051: the pages\' own direct writes still pass: Link Asana sends only the link', await as('ops50', `update public.properties set asana_gid = 'another2' where id = $1`, [opsP]).then(r => r.affectedRows, e => e.message), 1);
 
     /* one transaction, a second run, and the way back */

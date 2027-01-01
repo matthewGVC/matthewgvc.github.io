@@ -32,7 +32,7 @@ function drive(rel) { if (!rel) return null; const f = path.join(DRIVES, rel); i
   const over = new Map(await page.$$eval('#jobs a.pj', els => els.map(e => [new URL(e.href).search, { date: (e.querySelector('.pj-d') || {}).textContent || '', meta: (e.querySelector('.pj-m') || {}).textContent || '' }])));
   function twoPages(q, p, say) {
     const o = over.get(q); if (!o) return;
-    const d = /\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.exec(o.date), n = /\d+ of \d+ steps/.exec(o.meta);
+    const d = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{1,2}\b/.exec(o.date), n = /\d+ of \d+ steps/.exec(o.meta);
     if (d && !new RegExp('\\b' + d[0] + '\\b').test(p.text)) say('a date on two pages: the Overview says "' + o.date + '", its own page has no ' + d[0]);
     if (n && !p.text.includes(n[0])) say('steps on two pages: the Overview says ' + n[0]);
   }

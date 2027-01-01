@@ -37,6 +37,8 @@
              (subtasks, three levels down) through allow.keepScheduleTask, read on
              every run (a work item's change doesn't touch its parent's modified_at);
              null when a work item failed to read (the writer keeps the last one)
+   devsLost  { [project gid]: 'deleted' | 'shut' } for a 🚧 project Asana says is gone (404) or won't open for
+             us (403); any other failure is a warning only, and says nothing about the project
    loose     allow.keepLoose rows that name a linked development
    people    allow.keepPerson rows, or null when not asked
    missing   kept field names no listing task has (a renamed field), judged on a
@@ -60,7 +62,7 @@
 
 const allow = require('./allow.js');
 
-const SUBTASK_FIELDS = 'name,completed,completed_at,due_on,assignee.name,parent.gid,resource_subtype,num_subtasks,memberships.project.gid';
+const SUBTASK_FIELDS = 'name,completed,completed_at,due_on,assignee.name,assignee.gid,parent.gid,resource_subtype,num_subtasks,memberships.project.gid';
 const LOOSE_FIELDS = 'name,completed_at,due_on,assignee.name,memberships.project.gid,custom_fields.name,custom_fields.display_value,custom_fields.enum_value.name';
 const PEOPLE_FIELDS = 'name,memberships.section.name,custom_fields.name,custom_fields.display_value,custom_fields.enum_value.name,custom_fields.multi_enum_values.name';
 
@@ -239,6 +241,7 @@ async function readRun(o) {
         return null;
       }
     }
+    out.devsLost = {};
     for (const gid of devGids) {
       try {
         let name = null;
@@ -256,6 +259,7 @@ async function readRun(o) {
         out.devs.push({ project: { gid, name }, tasks, schedule });
       } catch (e) {
         if (stopFor(e)) throw e;
+        if (e.status === 404 || e.status === 403) out.devsLost[gid] = e.status === 404 ? 'deleted' : 'shut';
         out.warnings.push('a development project (' + gid + ') could not be read: ' + e.message);
       }
     }

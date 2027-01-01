@@ -24,7 +24,6 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var B = global.GVC_DEVBUILD;
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var STATUS = { done: 'Done', late: 'Late', soon: 'Due in 14 days', open: 'Open', undated: 'No date' };
   var LINES_SHOWN = 6;   // the Budget card's lines before "All 56 lines"
   // kept across redraws. shut: phase name → folded, once a person has chosen
@@ -33,8 +32,8 @@
   var upgrades = false, linking = false, allLines = false, sheetSay = null, pasted = null;   // pasted: a budget sheet's link, half typed, kept while the page is drawn again
 
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
-  // a day in this year but half a year away or more says its year: "13 Jan" in December reads as next month
-  var day = function (W, s) { var t = W.fmtDay(s), y = String(s || '').slice(0, 4); return t && t.slice(-4) !== y && Math.abs(Date.parse(s) - Date.parse(W.today())) > 180 * 864e5 ? t + ' ' + y : t; };
+  // a day in this year but half a year away or more says its year: "Jan 13" in December reads as next month
+  var day = function (W, s) { var t = W.fmtDay(s), y = String(s || '').slice(0, 4); return t && t.slice(-4) !== y && Math.abs(Date.parse(s) - Date.parse(W.today())) > 180 * 864e5 ? global.GVC_WORDS.date(s, { year: true }) : t; };
   var pctOf = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : null; };
   var meter = function (pct, bad) { return '<span class="meter' + (bad ? ' bad' : '') + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct || 0)).toFixed(1) + '%"></i></span>'; };
   var readable = function (ctx) { return ctx.budget && ctx.budget.budget; };
@@ -48,8 +47,8 @@
     var n = Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
     return n < 14 ? plural(n, 'day') : n < 60 ? Math.floor(n / 7) + ' weeks' : Math.floor(n / 30.44) + ' months';
   }
-  function when(W, d, today) { return d === today ? 'Today' : W.fmtWeekday(d) + (d.slice(0, 4) !== today.slice(0, 4) ? ' ' + d.slice(0, 4) : ''); }
-  /* "Building since 17 Aug": the ground broken, else the construction under way; nothing once it has its certificate */
+  function when(W, d, today) { return d === today ? 'Today' : global.GVC_WORDS.date(d, { weekday: true, year: d.slice(0, 4) !== today.slice(0, 4) }); }
+  /* "Building since Aug 17": the ground broken, else the construction under way; nothing once it has its certificate */
   function since(ctx) {
     var ms = ctx.row.milestones || {}, g = ms.groundbreaking || {}, c = ms.construction || {}, over = ms.tco || {};
     if (over.done && !over.off) return '';
@@ -112,6 +111,7 @@
   function saidOf(ctx) { return (JP.stepAsk ? JP.stepAsk.said(ctx) : '') + edit('said', ctx) + edit('house', ctx); }
   /* what is changed in Asana from here: a step's dates, a new step, a house's own task (dev-edit.js) */
   function edit(part, ctx, t, word) { return JP.devEdit ? JP.devEdit[part](ctx, t, word) : word || ''; }
+  function headNote(ctx) { return edit('headNote', ctx) || asks('headNote', ctx); }   // said once, whichever of the two has it
   function asks(part, ctx, t) { return JP.stepAsk ? JP.stepAsk[part](ctx, t) : ''; }
 
   function gantt(ctx, rows, today) {
@@ -125,7 +125,7 @@
       var mo = m.getUTCMonth();
       if (!first && mo % every) continue;
       if (first && every > 1 && mo % every === every - 1) { first = false; continue; }   // the next name would touch it
-      ticks += '<span style="left:' + pos(m.toISOString().slice(0, 10)).toFixed(2) + '%">' + MON[mo] + (mo === 0 && every > 1 ? ' ' + m.getUTCFullYear() : '') + '</span>';
+      ticks += '<span style="left:' + pos(m.toISOString().slice(0, 10)).toFixed(2) + '%">' + global.GVC_WORDS.MONTHS[mo] + (mo === 0 && every > 1 ? ' ' + m.getUTCFullYear() : '') + '</span>';
       first = false;
     }
     var item = function (t) {
@@ -134,7 +134,7 @@
       if (t.dueOn && s !== 'done' && Date.parse(t.dueOn) >= t0) bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
       var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
       return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + asks('mark', ctx, t) + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
-        '</div><div class="g-due">' + edit('date', ctx, t, esc(word) + '<span class="sr">, ' + esc(full) + '</span>') + '</div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + edit('under', ctx, t) + '</div>';
+        '</div><div class="g-due">' + edit('date', ctx, t, esc(word) + (PHONE.matches && s === 'late' ? ', late' : '') + '<span class="sr">, ' + esc(full) + '</span>') + '</div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + edit('under', ctx, t) + '</div>';
     };
     var band = function (key, name, word, late, shut, body) {
       return '<div class="g-ph' + (late ? ' late' : '') + '" role="listitem"><button type="button" class="g-tog" data-phase="' + esc(key) + '" aria-expanded="' + !shut + '"><b>' + esc(name) + '</b><span class="' + (late ? 'late' : '') + '">' + esc(word) +
@@ -189,11 +189,11 @@
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
     // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
-    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(edit('headNote', ctx) + all + ' of ' + items.length + ' done') + '</span>' +
+    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(headNote(ctx) + (items.length ? all + ' of ' + items.length + ' done' : (ctx.row.schedule.hid ? 'No steps to show' : 'No steps yet'))) + '</span>' +
       (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools + edit('addForm', ctx) +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
-    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(edit('headNote', ctx) + all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools + edit('addForm', ctx) +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : (ctx.row.schedule.hid ? 'There are no building steps to show here.' : 'Its Asana project has no steps yet.')) + '</p>') + '</div>';
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(headNote(ctx) + (items.length ? all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done' : (ctx.row.schedule.hid ? 'No steps to show' : 'No steps yet'))) + saidOf(ctx) + tools + edit('addForm', ctx) +
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : (ctx.row.schedule.hid ? 'There are no building steps to show here.' : 'Its Asana project has no steps yet.')) + '</p>') + '</div>';
   }
 
   /* ---------- a phone's phases ---------- */

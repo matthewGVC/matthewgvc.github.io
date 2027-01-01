@@ -35,7 +35,7 @@
   var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
   var out = null;     // a change on its way, across the page's own reload: { id, set, seen, mine, why }; why: it was refused, and the form that says so isn't open yet
   var st = fresh(null);
-  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, seen: {}, mine: {}, draft: null, more: false, sure: {}, asking: '', askedAt: 0, busy: false, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], readAt: 0, read: false, seen: {}, mine: {}, draft: null, more: false, sure: {}, asking: '', askedAt: 0, busy: false, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -46,8 +46,9 @@
   /* a person who may change this listing's dates, whatever the switch says */
   function may(ctx) { return fits(ctx) && !!ctx.see && ctx.see.can('fixInAsana') && ctx.see.mayEdit(ctx.row); }
   function held(ctx) { return FX().stored(ctx.row); }
-  function line(ctx) { return FX().lineOf(st.rows, held(ctx), kind(ctx), Date.now()); }
-  function laid(ctx) { return fits(ctx) && st.row === ctx.row ? FX().overlay(st.rows, held(ctx), Date.now()) : {}; }
+  function asOf() { return FX().asOf(st.rows, st.readAt, Date.now()); }   // never said to be late before it has been read again
+  function line(ctx) { return FX().lineOf(st.rows, held(ctx), kind(ctx), asOf()); }
+  function laid(ctx) { return fits(ctx) && st.row === ctx.row ? FX().overlay(st.rows, held(ctx), asOf()) : {}; }
   /* the dates as the person sees them now: Asana's, with their own change laid over it until it is read back */
   function seenNow(ctx) { return Object.assign(held(ctx), laid(ctx)); }
   /* the form's dates: the ones this stage and this kind of deal have and this task has a field for (asana-fix.js: formParts) */
@@ -216,7 +217,7 @@
       var row = Array.isArray(r) ? r[0] : r;
       st.busy = false; st.since = Date.now(); again = null;
       closeForm(false);
-      if (row && row.id) { st.added = row; st.rows = withAdded(st.rows); }
+      if (row && row.id) { st.added = row; st.rows = withAdded(st.rows); st.readAt = Date.now(); }
       if (!st.read) return;   // the page is reading the listing again: it draws the line when it has
       off(false);
       paint(st.ctx);
@@ -327,7 +328,7 @@
   function tick(ctx, mine) {
     if (st !== mine || (ctx.currentRow && ctx.currentRow() !== st.row)) return;
     var was = line(ctx), a = looking(ctx);
-    if (Date.now() - st.since > FX().WAIT_MS) { if (a) a.late = true; else { paint(ctx); stop(); return; } paint(ctx); return; }
+    if (Date.now() - st.since > FX().WAIT_MS && !(was && was.kind === 'waiting')) { if (a) a.late = true; else { paint(ctx); stop(); return; } paint(ctx); return; }
     var next = function () { if (st === mine) follow(ctx); };
     if (was && was.kind === 'waiting') {
       readRows(ctx).then(function () { if (st !== mine) return; var is = line(ctx); if (!is || is.kind !== was.kind) paint(ctx); else follow(ctx); });
@@ -347,7 +348,7 @@
   function readRows(ctx) {
     var mine = st;
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.fix&select=*&order=asked_at.desc&limit=5')
-      .then(function (rows) { if (st === mine) st.rows = withAdded(rows || []); }, function () { /* unreadable: the line stays as it was */ });
+      .then(function (rows) { if (st === mine) { st.rows = withAdded(rows || []); st.readAt = Date.now(); } }, function () { /* unreadable: the line stays as it was */ });
   }
   function readSwitch() {
     var mine = st;

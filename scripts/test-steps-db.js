@@ -70,35 +70,35 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const fu = await undo('opsnj', f.id); check('its undo', [row(fu).slice(0, 3), fu.property_id === h], [['step', false, 'f1'], true]); await finish(fu);
   check('once a person has taken it back, the app leaves this listing\'s folder step alone', [await queue('helper', h, 'f1'), await queue('helper', h, 'f2')], [null, null]);
 
-  /* ---------- a listing's own checklist (0087) ---------- */
-  const S85 = (gid, o) => Object.assign({ gid, name: 'Step ' + gid, done: false }, o), file85 = files.find(f => /_listing_steps\.sql$/.test(f));
+  /* ---------- a listing's own checklist (0099) ---------- */
+  const SL = (gid, o) => Object.assign({ gid, name: 'Step ' + gid, done: false }, o), file85 = files.find(f => /_listing_steps\.sql$/.test(f));
   const list = async (steps, o, snap) => { const g = 'L' + (n + 1); return home(Object.assign({ asana_gid: g, asana: JSON.stringify(Object.assign({ gid: g, name: 'A Sample St', checklist: [{ block: 'prep', steps }] }, snap)) }, o)); };
   const askL = (w, p, g) => call('ask_listing_step', w, [p, g]), may = {};
-  for (const w of Object.keys(PEOPLE).concat('anon')) may[w] = await list([S85('v' + w)]).then(p => askL(w, p, 'v' + w)).then(r => (typeof r === 'string' ? r : true));
+  for (const w of Object.keys(PEOPLE).concat('anon')) may[w] = await list([SL('v' + w)]).then(p => askL(w, p, 'v' + w)).then(r => (typeof r === 'string' ? r : true));
   check('a listing\'s step: the owner, an admin and that market\'s ops manager', may, { matthew: true, helper: 'not allowed', admin: true, opsnj: true, opsnyc: 'not your market', mktg: 'not allowed', agent: 'not allowed', site: 'not allowed', anon: 'denied' });
-  const l = await list([S85('1a'), S85('1b', { done: true }), S85('1c', { fixed: 'approval' }), S85('1d', { fixed: 'elsewhere' }), S85('1e', { name: ' ' }), { name: 'No id', done: false }, S85('1f', { under: 3 })]), la = await askL('opsnj', l, '1a');
+  const l = await list([SL('1a'), SL('1b', { done: true }), SL('1c', { fixed: 'approval' }), SL('1d', { fixed: 'elsewhere' }), SL('1e', { name: ' ' }), { name: 'No id', done: false }, SL('1f', { under: 3 })]), la = await askL('opsnj', l, '1a');
   check('its row', [row(la), la.property_id === l, la.dev_project_id], [['step', true, '1a', 'Step 1a', 'waiting', 'opsnj'], true, null]);
   check('asked twice, done already, an approval, one in a project, no name, another listing\'s, none', [await askL('matthew', l, '1a'), await askL('matthew', l, '1b'), await askL('matthew', l, '1c'), await askL('matthew', l, '1d'), await askL('matthew', l, '1e'), await askL('matthew', l, 'vadmin'), await askL('matthew', l, null)],
     ['busy', 'done already', 'not this step', 'not this step', 'not this step', 'not this step', 'not this step']);
   check('one with smaller steps under it is one', row(await askL('matthew', l, '1f')).slice(0, 3), ['step', true, '1f']);
-  check('an archived listing, no task, another task\'s checklist, its task gone, a duplicate, no such listing, no checklist', [await askL('matthew', await list([S85('2a')], { stage: 'Archived' }), '2a'), await askL('matthew', await list([S85('2b')], { asana_gid: null }), '2b'), await askL('matthew', await list([S85('2c')], { asana_gid: 'other' }), '2c'),
-    await askL('matthew', await list([S85('2d')], {}, { gone: '2027-01-01' }), '2d'), await askL('matthew', await list([S85('2e')], {}, { name: 'A Sample St [Duplicate]' }), '2e'), await askL('matthew', '00000000-0000-0000-0000-000000000000', '2a'), await askL('matthew', await home(), '2a')],
+  check('an archived listing, no task, another task\'s checklist, its task gone, a duplicate, no such listing, no checklist', [await askL('matthew', await list([SL('2a')], { stage: 'Archived' }), '2a'), await askL('matthew', await list([SL('2b')], { asana_gid: null }), '2b'), await askL('matthew', await list([SL('2c')], { asana_gid: 'other' }), '2c'),
+    await askL('matthew', await list([SL('2d')], {}, { gone: '2027-01-01' }), '2d'), await askL('matthew', await list([SL('2e')], {}, { name: 'A Sample St [Duplicate]' }), '2e'), await askL('matthew', '00000000-0000-0000-0000-000000000000', '2a'), await askL('matthew', await home(), '2a')],
     ['not this step', 'not this step', 'not this step', 'not this step', 'not this step', 'switched off', 'not this step']);
-  const other = []; for (const [i, o] of [{ stage: 'Sold' }, { stage: 'Rented' }, { stage: 'Off market' }, { stage: 'Pitch' }, { side: 'buy' }, { market: 'FL' }, { kind: 'rental' }].entries()) other.push(row(await askL('admin', await list([S85('3' + i)], o), '3' + i))[2]);
+  const other = []; for (const [i, o] of [{ stage: 'Sold' }, { stage: 'Rented' }, { stage: 'Off market' }, { stage: 'Pitch' }, { side: 'buy' }, { market: 'FL' }, { kind: 'rental' }].entries()) other.push(row(await askL('admin', await list([SL('3' + i)], o), '3' + i))[2]);
   check('sold, rented, off market, a pitch, a buyer\'s deal, Florida, a rental: all real work', other, ['30', '31', '32', '33', '34', '35', '36']);
   await sw('on:NYC'); check('switched off for this market', await askL('matthew', l, '1b'), 'switched off'); await sw('on:NYC,NJ,FL');
   await finish(la); const lu = await undo('opsnj', la.id); check('its undo is undo_step, as it is', [row(lu).slice(0, 3), lu.property_id === l], [['step', false, '1a'], true]); await finish(lu);
   check('ticked here, opened in Asana since: asked for again', row(await askL('matthew', l, '1a'))[1], true);
-  const l2 = await list([S85('4a')]), l2a = await askL('admin', l2, '4a'); await finish(l2a); await finish(await undo('admin', l2a.id));
+  const l2 = await list([SL('4a')]), l2a = await askL('admin', l2, '4a'); await finish(l2a); await finish(await undo('admin', l2a.id));
   check('another step of the listing undone: the app still ticks its folder step', row(await queue('helper', l2, '4f')).slice(0, 3), ['step', true, '4f']);
-  const sixty = await list(Array.from({ length: 61 }, (_, i) => S85('5x' + i))), d60 = await dev([T('5d')]); await sup("update public.asana_writes set asked_at = now() - interval '2 hours'"); let l60; for (let i = 0; i < 61; i++) { const was = l60; l60 = await askL('opsnj', sixty, '5x' + i); if (i === 60) check('sixty an hour for one person, and not one more', [typeof was, l60], ['object', 'too many']); }
+  const sixty = await list(Array.from({ length: 61 }, (_, i) => SL('5x' + i))), d60 = await dev([T('5d')]); await sup("update public.asana_writes set asked_at = now() - interval '2 hours'"); let l60; for (let i = 0; i < 61; i++) { const was = l60; l60 = await askL('opsnj', sixty, '5x' + i); if (i === 60) check('sixty an hour for one person, and not one more', [typeof was, l60], ['object', 'too many']); }
   check('...which leaves a development\'s twenty as they were', row(await ask('opsnj', d60, '5d'))[2], '5d');
-  const d20 = await dev(Array.from({ length: 21 }, (_, i) => T('6d' + i))), l20 = await list([S85('6l')]); let lastD; for (let i = 0; i < 21; i++) lastD = await ask('admin', d20, '6d' + i);
+  const d20 = await dev(Array.from({ length: 21 }, (_, i) => T('6d' + i))), l20 = await list([SL('6l')]); let lastD; for (let i = 0; i < 21; i++) lastD = await ask('admin', d20, '6d' + i);
   check('...and the other way round', [lastD, row(await askL('admin', l20, '6l'))[2]], ['too many', '6l']);
   const fnOf = async f => (await sup("select replace(prosrc, chr(13), '') s from pg_proc where proname = $1", [f]))[0], UNDO85 = read(path.join(__dirname, '../supabase/undo/' + file85.slice(0, 4) + '_undo.sql')), new85 = [await fnOf('ask_step'), await fnOf('queue_folder_step')];
   const keeps = async () => (await sup("select count(*) filter (where asana_field ~* 'create new folder')::int f, count(*) filter (where asana_field !~* 'create new folder')::int o from public.asana_writes where property_id is not null and status = 'done' and seen is not null"))[0], k85 = await keeps();
-  await db.exec(UNDO85); await db.exec(UNDO85); const j85 = await keeps(); check('0087\'s undo: another step\'s tick loses its Undo, the folder step\'s keeps it', [k85.o > 0, j85.o, j85.f === k85.f && j85.f > 0], [true, 0, true]); const old85 = [await fnOf('ask_step'), await fnOf('queue_folder_step'), await fnOf('ask_listing_step')]; await db.exec(SQL);
-  check('0087\'s undo, twice: 0070\'s two functions word for word, and the new one gone', [old85[0].s === (await fnOf('ask_step')).s, old85[1].s === (await fnOf('queue_folder_step')).s, old85[2] === undefined], [true, true, true]);
+  await db.exec(UNDO85); await db.exec(UNDO85); const j85 = await keeps(); check('0099\'s undo: another step\'s tick loses its Undo, the folder step\'s keeps it', [k85.o > 0, j85.o, j85.f === k85.f && j85.f > 0], [true, 0, true]); const old85 = [await fnOf('ask_step'), await fnOf('queue_folder_step'), await fnOf('ask_listing_step')]; await db.exec(SQL);
+  check('0099\'s undo, twice: 0070\'s two functions word for word, and the new one gone', [old85[0].s === (await fnOf('ask_step')).s, old85[1].s === (await fnOf('queue_folder_step')).s, old85[2] === undefined], [true, true, true]);
   await db.exec(read(path.join(DIR, file85))); await db.exec(read(path.join(DIR, file85))); check('...and it goes on again, twice', JSON.stringify([await fnOf('ask_step'), await fnOf('queue_folder_step')]) === JSON.stringify(new85) && !!(await fnOf('ask_listing_step')), true);
 
   /* ---------- reads, one owner a row, and the way back ---------- */

@@ -85,7 +85,7 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   p = await open({ rows: [tick({})] }); check('Undo stands beside a step done here', /by Ayuen.*data-step-undo="w1"/.test(p.A.under(p.c, T)), true);
   p = await open({ rows: [tick({ done_at: ago(31 * 1440) })] }); check('not after 30 days', /undo/.test(p.A.under(p.c, T)), false);
   p = await open({ rows: [tick({ seen: null })] }); check('not for one that was done in Asana already', /undo/.test(p.A.under(p.c, T)), false);
-  p = await open({ rows: [tick({ status: 'failed', error: FX.STEP.SAY.maybe })] }); check('one that may have landed is never said not to have', [/it may have been changed\. Check Asana\./.test(p.A.under(p.c, p.t[0])), /could not be updated/.test(p.A.under(p.c, p.t[0]))], [true, false]);
+  p = await open({ rows: [tick({ status: 'failed', error: FX.STEP.SAY.maybe })] }); check('one that may have landed is never said not to have', [/it may have been changed\. Check Asana before you try again\./.test(p.A.under(p.c, p.t[0])), /could not be updated/.test(p.A.under(p.c, p.t[0]))], [true, false]);
   p = await open({ rows: [tick({ status: 'failed', error: 'a smaller step under it is still open' })] }); check('a failure says why', /could not be updated: a smaller step under it is still open\./.test(p.A.under(p.c, p.t[0])), true);
   p = await open({ rows: [tick({ id: 'w2', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), tick({ asked_at: ago(9), done_at: ago(9) })] });
   check('an Undo that failed says why, on the finished step', /could not be updated: someone has changed it/.test(p.A.under(p.c, T)), true);

@@ -170,6 +170,19 @@
     return res;
   }
 
+  /* one source no longer has this fact: what it said goes. If that was the value shown, Elliman's or the team's own is, or
+     nothing: what a document or an earlier tool once said is older still */
+  function takeBack(facts, field, source) {
+    var cur = facts && facts[field];
+    if (!cur || !cur.bySource || !(source in cur.bySource)) return facts;
+    var out = Object.assign({}, facts), by = Object.assign({}, cur.bySource);
+    delete by[source];
+    if (cur.source !== source) { out[field] = Object.assign({}, cur, { bySource: by }); return out; }
+    var next = Object.keys(by).filter(function (s) { return ['DE', 'Matt', 'form'].indexOf(s) !== -1 && !empty(by[s]); }).sort(function (a, b) { return rankOf(a) - rankOf(b); })[0];
+    if (next) out[field] = { value: by[next], source: next, bySource: by }; else delete out[field];
+    return out;
+  }
+
   function adoptEdit(facts, field, shown, noRecordSource) {
     if (empty(shown)) return facts;
     var cur = facts && facts[field];
@@ -552,7 +565,7 @@
   /* is this Elliman page address the one of listing `id`? (the address always holds the listing's own number) */
   function isListingUrl(url, id) { return !!id && new RegExp('(^|\\D)' + String(id).replace(/\W/g, '') + '(\\D|$)').test(String(url || '')); }
 
-  return { condopSheet: condopSheet, RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
+  return { condopSheet: condopSheet, RANK: RANK, isListingUrl: isListingUrl, rankOf: rankOf, applyFact: applyFact, takeBack: takeBack, warnOf: warnOf, adoptEdit: adoptEdit, deBlank: deBlank,
            READONLY: READONLY, BUILDING_FACTS: BUILDING_FACTS, homeOf: homeOf, shownOne: shownOne, shownValue: shownValue, differing: differing, factSame: factSame,
            BADGE: BADGE, FIELDS: FIELDS, GROUPS: GROUPS, typeOf: typeOf, typeWord: typeWord, homeKind: homeKind, costsFor: costsFor, fieldsFor: fieldsFor, shown: shown, clear: clear, forget: forget, parseValue: parseValue };
 });

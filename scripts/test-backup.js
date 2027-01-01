@@ -457,8 +457,17 @@ async function restore() {
   check('an unfinished backup is refused', /never finished/.test(await thrown(() => R.check(unfinished))), true);
 }
 
+/* the accounts table (comments and assigning) is not there until its migration has run, and the backup is taken just before it */
+async function beforeItsTable() {
+  const { TABLES } = require('../helper/backup.js'), root = tmp();
+  check('the accounts table is backed up', TABLES.includes('asana_users'), true);
+  const first = await run(root, '2027-02-01', fake({ properties: rows(3) }), { tables: ['properties', 'asana_users'] });
+  const second = await run(root, '2027-02-02', fake({ properties: rows(3) }), { tables: ['properties', 'asana_users'] });
+  check('a backup from before the table was made does not fail, night after night', [first.tables.asana_users, second.tables.asana_users, first.warnings.concat(second.warnings)], ['not created yet', 'not created yet', []]);
+}
+
 (async () => {
-  if (part(1)) { await backups(); await nightsAfter(); keeping(); await theNight(); }
+  if (part(1)) { await beforeItsTable(); await backups(); await nightsAfter(); keeping(); await theNight(); }
   if (part(2)) await restore();
   if (part(3)) await encrypted();
   temps.forEach(d => { try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) { /* temp */ } });

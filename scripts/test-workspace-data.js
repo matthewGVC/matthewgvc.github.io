@@ -128,7 +128,7 @@ check('rental price per month', J('p2').price, '$5,000/mo');
 check('chip', [J('p1').chip, J('p2').chip, J('p4').chip, J('q1').chip], ['contract', 'live', 'sold', 'pre']);
 check('stage dates from the change log; the first stage, with nothing before it, has no day', J('p1').done, { Live: '2026-09-17', 'In contract': '2026-10-12' });
 {
-  // the day the workspace first saw a listing is not the day it got to its stage (27 Dec: 210 RSD - 10H and two sales of 2025 said so)
+  // the day the workspace first saw a listing is not the day it got to its stage (Dec 27: 210 RSD - 10H and two sales of 2025 said so)
   const first = (over, moves) => W.buildJobs({ properties: [Object.assign({ id: 'f1', slug: 'f1', label: '9 Seen St', kind: 'sale', market: 'NYC', core: { address: '9 Seen St' }, milestones: {} }, over)], pitches: [], devProjects: [],
     changes: moves.map((x, i) => ({ id: 'f' + i, property_id: 'f1', field: 'stage', at: x[2] + 'T15:00:00Z', old_value: x[0], new_value: x[1], source: 'Asana' })) }, TODAY, { archived: true })[0];
   const deal = first({ stage: 'In contract', milestones: { contractOn: { on: '2026-10-05' } } }, [[null, 'Accepted offer', '2026-10-01'], ['Accepted offer', 'In contract', '2026-10-08']]);
@@ -140,7 +140,7 @@ check('stage dates from the change log; the first stage, with nothing before it,
 }
 check('changeTitle: a piece made says so, never the field or the file\'s name', [W.changeTitle({ field: 'piece:showsheet', new_value: 'Showsheet - 9 Seen St - 2026-10-01.pdf', note: 'Showsheet made' }), W.changeTitle({ field: 'piece:brochure', new_value: 'x.pdf' })], ['Showsheet made', 'A piece was made']);
 check('changeTitle: a development\'s own fact says which, and what it was', [['Q4 2027', 'Q1 2028', 'Completion set by hand.'], ['Q4 2027', null, 'Completion cleared.'], [null, 9, 'Units set by hand.'], ['2027-06-30', '2027-07-30', 'Completion set by hand.'], [null, 'sfh', 'What it is: House.']].map(x => W.changeTitle({ field: 'facts', old_value: x[0], new_value: x[1], note: x[2] })),
-  ['Completion Q4 2027 → Q1 2028', 'Completion cleared, it was Q4 2027', 'Units set to 9', 'Completion 30 Jun 2027 → 30 Jul 2027', W.changeTitle({ field: 'facts', old_value: null, new_value: 'sfh' })]);
+  ['Completion Q4 2027 → Q1 2028', 'Completion cleared, it was Q4 2027', 'Units set to 9', 'Completion Jun 30, 2027 → Jul 30, 2027', W.changeTitle({ field: 'facts', old_value: null, new_value: 'sfh' })]);
 check('changeTitle: a rename the log keeps no name of is a change, never cleared', [W.changeTitle({ field: 'label', old_value: null, new_value: null, note: 'Renamed in Asana' }), W.changeTitle({ field: 'address', old_value: null, new_value: null, note: 'Renamed in Asana' }), W.changeTitle({ field: 'address', old_value: '1 Test St', new_value: null })].map(s => / (changed|cleared)$/.exec(s)[1]), ['changed', 'changed', 'cleared']);
 check('changeTitle: a value saved again as it was is said once, never "1963 → 1963"', W.changeTitle({ field: 'yearBuilt', old_value: 1963, new_value: 1963 }), 'Year built set to 1963');
 check('pitch dates fold in', J('p1').done.Pitch, undefined);
@@ -193,12 +193,12 @@ check('changeTitle: words for each kind of change', [
   W.changeTitle({ field: 'taxesMonthly', old_value: null, new_value: 1250 }),
   W.changeTitle({ field: 'price', old_value: 2250000, new_value: null }),
   W.changeTitle({ field: 'interiorFeatures', new_value: ['Washer'] }),
-  W.changeTitle({ field: 'milestones', note: 'Permits / zoning ticked by hand: 3 Oct.' }),
+  W.changeTitle({ field: 'milestones', note: 'Permits / zoning ticked by hand: Oct 3.' }),
   W.changeTitle({ field: 'floorplan', new_value: { version: 3, note: 'bigger kitchen' } }),
   W.changeTitle({ field: null, note: 'Katie says the price drops Friday' }),
   W.changeTitle({ field: 'price', old_value: 4750000, new_value: 4500000 })
 ], ['Agents: John Gasdaska, Katie Cook', 'Agents: Unknown agent (gone-id)', 'Agents cleared', 'Photo picks saved', 'Beds 3 → 4',
-  'Taxes per month set to $1,250', 'Price cleared', 'Interior features changed', 'Permits / zoning ticked by hand: 3 Oct.', 'Floorplan v3 recorded',
+  'Taxes per month set to $1,250', 'Price cleared', 'Interior features changed', 'Permits / zoning ticked by hand: Oct 3.', 'Floorplan v3 recorded',
   'Katie says the price drops Friday', 'Price $4,750,000 → $4,500,000']);
 
 /* ---------- change-log words: every field in plain words with its value (slice3 tune-up 1) ---------- */
@@ -219,9 +219,9 @@ check('changeTitle: sync fields in plain words', [
   W.changeTitle({ field: 'outcome', old_value: 'open', new_value: 'not won', source: 'Asana' }),
   W.changeTitle({ field: 'yearBuilt', old_value: null, new_value: 2007, source: 'DE' }),
   W.changeTitle({ field: 'state', old_value: null, new_value: 'NJ', source: 'Asana' })
-], ['MLS number set to 123456', 'DE stage moved to In contract', 'Exclusive date set to 27 May', 'Est. listing date 1 Jun → 15 Jun',
-  'Accepted offer date set to 3 Sep', 'Board approval date cleared', 'Linked to Asana', 'Sale or rental set to Sale', 'Sale or rental Sale → Rental',
-  'Market set to NJ', 'County set to Monmouth', 'DE closing date set to 2 Oct', 'Pitch date set to 10 Sep', 'Outcome Open → Not won',
+], ['MLS number set to 123456', 'DE stage moved to In contract', 'Exclusive date set to May 27', 'Est. listing date Jun 1 → Jun 15',
+  'Accepted offer date set to Sep 3', 'Board approval date cleared', 'Linked to Asana', 'Sale or rental set to Sale', 'Sale or rental Sale → Rental',
+  'Market set to NJ', 'County set to Monmouth', 'DE closing date set to Oct 2', 'Pitch date set to Sep 10', 'Outcome Open → Not won',
   'Year built set to 2007', 'State set to NJ']);
 check('changeTitle: an unknown field is humanised, never raw', [
   W.changeTitle({ field: 'someNewField', old_value: null, new_value: 'x' }),
@@ -272,12 +272,12 @@ check('no date, no NaN', W.fmtDay(null), '');
   check('its day is New York\'s too, past midnight there and with no market known', ev('2026-12-30T05:15:00Z', { market: null }), { day: '2026-12-30', at: '12:15 AM ET' });
   check('summer time as well', ev('2026-07-01T14:00:00Z', { market: 'NJ' }), { day: '2026-07-01', at: '10:00 AM ET' });
   check('an all-day showing: its day and no time', ev('2026-12-29T05:00:00Z', { all_day: true, market: 'FL' }), { day: '2026-12-29', at: '' });
-  check('a sync time stays on the reader\'s own clock', W.fmtWhen('2026-12-29T22:30:00Z'), 'Tue 29 Dec, 3:30 PM');
+  check('a sync time stays on the reader\'s own clock', W.fmtWhen('2026-12-29T22:30:00Z'), 'Tue, Dec 29, 3:30 PM');
   process.env.TZ = was;
 }
 check('today is the local date', W.today(new Date('2026-10-21T02:00:00Z')), '2026-10-20');
 check('Monday of a week', W.mondayOf('2026-10-21'), '2026-10-19');
-check('31 Aug minus six months is 28 Feb', W.today(W.addMonths(new Date(2026, 7, 31), -6)), '2026-02-28');
+check('Aug 31 minus six months is Feb 28', W.today(W.addMonths(new Date(2026, 7, 31), -6)), '2026-02-28');
 
 /* ---------- odd rows ---------- */
 const odd = W.buildJobs({ properties: [
@@ -362,7 +362,7 @@ check('synced: just now', W.syncedAgo(evOk(ago(0.3)), null, now).text, 'Synced j
 const four = W.syncedAgo(evOk(ago(4)), null, now);
 check('synced: 4 min ago', [four.text, four.state], ['Synced 4 min ago', 'ok']);
 check('synced: hours', W.syncedAgo(evOk(ago(125)), { started_at: ago(130), ok: true }, now).text, 'Synced 2 h ago');
-check('synced: past a day names the day', /^Synced on [A-Z][a-z]{2} \d+ [A-Z][a-z]{2}$/.test(W.syncedAgo(null, { started_at: ago(3000), ok: true }, now).text), true);
+check('synced: past a day names the day', /^Synced on [A-Z][a-z]{2}, [A-Z][a-z]{2} \d+$/.test(W.syncedAgo(null, { started_at: ago(3000), ok: true }, now).text), true);
 check('synced: the events check wins when it is newer', W.syncedAgo(evOk(ago(2)), { started_at: ago(30), ok: true }, now).text, 'Synced 2 min ago');
 check('synced: the 30-minute read wins when the events check is older', W.syncedAgo(evOk(ago(9)), { started_at: ago(3), ok: true }, now).text, 'Synced 3 min ago');
 check('synced: a feed that was started again is said, and stays green', (h => [h.state, h.text, h.why])(W.syncedAgo({ checked_at: ago(2), ok: true, detail: "0 tasks changed; Asana's change feed had stopped for NYC and was started again" }, null, now)), ['ok', 'Synced 2 min ago', "Asana's change feed had stopped for NYC and was started again."]);
@@ -438,6 +438,17 @@ check('loose: a DE line claimed by a job\'s M19 names that job', [looseM19[0].it
 // deepen 3b: a cached task no job links to
 const looseNoJob = W.looseMatch({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: [{ gid: '1700', name: '404 Park S - 6A', why: 'no job yet', market: 'NYC' }] } } }, MC);
 check('loose: a task with no job yet says so', looseNoJob[0].item.text, 'Asana task not linked: no listing is linked to it yet, so check whether it should be one.');
+// 0091: a Buy Side task that could be our own purchase, and a listing held by a buyer's or a tenant's task
+{
+  const ul = [{ gid: '21', name: null, why: 'ours or a client', market: 'NJ', at: '30 Lot Rd' }, { gid: '22', name: null, why: 'not our side', market: 'NJ', propertyId: 'p1' }, { gid: '23', name: null, why: 'not our side', market: 'NJ', propertyId: 'p2' }, { gid: '24', name: '7 Made Up Rd - House 1 (task 24)', why: 'same address', market: 'NJ', theirs: true }];
+  const on = o => W.looseMatch(Object.assign({ asanaRun: { started_at: '2026-10-21T06:00:00Z', totals: { unlinked: ul } }, linkedGids: ['22', '23'], ignoredGids: ['22'], listings: [{ id: 'p1', slug: 'made-up', label: '9 Made Up Rd', asana_gid: '22', market: 'NJ' }, { id: 'p2', slug: 'x', label: 'x', asana_gid: '99' }] }, o), MC).map(l => l.item);
+  const yes = on({ canAsk: true, answers: {} }), no = on({});
+  check('loose: whose purchase it is, asked by our own street', [yes[0].job, yes[0].text, yes[0].own, yes[0].market, yes[0].link], ['30 Lot Rd', 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', { gid: '21', said: null }, 'NJ', undefined]);
+  check('loose: only somebody who may answer is asked', no.map(i => i.key), ['side:22', 'link:24']);
+  check('loose: answered, it says so', [on({ canAsk: true, answers: { 21: true } })[0].own.said, on({ canAsk: true, answers: { 21: false } })[0].own.said], [true, false]);
+  check('loose: a listing held by one is said by the listing, set aside or not, and not once it is on another task', [no[0].job, no[0].href, no[0].link, /Deal Side/.test(no[0].text)], ['9 Made Up Rd', 'job/?listing=made-up', undefined, true]);
+  check('loose: a known home\'s buyer\'s task can\'t be linked', no[1].link.theirs, true);
+}
 // tune-up B6: the chip colour of a stage
 check('chipOf: each stage\'s chip', ['Live', 'In contract', 'Accepted offer', 'Sold', 'Rented', 'Prep', 'Pitch', undefined].map(W.chipOf),
   ['live', 'contract', 'contract', 'sold', 'sold', 'pre', 'pre', 'pre']);
@@ -472,8 +483,8 @@ check('D88 never listed: Pitch, Prep, Off market', OJ('om2').steps, ['Pitch', 'P
 check('D88 its off-market date shows with the deal dates', OJ('om1').dates.map(d => [d.label, d.on]), [['Listed', '2026-06-04'], ['Off market', '2026-10-12']]);
 check('D88 timeline: the Off market bar is its own kind, not Sold, and starts on Asana\'s off-market date', OJ('om1').bars, [{ s: 'off', from: '2026-10-12', to: null }]);
 /* the stage track dates a stage by Asana's deal date when there is one, not the day the workspace first logged the move */
-check('stage track: Off market on Asana\'s offMarketOn (12 Oct), not the day the job arrived (22 Oct)', OJ('om1').done['Off market'], '2026-10-12');
-check('stage track: a stage reached only in Asana (Listed 4 Jun) still gets its date', OJ('om1').done.Live, '2026-06-04');
+check('stage track: Off market on Asana\'s offMarketOn (Oct 12), not the day the job arrived (Oct 22)', OJ('om1').done['Off market'], '2026-10-12');
+check('stage track: a stage reached only in Asana (Listed Jun 4) still gets its date', OJ('om1').done.Live, '2026-06-04');
 check('stage track: Off market from Asana without any logged move', OJ('om2').done, { 'Off market': '2026-09-01' });
 {
   const ms = { listedOn: { on: '2026-05-02', planned: false }, contractOn: { on: '2026-09-30', planned: false }, closedOn: { on: '2026-12-01', planned: true } };
@@ -677,7 +688,7 @@ check('a one-house development that is a possible return keeps its house as its 
 
   const mk = (id, unit, price, agent) => row(id, 'dU', unit, 'Prep', { core: { address: '304 Union Ln', unit, price, agentIds: [agent] }, match: { list: [{ code: 'M6', key: 'M6', text: 'No Drive folder is linked.' }], dismissed: {} } });
   const lot = build([mk('u1', '', 100, 'agent-a'), mk('u2', 'House 2', 200, 'agent-b')], [DEVS.union])[0];
-  check('the lot carries each home: its number, name, page, task and state', lot.homes[1], { id: 'u2', n: 2, name: '304 Union Ln - House 2', href: 'job/?listing=u2', asanaUrl: 'https://app.asana.com/0/0/772', market: 'NJ', agentIds: ['agent-b'] });
+  check('the lot carries each home: its number, name, page, task and state', lot.homes[1], { id: 'u2', n: 2, name: '304 Union Ln - House 2', href: 'job/?listing=u2', asanaUrl: 'https://app.asana.com/0/0/772', market: 'NJ', stage: 'Prep', agentIds: ['agent-b'], suggestedAgentIds: [] });
   check('house stays the house listing\'s; two homes show no price; the agents are both homes\'', [lot.house.id, lot.price, lot.agentIds, lot.mismatches], ['u1', '', ['agent-a', 'agent-b'], 2]);
   const items = W.matchByJob([lot], [])[0].items;
   check('an Errors line keeps its home\'s id and task, and on a two-home lot starts with the house', items.map(i => [i.id, i.table, i.text, i.asanaUrl.slice(-3)]),
@@ -728,7 +739,7 @@ check('a one-house development that is a possible return keeps its house as its 
   const c = o => { const j = W.devJob(Object.assign({ id: 'd', slug: 'x', label: 'X', milestones: {} }, o), TODAY); return [j.completion, j.completionOn, j.completionFrom]; };
   const open = { overview: { asanaOpen: { tco: '2027-05-01' } } };
   check('completion: the fact, typed or from a fact sheet, wins', c(Object.assign({ facts: { completion: 'Q4 2027' } }, open)), ['Q4 2027', 'Q4 2027', null]);
-  check('completion: with none, Asana\'s open date, and it says so', c(open), ['1 May 2027', '2027-05-01', 'Asana']);
+  check('completion: with none, Asana\'s open date, and it says so', c(open), ['May 1, 2027', '2027-05-01', 'Asana']);
   check('completion: nothing open, no date on it, or the certificate ticked: none', [c({}), c({ overview: { asanaOpen: { tco: null } } }), c(Object.assign({ milestones: { tco: { done: true, on: '2026-09-01', source: 'Matt' } } }, open))], Array(3).fill(['', null, null]));
 }
 
@@ -879,29 +890,29 @@ check('a one-house development that is a possible return keeps its house as its 
   const d = (key, on) => ({ key, on, label: 'whatever', planned: on > T });
   const kd = (o) => { const k = W.keyDate(J(o), T); return k && [k.kind, k.text]; };
   check('keyDate: a passed contract closing (the Errors line M34) is late, whatever else is dated',
-    kd({ stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-12-01' } }], dates: [d('boardInterviewOn', '2026-12-20')] }), ['late', 'Contract closing 1 Dec, late']);
+    kd({ stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-12-01' } }], dates: [d('boardInterviewOn', '2026-12-20')] }), ['late', 'Contract closing Dec 1, late']);
   check('keyDate: a passed contract closing with no Errors line (dismissed, a rental, inside the grace) is not late',
     kd({ stage: 'In contract', dates: [d('ccOn', '2026-12-12')] }), ['soft', 'No closing date']);
-  check('keyDate: the nearest date ahead, in its planned wording', kd({ stage: 'In contract', dates: [d('contractOn', '2026-11-01'), d('ccOn', '2027-01-09'), d('boardInterviewOn', '2026-12-18')] }), ['soon', 'Board interview 18 Dec']);
+  check('keyDate: the nearest date ahead, in its planned wording', kd({ stage: 'In contract', dates: [d('contractOn', '2026-11-01'), d('ccOn', '2027-01-09'), d('boardInterviewOn', '2026-12-18')] }), ['soon', 'Board interview Dec 18']);
   check('keyDate: today counts as ahead and says today', kd({ stage: 'In contract', dates: [d('ccOn', T)] }), ['soon', 'Contract closing today']);
   const cd = (o) => { const k = W.closingDate(J(o), T); return k && [k.kind, k.text]; };
   const listing = [d('listedOn', '2026-12-20'), d('estListingOn', '2026-12-18')];
-  check('keyDate: in a deal a listing date ahead is never the date', [kd({ stage: 'In contract', dates: listing }), kd({ stage: 'Accepted offer', dates: listing.concat(d('ccOn', '2027-01-09')) })], [['soft', 'No closing date'], ['soon', 'Contract closing 9 Jan 2027']]);
+  check('keyDate: in a deal a listing date ahead is never the date', [kd({ stage: 'In contract', dates: listing }), kd({ stage: 'Accepted offer', dates: listing.concat(d('ccOn', '2027-01-09')) })], [['soft', 'No closing date'], ['soon', 'Contract closing Jan 9, 2027']]);
   check('comingUp: nor is it coming up there', W.comingUp([J({ stage: 'In contract', dates: listing })], T, 14).soon, []);
   check('closingDate: due, today, was due (with its Errors line and without), none, whatever else is dated', [
     cd({ stage: 'In contract', dates: [d('boardInterviewOn', '2026-12-18'), d('ccOn', '2027-01-09')] }), cd({ stage: 'In contract', dates: [d('ccOn', T)] }),
     cd({ stage: 'In contract', match: [{ code: 'M34', values: { ccOn: '2026-12-01' } }] }), cd({ stage: 'In contract', dates: [d('ccOn', '2026-12-12')] }),
     cd({ stage: 'Accepted offer', dates: [d('boardInterviewOn', '2026-12-18')] })],
-    [['soon', 'Contract closing 9 Jan 2027'], ['soon', 'Contract closing today'], ['late', 'Contract closing 1 Dec, late'], ['soft', 'Closing was due 12 Dec'], ['soft', 'No closing date']]);
-  check('closingDate: outside a deal, and for a rental, it is keyDate', [cd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), cd({ type: 'rental', stage: 'In contract', dates: [d('ccOn', '2026-12-12')] })], [['soon', 'Est. listing 20 Dec'], ['soft', 'No closing date']]);
-  check('a development\'s step is said without the stray space of its Asana name', W.keyDate(W.devJob({ id: 'x', slug: 'x', label: 'X', overview: { open: [{ label: 'Permit Issuance ', on: '2027-06-12' }] } }, T), T).text, 'Next: Permit Issuance, 12 Jun 2027');
-  check('keyDate: a Prep listing shows its estimated listing date', kd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), ['soon', 'Est. listing 20 Dec']);
+    [['soon', 'Contract closing Jan 9, 2027'], ['soon', 'Contract closing today'], ['late', 'Contract closing Dec 1, late'], ['soft', 'Closing was due Dec 12'], ['soft', 'No closing date']]);
+  check('closingDate: outside a deal, and for a rental, it is keyDate', [cd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), cd({ type: 'rental', stage: 'In contract', dates: [d('ccOn', '2026-12-12')] })], [['soon', 'Est. listing Dec 20'], ['soft', 'No closing date']]);
+  check('a development\'s step is said without the stray space of its Asana name', W.keyDate(W.devJob({ id: 'x', slug: 'x', label: 'X', overview: { open: [{ label: 'Permit Issuance ', on: '2027-06-12' }] } }, T), T).text, 'Next: Permit Issuance, Jun 12, 2027');
+  check('keyDate: a Prep listing shows its estimated listing date', kd({ stage: 'Prep', dates: [d('estListingOn', '2026-12-20')] }), ['soon', 'Est. listing Dec 20']);
   check('keyDate: a Closing Date ahead is a data error, never the date', kd({ stage: 'In contract', dates: [d('closedOn', '2026-12-30')] }), ['soft', 'No closing date']);
-  check('keyDate: an exclusive ending within 60 days counts', kd({ dates: [d('exclusiveExpiresOn', '2027-01-20')] }), ['soon', 'Exclusive expires 20 Jan 2027']);
-  check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Active since 8 May']);
+  check('keyDate: an exclusive ending within 60 days counts', kd({ dates: [d('exclusiveExpiresOn', '2027-01-20')] }), ['soon', 'Exclusive expires Jan 20, 2027']);
+  check('keyDate: an exclusive ending next year does not; the row says how long it has been live', kd({ dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2027-06-01')] }), ['soft', 'Active since May 8']);
   check('keyDate: an exclusive that ended, with no Errors line (dismissed, or in a deal), is not the date', kd({ dates: [d('exclusiveExpiresOn', '2026-09-20')] }), null);
   const m9 = [{ code: 'M9', values: { exclusiveExpiresOn: '2026-09-20' } }];
-  check('keyDate: an exclusive that ended on an Active listing (the Errors line M9) is late', kd({ match: m9, dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2026-09-20')] }), ['late', 'Exclusive ended 20 Sep']);
+  check('keyDate: an exclusive that ended on an Active listing (the Errors line M9) is late', kd({ match: m9, dates: [d('listedOn', '2026-05-08'), d('exclusiveExpiresOn', '2026-09-20')] }), ['late', 'Exclusive ended Sep 20']);
   { const u = W.comingUp([J({ name: 'Ex', match: m9 })], T, 14); check('comingUp: it is among the late ones, marked as ended', u.late.map(l => [l.job.name, l.label, l.on, l.ended]), [['Ex', 'Exclusive ended', '2026-09-20', true]]); }
   { const v = { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-10' };
     const [ended] = W.buildJobs({ properties: [{ id: 'q9', slug: 'q9', label: '9 Gone St - 1A', market: 'NYC', stage: 'Live', core: {}, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: v }], dismissed: { M9: { values: v, reason: 'signed' } } } }], pitches: [], devProjects: [], changes: [] }, '2026-12-28');
@@ -912,13 +923,13 @@ check('a one-house development that is a possible return keeps its house as its 
     const m = l => ({ list: [{ code: 'M9', key: 'M9', text: 'x', values: l }], dismissed: { M9: { values: v } } });
     check('an ended exclusive answered while off Elliman stays answered once it is back; a new end date asks again', [{ exclusiveExpiresOn: '2026-12-01' }, { exclusiveExpiresOn: '2026-12-20' }].map(l => [W.activeMatch(m(l)).length, MC.applyDismissed(m(l).list, m(l).dismissed).length]), [[0, 0], [1, 1]]); }
   check('offElliman: the sentence for the listing\'s page, from its Errors line', [W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2026-12-10' } }] })), W.offElliman(J({ match: [{ code: 'M44', values: { lastSeen: '2025-12-10' } }] })), W.offElliman(J({})), W.offElliman(null)],
-    ['Not on Elliman since 10 Dec', 'Not on Elliman since 10 Dec 2025', '', '']);
+    ['Not on Elliman since Dec 10', 'Not on Elliman since Dec 10, 2025', '', '']);
   check('lateDevs: only developments whose next step is overdue', W.lateDevs([J({ name: 'l', match: m9 }), J({ name: 'a', type: 'development', next: { overdue: true } }), J({ name: 'b', type: 'development', next: { overdue: false } }), J({ name: 'c', type: 'development' })]).map(j => j.name), ['a']);
-  check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched 4 Aug']);
-  check('keyDate: a pitch still to come is not said as done', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-12-30' }), ['soft', 'Pitch 30 Dec']);
+  check('keyDate: a pitch says when it was pitched', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-08-04' }), ['soft', 'Pitched Aug 4']);
+  check('keyDate: a pitch still to come is not said as done', kd({ type: 'pitch', stage: 'Pitch', pitchedOn: '2026-12-30' }), ['soft', 'Pitch Dec 30']);
   check('keyDate: a lead with no pitch date', kd({ type: 'pitch', stage: 'Pitch' }), ['soft', 'Lead']);
-  check('keyDate: a development\'s next step', kd({ type: 'development', next: { label: 'Permits / zoning', on: '2027-01-12', overdue: false } }), ['next', 'Next: Permits / zoning, 12 Jan 2027']);
-  check('keyDate: an overdue step is late', kd({ type: 'development', next: { label: 'Construction', on: '2026-10-12', overdue: true } }), ['late', 'Next: Construction, 12 Oct, overdue']);
+  check('keyDate: a development\'s next step', kd({ type: 'development', next: { label: 'Permits / zoning', on: '2027-01-12', overdue: false } }), ['next', 'Next: Permits / zoning, Jan 12, 2027']);
+  check('keyDate: an overdue step is late', kd({ type: 'development', next: { label: 'Construction', on: '2026-10-12', overdue: true } }), ['late', 'Next: Construction, Oct 12, overdue']);
   check('keyDate: a step with no date', kd({ type: 'development', next: { label: 'Renders', on: null } }), ['next', 'Next: Renders']);
   check('keyDate: a development with nothing next has no date', kd({ type: 'development' }), null);
   check('keyDate: no job', W.keyDate(null, T), null);
@@ -942,10 +953,10 @@ check('a one-house development that is a possible return keeps its house as its 
   check('comingUp: an open pitch still to come is among them', W.comingUp([pj('Pitch')], T, 14).soon.map(l => [l.job.name, l.label, l.on]), [['P', 'Pitch', '2026-12-18']]);
   check('comingUp: one lost, won or archived is not', W.comingUp([pj('Not won'), pj('Archived', 'listing'), pj('Prep', 'listing')], T, 14).soon, []);
   check('comingUp: nor one already held, or further off', W.comingUp([J({ name: 'P', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2026-12-01')] }), J({ name: 'Q', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2027-02-01')] })], T, 14).soon, []);
-  check('a pitch in words: on the card with its weekday, on its row without', [W.aheadWords('Pitch', '2026-12-18', T, true), W.dateLine(pj('Pitch'), T, 14)], ['Pitch Fri 18 Dec', { text: 'Pitch 18 Dec', tone: 'soon' }]);
+  check('a pitch in words: on the card with its weekday, on its row without', [W.aheadWords('Pitch', '2026-12-18', T, true), W.dateLine(pj('Pitch'), T, 14)], ['Pitch Fri, Dec 18', { text: 'Pitch Dec 18', tone: 'soon' }]);
   check('a pitch today', W.keyDate(J({ type: 'pitch', stage: 'Pitch', pitchedOn: T, dates: [d('pitchedOn', T)] }), T).text, 'Pitch today');
   check('comingUp: nothing in, nothing out', W.comingUp([], T), { late: [], devLate: [], soon: [] });
-  check('fmtWeekday', W.fmtWeekday('2026-12-17'), 'Thu 17 Dec');
+  check('fmtWeekday', W.fmtWeekday('2026-12-17'), 'Thu, Dec 17');
 
   const dev = (open) => W.devJob({ id: 'd', slug: 'd', label: 'D', overview: { open } }, T);
   check('a development\'s optional step is never what\'s next', dev([{ label: 'Demo/Launch Video (if applicable)', on: '2026-05-08' }, { label: 'Framing', on: '2026-12-20' }]).next.label, 'Framing');

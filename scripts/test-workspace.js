@@ -154,7 +154,7 @@ const visible = (page, sel) => page.isVisible(sel).catch(() => false);
    sections PART_OF gives it; with no SHARD every section runs, in order. A new section takes the next
    number and a shard in PART_OF. PART_TIMES=1 prints each section's seconds, to rebalance the shards. */
 const SHARDS = 4;
-const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3];
+const PART_OF = [3, 3, 2, 2, 4, 4, 3, 1, 4, 4, 4, 1, 4, 3, 2, 1, 2, 3, 3, 1, 3, 1];
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -295,6 +295,16 @@ function part(n) {
   await p.fill('#wsSearchGlobal', 'zzzzz');
   await p.waitForFunction(() => !document.querySelector('#wsSearchRes a, #wsSearchRes .skel'));   // the answer, not the loading shapes before it
   check('header search: says so when nothing matches, and what to try', await text(p, '#wsSearchRes'), 'Nothing matches that. Try just the street or the town.');
+  {
+    // one street name in two towns: each says its town; the one place on its street doesn't
+    const at = (id, address, city) => Object.assign({}, rowsFor().properties[0], { id, address_key: id, label: address, market: 'NJ', de_listing_id: null, house: null, core: { address, city } });
+    const two = await open(browser, { rows: rowsFor({ properties: [at('s1', '44 Twin St', 'Rumson'), at('s2', '44 Twin Street', 'Red Bank'), at('s3', '45 Lone St', 'Rumson')], pitches: [], dev_projects: [] }) });
+    const find = async (q, n) => { await two.page.click('#wsSearchBtn'); await two.page.fill('#wsSearchGlobal', q); await two.page.waitForFunction(k => document.querySelectorAll('#wsSearchRes a').length === k, n); return two.page.$$eval('#wsSearchRes a small', l => l.map(e => e.textContent.split(' · ')[0]).sort()); };
+    check('header search: two places with one street name say their towns', await find('44 twin', 2), ['Red Bank', 'Rumson']);
+    await two.page.fill('#wsSearchGlobal', '');
+    check('header search: a place on its own doesn\'t', (await two.page.fill('#wsSearchGlobal', '45 lone'), await two.page.waitForFunction(() => /45 Lone/.test((document.querySelector('#wsSearchRes a') || {}).textContent)), await two.page.$eval('#wsSearchRes a small', e => e.textContent.split(' · ')[0])), 'NJ');
+    await two.ctx.close();
+  }
   await p.keyboard.press('Escape');
   check('header search: Escape closes it', await p.$('#wsSearchPop'), null);
   /* a failed read is not an empty list: the reads fail, then the next search asks again and finds the job.
@@ -586,7 +596,7 @@ function part(n) {
     const patchOf = x => { const w = x.writes.filter(y => /^PATCH/.test(y)).pop() || ''; return [w, JSON.parse(w.slice(w.indexOf('{')) || '{}')]; };
     let R = withHid({ M9: { values: null, reason: 'an old one', by: 'Pat Example', at: '2026-11-01T12:00:00Z' } });
     t = await open(browser, { path: '/workspace/match/', rows: R });
-    check('dismissed: its own list, with why, who and when; not among the errors; one that is fixed since is not listed', [await t.page.$$eval('#groups .mline[data-key="M3"]', e => e.length), await t.page.$$eval('#dismissed .mline', e => e.length), /Pat Example, 1 Dec.*: Checked with the agent/.test(await text(t.page, '#dismissed .why'))], [0, 1, true]);
+    check('dismissed: its own list, with why, who and when; not among the errors; one that is fixed since is not listed', [await t.page.$$eval('#groups .mline[data-key="M3"]', e => e.length), await t.page.$$eval('#dismissed .mline', e => e.length), /Pat Example, Dec 1.*: Checked with the agent/.test(await text(t.page, '#dismissed .why'))], [0, 1, true]);
     await t.page.focus(back); await t.page.keyboard.press('Enter'); await t.page.waitForSelector('#did:not([hidden])');
     let [w, b] = patchOf(t);
     check('dismissed: Bring back (by keyboard) takes out that one entry alone, version-checked, and logs it', [/id=eq\.p1/.test(w) && /version=eq\.3/.test(w), Object.keys(b), Object.keys(b.match.dismissed), b.match.list.length, t.writes.some(x => /^POST changes .*"new_value":"M3".*Brought back.*"source":"match"/.test(x)), await did(t.page), await visible(t.page, '#didUndo')], [true, ['match'], ['M9'], 3, true, 'Back on the list.', false]);
@@ -779,7 +789,7 @@ function part(n) {
     await t.ctx.close();
   }
   /* a listing whose Asana task was deleted: the button links its new task, never opens the deleted one */
-  const goneRows = handRows({ asana_tasks: [{ gid: '1700', kind: 'listing', name: 'The new task', section: 'Active', ignored: false, property_id: null }] });
+  const goneRows = handRows({ asana_tasks: [{ gid: '1700', kind: 'listing', side: 'List Side', name: 'The new task', section: 'Active', ignored: false, property_id: null }] });
   { const p = goneRows.properties.find(x => x.id === 'p1'); p.asana_gid = '99'; p.asana = Object.assign({}, p.asana, { gid: '99', gone: iso(NOW - 864e5) });
     p.match = { list: [{ code: 'M2', key: 'M2', text: 'Asana task gone.', fixAt: 'Asana', who: [], values: { asanaGid: '99' } }], dismissed: {} }; }
   t = await open(browser, { path: '/workspace/match/', rows: goneRows });
@@ -1060,7 +1070,7 @@ function part(n) {
   check('job: its own name', (await text(jp, 'h1')).startsWith('100 Example St 4A'), true);
   check('job: facts from DE', (await text(jp, '#price')).includes('$4,500,000'), true);
   check('job: agent from the roster', (await text(jp, '#agentsCard')).includes('Elyse B. Gutman'), true);   // Slice 3: the Agents tile moved into the Agents card
-  check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
+  check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since [A-Z][a-z]{2} \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
   check('job: DE status in words', (await text(jp, '#factsHost')).includes('Contract signed'), true);
   check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.map(e => e.querySelector('.sr').textContent).filter(x => /, passed$/.test(x)).map(x => x.split(',')[0])), ['Prep', 'Accepted offer']);
   check('job: the first stage, with no day known, reads as done', await jp.$eval('.step .sr', e => e.textContent), 'Pitch, done');
@@ -1241,7 +1251,7 @@ function part(n) {
   const g8 = (await text(t.page, '#groups')) || '';
   // asked of the database directly, so a long Asana outage (many failed runs) can't push the good run out of reach
   const runAsk = await t.page.evaluate(() => performance.getEntriesByType('resource').map(e => e.name).filter(u => /sync_runs\?select=[^&]*totals.*kind=eq\.asana/.test(u)));
-  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [38, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10), M43 (R10) and M44 are in the key too
+  check('match: the key lists every code, in a card under the cards', [await t.page.$$eval('#keyList li', li => li.length), await t.page.$eval('#key', d => d.tagName)], [41, 'SECTION']);   // M33, M34 (stage 6), M35 (stage 9), M40 (stage 10), M43 (R10) and M44 are in the key too
   check('match: a line\'s code says what it means on hover', await t.page.$$eval('#groups .mline .code[title]', els => els.length > 0), true);
   check('B8 match: only the newest ok run is asked for', [runAsk.length > 0, runAsk.every(u => /ok=is\.true/.test(u) && /limit=1(&|$)/.test(u))], [true, true]);
   check('B8 match: unlinked from the newest ok run, never a failed one', [g8.includes('70 Good Run Pl'), g8.includes('71 Failed Run Pl')], [true, false]);
@@ -1280,6 +1290,15 @@ function part(n) {
       tf = await open(browser, { path: '/workspace/match/', rows: m35Rows([Object.assign({ id: 'f1', property_id: 'p2', status, asked_at: iso(NOW - 1e6) }, extra)], true) });
       l35 = await line35(tf.page);
       check('M35 certain, request ' + status + ': "being made for you" only while it is true', /being made for you/.test(l35.text), status === 'waiting' || status === 'working');
+      await tf.ctx.close();
+    }
+    for (const [what, reqs, want] of [['one of its own that ran out of time', [{ id: 'f1', property_id: 'p2', status: 'waiting', asked_at: iso(NOW - 3 * 864e5) }], /computer is still off, or only just back on/], ['the other listing\'s at this home', [], /Another folder is being made for this address/],
+      ['the other listing\'s, which ran out of time', [{ id: 'f9', property_id: 'p9', market: 'NYC', address: '20 Sample Ave', unit: '7B', town: null, status: 'waiting', asked_at: iso(NOW - 3 * 864e5) }], /computer is still off, or only just back on/]]) {
+      tf = await open(browser, { path: '/workspace/match/', rows: m35Rows(reqs) });
+      await tf.page.route(/folder_requests/, r => r.request().method() === 'POST' ? r.fulfill({ status: 409, contentType: 'application/json', body: '{"code":"23505","message":"duplicate key"}' }) : r.fallback());
+      await tf.page.click('#groups [data-make]'); await tf.page.waitForTimeout(600);
+      l35 = await line35(tf.page);
+      check('M35: refused for ' + what + ': it says why, and can be pressed again', [want.test(l35.msg), l35.make], [true, true]);
       await tf.ctx.close();
     }
     for (const [role, may] of [['marketing', false], ['admin', true]]) {
@@ -1357,7 +1376,7 @@ function part(n) {
   t = await open(browser, { rows: ROM, path: '/workspace/job/?listing=619-sample-ave-brielle' });
   await t.page.waitForSelector('.bars .step', { timeout: 5000 }).catch(() => {});
   check('D88 job page: the stage track is the stages it reached, then Off market with why (R3: Asana\'s status is Graveyard, so "lost"), current',
-    await t.page.$$eval('.bars .step', els => els.map(e => e.querySelector('.sr').textContent.split(/, (?:now|passed|done|not yet)/)[0].replace(/ \d+ \w{3}( \d{4})?$/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
+    await t.page.$$eval('.bars .step', els => els.map(e => e.querySelector('.sr').textContent.split(/, (?:now|passed|done|not yet)/)[0].replace(/ [A-Z][a-z]{2} \d+(, \d{4})?$/, '').trim() + (e.classList.contains('cur') ? '*' : ''))).catch(() => null),
     ['Pitch', 'Prep', 'Live', 'Off market · lost*']);
   check('R3 job page: the chip beside the name says why too', await t.page.$eval('.hd h1 .pill', c => c.textContent.trim()).catch(() => null), 'Off market · lost');
   check('D88 job page: the Asana card shows Off market', await t.page.$eval('#asanaCard .chip', c => [c.textContent.trim(), c.className]).catch(() => null), ['Off market', 'chip off']);
@@ -1577,7 +1596,7 @@ function part(n) {
     await t.page.click('[data-f="archived"]');
     const ar = await archRows(t.page);
     check('a Sold deal: under Archived, one row with Sold 2025, closing date, beds, baths, type, Elliman\'s price and its own page',
-      ar, [{ name: '31 Past Ct 2A', why: 'Sold 2025', sub: 'NYC, 3 bed, 2 bath, Condo, $2,100,000', right: 'Closed 4 Mar 2025', href: 'job/?listing=31-past' }]);
+      ar, [{ name: '31 Past Ct 2A', why: 'Sold 2025', sub: 'NYC, 3 bed, 2 bath, Condo, $2,100,000', right: 'Closed Mar 4, 2025', href: 'job/?listing=31-past' }]);
     check('a Sold deal: Asana\'s price is never shown', (await text(t.page, '#archived')).includes('2,450,000'), false);
         await t.page.click('[data-f="all"]');
     check('back on All: the live list as it was, the archived one gone, the count of errors unmoved', [await text(t.page, '#archived'), await ovGroups(t.page), await badge(t.page)], ['', LIVE_GROUPS, '5']);
@@ -1885,7 +1904,7 @@ function part(n) {
       check('errors key, ' + label + ': a card under the cards, folded on a first visit, its list not shown', [await te.page.$eval('#key', c => c.tagName), await shut(), await visible(te.page, '#keyList'), await te.page.$eval('#key', e => e.getAttribute('data-collapse'))], ['SECTION', true, false, null]);
       check('errors key, ' + label + ': it comes after the cards, not beside them', await te.page.evaluate(() => document.getElementById('key').getBoundingClientRect().top >= document.getElementById('groups').getBoundingClientRect().bottom - 1), true);
       await te.page.click('#key .cz-btn');
-      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 38]);
+      check('errors key, ' + label + ': a click opens it and shows every check', [await shut(), await visible(te.page, '#keyList'), await te.page.$$eval('#keyList li', l => l.length)], [false, true, 41]);
       await te.page.click('#key .cz-btn');
       check('errors key, ' + label + ': another click folds it again', [await shut(), await visible(te.page, '#keyList')], [true, false]);
       await te.ctx.close();
@@ -2324,7 +2343,7 @@ function part(n) {
     let e = await errs(OWNER, lead());
     check('leads, Errors, owner: M41 for the quiet place and M42 for the unnamed people in the 30 days (4, the older 50 left out), each with its name in the hover', await leadCard(e),
       ['Leads gone quiet|Leads gone quiet|' + QUIET, 'Leads from somewhere new|Leads from somewhere new|4 people came in on their own in the last 30 days from somewhere we haven\'t named yet.']);
-    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 38]);
+    check('leads, Errors, owner: the days read is the unnamed place\'s 30 days only, and the check key is not extended', [e.urls.filter(u => /lead_days\?/.test(u)).length, /door_id=eq\.un/.test(e.urls.find(u => /lead_days\?/.test(u)) || ''), await e.page.$$eval('#keyList li', l => l.length)], [1, true, 41]);
     check('leads, Errors, owner: no page errors', e.errors, []);
     const table = await e.page.evaluate(() => ({ head: document.querySelector('#leadDoors h2').textContent, rows: [...document.querySelectorAll('#ldRows tr[data-ld]')].map(r => r.textContent.replace(/\s+/g, ' ').trim()),
       note: document.querySelector('#leadDoors .ld-n').textContent, th: [...document.querySelectorAll('#leadDoors th')].map(t => t.textContent) }));
@@ -2726,7 +2745,8 @@ function part(n) {
     check('showings line: an ops manager, their own states only', (await see(SW(), [{ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }])).slice(0, 2), ['100 Example St 4A 2 showings need feedback', []]);
     const named = f => { const R = SW({ typed_showings: [wrote('w1', 'p1', -4), wrote('w2', 'p2', -3)] }); R.properties[0].core = Object.assign({}, R.properties[0].core, f); return R; };
     check('showings line: an agent, the listings that name them', (await see(named({ agentIds: ['katie-cook'] }), katie)).slice(0, 2), ['100 Example St 4A 2 showings need feedback', []]);
-    check('showings line: a listing that only suggests them is not theirs to answer, and nothing is asked', await see(named({ suggestedAgentIds: ['katie-cook'] }), katie), [null, [], 0]);
+    check('showings line: a listing Asana only suggests them on is theirs to answer while nobody is confirmed (0093)', (await see(named({ suggestedAgentIds: ['katie-cook'] }), katie)).slice(0, 2), ['100 Example St 4A 2 showings need feedback', []]);
+    check('showings line: and once somebody else is, it is not, and nothing is asked', await see(named({ agentIds: ['gary-kasparov'], suggestedAgentIds: ['katie-cook'] }), katie), [null, [], 0]);
     for (const role of ['marketing', 'shared']) check('showings line: ' + role + ' sees nothing and nothing is asked', await see(SW(), [{ name: 'Some One', initials: 'SO', role }]), [null, [], 0]);
 
     const heard = SW({ showing_feedback: [{ event_key: 'e"1', created_at: iso(NOW) }, { event_key: 'typed:w1', created_at: iso(NOW) }, { event_key: 'typed:w2', created_at: iso(NOW) }] });
@@ -2797,7 +2817,7 @@ function part(n) {
       [['2 Ready Rd', null, null, 'Facts match Elliman'], ['4 Contract Rd', null, null, null]],
       [['1 Sold Rd', 'Brochure being made · Just Sold postcard not made', null, null], ['2 Sold Rd', 'Just Sold postcard not made', null, null]], ['makeNone:false', 'makeSold:false']]);
     check('to make: its heading, the day the folders were read, first on the board, and never folded', [c && c.h, c && c.when, await t.page.evaluate(() => { const e = document.getElementById('makeCard'); return [e === document.getElementById('board').firstElementChild, !!e.querySelector('.mk-r').offsetParent]; })],
-      ['To make next', 'Folders last checked 21 Dec' + (new Date(NOW).getFullYear() === 2026 ? '' : ' 2026'), [true, true]]);
+      ['To make next', 'Folders last checked Dec 21' + (new Date(NOW).getFullYear() === 2026 ? '' : ', 2026'), [true, true]]);
     check('to make: a row is one link to the listing, and the card has no button of any kind', await t.page.evaluate(() => [document.querySelector('#makeList .mk-r').getAttribute('href'), document.querySelectorAll('#makeCard button, #makeCard input').length]), ['job/?listing=m6', 0]);
     check('to make: the sold lines are in one place, not on Tasks too', await taskLines(t.page), 0);
     check('to make: a name is text, and no page errors', [await t.page.evaluate(() => window.__xss || null), t.errors], [null, []]);
@@ -2820,7 +2840,7 @@ function part(n) {
     const shown = (id, days) => ({ de_listing_id: id, kind: 'sale', feed: 'featured', property_id: 'x', gvc_listed: true, ignored: false, last_seen: iso(NOW - days * 864e5), raw: {} });
     t = await open(browser, { rows: Object.assign(HOMES(), { de_listings: [shown('701', 3), shown('702', 0), shown('706', 0)] }), members: [SYDNEY], folded: true });
     c = await cardOf(t.page);
-    check('to make: a home gone from Elliman says the day it was last there, and only that one', [c.make.filter(r => r[0] === '1 Needs Rd').map(r => /^Last on Elliman's site \d+ \w{3}( \d{4})?, so check it's still for sale$/.test(r[3])), c.none.filter(r => r[0] === '2 Ready Rd').map(r => r[3]), t.errors],
+    check('to make: a home gone from Elliman says the day it was last there, and only that one', [c.make.filter(r => r[0] === '1 Needs Rd').map(r => /^Last on Elliman's site [A-Z][a-z]{2} \d+(, \d{4})?, so check it's still for sale$/.test(r[3])), c.none.filter(r => r[0] === '2 Ready Rd').map(r => r[3]), t.errors],
       [[true], ['Facts match Elliman'], []]);
     await t.ctx.close();
     t = await open(browser, { rows: HOMES(), missing: ['de_listings'], members: [SYDNEY], folded: true });
@@ -2941,7 +2961,7 @@ function part(n) {
     await p.click(li('M9') + ' [data-here]');
     check('fix here: the way out is a link to the listing', await p.$eval(li('M9') + ' .fxn a', a => [a.textContent, a.getAttribute('href')]), ['take it off the market on its page', '../job/?listing=100-example-st-residence-4a']);
     await p.fill(li('M9') + ' [data-herein]', '2025-01-01'); await p.fill(li('M9') + ' [data-herein]', '2050-01-01'); await p.click(li('M9') + ' [data-heresave]');
-    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: 1 Jan 2050.', 0]);
+    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: Jan 1, 2050.', 0]);
     { const WF = require('../assets/js/asana-fix.js'), far = WF.nyDay(real - 300 * 864e5), go = li('M9') + ' [data-heresave]';
       await p.fill(li('M9') + ' [data-herein]', far); await p.dblclick(go); const q = [await text(p, li('M9') + ' .msg'), await text(p, go), asks(t).length];
       await p.fill(li('M9') + ' [data-herein]', T9);
@@ -3222,6 +3242,10 @@ function part(n) {
     check('phone listing: Tab goes through the stages in the order they are seen', await p.evaluate(() => { const y = [...document.querySelectorAll('#stagesCard a, #stagesCard button')].filter(e => e.getClientRects().length).map(e => Math.round(e.getBoundingClientRect().top)); return y.length > 1 && y.every((v, i) => !i || v >= y[i - 1] - 2); }), true);
     await p.waitForSelector('#askCard [data-here]', { timeout: 6000 }).catch(() => {});
 
+    { const said = iso => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' });
+      check('question: a day within two weeks is said with its weekday, month first', await text(p, '#askCard .ask-s'), 'It ends on ' + said(plus(5)) + '.');
+      const far = await open(browser, { path: JOB, rows: HR('M9', { exclusiveExpiresOn: '2024-03-09' }), members: [OPS], viewport: PH, folded: true }); await far.page.waitForSelector('#askCard', { timeout: 6000 }).catch(() => {});
+      check('question: a day in another year, with its year', await text(far.page, '#askCard .ask-s'), 'It ended on March 9, 2024.'); await far.ctx.close(); }
     /* the question: its form is the Errors page's own, and one press makes one call */
     check('question: an exclusive about to end', [(await card(p))[0], (await card(p))[1][0]], ['Is the exclusive being renewed?', 'Yes, renewed']);
     await p.click('#askCard [data-here]');
@@ -3274,7 +3298,7 @@ function part(n) {
     const GONE = () => { const T = HR('M44', { lastSeen: '2026-12-20' }); T.properties[0].de_status = 'Active'; T.properties[0].core = Object.assign({}, T.properties[0].core, { agentIds: ['jonathan-conlon'] }); return T; };
     for (const v of [PH, { width: 1280, height: 900 }]) {
       t = await open(browser, { path: '/workspace/jobs/', rows: GONE(), members: [OWN], viewport: v, folded: true }); p = t.page;
-      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /gone/i.test(x))), [v === PH ? 'Elliman: gone since 20 Dec' : 'Gone since 20 Dec']);
+      check('Resell at ' + v.width + ': Elliman stopped showing it', await p.$$eval(v === PH ? '#list .rs-el' : '#rows td .chip', e => e.map(x => x.textContent.trim()).filter(x => /gone/i.test(x))), [v === PH ? 'Elliman: gone since Dec 20' : 'Gone since Dec 20']);
       if (v === PH) {
         const who = await p.evaluate(() => (GVC_AGENT('jonathan-conlon') || {}).name || '');
         await p.click('#wsSearchBtn'); await p.fill('#wsSearchPop input[type="search"]', who.split(' ').pop()); await p.waitForTimeout(500);
@@ -3327,7 +3351,7 @@ function part(n) {
     for (const viewport of [{ width: 1280, height: 900 }, { width: 375, height: 812 }]) {
       const t = await open(browser, { members: KATIE, rows: Object.assign(rowsFor(), { client_deals: [deal(1), deal(2, { kind: 'rental', stage: 'Accepted offer', closing_on: null, asana_gid: null })] }), viewport }), p = t.page;
       check('an agent at ' + viewport.width + ': their own deals, each line, its task, as text', [await p.$$eval('#clients b', e => e.map(x => x.textContent)), await p.$$eval('#clients small', e => e.map(x => x.textContent)), await p.$$eval('#clients a', a => a.map(x => x.getAttribute('href'))), await text(p, '#clients .soft'), await p.$$eval('#clients i', e => e.length)],
-        [['1 Buyer Example St', '2 Buyer Example St'], ['<i>Sampleton</i> \u00b7 In contract \u00b7 Closing 15 Jan 2099', '<i>Sampleton</i> \u00b7 Application accepted'], ['https://app.asana.com/0/0/701'], 'From Asana today', 0]);
+        [['1 Buyer Example St', '2 Buyer Example St'], ['<i>Sampleton</i> \u00b7 In contract \u00b7 Closing Jan 15, 2099', '<i>Sampleton</i> \u00b7 Application accepted'], ['https://app.asana.com/0/0/701'], 'From Asana today', 0]);
       check('...no sideways scroll, 44 px to tap, no page errors', [await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), await p.$$eval('#clients a', a => a.every(x => x.getBoundingClientRect().height >= 44)), t.errors], [false, true, []]);
       if (process.env.SHOTS) await p.$$eval('#clients small', e => e.forEach(x => { x.textContent = x.textContent.replace(/<\/?i>/g, ''); }));   // the made-up town's tags are for the check above
       if (process.env.SHOTS) await p.screenshot({ path: require('path').join(process.env.SHOTS, 'clients-' + viewport.width + '.png') });
@@ -3344,6 +3368,50 @@ function part(n) {
     const t = await open(browser, { rows: Object.assign(rowsFor(), { client_deals: WHOLE }) });
     await t.page.evaluate(() => sessionStorage.setItem('gvc.viewas', 'agent-nyc')); await t.page.reload({ waitUntil: 'networkidle' }); await t.page.waitForTimeout(300);
     check('View as an agent: only that agent\'s', await t.page.$$eval('#clients b', e => e.map(x => x.textContent)), ['1 Buyer Example St']); await t.ctx.close();
+  }
+
+  if (part(21)) {
+  /* ---------- a buyer's or a tenant's task on Errors and in Link Asana (0091) ---------- */
+  const WHO = 'Sample Client', buyRows = o => handRows(Object.assign({
+    sync_runs: [{ kind: 'asana', started_at: iso(NOW - 3600e3), ok: true, totals: { unlinked: [{ gid: '2100', name: null, why: 'ours or a client', market: 'NYC', at: '30 Lot Rd' },
+      { gid: '2200', name: null, why: 'not our side', market: 'NYC', propertyId: 'p1' }, { gid: '2300', name: '7 Made Up Rd - House 1 (task 2300)', why: 'same address', market: 'NYC', theirs: true }] } }],
+    asana_tasks: ['Buy Side', 'Tenant', 'Buy (Direct)', null, 'List Side'].map((side, i) => ({ gid: '240' + i, kind: 'listing', name: side === 'List Side' ? 'A home of ours' : WHO + ' ' + i, side, section: 'Active', ignored: false, property_id: null })) }, o));
+  const held = rows => { const x = rows.properties.find(p => p.id === 'p1'); x.asana_gid = '2200'; return rows; };
+  const btns = (pg, key) => pg.$$eval('.mline[data-key="' + key + '"] .act > button, .mline[data-key="' + key + '"] .st button', els => els.map(e => e.textContent)).catch(() => []);
+  for (const [role, asks] of [['owner', true], ['admin', true], ['ops', true], ['marketing', false], ['team', false]]) {
+    t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
+    check('errors, ' + role + ': whose purchase it is ' + (asks ? 'is asked' : 'is not asked') + ', and a buyer\'s task has no Link button', [await btns(t.page, 'own:2100'), await t.page.$$eval('.mline[data-key="link:2300"] button[data-link]', e => e.length), t.errors], [asks ? ['It\'s ours', 'A client\'s'] : [], 0, []]);
+    if (role !== 'team') check('errors, ' + role + ': a listing held by a buyer\'s task says so, by the listing', await t.page.$$eval('.mline[data-key="side:2200"] a.job', e => e.length), 1);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), members: [{ name: 'Someone', initials: 'S', role: 'admin' }] });
+  const rpc = () => t.writes.filter(w => /answer_buy_side/.test(w)).map(w => w.replace(/^POST answer_buy_side /, ''));
+  await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]');
+  check('It\'s ours asks once more, says what it does, and sends nothing yet', [rpc(), /whole team can see/.test(await text(t.page, '.mline[data-key="own:2100"] .msg')), await btns(t.page, 'own:2100')], [[], true, ['Yes, it\'s ours', 'A client\'s']]);
+  await t.page.click('.mline[data-key="own:2100"] button[data-own="1"]'); await t.page.waitForTimeout(400);
+  await t.page.click('.mline[data-key="own:2100"] button[data-own="0"]'); await t.page.waitForTimeout(400);
+  check('each answer is sent once, by the task\'s number', rpc(), ['{"p_gid":"2100","p_ours":true}', '{"p_gid":"2100","p_ours":false}']);
+  await t.ctx.close();
+  for (const [ours, says] of [[true, 'Ours. It becomes a listing at the next sync'], [false, 'A client\'s. This line goes at the next sync']]) {
+    t = await open(browser, { path: '/workspace/match/', rows: held(buyRows({ buy_side_answers: [{ task_gid: '2100', ours }] })), members: [{ name: 'Someone', initials: 'S', role: 'admin' }] });
+    check('answered: ' + says, [await text(t.page, '.mline[data-key="own:2100"] .claim'), await btns(t.page, 'own:2100')], [says, ['Undo']]);
+    await t.page.click('.mline[data-key="own:2100"] button[data-own=""]'); await t.page.waitForTimeout(400);
+    check('Undo takes it back', t.writes.filter(w => /answer_buy_side/.test(w)), ['POST answer_buy_side {"p_gid":"2100","p_ours":null}']);
+    await t.ctx.close();
+  }
+  t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), missing: ['buy_side_answers'] });
+  check('the answers can\'t be read: the page opens, and asks nothing that may be answered already', [await t.page.$$eval('.mline[data-key="own:2100"]', l => l.length), t.errors], [0, []]);
+  await t.ctx.close();
+  // Link Asana on a listing: the list itself, opened as each person who may link
+  const gone = buyRows(); { const x = gone.properties.find(p => p.id === 'p1'); x.asana_gid = '99'; x.asana = Object.assign({}, x.asana, { gid: '99', gone: iso(NOW - 864e5) }); x.match = { list: [{ code: 'M2', key: 'M2', text: 'Asana task gone.', fixAt: 'Asana', who: [], values: { asanaGid: '99' } }], dismissed: {} }; }
+  for (const role of ['owner', 'admin', 'ops']) {
+    t = await open(browser, { path: '/workspace/match/', rows: gone, members: [{ name: 'Someone', initials: 'S', role, market: 'NYC' }] });
+    await t.page.click('.mline[data-key="M2"][data-id="p1"] button[data-relink]');
+    await t.page.waitForSelector('dialog.gvc-mlink');
+    check('Link Asana, ' + role + ': only tasks on our side are in its list, and no client is named', [await t.page.$$eval('dialog.gvc-mlink button[data-i] span:first-child', e => e.map(x => x.textContent)), (await t.page.content()).indexOf(WHO)], [['A home of ours'], -1]);
+    check('Link Asana asks for the Deal Side', t.reads ? t.urls.some(u => /asana_tasks/.test(u) && /Deal(%20|\+| )Side/.test(u)) : true, true);
+    await t.ctx.close();
+  }
   }
 
   await browser.close();

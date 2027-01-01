@@ -45,7 +45,7 @@ tree = d('x', [
 ]);
 r = H.health(tree, NYC);
 check('twoCurrent only', codes(r), ['twoCurrent']);
-check('twoCurrent names the dates', /2 Sep and 14 Sep/.test(r.notes[0].text) && /ShowSheet\\/.test(r.notes[0].text), true);
+check('twoCurrent names the dates', /Sep 2 and Sep 14/.test(r.notes[0].text) && /ShowSheet\\/.test(r.notes[0].text), true);
 check('archived marked', r.pieces.showsheet.map((p) => [p.name, p.archived]).sort(), [['Old.pdf', true], ['Showsheet A.pdf', false], ['Showsheet B.pdf', false]]);
 
 /* one current plus an archived one is fine */

@@ -137,6 +137,13 @@ const setup = o => {
     let day = 0; const daily = createRunner({ last: { de: new Date(), scan: new Date(), backup: new Date(), site: new Date(0) }, jobs: { site: async () => { if (!day++) throw new Error('stopped'); return { ok: true, skipped: 'Already run today.' }; } } });
     console.log = () => {}; try { await daily.tick(new Date()); await daily.tick(new Date(Date.now() + 24 * HOUR)); } finally { console.log = real; }
     check('a run that only says its day is done isn\'t a good run, so nothing reads as working again', [day, daily.lastRuns().site.ok], [2, false]);
+    { // a job that failed, then was switched off: the runner stops naming it, so its failure is forgotten and a new one is told
+      let on = true; const names = [], j = createRunner({ last: { de: new Date(), scan: new Date(), backup: new Date(), accounts: new Date(0) }, beat: async (x, n) => names.push([!!x.accounts, n.indexOf('accounts') !== -1]),
+        jobs: { accounts: async () => { if (on) throw new Error('stopped'); return { held: true, off: true }; } } });
+      console.log = () => {}; try { for (let i = 0; i < 4; i++) { if (i === 1) on = false; await j.tick(new Date(Date.now() + i * 24 * HOUR)); if (i === 2) on = true; } } finally { console.log = real; }
+      check('switched off after a failure: no longer named, until it runs again', names, [[false, true], [true, true], [false, false], [false, false]]);
+      check('...and what isn\'t named is forgotten, so it can be told again', H.decide({ tick: T0, failing: { accounts: { since: T0, told: true } } }, {}, T0 + MIN, []).state.failing, {});
+    }
     check('and logs the change, not each minute', said.map(m => m.replace(/^.*?(asana .*)$/, '$1')), ['asana failed: no net', 'asana works again']);
   }
 

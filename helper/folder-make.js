@@ -696,6 +696,7 @@ function createMaker(o) {
     const folder = { path: r.path, url: r.url, base: r.base, baseUrl: r.baseUrl, olderFolder: r.olderFolder };
     ['townLeftOut', 'pointLeftOut', 'usedTask'].forEach(k => { if ((mine.result || {})[k]) folder[k] = mine.result[k]; });   // worked again after its task was made
     if (!pitch) await setStatus(mine, Object.assign({ result: Object.assign({ partial: true }, folder) }, task ? {} : { step: 'folder' }));
+    if (!pitch && !task) mine.step = 'folder';
     // step 3: the task, once and only once
     if (!task) {
       const sw = readSwitch(o.switchFile);
@@ -750,6 +751,13 @@ function createMaker(o) {
     }
     let r;
     const mode = startMode(mine), pitch = mine.pitch === true;
+    // asked for while this computer was off, and the day is over: it stops, and the page says to ask again (folder-request.js has the rule)
+    if (!mine.task_gid && FR.tooLate(mine, now()) && !await onItsNew(mine)) {
+      const say = FR.lapsedSay(mine);
+      log('folder request ' + mine.id + ': asked ' + mine.asked_at + ', too long ago');
+      await failed(mine, say);
+      return { failed: mine.id, message: say };
+    }
     // one whose task is made, or whose listing is on its new folder already, is finished whoever asked; any other only while that person may still ask for it
     if (!mine.task_gid && !await onItsNew(mine)) {
       let may; try { may = !!mine.asked_by && await AW.stillMay(db, { user_id: mine.asked_by }, mine.market); } catch (e) { may = null; }
@@ -779,8 +787,12 @@ function createMaker(o) {
         if (f.say) e = fail(f.say);
         e.existing = f.existing;
       }
-      await failed(mine, mode === 'on' && e.status !== 409 && !('said' in e) ? (mine.task_gid ? 'Its task is in Asana, but something went wrong on Matt\'s computer before its page was ready. The page should follow by itself within the hour. If it doesn\'t, ask Matt.'
-        : 'Something went wrong on Matt\'s computer, so the ' + (pitch ? 'pitch was not added' : 'listing was not finished') + '. Try again, or ask Matt.') : e.message, e.existing ? { result: { existing: e.existing } } : null);
+      const ownWords = e.status === 409 || 'said' in e;
+      let say = e.message;
+      // the folder is made by now: a sentence that says nothing was is put right
+      if (mode === 'on' && !pitch && !mine.task_gid && mine.step === 'folder') say = say.replace(/Nothing was made( in Asana)?(?=[.:])/, 'Its folder was made, and nothing in Asana');
+      await failed(mine, !ownWords && mode !== 'on' ? 'Something went wrong on Matt\'s computer, so the folder may not be finished. Try again, or ask Matt.' : !ownWords ? (mine.task_gid ? 'Its task is in Asana, but something went wrong on Matt\'s computer before its page was ready. The page should follow by itself within the hour. If it doesn\'t, ask Matt.'
+        : 'Something went wrong on Matt\'s computer, so the ' + (pitch ? 'pitch was not added' : 'listing was not finished') + '. Try again, or ask Matt.') : say, e.existing ? { result: { existing: e.existing } } : null);
       return { failed: mine.id, message: e.message };
     }
     if (r.pending) return { working: mine.id, path: r.path };

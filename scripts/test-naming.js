@@ -115,7 +115,7 @@ check('a sure answer says why nothing', R('200 E 57 - 17A', 'NYC').why, null);
 check('an unsure one says why', typeof R('151 Cambridge', 'NJ').why, 'string');
 check('an unsure one keeps the name', R('151 Cambridge (Rental)', 'NJ', null, true).name, '151 Cambridge');
 check('a sale named Rental says so', /Rental/.test(R('12 Elm St (Rental)', 'NJ').why), true);
-check('a note in brackets says so', /bracket/.test(R('1000 Nixon Lane (Solar Farm)', 'NJ', 'Edison').why), true);
+check('a note in parentheses says so', /in parentheses/.test(R('1000 Nixon Lane (Solar Farm)', 'NJ', 'Edison').why), true);
 
 // decision 18: a sure answer is the same address and the same place
 function placeOf(name, market) {

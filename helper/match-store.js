@@ -44,30 +44,33 @@ function matchUpdate(row, list, now, owner, runId) {
   return { match: r.match, changes };
 }
 
+/* a table that could not be read: the checks are told it isn't known (null, never an empty list), and the log says so */
+const unread = (what, e) => { console.log('errors: ' + what + ' couldn\'t be read, so what depends on it stays as it was (' + e.message + ')'); return null; };
+
 async function latestPeople(client) {
   let rows;
-  try { rows = await client.select('asana_people', null, null, { keep: true }); } catch (e) { return []; }
+  try { rows = await client.select('asana_people', null, null, { keep: true }); } catch (e) { return unread('the People list', e); }
   rows = rows || [];
   const latest = rows.reduce((m, r) => (r.seen_at && r.seen_at > m ? r.seen_at : m), '');
   return rows.filter(r => (r.seen_at || '') === latest);
 }
 
-/* the developments M29 looks at: live ones only (a possible return or a finished one is no twin, 0036); a failed read leaves M29 out, never the run */
+/* the developments M29 looks at: live ones only (a possible return or a finished one is no twin, 0036); a failed read leaves M29 as it was, never the run */
 async function devRows(client) { return liveDevs(await allDevs(client)); }
 const liveDevs = list => (list || []).filter(d => !d.status || d.status === 'active');
 /* every development, whatever its status (unitSeenOf: a finished building's units are still its units); null when it can't be read */
 async function allDevs(client) {
-  try { return (await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts,drive_folder', { keep: true })) || []; } catch (e) { return null; }
+  try { return (await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts,drive_folder', { keep: true })) || []; } catch (e) { return unread('the developments', e); }
 }
 
-/* the DE listings M19 looks at, and when each was last seen: null when the read failed (M19 is then left out, never the run) */
+/* the DE listings M19 looks at, and when each was last seen: null when the read failed (M19 is then left as it was, never the run) */
 async function deRows(client) {
-  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw', { keep: true })) || []; } catch (e) { return null; }
+  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw', { keep: true })) || []; } catch (e) { return unread('the Elliman listings', e); }
 }
 
 /* what a check against the sources found wrong in Asana (M45); null when it can't be read, the table not being there yet included */
 async function sourceRows(client) {
-  try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return null; }
+  try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return unread('what was checked against the papers', e); }
 }
 
 /* when Elliman last showed a building's unit (Casa Avenida, Le Rêve), for M44: one relisted there gets a new number linked to the same deal (dev-units.js),
@@ -93,7 +96,7 @@ async function storeMatches(o) {
   const deSeen = o.deSeen || (read ? new Map(read.map(d => [d.de_listing_id, d.last_seen])) : null);
   const placeOf = new Map(rows.map(r => [r.id, r.place_id || null]));
   const every = o.devs || await allDevs(client);
-  const devs = (o.devs || liveDevs(every)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
+  const devs = !every ? null : (o.devs || liveDevs(every)).map(d => Object.assign({}, d, { house_place_id: (d.house_listing_id && placeOf.get(d.house_listing_id)) || null }));
   const library = rows.filter(r => !r.stage);
   // the listings whose zip says something about their home's (M43), by place: the ones the zip fill goes by too
   const atPlace = new Map();
@@ -105,7 +108,7 @@ async function storeMatches(o) {
   const out = { stored: 0, errors: [] };
   for (const p of rows) {
     if (!p.stage || (o.skip && o.skip.has(p.id))) continue;   // library rows aren't jobs
-    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings, deSeen, unitSeen: unitSeenOf(p, deSeen, o.deLinked || deListings, every), library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
+    const u = matchUpdate(p, M.check(p, { roster, initials, people, now, deListings: o.deListings || read, deSeen, unitSeen: unitSeenOf(p, deSeen, o.deLinked || deListings, every), library, devs, sources: sources && sources.filter(s => s.property_id === p.id), homes: (atPlace.get(p.place_id) || []).concat(bought.get(p.place_id) || []).filter(r => r.id !== p.id) }), now, { property_id: p.id }, runId);
     if (!u) continue;
     try {
       const r = await client.update('properties', { id: p.id }, { match: u.match }, { version: p.version });

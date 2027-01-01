@@ -24,7 +24,7 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 const NOW = '2026-12-21T12:00:00Z', NJ = 'proj-nj';
-const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings'];
+const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'buy_side_answers'];
 const copy = x => JSON.parse(JSON.stringify(x));
 function fakeDb(seed) {
   const T = {}; let n = 0;

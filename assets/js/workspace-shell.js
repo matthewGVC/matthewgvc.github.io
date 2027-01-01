@@ -220,7 +220,7 @@
       // a site lead (0041) has one page: any other address takes him there, not to a refusal
       if (sees.view === 'site') { global.location.replace(root + 'site/'); return; }
       refuse = doc.createElement('div'); refuse.className = 'wrap ws-refuse'; refuse.setAttribute('role', 'status');
-      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>If you need it, ask Matt.</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
+      refuse.innerHTML = '<div class="card empty"><p><b>This page isn\'t part of your workspace.</b></p><p>' + (pageKey === 'add-place' ? 'Matt, admins and the ops managers add properties and pitches. Ask one of them to add yours.' : 'If you need it, ask Matt.') + '</p><p><a class="b" href="' + root + '">Go to the Overview</a></p></div>';
       main.after(refuse);
     }
     var searchBtn = doc.getElementById('wsSearchBtn');
@@ -519,7 +519,7 @@
         var out = found.map(function (j) {
           var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {}, stage = j.goneSince && j.stage === 'Live' ? 'Not on Elliman' : j.stage;   // a unit Elliman has stopped showing is not said to be Active
           var o = { href: j.href, market: j.market, town: j.type === 'development' ? (j.facts && j.facts.town) || '' : c.town || c.city || '' };
-          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Possible return' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
+          if (j.type === 'development') { o.name = j.name || 'Development'; o.meta = [j.market, 'Development', j.archived ? 'Archived' : j.status === 'dormant' ? 'Paused' : j.status === 'finished' ? 'Finished' : j.stage]; o.hay = [j.name, j.market, 'development', j.place, c.address, c.city, c.town].concat((j.homes || []).map(function (h) { return h.name; })).join(' '); }
           else if (j.type === 'pitch') { o.name = j.name || 'Pitch'; o.meta = [j.market, 'Pitch']; o.hay = [j.name, j.market, 'pitch'].join(' '); }
           else { o.name = j.name || c.address || 'Untitled listing'; o.meta = [j.market, j.type === 'rental' ? 'Rental' : '', stage]; o.hay = [(p && p.label) || j.name, c.address, c.unit, c.city, c.town, j.market, stage].concat(small() && global.GVC_AGENT ? (c.agentIds || []).map(function (id) { return (global.GVC_AGENT(id) || {}).name; }) : []).join(' '); }   // on a phone it stands in for Resell's own search, which finds a home by its agent
           // what it goes by: the name it is drawn with and its own address. The rest of `hay` (town, state, a lot's houses) is found but ranks below
@@ -532,6 +532,9 @@
         found.forEach(function (j) { (j.homes || []).forEach(function (h) {
           if (!h.gone && (!j.house || j.house.id !== h.id)) out.push({ href: h.href, market: h.market, town: (j.facts && j.facts.town) || '', name: h.name, meta: [h.market, 'Part of ' + j.name], names: h.name.toLowerCase(), hay: [h.name, h.market].join(' ').toLowerCase() });
         }); });
+        // two places with one number and street name say which town each is in
+        var byStreet = {}; out.forEach(function (x) { var k = x.town && /^\d/.test(x.name) && x.name.toLowerCase().split(/\s+/).slice(0, 2).join(' '); if (k) (byStreet[k] = byStreet[k] || []).push(x); });
+        Object.keys(byStreet).forEach(function (k) { var l = byStreet[k]; if (l.some(function (x) { return x.town.toLowerCase() !== l[0].town.toLowerCase(); })) l.forEach(function (x) { x.meta = [x.town].concat(x.meta); }); });
         var asRows = function (list) { return list.filter(function (b) { return b && b.id; }).map(function (b) { var nm = b.label || b.key || 'Building'; return { building: true, href: 'building/?id=' + encodeURIComponent(b.id), name: nm, meta: ['Building'], hay: nm.toLowerCase() }; }); };
         out = asRows(bs).concat(out); out.withBuildings = withB;
         // what is coming to market near a place (nearby.js): the states this person's New Dev board shows, and the developments they were just offered

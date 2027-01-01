@@ -78,7 +78,7 @@ check('M1: Accepted offer 14 days, DE Active → not yet', has(M.check(job(ao), 
 }
 let m1 = has(M.check(job(ao), ctx({ now: '2026-10-18T16:00:00Z' })), 'M1');
 check('M1: day 15 → fires', m1.length, 1);
-check('M1: text', m1[0] && m1[0].text, 'Asana says Accepted offer since 3 Oct; DE still says Live. Have it changed on DE, or correct the stage in Asana.');
+check('M1: text', m1[0] && m1[0].text, 'Asana says Accepted offer since Oct 3; DE still says Live. Have it changed on DE, or correct the stage in Asana.');
 check('M1: values, fix at DE, since', m1[0] && [m1[0].values, m1[0].fixAt, m1[0].since], [{ asana: 'Accepted offer', de: 'Live' }, 'DE', '2026-10-03']);
 check('M1: who is the Point Person', m1[0] && m1[0].who, ['Ann Example']);
 m1 = has(M.check(job({ de_stage: 'In contract' }), ctx()), 'M1');
@@ -100,7 +100,7 @@ check('M1: statusSince none', M.statusSince([], 'Live'), null);
   const seen = (iso, id) => new Map([[id || '900001', iso]]);
   const run = (j, now, deSeen) => { const l = M.check(j, ctx({ now, deSeen })); return [has(l, 'M1').map(m => [m.text, m.fixAt, m.since, m.values]), l.waiting]; };
   const MOVED = '2026-10-03T15:00:00.000Z';
-  const LINE = [['Asana says Prep since 3 Oct; DE still says Live. Have it changed on DE, or correct the stage in Asana.', 'DE', '2026-10-03', { asana: 'Prep', de: 'Live' }]];
+  const LINE = [['Asana says Prep since Oct 3; DE still says Live. Have it changed on DE, or correct the stage in Asana.', 'DE', '2026-10-03', { asana: 'Prep', de: 'Live' }]];
   const AHEAD = [['DE says Live; Asana still says Prep. Change its Listing Status in Asana.', 'Asana', null, { asana: 'Prep', de: 'Live' }]];
   check('M1 relist: 1 and 14 days after the move, no line, and the wait writes nothing', [run(re(MOVED), at('04'), seen(at('04'))), run(re(MOVED), at('17'), seen(at('17')))], [[[], {}], [[], {}]]);
   check('M1 relist: day 15: a line to fix at Elliman, since the day the workspace made the move (not Asana\'s status day)', run(re(MOVED), at('18'), seen(at('18'))), [LINE, {}]);
@@ -132,7 +132,7 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   // the listing last seen on `d`; another row read today keeps the feed fresh unless `feed` says when it was last read
   const seen = (d, feed) => new Map([['900001', d], ['900009', feed || N]]);
   const run = (o, deSeen, now) => has(M.check(job(o), ctx({ now: now || N, deSeen })), 'M44').map(m => [m.text, m.fixAt, m.since, m.values]);
-  const LINE = [['Not on Elliman since 15 Oct. Put it back on Elliman, or change its stage in Asana.', 'DE', '2026-10-15', { lastSeen: '2026-10-15' }]];
+  const LINE = [['Not on Elliman since Oct 15. Put it back on Elliman, or change its stage in Asana.', 'DE', '2026-10-15', { lastSeen: '2026-10-15' }]];
   check('M44: gone more than 3 days: one plain line', run({}, seen(at('15'))), LINE);
   check('M44: 3 days is not yet, 4 is', [run({}, seen(at('17'))).length, run({}, seen(at('16'))).length], [0, 1]);
   check('M44: still there today: nothing', run({}, seen(N)), []);
@@ -141,8 +141,8 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   check('M44: never on Elliman (no number, or no row of it): nothing', [run({ de_listing_id: null }, seen(at('10'))), run({}, new Map([['900009', N]]))], [[], []]);
   check('M44: the whole feed stale (last read 40 hours ago): nothing', run({}, seen(at('10'), '2026-10-19T00:00:00Z')), []);
   check('M44: 14 days after "getting it ready to relist": nothing until day 15', [run({ asana: { relistAt: at('06') } }, seen(at('10'))).length, run({ asana: { relistAt: at('05') } }, seen(at('10'))).length], [0, 1]);
-  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct. If it is still on the market, put it back on Elliman.', []]]);
-  check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since 28 Dec 2026. Put it back on Elliman, or change its stage in Asana.']);
+  check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since Oct 15. If it is still on the market, put it back on Elliman.', []]]);
+  check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since Dec 28, 2026. Put it back on Elliman, or change its stage in Asana.']);
   const kept = { list: [{ code: 'M44', key: 'M44', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: [], since: '2026-10-15' }], dismissed: {} };
   { const u = over => job(Object.assign({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE', match: kept }, over)), stale = seen(at('15'), '2026-10-18T00:00:00Z');
     check('M44: the feed not read for days: a unit keeps its stored line, makes no new one, and a listing\'s goes as before', [u(), u({ match: null }), job({ match: kept })].map(j => has(M.check(j, ctx({ now: N, deSeen: stale, unitSeen: j.dev_project_id ? at('15') : undefined })), 'M44').length), [1, 0, 0]); }
@@ -175,6 +175,28 @@ check('M3: rental job, For Rent, prices differ → fires (84 Diane)',
   ['Asana says $2,600/mo; DE says $2,400/mo. Change the Current Price in Asana to match. If DE is the wrong one, change it there first.']);
 check('M3: For Sale or Rent on a rental job still compares',
   has(M.check(job({ kind: 'rental', de: { price: 17000 }, asana: { fields: m3f({ 'Sale/Rent': 'For Sale or Rent', '💵 Current Price': 16000 }) } }), ctx()), 'M3').length, 1);
+
+/* ---------- M3 and M22 after a price saved from the listing's page (asana.priceAsk) ---------- */
+{
+  const ask = o => Object.assign({ field: 'current', from: 2250000, to: 2100000, at: '2026-10-09T03:30:00.000Z', elliman: 2250000 }, o);
+  const run = (fields, priceAsk, de, more) => M.check(job(Object.assign({ asana: { priceAsk, fields: m3f(fields) }, de: Object.assign({ priceChangePercent: 0 }, de) }, more)), ctx()).filter(m => m.code === 'M3' || m.code === 'M22');
+  const C = '💵 Current Price', O = '💵 Original Price', codes = l => l.map(m => m.code + ' ' + m.fixAt);
+  const first = run({ [C]: 2100000, [O]: 2400000 }, ask());
+  check('price saved here: Elliman is the one behind, in words, on the New York day, and M22 is quiet', first.map(m => [m.code, m.text, m.values, m.fixAt]),
+    [['M3', 'The price was changed here to $2,100,000 on Oct 8. DE last showed $2,250,000. If the new price is right and it is listed there, change it there.', { asana: 2100000, de: 2250000, changedOn: '2026-10-08' }, 'DE']]);
+  check('without the note, as before: both lines, Asana to fix', codes(run({ [C]: 2100000, [O]: 2400000 })), ['M3 Asana', 'M22 Asana']);
+  check('Asana holds something else now: as before', codes(run({ [C]: 2150000, [O]: 2400000 }, ask())), ['M3 Asana', 'M22 Asana']);
+  check('Elliman has moved to something else: as before', codes(run({ [C]: 2100000, [O]: 2400000 }, ask(), { price: 2200000 })), ['M3 Asana', 'M22 Asana']);
+  check('the two agree: no M3', codes(run({ [C]: 2100000, [O]: 2250000 }, ask(), { price: 2100000 })).filter(x => /M3/.test(x)), []);
+  check('only the Original Price was changed, Current blank or 0: the line comes', [null, 0].map(v => codes(run({ [C]: v, [O]: 2100000 }, ask({ field: 'original' })))), [['M3 DE'], ['M3 DE']]);
+  check('and not once Current is filled in', codes(run({ [C]: 2250000, [O]: 2100000 }, ask({ field: 'original' }))).filter(x => /M3/.test(x)), []);
+  check('not on Elliman then: as before', codes(run({ [C]: 2100000, [O]: 2250000 }, ask({ elliman: null })))[0], 'M3 Asana');
+  check('a rent says a month', /\$2,300\/mo on .*\$2,400\/mo/.test((run({ 'Sale/Rent': 'For Rent', [C]: 2300 }, ask({ to: 2300, elliman: 2400 }), { price: 2400 }, { kind: 'rental' })[0] || {}).text), true);
+  check('sale and rental disagree: nothing', run({ 'Sale/Rent': 'For Rent', [C]: 2100000 }, ask(), {}, { kind: 'sale' }).length, 0);
+  const answered = { list: [], dismissed: { M3: { values: first[0].values, reason: 'x', at: '2026-10-09' } } };
+  check('once answered, it no longer holds M22 back', codes(M.applyDismissed(run({ [C]: 2100000, [O]: 2400000 }, ask(), {}, { match: answered }), answered.dismissed)), ['M22 Asana']);
+  check('a plain M3 answered before is not this one', codes(M.applyDismissed(first, { M3: { values: { asana: 2100000, de: 2250000 } } })), ['M3 DE']);
+}
 
 /* ---------- M4: beds / baths / sq ft ---------- */
 const m4 = has(M.check(job({ de: { beds: 3, sqft: 1250 } }), ctx()), 'M4');
@@ -229,7 +251,7 @@ check('M8: never the Just Listed email', M.check(job({ scan: { found: { floorpla
 const openSheet = JSON.parse(JSON.stringify(job().asana.checklist));
 openSheet[0].steps[1].done = false; openSheet[0].steps[1].doneOn = null;
 m8 = has(M.check(job({ asana: { checklist: openSheet }, scan: { found: { floorplan: '2026-08-19', showsheet: '2026-10-12' } } }), ctx()), 'M8');
-check('M8: showsheet in the folder 8 days, step open', m8.map(m => m.text), ['The show sheet has been in the folder since 12 Oct. Tick off \'Create Show Sheet\' in Asana.']);
+check('M8: showsheet in the folder 8 days, step open', m8.map(m => m.text), ['The show sheet has been in the folder since Oct 12. Tick off \'Create Show Sheet\' in Asana.']);
 check('M8: 7 days → grace', has(M.check(job({ asana: { checklist: openSheet }, scan: { found: { floorplan: '2026-08-19', showsheet: '2026-10-13' } } }), ctx()), 'M8').length, 0);
 check('M8: no scan → nothing', has(M.check(job({ scan: null }), ctx()), 'M8').length, 0);
 const KIT = require('../assets/js/kit-track.js');
@@ -267,7 +289,7 @@ check('M8: old scan (list of pieces) never checks the postcard', has(M.check(job
   const ended = { milestones: { listedOn: { on: '2026-09-01', planned: false }, exclusiveExpiresOn: { on: '2026-10-14', planned: false } } };
   const both = M.check(job(ended), ctx({ now: N, deSeen: seen(at('15')) }));
   check('M9 and M44: an ended exclusive that left Elliman is one line, which says both', [has(both, 'M44').length, has(both, 'M9').map(m => [m.text, m.values])],
-    [0, [['Asana\'s exclusive expired on 14 Oct while the listing is Live, and it has not been on Elliman since 15 Oct. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }]]]);
+    [0, [['Asana\'s exclusive expired on Oct 14 while the listing is Live, and it has not been on Elliman since Oct 15. Extend it in Asana or confirm it ended.', { exclusiveExpiresOn: '2026-10-14', lastSeen: '2026-10-15' }]]]);
   { const kept = has(both, 'M9').map(m => Object.assign({}, m)), again = has(M.check(job(Object.assign({ match: { list: kept, dismissed: {} } }, ended)), ctx({ now: N, deSeen: null })), 'M9');
     check('M9 and M44: Elliman could not be read this time: the line stays as it was, so a dismissal of it holds', again.map(m => [m.text, m.values]), kept.map(m => [m.text, m.values])); }
   check('M44: the exclusive still running: its own line', has(M.check(job({ milestones: { exclusiveExpiresOn: { on: '2026-12-14', planned: true } } }), ctx({ now: N, deSeen: seen(at('15')) })), 'M44').length, 1);
@@ -293,7 +315,7 @@ check('M8: old scan (list of pieces) never checks the postcard', has(M.check(job
 
 /* ---------- M9: exclusive expired while Live ---------- */
 check('M9: expired', has(M.check(job({ milestones: { listedOn: { on: '2026-09-01', planned: false }, exclusiveExpiresOn: { on: '2026-10-01', planned: false } } }), ctx()), 'M9')
-  .map(m => m.text), ['Asana\'s exclusive expired on 1 Oct while the listing is Live. Extend it in Asana or confirm it ended.']);
+  .map(m => m.text), ['Asana\'s exclusive expired on Oct 1 while the listing is Live. Extend it in Asana or confirm it ended.']);
 check('M9: not yet expired', has(M.check(job({ milestones: { exclusiveExpiresOn: { on: '2026-12-01', planned: true } } }), ctx()), 'M9').length, 0);
 
 /* ---------- M10: no status / address / Listing Date once Live ---------- */
@@ -375,7 +397,7 @@ check('M12: 14 days overdue → not yet', has(M.check(dev, ctx({ asana: { tasks:
 check('M12: a step that may not apply is never late', has(M.check(dev, ctx({ asana: { tasks: [Object.assign(devTask('2026-09-01'), { name: 'Drone video (if applicable)' })] } })), 'M12').length, 0);
 const m12 = has(M.check(dev, ctx({ asana: { tasks: [devTask('2026-10-05')] } })), 'M12');
 check('M12: 15 days overdue → fires', m12.map(m => [m.key, m.text, m.fixAt, m.who]),
-  [['M12:t1', '\'Foundation Complete\' was due 5 Oct and isn\'t ticked off. Mark it done in Asana, or give it a new date.', 'Asana', ['Ben Sample']]]);
+  [['M12:t1', '\'Foundation Complete\' was due Oct 5 and isn\'t ticked off. Mark it done in Asana, or give it a new date.', 'Asana', ['Ben Sample']]]);
 
 /* ---------- M13: premature ticks ---------- */
 const m13 = has(M.check(dev, ctx({ asana: { tasks: [
@@ -388,7 +410,23 @@ check('M13: all subtasks done → nothing', has(M.check(dev, ctx({ asana: { task
   { gid: 't3', name: 'Submit permit forms', completed: true, parentGid: 't2' }] } })), 'M13').length, 0);
 check('M13: ticked ahead of its date on a batch day', has(M.check(Object.assign({}, dev, { next_milestone: { early: [
   { gid: 't4', key: 'groundbreaking', name: 'Groundbreaking', dueOn: '2026-11-01', tickedOn: '2026-03-25' }] } }), ctx({ asana: { tasks: [] } })), 'M13').map(m => m.text),
-  ['\'Groundbreaking\' was marked done on 25 Mar, before it was due (1 Nov). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.']);
+  ['\'Groundbreaking\' was marked done on Mar 25, before it was due (Nov 1). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.']);
+
+/* ---------- M46: a section of a schedule the workspace doesn't know ---------- */
+{
+  const st = (gid, section, parentGid) => ({ gid, name: 'Step ' + gid, section, parentGid: parentGid || null, completed: false }), run = tasks => has(M.check(dev, ctx({ asana: { tasks } })), 'M46').map(m => [m.key, m.values, m.fixAt]);
+  check('M46: the usual sections and the land\'s own raise nothing, however they are numbered or spaced', run([st('a', '1. Purchase / Acquisition'), st('b', '2. Planning / Zoning / Design'), st('c', '3. Construction'), st('d', '4) Post-Construction'), st('e', 'ADVISORY'), st('f', 'Asset  Generation'), st('g', 'Ongoing'), st('h', 'Planning & Zoning')]), []);
+  check('M46: one line a section, counting its top steps', run([st('a', '1. Pre-Development'), st('b', '1. Pre-Development'), st('b1', null, 'b'), st('c', 'Construction Loan'), st('d', '3. Construction')]), [['M46:1. Pre-Development', { section: '1. Pre-Development', steps: 2 }, 'Asana'], ['M46:Construction Loan', { section: 'Construction Loan', steps: 1 }, 'Asana']]);
+  check('M46: what it says', has(M.check(dev, ctx({ asana: { tasks: [st('a', 'Site Work'), st('b', null)] } })), 'M46').map(m => m.text), ['The section \'Site Work\' isn\'t one of a schedule\'s usual ones, so agents don\'t see its 1 step. If they should, give it a usual name in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.',
+    '1 step is in no section, so agents don\'t see it. If they should, move it to a usual one in Asana (Planning / Zoning / Design, Construction, Post-Construction, Advisory, Asset Generation, Ongoing). If it is about buying the land, call it Purchase / Acquisition.']);
+}
+
+/* ---------- M48: a listing's section renamed in Asana ---------- */
+{
+  const at = (section, stageFromSection, more) => has(M.check(job(Object.assign({ stage: 'Prep', market: 'NJ', dev_project_id: 'd1', asana_gid: '9000000000001', asana: { status: 'TJ New Dev', section, stageFromStatus: 'Prep', stageFromSection } }, more)), ctx()), 'M48').map(m => [m.key, m.values.section, m.fixAt]);
+  check('M48: the usual names raise nothing, nor a listing with no section', [at('🏗️TJ New Dev', 'Prep'), at('🟡  In Prep to List', 'Prep'), at(null, null), at('🏗️TJ New Dev', undefined)], [[], [], [], []]);
+  check('M48: a name nobody knows, and TJ New Dev written another way', [at('New Dev (TJ)', null), at('🏗️TJ  New Dev', 'Prep')], [[['M48', 'New Dev (TJ)', 'Asana']], [['M48', '🏗️TJ  New Dev', 'Asana']]]);
+}
 
 /* ---------- M14: section vs Listing Status ---------- */
 const totm = { stage: 'Off market', de_stage: null, de_listing_id: null, de: null,
@@ -417,13 +455,15 @@ check('M14: Leads section, Lead status → agree', M.sectionDisagrees('Lead', 'L
 const prep = est => job({ stage: 'Prep', de_stage: null, de_listing_id: null, de: null,
   asana: { status: 'In Prep to List', section: 'In Prep to List', stageFromStatus: 'Prep', stageFromSection: 'Prep' },
   milestones: { estListingOn: { on: est, planned: est > '2026-10-20' } } });
-check('M15: passed', has(M.check(prep('2026-10-15'), ctx()), 'M15').map(m => m.text), ['Asana\'s Est. Listing Date was 15 Oct, and the listing is still in Prep. Put the new date in Asana.']);
+check('M15: passed', has(M.check(prep('2026-10-15'), ctx()), 'M15').map(m => m.text), ['Asana\'s Est. Listing Date was Oct 15, and the listing is still in Prep. Put the new date in Asana.']);
 check('M15: not yet', has(M.check(prep('2026-10-25'), ctx()), 'M15').length, 0);
 
 /* ---------- M16: Point Person is a past member ---------- */
 check('M16: past initials', has(M.check(job({ asana: { pointPerson: 'AE/PX' } }), ctx()), 'M16').map(m => [m.text, m.values]),
   [['Asana\'s Point Person PX is Pat Former, who has left the team. Pick someone else in Asana.', { initials: 'PX', name: 'Pat Former' }]]);
 check('M16: a roster agent People marks as past', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: true }] })), 'M16').length, 1);
+{ const gone = { code: 'M16', key: 'M16:AE', text: 'Asana\'s Point Person AE is Ann Example, who has left the team. Pick someone else in Asana.', fixAt: 'Asana', who: [], values: { initials: 'AE', name: 'Ann Example' } }, held = o => job(Object.assign({ match: { list: [gone], dismissed: {} } }, o));
+  check('M16: the People list not read: a line already there stays, none is made, and it goes once somebody else has the task', [has(M.check(held(), ctx({ people: null })), 'M16').length, has(M.check(job(), ctx({ people: null })), 'M16').length, has(M.check(held({ asana: { pointPerson: 'ZZ' } }), ctx({ people: null })), 'M16').filter(m => m.key === 'M16:AE').length, has(M.check(held(), ctx({ people: [] })), 'M16').length], [1, 0, 0, 0]); }
 check('M16: current member → nothing', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: false }] })), 'M16').length, 0);
 
 /* ---------- M17: Matt's value vs DE / Asana (GVC_FACTS.warnOf) ---------- */
@@ -509,8 +549,8 @@ check('B2 M5: 3 days apart → nothing', has(M.check(soldDe('2026-10-10', '2026-
 /* ---------- tune-up B3: M12 for a task ticked ahead of its date ---------- */
 const earlyDev = Object.assign({}, dev, { next_milestone: { early: [{ gid: 't5', key: 'permits', name: 'Permits Filed', dueOn: '2026-10-01', tickedOn: '2026-09-02' }] } });
 const b3 = has(M.check(earlyDev, ctx({ asana: { tasks: [{ gid: 't5', name: 'Permits Filed', completed: true, dueOn: '2026-10-01', assignee: 'Ben Sample' }] } })), 'M12');
-check('B3 M12: ticked before its date says so', b3.map(m => m.text), ['\'Permits Filed\' was marked done in Asana before it was due (1 Oct). If it isn\'t done, untick it. If it is, there is nothing to do.']);
-check('B3 M12: an open task keeps its wording', has(M.check(dev, ctx({ asana: { tasks: [devTask('2026-10-05')] } })), 'M12').map(m => m.text), ['\'Foundation Complete\' was due 5 Oct and isn\'t ticked off. Mark it done in Asana, or give it a new date.']);
+check('B3 M12: ticked before its date says so', b3.map(m => m.text), ['\'Permits Filed\' was marked done in Asana before it was due (Oct 1). If it isn\'t done, untick it. If it is, there is nothing to do.']);
+check('B3 M12: an open task keeps its wording', has(M.check(dev, ctx({ asana: { tasks: [devTask('2026-10-05')] } })), 'M12').map(m => m.text), ['\'Foundation Complete\' was due Oct 5 and isn\'t ticked off. Mark it done in Asana, or give it a new date.']);
 
 /* ---------- tune-up B4: M16's key uses upper-cased initials ---------- */
 check('B4 M16: initials typed lower-case → key upper-cased', has(M.check(job({ asana: { pointPerson: 'ae' } }), ctx({ people: [{ name: 'Ann Example', past: true }] })), 'M16').map(m => m.key), ['M16:AE']);
@@ -552,7 +592,7 @@ check('D88 Off market: a clean job (folder linked, Drive Link set) has nothing a
 check('D88 Off market: M8 still checks the kit (ticked, no file)', has(M.check(offJob({ scan: { found: {} },
   asana: { checklist: [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-10-01', who: null }] }] } }), ctx()), 'M8').map(m => m.key), ['M8:showsheet']);
 check('D88 Off market: M1 when DE still shows it Active past the grace', has(M.check(offJob({ de_stage: 'Live', de_listing_id: '900001', de: { status: 'Active' },
-  asana: { statusSince: '2026-09-01' } }), ctx()), 'M1').map(m => [m.text, m.fixAt]), [['Asana says Off market since 1 Sep; DE still says Live. Have it changed on DE, or correct the stage in Asana.', 'DE']]);
+  asana: { statusSince: '2026-09-01' } }), ctx()), 'M1').map(m => [m.text, m.fixAt]), [['Asana says Off market since Sep 1; DE still says Live. Have it changed on DE, or correct the stage in Asana.', 'DE']]);
 check('key: M6 says off market counts too', /off market/i.test(M.KEY.M6), true);
 
 /* ---------- M19: probably the same listing (a GVC DE row at the building, no job) ---------- */
@@ -609,24 +649,24 @@ const ic = o => job(Object.assign({ stage: 'In contract', de_stage: 'In contract
   stageFromSection: 'In contract', statusSince: '2026-05-01', fields: Object.assign({}, job().asana.fields, { '🗓️ CS Date': '2026-05-01' }) } }, o || {}));
 const icMs = (closed, cc) => ({ listedOn: { on: '2026-03-01', planned: false }, contractOn: { on: '2026-05-01', planned: false }, closedOn: closed, ccOn: cc });
 check('M21: Closing Date 8 days ago, still in contract: it closed, move the status', has(M.check(ic({ milestones: icMs({ on: '2026-10-12', planned: false }) }), ctx()), 'M21').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M21', 'Asana says it closed on 12 Oct, but its status is still In contract. Move the status in Asana.', 'Asana', { stage: 'In contract', closedOn: '2026-10-12', since: null }]]);
+  [['M21', 'Asana says it closed on Oct 12, but its status is still In contract. Move the status in Asana.', 'Asana', { stage: 'In contract', closedOn: '2026-10-12', since: null }]]);
 check('M21: closing 7 days ago: grace', has(M.check(ic({ milestones: icMs({ on: '2026-10-13', planned: false }) }), ctx()), 'M21').length, 0);
 check('M21: a Closing Date ahead is M33\'s, not M21\'s', [has(M.check(ic({ milestones: icMs({ on: '2026-11-20', planned: true }) }), ctx()), 'M21').length,
   has(M.check(ic({ milestones: icMs({ on: '2026-11-20', planned: true }) }), ctx()), 'M33').length], [0, 1]);
 check('M21: in contract 172 days, no Closing Date and no CC Date', has(M.check(ic({ milestones: icMs(undefined) }), ctx()), 'M21').map(m => [m.text, m.values]),
-  [['In contract since 1 May with no contract closing date (CC Date) in Asana, more than 120 days. Check where the deal stands, then put its date or its new status in Asana.', { stage: 'In contract', closedOn: null, since: '2026-05-01' }]]);
+  [['In contract since May 1 with no contract closing date (CC Date) in Asana, more than 120 days. Check where the deal stands, then put its date or its new status in Asana.', { stage: 'In contract', closedOn: null, since: '2026-05-01' }]]);
 check('M21: 172 days but a CC Date ahead: not stuck', has(M.check(ic({ milestones: icMs(undefined, { on: '2026-11-20', planned: true }) }), ctx()), 'M21').length, 0);
 check('M21: a CC Date 10 days gone is M34\'s, not M21\'s', [has(M.check(ic({ milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M21').length,
   has(M.check(ic({ milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M34').length], [0, 1]);
 check('M21: a rental in contract 172 days with a CC Date keeps today\'s rule and text, and gets no M34', [has(M.check(ic({ kind: 'rental', milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M21').map(m => m.text),
   has(M.check(ic({ kind: 'rental', milestones: icMs(undefined, { on: '2026-10-10', planned: false }) }), ctx()), 'M34').length],
-  [['In contract since 1 May with no closing date in Asana, more than 120 days. Check where the deal stands, then put its date or its new status in Asana.'], 0]);
+  [['In contract since May 1 with no closing date in Asana, more than 120 days. Check where the deal stands, then put its date or its new status in Asana.'], 0]);
 check('M21: in contract 111 days, no closing date: nothing', has(M.check(ic({ milestones: { contractOn: { on: '2026-07-01', planned: false } } }), ctx()), 'M21').length, 0);
 const aoLong = since => job({ stage: 'Accepted offer', de_stage: 'In contract', milestones: { acceptedOfferOn: { on: since, planned: false } },
   asana: { status: 'Accepted Offer/Attorney Review', section: 'Accepted Offer/Attorney Review', stageFromStatus: 'Accepted offer', stageFromSection: 'Accepted offer', statusSince: since,
     fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': since }) } });
 check('M21: at accepted offer 80 days, no closing date', has(M.check(aoLong('2026-08-01'), ctx()), 'M21').map(m => m.text),
-  ['At Accepted offer since 1 Aug with no contract closing date (CC Date) in Asana, more than 60 days. Check where the deal stands, then put its date or its new status in Asana.']);
+  ['At Accepted offer since Aug 1 with no contract closing date (CC Date) in Asana, more than 60 days. Check where the deal stands, then put its date or its new status in Asana.']);
 check('M21: at accepted offer 50 days: nothing', has(M.check(aoLong('2026-08-31'), ctx()), 'M21').length, 0);
 
 /* ---------- M22: original price vs DE ---------- */
@@ -661,10 +701,10 @@ check('M23: a rental names the lease date', has(M.check(Object.assign({}, icNoCs
 /* ---------- M24: AO / CS date left behind after the deal fell back to Live ---------- */
 const fellBack = (f, since) => job({ asana: { statusSince: since || '2026-09-16', fields: Object.assign({}, job().asana.fields, f) } });
 check('M24: AO Date kept after going back to Live', has(M.check(fellBack({ '🗓️ AO Date': '2026-08-19' }), ctx()), 'M24').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M24', 'Asana still has an AO Date of 19 Aug, but the listing went back to Live on 16 Sep. Clear it if the deal fell through.', 'Asana',
+  [['M24', 'Asana still has an AO Date of Aug 19, but the listing went back to Live on Sep 16. Clear it if the deal fell through.', 'Asana',
     { aoDate: '2026-08-19', csDate: null, liveSince: '2026-09-16' }]]);
 check('M24: both dates kept', has(M.check(fellBack({ '🗓️ AO Date': '2026-08-19', '🗓️ CS Date': '2026-09-01' }), ctx()), 'M24').map(m => m.text),
-  ['Asana still has an AO Date of 19 Aug and a CS Date of 1 Sep, but the listing went back to Live on 16 Sep. Clear them if the deal fell through.']);
+  ['Asana still has an AO Date of Aug 19 and a CS Date of Sep 1, but the listing went back to Live on Sep 16. Clear them if the deal fell through.']);
 check('M24: back to Live 5 days ago: grace', has(M.check(fellBack({ '🗓️ AO Date': '2026-08-19' }, '2026-10-15'), ctx()), 'M24').length, 0);
 check('M24: an AO Date after the move to Live: not this check', has(M.check(fellBack({ '🗓️ AO Date': '2026-10-01' }), ctx()), 'M24').length, 0);
 check('M24: no status date: nothing', has(M.check(job({ asana: { statusSince: null, fields: Object.assign({}, job().asana.fields, { '🗓️ AO Date': '2026-08-19' }) } }), ctx()), 'M24').length, 0);
@@ -717,7 +757,7 @@ check('M26: blank in Asana: nothing', has(M.check(zipped(null, { zip: '10021' })
 /* ---------- M27: the exclusive ends within 14 days while Live ---------- */
 const excl = on => job({ milestones: { listedOn: { on: '2026-09-01', planned: false }, exclusiveExpiresOn: { on: on, planned: on > '2026-10-20' } } });
 check('M27: ends in 14 days', has(M.check(excl('2026-11-03'), ctx()), 'M27').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M27', 'Asana\'s exclusive ends on 3 Nov while the listing is Live. Extend it in Asana if the listing carries on.', 'Asana', { exclusiveExpiresOn: '2026-11-03' }]]);
+  [['M27', 'Asana\'s exclusive ends on Nov 3 while the listing is Live. Extend it in Asana if the listing carries on.', 'Asana', { exclusiveExpiresOn: '2026-11-03' }]]);
 check('M27: ends today: still a heads-up, not M9', [has(M.check(excl('2026-10-20'), ctx()), 'M27').length, has(M.check(excl('2026-10-20'), ctx()), 'M9').length], [1, 0]);
 check('M27: 15 days away: nothing', has(M.check(excl('2026-11-04'), ctx()), 'M27').length, 0);
 check('M27: already passed: M9, not M27', [has(M.check(excl('2026-10-19'), ctx()), 'M27').length, has(M.check(excl('2026-10-19'), ctx()), 'M9').length], [0, 1]);
@@ -801,7 +841,7 @@ check('M31: no stage: nothing', has(M.check(Object.assign(withType([]), { stage:
 check('M31: a Pitch deal: nothing', has(M.check(Object.assign(withType([]), { stage: 'Pitch' }), ctx()), 'M31').length, 0);
 
 /* ---------- M8 on a fresh folder (D166): a step ticked before the move is not a missing file ---------- */
-const FRESH = { since: '2026-10-02T03:30:00.000Z', earlierUrl: null, own: true };   // 1 Oct, 11:30 at night in New York
+const FRESH = { since: '2026-10-02T03:30:00.000Z', earlierUrl: null, own: true };   // Oct 1, 11:30 at night in New York
 const m8f = (doneOn, folder) => has(M.check(job({ drive_folder: folder || 'GVC - New York/Building Information/100 Example St/4A/2026 listing', scan: { found: {}, fresh: FRESH },
   asana: { checklist: [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn, who: null }] }] } }), ctx()), 'M8').map(m => m.key);
 check('M8 on a fresh folder: ticked before, on the day, with no date: nothing; after: a line', [m8f('2026-09-01'), m8f('2026-10-01'), m8f(null), m8f('2026-10-02')], [[], [], [], ['M8:showsheet']]);
@@ -834,14 +874,14 @@ check('M32: no folder linked: nothing', m32({ want: NYC_PLACE, renames: [] }, nu
 const dated = (o, ms) => ic(Object.assign({ milestones: Object.assign({ contractOn: { on: '2026-10-01', planned: false } }, ms) }, o || {}));
 const code = (j, c) => has(M.check(j, ctx()), c);
 check('M33: a Closing Date that hasn\'t come yet', code(dated({}, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').map(m => [m.key, m.text, m.fixAt, m.values]),
-  [['M33', "Asana's Closing Date is 20 Nov, which hasn't come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.", 'Asana', { closedOn: '2026-11-20' }]]);
+  [['M33', "Asana's Closing Date is Nov 20, which hasn't come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.", 'Asana', { closedOn: '2026-11-20' }]]);
 check('M33: not at Sold (archived work, Matt 2026-12-15)', code(dated({ stage: 'Sold', de_stage: 'Sold' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 0);
 check('M33: a past Closing Date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: false } }), 'M33').length, 0);
 check('M33: a stale planned flag on a past date: none', code(dated({}, { closedOn: { on: '2026-10-19', planned: true } }), 'M33').length, 0);
 check('M33: a rental too', code(dated({ kind: 'rental' }, { closedOn: { on: '2026-11-20', planned: true } }), 'M33').length, 1);
 check('M34: CC Date 3 days ago: not yet', code(dated({}, { ccOn: { on: '2026-10-17', planned: false } }), 'M34').length, 0);
 check('M34: CC Date 4 days ago: the line', code(dated({}, { ccOn: { on: '2026-10-16', planned: false } }), 'M34').map(m => [m.key, m.text, m.fixAt, m.values, m.since]),
-  [['M34', 'The contract closing date in Asana (CC Date) was 16 Oct and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date.', 'Asana', { ccOn: '2026-10-16' }, '2026-10-16']]);
+  [['M34', 'The contract closing date in Asana (CC Date) was Oct 16 and there\'s no Closing Date. If it closed, fill in Closing Date; if not, put the new date in CC Date.', 'Asana', { ccOn: '2026-10-16' }, '2026-10-16']]);
 check('M34: not for a rental', code(dated({ kind: 'rental' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 0);
 check('M34: not when a Closing Date is filled', code(dated({}, { ccOn: { on: '2026-10-10', planned: false }, closedOn: { on: '2026-10-12', planned: false } }), 'M34').length, 0);
 check('M34: not at Live', code(dated({ stage: 'Live', de_stage: 'Live' }, { ccOn: { on: '2026-10-10', planned: false } }), 'M34').length, 0);
@@ -896,7 +936,7 @@ check('an Elliman-only unit gets no M33, M34 or M21', [code(ellOnly, 'M33').leng
 const postClosing = o => job(Object.assign({ stage: 'Sold', de_stage: 'Sold', asana: { status: 'Post-Closing', section: '🟣 Post-Closing', stageFromStatus: 'Sold', stageFromSection: 'Sold' },
   milestones: { listedOn: { on: '2026-09-01', planned: false }, closedOn: { on: '2026-10-01', planned: false } } }, o || {}));
 check('M28: Post-Closing names the rule and the closing day', has(M.check(postClosing(), ctx()), 'M28').map(m => [m.text, m.values]),
-  [['Closed on 1 Oct and still Post-Closing in Asana. Post-Closing is only for a deal waiting on its commission or a review; once that is in, mark it Complete.', { stage: 'Sold', completed: false }]]);
+  [['Closed on Oct 1 and still Post-Closing in Asana. Post-Closing is only for a deal waiting on its commission or a review; once that is in, mark it Complete.', { stage: 'Sold', completed: false }]]);
 check('M28: Post-Closing with no closing day', has(M.check(postClosing({ milestones: {} }), ctx()), 'M28').map(m => m.text),
   ['Still Post-Closing in Asana. Post-Closing is only for a deal waiting on its commission or a review; once that is in, mark it Complete.']);
 const pastPP = ctx({ people: [{ name: 'Ann Example', past: true }] });
@@ -944,11 +984,11 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- M45: Asana doesn't match its source (2026-12-27) ---------- */
 {
   const EX = '\u{1F5D3}\uFE0F Exclusive Expires', PT = '\u2139\uFE0F Property Type';
-  const S = o => Object.assign({ field: 'exclusiveExpiresOn', asana_field: EX, had: null, says: 'the signed exclusive in its Drive folder ends 19 May 2027', fix: 'Put that date in Asana' }, o);
+  const S = o => Object.assign({ field: 'exclusiveExpiresOn', asana_field: EX, had: null, says: 'the signed exclusive in its Drive folder ends May 19, 2027', fix: 'Put that date in Asana' }, o);
   const run = (fields, sources, o) => has(M.check(job(Object.assign({ asana: { fields } }, o)), ctx({ sources })), 'M45').map(m => [m.key, m.text, m.fixAt, m.values]);
-  const BLANK = [['M45:exclusiveExpiresOn', 'Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends 19 May 2027. Put that date in Asana.', 'Asana', { field: 'exclusiveExpiresOn', had: null }]];
+  const BLANK = [['M45:exclusiveExpiresOn', 'Asana\'s Exclusive Expires is blank, but the signed exclusive in its Drive folder ends May 19, 2027. Put that date in Asana.', 'Asana', { field: 'exclusiveExpiresOn', had: null }]];
   check('M45: blank in Asana: what the source says and what to do', run({ [EX]: null }, [S()]), BLANK);
-  check('M45: an old date, with its time of day or without', ['2026-09-27', '2026-09-27T00:00:00.000Z'].map(v => run({ [EX]: v }, [S({ had: '2026-09-27' })]).map(x => x[1].split(',')[0])), [['Asana\'s Exclusive Expires is 27 Sep'], ['Asana\'s Exclusive Expires is 27 Sep']]);
+  check('M45: an old date, with its time of day or without', ['2026-09-27', '2026-09-27T00:00:00.000Z'].map(v => run({ [EX]: v }, [S({ had: '2026-09-27' })]).map(x => x[1].split(',')[0])), [['Asana\'s Exclusive Expires is Sep 27'], ['Asana\'s Exclusive Expires is Sep 27']]);
   check('M45: a list field', run({ [PT]: ['Condo'] }, [S({ field: 'propertyType', asana_field: PT, had: 'Condo', says: 'the building is a co-op', fix: 'Change it to Co-op' })]).map(x => [x[0], x[1]]), [['M45:propertyType', 'Asana\'s Property Type is Condo, but the building is a co-op. Change it to Co-op.']]);
   check('M45: it goes as soon as Asana holds anything else, right or not, or is cleared', [run({ [EX]: '2027-05-19' }, [S()]), run({ [EX]: '2027-06-01' }, [S()]), run({ [EX]: null }, [S({ had: '2026-09-27' })])], [[], [], []]);
   check('M45: a price or a link in Asana is never printed, and a full stop is never doubled', [
@@ -964,8 +1004,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43', 'M44', 'M45');
-check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M45', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 37, false]);
+want.push('M43', 'M44', 'M45', 'M46', 'M47', 'M48');
+check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M48', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 40, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

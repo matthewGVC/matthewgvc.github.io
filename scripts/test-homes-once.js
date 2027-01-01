@@ -205,21 +205,31 @@ async function search(page, q) {
     {
       global.GVC_SHOWINGS = global.GVC_SHOWINGS || require('../assets/js/showings.js');
       const W = require('../assets/js/workspace-data.js'), at = id => Object.assign({}, past, { id: 'a' + id, event_key: 'a' + id, property_id: id });
-      const seen = async (s1, s2, who) => {
-        const bk = BOOK(), put = (id, stage, a) => { const p = bk.properties.find(x => x.id === id); p.stage = stage; p.core.agentIds = p.agent_ids = [a]; if (stage !== 'Prep') Object.assign(p, LISTED); };
+      const seen = async (s1, s2, who, sug) => {   // sug: nobody confirmed, Asana's task names them
+        const bk = BOOK(), put = (id, stage, a) => { const p = bk.properties.find(x => x.id === id); p.stage = stage; p.core.agentIds = p.agent_ids = sug ? [] : [a]; if (sug) p.core.suggestedAgentIds = [a]; if (stage !== 'Prep') Object.assign(p, LISTED); };
         put('u1', s1, 'agent-a'); put('u2', s2, 'agent-b');
         const jobs = W.buildJobs({ properties: bk.properties, devProjects: bk.dev_projects }, day(0));
         const r = await LINE.load({ jobs, houses: ['u1', 'b1'], rosterId: who, S: { can: () => false, view: 'agent', markets: ['NJ'] }, call: p => Promise.resolve(/calendar_events/.test(p) ? [at('u1'), at('u2')] : []) });
         return r.map(x => x.id).sort();
       };
-      global.window = global; require('../assets/js/showings-line.js'); delete global.window;
+      global.window = global; global.GVC_SEES = require('../assets/js/who-sees.js'); require('../assets/js/showings-line.js'); delete global.window;
       const LINE = global.GVC_SHOWINGS_LINE;
       for (const [s1, s2] of [['Prep', 'Prep'], ['Prep', 'Live'], ['Live', 'Prep'], ['Live', 'Live']])
-        check('the feedback line, House 1 ' + s1 + ' and House 2 ' + s2 + ': each agent sees their own house only', [await seen(s1, s2, 'agent-a'), await seen(s1, s2, 'agent-b')], [['u1'], ['u2']]);
+        check('the feedback line, House 1 ' + s1 + ' and House 2 ' + s2 + ': each agent sees their own house only, suggested or confirmed', [await seen(s1, s2, 'agent-a'), await seen(s1, s2, 'agent-b'), await seen(s1, s2, 'agent-a', true), await seen(s1, s2, 'agent-b', true)], [['u1'], ['u2'], ['u1'], ['u2']]);
+      // a listing, a building's unit and a development that is one house: the suggested agent's, until somebody is confirmed
+      const one = async (agentIds, stage, kind) => {
+        const d = { id: 'd9', label: 'Nine', market: 'NJ', status: 'active', facts: {}, milestones: {}, house_listing_id: kind === 'house' ? 'n1' : null };
+        const p = { id: 'n1', slug: 'n1', label: '9 Test St', market: 'NJ', kind: 'sale', side: 'list', stage, core: { address: '9 Test St', agentIds, suggestedAgentIds: ['agent-a'] }, milestones: {}, dev_project_id: kind === 'listing' ? null : 'd9' };
+        const jobs = W.buildJobs({ properties: [p], devProjects: kind === 'listing' ? [] : [d] }, day(0));
+        const r = await LINE.load({ jobs, houses: kind === 'house' ? ['n1'] : [], rosterId: 'agent-a', S: { can: () => false, view: 'agent', markets: ['NJ'] }, call: q => Promise.resolve(/calendar_events/.test(q) ? [at('n1')] : []) });
+        return r.map(x => x.id).join();
+      };
+      for (const kind of ['listing', 'unit', 'house'])
+        check('the feedback line, a suggested agent\'s ' + kind + ': counted, and not once somebody else is confirmed', [await one([], 'Live', kind), await one(['agent-b'], 'Live', kind)], ['n1', '']);
     }
     /* ---------- a building's units (Casa Avenida, Le Reve): each on the Overview's list, and nothing else moves ---------- */
     {
-      const gone = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 4 Dec.', values: { lastSeen: '2026-12-04' }, since: '2026-12-04', who: [] }], dismissed: {} };
+      const gone = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since Dec 4.', values: { lastSeen: '2026-12-04' }, since: '2026-12-04', who: [] }], dismissed: {} };
       const unit = (id, n, stage, over) => home(id, 'beach-' + n.toLowerCase(), '10 Beach Rd - ' + n, 'dC', stage, n, Object.assign({ market: 'FL', core: { address: '10 Beach Rd', unit: n, city: 'Delray Beach', agentIds: [] }, agent_ids: [], asana_gid: null, asana: null, asana_section: null, stage_source: 'DE', de_listing_id: 'e' + id, folder_state: 'unlinked', drive_folder: null }, over));
       const building = () => dev('dC', 'le-reve', 'Le Reve', { market: 'FL', facts: { town: 'Delray Beach' } });
       const UNITS = () => [unit('c1', 'B', 'Live', { match: gone }), unit('c2', 'C', 'In contract'), unit('c3', 'F', 'Live'), unit('c4', 'D', 'In contract', { match: gone }), unit('c5', 'H', 'Off market')];
@@ -230,7 +240,7 @@ async function search(page, q) {
         const was = await open(browser, who, '', { book: withU(false) }), a = await rest(was.page); await was.ctx.close();
         t = await open(browser, who, '', { book: withU(true) });
         check('units, ' + who + ': each has its row under its stage; one Elliman dropped never reads Active', await rowsOf(t.page),
-          { f: ['Active', '', true], c: ['In a deal', 'In contract', true], d: ['In a deal', 'In contract|Not on Elliman since 4 Dec', true], b: ['Not on Elliman', 'Not on Elliman since 4 Dec', true] });
+          { f: ['Active', '', true], c: ['In a deal', 'In contract', true], d: ['In a deal', 'In contract|Not on Elliman since Dec 4', true], b: ['Not on Elliman', 'Not on Elliman since Dec 4', true] });
         const b = await rest(t.page);
         check('units, ' + who + ': the other rows and the dates are as they were', [b[1], b[0][1], b[0][3]], [a[1], a[0][1], a[0][3]]);
         check('units, ' + who + ': the count to fix is what Errors lists, which always had the units for those who fix any line, and an ops manager\'s has none of them', b[0][4], who === 'james' ? a[0][4] : '4 listings and 2 developments to fix');
@@ -250,7 +260,7 @@ async function search(page, q) {
       }
       // a unit whose exclusive ended too (M9 in M44's place), and a place where Elliman dropped the sale but still shows the rental, or the other way round
       {
-        const ended = { list: [{ code: 'M9', key: 'M9', text: 'Exclusive ended 1 Dec.', values: { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-04' }, since: '2026-12-01', who: [] }], dismissed: {} };
+        const ended = { list: [{ code: 'M9', key: 'M9', text: 'Exclusive ended Dec 1.', values: { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-04' }, since: '2026-12-01', who: [] }], dismissed: {} };
         const two = (a, b) => [unit('k1', 'K', 'Live', { place_id: 'plK', match: a ? gone : { list: [], dismissed: {} } }), unit('k2', 'K', 'Live', { slug: 'beach-k2', kind: 'rental', place_id: 'plK', match: b ? gone : { list: [], dismissed: {} } })];
         const view = async (rows, chip) => {
           const bk = withU(false); bk.properties.push(...rows); const r = await open(browser, 'matt', '', { book: bk });
@@ -258,13 +268,13 @@ async function search(page, q) {
           const x = await r.page.$$eval('#jobs h3.ov-g, #jobs a.pj', es => { let g = ''; return es.map(e => { if (e.tagName === 'H3') { g = e.firstChild.textContent.trim(); return null; } return /beach-/.test(e.getAttribute('href')) ? [g, e.getAttribute('href').split('=')[1], [...e.querySelectorAll('.chip, .pj-w')].map(c => c.textContent).join('|')] : null; }).filter(Boolean); });
           const date = await r.page.$$eval('#jobs a.pj[href*="beach-"]', es => es.map(e => /Active since/.test(e.textContent))); await r.ctx.close(); return [x, date.some(Boolean)];
         };
-        check('units: its exclusive ended too: still not Active', (await view([unit('m1', 'M', 'Live', { match: ended })]))[0], [['Not on Elliman', 'beach-m', 'Not on Elliman since 4 Dec']]);
+        check('units: its exclusive ended too: still not Active', (await view([unit('m1', 'M', 'Live', { match: ended })]))[0], [['Not on Elliman', 'beach-m', 'Not on Elliman since Dec 4']]);
         check('units: dropped, with a day it was listed: never "Active since"', (await view([unit('m1', 'M', 'Live', { match: gone, milestones: { listedOn: { on: '2026-06-01' } } })]))[1], false);
         for (const chip of ['', 'live']) {
           const G = chip ? '' : 'Active';
-          check('units: the sale dropped, the rental still on' + (chip ? ', the Active chip' : ''), (await view(two(true, false), chip))[0], [[G, 'beach-k2', 'Active|Sale \u00b7 Not on Elliman since 4 Dec']]);
-          check('units: the rental dropped, the sale still on' + (chip ? ', the Active chip' : ''), (await view(two(false, true), chip))[0], [[G, 'beach-k', 'Active|Rental \u00b7 Not on Elliman since 4 Dec']]);
-          check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0], chip ? [] : [['Not on Elliman', 'beach-k', 'Sale \u00b7 Not on Elliman since 4 Dec|Rental \u00b7 Not on Elliman since 4 Dec']]);
+          check('units: the sale dropped, the rental still on' + (chip ? ', the Active chip' : ''), (await view(two(true, false), chip))[0], [[G, 'beach-k2', 'Active|Sale \u00b7 Not on Elliman since Dec 4']]);
+          check('units: the rental dropped, the sale still on' + (chip ? ', the Active chip' : ''), (await view(two(false, true), chip))[0], [[G, 'beach-k', 'Active|Rental \u00b7 Not on Elliman since Dec 4']]);
+          check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0], chip ? [] : [['Not on Elliman', 'beach-k', 'Sale \u00b7 Not on Elliman since Dec 4|Rental \u00b7 Not on Elliman since Dec 4']]);
         }
         t = await open(browser, 'matt', '', { book: withU(true) }); await t.page.click('#chips [data-f="archived"]');
         check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#archived a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Reve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();

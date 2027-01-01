@@ -15,7 +15,7 @@
      GVC_TOMAKE.missed(elliman) → { a de_listings id: the day it was last shown } for the ones the latest read didn't show
         elliman: de_listings rows (de_listing_id, last_seen), or null when they couldn't be read: then nothing is said of any home
      GVC_TOMAKE.LAST_SHOWN     the read the page makes for it
-     GVC_TOMAKE.day(date, today) → "20 Dec", with its year when that isn't today's
+     GVC_TOMAKE.day(date, today) → "Dec 20", with its year when that isn't today's
      GVC_TOMAKE.lists({ jobs, rows, documents, today, elliman? }) → { make, none, readOn }
         make / none: [{ job, items, facts }] in the order they are shown; readOn: the newest folder read among them
 
@@ -114,8 +114,8 @@
     var m = (row.milestones || {})[key], on = typeof m === 'string' ? m : m && m.on;
     return on ? String(on).slice(0, 10) : '';
   }
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  function dayWords(d, today) { var p = String(d).slice(0, 10).split('-'); return Number(p[2]) + ' ' + MONTHS[p[1] - 1] + (p[0] === String(today).slice(0, 4) ? '' : ' ' + p[0]); }
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
+  function dayWords(d, today) { return WD().date(d, { year: String(d).slice(0, 4) !== String(today).slice(0, 4) }); }
 
   function items(row, job, docs, today) {
     var out = [];

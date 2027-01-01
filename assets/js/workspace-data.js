@@ -11,7 +11,7 @@
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
          A development whose number of homes is known (homesOf, D169) keeps each home once: a home at Prep in TJ New Dev folds into it
-         (job.homes [{ id, n, name, href, asanaUrl, market, agentIds }], one for each), any other is a listing with ownListing true,
+         (job.homes [{ id, n, name, href, asanaUrl, market, stage, agentIds, suggestedAgentIds }], one for each), any other is a listing with ownListing true,
          and homesListed says every home is a listing. onceEach(all, list) then leaves that development out of a list.
          A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
          Asana's, so a closed deal comes back when Asana moves the task back; not the name
@@ -60,7 +60,7 @@
      changeTitle(change, nameOf?) → the change in words (stage, price, agents, photo picks,
                            facts by label, milestones, floorplan versions, notes), always
                            with the value: "MLS number set to 123456", "Exclusive date set
-                           to 27 May", "DE stage moved to In contract". DE's 0 sq ft or
+                           to May 27", "DE stage moved to In contract". DE's 0 sq ft or
                            0 baths reads as blank (GVC_FACTS.deBlank, Match's M4 rule).
      alsoRent(row, rentals, now?) → { rent, status, href, active, onRental } | null: a home for sale that Elliman lists as a rental too.
                            `row` is a listing row or its Job; `rentals` the de_listings rows read with alsoRentPath(propertyId?). Null unless
@@ -87,7 +87,7 @@
                            asanaUrl, paste, deUrl, fixAt, who } says where to fix it (Asana, DE,
                            Drive, Matt) and who Asana names. loose = looseMatch(...) lines, which
                            belong to no job; roster = drift.
-     looseMatch({ deListings, asanaRun, ignoredGids, linkedGids, linkedDeIds, claims, devStreets, sameStreet, sameTown }, GVC_MATCH) → [{ fixAt, who, item }]
+     looseMatch({ deListings, asanaRun, ignoredGids, linkedGids, linkedDeIds, claims, devStreets, sameStreet, sameTown, listings, nameOf, canAsk, answers }, GVC_MATCH) → [{ fixAt, who, item }]
                           devStreets [{ street, slug, town? }] (GVC_DEV_ADDRESSES.streets(devs); a town is compared by sameTown, GVC_PLACES.sameTown): a DE listing at a
                           development's street is its unit, never a line; sameStreet (GVC_ADDR.sameStreet)
                           compares, else the streets must match apart from case, dots and spacing
@@ -97,7 +97,10 @@
                            in Asana", through GVC_MATCH.checkDeListing; ignored rows and
                            the DE ids a job already holds, linkedDeIds, left out) and the tasks the last Asana sync couldn't link
                            (asanaRun.totals.unlinked, minus ignoredGids and the gids a
-                           job has been linked to by hand since, linkedGids).
+                           job has been linked to by hand since, linkedGids). A Buy Side task
+                           that could be our own purchase is asked about only with canAsk (item.own;
+                           answers: { gid: ours } already given), and a listing held by a buyer's or
+                           a tenant's task is named by our listing (listings, nameOf).
                            Each item has link, what "Link to a job" works on (tune-up A):
                              { type: 'de', id, kind, market, street, unit }   street, unit
                                and market (from DE's state) once the DE sync keeps the
@@ -116,7 +119,7 @@
      its steps are the stages it reached (from its deal dates and stage moves)
      then Off market, its chip and timeline bar are 'off', it is neither live nor
      in contract on the overview, and it is never asked to match DE.
-     fmtDay('2026-10-12') → '12 Oct'; money(4500000) → '$4,500,000'
+     fmtDay('2026-10-12') → 'Oct 12'; money(4500000) → '$4,500,000'
 
    Pure: no fetch, no DOM. Loads in the browser (window.GVC_WS) and in Node.
    buildJobs needs places.js (GVC_PLACES.ellimanOnly): loaded by the page, required in Node.
@@ -157,8 +160,7 @@
   var PIECE_LABEL = { floorplan: 'Floorplan', showsheet: 'Showsheet', photos: 'Photos', brochure: 'Brochure' };
   var FIX = ['Asana', 'DE', 'Drive', 'Matt'];
   var MK = typeof module === 'object' && module.exports && typeof require === 'function' ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS;   // what differs by market (markets.js)
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // the one writer of dates
 
   function ymd(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   /* a timestamp's day on this computer's clock (a 9:30 pm change in New York
@@ -169,7 +171,7 @@
     return s.indexOf('T') === -1 ? s.slice(0, 10) : ymd(new Date(s));
   }
   function today(now) { return ymd(now || new Date()); }
-  /* n months from d, kept inside the target month (31 Aug - 6 months = 28 Feb) */
+  /* n months from d, kept inside the target month (Aug 31 - 6 months = Feb 28) */
   function addMonths(d, n) {
     var t = new Date(d.getFullYear(), d.getMonth() + n, 1), last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
     t.setDate(Math.min(d.getDate(), last)); return t;
@@ -179,13 +181,13 @@
   function fmtDay(s) {
     if (!s) return '';
     var d = new Date(day(s) + 'T12:00:00');
-    return d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+    return WD().date(d, { year: d.getFullYear() !== new Date().getFullYear() });
   }
-  function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return d.getDate() + ' ' + MON[d.getMonth()] + ' ' + d.getFullYear(); }
+  function fmtDayYear(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return WD().date(d, { year: true }); }
   // on the reader's own clock: for when something synced or changed, never for an appointment (apptOf)
   function fmtWhen(iso) {
     var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
-    return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()] + ', ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');   // 12-hour, AM / PM
+    return WD().date(d, { weekday: true }) + ', ' + (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' AM' : ' PM');   // 12-hour, AM / PM
   }
   /* a showing or an open house: its day and time where the home is, whatever clock the reader's device is on, said as the Calendar says it
      (calendar-page.js when): { day: '2026-12-29', at: '5:30 PM ET' }, at '' for an all-day one */
@@ -408,7 +410,7 @@
     });
     folded.sort(function (a, b) { return (a.n || 99) - (b.n || 99); });
     dj.homes = folded.map(function (f) {
-      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market, agentIds: f.job.agentIds || [] };
+      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market, stage: f.job.stage, agentIds: f.job.agentIds || [], suggestedAgentIds: f.job.suggestedAgentIds || [] };
       if (past[h.id]) h.gone = true;
       return h;
     });
@@ -491,7 +493,9 @@
         .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
       if (first) next = { key: first, label: DEV_LABEL[first], on: day(ms[first].on) };
     }
-    if (still && next && next.on && next.on < today) next = null;
+    // its Asana project was deleted (M47): the dates are old, so none of them is late
+    var gone = ((d.match || {}).list || []).some(function (m) { return m.code === 'M47' && m.values && m.values.lost === 'deleted'; });
+    if ((still || gone) && next && next.on && next.on < today) next = null;
     if (next) next.overdue = !!(next.on && next.on < today);
     var slips = 0;
     Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
@@ -694,7 +698,7 @@
       dj.match = dj.match.concat(h.match.map(function (m) { return Object.assign({}, m, { owner: { id: h.id, table: 'properties' } }); }));
       dj.mismatches = dj.match.length; dj.offSince = h.offSince;
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
-      dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
+      dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href, stage: h.stage, agentIds: h.agentIds, suggestedAgentIds: h.suggestedAgentIds };   // the house's own agents: a suggested one isn't the development's
     });
     // a building's units (Casa Avenida, Le Rêve): each job says whose it is, and since when Elliman hasn't shown it. A house development's homes are listings of their own, or fold (above)
     (rows.devProjects || []).forEach(function (d) {
@@ -905,7 +909,7 @@
     if (good) {
       var min = Math.floor((now - good) / 60e3), h = Math.floor(min / 60);
       words = min < 1 ? 'Synced just now' : min < 60 ? 'Synced ' + min + ' min ago' : h < 24 ? 'Synced ' + h + ' h ago'
-        : 'Synced on ' + DAY[good.getDay()] + ' ' + good.getDate() + ' ' + MON[good.getMonth()];
+        : 'Synced on ' + WD().date(good, { weekday: true });
     }
     var failed = null;   // the newest failed attempt that came after the last good one
     if (stAt && state.ok === false && (!good || stAt > good)) failed = { at: stAt, why: state.detail };
@@ -943,6 +947,7 @@
   function looseMatch(o, M) {
     var out = [], ign = {}, held = {}, claims = o.claims || {};   // claims: { DE id: job name } from the jobs' M19 lines
     (o.ignoredGids || []).concat(o.linkedGids || []).forEach(function (g) { ign[g] = true; });
+    var listings = {}; (o.listings || []).forEach(function (p) { listings[p.id] = p; });
     (o.linkedDeIds || []).forEach(function (id) { held[id] = true; });
     var plain = function (s) { return String(s || '').toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').trim(); };
     var same = o.sameStreet || function (a, b) { return plain(a) === plain(b); };
@@ -959,11 +964,26 @@
     });
     var run = o.asanaRun, list = run && run.totals && Array.isArray(run.totals.unlinked) ? run.totals.unlinked : [];
     list.forEach(function (u) {
-      if (!u || !u.gid || ign[u.gid]) return;
+      if (!u || !u.gid) return;
+      var url = /^\d+$/.test(String(u.gid)) ? 'https://app.asana.com/0/0/' + u.gid : null, since = run.started_at ? day(run.started_at) : null;
+      // a listing whose task is a buyer's or a tenant's: nothing is read from it, and the line says our listing, never the task
+      if (u.why === 'not our side') {
+        var p = listings[u.propertyId];
+        if (p && String(p.asana_gid) === String(u.gid)) out.push({ fixAt: 'Asana', who: [], item: { job: (o.nameOf || function (r) { return r.label; })(p), href: 'job/?listing=' + encodeURIComponent(p.slug), id: null, table: null, code: 'Link', key: 'side:' + u.gid,
+          text: 'In Asana, Deal Side is blank or says its task isn\'t ours, so this listing has stopped updating. Put Deal Side right in Asana. If it is somebody else\'s deal, tell Matt, who links the listing to its own task.', since: since, asanaUrl: url, paste: null, market: p.market || null } });
+        return;
+      }
+      if (ign[u.gid]) return;
+      // could be our own purchase: only somebody who may say so is asked (answer_buy_side, 0091)
+      if (u.why === 'ours or a client') {
+        if (o.canAsk) out.push({ fixAt: 'Asana', who: [], item: { job: u.at || 'One of our developments', href: null, id: null, table: null, code: 'Link', key: 'own:' + u.gid,
+          text: 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', since: since, asanaUrl: url, paste: null, market: u.market || null, own: { gid: String(u.gid), said: o.answers && u.gid in o.answers ? o.answers[u.gid] : null } } });
+        return;
+      }
       out.push({ fixAt: 'Asana', who: [], item: { job: u.name || 'Asana task ' + u.gid, href: null, id: null, table: null, code: 'Link', key: 'link:' + u.gid,
-        text: 'Asana task not linked: ' + (UNLINKED_WHY[u.why] || u.why || 'no reason recorded') + '.', since: run.started_at ? day(run.started_at) : null,
-        asanaUrl: /^\d+$/.test(String(u.gid)) ? 'https://app.asana.com/0/0/' + u.gid : null, paste: null,
-        link: { type: 'asana', gid: u.gid, name: u.name || null, market: u.market || null } } });
+        text: 'Asana task not linked: ' + (UNLINKED_WHY[u.why] || u.why || 'no reason recorded') + '.', since: since,
+        asanaUrl: url, paste: null,
+        link: Object.assign({ type: 'asana', gid: u.gid, name: u.name || null, market: u.market || null }, u.theirs ? { theirs: true } : {}) } });
     });
     return out;
   }
@@ -1049,7 +1069,7 @@
                the Errors line M34 or M9, so this row and the Errors page never disagree), or a development's overdue next step
        'soon'  the nearest deal date from today on, in its planned wording (today counts as ahead)
        'next'  a development's next step (on may be null: a step with no date yet)
-       'soft'  nothing to act on: "Pitched 4 Aug", "Lead", "Active since 8 May", "No closing date"
+       'soft'  nothing to act on: "Pitched Aug 4", "Lead", "Active since May 8", "No closing date"
      A listing date means nothing once a home is in a deal, so it is never one of these there.
      closingDate(job, today) → the same shape for a sale in a deal: its contract closing, due or was due, else "No closing date".
      An exclusive's end ahead only counts inside 60 days. A Closing Date
@@ -1064,7 +1084,7 @@
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
-  /* "Not on Elliman since 20 Dec" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
+  /* "Not on Elliman since Dec 20" for an open listing Elliman stopped showing, else '': the Errors line M44 (match-check.js), or M9 which takes it in
      when the exclusive has ended too (offSince, kept when that line is dismissed: it was the exclusive that was answered), in the same words, for its page */
   function offElliman(j) {
     var on = (j && j.offSince) || [lineOf(j, 'M44'), lineOf(j, 'M9')].map(function (m) { return m && m.values && day(m.values.lastSeen); }).filter(Boolean)[0];
@@ -1076,7 +1096,7 @@
     var u = String((j && j.listingUrl) || '');
     return /^https:\/\/www\.elliman\.com\//.test(u) && !/\/sales\/detail\//.test(u) && !offElliman(j) ? u : null;
   }
-  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since 20 Dec", "Elliman: not linked" (soon: one that needs a look) */
+  /* where Elliman has it, in a phone's few words, { text, soon }: "Elliman: active", "Elliman: gone since Dec 20", "Elliman: not linked" (soon: one that needs a look) */
   function ellimanWord(j) {
     var off = offElliman(j), w = deLabel(j.deStatus), due = DE_EXPECTED.indexOf(j.stage) !== -1;
     if (off) return { text: off.replace(/^Not on Elliman/, 'Elliman: gone'), soon: true };
@@ -1132,7 +1152,7 @@
   }
   /* a date in words, the same on the Overview's cards (with its weekday), on a listing's row and on Resell */
   var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; });
-  function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? fmtWeekday(on) + (on.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + on.slice(0, 4)) : fmtDay(on); }
+  function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? WD().date(on, { weekday: true, year: on.slice(0, 4) !== today.slice(0, 4) }) : fmtDay(on); }
   function aheadWords(label, on, today, weekday) {
     var k = DATE_KEY[label];
     return (k === 'ccOn' ? 'Closes' : k === 'exclusiveExpiresOn' ? 'Exclusive ends' : label + (k ? '' : ',')) + ' ' + dayWord(on, today, weekday);   // a development's step is a name, so a comma after it
@@ -1145,8 +1165,8 @@
     return { text: k.kind === 'late' ? lateWords(k, j.type === 'development') : k.kind === 'soon' ? aheadWords(k.label, k.on, today) : k.text || '', tone: k.kind === 'late' ? 'late' : near ? 'soon' : '' };
   }
   function roomsOf(j) { return String(j.rooms || '').replace(/^0 bd/, 'studio').replace(' bd', ' bed').replace(' ba', ' bath').replace(' · ', ', '); }
-  /* "Thu 17 Dec": a date with its weekday, for the Coming up list */
-  function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return DAY[d.getDay()] + ' ' + d.getDate() + ' ' + MON[d.getMonth()]; }
+  /* "Thu, Dec 17": a date with its weekday, for the Coming up list */
+  function fmtWeekday(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return WD().date(d, { weekday: true }); }
 
   /* the agents on a development: those on any of its listings (each carries its development's id), and its own when it is one house
      (its job takes its house's). Suggested agents don't count. `jobs` = anything with { devProjectId, agentIds } or a development job. */

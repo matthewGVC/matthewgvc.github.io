@@ -21,6 +21,7 @@ check('a check by name', [W.check('M3'), W.check('M28'), W.check('roster')], ['P
 check('M33 and M34 have short names', [W.check('M33'), W.check('M34')], ['Closing date ahead', 'Contract closing passed']);
 check('M43\'s line when the records disagree reads Elliman too', W.plain('Asana has no zip code for this listing, and our records disagree: DE says 10021 and 10022 was typed in the workspace.'), 'Asana has no zip code for this listing, and our records disagree: Elliman says 10021 and 10022 was typed in the workspace.');
 check('M43 has a short name, and its line reads Elliman', [W.check('M43'), W.plain('Asana has no zip code for this listing. DE says 10021.')], ['No zip code', 'Asana has no zip code for this listing. Elliman says 10021.']);
+check('M47 has a short name and a question', [W.check('M47'), W.ask('M47')], ['Asana project gone', 'Where is its Asana project?']);
 check('M45 has a short name', W.check('M45'), 'Doesn\'t match its source');
 check('M35 has a short name, and no check name mentions the helper or DE', [W.check('M35'), Object.keys(W.CHECK).some(c => /\bhelper\b|\bDE\b/i.test(W.CHECK[c]))], ['New folder', false]);
 check('an Asana date field is said in words, with the field\'s own name beside it', ['Asana says Accepted offer but has no AO Date.', 'Asana says In contract but has no CS Date.', 'Asana still has an AO Date of 1 Oct and a CS Date of 2 Nov, but'].map(t => W.plain(t)),

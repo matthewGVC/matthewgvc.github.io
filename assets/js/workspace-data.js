@@ -516,7 +516,9 @@
         .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
       if (first) next = { key: first, label: DEV_LABEL[first], on: day(ms[first].on) };
     }
-    if (still && next && next.on && next.on < today) next = null;
+    // its Asana project was deleted (M47): the dates are old, so none of them is late
+    var gone = ((d.match || {}).list || []).some(function (m) { return m.code === 'M47' && m.values && m.values.lost === 'deleted'; });
+    if ((still || gone) && next && next.on && next.on < today) next = null;
     if (next) next.overdue = !!(next.on && next.on < today);
     var slips = 0;
     Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });

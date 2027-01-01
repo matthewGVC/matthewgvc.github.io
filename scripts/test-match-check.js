@@ -446,6 +446,8 @@ check('M15: not yet', has(M.check(prep('2026-10-25'), ctx()), 'M15').length, 0);
 check('M16: past initials', has(M.check(job({ asana: { pointPerson: 'AE/PX' } }), ctx()), 'M16').map(m => [m.text, m.values]),
   [['Asana\'s Point Person PX is Pat Former, who has left the team. Pick someone else in Asana.', { initials: 'PX', name: 'Pat Former' }]]);
 check('M16: a roster agent People marks as past', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: true }] })), 'M16').length, 1);
+{ const gone = { code: 'M16', key: 'M16:AE', text: 'Asana\'s Point Person AE is Ann Example, who has left the team. Pick someone else in Asana.', fixAt: 'Asana', who: [], values: { initials: 'AE', name: 'Ann Example' } }, held = o => job(Object.assign({ match: { list: [gone], dismissed: {} } }, o));
+  check('M16: the People list not read: a line already there stays, none is made, and it goes once somebody else has the task', [has(M.check(held(), ctx({ people: null })), 'M16').length, has(M.check(job(), ctx({ people: null })), 'M16').length, has(M.check(held({ asana: { pointPerson: 'ZZ' } }), ctx({ people: null })), 'M16').filter(m => m.key === 'M16:AE').length, has(M.check(held(), ctx({ people: [] })), 'M16').length], [1, 0, 0, 0]); }
 check('M16: current member → nothing', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: false }] })), 'M16').length, 0);
 
 /* ---------- M17: Matt's value vs DE / Asana (GVC_FACTS.warnOf) ---------- */
@@ -995,8 +997,8 @@ check('deZip: the listing\'s own zip, else its link\'s, else none', [M.deZip({ z
 /* ---------- the key the Match page shows ---------- */
 const keyCodes = Object.keys(M.KEY || {});
 const want = []; for (let n = 1; n <= 35; n++) if (n !== 25) want.push('M' + n);
-want.push('M43', 'M44', 'M45');
-check('key: one plain line for every code M1 to M35 except the retired M25, and M43 to M45', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 37, false]);
+want.push('M43', 'M44', 'M45', 'M47');
+check('key: one plain line for every code M1 to M35 except the retired M25, M43 to M45, and M47', [want.every(c => typeof (M.KEY || {})[c] === 'string' && M.KEY[c].length > 10), keyCodes.length, 'M25' in (M.KEY || {})], [true, 38, false]);
 check('key: plain sentences, no em or en dashes', keyCodes.some(c => /[–—]/.test(M.KEY[c])), false);
 
 Promise.all(pending).catch(e => failures.push('threw: ' + (e && e.stack || e))).then(() => {

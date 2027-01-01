@@ -29,7 +29,7 @@ function check(name, got, want) {
 }
 
 /* ---------- an in-memory database with the helper client's shape ---------- */
-const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings'];
+const TABLES = ['properties', 'asana_writes', 'pitches', 'dev_projects', 'changes', 'sync_runs', 'asana_tasks', 'asana_people', 'de_listings', 'places', 'buildings', 'buy_side_answers'];
 function fakeDb(seed) {
   const T = {};
   TABLES.forEach(t => { T[t] = []; });
@@ -542,6 +542,34 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   forbidden.forEach(s => check('allowlist: the database never holds ' + s, dump.includes(s), false));
 
   /* ================= review fixes (round 1) ================= */
+  /* ================= a development whose Asana project is deleted, or shut to us (M47) ================= */
+  {
+    const dev = o => Object.assign({}, DEVROW, { asana_project_gid: DEV, version: 1, status: 'active' }, o), mk = o => fakeDb({ dev_projects: [dev(o)], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
+    const at = n => new Date(Date.parse('2026-10-20T12:00:00Z') + n * 1800000), run = (db, code, n, w) => syncNow({ cfg, client: db, fetch: replayFetch(FIX, Object.assign(world(), code ? { fail: { [DEV]: code } } : {}, w)), now: at(n) });
+    const codes = db => ((db.T.dev_projects[0].match || {}).list || []).map(m => m.code), D = db => db.T.dev_projects[0];
+    const db = mk(); await run(db, 0, 0);
+    const before = JSON.parse(JSON.stringify(D(db)));
+    check('M47: (the made-up project has open steps and a schedule)', [before.overview.open.length > 0, before.schedule.tasks.length > 0], [true, true]);
+    await run(db, 500, 1);
+    check('M47: a project that failed to read for any other reason says nothing', [codes(db), D(db).overview.open], [(before.match || { list: [] }).list.map(m => m.code), before.overview.open]);
+    await run(db, 404, 2);
+    check('M47: one such answer changes nothing but the note of it', [codes(db), D(db).overview.open, D(db).overview.projectLost.project], [(before.match || { list: [] }).list.map(m => m.code), before.overview.open, DEV]);
+    await run(db, 404, 3);
+    check('M47: a deleted project is the one line, its steps stop counting as late, and the schedule and milestones stay', [codes(db), D(db).match.list[0].fixAt, D(db).overview.open, D(db).schedule, D(db).milestones],
+      [['M47'], 'Matt', [], before.schedule, before.milestones]);
+    const J = W => W.devJob(Object.assign({ label: 'x', slug: 'x', milestones: {} }, { match: D(db).match, overview: { open: [] }, next_milestone: { key: 'tco', dueOn: '2026-09-01' } }), '2026-10-20'), WD = require('../assets/js/workspace-data.js');
+    check('M47: nor does an old milestone', !!(J(WD).next && J(WD).next.overdue), false);
+    const logged = () => db.T.changes.filter(c => c.source === 'match' && /M47/.test(c.old_value || c.new_value)).length, n = logged();
+    await run(db, 404, 4); check('M47: said once', [n, logged()], [1, 1]);
+    const first = D(db).match.list[0].values;
+    await run(db, 0, 5); check('M47: read again: the line goes, and the steps are back', [codes(db).includes('M47'), D(db).overview.open, 'projectLost' in D(db).overview], [false, before.overview.open, false]);
+    await run(db, 403, 50); await run(db, 403, 51);
+    check('M47: a project that won\'t open: its own words, its steps stay, and an answer to the last loss doesn\'t hide it', [codes(db), /can't open/.test(D(db).match.list[0].text), D(db).overview.open, first.on !== D(db).match.list[0].values.on], [['M47'], true, before.overview.open, true]);
+    D(db).status = 'dormant'; await run(db, 0, 52); check('M47: no longer a live development: the line goes', codes(db).includes('M47'), false);
+    D(db).status = 'active'; await run(db, 404, 53); await run(db, 404, 54); D(db).asana_project_gid = null; await run(db, 404, 55); check('M47: unlinked: the line goes', [codes(db).includes('M47'), 'projectLost' in D(db).overview], [false, false]);
+    const e = mk(); await run(e, 404, 0); await run(e, 404, 1); check('M47: there', codes(e), ['M47']); await run(e, 0, 2, { tasks: Object.assign({}, world().tasks, { [DEV]: [] }) }); check('M47: a project that answers with no tasks is there again', codes(e), []);
+    const f = mk({ status: 'finished' }); await run(f, 404, 0); await run(f, 404, 1); check('M47: never on a finished development', codes(f), []);
+  }
   // 1. Asana unreachable: every listing project failing aborts; one failing is not a good run
   let db9 = fakeDb({ asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
   await syncNow({ cfg, client: db9, fetch: replayFetch(FIX, world()), now: NOW });
@@ -1066,6 +1094,9 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     [1, true, 'Prep', 'Asana', [['Archived', 'Prep', 'Pitch back in Asana']]]);
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead', { section: 'In Prep to List' })]);
   check('PD a won pitch whose status lags at Lead stays In Prep while its task is in In Prep to List', pdJob(dPD, 'g-pd8').stage, 'Prep');
+  { const sel = dPD.select; dPD.select = async (t, ...a) => { if (t === 'changes') throw new Error('away'); return sel.call(dPD, t, ...a); };
+    await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead', { section: '👋 Leads' })]); dPD.select = sel; const sr = dPD.T.sync_runs[dPD.T.sync_runs.length - 1];
+    check('PD back in Leads, and whether it was a pitch can\'t be read: it stays as it was, and the run says so', [pdJob(dPD, 'g-pd8').stage, (sr.errors || []).filter(e => /whether it was a pitch here/.test(e.detail)).length], ['Prep', 1]); }
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead', { section: '👋 Leads' })]);
   check('PD "We won it" by mistake: back in Leads in Asana, back to a pitch here', [pdJob(dPD, 'g-pd8').stage, asanaNotes(dPD, idPD8).filter(c => c.field === 'stage').slice(-1).map(c => [c.old_value, c.new_value, c.note])], ['Pitch', [['Prep', 'Pitch', 'Back in Leads in Asana']]]);
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Graveyard')]);

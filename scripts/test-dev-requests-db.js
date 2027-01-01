@@ -229,6 +229,7 @@ const D = 'gvcrealestateteam.com';
     check('...or may have made a project', await fn('opsnj', 'retry_dev_request', i), 'another ask is open');
     await db.query("update public.dev_requests set status = 'cleared' where id = $1", [other.id]);
     check('...but not once that is cleared', await fn('opsnj', 'retry_dev_request', i), true);
+    { const k = await put('failed', 'folder'), by = async () => (await q('select asked_by, asked_name, status from public.dev_requests where id = $1', [k]))[0], was = await by(); await fn('admin', 'retry_dev_request', k); const r = await by(); check('Try again is the ask of whoever pressed it', [was.asked_by === id.opsnj, r.asked_by === id.admin, r.asked_name, r.status], [true, true, 'admin', 'waiting']); await db.query('delete from public.dev_requests where id = $1', [k]); }
     check('an id nobody has', [await fn('matt', 'retry_dev_request', D1), await fn('matt', 'check_dev_request', D1), await fn('matt', 'clear_dev_request', D1)], [NO, NO, NO]);
 
     i = await put('failed', 'sending');

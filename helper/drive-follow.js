@@ -51,6 +51,12 @@ const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { return f
 /* an error that stops the job until Matt clears the marker */
 function stop(why, rows) { const e = new Error(why); e.stopMarker = { rows }; return e; }
 
+/* while files a person added are being filed (file_marks), no folder may change its name under them */
+async function filing(db) {
+  try { return (await Promise.all(['waiting', 'working'].map(s => db.select('file_marks', { status: s }, 'id', { limit: 1 })))).some(r => r.length); }
+  catch (e) { if (e.status === 404) return false; throw e; }
+}
+
 async function followFolders(o) {
   const out = { renamed: [], flagged: [] };
   const db = o.db, driveRoot = o.driveRoot;
@@ -67,6 +73,7 @@ async function followFolders(o) {
   }
   if (out.incomplete) { out.stopped = { at: now.toISOString(), why: 'More than ' + NEWER + ' changes are newer than the last run, so some may not have been read', rows: [] }; return out; }
   if (!ids.size) return out;
+  if (await filing(db)) { out.waiting = true; return out; }   // the caller keeps `since`, so the next run sees the same renames
 
   const props = await db.select('properties');
   const devs = await db.select('dev_projects');
@@ -109,6 +116,7 @@ async function followFolders(o) {
       Object.keys(tables).forEach(t => tables[t].forEach(q => {
         if (q && q.drive_folder && under(norm(q.drive_folder), have)) hits.push({ t, q, was: q.drive_folder, moved: newHave + norm(q.drive_folder).slice(have.length) });
       }));
+      if (await filing(db)) { out.waiting = true; break; }
       // a rename cut off between the folder and its paths must never be guessed at later: say it first
       if (o.pending) await o.pending.set({ have, newHave, rows: hits.map(h => h.t + ' ' + h.q.id + ': ' + h.was + ' -> ' + h.moved) });
       fs.renameSync(from, to);
@@ -188,7 +196,7 @@ async function run(o) {
   };
   const r = await followFolders({ db: o.db, driveRoot: o.driveRoot || DEFAULT_ROOT, now, since: state.at || null, pending });
   const failures = r.flagged.filter(x => x.failed);
-  const next = Object.assign({}, state, { at: r.stopped ? state.at : now.toISOString(), flagged: r.flagged,
+  const next = Object.assign({}, state, { at: r.stopped || r.waiting ? state.at : now.toISOString(), flagged: r.waiting ? state.flagged : r.flagged,
     failed: (Array.isArray(state.failed) ? state.failed : []).concat(failures).slice(-50) });
   if (r.stopped) { next.stopped = r.stopped; delete next.pending; }   // the stop marker says what was left: one thing to clear by hand
   save(next);

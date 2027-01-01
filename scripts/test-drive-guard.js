@@ -95,7 +95,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   const deal = (label, folder) => { const gid = 'g' + (++seq); return { id: 'r' + seq, asana_gid: gid, dev_project_id: null, market: 'FL', kind: 'sale', side: 'list', stage: 'Active', label, drive_folder: folder, asana: { gid, name: label, fields: {} } }; };
   const follow = async p => {
     const T = { properties: [p], changes: [{ property_id: p.id, field: 'label', at: '2026-11-02T11:00:00Z' }], dev_projects: [], pitches: [] };
-    const db = { select: async t => T[t], insert: async () => [], update: async (t, m, patch) => Object.assign(p, patch) };
+    const db = { select: async t => T[t] || [], insert: async () => [], update: async (t, m, patch) => Object.assign(p, patch) };
     return F.followFolders({ db, driveRoot: root, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   };
   let n = 20;

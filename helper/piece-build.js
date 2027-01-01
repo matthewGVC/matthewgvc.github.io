@@ -18,6 +18,7 @@
    the folder (piece.js writePiece: never overwriting, every older
    file there to Archive\), and record it (save_piece_build), which marks the request done.
    Anything that stops it marks the request failed, with the sentence that says why.
+   The same loop files what a person added to a piece's folder (file-marks-run.js), in the order both were asked.
    ============================================================ */
 'use strict';
 
@@ -39,6 +40,7 @@ function createBuilder(o) {
   const now = o.now || (() => new Date());
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const log = o.log || (() => {});
+  const marks = require('./file-marks-run.js').createMarks({ db, driveRoot: root, now, today, log, file: o.fileMarks });
   let running = null, again = false, timer = null, cleanedOn = null;
 
   async function oldest() {
@@ -89,7 +91,8 @@ function createBuilder(o) {
   }
 
   async function runOne() {
-    const req = await oldest();
+    const req = await oldest(), mark = await marks.next();
+    if (mark && (!req || mark.asked_at <= req.asked_at)) { const r = await marks.runOne(); if (r || !req) return r; }   // null: somebody else has it, or it was closed
     if (!req) return null;
     const mine = await claim(req);
     if (!mine) return { skipped: req.id };
@@ -147,7 +150,7 @@ function createBuilder(o) {
     /* look (look.js): the app's one look for all its workers, in place of a timer of its own */
     start(ms, look) {
       recover().then(() => runAll());
-      if (look) { look.add(r => { clean(); return !r || r.pieces ? runAll() : null; }); return null; }
+      if (look) { look.add(r => { clean(); return !r || r.pieces || r.marks ? runAll() : null; }); return null; }
       timer = setInterval(() => { runAll(); clean(); }, ms || EVERY_MS);
       return timer;
     },

@@ -234,6 +234,7 @@ async function open(browser, opts) {
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
     if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();
     if ((opts.refuseTables || []).indexOf(table) !== -1) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"no"}' });   // a read that fails at once (a dropped one is tried again for 5.5 seconds)
+    if (table === 'properties' && m === 'GET' && /section:asana->>section/.test(decodeURIComponent(r.request().url()))) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T.properties.filter(p => decodeURIComponent(r.request().url()).includes('id=eq.' + p.id + '&')).map(p => ({ stage: p.stage, section: (p.asana || {}).section || null }))) });   // the one read that names a value inside a column
     if (opts.readAborted && table === 'properties') return r.abort();   // the connection drops mid-read
     if (opts.readRefused && table === 'properties') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The library said no to that.' }) });
     // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise

@@ -56,6 +56,7 @@ const sw = (o) => Object.assign({ on: true, templates: { house: { gid: '901' } }
   {
     const w = F.warning({ n: 103, who: [['Sample A', 61], ['Sample B', 7]] });
     check('rounded up, never down, and said to be an estimate', [w.title, w.who, /estimate/.test(w.lines.join(' '))], ['This could send up to about 110 Asana notices', [['Sample A', 'up to 70'], ['Sample B', 'up to 7']], true]);
+    check('the total is never less than its lines add up to: 70, 35 and 7 are 112', F.warning({ n: 103, who: [['A', 61], ['B', 35], ['C', 7]] }).title, 'This could send up to about 120 Asana notices');
     check('not counted: no number anywhere', [F.warning(null).who, /\d/.test(JSON.stringify(F.warning(null)))], [undefined, false]);
     check('a row that makes no sense is no count', [null, {}, { ok: true, checked_at: 'x', detail: '{}' }, { ok: true, checked_at: AT, detail: '{"house":{"n":0,"who":[]}}' }, { ok: true, checked_at: AT, detail: 'null' }].map(r => F.noticesOf(r, 'house', AT)), [null, null, null, null, null]);
   }

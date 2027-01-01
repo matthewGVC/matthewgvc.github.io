@@ -27,6 +27,9 @@
    - A task that no longer comes back is asked about by itself (helper/asana/ask.js, 40 a run at most) and gets gone_at only when Asana
      says it is deleted or no longer in the project (D167); one that returns has it cleared. Rows are never deleted.
    - A line with "[Duplicate]" in its name is saved as gone, so the board never draws a home twice; without the word it is back.
+   - A buyer's or a tenant's deal (its Deal Side; its title can be a client's name) is never saved and never logged by name. A line that becomes one is
+     emptied and marked gone that day, whatever was pressed here since. Our own purchase (buy_side_answers, 0091) stays. When no task has a Deal Side
+     field at all, nobody can tell, so nothing is saved.
    - An answer with no lines at all is a failed read: nothing is saved or marked.
    - A failed read writes one line to the helper's log and stores nothing.
 
@@ -37,6 +40,7 @@ const fs = require('fs');
 const path = require('path');
 const C = require('./fub/counts.js');
 const MK = require('../assets/js/markets.js');
+const MAP = require('../assets/js/asana-map.js');
 const { askAll } = require('./asana/ask.js');
 const { isDuplicate } = require('./asana/link.js');
 const { keepPipelineTask, PIPELINE_FIELDS } = require('./asana/allow.js');
@@ -91,6 +95,8 @@ async function run(o) {
     tasks = await asana.get('/projects/' + project + '/tasks', { opt_fields: PIPELINE_FIELDS }, { maxPages: MAX_PAGES });
   } catch (e) { return stop(e && e.message ? e.message : 'Asana could not be read'); }
   if (!tasks.length) return stop('Asana sent no lines');
+  const all = tasks.map(raw => keepPipelineTask(raw, project, fieldGids));
+  if (all.every(t => t.side === undefined)) return stop('its Deal Side field is not there');
 
   try {
     const devs = await client.select('dev_projects', {}, 'id,slug,market,facts');
@@ -98,14 +104,18 @@ async function run(o) {
     // the lines a development was started from (R12): facts.pipeline = [{ gid, lot }]; one two developments claim links neither
     const claims = new Map();
     devs.forEach(d => { const p = d.facts && d.facts.pipeline; (Array.isArray(p) ? p : []).forEach(x => { const g = x && x.gid ? String(x.gid) : ''; if (g) claims.set(g, claims.has(g) && claims.get(g).dev !== d ? { dev: null } : { dev: d, lot: x.lot }); }); });
-    const existing = await client.select('dev_pipeline', {}, 'asana_gid,gone_at,touched_at');
+    const existing = await client.select('dev_pipeline', {}, 'asana_gid,name,gone_at,touched_at');
+    // a buyer's or a tenant's deal; unread answers say nothing is ours
+    const ours = new Set((await client.select('buy_side_answers', null, 'task_gid,ours').catch(() => []) || []).filter(a => a.ours === true).map(a => String(a.task_gid)));
+    const clients = new Set(all.filter(t => MAP.isClientSide({ fields: { 'Deal Side': t.side } }) && !ours.has(String(t.gid))).map(t => String(t.gid)));
     const homes = devs.length ? (await client.select('properties', {}, 'asana_gid,dev_project_id,unit:core->>unit', { where: ['dev_project_id=in.(' + devs.map(d => d.id).join(',') + ')'] })) || [] : [];
     const homeOf = new Map(homes.filter(p => p.asana_gid && p.dev_project_id).map(p => [String(p.asana_gid), p]));
     const lotNo = unit => (/^(?:house\s+)?(\d+)$/i.exec(String(unit || '').trim()) || [])[1] || null;
     const readAt = at.toISOString();
     const goneAt = new Map(existing.map(r => [r.asana_gid, r.gone_at]));
-    const rows = tasks.map(raw => {
-      const t = keepPipelineTask(raw, project, fieldGids);
+    for (const r of existing.filter(r => clients.has(String(r.asana_gid)) && (r.name !== null || !r.gone_at))) await client.update('dev_pipeline', { asana_gid: r.asana_gid },
+      { name: null, section: null, town: null, state: null, units: null, company: null, window_start: null, window_end: null, est_listing: null, listing_date: null, dev_project_id: null, lot: null, gone_at: r.gone_at || readAt });
+    const rows = all.filter(t => !clients.has(String(t.gid))).map(t => {
       const named = Object.prototype.hasOwnProperty.call(links, t.gid) ? links[t.gid] : null;
       const claim = named ? null : claims.get(String(t.gid)) || null, link = named || claim;   // the list in code, then the development's own facts, then a listing's own task
       const own = link ? null : homeOf.get(String(t.gid));
@@ -122,13 +132,14 @@ async function run(o) {
     });
     // a line changed from New Dev since this read began is newer than what was read: it stands until tomorrow's read
     const newer = new Set(existing.filter(r => Date.parse(r.touched_at) > +at).map(r => String(r.asana_gid)));
-    await client.upsert('dev_pipeline', rows.filter(r => !newer.has(String(r.asana_gid))), 'asana_gid');
-    const back = new Set(rows.map(r => r.asana_gid));
+    const save = rows.filter(r => !newer.has(String(r.asana_gid)));
+    if (save.length) await client.upsert('dev_pipeline', save, 'asana_gid');
+    const back = new Set(all.map(t => t.gid));
     const missing = existing.filter(r => !back.has(r.asana_gid) && !r.gone_at);
     const asked = await askAll({ asana, home, key: 'pipeline', lists: [{ gids: missing.map(r => r.asana_gid) }], max: MAX_ASKED, now: at });
     const gone = missing.filter(r => { const a = asked.of(r.asana_gid); return a.state === 'deleted' || (a.state === 'found' && a.projects.indexOf(String(project)) === -1); });
     for (const r of gone) await client.update('dev_pipeline', { asana_gid: r.asana_gid }, { gone_at: readAt });
-    log('pipeline ' + today + ': saved ' + rows.length + ' lines from ' + sections.length + ' sections' + (gone.length ? ', ' + gone.length + ' gone from Asana' : '') +
+    log('pipeline ' + today + ': saved ' + rows.length + ' lines from ' + sections.length + ' sections' + (clients.size ? ', ' + clients.size + ' left out as a client\'s deal' : '') + (gone.length ? ', ' + gone.length + ' gone from Asana' : '') +
       (missing.length > gone.length ? ', ' + (missing.length - gone.length) + ' missing but not gone' : ''));
     return { ok: true, saved: rows.length, sections: sections.length, gone: gone.length };
   } catch (e) { return stop('the database refused it' + (e && e.status ? ', HTTP ' + e.status : '')); }

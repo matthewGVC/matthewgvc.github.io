@@ -39,6 +39,7 @@
     wrong: 'it isn\'t where it was in Asana. Nothing was changed. Look at it there',
     gone: 'it is gone from Asana. Nothing was changed',
     done: 'the step is done in Asana already. Nothing was changed',
+    client: 'its Deal Side in Asana says it is a client\'s deal. Nothing was changed. Look at it there',
     duplicate: 'it is marked as a duplicate in Asana. Nothing was changed. Look at it there',
     phase: 'the step has smaller steps under it now. Change it in Asana',
     timed: 'the step has a time of day in Asana. Change it there',

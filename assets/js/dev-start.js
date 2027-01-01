@@ -317,7 +317,8 @@
   function warning(c) {
     var mail = 'Some may come as emails too, depending on each person’s Asana settings.';
     if (!c) return { title: 'This could send a lot of Asana notices', lines: ['How many, and to whom, couldn’t be counted. Asana may tell people about every task in its template.', mail] };
-    return { title: 'This could send up to about ' + about(c.n) + ' Asana notices', who: c.who.map(function (w) { return [tidy(w[0]), 'up to ' + about(w[1])]; }),
+    var all = c.who.reduce(function (s, w) { return s + about(w[1]); }, 0);   // the total is never less than what the lines under it add up to
+    return { title: 'This could send up to about ' + about(Math.max(c.n, all)) + ' Asana notices', who: c.who.map(function (w) { return [tidy(w[0]), 'up to ' + about(w[1])]; }),
       lines: ['Asana copies its template, and may tell people about each task in it. This is an estimate, counted from the last development made from the same template.', mail] };
   }
   /* what the button will do, said above it */

@@ -140,6 +140,35 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     await go(db, [], {}, { run: { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('g3', 'Pour slab', { projectGid: DEVP })] }] } });
     check('a line that became a development\'s own keeps its section', [C(db, 'g3').kind, C(db, 'g3').ignored], ['dev', false]);
   }
+  {
+    const db = fakeDb({ dev_projects: [{ id: 'd1', slug: '9-sample-rd', label: '9 Sample Rd', market: 'NJ', milestones: {} }], asana_tasks: [line('b1', '9 Sample Rd - Pat Sample', { fields: { 'Deal Side': 'Buy Side' } })] });
+    await go(db, [], {}, { run: { full: false, loose: [task('b1', '9 Sample Rd - Pat Sample', { projectGid: 'LOOSE' })] } });
+    check('a listing\'s task met only in a loose project keeps its line, its side with it', [C(db, 'b1').kind, C(db, 'b1').fields['Deal Side']], ['listing', 'Buy Side']);
+    const done = { projectGid: 'LOOSE', completed: true, completedAt: '2026-12-18T15:00:00Z' };
+    for (const [full, side, want] of [[true, 'Buy Side', ['listing', -1]], [false, 'Buy Side', ['listing', -1]], [true, 'Tenant', ['listing', -1]], [true, 'List Side', ['loose', 0]]]) {
+      const d = fakeDb({ dev_projects: [{ id: 'd1', slug: '9-sample-rd', label: '9 Sample Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} }], asana_tasks: [line('b1', 'Renderings 9 Sample Rd - Pat Sample', { fields: { 'Deal Side': side } })] });
+      await go(d, [], { b1: [NJ] }, { run: { full, devs: [{ project: { gid: DEVP, name: '9 Sample Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [task('b1', 'Renderings 9 Sample Rd - Pat Sample', done)] } });
+      const told = JSON.stringify([d.T.dev_projects, d.T.changes, d.T.sync_runs]).indexOf('Pat Sample');
+      if (full && side !== 'List Side') {
+        const m = fakeDb({ dev_projects: [], asana_tasks: [line('b1', '9 Sample Rd - Pat Sample', { fields: { 'Deal Side': side } })] }), moved = { run: { full, loose: [task('b1', '9 Sample Rd - Pat Sample', done)] } };
+        const r = await go(m, [], { b1: ['LOOSE'] }, moved), c = C(m, 'b1'), again = await go(m, [], { b1: ['LOOSE'] }, moved);
+        check('a ' + side + ' deal that moved to a loose project is asked about and set aside, so nothing offers it', [r.asked, c.kind, c.ignored, c.section, again.asked, C(m, 'b1').ignored], [['b1'], 'listing', true, 'Gone from Asana', [], true]);
+      }
+      check('a loose task that is a ' + side + ' deal' + (full ? ', full read' : ', half-hourly read') + ': its line, and whether a development names it', [C(d, 'b1').kind, told === -1 ? -1 : 0], want);
+    }
+  }
+  // one of our own that left the listings, became a social post on the same run, and came back (the post's line kept what the set-aside line had)
+  for (const full of [true, false]) for (const held of [true, false]) {
+    const { applyPosts } = require('../helper/asana/posts.js'), other = listing('p9', 'g9', '9 Other Rd');
+    const db = fakeDb({ properties: held ? [listing('p1', 'g1', '1 Test St'), other] : [other], asana_tasks: [line('g1', '1 Test St'), line('g9', '9 Other Rd', { property_id: 'p9' })] });
+    const post = { gid: 'g1', projectGid: 'SOCIAL', name: '1 Test St', section: 'In Production', tags: ['9 Other Rd'], format: null, stage: null, link: null, dueOn: null, completedAt: null };
+    await go(db, [task('g9', '9 Other Rd')], { g1: ['SOCIAL'] }); const aside = [C(db, 'g1').ignored, C(db, 'g1').section];
+    await applyPosts({ client: db, posts: [post], now: new Date(NOW) }); const asPost = [C(db, 'g1').kind, C(db, 'g1').property_id];
+    await go(db, (full ? [task('g9', '9 Other Rd')] : []).concat([task('g1', '1 Test St')]), {}, { run: { full } });
+    const mine = db.T.properties.filter(p => p.asana_gid === 'g1');
+    check('set aside, a post, then a listing again: its own line and listing, ' + (held ? 'held' : 'not held') + (full ? ', full read' : ', half-hourly read'),
+      [aside, asPost, C(db, 'g1').kind, C(db, 'g1').ignored, mine.length, C(db, 'g1').property_id === (mine[0] || {}).id], [[true, 'Gone from Asana'], ['post', 'p9'], 'listing', false, 1, true]);
+  }
   /* ================= 4. "[Duplicate]" in a task's name ================= */
   for (const full of [true, false]) {
     const db = fakeDb({ properties: [listing('p1', 'g1', '1 Test St')], asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' })] }), o = { run: { full } };
@@ -169,8 +198,27 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       ['Tenant side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': 'Tenant' } })], ['Buy Side', task('h1', '7 Made Up Rd - 1', { fields: { 'Deal Side': 'Buy Side' } })], ['a lead', task('h1', '7 Made Up Rd - 1', { section: 'Leads', fields: { 'Listing Status': 'Lead' } })]]) {
       const db = seed({}), r = await go(db, [own, t], {}, o);
       check('a known home\'s spare task makes no listing and is listed beside its home: ' + what, [db.T.properties.length, r.unlinked], [1, [['h1', 'same address', 'p1']]]);
+      const kept = () => db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked.map(u => [u.gid, u.name]), ours = /"- 1"|another street|a lead/.test(what) ? t.name : '7 Made Up Rd - House 1 (task h1)';
+      check('the run\'s record says a buyer\'s or tenant\'s task by our own home: ' + what, kept(), [['h1', ours]]);
       check('and still is at a half-hourly read: ' + what, (await go(db, [], {}, { run: { full: false }, opts: { homes } })).unlinked, [['h1', 'same address', 'p1']]);
+      check('and by our own home then too: ' + what, kept(), [['h1', ours]]);
     }
+    { const C = 'Sample Client - 7 Made Up Rd', buy = task('h1', C, { fields: { 'Deal Side': 'Buy Side' } });
+      const want = '7 Made Up Rd - House 1 (task h1)';
+      for (const [what, db] of [['with its listing', seed({})], ['with a listing whose label has a client in it', seed({ label: '7 Made Up Rd - House 1 (Sample Client)' })], ['with no listing yet', seed(null)]]) {
+        const r = await go(db, [buy], {}, o), run = db.T.sync_runs[db.T.sync_runs.length - 1];
+        check('a client\'s name in a task of our own home never reaches the run\'s record, ' + what, [run.totals.unlinked.map(u => u.name), JSON.stringify(run).indexOf('Sample Client')], [[want], -1]); }
+      // the two development notes: a town read from a buyer's task's name can be a client's
+      for (const side of ['Buy Side', 'Tenant', null]) {
+        const two = (id, town) => ({ id, slug: '7-made-up-rd', label: '7 Made Up Rd', market: 'NJ', milestones: {}, facts: town ? { town } : {} }), links = { h1: { slug: '7-made-up-rd', lot: '1' }, h2: { slug: '7-made-up-rd', lot: '2' } };
+        const said = async (name, devs) => { const db = fakeDb({ dev_projects: devs, properties: [listing('p2', 'b1', '7 Made Up Rd', '2')], asana_tasks: [line('z', 'z', { ignored: true })] });
+          await go(db, [task('b1', name, { fields: { 'Deal Side': side } })], {}, { opts: { homes: links } }); return (db.T.sync_runs[db.T.sync_runs.length - 1].errors || []).map(e => [e.what, e.detail]); };
+        check('a client\'s name never reaches the "another town" note: ' + side, await said('7 Made Up Rd - 2, Sample Client', [two('d1', 'Rumson')]),
+          [['development in another town', 'Asana task b1: the development at this address is in another town, so it was not joined to it.']]);
+        const twin = (id, p) => ({ id, slug: '9-twin-rd' + p, label: '9 Twin Rd', market: 'NJ', milestones: {}, asana_project_gid: p ? null : DEVP }), db = fakeDb({ dev_projects: [twin('d1', ''), twin('d2', '-b')], asana_tasks: [line('z', 'z', { ignored: true })] });
+        await go(db, [task('b1', '9 Twin Rd (Sample Client)', { fields: { 'Deal Side': side } })], {}, { run: { devs: [{ project: { gid: DEVP, name: '9 Twin Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }] } });
+        check('nor the "not sure" one: ' + side, (db.T.sync_runs[db.T.sync_runs.length - 1].errors || []).map(e => [e.what, e.detail]), [['development not sure', 'Asana task b1: 2 developments are at this address and Asana names no town for it, so it was joined to neither.']]);
+      } }
     { const db = seed(null), r = await go(db, [task('h2', '7 Made Up Rd - 2')], {}, o); check('a known home with no listing: none is made, and it says so', [db.T.properties.length, r.unlinked], [0, [['h2', 'no job yet', null]]]); }
     { const db = seed({ dev_project_id: null, core: { address: '7 Made Up Rd', unit: '1' } }), r = await go(db, [task('h1', '7 Made Up Rd - 1')], { own: [NJ] }, o); check('the home\'s listing may be unit "1", found by its street', r.unlinked, [['h1', 'same address', 'p1']]); }
     { const db = seed({ stage: 'Archived' }), r = await go(db, [task('h1', 'x')], {}, o); check('an Archived one is not the home\'s listing', r.unlinked, [['h1', 'no job yet', null]]); }

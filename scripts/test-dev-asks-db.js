@@ -98,6 +98,8 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const nl = await ask('opsfl', 'newline', null, null, { name: ' The  Sample ', state: 'FL', town: 'Sampleton', section: 'Imminent' });
   check('a new line', [nl.label, nl.market, nl.value], ['The Sample', 'FL', { name: 'The Sample', town: 'Sampleton', state: 'FL', section: 'Imminent' }]);
   check('twice; another market; no section; New York', [await ask('matthew', 'newline', null, null, { name: 'the sample', state: 'FL', section: 'Imminent' }), await ask('opsfl', 'newline', null, null, { name: 'B', state: 'NJ', section: 'Imminent' }), await ask('matthew', 'newline', null, null, { name: 'B', state: 'NJ' }), await ask('matthew', 'newline', null, null, { name: 'B', state: 'NYC', section: 'Imminent' })], ['busy', 'not your market', 'bad value', 'bad value']);
+  const inTown = town => ask('matthew', 'newline', null, null, { name: 'The Sample', state: 'FL', town, section: 'Imminent' });   // one in Sampleton waits
+  check('the same name in another town is another place; the same town, however typed, or no town, is not', [await inTown(' SAMPLETON '), await inTown(''), ok(await inTown('Otherton')), await inTown('otherton')], ['busy', 'busy', true, 'busy']);
   const secs = []; for (const x of D.SECTIONS) { await wipe(); if (!ok(await ask('matthew', 'line', null, 'l4', { section: x }, { section: null }))) secs.push(x); } check('every section of the shared file', secs, []);
   check('a kind nobody knows', await ask('matthew', 'price', d, 'a', {}, {}), 'bad value');
   await wipe();
@@ -122,6 +124,9 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   check('and answers nobody else', (await as('matthew', 'select public.helper_look() r'))[0].r, null);
   const left = async () => [(await sup("select count(*)::int n from information_schema.tables where table_name = 'dev_asks'"))[0].n, (await sup("select count(*)::int n from pg_proc where proname in ('ask_dev', 'dev_ask_day')"))[0].n, (await sup("select count(*)::int n from public.sync_state where kind = 'dev-asks'"))[0].n];
   const body = async () => (await sup("select prosrc from pg_proc where proname = 'helper_look'"))[0].prosrc.replace(/\r/g, '');
+  const src = async () => (await sup("select prosrc from pg_proc where proname = 'ask_dev'"))[0].prosrc.replace(/\r/g, ''), T81 = files.find(f => /_dev_ask_town\.sql$/.test(f)), U81 = read(path.join(__dirname, '../supabase/undo/' + T81.slice(0, 4) + '_undo.sql'));
+  const withTown = await src(); await db.exec(U81); await db.exec(U81); const without = await src(); await db.exec(SQL); check('the town\'s undo puts back the first one, word for word', [without === await src(), without === withTown], [true, false]);
+  await db.exec(read(path.join(DIR, T81))); await db.exec(read(path.join(DIR, T81))); check('...and it goes on again, twice', await src() === withTown, true);
   await db.exec(UNDO); await db.exec(UNDO); const undone = await body(); check('the undo, twice', [await left(), await look()], [[0, 0, 0], false]);
   await db.exec(read(path.join(DIR, files.find(f => f.startsWith('0064_'))))); check('...and the look is 0064\'s again', undone === await body(), true);
   await db.exec(SQL); await db.exec(SQL); check('the file goes on again, twice', await left(), [1, 2, 0]);

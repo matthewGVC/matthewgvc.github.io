@@ -61,6 +61,7 @@ const err = (status, m) => Object.assign(new Error(m || 'Asana answered ' + stat
 
 /* a made-up database: tables of plain rows, the few questions the writer asks of it */
 function fakeDb(tables) {
+  tables.members = tables.members || [{ name: 'Sam Ops', active: true, role: 'ops', markets: ['NJ', 'FL'] }]; (tables.dev_asks || []).forEach(a => { a.asked_by = a.asked_by || 'Sam Ops'; });
   const log = [], hit = (r, m) => Object.keys(m).every(k => String(r[k]) === String(m[k]));
   const db = { tables, log, fail: null, ready: () => true,
     async select(t, m, cols, o) {
@@ -68,7 +69,7 @@ function fakeDb(tables) {
       ((o && o.where) || []).forEach(w => { const x = /^status=in\.\((.*)\)$/.exec(w); if (!x) throw new Error('unknown filter ' + w); rows = rows.filter(r => x[1].split(',').indexOf(r.status) !== -1); });
       return JSON.parse(JSON.stringify(rows.slice(0, (o && o.limit) || 1000)));
     },
-    async update(t, m, patch) { if (db.fail && db.fail(patch)) throw new Error('the database is away'); log.push([t, patch]); return (tables[t] || []).filter(r => hit(r, m)).map(r => JSON.parse(JSON.stringify(Object.assign(r, patch)))); },
+    async update(t, m, patch, o) { if (db.fail && db.fail(patch)) throw new Error('the database is away'); if (o && 'version' in o && db.clash && db.clash()) throw Object.assign(new Error('changed first'), { name: 'ConflictError' }); log.push([t, patch]); return (tables[t] || []).filter(r => hit(r, m)).map(r => JSON.parse(JSON.stringify(Object.assign(r, patch)))); },
     async upsert(t, rows, key) { log.push([t, rows[0]]); const T = tables[t] = tables[t] || [], h = T.find(x => x[key] === rows[0][key]); if (h) Object.assign(h, rows[0]); else T.push(Object.assign({}, rows[0])); return rows; } };
   return db;
 }
@@ -123,7 +124,7 @@ function set(o) {
   const home = o.home || fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-dev-asks-')); if (!o.home) homes.push(home);
   const logs = []; let at = NOW;
   const w = createWriter({ db, call: A.call, post: A.post, list: A.list, home, on: o.on || ALL, now: () => new Date(at), sleep: async () => {}, log: m => logs.push(m) });
-  return { A, db, home, w, logs, tick: ms => { at += ms; }, row: i => db.tables.dev_asks[i || 0], put: a => db.tables.dev_asks.push(Object.assign({ id: 'q' + db.tables.dev_asks.length, market: 'NJ', dev_project_id: 'D', status: 'waiting', asked_at: new Date(at).toISOString(), sent_at: null }, a)) };
+  return { A, db, home, w, logs, tick: ms => { at += ms; }, row: i => db.tables.dev_asks[i || 0], put: a => db.tables.dev_asks.push(Object.assign({ id: 'q' + db.tables.dev_asks.length, asked_by: 'Sam Ops', market: 'NJ', dev_project_id: 'D', status: 'waiting', asked_at: new Date(at).toISOString(), sent_at: null }, a)) };
 }
 const V = { start: '2027-02-01', due: '2027-02-05' }, SEEN = { start: null, due: '2027-01-05' };
 const end = r => [r.status, r.error || null, r.result || null], count = (s, k) => { try { return JSON.parse(fs.readFileSync(path.join(s.home, 'dev-asks-' + k + '.json'), 'utf8')).n; } catch (e) { return null; } };
@@ -143,6 +144,26 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = await go({ asks: [{ value: V, seen: SEEN }], dev: { archived_at: '2026-12-01' } }); check('an archived development', [s.A.sent, s.row().error], [[], D.SAY.wrong]);
   s = await go({ asks: [{ value: V, seen: { start: null, due: null }, task_gid: 'k' }] }); check('a step inside a phase', [s.A.sent.length, s.row().status], [1, 'done']);
 
+  // whoever asked may have left the team, or the market, while it waited
+  const who = async m => { const x = set({ asks: [{ value: V, seen: SEEN }] }); x.db.tables.members = m; await x.w.run(); return [x.A.sent.length, x.row().status, x.row().error, count(x, 'dates')]; }, M1 = { name: 'Sam Ops', active: true, role: 'ops', markets: ['NJ'] }, NOT = [0, 'failed', D.SAY.person, null];
+  check('whoever asked: off the team, no longer active, another market, another role: nothing is sent', [await who([]), await who([Object.assign({}, M1, { active: false })]), await who([Object.assign({}, M1, { markets: ['FL'] })]), await who([Object.assign({}, M1, { role: 'agent' })])], [NOT, NOT, NOT, NOT]);
+  check('an ops manager with one market and no list, as the database allows; another one market is not this one', [(await who([Object.assign({}, M1, { markets: null, market: 'NJ' })]))[1], (await who([Object.assign({}, M1, { markets: [], market: 'NJ' })]))[1], await who([Object.assign({}, M1, { markets: null, market: 'FL' })]), await who([Object.assign({}, M1, { markets: ['FL'], market: 'NJ' })])], ['done', 'done', NOT, NOT]);
+  check('...and an ops manager in this market, an admin and the owner still can', (await Promise.all([M1, Object.assign({}, M1, { role: 'admin', markets: null }), Object.assign({}, M1, { role: 'owner', markets: null })].map(m => who([m])))).map(x => x[1]), ['done', 'done', 'done']);
+
+  // what Asana confirmed is on the kept schedule and its open work at once
+  const kept = [{ gid: 'a', name: 'Framing', section: '3. Construction', parentGid: null, startOn: null, dueOn: '2027-01-05', completed: false }, { gid: 'c', name: 'Windows', section: '3. Construction', parentGid: null, startOn: null, dueOn: '2027-03-01', completed: false }];
+  const KD = () => ({ version: 4, overview: { open: [{ label: 'Framing', on: '2027-01-05' }], lastDone: '2026-12-01' }, schedule: { tasks: JSON.parse(JSON.stringify(kept)) } });
+  s = set({ asks: [{ value: V, seen: SEEN }], dev: KD(), tasks: { c: { gid: 'c', name: 'Windows', due_on: '2027-03-01', after: ['a'] } } }); s.A.after = () => { s.A.tasks.c.due_on = '2027-03-08'; }; await s.w.run();
+  let dv = s.db.tables.dev_projects[0];
+  check('the kept schedule and its open work have the new day, and the day of the step Asana moved', [dv.schedule.tasks.map(t => [t.gid, t.startOn, t.dueOn]), dv.overview], [[['a', '2027-02-01', '2027-02-05'], ['c', null, '2027-03-08']],
+    { open: [{ label: 'Framing', on: '2027-02-05', section: '3. Construction' }, { label: 'Windows', on: '2027-03-08', section: '3. Construction' }], lastDone: '2026-12-01', steps: { done: 0, total: 2 }, askedAt: dv.overview.askedAt }]);
+  check('...and when that was, so a read that began before it leaves it alone', Date.parse(dv.overview.askedAt) >= NOW, true);
+  s = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); let clashes = 1; s.db.clash = () => clashes-- > 0; await s.w.run(); check('...somebody else saved the row first: read again, and saved', [s.row().status, s.db.tables.dev_projects[0].schedule.tasks[0].dueOn], ['done', '2027-02-05']);
+  s = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); s.db.fail = x => 'schedule' in x; await s.w.run(); check('...the database refuses it: the change is still saved in Asana, and says so', [s.row().status, s.A.sent.length, s.db.tables.dev_projects[0].schedule.tasks[0].dueOn], ['done', 1, '2027-01-05']);
+  s = set({ asks: [{ value: V, seen: { start: null, due: '2026-01-01' } }], dev: KD() }); await s.w.run(); check('...a change that was refused leaves it as it is', [s.row().status, s.db.tables.dev_projects[0].schedule.tasks[0].dueOn], ['failed', '2027-01-05']);
+  s = set({ asks: [{ kind: 'step', task_gid: null, label: 'Order tile', value: { name: 'Order tile', section: '3. Construction', due: '2027-01-20' } }], dev: KD() }); await s.w.run(); dv = s.db.tables.dev_projects[0];
+  check('a new step is on both, once', [s.row().status, dv.schedule.tasks.filter(t => t.name === 'Order tile').map(t => [t.section, t.parentGid, t.dueOn, t.completed]), dv.overview.open.map(x => x.label), dv.overview.steps.total], ['done', [['3. Construction', null, '2027-01-20', false]], ['Framing', 'Order tile', 'Windows'], 3]);
+
   const later = { b: { gid: 'b', name: 'Roof ', start_on: '2027-02-03', due_on: '2027-02-09', after: ['a'] }, c: { gid: 'c', name: 'Windows', due_on: '2027-03-01', after: ['a'] }, e: { gid: 'e', name: 'Old', due_on: '2026-01-01', completed: true, after: ['a'] } };
   s = set({ asks: [{ value: V, seen: SEEN }], tasks: later }); s.A.after = () => { s.A.tasks.c.due_on = '2027-03-08'; }; await s.w.run();
   check('later steps: the one Asana moved, and the one that now overlaps', [s.row().result.moved, s.row().result.overlap], [[{ gid: 'c', name: 'Windows', start: null, due: '2027-03-08' }], [{ gid: 'b', name: 'Roof' }]]);
@@ -154,7 +175,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => 'lost'; await s.w.run(); check('no answer, and it isn\'t there yet: it may still land, so never "not saved"', [s.row().error, s.A.sent.length], [D.SAY.maybe, 1]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => { s.A.down = true; return 'lost'; }; await s.w.run(); check('no answer, and Asana can\'t be read: check Asana', [s.row().error, s.A.sent.length], [D.SAY.maybe, 1]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.down = true; await s.w.run(); check('Asana away from the start', [s.row().error, s.A.sent], [D.SAY.away, []]);
-  s = set({ asks: [{ value: V, seen: SEEN }] }); s.db.fail = p => 'sent_at' in p; await s.w.run(); check('the stamp can\'t be saved: nothing sent', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.away, 0]);
+  s = set({ asks: [{ value: V, seen: SEEN }] }); s.db.fail = p => 'sent_at' in p; await s.w.run(); check('the stamp can\'t be saved: nothing sent', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.ours, 0]);
+  s = set({ asks: [{ value: V, seen: SEEN }] }); { const was = s.db.select; s.db.select = async (t, ...x) => { if (t === 'members') throw new Error('the database is away'); return was.call(s.db, t, ...x); }; } await s.w.run(); check('who asked can\'t be read: nothing sent, and it isn\'t called Asana\'s fault', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.ours, null]);
 
   /* the last look: after the count, right before the write */
   for (const [n, ch, say] of [['its day moved', t => { t.due_on = '2027-01-20'; }, D.SAY.changed], ['marked done', t => { t.completed = true; }, D.SAY.done], ['given smaller steps', t => { t.num_subtasks = 2; }, D.SAY.phase], ['given a time', t => { t.due_at = '2027-01-05T17:00:00Z'; }, D.SAY.timed]]) {
@@ -250,7 +272,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
     const base = { status: 'waiting', dev_project_id: 'D', market: 'NJ', asked_at: new Date(NOW - 5000).toISOString(), sent_at: null, task_gid: null };
     const db = fakeDb({ dev_projects: [Object.assign({ id: 'D', slug: '12-oak-st', label: '12 Oak St', market: 'NJ', archived_at: null, facts: {} }, o.dev)], dev_pipeline: o.lines || [], properties: o.props || [], sync_state: [], dev_asks: asks.map((a, i) => Object.assign({ id: 'q' + i }, base, a)) });
     const w = createWriter({ db, call: X.call, post: X.post, list: X.list, home, asana: ASANA, on: ALL, now: () => new Date(NOW), sleep: async () => {}, log: () => {} });
-    return { X, db, home, w, row: i => db.tables.dev_asks[i || 0], put: a => db.tables.dev_asks.push(Object.assign({ id: 'q' + db.tables.dev_asks.length }, base, a)) };
+    return { X, db, home, w, row: i => db.tables.dev_asks[i || 0], put: a => db.tables.dev_asks.push(Object.assign({ id: 'q' + db.tables.dev_asks.length, asked_by: 'Sam Ops' }, base, a)) };
   }
   const play = async (t, a, o) => { const s = world(t, a, o); await s.w.run(); return s; };
   const H = (lot, address) => { address = address || '12 Oak St'; return { kind: 'house', label: D.houseName(address, lot), value: { lot, address, town: 'Rumson' } }; };
@@ -369,6 +391,9 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
 
   /* a new line */
   const NW = o => ({ kind: 'newline', market: 'FL', dev_project_id: null, label: 'Sample Point', value: Object.assign({ name: 'Sample Point', state: 'FL', town: 'Delray Beach', units: 8, est: '2027-05-01', section: 'Imminent' }, o) });
+  /* the dry run (helper/dev-asks-prove.js): a write is reached and caught, whoever is or isn't on the team */
+  { const x = world([LN()], [], { lines: [{ asana_gid: 'p1', name: 'x', state: 'FL', section: 'Imminent', units: 8 }] }), told = []; await require('../helper/dev-asks-prove.js').check({ cfg: { asana: ASANA }, db: x.db, call: x.X.call, list: x.X.list, say: t => told.push(t) });
+    check('the dry run: says what would be sent, and sends nothing', [told.filter(t => /^a new line would send: \[\[/.test(t)).length, x.X.sent], [1, []]); }
   s = await play([], [NW()]); check('a new line: one task, five fields at most', s.X.sent, [['POST', '/tasks', { name: 'Sample Point', projects: [PIPE], memberships: [{ project: PIPE, section: 'im' }], custom_fields: { fstate: 'o:Florida', ftown: 'o:Delray Beach', funits: 8, fest: { date: '2027-05-01' } } }]]);
   check('...and the board has it at once', s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.town, l.state, l.units, l.est_listing, l.section]), [['n900', 'Sample Point', 'Delray Beach', 'FL', 8, '2027-05-01', 'Imminent']]);
   s = await play([LN({ name: 'sample  point' })], [NW()]); check('the same name in that state', [s.X.sent, s.row().error], [[], D.SAY.there]);

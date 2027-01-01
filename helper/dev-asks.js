@@ -26,8 +26,8 @@
 const fs = require('fs'), path = require('path');
 const D = require('../assets/js/dev-asks.js');
 const MAP = require('../assets/js/asana-map.js');
-const { readCount, writeCount, lastLook } = require('./asana-write.js');
-const NT = require('./notices.js');
+const ASANA = require('./asana-write.js'), { readCount, writeCount, lastLook } = ASANA;
+const NT = require('./notices.js'), OV = require('./dev-overview.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
 const MK = require('../assets/js/markets.js'), DA = require('../assets/js/dev-addresses.js');
 
@@ -79,15 +79,22 @@ function createWriter(o) {
   /* why nothing was sent, in words the page knows */
   const whyUnsent = e => (e.say ? e : stop(refused(e) ? whyRefused(e) : D.MANY.test(e.said + D.NOTHING) ? e.said + D.NOTHING : e.said ? S.unsent : S.away));
 
-  /* the one write: the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
+  /* whoever asked may still ask: on the team today, with a role and a market that may (0073 asks the same when it is pressed; asana-write.js has the one rule) */
+  async function stillMay(a) {
+    let ok; try { ok = await ASANA.stillMay(db, { name: a.asked_by }, a.market); } catch (e) { throw stop(S.ours); }
+    if (!ok) throw stop(S.person);
+  }
+
+  /* the one write: who asked, the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
   async function send(a, request, was) {   // was: the title the task had, kept with the stamp so a restart or a lost answer still knows it
     const kind = COUNTS[a.kind], file = path.join(o.home, 'dev-asks-' + kind + '.json'), c = readCount(file, clock());
+    await stillMay(a);
     if (c.bad) throw stop(S.count);
     if (c.n >= CAPS[kind]) throw stop(S.cap);
     try { writeCount(file, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
     const back = () => { try { writeCount(file, { day: c.day, n: c.n }); } catch (e) { /* one of the day's is lost, no more */ } };
     try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
-    catch (e) { back(); throw stop(S.away); }
+    catch (e) { back(); throw stop(S.ours); }
     try { return await request(); }
     catch (e) { if (e && e.notSent) { back(); throw whyUnsent(e); } if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
   }
@@ -141,7 +148,24 @@ function createWriter(o) {
         if (due && (x.start || x.due) && (x.start || x.due) < due) out.overlap.push({ gid: x.gid, name: x.name });
       }
     } catch (e) { out.unread = true; }
+    await keepSteps(a, [Object.assign({ gid: a.task_gid }, now)].concat(out.moved));
     return out;
+  }
+
+  /* what Asana has confirmed goes on the kept schedule and its open work at once, so New Dev, the Overview and the site lead's page don't show the old day
+     until the next read (about half an hour). Nothing here may fail the ask: that read puts it right */
+  async function keepSteps(a, days, step) {
+    for (let i = 0; i < 2; i++) try {
+      const d = (await db.select('dev_projects', { id: a.dev_project_id }, 'id,schedule,overview,version', { limit: 1 }))[0], tasks = d && d.schedule && d.schedule.tasks;
+      if (!Array.isArray(tasks)) return;
+      const on = new Map(days.map(x => [String(x.gid), x]));
+      const next = tasks.map(t => { const x = t && on.get(String(t.gid)); return x ? Object.assign({}, t, { startOn: x.start || null, dueOn: x.due || null }) : t; });
+      if (step && !next.some(t => t && String(t.gid) === String(step.gid))) next.push(step);
+      const schedule = Object.assign({}, d.schedule, { tasks: next });
+      const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), askedAt: iso() });   // askedAt: a read that began before this leaves it alone (asana/apply.js)
+      await db.update('dev_projects', { id: d.id }, { schedule, overview }, { version: d.version });
+      return;
+    } catch (e) { if (e.name !== 'ConflictError' || i) { log('dev asks: the kept schedule waits for the next read: ' + e.message); return; } }
   }
 
   /* ---------- a new step ---------- */
@@ -173,9 +197,10 @@ function createWriter(o) {
     if (there.length) throw stop(S.there);
     const data = Object.assign({ name: v.name }, place.body, v.due ? { due_on: v.due } : {}, v.start ? { start_on: v.start } : {});
     const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if ((await named(place, v.name)).length) throw stop(S.there); }));
-    if (t && t.gid) return added(t);
+    const keep = t => keepSteps(a, [], { gid: String(t.gid), name: v.name, section: v.parentGid ? null : v.section, parentGid: v.parentGid ? String(v.parentGid) : null, startOn: v.start || null, dueOn: v.due || null, completed: false, completedAt: null, milestone: false, deps: [], link: null });
+    if (t && t.gid) { await keep(t); return added(t); }
     let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { late = []; }
-    if (late.length) return added(late[0]);
+    if (late.length) { await keep(late[0]); return added(late[0]); }
     throw stop(S.maybeAdded);
   }
 

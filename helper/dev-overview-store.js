@@ -59,7 +59,7 @@ async function storeUnits(client, o) {
     .filter(d => !d.archived_at && (!d.status || d.status === 'active' || d.status === 'finished'));
   res.rows.devs = devs.length;
   if (!devs.length) return res;
-  const houses = await readIn(client, 'properties', 'dev_project_id', devs.map(d => d.id), 'id,side,stage,de_listing_id,dev_project_id');
+  const houses = await readIn(client, 'properties', 'dev_project_id', devs.map(d => d.id), 'id,side,stage,de_listing_id,dev_project_id,kind,unit:core->>unit');
   res.rows.houses = houses.length;
   const hids = houses.map(h => h.id);
   const de = hids.length ? await readIn(client, 'de_listings', 'property_id', hids,

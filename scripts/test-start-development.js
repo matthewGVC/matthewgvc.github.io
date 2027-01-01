@@ -125,6 +125,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   if (SHOTS) await shot(t, '00-new-dev-board');
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/', who: JON, sw: 'on:NJ' });
+  check('the link sits under its name, never beside it', await t.page.$$eval('.nd-pl .nd-go', x => x.length > 0 && x.every(a => a.getBoundingClientRect().top >= a.closest('.nd-pl-name').querySelector('span').getBoundingClientRect().bottom - 1)), true);
   check('only where it is switched on', await t.page.$$eval('.nd-go', x => x.map(a => a.getAttribute('href')).sort()), ['../start-development/?line=7701', '../start-development/?line=7702', '../start-development/?line=7703']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/', swAt: ago(16 * 60000) });

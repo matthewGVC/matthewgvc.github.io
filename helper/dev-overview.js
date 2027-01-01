@@ -4,9 +4,11 @@
    already read (B3 does the reads, filtered by id).
 
      unitsOf(dev, { deRows, houses, changes, now })
-         → { total, seen, listed, contract, sold, offElliman, left, listedOn, contractOn, approx: true, typed? } (typed: the total is facts.units)
+         → { total, seen, listed, contract, sold, offElliman, left, listedOn, contractOn, approx: true, typed?, own? } (typed: the total is facts.units;
+           own: { listed, contract, sold }, new houses Elliman doesn't show, by their own stage. Never in the other counts, which are Elliman's;
+           GVC_DEVMS.unitsNow adds them)
            dev      the dev_projects row (facts.units, when set, is the total)
-           houses   properties where dev_project_id = dev.id: { id, side, stage, de_listing_id }
+           houses   properties where dev_project_id = dev.id: { id, side, stage, de_listing_id, kind, unit }
            deRows   de_listings linked to those deals: { de_listing_id, kind, property_id, first_seen,
                     last_seen, gvc_listed, ignored, status, unit, street }
            changes  changes rows for those deals, field 'stage': { property_id, old_value, new_value, source, at }
@@ -22,7 +24,7 @@
              Elliman change to In contract or Archived. Only a move from another stage counts: a deal's
              first stage, and first_seen, are the day we first read the unit, so they are never a day here
      openOf(schedule, now)
-         → [{ label, on, section? }] every open work item with a target date, earliest first, at most 50
+         → [{ label, on, section? }] every open work item with a target date, earliest first, at most 300 (every late one counts)
      stepsOf(schedule)
          → { done, total } over every work item, the count the development's own page shows; null with no schedule
      lastDoneOf(schedule)
@@ -35,7 +37,7 @@ const B = require('../assets/js/dev-build.js');
 const W = require('../assets/js/workspace-data.js');
 const { mapStage } = require('./de/status.js');
 
-const GONE_DAYS = 30, OPEN_MAX = 50;
+const GONE_DAYS = 30, OPEN_MAX = 300;
 const day = s => (s ? String(s).slice(0, 10) : null);
 const earliest = list => list.filter(Boolean).sort()[0] || null;
 /* changes.new_value is jsonb: a bare string, or a string inside JSON */
@@ -66,7 +68,7 @@ function unitsOf(dev, o) {
   }
   const seenAt = d => { const t = d.last_seen ? Date.parse(d.last_seen) : NaN; return isNaN(t) ? Infinity : t; };
   let seen = 0, listed = 0, contract = 0, sold = 0;
-  const listDays = [], unitDeals = new Set();
+  const listDays = [], unitDeals = new Set(), shown = new Set();
   for (const rows of groups.values()) {
     const soldRow = rows.find(r => r.mapped === 'Sold');
     const rep = soldRow || rows.slice().sort((a, b) => seenAt(b.d) - seenAt(a.d))[0];
@@ -74,6 +76,7 @@ function unitsOf(dev, o) {
     const gone = !soldRow && last !== Infinity && now - last > GONE_DAYS * 86400000;
     rows.forEach(r => unitDeals.add(r.d.property_id));
     if (gone) continue;
+    rows.forEach(r => shown.add(r.d.property_id));
     seen++;
     if (rep.mapped === 'Sold') sold++;
     else if (rep.mapped === 'In contract') contract++;
@@ -84,6 +87,16 @@ function unitsOf(dev, o) {
   }
 
   const facts = (dev && dev.facts) || {};
+  // a new house Elliman doesn't show speaks by its own stage; where a unit has two deals, the open one does (a resale after a sale)
+  const own = { listed: 0, contract: 0, sold: 0 }, byUnit = new Map(), linked = new Set((o.deRows || []).map(d => d && d.property_id));
+  const houseKey = u => A.unitKey(String(u == null ? '' : u).replace(/^\s*(?:(?:house|home|lot|unit)\b)?[\s#.]*(?=\d)/i, ''));   // "House 1" and "1" are one house
+  if (facts.kind === 'sfh') houses.filter(h => h.side === 'list' && h.kind !== 'rental').forEach(h => { const k = houseKey(h.unit); byUnit.set(k, (byUnit.get(k) || []).concat(h)); });
+  for (const hs of byUnit.values()) {
+    if (hs.some(h => shown.has(h.id))) continue;
+    const is = s => hs.some(h => h.stage === s);
+    if (hs.some(h => ['Sold', 'Archived', 'Off market', 'In contract', 'Live'].indexOf(h.stage) === -1)) continue;   // one being got ready again
+    if (is('In contract')) own.contract++; else if (is('Live')) { if (hs.some(h => h.stage === 'Live' && !linked.has(h.id))) own.listed++; } else if (is('Sold')) own.sold++;
+  }
   const typed = Number.isInteger(+facts.units) && +facts.units > 0;
   const total = typed ? +facts.units
     : W.homesOf(dev) > 1 ? W.homesOf(dev)
@@ -95,7 +108,7 @@ function unitsOf(dev, o) {
     offElliman: Math.max(0, total - seen),
     left: Math.max(0, total - contract - sold),
     listedOn: earliest(listDays), contractOn, approx: true
-  }, typed ? { typed: true } : {});
+  }, typed ? { typed: true } : {}, own.listed + own.contract + own.sold ? { own } : {});
 }
 
 function openOf(schedule) {

@@ -131,7 +131,7 @@ function createClient(cfg, opts) {
   /* pages are read in key order: without an order, Postgres may hand rows back
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
-    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key', job_video: 'property_id', asana_users: 'gid' };
+    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key', job_video: 'property_id', asana_users: 'gid', piece_ask_tasks: 'ask_id' };
   /* opts.keep: a table read again and again (the Asana sync, every half hour) is kept here, and only what changed is asked for. First
      each row's key and version (xmin: Postgres gives a row a new one at every write, whoever makes it), then the rows whose version is new;
      a key that has gone is a row that was deleted. So the answer is the table as it is now, at about a tenth of the traffic. A copy is

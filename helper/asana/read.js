@@ -9,6 +9,7 @@
        since       the start of the last good run (ISO), or null on the first run
        lastOpen    { NYC: 40, … } open tasks per listing project at the last good
                    full run; a full read under half of that aborts (plan §8a)
+       notLoose    { gids, names }: tasks the workspace made from its own asks (ask-tasks.js known), never a sign of progress
        looseNames  lower-case names / streets of the linked developments; loose
                    tasks (Creative Requests etc.) naming none of them are dropped
                    before anything is kept (D65). Empty → loose projects not read.
@@ -265,7 +266,7 @@ async function readRun(o) {
       for (const gid of a.loose || []) {
         try {
           const raw = await asana.get('/projects/' + gid + '/tasks', { opt_fields: LOOSE_FIELDS });
-          raw.filter(r => namesOne(r.name, o.looseNames)).forEach(r => out.loose.push(allow.keepLoose(r, gid)));
+          raw.filter(r => namesOne(r.name, o.looseNames) && !(o.notLoose && (o.notLoose.gids.has(String(r.gid)) || o.notLoose.names.has(String(r.name))))).forEach(r => out.loose.push(allow.keepLoose(r, gid)));
         } catch (e) {
           if (stopFor(e)) throw e;
           out.warnings.push('a loose-task project (' + gid + ') could not be read: ' + e.message);

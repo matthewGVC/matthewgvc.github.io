@@ -86,6 +86,12 @@
     var u = String((ctx.row.asana || {}).permalink || (ctx.job || {}).asanaUrl || '');
     return /^https:\/\/app\.asana\.com\//.test(u) && !(ctx.row.asana || {}).gone ? u : '';
   }
+  /* who says it, to start a line. A document is named when it is the listing's details doc; its file is in the hover */
+  function sayer(o, warned, f, ctx) {
+    var d = ctx.row.details_doc || {};
+    if (o.source !== 'doc') return ctx.esc(warned ? o.source : o.badge);
+    return d.file && (d.found || []).indexOf(f.name) !== -1 ? '<span title="' + ctx.esc(d.file) + '">The details doc</span>' : 'A document';
+  }
   function away(ctx, href, text) { return '<a class="fl" target="_blank" rel="noopener" href="' + ctx.esc(href) + '">' + text + '</a>'; }
 
   /* what Elliman or Asana has otherwise than the value shown, for the people who can put it right: the one list behind the count, the row's own
@@ -120,15 +126,17 @@
     var saysAsana = locked || (f.readonly === true && F().homeOf(f.name, ctx.row) !== 'Elliman');
     ways.concat(f.others.filter(function (o) { return o.source !== 'DE' && o.source !== 'Asana'; })).forEach(function (o) {
       var warned = f.warn && o.source === f.warn.source;
-      lines += '<div class="' + (warned ? 'fw' : 'fo') + '"' + (warned ? ' role="note"' : '') + '>' + (warned ? I('alert') : '') + '<span>' + esc((warned ? o.source : o.badge) + ' says ' + words(f.kind, o.value, W)) +
+      lines += '<div class="' + (warned ? 'fw' : 'fo') + '"' + (warned ? ' role="note"' : '') + '>' + (warned ? I('alert') : '') + '<span>' + sayer(o, warned, f, ctx) + esc(' says ' + words(f.kind, o.value, W)) +
         (o.source === 'Asana' && link && !saysAsana ? '. ' + away(ctx, link, 'Change it in Asana') : '') + '</span></div>';
     });
+    // the same words as the Errors page's line (M3, M4): Asana follows Elliman
+    var saysOther = ways.some(function (o) { return o.source === 'Asana'; }) || !!old;
     var inAsana = '<div class="fw hint" role="note">' + (link ? '<a target="_blank" rel="noopener" href="' + esc(link) + '">Change it in Asana</a>' : 'Change it in Asana') + '</div>';
     if (locked) lines += inAsana;
     // stage 5: Elliman and Asana own these; where a new value starts is GVC_FACTS.homeOf
     if (f.readonly === true) {
       locked = true;
-      lines += F().homeOf(f.name, ctx.row) === 'Elliman' ? '<div class="fw" role="note" data-home="Elliman"><span>Change it in Elliman first' + (onElliman(ctx) ? '. ' + away(ctx, onElliman(ctx), 'See it on Elliman') : '') + '</span></div>' : inAsana.replace('<div ', '<div data-home="Asana" ');
+      lines += F().homeOf(f.name, ctx.row) === 'Elliman' ? '<div class="fw" role="note" data-home="Elliman"><span>' + (saysOther ? 'If Elliman is the wrong one, change it there first' : 'Change it in Elliman first') + (onElliman(ctx) ? '. ' + away(ctx, onElliman(ctx), 'See it on Elliman') : '') + '</span></div>' : inAsana.replace('<div ', '<div data-home="Asana" ');
     } else if (f.firstHand && ctx.canFacts) {
       lines += '<div class="fo" data-firsthand>Typed here until Elliman or Asana has it</div>';
     }
@@ -394,7 +402,7 @@
       var rec = core.facts[f.name];
       if (rec) core[f.name] = F().READONLY.indexOf(f.name) !== -1 ? F().shownValue(core, r, f.name) : rec.value; else delete core[f.name];
       send(core, [{ field: f.name, old_value: before === undefined ? null : before, new_value: rec ? rec.value : null,
-        note: rec ? 'Cleared; back to ' + (F().BADGE[rec.source] || rec.source) + '\'s value.' : 'Cleared.', no_rebuild: typo.checked }]);
+        note: rec ? 'Cleared; back to ' + ({ form: 'the form', doc: 'the document', legacy: 'the earlier tool' }[rec.source] || F().BADGE[rec.source] || rec.source) + '\'s value.' : 'Cleared.', no_rebuild: typo.checked }]);
     };
     host.querySelector('#fCancel').addEventListener('click', function () { open = null; rerender(); });
     if (host.querySelector('#fClear')) host.querySelector('#fClear').addEventListener('click', doClear);

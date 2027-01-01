@@ -110,7 +110,7 @@ check('sale shows price, not rent', [names(coop).includes('price'), names(coop).
 check('core list has original price and MLS board', ['originalPrice', 'mlsBoard'].every(n => F.FIELDS.find(x => x.name === n && x.tier === 'core')), true);
 check('extras are tiered', F.FIELDS.filter(x => x.tier === 'extra').map(x => x.name).includes('ceilingHeight'), true);
 check('baths is its own kind', F.FIELDS.find(x => x.name === 'baths').kind, 'baths');
-check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool', Building: 'Building' });
+check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'Form', doc: 'Document', legacy: 'Earlier tool', Building: 'Building' });
 check('no dashes in labels', F.FIELDS.some(x => /[–—]/.test(x.label)), false);
 
 /* the one rule for monthly costs and taxes (Matt, 2026-12-21: "consistency is KEY"): market by kind, in print order */
@@ -138,7 +138,7 @@ check('a job reads the same as its type', [F.typeOf({ core: { propertyType: 'Con
 /* shown */
 const get = (list, n) => list.find(x => x.name === n);
 let sh = F.shown({ price: 2250000, beds: 2 }, njHouse);
-check('legacy value: earlier tool badge', [get(sh, 'price').value, get(sh, 'price').source, get(sh, 'price').badge], [2250000, 'legacy', 'earlier tool']);
+check('legacy value: earlier tool badge', [get(sh, 'price').value, get(sh, 'price').source, get(sh, 'price').badge], [2250000, 'legacy', 'Earlier tool']);
 check('empty field: no badge', [get(sh, 'zip').value, get(sh, 'zip').badge], [null, null]);
 let fx = F.applyFact({}, 'price', 'Asana', 2300000).facts;
 fx = F.applyFact(fx, 'price', 'Matt', 2250000).facts;

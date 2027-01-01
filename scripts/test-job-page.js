@@ -481,7 +481,7 @@ function part(n) {
   p = t.page;
   check('facts: no page errors', t.errors, []);
   check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002. Change it in Asana');
-  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
+  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'A document says 10003');
   check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
   check('facts: the header shows the price the job now shows, with no says-warning', [(await text(p, '#price')).includes('$2,250,000'), (await text(p, '.hd')).includes(' says ')], [true, false]);
   check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 1 filled']);
@@ -490,8 +490,8 @@ function part(n) {
     [0, [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener']]]);
   // the seven read-only facts: Elliman or Asana holds them, so nobody edits them here; each says where to change it
   check('read-only: no editor for any of the seven when Elliman or Asana holds a value', await p.$$eval('[data-edit="price"], [data-edit="sqft"], [data-edit="beds"], [data-edit="baths"], [data-edit="halfBaths"], [data-edit="originalPrice"], [data-edit="description"]', e => e.length), 0);
-  check('read-only: a linked deal says Change it in Elliman first for price, beds, baths, half baths and sq ft', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
-    Array(5).fill('Change it in Elliman first'));
+  check('read-only: a linked deal says Change it in Elliman first for beds, baths, half baths and sq ft; for the price, where Asana says something else, which one may be wrong', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
+    ['If Elliman is the wrong one, change it there first'].concat(Array(4).fill('Change it in Elliman first')));
   check('read-only: original price and description say Change it in Asana, with the task\'s link', await p.$$eval('tr[data-fact="originalPrice"] [data-home] a, tr[data-fact="description"] [data-home] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target])),
     [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank']]);
   check('facts: zip, lot size, rent and the others still edit', await p.$$eval('tr[data-fact="zip"] [data-edit], tr[data-fact="neighborhood"] [data-edit]', e => e.length), 2);
@@ -5671,8 +5671,9 @@ function part(n) {
     // the Errors lines stay in the Asana card, each with its way out
     const M = [{ code: 'M1', key: 'M1', text: 'The stage differs.', fixAt: 'DE' }, { code: 'M3', key: 'M3', text: 'The price differs.', fixAt: 'Asana' }, { code: 'M6', key: 'M6', text: 'No folder is linked.' }];
     t = await go(ROWS(null, M)); p = t.page;
-    const ways = q => q.$$eval('#asanaCard .mm li', e => e.map(l => { const a = l.querySelector('a'); return a ? a.textContent + ' ' + a.href : ''; }));
-    check('to fix: each line opens where it is put right', await ways(p), ['See it on Elliman ' + EL, 'Open in Asana ' + AS, '']);
+    const ways = q => q.$$eval('#asanaCard .mm li', e => e.map(l => [...l.querySelectorAll('a')].map(a => a.textContent + ' ' + a.href).join(' | ')));
+    check('to fix: each line opens where it is put right', await ways(p), ['See it on Elliman ' + EL, 'Open in Asana ' + AS + ' | See it on Elliman ' + EL, '']);
+    check('disagree: the price has one instruction, the Errors line\'s own: Asana follows Elliman', [await text(p, 'tr[data-fact="price"] [data-home]'), await text(p, 'tr[data-fact="beds"] [data-home]')], ['If Elliman is the wrong one, change it there first. See it on Elliman', 'Change it in Elliman first. See it on Elliman']);
     check('to fix: the way there shows only with the facts that disagree', [await p.isVisible('#factsFix'), (await p.click('#factsAll'), await p.isVisible('#factsFix')), (await p.click('#factsCheck'), await p.isVisible('#factsFix')), await text(p, '#factsFix')], [false, false, true, '3 to fix under Asana tasks']);
     const shutIt = await p.$('#asanaCard .cz-btn[aria-expanded="true"]'); if (shutIt) await shutIt.click();
     const hid = await p.isVisible('#asanaCard .as-mm'); await p.click('#factsFix');
@@ -5684,10 +5685,15 @@ function part(n) {
     check('gone from Elliman: no link to a page that isn\'t there; the line opens Asana', [await ways(p), await p.$$eval('a[href*="elliman.com"]', e => e.filter(a => a.closest('.jp, .acts')).length)], [['Open in Asana ' + AS], 0]);
     await t.ctx.close();
     t = await go(ROWS(x => { x.asana.gone = true; }, M)); p = t.page;
-    check('the Asana task is gone: nothing opens it', [await ways(p), await p.$$eval('#factsCard a[href*="asana.com"]', e => e.length)], [['See it on Elliman ' + EL, '', ''], 0]);
+    check('the Asana task is gone: nothing opens it', [await ways(p), await p.$$eval('#factsCard a[href*="asana.com"]', e => e.length)], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], 0]);
     await t.ctx.close();
     t = await go(ROWS(x => { delete x.asana; x.asana_gid = null; }, M)); p = t.page;
-    check('no Asana task: its lines still show', [await ways(p), t.errors], [['See it on Elliman ' + EL, '', ''], []]);
+    check('no Asana task: its lines still show', [await ways(p), t.errors], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], []]);
+    await t.ctx.close();
+    // what Elliman says of the status, and a document by its name
+    t = await go(ROWS(x => { x.de_status = null; x.details_doc = { file: 'Listing details.docx', found: ['zip'] }; })); p = t.page;
+    check('on Elliman: a status we don\'t hold is left out, never called none', /^On Elliman(, listing \S+)?$/.test(await text(p, '#onElliman')), true);
+    check('the details doc is named, its file in the hover', await p.$eval('tr[data-fact="zip"] .fo [title]', e => [e.textContent, e.title, e.closest('.fo').textContent]), ['The details doc', 'Listing details.docx', 'The details doc says 10003']);
     await t.ctx.close();
 
     for (const [name, who] of [['marketing', WHO('marketing')], ['an agent', WHO('team')], ['the shared sign-in', WHO('shared')], ['ops of another state', WHO('ops', { market: 'FL', markets: ['FL'] })]]) {

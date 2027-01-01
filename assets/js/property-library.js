@@ -153,8 +153,8 @@
   function signOut() {
     var mine = session, kept = loadSession(), ends = [kept || mine];
     if (mine && kept && mine.access_token !== kept.access_token && Date.now() < mine.expires_at) ends.push(mine);   // another tab signed in afresh since
-    ends.forEach(function (s) { if (s && s.access_token) { unended.push({ at: s.access_token, rt: s.refresh_token, until: s.expires_at, id: idOf(s) }); keepLeft(idOf(s), true); } });
-    forgetTab(); keepSession(null);
+    ends.forEach(function (s) { if (s && s.access_token) { unended.push({ at: s.access_token, rt: s.refresh_token, until: s.expires_at, id: idOf(s) }); } });
+    forgetTab(); keepSession(null); unended.forEach(function (s) { keepLeft(s.id, true); });   // after the sign-in is off the device: a full store has room again
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
     return endRest();
   }
@@ -165,12 +165,12 @@
   }
   var UNHEARD = 'You\'re signed out on this device, but we couldn\'t confirm it with the sign-in service.';
   /* a Sign out button: out, a way to try again if the server couldn't be told, then the page again */
-  function leave(again) {
+  function leave(again, who) {   // who: who to tell, when it isn't Matt (the site page)
     var back = function () { global.location.reload(); };
     return (again === true ? endRest() : signOut()).catch(function () { return false; }).then(function (heard) {
       if (heard) return back();
       global.document.documentElement.style.visibility = 'hidden';   // what was on the page isn't left showing behind the question
-      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it for the next time the workspace is opened here. If this device isn\'t yours, tell Matt.') ? leave(true) : back(); });
+      return wait(60).then(function () { return global.confirm(UNHEARD + ' Check the internet connection, then press OK to try again.\n\nCancel leaves it' + (unended.length && unended.every(function (s) { return s.id && left().indexOf(s.id) !== -1; }) ? ' for the next time the workspace is opened here' : ' there') + '. If this device isn\'t yours, tell ' + (who || 'Matt') + '.') ? leave(true, who) : back(); });
     });
   }
   function endOnServer(s) {

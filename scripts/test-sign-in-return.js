@@ -26,7 +26,7 @@ const browser = o => {
       GVC_SUPABASE: { url: 'https://db.example', publishableKey: 'k', siteGoogleClient: 'c' } };
     if (o && o.none) { delete w.localStorage; Object.defineProperty(w, 'localStorage', { get() { throw new Error('SecurityError'); } }); }
     w.window = w; w.self = w; w.globalThis = w; vm.createContext(w); vm.runInContext(SRC, w);
-    t.P = w.GVC_PROPS; t.loc = loc; return t;
+    t.P = w.GVC_PROPS; t.loc = loc; t.w = w; w.document = w.document || { documentElement: { style: {} } }; return t;
   };
   o = o || {};
   return { tab, all, set answer(f) { o.answer = f; }, kept: () => { const s = [...all.entries()].map(([k, v]) => { try { return JSON.parse(v).access_token; } catch (e) { return null; } }).filter(Boolean); return s[0] || null; } };
@@ -163,6 +163,10 @@ const tick = () => new Promise(r => setTimeout(r, 20));
     const sick = d.tab(HOME + '/workspace/'); await tick(); check('the next page isn\'t answered either: kept for the one after', [asked(sick).length, d.all.get(L)], [1, JSON.stringify([ID(3)])]);
     d.answer = null; const other = await inAs(d, 4); check('somebody else signs in here: only the one left behind is ended, and they stay in', [d.all.has(L), other.P.signedIn(), d.kept() === JWT(4)], [false, true, true]);
     const e = browser(); e.all.set(L, '["x", 7, "' + ID(5) + '"]'); const odd = e.tab(HOME + '/workspace/'); await tick(); check('what isn\'t an id is never sent', asked(odd), [[ID(5), false]]);
+    const g = browser({ answer: x => /end_sign_in/.test(x) ? { http: 404, code: 'PGRST202' } : {} }); g.all.set(L, JSON.stringify([ID(6)])); g.tab(HOME + '/workspace/'); await tick(); check('the database has no such function yet: kept', g.all.get(L), JSON.stringify([ID(6)]));
+    // what the Sign out button says when the server couldn't be told: the next time is promised only when the id is really kept
+    const says = async (o, token, who) => { const x = browser(o), t = x.tab(HOME + '/workspace/'); t.P.googleSignIn(); const p = x.tab(back(t) + TOK(token)); await tick(); p.answer = () => ({ http: 500 }); const said = []; p.w.confirm = m => { said.push(m.split('\n\n')[1]); return false; }; if (o) o.full = true; await p.P.leave(false, who); return said; };
+    check('Cancel: what it says is what happens', [await says(null, JWT(7)), await says({}, JWT(8)), await says(null, 'plain', 'James')], [['Cancel leaves it for the next time the workspace is opened here. If this device isn\'t yours, tell Matt.'], ['Cancel leaves it there. If this device isn\'t yours, tell Matt.'], ['Cancel leaves it there. If this device isn\'t yours, tell James.']]);
     const f = browser(); f.all.set(L, '{'); check('a broken list: the page opens all the same', f.tab(HOME + '/workspace/').P.signedIn(), false);
   }
   {

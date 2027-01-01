@@ -9,8 +9,7 @@ const check = (n, got, want) => { if (JSON.stringify(got) === JSON.stringify(wan
   const db = new PGlite(), A = '00000001-aaaa-4bbb-8ccc-dddddddddddd', B = '00000002-aaaa-4bbb-8ccc-dddddddddddd';
   await db.exec(`create role anon nologin; create role authenticated nologin; create schema auth;
     create table auth.sessions (id uuid primary key, user_id uuid); create table auth.refresh_tokens (id serial, session_id uuid references auth.sessions(id) on delete cascade);
-    alter table auth.sessions enable row level security;
-    grant usage on schema public to anon, authenticated; alter default privileges in schema public grant all on functions to anon, authenticated;`);
+    grant usage on schema public, auth to anon, authenticated; alter default privileges in schema public grant all on functions to anon, authenticated;`);
   const fill = () => db.exec(`delete from auth.sessions; insert into auth.sessions (id) values ('${A}'), ('${B}'); insert into auth.refresh_tokens (session_id) values ('${A}'), ('${A}'), ('${B}');`);
   const left = async () => [(await db.query('select id from auth.sessions order by id')).rows.map(r => r.id), (await db.query('select session_id s from auth.refresh_tokens')).rows.map(r => r.s)];
   const as = async (who, sql) => { await db.exec('set role ' + who); try { return (await db.query(sql)).rows; } catch (e) { return e.message; } finally { await db.exec('reset role'); } };

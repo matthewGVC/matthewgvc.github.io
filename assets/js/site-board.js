@@ -230,7 +230,7 @@
   // a Google account nobody invited (his own Gmail, say): reloading would never help, another account might
   function notListed(host, P) {
     host.innerHTML = '<div class="card empty" id="notListed"><b>This Google account isn\'t on the list</b>Try your work account, or ask James.<div style="margin-top:14px"><button class="b primary" type="button" style="min-height:44px">Use another account</button></div></div>';
-    host.querySelector('button').addEventListener('click', function () { this.disabled = true; this.textContent = 'Signing out…'; P.leave(); });
+    host.querySelector('button').addEventListener('click', function () { this.disabled = true; this.textContent = 'Signing out…'; P.leave(false, 'James'); });
   }
   /* a printed page has every build in full: the folded ones open for it, then fold again */
   function printsOpen(host) {

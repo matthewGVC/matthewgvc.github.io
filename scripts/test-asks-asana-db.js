@@ -206,7 +206,7 @@ const D = 'gvcrealestateteam.com', NO = 'not allowed', P = '1211384244337827', M
 
   /* ---------- the sync ---------- */
   a = await made(); let k = await T.known(db, home); check('our own tasks, by number', [Array.from(k.gids), Array.from(k.names)], [[(await state(a)).task_gid], []]);
-  dead.piece_ask_tasks = true; k = await T.known(db, home); check('the table away: the numbers kept here', k.gids.size, 1);
+  dead.piece_ask_tasks = true; const told = []; k = await T.known(db, home, t => told.push(t)); check('the table away: the numbers kept here, and it is logged', [k.gids.size, told.length, /piece_ask_tasks could not be read.*away/.test(told[0])], [1, 1, true]);
   await fresh(); mode.post = 'away'; await ask({ change: true }); await w.run(); k = await T.known(db, home); check('one being looked for, by its name', [k.gids.size, Array.from(k.names)], [0, ['Brochure, a change, 1 Test St - 1A']]);
   const { readRun } = require('../helper/asana/read.js'), rows = [{ gid: '1', name: 'Brochure, 9 Made Up Way', completed: true }, { gid: '2', name: 'Logo, 9 Made Up Way', completed: true }, { gid: '3', name: 'Sign, 9 Made Up Way', completed: true }];
   const read = async notLoose => (await readRun({ asana: { ready: () => true, get: async p => (p === '/projects/' + P + '/tasks' ? rows : []) }, cfg: { asana: { listings: {}, devs: [], loose: [P] } }, full: true, since: null, looseNames: ['9 made up way'], notLoose })).loose.map(r => r.gid);

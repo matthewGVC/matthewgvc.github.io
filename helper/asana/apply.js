@@ -121,6 +121,7 @@ const L = require('./link.js');
 const GM = require('../../assets/js/match-check.js');
 const DR = require('../../assets/js/drive-rules.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
+const { isLiveDev } = require('../../assets/js/workspace-data.js');
 const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
 const { sameTask } = require('./same-task.js');
@@ -525,6 +526,18 @@ async function writeRun(o, sr, out, now) {
       return { patch, changes };
     };
     await saveDev(dev, build);
+  }
+  /* a development whose Asana project is deleted, or shut to us: that is its one Errors line (M47), and a deleted project's steps stop counting as late.
+     The line goes when the project is read again (above, or here when it has no tasks) or is no longer the one linked; a read that failed any other way says nothing */
+  const lost = run.devsLost || {}, answered = new Set((run.devs || []).map(d => d.project.gid));
+  for (const dev of devs) {
+    const why = dev.asana_project_gid && isLiveDev(dev) ? lost[dev.asana_project_gid] : null, has = ((dev.match || {}).list || []).some(m => m.code === 'M47');
+    if (!why && !(has && (!dev.asana_project_gid || answered.has(dev.asana_project_gid)))) continue;
+    await saveDev(dev, row => {
+      const list = why ? GM.check(row, { asana: { tasks: [] }, lost: why, now }) : ((row.match || {}).list || []).filter(m => m.code !== 'M47');
+      const mu = matchUpdate(row, list, now, { dev_project_id: row.id }, sr.id), ov = row.overview || {};
+      return { patch: Object.assign({}, mu ? { match: mu.match } : {}, why === 'deleted' && (ov.open || []).length ? { overview: Object.assign({}, ov, { open: [] }) } : {}), changes: mu ? mu.changes : [] };
+    });
   }
   (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
   // one that only a loose-task project shows us: its line is kept without a name, as above

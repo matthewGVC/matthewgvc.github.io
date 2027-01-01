@@ -542,6 +542,27 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   forbidden.forEach(s => check('allowlist: the database never holds ' + s, dump.includes(s), false));
 
   /* ================= review fixes (round 1) ================= */
+  /* ================= a development whose Asana project is deleted, or shut to us (M47) ================= */
+  {
+    const dev = o => Object.assign({}, DEVROW, { asana_project_gid: DEV, version: 1, status: 'active' }, o), mk = o => fakeDb({ dev_projects: [dev(o)], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
+    const at = n => new Date(Date.parse('2026-10-20T12:00:00Z') + n * 1800000), run = (db, code, n, w) => syncNow({ cfg, client: db, fetch: replayFetch(FIX, Object.assign(world(), code ? { fail: { [DEV]: code } } : {}, w)), now: at(n) });
+    const codes = db => ((db.T.dev_projects[0].match || {}).list || []).map(m => m.code), D = db => db.T.dev_projects[0];
+    const db = mk(); await run(db, 0, 0);
+    const before = JSON.parse(JSON.stringify(D(db)));
+    check('M47: (the made-up project has open steps and a schedule)', [before.overview.open.length > 0, before.schedule.tasks.length > 0], [true, true]);
+    await run(db, 500, 1);
+    check('M47: a project that failed to read for any other reason says nothing', [codes(db), D(db).overview.open], [(before.match || { list: [] }).list.map(m => m.code), before.overview.open]);
+    const r = await run(db, 404, 2);
+    check('M47: a deleted project is the one line, its steps stop counting as late, and the schedule and milestones stay', [codes(db), D(db).match.list[0].fixAt, D(db).overview.open, D(db).schedule, D(db).milestones],
+      [['M47'], 'Matt', [], before.schedule, before.milestones]);
+    const logged = () => db.T.changes.filter(c => c.source === 'match' && /M47/.test(c.old_value || c.new_value)).length, n = logged();
+    await run(db, 404, 3); check('M47: said once', [n, logged()], [1, 1]);
+    await run(db, 0, 4); check('M47: read again: the line goes, and the steps are back', [codes(db).includes('M47'), D(db).overview.open], [false, before.overview.open]);
+    await run(db, 403, 5); check('M47: a project that won\'t open: its own words, and its steps stay', [codes(db), /can't open/.test(D(db).match.list[0].text), D(db).overview.open], [['M47'], true, before.overview.open]);
+    D(db).asana_project_gid = null; await run(db, 404, 6); check('M47: unlinked: the line goes', codes(db).includes('M47'), false);
+    const e = mk(); await run(e, 404, 0); await run(e, 0, 1, { tasks: Object.assign({}, world().tasks, { [DEV]: [] }) }); check('M47: a project that answers with no tasks is there again', codes(e), []);
+    const f = mk({ status: 'finished' }); await run(f, 404, 0); check('M47: never on a finished development', codes(f), []);
+  }
   // 1. Asana unreachable: every listing project failing aborts; one failing is not a good run
   let db9 = fakeDb({ asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });
   await syncNow({ cfg, client: db9, fetch: replayFetch(FIX, world()), now: NOW });

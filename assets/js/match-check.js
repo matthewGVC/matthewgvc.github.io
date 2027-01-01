@@ -29,7 +29,7 @@
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
              sources  this listing's source_findings rows (M45; the helper's). null or not given: not known
-       code    'M1' … 'M35'
+       code    'M1' … 'M47'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
                M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>)
@@ -170,6 +170,8 @@
           change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
           With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
+     M47  Its Asana project can't be read (2027-01-01): Asana says a live development's linked project is deleted (404) or won't open it for us (403);
+          ctx.lost 'deleted' | 'shut', from helper/asana/read.js devsLost. Alone, with no M12 or M13 beside it. Values { lost }. fixAt Matt. Key M47.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -913,8 +915,12 @@
     return kept;
   }
 
-  /* ---------- a development (M12, M13) ---------- */
+  /* ---------- a development (M12, M13, M47) ---------- */
   function checkDev(dev, ctx) {
+    if (ctx.lost) return [{ code: 'M47', key: 'M47', text: ctx.lost === 'deleted'
+      ? 'The Asana project linked to this development has been deleted, so its steps here are from before that. Put the project back from Asana\'s trash, or link the development to the right one.'
+      : 'The workspace can\'t open the Asana project linked to this development any more, so its steps here are old. Share the project with Matt again, or link the development to the right one.',
+      values: { lost: ctx.lost }, fixAt: 'Matt', who: [], since: null }];   // said alone: nothing can be ticked off in a project nobody can open
     var tasks = (ctx.asana && ctx.asana.tasks) || [], now = today(ctx.now), out = [];
     var early = (ctx.asana && ctx.asana.early) || (dev.next_milestone && dev.next_milestone.early) || [];
     var earlyGid = {};
@@ -1061,6 +1067,7 @@
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The listing\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
+    M47: 'The Asana project linked to a development was deleted, or isn\'t shared with Matt any more. Put it back or share it again, or link the development to the right project.',
     M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };
 

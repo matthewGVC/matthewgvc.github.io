@@ -346,7 +346,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     o = await open(browser, { pipeline: PIPE.map(r => Object.assign({}, r, { read_at: ISO(-3) })) });
     await o.page.waitForFunction(() => window.__ndOut);
     check('stalled read (newest read over two days old): one muted line with the date, and no line says how fresh it is', await o.page.evaluate(() => [[...document.querySelectorAll('.nd-stall:not(.nd-fed)')].map(x => x.textContent), document.querySelectorAll('.nd-fresh').length, document.querySelectorAll('.nd-pl').length]),
-      [['The pipeline list hasn\'t been read since ' + (d => +d.slice(8, 10) + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1])(ISO(-3))], 0, 5]);
+      [['The pipeline list hasn\'t been read since ' + (d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8, 10))(ISO(-3))], 0, 5]);
     await o.ctx.close();
     o = await open(browser, { pipeFail: true });
     await o.page.waitForFunction(() => window.__ndOut);

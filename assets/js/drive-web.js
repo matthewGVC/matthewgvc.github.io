@@ -165,9 +165,22 @@
   }
   var top = null;
   function root() {
-    top = top || dirHandle('Shared drives', '', function () {
+    if (top) return Promise.resolve(top);
+    var t = dirHandle('Shared drives', '', function () {
       return drives().then(function (ds) { return ds.map(function (d) { return folderOf({ id: d.id, name: d.name }, d.name, d.id); }); });
     });
+    // Google lists only the drives this person is on. A drive that isn't there is one they can't open, never a folder that moved;
+    // and it is asked again next time, since somebody may have added them
+    var open = t.getDirectoryHandle;
+    t.getDirectoryHandle = function (n) {
+      return open(n).catch(function (e) {
+        if (!e || e.name !== 'NotFoundError') throw e;
+        if (top === t) top = null;
+        var no = new Error(global.GVC_MARKETS ? global.GVC_MARKETS.driveAccess(n) : 'You don\'t have access to the shared drive this folder is in.');
+        no.name = 'NoDriveError'; throw no;
+      });
+    };
+    top = t;
     return Promise.resolve(top);
   }
 

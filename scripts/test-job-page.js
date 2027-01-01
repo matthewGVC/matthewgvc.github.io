@@ -180,6 +180,7 @@ const FAKE_DRIVE = `(function () {
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.noDrive) { var no = new Error(window.GVC_MARKETS.driveAccess(cfg.noDrive)); no.name = 'NoDriveError'; return Promise.reject(no); }
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
@@ -5326,6 +5327,15 @@ function part(n) {
   await y.ctx.close();
 
   // folder names Drive allows and a path can't hold
+  for (const [role, who, cards] of [['ops', { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC' }, ['#phBody', '#folderBody']], ['team', { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC' }, ['#phBody']]]) {
+    const q = await open(browser, { path: LISTING, drive: { web: true, noDrive: 'GVC - New York' }, members: [who], phone: role === 'team' });
+    await q.page.waitForSelector('#phBody .fmsg', { state: 'attached' });
+    const SAYS = 'You don\'t have access to the shared drive this folder is in (New York). Ayuen Gai can add you.';
+    check('not on the shared drive, ' + role + ': each card that reads the folder says so and who can add them, never that it moved or is empty',
+      [await q.page.evaluate(c => c.map(s => { const e = document.querySelector(s + ' .fmsg'); return e && e.textContent; }), cards), /renamed or moved|No photos/i.test(await q.page.$eval('main', e => e.innerText)), q.errors], [cards.map(() => SAYS), false, []]);
+    if (process.env.SHOTS) await q.page.locator('#phBody').screenshot({ path: process.env.SHOTS + '/no-drive-' + role + '.png' }).catch(() => {});
+    await q.ctx.close();
+  }
   const o = await shown({ drive: { files: true, web: true, odd: true } }), n = o.page;
   await press(n, 'Photos');
   const at = i => n.$$eval(dir('Photos') + ' > .tri > details', (e, i) => { const d = e[i]; d.querySelector('summary').click(); return new Promise(ok => setTimeout(() => ok([d.querySelector('.x').textContent, [...d.querySelectorAll('.ff-n')].map(x => x.textContent).join(), (d.querySelector('.troff') || {}).textContent || '']), 80)); }, i);

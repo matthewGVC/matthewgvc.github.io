@@ -7,6 +7,7 @@
      BASE=http://127.0.0.1:8096 node scripts/test-job-page.js
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 
 const { chromium } = require('playwright');
 const SJ = require('../assets/js/sheet-job.js');

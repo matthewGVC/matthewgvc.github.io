@@ -128,7 +128,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('only where it is switched on', await t.page.$$eval('.nd-go', x => x.map(a => a.getAttribute('href')).sort()), ['../start-development/?line=7701', '../start-development/?line=7702', '../start-development/?line=7703']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/', swAt: ago(16 * 60000) });
-  check('the desktop app quiet: the way to the form stays, and the form says why nothing can be started', await vis(t.page, '#ndStart'), true);
+  check('the desktop app quiet: the way to the form stays', await vis(t.page, '#ndStart'), true);
   await t.ctx.close();
 
   /* ---------- the form ---------- */

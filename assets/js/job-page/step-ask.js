@@ -63,7 +63,7 @@
     if (t.completed) { if (st.undoing === t.gid && standing(ctx, t.gid)) return ''; var u = undoable(t.gid); return u ? line('Marked done here' + (u.asked_by ? ' by ' + ctx.esc(u.asked_by) : ''), undoBtn(ctx, u)) + standing(ctx, t.gid) : standing(ctx, t.gid); }
     if (st.open !== t.gid) return standing(ctx, t.gid);
     return '<div class="st-line" role="group" tabindex="-1" data-step-q="' + ctx.esc(t.gid) + '" aria-label="Mark this done"><span>Mark this done in Asana? Its person and anyone following it may get a notice.</span>' +
-      '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.busy || st.away || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
+      '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.away ? ' disabled aria-describedby="dvAway"' : st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' + (st.msg[t.gid] ? standing(ctx, t.gid) : '');
   }
   function said(ctx) {

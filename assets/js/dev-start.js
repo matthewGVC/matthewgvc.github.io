@@ -105,8 +105,10 @@
   /* a date that may be right, but whose year looks like a slip, is asked about once; '' = send it.  memo: an object the form keeps for that step or line alone;  days: [[label, day], ...];
      go: the button's words, pressed again to say yes. A held Enter (its first repeat can take a second), or a double click, is not a yes.
      The form clears memo.key as the date is typed in or it is cancelled, so the same day is asked about again */
+  /* last year's date, more than two months back: in a new year, most often a day still to come typed with the old year */
+  function oldYear(d, today) { return !!day(d) && d.slice(0, 4) < today.slice(0, 4) && Date.parse(today) - Date.parse(d) > 60 * 864e5; }
   function yearFirst(memo, kind, days, today, go) {
-    var FX = global.GVC_ASANA_FIX, key = JSON.stringify(days), odd = days.filter(function (x) { return x[1] && FX.yearOdd(kind, x[1], today); }), t = Date.now();
+    var FX = global.GVC_ASANA_FIX, key = JSON.stringify(days), odd = days.filter(function (x) { return x[1] && (FX.yearOdd(kind, x[1], today) || oldYear(x[1], today)); }), t = Date.now();
     if (!odd.length) { memo.key = null; return ''; }
     if (memo.key === key && t - memo.at >= 1100) { memo.key = null; return ''; }   // one yes, one save
     memo.key = key; memo.at = t;

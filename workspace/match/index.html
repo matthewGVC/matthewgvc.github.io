@@ -202,6 +202,7 @@
 <script src="../../assets/js/photo.js"></script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/folder-request.js"></script>
+<script src="../../assets/js/folder-ask.js"></script>
 <script src="../../assets/js/skeleton.js"></script>
 <script src="../../assets/js/sheet.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
@@ -535,8 +536,11 @@
         busy = false;
         // already asked (one open ask per place): show where that one stands, or why none of this listing's is open
         if (e.status === 409) return load().then(function () {
-          var rq = (data.folders || {})[id], off = rq && FR.lapsed(rq), at = $('groups').querySelector('.mline[data-id="' + CSS.escape(id) + '"][data-key="M35"] .msg');
-          if (at && (off || !rq || (rq.status !== 'waiting' && rq.status !== 'working'))) at.textContent = off ? FR.STILL_OFF : FR.ANOTHER;
+          var rq = (data.folders || {})[id], off = rq && FR.lapsed(rq), ours = rq && (rq.status === 'waiting' || rq.status === 'working');
+          return off || ours ? [off, ours] : GVC_FOLDER_ASK.find({ market: row.market, address: v.address, unit: v.unit, town: v.town }).then(function (x) { return [x && x.lapsed, false]; });   // the home's other listing's
+        }).then(function (s) {
+          var at = $('groups').querySelector('.mline[data-id="' + CSS.escape(id) + '"][data-key="M35"] .msg');
+          if (at && (s[0] || !s[1])) at.textContent = s[0] ? FR.STILL_OFF : FR.ANOTHER;
         });
         msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the owner, admins and ops managers can make a folder.' : e.message;
         li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });

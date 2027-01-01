@@ -135,7 +135,8 @@
         return find({ propertyId: row.property_id }).then(function (q) {
           if (q && q.lapsed) throw new Error(FR().STILL_OFF);
           if (open(q) && q.fresh_folder === true) return { req: q, joined: true };
-          throw new Error(FR().ANOTHER);
+          if (open(q)) throw new Error(FR().ANOTHER);
+          return find({ market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (x) { throw new Error(x && x.lapsed ? FR().STILL_OFF : FR().ANOTHER); });   // the home's other listing's
         });
       }
       var home = { market: row.market, address: row.address, unit: row.unit, town: row.town };

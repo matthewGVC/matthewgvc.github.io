@@ -1282,7 +1282,8 @@ function part(n) {
       check('M35 certain, request ' + status + ': "being made for you" only while it is true', /being made for you/.test(l35.text), status === 'waiting' || status === 'working');
       await tf.ctx.close();
     }
-    for (const [what, reqs, want] of [['one of its own that ran out of time', [{ id: 'f1', property_id: 'p2', status: 'waiting', asked_at: iso(NOW - 3 * 864e5) }], /computer is still off, or only just back on/], ['the other listing\'s at this home', [], /Another folder is being made for this address/]]) {
+    for (const [what, reqs, want] of [['one of its own that ran out of time', [{ id: 'f1', property_id: 'p2', status: 'waiting', asked_at: iso(NOW - 3 * 864e5) }], /computer is still off, or only just back on/], ['the other listing\'s at this home', [], /Another folder is being made for this address/],
+      ['the other listing\'s, which ran out of time', [{ id: 'f9', property_id: 'p9', market: 'NYC', address: '20 Sample Ave', unit: '7B', town: null, status: 'waiting', asked_at: iso(NOW - 3 * 864e5) }], /computer is still off, or only just back on/]]) {
       tf = await open(browser, { path: '/workspace/match/', rows: m35Rows(reqs) });
       await tf.page.route(/folder_requests/, r => r.request().method() === 'POST' ? r.fulfill({ status: 409, contentType: 'application/json', body: '{"code":"23505","message":"duplicate key"}' }) : r.fallback());
       await tf.page.click('#groups [data-make]'); await tf.page.waitForTimeout(600);

@@ -340,7 +340,7 @@ async function open(browser, opts) {
       if (table === 'folder_requests') {   // 0033: Make its folder; an open ask for the same job is refused (one open ask per place)
         const body = JSON.parse(r.request().postData() || '{}'); delete body.id;
         T.folder_requests = T.folder_requests || [];
-        if (T.folder_requests.some(x => x.property_id === body.property_id && /waiting|working/.test(x.status))) {
+        if (T.folder_requests.some(x => (x.property_id === body.property_id || (x.address && x.address === body.address && x.unit === body.unit)) && /waiting|working/.test(x.status))) {
           return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: '23505', message: 'duplicate key' }) });
         }
         const row = Object.assign({ id: 'fq' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
@@ -4547,9 +4547,11 @@ function part(n) {
     await p.waitForSelector('[data-fstate="failed"]');
     check('fresh folder: a fresh ask that failed says why and keeps its button', [await text(p, '[data-fstate]'), await text(p, '[data-fnote]'), await btn(), await p.$('#fmkGo')], ['Not made', 'A piece is being made.', 'Start a fresh folder inside it', null]);
     await t.ctx.close();
-    for (const [what, mine, want] of [['a plain ask', false, [null, 'Another folder is being made for this address. Try again in a few minutes.']], ['a fresh one', true, ['Making a fresh folder. You can leave this page; it carries on.', null]]]) {
+    for (const [what, mine, want, other] of [['a plain ask', false, [null, 'Another folder is being made for this address. Try again in a few minutes.']], ['a fresh one', true, ['Making a fresh folder. You can leave this page; it carries on.', null]],
+      ['the home\'s other listing', false, [null, 'Another folder is being made for this address. Try again in a few minutes.'], { property_id: 'p8', market: 'NYC', address: '30 First Ave', unit: '2C', town: null }],
+      ['the home\'s other listing, whose ask ran out of time', false, [null, 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.'], { property_id: 'p8', market: 'NYC', address: '30 First Ave', unit: '2C', town: null, asked_at: iso(NOW - 3 * 864e5) }]]) {
       await at();
-      t.T.folder_requests = [{ id: 'q2', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {}, fresh_folder: mine }];
+      t.T.folder_requests = [Object.assign({ id: 'q2', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {}, fresh_folder: mine }, other)];
       await p.click('#fmkFresh'); await p.click('#fmkYes'); await p.waitForSelector('#folderMake .fmsg, [data-fstate]');
       check('fresh folder: a 409 from ' + what, [await text(p, '[data-fstate]').catch(() => null), await text(p, '#folderMake .fmsg').catch(() => null)], want);
       check('fresh folder: focus goes to ' + (mine ? 'where it stands' : 'the refusal'), await focus(), mine ? 'waiting' : 'fmsg');

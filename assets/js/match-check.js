@@ -24,7 +24,7 @@
              deListings  de_listings rows (M19; the helper passes them, the page
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
-             devs     dev_projects rows (M29; the helper's)
+             devs     dev_projects rows (M29; the helper's). deListings and devs null: couldn't be read, so stored M19 and M29 lines stay
              unitSeen when Elliman last showed a building's unit, by any of its numbers (M44; helper/match-store.js); not given for every other job
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
@@ -525,6 +525,9 @@
     /* M19 is listed first */
     var same = sameListing(job, ctx.deListings, stage);
     same.forEach(function (m) { add('M19', m.key, m.text, m.values, 'Matt'); });
+    /* a table that couldn't be read (null, never just not given) clears nothing: the lines already there stay */
+    var keep = function (code) { (prev.list || []).forEach(function (m) { if (m.code === code) add(code, m.key, m.text, m.values, m.fixAt); }); };
+    if (ctx.deListings === null && CLOSED.indexOf(stage) === -1) keep('M19');
     /* a grace from a date, else from the day first found (tune-up B1) */
     var graced = function (code, key, sinceDay, grace, textSince, textNoDate, values, fixAt) {
       if (sinceDay) { if (days(sinceDay, now) > grace) add(code, key, textSince, values, fixAt, sinceDay); return; }
@@ -763,6 +766,7 @@
       add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so it shows twice. Ask Matt to make them one.',
         { dev: d.id, label: d.label || null }, 'Matt');
     });
+    if (ctx.devs === null && stage !== 'Archived') keep('M29');
 
     if (a) {
       /* M10: no Listing Status, no address, no Listing Date once Live */

@@ -32,7 +32,7 @@ begin
   -- still being built on a live development: sent by name only, to tell the page which houses are done and which aren't. The page's foldHomes decides
   select coalesce(array_agg(h.id) filter (where h.listed), '{}'), coalesce(array_agg(h.id) filter (where not h.listed and (h.done or h.live)), '{}')
     into v_listed, v_named
-    from (select p.id, p.stage in ('Sold', 'Rented') as done, d.archived_at is null and d.status = 'active' as live,
+    from (select p.id, p.stage in ('Sold', 'Rented') as done, d.market = p_market and d.archived_at is null and d.status = 'active' as live,   -- as v_devs picks them
                  p.stage in ('Live', 'Accepted offer', 'In contract')
                    or (p.stage = 'Prep' and btrim(coalesce(p.asana ->> 'section', '')) <> '' and p.asana ->> 'section' !~* 'TJ New Dev') as listed
             from public.properties p

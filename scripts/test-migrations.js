@@ -4216,7 +4216,7 @@ const UNCONFIRMED = ['tvfake'];
     await home('blank-a', built, 'Prep', '');
     const again = await dev('again', { homes: 2 }), idle = await dev('idle', { homes: 1 }, 'dormant'), block = await dev('block', { kind: 'multi' });
     await home('again-a', again, 'Live', 'Active', { unit: 'House 1' }); await home('again-b', again, 'Rented', 'Complete', { unit: 'House 2' }); await home('again-c', again, 'Prep', TJ, { unit: 'House 2' });
-    await home('idle-a', idle, 'Prep', TJ); const bu = await home('block-a', block, 'Live', 'Active'); await home('block-b', block, 'Live', 'Active', { unit: '2' }); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [bu, block]);
+    await home('idle-a', idle, 'Prep', TJ); const nowhere = await dev('nowhere', { homes: 1 }); await db.query('update public.dev_projects set market = null where id = $1', [nowhere]); await home('nowhere-a', nowhere, 'Prep', TJ); const bu = await home('block-a', block, 'Live', 'Active'); await home('block-b', block, 'Live', 'Active', { unit: '2' }); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [bu, block]);
     const lh = await home('loose-a', null, 'Prep', TJ); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [lh, loose]);
     const read = async () => {
       const b = (await as('tv', `select public.tv_board('NJ') r`)).rows[0].r, jobs = WS.buildJobs({ properties: b.properties, pitches: b.pitches, devProjects: b.devProjects }, TODAY), m = REEL.model(b, jobs, TODAY), mine = l => l.filter(x => /^79/.test(x.name)).map(x => x.name.replace(/^79[ -]/, '')).sort();

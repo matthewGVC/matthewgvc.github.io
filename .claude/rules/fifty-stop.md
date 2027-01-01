@@ -10,7 +10,9 @@ paths:
 refuses a write with no `tells`. So a new write to Asana, or a new email, has to say who is asking, or it never goes.
 
 - **How many:** the followers of the task, the most it could tell (nobody has proved which changes make Asana tell a follower). A project's: its members. A date on a step adds the
-  followers of the steps waiting on it. A new listing, and any move out of the Graveyard or forward, adds 20 for the checklist Asana's rules make.
+  followers of the steps waiting on it. A move into In Prep to List adds 38 for the checklist Asana's rules make
+  (New York's: 20 steps, 5 more people on the photo step, 13 smaller steps under them; New Jersey's comes to 34), a new listing 45 (the same and the 7 people put on it), and any other move but the
+  Graveyard's 20 (14 steps were the most seen). Read in Asana 2027-01-01: if a rule there changes, count it again (`STEPS`, `PREP`, `NEW`).
 - **A person's press** (`press`) never waits for the hour. One that could tell more than 50 is refused, in words the page shows, before anything is sent.
 - **The app's own work** (`app`): the name fix, the nightly scan's folders, the folder step's tick, the Sunday emails. Together they share 50 in any hour. Over that they all stop, and
   stay stopped until Matt presses **Start them again** on the Errors page. He is emailed once. What waits is kept, and nothing is marked failed or

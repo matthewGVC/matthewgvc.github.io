@@ -48,6 +48,7 @@
                                     knows (a page then says only what may happen)
                                       prepSteps   a listing that enters In Prep to List gets a checklist (NYC, NJ), while its Exclusive Date is empty
                                       prepEmails  that checklist emails the team
+                                      prepTells   who its steps were given to or added (read in Asana 2027-01-01 from its run of 2026-10-19), for the words before a press: prepWho(market)
                                       quietOff    a listing that enters the Graveyard emails nobody
                                       openStepsOnly  a second checklist is warned of only while the first has open steps (NYC)
                                       quietPrep   a listing that goes from Active back to In Prep to List, with its Exclusive Date filled, emails
@@ -93,7 +94,7 @@
       // a resale is filed under its town's folder (a rental goes under Rentals with no town)
       needsTownFolder: true, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, piedATerre: false, listedEmailNoFile: false, devHousesOnResale: true, townMatters: true, oneHouseStages: true, pointPerson: false,
-      asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true, moveAdds: { 'go-active': 'Asana adds its Just Listed steps and may email people.' } },   // its checklist is for the list side
+      asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true, prepTells: 'James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt', moveAdds: { 'go-active': 'Asana adds its Just Listed steps and may email people.' } },   // its checklist is for the list side
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida', addsPeople: 'James Huber',
@@ -132,6 +133,7 @@
     if (steps !== true || f[X] === undefined) return 'unread';
     return String(f[X] === null ? '' : f[X]).trim() ? 'ok' : 'blank';
   }
+  function prepWho(code) { var a = BY[code] && BY[code].asana; return a && a.prepTells ? a.prepTells + ' and anyone following the task' : 'people'; }
   function asanaAdds(row, stage) {
     var code = row && row.market, f = (row && row.asana && row.asana.fields) || {};
     if (stage !== 'Prep') return false;
@@ -153,7 +155,7 @@
     var adds = asanaAdds({ market: code, side: 'list', kind: type === 'rental' ? 'rental' : 'sale', asana: { fields: { '🗓️ Exclusive Date': '' } } }, 'Prep'), wait = ' It takes a few minutes.';
     if (adds && asanaRule(code, 'prepEmails')) return { before: 'Asana will email your teammates on the listing\'s checklist.' + wait, after: 'The checklist is in Asana and your teammates have been emailed.' };
     if (adds === false) return { before: 'Asana adds the ' + BY[code].name + ' team to the task, and they may be emailed. It also adds one step for its picture.' + wait, after: '' };
-    return { before: 'Asana ' + (adds ? 'adds its checklist and may email people.' : 'may add its checklist and email people.') + wait, after: '' };
+    return { before: 'Asana ' + (adds ? 'adds its checklist and may email ' + prepWho(code) + '.' : 'may add its checklist and email people.') + wait, after: '' };
   }
   function pitchWords(code) {
     var add = 'Asana adds teammates to the task, and they may be emailed.', wait = ' It takes a few minutes.';
@@ -171,7 +173,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, moveWords: moveWords, pitchWords: pitchWords,
+    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, prepWho: prepWho, moveWords: moveWords, pitchWords: pitchWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

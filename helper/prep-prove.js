@@ -261,7 +261,7 @@ async function main(argv, deps) {
   if (!d.call) {
     const cfg = require('./config.js').loadConfig();
     home = home || cfg.home || require('./config.js').home();
-    call = require('./notices.js').proof(AW.stageCaller(cfg), cfg, 'a proof by hand', { writes: 3, extra: 20 });
+    call = require('./notices.js').proof(AW.stageCaller(cfg), cfg, 'a proof by hand', { writes: 3, extra: require('./notices.js').PREP });
   }
   return prove({ call, home, helperUp: d.helperUp || (() => require('./backfill.js').helperAnswering()), say: d.say, sleep: d.sleep, now: d.now });
 }

@@ -2890,6 +2890,10 @@ function part(n) {
     const Y = plus(-3), T5 = plus(20), T9 = plus(40);
     check('fix here: M9, a new end date', await go({ list: [L('M9', { expires: Y })], days: { exclusiveOn: '2026-01-05', exclusiveExpiresOn: Y } }, 'M9', date(0, T9)),
       [['', ['New end date [date]'], 'Save to Asana', true], P1({ exclusiveExpiresOn: { from: Y, to: T9 } }), SAVING]);
+    check('fix here: M15, a new est. listing day, over the passed one', await go({ list: [L('M15', { estListingOn: Y })], days: { estListingOn: Y } }, 'M15', date(0, T9)),
+      [['', ['New est. listing date [date]'], 'Save to Asana', true], P1({ estListingOn: { from: Y, to: T9 } }), SAVING]);
+    { const r = await go({ list: [L('M15', { estListingOn: Y })], days: { estListingOn: Y } }, 'M15', date(0, plus(-1))), t = await go({ list: [L('M15', { estListingOn: Y })], days: { estListingOn: Y } }, 'M15', date(0, plus(0)));
+      check('fix here: M15, a day that has passed too is not sent; today is', [r[1].length, t[1].length], [0, 1]); }
     check('fix here: M27 the same', (await go({ list: [L('M27', { expires: T5 })], days: { exclusiveExpiresOn: T5 } }, 'M27', date(0, T9)))[1], P1({ exclusiveExpiresOn: { from: T5, to: T9 } }));
     check('fix here: M34, two choices, nothing picked; typing the day picks it', await go({ list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34', date(1, T5)),
       [['', ['It closed on [date]', 'New expected closing [date]'], 'Save to Asana', true], P1({ ccOn: { from: Y, to: T5 } }), SAVING]);
@@ -3011,7 +3015,7 @@ function part(n) {
     await t.ctx.close();
 
     /* the lines and people without it */
-    const NONE = ['M1', 'M2', 'M14', 'M28', 'M3', 'M4', 'M22', 'M11', 'M17', 'M30', 'M31', 'M32', 'M10', 'M15', 'M21'].map(c => L(c, {})).concat([L('M7', { paste: 'https://drive.google.com/x' }, { key: 'M7:drive' })]);
+    const NONE = ['M1', 'M2', 'M14', 'M28', 'M3', 'M4', 'M22', 'M11', 'M17', 'M30', 'M31', 'M32', 'M10', 'M21'].map(c => L(c, {})).concat([L('M7', { paste: 'https://drive.google.com/x' }, { key: 'M7:drive' })]);
     t = await see({ list: NONE });
     check('fix here: no button on the lines it can\'t answer', [await has(t.page, '[data-here]'), await has(t.page, '#groups .mline') > 10], [0, true]); await t.ctx.close();
     const n = async (o, extra) => { const x = await see(Object.assign({}, M9, o), extra); const v = await has(x.page, '[data-here]') + (await has(x.page, '.fxs')); await x.ctx.close(); return v; };

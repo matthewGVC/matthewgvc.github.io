@@ -746,6 +746,18 @@ check('a one-house development that is a possible return keeps its house as its 
   const undated = W.buildJobs({ properties: [deal({ milestones: { pitchedOn: { on: '2026-06-01' } } })],
     pitches: [{ id: 'q8', slug: 'q8', label: 'Q8', outcome: 'won', won_property_id: 'x1', pitched_on: null }], devProjects: [], changes: [] }, TODAY)[0];
   check('a won pitch with no date leaves the deal\'s own pitch date', undated.pitchedOn, '2026-06-01');
+  /* the old pitches row's day counts only where the listing's task has no Pitch field at all: the three places that read it */
+  { const won = (fields, ms, changes) => W.buildJobs({ properties: [deal({ asana: fields ? { fields } : undefined, milestones: ms || {} })],
+      pitches: [{ id: 'q7', slug: 'q7', label: 'Q7', outcome: 'won', won_property_id: 'x1', pitched_on: '2026-06-08' }], devProjects: [], changes: changes || [] }, TODAY)[0];
+    const MOVE = [{ property_id: 'x1', field: 'stage', old_value: 'Pitch', new_value: 'Live', at: '2026-09-01T16:00:00Z' }];
+    const look = j => [j.pitchedOn, j.bars.filter(b => b.s === 'pitch').map(b => [b.from, b.to])];
+    check('old pitch row, a task with no Pitch field: its day is used, on the bar too', [look(won({}, {}, MOVE)), look(won(undefined, { pitchedOn: { on: '2026-07-01' } }, MOVE))],
+      Array(2).fill(['2026-06-08', [['2026-06-08', '2026-09-01']]]));
+    check('old pitch row, a task whose Pitch field is filled: Asana\'s day, on the bar too', look(won({ '🗓️ Pitch': '2026-07-01' }, { pitchedOn: { on: '2026-07-01' } }, MOVE)), ['2026-07-01', [['2026-07-01', '2026-09-01']]]);
+    check('old pitch row, a task whose Pitch field was cleared: no pitch day and no bar', look(won({ '🗓️ Pitch': null }, {}, MOVE)), [null, []]);
+    check('...and no move to end a bar that is not there', won({ '🗓️ Pitch': null }, {}, MOVE).bars.map(b => [b.s, b.from]), [['live', '2026-09-01']]);
+    const at = (fields) => W.buildJobs({ properties: [deal({ stage: 'Pitch', asana: { fields }, milestones: {} })], pitches: [{ id: 'q7', slug: 'q7', label: 'Q7', outcome: 'won', won_property_id: 'x1', pitched_on: '2026-06-08' }], devProjects: [], changes: [] }, TODAY)[0].done.Pitch || null;
+    check('old pitch row: the Pitch step\'s day follows the same rule', [at({}), at({ '🗓️ Pitch': null })], ['2026-06-08', null]); }
   check('a Pitch deal has steps and no Link folder flag', [lead.steps[0], lead.stageIdx, lead.flags, lead.chip], ['Pitch', 0, [], 'pre']);
   const withErr = one({ stage: 'Pitch', match: { list: [{ code: 'M6', key: 'M6', text: 'No folder.' }], dismissed: {} } });
   const oldPitch = W.buildJobs({ properties: [], pitches: [{ id: 'q9', slug: 'q9', label: 'Q9', market: 'NJ', outcome: 'open' }], devProjects: [], changes: [] }, TODAY)[0];

@@ -72,6 +72,8 @@
        "Check Asana" (nobody knows what was written: a POST that may have landed, any later failure of a row whose move landed).
    helper/stage-prove.js, helper/back-prove.js and helper/prep-prove.js (the proofs on the test listing) are the only other callers of writeStage.
 
+   A listing's street and unit ("Fix the address", field 'name') are helper/address-write.js's: this file only queues, starts and says them.
+
    Start a listing (R6, migration 0044; docs/superpowers/plans/2026-12-18-2300-r6-born-in-the-workspace.md). This file holds the ONE
    place the desktop app creates anything in Asana: a listing's task, made only for a request the person asked for on the Start a
    listing page, only while the switch below says on for that request's market.
@@ -98,7 +100,7 @@
        The proof, helper/start-prove.js, runs createListingTask in a private project of its own and makes at most one task a run.
 
    A listing's dates, zip and Elliman link (R9, migration 0051's ask_fix; docs/superpowers/plans/2026-12-21-2330-r9-dates-and-fixes-to-asana.md):
-   a row whose field is 'fix' holds { "<key>": { "from", "to" } } for up to six fields of ONE listing (the keys, their Asana fields and every
+   a row whose field is 'fix' holds { "<key>": { "from", "to" } } for fields of ONE listing (the keys, their Asana fields and every
    sentence are assets/js/asana-fix.js). All of them go in one PUT of custom_fields and nothing else: no comment, follower, status, section.
      - The switch is fix-write.json in the desktop app's home, { "on": true, "markets": ["NYC"] }, read strictly before each row; off by default (no code
        makes it). Its word ('on:NYC' or 'off') goes to sync_state (kind 'fix-write') at most once a minute; the pages and ask_fix need it.
@@ -149,6 +151,8 @@ const STEP = FIX.STEP;
 const MK = require('../assets/js/markets.js');
 const GP = require('../assets/js/places.js');
 const ADDR = require('../assets/js/address-aliases.js');
+const AF = require('../assets/js/address-fix.js');
+const AD = require('./address-write.js');
 const { findField, valueOf, keptFields } = require('./asana/allow.js');
 
 /* the value as Asana takes it, by the field's type */
@@ -194,7 +198,7 @@ function asanaCall(o) {
   const sleep = o.sleep || (ms => new Promise(r => setTimeout(r, ms)));
   const attempts = o.tries > 0 ? o.tries : 4, maxWait = o.maxWait >= 0 ? o.maxWait : 30, clock = o.clock || Date.now;
   const err = (message, status, extra) => Object.assign(new Error(message), status === undefined ? {} : { status }, extra || {});
-  const made = tells => { const call = async (method, path, body, until, again) => {
+  const made = tells => { const call = async (method, path, body, until, again, whole) => {
     // never more than 50 told at once (notices.js): every write says who is asking, and is counted before anything is sent
     if (method !== 'GET') {
       if (!tells) throw NT.NOBODY();
@@ -223,7 +227,8 @@ function asanaCall(o) {
     if (r.status === 401 || r.status === 403) throw err('Asana refused the helper\'s token for this task', r.status);
     if (r.status === 404) throw err('The Asana task is gone', 404);
     if (!r.ok) throw err('Asana answered ' + r.status, r.status);
-    return (await r.json()).data;
+    const j = await r.json();
+    return whole ? j : j.data;   // `whole`: a paged list's next_page with it
   }; call.telling = made; return call; };
   return made(o.tells);
 }
@@ -352,7 +357,7 @@ const anyStageOn = sw => !!sw && (sw.on === true || MORE_MARKETS.some(m => stage
 function stageSwitchFile(home) { return path.join(home || require('./config.js').home(), 'stage-write.json'); }
 function stageWord(sw) { return sw && sw.on === true ? (sw.back === true ? 'on+back' : 'on') : 'off'; }
 /* the queue's read: only the workspace's field edits, stage rows only while the stage switch is on in some market (each is then held to its own), fix rows (R9) only while theirs is */
-function queueFilter(sw, fix, step) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : [], step && step.on === true ? [STEP.FIELD] : []).join(',') + ')'; }
+function queueFilter(sw, fix, step, name) { return 'field=in.(' + WORKSPACE_KEYS.concat(anyStageOn(sw) ? ['stage'] : [], fix && fix.on === true ? [FIX.FIELD] : [], step && step.on === true ? [STEP.FIELD] : [], name && name.on === true ? [AF.FIELD] : []).join(',') + ')'; }
 
 /* every reason a stage row can store. The job page shows it after "Asana could not be updated: ", so each starts
    lower-case (or with "Asana"), ends without a full stop and uses no word of the workspace's insides. The page reads
@@ -887,12 +892,26 @@ async function writeWaiting(o) {
   if (!idle) try { failed += await failOldStepRows(db, clock()); } catch (e) { /* as above */ }
   const stepSw = readStepSwitch(fixFile);
   await sayStepSwitch(db, stepSw, clock(), o.stepState || STEP_STATE);
-  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw)].concat(await NT.holding(db) ? [NT_PEOPLE] : []) });
+  // a listing's address (address-write.js): old rows failed and half-done ones looked at whatever the switch says; then its word
+  if (!idle) try {
+    failed += await AD.failOldNameRows(db, clock());
+    const h = await AD.finishHalfDoneNames(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED, sent });
+    done += h.done; failed += h.failed;
+  } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
+  const nameSw = AD.readNameSwitch(fixFile);
+  await AD.sayNameSwitch(db, nameSw, clock(), o.nameState || AD.STATE);
+  const rows = idle ? [] : await db.select('asana_writes', { status: 'waiting' }, '*', { order: 'asked_at.asc', limit: BATCH, where: [queueFilter(sw, fixSw, stepSw, nameSw)].concat(await NT.holding(db) ? [NT_PEOPLE] : []) });
   // who is asking (notices.js): the fields a person saved in one go are one press; the app's own row may have to wait
   const same = (a, b) => a.task_gid === b.task_gid && a.asked_at === b.asked_at && a.asked_by === b.asked_by && a.field !== 'stage' && b.field !== 'stage', presses = [];
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
   const askingFor = async w => {
     if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: { graveyard: 0, 'in prep to list': NT.PREP }[(MOVES.of(w.value) || {}).section] ?? NT.STEPS });   // Asana adds nothing in the Graveyard, and its longest checklist in In Prep to List
+    // a Listed date changed (0086): Asana's Just Listed steps may tell people on top of the task's followers. Null: the listing can't be read, so it waits
+    const l = w.field === FIX.FIELD && w.value && w.value.listedOn;
+    if (l && l.from !== l.to) {
+      let p; try { p = ((await db.select('properties', { id: w.property_id }, 'id,market,asana', { limit: 1 })) || [])[0]; } catch (e) { return null; }
+      return NT.press('a change', { extra: MK.listedSteps(p) });
+    }
     let p = presses.find(x => same(x.w, w));
     if (!p) {
       const more = rows.length < BATCH ? rows : (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 }).catch(() => [])).concat(w);   // the batch may have cut it in two
@@ -918,7 +937,16 @@ async function writeWaiting(o) {
       }
     }
     const tells = await askingFor(w);
+    if (!tells) continue;
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
+    if (w.field === AF.FIELD) {
+      const now_ = AD.readNameSwitch(fixFile);   // read again before each row
+      if (!now_.on) continue;
+      const got = await AD.runNameRow(w, { db, call: NT.telling(fixCall, tells), clock, sw: now_, listings: listingsOf(o.cfg), sent, log: o.log || console.log, fullReason,
+        countFile: path.join(home || require('./config.js').home(), 'name-write-count.json') });
+      if (got === 'done') done++; else if (got === 'failed') failed++;
+      continue;
+    }
     if (isFix) {
       const now_ = readFixSwitch(fixFile);   // read again before each row
       if (!now_.on) continue;
@@ -1150,7 +1178,7 @@ function fixParts(w, task) {
     return { k, field, from: v[k].from, to: v[k].to, now: valueOf(field) };
   });
 }
-/* what goes to Asana for one key. Clearing is allowed for the four deal dates only */
+/* what goes to Asana for one key. Clearing is allowed only where asana-fix.js says so (every date but the exclusive's two) */
 function fixValue(p) {
   if (p.to !== null && p.to !== undefined && p.to !== '') return toSend(p.field, p.to);
   if (!FIX.TABLE[p.k].clear) throw stop('Asana\'s ' + p.field.name + ' can not be cleared from here', FIX_SAY.no);

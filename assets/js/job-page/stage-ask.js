@@ -175,7 +175,6 @@
   };
   var JUST_DONE = 'This listing was just moved. Check Asana, and try again in ten minutes if it still looks wrong.';   // ask_stage's busy for a loud move the page did not know about
   var TRY_STAGES = ['Prep', 'Live', 'Off market'];   // the stages Try again is drawn for after a failed take-off (ask_stage's retry door)
-  var NOT_SENT = 'The change did not go through. Try again.';
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
@@ -381,7 +380,12 @@
   }
   /* ---------- the day a forward move happened ---------- */
   function today() { return global.GVC_ASANA_FIX.nyDay(now()); }
-  function heldDay(ctx, name) { var v = ((ctx.row.asana && ctx.row.asana.fields) || {})[name]; return v ? String(v).slice(0, 10) : null; }
+  /* Asana's day in that field, as the person sees it: our own save of it first, while the page's copy is older (ask_forward and the desktop app compare with this) */
+  function heldDay(ctx, name) {
+    var all = SM().MOVE_DATES, k = Object.keys(all).filter(function (x) { return all[x] === name; })[0], ours = k && JP.datesAsk ? JP.datesAsk.saved(ctx) : {};
+    var v = k && own(ours, k) ? ours[k] : ((ctx.row.asana && ctx.row.asana.fields) || {})[name];
+    return v ? String(v).slice(0, 10) : null;
+  }
   /* what the box starts with: today. A closing starts with Asana's own date when that is past and not before the contract's: "Did it close?" may just
      have been answered. Any other date there may be an old deal's, so it is shown beside the box and never filled in */
   function firstDay(ctx, move) {
@@ -577,10 +581,11 @@
   function said(e, move, ctx) { var t = saidOf(e, move); return ctx.row.stage === 'Pitch' || move === 'pitch-back' ? t.replace(/([Tt])his listing/g, '$1his pitch') : t; }
   function saidOf(e, move) {
     var m = String((e && e.message) || '');
+    var other = global.GVC_ASANA_FIX.onItsWay(e); if (other) return other;
     if (m.indexOf('busy') !== -1 && single(move)) { var w = st.write; return w && (w.status === 'waiting' || w.status === 'working') ? SAID.busy : JUST_DONE; }
     for (var k in SAID) if (Object.prototype.hasOwnProperty.call(SAID, k) && m.indexOf(k) !== -1) return SAID[k];
     if (global.GVC_WORDS && global.GVC_WORDS.refused(e)) return global.GVC_WORDS.REFUSED;
-    return NOT_SENT;
+    return global.GVC_ASANA_FIX.unsaid(e);
   }
 
   /* the one call. Never under View as: the buttons that reach it are drawn disabled there, and this refuses as well. */

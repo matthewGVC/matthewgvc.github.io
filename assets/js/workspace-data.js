@@ -603,8 +603,13 @@
 
       // timeline bars from the stage moves in the change log
       var moves = ch.filter(function (c) { return c.field === 'stage' && c.new_value; });
+      // a Lead's pitch date: { on } from the Asana sync, a bare date from the one-time backfill. The old pitches row's own day counts only where
+      // the listing's task has no Pitch field at all: a field left empty means there is no pitch day
+      var pm = (p.milestones || {}).pitchedOn, pmOn = typeof pm === 'string' ? pm : pm && pm.on;
+      var oldDay = pitch && !Object.prototype.hasOwnProperty.call((p.asana && p.asana.fields) || {}, '🗓️ Pitch') ? pitch.pitched_on : null;
+      var pitchedOn = oldDay || (pmOn ? day(pmOn) : null);
       var bars = [];
-      if (pitch && pitch.pitched_on) bars.push({ s: 'pitch', from: pitch.pitched_on, to: moves.length ? day(moves[0].at) : null });
+      if (pitch && pitchedOn) bars.push({ s: 'pitch', from: pitchedOn, to: moves.length ? day(moves[0].at) : null });
       // a stage's first move starts on its Asana date when there is one, never before the move ahead of it
       var starts = [];
       moves.forEach(function (c, i) {
@@ -612,7 +617,7 @@
         if (done[c.new_value] && (!c.old_value || logged[c.new_value] === d) && !moves.slice(0, i).some(function (m) { return m.new_value === c.new_value; })) d = done[c.new_value];
         starts.push(i && d < starts[i - 1] ? starts[i - 1] : d);
       });
-      if (pitch && pitch.pitched_on && starts.length) bars[0].to = starts[0];
+      if (pitch && pitchedOn && starts.length) bars[0].to = starts[0];
       moves.forEach(function (c, i) {
         bars.push({ s: BAR[c.new_value] || 'won', from: starts[i], to: i + 1 < starts.length ? starts[i + 1] : null });
       });
@@ -628,9 +633,6 @@
       if (p.folder_state === 'unlinked' && !placesApi().ellimanOnly(p) && !atPitch && !buy && !past) flags.push({ t: 'Link folder', k: 'link' });
       if (p.folder_state === 'broken' && !past) flags.push({ t: 'Relink folder', k: 'relink' });
       if (!p.de_listing_id && !buy && !past && DE_EXPECTED.indexOf(p.stage) !== -1) flags.push({ t: 'Match DE', k: 'de' });
-      // a Lead's pitch date: { on } from the Asana sync, a bare date from the one-time backfill
-      var pm = (p.milestones || {}).pitchedOn, pmOn = typeof pm === 'string' ? pm : pm && pm.on;
-      var pitchedOn = (pitch && pitch.pitched_on) || (pmOn ? day(pmOn) : null);
       if (atPitch && pitchedOn) done.Pitch = pitchedOn;
       // a deal that is over (Sold, Rented, Off market) or an imported past deal shows Elliman's close price or nothing: core.price holds Asana's asking price (decisions 31, 47)
       var price = past || CLOSED.indexOf(p.stage) !== -1 ? (core.closePrice != null ? core.closePrice : null) : de.price != null ? de.price : core.price, beds = de.beds != null ? de.beds : core.beds, baths = de.baths != null ? de.baths : core.baths;

@@ -920,7 +920,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         check('the moves that were here before (' + mv + '): the task is read again before each try', a.log, ['GET', 'GET', 'GET', 'POST', 'GET', 'POST']);
       }
       check('prepOptions: what it gives writeStage, and nothing stored by it', ['NYC', 'NJ', 'FL'].map(m => { const p = AW.prepOptions(m, 'sale', 'list'); return [Object.keys(p).sort(), p.fromSection, p.notBuilt, p.moved, p.allowed('Live'), p.allowed('Prep')]; }),
-        ['NYC', 'NJ', 'FL'].map(m => [['again', 'allowed', 'fromSection', 'moved'].concat(m === 'NYC' ? [] : ['notBuilt'], ['ready']), ['active'], m === 'NYC' ? undefined : m, true, true, false]).map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
+        ['NYC', 'NJ', 'FL'].map(m => [['allowed', 'fromSection', 'moved'].concat(m === 'NYC' ? [] : ['notBuilt'], ['ready']), ['active'], m === 'NYC' ? undefined : m, true, true, false]).map(x => [x[0], x[1], x[2], x[3], x[4], x[5]]));
 
       /* the switch file and its row */
       const read = j => AW.readStageSwitch(AW.stageSwitchFile(home(j)));

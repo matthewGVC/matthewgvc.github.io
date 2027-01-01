@@ -35,6 +35,7 @@
                setting up the company (Matt, 2026-12-22: "Not for agents"): the Purchase / Acquisition section, and in any other section a step
                naming an LLC, a bank account, checks or a HUD, each with the steps under it. Everyone else gets the list as it is.
      devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open, and no count of them (overview.steps)
+     seesMilestone(key)      false for the land purchase, for the same people
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -241,6 +242,9 @@
     function steps(tasks) { return narrow ? withoutLand(tasks) : tasks; }
     function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || LAND_SECTION.test(section || '')); }
 
+    /* a milestone by its key: a done land purchase stays on the row for its phase, but it is never named to them */
+    function seesMilestone(key) { return !narrow || key !== 'landClosed'; }
+
     /* the developments as this person's lists read them: a step they don't see is never named as what's next */
     function devRows(rows) {
       return !narrow ? rows || [] : (rows || []).map(function (d) {
@@ -315,7 +319,7 @@
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
       isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit,
-      steps: steps, seesStep: seesStep, devRows: devRows
+      steps: steps, seesStep: seesStep, seesMilestone: seesMilestone, devRows: devRows
     };
   }
 

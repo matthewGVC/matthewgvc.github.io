@@ -234,7 +234,7 @@ async function build(rows, who, o) {
   SINCE.lines(Object.assign({ jobs: mine, asana, stageWord: W.stageWord }, words))
     .concat(SINCE.lines(Object.assign({ jobs: units, asana, stageWord: W.stageWord }, words, { changes: week.filter(c => c.field === 'stage') })))
     .concat(SINCE.devLines(Object.assign({ devs: devs.map(j => ({ id: j.id, name: j.name, href: j.href, live: W.isLiveDev(j), row: devRow[j.id], homes: (j.homes || []).map(h => ({ id: h.id, createdAt: made[h.id] })) })),
-      phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL }, words))).forEach(l => say(l, plain(unpriced[l.id] ? l.text.replace('Price changed', 'Price set') : l.text)));
+      phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL, sees: S.seesMilestone }, words))).forEach(l => say(l, plain(unpriced[l.id] ? l.text.replace('Price changed', 'Price set') : l.text)));
   if (!marketing) mine.map(j => ({ j, ids: [j.id] })).concat(devs.filter(j => W.isLiveDev(j)).map(j => ({ j, ids: (j.homes || []).map(h => h.id).concat(devRow[j.id].house_listing_id || []) }))).forEach(x => [...new Set(x.ids)].forEach(id => {
     const got = week.filter(c => c.property_id === id && !{ seed: 1, match: 1, folder: 1, doc: 1 }[c.source]), at = Math.max(0, ...got.map(c => Date.parse(c.at)));
     if (Date.parse(made[id]) >= from) return;   // new on the board says it

@@ -18,6 +18,8 @@ own is that day (`LAST_SHOWN`, marketing only); it has no buttons: a row opens t
 still owes sits at its foot for marketing, and on the Tasks card for everyone else who has one. If its script fails, the card goes and the page stays.
 
 ## Last 7 days
+A development's land purchase is never named to an agent, here or in the Sunday email, even once it is done (`seesMilestone` in `assets/js/who-sees.js`).
+
 The Overview has three cards. The third, **Last 7 days**, says what changed on the listings a person answers for (an agent's own, an ops manager's
 markets, the whole book for the owner, admins and marketing) and on their developments (an ops manager's own states, an agent's the ones they
 have a home on), one line each, newest first. The window is the same 7 days for everyone on every visit; nothing is remembered, and the card is

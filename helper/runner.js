@@ -266,7 +266,8 @@ function driveFollowJobs(cfg, client, look, run) {
 function weeklyJobs(cfg, client) {
   const { createMail } = require('./mail/gmail.js');
   const mail = createMail(cfg);
-  return mail.ready() ? { weekly: () => require('./weekly-report.js').sendWeekly({ cfg, client, mail }) } : {};
+  const waits = {};
+  return mail.ready() ? { weekly: () => require('./weekly-report.js').sendWeekly({ cfg, client, mail, waits }) } : {};
 }
 
 /* the team's weekly emails (stage 13): no such job unless team-emails.json in the helper's home says on, and the Gmail sign-in is there */

@@ -209,7 +209,7 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
     'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days', ['day=gte.2026-12-06', 'day=lte.2026-12-12']]);
   for (const t of ['lead_state', 'lead_doors', 'lead_days']) {
     const mail = await sendLeads({ fail: t });
-    check('a failed read of ' + t + ': the email still sends, with nothing about leads', [!!mail, />Leads<\/h2>|Lead counts|came in on their own/.test(mail.html)], [true, false]);
+    check('a failed read of ' + t + ': the email still sends, and says the counts are missing', [!!mail, /The lead counts couldn't be read/.test(mail.html), /came in on their own/.test(mail.html)], [true, true, false]);
   }
   asked.length = 0;
   const never = await sendLeads({ state: [{ status: 'new', list_version: 1, ever_on: false, read_at: null, error: null }] });
@@ -227,7 +227,7 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
   check('showings: the count and how many of this week\'s need feedback (an older one that waits is not counted)', [/1 Test St: 2 showings, 1 needs feedback/.test(two), /SECRET|Pat/.test(two), two.includes(QUIET)], [true, false, false]);
   check('showings: 2 need feedback; one showing; the second number left off at 0', [/2 showings, 2 need feedback/.test(showing({ typed: [wrote('1', '2026-12-16'), wrote('2', '2026-12-17')] })),
     /1 Test St: 1 showing(?!,|s)/.test(showing({ events: [evt('a', '2026-12-18T15:00:00Z', { notes_feedback: [{ text: 'NOTE WORDS' }] })] })), /NOTE WORDS/.test(showing({ events: [evt('a', '2026-12-18T15:00:00Z', { notes_feedback: [{ text: 'NOTE WORDS' }] })] }))], [true, true, false]);
-  check('showings: none, or a failed read: no section', [/Showings/.test(showing({})), /Showings/.test(words(R.build({ properties: [quiet()], showings: null }, SUN).html))], [false, false]);
+  check('showings: none, or never read: no section', [/Showings/.test(showing({})), /Showings/.test(words(R.build({ properties: [quiet()], showings: null }, SUN).html))], [false, false]);
   const d1 = o => Object.assign({}, dev, { market: 'NJ' }, o);
   check('showings: a development\'s unit stays out; a one-house development is listed by its house', [
     /Showings/.test(showing({ typed: [wrote('1', '2026-12-16')] }, { properties: [quiet({ dev_project_id: 'd1' })], devProjects: [d1()] })),
@@ -254,7 +254,23 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
   const mails = [], send = (db, o) => R.sendWeekly(Object.assign({ cfg: { home }, client: db, mail: { send: async m => { mails.push(words(m.html)); return 'i'; } }, today: '2026-12-20', nyToday: '2026-12-20', now: NOW }, o));
   await send(dbS());
   check('sendWeekly at 6 PM on a Sunday finds that Sunday\'s showing', /1 Test St: 1 showing(?!,|s)/.test(mails[0]), true);
-  for (const t of ['calendar_events', 'typed_showings', 'showing_feedback']) { await send(dbS(t)); check('a failed read of ' + t + ': the email goes, with nothing about showings', /Showings/.test(mails.pop()), false); }
+  for (const t of ['calendar_events', 'typed_showings', 'showing_feedback']) { await send(dbS(t)); check('a failed read of ' + t + ': the email sent by hand goes, and says so', /Showings.*This week's showings couldn't be read/.test(mails.pop()), true); }
+  for (const [t, say] of [['lead_state', /The lead counts couldn't be read/], ['documents', /The pieces we made couldn't be read/]]) { await send(dbS(t)); check('a failed read of ' + t + ' is said', say.test(mails.pop()), true); }
+  { // the app's own: it waits for a part that can't be read, an hour at most, and goes once
+    const at = m => new Date(new Date(NOW).getTime() + m * 60000), waits = {}, n0 = mails.length, fresh = () => { try { require('fs').unlinkSync(require('path').join(home, 'weekly-sent.json')); } catch (e) { /* none */ } return require('fs').existsSync(require('path').join(home, 'weekly-sent.json')); };
+    fresh();
+    const a1 = await send(dbS('documents'), { waits, now: at(0) }), a2 = await send(dbS('documents'), { waits, now: at(59) });
+    check('a part that fails: it waits, and nothing is sent or written down', [a1.held, a2.held, mails.length - n0, R.lastSent({ home })], [true, true, 0, null]);
+    const a3 = await send(dbS(), { waits, now: at(59) });
+    check('read at last: it goes whole, once', [!a3.held, mails.length - n0, /couldn't be read/.test(mails[mails.length - 1]), !!R.lastSent({ home })], [true, 1, false, true]);
+    await send(dbS('documents'), { waits, now: at(100) }); const a4 = await send(dbS('documents'), { waits, now: at(160) });
+    check('after an hour it goes and says which part is missing; the hour starts afresh each time', [!a4.held, mails.length - n0, /The pieces we made couldn't be read/.test(mails[mails.length - 1])], [true, 2, true]);
+    const b1 = await send(dbS('properties'), { waits, now: at(200) }), b2 = await send(dbS('properties'), { waits, now: at(379) }); let fell = '';
+    try { await send(dbS('properties'), { waits, now: at(380) }); } catch (e) { fell = 'failed'; }
+    check('without the listings there is no email: three hours, then it is a failure the app reports', [b1.held, b2.held, fell, mails.length - n0], [true, true, 'failed', 2]);
+    fresh(); let out = ''; try { await send(dbS(), { waits, now: at(400), mail: { send: async () => { out = R.lastSent({ home }) ? 'written first' : 'not written'; throw new Error('no answer'); } } }); } catch (e) { /* as wanted */ }
+    check('one with no answer is written down before it goes, so a restart never sends it again', [out, !!R.lastSent({ home })], ['written first', true]);
+  }
   const back = await R.readRows(dbS(), R.endOfDay('2026-12-06'));
   check('a past date shows that week (the day itself is not waited on yet)', /1 Test St: 3 showings, 2 need feedback/.test(words(R.build(back, { today: '2026-12-06', now: R.endOfDay('2026-12-06') }).html)), true);
   console.log('\n' + pass + ' passed' + (fail ? ', ' + fail + ' failed' : ''));

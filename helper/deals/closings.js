@@ -466,7 +466,7 @@ async function gather(o) {
     tasks,
     properties: await read(client, 'properties', {}, 'id,side,kind,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
-    answers: await client.select('buy_side_answers', {}, 'task_gid,ours').catch(() => []) || [],
+    answers: await read(client, 'buy_side_answers', {}, 'task_gid,ours').catch(() => { throw plain('what was answered about Buy Side tasks could not be read'); }),   // never taken as no answers: the record as it was stays
     changes: await logged(client, tasks),
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),

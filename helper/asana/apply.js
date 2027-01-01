@@ -361,7 +361,7 @@ async function writeRun(o, sr, out, now) {
     }
   }
   // a pitch is only its task: with that gone it is archived too, never called lost (places.js, pitchRemoved), and a task that comes back brings it back (updateListing)
-  const DUPLICATE = 'marked as a duplicate';   // goneWhy, so the page and the database can say which (0092); the next read that finds the task drops both
+  const DUPLICATE = 'marked as a duplicate';   // goneWhy, so the page and the database can say which (0094); the next read that finds the task drops both
   const markGone = (p, why) => save('properties', p, Object.assign({ asana: Object.assign({}, p.asana || {}, { gone: now }, why === DUPLICATE ? { goneWhy: 'duplicate' } : {}) }, p.stage === 'Pitch' ? { stage: 'Archived', stage_source: 'Asana' } : {}),
     [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')].concat(p.stage === 'Pitch' ? [log({ property_id: p.id }, 'stage', 'Pitch', 'Archived', 'Its Asana task is gone')] : []));
   /* a development: one update; a version conflict reads the row again and builds the patch once more */

@@ -1,7 +1,7 @@
--- 0092: a stage move is refused on a listing whose Asana task is marked [Duplicate], as its dates, address, prices, comments and assigning are.
+-- 0094: a stage move is refused on a listing whose Asana task is marked [Duplicate], as its dates, address, prices, comments and assigning are.
 -- One trigger for the three functions that ask for a move (ask_stage, ask_forward, ask_house), so none of them can be missed. It runs after their own
 -- tests of who is asking. The desktop app reads the task again before it moves anything (writeStage), for a mark newer than the last sync.
--- Undo: supabase/undo/0092_undo.sql
+-- Undo: supabase/undo/0094_undo.sql
 create or replace function public.no_moves_on_duplicates() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin

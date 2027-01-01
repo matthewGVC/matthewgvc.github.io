@@ -1,3 +1,2 @@
--- Undo 0092: stage moves are no longer refused in the database on a task marked [Duplicate] (the desktop app still refuses them).
-drop trigger if exists asana_writes_no_duplicates on public.asana_writes;
-drop function if exists public.no_moves_on_duplicates();
+-- The way back from 0092 (owner SQL, never a script): an agent reads every state's folder requests again, as 0033 had it. Nothing is lost.
+drop policy if exists "agents read their own" on public.folder_requests;

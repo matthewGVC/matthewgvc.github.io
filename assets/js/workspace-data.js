@@ -11,7 +11,7 @@
          folds into it, bringing its errors (each still the listing's own,
          owner { id, table }), agents and price.
          A development whose number of homes is known (homesOf, D169) keeps each home once: a home at Prep in TJ New Dev folds into it
-         (job.homes [{ id, n, name, href, asanaUrl, market, agentIds }], one for each), any other is a listing with ownListing true,
+         (job.homes [{ id, n, name, href, asanaUrl, market, stage, agentIds, suggestedAgentIds }], one for each), any other is a listing with ownListing true,
          and homesListed says every home is a listing. onceEach(all, list) then leaves that development out of a list.
          A listing Job has closed (stage Sold, Rented or Off market: the stage itself stays
          Asana's, so a closed deal comes back when Asana moves the task back; not the name
@@ -410,7 +410,7 @@
     });
     folded.sort(function (a, b) { return (a.n || 99) - (b.n || 99); });
     dj.homes = folded.map(function (f) {
-      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market, agentIds: f.job.agentIds || [] };
+      var h = { id: f.job.id, n: f.n, name: f.job.name, href: f.job.href, asanaUrl: f.job.asanaUrl, market: f.job.market, stage: f.job.stage, agentIds: f.job.agentIds || [], suggestedAgentIds: f.job.suggestedAgentIds || [] };
       if (past[h.id]) h.gone = true;
       return h;
     });
@@ -698,7 +698,7 @@
       dj.match = dj.match.concat(h.match.map(function (m) { return Object.assign({}, m, { owner: { id: h.id, table: 'properties' } }); }));
       dj.mismatches = dj.match.length; dj.offSince = h.offSince;
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
-      dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
+      dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href, stage: h.stage, agentIds: h.agentIds, suggestedAgentIds: h.suggestedAgentIds };   // the house's own agents: a suggested one isn't the development's
     });
     // a building's units (Casa Avenida, Le Rêve): each job says whose it is, and since when Elliman hasn't shown it. A house development's homes are listings of their own, or fold (above)
     (rows.devProjects || []).forEach(function (d) {

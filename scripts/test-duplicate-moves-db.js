@@ -1,12 +1,12 @@
 /* ============================================================
    A stage move is never asked for on a listing whose Asana task is marked [Duplicate], in a local Postgres (PGlite).
-   Covers supabase/migrations/0092_duplicate_moves.sql and supabase/undo/0092_undo.sql. Made-up rows only.
+   Covers supabase/migrations/0094_duplicate_moves.sql and supabase/undo/0094_undo.sql. Made-up rows only.
    `node scripts/run-tests.js test-duplicate-moves-db.js`
    ============================================================ */
 'use strict';
 const fs = require('fs'), path = require('path');
 const { PGlite } = require('@electric-sql/pglite');
-const DIR = path.join(__dirname, '..', 'supabase', 'migrations'), FILE = '0092_duplicate_moves.sql', UNDO = path.join(__dirname, '..', 'supabase', 'undo', '0092_undo.sql');
+const DIR = path.join(__dirname, '..', 'supabase', 'migrations'), FILE = '0094_duplicate_moves.sql', UNDO = path.join(__dirname, '..', 'supabase', 'undo', '0094_undo.sql');
 let pass = 0; const failures = [];
 function check(name, got, want) { const g = JSON.stringify(got), w = JSON.stringify(want); if (g === w) pass++; else failures.push(name + '\n      expected ' + w + '\n      got      ' + g); }
 const STUBS = fs.readFileSync(path.join(__dirname, 'test-locks-db.js'), 'utf8').match(/const STUBS = `([\s\S]*?)`;/)[1];

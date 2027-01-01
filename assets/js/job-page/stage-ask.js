@@ -194,7 +194,7 @@
   function fits(ctx) { return ours(ctx) && hasTask(ctx.row); }
   function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && (houseCard(ctx) || houseBox(ctx)) && r.side !== 'buy'); }
   function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone) && !marked(r); }
-  /* its task is marked [Duplicate] in Asana, as last read (0092 and the desktop app refuse the same) */
+  /* its task is marked [Duplicate] in Asana, as last read (0094 and the desktop app refuse the same) */
   function marked(r) { var a = r.asana; return !!(a && r.asana_gid && (!a.gid || String(a.gid) === String(r.asana_gid)) && (a.goneWhy === 'duplicate' || /\[\s*duplicate\s*\]/i.test(String(a.name || '')))); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }

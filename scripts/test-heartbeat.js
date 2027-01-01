@@ -157,6 +157,7 @@ const setup = o => {
       const calls = has('calls') ? fs.readFileSync(at('calls'), 'utf8') : ''; step.calls = calls;
       return (/POST \S+\/issues -f/.test(calls) ? 'M' : '') + (/POST \S+\/7\/comments/.test(calls) ? 'A' : '') + (/PATCH/.test(calls) ? 'C' : '') + (r.status ? '!' : '');
     };
+    const bashNow = () => +spawnSync('bash', ['-c', 'date +%s'], { encoding: 'utf8' }).stdout;   // the script reads the PC's own clock, whatever clock this test is given
     const OK = 'echo \'"ok"\'', QUIET = 'echo \'"quiet"\'', MAIL = 'echo \'"mail"\'', NONE = 'return 7', PAGE = 'echo "<html>no</html>"';
     const run = list => list.map(a => step(a)), fresh = () => ['told', 'open'].forEach(f => fs.rmSync(at(f), { force: true }));
     check('ok, then quiet: one issue, however long it lasts; closed when it is back; the next stop is a new one', run([OK, QUIET, QUIET, QUIET, OK, OK, QUIET]), ['', 'M', '', '', 'C', '', 'M']);
@@ -167,8 +168,8 @@ const setup = o => {
     fresh(); step(MAIL); fs.rmSync(at('open')); check('...nor after a run that got no answer', run([NONE, MAIL, NONE, OK]), ['', '', '', '']);
     fresh(); step(QUIET); fs.rmSync(at('told')); check('what the last run saw is lost: never a second issue, one comment at most', run([QUIET, QUIET]), ['A', '']);
     fresh(); check('GitHub\'s own timetable leaves stuck emails to the database, and a stop after one is told; it still sees a stop, and an end', [step(OK), step(MAIL, { event: 'schedule' }), step(QUIET, { event: 'schedule' }), step(MAIL, { event: 'schedule' }), step(OK, { event: 'schedule' })], ['', '', 'M', '', 'C']);
-    fresh(); step(NONE); fs.writeFileSync(at('told'), 'none ' + Math.floor(Date.now() / 1000 - 11 * 3600)); check('no answer now and eleven hours ago: told', step(NONE), 'M');
-    fresh(); step(NONE); fs.writeFileSync(at('told'), 'none ' + Math.floor(Date.now() / 1000 - 23 * 3600)); check('...and a day ago: not yet, but again is', run([NONE, NONE]), ['', 'M']);
+    fresh(); step(NONE); fs.writeFileSync(at('told'), 'none ' + (bashNow() - 11 * 3600)); check('no answer now and eleven hours ago: told', step(NONE), 'M');
+    fresh(); step(NONE); fs.writeFileSync(at('told'), 'none ' + (bashNow() - 23 * 3600)); check('...and a day ago: not yet, but again is', run([NONE, NONE]), ['', 'M']);
     fresh(); fs.writeFileSync(at('told'), 'quiet\n'); fs.writeFileSync(at('open'), ''); check('what a run before this change kept is still read', run([QUIET, OK]), ['', 'C']);
     fresh(); check('GitHub refuses the issue: that run fails, and the next one tries again', [step(QUIET, { refuse: 'make' }), step(QUIET), step(QUIET)], ['M!', 'M', '']);
     fresh(); check('GitHub won\'t say what is open: that run fails, nothing is opened blind', [step(QUIET, { refuse: 'look' }), step(QUIET)], ['!', 'M']);

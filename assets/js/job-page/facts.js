@@ -97,7 +97,13 @@
   /* what Elliman or Asana has otherwise than the value shown, for the people who can put it right: the one list behind the count, the row's own
      lines and the note on the card. One the workspace is still sending to Asana is not in it */
   function disagree(f, ctx) {
-    return ctx.canFacts ? F().differing(f).filter(function (o) { return !(o.source === 'Asana' && sending(f, ctx)); }) : [];
+    return ctx.canFacts ? F().differing(f).filter(function (o) { return !(o.source === 'Asana' && (sending(f, ctx) || otherDeal(f, ctx))); }) : [];
+  }
+  /* a home for sale and for rent at once has one task in Asana, so its Current Price there can be the other deal's (D173): that is no difference, as
+     the Errors page's price line has it. What the price is instead, 'rent' or 'sale price', else '' */
+  function otherDeal(f, ctx) {
+    var sr = String((((ctx.row.asana || {}).fields) || {})['Sale/Rent'] || ''), is = /sale/i.test(sr) && !/rent/i.test(sr) ? 'sale' : /rent/i.test(sr) && !/sale/i.test(sr) ? 'rental' : '';
+    return (f.name === 'price' || f.name === 'rent') && is && ctx.row.kind && ctx.row.kind !== is ? (is === 'rental' ? 'rent' : 'sale price') : '';
   }
   /* nobody goes back to change Asana on a listing that is over, so those aren't counted; each row still says them */
   function counts(f, ctx) {
@@ -119,7 +125,8 @@
     var lines = '';
     var old = going(f, ctx);
     if (old) lines += '<div class="fo" role="note" data-sending>' + esc('Asana still says ' + words(f.kind, old.value, W) + '. The workspace is updating it, so there is nothing for you to do.') + '</div>';
-    var ways = disagree(f, ctx), link = inAsanaAt(ctx);
+    var ways = disagree(f, ctx), link = inAsanaAt(ctx), deal = otherDeal(f, ctx), its = deal && F().differing(f).filter(function (o) { return o.source === 'Asana'; })[0];
+    if (its && !old) lines += '<div class="fo" data-otherdeal>' + esc('Asana has the ' + deal + ', ' + words(f.kind, its.value, W) + (deal === 'rent' ? ' a month' : '')) + '</div>';
     // a deal with an Asana task takes its address and unit from the task, so nobody edits them here
     var locked = ctx.row.asana_gid && (f.name === 'address' || f.name === 'unit');
     // who has what; where Asana is the one to put right and the line under it won't say so, the way there is beside it

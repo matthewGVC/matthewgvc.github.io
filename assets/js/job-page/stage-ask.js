@@ -27,8 +27,8 @@
        new development pipeline too (onPipeline), unless the sync_state row 'stage-write-pipeline' is fresh and says on;
      - the viewer may mark a stage (GVC_SEES 'markStage': owner, admin, ops) and, for an ops manager, the listing is in
        one of their markets;
-     - the switch is fresh and allows the move: the market's own sync_state row (GVC_STAGE_MOVES.switchKind; New York's is 'stage-write') is ok, was checked in the last 15 minutes (the
-       desktop app writes it each minute, so a stopped app closes the door), and says 'on' or 'on+back' for a take-off, 'on+back' only
+     - the switch is fresh and allows the move: the market's own sync_state row (GVC_STAGE_MOVES.switchKind; New York's is 'stage-write') is ok, was checked in the 15 minutes before the page read it (the
+       desktop app writes it each minute, so a stopped app closes the door: the control is then drawn disabled, and #stageAway says why), and says 'on' or 'on+back' for a take-off, 'on+back' only
        for a loud move;
        Back to In Prep to relist also needs its own row, 'stage-write-prep', as fresh and naming the market ('on:NYC');
      - the move table (assets/js/stage-moves.js) offers at least one move from the listing's stored stage; a bring-back also needs the
@@ -151,7 +151,7 @@
   var UNSURE = / Check Asana$/;
   /* ask_stage's refusals, in plain words */
   var SAID = {
-    'switched off': 'This is switched off right now. Change it in Asana instead.',
+    'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'busy': 'Asana is being updated for this listing right now. Try again in a few minutes.',
     'too many': 'That is ten changes in an hour. Try again later, or change it in Asana.',
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
@@ -170,7 +170,7 @@
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
-  function fresh(row) { return { row: row, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
+  function fresh(row) { return { row: row, at: 0, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
 
   function SM() { return global.GVC_STAGE_MOVES; }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -189,7 +189,7 @@
      (GVC_MARKETS.oneHouseStages) and once the house is no longer being built */
   function houseCard(ctx) { return !ctx.dev || (!!MK() && MK().oneHouseStages(ctx.row.market) && !built(ctx)); }
   /* never moved from here: still being built, or on the new development pipeline too and not released */
-  function stays(ctx) { return built(ctx) || (SM().onPipeline(ctx.row) && !(st.released && st.released.ok === true && st.released.detail === 'on' && age(st.released.checked_at) < FRESH_MS)); }
+  function stays(ctx, any) { return built(ctx) || (SM().onPipeline(ctx.row) && !(st.released && st.released.ok === true && st.released.detail === 'on' && fine(st.released, any))); }
   function may(ctx) {
     var see = ctx.see, r = ctx.row;
     if (!see || !see.can('markStage')) return false;
@@ -223,18 +223,22 @@
   function goingOn(ctx) { var w = st.write; return !!w && isForward(w.value) && moves(ctx).indexOf(w.value) !== -1 && inFlight(ctx, w.value); }
   /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
      back to In Prep to relist needs the market's word (either one) and its own row naming the market */
-  function switchOn(ctx, move) {
+  /* a switch row is judged at the moment the page read it: a page left open keeps its choices, and the database refuses an ask once the switch is
+     off. `any`: however old the row is, to tell a desktop app that has gone quiet from a move that is not offered at all */
+  function fine(row, any) { return !!any || st.at - Date.parse(row.checked_at) < FRESH_MS; }
+  function asOf(row, any) { return any && row ? row.checked_at : st.at; }
+  function switchOn(ctx, move, any) {
     var sw = st.sw, prep = move === 'to-prep';
-    return !!(sw && sw.ok === true && SM().isOn(sw.detail, prep ? undefined : move) && age(sw.checked_at) < FRESH_MS) && (!prep || SM().prepOn(st.prep, ctx.row.market, now())) && (!isForward(move) || SM().forwardOn(st.forward, ctx.row.market, now()));
+    return !!(sw && sw.ok === true && SM().isOn(sw.detail, prep ? undefined : move) && fine(sw, any)) && (!prep || SM().prepOn(st.prep, ctx.row.market, asOf(st.prep, any))) && (!isForward(move) || SM().forwardOn(st.forward, ctx.row.market, asOf(st.forward, any)));
   }
   /* the moves offered now, in menu order. `preview` (the owner's View as) runs the same rules and ignores only the in-flight rule: nothing can
      be asked from there, so a waiting row does not hide the control. */
-  function movesOf(ctx, preview) {
-    if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return [];
+  function movesOf(ctx, preview, any) {
+    if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx, any)) return [];
     var sec = section(ctx).toLowerCase();
     if (!preview && goingOn(ctx)) return [];   // one is on its way: nothing else until it lands
     return moves(ctx).filter(function (k) {
-      if (!switchOn(ctx, k) || SM().dateOf(k, ctx.row) === false) return false;
+      if (!switchOn(ctx, k, any) || SM().dateOf(k, ctx.row) === false) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
       if (k === 'pitch-back' && !backPitch(ctx)) return false;
@@ -242,6 +246,9 @@
       return !(single(k) && !preview && inFlight(ctx, k));
     });
   }
+
+  /* what would be offered if the desktop app had not gone quiet; [] while it is there */
+  function awayMoves(ctx) { return st.sw && st.at - Date.parse(st.sw.checked_at) >= FRESH_MS ? movesOf(ctx, !!(ctx.me && ctx.me.preview), true) : []; }
 
   /* an archived pitch that may come back: Asana archived it (never one Matt did by hand), it was never listed, and its home isn't live again */
   function backPitch(ctx) {
@@ -308,10 +315,15 @@
     var where = SM().of(k).group === 'back' && ((from === 'Prep' && k === 'back-prep') || (from === 'Live' && k === 'back-active'));
     return wordOf(k, ctx).label + (where ? ' (where it was)' : '');
   }
+  /* an ask the quiet app never sent says so itself, so that line is the reason and no second one is drawn */
+  function isLate(ctx) { return (lineOf(ctx) || {}).kind === 'late'; }
   /* the trigger and its (closed, empty) dialog; nothing at all when there is no move to offer */
   function controlHtml(ctx) {
     var list = movesOf(ctx, !!(ctx.me && ctx.me.preview));
-    if (!list.length) return '';
+    if (!list.length) {
+      var gone = awayMoves(ctx);
+      return gone.length ? '<button class="sa-trig" type="button" id="stageAskBtn" disabled aria-describedby="' + (isLate(ctx) ? 'stageLine' : 'stageAway') + '">' + ctx.esc(triggerWord(ctx, gone)) + '</button>' : '';
+    }
     var word = ctx.esc(triggerWord(ctx, list));
     if (ctx.me && ctx.me.preview) {
       return '<button class="sa-trig" type="button" id="stageAskBtn" disabled>' + word + '</button><span class="sa-pre" id="stageAskPreview">Preview only</span>';
@@ -473,8 +485,11 @@
       }
       out += '<p class="sa-line' + (l.kind === 'failed' || l.kind === 'late' ? ' bad' : '') + '" id="stageLine" tabindex="-1" data-state="' + l.kind + '">' + esc(l.text) + retry + '</p>';
     }
+    // the app gone quiet: the shut control's reason, with the way to Asana where the card has no link of its own. It takes the quiet lines' place: one reason, never two
+    var gone = awayMoves(ctx).length > 0;
+    if (gone && !isLate(ctx)) out += '<p class="sa-line sa-quiet" id="stageAway">' + (SM().ASANA_ONLY.indexOf(ctx.row.stage) !== -1 ? esc(global.GVC_ASANA_FIX.awaySays('the stage')).replace('change it in Asana', asanaLink(ctx, 'change it in Asana')) : esc(global.GVC_ASANA_FIX.awaySays('the stage'))) + '</p>';
     // the quiet line only when no control is drawn and no line is drawn under the name
-    return l || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
+    return l || gone || movesOf(ctx, preview).length ? out : out + (buildingHtml(ctx) || pipelineHtml(ctx) || bringBackHtml(ctx) || noTaskHtml(ctx));
   }
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */
@@ -532,7 +547,7 @@
     else {
       st.open = false; st.asking = null;
       // drawn again only when it would differ, so a read landing in the background never takes the focus off the trigger
-      var h = controlHtml(ctx), was = $('stageAskBtn'), dis = !!(ctx.me && ctx.me.preview);
+      var h = controlHtml(ctx), was = $('stageAskBtn'), dis = !!(ctx.me && ctx.me.preview) || awayMoves(ctx).length > 0;
       if (!h || !was || was.disabled !== dis || !!sheet() === dis) { st.grew = null; a.innerHTML = h; }
     }
     b.innerHTML = lineHtml(ctx);
@@ -652,7 +667,7 @@
     return call('/rest/v1/sync_state?kind=' + 'in.(' + [kind].concat(both ? [rel] : [], [prep, SM().FORWARD_KIND]).join(',') + ')' + '&select=kind,checked_at,ok,detail').then(function (rows) {
       if (st !== mine) return;
       var of = function (k) { return (rows || []).filter(function (r) { return r && r.kind === k; })[0] || null; };
-      st.sw = of(kind); st.prep = of(prep); st.forward = of(SM().FORWARD_KIND); st.released = both ? of(rel) : null;
+      st.at = now(); st.sw = of(kind); st.prep = of(prep); st.forward = of(SM().FORWARD_KIND); st.released = both ? of(rel) : null;
     }, function () { /* unreadable: no control */ });
   }
 

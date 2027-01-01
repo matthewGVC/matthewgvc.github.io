@@ -241,9 +241,9 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.waitForFunction(() => !/^(Saving…)?$/.test(document.getElementById('dfMsg').textContent), null, { timeout: 40000 });
     check('no connection: it says so, and what was typed stays', [(await said(o)).length > 10, await q.inputValue('#dfIn')], [true, 'Boca Raton']); await o.ctx.close();
 
-    /* the owner's View as: drawn with its buttons, and nothing is saved */
-    o = await open(browser, { row: ROW, canEdit: false, who: Object.assign({ preview: 'ops-nj-fl' }, JAMES) }); q = o.page; await q.click('[data-edit="town"]'); await q.fill('#dfIn', 'Boca Raton'); await q.press('#dfIn', 'Enter'); await q.waitForTimeout(200);
-    check('View as: Save is off and says so, and Enter saves nothing', [await q.isDisabled('#dfSave'), await q.textContent('.df-edit .sa-pre'), o.facts.length], [true, 'Preview only', 0]); await o.ctx.close();
+    /* the owner's View as: a fact saves for real, as on every page (stage 11b: written as Matt) */
+    o = await open(browser, { row: ROW, canEdit: false, who: Object.assign({ preview: 'ops-nj-fl' }, JAMES) }); q = o.page; await q.click('[data-edit="town"]'); await q.fill('#dfIn', 'Boca Raton'); const off = await q.isDisabled('#dfSave'); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0, null, { timeout: 8000 }).catch(() => {});
+    check('View as: a fact is saved', [off, o.facts.length], [false, 1]); await o.ctx.close();
     /* "4-5" in a number box reads as empty: it was saved as no units at all */
     o = await open(browser, { row: ROW, canEdit: false, who: JAMES }); q = o.page; await q.click('[data-edit="units"]'); await q.click('#dfIn', { clickCount: 3 }); await q.keyboard.type('4-5'); const bad = await q.evaluate(() => [document.getElementById('dfIn').value, document.getElementById('dfIn').validity.badInput]); await q.click('#dfSave'); await q.waitForTimeout(200);
     check('units that are not a number: refused, never saved as none', [bad, await said(o), o.facts.length], [['', true], 'Units is a whole number, 1 or more.', 0]); await o.ctx.close();

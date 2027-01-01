@@ -186,7 +186,7 @@ function build(rows, opts) {
 
   const dealsBody = rowsOf(upcoming.map(u => ({ lead: keep(W.fmtDay(u.on)), body: link(u.job) + '<br>' + muted(esc(u.label)) })));
   const devBody = scheduled.length || unscheduled.length ? rowsOf(scheduled.map(d => ({ body: link(d.job) +
-    ' &nbsp;' + muted(d.done + ' of ' + d.total + ' done') + bar(d.done, d.total) +
+    ' &nbsp;' + muted(d.done + ' of ' + d.total + ' done' + (d.job.homesListed ? ', counted in the listings' : '')) + bar(d.done, d.total) +
     '<span style="color:' + C.soft + '">' + [d.late.length ? '<b style="color:' + C.danger + '">' + d.late.length + ' past target</b>, oldest ' +
       keep(d.late.slice(0, 1).map(t => t.name.trim() + ' (' + CH.day(t.dueOn, today) + ')').join(', ')) : null,
     d.due.length ? d.due.length + ' due in the next two weeks' : null, !d.late.length && !d.due.length ? 'nothing due in the next two weeks' : null].filter(Boolean).join('. ') + '</span>' }))
@@ -239,7 +239,7 @@ function build(rows, opts) {
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label.toLowerCase()).join(', ')) + ')')).join(', ') }] : []));
 
   const groups = agenda.map(a => Object.assign({ say: '' }, a, { over: 0 })), sec = (title, html, note) => ({ title, note, html });
-  const sections = [groups.length ? { title: 'For Monday', groups } : null, sec('Deal dates', dealsBody, 'next two weeks'), sec('Showings', showingsBody, 'this week'), sec('New developments', devBody, scheduled.length + unscheduled.length + ' in work'),
+  const sections = [groups.length ? { title: 'For Monday', groups } : null, sec('Deal dates', dealsBody, 'next two weeks'), sec('Showings', showingsBody, 'this week'), sec('New developments', devBody, scheduled.concat(unscheduled).filter(d => !d.job.homesListed).length + ' in work'),
     sec(L.EMAIL_HEAD, leadsBody, L.EMAIL_NOTE), sec('What changed this week', changedBody), sec('Marketing', marketingBody), sec('Needs a look', newsletterBody)].filter(x => x && (x.groups || x.html));
   const subject = 'GVC week to ' + W.fmtDay(today) + (market ? ' · ' + MK.name(market) : '') + (preview ? ': ' + preview.split(' · ').slice(0, 2).join(', ') : '');
   const first = agenda.filter(a => a.rows.length && a.rows[0].side).map(a => a.rows[0].name + ' ' + a.rows[0].side).slice(0, 3).join('. ');   // the subject counts; the line under it names

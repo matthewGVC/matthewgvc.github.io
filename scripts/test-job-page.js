@@ -318,7 +318,7 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'mark_files' || table === 'cancel_file_mark') {   // 0078: Add files' two calls
+    if (table === 'mark_files' || table === 'cancel_file_mark') {   // 0080: Add files' two calls
       const body = JSON.parse(r.request().postData() || '{}'), all = T.file_marks = T.file_marks || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.markFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.markFail }) });
@@ -327,7 +327,7 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0079: a POST that is no write
+    if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0081: a POST that is no write
     if (table === 'ask_piece' || table === 'work_piece_ask') {
       const b = JSON.parse(r.request().postData() || '{}'), all = T.piece_asks = T.piece_asks || [], at = new Date().toISOString(), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield';
       const out = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
@@ -5313,7 +5313,7 @@ function part(n) {
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   /* ---------- a finished step, marked done in Asana (0070) ---------- */
-  /* ---------- Add files (add-files.js, 0078) ---------- */
+  /* ---------- Add files (add-files.js, 0080) ---------- */
   if (part(38)) {
   const D = 'https://drive.google.com/file/d/', LOW = '0123456789', id = k => k + LOW;
   const F = (k, name, day, more) => Object.assign({ id: id(k), name, url: D + k + '/view', thumb: null, created: '2026-12-' + day + 'T12:00:00Z', modified: '2020-01-01T12:00:00Z' }, more || {});
@@ -5784,7 +5784,7 @@ function part(n) {
     }
   }
 
-  if (part(40)) {   // 0079: a showsheet made by an ops manager, and asking a person for a piece
+  if (part(40)) {   // 0081: a showsheet made by an ops manager, and asking a person for a piece
     const LOW = '0123456789', F = (k, name) => ({ id: k + LOW, name, url: 'https://drive.google.com/file/d/' + k + '/view', created: '2026-12-01T12:00:00Z', modified: '2020-01-01T12:00:00Z' });
     const ONE = files => ({ state: 'one', id: 'FOLDER' + LOW, name: 'Showsheet', url: 'https://drive.google.com/drive/folders/SS', files });
     const OPS = { name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: 'NYC', markets: ['NYC'] }, AGENT = { name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] }, MKT = { name: 'Sydney Manno', initials: 'SM', role: 'marketing' };

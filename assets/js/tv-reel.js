@@ -113,12 +113,17 @@
     var byId = {}; jobs.forEach(function (j) { byId[j.id] = j; });
     var stages = STAGES.map(function (s) {
       var deals = jobs.filter(function (j) {
-        // a development's units and our own purchases never show as deals; developments are their own scene
-        return j.stage === s.name && j.type !== 'development' && !j.devProjectId && j.side !== 'buy' && !j.closed;
+        // a building's units and our own purchases never show as deals; developments are their own scene. A house development's home does, once it is
+        // a listing of its own (ownListing); so does one whose development isn't on the board (finished, or a possible return)
+        return j.stage === s.name && j.type !== 'development' && (!j.devProjectId || j.ownListing || !byId[j.devProjectId]) && j.side !== 'buy' && !j.closed;
       }).sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (j) { return dealOf(j, raw[j.id], s); });
       return { key: s.key, name: s.name, label: s.label, deals: deals };
     });
-    var devs = jobs.filter(function (j) { return j.type === 'development' && !j.archived && (!j.status || j.status === 'active'); })
+    // each home once: a development whose every home is a listing leaves the list once each of them shows in a stage or is sold
+    var shown = {}; stages.forEach(function (s) { s.deals.forEach(function (d) { shown[d.id] = true; }); });
+    var over = function (id) { return !!raw[id] && (raw[id].stage === 'Sold' || raw[id].stage === 'Rented'); };
+    var asHomes = function (j) { return !!j.homesListed && !!(j.homeRows || []).length && j.homeRows.every(function (ids) { return ids.some(function (id) { return shown[id] || over(id); }); }); };
+    var devs = jobs.filter(function (j) { return j.type === 'development' && !j.archived && (!j.status || j.status === 'active') && !asHomes(j); })
       .sort(function (a, b) { return a.name.localeCompare(b.name); })
       .map(function (j) { return { id: j.id, name: j.name, phase: j.stage && j.stage !== 'Not tracked yet' ? j.stage : '' }; });
     var clock = opts.clock || function (d) { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' }).format(d); };

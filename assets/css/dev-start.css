@@ -28,6 +28,16 @@
 .ds-err:empty{display:none}
 .ds-pre{font-size:13px;color:var(--gvc-text-2);align-self:center}
 
+/* the warning before a start that copies Asana's template: it takes the button's place */
+.ds-warn{display:grid;gap:10px;padding:16px;border:1px solid var(--gvc-warn-ink);border-radius:8px;background:var(--gvc-page);scroll-margin:90px}
+.ds-warn h3{margin:0;font:700 16px/1.35 var(--gvc-font-heading);color:var(--gvc-text)}
+.ds-warn h3:focus{outline:none}
+.ds-warn p{margin:0;font-size:14px;line-height:1.5;color:var(--gvc-text)}
+.ds-warn ul{list-style:none;margin:0;padding:0}
+.ds-warn li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--gvc-line);font-size:14px;color:var(--gvc-text)}
+.ds-warn li small{font-size:13px;color:var(--gvc-text-2)}
+.ds-warn .ds-acts{margin:6px 0 0}
+
 /* inside another card */
 .ds-in:not(:empty){margin-top:16px;max-width:640px}
 .ds-in .b,.ds-in .inp{min-height:44px}

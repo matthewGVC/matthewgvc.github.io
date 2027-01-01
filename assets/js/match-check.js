@@ -29,10 +29,10 @@
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
              sources  this listing's source_findings rows (M45; the helper's). null or not given: not known
-       code    'M1' … 'M47'
+       code    'M1' … 'M48'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
-               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>)
+               M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>, M46:<section>)
        text    one plain sentence
        values  the sources' values: a dismissal holds while these stay the same
        fixAt   'Asana' | 'DE' | 'Drive' | 'Matt'
@@ -170,6 +170,10 @@
           change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
           With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
+     M48  A section of a listings project renamed (2027-01-01): the listing's Asana section isn't a name the workspace knows. "TJ New Dev" above all: a home
+          being built would show as a listing of its own. Values { section }. (M47 is a linked Asana project that is gone.)
+     M46  A section agents don't see (2027-01-01): a development's schedule has a section who-sees.js doesn't know (renamed, new, or none), so its steps are
+          hidden from agents until it has one of the usual names. One line a section, never for Purchase / Acquisition. Values { section, steps }. Key M46:<section>.
      M47  Its Asana project can't be read (2027-01-01): Asana says a live development's linked project is deleted (404) or won't open it for us (403);
           ctx.lost { why: 'deleted' | 'shut', project, on (the day it was first lost, so an answer given to one loss doesn't hide the next) }, after two reads
           that say so (helper/asana/apply.js). Alone, with no M12 or M13 beside it. Values the same. fixAt Matt. Key M47.
@@ -190,9 +194,9 @@
   'use strict';
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./asana-map.js'), require('./job-facts.js'), require('./kit-track.js'), global,
-      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js'), M: require('./markets.js') }; });
+      function () { return { A: require('./address-aliases.js'), P: require('./property-library.js'), D: require('./dev-addresses.js'), G: require('./places.js'), N: require('./naming.js'), R: require('./drive-rules.js'), M: require('./markets.js'), S: require('./who-sees.js') }; });
   } else global.GVC_MATCH = factory(global.GVC_ASANA, global.GVC_FACTS, global.GVC_KIT, global, function () {
-    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES, M: global.GVC_MARKETS };
+    return { A: global.GVC_ADDR, P: global.GVC_PROPS, D: global.GVC_DEV_ADDRESSES, G: global.GVC_PLACES, N: global.GVC_NAME, R: global.GVC_DRIVE_RULES, M: global.GVC_MARKETS, S: global.GVC_SEES };
   });
 })(typeof window !== 'undefined' ? window : globalThis, function (MAP, F, KIT, global, libs) {
   'use strict';
@@ -876,6 +880,11 @@
           { want: rule.want || null, have: haveFolder, renames: rens }, 'Drive', null, toMatt(true));
       }
 
+      /* M48: a section renamed in Asana: the workspace goes by the usual names */
+      if (!a.gone && !empty(a.section) && (a.stageFromSection === null || /TJ\s+New\s+Dev/i.test(a.section) && !/TJ New Dev/i.test(a.section))) {
+        add('M48', 'M48', 'Its Asana section, ' + a.section + ', isn\'t a name the workspace knows, so the listing may show in the wrong place. Give the section its usual name in Asana' + (job.market === 'NJ' && job.dev_project_id ? ' (TJ New Dev while the house is being built).' : '.'), { section: a.section }, 'Asana');
+      }
+
       /* M14: section vs Listing Status (D69) */
       if (sectionDisagrees(a.status, a.section, a.stageFromStatus, a.stageFromSection)) {
         add('M14', 'M14', 'Asana\'s section is ' + a.section + ' but its Listing Status is ' + a.status + '. Correct whichever is wrong.', { section: a.section, status: a.status }, 'Asana');
@@ -930,7 +939,7 @@
     return kept;
   }
 
-  /* ---------- a development (M12, M13, M47) ---------- */
+  /* ---------- a development (M12, M13, M46, M47) ---------- */
   function checkDev(dev, ctx) {
     if (ctx.lost) return [{ code: 'M47', key: 'M47', text: ctx.lost.why === 'deleted'
       ? 'The Asana project linked to this development has been deleted, so its steps here are from before that. Put the project back from Asana\'s trash, or link the development to the right one.'
@@ -961,6 +970,13 @@
     early.forEach(function (e) {
       add('M13', 'M13:early:' + e.gid, '\'' + e.name + '\' was marked done on ' + fmtDay(e.tickedOn, now) + ', before it was due (' + fmtDay(e.dueOn, now) + '). If it isn\'t done, untick it in Asana. If it is, there is nothing to do.',
         { task: e.name, tickedOn: e.tickedOn, dueOn: e.dueOn }, null);
+    });
+    var S = libs().S;
+    S.unplaced(tasks).forEach(function (u) {
+      var n = u.steps === 1 ? '1 step' : u.steps + ' steps';
+      add('M46', 'M46:' + u.section, (u.section ? 'The section \'' + u.section + '\' isn\'t one of a schedule\'s usual ones, so agents don\'t see its ' + n
+        : n.charAt(0).toUpperCase() + n.slice(1) + (u.steps === 1 ? ' is' : ' are') + ' in no section, so agents don\'t see ' + (u.steps === 1 ? 'it' : 'them')) +
+        '. If they should, ' + (u.section ? 'give it a usual name in Asana' : 'move ' + (u.steps === 1 ? 'it' : 'them') + ' to a usual one in Asana') + ' (' + S.USUAL.join(', ') + '). If it is about buying the land, call it Purchase / Acquisition.', { section: u.section || null, steps: u.steps }, null);
     });
     return out;
   }
@@ -1076,6 +1092,8 @@
     M43: 'The listing\'s Asana task has no zip code. Only for a listing that is still open.',
     M44: 'An open listing that was on Elliman has not been there for more than 3 days. Put it back on Elliman, or change its stage in Asana.',
     M45: 'Asana doesn\'t match the listing\'s own papers or the public record. The line says which, and what to put; it goes once Asana is changed.',
+    M46: 'A development\'s schedule in Asana has a section with a name the workspace doesn\'t know. Its steps are hidden from agents, in case it is about buying the land, until it has one of the usual names.',
+    M48: 'The Asana section a listing sits in has a name the workspace doesn\'t know, so the listing may show in the wrong place. Give the section its usual name.',
     M33: 'Asana\'s Closing Date is in the future. It is filled only on the day the deal closes.',
     M34: 'The contract closing date (CC Date) is more than 3 days gone and Asana has no Closing Date.',
     M35: 'No folder is linked and none is on Drive, so the folder the standard wants for this listing can be made. Where it would go is in the line; Make its folder asks Matt\'s desktop to make it (owner, admins and ops managers).',

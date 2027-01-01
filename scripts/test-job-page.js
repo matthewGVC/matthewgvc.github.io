@@ -5543,8 +5543,11 @@ function part(n) {
     { const Q = R(); Q.dev_projects[0].status = 'dormant'; const behind = Q.dev_projects[0].schedule.tasks.filter(x => x.dueOn && !x.completed && x.dueOn < ymd(NOW)).map(x => x.name); t = await open(browser, { path: DEV, rows: Q });
       check('a paused development: a step whose day has gone isn\'t under Next', [behind.length > 0, await t.page.$$eval('#ovCard .ln b', (e, b) => e.filter(x => b.indexOf(x.textContent) !== -1).length, behind)], [true, 0]);
       check('a paused development: nothing on its page is called late', [await t.page.$eval('#ovCard', e => /late/i.test(e.textContent)), await t.page.$$eval('#schedCard .g-tog .late, #schedCard .g-row.s-late', e => e.length), t.errors], [false, 0, []]);
+      check('a paused development says so beside its name', await t.page.$$eval('.pill', e => e.filter(x => x.textContent === 'Paused').length), 1);
       await t.page.click('[data-view="list"]');
       check('...nor in its list', await t.page.$$eval('#schedCard .chip.s-late', e => e.length), 0); await t.ctx.close(); }
+    for (const members of [null, [{ name: 'Katie Cook', initials: 'KC', role: 'team' }]]) { const Q = R(); Q.dev_projects[0].schedule.tasks.forEach(x => { x.section = 'Build Phase'; }); t = await open(browser, Object.assign({ path: DEV, rows: Q }, members ? { members } : {})); const s = await t.page.$eval('#schedCard', e => e.textContent);
+      check('steps all under a name nobody knows, ' + (members ? 'an agent: none shown, and never "no steps yet"' : 'the owner: all there'), [/No steps to show/.test(s), /no steps yet/i.test(s), /Roofing/.test(s), t.errors], members ? [true, false, false, []] : [false, false, true, []]); await t.ctx.close(); }
     t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
     await p.click('[data-view="list"]');
     check('steps, as a list: the same circles', await circles(), ['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy']);

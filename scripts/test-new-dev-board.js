@@ -305,7 +305,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     const casa2 = await p2.evaluate(() => document.querySelectorAll('.nd-row[data-slug="casa"] .nd-feed').length);
     check('a development with a next step shows no target of its own; the line\'s word Active would only repeat Under way, and a month alone would read as the building\'s date: nothing', casa2, 0);
     const amalfi = await p2.evaluate(() => { const li = document.querySelector('.nd-row[data-slug="amalfi"]'); return [li.closest('.nd-group').dataset.group, li.querySelector('.nd-feed').textContent.replace(/\s+/g, ' ').trim().replace(/ · /g, ' ')]; });
-    check('a development the workspace has paused stays under Paused though the pipeline calls it Imminent, and says so, with its age', amalfi, ['paused', 'Imminent Not updated since ' + mon(dayOff(-120))]);
+    check('a development the workspace has paused is under Paused and no other word is beside it (the pipeline calls it Imminent), with its line\'s age', amalfi, ['paused', 'Not updated since ' + mon(dayOff(-120))]);
     check('the pipeline\'s words are said once, at the top; a line keeps them on hover', await p2.evaluate(() => [(document.body.innerText.match(/pipeline list/gi) || []).length, document.querySelector('.nd-pl .nd-from').title]), [1, 'Pipeline list: Imminent']);
     const dsn = await p2.evaluate(() => {
       const lines = Object.fromEntries([...document.querySelectorAll('.nd-pl')].map(li => [li.dataset.line.slice(-2), li.textContent.replace(/\s+/g, ' ').trim()]));

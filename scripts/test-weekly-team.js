@@ -28,7 +28,7 @@ const rows = o => Object.assign({
     prop({ id: 'n5', slug: '50-e', label: '50 Elm St - 5E', side: 'buy', core: { agentIds: ['ann-ny'] } }),
     prop({ id: 'j1', slug: '40-dune', label: '40 Dune Rd', market: 'NJ', core: { agentIds: ['ned-nj'] } })],
   pitches: [], documents: [], requests: [], claims: [], typed: [], feedback: [],
-  devProjects: [{ id: 'd1', slug: 'palm-house', label: 'Palm House', market: 'FL', status: 'active', milestones: {}, facts: {}, overview: { open: [{ label: 'Permit issued', section: 'Build', on: '2026-12-10' }, { label: 'LLC bank account', section: 'Purchase', on: '2026-12-29' }] } }],
+  devProjects: [{ id: 'd1', slug: 'palm-house', label: 'Palm House', market: 'FL', status: 'active', milestones: {}, facts: {}, overview: { open: [{ label: 'Permit issued', section: 'Construction', on: '2026-12-10' }, { label: 'LLC bank account', section: 'Purchase', on: '2026-12-29' }] } }],
   changes: [
     { property_id: 'n2', field: 'price', old_value: 7000000, new_value: 7654321, at: '2026-12-24T15:00:00Z', source: 'Asana', note: 'Zelda Seller asked' },
     { property_id: 'n3', field: 'price', old_value: 1, new_value: 2, at: '2026-12-24T15:00:00Z', source: 'Asana' }],

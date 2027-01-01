@@ -817,7 +817,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var all = (dev && dev.schedule && dev.schedule.tasks) || [], left = see.steps(all), hid = {};
     if (left.length < all.length) {
       all.forEach(function (t) { if (left.indexOf(t) === -1 && t.name) hid[t.name] = true; });
-      dev.schedule = Object.assign({}, dev.schedule, { tasks: left });
+      dev.schedule = Object.assign({}, dev.schedule, { tasks: left, hid: true });
     }
     var ok = function (name) { return !hid[name] && see.seesStep(name); };
     if (dev && dev.overview && dev.overview.open) dev.overview = Object.assign({}, dev.overview, { open: dev.overview.open.filter(function (o) { return ok(o.label); }) });
@@ -1331,7 +1331,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     else sub.push(devWhere(dv || r));
     // a phone: the phase, and since when it is being built, under the name
     if (PHONE.matches && (kind === 'dev' || dv)) { var dj = kind === 'dev' ? j : state.devJob, since = JP.build.since(kind === 'dev' ? c : devCtx()), at = dj && !isArchived() && dj.stageIdx >= 0 && !(since && dj.stage === 'Build') ? dj.stage : '';
-      at = at && since ? at + ', b' + since.slice(1) : at || since; if (at) sub.push(esc(at)); }
+      at = at && since ? at + ', b' + since.slice(1) : at || since; if (dj && !isArchived() && dj.status === 'dormant') at = at ? 'Paused, ' + at.charAt(0).toLowerCase() + at.slice(1) : 'Paused'; if (at) sub.push(esc(at)); }
     sub = sub.filter(Boolean);
     var lotLink = function (href, words) { return '<a class="link lot" href="' + esc(href) + '">' + esc(words) + '</a>'; };
     if (state.lot) {
@@ -1411,7 +1411,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         '<button class="b" type="button" id="seSave">Save</button><button class="b" type="button" id="seCancel">Cancel</button>' +
         (state.streeteasy ? '<button class="b" type="button" id="seRemove">Remove</button>' : '') + '</span>' : '';
     }
-    var phase = function (d, dj) { return '<span class="pill dev"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + (d ? 'Development: ' : '') + esc(dj.stage) + '</span>'; };
+    var phase = function (d, dj) { return '<span class="pill dev"' + (dj.phaseNow ? ' title="Now: ' + esc(dj.phaseNow) + '"' : '') + '>' + (d ? 'Development: ' : '') + esc(dj.stage) + '</span>' + (dj.status === 'dormant' && !dj.archived ? ' <span class="pill">' + (d ? 'Development paused' : 'Paused') + '</span>' : ''); };
     var own = '<span class="pill own">' + esc(W.stageShown(j, r.asana)) + '</span>';
     // a development that is one house, once its house has stages or is listed: the house's own stage first, then the development's phase, named as that
     var carded = !!dv && !!JP.stageAsk && JP.stageAsk.houseCard(c), two = !!dv && (state.listed || carded);

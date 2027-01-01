@@ -631,7 +631,7 @@ async function sayStartSwitch(db, sw, at, state) {
    else STAGE_SAY.dark, before anything is written), makes the one section move, and only after the move landed clears the old
    reason words from the listing (a bring-back, and only when the row's own read held one). A move that may have landed (its POST had no
    answer, a server error or a body that would not parse) is stored as awayMaybe, never as a plain failure. The row is marked done by
-   the caller and no sync is requested: the stage follows from the sync's next events read.
+   the caller, and the task is read again at once (follow-write.js): the stage follows from that read.
    Any listing is refused before anything is stored or sent when its task's project is not its own market's listings project (x.listings; no market
    counts as New York's, and a setup that names no project for the market refuses too). A New Jersey or Florida listing (R11) is also refused when its
    market is off (x.sw), when it is a house still being built, or when its task is a live line of ND Pipeline and that
@@ -742,6 +742,7 @@ async function writeWaiting(o) {
   const now = () => clock().toISOString();
   const call = asanaCall({ token, fetch: o.fetch, sleep: o.sleep });
   let done = 0, failed = 0;
+  const sent = w => { if (o.onSent) { try { o.onSent(w); } catch (e) { /* reading it back never fails the write */ } } };   // follow-write.js reads the task again
   // the stage switch, read at use; old stage rows failed first, whatever it says; then its word for the page
   const swFile = o.switchFile || stageSwitchFile(o.home || (o.cfg && o.cfg.home));
   const sw = readStageSwitch(swFile);
@@ -755,7 +756,7 @@ async function writeWaiting(o) {
   const home = o.home || (o.cfg && o.cfg.home), fixFile = o.fixFile || fixSwitchFile(home), fixCall = asanaCall({ token, fetch: o.fetch, sleep: o.sleep, tries: 2, maxWait: 10 });
   if (!idle) try {
     failed += await failOldFixRows(db, clock());
-    const h = await finishHalfDone(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED });
+    const h = await finishHalfDone(db, { call: fixCall, at: clock(), looked: o.fixLooked || FIX_LOOKED, sent });
     done += h.done; failed += h.failed;
   } catch (e) { /* the next run tries again; a row's own age is checked before it is written */ }
   const fixSw = readFixSwitch(fixFile);
@@ -775,9 +776,11 @@ async function writeWaiting(o) {
       let res = null;
       try {
         res = await writeFixRow(w, { db, call: fixCall, at: clock(), sw: now_, listings: listingsOf(o.cfg), countFile: path.join(home || require('./config.js').home(), 'fix-write-count.json') });
+        sent(w);
         await fixDone(db, w, res.kind, clock(), res.wrote);
         done++;
       } catch (e) {
+        if (!res) sent(w);   // it may have landed, or Asana holds something newer: read what it says now
         if (res) { failed++; continue; }   // Asana has it and only our own row could not be marked: it stays half-done, and the next run finds it there
         const patch = Object.assign({ status: 'failed', done_at: now(), error: fixReason(e) }, e && e.seen ? { seen: e.seen } : {});
         if (fullReason(e) !== patch.error) { try { (o.log || console.log)('A change to a listing\'s dates failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as below */ } }
@@ -794,9 +797,11 @@ async function writeWaiting(o) {
       let patch;
       try {
         const res = await writeStepRow(w, { db, call: fixCall, at: clock(), clock, sw: now_, countFile: path.join(home || require('./config.js').home(), 'step-write-count.json') });
+        sent(w);
         patch = Object.assign({ status: 'done', done_at: now(), error: null }, w.value.done ? { seen: res.completedAt ? { completedAt: res.completedAt } : null } : {});
         done++;
       } catch (e) {
+        sent(w);   // as a date's: it may have landed
         patch = { status: 'failed', done_at: now(), error: stepReason(e) };
         if (fullReason(e) !== patch.error) { try { (o.log || console.log)('A step\'s tick failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as below */ } }
         failed++;
@@ -817,6 +822,7 @@ async function writeWaiting(o) {
       if (isStage) {
         const res = await writeStageRow(w, { db, call, at: clock(), sections: o.sections, keepWhy: o.keepWhy, log: o.log, back: swNow.back === true, sw: swNow, listings: listingsOf(o.cfg) });
         landed = !!(res && res.wrote && res.wrote.section === true);
+        sent(w);
         await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
         done++; continue;
       }
@@ -852,11 +858,13 @@ async function writeWaiting(o) {
       const body = { data: { custom_fields: { [field.gid]: valueFor(field, value) } } };
       put = true;
       await call('PUT', '/tasks/' + encodeURIComponent(w.task_gid), body);
+      sent(w);
       await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
       done++;
     } catch (e) {
       // if this status write fails too the row would stay 'working' until the helper restarts: try it once more
       const patch = { status: 'failed', done_at: now(), error: w.field === 'stage' ? (landed ? STAGE_SAY.awayMaybe : plainReason(e)) : fixReason(e, put) };
+      if (put || patch.error === STAGE_SAY.awayMaybe || patch.error === STAGE_SAY.moved || patch.error === STAGE_SAY.changed) sent(w);   // it may have landed, or a person moved it: read what Asana says now
       // a stage row stores only the words the team reads; the full reason (which option or section, say) goes to the log
       if (w.field === 'stage' && fullReason(e) !== patch.error) { try { (o.log || console.log)('A stage change failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* the log is never why a row is left working */ } }
       else if (w.field !== 'stage') { try { (o.log || console.log)('An edit to Asana failed (' + patch.error + '): ' + fullReason(e)); } catch (x) { /* as above */ } }
@@ -1005,6 +1013,7 @@ async function finishHalfDone(db, x) {
     let there = false;
     try { there = fixLandedIn(w, await x.call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + FIX_READ)); } catch (e) { /* no answer */ }
     if (there) {
+      if (x.sent) x.sent(w);
       const p = (await db.select('properties', { id: w.property_id }, 'id,kind', { limit: 1 }))[0];
       await fixDone(db, w, p && p.kind, x.at, true); done++;
     } else if (old) {

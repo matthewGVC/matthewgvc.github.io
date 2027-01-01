@@ -160,7 +160,8 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     // by default no comment is posted (a story emails the task's followers; bulk work notifies no one): the rename and the change row stand
     const faQ = fakeAsana({ f1: task('512 Laurel Rd, Oakton') });
     const dbQ = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'f1', row: { market: 'NJ' } })] });
-    const rQ = await NF.fixNames({ db: dbQ, cfg: ON, fetch: faQ.fetch, now: NOW });
+    const back = [], rQ = await NF.fixNames({ db: dbQ, cfg: ON, fetch: faQ.fetch, now: NOW, onSent: q => back.push(q.task_gid) });
+    check('fixNames: the renamed task is read back', back, ['f1']);
     check('fixNames: by default no comment is posted', [rQ, faQ.calls.map(c => c.method + ' ' + c.path.split('?')[0]), dbQ.T.changes.length], [{ done: 1, failed: 0, skipped: 0 }, ['GET /tasks/f1', 'PUT /tasks/f1'], 1]);
     check('fixNames: the GET asks for the name and the fields', decodeURIComponent(fa.calls[0].path.split('opt_fields=')[1]),
       'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.display_value');

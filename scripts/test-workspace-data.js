@@ -359,6 +359,8 @@ check('synced: hours', W.syncedAgo(evOk(ago(125)), { started_at: ago(130), ok: t
 check('synced: past a day names the day', /^Synced on [A-Z][a-z]{2} \d+ [A-Z][a-z]{2}$/.test(W.syncedAgo(null, { started_at: ago(3000), ok: true }, now).text), true);
 check('synced: the events check wins when it is newer', W.syncedAgo(evOk(ago(2)), { started_at: ago(30), ok: true }, now).text, 'Synced 2 min ago');
 check('synced: the 30-minute read wins when the events check is older', W.syncedAgo(evOk(ago(9)), { started_at: ago(3), ok: true }, now).text, 'Synced 3 min ago');
+check('synced: a feed that was started again is said, and stays green', (h => [h.state, h.text, h.why])(W.syncedAgo({ checked_at: ago(2), ok: true, detail: "0 tasks changed; Asana's change feed had stopped for NYC and was started again" }, null, now)), ['ok', 'Synced 2 min ago', "Asana's change feed had stopped for NYC and was started again."]);
+check('synced: an ordinary good check says nothing more', W.syncedAgo({ checked_at: ago(2), ok: true, detail: '1 task changed' }, null, now).why, null);
 const late = W.syncedAgo(evOk(ago(11)), { started_at: ago(400), ok: true }, now);
 check('synced: amber after 10 minutes', [late.state, late.text, /Is the PC on\?/.test(late.why)], ['amber', 'Synced 11 min ago', true]);
 check('synced: not amber at 10 minutes', W.syncedAgo(evOk(ago(10)), null, now).state, 'ok');

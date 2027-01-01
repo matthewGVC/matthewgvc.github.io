@@ -316,10 +316,10 @@ function req(method, p, headers, body) {
     const homeE = fs2.mkdtempSync(path2.join(process.env.GVC_HELPER_HOME, 'events-'));
     const cE = { asanaToken: 'x', home: homeE, asana: { listings: { NYC: 'pN' } } };
     const okE = { select: async () => [], upsert: async (t, rows) => { seenE.push(t + ':' + rows[0].kind + ':' + rows[0].ok); return rows; } };
-    const fetchE = async () => ({ ok: false, status: 412, headers: { get: () => null }, json: async () => ({ errors: [], sync: 'tok1' }) });
+    const fetchE = async u => /\/tasks\?/.test(u) ? { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [] }) } : ({ ok: false, status: 412, headers: { get: () => null }, json: async () => ({ errors: [], sync: 'tok1' }) });
     const rE = await asanaJobs(cE, okE, syncE, { fetch: fetchE }).asanaEvents();
     check('the events job: a first check catches up through the plain sync', [rE.ok, seenE], [true, ['plain', 'sync_state:asana-events:true']]);
-    check('the events job keeps its tokens in the helper home', (({ lastPlainAt, ...tokens }) => [tokens, typeof lastPlainAt])(JSON.parse(fs2.readFileSync(path2.join(homeE, 'asana-events.json'), 'utf8'))), [{ pN: 'tok1' }, 'string']);
+    check('the events job keeps its tokens in the helper home', (({ lastPlainAt, looked, unheard, heard, restarted, named, old, again, ...tokens }) => [tokens, typeof lastPlainAt])(JSON.parse(fs2.readFileSync(path2.join(homeE, 'asana-events.json'), 'utf8'))), [{ pN: 'tok1' }, 'string']);
     const fetchBad = async () => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: [{ resource: { gid: 'g', resource_type: 'task' } }], sync: 'tok2', has_more: false }) });
     const okLinked = Object.assign({}, okE, { select: async () => [{ gid: 'g', property_id: 'p1' }] });
     const badE = await asanaJobs(cE, okLinked, async () => { throw new Error('boom'); }, { fetch: fetchBad }).asanaEvents();
@@ -478,7 +478,9 @@ function req(method, p, headers, body) {
   const DOCS = {};
   let renders = 0, linkTries = 0;
   const pdb = { select: async (t, m) => t === 'properties' ? (ROWS[m.id] ? [ROWS[m.id]] : []) : (DOCS[m.property_id] ? [DOCS[m.property_id]] : []) };
-  const piece = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
+  // files made back to back share one time on this PC (258 of 300 pairs, 2026-12-31), and only an older one is archived: builds are kept apart as real ones are
+  const apart = route => async (...a) => { await new Promise(r => setTimeout(r, 40)); return route(...a); };
+  const piece = apart((...a) => made(...a)), made = pieceRoute({ db: pdb, driveRoot: pRoot, today: () => '2026-10-22', sleep: async () => {},
     render: async o => { renders++; return { pdf: Buffer.alloc(1024, 'x'), label: o.state.address + (o.state.unit ? ' ' + o.state.unit : ''), pages: 2 }; },
     driveLink: () => (++linkTries >= 3 ? 'https://drive.google.com/file/d/FILEID1234567/view' : null) });
   const cfgP = { siteBase: 'http://localhost:8080' };
@@ -686,7 +688,7 @@ function req(method, p, headers, body) {
       return D5[k] ? [D5[k]] : [];
     } };
     let drawn = [];
-    const p5 = pieceRoute({ db: db5, driveRoot: r5, today: () => '2026-10-22', sleep: async () => {},
+    const p5 = apart((...a) => made5(...a)), made5 = pieceRoute({ db: db5, driveRoot: r5, today: () => '2026-10-22', sleep: async () => {},
       render: async o => { drawn.push([o.tool, o.paper]); return { pdf: Buffer.alloc(2048, 'y'), pages: o.tool === 'brochure' ? 5 : 2 }; },
       driveLink: () => null });
     const e5 = b => p5(b, cfgP).then(() => null, e => [e.status, e.message]);

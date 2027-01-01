@@ -170,6 +170,9 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
       q.on['data-step:1'](); const out = q.on['data-step-yes:1'](); q.A.wireList(b); await wait(5); if (arrived) o2.rows = [LR]; cut(new TypeError('Failed to fetch')); await out; await wait(5); const first = q.A.list(b);
       if (arrived) { o2.rows = [Object.assign({}, LR, { status: 'done', done_at: ago(0), seen: { completedAt: ago(0) } })]; await wait(50); } return [/may have been sent/.test(first), /Going to Asana/.test(first), /disabled/.test(first), b.row.asana.checklist[0].steps[0].done, a.row.asana.checklist[0].steps[0].done]; };
     check('...a lost answer whose ask did not arrive: said, and nothing is shut', await again(false), [true, false, false, false, false]);
+    { let cut, let2; const o3 = { rows: [] }, a = LC(), b = LC(), q = await listed(o3, a), ask = q.w.GVC_PROPS.call; q.w.GVC_PROPS.call = (u, i) => (/rpc/.test(u) ? new Promise((r, j) => { cut = j; }) : ask(u, i));
+      q.on['data-step:1'](); const out = q.on['data-step-yes:1'](); o3.rows = [LR]; o3.hold = new Promise(r => { let2 = r; }); q.A.wireList(b); cut(new TypeError('Failed to fetch')); await wait(5); let2(); await out; await wait(5); const s = q.A.list(b);
+      check('...and when the new copy was still being read: the same, with nothing said twice', [/may have been sent/.test(s), /Going to Asana/.test(s)], [false, true]); }
     check('...and one that did arrive is followed on the new copy until it is done', await again(true), [false, true, true, true, false]); }
   p = await listed({}, LC({ me: { role: 'owner', preview: 'ops' } })); p.on['data-step:1'](); check('View as: the question is a preview only', /data-step-yes="1" disabled>.*Preview only/.test(p.html()), true);
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

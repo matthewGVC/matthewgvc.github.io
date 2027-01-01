@@ -168,10 +168,11 @@
   function why(e) { return lost(e) ? 'No answer came back, so it may have been sent. Load the page again to see.' : e.status || e.unsent ? global.GVC_ASANA_FIX.stepSaid(e) : e.message; }
   /* after a lost answer the asks are read once more: one that did arrive is followed like any other. Someone else's older one isn't this
      one: it has to ask for the same thing, no earlier than the press (five minutes for a clock that is off) */
-  function found(ctx, gid, redraw, done, began, was, at) {
+  function found(ctx, gid, redraw, done, began, was, at, tries) {
     var mine = st;
+    if (!mine.read) return (tries || 0) > 20 ? undefined : new Promise(function (go) { setTimeout(go, global.__stepPollMs || 1000); }).then(function () { return st === mine ? found(ctx, gid, redraw, done, began, was, at, (tries || 0) + 1) : undefined; });   // the page's own first read is still out: after it
     return reads(ctx).then(function (rows) {
-      if (st !== mine || st.busy || !mine.read) return;   // not read yet: that read draws it, and what was said stays
+      if (st !== mine || st.busy) return;
       var w = (rows || []).filter(function (x) { return String(x.task_gid) === String(gid); })[0];
       if (!w || (was && w.id === was.id) || began && (!w.value || w.value.done !== done || !(Date.parse(w.asked_at) > began - 5 * MIN))) return;
       var ok = still();

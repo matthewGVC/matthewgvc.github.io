@@ -11,6 +11,7 @@
      failed(kind, error)    a failed ask's stored reason, as the page says it
      question(kind, o)      what is asked before it is sent; o { line: true } a house whose pipeline task is used, o { section } a line moved there
      switchHas(row, kind, market, now)   the desktop app said within 15 minutes that this is on there
+     switchAway(row, kind, market, now)  it is on there, but the desktop app had gone quiet at `now` (when the page read it)
      switchWord(on)         { dates: ['NJ'] } → 'on:dates:NJ', none → 'off'
      phasesOf(schedule)     where a new step can go: [{ label, section } | { label, parentGid, section }], each section then its phases, finished phases last
      houseName(address, lot) → '315 Forman Ave (House 2)'
@@ -49,6 +50,7 @@
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
     noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
     half: 'the house is in TJ New Dev now, but its details were not filled in. Press it again to finish',
+    halfSeen: 'the house is in TJ New Dev now, but somebody changed it in Asana meanwhile, so the rest was not filled in. Look at it there',
     halfLine: 'only part of it was saved. Look at what Asana has now',
     cap: 'that is all the changes for today. Try tomorrow, or change it in Asana',
     count: 'today\'s count of changes could not be read. Nothing was changed. Tell Matt',
@@ -56,14 +58,17 @@
     no: 'Asana did not accept it. Nothing was changed',
     busy: 'Asana is busy. Nothing was changed. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Nothing was changed. Try again',
+    unsent: 'it couldn\'t be sent. Nothing was changed. Tell Matt',
     unsaved: 'Asana did not save it. Try again',
     maybe: 'Asana did not answer. Check Asana',
     maybeAdded: 'Asana did not answer, so it may have been added. Ask again and it will be found, not added twice'
   };
+  /* the 50 stop's own words (helper/notices.js), with what it means here */
+  var NOTHING = '. Nothing was changed', MANY = /^that would tell \d+ people at once, and the limit is \d+\. Nothing was changed$/;
   var SAID = {
     'not allowed': 'You can\'t change this from here.',
     'not your market': 'You can change this in your own market.',
-    'switched off': 'This is switched off right now. Change it in Asana instead.',
+    'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'not this': 'This can\'t be changed from here. Change it in Asana.',
     'bad value': 'Asana can\'t take that. Check what you typed.',
     'busy': 'This is on its way to Asana already.',
@@ -147,17 +152,17 @@
   }
   /* only a sentence of ours is ever shown */
   function failed(kind, error) {
-    var e = String(error || ''), known = Object.keys(SAY).some(function (k) { return SAY[k] === e; });
+    var e = String(error || ''), known = MANY.test(e) || Object.keys(SAY).some(function (k) { return SAY[k] === e; });
     // what may have gone through is never called "not saved"
     if (e === SAY.halfLine) return 'Only part of it was saved. Look at what Asana has now.';
     if (e === SAY.maybeAdded) return 'Asana did not answer, so it may have been added. Try again: it won\'t be added twice.';
     if (!known || e === SAY.maybe) return 'Asana did not answer, so it may have been changed. Check Asana.';
-    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? (e === SAY.half ? 'Not finished: ' : 'Not made: ') : 'Not saved: ') + e + '.';
+    return (kind === 'step' || kind === 'newline' ? 'Not added: ' : kind === 'house' ? (e === SAY.half || e === SAY.halfSeen ? 'Not finished: ' : 'Not made: ') : 'Not saved: ') + e + '.';
   }
 
   function question(kind, o) {
     o = o || {};
-    if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
+    if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if one linked right after it moved or now overlaps.';
     if (kind === 'step') return 'This adds the step in Asana, with nobody assigned to it.';
     if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' + (o.name ? ' If its title isn\'t the address, it becomes ' + o.name + '.' : '') : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
@@ -170,6 +175,7 @@
     var at = row ? Date.parse(row.checked_at) : NaN, d = String((row && row.detail) || '');
     return !!row && row.ok === true && !isNaN(at) && (now === undefined ? Date.now() : +now) - at < FRESH_MS && d.slice(0, 3) === 'on:' && d.slice(3).split(',').indexOf(kind + ':' + market) !== -1;
   }
+  function switchAway(row, kind, market, now) { return !!row && switchHas(row, kind, market, Date.parse(row.checked_at)) && !switchHas(row, kind, market, now); }
   function switchWord(on) {
     var all = [];
     KINDS.forEach(function (k) { ((on || {})[k] || []).forEach(function (m) { all.push(k + ':' + m); }); });
@@ -215,6 +221,6 @@
     };
   }
 
-  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
-    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
+  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, NOTHING: NOTHING, MANY: MANY, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
+    problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchAway: switchAway, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

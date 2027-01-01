@@ -43,7 +43,7 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var NOT_YET = 'Not listed yet';
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
-  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()]; }
+  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); }   // another year is said: a step due last March isn't this March's
 
   /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development */
   function unitsWord(row, u) {
@@ -258,7 +258,7 @@
       var none = function (w) { return '<div class="empty"><b>Nothing ' + w + '</b>' + (f.market ? '<button class="b" type="button" data-clear>Show every market</button>' : '') + '</div>'; };
       var body = on === 'under' ? (under.length ? '<ul class="rss" data-turn>' + under.map(function (it) { return item(it, 'under'); }).join('') + '</ul>' : none('is under way')) + listedHtml(all('listed'))
         : lines.length ? '<ul class="card nd-lns" data-collapse="off">' + lines.map(function (r) { return phoneLine(r, 'pipeline'); }).join('') + '</ul>' : none('is in the pipeline');
-      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + '>Add to the pipeline</button>';
+      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + (E.away() ? ' aria-describedby="peAway"' : '') + '>Add to the pipeline</button>';
       return body + FOLDED.map(function (k) {
         var list = all(k[0]);
         return list.length ? '<details class="card nd-fold" data-group="' + k[0] + '" data-collapse="off"><summary>' + k[1] + ' <span class="n">' + list.length + '</span></summary><ul>' + list.map(function (it) { return item(it, k[0]); }).join('') + '</ul></details>' : '';
@@ -295,7 +295,7 @@
     function readStart() {
       var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK;
       if (!F || !A || !S.can('startDev') || !S.pageAllowed('start-dev')) return Promise.resolve([]);
-      return A.readSwitch().then(function (sw) { return F.offered(S.markets).filter(function (m) { return sw.markets.indexOf(m) !== -1; }); });
+      return A.readSwitch().then(function (sw) { var on = sw.markets.concat(sw.quiet || []); return F.offered(S.markets).filter(function (m) { return on.indexOf(m) !== -1; }); });   // while the desktop app is quiet the way to the form stays: its page says why nothing can be started
     }
     /* a phone's + in the top bar, for whoever has the button */
     function topAdd() {
@@ -366,7 +366,9 @@
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
       $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
-      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); $('ndAddHost').innerHTML = E ? E.add() : '';
+      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); if (E && E.away()) $('ndAdd').setAttribute('aria-describedby', 'peAway'); else $('ndAdd').removeAttribute('aria-describedby'); $('ndAddHost').innerHTML = E ? E.add() : '';
+      // the reason is for what is shut in sight: a phone's Under way tab may have none of it
+      if ($('peAway')) $('peAway').hidden = !$('ndAdd').offsetParent && !$('ndList').querySelector('[data-pe],[data-pe-add]');
       if (SK) SK.done($('ndList'));
     }
     /* drawn again after a change here: the folds stay as they were, and so does the focus, with its place in a box being typed in */

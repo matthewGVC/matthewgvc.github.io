@@ -159,6 +159,7 @@
       host.querySelector('#dfCancel').addEventListener('click', function () { editing = null; redraw(); });
       host.querySelector('#dfSave').addEventListener('click', function () {
         var k = editing.key, raw = inp.value.trim(), v = raw === '' ? null : raw;
+        if (inp.validity && inp.validity.badInput) { msg.textContent = 'Units is a whole number, 1 or more.'; return; }   // "4-5" reads as empty: never saved as no units
         if (k === 'units' && v !== null) {
           if (!/^\d+$/.test(raw) || +raw < 1) { msg.textContent = 'Units is a whole number, 1 or more.'; return; }
           v = +raw;

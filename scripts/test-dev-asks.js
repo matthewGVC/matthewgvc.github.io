@@ -29,6 +29,7 @@ check('signed out: nothing was sent, and it says why', D.said(Object.assign(new 
   check('two places', [n('Harbor Club (Phase 1)', 'Harbor Club (Phase 2)'), n('100 Ocean Ave - Phase 1', '100 Ocean Ave - Phase 2'), n('Haven', 'Haven', 'Sea Bright', 'Sea Girt'), n('Haven', 'Haven', 'Brielle', 'Belmar'), n('100 Highway 35', '100 Highway 36'), n('12 1st St', '12 2nd St'), n('North End', 'South End'), n('The', '()'), n('1', '2')], Array(9).fill(false)); }
 check('no answer to the ask itself: it may have gone', [D.said({ status: 502, message: 'x' }), D.said(new Error('Failed to fetch'))].map(x => /may have been sent/.test(x)), [true, true]);
 check('a line that is a listing\'s own task says its listing changes too', [/listing too\.$/.test(D.question('line', { listing: true })), /listing/.test(D.question('line'))], [true, false]);
+check('the 50 stop is said in its own words, and never as "it may have been changed"', [D.failed('dates', 'that would tell 60 people at once, and the limit is 50. Nothing was changed'), D.failed('dates', D.SAY.unsent)], ['Not saved: that would tell 60 people at once, and the limit is 50. Nothing was changed.', 'Not saved: it couldn\'t be sent. Nothing was changed. Tell Matt.']);
 check('a failure: only our own sentences are shown', [D.failed('dates', D.SAY.changed), D.failed('step', D.SAY.there), D.failed('line', 'HTTP 500 at /tasks/1')],
   ['Not saved: Asana has something newer. Nothing was changed.', 'Not added: it is in Asana already. Nothing was added.', 'Asana did not answer, so it may have been changed. Check Asana.']);
 check('a line leaving the open list says so', [D.question('line', { section: 'Graveyard' }), D.question('line', { section: 'Active' })],
@@ -76,7 +77,7 @@ function fakeDb(tables) {
 function strict(A) {
   A.fans = 1;
   const read = async p => (/dependents/.test(p) ? [] : { followers: Array.from({ length: A.fans }, (_, i) => ({ gid: 'f' + i })) });
-  const wrap = f => { const made = t => { const c = async (m, at, body) => { if (m !== 'GET') { if (!t) { unlabelled.push(at); throw new Error('unlabelled write'); } try { await t({ method: m, path: at, body }, read); } catch (e) { e.notSent = true; throw e; } } return f(m, at, body); }; c.telling = made; return c; }; return made(); };
+  const wrap = f => { const made = t => { const c = async (m, at, body, until, again) => { if (m !== 'GET') { if (!t) { unlabelled.push(at); throw new Error('unlabelled write'); } try { await t({ method: m, path: at, body }, async p => { const r = await read(p); if (A.counted) { const f = A.counted; A.counted = null; f(); } return r; }); } catch (e) { e.notSent = true; throw e; } if (again && again.first) await again(); } return f(m, at, body); }; c.telling = made; return c; }; return made(); };
   A.call = wrap(A.call); A.post = wrap(A.post);
 }
 const unlabelled = [];
@@ -100,7 +101,7 @@ function fakeAsana(tasks, sections) {
     A.sent.push([method, at.split('?')[0], body]);
     const how = A.onWrite ? A.onWrite(method, body) : 'ok'; if (typeof how === 'number') throw err(how);
     const gid = 'n' + (A.n++), d = body.data;
-    if (how !== 'lost') tasks[gid] = { gid, name: d.name, parent: d.parent ? { gid: d.parent } : null, inSection: d.memberships && d.memberships[0].section, created_at: new Date(NOW).toISOString() };
+    if (how !== 'lost') tasks[gid] = { gid, name: d.name, parent: d.parent ? { gid: d.parent } : null, inSection: d.memberships && d.memberships[0].section, created_at: new Date(NOW).toISOString(), start_on: d.start_on || null, due_on: d.due_on || null };
     if (how !== 'ok') throw err(0, 'no answer');
     return { gid, name: d.name };
   };
@@ -146,6 +147,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }], tasks: later }); s.A.after = () => { s.A.tasks.c.due_on = '2027-03-08'; }; await s.w.run();
   check('later steps: the one Asana moved, and the one that now overlaps', [s.row().result.moved, s.row().result.overlap], [[{ gid: 'c', name: 'Windows', start: null, due: '2027-03-08' }], [{ gid: 'b', name: 'Roof' }]]);
 
+  s = set({ asks: [{ value: V, seen: SEEN, status: 'working', sent_at: new Date(NOW - 9000).toISOString() }], tasks: Object.assign({}, later, { a: { gid: 'a', name: 'Framing', start_on: V.start, due_on: V.due, memberships: [{ project: { gid: 'P' } }] } }) }); await s.w.run();
+  check('saved, then the app was restarted: what overlaps is still named, and that the rest wasn\'t watched', [s.row().status, s.row().result.overlap, s.row().result.unread, s.A.sent], ['done', [{ gid: 'b', name: 'Roof' }], true, []]);
   for (const st of [400, 403, 404, 429]) { s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => st; await s.w.run(); check('refused with ' + st + ': nothing changed, and the count is given back', [s.row().status, s.row().error, count(s, 'dates')], ['failed', { 400: D.SAY.no, 403: D.SAY.refused, 404: D.SAY.gone, 429: D.SAY.busy }[st], 0]); }
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => 'landed'; await s.w.run(); check('no answer, but it landed: done, and sent once', [s.row().status, s.A.sent.length], ['done', 1]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => 'lost'; await s.w.run(); check('no answer, and it isn\'t there yet: it may still land, so never "not saved"', [s.row().error, s.A.sent.length], [D.SAY.maybe, 1]);
@@ -153,8 +156,25 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.down = true; await s.w.run(); check('Asana away from the start', [s.row().error, s.A.sent], [D.SAY.away, []]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.db.fail = p => 'sent_at' in p; await s.w.run(); check('the stamp can\'t be saved: nothing sent', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.away, 0]);
 
+  /* the last look: after the count, right before the write */
+  for (const [n, ch, say] of [['its day moved', t => { t.due_on = '2027-01-20'; }, D.SAY.changed], ['marked done', t => { t.completed = true; }, D.SAY.done], ['given smaller steps', t => { t.num_subtasks = 2; }, D.SAY.phase], ['given a time', t => { t.due_at = '2027-01-05T17:00:00Z'; }, D.SAY.timed]]) {
+    s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.counted = () => ch(s.A.tasks.a); await s.w.run();
+    check('a teammate got there between the read and the write, ' + n + ': nothing sent, the count handed back', [s.A.sent, s.row().status, s.row().error, count(s, 'dates')], [[], 'failed', say, 0]); }
+  s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.counted = () => { s.A.down = true; }; await s.w.run(); check('the last look gets no answer: nothing sent, and it says so', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.away, 0]);
+
+  /* the real caller, and Asana's "too busy": looked at again before the same write goes a second time */
+  { const W = require('../helper/asana-write.js'), busy = async (change, early) => {
+      const t = { gid: 'a', name: 'Framing', completed: false, start_on: null, due_on: '2027-01-05', due_at: null, num_subtasks: 0, parent: null, resource_subtype: 'default_task', followers: [{ gid: 'f' }], memberships: [{ project: { gid: 'P' } }] }, puts = [];
+      const fetch = async (u, q) => { const ok = d => ({ ok: true, status: 200, json: async () => ({ data: d }) }); if (q.method === 'GET') { if (early && /dependents/.test(u)) early(t); return ok(/dependents/.test(u) ? [] : t); } puts.push(JSON.parse(q.body).data); if (puts.length === 1) { change(t); return { ok: false, status: 429, headers: { get: () => '0' } }; } Object.assign(t, puts[puts.length - 1]); return ok(t); };
+      const s = set({ asks: [{ value: V, seen: SEEN }] }), call = W.asanaCall({ token: 'x', fetch, sleep: async () => {} });
+      await createWriter({ db: s.db, call, post: call, list: s.A.list, home: s.home, on: ALL, now: () => new Date(NOW), sleep: async () => {}, log: () => {} }).run(); return [puts.length, s.row().status, s.row().error || null, t.due_on, count(s, 'dates')]; };
+    check('too busy, then free: sent again and saved', await busy(() => {}), [2, 'done', null, '2027-02-05', 1]);
+    check('too busy, and a teammate moved it meanwhile: theirs stays', await busy(t => { t.due_on = '2027-01-20'; }), [1, 'failed', D.SAY.changed, '2027-01-20', 0]);
+    check('the real caller: a teammate moves it while who it could tell is counted: nothing is sent', await busy(() => {}, t => { t.due_on = '2027-01-20'; }), [0, 'failed', D.SAY.changed, '2027-01-20', 0]); }
+
   /* a new step */
   const N = { kind: 'step', task_gid: null, label: 'Order tile', value: { name: 'Order tile', parentGid: 'ph', due: '2027-02-05' } }, NS = { kind: 'step', task_gid: null, label: 'Punch list', value: { name: 'Punch list', section: '3. Construction' } };
+  s = set({ asks: [N] }); s.db.fail = x => { if ('sent_at' in x) s.A.tasks.z = { gid: 'z', name: 'Order tile', parent: { gid: 'ph' } }; return false; }; await s.w.run(); check('a teammate added the same step meanwhile: no second one', [s.A.sent, s.row().error], [[], D.SAY.there]);
   s = await go({ asks: [N] }); check('a step under a phase: one POST, nothing else in it', [s.A.sent, end(s.row())], [[['POST', '/tasks', { data: { name: 'Order tile', parent: 'ph', due_on: '2027-02-05' } }]], ['done', null, { gid: 'n900' }]]);
   s = await go({ asks: [NS] }); check('a step in a section', s.A.sent[0][2], { data: { name: 'Punch list', projects: ['P'], memberships: [{ project: 'P', section: 's3' }] } });
   s = await go({ asks: [Object.assign({}, N, { value: { name: 'WALLS ', parentGid: 'ph' }, label: 'WALLS' })] }); check('there already: nothing added', [s.A.sent, s.row().error], [[], D.SAY.there]);
@@ -164,7 +184,10 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [N] }); s.A.onWrite = () => 'landed'; await s.w.run(); check('no answer, but it is there: done, sent once', [s.row().status, s.A.sent.length, s.row().result.gid], ['done', 1, 'n900']);
   s = set({ asks: [N] }); s.A.onWrite = () => { s.A.down = true; return 'landed'; }; await s.w.run(); check('no answer, can\'t look', s.row().error, D.SAY.maybeAdded);
   s.A.down = false; s.A.onWrite = null; s.tick(3600000); s.put(Object.assign({}, N)); await s.w.run(); check('asked again: found, not added twice', [s.row(1).status, s.row(1).result, s.A.sent.length], ['done', { gid: 'n900', found: true }, 1]);
-  s.put(Object.assign({}, N, { value: { name: 'Order tile', section: '3. Construction' } })); await s.w.run(); check('...even when it is asked for somewhere else', [s.row(2).result, s.A.sent.length], [{ gid: 'n900', found: true }, 1]);
+  s.put(Object.assign({}, N, { value: { name: 'Order tile', section: '3. Construction' } })); await s.w.run(); check('...even when it is asked for somewhere else, with no day this time', [s.row(2).result, s.A.sent.length], [{ gid: 'n900', found: true, otherDates: true }, 1]);
+  s.put(Object.assign({}, N, { value: { name: 'Order tile', parentGid: 'ph', due: '2027-03-09' } })); await s.w.run(); check('asked again with another day: found, and it says its dates are the last try\'s', [s.row(3).result, s.A.sent.length], [{ gid: 'n900', found: true, otherDates: true }, 1]);
+  s = set({ asks: [N] }); s.A.onWrite = () => 'lost'; await s.w.run(); s.A.onWrite = null; s.A.tasks.z = { gid: 'z', name: 'Order tile', parent: { gid: 'ph' }, created_at: new Date(NOW + 3 * 3600000).toISOString() }; s.tick(4 * 3600000); s.put(Object.assign({}, N)); await s.w.run();
+  check('a step somebody else made hours later is never taken for the lost one', [s.row(1).status, s.row(1).error, s.A.sent.length], ['failed', D.SAY.there, 1]);
   s = set({ asks: [N] }); s.A.onWrite = () => { s.A.down = true; return 'lost'; }; await s.w.run(); s.A.down = false; s.A.onWrite = null; s.put(Object.assign({}, N)); await s.w.run(); check('one that never landed is added on the second ask', [s.row(1).status, s.A.sent.length], ['done', 2]);
 
   /* the restart, the age, the switch, the caps */
@@ -200,7 +223,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
     const X = { T, sent: [], how: null, down: false, n: 900 }, drop = o.drop || [];
     const word = (g, v) => (v === null || v === undefined ? null : FIELDS[g][1] === 'date' ? v.date : FIELDS[g][1] === 'number' ? String(v) : [].concat(v).map(x => x.replace(/^o:/, '')).join(', '));
     const view = t => ({ gid: t.gid, name: t.name, completed: !!t.completed, created_at: t.created_at, modified_at: '2026-12-31T20:00:01.000Z', memberships: Object.keys(t.in).map(p => ({ project: { gid: p }, section: { gid: t.in[p], name: SECS[p].find(s => s[0] === t.in[p])[1] } })),
-      custom_fields: Object.keys(FIELDS).map(g => ({ gid: g, name: FIELDS[g][0], display_value: word(g, t.f[g]), number_value: FIELDS[g][1] === 'number' && t.f[g] !== undefined ? t.f[g] : null, date_value: FIELDS[g][1] === 'date' && t.f[g] ? { date: t.f[g].date } : null })) });
+      custom_fields: Object.keys(FIELDS).map(g => ({ gid: g, name: FIELDS[g][0], display_value: g === 'funits' && X.units && t.f[g] ? X.units : word(g, t.f[g]), number_value: FIELDS[g][1] === 'number' && t.f[g] !== undefined ? t.f[g] : null, date_value: FIELDS[g][1] === 'date' && t.f[g] ? { date: t.f[g].date } : null })) });
     const write = async (method, at, body) => {
       const p = at.split('?')[0], d = body.data; X.sent.push([method, p, d]); let m; const how = X.how ? X.how(method, p) : 'ok'; if (typeof how === 'number') throw err(how); let r = {};
       if (how !== 'lost') {
@@ -216,7 +239,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
     X.post = write;
     X.list = async (at, q) => { if (X.down) throw err(0, 'away'); let m;
       if ((m = /^\/projects\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => t.in[m[1]] && !(q.completed_since && t.completed)).map(view);
-      if ((m = /^\/projects\/(\w+)\/sections$/.exec(at))) return SECS[m[1]].map(s => ({ gid: s[0], name: s[1] }));
+      if ((m = /^\/projects\/(\w+)\/sections$/.exec(at))) return SECS[m[1]].filter(s => (o.unnamed || []).indexOf(s[1]) === -1).map(s => ({ gid: s[0], name: s[1] }));
       if ((m = /^\/projects\/(\w+)\/custom_field_settings$/.exec(at))) return Object.keys(FIELDS).filter(g => drop.indexOf(g) === -1).map(g => ({ custom_field: { gid: g, name: FIELDS[g][0], resource_subtype: FIELDS[g][1], enum_options: FIELDS[g][2] } }));
       if ((m = /^\/sections\/(\w+)\/tasks$/.exec(at))) return Object.values(T).filter(t => Object.values(t.in).indexOf(m[1]) !== -1).map(view);
       throw new Error('unknown list ' + at); };
@@ -299,6 +322,23 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   }
   for (const [id, sec] of [['gr', 'Graveyard'], ['cl', 'Closed']]) { s = await play([Object.assign({}, L1, { in: { [PIPE]: id } })], [H(null)], { dev: DEV1 }); check('its line is in ' + sec + ': nothing sent, and it says so', [s.X.sent, s.row().error, ((s.row().result || {}).like || {}).gid], [[], D.SAY.left, 'l1']); }
   check('its line says something else (For Rent), has another street, or its lot isn\'t known: nothing sent', [await near([Object.assign({}, L1, { f: { fsr: 'o:For Rent' } })], null, { dev: DEV1 }), await near([{ gid: 'l1', name: '9 Elm St', in: { [PIPE]: 'im' } }], null, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] }), await near([L1], 1, { lines: [{ asana_gid: 'l1', dev_project_id: 'D', lot: null }] })], [[0, D.SAY.unclear], [0, D.SAY.unclear], [0, D.SAY.unclear]]);
+  s = world([], [H(null)]); s.db.fail = x => { if ('sent_at' in x) s.X.T.late = { gid: 'late', name: '12 Oak St, Rumson', in: { [NJ]: 'nd' }, f: {} }; return false; }; await s.w.run();
+  check('a teammate made the house\'s task meanwhile: no second one, and it is named', [s.X.sent, s.row().error, ((s.row().result || {}).like || {}).gid], [[], D.SAY.there, 'late']);
+  // a teammate's edit right before each write goes: `meanwhile` runs when the ask is stamped, after everything was read
+  const meanwhile = async (t, a, o, f) => { const x = world(t, a, o); let once = true; x.db.fail = q => { if ('sent_at' in q && once) { once = false; f(x.X.T); } return false; }; await x.w.run(); return x; };
+  s = await meanwhile([L1], [H(null)], { dev: DEV1 }, T => { T.l1.in[PIPE] = 'gr'; }); check('its line went to Graveyard meanwhile: not added', [s.X.sent, s.row().error], [[], D.SAY.changed]);
+  s = await meanwhile([L1], [H(null)], { dev: DEV1 }, T => { T.own = { gid: 'own', name: '12 Oak St', in: { [NJ]: 'nd' }, f: {} }; }); check('a task of its own was made meanwhile: its line isn\'t added too', [s.X.sent, s.row().error, s.row().result.like.gid], [[], D.SAY.unclear, 'own']);
+  const after = async f => { const x = world([L1], [H(null)], { dev: DEV1 }); x.X.how = (m, p) => { if (/addProject/.test(p)) f(x.X.T.l1); return 'ok'; }; await x.w.run(); return x; };
+  s = await after(t => { t.f.fst = 'o:TJ New Dev'; }); check('Asana\'s own rule set the status as it was added: still finished', [s.row().status, s.X.T.l1.name, s.X.sent.length], ['done', '12 Oak St', 2]);
+  s = await after(t => { t.name = 'The Cottage'; }); check('added, then a teammate named it: their name stays, and it says to look there', [s.row().error, s.X.T.l1.name, s.X.sent.length], [D.SAY.halfSeen, 'The Cottage', 1]);
+  s = await after(t => { t.f.ftown = 'o:Brielle'; }); check('...or filled in another town: theirs stays', [s.row().error, s.X.T.l1.f.ftown, s.X.sent.length], [D.SAY.halfSeen, 'o:Brielle', 1]);
+  const blankTown = Object.assign({}, L1, { name: '12 Oak St', f: Object.assign({}, FULL, { ftown: undefined }) }), on = async f => { const x = world([JSON.parse(JSON.stringify(blankTown))], [H(null)], { dev: DEV1 }); x.X.how = (m, p) => { if (/addProject/.test(p)) f(x.X.T.l1); return 'ok'; }; await x.w.run(); return x; };
+  s = await on(t => { t.f.ftown = 'o:Brielle'; }); check('only its town was blank, and a teammate filled it meanwhile: never called done as asked', [s.row().status, s.row().error, s.X.T.l1.f.ftown, s.X.sent.length], ['failed', D.SAY.halfSeen, 'o:Brielle', 1]);
+  s = await on(t => { t.f.ftown = 'o:Rumson'; }); check('...with the same town: that is what was asked for', [s.row().status, s.row().error], ['done', null]);
+  s = world([Object.assign({}, L1, { f: Object.assign({}, FULL, { funits: undefined }) })], [H(null)], { dev: DEV1 }); s.X.units = '1.0 homes'; s.X.how = (m, p) => { if (/addProject/.test(p)) s.X.T.l1.f.funits = 1; return 'ok'; }; await s.w.run(); check('a number is compared as a number, however Asana shows it', [s.row().status, s.X.T.l1.name], ['done', '12 Oak St']);
+  s = await meanwhile([HALF()], [H(null), TRIED()], { dev: DEV1 }, T => { T.l1.name = 'The Cottage'; }); check('finishing a half-done one, and a teammate names it meanwhile: nothing sent', [s.X.sent, s.row().error, s.X.T.l1.name], [[], D.SAY.changed, 'The Cottage']);
+  check('that is called not finished, never not made', D.failed('house', D.SAY.halfSeen).indexOf('Not finished: the house is in TJ New Dev now'), 0);
+  for (const gone of D.LEAVES) { s = await play([L1], [H(null)], { dev: DEV1, unnamed: [gone] }); check(gone + ' has another name in Asana: nothing sent', [s.X.sent, s.row().error], [[], D.SAY.noPlace]); }
   check('a field it needs is missing: nothing sent', await near([], null, { drop: ['fside'] }), [0, D.SAY.noField]);
   s = world([], [H(1)]); s.X.how = () => { s.X.down = true; return 'landed'; }; await s.w.run(); const first = s.row().error; s.X.down = false; s.X.how = null; s.put(H(1)); await s.w.run(); check('may have been made, asked again: found, never a second', [first, s.row(1).error, s.X.sent.length], [D.SAY.maybeAdded, D.SAY.there, 1]);
   s = world([], [H(1)]); s.X.how = () => 'landed'; await s.w.run(); check('no answer, but it is there', [s.row().status, s.X.sent.length], ['done', 1]);
@@ -320,11 +360,21 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = world([LN()], [A1({ units: 12 }, { units: 10 })], KEPT); s.X.how = () => 'lost'; await s.w.run(); check('a line: no answer, and it isn\'t there yet: may have been changed', [s.row().error, s.row().result.units], [D.SAY.maybe, 10]);
   s = await play([LN({ f: { funits: 12 } })], [Object.assign(A1({ units: 12 }, { units: 10 }), { status: 'working', sent_at: new Date(NOW - 9000).toISOString() })], KEPT); check('half done after a restart: read, not sent, and the board has it', [s.X.sent, s.row().status, s.db.tables.dev_pipeline[0].units], [[], 'done', 12]);
 
+  s = await meanwhile([LN()], [A1({ units: 12 }, { units: 10 })], KEPT, T => { T.p1.f.funits = 14; }); check('a line: its units changed meanwhile: nothing sent, and the board has theirs', [s.X.sent, s.row().error, s.row().result.units, s.db.tables.dev_pipeline[0].units], [[], D.SAY.changed, 14, 14]);
+  s = await meanwhile([LN()], [A1({ section: 'Active' }, { section: 'Imminent' })], KEPT, T => { T.p1.in[PIPE] = 'gr'; }); check('...its section changed meanwhile: not moved', [s.X.sent, s.row().error, s.row().result.section], [[], D.SAY.changed, 'Graveyard']);
+  s = await meanwhile([LN()], [A1({ units: 12 }, { units: 10 })], KEPT, T => { T.p1.f.fest = { date: '2027-09-09' }; }); check('...something else on it changed: saved, and theirs stays', [s.row().status, s.X.T.p1.f.fest], ['done', { date: '2027-09-09' }]);
+  s = world([LN()], [A1({ section: 'Active', units: 12 }, { section: 'Imminent', units: 10 })], KEPT); s.X.how = m => { if (m === 'PUT') delete s.X.T.p1.in[PIPE]; return 'ok'; }; await s.w.run(); check('its units saved, then it left the pipeline: only part of it, never "did not answer"', [s.row().error, s.X.sent.length], [D.SAY.halfLine, 1]);
+
+  s = world([LN()], [A1({ section: 'Active', units: 12 }, { section: 'Imminent', units: 10 })], KEPT); s.X.how = m => { if (m === 'PUT') { s.X.T.p1.in[PIPE] = 'gr'; return 'lost'; } return 'ok'; }; await s.w.run(); check('no answer about its units, then its section moved by a teammate: may have been changed, never "nothing was"', [s.row().error, s.X.sent.length], [D.SAY.maybe, 1]);
+
   /* a new line */
   const NW = o => ({ kind: 'newline', market: 'FL', dev_project_id: null, label: 'Sample Point', value: Object.assign({ name: 'Sample Point', state: 'FL', town: 'Delray Beach', units: 8, est: '2027-05-01', section: 'Imminent' }, o) });
   s = await play([], [NW()]); check('a new line: one task, five fields at most', s.X.sent, [['POST', '/tasks', { name: 'Sample Point', projects: [PIPE], memberships: [{ project: PIPE, section: 'im' }], custom_fields: { fstate: 'o:Florida', ftown: 'o:Delray Beach', funits: 8, fest: { date: '2027-05-01' } } }]]);
   check('...and the board has it at once', s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.town, l.state, l.units, l.est_listing, l.section]), [['n900', 'Sample Point', 'Delray Beach', 'FL', 8, '2027-05-01', 'Imminent']]);
   s = await play([LN({ name: 'sample  point' })], [NW()]); check('the same name in that state', [s.X.sent, s.row().error], [[], D.SAY.there]);
+  s = await meanwhile([], [NW()], {}, T => { T.z = { gid: 'z', name: 'Sample Point', in: { [PIPE]: 'im' }, f: { fstate: 'o:Florida' } }; }); check('a teammate added the line meanwhile: no second one', [s.X.sent, s.row().error], [[], D.SAY.there]);
+  s = await meanwhile([], [NW({ name: '304 Union Ave' })], {}, T => { T.z = { gid: 'z', name: '304 Union Avenue', in: { [PIPE]: 'im' }, f: { fstate: 'o:Florida' } }; }); check('...nor one that is nearly the same', [s.X.sent, s.row().error, s.row().result.like.gid], [[], D.SAY.unclear, 'z']);
+  s = await play([LN({ f: { fstate: 'o:Florida', ftown: 'o:Rumson' } })], [NW()]); check('the same name in another town is another place', [s.X.sent.length, s.row().status], [1, 'done']);
   // the review's cases, 2026-12-31: a name that is nearly there is never a second line
   const nw = async (n, asked, f, town) => { const x = await play([LN({ name: n, f: Object.assign({ fstate: 'o:Florida' }, f) })], [Object.assign(NW({ name: asked, town: town === undefined ? 'Delray Beach' : town }), { label: asked })]); return [x.X.sent.length, x.row().error, ((x.row().result || {}).like || {}).name || null]; };
   for (const [is, asked] of [['304 Union Ave', '304 Union Avenue'], ['304 Union Ave.', '304 Union Ave'], ['Le Reve', 'Le Rêve'], ['405 Old Bridge - 1', '405 Old Bridge Rd'], ['405 Old Bridge Rd (House 1)', '405 Old Bridge Road - House 1'], ['366 N 3rd St', '366 North 3rd Street'], ['The Chelsea (Cigar Bar)', 'Chelsea'], ['12 Oak St - Rumson', '12 Oak St']]) check('nearly the same name: ' + is + ' and ' + asked, await nw(is, asked), [0, D.SAY.unclear, is]);
@@ -344,7 +394,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   {   // never more than 50 told at once (helper/notices.js): a line's units are one request; its units and its section are two
     const fans = async (n, v, seen) => { const s = world([LN()], [A1(Object.assign({ units: 12 }, v), Object.assign({ units: 10 }, seen))]); s.X.fans = n; await s.w.run(); return [s.row().status, s.row().error, s.X.sent.length, count(s, 'edit')]; };
     check('a line 50 people follow goes', (await fans(50)).slice(0, 3), ['done', null, 1]);
-    check('units and section, 26 people: refused in words, nothing sent, the day\'s count handed back', (await fans(26, { section: 'Active' }, { section: 'Imminent' })).slice(0, 3), ['failed', 'That would tell 52 people at once, and the limit is 50. Nothing was sent.', 0]);
+    check('units and section, 26 people: refused in words, nothing sent, the day\'s count handed back', (await fans(26, { section: 'Active' }, { section: 'Imminent' })).slice(0, 3), ['failed', 'that would tell 52 people at once, and the limit is 50. Nothing was changed', 0]);
     check('every write in these tests said who was asking', unlabelled, []);
   }
   homes.forEach(h => fs.rmSync(h, { recursive: true, force: true }));

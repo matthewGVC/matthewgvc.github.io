@@ -24,6 +24,7 @@ function check(name, got, want) {
 
 const NOW = Date.now();
 const dayOff = n => new Date(NOW + n * 864e5).toISOString().slice(0, 10);
+const said = s => { const d = new Date(s + 'T12:00:00'); return d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + (d.getFullYear() !== new Date(NOW).getFullYear() ? ' ' + d.getFullYear() : ''); };   // another year is said
 const done = on => ({ done: true, on: on || '2026-03-01', source: 'Asana', auto: true, evidence: 'g' });
 
 const DEVS = [
@@ -146,7 +147,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
 
     const casa = await rowOf(p, 'casa');
     check('Casa: Land, Design, Launch done; Selling current', casa.segs, ['done', 'done', 'done', 'progress cur', 'not', 'not']);
-    check('Casa: the next step sits on Selling, overdue', casa.step, 'Pour the slab · ' + new Date(dayOff(-3) + 'T12:00:00').getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][new Date(dayOff(-3) + 'T12:00:00').getMonth()] + ', overdue');
+    check('Casa: the next step sits on Selling, overdue', casa.step, 'Pour the slab · ' + said(dayOff(-3)) + ', overdue');
     check('Casa: Build shows the steps done, as its page counts them', casa.build, '8 of 25 steps done');
     check('Casa: units left', casa.units, '8 of 8 left');
     check('Casa: town and state', casa.town, 'Delray Beach, FL');
@@ -171,7 +172,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
 
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);
     check('headline', await p.evaluate(() => document.getElementById('ndHead').textContent),
-      'Overdue work at 1 development. 13 units left across 3 developments. Next: Frame at Casa Test, ' + (d => d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()])(new Date(dayOff(20) + 'T12:00:00')) + '.');
+      'Overdue work at 1 development. 13 units left across 3 developments. Next: Frame at Casa Test, ' + said(dayOff(20)) + '.');
     check('To link: only active developments ask', await p.evaluate(() => [document.querySelector('#ndLink h3').textContent, ...[...document.querySelectorAll('#ndLinkL li')].map(x => x.textContent)]), ['Links to add 1', 'Reve TestLink the Drive folder']);
     check('market buttons for the owner', await p.evaluate(() => [...document.querySelectorAll('#ndMkt button')].map(b => b.textContent)), ['All', 'NYC', 'NJ', 'FL']);
     await p.click('#ndMkt button[data-v="FL"]');

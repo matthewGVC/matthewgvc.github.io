@@ -61,6 +61,8 @@ async function open(browser, who, path, o) {
       if (eq) rows = rows.filter(x => String(x[k]) === eq[1]); else if (inn) rows = rows.filter(x => inn[1].split(',').indexOf(String(x[k])) !== -1);
       else if (v === 'is.null') rows = rows.filter(x => x[k] == null); else if (v === 'not.is.null') rows = rows.filter(x => x[k] != null);
     });
+    // a read that doesn't ask for a listing's match doesn't get it
+    if (t === 'properties' && !/(^|,)(\*|match)(,|$)/.test(u.searchParams.get('select') || '*')) rows = rows.map(x => { x = Object.assign({}, x); delete x.match; return x; });
     return body(rows);
   });
   await page.route('**/auth/v1/user', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'u1', email: 'x@example.com' }) }));
@@ -212,6 +214,66 @@ async function search(page, q) {
       const LINE = global.GVC_SHOWINGS_LINE;
       for (const [s1, s2] of [['Prep', 'Prep'], ['Prep', 'Live'], ['Live', 'Prep'], ['Live', 'Live']])
         check('the feedback line, House 1 ' + s1 + ' and House 2 ' + s2 + ': each agent sees their own house only', [await seen(s1, s2, 'agent-a'), await seen(s1, s2, 'agent-b')], [['u1'], ['u2']]);
+    }
+    /* ---------- a building's units (Casa Avenida, Le Reve): each on the Overview's list, and nothing else moves ---------- */
+    {
+      const gone = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 4 Dec.', values: { lastSeen: '2026-12-04' }, since: '2026-12-04', who: [] }], dismissed: {} };
+      const unit = (id, n, stage, over) => home(id, 'beach-' + n.toLowerCase(), '10 Beach Rd - ' + n, 'dC', stage, n, Object.assign({ market: 'FL', core: { address: '10 Beach Rd', unit: n, city: 'Delray Beach', agentIds: [] }, agent_ids: [], asana_gid: null, asana: null, asana_section: null, stage_source: 'DE', de_listing_id: 'e' + id, folder_state: 'unlinked', drive_folder: null }, over));
+      const building = () => dev('dC', 'le-reve', 'Le Reve', { market: 'FL', facts: { town: 'Delray Beach' } });
+      const UNITS = () => [unit('c1', 'B', 'Live', { match: gone }), unit('c2', 'C', 'In contract'), unit('c3', 'F', 'Live'), unit('c4', 'D', 'In contract', { match: gone }), unit('c5', 'H', 'Off market')];
+      const withU = on => { const bk = BOOK(); bk.dev_projects.push(building()); if (on) bk.properties.push(...UNITS()); bk.typed_showings = []; return bk; };
+      const rowsOf = page => page.$$eval('#jobs h3.ov-g, #jobs a.pj', es => { const out = {}; let g = ''; es.forEach(e => { if (e.tagName === 'H3') g = e.firstChild.textContent.trim(); else if (/beach-/.test(e.getAttribute('href'))) out[e.getAttribute('href').slice(-1)] = [g, [...e.querySelectorAll('.chip, .pj-w')].map(c => c.textContent).join('|'), /Le Reve/.test(e.querySelector('.pj-m').textContent)]; }); return out; });
+      const rest = page => page.evaluate(() => [['#need', '#up', '#since', '#devLate', '#mmTotal'].map(s => (document.querySelector(s) || {}).textContent || ''), [...document.querySelectorAll('#jobs a.pj')].map(a => a.getAttribute('href')).filter(h => !/beach-/.test(h)).sort()]);
+      for (const who of ['matt', 'jonathan', 'james', 'marketing']) {
+        const was = await open(browser, who, '', { book: withU(false) }), a = await rest(was.page); await was.ctx.close();
+        t = await open(browser, who, '', { book: withU(true) });
+        check('units, ' + who + ': each has its row under its stage; one Elliman dropped never reads Active', await rowsOf(t.page),
+          { f: ['Active', '', true], c: ['In a deal', 'In contract', true], d: ['In a deal', 'In contract|Not on Elliman since 4 Dec', true], b: ['Not on Elliman', 'Not on Elliman since 4 Dec', true] });
+        const b = await rest(t.page);
+        check('units, ' + who + ': the other rows and the dates are as they were', [b[1], b[0][1], b[0][3]], [a[1], a[0][1], a[0][3]]);
+        check('units, ' + who + ': the count to fix is what Errors lists, which always had the units for those who fix any line, and an ops manager\'s has none of them', b[0][4], who === 'james' ? a[0][4] : '4 listings and 2 developments to fix');
+        check('units, ' + who + ': no page errors', t.errs, []);
+        if (who === 'matt') check('units: the search says Elliman stopped showing one, and that the other is active', (await search(t.page, '10 beach')).filter(x => /[bf]$/.test(x[2])).map(x => [x[2].slice(-1), /Not on Elliman/.test(x[1]), /Active/.test(x[1])]).sort(), [['b', true, false], ['f', false, true]]);
+        for (const q of ['Le Reve', 'Le R\u00eave', '10 beach']) { await t.page.fill('#wsSearch', q); await t.page.waitForTimeout(150); check('units, ' + who + ': typing "' + q + '" lists them', Object.keys(await rowsOf(t.page)).sort(), ['b', 'c', 'd', 'f']); }
+        await t.ctx.close();
+      }
+      for (const who of ['ayuen', 'nyc', 'marli']) { t = await open(browser, who, '', { book: withU(true) }); check('units: another state\'s are not on ' + who + '\'s list', Object.keys(await rowsOf(t.page)), []); await t.ctx.close(); }
+      for (const who of ['matt', 'james']) {
+        t = await open(browser, who, '', { book: withU(true), phone: true });
+        const seen = async () => t.page.$$eval('#jobs a', as => as.map(a => a.getAttribute('href')).filter(h => /beach-/.test(h)).map(h => h.slice(-1)).sort());
+        const all = await t.page.$('.hc-all'); if (all) await all.click();
+        check('units, ' + who + ' on a phone: Active has the one Elliman shows, not the one it dropped', [await seen(), await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], [['f'], true]);
+        check('units, ' + who + ' on a phone: Who has what is as it was', await t.page.$$eval('#whoHas a', as => as.filter(a => /beach-/.test(a.getAttribute('href'))).length), 0);
+        await t.ctx.close();
+      }
+      // a unit whose exclusive ended too (M9 in M44's place), and a place where Elliman dropped the sale but still shows the rental, or the other way round
+      {
+        const ended = { list: [{ code: 'M9', key: 'M9', text: 'Exclusive ended 1 Dec.', values: { exclusiveExpiresOn: '2026-12-01', lastSeen: '2026-12-04' }, since: '2026-12-01', who: [] }], dismissed: {} };
+        const two = (a, b) => [unit('k1', 'K', 'Live', { place_id: 'plK', match: a ? gone : { list: [], dismissed: {} } }), unit('k2', 'K', 'Live', { slug: 'beach-k2', kind: 'rental', place_id: 'plK', match: b ? gone : { list: [], dismissed: {} } })];
+        const view = async (rows, chip) => {
+          const bk = withU(false); bk.properties.push(...rows); const r = await open(browser, 'matt', '', { book: bk });
+          if (chip) await r.page.click('#chips [data-f="' + chip + '"]');
+          const x = await r.page.$$eval('#jobs h3.ov-g, #jobs a.pj', es => { let g = ''; return es.map(e => { if (e.tagName === 'H3') { g = e.firstChild.textContent.trim(); return null; } return /beach-/.test(e.getAttribute('href')) ? [g, e.getAttribute('href').split('=')[1], [...e.querySelectorAll('.chip, .pj-w')].map(c => c.textContent).join('|')] : null; }).filter(Boolean); });
+          const date = await r.page.$$eval('#jobs a.pj[href*="beach-"]', es => es.map(e => /Active since/.test(e.textContent))); await r.ctx.close(); return [x, date.some(Boolean)];
+        };
+        check('units: its exclusive ended too: still not Active', (await view([unit('m1', 'M', 'Live', { match: ended })]))[0], [['Not on Elliman', 'beach-m', 'Not on Elliman since 4 Dec']]);
+        check('units: dropped, with a day it was listed: never "Active since"', (await view([unit('m1', 'M', 'Live', { match: gone, milestones: { listedOn: { on: '2026-06-01' } } })]))[1], false);
+        for (const chip of ['', 'live']) {
+          const G = chip ? '' : 'Active';
+          check('units: the sale dropped, the rental still on' + (chip ? ', the Active chip' : ''), (await view(two(true, false), chip))[0], [[G, 'beach-k2', 'Active|Sale \u00b7 Not on Elliman since 4 Dec']]);
+          check('units: the rental dropped, the sale still on' + (chip ? ', the Active chip' : ''), (await view(two(false, true), chip))[0], [[G, 'beach-k', 'Active|Rental \u00b7 Not on Elliman since 4 Dec']]);
+          check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0], chip ? [] : [['Not on Elliman', 'beach-k', 'Sale \u00b7 Not on Elliman since 4 Dec|Rental \u00b7 Not on Elliman since 4 Dec']]);
+        }
+        t = await open(browser, 'matt', '', { book: withU(true) }); await t.page.click('#chips [data-f="archived"]');
+        check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#archived a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Reve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();
+      }
+      // the lists that leave units out still do: Resell, and the Sunday email's own sums
+      const resell = async on => { const r = await open(browser, 'matt', 'jobs/', { book: withU(on) }), x = (await hrefs(r.page, 'main a')).filter(h => /listing=/.test(h || '')).sort(); await r.ctx.close(); return x; };
+      check('units: Resell is as it was', await resell(true), await resell(false));
+      const W = require('../assets/js/workspace-data.js'), jobs = bk => W.buildJobs({ properties: bk.properties, devProjects: bk.dev_projects }, day(0));
+      check('units: only a building\'s are marked, never a house development\'s homes', jobs(withU(true)).filter(j => j.unitOf).map(j => j.id).sort(), ['c1', 'c2', 'c3', 'c4', 'c5']);
+      const TV = require('../assets/js/tv-reel.js'), tv = on => { const bk = withU(on); return TV.model({ properties: bk.properties }, jobs(bk), day(0)).stages.map(s => s.deals.length); };
+      check('units: the TV is as it was', tv(true), tv(false));
     }
     /* ---------- the Sunday email: once each ---------- */
     {

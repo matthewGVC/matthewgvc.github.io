@@ -181,7 +181,10 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     const src = fs.readFileSync(path.join(helperDir, f), 'utf8');
     return /app\.asana\.com|asanaCall/.test(src) && writeVerb(src);
   });
-  check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
+  check('only asana-backfill.js, asana-name-fix.js, asana-write.js and ask-tasks.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js', 'ask-tasks.js']);
+  // ask-tasks.js (0098): one new task in Creative Requests, and one field of one it made; nothing else, ever
+  { const src = fs.readFileSync(path.join(helperDir, 'ask-tasks.js'), 'utf8');
+    check('ask-tasks.js makes a task and changes one, never deletes, comments, follows or moves', [(src.match(/'(POST|PUT|PATCH|DELETE)'/g) || []).sort(), /\/stories|addFollowers|followers|setParent|addProject|addTask/.test(src), /app\.asana\.com|\bfetch\(/.test(src)], [["'POST'", "'PUT'"], false, false]); }
   // talk-write.js writes too (an assignee, a comment), through the labelled caller asana-write.js hands it: it makes none of its own, and only these two files load it
   check('talk-write.js has no writing caller of its own', /app\.asana\.com|asanaCall\(|asanaCaller\(/.test(fs.readFileSync(path.join(helperDir, 'talk-write.js'), 'utf8')), false);
   check('only the writer and the runner load talk-write.js', fs.readdirSync(helperDir).filter(f => f.endsWith('.js') && /require\('\.\/talk-write\.js'\)/.test(fs.readFileSync(path.join(helperDir, f), 'utf8'))), ['asana-write.js', 'runner.js']);

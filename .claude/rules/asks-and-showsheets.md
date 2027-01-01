@@ -7,6 +7,8 @@ paths:
   - "helper/piece-build.js"
   - "helper/pdf/archive.js"
   - "supabase/migrations/*_ask_for_a_piece.sql"
+  - "supabase/migrations/*_asks_in_asana.sql"
+  - "helper/ask-tasks.js"
 ---
 # Asking for a piece, and a showsheet made by an ops manager (Matt, 2026-12-31)
 
@@ -32,13 +34,26 @@ at the next make.
   computer whose clock runs fast, just before the press, may stay until the next make.
 
 ## Asks
-Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `mayAsk`). Matt and marketing take them, finish them or say why not (`work_piece_ask`); whoever asked can cancel.
+Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `mayAsk`). Matt, admins and marketing take them, finish them or say why not (`work_piece_ask`); whoever asked can cancel.
 
-- Written through those two functions alone. Nothing is emailed, and nothing goes to Asana.
+- Written through those two functions, `press_ask` and `want_ask` alone. Nothing is emailed.
 - Twenty a day each. The same piece asked for twice while the first is open is told so. Pressing Send again after a dropped line is the same ask, by its id.
 - An ask never closes by itself. A newer file made by the workspace is only said beside it.
 - The form says that people who can open the page can read the note: no client names or prices.
 - The words and the day's format are in `assets/js/asks.js`, for the job's page and the Overview's card (`asks-card.js`) both. New York's day, as the database has it.
 - A sign is offered only where `GVC_MARKETS.signage` says the market has them.
 
-Tests: `test-asks.js`, `test-asks-db.js`, section "asks" of `test-job-page.js`, `test-piece-build.js`.
+## An ask is also a task in Asana (0098; Matt, 2026-12-31: "entirely end to end in the workspace, ... as a shell to asana")
+**Asana holds where an ask stands.** The app makes one task for it in Creative Requests; from then on the workspace shows what it last read there, and a button sends one change to
+Asana (`press_ask`, then `helper/ask-tasks.js`). A button never changes the ask itself: only what Asana says back does (`copy_ask`). So there are never two records to keep equal.
+
+- **Never twice.** An ask is claimed in the database before its one POST. No answer: the app looks for the ask's number in the project's tasks, for a day, and never sends it again. Then it is `lost`, and goes on here alone.
+- **Taken, finished or cancelled before it was sent:** it stays here and is never sent (`none`). While it is being made, no button works it.
+- **A press** is sent only if Asana still stands as the page showed it; otherwise it is refused and the newer state shown. One over ten minutes old is never sent. One left part way is settled by reading.
+- The app signs in to Asana as Matt, so a tick by that account shows the name of whoever pressed Done here. Take gives the task to the presser's own Asana account, found by their team email.
+- **No longer needed** is the asker's mark, kept here alone: marketing sees it and presses Done.
+- Limits, in code: 10 new tasks an hour and 30 a day, 60 presses a day. It never comments or follows, sets only the two sorting fields where a choice plainly says the same (`SORT`), and never touches a task it didn't make.
+- Off at once: a file called `ask-tasks-off.json` in the app's folder. The app says on or off in `sync_state` (`ask-tasks`).
+- The Asana sync leaves these tasks out of a development's hints (`known`).
+
+Tests: `test-asks-asana-db.js` (the database and the app together, against a stand-in Asana), `test-asks.js`, `test-asks-db.js`, section "asks" of `test-job-page.js`, `test-piece-build.js`.

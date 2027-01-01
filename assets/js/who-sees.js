@@ -55,7 +55,7 @@
      makeShowsheet ops                           the same for a showsheet alone, on a live listing in their own markets with a Drive folder (Matt, 2026-12-31): the
                                                  page asks mayMakeSheet(row); they see what moves to Archive first (job-page/make-sheet.js)
      askPiece     owner, admin, marketing, ops, team   ask a person for a piece or a change: ask_piece() (0097). The page asks mayAsk(kind, row), the same rule
-     workAsks     owner, marketing               take an ask, give it back, say it's done or can't be: work_piece_ask() (0097); whoever asked cancels their own
+     workAsks     owner, admin, marketing        take an ask, give it back, say it's done or can't be: work_piece_ask() and press_ask() (0098); whoever asked cancels their own
      noteVideo    owner, admin, marketing, ops, team   where a listing's footage is and who OK'd its video: set_job_video() (0087), an ops manager in their own markets
                                                  and an agent on their own listings. The page asks mayNoteVideo(row), the same rule
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
@@ -113,7 +113,7 @@
     readSellers: ['owner', 'admin', 'marketing', 'ops', 'team'],
     editJob: ['owner'], makePieces: ['owner'],
     folders: EDITORS,
-    makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'marketing'],
+    makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'admin', 'marketing'],
     markFiles: ['owner', 'admin', 'marketing', 'ops'],
     noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'],
     fixErrors: ['owner', 'admin', 'marketing'], linkErrors: EDITORS,

@@ -1,7 +1,7 @@
 /* ============================================================
    OVERVIEW: what has been asked for (piece_asks, 0097).
 
-     GVC_ASKS_CARD.mount(host, { me, see })   "Asked for" for whoever takes asks (the owner and marketing): every open one, late first.
+     GVC_ASKS_CARD.mount(host, { me, see })   "Asked for" for whoever takes asks (the owner, admins and marketing): every open one, late first.
                                               "Your asks" for anyone else: their own, and those ended in the last 14 days. Nothing when there are none.
 
    Read once, when the page opens. The open ones and the ended ones are read apart, so old ones never push an open one off. Each
@@ -18,7 +18,7 @@
   }
   function item(a) {
     var to = href(a), t = '<b>' + esc(a.job_name) + '</b><span class="ask-w">' + esc(A.title(a)) + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</span>';
-    return '<li class="ask' + (A.going(a) ? '' : ' over') + '">' + (to ? '<a class="ask-j" href="' + esc(to) + '">' + t + '</a>' : '<div class="ask-j">' + t + '</div>') + '<p class="ask-n">' + esc(a.note) + '</p><p class="ask-w">' + esc(A.line(a) + (A.going(a) ? '' : ' ' + A.ended(a))) + '</p></li>';
+    return '<li class="ask' + (A.going(a) ? '' : ' over') + '">' + (to ? '<a class="ask-j" href="' + esc(to) + '">' + t + '</a>' : '<div class="ask-j">' + t + '</div>') + '<p class="ask-n">' + esc(a.note) + '</p><p class="ask-w">' + esc(A.line(a) + (A.going(a) ? '' : ' ' + A.ended(a))) + (A.unwanted(a) ? ' <b>' + esc(A.unwanted(a)) + '</b>' : '') + '</p></li>';
   }
   function mount(host, o) {
     if (!host || !A || !o.see || !o.see.can('askPiece')) return Promise.resolve();

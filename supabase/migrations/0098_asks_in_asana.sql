@@ -54,10 +54,10 @@ drop policy if exists "the app reads ask tasks" on public.piece_ask_tasks;
 drop policy if exists "the app changes ask tasks" on public.piece_ask_tasks;
 drop policy if exists "the app reads ask presses" on public.piece_ask_presses;
 drop policy if exists "the app changes ask presses" on public.piece_ask_presses;
-create policy "the app reads ask tasks" on public.piece_ask_tasks for select to authenticated using ((select public.member_role()) = 'helper');
-create policy "the app changes ask tasks" on public.piece_ask_tasks for update to authenticated using ((select public.member_role()) = 'helper') with check ((select public.member_role()) = 'helper');
-create policy "the app reads ask presses" on public.piece_ask_presses for select to authenticated using ((select public.member_role()) = 'helper');
-create policy "the app changes ask presses" on public.piece_ask_presses for update to authenticated using ((select public.member_role()) = 'helper') with check ((select public.member_role()) = 'helper');
+create policy "the app reads ask tasks" on public.piece_ask_tasks for select to authenticated using (public.member_role() = 'helper');
+create policy "the app changes ask tasks" on public.piece_ask_tasks for update to authenticated using (public.member_role() = 'helper') with check (public.member_role() = 'helper');
+create policy "the app reads ask presses" on public.piece_ask_presses for select to authenticated using (public.member_role() = 'helper');
+create policy "the app changes ask presses" on public.piece_ask_presses for update to authenticated using (public.member_role() = 'helper') with check (public.member_role() = 'helper');
 
 create or replace function public.asks_word() returns text
 language sql stable security definer set search_path = public as $$
@@ -74,7 +74,7 @@ language sql stable security definer set search_path = public as $$
     select jsonb_build_object(
         'state', case when t.state in ('sending', 'unsure') and t.sent_at < now() - interval '1 day' then 'lost' else t.state end,
         'say', case when t.state in ('sending', 'unsure') and t.sent_at < now() - interval '1 day' then 'It may not be in Asana. Ask Matt or Sydney to look.' else t.say end,
-        'read_at', t.read_at,
+        'read_at', t.read_at, 'mine', coalesce(a.taken_by = auth.uid(), false),
         'gid', case when public.member_role() in ('owner', 'admin', 'marketing') then t.task_gid end,
         'press', (select jsonb_build_object('action', p.action, 'by', p.asked_name, 'at', p.asked_at,
             'state', case when p.state in ('waiting', 'working') and p.asked_at < now() - interval '10 minutes' then 'failed' else p.state end,

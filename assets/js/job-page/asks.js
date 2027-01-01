@@ -5,15 +5,17 @@
      GVC_JP.asks.wire(host, ctx)     reads the job's asks and draws them
      GVC_JP.asks.open(ctx, what)     opens the form on one piece, as a change (a showsheet's "Ask for a change")
 
-   Writes go through ask_piece() and work_piece_ask() alone; nothing is emailed and nothing goes to Asana. What is half typed is
+   Writes go through ask_piece(), work_piece_ask(), press_ask() and want_ask() alone; nothing is emailed. Once an ask is a task in Asana (0098) its
+   buttons are press_ask(): the desktop app sends the change, the card says "Sent to Asana" and reads again every 5 seconds until Asana has answered;
+   nothing here ever shows a change Asana hasn't confirmed. What is half typed is
    kept here, outside what is drawn. The words are assets/js/asks.js. An ask never closes by itself: a new file made here after
    it is only said beside it.
    ============================================================ */
 (function (global) {
   'use strict';
-  var JP = global.GVC_JP = global.GVC_JP || {}, A = global.GVC_ASKS, SHOW = 14 * 24 * 3600 * 1000, kept = {}, now = null;
+  var JP = global.GVC_JP = global.GVC_JP || {}, A = global.GVC_ASKS, SHOW = 14 * 24 * 3600 * 1000, AGAIN = 5000, kept = {}, now = null, timer = null;
 
-  function st(ctx) { var k = ctx.kind + ctx.row.id; return kept[k] || (kept[k] = { rows: null, bad: '', open: false, what: '', change: false, note: '', need: '', id: null, busy: false, msg: '', already: null, end: null, older: false, wrote: 0 }); }
+  function st(ctx) { var k = ctx.kind + ctx.row.id; return kept[k] || (kept[k] = { rows: null, bad: '', open: false, what: '', change: false, note: '', need: '', id: null, busy: false, msg: '', already: null, end: null, older: false, wrote: 0, word: '', alone: null }); }
   function may(ctx) { return !!(A && ctx.see && ctx.see.mayAsk(ctx.kind, ctx.row, !!ctx.dev)); }
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function owner(ctx) { var r = ctx.row.id; return { p_property: ctx.kind === 'listing' ? r : null, p_pitch: ctx.kind === 'pitch' ? r : null, p_development: ctx.kind === 'dev' ? r : null }; }
@@ -32,10 +34,16 @@
   }
   function askHtml(ctx, S, a) {
     var esc = ctx.esc, on = A.going(a), works = ctx.see.can('workAsks'), mine = !!ctx.me && ctx.me.name === a.asked_name, acts = '', e = S.end && S.end.id === a.id ? S.end : null;
-    if (on && works) acts = (a.status === 'open' ? btn(ctx, a, 'take', 'Take it', ' primary') : '') + btn(ctx, a, 'done', 'Done', a.status === 'taken' ? ' primary' : '') + (a.status === 'taken' ? btn(ctx, a, 'back', 'Give it back') : '') + btn(ctx, a, 'close', 'Can\'t do it');
-    if (on && mine) acts += btn(ctx, a, 'cancel', 'Cancel the ask');
+    var at = A.at(a), held = A.sending(a), t = a.task || {}, P = function (act, words, cls) { return btn(ctx, a, 'press-' + act, words, cls); };
+    if (at === 'asana') {
+      if (works && !held) acts = on ? (a.status === 'open' ? P('take', 'Take it', ' primary') : '') + P('done', 'Done', a.status === 'taken' ? ' primary' : '') + (t.mine ? P('back', 'Give it back') : '') : a.status === 'done' && Date.now() - Date.parse(a.ended_at) < SHOW ? P('undo', 'Not done after all') : '';
+    } else if (on && works && at !== 'between') acts = (a.status === 'open' ? btn(ctx, a, 'take', 'Take it', ' primary') : '') + btn(ctx, a, 'done', 'Done', a.status === 'taken' ? ' primary' : '') + (a.status === 'taken' ? btn(ctx, a, 'back', 'Give it back') : '') + btn(ctx, a, 'close', 'Can\'t do it');
+    if (on && mine) acts += at === 'asana' || at === 'between' ? btn(ctx, a, a.unwanted_at ? 'want' : 'unwant', a.unwanted_at ? 'It\'s needed after all' : 'No longer needed') : btn(ctx, a, 'cancel', 'Cancel the ask');
     return '<li class="ask' + (on ? '' : ' over') + '" data-ask-row="' + esc(a.id) + '" tabindex="-1"><p class="ask-t"><b>' + esc(A.title(a)) + '</b>' + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</p><p class="ask-n">' + esc(a.note) + '</p>' +
-      '<p class="ask-w">' + esc(A.line(a)) + (on ? (newer(ctx, a) ? ' ' + esc(newer(ctx, a)) : '') : ' ' + esc(A.ended(a))) + '</p>' +
+      '<p class="ask-w">' + esc(A.line(a)) + (on ? (newer(ctx, a) ? ' ' + esc(newer(ctx, a)) : '') : ' ' + esc(A.ended(a))) + '</p>' + (A.unwanted(a) ? '<p class="ask-w"><b>' + esc(A.unwanted(a)) + '</b></p>' : '') +
+      (A.where(a) && (on || at === 'asana') ? '<p class="ask-w">' + esc(A.where(a)) + (t.gid ? ' <a href="https://app.asana.com/0/0/' + esc(t.gid) + '" target="_blank" rel="noopener">Open in Asana</a>' : at === 'asana' ? ' Ask Matt or Sydney if you need to know more.' : '') + '</p>' : '') +
+      (S.alone === a.id ? '<p class="ask-w" role="status">This one didn\'t go to Asana. It\'s saved here.</p>' : '') +
+      (A.pressed(a) ? '<p class="' + (held ? 'ask-w' : 'fmsg') + '" role="status">' + esc(A.pressed(a)) + '</p>' : '') +
       (e ? '<div class="ask-f"><label><span class="lbl">' + (e.act === 'close' ? 'Why not?' : 'Anything to tell them? You can leave this empty.') + '</span><input class="inp" id="askAnswer" maxlength="300" value="' + esc(e.text) + '"></label><div class="fbtn">' +
         '<button class="b primary" type="button" data-ask-end' + (S.busy ? ' disabled' : '') + '>' + (e.act === 'close' ? 'Say it can\'t be done' : 'Mark it done') + '</button><button class="b" type="button" data-ask-keep>Not yet</button></div></div>'
         : acts ? '<div class="fbtn">' + acts + (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' : '') +
@@ -48,8 +56,9 @@
       '<div><span class="lbl" id="askKind">Is it new?</span><div class="seg" role="group" aria-labelledby="askKind"><button type="button" data-ask-new="0" aria-pressed="' + !S.change + '">A new one</button><button type="button" data-ask-new="1" aria-pressed="' + S.change + '">A change</button></div></div>' +
       '<label class="ask-wide"><span class="lbl">' + (S.change ? 'What should change?' : 'What should it say or show?') + '</span><textarea class="inp" id="askNote" maxlength="500" rows="3" aria-describedby="askOpen">' + esc(S.note) + '</textarea></label><p class="fmk-note ask-wide" id="askOpen">People who can open this page can read it: no client names or prices.</p>' +
       '<label><span class="lbl">Needed by, if there\'s a day</span><input class="inp" id="askNeed" type="date" min="' + A.today() + '" max="' + A.today(1) + '" value="' + esc(S.need) + '"></label>' +
-      (S.already ? '<p class="fmk-state ask-wide" role="alert">You already asked for this on ' + esc(A.day(S.already.asked_at)) + '. ' + btn(ctx, S.already, 'cancel', 'Cancel that one') + '</p>' : '') +
+      (S.already ? '<p class="fmk-state ask-wide" role="alert">You already asked for this on ' + esc(A.day(S.already.asked_at)) + '. ' + (/^(asana|between)$/.test(A.at(S.already)) ? btn(ctx, S.already, 'unwant', 'That one is no longer needed') : btn(ctx, S.already, 'cancel', 'Cancel that one')) + '</p>' : '') +
       (S.msg && !S.at ? '<p class="fmsg ask-wide" role="alert">' + esc(S.msg) + '</p>' : '') +
+      (S.word === 'on' || S.word === 'late' ? '<p class="fmk-note ask-wide">' + (S.word === 'on' ? 'This also goes to Asana.' : 'This goes to Asana when the office computer is back.') + '</p>' : '') +
       '<div class="fbtn ask-wide"><button class="b primary" type="button" id="askSend"' + (can ? '' : ' disabled') + '>Send the ask</button><button class="b" type="button" id="askShut">Cancel</button>' + (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div></div>';
   }
   function inner(ctx) {
@@ -74,8 +83,14 @@
   /* ---------- reading and sending ---------- */
   function read(ctx) {
     var S = st(ctx), n = S.wrote;   // what was read before a press is older than the press's own answer
-    return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy) { S.missed = true; return; } if (S.wrote !== n) return read(ctx); S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); },
-      function () { S.bad = 'What\'s been asked for couldn\'t be read. Open the page again to try once more.'; paint(); });
+    return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy) { S.missed = true; return; } if (S.wrote !== n) return read(ctx); S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); follow(ctx); },
+      function () { S.bad = 'What\'s been asked for couldn\'t be read. Open the page again to try once more.'; paint(); follow(ctx); });
+  }
+  /* while a press is on its way: read again, until it has ended or is ten minutes old (the database says so itself). One timer, and none once the card is gone */
+  function follow(ctx) {
+    clearTimeout(timer); timer = null;
+    if (now !== ctx || !(st(ctx).rows || []).some(A.sending)) return;
+    timer = setTimeout(function () { if (document.getElementById('asksCard') && now === ctx) { if (document.hidden) follow(ctx); else read(ctx); } }, AGAIN);
   }
   function done(ctx, S) { S.busy = false; if (S.missed) { S.missed = false; read(ctx); } }   // what was read meanwhile is read again
   function put(S, a) { S.wrote++; var i = (S.rows || []).map(function (x) { return x.id; }).indexOf(a.id); if (i === -1) (S.rows = S.rows || []).unshift(a); else S.rows[i] = a; }
@@ -86,26 +101,30 @@
     S.busy = true; S.msg = ''; S.at = null; S.already = null; paint();
     rpc('ask_piece', Object.assign({ p_id: S.id, p_what: S.what, p_change: S.change, p_note: S.note.trim(), p_need_by: S.need || null }, owner(ctx))).then(function (x) {
       done(ctx, S);
-      if (x.already) { S.already = x.ask; put(S, x.ask); paint('[data-ask-do="cancel"]'); return; }
+      if (x.already) { S.already = x.ask; put(S, x.ask); paint('#askForm [data-ask-do]'); return; }
+      S.alone = S.word && S.word !== 'off' && !x.ask.task ? x.ask.id : null;
       put(S, x.ask); S.open = false; S.what = S.note = S.need = ''; S.change = false; S.id = null;
       paint('[data-ask-row="' + x.ask.id + '"]');
     }, function (e) { done(ctx, S); S.msg = A.said(e); paint('#askSend'); });
   }
+  /* act: work_piece_ask's own, 'press-' and press_ask's, or 'want' / 'unwant' */
   function work(ctx, id, act, answer) {
     var S = st(ctx);
     if (S.busy || preview(ctx)) return;
     S.busy = true; S.msg = ''; S.at = id; paint();
-    rpc('work_piece_ask', { p_id: id, p_action: act, p_answer: answer || null }).then(function (x) {
+    var press = /^press-(.*)$/.exec(act);
+    (press ? rpc('press_ask', { p_id: id, p_action: press[1] }) : act === 'want' || act === 'unwant' ? rpc('want_ask', { p_id: id, p_wanted: act === 'want' }) : rpc('work_piece_ask', { p_id: id, p_action: act, p_answer: answer || null })).then(function (x) {
       done(ctx, S); S.end = null; put(S, x.ask);
       if (S.already && S.already.id === id) S.already = null;
-      if (!x.ok) S.msg = A.going(x.ask) ? 'Somebody got there first. This is how it stands now.' : 'It had already ended.';
-      paint('[data-ask-row="' + id + '"]');
-    }, function (e) { done(ctx, S); S.msg = A.said(e); paint(); });
+      if (!x.ok) S.msg = !press && act !== 'want' && act !== 'unwant' && /^(asana|between)$/.test(A.at(x.ask)) ? 'It has gone to Asana since. This is how it stands now.' : A.going(x.ask) ? 'Somebody got there first. This is how it stands now.' : 'It had already ended.';
+      paint('[data-ask-row="' + id + '"]'); follow(ctx);
+    }, function (e) { done(ctx, S); S.msg = A.said(e); paint(); read(ctx); });
   }
   function open(ctx, what) {
     if (!may(ctx)) return;
     var S = st(ctx); now = ctx;
-    S.open = true; S.msg = ''; if (what) { S.what = what; S.change = true; S.id = null; }
+    S.open = true; S.msg = ''; S.alone = null;
+    rpc('asks_word', {}).then(function (w) { if (w !== S.word) { S.word = w; if (S.open) paint(); } }, function () { /* the line is left out */ }); if (what) { S.what = what; S.change = true; S.id = null; }
     paint(what ? '#askNote' : '#askWhat');
     var f = document.getElementById('askForm'); if (f && what) f.scrollIntoView({ block: 'center', behavior: global.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
   }

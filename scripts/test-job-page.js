@@ -329,6 +329,14 @@ async function open(browser, opts) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
     if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0097: a POST that is no write
+    if (table === 'asks_word') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.askWord || 'off') });   // 0098: a POST that is no write
+    if (table === 'press_ask' || table === 'want_ask') {
+      const b = JSON.parse(r.request().postData() || '{}'), a = (T.piece_asks || []).find(x => x.id === b.p_id), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield', at = new Date().toISOString();
+      writes.push('POST ' + table + ' ' + JSON.stringify(b));
+      if (table === 'want_ask') Object.assign(a, { unwanted_at: b.p_wanted ? null : at, unwanted_name: b.p_wanted ? null : me });
+      else a.task.press = { action: b.p_action, by: me, at, state: 'waiting', say: null };
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, ask: a }) });
+    }
     if (table === 'ask_piece' || table === 'work_piece_ask') {
       const b = JSON.parse(r.request().postData() || '{}'), all = T.piece_asks = T.piece_asks || [], at = new Date().toISOString(), me = ((opts.members || [])[0] || {}).name || 'Matt Bloomfield';
       const out = x => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(x) });
@@ -6152,6 +6160,21 @@ function part(n) {
     check('asks: somebody got there first', [/Somebody got there first/.test(await text(x.page, '[data-ask-row="a1"]')), /Taken by Somebody Else/.test(await text(x.page, '[data-ask-row="a1"]'))], [true, true]); await x.ctx.close();
     { const r = asked(); r.documents = (r.documents || []).filter(d => d.tool !== 'brochure').concat({ property_id: 'p1', tool: 'brochure', version: 1, built_at: new Date().toISOString(), built_from: {}, output: { via: 'helper', name: 'b.pdf' } });
       x = await go(MKT, { rows: r }); check('asks: a new one made since is said, and the ask stays open', [/A new one was made on \w+ \d+\./.test(await text(x.page, '[data-ask-row="a1"]')), !!(await x.page.$('[data-ask-row="a1"] [data-ask-do="done"]'))], [true, true]); await x.ctx.close(); }
+    // one that is a task in Asana (0098)
+    { const r = asked(), one = r.piece_asks[0]; one.task = { state: 'sent', read_at: new Date().toISOString(), gid: '55', mine: false, press: null };
+      x = await go(MKT, { rows: r, askWord: 'on' }); q = x.page; await shot(x, 'asks-asana');
+      check('asks in Asana: the link, and Take and Done', [await q.$eval('[data-ask-row="a1"] a', a => a.href), await q.$$eval('[data-ask-row="a1"] [data-ask-do]', e => e.map(b => b.dataset.askDo))], ['https://app.asana.com/0/0/55', ['press-take', 'press-done']]);
+      await q.focus('[data-ask-row="a1"] [data-ask-do="press-done"]'); await q.keyboard.press('Enter'); await settle(q);
+      check('asks in Asana: pressed: said to be on its way, still open, and the keyboard keeps its place', [/Sydney Manno pressed Done\. Sent to Asana\./.test(await text(q, '[data-ask-row="a1"]')), /Done by/.test(await text(q, '[data-ask-row="a1"]')), await q.evaluate(() => document.activeElement.getAttribute('data-ask-row'))], [true, false, 'a1']);
+      await shot(x, 'asks-asana-sent'); await q.click('#askOpenForm'); await q.fill('#askNote', 'Half typed');
+      const live = x.T.piece_asks.find(a => a.id === 'a1'); Object.assign(live, { status: 'done', ended_name: 'Sydney Manno', ended_at: new Date().toISOString() }); live.task.press.state = 'done';
+      await q.waitForFunction(() => /Done by Sydney Manno/.test(document.querySelector('[data-ask-row="a1"]').textContent), null, { timeout: 12000 });
+      check('asks in Asana: read again by itself, with what is half typed kept', [await q.$eval('#askNote', n => n.value), await q.evaluate(() => document.activeElement.id), /This also goes to Asana\./.test(await text(q, '#askForm'))], ['Half typed', 'askNote', true]);
+      check('asks in Asana: no page error', x.errors, []); await x.ctx.close();
+      const r2 = asked(); r2.piece_asks[0].task = { state: 'sent', read_at: new Date().toISOString(), gid: null, mine: false, press: null };
+      x = await go(AGENT, { rows: r2, phone: true }); q = x.page; await q.click('[data-ask-row="a1"] [data-ask-do="unwant"]'); await settle(q);
+      check('asks in Asana, on a phone: no longer needed, 44 high, nothing past the edge', [/No longer needed, says Katie Cook/.test(await text(q, '[data-ask-row="a1"]')), await q.$eval('[data-ask-row="a1"] .b', b => b.getBoundingClientRect().height >= 44), await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), !!(await q.$('[data-ask-row="a1"] a'))], [true, true, true, false]);
+      await shot(x, 'asks-asana-phone'); await x.ctx.close(); }
     x = await go(AGENT, { asksFail: true }); check('asks: unreadable is said, never "none"', /couldn't be read/.test(await text(x.page, '#asksCard')), true); await x.ctx.close();
     x = await go({ name: 'Team', initials: 'T', role: 'shared' }); check('asks: the shared sign-in has none', await x.page.$('#asksHost'), null); await x.ctx.close();
     // the owner looking as an ops manager: everything drawn, nothing pressable

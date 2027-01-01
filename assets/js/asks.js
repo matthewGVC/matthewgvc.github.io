@@ -10,6 +10,11 @@
      GVC_ASKS.today(addYears)     New York's day, as the database reads it
      GVC_ASKS.going(ask) / late(ask)   open or taken; needed before today
      GVC_ASKS.order(asks)         late first, then by the day needed, then oldest
+     GVC_ASKS.at(ask)             where it is: 'here' (only the workspace has it), 'waiting' (for the app to send it), 'between' (being made in Asana) or 'asana'
+     GVC_ASKS.sending(ask)        a button's change is on its way to Asana
+     GVC_ASKS.where(ask)          what is said about its task in Asana (0098), or ''
+     GVC_ASKS.pressed(ask)        what is said about the latest button: on its way, or why it didn't go through in the last hour, or ''
+     GVC_ASKS.unwanted(ask)       "No longer needed, says X on Oct 12." while it is going, or ''
      GVC_ASKS.said(error)         why the database said no, in plain words
 
    Nothing here reads, writes or draws. Tests: scripts/test-asks.js
@@ -22,7 +27,7 @@
   'use strict';
   var WHAT = [['showsheet', 'Showsheet'], ['brochure', 'Brochure'], ['postcard-listed', 'Just Listed postcard'], ['postcard-sold', 'Just Sold postcard'], ['seller', 'Seller package'], ['signage', 'Sign'],
     ['floorplan', 'Floorplan'], ['photos', 'Photos'], ['video', 'Video'], ['email', 'Email'], ['social', 'Social post'], ['other', 'Something else']];
-  var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'too many': 'That\'s 20 asks today, the most one person can send. Try again tomorrow.' };
+  var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'off': 'Sending to Asana is off for now. Change it in Asana.', 'too many': 'That\'s 20 asks today, the most one person can send. Try again tomorrow.' };
 
   function label(key) { var w = WHAT.filter(function (x) { return x[0] === key; })[0]; return w ? w[1] : 'Something else'; }
   function title(a) { return label(a.what) + (a.change ? ', a change' : ''); }
@@ -55,7 +60,20 @@
       return x < y ? -1 : x > y ? 1 : a.asked_at < b.asked_at ? -1 : a.asked_at > b.asked_at ? 1 : 0;
     });
   }
+  function at(a) { var s = a.task && a.task.state; return s === 'sent' ? 'asana' : s === 'sending' || s === 'unsure' ? 'between' : s === 'waiting' ? 'waiting' : 'here'; }
+  function sending(a) { var p = a.task && a.task.press; return !!p && (p.state === 'waiting' || p.state === 'working'); }
+  function clock(v) { return day(v) + ' at ' + new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }).format(new Date(v)); }
+  function where(a) {
+    var t = a.task, w = at(a);
+    if (!t) return '';
+    return w === 'asana' ? 'In Asana' + (t.read_at ? ', last read ' + clock(t.read_at) : '') + '.' : w === 'between' ? 'Being added to Asana.' : w === 'waiting' ? 'Waiting to go to Asana.' : (t.say ? t.say + ' ' : '') + 'It\'s saved here.';
+  }
+  function pressed(a) {
+    var p = a.task && a.task.press, did = p && { take: 'Take it', back: 'Give it back', done: 'Done', undo: 'Not done after all' }[p.action];
+    return !p ? '' : sending(a) ? p.by + ' pressed ' + did + '. Sent to Asana.' : p.state === 'failed' && p.say && Date.now() - Date.parse(p.at) < 36e5 ? p.say : '';
+  }
+  function unwanted(a) { return going(a) && a.unwanted_at ? 'No longer needed, says ' + a.unwanted_name + ' on ' + day(a.unwanted_at) + '.' : ''; }
   function said(e) { var m = (e && e.message) || ''; return SAID[m] || (e && (e.status === 401 || e.status === 403) ? SAID['not allowed'] : m || 'It didn\'t go through. Try again.'); }
 
-  return { WHAT: WHAT, label: label, title: title, line: line, ended: ended, day: day, today: today, going: going, late: late, order: order, said: said };
+  return { WHAT: WHAT, label: label, title: title, line: line, ended: ended, day: day, today: today, going: going, late: late, order: order, at: at, sending: sending, where: where, pressed: pressed, unwanted: unwanted, said: said };
 });

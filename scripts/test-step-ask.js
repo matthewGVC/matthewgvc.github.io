@@ -153,6 +153,19 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   check('archived, no task, another task\'s, gone, a duplicate: the list as it was', five, [false, false, false, false, false]);
   const was = LC(); was.row.asana.checklist[0].steps.forEach(s => { delete s.gid; }); was.row.asana.kept = { checklist: was.row.asana.checklist }; p = await listed({}, was);
   check('an earlier task\'s steps: said, and none can be ticked', [/These steps are from the earlier Asana task/.test(p.html()), circles(p.html())], [true, []]);
+  { const said = []; for (const o of [{ stage: 'Archived' }, { asana: Object.assign({}, was.row.asana, { gone: '2027-01-01' }) }, { asana: Object.assign({}, was.row.asana, { name: 'A Sample St [Duplicate]' }) }]) { const c = LC(); Object.assign(c.row, { asana: was.row.asana }, o); p = await listed({}, c); said.push(/Tick the new ones/.test(p.html())); }
+    check('...but never on an archived, gone or [Duplicate] listing, where nothing is to be ticked', said, [false, false, false]); }
+  // a lost answer that landed: once our copy shows the step as it was asked, there is nothing left to check
+  { const lostOne = x => tick(Object.assign({ id: 'w9', task_gid: '1', asana_field: 'Step 1', status: 'failed', seen: null, error: FX.STEP.SAY.maybe, done_at: ago(30), asked_at: ago(30) }, x)), bad = async (rows, done) => { const c = LC(); c.row.asana.checklist[0].steps[0].done = done; const q = await listed({ rows }, c); return /Check Asana before you try again/.test(q.html()); };
+    check('a lost answer: the line stays while the step is open, and goes once it is done', [await bad([lostOne()], false), await bad([lostOne()], true)], [true, false]);
+    check('a lost Undo: the other way round', [await bad([lostOne({ value: { done: false } })], true), await bad([lostOne({ value: { done: false } })], false)], [true, false]);
+    check('...but an Undo lost minutes after a tick of ours may be seen on an older copy: it stays', await bad([lostOne({ value: { done: false }, done_at: ago(1), asked_at: ago(1) }), tick({ id: 'w8', task_gid: '1', done_at: ago(3) })], false), true);
+    const d = dev(); d.row.schedule.tasks[0].completed = true; const q = await open({ rows: [lostOne({ task_gid: '5' })] }, d); check('a development\'s step the same', /Check Asana/.test(q.A.under(d, d.row.schedule.tasks[0])), false); }
+  // the page read again while a press is out, and the press refused: said on the new copy, and the old one is not drawn again
+  { let no; const o = { rows: [] }, c = LC(); p = await listed(o, c); const call = p.w.GVC_PROPS.call; p.w.GVC_PROPS.call = (u, i) => (/rpc/.test(u) ? new Promise((r, j) => { no = j; }) : call(u, i));
+    p.on['data-step:1'](); const going = p.on['data-step-yes:1'](), c2 = LC(); p.A.wireList(c2); await wait(5); const n = p.drawn.n;
+    no(Object.assign(new Error('not this step'), { status: 400 })); await going; await wait(5);
+    check('the page read again while a press is out: the refusal is on the new copy', [/can't be marked done here/.test(p.A.list(c2).replace(/&#39;/g, '\'')), p.A.list(c).includes('data-step='), p.drawn.n > n], [true, false, true]); }
   p = await listed({}, LC({ me: { role: 'owner', preview: 'ops' } })); p.on['data-step:1'](); check('View as: the question is a preview only', /data-step-yes="1" disabled>.*Preview only/.test(p.html()), true);
   console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
 })().catch(e => { console.log(e.stack); process.exit(1); });

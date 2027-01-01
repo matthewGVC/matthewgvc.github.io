@@ -59,12 +59,18 @@
     return '<button class="linkq" type="button" data-step-undo="' + ctx.esc(w.id) + '"' + (st.away ? off(ctx) : st.busy || preview(ctx) ? ' disabled' : '') + '>Undo<span class="sr">: ' + ctx.esc(w.asana_field + (which || '')) + '</span></button>';
   }
   function line(text, more, role) { return '<div class="st-line"' + (role ? ' role="' + role + '" tabindex="-1"' : '') + '>' + text + (more || '') + '</div>'; }
+  /* a failed ask whose step is as it asked by now (a lost answer that landed, or done in Asana since): nothing is left to check. Not while something else
+     done to it from here in the last ten minutes may not be on our copy yet */
+  function isSo(ctx, w) {
+    var want = !!(w.value && w.value.done), had = lastDone(w.task_gid), t = (isDev(ctx) ? (ctx.row.schedule || {}).tasks || [] : steps(ctx)).filter(function (s) { return s.gid && String(s.gid) === String(w.task_gid); })[0];
+    return !!t && !!(isDev(ctx) ? t.completed : t.done) === want && !(had && had.value && had.value.done !== want && age(had.done_at) < 10 * MIN);
+  }
   /* where the newest ask stands, in words, or '' */
   function standing(ctx, gid) {
     var w = newest(gid), esc = ctx.esc, m = st.msg[gid];
     if (m) return line('<span class="st-bad">' + esc(m) + '</span>', '', 'alert');
     if (going(w)) return line(age(w.asked_at) > 10 * MIN ? 'This is taking longer than it should. Check Asana.' : w.value.done ? 'Going to Asana' : 'Taking the tick off in Asana', '', 'status');
-    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana before you try again.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
+    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL && !isSo(ctx, w)) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana before you try again.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
     return '';
   }
 
@@ -187,7 +193,9 @@
       if (w) mine.rows.unshift(w);
       redraw(); follow(ctx, redraw); if (ok) land(ctx, at);
     }, function (e) {
-      var ok = still(); st.busy = null; st.msg[gid] = why(e); redraw(); if (ok) land(ctx, at);
+      var ok = still(), moved = st !== mine; mine.busy = null; st.msg[gid] = why(e);
+      if (moved) { if (JP.redraw) JP.redraw(); return; }   // the page was read again meanwhile: what was pressed on is the old copy, so it is said on the new one
+      redraw(); if (ok) land(ctx, at);
       if (lost(e)) return found(ctx, gid, redraw, fn !== 'undo_step', began, had, at);
       if (e.message === 'busy') return found(ctx, gid, redraw, null, 0, had, at);   // someone else's is on its way: that one is shown and followed
     });
@@ -255,7 +263,7 @@
       }).join('') + '</ul></div>';
     }).join('');
     return (ok && st.away && any ? '<div class="st-line" id="stepAway" tabindex="-1">' + esc(global.GVC_ASANA_FIX.awaySays('which steps are done')) + '</div>' : '') +
-      (may(ctx) && a.kept && (a.kept.checklist || []).length && String(a.gid || '') === String(ctx.row.asana_gid || '') ? '<p class="st-line">These steps are from the earlier Asana task. Tick the new ones in Asana.</p>' : '') +
+      (ok && a.kept && (a.kept.checklist || []).length ? '<p class="st-line">These steps are from the earlier Asana task. Tick the new ones in Asana.</p>' : '') +
       '<div class="' + (any ? 'ck-can' : '') + '">' + body + '</div>';
   }
   function wireList(ctx) { var box = global.document.getElementById('stepsHost'); if (box && !isDev(ctx)) wire(box, ctx, function () { paint(ctx); }); }

@@ -701,19 +701,27 @@
 
   /* a piece's name in plain words, for the header's Update button */
   function nameOf(tool) { return tool === 'showsheet' ? 'showsheet' : NAME[tool] || tool; }
-  /* after a step was ticked on the page (step-ask.js): the Marketing checklist's row and each row's own Asana line. Drawn in a page of its own, so no
-     picture is asked for again, and from the files the card shows now, which its buttons go on opening */
+  /* after a step was ticked on the page (step-ask.js): the Marketing checklist's row, and of each other row what Asana's step changes: its lines, its mark,
+     and whether it opens. Drawn in a page of its own, so no picture is asked for again, and from the files the card shows now, which its buttons go on opening */
   function recount(ctx) {
     var host = global.document.getElementById('kitHost'), was = host && host.querySelector('[data-kit="checklist"]');
     if (!was || !drawn || drawn.id !== ctx.row.id) return;
-    var files = current, page = new global.DOMParser().parseFromString(rowsHtml(drawn.pieces, ctx, drawn.live, {}).html, 'text/html'), now = page.querySelector('[data-kit="checklist"]');
+    var slots = {}; host.querySelectorAll('[data-slot]').forEach(function (s) { slots[s.dataset.slot] = ' '; });   // a row's own section decides too whether it opens
+    var files = current, page = new global.DOMParser().parseFromString(rowsHtml(drawn.pieces, ctx, drawn.live, slots).html, 'text/html'), now = page.querySelector('[data-kit="checklist"]');
     current = files;
     if (!now) return;
     page.querySelectorAll('[data-kit]').forEach(function (k) {
-      var a = k.querySelector('[data-step]'), b = host.querySelector('[data-kit="' + k.dataset.kit + '"] [data-step]');
-      if (b && !a) b.remove();
-      else if (a && b) b.innerHTML = a.innerHTML;
-      else if (a) { var body = host.querySelector('[data-kit="' + k.dataset.kit + '"] .kt-body'); if (body) body.insertBefore(a, body.querySelector('.kmm')); }
+      var at = host.querySelector('[data-kit="' + k.dataset.kit + '"]'), head = at && at.querySelector('.kt-row'), box = at && at.querySelector('.kt-in'), head2 = k.querySelector('.kt-row'), box2 = k.querySelector('.kt-in');
+      if (!head || !box || k === now || k.dataset.kit === 'posts' || k.dataset.kit === 'files') return;
+      var lines = box.querySelector('.kt-body:not(.vl)'), lines2 = box2.querySelector('.kt-body:not(.vl)');   // .vl: the shoot and video line, video-line.js's own
+      if (!lines && lines2) box.insertBefore(lines2, box.firstChild);
+      else if (lines && !lines2) lines.remove();
+      else if (lines) {
+        lines.querySelectorAll('[data-step],.kmm').forEach(function (d) { d.remove(); });
+        lines2.querySelectorAll('[data-step],.kmm').forEach(function (d) { lines.appendChild(d); });   // they are its last lines (asanaLines)
+      }
+      at.classList.toggle('stale', k.classList.contains('stale'));
+      if (head.tagName !== head2.tagName) { head.replaceWith(head2); box.id = box2.id; box.hidden = box2.hidden; }   // a grey row with a tick to read opens; without it, it is grey again
     });
     was.querySelector('#kitCount').textContent = now.querySelector('#kitCount').textContent;
     was.querySelector('.ck-block').innerHTML = now.querySelector('.ck-block').innerHTML;

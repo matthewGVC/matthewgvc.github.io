@@ -128,7 +128,7 @@
   }
 
   /* a street's own name going on with no Street or Road after it: "12 Oak Hill" and "12 Oak Way" are not 12 Oak St. ENDS: right after the name only, as a town can hold one
-     later on (Short Hills); LAST: only as the last word, as a town can start with one (Glen Rock, Point Pleasant); WAYS: anywhere after it, as no town does. The town the person
+     later on (Short Hills); LAST: only as the one word before the town, a unit or the end, as a town can start with one (Glen Rock, Point Pleasant); WAYS: anywhere after it, as no town does. The town the person
      typed comes before all three. A word in none of them reads as a town nobody gave: may be the same place, so a person is asked */
   var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|CREST|BROOK|CREEK|WOODS?|MEADOWS?|MDWS?|VALLEY|MANOR|BEND|ESTATES?|GARDENS?|COMMONS?|CROSSING|XING|HEIGHTS|HTS|PLAZA|COVE|TRACE|LANDING|CHASE|HAMMOCK|POINTE|TREE|FIELDS?|VISTA|FARMS?|CLOSE)$/;
   var LAST = /^(GLEN|GREEN|POINT|PARK|SHORES?|HARBOU?R|ISLES?|ISLAND|LAKES?|FOREST|BAY|KEY|VIEW|PASS)$/;
@@ -142,8 +142,10 @@
       if (want.core.some(function (c, k) { return all[i + k] !== c; })) return false;
       var rest = all.slice(i + want.core.length), next = rest[0];
       if (next && isType(next)) return !want.type || next === want.type;
-      if (!next || place.length && place.every(function (c, k) { return rest[k] === c; })) return true;
-      return !ENDS.test(next) && !(rest.length === 1 && LAST.test(next)) && !rest.some(function (x) { return isType(x) || WAYS.test(x); });   // "12 Oak Hill Rd" is not 12 Oak St
+      var townAt = function (i) { return !!place.length && place.every(function (c, k) { return rest[i + k] === c || c === 'SAINT' && rest[i + k] === 'STREET' || c === 'STREET' && rest[i + k] === 'SAINT'; }); };
+      if (!next || townAt(0)) return true;
+      var alone = rest.length === 1 || townAt(1) || /^(-|\d.*|NJ|NY|FL|UNIT|APT|SUITE|LOT|HOUSE)$/.test(rest[1]);   // one word, then the town, a state or a unit
+      return !ENDS.test(next) && !(alone && LAST.test(next)) && !rest.some(function (x) { return isType(x) || WAYS.test(x); });   // "12 Oak Hill Rd" is not 12 Oak St
     });
   }
 

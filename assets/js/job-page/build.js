@@ -56,6 +56,11 @@
     var on = g.done && !g.off && g.on ? g.on : c.inProgress && !c.off && c.seen ? c.seen : '';
     return on ? 'Building since ' + ctx.W.fmtDay(on) : '';
   }
+  /* the day lateness is measured from: nothing is late on a development that is paused, finished or archived (as New Dev and the emails have it) */
+  function going(ctx) { var r = ctx.row; return !r.archived_at && (!r.status || r.status === 'active'); }
+  function lateBy(ctx, today) { return going(ctx) ? today : '0001-01-01'; }
+  /* what is late and what is ahead, from today; a day that has gone is never ahead, paused or not */
+  function ahead(ctx, items, today) { var x = B.lateAndNext(items, today); return going(ctx) ? x : { late: [], ahead: x.ahead, next: x.next }; }
   function stepsHtml(ctx) {
     var W = ctx.W, esc = ctx.esc, j = ctx.job, today = W.today(), items = ctx.row.schedule ? B.workItems(ctx.row.schedule) : null;
     var line = function (t, word, cls) { return '<div class="ln"><b>' + esc(t.name) + '</b><span class="ln-v' + (cls || '') + '">' + esc(word) + '</span></div>'; };
@@ -67,7 +72,7 @@
       return !j.next ? '' : card(j.next.overdue ? 'Late' : 'Next', '<div>' + line({ name: j.next.label }, j.next.on ? W.fmtDay(j.next.on) : '', j.next.overdue ? ' late' : '') + '</div>');
     }
     // what is behind is late, never next: one rule for every page (dev-build.js lateAndNext)
-    var x = B.lateAndNext(items, today), late = x.late, done = items.filter(function (t) { return t.completed; }).length;
+    var x = ahead(ctx, items, today), late = x.late, done = items.filter(function (t) { return t.completed; }).length;
     if (PHONE.matches) return '<div class="ov-ph" id="ovCard">' + (late.length ? part('Late', late.slice(0, 3).map(function (t) { return line(t, day(W, t.dueOn), ' late'); }).join(''),
       late.length > 3 ? '<button class="linkq" type="button" data-show="late">All ' + late.length + '<span class="sr"> late steps</span></button>' : '') : '') +
       (!x.ahead.length && late.length ? '' : part('Next', x.ahead.slice(0, 3).map(function (t) { return line(t, day(W, t.dueOn)); }).join('') || '<p class="soft">' + (done === items.length ? 'Every step is done' : 'No dates ahead') + '</p>')) + '</div>';
@@ -79,10 +84,10 @@
   }
 
   /* ---------- Schedule, grouped by phase ---------- */
-  function shown(items, today) {
+  function shown(ctx, items, today) {
     var q = view.q.trim().toLowerCase();
     return items.filter(function (t) {
-      return (view.status === 'all' || B.statusOf(t, today) === view.status) && (!view.section || t.section === view.section) &&
+      return (view.status === 'all' || B.statusOf(t, lateBy(ctx, today)) === view.status) && (!view.section || t.section === view.section) &&
         (!q || (t.name + ' ' + (t.parentName || '')).toLowerCase().indexOf(q) !== -1);
     });
   }
@@ -124,7 +129,7 @@
       first = false;
     }
     var item = function (t) {
-      var s = B.statusOf(t, today), a = t.startOn || t.dueOn, left = a ? pos(a) : 0, bar = '';
+      var s = B.statusOf(t, lateBy(ctx, today)), a = t.startOn || t.dueOn, left = a ? pos(a) : 0, bar = '';
       // the bar's colour is the step's status; what is finished needs none
       if (t.dueOn && s !== 'done' && Date.parse(t.dueOn) >= t0) bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
       var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
@@ -136,18 +141,18 @@
         '</span><i class="ph ph-caret-right ln-go" aria-hidden="true"></i></button></div>' + (shut ? '' : body);
     };
     var filtered = view.status !== 'all' || view.q.trim(), shutOf = function (key, def) { return !filtered && (key in view.shut ? view.shut[key] : def); };   // a filter opens every phase it matches
-    var next = B.lateAndNext(open, today).next, done = rows.filter(function (t) { return t.completed; });
+    var next = ahead(ctx, open, today).next, done = rows.filter(function (t) { return t.completed; });
     var body = phases(open, (ctx.row.schedule || {}).tasks || []).map(function (g) {
       if (g.phase == null) return '<div class="g-one">' + item(g.rows[0]) + '</div>';
-      var late = g.rows.filter(function (t) { return B.statusOf(t, today) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
+      var late = g.rows.filter(function (t) { return B.statusOf(t, lateBy(ctx, today)) === 'late'; }).length, end = g.rows.map(function (t) { return t.dueOn || ''; }).sort().pop();
       var now = g.rows.some(function (t) { return t === next || (t.startOn && t.startOn <= today); });
       var word = late ? late + ' late' : (g.rows.length > 3 || !end ? plural(g.rows.length, 'step') : '') + (end ? (g.rows.length > 3 ? ', due ' : 'due ') + day(W, end) : '');
-      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now && !g.rows.some(function (t) { return edit('under', ctx, t); })), g.rows.map(item).join(''));
+      return band(g.phase, g.phase, word, late, shutOf(g.phase, !late && !now && !g.rows.some(function (t) { return edit('under', ctx, t) || asks('news', ctx, t); })), g.rows.map(item).join(''));
     }).join('');
     return '<div class="gantt" role="list" aria-label="Schedule, ' + plural(rows.length, 'step') + '">' +
       (open.length ? '<div class="g-head" aria-hidden="true"><span></span><span class="lab">Due</span><div class="g-track">' + (open.every(function (t) { return !t.dueOn || Date.parse(t.dueOn) < t0; }) ? '' : ticks) + '</div></div>' + body : '') +
       // last, so an open step with no phase of its own never sits under the finished ones
-      (done.length ? band(FINISHED, 'Finished steps', done.length + ' done', 0, shutOf(FINISHED, true), done.map(item).join('')) : '') + '</div>';
+      (done.length ? band(FINISHED, 'Finished steps', done.length + ' done', 0, shutOf(FINISHED, !done.some(function (t) { return asks('news', ctx, t); })), done.map(item).join('')) : '') + '</div>';
   }
 
   function list(ctx, rows, today) {
@@ -155,11 +160,11 @@
     ((ctx.row.schedule || {}).tasks || []).forEach(function (t) { names[t.gid] = t.name; });
     return '<div class="tbl-wrap"><table class="tbl sched"><thead><tr><th>Step</th><th>Start</th><th>Due</th><th>Status</th><th>Waits on</th></tr></thead><tbody>' +
       rows.map(function (t) {
-        var s = B.statusOf(t, today);
+        var s = B.statusOf(t, lateBy(ctx, today));
         var waits = (t.deps || []).map(function (g) { return names[g]; }).filter(Boolean).join(', ');
         // on a phone a row is a block: the name, then its target and status, then the rest (job-dev.css); an empty cell takes no line there
-        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + edit('date', ctx, t, esc(day(W, t.dueOn))) +
-          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>' + (function (x) { return x ? '<tr class="dv-tr"><td colspan="5">' + x + '</td></tr>' : ''; })(edit('under', ctx, t));
+        return '<tr><td><div class="sl-n">' + asks('mark', ctx, t) + '<div>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></div></div></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + edit('date', ctx, t, esc(day(W, t.dueOn))) +
+          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>' + (function (x) { return x ? '<tr class="dv-tr"><td colspan="5">' + x + '</td></tr>' : ''; })(asks('under', ctx, t) + edit('under', ctx, t));
       }).join('') + '</tbody></table></div>';
   }
 
@@ -172,10 +177,10 @@
     if (ctx.sfh) { view.section = ''; view.q = ''; }
     var sections = items.map(function (t) { return t.section; }).filter(function (s, i, a) { return s && a.indexOf(s) === i; });
     if (view.section && sections.indexOf(view.section) === -1) view.section = '';
-    var rows = shown(items, today), filtered = view.status !== 'all' || view.section || view.q.trim() || view.mode === 'list';
+    var rows = shown(ctx, items, today), filtered = view.status !== 'all' || view.section || view.q.trim() || view.mode === 'list';
     var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(label) + '</option>'; };
     // a single house has one filter, "Show late" (the steps card may ask for it, and the same button then reads "Show all"); the others open from one quiet link
-    var tools = ctx.sfh ? '<div class="sched-f"><button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button>' + edit('addBtn', ctx) + '</div>' :
+    var tools = ctx.sfh ? '<div class="sched-f">' + (going(ctx) || view.status !== 'all' ? '<button class="linkq" type="button" id="schedLate" aria-pressed="' + (view.status !== 'all') + '">' + (view.status === 'all' ? 'Show late' : 'Show all') + '</button>' : '') + edit('addBtn', ctx) + '</div>' :
       '<div class="sched-f"><button class="linkq" type="button"' + JP.fold.attrs('sched-tools', filtered) + '>Filter or export</button>' + edit('addBtn', ctx) + '</div>' + JP.fold.panel('sched-tools', '<div class="sched-f"><div class="seg" role="group" aria-label="View">' + ['gantt', 'list'].map(function (m) {
         return '<button type="button" data-view="' + m + '" aria-pressed="' + (view.mode === m) + '">' + (m === 'gantt' ? 'Timeline' : 'List') + '</button>';
       }).join('') + '</div>' +
@@ -330,7 +335,7 @@
         var q = $('schedQ'); q.focus(); q.setSelectionRange(q.value.length, q.value.length);
       });
       $('schedCsv').addEventListener('click', function () {
-        var rows = shown(B.workItems(ctx.row.schedule), ctx.W.today());
+        var rows = shown(ctx, B.workItems(ctx.row.schedule), ctx.W.today());
         var a = global.document.createElement('a');
         a.href = URL.createObjectURL(new Blob([B.csv(rows)], { type: 'text/csv' }));
         a.download = ctx.job.name + ' schedule.csv';

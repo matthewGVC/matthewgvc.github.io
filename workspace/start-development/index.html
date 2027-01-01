@@ -39,6 +39,7 @@
 <script src="../../assets/js/markets.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/asana-fix.js"></script>
 <script src="../../assets/js/supabase-config.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
@@ -63,8 +64,8 @@
   var P = window.GVC_PROPS, F = window.GVC_DEV_START, ASK = window.GVC_DEV_ASK, MK = window.GVC_MARKETS, esc = window.GVC_ESC;
   var $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
-  var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], there = {};
-  var f = null, req = null, slug = '', busy = false, err = '', timer = null, readWait = null, joined = false;
+  var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], lost = '', there = {};
+  var f = null, req = null, slug = '', busy = false, err = '', year = {}, timer = null, readWait = null, joined = false;
 
   function gate(title, text, button) {
     ['dsForm', 'dsAsk', 'dsList', 'dsIntro'].forEach(function (k) { $(k).hidden = true; });
@@ -113,7 +114,7 @@
     var out = '';
     if (v.house) out += '<p>' + esc(F.houseSay(form())) + '</p>';
     if (v.near.length) out += '<p>Is it one of these? If it isn’t, carry on.</p><ul>' + v.near.slice(0, 5).map(function (d) { return '<li><a href="../job/?dev=' + esc(encodeURIComponent(d.slug)) + '">' + esc(d.label + ((d.facts || {}).town ? ', ' + d.facts.town : '')) + '</a></li>'; }).join('') + '</ul>';
-    if (v.ask.length) out += '<p>' + (v.ask.length === 1 ? 'Is it this line in the pipeline?' : 'Is it one of these lines in the pipeline?') + '</p><div class="ds-picks">' + v.ask.map(function (l) { return '<button class="b" type="button" data-line="' + esc(l.asana_gid) + '">' + esc(F.bare(l.name) + (l.town ? ', ' + l.town : '')) + '</button>'; }).join('') + '<button class="b" type="button" id="dsNew">No, it’s a new one</button></div>';
+    if (v.ask.length) out += '<p>' + (v.ask.length === 1 ? 'Is it this line in the pipeline?' : 'Is it one of these lines in the pipeline?') + '</p><div class="ds-picks">' + v.ask.map(function (l) { return '<button class="b" type="button" data-line="' + esc(l.asana_gid) + '">' + esc(F.bare(l.name) + (l.town ? ', ' + l.town : '') + gone(l)) + '</button>'; }).join('') + '<button class="b" type="button" id="dsNew">No, it’s a new one</button></div>';
     return out;
   }
   function why(v) { return v.stop ? '' : F.problem(form()) || (f.dated && !f.startOn ? 'Pick the day construction starts, or choose Not yet.' : v.ask.length ? 'Answer the question about the pipeline first.' : ''); }
@@ -123,7 +124,7 @@
   function field(id, label, value, more) { return '<label class="ds-row"><span class="lbl">' + esc(label) + '</span><input class="inp" id="' + id + '" autocomplete="off" value="' + esc(value) + '" ' + (more || 'maxlength="120"') + '></label>'; }
   function formHtml() {
     var ms = onHere(), b = f.kind === 'building';
-    return '<div class="ds-form">' + (f.from ? '<p class="ds-from">From the pipeline: ' + esc(f.from) + ' <button class="b ghost" type="button" id="dsDrop">Not this one</button></p>' : '') +
+    return '<div class="ds-form">' + (lost && !f.from ? '<p class="ds-from" role="status">' + lost + '</p>' : '') + (f.from ? '<p class="ds-from">From the pipeline: ' + esc(f.from) + ' <button class="b ghost" type="button" id="dsDrop">Not this one</button></p>' : '') +
       (ms.length > 1 ? seg('dsMarket', 'Market', ms.map(function (m) { return { id: m, label: F.marketName(m) }; }), f.market) : '') +
       seg('dsKind', 'What it is', F.KINDS, f.kind, true) +
       field('dsAddress', 'Street address', f.address, 'maxlength="120" placeholder="For example 12 Main St"') +
@@ -150,9 +151,12 @@
   }
   function paintForm() { var k = document.activeElement && document.activeElement.id; was = ''; $('dsForm').innerHTML = formHtml(); refresh(); if (k && $(k)) $(k).focus(); }
 
+  /* a line that left the pipeline says so: it is still the same place, but nobody should tie a new development to it unawares */
+  function gone(l) { return /^(closed|graveyard)$/i.test(F.tidy(l.section)) ? ', in ' + F.tidy(l.section) : ''; }
   function useLine(l, typed) {
     var x = F.fromLine(l, lines);
-    f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name); f.confirmedNew = false;
+    lost = '';   // what was said about the link's own line is over once another is picked
+    f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name) + gone(l); f.confirmedNew = false;
     if (!typed || !F.tidy(f.address)) f.address = x.address;
     f.pickedAt = [F.clean(f.address), x.address].filter(Boolean);   // none for a line that is only a name: its street is still to be typed
     if (!F.tidy(f.town)) f.town = x.town;
@@ -227,7 +231,7 @@
         if (g.id === 'dsMarket') { if (f.kind === F.defaultKind(f.market)) f.kind = F.defaultKind(v); f.market = v; f.confirmedNew = false; f.pipeline = []; f.from = null; }
         if (g.id === 'dsKind') { f.kind = v; fitLines(); }
         if (g.id === 'dsStart') f.dated = v === 'yes';
-        err = ''; paintForm();
+        err = ''; year.key = null; paintForm();
         var on = $(g.id) && $(g.id).querySelector('[data-v="' + v + '"]'); if (on) on.focus();
         return;
       }
@@ -239,7 +243,7 @@
     box.addEventListener('input', function (e) {
       var k = { dsAddress: 'address', dsName: 'name', dsTown: 'town', dsUnits: 'units', dsDate: 'startOn' }[e.target.id];
       if (!k) return;
-      f[k] = e.target.value; err = '';
+      f[k] = e.target.value; err = ''; year.key = null;   // the question goes, and its yes with it
       if (k === 'address') { f.confirmedNew = false; dropLine(); }
       refresh();
     });
@@ -254,6 +258,7 @@
   function go() {
     var v = look();
     if (busy || !mayStart() || (me && me.preview) || v.stop || why(v) || onHere().indexOf(f.market) === -1) return;
+    err = F.yearFirst(year, 'devStart', [['Construction starts', form().startOn]], GVC_ASANA_FIX.nyDay(Date.now()), 'Start the development'); if (err) return refresh();
     busy = true; err = ''; refresh();
     var x = form(); if (v.house) x.listingId = v.house.id;
     ASK.send(x).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });
@@ -263,11 +268,11 @@
     $('gate').hidden = true; GVC_SKEL.show($('dsWait'), 'row', 4);
     P.whoAmI().then(function (w) {
       me = w; S = w && !w.checkFailed ? GVC_SEES.of(w) : null;
-      if (!mayStart()) return w && w.checkFailed ? gate('Couldn’t check your account', GVC_SHELL.CANT_CHECK) : gate('This page isn’t open to you', 'Starting a development is for the owner, admins and ops managers.');
+      if (!mayStart()) return w && w.checkFailed ? gate('Couldn’t check your account', GVC_SHELL.CANT_CHECK) : gate('This page isn’t open to you', 'Starting a development is for the owner, admins and the ops managers in New Jersey and Florida.');
       var q = new URLSearchParams(location.search), rest = function (path) { return P.call('/rest/v1' + path); };
       return Promise.all([ASK.readSwitch(), ASK.unfinished(), q.get('ask') ? ASK.get(q.get('ask')) : null,
         rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts'),
-        rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300').then(null, function () { return []; })
+        rest('/dev_pipeline?select=asana_gid,name,section,town,state,units,dev_project_id,lot,gone_at&gone_at=is.null&dev_project_id=is.null&order=asana_gid&limit=300').then(null, function () { return null; })
       ]).then(function (r) {
         sw = r[0]; swAt = Date.now(); asks = r[1]; devs = r[3] || []; lines = r[4] || [];
         GVC_SKEL.done($('dsWait'));
@@ -282,6 +287,9 @@
         f = fresh(ms[0]);
         var l = q.get('line') && lines.filter(function (x) { return x.asana_gid === q.get('line') && ms.indexOf(x.state) !== -1; })[0];
         if (l) { f.market = l.state; useLine(l); }
+        // a link to a line that can't be used any more never opens an empty form without a word
+        var far = lines.filter(function (x) { return x.asana_gid === q.get('line'); })[0];
+        lost = !q.get('line') || l ? '' : far && !far.state ? 'That pipeline line has no state yet, so it can’t be started from here. Give it one in Asana first.' : far ? 'That pipeline line is in ' + F.marketName(far.state) + '. You can’t start a development there.' : !r[4] ? 'The pipeline couldn’t be read just now, so its line isn’t filled in. Reload the page to try again.' : 'That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.';
         $('dsForm').hidden = false; $('dsIntro').hidden = false; paintForm();
       });
     }).then(null, function (e) { GVC_SKEL.done($('dsWait')); GVC_SHELL.couldntLoad({ host: $('gate'), hide: $('dsForm'), title: 'This page couldn’t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES', 'GVC_DEV_START', 'GVC_DEV_ASK', 'GVC_ADDR', 'GVC_PLACES', 'GVC_DEV_ADDRESSES'] }); $('gate').hidden = false; });

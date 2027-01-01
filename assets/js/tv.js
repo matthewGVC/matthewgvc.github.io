@@ -97,7 +97,13 @@
       if (denied) {
         // no retry: it would be refused again. The one button signs out and asks for the office login.
         board = null;
-        say("This sign-in can't show the board.", 'Sign in', function () { P.signOut(); go(); });
+        say("This sign-in can't show the board.", 'Sign in', function () {
+          say('Signing out');
+          P.signOut().then(function (heard) {
+            if (heard) return go();
+            say(P.UNHEARD + ' Sign in tries once more.', 'Sign in', function () { say('Signing out'); P.endRest().then(go, go); });
+          });
+        });
         return;
       }
       if (!board) { say('Waiting for the connection'); again(WAIT_MS); return; }

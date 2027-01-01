@@ -97,6 +97,7 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     ['Pinned 401 E89 - 18/19E', 'Pinned 401 E89 - 18/19E'],
     ['Pin 12 light fixtures', 'Pin 12 light fixtures'], ['Create Account 610', 'Create Account 610'], ['Spin 2026', 'Spin 2026']]
     .forEach(([typed, kept]) => check('a PIN or account number never leaves Asana: ' + kept, shown(typed), [kept, kept, kept]));
+  check('a task with no name stays one with no name', shown(''), ['', '', '']);
   const ms = allow.keepScheduleTask({ gid: '30', name: 'CO received', resource_subtype: 'milestone', memberships: [{ project: { gid: '555' }, section: { name: 'Construction' } }] }, '555');
   check('keepScheduleTask: a milestone in its section, no dates', [ms.milestone, ms.section, ms.startOn, ms.dueOn, ms.deps], [true, 'Construction', null, null, []]);
   check('Zip Code is read as the kept Zip field', allow.keepTask({ gid: '3', custom_fields: [field('📍 Zip Code', { display_value: '10001' })] }).fields['📍 Zip'], '10001');

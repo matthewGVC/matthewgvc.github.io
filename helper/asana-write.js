@@ -960,7 +960,8 @@ async function writeWaiting(o) {
     }
     let p = presses.find(x => same(x.w, w));
     if (!p) {
-      const more = rows.length < BATCH ? rows : (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 }).catch(() => [])).concat(w);   // the batch may have cut it in two
+      let more = rows;
+      if (rows.length >= BATCH) try { more = (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 })).concat(w); } catch (e) { return null; }   // the batch may have cut it in two: not read, not counted, so it waits
       presses.push(p = { w, tells: NT.press('a change', { times: new Set(more.filter(x => same(x, w)).map(x => x.id)).size || 1 }) });
     }
     return p.tells;

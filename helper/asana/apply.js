@@ -153,6 +153,7 @@ const eq = (a, b) => JSON.stringify(sorted(a === undefined ? null : a)) === JSON
 const clone = x => (x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)));
 
 // a listing whose task is a buyer's or a tenant's, and a Buy Side task that could be our own purchase (workspace-data.js words them)
+const UNREAD = 'What was answered about Buy Side tasks couldn\'t be read, so each was taken for a client\'s and nothing was changed for it';
 const NOT_OUR_SIDE = 'not our side', OURS_OR_CLIENT = 'ours or a client';
 
 async function applyRun(o) {
@@ -309,8 +310,12 @@ async function writeRun(o, sr, out, now) {
     if (sent && Date.parse(now) - Date.parse(w.done_at || w.asked_at) < AF.DAY_MS && !nameAsks.has(String(w.task_gid))) nameAsks.set(String(w.task_gid), w);
   });
   const askOf = (p, t) => { const w = nameAsks.get(String(t.gid)); return w && w.property_id === p.id && w.value && w.value.to === t.name && !(p.asana && p.asana.gid === t.gid && String(p.asana.nameAsk || '') === String(w.id)) ? w : null; };
-  // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). Unread, nothing is ours
-  const answers = new Map((await client.select('buy_side_answers', null, 'task_gid,ours').catch(() => []) || []).map(a => [String(a.task_gid), a.ours === true]));
+  // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). When it can't be read, every one is taken for a client's,
+  // nothing it touches is changed or asked about this run, and the log and the run's record say so: an empty answer and a failed read are never the same thing
+  let noAnswers = false;
+  const answers = new Map((await client.select('buy_side_answers', null, 'task_gid,ours').catch(e => {
+    noAnswers = true; console.log('asana: ' + UNREAD + ' (' + e.message + ')'); out.errors.push({ what: 'warning', detail: UNREAD + '.' }); return [];
+  }) || []).map(a => [String(a.task_gid), a.ours === true]));
   // a buyer's or a tenant's task behind a listing: its name can be a client's, so the listing takes nothing from it. Our own purchase is the one that may have one
   // with Deal Side emptied nothing says whose it is, so that counts too; a read that came back without the field at all doesn't
   const noSide = t => !!t.fields && 'Deal Side' in t.fields && !String(t.fields['Deal Side'] || '').trim();
@@ -474,6 +479,7 @@ async function writeRun(o, sr, out, now) {
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => !hidden(l) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
+    if (noAnswers && lands.length) continue;               // a Buy Side task on its street, and nobody can say whose: the development stays as it is
     if (!tasks.length && !theirs.size) continue;        // a project that answers with no tasks is no news: its milestones and schedule stay
     const began = {};
     ['groundbreaking', 'tco'].forEach(k => { const m = (dev.milestones || {})[k]; if (m && (m.off || (m.done && m.source !== 'Asana'))) began[k] = m.off ? null : m.on || null; });
@@ -946,7 +952,7 @@ async function writeRun(o, sr, out, now) {
     if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
     // could be our own purchase, and nobody has said: asked by our own street there, never by the task's name
-    const own = home || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
+    const own = home || noAnswers || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
     if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);

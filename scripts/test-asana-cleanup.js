@@ -11,7 +11,7 @@ const NYC = '1209188026968555', NJ = '1209188026968552', PIPE = '120919761887770
 const NOW = '2026-12-22T08:00:00.000Z', GONE = 'Gone from Asana';
 
 function fakeDb(seed) {
-  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [] };
+  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [], buy_side_answers: [] };
   Object.keys(seed).forEach(k => { T[k] = seed[k].map(r => Object.assign(k === 'asana_tasks' ? {} : { version: 1 }, copy(r))); });
   let n = 0;
   const hit = (r, m) => Object.keys(m || {}).every(k => String(r[k]) === String(m[k]));
@@ -513,7 +513,13 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       await go(db, [task('b1', '30 Lot Rd', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } })], {}, half); check('...and it follows Asana from then on', db.T.properties[0].stage, 'In contract'); }
     for (const [side, status] of [['Tenant', 'Active'], ['Buy (Direct)', 'Active'], ['Buy Side', 'Complete']]) { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy(side, status)], {}); check('an answer makes no listing of a ' + side + ' task, ' + status, [db.T.properties.length, has(db)], [0, false]); }
     { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy('Buy Side', 'Active', '99 Elsewhere Rd (' + NAME + ')')], {}); check('...nor of one at no street of ours', [db.T.properties.length, has(db)], [0, false]); }
-    { const db = seed(), sel = db.select; db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('not there yet'); return sel(t, ...a); }; await go(db, [buy('Buy Side')], {}); check('the answers can\'t be read: nothing is ours', [db.T.properties.length, has(db)], [0, false]); }
+    { const db = seed(), sel = db.select; db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('not there yet'); return sel(t, ...a); }; await go(db, [buy('Buy Side')], {}); const sr = db.T.sync_runs[0]; check('the answers can\'t be read: nothing is ours, nobody is asked, and the run says so', [db.T.properties.length, has(db), sr.totals.unlinked, sr.ok, (sr.errors || []).map(e => e.what + ': ' + e.detail)], [0, false, [], true, ['warning: What was answered about Buy Side tasks couldn\'t be read, so each was taken for a client\'s and nothing was changed for it.']]); }
+    // and a development keeps what it has: a task on its street nobody can place is not read as its land
+    { const site = async bad => { const db = seed({ dev_projects: [Object.assign({}, dev, { asana_project_gid: 'proj1' })] }), sel = db.select, was = JSON.stringify(db.T.dev_projects[0]);
+        if (bad) db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('down'); return sel(t, ...a); };
+        await go(db, [buy('Buy Side', 'Complete', '30 Lot Rd')], {}, { run: { full: true, devs: [{ project: { gid: 'proj1', name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: 'proj1' })] }] } });
+        return JSON.stringify(db.T.dev_projects[0]) === was; };
+      check('the answers can\'t be read: the development is as it was; read, it follows Asana', [await site(true), await site(false)], [true, false]); }
     check('our side still makes a listing, as before', await (async () => { const o = []; for (const s of ['List Side', 'List (Direct)', 'Direct', 'Both Sides', 'Landlord']) { const db = seed({ dev_projects: [], places: [] }); await go(db, [task('n1', '5 New Rd', { fields: { 'Deal Side': s } })], {}); o.push(db.T.properties.map(p => p.label).join()); } return o; })(), Array(5).fill('5 New Rd'));
 
     // behind a listing: linked by hand, or its Deal Side changed since
@@ -545,7 +551,7 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
 
     // the half-hourly read asks for a task just answered, and for a listing just pointed at another
     { const { relinked } = require('../helper/asana-sync.js'), rows = [{ asana_gid: '5', was: '5' }, { asana_gid: '6', was: '4' }], c = ans => ({ select: async t => (t === 'properties' ? rows : ans()) });
-      check('answered ours and not a listing yet: read at the next update', [await relinked(c(async () => [{ task_gid: '5' }, { task_gid: '7' }])), await relinked(c(async () => { throw new Error('no table'); }))], [['6', '7'], ['6']]); }
+      check('answered ours and not a listing yet: read at the next update', [await relinked(c(async () => [{ task_gid: '5' }, { task_gid: '7' }])), await (async () => { const w = []; return [await relinked(c(async () => { throw new Error('no table'); }), w), w.length]; })()], [['6', '7'], [['6'], 1]]); }
   }
   /* ================= a price emptied in Asana goes here too ================= */
   {

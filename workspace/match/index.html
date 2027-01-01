@@ -264,8 +264,8 @@
       rest('/folder_requests?select=id,property_id,status,message,result,asked_at&property_id=not.is.null&order=asked_at.desc&limit=500').catch(function () { return null; }),
       // "Fix it here" (R9): the last day's changes on their way to Asana, and the switch; neither can stop the page
       EF ? EF.read() : null, EF ? EF.readSwitch() : null,
-      // what was answered about Buy Side tasks that could be our own purchase (0091); only the owner, admins and ops read it
-      rest('/buy_side_answers?select=task_gid,ours').catch(function () { return []; })
+      // what was answered about Buy Side tasks that could be our own purchase (0091); only the owner, admins and ops read it. Unread, nobody is asked what may be answered already
+      rest('/buy_side_answers?select=task_gid,ours').catch(function () { return null; })
     ]).then(function (r) {
       var people = r[2] || [], latest = people.reduce(function (m, p) { return p.seen_at && p.seen_at > m ? p.seen_at : m; }, '');
       // the newest good Asana run's unlinked tasks: a failed run's list is never trusted (tune-up B8)
@@ -287,7 +287,7 @@
           // a development's units on DE (Casa Avenida, Le Reve, Westwood …) are never "On DE, not in Asana"
           devStreets: window.GVC_DEV_ADDRESSES ? GVC_DEV_ADDRESSES.streets(r[1] || []) : [],
           sameStreet: window.GVC_ADDR && GVC_ADDR.sameStreet, sameTown: window.GVC_PLACES && GVC_PLACES.sameTown,
-          listings: props, nameOf: function (p) { return names[p.id] || p.label || 'Untitled listing'; }, canAsk: sees.can('linkErrors'), answers: answers }, M) };
+          listings: props, nameOf: function (p) { return names[p.id] || p.label || 'Untitled listing'; }, canAsk: !!r[13] && sees.can('linkErrors'), answers: answers }, M) };
       data.claims = null;
       if (r[6]) { data.claims = {}; r[6].forEach(function (c) { data.claims[c.owner_table + '|' + c.owner_id + '|' + c.key] = c; }); }
       data.lastSync = (r[7] || []).reduce(function (m, x) { return x && x.started_at && Date.parse(x.started_at) > Date.parse(m || 0) ? x.started_at : m; }, '');

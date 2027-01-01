@@ -16,13 +16,13 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var PHONE = '(max-width:640px)', FAST_MS = 60000, KINDS = ['assign', 'comment'], AWAY = { assign: 'who has this', comment: 'comments' };
+  var PHONE = '(max-width:640px)', FAST_MS = 60000, KINDS = ['assign', 'comment'], BAD = /^(failed|old|unsure)$/;
   var T = function () { return global.GVC_TALK_FIX; };
   var out = null;   // one on its way, across the page's own reload: { id, k, form, why }
   var st = fresh(null);
   /* form: the open one. assign: { k, at: a step's id or '' for the listing, to: an account, '0' for nobody or '', from, touched }; comment: { k, text }.
-     parked: one put away, by kind; sent: the comment that went last, until it lands; fixed: saves answered here, so a read begun before one never undoes it */
-  function fresh(row) { return { row: row, ctx: null, sw: {}, at: 0, rows: [], users: [], read: false, form: null, parked: {}, why: {}, busy: false, sent: '', fixed: 0, timer: null, since: 0 }; }
+     parked: one put away, by kind; sent: the words of each comment sent from here, by its row, until it lands; fixed: saves answered here, so a read begun before one never undoes it */
+  function fresh(row) { return { row: row, ctx: null, sw: {}, at: 0, rows: [], users: [], read: false, form: null, parked: {}, why: {}, busy: false, sent: {}, fixed: 0, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -34,8 +34,9 @@
   function list() { return T().people(st.users); }
   function stepOf(gid) { return T().steps(st.row).filter(function (s) { return gid && String(s.gid) === String(gid); })[0] || null; }
   function who(step) { return T().whoHas(st.row, step, st.rows, Date.now(), list()); }
-  function line(k) { return k === 'assign' ? T().assignLine(st.rows, st.row, list(), Date.now()) : T().commentLine(st.rows, Date.now()); }
-  function kindOf(k) { var l = line(k); return l ? l.kind : ''; }
+  function linesOf(k) { return k === 'assign' ? T().assignLines(st.rows, st.row, list(), Date.now()) : T().commentLines(st.rows, Date.now()); }
+  function any(k, kind) { return linesOf(k).some(function (l) { return l.kind === kind; }); }
+  function state() { return KINDS.map(function (k) { return linesOf(k).map(function (l) { return l.row.id + l.kind; }).join(); }).join('|'); }
 
   /* ---------- the card ---------- */
   function sheetHtml(k) { return '<dialog class="sa-sheet da-sheet ad-sheet" id="' + k + 'Sheet" aria-labelledby="' + k + 'H"></dialog>'; }
@@ -44,19 +45,20 @@
     return '<button class="sa-trig" type="button" id="' + k + 'Btn"' + shut + '>' + word + '</button>' + (preview(ctx) && !isAway(k) ? ' <span class="sa-pre">Preview only</span>' : '');
   }
   function control(ctx) {
-    var has = who(null), on = { assign: (isOn('assign') || isAway('assign')) && has.known && !!list().length, comment: isOn('comment') || isAway('comment') }, quiet = KINDS.filter(function (k) { return on[k] && isAway(k); }), esc = ctx.esc;
+    var has = who(null), on = { assign: (isOn('assign') || isAway('assign')) && has.known && !!list().length, comment: isOn('comment') || isAway('comment') }, quiet = KINDS.some(function (k) { return on[k] && isAway(k); }), esc = ctx.esc;
     if (!on.assign && !on.comment) return '';
     return (on.assign ? '<p class="tk-who" id="whoMain" tabindex="-1">' + esc(T().hasIt(has)) + '</p>' : '') +
       '<div class="tk-row">' + (on.assign ? btn(ctx, 'assign', has.gid === null ? 'Give it to somebody' : 'Change who has it') : '') + (on.comment ? btn(ctx, 'comment', 'Comment in Asana') : '') + '</div>' +
-      (quiet.length ? '<p class="sa-line sa-quiet" id="talkAway">' + esc(global.GVC_ASANA_FIX.awaySays(quiet.map(function (k) { return AWAY[k]; }).join(' and '))) + '</p>' : '') +
+      (quiet ? '<p class="sa-line sa-quiet" id="talkAway">' + esc(T().AWAY) + '</p>' : '') +
       (preview(ctx) ? '' : KINDS.filter(function (k) { return on[k] && isOn(k); }).map(sheetHtml).join(''));
   }
   function lines(ctx) {
     var url = ctx.job && ctx.job.asanaUrl;
     return KINDS.map(function (k) {
-      var l = line(k);
-      return (l ? '<p class="sa-line' + (/^(failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" id="' + k + 'Line" data-state="' + l.kind + '" tabindex="-1">' + ctx.esc(l.text) +
-        (url && (l.kind === 'unsure' || k === 'comment' && l.kind === 'done') ? ' <a href="' + ctx.esc(url) + '" target="_blank" rel="noopener">Open in Asana</a>' : '') + '</p>' : '') +
+      return linesOf(k).map(function (l, i) {
+        return '<p class="sa-line' + (BAD.test(l.kind) ? ' bad' : '') + '" id="' + k + 'Line' + (i || '') + '" data-state="' + l.kind + '" tabindex="-1">' + ctx.esc(l.text) +
+        (url && (l.kind === 'unsure' || k === 'comment' && l.kind === 'done') ? ' <a href="' + ctx.esc(url) + '" target="_blank" rel="noopener">Open in Asana</a>' : '') + '</p>';
+      }).join('') +
         (st.why[k] ? '<p class="sa-line bad" id="' + k + 'Why" tabindex="-1">' + ctx.esc(st.why[k]) + '</p>' : '');
     }).join('');
   }
@@ -91,6 +93,8 @@
       : T().assignSays({ row: st.row, step: stepOf(f.at), who: has, to: f.to === '0' ? null : T().pick(list(), f.to) || undefined, owner: owner(st.ctx), initials: global.GVC_ROSTER_INITIALS, roster: global.GVC_ROSTER });
     $(f.k + 'Say').innerHTML = all.map(function (s) { return '<p data-say="' + s.id + '">' + st.ctx.esc(s.text) + '</p>'; }).join('');
   }
+  /* the words of the newest comment that didn't land, when it was sent from this page */
+  function lost() { return linesOf('comment').filter(function (l) { return BAD.test(l.kind) && st.sent[l.row.id]; }).map(function (l) { return st.sent[l.row.id]; })[0] || ''; }
   function nowOf(at) { var h = who(stepOf(at)); return h.gid === null ? '0' : h.gid; }
   /* o.draft: a form as it was before the page drew itself again, or was put away; o.keep: it opens by itself, so the focus stays with the person */
   function openForm(k, o) {
@@ -99,7 +103,7 @@
     if (isOpen(other)) { st.parked[other] = st.form; closeForm(false); }
     delete st.parked[k];
     if (st.why[k]) { st.why[k] = ''; if ($(k + 'Why')) $(k + 'Why').remove(); }
-    if (k === 'comment') f = { k: k, text: f ? f.text : /^(failed|old|unsure)$/.test(kindOf(k)) ? st.sent : '', box: f && f.box };
+    if (k === 'comment') f = { k: k, text: f ? f.text : lost(), box: f && f.box };
     else {
       if (f && f.at && !T().stepFits(st.row, stepOf(f.at))) { f = null; note = T().SAID['not this step']; }   // done or gone meanwhile
       if (f && f.touched && f.from !== nowOf(f.at)) note = T().SINCE;
@@ -121,7 +125,11 @@
     var k = st.form.k, d = sheet(k), b = $(k + 'Btn');
     st.form = null;
     if (d) { if (d.open) d.close(); d.innerHTML = ''; }
-    if (b) { b.setAttribute('aria-expanded', 'false'); if (focus !== false) b.focus(); }
+    if (b) b.setAttribute('aria-expanded', 'false');
+    if (focus === false) return;
+    paint(st.ctx);   // what landed while the form was open
+    b = $(k + 'Btn') || $('whoMain');
+    if (b) b.focus();
   }
 
   /* never under View as: the buttons are shut there, and this refuses as well */
@@ -133,6 +141,12 @@
       if (r.no) return err(r.no);
       fn = 'ask_comment'; args = { p_property: ctx.row.id, p_text: r.text };
     } else {
+      if (f.from !== nowOf(f.at)) {   // a change landed while the form was open: the person looks again first
+        f.from = nowOf(f.at); f.touched = f.to !== f.from;
+        $('assign-to').innerHTML = whoOptions(f);
+        says();
+        return err(T().SINCE);
+      }
       if (f.to === f.from) return err('Nothing has changed.');
       fn = 'ask_assign'; args = { p_property: ctx.row.id, p_step: f.at || null, p_from: f.from === '0' ? null : f.from, p_to: f.to === '0' ? null : f.to };
     }
@@ -144,7 +158,7 @@
       if (gone()) return;
       w = Array.isArray(w) ? w[0] : w;
       st.busy = false; st.fixed++; st.since = Date.now();
-      if (f.k === 'comment') st.sent = f.text;
+      if (f.k === 'comment' && w && w.id) st.sent[w.id] = f.text;
       closeForm(false); delete st.parked[f.k];
       if (w && w.id) st.rows = [w].concat(st.rows.filter(function (x) { return x.id !== w.id; }));
       shut(false);
@@ -220,7 +234,7 @@
   function stop() { if (st.timer) { clearTimeout(st.timer); st.timer = null; } }
   function follow() {
     stop();
-    if (!/^(waiting|done)$/.test(kindOf('assign')) && kindOf('comment') !== 'waiting') { st.since = 0; return; }
+    if (!any('assign', 'waiting') && !any('assign', 'done') && !any('comment', 'waiting')) { st.since = 0; return; }
     if (!st.since) st.since = Date.now();
     var gone = Date.now() - st.since, mine = st;
     if (gone > T().WAIT_MS) return;
@@ -228,13 +242,17 @@
   }
   function tick(mine) {
     if (st !== mine || (st.ctx.currentRow && st.ctx.currentRow() !== st.row)) return;
-    var was = KINDS.map(kindOf).join(), next = function () { if (st === mine) follow(); };
-    if (/waiting/.test(was)) return readRows().then(function () { if (st !== mine) return; if (kindOf('comment') === 'done') st.sent = ''; if (KINDS.map(kindOf).join() !== was) paint(st.ctx); else next(); });
-    if (kindOf('assign') !== 'done') return paint(st.ctx);
+    var was = state(), next = function () { if (st === mine) follow(); };
+    if (KINDS.some(function (k) { return any(k, 'waiting'); })) return readRows().then(function () {
+      if (st !== mine) return;
+      st.rows.forEach(function (w) { if (w.status === 'done') delete st.sent[w.id]; });
+      if (state() !== was) paint(st.ctx); else next();
+    });
+    if (!any('assign', 'done')) return paint(st.ctx);
     // Asana has it: has the workspace read it back? Never while a form is open: the page would be drawn again under it
     call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=asana').then(function (rows) {
       if (st !== mine || st.form || st.busy) return next();
-      if (!rows || !rows[0] || T().assignLine(st.rows, Object.assign({}, st.row, { asana: rows[0].asana || {} }), list(), Date.now())) return next();
+      if (!rows || !rows[0] || T().assignLines(st.rows, Object.assign({}, st.row, { asana: rows[0].asana || {} }), list(), Date.now()).some(function (l) { return l.kind === 'done'; })) return next();
       stop();
       if (JP.reload) JP.reload();
     }, next);

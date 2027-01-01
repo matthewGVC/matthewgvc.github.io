@@ -181,6 +181,9 @@ const C = o => Object.assign({ kind: 'comment' }, o);
     check('who has it is kept for the page', r.row.seen, { v: '44' });
     check('nobody has it, and somebody was expected', (await refused('emptied', S.newer, { task: { assignee: null } })).row.seen, { v: null });
   }
+  await refused('a step, its listing marked complete in Asana meanwhile', S.complete, { raw: stepRow(), task: { completed: true } });
+  await refused('a step, its listing marked a duplicate', S.duplicate, { raw: stepRow(), task: { name: '9 Made Up Rd - 2 [Duplicate]' } });
+  await refused('a step, its listing in another project', S.link, { raw: stepRow(), task: { memberships: [{ project: { gid: 'P9' }, section: { name: 'Active' } }] } });
   await refused('a step under another task', S.step, { raw: stepRow(), step: { parent: { gid: '999' } } });
   await refused('a step that is done', S.step, { raw: stepRow(), step: { completed: true } });
   await refused('a step that is an approval', S.step, { raw: stepRow(), step: { resource_subtype: 'approval' } });
@@ -355,7 +358,7 @@ const C = o => Object.assign({ kind: 'comment' }, o);
     check('asked of the team\'s workspace, page after page', [g.r, g.asked.length, g.asked[0]], [{ ok: true, accounts: 3 }, 4, '/users W name,email']);
     check('no address is stored or logged', /@/.test(JSON.stringify(g.T) + g.logs.join()), false);
     const off = await keep({ sw: { on: true, markets: ['NYC'], prices: true } });
-    check('both switches off: not run, Asana not asked', [off.r, off.asked], [{ held: true }, []]);
+    check('both switches off: not run, Asana not asked', [off.r, off.asked], [{ held: true, off: true }, []]);
     check('either switch is enough', (await keep({ sw: { on: true, markets: ['NYC'], assign: true } })).r.ok, true);
     const had = [{ gid: '1', name: 'Sam Made', short: null, seen_at: ago(9000) }];
     for (const [what, more] of [['a failed read', { status: 500 }], ['an empty read', { users: [] }], ['nobody of the team', { users: [users[3]] }]]) {

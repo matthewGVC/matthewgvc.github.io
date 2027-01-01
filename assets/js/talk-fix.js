@@ -19,7 +19,7 @@
      agentSays(o)             → what changes about the listing's suggested agent, or ''
      clean(text), read(text)  → the text as it is sent; { text } or { no: the sentence }
      sent(name, owner, text)  → what Asana gets
-     assignLine(rows, row, people, now), commentLine(rows, now) → the status line { kind, text, row } or null
+     assignLines(rows, row, people, now), commentLines(rows, now) → the status lines [{ kind, text, row }], one for each task and each comment; AWAY the app is quiet
      SAY what a failed row stores; SAID the database's refusals; SINCE for a form still open; said(e)
    ============================================================ */
 (function (global, factory) {
@@ -58,8 +58,10 @@
     var a = (row && row.asana) || {}, at = step || a, key = step ? 'whoGid' : 'assigneeGid';
     if (!own(at, key)) return { known: false, gid: null, name: null };   // not read from Asana since this began
     var out = { known: true, gid: id(at[key]), name: (step ? at.who : at.assignee) || null };
-    var w = mine(rows, step ? step.gid : row.asana_gid).filter(function (x) { return x.status === 'done' && age(x.done_at || x.asked_at, now) < WAIT_MS; })[0];
-    if (!w || id(w.value.from) !== out.gid) return out;   // read back already, or somebody has changed it since
+    // every change that landed in the last ten minutes, oldest first, each only when it starts from who has it by then: one read back already, or changed by somebody since, adds nothing
+    var w = mine(rows, step ? step.gid : row.asana_gid).filter(function (x) { return x.status === 'done' && age(x.done_at || x.asked_at, now) < WAIT_MS; }).reverse()
+      .reduce(function (last, x) { return id(x.value.from) === (last ? id(last.value.to) : out.gid) ? x : last; }, null);
+    if (!w || id(w.value.to) === out.gid) return out;
     var p = id(w.value.to) === null ? null : pick(list, w.value.to);
     return { known: true, gid: id(w.value.to), name: p ? p.label : null };
   }
@@ -142,7 +144,8 @@
     'too many': 'That is a lot in an hour. Try again later, or use Asana.',
     'bad value': 'Nothing has changed.'
   });
-  var SINCE = 'Somebody else has this in Asana now. Look again before you save.';   // the form is still open, and shows it already
+  var SINCE = 'Who has this changed while you were here. Look again before you save.';   // the form is still open, and shows it already
+  var AWAY = 'Matt\'s computer hasn\'t checked in, so this can\'t be done from here right now. Reload this page in a few minutes, or do it in Asana.';
   function said(e) { return lib('FX').said(e, SAID); }
   function isOpen(w) { return w.status === 'waiting' || w.status === 'working'; }
   /* `it` opens the sentences ("This", "Your comment"); `again` is what to do */
@@ -154,28 +157,33 @@
     if (w.status !== 'failed' || e === 'Replaced') return null;
     return say('failed', o.it + ' was not sent: ' + (e || SAY.wrong) + '.');
   }
-  /* the newest change of the listing's task or one of its steps. Once our copy says somebody else than before it, Asana has been read back */
-  function assignLine(rows, row, list, now) {
-    var all = steps(row), ours = function (w) { return String(w.task_gid) === String(row.asana_gid) ? row.asana : all.filter(function (x) { return x.gid && String(x.gid) === String(w.task_gid); })[0]; };
-    var w = (rows || []).filter(function (x) { return x && x.field === ASSIGN && x.value && own(x.value, 'from') && own(x.value, 'to') && ours(x); }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); })[0], at, p, to, it, copy;
-    if (!w) return null;
-    at = ours(w); copy = id(at[at === row.asana ? 'assigneeGid' : 'whoGid']);
-    it = at === row.asana ? 'this' : '\u201c' + at.name + '\u201d';
-    p = id(w.value.to) === null ? null : pick(list, w.value.to); to = id(w.value.to) === null ? '' : p ? p.name : 'somebody';
-    if (w.status === 'done') return age(w.done_at || w.asked_at, now) < WAIT_MS && copy === id(w.value.from) ? { kind: 'done', text: (to ? to.charAt(0).toUpperCase() + to.slice(1) : 'Nobody') + ' has ' + it + ' in Asana now.', row: w } : null;
-    if (w.status === 'failed' && copy === id(w.value.to)) return null;   // Asana says it already
-    return tryLine(w, now, { it: 'The change', again: 'Try it again.', going: to ? 'Giving ' + it + ' to ' + to + ' in Asana. This takes about a minute.' : 'Taking everybody off ' + it + ' in Asana. This takes about a minute.',
-      unsure: 'Asana may or may not have changed who has ' + it + '. Check there before you try again.' });
+  function newest(rows) { return rows.slice().sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); }); }
+  function firstOfEach(rows, key) { var seen = {}; return rows.filter(function (w) { var k = key(w); if (own(seen, k)) return false; return seen[k] = true; }); }
+  /* the newest change of the listing's task and of each of its steps, so one that failed is never hidden by another that landed.
+     Once our copy says the same as a change that landed, Asana has been read back and there is nothing to say */
+  function assignLines(rows, row, list, now) {
+    var all = steps(row), stepOf = function (w) { return all.filter(function (x) { return x.gid && String(x.gid) === String(w.task_gid); })[0]; };
+    var ours = (rows || []).filter(function (x) { return x && x.field === ASSIGN && x.value && own(x.value, 'from') && own(x.value, 'to') && (String(x.task_gid) === String(row.asana_gid) || stepOf(x)); });
+    return firstOfEach(newest(ours), function (w) { return String(w.task_gid); }).map(function (w) {
+      var step = String(w.task_gid) === String(row.asana_gid) ? null : stepOf(w), copy = id((step || row.asana)[step ? 'whoGid' : 'assigneeGid']), it = step ? '\u201c' + step.name + '\u201d' : 'this';
+      var aim = id(w.value.to), p = aim === null ? null : pick(list, aim), to = aim === null ? '' : p ? p.name : 'somebody';
+      if (w.status === 'done') return copy !== aim && whoHas(row, step, rows, now, list).gid === aim ? { kind: 'done', text: (to ? to.charAt(0).toUpperCase() + to.slice(1) : 'Nobody') + ' has ' + it + ' in Asana now.', row: w } : null;
+      if (w.status === 'failed' && copy === aim) return null;   // Asana says it already
+      return tryLine(w, now, { it: step ? 'The change to ' + it : 'The change', again: 'Try it again.', going: to ? 'Giving ' + it + ' to ' + to + ' in Asana. This takes about a minute.' : 'Taking everybody off ' + it + ' in Asana. This takes about a minute.',
+        unsure: 'Asana may or may not have changed who has ' + it + '. Check there before you try again.' });
+    }).filter(Boolean);
   }
-  function commentLine(rows, now) {
-    var w = (rows || []).filter(function (x) { return x && x.field === COMMENT; }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); })[0];
-    if (!w) return null;
-    if (w.status === 'done') return age(w.done_at || w.asked_at, now) < DAY_MS ? { kind: 'done', text: 'Your comment is in Asana.', row: w } : null;
-    return tryLine(w, now, { it: 'Your comment', again: 'Send it again.', going: 'Sending your comment to Asana. This takes about a minute.', unsure: 'Asana may or may not have your comment. Check there before you write it again.' });
+  /* each comment's own newest try (by its print: the same words sent again take the first try's place). Only the newest comment is said to have landed */
+  function commentLines(rows, now) {
+    return firstOfEach(newest((rows || []).filter(function (x) { return x && x.field === COMMENT; })), function (w) { return (w.value && w.value.print) || w.id; }).map(function (w, i) {
+      if (w.status === 'done') return !i && age(w.done_at || w.asked_at, now) < DAY_MS ? { kind: 'done', text: 'Your comment is in Asana.', row: w } : null;
+      var it = i ? 'An earlier comment' : 'Your comment';
+      return tryLine(w, now, { it: it, again: 'Send it again.', going: i ? 'Sending an earlier comment to Asana too.' : 'Sending your comment to Asana. This takes about a minute.', unsure: 'Asana may or may not have ' + (i ? 'an earlier comment' : 'your comment') + '. Check there before you write it again.' });
+    }).filter(Boolean);
   }
 
   return { ASSIGN: ASSIGN, COMMENT: COMMENT, KINDS: [ASSIGN, COMMENT], KIND: KIND, SWITCH: SWITCH, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, MOST: MOST, SAY: SAY, SAID: SAID, SINCE: SINCE,
     fits: fits, steps: steps, stepFits: stepFits, whoHas: whoHas, people: people, pick: pick, hasIt: hasIt, agentSays: agentSays, assignSays: assignSays, commentSays: commentSays,
-    clean: clean, size: size, read: read, sent: sent, assignLine: assignLine, commentLine: commentLine, said: said,
+    clean: clean, size: size, read: read, sent: sent, assignLines: assignLines, commentLines: commentLines, AWAY: AWAY, said: said,
     isOn: function (sw, m, now) { return lib('FX').isOn(sw, m, now); }, isAway: function (sw, m, now) { return lib('FX').isAway(sw, m, now); } };
 });

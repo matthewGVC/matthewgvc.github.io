@@ -122,6 +122,7 @@ async function writeAssignRow(w, x) {
   const look = async () => {
     const now = await listingNow(w, x);
     await stillAllowed(w, x, now.p);
+    if (step) fitTask(await x.call('GET', taskPath(now.p.asana_gid) + TASK_READ), now.p, x.listings);   // the listing's own task first: still live, in its market's project
     const task = await x.call('GET', at);
     if (!step) fitTask(task, now.p, x.listings);
     else if (String((task && task.parent && task.parent.gid) || '') !== String(now.p.asana_gid) || task.completed || task.resource_subtype === 'approval' || (task.memberships || []).some(m => m && m.project)) throw stop(S.step);
@@ -235,10 +236,10 @@ async function runRow(w, x) {
 }
 
 /* ---------- the team's accounts ---------- */
-/* o: { db, cfg, fetch?, sleep?, now?, log? } → { ok, accounts } | { held: true } (the header says when); throws when a read fails and there is a list already */
+/* o: { db, cfg, fetch?, sleep?, now?, log? } → { ok, accounts } | { held: true, off? } (the header says when; off: nobody wants it now, so an old failure is forgotten too); throws when a read fails and there is a list already */
 async function keepAccounts(o) {
   const cfg = o.cfg || {}, db = o.db, file = AW().fixSwitchFile(cfg.home);
-  if (!cfg.asanaToken || !F.KINDS.some(k => readSwitch(file, k).on)) return { held: true };
+  if (!cfg.asanaToken || !F.KINDS.some(k => readSwitch(file, k).on)) return { held: true, off: true };
   try {
     // Asana's read-only door (asana/client.js): every page, and no way to write through it
     const asana = createAsana(cfg, { fetch: o.fetch, sleep: o.sleep }), defaults = require('./config.js').DEFAULTS.asana;

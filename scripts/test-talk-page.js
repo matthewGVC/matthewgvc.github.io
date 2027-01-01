@@ -8,7 +8,7 @@
 
 const path = require('path');
 const { chromium } = require('playwright');
-const T = require('../assets/js/talk-fix.js'), FX = require('../assets/js/asana-fix.js');
+const T = require('../assets/js/talk-fix.js');
 const BASE = process.env.BASE || 'http://localhost:8080';
 
 const SHARDS = 2;
@@ -134,7 +134,7 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
     check('a comment of somebody else\'s', (await shows({ asana_writes: [word('done', 60, { asked_uid: 'u2' })] }))[3], '');
     check('unclear', (await shows({ asana_writes: [word('failed', 5, { error: T.SAY.maybe })] }))[3], 'Asana may or may not have your comment. Check there before you write it again. Open in Asana');
     t = await open(browser, { rows: rows({ sync_state: BOTH({ checked_at: ago(40) }) }) }); p = t.page;
-    check('the desktop app quiet: shut, and why', [await has(p, '#talkHost button[disabled]'), await txt(p, '#talkAway'), await p.$eval('#commentBtn', b => b.getAttribute('aria-describedby')), await has(p, '#assignSheet, #commentSheet')], [2, FX.awaySays('who has this and comments'), 'talkAway', 0]);
+    check('the desktop app quiet: shut, and why', [await has(p, '#talkHost button[disabled]'), await txt(p, '#talkAway'), await p.$eval('#commentBtn', b => b.getAttribute('aria-describedby')), await has(p, '#assignSheet, #commentSheet')], [2, T.AWAY, 'talkAway', 0]);
     await shot(p, 'talk-away'); await t.ctx.close();
   }
 
@@ -234,6 +234,24 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
     Object.assign(t.D.asana_writes[0], { status: 'failed', done_at: iso(Date.now()), error: T.SAY.cap, value: { print: 'x' } });
     await p.waitForSelector('#commentLine[data-state="failed"]'); await p.click('#commentBtn');
     check('refused by the desktop app: what was typed is there to send again', await p.inputValue('#comment-box'), 'hello'); await t.ctx.close();
+    // an earlier one failed, a later one landed: both are said, and the words of the one that failed are there to send again
+    t = await open(browser); p = t.page;
+    for (const words of ['first words', 'second words']) { await p.click('#commentBtn'); await p.fill('#comment-box', words); await p.click('#commentSave'); await p.waitForFunction(() => !document.getElementById('commentSheet').open); }
+    Object.assign(t.D.asana_writes[1], { status: 'failed', done_at: iso(Date.now()), error: T.SAY.wrong, value: { print: 'a' } });
+    Object.assign(t.D.asana_writes[0], { status: 'done', done_at: iso(Date.now()), value: { print: 'b' } });
+    await p.waitForSelector('#commentLine[data-state="done"]');
+    check('two comments: the one that failed is said too', [await txt(p, '#commentLine1'), await p.$eval('#commentLine1', e => e.dataset.state)], ['An earlier comment was not sent: ' + T.SAY.wrong + '.', 'failed']);
+    await p.click('#commentBtn'); check('and its words are in the box', [await p.inputValue('#comment-box'), t.errors], ['first words', []]); await t.ctx.close();
+    // the person's own change lands while another form is open
+    t = await open(browser); p = t.page;
+    await p.click('#assignBtn'); await p.selectOption('#assign-to', '12'); await p.click('#assignSave'); await p.waitForSelector('#assignLine');
+    await p.click('#assignBtn'); await p.selectOption('#assign-to', '13');
+    Object.assign(t.D.asana_writes[0], { status: 'done', done_at: iso(Date.now()) }); await p.waitForSelector('#assignLine[data-state="done"]');
+    await p.click('#assignSave'); await wait(p);
+    check('landed under an open form: looked at again before it is sent', [await txt(p, '#assignErr'), t.asks.length, (await says(p, 'assign'))[1]], [T.SINCE, 1, 'Asana takes Ann Agent off it. Anyone following it still does.']);
+    await p.click('#assignCancel'); check('closed: who has it is up to date, and the focus is back', [await txt(p, '#whoMain'), await focusId(p)], ['Ann Agent has this in Asana.', 'assignBtn']);
+    await p.click('#assignBtn'); await p.selectOption('#assign-to', '13'); await p.click('#assignSave'); await wait(p);
+    check('and the next one starts from it', [t.asks.length, (t.asks[1] || {}).p_from, t.errors], [2, '12', []]); await t.ctx.close();
     // somebody else changed it while the form was open
     t = await open(browser); p = t.page;
     await p.click('#assignBtn'); await p.selectOption('#assign-to', '12'); t.D.properties[0] = listing({}, { assignee: 'Sam Same', assigneeGid: '13' });

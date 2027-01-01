@@ -839,6 +839,7 @@
     if (c.field === 'buildingFacts' || c.field === 'readonly-clear') return c.note || (c.field === 'buildingFacts' ? 'Facts now held by the building' : 'Hand-typed values cleared');
     // a building's own log line (building_changes, 0028): "Building: Pets set to No"
     if (c.building_id) return 'Building: ' + changeTitle(Object.assign({}, c, { building_id: null, source: 'Matt' }), nameOf);
+    if (c.field === 'asana name') return c.new_value ? 'Renamed in Asana: ' + (c.old_value ? c.old_value + ' → ' : '') + c.new_value : 'A rename in Asana didn\'t go through';   // asana-name-fix.js; the note says why
     if (c.field === 'folder_state' && c.new_value === 'broken') return 'Folder moved or renamed';
     if (c.field === 'drive_folder') return 'Folder linked';
     if (c.field === 'match' || c.field === 'milestones' || c.field === 'milestone_hints') return c.note || 'Changed';

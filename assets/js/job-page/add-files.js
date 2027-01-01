@@ -1,7 +1,7 @@
 /* ============================================================
    JOB PAGE: Add files, on the Folder card (docs/superpowers/plans/…-front-end-3-add-a-file.md, on Matt's machine).
 
-     GVC_JP.addFiles.may(ctx)           may this person add files to this listing (who-sees.js markFiles, 0076)
+     GVC_JP.addFiles.may(ctx)           may this person add files to this listing (who-sees.js markFiles, 0078)
      GVC_JP.addFiles.button(ctx)        the button beside Copy Drive link
      GVC_JP.addFiles.html(ctx)          where its panel and the last ask's line are drawn
      GVC_JP.addFiles.wire(host, ctx)
@@ -47,7 +47,7 @@
     var r = ctx.row, rental = r.kind === 'rental';
     return Object.keys(PIECE).filter(function (t) { return t === 'showsheet' || t === 'brochure' || (!rental && (t !== 'signage' || global.GVC_MARKETS.signage(r.market))); });
   }
-  /* an ask the office computer never took, or gave up on, reads as ended: the database closes it only when the next one comes (file_marks_tidy, 0076: the same times and words) */
+  /* an ask the office computer never took, or gave up on, reads as ended: the database closes it only when the next one comes (file_marks_tidy, 0078: the same times and words) */
   function told(m) {
     var age = function (t) { return Date.now() - (Date.parse(t) || 0); };
     if (m.status === 'waiting' && age(m.asked_at) > HOUR) return Object.assign({}, m, { status: 'failed', error: 'The office computer was off, so nothing was moved. Press again.' });

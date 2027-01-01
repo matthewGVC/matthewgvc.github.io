@@ -488,6 +488,18 @@ function part(n) {
       /signed out on Matt's PC/.test(await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [signedOut] }) }) || ''),
       await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [stop] }) }),
       await note({ path: '/workspace/', rows: rowsFor({ sync_runs: [signedOut] }), members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] })], [true, null, null]);
+    {   // automatic changes stopped at 50 people in an hour (0077)
+      const rows = () => rowsFor({ notices: [{ id: 7, at: iso(NOW - 3600e3), job: 'the name fix', n: 9, stop: true, cleared_at: null }] });
+      const at = o => open(browser, Object.assign({ path: '/workspace/match/' }, o)), say = x => x.page.evaluate(() => { const e = document.getElementById('stopNote'); return e.hidden ? null : e.textContent; });
+      const a = await at({ rows: rows() }); await a.page.waitForTimeout(300);
+      check('match: the owner sees that automatic changes stopped, which one did it, and the button', /have stopped.*more than 50 people.*stopped it: the name fix.*Start them again/.test(await say(a) || ''), true);
+      const asked = []; await a.page.route('**/rpc/clear_stop', r => { asked.push(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', body: 'true' }); });
+      await a.page.click('#stopNote button'); await a.page.waitForTimeout(200);
+      check('match: the button clears that one stop and says so', [asked, await say(a)], [['{"p_id":7}'], 'Automatic changes will start again within a minute.']);
+      const b = await at({ rows: rows(), members: [{ name: 'Katie Cook', initials: 'KC', role: 'admin' }] }); await b.page.waitForTimeout(300); const c = await at({}); await c.page.waitForTimeout(300);
+      check('match: nobody else sees it, and nothing shows with no stop', [await say(b), await say(c)], [null, null]);
+      for (const x of [a, b, c]) await x.page.context().close().catch(() => {});
+    }
     check('match: no line with no stop, with an old one, or for anyone but the owner', [
       await note({}),
       await note({ rows: rowsFor({ sync_runs: [Object.assign({}, stop, { started_at: iso(NOW - 30 * 3600e3) })] }) }),
@@ -2715,7 +2727,7 @@ function part(n) {
     await t.ctx.close();
 
     const unit = house => { const R = SW({ calendar_events: [], typed_showings: [wrote('w2', 'p3', -3)] }); R.properties[2].dev_project_id = 'd1'; if (house) R.dev_projects[0].house_listing_id = 'p3'; return R; };
-    check('showings line: a development\'s unit is not counted', (await see(unit(false)))[0], null);
+    check('showings line: a development\'s unit counts like any listing', (await see(unit(false)))[0], 'z 1 showing needs feedback');
     t = await open(browser, { rows: unit(true) });
     check('showings line: a one-house development is, and links to its page', [(await said(t))[0], /dev=619-example-ave/.test(await t.page.getAttribute('a#fbWait', 'href') || '')], ['619 Example Ave 1 showing needs feedback', true]);
     await t.ctx.close();
@@ -3244,6 +3256,15 @@ function part(n) {
       await p.click('#grps button[data-v="pitch"]');
       const day = await p.evaluate(s => window.GVC_WS.fmtDay(s), plus(n)), said = await p.$eval('#list .rs[href*="100-example"]', e => e.textContent);
       check('phone Resell: a pitch ' + (n > 0 ? 'still to come is not called pitched' : 'gone by says pitched'), said.includes(word + day), true);
+      await t.ctx.close();
+    }
+    for (const v of [{ width: 1280, height: 900 }, PH]) for (const [n, stage, there] of [[5, 'Pitch', true], [-5, 'Pitch', false], [5, 'Archived', false]]) {
+      const T = HR('', {}); T.properties[0].stage = stage; T.properties[0].milestones = { pitchedOn: { on: plus(n), planned: n > 0 } };
+      t = await open(browser, { path: '/workspace/', rows: T, members: [OWN], viewport: v, folded: true }); p = t.page;
+      const say = await p.evaluate(s => window.GVC_WS.fmtWeekday(s), plus(n));
+      const up = (await p.$$eval('#up a[href*="100-example"]', e => e.map(x => [x.textContent.replace(/\s+/g, ' '), x.querySelector('.ph') ? x.querySelector('.ph').className : ''])));
+      check('Next two weeks at ' + v.width + ': ' + (there ? 'an open pitch still to come' : stage === 'Pitch' ? 'a pitch already held is not there' : 'an archived pitch is not there'),
+        there ? [up.length, up[0] && /100 Example/.test(up[0][0]) && /Pitch/.test(up[0][0]) && up[0][0].includes(say), v === PH || /ph-presentation-chart/.test(up[0][1])] : up.length, there ? [1, true, true] : 0);
       await t.ctx.close();
     }
     t = await open(browser, { path: '/workspace/jobs/', rows: HR('M34', { ccOn: plus(-5) }), members: [OWN], viewport: PH, folded: true }); p = t.page;

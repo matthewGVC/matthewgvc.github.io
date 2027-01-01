@@ -921,6 +921,8 @@ function part(n) {
     check('pitch: a second ask joins the first; an ask of the other sort is never shown as this one', [await joined(openAsk({ pitch: true }), true), await joined(openAsk({}), true), await joined(openAsk({ pitch: true }), false)],
       [[null, 'This pitch is still being made. Give it a few minutes.'], ['A new listing is already being started for this address.', null], ['This address is already being added as a pitch. Give it a few minutes.', null]]);
 
+    check('pitch: the rental of a home whose sale is being added is not shown as made: it says which is, and what to do', await joined(openAsk({ pitch: true, type: 'rental' }), true), ['The rental of this home is being added right now. Add the sale when it is done.', null]);
+
     // a folder ask that meets a pitch: a pitch makes no folder, so it is not called one
     await go({ requests: openAsk({ pitch: true }) }); await p.click('#apWhatFolder'); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.click('#apGo'); await p.waitForFunction(() => document.getElementById('apSteps') || (document.getElementById('apErr') || {}).textContent);
     check('pitch: only a folder, while the pitch is being added: it says so, and never that the folder was asked for', [await text(p, '#apErr'), await p.$('#apSteps')], ['This address is already being added as a pitch. Give it a few minutes.', null]);
@@ -1046,7 +1048,7 @@ function part(n) {
     check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
     for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
-      check('pitch: ' + what + ' opened from the list has a way back, to an empty form', [back, await p.inputValue('#apAddress'), t.writes.length], ['Back to the form', '', 0]);
+      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', '2027-01-05', 0]);
     }
     await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');

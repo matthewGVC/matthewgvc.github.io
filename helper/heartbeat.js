@@ -28,6 +28,7 @@
    ============================================================ */
 'use strict';
 const fs = require('fs'), path = require('path');
+const NT = require('./notices.js');
 
 const FILE = 'heartbeat.json', KIND = 'heartbeat';
 const BEAT_MS = 10 * 60 * 1000, WAIT_MS = 20 * 1000;
@@ -97,6 +98,13 @@ function email(broke, back, away) {
   return { subject, html: lines.map(l => '<p style="font:16px/1.5 Georgia,serif;color:#00273A;margin:0 0 14px">' + esc(l) + '</p>').join('') };
 }
 
+function stopEmail(s) {
+  const lines = ['The workspace has stopped making automatic changes. They could have told more than ' + NT.LIMIT + ' people in an hour, and that is your limit. The one that stopped it: ' + s.job + '.',
+    'What people do themselves in the workspace still goes through. What is waiting is kept, except a Sunday email: one that waits too long isn\'t sent.',
+    'To start them again, open the Errors page and press Start them again: https://matthewgvc.github.io/workspace/match/'];
+  return { subject: 'Workspace: automatic changes have stopped', html: lines.map(l => '<p style="font:16px/1.5 Georgia,serif;color:#00273A;margin:0 0 14px">' + esc(l) + '</p>').join('') };
+}
+
 function createHeartbeat(o) {
   const file = path.join(o.home, FILE), clock = o.now || (() => Date.now()), log = o.log || (m => console.log(m));
   const to = require('./mail/gmail.js').SENDER;
@@ -147,6 +155,11 @@ function createHeartbeat(o) {
           if (state.wrote && now - state.wrote >= QUIET_MS) tell(email([], [], [state.wrote, now]));   // GitHub has told him it went quiet
           state.wrote = now;
         } catch (e) { log('heartbeat: ' + e.message); }
+        // automatic changes stopped at 50 people in an hour (notices.js), by the app or by a script: Matt hears of each stop once
+        try {
+          const s = await soon(NT.openStop(o.client));
+          if (s && !s.told_at) { if (state.stop !== s.id) { state.stop = s.id; tell(stopEmail(s)); write(state); } await soon(o.client.rpc('told_stop', { p_id: s.id })); }
+        } catch (e) { if (e.status !== 404) log('heartbeat: ' + e.message); }   // 404: 0077 isn't there yet
         write(state);
       }
       // what isn't sent is remembered through a restart and tried again every ten minutes; the row says so meanwhile

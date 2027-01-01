@@ -138,6 +138,8 @@ check('stage dates from the change log; the first stage, with nothing before it,
   check('off the market: it still shows it was active, with no day for that', [off.steps, off.done], [['Pitch', 'Prep', 'Live', 'Off market'], { 'Off market': '2026-10-09' }]);
 }
 check('changeTitle: a piece made says so, never the field or the file\'s name', [W.changeTitle({ field: 'piece:showsheet', new_value: 'Showsheet - 9 Seen St - 2026-10-01.pdf', note: 'Showsheet made' }), W.changeTitle({ field: 'piece:brochure', new_value: 'x.pdf' })], ['Showsheet made', 'A piece was made']);
+check('changeTitle: a development\'s own fact says which, and what it was', [['Q4 2027', 'Q1 2028', 'Completion set by hand.'], ['Q4 2027', null, 'Completion cleared.'], [null, 9, 'Units set by hand.'], ['2027-06-30', '2027-07-30', 'Completion set by hand.'], [null, 'sfh', 'What it is: House.']].map(x => W.changeTitle({ field: 'facts', old_value: x[0], new_value: x[1], note: x[2] })),
+  ['Completion Q4 2027 → Q1 2028', 'Completion cleared, it was Q4 2027', 'Units set to 9', 'Completion 30 Jun 2027 → 30 Jul 2027', W.changeTitle({ field: 'facts', old_value: null, new_value: 'sfh' })]);
 check('changeTitle: a value saved again as it was is said once, never "1963 → 1963"', W.changeTitle({ field: 'yearBuilt', old_value: 1963, new_value: 1963 }), 'Year built set to 1963');
 check('pitch dates fold in', J('p1').done.Pitch, undefined);
 check('pitched date shown on the listing', J('p1').pitchedOn, '2026-06-08');
@@ -916,6 +918,12 @@ check('a one-house development that is a possible return keeps its house as its 
   check('comingUp: every date in the next 14 days, soonest first; later and undated ones left out',
     up.soon.map(l => [l.job.name, l.label, l.on]), [['B', 'Board interview', '2026-12-16'], ['Dev soon', 'Permits', '2026-12-20'], ['B', 'Contract closing', '2026-12-22']]);
   check('comingUp: the last day of the window counts', W.comingUp([J({ name: 'E', dates: [d('ccOn', '2026-12-28')] })], T, 14).soon.length, 1);
+  const pj = (stage, type) => J({ name: 'P', type: type || 'pitch', stage, pitchedOn: '2026-12-18', dates: [d('pitchedOn', '2026-12-18')] });
+  check('comingUp: an open pitch still to come is among them', W.comingUp([pj('Pitch')], T, 14).soon.map(l => [l.job.name, l.label, l.on]), [['P', 'Pitch', '2026-12-18']]);
+  check('comingUp: one lost, won or archived is not', W.comingUp([pj('Not won'), pj('Archived', 'listing'), pj('Prep', 'listing')], T, 14).soon, []);
+  check('comingUp: nor one already held, or further off', W.comingUp([J({ name: 'P', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2026-12-01')] }), J({ name: 'Q', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2027-02-01')] })], T, 14).soon, []);
+  check('a pitch in words: on the card with its weekday, on its row without', [W.aheadWords('Pitch', '2026-12-18', T, true), W.dateLine(pj('Pitch'), T, 14)], ['Pitch Fri 18 Dec', { text: 'Pitch 18 Dec', tone: 'soon' }]);
+  check('a pitch today', W.keyDate(J({ type: 'pitch', stage: 'Pitch', pitchedOn: T, dates: [d('pitchedOn', T)] }), T).text, 'Pitch today');
   check('comingUp: nothing in, nothing out', W.comingUp([], T), { late: [], devLate: [], soon: [] });
   check('fmtWeekday', W.fmtWeekday('2026-12-17'), 'Thu 17 Dec');
 

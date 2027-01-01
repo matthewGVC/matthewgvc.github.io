@@ -12,7 +12,7 @@
 (function (global) {
   'use strict';
   var TYPES = { street: 1, avenue: 1, boulevard: 1, drive: 1, lane: 1, road: 1, place: 1, court: 1, terrace: 1, parkway: 1, square: 1, circle: 1, trail: 1 }, UNIT = { apt: 1, apartment: 1, unit: 1, residence: 1 };
-  function plain(s) { return String(s || '').toLowerCase().replace(/['\u2019]/g, ''); }
+  function plain(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['\u2019]/g, ''); }
   function words(s) { return plain(s).split(/\s+/).filter(Boolean); }
   function streets(s) {
     var t = plain(s).replace(/[-,.#()\u00b7]+/g, ' ');

@@ -67,6 +67,7 @@ const PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rente
 const FW = require('./folder-where.js');
 const { noFolder, AI_RETRY_DAYS, driveLister } = FW;
 const FR = require('../assets/js/folder-request.js');
+const NT = require('./notices.js');
 const NYC_ROOT = WHERE.NYC_ROOT;
 const AI = require('./folder-ai.js');
 const SSDG = require('./dev-ssdg.js');
@@ -315,7 +316,7 @@ function devScan(abs) {
    above bumped versions), and visits every deal so a stored answer that no longer holds is removed. A failed read of
    places or folder_requests (anything but a 404, the table not made yet) skips the whole pass for the night. */
 async function wouldGoPass(a) {
-  const { client, D, now, say, out } = a;
+  const { client, D, now, say, out, read, links } = a;
   let places = [], reqs = [];
   for (const [table, set] of [['places', v => { places = v; }], ['folder_requests', v => { reqs = v; }]]) {
     try { set(await client.select(table)); } catch (e) {
@@ -349,6 +350,11 @@ async function wouldGoPass(a) {
       try { await client.update('properties', { id: x.id }, { scan }, { version: x.version }); } catch (e) { if (e.name !== 'ConflictError') throw e; }
     }
     if (next && next.certain && !failed.has(x.id) && !open.has(x.id)) {
+      // making it fills a blank Drive Link on the listing's task: whoever follows that is counted first (notices.js). Refused or unread: the next night asks again
+      if (x.asana_gid && read && links(x.asana_gid) && !(x.core || {}).driveLink) {
+        const n = await NT.people(read, x.asana_gid);
+        if (n === null || !(await NT.take(client, 'a folder the nightly scan asked for', n))) continue;
+      }
       try {
         await client.insert('folder_requests', Object.assign(FR.rowOf({ market: market, type: next.type, address: next.address, unit: next.unit, town: next.town, propertyId: x.id }), { asked_name: 'Workspace' }));
         out.queued = (out.queued || 0) + 1;
@@ -399,7 +405,7 @@ async function scanAll(o) {
   const log = (owner, id, field, oldV, newV) => Object.assign({ [owner]: id, at: now.toISOString(), field,
     old_value: oldV, new_value: newV, source: 'folder', run_id: run.id });
 
-  // files a person marked as one version (0076): together they are one current file, not two. Unreadable: each is judged by itself
+  // files a person marked as one version (0078): together they are one current file, not two. Unreadable: each is judged by itself
   let addedDocs = [];
   try { addedDocs = (await client.select('documents', { 'output->>via': 'added' }, 'property_id,output')) || []; } catch (e) { /* as before */ }
   let devRows = null;
@@ -445,7 +451,7 @@ async function scanAll(o) {
         await client.update(table, { id: r.id }, { scan: next }, { version: r.version });
       } catch (e) { if (e.name !== 'ConflictError') throw e; }
     }
-    await wouldGoPass({ client, D, now, say, out });
+    await wouldGoPass({ client, D, now, say, out, read: o.read, links: o.links });
     if (!o.ask) continue;
     // the AI pass: staged jobs the matching couldn't place (D123); read again, the loop above moved versions
     const fresh = await client.select(table);

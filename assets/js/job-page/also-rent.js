@@ -3,6 +3,7 @@
 
      GVC_JP.alsoRent.html(ctx)        → the words after the price, "or $4,500 a month", in their host ('' where the listing could not be one)
      GVC_JP.alsoRent.warn(ctx)        → "The offer is on the rental" (or the contract), for the page's line of what matters now; '' when neither is
+     GVC_JP.alsoRent.open(ctx)        → is this sale for rent as well just now (stage-ask.js asks before a deal is moved on)
      GVC_JP.alsoRent.wire(host, ctx)  → reads once each time the listing is loaded, then draws the words and asks the page to draw its line again (ctx.paintNow)
        ctx = { row, W, esc, paintNow }
 
@@ -38,5 +39,5 @@
     }, function () { /* a failed read: what was there stays */ });
   }
 
-  JP.alsoRent = { html: html, warn: warn, wire: wire };
+  JP.alsoRent = { open: function (ctx) { return !!ctx.W && !!found(ctx); }, html: html, warn: warn, wire: wire };
 })(window);

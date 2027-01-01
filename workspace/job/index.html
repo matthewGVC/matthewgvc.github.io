@@ -164,6 +164,9 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .sa-row.sa-cancel{color:var(--ink-soft);font-weight:600;margin-top:8px}
 .sa-say{margin:0;padding:14px 0 0;font:500 17px/1.4 var(--sans-body);color:var(--ink);overflow-wrap:anywhere}
 .sa-note{margin:6px 0 0;font-size:13px;color:var(--ink-soft)}
+.sa-day{margin:14px 0 0}
+.sa-day small:empty,.sa-day .fmsg:empty{display:none}
+.sa-day .fmsg{margin:0}
 .sa-yn{display:flex;gap:8px;margin:16px 0 8px}
 .sa-yn .b{flex:1 1 0;height:auto;min-height:48px;padding:6px 12px;white-space:normal;text-align:center}
 .sa-yn.sa-stack{flex-direction:column}
@@ -819,7 +822,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         lotOf(row, dv),
         // the newest sends of the facts that go on to Asana (R9): Facts says when one failed; unreadable means none
         kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([]),
-        // Add files (0076): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
+        // Add files (0078): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
         kind === 'listing' ? rest('/file_marks?property_id=eq.' + encodeURIComponent(row.id) + '&select=' + JP.addFiles.COLS + '&order=asked_at.desc&limit=3').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
@@ -1119,7 +1122,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     return (d.facts || {}).town || (state.houses || []).map(function (h) { return (h.core || {}).city; }).concat((state.units || []).map(function (u) { return u.city; }), kind === 'listing' ? (state.row.core || {}).city : '').filter(Boolean)[0] || '';
   }
   function devWhere(d) {
-    var one = d !== state.row || (d.facts || {}).kind === 'sfh', n = Number((d.facts || {}).units) || ((d.overview || {}).units || {}).total || 0, area = GVC_MARKETS.name(d.market) || '', town = devTown(d);
+    var one = d !== state.row || (d.facts || {}).kind === 'sfh', n = Number((d.facts || {}).units) || (GVC_DEVMS.unitsNow(d) || {}).total || 0, area = GVC_MARKETS.name(d.market) || '', town = devTown(d);
     var homes = W.homesOf(d) || 0, what = homes > 1 ? homes + ' houses' : one ? 'House' : n > 1 ? n + ' residences' : 'Building';
     return esc(what + ' in ' + [town, area].filter(Boolean).join(', '));
   }
@@ -1201,8 +1204,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var said = function (s, d) { return (s === 'Live' ? 'Active' : word(s)) + d; };   // words.js reads Live as Active only where it stands alone
     var on = function (s) { return s === 'Pitch' ? (j.pitchedOn || j.done.Pitch) : j.done[s]; };
     var here = j.steps[j.stageIdx], since = here && on(here), first = j.steps.slice(0, Math.max(0, j.stageIdx)).filter(function (s) { return on(s) && s !== 'Pitch'; })[0] || (j.stageIdx > 0 && on('Pitch') ? 'Pitch' : '');
-    var after = j.steps[j.stageIdx + 1], k = W.keyDate(j, today), over = W.isArchived(state.row);
-    // the nearest date ahead when there is one, else the next stage
+    // the nearest date ahead when there is one, else the next stage. An open pitch's own day is already in the heading, so the one after it is asked for
+    var ahead = here === 'Pitch' ? Object.assign({}, j, { dates: (j.dates || []).filter(function (d) { return d.key !== 'pitchedOn'; }) }) : j;
+    var after = j.steps[j.stageIdx + 1], k = W.keyDate(ahead, today), over = W.isArchived(state.row);
     var next = over ? '' : k && k.kind === 'soon' ? k.label + (k.on === today ? ' today' : ', ' + W.fmtDay(k.on)) : after ? said(after, '') : '';
     var dates = JP.datesAsk.html(ctx()), listed = (j.dates || []).map(function (d) { return d.on; });
     // a stage's day the dates below don't have (the day the workspace saw it move)

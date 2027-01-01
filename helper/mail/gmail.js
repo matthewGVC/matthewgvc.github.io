@@ -19,6 +19,7 @@
 'use strict';
 
 const fs = require('fs'), path = require('path');
+const { NOBODY } = require('../notices.js');
 
 const SCOPE = 'https://www.googleapis.com/auth/gmail.send';
 const SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
@@ -44,6 +45,9 @@ function mime(m) {
   }), '--' + cut + '--', '')).join('\r\n');
 }
 
+/* the addresses in a `to`, a list or one line with commas; the name in front of one is left off */
+const addresses = to => [].concat(to || []).join(',').toLowerCase().split(/[,;]+/).map(a => (/<([^>]*)>/.exec(a) || [0, a])[1].trim()).filter(Boolean);
+
 function createMail(cfg, opts) {
   const doFetch = (opts && opts.fetch) || globalThis.fetch;
   const clock = (opts && opts.now) || (() => Date.now());
@@ -64,7 +68,11 @@ function createMail(cfg, opts) {
     token = { value: j.access_token, until: clock() + (Number(j.expires_in) || 3600) * 1000 };
     return token.value;
   }
+  /* every email to anyone but Matt says who is asking, as { to, subject, html, images, tells } (../notices.js); none goes uncounted */
   async function send(m) {
+    const to = addresses(m.to);
+    if (to.some(a => a !== SENDER.toLowerCase())) { if (!m.tells) throw NOBODY(); await m.tells({ emails: to.length }); }
+    console.log(new Date(clock()).toISOString() + ' notices: an email to ' + to.length);
     const r = await call(SEND_URL, { method: 'POST', headers: { authorization: 'Bearer ' + await signIn(), 'content-type': 'application/json' },
       body: JSON.stringify({ raw: b64url(mime(Object.assign({ from: cfg.mailFrom ? 'GVC Workspace <' + cfg.mailFrom + '>' : FROM }, m))) }) });
     if (!r.ok) {
@@ -78,4 +86,4 @@ function createMail(cfg, opts) {
   return { ready, send };
 }
 
-module.exports = { createMail, mime, mailFile, SCOPE, FROM, SENDER };
+module.exports = { createMail, addresses, mime, mailFile, SCOPE, FROM, SENDER };

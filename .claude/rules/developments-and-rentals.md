@@ -21,7 +21,7 @@ The New Dev board (a phone has its own list: `phone-and-photos.md`) groups by st
 (`assets/js/dev-pipeline.js`; `node scripts/test-dev-pipeline.js`). An NJ or FL agent sees their own state's lines (`devStates` in
 `assets/js/who-sees.js`). That read only reads. What a person changes from the board goes through `dev_asks` (below, and `roles-and-asana-moves.md`).
 **Edit and Add to the pipeline** (`assets/js/pipeline-edit.js`, migration 0073): whoever may start a development there changes a line's section, est. listing date and number of homes, and adds a line, from New Dev. Only what was changed is sent, with what
-the page had seen; a row changes only once Asana has it. Closed and Graveyard ask first. A line with no State has no Edit, and a name that is on the board already points to its line. `node scripts/test-dev-edit.js`.
+the page had seen; a row changes only once Asana has it. Closed and Graveyard ask first. A line with no State has no Edit, and a name that is on the board already points to its line. So does one that nearly is (`near` in `assets/js/dev-asks.js`: Ave and Avenue, Le Rêve and Le Reve, one in Graveyard), unless both towns are known and differ; the desktop app checks the same against Asana. A save the app was slow to make is followed for a day, so what became of it is always said. One that failed while the page was shut is said at the top when its line isn't in sight (a phone's other tab, a shut group, Closed or Graveyard). A development here with no line of its own can't be added as a line. The 4:30 read leaves a line changed from New Dev since it began. A line that is a listing's own task says its listing changes too. `node scripts/test-dev-edit.js`.
 
 ## A new development home shows once
 One rule in `assets/js/workspace-data.js` decides where a home shows (D169). How many homes a house development has is its own `facts.homes`, written when it is started from the form (R12),
@@ -32,6 +32,11 @@ development is `homesListed`: `onceEach` takes it off the Overview and the New D
 Finished. Another state's listed home shows to an ops manager on the Overview only: ask `S.inState(job)` for "my state's listings". The Sunday email's building-work line is
 the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's
 own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
+
+## A building's units on the Overview
+A unit of a building (Casa Avenida, Le Rêve, Opus; never a house development's home) is a row of its own in the Overview's list, with the building's name on it. `buildJobs` marks it `unitOf` and, from the recorded last-seen day
+on M44 (or M9, when the exclusive has ended too), `goneSince`: a unit Elliman has stopped showing sits under "Not on Elliman" and says since when, never under Active. Its stage follows Elliman (`helper/dev-units.js`); it has no Asana task, so nothing here
+moves it. The Overview's cards and counts, Resell, the TV and the Sunday emails leave units out; the Overview's line of showings that need feedback counts them. A unit relisted under a new Elliman number is seen by its newest one of the same kind, sale or rental (`unitSeenOf` in `helper/match-store.js`), and its line stays while Elliman can't be read. `node scripts/run-tests.js test-homes-once.js`.
 
 ## A home for sale and for rent at once
 Asana keeps one task for it, a sale. When Elliman also lists it as a rental, the listing's page, the Overview, Resell and the search say "Also for rent" (D173). `alsoRent` in

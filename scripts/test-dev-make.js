@@ -378,6 +378,11 @@ const only = (a, b) => a.sent.length - a.refused;
     const b = await go(asana(), { market: 'FL', kind: 'building', homes: null, name: 'The Sample', address: '9 Sample Ave' });
     check('a building uses its own template, and no date when it asks for none', b.a.sent, [['902', { name: 'The Sample', team: '77', privacy_setting: 'private_to_team', is_strict: true }]]);
   }
+  {   // the one exception to the 50 (helper/notices.js), switched off: refused in words before a row, a folder or a project is made
+    const NT = require('../helper/notices.js'); NT.EXCEPT['start a development'] = false;
+    const w = await go(asana()); NT.EXCEPT['start a development'] = true;
+    check('over 50 with the exception off: nothing made', [w.r.status, /more|tell \d+ people at once, and the limit is 50/.test(w.r.message), w.a.sent.length, w.D.dev_projects.length, w.n()], ['failed', true, 0, 0, 0]);
+  }
   {
     const w = await go(asana({ refuse: [403] }));
     check('refused: nothing made, the count handed back, Try again', [say(w.r), w.n(), F.stateOf(w.r).state], [['failed', 'ready', F.SAY.refusedBy[403]], 0, 'refused']);

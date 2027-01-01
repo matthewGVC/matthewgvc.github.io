@@ -480,7 +480,7 @@ function part(n) {
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('facts: no page errors', t.errors, []);
-  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002');
+  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002. Change it in Asana');
   check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
   check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
   check('facts: the header shows the price the job now shows, with no says-warning', [(await text(p, '#price')).includes('$2,250,000'), (await text(p, '.hd')).includes(' says ')], [true, false]);

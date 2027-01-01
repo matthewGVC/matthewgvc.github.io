@@ -187,7 +187,10 @@ check('poster layouts: a house with no price takes only the two that need neithe
   check('a lot with one house for sale and one being built: the house, and the development for the other', show([h('1 Oak', 'a', 'Live', 'Active', 'House 1')], [d('a', 2)]), [[['Live', 1]], ['a']]);
   check('a lot with both houses listings: two deals and no development', show([h('1 Oak', 'a', 'Live', 'Active', 'House 1'), h('2 Oak', 'a', 'Prep', IN, 'House 2')], [d('a', 2)]), [[['Prep', 1], ['Live', 1]], []]);
   check('a building\'s unit still never shows; its development does', show([h('1 Tower', 'a', 'Live', 'Active', '205')], [d('a', 0)]), [[], ['a']]);
-  check('every house sold: the development stays, for nothing else shows it', show([h('1 Oak', 'a', 'Sold', 'Complete')], [d('a', 1)]), [[], ['a']]);
+  check('the one house sold, or rented: gone from the board, like any sold listing', ['Sold', 'Rented'].map((s) => show([h('1 Oak', 'a', s, 'Complete')], [d('a', 1)])), [[[], []], [[], []]]);
+  check('a lot with both houses sold: gone', show([h('1 Oak', 'a', 'Sold', 'Complete', 'House 1'), h('2 Oak', 'a', 'Sold', 'Complete', 'House 2')], [d('a', 2)]), [[], []]);
+  check('a lot with one house sold and one for sale: the one for sale', show([h('1 Oak', 'a', 'Sold', 'Complete', 'House 1'), h('2 Oak', 'a', 'Live', 'Active', 'House 2')], [d('a', 2)]), [[['Live', 1]], []]);
+  check('a lot with one house sold and one being built: the development, for the other', [show([h('1 Oak', 'a', 'Sold', 'Complete', 'House 1'), h('2 Oak', 'a', 'Prep', TJ, 'House 2')], [d('a', 2)]), show([h('1 Oak', 'a', 'Sold', 'Complete', 'House 1')], [d('a', 2)])], [[[], ['a']], [[], ['a']]]);
 }
 
 if (failures.length) {

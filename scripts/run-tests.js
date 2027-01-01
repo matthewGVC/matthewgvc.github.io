@@ -7,6 +7,8 @@
      node scripts/run-tests.js --list       say which tests would run and why; run nothing
      node scripts/run-tests.js test-tv.js test-words.js     just these
      options: --base <ref> (default main)  --jobs <n>  --browsers <n>  --no-shards (run a split test as one job)
+              --clock <time>  every test starts at that moment, e.g. 2027-06-15T17:00:00Z (scripts/pretend-clock.js)
+              --no-browser    only the tests that open no browser
 
    It starts its own static server for the repo on a free port in 8150-8199 (no
    python -m http.server needed, and never a clash with another thread's server) and
@@ -29,7 +31,7 @@
 const fs = require('fs'), path = require('path'), http = require('http'), os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const deps = require('./run-tests-map.js'), temp = require('./run-tests-temp.js');
-const ASKED = '[asked for something live] ', GUARD = path.join(__dirname, 'stay-off-live.js').replace(/\\/g, '/');
+const ASKED = '[asked for something live] ', GUARD = path.join(__dirname, 'stay-off-live.js').replace(/\\/g, '/'), CLOCK = path.join(__dirname, 'pretend-clock.js').replace(/\\/g, '/');
 
 const ROOT = path.join(__dirname, '..');
 const PORTS = [8150, 8199];
@@ -37,7 +39,9 @@ const PORTS = [8150, 8199];
 const argv = process.argv.slice(2);
 const flag = n => argv.includes(n);
 const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
-const named = argv.filter((a, i) => !a.startsWith('--') && !['--base', '--jobs', '--browsers'].includes(argv[i - 1]));
+const named = argv.filter((a, i) => !a.startsWith('--') && !['--base', '--jobs', '--browsers', '--clock'].includes(argv[i - 1]));
+const AT = opt('--clock', '');
+if (flag('--clock') && isNaN(Date.parse(AT)) || argv.some(a => a.startsWith('--clock='))) { console.log('--clock needs a time after a space, for example 2027-06-15T17:00:00Z'); process.exit(2); }
 const CPUS = os.cpus().length;
 const JOBS = +opt('--jobs', Math.max(2, Math.min(16, CPUS - 2)));
 const BROWSERS = +opt('--browsers', Math.max(1, Math.min(12, Math.floor(CPUS / 3))));   // 12 on Matt's 32-core PC: the whole run in under 3 minutes
@@ -93,6 +97,7 @@ if (named.length) {
     r.uncovered.forEach(f => console.log('    ' + f));
   }
 }
+if (flag('--no-browser')) pick = pick.filter(t => !graph.tests[t].browser);
 pick.sort((a, b) => (graph.tests[b].weight || 0) - (graph.tests[a].weight || 0));   // slow first, so the run ends sooner
 
 if (flag('--list')) {
@@ -181,7 +186,8 @@ function runOne(job, env) {
 (async () => {
   const { srv, port } = await listen();
   const BASE = 'http://localhost:' + port;
-  const env = Object.assign({}, process.env, { BASE, GVC_TEST_RUN: '1', NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --require "' + GUARD + '"').trim() });
+  const env = Object.assign({}, process.env, { BASE, GVC_TEST_RUN: '1', NODE_OPTIONS: ((process.env.NODE_OPTIONS || '') + ' --require "' + GUARD + '"' + (AT ? ' --require "' + CLOCK + '"' : '')).trim() }, AT ? { GVC_TEST_CLOCK: AT } : {});
+  if (AT) console.log('Pretend clock: every test starts at ' + AT);
   console.log('Running ' + pick.length + ' test(s) as ' + jobs.length + ' jobs, ' + JOBS + ' at a time (' + BROWSERS + ' browser tests at most), server ' + BASE + '\n');
   const t0 = Date.now(), results = [], queue = jobs.slice(), tmp = temp.open();
   let running = 0, browsers = 0, started = 0;

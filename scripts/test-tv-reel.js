@@ -175,7 +175,7 @@ check('poster layouts: a house with no price takes only the two that need neithe
   check('buildJobs: a Live deal keeps Elliman\'s asking price, its neighbourhood and its photo', m.stages[2].deals.map((d) => [d.name, d.unit, d.price, d.place, d.img]), [['33 Greene', '3C', '$1,250,000', 'SoHo', 'https://media.example.com/x.jpg']]);
 }
 
-/* a house development's homes (0079): each shows once, in its stage once it is a listing of its own, else under its development */
+/* a house development's homes (0080): each shows once, in its stage once it is a listing of its own, else under its development */
 {
   const build = require('../assets/js/workspace-data.js').buildJobs;
   const h = (id, dev, stage, section, unit) => ({ id, slug: id, label: id, kind: 'sale', market: 'NJ', stage, side: 'list', dev_project_id: dev, asana_gid: '1', asana: section ? { section } : null, core: { address: id, unit: unit || '', agentIds: [], price: 500000 }, de: {}, milestones: {} });

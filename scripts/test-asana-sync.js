@@ -394,6 +394,7 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
   // new developments (2026-12): the hint fills the milestone itself, from Asana, and is no longer a suggestion
   const lc = (db3.T.dev_projects[0].milestones || {}).landClosed || {};
   check('land row: Land closed filled from Asana with its Closing date', [lc.done, lc.on, lc.source, lc.auto, lc.asanaGid, hints.filter(h => h.key === 'landClosed').length], [true, '2026-06-30', 'Asana', true, '9000000000211', 0]);
+  check('land row: the purchase\'s task is never named', /the land purchase's closing date/.test(JSON.stringify(lc)) && !/land row/.test(JSON.stringify([db3.T.dev_projects, db3.T.changes])), true);
   check('land row: the fill is logged once, in plain words', db3.T.changes.filter(c => c.dev_project_id === 'dev1' && c.field === 'milestones').map(c => [c.source, /^Land closed: Filled from Asana/.test(c.note)]).filter(x => x[1]).length >= 1, true);
   const nDev = db3.T.changes.length;
   await applyRun({ client: db3, run: await read(world()), now: NOW });

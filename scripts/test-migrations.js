@@ -231,7 +231,7 @@ const UNCONFIRMED = ['tvfake'];
     const dp = (await db.query(`select milestones from public.dev_projects where slug = 'example-tower'`)).rows[0].milestones;
     check('milestone keys renamed', Object.keys(dp).sort(), ['agreement', 'contractsSales', 'launchEvent', 'renders']);
     check('milestone values kept', [dp.renders.done, dp.renders.on], [true, '2026-05-21']);
-    await db.query(`insert into public.asana_tasks (gid, project_gid, kind, name) values ('t1', 'pr1', 'listing', 'Task')`);
+    await db.query(`insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('t1', 'pr1', 'listing', 'Task', '{"Deal Side":"List Side"}')`);
     await db.query(`insert into public.asana_people (gid, name) values ('u1', 'Someone')`);
     for (const t of ['asana_tasks', 'asana_people']) {
       check(t + ': anon sees nothing', (await as('anon', 'select count(*)::int n from public.' + t)).rows[0].n, 0);
@@ -1818,7 +1818,7 @@ const UNCONFIRMED = ['tvfake'];
       .concat(['status', 'facts', 'facts.kind', 'overview', 'overview.units', 'overview.units.total', 'overview.units.seen', 'overview.units.contract', 'overview.units.sold'].map(k => 'devProjects[].' + k))
       .concat([].concat(...['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'].map(k => ['devProjects[].milestones.' + k, 'devProjects[].milestones.' + k + '.done', 'devProjects[].milestones.' + k + '.off', 'devProjects[].milestones.' + k + '.inProgress'])))
       .concat(['starts_at', 'all_day', 'place'].map(k => 'events[].' + k))
-      .concat(['properties[].asana.section', 'devProjects[].house_listing_id', 'devProjects[].facts.homes']);   // 0079: a house that is a listing now
+      .concat(['properties[].asana.section', 'devProjects[].house_listing_id', 'devProjects[].facts.homes']);   // 0080: a house that is a listing now
     const got = []; for (const m of ['NYC', 'NJ', 'FL']) for (const who of ['tv', 'matt']) got.push(...paths((await as(who, `select public.tv_board('${m}') r`)).rows[0].r, '').map(x => x.slice(1)));
     check('0034: every key tv_board returns, at every depth, is on the allow-list (NYC, NJ and FL, for the TV account and the owner)', [...new Set(got)].filter(k => ALLOW.indexOf(k) === -1), []);
     check('0034: NYC and FL boards hold only their own state', [(await as('tv', `select public.tv_board('NYC') r`)).rows[0].r.properties.filter(p => /^34-tv/.test(p.slug)).map(p => p.slug), (await as('tv', `select public.tv_board('FL') r`)).rows[0].r.properties.filter(p => /^34-tv/.test(p.slug)).length], [['34-tv-nyc'], 0]);
@@ -1875,7 +1875,7 @@ const UNCONFIRMED = ['tvfake'];
         ins: ['matt', 'helper'], upd: ['matt', 'helper'], del: ['matt', 'helper'] },
       { t: 'de_listings', key: 'de_listing_id', fresh: `insert into public.de_listings (de_listing_id, feed, kind, raw) values ($1, 'featured', 'sale', '{}')`, set: `ignored = true`,
         ins: ['matt', 'helper'], upd: ['matt', 'adminu', 'karl', 'helper', 'mktg'], del: ['matt', 'helper'] },
-      { t: 'asana_tasks', key: 'gid', fresh: `insert into public.asana_tasks (gid, project_gid, kind) values ($1, 'p99', 'listing')`, set: `ignored = true`,
+      { t: 'asana_tasks', key: 'gid', fresh: `insert into public.asana_tasks (gid, project_gid, kind, fields) values ($1, 'p99', 'listing', '{"Deal Side":"List Side"}')`, set: `ignored = true`,
         ins: ['matt', 'helper'], upd: ['matt', 'adminu', 'karl', 'helper', 'mktg'], del: ['matt', 'helper'] }
     ];
     const seen99 = {};
@@ -4145,16 +4145,16 @@ const UNCONFIRMED = ['tvfake'];
     for (const k of ['ops75', 'admin75', 'agent75']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
-  /* ---------- 0078: a new house is ready to list, and its way back ---------- */
-  if (UPTO >= '0078') {
+  /* ---------- 0079: a new house is ready to list, and its way back ---------- */
+  if (UPTO >= '0079') {
     const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
-    const SQL = at('migrations', '0078'), undo = at('undo', '0078'), SM = require('../assets/js/stage-moves.js'), NAMES = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group === 'house');
+    const SQL = at('migrations', '0079'), undo = at('undo', '0079'), SM = require('../assets/js/stage-moves.js'), NAMES = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group === 'house');
     const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
-    check('0078: the moves and the section each starts from are stage-moves.js\'s; the undo names both', [Object.fromEntries([...SQL.matchAll(/when '([^']+)'\s+then '([^']+)'/g)].map(m => [m[1], [m[2]]])), NAMES.filter(k => !undo.includes(`'${k}'::text`))],
+    check('0079: the moves and the section each starts from are stage-moves.js\'s; the undo names both', [Object.fromEntries([...SQL.matchAll(/when '([^']+)'\s+then '([^']+)'/g)].map(m => [m[1], [m[2]]])), NAMES.filter(k => !undo.includes(`'${k}'::text`))],
       [Object.fromEntries(NAMES.map(k => [k, SM.MOVES[k].fromSection])), []]);
     const fn = async () => (await db.query(`select p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.proname = 'ask_house'`)).rows;
-    check('0078: run again it is the same; the owner\'s rights, for the signed-in only', [await run(SQL), await fn()], [null, [{ prosecdef: true, proconfig: ['search_path=public'], a: true, n: false }]]);
-    for (const [k, role, mk] of [['ops78', 'ops', ['NYC']], ['opsnj78', 'ops', ['NJ']], ['admin78', 'admin', ['NYC']], ['agent78', 'team', ['NJ']]]) {
+    check('0079: run again it is the same; the owner\'s rights, for the signed-in only', [await run(SQL), await fn()], [null, [{ prosecdef: true, proconfig: ['search_path=public'], a: true, n: false }]]);
+    for (const [k, role, mk] of [['ops79', 'ops', ['NYC']], ['opsnj79', 'ops', ['NJ']], ['admin79', 'admin', ['NYC']], ['agent79', 'team', ['NJ']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
       await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k, role, mk]);
     }
@@ -4170,37 +4170,37 @@ const UNCONFIRMED = ['tvfake'];
     await sw('stage-write-nj', 'on+back'); await sw('stage-write', 'on+back'); await sw('stage-write-fl', 'on+back');
 
     const H = await mk({ unit: 'House 1' }), B = await mk({ section: PREP, left: true }), row = await ask('matt', H);
-    check('0078: the row it makes', [row.field, row.value, row.status, row.asked_by, row.asana_field, row.stage_on], ['stage', 'ready-to-list', 'waiting', (await db.query(`select name from public.members where user_id = $1`, [id.matt])).rows[0].name, 'Listing Status', null]);
-    check('0078: a second press, the other way or an ordinary move all wait', [await ask('opsnj78', H), await ask('matt', H, 'still-building'), await as('matt', 'select public.ask_stage($1, $2) r', [H, 'lost']).then(() => 'asked', e => e.message)], ['busy', 'not from this stage', 'still being built']);
+    check('0079: the row it makes', [row.field, row.value, row.status, row.asked_by, row.asana_field, row.stage_on], ['stage', 'ready-to-list', 'waiting', (await db.query(`select name from public.members where user_id = $1`, [id.matt])).rows[0].name, 'Listing Status', null]);
+    check('0079: a second press, the other way or an ordinary move all wait', [await ask('opsnj79', H), await ask('matt', H, 'still-building'), await as('matt', 'select public.ask_stage($1, $2) r', [H, 'lost']).then(() => 'asked', e => e.message)], ['busy', 'not from this stage', 'still being built']);
     await db.query(`update public.asana_writes set status = 'done', done_at = now() where property_id = $1`, [H]);
-    check('0078: nor the same move within ten minutes of its being done', await ask('matt', H), 'busy'); await clear();
-    check('0078: each from its own section only, and never from a blank one', [await one('matt', H), await one('matt', B, 'still-building'), await one('matt', B), await one('matt', H, 'still-building'), await one('matt', await mk({ section: '' })), await one('matt', await mk({ section: null })), await one('matt', await mk({ section: 'Active', stage: 'Live' }), 'still-building')],
+    check('0079: nor the same move within ten minutes of its being done', await ask('matt', H), 'busy'); await clear();
+    check('0079: each from its own section only, and never from a blank one', [await one('matt', H), await one('matt', B, 'still-building'), await one('matt', B), await one('matt', H, 'still-building'), await one('matt', await mk({ section: '' })), await one('matt', await mk({ section: null })), await one('matt', await mk({ section: 'Active', stage: 'Live' }), 'still-building')],
       ['asked', 'asked'].concat(Array(5).fill('not from this stage')));
-    check('0078: a home at In Prep that never came from TJ New Dev, or was for sale since, has no way back there', await one('matt', await mk({ section: PREP }), 'still-building'), 'not from this stage');
-    check('0078: who: the owner, an admin and New Jersey\'s ops manager; never an agent, nor ops elsewhere, nor a stranger', [await one('matt', H), await one('admin78', H), await one('opsnj78', H), await one('ops78', H), await one('agent78', H), await one('stranger', H)], ['asked', 'asked', 'asked', 'not allowed', 'not allowed', 'not allowed']);
+    check('0079: a home at In Prep that never came from TJ New Dev, or was for sale since, has no way back there', await one('matt', await mk({ section: PREP }), 'still-building'), 'not from this stage');
+    check('0079: who: the owner, an admin and New Jersey\'s ops manager; never an agent, nor ops elsewhere, nor a stranger', [await one('matt', H), await one('admin79', H), await one('opsnj79', H), await one('ops79', H), await one('agent79', H), await one('stranger', H)], ['asked', 'asked', 'asked', 'not allowed', 'not allowed', 'not allowed']);
     const loose = await mk({ dev: null });
-    check('0078: only a house of a New Jersey development, ours to sell, with its live task', [await one('matt', loose), await one('matt', await mk({ market: 'FL' })), await one('matt', await mk({ market: 'NYC' })), await one('matt', await mk({ side: 'buy' })), await one('matt', await mk({ gone: true })), await one('matt', await mk({ other: '1' })), await one('matt', H, 'go-active')], Array(6).fill('not this listing').concat('bad move'));
+    check('0079: only a house of a New Jersey development, ours to sell, with its live task', [await one('matt', loose), await one('matt', await mk({ market: 'FL' })), await one('matt', await mk({ market: 'NYC' })), await one('matt', await mk({ side: 'buy' })), await one('matt', await mk({ gone: true })), await one('matt', await mk({ other: '1' })), await one('matt', H, 'go-active')], Array(6).fill('not this listing').concat('bad move'));
     await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [loose, dev]);
-    check('0078: a house only its development names counts', await one('matt', loose), 'asked');
+    check('0079: a house only its development names counts', await one('matt', loose), 'asked');
     await db.query(`insert into public.dev_pipeline (asana_gid, name) select asana_gid, 'x' from public.properties where id = $1`, [H]);
     const held = await one('matt', H); await sw('stage-write-pipeline', 'on');
-    check('0078: a house on ND Pipeline too goes only once that is released', [held, await one('matt', H)], ['on the pipeline', 'asked']);
+    check('0079: a house on ND Pipeline too goes only once that is released', [held, await one('matt', H)], ['on the pipeline', 'asked']);
     const off = []; for (const [d, old] of [['on'], ['off'], ['on+back', '16 minutes']]) { await sw('stage-write-nj', d, old); off.push(await one('matt', H)); } await sw('stage-write-nj', 'on+back');
-    check('0078: it needs New Jersey\'s on+back, fresh', off, Array(3).fill('switched off'));
+    check('0079: it needs New Jersey\'s on+back, fresh', off, Array(3).fill('switched off'));
     const waits = async (lot, status) => { await db.query(`insert into public.dev_asks (kind, market, dev_project_id, label, value, status, asked_by) values ('house', 'NJ', $1, 'x', $2, $3, 'matt')`, [dev, JSON.stringify({ lot }), status || 'waiting']); const r = await one('matt', H); await db.query('delete from public.dev_asks where dev_project_id = $1', [dev]); return r; };
-    check('0078: it waits while this house\'s own task is being asked for, not the other house\'s, nor a finished ask', [await waits(1), await waits(1, 'working'), await waits(null), await waits(2), await waits(1, 'done')], ['busy', 'busy', 'busy', 'asked', 'asked']);
+    check('0079: it waits while this house\'s own task is being asked for, not the other house\'s, nor a finished ask', [await waits(1), await waits(1, 'working'), await waits(null), await waits(2), await waits(1, 'done')], ['busy', 'busy', 'busy', 'asked', 'asked']);
 
     await ask('matt', H); await ask('matt', B, 'still-building'); await db.query(`update public.asana_writes set status = 'working' where property_id = $1`, [H]);
-    check('0078: the undo fails what is open and takes the function off; twice is the same as once; and it goes on again',
+    check('0079: the undo fails what is open and takes the function off; twice is the same as once; and it goes on again',
       [await run(undo), (await db.query(`select value, status, error from public.asana_writes where value in ('"ready-to-list"', '"still-building"') order by value::text`)).rows, (await fn()).length, await run(undo), await run(SQL), (await fn()).length],
       [null, [{ value: 'ready-to-list', status: 'failed', error: 'the desktop app restarted mid-change. Check Asana' }, { value: 'still-building', status: 'failed', error: 'that change is switched off right now. Change it in Asana' }], 0, null, null, 1]);
     await clear(); await db.query(`delete from public.dev_pipeline where name = 'x'`); await db.query('update public.dev_projects set house_listing_id = null where id = $1', [dev]);
     await db.query(`delete from public.properties where slug like '78-test-%'`); await db.query('delete from public.dev_projects where id = $1', [dev]); await db.query(`delete from public.sync_state where kind like 'stage-%'`);
-    for (const k of ['ops78', 'opsnj78', 'admin78', 'agent78']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+    for (const k of ['ops79', 'opsnj79', 'admin79', 'agent79']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
 
-  /* ---------- 0079: a house that is a listing now, on the office screens ---------- */
-  if (UPTO >= '0079') {
+  /* ---------- 0080: a house that is a listing now, on the office screens ---------- */
+  if (UPTO >= '0080') {
     const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
     const WS = require('../assets/js/workspace-data.js'), REEL = require('../assets/js/tv-reel.js'), TODAY = new Date().toISOString().slice(0, 10), TJ = '\u{1F3D7}\uFE0FTJ New Dev', IN = '\u{1F6E0}\uFE0F In Prep to List';
     const dev = async (slug, facts, status) => (await db.query(`insert into public.dev_projects (slug, label, market, facts, status) values ($1, $1, 'NJ', $2, $3) returning id`, ['79-' + slug, JSON.stringify(facts), status || 'active'])).rows[0].id;
@@ -4223,17 +4223,28 @@ const UNCONFIRMED = ['tvfake'];
       return { b, sent: b.properties.filter(p => /^79-/.test(p.slug)).map(p => p.slug.slice(3)).sort(), stages: m.stages.map(s => [s.name, mine(s.deals)]).filter(x => x[1].length), devs: mine(m.devs) };
     };
     const r = await read();
-    check('0079: sent: a house development\'s homes; not a building\'s unit, a purchase, one whose task is gone, or one being built on a development that isn\'t live', r.sent, ['again-a', 'again-b', 'again-c', 'blank-a', 'built-a', 'done-a', 'half-a', 'half-b', 'loose-a', 'lot-a', 'lot-b', 'one-a', 'part-a', 'part-b']);
-    check('0079: on the board each is in its stage, a sold one in none, one still being built in none', r.stages, [['Prep', ['half-a', 'one-a']], ['Live', ['again-a', 'done-a', 'lot-a', 'part-b']], ['In contract', ['lot-b']]]);
-    check('0079: and a development stays only while a house of it isn\'t a listing, so nothing shows twice', r.devs, ['again', 'block', 'built', 'gone', 'half', 'loose', 'tower']);
-    check('0079: the houses from before the form are workspace-data.js\'s own list', [...at('migrations', '0079').match(/d\.slug in \(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort(), Object.keys(WS.HOMES).sort());
+    check('0080: sent: a house development\'s homes; not a building\'s unit, a purchase, one whose task is gone, or one being built on a development that isn\'t live', r.sent, ['again-a', 'again-b', 'again-c', 'blank-a', 'built-a', 'done-a', 'half-a', 'half-b', 'loose-a', 'lot-a', 'lot-b', 'one-a', 'part-a', 'part-b']);
+    check('0080: on the board each is in its stage, a sold one in none, one still being built in none', r.stages, [['Prep', ['half-a', 'one-a']], ['Live', ['again-a', 'done-a', 'lot-a', 'part-b']], ['In contract', ['lot-b']]]);
+    check('0080: and a development stays only while a house of it isn\'t a listing, so nothing shows twice', r.devs, ['again', 'block', 'built', 'gone', 'half', 'loose', 'tower']);
+    check('0080: the houses from before the form are workspace-data.js\'s own list', [...at('migrations', '0080').match(/d\.slug in \(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort(), Object.keys(WS.HOMES).sort());
     const sold = r.b.properties.find(p => p.slug === '79-part-a'), being = r.b.properties.find(p => p.slug === '79-half-b');
-    check('0079: so does one still being built', [being.core, being.de, being.milestones], [{ unit: 'House 2', address: '79 half-b' }, {}, {}]);
-    check('0079: a sold home goes by name only, and a home gives no more of Asana than its section', [sold.core, sold.de, sold.milestones, r.b.properties.find(p => p.slug === '79-one-a').asana, JSON.stringify(r.b).includes('SECRET79')], [{ unit: 'House 1', address: '79 part-a' }, {}, {}, { section: IN }, false]);
-    const src = async () => (await db.query(`select md5(prosrc) m from pg_proc where proname = 'tv_board'`)).rows[0].m, now = await src(), undo = at('undo', '0079');
-    await db.exec(at('migrations', '0079')); const rerun = await src(); await db.exec(undo); await db.exec(undo); const back = await src(), u = await read();
-    const s71 = at('migrations', '0071'); await db.exec(s71.slice(s71.indexOf('create or replace function public.tv_board'))); const ref = await src(); await db.exec(at('migrations', '0079'));
-    check('0079: run again it is the same; the undo, twice, is 0071\'s; the page still works with it; and it goes on again', [rerun === now, back === ref, u.sent, u.devs.includes('one'), await src() === now], [true, true, ['loose-a'], true, true]);
+    check('0080: so does one still being built', [being.core, being.de, being.milestones], [{ unit: 'House 2', address: '79 half-b' }, {}, {}]);
+    check('0080: a sold home goes by name only, and a home gives no more of Asana than its section', [sold.core, sold.de, sold.milestones, r.b.properties.find(p => p.slug === '79-one-a').asana, JSON.stringify(r.b).includes('SECRET79')], [{ unit: 'House 1', address: '79 part-a' }, {}, {}, { section: IN }, false]);
+    // the New Dev page's word and the screen's are one, for a house Elliman doesn't show in each state (units.own, helper/dev-overview.js), and for one with none
+    { const MS = require('../assets/js/dev-milestones.js'), words = [], U = { total: 1, seen: 0, listed: 0, contract: 0, sold: 0, left: 1 }, ms = { architecturals: { done: true }, permits: { done: true } };
+      for (const [k, own] of [['none', null], ['sale', { listed: 1, contract: 0, sold: 0 }], ['signed', { listed: 0, contract: 1, sold: 0 }], ['sold', { listed: 0, contract: 0, sold: 1 }]]) {
+        const units = Object.assign({}, U, own ? { own } : {}), facts = { kind: 'sfh', homes: 1, units: 1 }, d = await dev('own-' + k, facts);
+        await db.query('update public.dev_projects set milestones = $1, overview = $2 where id = $3', [JSON.stringify(ms), JSON.stringify({ units }), d]);
+        const b = (await as('tv', `select public.tv_board('NJ') r`)).rows[0].r.devProjects.find(x => x.id === d), o = own || { contract: 0, sold: 0 };
+        words.push([k, [b.overview.units.contract, b.overview.units.sold, 'own' in b.overview.units], MS.stageWord(b) === MS.stageWord({ milestones: ms, facts, overview: { units: Object.assign({}, U, { contract: o.contract, sold: o.sold }) } }), MS.stageWord(b) === MS.stageWord({ milestones: ms, facts, overview: { units } })]);
+      }
+      const pageAdds = /own = u && u\.own/.test(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'dev-milestones.js'), 'utf8'));   // the page's half came on another branch
+      check('0080: a house Elliman doesn\'t show counts by its own stage, and its word is the New Dev page\'s', words.map(w => pageAdds ? w : w.slice(0, 3)), [['none', 0, 0], ['sale', 0, 0], ['signed', 1, 0], ['sold', 0, 1]].map(([k, contract, sold]) => [k, [contract, sold, false], true].concat(pageAdds ? [true] : [])));
+      await db.query(`delete from public.dev_projects where slug like '79-own-%'`); }
+    const src = async () => (await db.query(`select md5(prosrc) m from pg_proc where proname = 'tv_board'`)).rows[0].m, now = await src(), undo = at('undo', '0080');
+    await db.exec(at('migrations', '0080')); const rerun = await src(); await db.exec(undo); await db.exec(undo); const back = await src(), u = await read();
+    const s71 = at('migrations', '0071'); await db.exec(s71.slice(s71.indexOf('create or replace function public.tv_board'))); const ref = await src(); await db.exec(at('migrations', '0080'));
+    check('0080: run again it is the same; the undo, twice, is 0071\'s; the page still works with it; and it goes on again', [rerun === now, back === ref, u.sent, u.devs.includes('one'), await src() === now], [true, true, ['loose-a'], true, true]);
     await db.query(`update public.dev_projects set house_listing_id = null where slug like '79-%'`); await db.query(`delete from public.properties where slug like '79-%'`); await db.query(`delete from public.dev_projects where slug like '79-%'`);
   }
 

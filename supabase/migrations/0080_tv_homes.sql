@@ -1,11 +1,11 @@
 -- ============================================================
--- 0079: A HOUSE THAT IS A LISTING NOW SHOWS IN ITS STAGE ON THE OFFICE SCREENS (2027-01-01)
+-- 0080: A HOUSE THAT IS A LISTING NOW SHOWS IN ITS STAGE ON THE OFFICE SCREENS (2027-01-01)
 --
 --   tv_board   0071's, copied. A house development's home used to be left out at every stage, so a house ready to list, for sale or in contract
 --              showed only as its development. Now it is sent once it is a listing of its own, with the name of its Asana section, and its
 --              development with how many homes it is and which listing is its house, for the page to show each home once.
 --
--- Safe to run more than once. Runs before the page that uses it; the page before it leaves these rows out. The way back is supabase/undo/0079_undo.sql.
+-- Safe to run more than once. Runs before the page that uses it; the page before it leaves these rows out. The way back is supabase/undo/0080_undo.sql.
 -- ============================================================
 create or replace function public.tv_board(p_market text) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
@@ -27,7 +27,7 @@ begin
     raise exception 'The market must be NYC, NJ or FL.' using errcode = '22023';
   end if;
 
-  -- 0079: the homes of a house development, never a building's units (how many homes: its own facts, else the ones from before the form, HOMES in
+  -- 0080: the homes of a house development, never a building's units (how many homes: its own facts, else the ones from before the form, HOMES in
   -- assets/js/workspace-data.js). v_listed: a listing of its own now, on past Prep or at Prep with its task out of TJ New Dev. v_named: sold, or
   -- still being built on a live development: sent by name only, to tell the page which houses are done and which aren't. The page's foldHomes decides
   select coalesce(array_agg(h.id) filter (where h.listed), '{}'), coalesce(array_agg(h.id) filter (where not h.listed and (h.done or h.live)), '{}')
@@ -103,7 +103,10 @@ begin
       'facts', jsonb_strip_nulls(jsonb_build_object('kind', case when d.facts ->> 'kind' in ('sfh', 'multi') then d.facts ->> 'kind' end,
         'homes', case when d.facts -> 'homes' in ('1'::jsonb, '2'::jsonb) then d.facts -> 'homes' end)),
       'overview', jsonb_build_object('units', (
-        select coalesce(jsonb_object_agg(k, d.overview -> 'units' -> k), '{}'::jsonb)
+        -- contract and sold with the new houses Elliman doesn't show, which helper/dev-overview.js counts by their own stage (units.own; none there is 0),
+        -- as the New Dev page adds them (unitsNow in assets/js/dev-milestones.js), so both say one stage word. None of a screen's words reads `listed`
+        select coalesce(jsonb_object_agg(k, case when k in ('contract', 'sold') and jsonb_typeof(d.overview -> 'units' -> 'own' -> k) = 'number'
+                   then to_jsonb((d.overview -> 'units' ->> k)::numeric + (d.overview -> 'units' -> 'own' ->> k)::numeric) else d.overview -> 'units' -> k end), '{}'::jsonb)
           from unnest(array['total', 'seen', 'contract', 'sold']) as k
          where jsonb_typeof(d.overview -> 'units' -> k) = 'number'))
     ) order by d.label, d.id), '[]'::jsonb)

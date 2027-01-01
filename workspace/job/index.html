@@ -1286,8 +1286,10 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var links = todo.length ? '<div class="links">' + todo.join('') + '</div>' : '';
     var seCan = state.streeteasy !== undefined && JP.canFacts;
     if (seCan) more.push('<button class="b" type="button" id="seEdit">' + I('link') + (state.streeteasy ? 'Edit StreetEasy link' : 'Link StreetEasy') + '</button>');
-    // a pitch Asana archived comes back through Asana (stage-ask.js), never by this button
-    if (JP.canEdit && kind !== 'pitch' && !closed() && !(kind === 'listing' && !dv && r.stage_source === 'Asana' && GVC_PLACES.lostPitch(r))) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button><p class="soft" id="arMsg" role="status"></p>');
+    // a pitch Asana archived comes back through Asana (stage-ask.js), never by this button; an open one is answered there too ("How did the pitch go?"):
+    // archived here alone, its task stayed in Leads and the page called it lost
+    var openPitch = kind === 'listing' && !dv && r.stage === 'Pitch' && !!r.asana_gid && !(r.asana && r.asana.gone);
+    if (JP.canEdit && kind !== 'pitch' && !closed() && !openPitch && !(kind === 'listing' && !dv && r.stage_source === 'Asana' && GVC_PLACES.lostPitch(r))) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button><p class="soft" id="arMsg" role="status"></p>');
     // a closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
     if (JP.canEdit && kind !== 'pitch' && closed()) more.push('<p class="soft" id="closedNote">' + esc(closedWords()) + '</p>');
     // an agent's folder is one plain link to it on Drive (Matt, 2026-12-14: "super simple and useful"); the shared sign-in has none
@@ -1340,7 +1342,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var own = '<span class="pill own">' + esc(W.stageShown(j, r.asana)) + '</span>';
     // a development that is one house, once its house has stages or is listed: the house's own stage first, then the development's phase, named as that
     var carded = !!dv && !!JP.stageAsk && JP.stageAsk.houseCard(c), two = !!dv && (state.listed || carded);
-    var stage = isArchived() ? '<span class="pill">Archived' + (kind === 'listing' && !dv && GVC_PLACES.lostPitch(r) ? ' · ' + (GVC_PLACES.mistaken(r) ? 'added by mistake' : 'pitch lost') : '') + '</span>' : kind === 'dev' ? phase(false, j) : dv ? (two ? own + ' ' : '') + phase(carded, state.devJob) : own;
+    var stage = isArchived() ? '<span class="pill">Archived' + (kind === 'listing' && !dv && GVC_PLACES.lostPitch(r) ? ' · ' + (GVC_PLACES.mistaken(r) ? 'added by mistake' : GVC_PLACES.pitchRemoved(r) ? 'removed in Asana' : 'pitch lost') : '') + '</span>' : kind === 'dev' ? phase(false, j) : dv ? (two ? own + ' ' : '') + phase(carded, state.devJob) : own;
     // "Take it off the market" (stage-ask.js, R3) and its line, in the stages card; nothing where there is nothing to ask
     var sa = kind === 'listing' && JP.stageAsk && (JP.stageAsk.houseCard(c) || JP.stageAsk.houseBox(c)) ? JP.stageAsk.html(c) : null;
     var box = function (id, html) { return '<div id="' + id + '">' + (html || '') + '</div>'; }, main = [], rest = [];

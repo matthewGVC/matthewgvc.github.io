@@ -89,6 +89,12 @@ function run(db) { const logged = []; return syncDevUnits(db, { now: NOW, log: m
   check('an older unit is renamed on the next run', [byDe('7004').slug, byDe('7004').label,
     db.T.changes.filter(c => c.property_id === 'p-old').map(c => [c.field, c.old_value, c.new_value, c.note, c.source])],
     ['old-slug', '200 E Boca Raton Rd - C', [['label', 'Old label', '200 E Boca Raton Rd - C', 'Named by the naming rule', 'DE']]]);
+  {   // one a client's task holds, or held until its name was put right: its old name is not logged
+    const oldOf = async asana => { const d = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7004', 'C', 'Active', { property_id: 'p-old' })], properties: [{ id: 'p-old', slug: 'old-slug', label: 'Old label', stage: 'Live', stage_source: 'DE',
+      dev_project_id: 'd-lr', asana_gid: null, asana, de_listing_id: '7004', kind: 'sale', core: { address: '200 E Boca Raton Rd', unit: 'C' } }] }); await run(d);
+      return d.T.changes.filter(c => c.property_id === 'p-old' && c.field === 'label').map(c => c.old_value); };
+    check('a unit under a client\'s task: renamed, its old name not logged', [await oldOf({ fields: { 'Deal Side': 'Buy Side' } }), await oldOf({ fields: { 'Deal Side': 'List Side' }, wasTheirs: true }), await oldOf({ fields: { 'Deal Side': 'List Side' } })], [[null], [null], ['Old label']]);
+  }
 
   /* a slug someone already has gets the Elliman id on the end */
   db = fakeDb({ dev_projects: [LE_REVE], de_listings: [unit('7123456', 'B', 'Active')],

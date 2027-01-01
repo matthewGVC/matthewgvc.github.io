@@ -127,7 +127,7 @@ const step9 = st => st.subtasks.push({ gid: 'k9', name: 'Order photos', complete
   await stop('the status never follows the move', { noRule: true }, 'step 2, a look', 1, /The status is In Prep to List/);
   await stop('a look fails twice', { failReads: [3, 4] }, 'step 2, a look', 1, /failed twice/);
   { // what the last read before a second try finds reaches the writer through the gate
-    a = asana(); const inner = a.call; let given = 0; x = await go(a, { call: (m, p, b, u, again) => { if (m === 'POST' && typeof again === 'function') given++; return inner(m, p, b); } }); check('the writer\'s own last look goes through the gate, on the new move only', [x.r.ok, given], [true, 1]); }
+    a = asana(); const inner = a.call; let given = 0; x = await go(a, { call: (m, p, b, u, again) => { if (m === 'POST' && typeof again === 'function') given++; return inner(m, p, b); } }); check('the writer\'s own last look goes through the gate, on both moves', [x.r.ok, given], [true, 2]); }
   a = asana({ failReads: [3] }); x = await go(a); check('a look that fails once is read again', x.r.ok, true);
   await stop('no Exclusive Date field on the task', { noDate: true }, 'step 3', 1, /refused with other words: Asana has no Exclusive Date/);
   AW.prepOptions = (...q) => Object.assign(real(...q), { ready: () => {} });

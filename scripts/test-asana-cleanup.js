@@ -354,6 +354,102 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const o = (db.T.dev_projects[0].overview || {}).asanaOpen || {};
     check('each open step with its latest date; one also done, left out; one with no date, still open', [o.tco, 'landClosed' in o, o.groundbreaking], ['2027-05-01', false, null]);
   }
+  /* ================= 9. a client's own task at our development, or behind a listing ================= */
+  {
+    const PERSON = 'Sample Client', BUY = { 'Deal Side': 'Buy Side', 'Listing Status': 'Complete' };
+    const dev0 = { id: 'd1', slug: 'made-up', label: '30 Lot Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} };
+    const step = (gid, name, o) => { const t = task(gid, name, Object.assign({ projectGid: DEVP, section: 'Closing' }, o)); delete t.fields['Deal Side']; return t; };
+    const site = (tasks, schedule, full) => ({ run: { full: !!full, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks, schedule: schedule || null }] } });
+    const closing = on => Object.assign({}, BUY, { '🗓️ Closing Date': on });
+    const landOf = async (lines, dev, tasks) => { const db = fakeDb({ dev_projects: [Object.assign({}, dev0, dev)], asana_tasks: [line('z', 'z', { ignored: true })].concat(lines) });
+      await go(db, [], {}, site(tasks || [step('a', 'Dig')])); return ((db.T.dev_projects[0].milestones || {}).landClosed || {}).on || null; };
+    const L1 = line('l1', '30 Lot Rd', { fields: closing('2026-02-01') }), late = (name, o) => line('l2', name || '30 Lot Rd', Object.assign({ fields: closing('2026-11-01') }, o));
+    check('land: our purchase fills it', await landOf([L1]), '2026-02-01');
+    check('land: a client\'s purchase of a home there does not', [await landOf([late('30 Lot Rd - House 1')]), await landOf([late('30 Lot Rd (House 2)')]), await landOf([late('30 Lot Rd - 3B')])], [null, null, null]);
+    check('land: a tenant\'s task, or one with no side, does not', [await landOf([late(null, { fields: Object.assign(closing('2026-11-01'), { 'Deal Side': 'Tenant' }) })]), await landOf([late(null, { fields: Object.assign(closing('2026-11-01'), { 'Deal Side': null }) })])], [null, null]);
+    check('land: of two, the earliest, whichever is read first', [await landOf([L1, late()]), await landOf([late(), L1])], ['2026-02-01', '2026-02-01']);
+    const began = on => ({ milestones: { groundbreaking: { done: true, on, source: 'Matt' } } });
+    check('land: closed after the building began is no land; before it, it is', [await landOf([late()], began('2026-05-01')), await landOf([L1], began('2026-05-01')), await landOf([late()], { milestones: { groundbreaking: { done: false, off: true, on: '2026-05-01', source: 'Matt' } } })], [null, '2026-02-01', '2026-11-01']);
+    check('land: the building began by its own step in Asana, the same read', await landOf([late()], {}, [step('a', 'TCO', { completed: true, completedAt: '2026-05-01T15:00:00.000Z', dueOn: '2026-05-01' })]), null);
+    const early = [step('a', 'TCO', { completed: true, completedAt: '2026-01-10T15:00:00.000Z', dueOn: '2026-01-10' })], tco = (m, x) => Object.assign({ milestones: { tco: m } }, x);
+    check('land: a start of work turned down, moved or dismissed by a person is theirs to say, not Asana\'s', [await landOf([L1], {}, early), await landOf([L1], tco({ done: false, off: true, by: 'Matt' }), early), await landOf([L1], tco({ done: true, on: '2026-06-01', source: 'Matt' }), early), await landOf([L1], { asana_map: { dismissed: { tco: ['a'] } } }, early)],
+      [null, '2026-02-01', '2026-02-01', '2026-02-01']);
+    check('land: a lot is no home', await landOf([line('l1', '30 Lot Rd - Lot 4', { fields: closing('2026-02-01') })]), '2026-02-01');
+    const house = built => line('h1', '30 Lot Rd', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'In Contract', '🗓️ CS Date': '2026-09-01' }, history: built ? [{ type: 'section', at: '2026-06-01T15:00:00.000Z', from: 'TJ New Dev', to: 'In Prep to List' }] : [] });
+    check('land: closed after the house we built was in contract is its buyer\'s; an old house we sold for the land is not that', [await landOf([house(true), late()]), await landOf([house(false), late()]), await landOf([house(true), L1])], [null, '2026-11-01', '2026-02-01']);
+
+    const theirs = Object.assign({}, step('g9', '30 Lot Rd - House 1 ' + PERSON + ' Closing', { dueOn: '2026-12-24' }));
+    const own = step('a', 'TCO', { dueOn: '2027-03-01' });
+    const row = (gid, name, parentGid, dueOn) => ({ gid, name, section: 'Closing', parentGid: parentGid || null, startOn: null, dueOn, completed: false, completedAt: null, milestone: false, deps: [], link: null });
+    const plan = [row('a', 'TCO', null, '2027-03-01'), row('g9', theirs.name, null, '2026-12-24'), row('g9a', 'Call ' + PERSON, 'g9', '2026-12-23'), row('g9b', PERSON + ' again', 'g9a', '2026-12-23')];
+    const inDev = async (lines, t, full, o) => { const db = fakeDb({ dev_projects: [dev0], asana_tasks: [line('z', 'z', { ignored: true })].concat(lines) });
+      const s = site([t, own], plan, full); Object.assign(s.run, o); await go(db, [], {}, s); const d = db.T.dev_projects[0];
+      return [JSON.stringify([d, db.T.changes, db.T.sync_runs, db.T.asana_tasks.filter(x => x.kind !== 'listing')]).indexOf(PERSON) === -1, (d.schedule || { tasks: [] }).tasks.map(x => x.gid), (d.next_milestone || {}).key, (C(db, 'g9') || {}).kind || null, (C(db, 'a') || {}).kind]; };
+    const held = line('g9', '30 Lot Rd - ' + PERSON, { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } });
+    const clean = kind => [true, ['a'], 'tco', kind, 'dev'];
+    check('a client\'s task in the development\'s own project is no step of it, nor the work under it, and keeps its listing line', [await inDev([held], theirs, false), await inDev([held], theirs, true, { readProjects: [NYC] })], [clean('listing'), clean('listing')]);
+    check('so is one never stored, by the side it says itself: its line is kept without a name', await inDev([], Object.assign({}, theirs, { fields: { 'Deal Side': 'Buy Side' } }), true, { readProjects: [NYC] }), clean('dev'));
+    {
+      const db = fakeDb({ dev_projects: [dev0], asana_tasks: [line('z', 'z', { ignored: true })] });
+      await go(db, [], {}, site([own, Object.assign({}, step('b', 'TCO', { dueOn: '2027-05-01' }), { fields: { 'Deal Side': 'List Side' } })], null, false));
+      check('a task of our own side there stays a step', [(C(db, 'b') || {}).kind, ((db.T.dev_projects[0].overview || {}).asanaOpen || {}).tco], ['dev', '2027-05-01']);
+    }
+
+    {   // met first with no side said, so stored as a step; then its side is known
+      const was = Object.assign({}, dev0, { milestones: { tco: { done: true, on: '2026-12-01', source: 'Asana', auto: true, evidence: 'g9', asanaGid: 'g9', note: 'Asana: 30 Lot Rd, ' + PERSON + ' TCO' } },
+        next_milestone: { key: 'tco', name: PERSON + ' TCO', dueOn: '2026-12-24' }, schedule: { tasks: [row('g9', PERSON + ' TCO', null, '2026-12-01')] },
+        match: { list: [{ key: 'M12:g9', code: 'M12', text: "'" + PERSON + " walk' was due", values: {}, since: '2026-12-01' }], dismissed: {} } });
+      const after = async full => { const db = fakeDb({ dev_projects: [was], asana_tasks: [line('z', 'z', { ignored: true }), line('g9', PERSON + ' TCO', { kind: 'dev', project_gid: DEVP, dev_project_id: 'd1', fields: {} })] });
+        const s = site([Object.assign({}, theirs, { fields: { 'Deal Side': 'Buy Side' } })], plan.slice(1), full); s.run.readProjects = [NYC]; await go(db, [], {}, s); const d = db.T.dev_projects[0];
+        return [[d.milestones, d.next_milestone, d.schedule, d.overview, (d.match || {}).list, db.T.changes, db.T.asana_tasks].map(x => JSON.stringify(x || null).indexOf(PERSON)), d.schedule.tasks.length, !!(d.milestones || {}).tco, C(db, 'g9').name]; };
+      const none = [[-1, -1, -1, -1, -1, -1, -1], 0, false, 'Asana task g9'];
+      check('a task found to be a client\'s leaves the development, its stored line and the log without its name, though it was the only step', [await after(false), await after(true)], [none, none]);
+    }
+
+    {   // the same task in a loose-task project as well, which carries no side; then its development's project can't be read; then its side is put right
+      const bt = task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: DEVP, fields: { 'Deal Side': 'Buy Side' } }), sub = task('b2', '30 Lot Rd ' + PERSON + ' floor plan', { projectGid: DEVP, parentGid: 'b1' });
+      const done = { completed: true, completedAt: '2026-12-02T15:00:00.000Z' }, loose = [bt, sub].map(t => task(t.gid, t.name, Object.assign({ projectGid: 'LOOSE' }, done))), dv = tasks => [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks }], pour = task('s1', 'Pour slab', { projectGid: DEVP });
+      const told = db => [db.T.dev_projects, db.T.changes, db.T.asana_tasks].map(x => JSON.stringify(x).indexOf(PERSON));
+      for (const old of [[]].concat(['dev', 'loose'].map(kind => [bt, sub].map(t => line(t.gid, t.name, { kind, project_gid: DEVP, dev_project_id: 'd1', fields: {} }))))) for (const full of [true, false]) {
+        const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old.map(x => Object.assign({}, x))) }), seen = [];
+        await go(db, [], {}, { run: { full, devs: dv([bt, sub, pour]), loose } }); seen.push(told(db));
+        await go(db, [], {}, { run: { full, devs: [], loose } }); seen.push(told(db));
+        check('a client\'s task in a development and a loose project, ' + (old.length ? 'stored before as ' + old[0].kind : 'new') + (full ? ', full read' : ', half-hourly read') + ': its name is nowhere', seen, seen.map(() => [-1, -1, -1]));
+        await go(db, [], {}, { run: { full, devs: dv([Object.assign({}, bt, { fields: { 'Deal Side': 'List Side' } }), sub, pour]), loose } });
+        check('and once its side is put right it is a step again', [C(db, 'b1').kind, C(db, 'b1').name === bt.name], ['dev', true]);
+      }
+    }
+
+    {   // only in a loose-task project, and it says its side itself
+      const l = side => Object.assign(task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: 'LOOSE', completed: true, completedAt: '2026-12-02T15:00:00.000Z' }), side ? { side } : {});
+      const go3 = async (side, old) => { const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old) }), run = { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [l(side)] };
+        for (const full of [true, false, true]) await go(db, [], {}, { run: Object.assign({ full }, run) });
+        return [JSON.stringify([db.T.dev_projects, db.T.changes, db.T.asana_tasks]).indexOf(PERSON) === -1, C(db, 'b1').name === 'Asana task b1', C(db, 'b1').dev_project_id]; };
+      const was = [line('b1', l().name, { kind: 'loose', project_gid: 'LOOSE', dev_project_id: 'd1', fields: {} })];
+      for (const side of ['Buy Side', 'Tenant']) check('a ' + side + ' task in a loose project alone is stored without its name, new or stored before', [await go3(side, []), await go3(side, was)], [[true, true, null], [true, true, null]]);
+      for (const side of ['List Side', '']) { const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })] });
+        for (const s of ['Buy Side', side]) await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [l(s)] } });
+        check('put right (' + (side || 'its side taken off') + '), it is a loose task again', [C(db, 'b1').name, C(db, 'b1').dev_project_id], [l().name, 'd1']); }
+      check('one of our side, or with no side, is a loose task as before', [await go3('List Side', []), await go3('', [])], [[false, false, 'd1'], [false, false, 'd1']]);
+    }
+
+    const flip = async (between, o) => { const from = '7 Made Up Rd (' + PERSON + ')', p = listing('p1', 'g1', '7 Made Up Rd', '', { label: from, asana: { gid: 'g1', name: from, projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } });
+      const db = fakeDb({ properties: [p], asana_tasks: [line('g1', from, { property_id: 'p1' })] });
+      if (between) await go(db, [task('g1', from)], {});
+      await go(db, [task('g1', '7 Made Up Rd')], {}); await go(db, [task('g1', '9 Made Up Rd')], {});
+      return [JSON.stringify(db.T.changes).indexOf(PERSON) === -1, db.T.changes.filter(x => x.field === 'label').map(x => [x.old_value, x.new_value]), 'wasTheirs' in P(db, 'p1').asana]; };
+    const flipped = [true, [[null, '7 Made Up Rd'], ['7 Made Up Rd', '9 Made Up Rd']], false];
+    check('a listing whose side is put right, in the same read as its name or before: the old name is not logged, the next rename is in full', [await flip(false), await flip(true)], [flipped, flipped]);
+
+    const renamed = async (side, from, to) => { const p = listing('p1', 'g1', '7 Made Up Rd', '', { label: from, place_id: null });
+      const db = fakeDb({ properties: [p], asana_tasks: [line('g1', from, { property_id: 'p1' })] });
+      await go(db, [task('g1', to, { fields: { 'Deal Side': side } })], {}); const c = db.T.changes.filter(x => x.property_id === 'p1' && ['label', 'address', 'unit'].indexOf(x.field) !== -1);
+      return [JSON.stringify(db.T.changes).indexOf(PERSON) === -1, c.map(x => [x.field, x.old_value, x.new_value, x.note]), P(db, 'p1').label]; };
+    const quiet = f => [f, null, null, 'Renamed in Asana'];
+    check('a listing held by a client\'s task: the log says it was renamed, never from what to what', [await renamed('Buy Side', '7 Made Up Rd', '7 Made Up Rd (' + PERSON + ')'), await renamed('Tenant', '7 Made Up Rd (' + PERSON + ')', '9 Made Up Rd')],
+      [[true, [quiet('label')], '7 Made Up Rd (' + PERSON + ')'], [true, [quiet('address'), quiet('label')], '9 Made Up Rd']]);
+    check('our own listing\'s rename is logged in full, as before', await renamed('List Side', '7 Made Up Rd', '9 Made Up Rd'), [true, [['address', '7 Made Up Rd', '9 Made Up Rd', 'Renamed in Asana'], ['label', '7 Made Up Rd', '9 Made Up Rd', null]], '9 Made Up Rd']);
+  }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

@@ -754,7 +754,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('what is not in the total, and what is not checked, is said', await texts(p, '#trNotes'), ['Homes we sold and homes we bought for clients. The total leaves out 1 with no price on record. New Jersey and Florida sales are not checked with the agents yet.']);
   check('a group says its count and total', await texts(p, '.tr-sum'), ['1 sale, $3 million', '2 sales, $1.2 million', '1 sale, $2 million', '1 sale, $4 million']);
   check('a row with a deal sheet links to it, and no other row is a link', await p.$$eval('#trResults a', a => a.map(x => [x.getAttribute('href'), x.querySelector('b').textContent, x.querySelector('.tr-price').textContent])), [['?id=' + D.coop + '&from=record', '100 Example St, 4A', '$1,250,000']]);
-  check('deals under contract for our buyers sit above, with no price', [await texts(p, '#trOpen h2'), await texts(p, '#trOpen b'), await p.$$eval('#trOpen .tr-price', e => e.length), await p.evaluate(() => !!(document.getElementById('trOpen').compareDocumentPosition(document.querySelector('[data-group]')) & 4))], [['Under contract for our buyers, not counted yet'], ['7 Ledger Example St'], 0, true]);
+  check('our buyers\' deals under way sit above, with no price', [await texts(p, '#trOpen h2'), await texts(p, '#trOpen b'), await p.$$eval('#trOpen .tr-price', e => e.length), await p.evaluate(() => !!(document.getElementById('trOpen').compareDocumentPosition(document.querySelector('[data-group]')) & 4))], [['Our buyers\' deals, not counted yet'], ['7 Ledger Example St'], 0, true]);
   check('a value from the table is shown as text and marked data-raw', [await p.$$eval('#trResults :not(.tr-bar) > i', e => e.length), await p.$$eval('#trResults b, #trResults small, #trResults .tr-price:not(.tr-none)', e => e.filter(x => !x.hasAttribute('data-raw')).length)], [0, 0]);
   await p.selectOption('#trBy', 'building');
   check('by building', await p.$$eval('[data-group]', g => g.map(x => [x.querySelector('.tr-title').textContent, x.querySelectorAll('li').length])), [['Example House', 2], ['Buildings with one sale', 1], ['New Jersey and Florida', 2]]);
@@ -793,7 +793,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
     await p.click('[data-choose]'); check('...Change opens on the one chosen', await p.$eval('.tr-whose [name="a"]', s => s.value), 'john-gasdaska');
     await p.selectOption('.tr-whose [name="a"]', ''); await p.click('.tr-whose [type="submit"]'); await p.waitForSelector('.tr-whose', { state: 'detached' });
     check('...and can take it away', [JSON.parse(t.posts[1]).p_agents, (await sub(p, 21))[1]], [[], 'No agent we can match']);
-    await p.selectOption('#trKind', 'rental'); check('...a tenant\'s, in a rental\'s words', [await texts(p, '#trOpen h2'), await sub(p, 23)], [['Under way for our tenants, not counted yet'], ['Sampleton \u00b7 Application accepted', 'No agent we can match']]);
+    await p.selectOption('#trKind', 'rental'); check('...a tenant\'s, in a rental\'s words', [await texts(p, '#trOpen h2'), await sub(p, 23)], [['Our tenants\' deals, not counted yet'], ['Sampleton \u00b7 Application accepted', 'No agent we can match']]);
     check('...no page errors', t.errors, []); await t.ctx.close();
   }
   t = await tk({ closings: ROWS(), under: UNDER(), chooseFails: true }); p = t.page;
@@ -810,7 +810,7 @@ const PEOPLE_SELECT = 'role,position,name,firm,address,office,cell,home,fax,phon
   check('View as: drawn, and nothing can be chosen', [await t.page.$eval('[data-choose]', b => b.disabled), /Preview only/.test(await t.page.$eval('#trOpen', e => e.textContent))], [true, true]); await t.ctx.close();
   t = await tk({ closings: ROWS(), under: UNDER(), viewport: { width: 375, height: 812 } }); p = t.page; await p.click('[data-choose]');
   check('on a phone (375): no sideways scroll, and 44 px to tap', [await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), await p.$$eval('#trOpen a, #trOpen button, #trOpen select', e => e.map(x => Math.round(x.getBoundingClientRect().height)).filter(h => h < 44))], [false, []]);
-  if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'under-way-phone.png') }); await t.ctx.close();
+  if (SHOTS) { await p.evaluate(() => { document.querySelectorAll('#trOpen small').forEach(e => { e.textContent = e.textContent.replace(/<\/?i>/g, ''); }); scrollTo(0, 0); }); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, 'under-way-phone.png') }); await p.evaluate(() => scrollTo(0, 20)); await p.waitForTimeout(400); await p.screenshot({ path: path.join(SHOTS, 'under-way-phone-scrolled.png') }); } await t.ctx.close();
   if (SHOTS) { t = await tk({ closings: ROWS(), under: UNDER() }); await t.page.screenshot({ path: path.join(SHOTS, 'under-way.png') }); await t.ctx.close(); }
 
   const TEAM = [{ market: 'NYC', kind: 'sale', side: 'list', address: '100 Example St', unit: '4A', town: 'New York', building: 'Example House', year: 2024, agents: ['john-gasdaska'] }, { market: 'NJ', kind: 'sale', side: 'buy', address: '4 Ledger Example St', unit: null, town: 'Sampleton', building: null, year: 2025, agents: [] },

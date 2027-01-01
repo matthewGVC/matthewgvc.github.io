@@ -111,6 +111,10 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     check('Back: on a page opened by itself, to the tab it belongs to', new URL(p.url()).pathname, '/workspace/more/');
     await t.ctx.close();
     t = await open(browser, {}); p = t.page;
+    const glass = () => p.evaluate(() => [getComputedStyle(document.querySelector('.top'), '::before').opacity, document.querySelector('.top').classList.contains('scrolled')]);
+    const at0 = await glass(); await p.evaluate(() => scrollTo(0, 20)); await p.waitForTimeout(450); const at20 = await glass();
+    await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(450);
+    check('the bar is clear at the top, and solid as soon as the page slides behind it, before the title is in it', [at0, at20, await glass()], [['0', false], ['1', false], ['0', false]]);
     await p.evaluate(() => scrollTo(0, 500)); await p.waitForFunction(() => document.querySelector('.top').classList.contains('scrolled'));
     check('the title is in the bar once the big one has gone', [await p.textContent('#wsTitle'), await p.waitForFunction(() => getComputedStyle(document.getElementById('wsTitle')).opacity === '1', null, { timeout: 2000 }).then(() => true, () => false)], ['Overview', true]);
 

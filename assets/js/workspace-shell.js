@@ -324,6 +324,7 @@
       ticking = false;
       var h = main && main.querySelector('h1'), r = h && h.getClientRects().length ? h.getBoundingClientRect() : null, away = r ? r.bottom < 52 : global.scrollY > 8;
       top.classList.toggle('scrolled', away);
+      top.classList.toggle('under', away || (doc.body.classList.contains('over') ? !!r && r.top < 48 : global.scrollY > 4));   // the words sliding behind the bar never show through Back (a photo may)
       var t = away && r ? (h.querySelector('[data-name]') || h).textContent.trim() : ''; if (t && titleEl.textContent !== t) titleEl.textContent = t;
     }
     global.addEventListener('scroll', function () { if (!ticking && global.innerWidth <= 720) { ticking = true; global.requestAnimationFrame(paintTitle); } }, { passive: true });

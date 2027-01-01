@@ -328,6 +328,10 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'folder_also') {   // 0096: the other open job on this listing's folder; a POST that is no write
+      const b = JSON.parse(r.request().postData() || '{}'), me = T.properties.find(x => x.id === b.p_property) || {}, o = T.properties.find(x => x.id !== me.id && x.drive_folder === me.drive_folder && x.side !== 'buy' && ['Archived', 'Sold', 'Rented'].indexOf(x.stage) === -1 && !(x.stage === 'Off market' && x.kind === me.kind));
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(me.drive_folder && o ? o.label : null) });
+    }
     if (table === 'asks_of') return r.fulfill({ status: opts.asksFail ? 500 : 200, contentType: 'application/json', body: JSON.stringify(opts.asksFail ? { message: 'down' } : T.piece_asks || []) });   // 0097: a POST that is no write
     if (table === 'asks_word') return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.askWord || 'off') });   // 0098: a POST that is no write
     if (table === 'press_ask' || table === 'want_ask') {

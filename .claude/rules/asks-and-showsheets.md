@@ -21,6 +21,9 @@ Matt makes any piece. An ops manager makes and updates the **showsheet** alone, 
   laid out the request fails with "Look again". The list is wiped when the request ends.
 - **A private or paperwork name is never shown, sent or moved**, only counted. A showsheet the app made itself, at an address with a word like "Deal" in it, is the one exception, and is said apart.
 - `GVC_JP.makeSheet.sort` must agree with `plan` in `helper/pdf/archive.js`: `scripts/test-asks.js` runs both on the same folders. Change one, change the other.
+- A folder two jobs share (a home's sale and its rental, an open pitch): `folder_also_of()` in the database, which refuses Add files and an ops make, and `sharedFolder` in
+  `helper/piece.js`, which keeps a make off the other job's files, are one rule in two places. `scripts/test-file-marks-db.js` asks both. Change one, change the other.
+- What a person typed (a note, an answer, a file's name) is drawn with `data-raw`, so the page never changes their words.
 - The app asks again who asked (`may_make_piece_for`) before it makes anything: somebody may have left, or the listing sold.
 - Their page never asks the app on the PC they are using, and has no link into a tool. It follows its request for ten minutes, then says it is still waiting.
 

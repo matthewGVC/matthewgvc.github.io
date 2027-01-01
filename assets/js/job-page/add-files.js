@@ -64,7 +64,7 @@
   function asMe(u) { return global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(u) : u; }
   function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
   function link(ctx, url, words, cls) { return '<a data-af-open class="' + (cls || 'link') + '" href="' + ctx.esc(asMe(url)) + '" target="_blank" rel="noopener">' + words + '</a>'; }
-  function list(names, esc) { return names.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join(''); }
+  function list(names, esc) { return names.map(function (n) { return '<li data-raw>' + esc(n) + '</li>'; }).join(''); }
 
   function button(ctx) {
     return may(ctx) && ctx.row.drive_folder && ctx.row.folder_state === 'linked' ? '<button class="b sm" type="button" data-add-files aria-expanded="' + st(ctx).open + '" aria-controls="addFiles">' + ctx.I('plus') + 'Add files</button>' : '';
@@ -108,7 +108,7 @@
     if (f.state === 'several') return '<div class="fbtn">' + into(f.jobUrl, true) + again + '</div><p class="fmk-state">' + (f.names.length > 1 ? 'There are ' + f.names.length + ' folders for this: ' + esc(f.names.join('; ')) + '.' : 'There are two folders here with almost the same name: ' + esc(f.names[0]) + '.') + ' Put the files in one of them and give the other a different name, then look again.</p>';
     var rows = sortNew(f.files).map(function (x) {
       var pic = x.thumb ? '<img src="' + esc(x.thumb.replace(/=s\d+[^=]*$/, '') + '=s160') + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">' : ctx.I(/\.(jpe?g|png|webp|gif|hei[cf]|tiff?)$/i.test(x.name) ? 'photo' : 'file');
-      return '<li class="ff af"><label><input type="checkbox" data-af-tick="' + esc(x.id) + '"' + (S.ticks[x.id] ? ' checked' : '') + '><span class="ff-pic">' + pic + '</span><span class="ff-t"><span class="ff-n">' + esc(x.name) + '</span>' +
+      return '<li class="ff af" data-raw><label><input type="checkbox" data-af-tick="' + esc(x.id) + '"' + (S.ticks[x.id] ? ' checked' : '') + '><span class="ff-pic">' + pic + '</span><span class="ff-t"><span class="ff-n">' + esc(x.name) + '</span>' +
         (x.created ? '<span class="ff-k">Added to Drive ' + esc(JP.drive.day(x.created)) + '</span>' : '') + '</span></label>' + (x.url ? '<span class="ff-b"><a class="b sm" data-af-open="' + esc(x.id) + '" href="' + esc(asMe(x.url)) + '" target="_blank" rel="noopener" aria-label="Open ' + esc(x.name) + '">' + ctx.I('arrow') + 'Open</a></span>' : '') + '</li>';
     }).join('');
     var aside = [f.held.private ? plural(f.held.private, 'other file') + ' here ' + (f.held.private === 1 ? 'is' : 'are') + ' left alone, as a word in the name reads as private or paperwork. If it\'s the one you added, rename it in Drive and look again.' : '',
@@ -151,14 +151,14 @@
     if (+r.gone) out.push(plural(+r.gone, 'file') + ' had gone from the folder by then.');
     if (+r.newcomers) out.push(plural(+r.newcomers, 'file') + ' arrived meanwhile and ' + (+r.newcomers === 1 ? 'was' : 'were') + ' left alone.');
     return say('done', '<b>The ' + esc(name) + ' is current.</b>' + (moved ? ' ' + plural(moved, 'older file') + ' moved to Archive. Moved the wrong one? It\'s in Archive, in ' + (/^[\w-]{10,}$/.test(m.folder_id || '') ? link(ctx, 'https://drive.google.com/drive/folders/' + m.folder_id, 'the same folder') : 'the same folder') + '.' : '')) +
-      out.map(function (t) { return '<p class="fmk-note" data-af-note>' + esc(t) + '</p>'; }).join('');
+      out.map(function (t) { return '<p class="fmk-note" data-af-note data-raw>' + esc(t) + '</p>'; }).join('');
   }
 
   /* ---------- the panel ---------- */
   function inner(ctx) {
     var S = st(ctx), esc = ctx.esc, out = markHtml(ctx, S), going = openMark(ctx);
     S.drawn = sig(ctx); S.openId = going && going.id;
-    if (!S.open) return out;
+    if (!S.open) return out + (S.msg ? '<p class="fmsg" role="alert" tabindex="-1" data-af-msg>' + esc(S.msg) + '</p>' : '');   // a Cancel that didn't go through
     var mode = JP.drive.mode(ctx);
     if (mode !== 'live') return out + '<div class="fmk-form af-box" data-af-panel>' + (mode === 'checking' ? '<p class="soft">Checking Drive…</p>' : '<p class="fmk-state"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to add files.</p>') + '</div>';
     var opt = function (v, l) { return '<option value="' + v + '"' + (S.what === v ? ' selected' : '') + '>' + esc(l) + '</option>'; }, groups = [];
@@ -181,7 +181,7 @@
     box.innerHTML = inner(now.ctx);
     var b = document.querySelector('#folderCard [data-add-files]');
     if (b) b.setAttribute('aria-expanded', String(st(now.ctx).open));
-    if (in_) { var to = (sel && box.querySelector(sel + ':not(:disabled)')) || box.querySelector('[data-af-state], [data-af-msg], #afWhat'); if (to) to.focus({ preventScroll: true }); }
+    if (in_) { var to = (sel && box.querySelector(sel + ':not(:disabled)')) || box.querySelector('[data-af-state], [data-af-msg], #afWhat') || b; if (to) to.focus({ preventScroll: true }); }
   }
 
   /* reads the chosen folder as it is now. Only the newest read counts: the choice may change while one is on its way */
@@ -200,13 +200,9 @@
       S.ticks = there; paint();
     }, fail);
   }
-  /* another listing on this same folder (mark_files refuses it too): its name, or '' */
+  /* another open listing or pitch on this same folder (mark_files and may_make_piece refuse it too, by the same function): its name, or '' */
   function sharedWith(ctx) {
-    var r = ctx.row;
-    return global.GVC_PROPS.call('/rest/v1/properties?drive_folder=eq.' + encodeURIComponent(r.drive_folder) + '&id=neq.' + encodeURIComponent(r.id) + '&select=label,side,stage&limit=20').then(function (xs) {
-      var o = (xs || []).filter(function (x) { return x.side !== 'buy' && ['Archived', 'Sold', 'Rented', 'Off market'].indexOf(x.stage) === -1; })[0];
-      return o ? o.label : '';
-    });
+    return global.GVC_PROPS.call('/rest/v1/rpc/folder_also', { method: 'POST', body: JSON.stringify({ p_property: ctx.row.id }) }).then(function (name) { return name || ''; });
   }
 
   function choose(ctx, what) { var S = st(ctx); S.what = what; S.seen = null; S.tree = null; S.ticks = {}; S.msg = ''; S.bad = ''; S.fresh = null; S.n++; S.reading = false; paint(); if (what) look(ctx); }
@@ -238,7 +234,8 @@
       var to = document.querySelector('#addFiles [data-af-msg]'); if (to) to.focus(); });
   }
   function cancel(ctx, id) {
-    global.GVC_PROPS.call('/rest/v1/rpc/cancel_file_mark', { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function () { return check(ctx); }, function (e) { st(ctx).msg = (e && e.message) || ''; paint(); });
+    st(ctx).msg = '';
+    global.GVC_PROPS.call('/rest/v1/rpc/cancel_file_mark', { method: 'POST', body: JSON.stringify({ p_id: id }) }).then(function () { return check(ctx); }, function (e) { st(ctx).msg = 'It wasn\'t cancelled. Press Cancel again.'; paint(); });
   }
   var COLS = 'id,tool,folder_id,status,tries,beat_at,result,error,asked_name,asked_at,done_at';
   function read(ctx) { return global.GVC_PROPS.call('/rest/v1/file_marks?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&select=' + COLS + '&order=asked_at.desc&limit=3'); }
@@ -279,7 +276,7 @@
     if (!box) return;
     now = { ctx: ctx };
     var S = st(ctx);
-    if (b) b.addEventListener('click', function () { if (S.open) { S.open = false; paint(); } else open(ctx, ''); });
+    if (b) b.addEventListener('click', function () { if (S.open) { S.open = false; S.msg = ''; paint(); } else open(ctx, ''); });
     box.addEventListener('change', function (e) {
       if (e.target.id === 'afWhat') choose(ctx, e.target.value);
       var id = e.target.getAttribute('data-af-tick');
@@ -305,5 +302,5 @@
   /* the Folder card starts open while there is something to say about an ask */
   function telling(ctx) { var m = newestMark(ctx); return may(ctx) && !!m && m.status !== 'cancelled' && (!!openMark(ctx) || recent(m)); }
 
-  JP.addFiles = { may: may, telling: telling, COLS: COLS, button: button, html: html, wire: wire, open: open, openMark: openMark, tools: tools, read: read, sharedWith: sharedWith };
+  JP.addFiles = { may: may, telling: telling, COLS: COLS, button: button, html: html, wire: wire, open: open, tools: tools, sharedWith: sharedWith };
 })(window);

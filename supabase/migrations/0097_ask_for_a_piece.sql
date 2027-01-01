@@ -24,9 +24,7 @@ language sql stable security definer set search_path = public as $$
        where p.id = p_property and p.market = any (case when cardinality(m.markets) > 0 then m.markets else array[m.market] end)
          and p.side is distinct from 'buy' and coalesce(p.stage, 'Archived') not in ('Archived', 'Sold', 'Rented', 'Off market')
          and coalesce(btrim(p.drive_folder), '') <> ''
-         -- a folder another live listing shares: as in mark_files()
-         and not exists (select 1 from public.properties o where o.id <> p.id and o.side is distinct from 'buy' and o.stage not in ('Archived', 'Sold', 'Rented', 'Off market')
-                           and lower(btrim(replace(o.drive_folder, '\', '/'), '/ ')) = lower(btrim(replace(p.drive_folder, '\', '/'), '/ ')))))
+         and public.folder_also_of(p.id) is null))   -- a folder another open job shares: as in mark_files()
     from public.members m where m.user_id = p_user and m.active), false)
 $$;
 revoke execute on function public.may_make_piece_as(uuid, uuid, uuid, text) from public, anon, authenticated;

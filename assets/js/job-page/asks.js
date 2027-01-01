@@ -39,8 +39,8 @@
       if (works && !held) acts = on ? (a.status === 'open' ? P('take', 'Take it', ' primary') : '') + P('done', 'Done', a.status === 'taken' ? ' primary' : '') + (t.mine ? P('back', 'Give it back') : '') : a.status === 'done' && Date.now() - Date.parse(a.ended_at) < SHOW ? P('undo', 'Not done after all') : '';
     } else if (on && works && at !== 'between') acts = (a.status === 'open' ? btn(ctx, a, 'take', 'Take it', ' primary') : '') + btn(ctx, a, 'done', 'Done', a.status === 'taken' ? ' primary' : '') + (a.status === 'taken' ? btn(ctx, a, 'back', 'Give it back') : '') + btn(ctx, a, 'close', 'Can\'t do it');
     if (on && mine) acts += at === 'asana' || at === 'between' ? btn(ctx, a, a.unwanted_at ? 'want' : 'unwant', a.unwanted_at ? 'It\'s needed after all' : 'No longer needed') : btn(ctx, a, 'cancel', 'Cancel the ask');
-    return '<li class="ask' + (on ? '' : ' over') + '" data-ask-row="' + esc(a.id) + '" tabindex="-1"><p class="ask-t"><b>' + esc(A.title(a)) + '</b>' + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</p><p class="ask-n">' + esc(a.note) + '</p>' +
-      '<p class="ask-w">' + esc(A.line(a)) + (on ? (newer(ctx, a) ? ' ' + esc(newer(ctx, a)) : '') : ' ' + esc(A.ended(a))) + '</p>' + (A.unwanted(a) ? '<p class="ask-w"><b>' + esc(A.unwanted(a)) + '</b></p>' : '') +
+    return '<li class="ask' + (on ? '' : ' over') + '" data-ask-row="' + esc(a.id) + '" tabindex="-1"><p class="ask-t"><b>' + esc(A.title(a)) + '</b>' + (A.late(a) ? ' <span class="soon">Late</span>' : '') + '</p><p class="ask-n" data-raw>' + esc(a.note) + '</p>' +
+      '<p class="ask-w">' + esc(A.line(a)) + (on ? (newer(ctx, a) ? ' ' + esc(newer(ctx, a)) : '') : ' <span data-raw>' + esc(A.ended(a)) + '</span>') + '</p>' + (A.unwanted(a) ? '<p class="ask-w"><b>' + esc(A.unwanted(a)) + '</b></p>' : '') +
       (A.where(a) && (on || at === 'asana') ? '<p class="ask-w">' + esc(A.where(a)) + (t.gid ? ' <a href="https://app.asana.com/0/0/' + esc(t.gid) + '" target="_blank" rel="noopener">Open in Asana</a>' : at === 'asana' ? ' Ask Matt or Sydney if you need to know more.' : '') + '</p>' : '') +
       (S.alone === a.id ? '<p class="ask-w" role="status">This one didn\'t go to Asana. It\'s saved here.</p>' : '') +
       (A.pressed(a) ? '<p class="' + (held ? 'ask-w' : 'fmsg') + '" role="status">' + esc(A.pressed(a)) + '</p>' : '') +
@@ -81,6 +81,7 @@
   }
 
   /* ---------- reading and sending ---------- */
+  function cur(ctx) { return now && now.kind === ctx.kind && now.row.id === ctx.row.id ? now : ctx; }   // the page may have been drawn again since a press
   function read(ctx) {
     var S = st(ctx), n = S.wrote;   // what was read before a press is older than the press's own answer
     return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy) { S.missed = true; return; } if (S.wrote !== n) return read(ctx); S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); follow(ctx); },
@@ -88,11 +89,11 @@
   }
   /* while a press is on its way: read again, until it has ended or is ten minutes old (the database says so itself). One timer, and none once the card is gone */
   function follow(ctx) {
-    clearTimeout(timer); timer = null;
+    clearTimeout(timer); timer = null; ctx = cur(ctx);
     if (now !== ctx || !(st(ctx).rows || []).some(A.sending)) return;
-    timer = setTimeout(function () { if (document.getElementById('asksCard') && now === ctx) { if (document.hidden) follow(ctx); else read(ctx); } }, AGAIN);
+    timer = setTimeout(function () { if (document.getElementById('asksCard') && now) { ctx = cur(ctx); if (document.hidden) follow(ctx); else read(ctx); } }, AGAIN);
   }
-  function done(ctx, S) { S.busy = false; if (S.missed) { S.missed = false; read(ctx); } }   // what was read meanwhile is read again
+  function done(ctx, S) { S.busy = false; if (S.missed) { S.missed = false; read(cur(ctx)); } }   // what was read meanwhile is read again
   function put(S, a) { S.wrote++; var i = (S.rows || []).map(function (x) { return x.id; }).indexOf(a.id); if (i === -1) (S.rows = S.rows || []).unshift(a); else S.rows[i] = a; }
   function send(ctx) {
     var S = st(ctx);

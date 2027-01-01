@@ -73,13 +73,16 @@ function createMail(cfg, opts) {
     const to = addresses(m.to);
     if (to.some(a => a !== SENDER.toLowerCase())) { if (!m.tells) throw NOBODY(); await m.tells({ emails: to.length }); }
     console.log(new Date(clock()).toISOString() + ' notices: an email to ' + to.length);
-    const r = await call(SEND_URL, { method: 'POST', headers: { authorization: 'Bearer ' + await signIn(), 'content-type': 'application/json' },
+    let key;
+    try { key = await signIn(); } catch (e) { e.notSent = true; throw e; }   // stopped before the email was handed over
+    const r = await call(SEND_URL, { method: 'POST', headers: { authorization: 'Bearer ' + key, 'content-type': 'application/json' },
       body: JSON.stringify({ raw: b64url(mime(Object.assign({ from: cfg.mailFrom ? 'GVC Workspace <' + cfg.mailFrom + '>' : FROM }, m))) }) });
     if (!r.ok) {
       // Google's own sentence says what to fix (an API switched off, a permission missing)
       let why = ''; try { why = ((await r.json()).error || {}).message || ''; } catch (e) { /* not JSON */ }
-      if (/has not been used|is disabled/.test(why)) throw new Error('Gmail is switched off in the GVC Helper Google project: enable the Gmail API there, then try again.');
-      throw new Error('Gmail answered ' + r.status + ' when sending' + (why ? ': ' + why.split('. ')[0] : ''));
+      const said = /has not been used|is disabled/.test(why) ? 'Gmail is switched off in the GVC Helper Google project: enable the Gmail API there, then try again.'
+        : 'Gmail answered ' + r.status + ' when sending' + (why ? ': ' + why.split('. ')[0] : '');
+      throw Object.assign(new Error(said), r.status >= 400 && r.status < 500 && r.status !== 408 ? { notSent: true } : {});   // refused outright; anything else may have gone
     }
     return (await r.json()).id;
   }

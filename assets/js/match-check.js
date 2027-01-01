@@ -117,7 +117,7 @@
      M23  No date for the stage: Accepted offer with no AO Date, In contract with
           no CS Date, after 7 days from the status change (else from the day
           first found).
-     M24  An AO or CS Date dated on or before the day the listing went back to
+     M24  An AO or CS Date dated before the day the listing went back to
           Live, 7 days on: the deal fell through and the date was left.
      M25  Retired 2026-12-11 (Matt's pick B): a deal kept off Elliman is often on
           purpose (waiting to list, pulled for timing, a private sale). Never reused.
@@ -215,6 +215,7 @@
   var DEAL = ['Accepted offer', 'In contract'], OPEN = ['Prep', 'Live'].concat(DEAL);
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending' };
+  function WS() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./workspace-data.js') : window.GVC_WS; }   // which dates a lost deal left behind
   function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var RANK = { 'Prep': 0, 'Live': 1, 'Accepted offer': 2, 'In contract': 3, 'Sold': 4, 'Rented': 4, 'Off market': 5 };
   var PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // M6 / M18 (D88)
@@ -234,8 +235,8 @@
   /* ---------- small helpers ---------- */
   function firstSeen(list) {   // earliest modified date among a piece's current files, else null
     var out = null;
-    (list || []).forEach(function (f) { if (f && !f.archived && f.modified && (!out || String(f.modified) < out)) out = String(f.modified).slice(0, 10); });
-    return out;
+    (list || []).forEach(function (f) { var t = f && !f.archived && f.modified ? Date.parse(f.modified) : NaN; if (!isNaN(t) && (out === null || t < out)) out = t; });
+    return out === null ? null : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(out));   // New York's day
   }
   function empty(v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); }
   /* a field of Asana's as one string to compare: a date as its day, a list in one order; null for blank (M45) */
@@ -578,7 +579,7 @@
       /* M21: the deal looks stuck: Closing Date (the day it closed) gone by with the status not moved, or a long time with no date at all.
          Dates are read against `now`, never by the stored planned flag (it goes stale between syncs). */
       var closeOn = ms.closedOn && ms.closedOn.on ? day(ms.closedOn.on) : null;
-      var ccOn = ms.ccOn && ms.ccOn.on ? day(ms.ccOn.on) : null;
+      var ccOn = ms.ccOn && ms.ccOn.on && WS().leftOver(stage, ms, a.statusSince).ccOn !== 1 ? day(ms.ccOn.on) : null;   // the last deal's closing isn't this one's
       if (DEAL.indexOf(stage) !== -1) {
         if (closeOn) {
           if (stage === 'In contract' && closeOn < now && days(closeOn, now) > GRACE_CLOSING) {
@@ -603,16 +604,21 @@
         add('M33', 'M33', 'Asana\'s Closing Date is ' + fmtDay(closeOn, now) + ', which hasn\'t come yet. Closing Date is filled on the day it closes; the expected day goes in CC Date.',
           { closedOn: closeOn }, 'Asana', firstFound('M33'));
       }
-      /* M24: an AO / CS Date left behind after the listing went back to Live */
+      /* M24: a deal's dates left behind after the listing went back to Live: AO and CS, and the closing and board days that came with them */
       if (stage === 'Live' && a.statusSince) {
         var ls = a.statusSince, aoD = day(f['🗓️ AO Date']), csD = day(f['🗓️ CS Date']);
-        var leftAo = aoD && aoD <= ls ? aoD : null, leftCs = csD && csD <= ls ? csD : null;
-        if ((leftAo || leftCs) && days(ls, now) > GRACE_FELL_BACK) {
-          var kept = [];
+        var leftAo = aoD && aoD < ls ? aoD : null, leftCs = csD && csD < ls ? csD : null;
+        var left = WS().leftOver(stage, ms, ls), more = [['ccOn', 'a CC Date'], ['boardPackageOn', 'a BPS Date'], ['boardInterviewOn', 'a BI Date'], ['boardApprovedOn', 'a BA Date']].filter(function (k) { return left[k[0]]; });
+        if ((leftAo || leftCs || more.length) && days(ls, now) > GRACE_FELL_BACK) {
+          var kept = [], also = {};
           if (leftAo) kept.push('an AO Date of ' + fmtDay(leftAo, now));
           if (leftCs) kept.push('a CS Date of ' + fmtDay(leftCs, now));
-          add('M24', 'M24', 'Asana still has ' + kept.join(' and ') + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.',
-            { aoDate: leftAo, csDate: leftCs, liveSince: ls }, 'Asana', ls);
+          more.forEach(function (k) { also[k[0]] = day(ms[k[0]].on); kept.push(k[1] + ' of ' + fmtDay(also[k[0]], now)); });
+          // Fix it here clears AO and CS only: the others are named as left to do in Asana. Comes out once asana-fix.js clears values.also too
+          var and = function (l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]; }, its = more.map(function (k) { return k[1].slice(2, -5); });
+          var rest = !more.length ? '' : (leftAo || leftCs ? ' Fix it here clears the ' + and([leftAo && 'AO', leftCs && 'CS'].filter(Boolean)) + ' Date' + (leftAo && leftCs ? 's' : '') + ' only. ' : ' ') + 'Clear the ' + and(its) + ' Date' + (its.length > 1 ? 's' : '') + ' in Asana.';
+          add('M24', 'M24', 'Asana still has ' + (kept.length > 2 ? kept.slice(0, -1).join(', ') + ' and ' + kept[kept.length - 1] : kept.join(' and ')) + ', but the listing went back to Live on ' + fmtDay(ls, now) + '. Clear ' + (kept.length > 1 ? 'them' : 'it') + ' if the deal fell through.' + rest,
+            Object.assign({ aoDate: leftAo, csDate: leftCs, liveSince: ls }, more.length ? { also: also } : {}), 'Asana', ls);
         }
       }
     }

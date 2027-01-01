@@ -60,6 +60,8 @@ function lastSlot(now, h, m) {
   return t;
 }
 
+const WEEKLY_OPEN_MS = 24 * 60 * 60 * 1000;
+
 // the most recent Sunday 18:00 at or before now
 function lastWeekly(now) {
   const t = new Date(now.getFullYear(), now.getMonth(), now.getDate(), WEEKLY_TIME[1], WEEKLY_TIME[2], 0, 0);
@@ -96,8 +98,8 @@ function due(now, last, opts) {
   if (opts && opts.calendar && (!(last && last.calendar) || now - new Date(last.calendar) >= CALENDAR_EVERY_MS)) out.push('calendar');
   // a week's email only on its own Sunday: a PC that was off all Sunday skips it rather than sending it on Wednesday
   if (opts && opts.weekly) {
-    const slot = lastWeekly(now);
-    if (now - slot < 24 * 60 * 60 * 1000 && (!(last && last.weekly) || new Date(last.weekly) < slot)) out.push('weekly');
+    const slot = weeklySlot(now);
+    if (slot && (!(last && last.weekly) || new Date(last.weekly) < slot)) out.push('weekly');
   }
   if (opts && opts.teamWeekly) {
     const slot = teamWeeklySlot(now);
@@ -106,4 +108,7 @@ function due(now, last, opts) {
   return out;
 }
 
-module.exports = { teamWeeklySlot, due, TIMES, CALENDAR_EVERY_MS };
+/* when Matt's Sunday email was due, or null once its day is over */
+function weeklySlot(now) { const slot = lastWeekly(now); return now - slot < WEEKLY_OPEN_MS ? slot : null; }
+
+module.exports = { teamWeeklySlot, weeklySlot, due, TIMES, CALENDAR_EVERY_MS };

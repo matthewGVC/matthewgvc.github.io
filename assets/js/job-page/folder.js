@@ -59,11 +59,12 @@
   }
   function day(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));   // a plain date is that day wherever the page is
-    if (m) return global.GVC_WORDS.date(m[0]);
+    var now = new Date().getFullYear();   // the year only when it isn't this one
+    if (m) return global.GVC_WORDS.date(m[0], { year: +m[1] !== now });
     var t = typeof v === 'number' ? v : Date.parse(v);
     if (isNaN(t)) return '';
     var d = new Date(t);
-    return global.GVC_WORDS.date(d);
+    return global.GVC_WORDS.date(d, { year: d.getFullYear() !== now });
   }
   function folder(ctx) {
     var r = ctx.row, key = r.drive_folder;
@@ -154,7 +155,7 @@
     }).catch(function (e) { if (tab) tab.close(); say(e.message); });
   }
   JP.drive = { FAIL: FAIL, ms: ms, timed: timed, mode: mode, folder: folder, forget: forget, link: link, gPath: gPath,
-    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs };
+    copy: copy, copyLink: copyLink, openWeb: openWeb, day: day, msgs: msgs, justMade: justMade };
 
   /* ---------- the card ---------- */
   function stat(node) {
@@ -244,6 +245,19 @@
     var q = ctx.folderReq, t = q && q.status === 'done' ? Date.parse(q.finished_at) : NaN;
     return !isNaN(t) && Date.now() - t < 10 * 60e3;
   }
+  /* has Matt's computer been heard from? The desktop app says so each time it writes one of its switch rows, whichever they say. null until it is
+     read, or when it can't be: then nothing is shut, and a request waits its turn as it always has */
+  var quiet = null;
+  function listen(done) {
+    var FR = global.GVC_FOLDER_REQUEST;
+    global.GVC_PROPS.call('/rest/v1/sync_state?kind=in.(' + FR.START_KIND + ',' + FR.PITCH_KIND + ')&select=checked_at').then(function (rows) {
+      var at = (rows || []).map(function (x) { return Date.parse(x.checked_at); }).filter(isFinite), was = away();
+      quiet = at.length ? Date.now() - Math.max.apply(null, at) >= FR.START_FRESH_MS : null;
+      if (away() !== was) done();
+    }, function () { var was = away(); quiet = null; if (was) done(); });   // not known: nothing is shut
+  }
+  function away() { return quiet === true; }
+  function awayLine() { return '<p class="sa-line sa-quiet" id="fmkAway">Matt\'s computer hasn\'t checked in, so a folder can\'t be made right now. Reload this page in a few minutes.</p>'; }
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function pre(ctx) { return preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : ''; }
   function pitchStage(r) { return r.stage === 'Pitch'; }
@@ -267,10 +281,10 @@
     return !!(f && f.confirm);
   }
   function freshHtml(ctx, f) {
-    var none = mode(ctx) === 'none', esc = ctx.esc, off = mk.busy ? ' disabled' : '', stop = off || preview(ctx) ? ' disabled' : '';
+    var none = mode(ctx) === 'none', esc = ctx.esc, off = mk.busy ? ' disabled' : '', stop = off || away() || preview(ctx) ? ' disabled' : '';
     if (!f) return '';
     if (f.stop) return '<p class="fmk-note" data-fresh-stop>' + esc(f.stop) + '</p>';
-    if (!mk.sure) return '<div><button class="b' + (none ? ' primary' : '') + '" type="button" id="fmkFresh">' + ctx.I('folder') + (none ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button></div>';
+    if (!mk.sure) return '<div><button class="b' + (none ? ' primary' : '') + '" type="button" id="fmkFresh"' + (away() ? ' disabled aria-describedby="fmkAway"' : '') + '>' + ctx.I('folder') + (none ? 'Start a fresh folder inside it' : 'Start a fresh folder') + '</button>' + (away() ? awayLine() : '') + '</div>';
     // on an earlier year's folder "inside this one" means the home's folder, so it is named
     var flat = function (x) { return String(x || '').replace(/\\/g, '/').replace(/\/+$/, ''); };
     var home = f.folder && flat(f.folder) !== flat(ctx.row.drive_folder) ? '<p class="fmk-path">' + esc(f.folder) + '</p>' : '';
@@ -298,7 +312,7 @@
         out += '<label class="fmk-ask"><span class="lbl">Town</span><input class="inp" id="fmkTown" maxlength="80" autocomplete="off" value="' + esc(mk.town) + '"></label>';
       }
       out += '<p class="fmk-path" id="fmkPath">' + esc(w.path ? w.text : w.why) + '</p>' +
-        '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy && !preview(ctx) ? '' : ' disabled') + '>' + ctx.I('folder') + 'Make its folder</button>' + pre(ctx) + '</div>';
+        '<div><button class="b primary" type="button" id="fmkGo"' + (w.path && !mk.busy && !away() && !preview(ctx) ? '' : ' disabled') + (away() ? ' aria-describedby="fmkAway"' : '') + '>' + ctx.I('folder') + 'Make its folder</button>' + pre(ctx) + (away() ? awayLine() : '') + '</div>';
       out += '</div>';
     }
     out += freshHtml(ctx, offer);
@@ -339,7 +353,7 @@
     // the button that was pressed is gone: a keyboard or a screen reader goes on from what was said
     var land = function () { var to = box.querySelector(mk.msg ? '.fmsg' : '[data-fstate]'); if (to) to.focus(); };
     var send = function (o) {
-      if (preview(ctx)) return;   // View as: never a real request
+      if (preview(ctx) || away()) return;   // View as: never a real request; a computer that is off: nothing that would happen days later
       mk.busy = true; mk.msg = ''; mk.note = ''; paintMake(host, ctx);
       ask.send(o).then(function (x) {
         mk.busy = false; mk.sure = false; mk.req = x.req;
@@ -370,8 +384,9 @@
       mk.town = e.target.value;
       var w = wanted(ctx), p = box.querySelector('#fmkPath'), g = box.querySelector('#fmkGo');
       if (p) p.textContent = w.path ? w.text : w.why;
-      if (g) g.disabled = !w.path || mk.busy || preview(ctx);
+      if (g) g.disabled = !w.path || mk.busy || away() || preview(ctx);
     });
+    if (box.querySelector('button')) listen(function () { if (host.isConnected && !mk.busy) paintMake(host, ctx); });
     poll(host, ctx);
     // the folders of the listings at this street number, so the path shown is in the building's own folder ("565 WEA"), where the desktop will make it
     var at = ctx.row, num = /^\d+/.exec(String((at.core || {}).address || '').trim()), m = global.GVC_MARKETS.get(at.market);

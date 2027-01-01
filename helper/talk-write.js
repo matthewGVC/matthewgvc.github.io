@@ -136,17 +136,17 @@ async function writeAssignRow(w, x) {
   if (await look()) return { wrote: false };
 
   const giveBack = take(x);
-  let answer = null;
+  let answer = null, lost = false;
   try {
     const put = await AW().lastLook(x.call, 'PUT', at, { data: { assignee: v.to } }, look);
     if (put.there) { giveBack(); return { wrote: false }; }
     answer = put.data;
-  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
   if (holds(answer) === v.to) return { wrote: true };
   let back;
   try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe, { later: true }); }   // the row stays half-done, and is looked up (never sent)
   if (holds(back) === v.to) return { wrote: true };
-  throw stop(holds(back) === v.from ? S.unsaved : S.maybe);
+  throw stop(!lost && holds(back) === v.from ? S.unsaved : S.maybe);
 }
 
 /* one comment row, already claimed → { wrote } once the comment is in Asana; throws a stop otherwise. x: as writeAssignRow's */

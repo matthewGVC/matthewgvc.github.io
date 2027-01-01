@@ -73,7 +73,7 @@
   function listHtml(ctx) {
     var today = ctx.W.today(new Date()), list = datesOf(ctx);
     return list.length ? '<ul class="sd" id="dealDates">' + list.map(function (d) {
-      var ahead = d.on > today;   // today's date has happened: the same line datesOf (workspace-data.js) draws for "planned"
+      var ahead = d.on > today && !d.old;   // today's date has happened: the same line datesOf (workspace-data.js) draws for "planned"
       return '<li' + (ahead ? ' class="ahead"' : '') + '><span class="k">' + ctx.esc(d.label) + '</span><span class="v">' + ctx.esc(ctx.W.fmtDayYear(d.on)) + '</span></li>';
     }).join('') + '</ul>' : '';
   }

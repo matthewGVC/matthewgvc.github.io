@@ -618,6 +618,8 @@ Claude account ran out of credit and the database went over its monthly traffic 
 - **The rule for new work:** a job that calls a paid service, or reads a table that can grow past a few thousand rows,
   needs a cap in code and a cost estimate in its plan (questions a day, rows read a day) before it is built. A job that
   runs each minute never reads a whole table: it asks for what changed, or rests when there is nothing to do.
+- The whole running app shares one sign-in to the database, renewed once for every job, and each program ends its own as it closes
+  (`supabase.js`, `sign-out.js`). Stopped by force it can't, so each restart of the app leaves one open.
 - One question every 15 seconds says whether anything is waiting (`look.js`, `helper_look()`, 0064); a new worker adds itself there and has no
   timer of its own. A table read again and again is read with `{ keep: true }` (`supabase.js`): only rows that changed are sent. Never use it for a
   backup, and restart the app after a migration that adds a column.

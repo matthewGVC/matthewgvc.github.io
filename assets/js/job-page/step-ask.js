@@ -155,8 +155,8 @@
   }
 
   /* no answer heard, or the server in trouble: the ask may be saved, and the desktop app works it. Stopped before it was sent: the reason */
-  function lost(e) { return !(e && e.signIn) && !/^Couldn't reach sign-in/.test((e && e.message) || '') && !(e && e.status && e.status < 500); }
-  function why(e) { return lost(e) ? 'No answer came back, so it may have been sent. Load the page again to see.' : e.status ? global.GVC_ASANA_FIX.stepSaid(e) : e.message; }
+  function lost(e) { return !(e && (e.signIn || e.unsent)) && !/^Couldn't reach sign-in/.test((e && e.message) || '') && !(e && e.status && e.status < 500); }
+  function why(e) { return lost(e) ? 'No answer came back, so it may have been sent. Load the page again to see.' : e.status || e.unsent ? global.GVC_ASANA_FIX.stepSaid(e) : e.message; }
   /* after a lost answer the asks are read once more: one that did arrive is followed like any other. Someone else's older one isn't this
      one: it has to ask for the same thing, no earlier than the press (five minutes for a clock that is off) */
   function found(ctx, gid, redraw, done, began, was, at) {

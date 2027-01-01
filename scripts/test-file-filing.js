@@ -118,6 +118,9 @@ const refused = async (name, j, keep, move, msg, x) => { const was = [j.look(), 
   const arch = { jobAbs: j.jobAbs, dir: j.dir, keep: path.join(j.dir, 'made.pdf'), spec: PIECES.showsheet, tool: 'showsheet', home: DEAL, idOf, allowed: () => true };
   check('added files go by id, whatever their date or ending; one renamed to paperwork stays', A.plan(Object.assign({ outputs: [null, { via: 'added', files: [{ id: 'i' }, { id: 'p' }] }] }, arch)),
     { move: ['Showsheet - 510 Deal Lake Drive - 2026-12-31.ai'], left: [{ name: null, why: 'private' }] });
+  // a private name with no paperwork word in it stays too, unsaid, for everyone who presses Make; an ordinary old file still goes
+  const pj = job({ 'passport.jpg': 'x1', 'W9.pdf': 'x2', 'Client notes.pdf': 'x3', 'Showsheet v2.ai': 'x4' }, { tool: 'showsheet', folder: 'Showsheets' });
+  check('privately named files never go to Archive, and are never named', A.plan({ jobAbs: pj.jobAbs, dir: pj.dir, keep: path.join(pj.dir, 'made.pdf'), before: Date.now() + 60000, spec: PIECES.showsheet, tool: 'showsheet', home: HOME, idOf, outputs: [], allowed: () => true }), { move: ['Showsheet v2.ai'], left: [] });
   check('no added record: as before', A.plan(Object.assign({ outputs: [] }, arch)), { move: [], left: [] });
 
   fs.rmSync(ROOT, { recursive: true, force: true });

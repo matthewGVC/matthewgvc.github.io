@@ -14,7 +14,7 @@
      - system files, folders, and anything newer than keep
      - the other piece that shares the folder (Just Listed / Just Sold, the seller package / the map): it is that piece's
        current file
-     - anything named like paperwork, never moved and never named. An address can hold such a word ("510 Deal Lake
+     - anything named like paperwork or something private ("passport.jpg", "W9.pdf": held in file-marks.js), never moved and never named. An address can hold such a word ("510 Deal Lake
        Drive"), so this piece's own file moves when its record (documents.outputs, via 'helper') has that name, size and
        date and allowed(name) says the address may carry it (piece.js)
    A file a person added and marked as current (documents.outputs, via 'added') is known by its Drive id and goes whatever its
@@ -71,8 +71,8 @@ function plan(o) {
       return;
     }
     if (same(name, 'Archive') || others.some(x => low.indexOf(x) === 0)) return;
-    // named like paperwork: only this piece's own, by its record, on an address that may carry the word
-    const paper = hasPaperworkWord(name);
+    // named like paperwork, or like something private ("passport.jpg"): only this piece's own, by its record, on an address that may carry the word
+    const paper = hasPaperworkWord(name) || held(name, o.home, o.tool) === 'private';
     const mine = !paper ? [] : low.indexOf(prefix) === 0 && path.extname(low) === ext && o.allowed && o.allowed(name) ? ours.filter(x => same(lastPart(x.path), name)) : [];
     if (paper && !mine.length) return;
     let st;

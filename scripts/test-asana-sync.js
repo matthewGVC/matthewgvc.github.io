@@ -1411,20 +1411,22 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
       const d = omDb(); await omApply(d, [at(...before)]);
       const p = omJob(d, 'g-pr');
       if (elliman) { const F = require('../assets/js/job-facts.js'); p.de = { price: elliman }; p.core = Object.assign({}, p.core, { facts: F.applyFact(p.core.facts, 'price', 'DE', elliman).facts }); p.core.price = p.core.facts.price.value; }
-      const n = d.T.changes.length, w = { id: 'w', status: 'waiting', field: 'price', property_id: p.id, task_gid: 'g-pr', asked_by: 'Sam', asked_at: OM_NOW, value: { field, from, to, stage: 'Live' } };
-      const raw = v => ({ gid: 'g-pr', name: '12 Sample Ln, Rumson', completed: false, memberships: [{ project: { gid: NJ }, section: { name: 'Active' } }], custom_fields: [{ gid: 's', name: 'Sale/Rent', type: 'enum', display_value: 'For Sale' }, { gid: 'd', name: 'Deal Side', type: 'enum', display_value: 'List Side' },
-        { gid: 'c', name: CURR, type: 'number', number_value: v }] });
+      const n = d.T.changes.length, w = { id: 'w', status: 'waiting', field: 'price', property_id: p.id, task_gid: 'g-pr', asked_by: 'Sam', asked_at: OM_NOW, value: { field, from, to, stage: field === 'original' ? 'Prep' : 'Live' } };
+      if (field === 'original') p.stage = 'Prep';
+      const raw = v => ({ gid: 'g-pr', name: '12 Sample Ln, Rumson', completed: false, memberships: [{ project: { gid: NJ }, section: { name: field === 'original' ? 'In Prep to List' : 'Active' } }], custom_fields: [{ gid: 's', name: 'Sale/Rent', type: 'enum', display_value: 'For Sale' }, { gid: 'd', name: 'Deal Side', type: 'enum', display_value: 'List Side' },
+        { gid: 'c', name: field === 'original' ? ORI : CURR, type: 'number', number_value: v }].concat(field === 'original' ? [{ gid: 'u', name: CURR, type: 'number', number_value: null }, { gid: 'l', name: 'Listing Status', type: 'enum', display_value: 'In Prep' }] : []) });
       let now = from;
       (d.T.asana_writes = d.T.asana_writes || []).push(w);
       const file = require('path').join(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'gvc-price-sync-')), 'c.json');
       const got = await PW.runPriceRow(Object.assign({}, w), { db: d, call: async (m, u, b) => { if (m === 'PUT') now = b.data.custom_fields.c; return raw(now); }, clock: () => new Date(OM_NOW), sw: { on: true, markets: ['NJ'] }, listings: { NJ }, countFile: file, sent: () => {}, log: () => {} });
       const first = d.T.changes.length;
       await omApply(d, [at(...after)]); await omApply(d, [at(...after)]);
-      return { got, app: first - n, sync: d.T.changes.slice(first).filter(c => c.source !== 'match').length, ask: !!omJob(d, 'g-pr').asana.priceAsk };
+      return { got, app: first - n, sync: d.T.changes.slice(first).filter(c => c.source !== 'match').length, ask: !!omJob(d, 'g-pr').asana.priceAsk, fields: field === 'original' ? d.T.changes.slice(first).map(c => c.field).filter(f => /rice/.test(f)).sort().join() : undefined };
     };
     check('price: Asana\'s own price on the page: the sync\'s line alone, and the note is still there', await both('current', 1250000, 1200000, [1250000, null], [1200000, null]), { got: 'done', app: 0, sync: 1, ask: true });
     check('price: Elliman\'s price on the page: the app\'s line alone', await both('current', 1250000, 1200000, [1250000, null], [1200000, null], 1250000), { got: 'done', app: 1, sync: 0, ask: true });
     check('price: Current filled with what Original already said: the app\'s line alone', await both('current', null, 1300000, [null, 1300000], [1300000, 1300000]), { got: 'done', app: 1, sync: 0, ask: true });
+    check('price: an Original Price, on Elliman or not: the sync says it, never the app (off Elliman the page\'s price moves with it)', [await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000]), await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000], 1250000)].map(x => [x.got, x.app, x.fields]), [['done', 0, 'originalPrice,price'], ['done', 0, 'originalPrice']]);
     check('price: the note goes with the task', [snapshotKeeps('g-pr'), snapshotKeeps('other')], [true, false]);
     function snapshotKeeps(gid) { return 'priceAsk' in require('../helper/asana/apply.js').snapshotOf(at(1, 1), { gid, priceAsk: { field: 'current' } }, Date.parse(OM_NOW)); }
   }

@@ -30,11 +30,12 @@ end $$;
 revoke execute on function public.one_ask_at_a_time() from public, anon, authenticated;
 
 -- a contract price's row: nobody else's to read, whatever else lets them read the queue
--- (a function of its own, so 0048's way back still runs with this rule in place: it is kept when 0088 is undone)
+-- (the same people as may_read_deal_market, looked up here: this rule is kept when 0088 is undone, and 0048's own way back drops that function)
 create or replace function public.may_read_contract_of(p_property uuid) returns boolean
 language plpgsql stable security definer set search_path = public as $$
 begin
-  return exists (select 1 from public.properties p where p.id = p_property and public.may_read_deal_market(p.market));
+  return exists (select 1 from public.properties p, public.members m where p.id = p_property and m.user_id = auth.uid() and m.active
+                   and (m.role in ('owner', 'admin', 'helper') or (m.role = 'ops' and p.market = any (m.markets))));
 end $$;
 revoke execute on function public.may_read_contract_of(uuid) from public, anon;
 grant  execute on function public.may_read_contract_of(uuid) to authenticated;

@@ -44,13 +44,15 @@ const holds = (task, name) => { const f = findField(task && task.custom_fields, 
 
 /* an asking price has landed: what the Errors page needs to know, and the log's line where the sync will write none */
 async function keepPrice(db, w, at, log) {
-  const p = ((await db.select('properties', { id: w.property_id }, 'id,core,de', { limit: 1 })) || [])[0];
+  const p = ((await db.select('properties', { id: w.property_id }, 'id,core,de,asana', { limit: 1 })) || [])[0];
   if (!p) return;
   const v = w.value, elliman = F.num((p.de || {}).price);
   await AW().storeWhy(db, p, asana => (String(asana.gid || '') === String(w.task_gid) ? Object.assign(asana, { priceAsk: { field: v.field, from: v.from, to: v.to, at: at.toISOString(), elliman } }) : asana), log, 'A price change could not be noted on the listing');
   if (v.field !== 'current') return;   // the sync's own line says an original price
   const core = p.core || {}, now = F.num(core.price), next = FACTS.applyFact(core.facts || {}, 'price', 'Asana', v.to).facts.price;
   if (now === null || F.num(next.value) !== now) return;   // the page's price follows, and the sync says so
+  // it is Asana's, and already this one: the sync has said so (a half-done row, looked at later), unless Current was filled in with what Original already said
+  if (next.source === 'Asana' && !(v.from === null && F.held(p, 'original') === v.to)) return;
   await db.insert('changes', [{ property_id: w.property_id, field: null, note: F.logNote(v.to, elliman), asked_by: w.asked_by || null, source: 'Helper' }]);
 }
 async function priceDone(db, w, at, wrote, log) {
@@ -123,15 +125,16 @@ async function writePriceRow(w, x) {
   if (c.bad) throw stop(S.count);
   if (c.n >= PRICE_DAILY) throw stop(S.cap);
   try { AW().writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
+  const giveBack = () => { try { AW().writeCount(x.countFile, c); } catch (e) { /* the day has one fewer */ } };   // nothing was sent, so it isn't one of the day's
   let answer = null;
   try {
     const put = await AW().lastLook(x.call, 'PUT', at, { data: { custom_fields: { [field.gid]: v.to } } }, look);
-    if (put.there) return { wrote: false };
+    if (put.there) { giveBack(); return { wrote: false }; }
     answer = put.data;
-  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
   if (holds(answer, name) === v.to) return { wrote: true };
   let back;
-  try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe); }
+  try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe, { later: true }); }   // Asana isn't answering: the row stays half-done, and is looked up (never sent) on the next run and at ten minutes
   if (holds(back, name) === v.to) return { wrote: true };
   throw stop(holds(back, name) === v.from ? S.unsaved : S.maybe);
 }
@@ -150,7 +153,7 @@ async function runPriceRow(w, x) {
     return 'done';
   } catch (e) {
     sent();   // it may have landed, or a person changed it: read what Asana says now
-    if (res) return 'failed';   // Asana has it and only our own row could not be marked: it stays half-done, and the next run finds it there
+    if (res || e && e.later) return 'failed';   // Asana has it and our own row could not be marked, or nobody could ask: it stays half-done, and the next run looks
     const said = e && e.said && Object.values(F.SAY).indexOf(e.said) !== -1 ? e.said : AW().fixReason(e);
     const patch = Object.assign({ status: 'failed', done_at: x.clock().toISOString(), error: said }, e && e.seen ? { seen: e.seen } : {});
     await db.update('asana_writes', { id: w.id }, patch).catch(() => db.update('asana_writes', { id: w.id }, patch)).catch(() => {});

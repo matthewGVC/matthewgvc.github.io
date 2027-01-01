@@ -201,7 +201,10 @@ const C = o => Object.assign({ what: 'contract', stage: 'In contract', from: nul
   await refused('the day\'s thirty are used', S.cap, { count: '{"day":"2027-03-10","n":30}' });
   await passes('the thirtieth goes', { count: '{"day":"2027-03-10","n":29}' });
   await refused('a damaged count', S.count, { count: '{oops' });
-  await refused('the people of the price change steps are counted: 47 and 4', 'that would tell 51 people at once, and the limit is 50', { followers: 47 });
+  {
+    const r = await refused('the people of the price change steps are counted: 47 and 4', 'that would tell 51 people at once, and the limit is 50', { followers: 47 });
+    check('nothing was sent, so it isn\'t one of the day\'s thirty', JSON.parse(fs.readFileSync(path.join(r.dir, 'price-write-count.json'), 'utf8')).n, 0);
+  }
   await passes('46 and 4', { followers: 46 });
   await passes('New Jersey adds 2', { market: 'NJ', followers: 48 });
   await passes('an Original Price adds none', { stage: 'Prep', what: 'original', from: 2200000, nums: { [CUR]: null }, followers: 50 });
@@ -210,7 +213,12 @@ const C = o => Object.assign({ what: 'contract', stage: 'In contract', from: nul
     for (const how of ['network', 500]) await passes('no clear answer (' + how + '), but it landed', { put: (a, b) => { a.set(b); return how; } });
     check('no clear answer and it did not land', (await go({ put: () => 500 })).is, ['failed', S.unsaved, 1]);
     check('an answer that says nothing is looked at again', (await go({ put: () => 'nothing' })).is, ['failed', S.unsaved, 1]);
-    check('no answer, and the read back fails too', (await go({ put: () => 500, getFails: a => a.puts.length > 0 })).is, ['failed', S.maybe, 1]);
+    for (const landed of [true, false]) {
+      let down = true;
+      const r = await go({ put: (a, b) => { if (landed) a.set(b); return 500; }, getFails: a => a.puts.length > 0 && down, p: { de: { price: 2000000 }, core: { price: 2000000, facts: { price: { value: 2000000, source: 'DE', bySource: { DE: 2000000 } } } } } });
+      const first = r.is; down = false; await r.run();
+      check('no answer, and no read back either: looked up on the next run, never sent again (' + (landed ? 'it landed' : 'it didn\'t') + ')', [first, r.row.status, r.a.puts.length, r.T.changes.length, !!r.T.properties[0].asana.priceAsk], [['working', null, 1], landed ? 'done' : 'working', 1, landed ? 1 : 0, landed]);
+    }
     check('something else is there afterwards', (await go({ put: a => { a.say(CUR, 1); return 500; } })).is, ['failed', S.maybe, 1]);
     check('refused by Asana', (await go({ put: () => 400 })).is, ['failed', S.no, 1]);
     const r = await go({ put: a => { a.say(CUR, 1950000); return 429; } });
@@ -225,6 +233,8 @@ const C = o => Object.assign({ what: 'contract', stage: 'In contract', from: nul
     const looked = new Set();
     r = await go(Object.assign({}, o, { row: { status: 'working' }, looked })); await r.run();
     check(name + ' half-done, not there yet: asked once, left as it is', [r.is, r.a.calls.length], [['working', null, 0], 1]);
+    r = await go(Object.assign({}, o, { row: { status: 'working', value: 1900000 }, nums: held }));
+    check(name + ' half-done in a shape that isn\'t ours: Asana is not asked', [r.is, r.a.calls], [['working', null, 0], []]);
     r = await go(Object.assign({}, o, { row: { status: 'working', asked_at: ago(11) } }));
     check(name + ' half-done for ten minutes: nobody knows', r.is, ['failed', S.unsure, 0]);
     r = await go(Object.assign({}, o, { row: { asked_at: ago(11) }, sw: null }));
@@ -247,6 +257,14 @@ const C = o => Object.assign({ what: 'contract', stage: 'In contract', from: nul
     check('the fifteen-second look starts the writer for either, only while on', [await look({ on: true, markets: ['NYC'], prices: true }, 'price'), await look({ on: true, markets: ['NYC'], prices: true }, 'contract'), await look({ on: true, markets: ['NYC'], names: true }, 'price')], [true, true, false]);
   }
 
+  {
+    // two in one run, and the switch is taken off while the first is being written
+    const T = { asana_writes: ['w1', 'w2'].map((id, i) => ({ id, property_id: 'me', task_gid: '500', field: 'price', asana_field: CUR, value: { field: 'current', from: 2000000, to: 1900000 - i, stage: 'Live' }, status: 'waiting', asked_by: 'Sam', asked_at: ago(2 - i) })) };
+    let dir = null;
+    const r = await go({ T, put: () => { dir = fs.readdirSync(HOME).filter(x => /^h-/.test(x)).map(x => path.join(HOME, x)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0]; fs.writeFileSync(path.join(dir, 'fix-write.json'), '{"on":true,"markets":["NYC"]}'); } });
+    check('the switch is read again before each one', [dir === r.dir, r.T.asana_writes.map(w => w.status)], [true, ['done', 'waiting']]);
+  }
+
   /* ---------- the listing's log: the app and the sync together write one line, in every case ---------- */
   {
     const core = (v, source, by) => ({ price: v, facts: { price: { value: v, source, bySource: by } } });
@@ -254,7 +272,8 @@ const C = o => Object.assign({ what: 'contract', stage: 'In contract', from: nul
     check('the page\'s price is Asana\'s: the sync says it, not the app', await note({ p: { core: core(2000000, 'Asana', { Asana: 2000000 }) } }), []);
     const el = { p: { de: { price: 2000000 }, core: core(2000000, 'DE', { DE: 2000000, Asana: 2000000 }) } };
     check('Elliman\'s price stays on the page: the app says it', await note(el), [{ property_id: 'me', field: null, note: PF.logNote(1900000, 2000000), asked_by: 'Sam', source: 'Helper' }]);
-    check('Current filled with the figure already taken from Original', (await note({ from: null, to: 2200000, nums: { [CUR]: null }, p: { core: core(2200000, 'Asana', { Asana: 2200000 }) } })).length, 1);
+    check('Current filled with the figure already taken from Original', (await note({ from: null, to: 2200000, nums: { [CUR]: null }, p: { core: core(2200000, 'Asana', { Asana: 2200000 }), asana: { gid: '500', name: 'x', fields: { [ORI]: 2200000 } } } })).length, 1);
+    check('half-done at a restart, and the sync has said it already: not said twice', (await go({ row: { status: 'working' }, nums: { [CUR]: 1900000 }, p: { core: core(1900000, 'Asana', { Asana: 1900000 }) } })).T.changes, []);
     check('an Original Price is the sync\'s to say', await note({ stage: 'Prep', what: 'original', from: 2200000, nums: { [CUR]: null }, p: el.p }), []);
     check('a contract price never', await note(C({ p: el.p })), []);
   }

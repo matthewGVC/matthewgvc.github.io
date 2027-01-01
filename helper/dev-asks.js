@@ -81,7 +81,7 @@ function createWriter(o) {
 
   /* whoever asked may still ask: on the team today, with a role and a market that may (0073 asks the same when it is pressed; asana-write.js has the one rule) */
   async function stillMay(a) {
-    let ok; try { ok = await ASANA.stillMay(db, { name: a.asked_by }, a.market); } catch (e) { throw stop(S.away); }
+    let ok; try { ok = await ASANA.stillMay(db, { name: a.asked_by }, a.market); } catch (e) { throw stop(S.ours); }
     if (!ok) throw stop(S.person);
   }
 
@@ -94,7 +94,7 @@ function createWriter(o) {
     try { writeCount(file, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
     const back = () => { try { writeCount(file, { day: c.day, n: c.n }); } catch (e) { /* one of the day's is lost, no more */ } };
     try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
-    catch (e) { back(); throw stop(S.away); }
+    catch (e) { back(); throw stop(S.ours); }
     try { return await request(); }
     catch (e) { if (e && e.notSent) { back(); throw whyUnsent(e); } if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
   }

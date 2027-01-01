@@ -175,7 +175,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => 'lost'; await s.w.run(); check('no answer, and it isn\'t there yet: it may still land, so never "not saved"', [s.row().error, s.A.sent.length], [D.SAY.maybe, 1]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.onWrite = () => { s.A.down = true; return 'lost'; }; await s.w.run(); check('no answer, and Asana can\'t be read: check Asana', [s.row().error, s.A.sent.length], [D.SAY.maybe, 1]);
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.down = true; await s.w.run(); check('Asana away from the start', [s.row().error, s.A.sent], [D.SAY.away, []]);
-  s = set({ asks: [{ value: V, seen: SEEN }] }); s.db.fail = p => 'sent_at' in p; await s.w.run(); check('the stamp can\'t be saved: nothing sent', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.away, 0]);
+  s = set({ asks: [{ value: V, seen: SEEN }] }); s.db.fail = p => 'sent_at' in p; await s.w.run(); check('the stamp can\'t be saved: nothing sent', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.ours, 0]);
+  s = set({ asks: [{ value: V, seen: SEEN }] }); { const was = s.db.select; s.db.select = async (t, ...x) => { if (t === 'members') throw new Error('the database is away'); return was.call(s.db, t, ...x); }; } await s.w.run(); check('who asked can\'t be read: nothing sent, and it isn\'t called Asana\'s fault', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.ours, null]);
 
   /* the last look: after the count, right before the write */
   for (const [n, ch, say] of [['its day moved', t => { t.due_on = '2027-01-20'; }, D.SAY.changed], ['marked done', t => { t.completed = true; }, D.SAY.done], ['given smaller steps', t => { t.num_subtasks = 2; }, D.SAY.phase], ['given a time', t => { t.due_at = '2027-01-05T17:00:00Z'; }, D.SAY.timed]]) {
@@ -390,6 +391,9 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
 
   /* a new line */
   const NW = o => ({ kind: 'newline', market: 'FL', dev_project_id: null, label: 'Sample Point', value: Object.assign({ name: 'Sample Point', state: 'FL', town: 'Delray Beach', units: 8, est: '2027-05-01', section: 'Imminent' }, o) });
+  /* the dry run (helper/dev-asks-prove.js): a write is reached and caught, whoever is or isn't on the team */
+  { const x = world([LN()], [], { lines: [{ asana_gid: 'p1', name: 'x', state: 'FL', section: 'Imminent', units: 8 }] }), told = []; await require('../helper/dev-asks-prove.js').check({ cfg: { asana: ASANA }, db: x.db, call: x.X.call, list: x.X.list, say: t => told.push(t) });
+    check('the dry run: says what would be sent, and sends nothing', [told.filter(t => /^a new line would send: \[\[/.test(t)).length, x.X.sent], [1, []]); }
   s = await play([], [NW()]); check('a new line: one task, five fields at most', s.X.sent, [['POST', '/tasks', { name: 'Sample Point', projects: [PIPE], memberships: [{ project: PIPE, section: 'im' }], custom_fields: { fstate: 'o:Florida', ftown: 'o:Delray Beach', funits: 8, fest: { date: '2027-05-01' } } }]]);
   check('...and the board has it at once', s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.town, l.state, l.units, l.est_listing, l.section]), [['n900', 'Sample Point', 'Delray Beach', 'FL', 8, '2027-05-01', 'Imminent']]);
   s = await play([LN({ name: 'sample  point' })], [NW()]); check('the same name in that state', [s.X.sent, s.row().error], [[], D.SAY.there]);

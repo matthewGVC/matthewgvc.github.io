@@ -150,6 +150,7 @@ check('phases: sfh with the HUD only → Land & plans', M.stageWord(hudOnly), 'L
 check('phases: Land & plans in progress', M.phases(hudOnly)[0].state, 'progress');
 
 const sold = { milestones: { landClosed: D('2026-09-10'), closedOut: D('2026-10-08') }, facts: { kind: 'sfh' } };
+check('phases: marked Finished → Done, whatever was never filled in', [M.stageWord(Object.assign({}, casa, { status: 'finished' })), M.stageWord({ status: 'finished', milestones: {} })], ['Done', 'Done']);
 check('phases: closed out → Done whatever is missing', M.stageWord(sold), 'Done');
 
 const building = { milestones: { architecturals: D('2026-01-02'), groundbreaking: D('2026-08-17'), construction: { done: false, inProgress: true } }, facts: { kind: 'sfh' } };

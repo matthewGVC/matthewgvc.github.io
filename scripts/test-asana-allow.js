@@ -272,14 +272,15 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
       ]
     };
     const k = allow.keepPipelineTask(task, 'PIPE', PF), kd = JSON.stringify(k);
-    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing']);
+    check('keepPipelineTask shape', Object.keys(k), ['gid', 'name', 'completed', 'modifiedAt', 'startOn', 'dueOn', 'section', 'town', 'state', 'units', 'company', 'estListing', 'listing', 'side']);
+    check('its Deal Side, by name, for pipeline.js to ask whose it is', [k.side, allow.keepPipelineTask({ gid: 'g3', custom_fields: [{ gid: 'z', name: ' Deal  Side ', display_value: 'Tenant' }] }, 'PIPE', PF).side], [undefined, 'Tenant']);
     check('keepPipelineTask takes the pipeline section of a task in two projects', k.section, 'Imminent');
     check('keepPipelineTask values', [k.town, k.state, k.units, k.company, k.estListing, k.listing, k.startOn, k.dueOn, k.modifiedAt, k.completed],
       ['Madeup Town', 'New Jersey', 12, 'Made Up Homes', '2027-01-15', null, '2027-01-01', '2027-02-01', '2026-12-01T10:00:00.000Z', false]);
     ['987654', '555-0100', 'Pat Madeup', 'SECRET', 'example.com'].forEach(w => check('keepPipelineTask drops: ' + w, kd.indexOf(w) === -1, true));
     check('keepPipelineTask: a task in no pipeline membership has no section', allow.keepPipelineTask({ gid: 'g2', memberships: [{ project: { gid: 'NJL' }, section: { name: 'Active' } }], custom_fields: [] }, 'PIPE', PF).section, null);
     check('PIPELINE_FIELDS is its own narrow list, exactly', allow.PIPELINE_FIELDS.split(','), ['name', 'completed', 'modified_at', 'start_on', 'due_on', 'memberships.section.name', 'memberships.project.gid',
-      'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
+      'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value', 'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name']);
     check('PIPELINE_FIELDS asks for no assignee, link, created or completed time, notes or attachments', /assignee|permalink|created_at|completed_at|notes|html_text|\btext\b|attachments/.test(allow.PIPELINE_FIELDS), false);
   }
 

@@ -111,6 +111,7 @@
   function saidOf(ctx) { return (JP.stepAsk ? JP.stepAsk.said(ctx) : '') + edit('said', ctx) + edit('house', ctx); }
   /* what is changed in Asana from here: a step's dates, a new step, a house's own task (dev-edit.js) */
   function edit(part, ctx, t, word) { return JP.devEdit ? JP.devEdit[part](ctx, t, word) : word || ''; }
+  function headNote(ctx) { return edit('headNote', ctx) || asks('headNote', ctx); }   // said once, whichever of the two has it
   function asks(part, ctx, t) { return JP.stepAsk ? JP.stepAsk[part](ctx, t) : ''; }
 
   function gantt(ctx, rows, today) {
@@ -133,7 +134,7 @@
       if (t.dueOn && s !== 'done' && Date.parse(t.dueOn) >= t0) bar = '<i class="g-bar" style="left:' + left.toFixed(2) + '%;width:max(8px,' + (pos(t.dueOn) - left).toFixed(2) + '%)"></i>';
       var word = t.dueOn ? day(W, t.dueOn) : 'No date', full = (t.startOn ? 'starts ' + day(W, t.startOn) + ', ' : '') + (t.dueOn ? 'due ' + day(W, t.dueOn) : 'no date in Asana') + (s === 'done' ? ', done' : s === 'late' ? ', late' : '');
       return '<div class="g-row s-' + s + '" role="listitem"><div class="g-name">' + asks('mark', ctx, t) + (/^https:\/\//.test(t.link || '') ? '<a href="' + esc(t.link) + '" target="_blank" rel="noopener">' + esc(t.name) + '</a>' : esc(t.name)) +
-        '</div><div class="g-due">' + edit('date', ctx, t, esc(word) + '<span class="sr">, ' + esc(full) + '</span>') + '</div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + edit('under', ctx, t) + '</div>';
+        '</div><div class="g-due">' + edit('date', ctx, t, esc(word) + (PHONE.matches && s === 'late' ? ', late' : '') + '<span class="sr">, ' + esc(full) + '</span>') + '</div><div class="g-track" title="' + esc(full) + '" aria-hidden="true">' + bar + '</div>' + asks('under', ctx, t) + edit('under', ctx, t) + '</div>';
     };
     var band = function (key, name, word, late, shut, body) {
       return '<div class="g-ph' + (late ? ' late' : '') + '" role="listitem"><button type="button" class="g-tog" data-phase="' + esc(key) + '" aria-expanded="' + !shut + '"><b>' + esc(name) + '</b><span class="' + (late ? 'late' : '') + '">' + esc(word) +
@@ -188,11 +189,11 @@
       '<input class="inp" type="search" id="schedQ" placeholder="Find a step" aria-label="Find a step" value="' + esc(view.q) + '">' +
       '<button class="b sm" type="button" id="schedCsv">Export CSV</button></div>', filtered);
     // on a phone it starts folded: how far along it is sits in its heading, since when under the page's name (the bar is for the people who run the build)
-    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(edit('headNote', ctx) + all + ' of ' + items.length + ' done') + '</span>' +
+    if (PHONE.matches) return '<div class="card" id="schedCard"><div class="card-h"><div><h2>Schedule</h2></div><span class="card-n">' + esc(headNote(ctx) + (items.length ? all + ' of ' + items.length + ' done' : (ctx.row.schedule.hid ? 'No steps to show' : 'No steps yet'))) + '</span>' +
       (ctx.slim ? '' : meter(pctOf(all, items.length))) + '</div>' + saidOf(ctx) + tools + edit('addForm', ctx) +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
-    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(edit('headNote', ctx) + all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done') + saidOf(ctx) + tools + edit('addForm', ctx) +
-      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">No step matches.</p>') + '</div>';
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : (ctx.row.schedule.hid ? 'There are no building steps to show here.' : 'Its Asana project has no steps yet.')) + '</p>') + '</div>';
+    return '<div class="card" id="schedCard"' + (ctx.slim || (ctx.see && ctx.see.can('marketingHome')) ? '' : ' data-open') + '>' + head(headNote(ctx) + (items.length ? all + ' of ' + items.length + (ctx.slim ? ' building steps' : '') + ' done' : (ctx.row.schedule.hid ? 'No steps to show' : 'No steps yet'))) + saidOf(ctx) + tools + edit('addForm', ctx) +
+      (rows.length ? (view.mode === 'gantt' ? gantt(ctx, rows, today) : list(ctx, rows, today)) : '<p class="soft">' + (items.length ? 'No step matches.' : (ctx.row.schedule.hid ? 'There are no building steps to show here.' : 'Its Asana project has no steps yet.')) + '</p>') + '</div>';
   }
 
   /* ---------- a phone's phases ---------- */

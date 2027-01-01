@@ -253,7 +253,7 @@ the sections, then the tasks, three pages of 100 at most, one run a New York day
 upserts one `dev_pipeline` row per line: name, section, town, state (the workspace's market, NYC, NJ or FL, or null), homes, company,
 target window, estimated and past listing dates, and when Asana last touched it. Only six custom fields are kept, picked by gid
 (`asana.pipelineFields` in `config.js`); every other field, the notes and the comments never leave the keeper (`asana/allow.js`
-`keepPipelineTask`). A line Asana stops returning is asked about, gets `gone_at` only when it is deleted or has left the project, and keeps its row;
+`keepPipelineTask`). Deal Side is read only to leave a buyer's or a tenant's task out (unless `buy_side_answers` says it is ours); it is never stored, and the log says how many, never which. A line Asana stops returning is asked about, gets `gone_at` only when it is deleted or has left the project, and keeps its row;
 an answer with no lines at all is a failed read. Which development a line belongs to comes from the
 `LINKS` map in `assets/js/dev-pipeline.js`, by the task's gid, else from the listing under a development that has the same gid (a home's task moved here). A failed read writes one line to the log and stores nothing.
 `node helper/pipeline.js now` reads once by hand (it ignores the run file, never the caps). Test: `node scripts/test-pipeline.js`.

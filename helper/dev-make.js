@@ -213,8 +213,8 @@ function createDevMaker(o) {
     if (rows.some(r => r.id !== req.id && (r.step === 'sending' || r.step === 'making') && r.status !== 'done' && r.status !== 'cleared')) throw stop(F.SAY.other);
   }
   async function listingsAt(req) {
-    const n = F.number(req.address), like = n + (/^\d+\s/.test(req.address) ? ' %' : '%'), seen = new Map();
-    for (const col of ['core->>address', 'label']) {
+    const seen = new Map();
+    for (const like of F.patterns(req.address).map(s => s.replace(/\*/g, '%'))) for (const col of ['core->>address', 'label']) {
       const rows = await db.select('properties', { market: req.market }, F.LISTING_COLS, { where: [col + '=ilike.' + like], limit: F.LISTING_CAP + 1 });
       if (rows.length > F.LISTING_CAP) throw stop(F.SAY.tooMany);
       rows.forEach(r => seen.set(r.id, r));
@@ -377,7 +377,7 @@ function createDevMaker(o) {
   }
   /* the template for what it is: there, and named as expected. → { gid, team, privacy } */
   async function template(req, house) {
-    const over = NT.refusedPress('start a development');   // said before anything is made, if the one exception is ever switched off
+    const over = NT.refusedPress('start a development', req.notices_ok);   // said before anything is made: nobody was warned, or the one exception is switched off
     if (over) throw stop(over.message);
     const s = mayGo(req), t = s.templates[house ? 'house' : 'building'];
     if (!t || !s.privacy || !o.asana || !o.instantiate) throw stop(F.SAY.notReady);
@@ -524,6 +524,8 @@ function createDevMaker(o) {
   async function work(req) {
     let existing = false, seen = null;
     await asker(req);   // before the step goes back to the check: a start taken up again may have its page and folder, and the card says so
+    const over = req.start_on && NT.refusedPress('start a development', req.notices_ok);   // with a day it copies Asana's template: nothing at all is made for somebody the page didn't warn
+    if (over) throw stop(over.message);
     await step(req, 'check');
     if (req.ask === 'new') seen = await checkNew(req); else existing = (await checkProject(req)).existing;
     if (req.start_on) {
@@ -649,15 +651,17 @@ function startDevMaker(cfg, x) {
   const db = x.db || require('./supabase.js').createClient(cfg);
   if (!db.ready()) return null;
   const home = cfg.home || require('./config.js').home(), file = path.join(home, 'start-dev.json'), countFile = path.join(home, 'start-dev-count.json');
+  const asana = x.asana || (cfg.asanaToken ? require('./asana/client.js').createAsana(cfg) : null);
   const m = createDevMaker({
-    db, driveRoot: 'G:\\Shared drives', switchFile: file, countFile,
-    asana: x.asana || (cfg.asanaToken ? require('./asana/client.js').createAsana(cfg) : null),
+    db, driveRoot: 'G:\\Shared drives', switchFile: file, countFile, asana,
     instantiate: x.instantiate || require('./asana-write.js').projectMaker(cfg),
     log: t => console.log(new Date().toISOString() + ' ' + t)
   });
   const say = switchSayer(db, file, () => new Date(), x.sayMs === undefined ? SAY_MS / 2 : x.sayMs);   // the timer is the minute; a tick a moment early still counts
   say();
-  const timer = setInterval(say, x.sayEvery || SAY_MS);
+  const notices = require('./dev-notices.js').noticeSayer({ db, asana: x.noticesAsana || asana, read: () => readDevSwitch(file), log: t => console.log(new Date().toISOString() + ' ' + t) });
+  notices();
+  const timer = setInterval(() => { say(); notices(); }, x.sayEvery || SAY_MS);
   m.start(x.every, x.look);
   return { files: [file, countFile], poke: m.poke, stop() { clearInterval(timer); m.stop(); } };
 }

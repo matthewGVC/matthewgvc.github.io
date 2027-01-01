@@ -197,6 +197,15 @@ const bad = t => WORDS.BANNED.some(b => b.test(t)) || /\bM\d+\b|\b(AO|CS|CC) Dat
 const few = (code, values, key) => FX.brief({ code, key: key || code, values }, TODAY);
 check('a line in few words: this year is left off, another year is said; a line with more to explain keeps its own words', [few('M34', { ccOn: '2026-07-31' }), few('M9', { exclusiveExpiresOn: '2025-09-20' }), few('M27', { exclusiveExpiresOn: '2027-01-01' }), few('M43', { de: '10021' }), few('M43', { de: '10021', disagree: ['10021', '10022'] }), few('M34', {}), few('M33', { closedOn: '2027-03-03' })],
   ['Closing was due 31 Jul. Did it close?', 'Exclusive ended 20 Sep 2025', 'Exclusive ends 1 Jan 2027', 'No zip code. Elliman says 10021', null, null, null]);
+{ const T = '2027-01-04', odd = (k, d) => FX.yearOdd(k, d, T);
+  check('year: a day that can\'t be right is refused, and a real one is not', ['0027-01-05', '2206-01-05', '12027-01-05', '2027-02-30', '', '2009-12-31', '2026-12-28', '2027-01-05'].map(d => FX.yearWrong(d, T)),
+    ['Check the year: 5 Jan 0027.', 'Check the year: 5 Jan 2206.', 'Pick a real day.', 'Pick a real day.', 'Pick a real day.', 'Check the year: 31 Dec 2009.', '', '']);
+  check('year: last year\'s late December is never asked about in January', Object.keys(FX.FAR).filter(k => odd(k, '2026-12-20')), []);
+  check('year: last year\'s January, typed from habit, is asked about for every date', Object.keys(FX.FAR).filter(k => !odd(k, '2026-01-05')), []);
+  check('year: a pitch: 60 days back and 180 ahead need no question', ['2026-11-05', '2026-11-04', '2027-07-03', '2027-07-04'].map(d => odd('pitchOn', d)), [false, true, false, true]);
+  check('year: an exclusive of one year needs no question, two years does', [odd('exclusiveExpiresOn', '2028-01-04'), odd('exclusiveExpiresOn', '2029-01-04')], [false, true]);
+  check('year: every date that can be changed has its limits, and a zip has none', [FX.DATES.filter(k => !FX.FAR[k]), odd('zip', '2020-01-01')], [[], false]);
+  check('year: the question says each day with its year', FX.yearAsk([['Pitch date', '2026-01-05'], ['Closed', '2025-03-02']]), 'Is the year right? Pitch date: 5 Jan 2026. Closed: 2 Mar 2025.'); }
 check('there are sentences to read', texts.filter(Boolean).length > 60, true);
 check('no sentence says "DE", "helper", a check code or an Asana field\'s own shorthand', texts.filter(bad), []);
 check('a stored reason starts lower-case or with Asana, and has no full stop at its end', Object.values(FX.SAY).filter(t => !/^([a-z]|Asana)/.test(t) || /\.$/.test(t)), []);

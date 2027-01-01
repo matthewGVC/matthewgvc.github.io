@@ -49,7 +49,7 @@ const STUBS = `
   for (const [k, m, st, d] of [['njLive', 'NJ', 'Live'], ['njSold', 'NJ', 'Sold'], ['nyLive', 'NYC', 'Live'], ['nySold', 'NYC', 'Sold'], ['njOff', 'NJ', 'Off market'], ['unit', 'NYC', 'Sold', dev], ['noStage', 'NJ', null]]) {
     L[k] = await one('insert into public.properties (slug, label, market, stage, dev_project_id, core) values ($1, $1, $2, $3, $4, $5) returning id', [k, m, st, d || null, { address: k }]);
     await db.query("insert into public.changes (property_id, field, old_value, new_value, source) values ($1, 'price', '1', '2', 'DE')", [L[k]]);
-    await db.query("insert into public.asana_tasks (gid, kind, name, project_gid, property_id) values ($1, 'listing', $1, '1', $2), ($3, 'post', $3, '1', $2)", ['t' + k, L[k], 'p' + k]);
+    await db.query("insert into public.asana_tasks (gid, kind, name, project_gid, property_id, fields) values ($1, 'listing', $1, '1', $2, '{\"Deal Side\":\"List Side\"}'), ($3, 'post', $3, '1', $2, '{}')", ['t' + k, L[k], 'p' + k]);
     await db.query("insert into public.de_listings (de_listing_id, property_id, feed, kind, raw) values ($1, $2, 'featured', 'sale', '{}')", ['de' + k, L[k]]);
     await db.query("insert into public.documents (property_id, tool, state) values ($1, 'showsheet', '{}')", [L[k]]);
     await db.query("insert into public.photos (property_id, hash, path) values ($1, $2, $2)", [L[k], 'h' + k]);

@@ -134,7 +134,7 @@ const step9 = st => st.subtasks.push({ gid: 'k9', name: 'Order photos', complete
   await stop('the code would have moved it with the date blank', {}, 'step 3', 1, /a write was tried, and was not let through/); AW.prepOptions = real;
   check('   and the task never left Active', a.st.section, 's2');
   await stop('Asana refuses the date', { fail: { 2: 400 } }, 'step 4, refused', 2, /date did not go in/);
-  await stop('no answer to the date, and it is not there', { fail: { 2: 'throw' } }, 'step 4, refused', 2, /did not save it/);
+  await stop('no answer to the date, and it is not there', { fail: { 2: 'throw' } }, 'step 4, no clear answer', 2, /date did not go in: Asana did not answer/);
   await stop('something else changes with the date', { after: (st, n) => { if (n === 2) step9(st); } }, 'step 4, a look', 2, /New subtasks: Order photos/);
   await stop('Asana refuses the move back', { fail: { 3: 403 } }, 'step 5, refused', 3, /did not go through/);
   await stop('no answer to the move back, and it did not land', { fail: { 3: 'throw' } }, 'step 5, no clear answer', 3, /The section is/);

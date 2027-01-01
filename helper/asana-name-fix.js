@@ -202,7 +202,7 @@ async function fixNames(o) {
       const r = await lastLook(call, 'PUT', at, { data }, async () => {   // renamed or filled meanwhile: left, like the ones above
         const t = await call('GET', at + '?opt_fields=' + encodeURIComponent(TASK_FIELDS)), h = findField(t.custom_fields, HOOD);
         return norm(t.name) !== live || String((h && h.display_value) || '') !== String((field && field.display_value) || '');
-      });
+      }).catch(e => { if (!e.notSent && !e.held && !(e.status >= 400 && e.status < 500)) e.maybe = true; throw e; });   // no answer: it may have landed
       if (r.there) { skip(f); continue; }
       out.done++;
       if (o.onSent) { try { o.onSent({ task_gid: f.gid, field: 'name' }); } catch (e) { /* reading it back never fails the rename */ } }
@@ -222,7 +222,7 @@ async function fixNames(o) {
       out.failed++;
       failedOn.set(f.gid, today);
       // written down once: the same reason for the same name is not repeated each day, or each time the app starts
-      const why = 'Not renamed in Asana: ' + String(e.message).slice(0, 300);
+      const why = (e.maybe ? 'Asana may or may not have the new name: ' : 'Not renamed in Asana: ') + String(e.message).slice(0, 300);
       let last;
       try { last = ((await db.select('changes', { property_id: f.propertyId, field: 'asana name' }, 'old_value,note', { order: 'at.desc', limit: 1 })) || [])[0]; }
       catch (x) { console.log('name fix: a name not changed in Asana couldn\'t be written down, as what was said before couldn\'t be read (' + x.message + ')'); continue; }

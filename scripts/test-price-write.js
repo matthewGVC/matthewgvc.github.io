@@ -211,7 +211,7 @@ const C = o => Object.assign({ what: 'contract', stage: 'In contract', from: nul
   await passes('a contract price adds none', C({ followers: 50 }));
   {
     for (const how of ['network', 500]) await passes('no clear answer (' + how + '), but it landed', { put: (a, b) => { a.set(b); return how; } });
-    check('no clear answer and it did not land', (await go({ put: () => 500 })).is, ['failed', S.unsaved, 1]);
+    check('a server error and it is not there yet: it may still land, so never "did not save it"', [(await go({ put: () => 500 })).is, (await go({ put: () => 'network' })).is], Array(2).fill(['failed', S.maybe, 1]));
     check('an answer that says nothing is looked at again', (await go({ put: () => 'nothing' })).is, ['failed', S.unsaved, 1]);
     for (const landed of [true, false]) {
       let down = true;

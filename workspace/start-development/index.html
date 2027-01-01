@@ -240,7 +240,7 @@
     box.addEventListener('input', function (e) {
       var k = { dsAddress: 'address', dsName: 'name', dsTown: 'town', dsUnits: 'units', dsDate: 'startOn' }[e.target.id];
       if (!k) return;
-      f[k] = e.target.value; err = '';
+      f[k] = e.target.value; err = ''; if (k === 'startOn') year.key = null;
       if (k === 'address') { f.confirmedNew = false; dropLine(); }
       refresh();
     });

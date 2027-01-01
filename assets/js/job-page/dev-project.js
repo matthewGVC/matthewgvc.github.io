@@ -28,18 +28,20 @@
     var gone = function () { return mine !== run || !host.isConnected; };
     var pre = preview ? '<span class="ds-pre">Preview only</span>' : '', $ = function (k) { return host.querySelector('#' + k); };
     function on() { return sw.markets.indexOf(d.market) !== -1; }
+    function quiet() { return (sw.quiet || []).indexOf(d.market) !== -1; }   // switched on, and the desktop app has gone quiet: the button stays, shut, and says why
 
     // may the answer take the focus? Asked before it is drawn: not from someone who has gone on to another box
     function free() { var x = global.document.activeElement; return !x || x === global.document.body || host.contains(x); }
     function land(ok) { var t = ok && host.querySelector('.ds-title'); if (t) t.focus(); }
     function button() {
       host.removeAttribute('data-ask');
-      host.innerHTML = !open ? '<div class="ds-acts"><button class="b primary" type="button" id="dpOpen"' + (preview ? ' disabled' : '') + '>Make its Asana project</button>' + pre + '</div>'
+      host.innerHTML = !open ? '<div class="ds-acts"><button class="b primary" type="button" id="dpOpen"' + (quiet() ? ' disabled aria-describedby="dpAway"' : preview ? ' disabled' : '') + '>Make its Asana project</button>' + pre + '</div>' +
+            (quiet() ? '<p class="ds-hint" id="dpAway">Matt\'s computer hasn\'t checked in, so its Asana project can\'t be made right now. Reload this page in a few minutes.</p>' : '')
         : '<div class="ds-form"><label class="ds-row ds-short"><span class="lbl">The day construction starts</span><input class="inp" type="date" id="dpDate" value="' + esc(day) + '"></label>' +
           '<div class="ds-end"><p id="dpNote">This makes its Asana project from the template. Asana may email people.</p><div class="ds-acts"><button class="b primary" type="button" id="dpGo" aria-describedby="dpWhy dpNote">Make the project</button><button class="b" type="button" id="dpNo">Cancel</button></div><p class="ds-hint" id="dpWhy"></p><p class="ds-err" id="dpErr" role="alert"></p></div></div>';
       if (!open) { $('dpOpen').onclick = function () { open = true; button(); $('dpDate').focus(); }; return; }
-      $('dpDate').oninput = function () { day = this.value; err = ''; fresh(); };
-      $('dpNo').onclick = function () { open = false; err = ''; button(); $('dpOpen').focus(); };
+      $('dpDate').oninput = function () { day = this.value; err = ''; year.key = null; fresh(); };
+      $('dpNo').onclick = function () { open = false; err = ''; year.key = null; button(); $('dpOpen').focus(); };
       $('dpGo').onclick = go;
       fresh();
     }
@@ -88,7 +90,7 @@
         return;
       }
       if (going) { req = going; ask(); follow(); return; }
-      if (on() && (maker || sw.existing)) button();
+      if (on() && (maker || sw.existing) || quiet() && (maker || sw.quietExisting)) button();
     });
   }
 

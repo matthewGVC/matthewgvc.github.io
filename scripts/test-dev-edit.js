@@ -101,16 +101,22 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
     await p.click('[data-date="11"]'); await p.fill('#dvDue', D(700)); await p.dblclick('#dvSave');
     check('year: a far due date is asked about, and a double click is not a yes', [await t.see(ASKS, YEAR), (await t.text(ASKS)).includes('Start:'), (await t.text(ASKS)).endsWith('If it is, press Save again.'), t.asks.length], [true, false, true, 0]); await t.snap('year', '#schedCard');
-    await p.click('[data-dv-no]'); await p.click('[data-date="12"]'); await p.fill('#dvDue', D(700)); await p.waitForTimeout(700); await p.click('#dvSave');
+    await p.waitForTimeout(1200); await p.click('[data-dv-no]'); await p.click('[data-date="11"]'); await p.fill('#dvDue', D(700)); await p.click('#dvSave');
+    check('year: cancelled, and the same day typed again, is asked about again', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
+    await p.waitForTimeout(1200); await p.fill('#dvDue', D(9)); await p.fill('#dvDue', D(700)); await p.click('#dvSave'); check('year: so is a day changed and put back', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
+    await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(1200); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana'); check('year: the page read again meanwhile: one press is still the yes', t.asks.map(a => [a.p_gid, a.p_value.due]), [['11', D(700)]]); await t.ctx.close();
+    T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p); await p.click('[data-date="11"]'); await p.fill('#dvDue', D(700)); await p.click('#dvSave'); await t.see(ASKS, YEAR);
+    await p.click('[data-date="12"]'); check('year: another step opened: the question isn\'t left behind without its button', await p.$$eval('#schedCard [role="alert"]', l => l.length), 0);
+    await p.fill('#dvDue', D(700)); await p.waitForTimeout(1200); await p.click('#dvSave');
     check('year: another step with the same day is asked about itself', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
     await p.fill('#dvDue', D(701)); check('year: the question goes as the day is changed', await p.$(ASKS), null);
-    await p.waitForTimeout(700); await p.click('#dvSave'); check('year: another far day is asked about afresh', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
-    await p.waitForTimeout(700); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    await p.waitForTimeout(1200); await p.click('#dvSave'); check('year: another far day is asked about afresh', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
+    await p.waitForTimeout(1200); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
     check('year: pressed again, it goes, once, as it was typed', [t.asks.length, t.asks[0].p_gid, t.asks[0].p_value.due], [1, '12', D(701)]); check('year: no page error', t.errs, []); await t.ctx.close();
     T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
     await p.click('#dvAdd'); await p.fill('#dvName', 'Survey'); await p.selectOption('#dvPlace', 'p:10'); await p.fill('#dvDue', D(-300)); await p.click('#dvAddGo');
     check('year: a step to add too, a day long gone', [await t.see('#dvAddForm [role="alert"]', YEAR), (await t.text('#dvAddForm [role="alert"]')).endsWith('press Add it again.'), t.asks.length], [true, true, 0]);
-    await p.waitForTimeout(700); await p.click('#dvAddGo'); await t.see('#schedCard .st-line', 'Going to Asana'); check('year: and it goes', t.asks.map(a => [a.p_kind, a.p_value.due]), [['step', D(-300)]]); await t.ctx.close();
+    await p.waitForTimeout(1200); await p.click('#dvAddGo'); await t.see('#schedCard .st-line', 'Going to Asana'); check('year: and it goes', t.asks.map(a => [a.p_kind, a.p_value.due]), [['step', D(-300)]]); await t.ctx.close();
 
     /* two at once, and what somebody else changed (the page review's cases) */
     T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
@@ -262,13 +268,15 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
       check('quiet: no schedule read yet: the house, and why', await how(t.page), { why: [WHY('this house')], dates: 0, add: null, house: true, ticks: [] }); await t.ctx.close();
       for (const [who, w, o] of [['switched off', quietW({ on: 'off', homes: LIST }, [{ kind: 'step-write', detail: 'off' }]), {}], ['another market only', quietW({ on: 'on:dates:FL,step:FL', homes: LIST }, [{ kind: 'step-write', detail: 'on:FL' }]), {}], ['an agent', quietW({}, [STEPW]), { member: person('team', 'NJ') }], ['marketing', quietW({}, [STEPW]), { member: person('marketing', 'NJ') }], ['ops in Florida', quietW({}, [STEPW]), { member: person('ops', 'FL') }]]) {
         t = await open(browser, JOB, w, o); await jobReady(t); await openAll(t.page); const h = await how(t.page); check('quiet, nothing said: ' + who, [h.why, h.add, h.house, h.ticks], [[], null, null, []]); await t.ctx.close(); }
+      { t = await open(browser, JOB, quietW({}, [STEPW])); await jobReady(t); await openAll(t.page);
+        check('quiet: a shut text button looks shut', await t.page.$$eval('#dvAdd,[data-house]', l => l.map(b => [getComputedStyle(b).opacity, getComputedStyle(b).cursor])), [['0.6', 'default'], ['0.6', 'default']]); await t.ctx.close(); }
       // every step finished, one of them marked here: Add a step and its Undo are shut, and it says why
       { const w = quietW({ homes: LIST }, [STEPW]); w.dev_projects[0].schedule.tasks.forEach(s => { s.completed = true; }); w.asana_writes = [{ id: 'w1', field: 'step', dev_project_id: 'd1', task_gid: '11', status: 'done', value: { done: true }, seen: { completedAt: iso(-36e5) }, asana_field: 'Framing', asked_by: 'Matt Bloomfield', asked_at: iso(-36e5), done_at: iso(-36e5) }];
         t = await open(browser, JOB, w); await jobReady(t); await t.page.$$eval('#schedCard .g-tog[aria-expanded="false"]', l => l.forEach(b => b.click())); await t.page.waitForTimeout(200);
         check('quiet: every step finished: Add a step and Undo shut, with the reason', [(await how(t.page)).why, (await how(t.page)).add, await t.page.$$eval('[data-step-undo]', l => l.map(b => b.disabled)), t.errs], [[WHY('the schedule')], [true, 'dvAway'], [true], []]); await t.ctx.close(); }
       // one switch gone quiet before the other: only what is shut is said to be
       { const w = world({ homes: LIST }); w.sync_state.push(Object.assign({ ok: true, checked_at: OLD }, STEPW)); t = await open(browser, JOB, w); await jobReady(t); await openAll(t.page);
-        check('only the circles quiet', await how(t.page), { why: [WHY('what is marked done')], dates: 5, add: [false, null], house: null, ticks: [true] }); await t.ctx.close(); }
+        check('only the circles quiet', await how(t.page), { why: [WHY('which steps are done')], dates: 5, add: [false, null], house: null, ticks: [true] }); await t.ctx.close(); }
       { const w = quietW({ homes: LIST }); w.sync_state.push(Object.assign({ ok: true, checked_at: iso() }, STEPW)); t = await open(browser, JOB, w); await jobReady(t); await openAll(t.page);
         check('only the dates and steps quiet', await how(t.page), { why: [WHY('the dates and steps')], dates: 0, add: [true, 'dvAway'], house: null, ticks: [false] }); await t.ctx.close(); }
       // a form open when the page is read again and the app has gone quiet: what is typed stays, its Save is shut, and it says why
@@ -366,11 +374,13 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     T = world({ lines: LINES() }); t = await nd(T); p = t.page;
     await p.click('[data-pe="90001"]'); await p.fill('#peEst', D(-300)); await p.click('#peGo');
     check('board: a listing date with last year\'s year is asked about', [await t.see('.pe-form [role="alert"]', 'Is the year right? Est. listing date: '), (await t.text('.pe-form [role="alert"]')).endsWith('press Save again.'), t.asks.length], [true, true, 0]); await t.snap('board-year', '#board');
-    await p.waitForTimeout(700); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); check('board: and goes when pressed again', t.asks.map(a => a.p_value), [{ est: D(-300) }]); await t.ctx.close();
+    await p.waitForTimeout(1200); await p.click('[data-pe-no]'); await p.click('[data-pe="90001"]'); await p.fill('#peEst', D(-300)); await p.click('#peGo'); check('board: cancelled, and the same day typed again, is asked about again', [await t.see('.pe-form [role="alert"]', 'Is the year right?'), t.asks.length], [true, 0]);
+    await p.click('[data-pe="90002"]'); check('board: another line opened: the question isn\'t left behind', await p.$$eval('#board [role="alert"]', l => l.length), 0); await p.click('[data-pe="90001"]'); await p.fill('#peEst', D(-300)); await p.click('#peGo'); await t.see('.pe-form [role="alert"]', 'Is the year right?');
+    await p.waitForTimeout(1200); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); check('board: and goes when pressed again', t.asks.map(a => a.p_value), [{ est: D(-300) }]); await t.ctx.close();
     T = world({ lines: LINES() }); t = await nd(T); p = t.page;
     await p.click('#ndAdd'); await p.fill('#peName', 'Yankee Court'); await p.selectOption('#peState', 'NJ'); await p.selectOption('#peSection', 'Imminent'); await p.fill('#peEst', D(1200)); await p.click('#peGo');
     check('board: so is one on a line to add', [await t.see('#ndAddHost [role="alert"]', 'Is the year right?'), t.asks.length], [true, 0]);
-    await p.waitForTimeout(700); await p.click('#peGo'); await t.see('#ndAddHost .pe-say', 'Going to Asana'); check('board: and it goes', t.asks.map(a => a.p_value.est), [D(1200)]); await t.ctx.close();
+    await p.waitForTimeout(1200); await p.click('#peGo'); await t.see('#ndAddHost .pe-say', 'Going to Asana'); check('board: and it goes', t.asks.map(a => a.p_value.est), [D(1200)]); await t.ctx.close();
 
     T = world({ lines: LINES() }); t = await nd(T); p = t.page;
     await p.click('#ndAdd'); await p.fill('#peName', 'alpha'); await p.selectOption('#peState', 'NJ'); await p.selectOption('#peSection', 'Imminent'); await p.click('#peGo');

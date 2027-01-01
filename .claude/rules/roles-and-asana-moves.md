@@ -69,7 +69,7 @@ A builder's site lead (role `site`, migration 0041, TJ for the New Jersey builds
 Quiet: the stage and dates buttons stay, shut, with the reason beside them (`isAway` and `awaySays` in `assets/js/asana-fix.js`), and the Errors page says so once at the top and keeps Fix in Asana. The row's age is judged as of when the page
 read it, never at the press, so a page left open doesn't open a sheet with no choices in it; the database still refuses what came too late.
 On a development's page "Add a step", a house's button, the circles that mark a step done and their Undo do the same (`switchAway` in `assets/js/dev-asks.js`, `quiet` in `dev-edit.js` and `step-ask.js`), with one reason for the whole card; a step's date reads as plain words. On New Dev, Edit and Add to the pipeline do too, with one reason at the top,
-and "Start a development" still opens its page, which says why nothing can be started.
+and "Start a development" still opens its page, which says why nothing can be started. "Make its Asana project" stays too, shut, with a reason of its own (`dev-project.js`: that is another switch, `start-dev`).
 
 ## The database keeps the same rules (migration 0058, live 2026-12-23)
 What a page hides or refuses, the database refuses too. **When a page starts changing a new column** on `properties`, `dev_projects`, `asana_tasks` or `de_listings`,

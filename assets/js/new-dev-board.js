@@ -367,6 +367,8 @@
       $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
       $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); if (E && E.away()) $('ndAdd').setAttribute('aria-describedby', 'peAway'); else $('ndAdd').removeAttribute('aria-describedby'); $('ndAddHost').innerHTML = E ? E.add() : '';
+      // the reason is for what is shut in sight: a phone's Under way tab may have none of it
+      if ($('peAway')) $('peAway').hidden = !$('ndAdd').offsetParent && !$('ndList').querySelector('[data-pe],[data-pe-add]');
       if (SK) SK.done($('ndList'));
     }
     /* drawn again after a change here: the folds stay as they were, and so does the focus, with its place in a box being typed in */

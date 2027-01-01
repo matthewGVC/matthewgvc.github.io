@@ -7,7 +7,7 @@
                                          kind); defaultKind(code) → 'house' in New Jersey, 'building' in Florida
      GVC_DEV_START.wordOf(sw)            the switch as sync_state says it: 'on:NJ', 'on:NJ,FL+existing', or null when it is off
      GVC_DEV_START.switchOf(row, now)    that row read back → { markets: [], existing, away }; missing, stale, off or odd is no market. away: there is
-                                         a row and it is stale, so Matt's computer isn't running; quiet: the markets that row had on, when it is stale
+                                         a row and it is stale, so Matt's computer isn't running; quiet: the markets that row had on, when it is stale (quietExisting: and `existing` with them)
      GVC_DEV_START.problem(form, now?)   what is wrong with the form, as a sentence, or null.  form = { market, kind, address, name, town, units, startOn }
      GVC_DEV_START.rowOf(form)           the dev_requests row (migration 0054) for a form; form.pipeline [{ gid, lot }], form.listingId,
                                          form.confirmedNew too
@@ -69,7 +69,7 @@
   function switchOf(row, now) {
     var seen = row ? Date.parse(row.checked_at) : NaN, clock = now == null ? Date.now() : +new Date(now);
     var off = { markets: [], existing: false, away: isFinite(seen) && clock - seen >= FRESH_MS };
-    if (off.away && seen !== clock) off.quiet = switchOf(row, seen).markets;
+    if (off.away && seen !== clock) { var was = switchOf(row, seen); off.quiet = was.markets; if (was.existing) off.quietExisting = true; }
     if (!row || row.ok !== true || typeof row.detail !== 'string') return off;
     var m = /^on:([A-Z]+(?:,[A-Z]+)*)(\+existing)?$/.exec(row.detail);
     if (!m || !isFinite(seen) || Math.abs(clock - seen) >= FRESH_MS) return off;
@@ -102,16 +102,17 @@
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
     return f.startOn ? startProblem(f.startOn, now) : null;
   }
-  /* a start day by itself: what is wrong with it, or null */
   /* a date that may be right, but whose year looks like a slip, is asked about once; '' = send it.  memo: an object the form keeps for that step or line alone;  days: [[label, day], ...];
-     go: the button's words, pressed again to say yes. A held Enter, or a double click, is not a yes */
+     go: the button's words, pressed again to say yes. A held Enter (its first repeat can take a second), or a double click, is not a yes.
+     The form clears memo.key as the date is typed in or it is cancelled, so the same day is asked about again */
   function yearFirst(memo, kind, days, today, go) {
     var FX = global.GVC_ASANA_FIX, key = JSON.stringify(days), odd = days.filter(function (x) { return x[1] && FX.yearOdd(kind, x[1], today); }), t = Date.now();
     if (!odd.length) { memo.key = null; return ''; }
-    if (memo.key === key && t - memo.at >= 600) { memo.key = null; return ''; }   // one yes, one save
+    if (memo.key === key && t - memo.at >= 1100) { memo.key = null; return ''; }   // one yes, one save
     memo.key = key; memo.at = t;
     return FX.yearAsk(odd) + ' If it is, press ' + go + ' again.';
   }
+  /* a start day by itself: what is wrong with it, or null */
   function startProblem(s, now) { return !day(s) ? 'Pick the day construction starts.' : sensible(s, now) ? null : SAY.startRange; }
   function rowOf(f) {
     var row = { ask: 'new', market: f.market, kind: f.kind, name: nameOf(f), address: clean(f.address), town: tidy(f.town) || null,

@@ -59,7 +59,7 @@
     return ' <a class="linkq" href="' + ctx.esc(here || D().taskLink(x.gid)) + '"' + (here ? '' : ' target="_blank" rel="noopener"') + '>Open ' + ctx.esc(x.name) + (here ? '' : ' in Asana') + '</a>';
   }
   function acts(ctx, go, id) {
-    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) || quiet(ctx, st.open === 'add' ? 'step' : /^house/.test(st.open) ? 'house' : 'dates') ? ' disabled' : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
+    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) || quiet(ctx, st.open === 'add' ? 'step' : /^house/.test(st.open) ? 'house' : 'dates') ? ' disabled' + (preview(ctx) || st.busy ? '' : ' aria-describedby="dvAway"') : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
       (preview(ctx) ? '<span class="sa-pre">Preview only</span>' : '') + '</div>';
   }
   function field(id, label, type, value, more) { return '<label class="dv-f"><span class="lbl">' + label + '</span><input class="inp" type="' + type + '" id="' + id + '" value="' + value + '"' + (more || '') + shutIn() + '></label>'; }
@@ -95,9 +95,9 @@
       ours = some && (quiet(ctx, 'step') && places(ctx).length > 0 || quiet(ctx, 'dates') && tasks(ctx).some(function (t) { return !t.completed && !parent(ctx, t); }));
     if (at !== (house ? 'house' : 'add') || !house && !ticks && !ours) return '';
     // the two switches are stamped minutes apart: while one is still good, only what is shut is said to be
-    var what = ticks && !ours && (may(ctx, 'dates') || may(ctx, 'step')) ? 'what is marked done' : ours && !ticks && !!T && T.live(ctx) ? 'the dates and steps' : ticks || ours ? 'the schedule' : '';
+    var what = ticks && !ours && (may(ctx, 'dates') || may(ctx, 'step')) ? 'which steps are done' : ours && !ticks && !!T && T.live(ctx) ? 'the dates and steps' : ticks || ours ? 'the schedule' : '';
     if (house) what = 'this house' + (what === 'the schedule' ? ' and its schedule' : what ? ' and ' + what : '');
-    return '<div class="st-line" id="dvAway">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(what)) + '</div>';
+    return '<div class="st-line" id="dvAway" tabindex="-1">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(what)) + '</div>';
   }
   function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
   function addBody(ctx) {
@@ -196,7 +196,7 @@
 
   function begin(ctx, redraw, tries) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
-    var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, refused: kept.refused || null, houses: null, lines: null };
+    var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, year: kept.year || {}, refused: kept.refused || null, houses: null, lines: null };
     Promise.all([client().sw(), call('/rest/v1/dev_asks?dev_project_id=eq.' + id + '&kind=in.(dates,step,house)&or=(asked_at.gte.' + since + ',done_at.gte.' + since + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=100'),
       call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1'),
       nj ? call('/rest/v1/properties?or=(dev_project_id.eq.' + id + (d.house_listing_id ? ',id.eq.' + encodeURIComponent(d.house_listing_id) : '') + ')&select=id,side,stage,core,dev_project_id').then(null, none) : null,
@@ -263,6 +263,7 @@
     if (x && ok) x.focus({ preventScroll: true });
   }
   function asked(key) { var y = st.year = st.year || {}; return y[key] = y[key] || {}; }   // "Is the year right?", for this step
+  function unasked(key) { if (key && asked(key).key) { asked(key).key = null; delete st.msg[key]; } }   // cancelled, or another form opened: the question goes with its buttons, and is asked again
   function send(ctx, redraw, key, kind, gid, value, seen) {
     if (st.busy || preview(ctx)) return;
     var bad = D().problem(kind, value, ctx.W.today());
@@ -290,6 +291,7 @@
       var el = $(x[0]), key = st.open; if (!el) return;
       var keep = function () {
         var old = $('.dv-form [role="alert"]'); if (old) { delete st.msg[key]; old.remove(); }   // it was about what stood there before
+        if (el.type === 'date') asked(key).key = null;
         if (st.draft[key]) st.draft[key][x[1]] = el.type === 'date' ? D().dateIn(el) : el.value;
       };
       el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', keep);
@@ -297,22 +299,22 @@
     });
     // read again under an open form: what is typed meanwhile is kept, and Enter doesn't send the browser's own form
     if (st.row !== ctx.row || st.again) { card.querySelectorAll('.dv-form').forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); }); return begin(ctx, redraw); }
-    var to = function (s) { var x = $(s); if (x) x.focus(); };
+    var to = function (s) { var x = $(s); if (!x || x.disabled) x = $('#dvAway') || x; if (x) x.focus(); };   // shut meanwhile, or gone: on from why
     var each = function (s, fn) { card.querySelectorAll(s).forEach(fn); };
     var opener = function (key) { return key === 'add' ? '#dvAdd' : /^house/.test(key) ? '#dvHouse' + key.slice(5) : '[data-date="' + CSS.escape(key) + '"]'; };
-    var shut = function () { var key = st.open; st.open = null; delete st.draft[key]; delete st.msg[key]; redraw(); to(opener(key)); };
+    var shut = function () { var key = st.open; unasked(key); st.open = null; delete st.draft[key]; delete st.msg[key]; redraw(); to(opener(key)); };
     var openDates = function (gid, clear) {
       var t = task(ctx, gid); if (!t || locked(gid)) return;
       if (st.open === gid) return shut();
-      st.open = gid; hush(ctx); delete st.msg[gid];
+      unasked(st.open); st.open = gid; hush(ctx); delete st.msg[gid];
       unread(ctx, gid);
       show(gid, clear); redraw(); to(t.milestone ? '#dvDue' : '#dvStart');
     };
     each('[data-date]', function (b) { b.addEventListener('click', function () { openDates(b.dataset.date); }); });
-    each('[data-date-go]', function (b) { b.addEventListener('click', function () { if (locked(b.dataset.dateGo)) return; st.open = null; openDates(b.dataset.dateGo, true); }); });
+    each('[data-date-go]', function (b) { b.addEventListener('click', function () { if (locked(b.dataset.dateGo)) return; unasked(st.open); st.open = null; openDates(b.dataset.dateGo, true); }); });
     each('[data-dv-no]', function (b) { b.addEventListener('click', shut); });
-    if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); st.open = 'add'; hush(ctx); st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
-    each('[data-house]', function (b) { b.addEventListener('click', function () { st.open = 'house' + b.dataset.house; delete st.msg[st.open]; redraw(); to('[data-dv-no]'); }); });
+    if ($('#dvAdd')) $('#dvAdd').addEventListener('click', function () { if (st.open === 'add') return shut(); unasked(st.open); st.open = 'add'; hush(ctx); st.draft.add = st.draft.add || {}; delete st.msg.add; redraw(); to('#dvName'); });
+    each('[data-house]', function (b) { b.addEventListener('click', function () { unasked(st.open); st.open = 'house' + b.dataset.house; delete st.msg[st.open]; redraw(); to('[data-dv-no]'); }); });
     each('.dv-form', function (f) {
       f.addEventListener('submit', function (e) {
         e.preventDefault();

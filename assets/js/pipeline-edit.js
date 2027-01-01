@@ -91,7 +91,7 @@
     function busyAdd() { return locked('add') || !states().length; }
     function add() {
       var note = st.note ? '<div id="peNote">' + say(st.note, 'status') + '</div>' : '';
-      var away = shutNow() ? '<p class="pe-say" id="peAway">' + esc(global.GVC_ASANA_FIX.awaySays('the pipeline')) + '</p>' : '';
+      var away = shutNow() ? '<p class="pe-say" id="peAway" tabindex="-1">' + esc(global.GVC_ASANA_FIX.awaySays('the pipeline')) + '</p>' : '';
       return away + note + addForm() + missed();   // what was missed comes last: the answer to Add it is the first thing said here
     }
     /* said at the top while its line isn't in sight, and once it has been, at the line alone */
@@ -126,7 +126,8 @@
     }
     /* the reply to the button just pressed: also while they are still in its form */
     function still(key) { return free() || st.open === key && global.document.activeElement.matches('.pe-form *'); }
-    function to(sel) { var x = host && host.querySelector(sel); if (x) x.focus(); }
+    function to(sel) { var x = host && host.querySelector(sel); if (!x || x.disabled) x = host && host.querySelector('#peAway') || x; if (x) x.focus(); }   // shut meanwhile, or gone: on from why
+    function unasked(key) { var y = key && st.year[key]; if (y && y.key) { y.key = null; delete st.msg[key]; } }   // "Is the year right?" goes with its buttons, and is asked again
     function settled(a) {
       var key = keyOf(a), r = a.result || {}, line = rowOf(key), ok = free();
       st.asks = st.asks.map(function (x) { return x.id === a.id ? a : x; });
@@ -186,7 +187,7 @@
       if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (on ? '<a href="#line-' + esc(twin.asana_gid) + '">' + esc(twin.name) + '</a>' : esc(twin.name)) + (alike ? ' may be this one already' : ' is in the pipeline already') + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.' + (alike ? ' If it is another place, ' + (twin.town && !D.tidy(d.town) ? 'add its town or ' : '') + 'give it a name of its own.' : ''); o.redraw(); return land('add', true); }
       send('add', 'newline', v, null);
     }
-    function shut() { var key = st.open; st.open = null; st.sure = false; delete st.draft[key]; delete st.msg[key]; o.redraw(); to(key === 'add' ? '[data-pe-add]' : '[data-pe="' + CSS.escape(key) + '"]'); }
+    function shut() { var key = st.open; unasked(key); st.open = null; st.sure = false; delete st.draft[key]; delete st.msg[key]; o.redraw(); to(key === 'add' ? '[data-pe-add]' : '[data-pe="' + CSS.escape(key) + '"]'); }
 
     function wire(h) {
       host = h;
@@ -195,17 +196,18 @@
         if (b) {
           key = b.dataset.pe; if (st.open === key) return shut();
           var r = rowOf(key); if (!r) return;
-          st.open = key; st.sure = false; delete st.msg[key]; delete st.ok[key];
+          unasked(st.open); st.open = key; st.sure = false; delete st.msg[key]; delete st.ok[key];
           st.note = '';
           var was = st.draft[key], old = st.seen[key];   // one that was only looked at starts from the line as it is now
           if (!was || !old || ['section', 'est', 'units'].every(function (k) { return same(was[k], old[k]); })) { st.draft[key] = facts(r); st.seen[key] = facts(r); }
           o.redraw(); return to('#peSection');
         }
-        if (e.target.closest('[data-pe-add]')) { if (st.open === 'add') return shut(); st.open = 'add'; st.draft.add = st.draft.add || {}; delete st.msg.add; delete st.ok.add; o.redraw(); return to('#peName'); }
+        if (e.target.closest('[data-pe-add]')) { if (st.open === 'add') return shut(); unasked(st.open); st.open = 'add'; st.draft.add = st.draft.add || {}; delete st.msg.add; delete st.ok.add; o.redraw(); return to('#peName'); }
         if (e.target.closest('[data-pe-no]')) shut();
       });
       var keep = function (e) {
         var k = { peSection: 'section', peEst: 'est', peUnits: 'units', peName: 'name', peState: 'state', peTown: 'town' }[e.target.id], d = st.draft[st.open], v = e.target.value; if (!k || !d) return;
+        if (k === 'est' && st.year[st.open] && !same(d.est, D.dateIn(e.target) || null)) st.year[st.open].key = null;
         var old = h.querySelector('.pe-form [role="alert"]'); if (old) { delete st.msg[st.open]; old.remove(); }   // it was about what stood there before
         d[k] = k === 'units' ? (e.target.validity.badInput ? NaN : v === '' ? null : +v) : k === 'est' ? D.dateIn(e.target) || null : v;
         if (e.type === 'change' && (k === 'section' && st.sure || k === 'state')) { st.sure = false; o.redraw(); to('#' + e.target.id); }

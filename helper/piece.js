@@ -43,13 +43,7 @@ const PAPERS = ['a5', 'letter', 'half'];
 /* the address part of the file name: the job's own, no control characters, at most 80 characters.
    Paperwork words are not stripped (an address can hold one: "510 Deal Lake Drive"); writePiece
    checks the finished label with labelAllowed. */
-function safeLabel(s) {
-  const t = String(s || '').replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (t.length <= 80) return t;
-  // a cut in the middle of a word drops that word, so a cut can't turn "Offering" into "Offer"
-  const cut = t.slice(0, 80);
-  return (t.charAt(80) === ' ' || cut.indexOf(' ') === -1 ? cut : cut.replace(/\s+\S*$/, '')).trim();
-}
+const safeLabel = require('../assets/js/file-marks.js').label;   // the page promises a name by the same rule
 
 /* A label may hold the word Deal or Deals only when the job's own place path (its drive_folder, which
    jobFolderOf has already passed) carries that word too ("Resale/Deal/510 Deal Lake Drive"): the address is

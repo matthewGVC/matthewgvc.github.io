@@ -59,7 +59,7 @@
   function recent(m) { return !!m && Date.now() - (Date.parse(m.done_at || m.asked_at) || 0) < DAY; }
   function sig(ctx) { return JSON.stringify((ctx.marks || []).map(told).map(function (m) { return [m.id, m.status]; })); }
   function home(ctx) { var c = ctx.row.core || {}; return { address: c.address, unit: c.unit, city: c.city, label: labelOf(ctx) }; }
-  function labelOf(ctx) { var c = ctx.row.core || {}; return [c.address, c.unit].filter(Boolean).join(' ') || ctx.row.label || ''; }
+  function labelOf(ctx) { var c = ctx.row.core || {}; return M().label([c.address, c.unit].filter(Boolean).join(' ')) || M().label(ctx.row.label); }   // as helper/file-marks-run.js names them
   function today() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }   // New York's day, as the desktop app reads the moment it was asked
   function asMe(u) { return global.GVC_PROPS && global.GVC_PROPS.asMe ? global.GVC_PROPS.asMe(u) : u; }
   function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
@@ -94,7 +94,7 @@
     if (!x.on.length) return '<p class="fmk-note">Tick the current version: one PDF, a PDF and its design file, or a front and a back.</p>';
     if (x.on.length > 6) return '<p class="fmk-state bad">Six files at most. Untick some.</p>';
     if (x.off.length > 200) return '<p class="fmk-state bad">There are too many older files here to move at once. Move some to Archive in Drive first.</p>';
-    var P = M().PIECES[S.what], to = M().newNames(x.on, { prefix: P.prefix, label: labelOf(ctx), date: today(), taken: [] });
+    var P = M().PIECES[S.what], to = M().newNames(x.on, { prefix: P.prefix, label: labelOf(ctx), date: S.day = today(), taken: [] });
     return '<div class="fmk-state"><b>' + (to.length === 1 ? 'This becomes' : 'These become') + '</b><ul class="af-names">' + list(to.map(function (n) { return n.name; }), esc) + '</ul></div>' +
       '<div class="fmk-state">' + (x.off.length ? '<b>' + (x.off.length === 1 ? 'This moves' : 'These ' + x.off.length + ' move') + ' to Archive</b><ul class="af-names">' + list(x.off.map(function (f) { return f.name; }), esc) + '</ul>' : 'Nothing moves to Archive.') + '</div>';
   }
@@ -225,6 +225,7 @@
   function send(ctx) {
     var S = st(ctx), x = S.seen && S.seen.state === 'one' ? split(S) : null, bare = function (f) { return { id: f.id, name: f.name }; };
     if (!x || !x.on.length || S.busy || preview(ctx)) return;
+    if (S.day !== today()) { S.msg = 'It\'s a new day, so the names above have changed. Look at them, then press again.'; paint(); var at = document.querySelector('#addFiles [data-af-msg]'); if (at) at.focus(); return; }
     S.busy = true; S.msg = ''; paint();
     global.GVC_PROPS.call('/rest/v1/rpc/mark_files', { method: 'POST', body: JSON.stringify({ p_property: ctx.row.id, p_tool: S.what, p_folder: S.seen.id, p_keep: x.on.map(bare), p_move: x.off.map(bare) }) }).then(function (m) {
       S.busy = false; S.open = false; S.fresh = m && m.id; S.sent = m && m.id;   // the ticks stay, in case it has to be pressed again

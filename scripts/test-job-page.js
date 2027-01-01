@@ -5558,6 +5558,11 @@ function part(n) {
   await x.set(ONE([BASEF[1], F('TWO', 'late.pdf', '31')]), { __afLookMs: 1 }); await q.waitForTimeout(20);
   await q.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await settle(q);
   check('add: back from Drive it looks again by itself', [await x.rows(), await q.$$eval('[data-af-tick]:checked', e => e.map(c => c.getAttribute('data-af-tick')))], [['late.pdf', 'scan <b>1</b>.pdf'], [id('NEW')]]);
+  // left open past midnight: the names it promised are yesterday's, so the first press only says so
+  await q.evaluate(() => { window.__D = Date; const D = Date; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + 864e5); } static now() { return D.now() + 864e5; } }; });
+  await q.click('[data-af-go]'); await settle(q);
+  check('add: pressed on a new day: nothing is sent, and the new names are shown', [x.writes.filter(w => /mark_files/.test(w)).length, /It's a new day/.test(await text(q, '[data-af-msg]')), (await x.before()).includes(B)], [0, true, false]);
+  await q.evaluate(() => { window.Date = window.__D; GVC_JP.redraw(); }); await settle(q);
   await q.click('[data-af-go]'); await q.waitForFunction(() => document.querySelector('[data-af-state="waiting"]'));
   const sent = x.writes.filter(w => /mark_files/.test(w));
   check('add: one ask, with the folder and every file by its Drive id', sent, ['POST mark_files ' + JSON.stringify({ p_property: 'p1', p_tool: 'showsheet', p_folder: id('FOLDER'), p_keep: [{ id: id('NEW'), name: 'scan <b>1</b>.pdf' }], p_move: [{ id: id('TWO'), name: 'late.pdf' }] })]);

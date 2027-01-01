@@ -53,6 +53,10 @@ const refused = async (name, j, keep, move, msg, x) => { const was = [j.look(), 
   await refused('a listed one gone', job({ 'a.pdf': 'a' }), ['a'], ['o'], F.CHANGED);
   await refused('the ticked one not here yet', job({ 'o.pdf': 'o' }), ['a'], ['o'], F.GONE);
   await refused('the disk says no before anything moves: no path is shown', job({ 'a.pdf': 'a' }), ['a'], [], 'The office computer couldn\'t read that folder. Nothing was moved.', { idOf: () => { throw Object.assign(new Error('EPERM: scandir G:/x'), { code: 'EPERM' }); } });
+  await refused('an older one renamed since: its new name was never shown', job({ 'a.pdf': 'a', 'Keep this one.pdf': 'o' }), [], [], F.CHANGED, { keep: [{ id: 'a', name: 'a.pdf' }], move: [{ id: 'o', name: 'o.pdf' }] });
+  await refused('the ticked one renamed since', job({ 'b back.pdf': 'a' }), [], [], F.CHANGED, { keep: [{ id: 'a', name: 'a.pdf' }], move: [] });
+  { const q = job({ 'a_b (1).pdf': 'a', 'Notes.gdoc': 'o' }), x = await q.run([], [], { keep: [{ id: 'a', name: 'a/b.pdf' }], move: [{ id: 'o', name: 'Notes' }] });
+    check('names as Drive writes them on the web are the same files', [x.error, q.arch()], [undefined, ['Notes.gdoc=o']]); }
   await refused('one still without an id', job({ 'a.pdf': 'a', 'b.pdf': 'local-7' }), ['a'], [], F.LATE);
   await refused('another folder', job({ 'a.pdf': 'a' }), ['a'], [], F.CHANGED, { folderId: 'OTHER' });
   await refused('a file in both lists', job({ 'a.pdf': 'a' }), ['a'], ['a'], 'The request didn\'t say which files. Nothing was moved.');

@@ -369,6 +369,9 @@ async function writeRun(o, sr, out, now) {
   // a buyer's or tenant's task, by the read or by its stored line: one that is also in a loose project is never a development's loose task, and keeps its line
   const otherSide = gid => { const c = cache.get(gid), t = fresh.get(gid) || (c && c.kind === 'listing' ? c : null); return !!t && !MAP.isGvcListing(t); };
 
+  // the same, or said by the task itself: one that is also in a development's own project is none of its steps, nor is the work under it, and keeps its listing line
+  const buyers = t => otherSide(t.gid) || (!!String((t.fields || {})['Deal Side'] || '').trim() && !MAP.isGvcListing(t));
+
   // more than one development a home could belong to (R12): it joins none, and the run says so, once a task
   const notSure = (t, n) => {
     if (out.errors.some(e => e.what === 'development not sure' && e.gid === t.gid)) return;
@@ -397,11 +400,12 @@ async function writeRun(o, sr, out, now) {
   const siteTasks = Array.from(allListing.values()).filter(t => !L.isDuplicate(t.name) || props.some(p => p.asana_gid === t.gid));
 
   // nor does one inside a development's own project count, with the work items under it
-  const noDuplicates = list => {
-    const out = new Set(list.filter(t => L.isDuplicate(t.name)).map(t => t.gid));
+  const without = (list, drop) => {
+    const out = new Set(list.filter(drop).map(t => t.gid));
     for (let n = -1; n !== out.size;) { n = out.size; list.forEach(t => { if (t.parentGid && out.has(t.parentGid)) out.add(t.gid); }); }
     return list.filter(t => !out.has(t.gid));
   };
+  const noDuplicates = list => without(list, t => L.isDuplicate(t.name));
 
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
@@ -411,8 +415,9 @@ async function writeRun(o, sr, out, now) {
       if (target && await save('dev_projects', target, { asana_project_gid: d.project.gid },
         [log({ dev_project_id: target.id }, 'asana_project_gid', null, d.project.gid, 'Linked to Asana: ' + (d.project.name || d.project.gid))])) dev = target;
     }
-    const read = d.tasks.map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
-    const tasks = noDuplicates(read), steps = d.schedule ? noDuplicates(d.schedule) : null;
+    const theirs = new Set(d.tasks.filter(buyers).map(t => t.gid)), notTheirs = list => without(list, t => theirs.has(t.gid) || buyers(t));
+    const read = notTheirs(d.tasks).map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
+    const tasks = noDuplicates(read), steps = d.schedule ? noDuplicates(notTheirs(d.schedule)) : null;
     const batch = MAP.batchDays(tasks);
     read.forEach(t => entries.push(cacheEntry(t, 'dev', { dev_project_id: dev ? dev.id : null,
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
@@ -428,7 +433,8 @@ async function writeRun(o, sr, out, now) {
     const loose = (run.loose || []).filter(l => !otherSide(l.gid) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
     if (!tasks.length) continue;                        // a project that answers with no tasks is no news: its milestones and schedule stay
-    const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose }, now);
+    const began = ['groundbreaking', 'tco'].map(k => (dev.milestones || {})[k]).filter(m => m && m.done && !m.off).map(m => m.on);
+    const res = MAP.devHints({ name: d.project.name || dev.label, family: dev.family }, tasks, { houses, lands, loose, began }, now);
     // one development's patch, from the row as it stands (built again on the fresh row after a version conflict)
     const build = row => {
       // a hint Matt turned down on the job page stays down (asana_map.dismissed: { key: [gid] })
@@ -621,8 +627,10 @@ async function writeRun(o, sr, out, now) {
     const home = homes.of(t.gid);
     const nf = home && !homes.names(home, t.name, core) ? { label: p.label, core, changes: [], moved: false } : nameFlow(Object.assign({}, p, { core }), t.name);
     core = nf.core;
-    nf.changes.forEach(c => changes.push(log(own, c.field, c.old, c.new, c.note)));
-    if (nf.label !== p.label) { patch.label = nf.label; changes.push(log(own, 'label', p.label || null, nf.label)); }
+    // a client's name can be in a buyer's or a tenant's task, as it was or as it is now: the log says it was renamed, not from what to what
+    const ours = MAP.isGvcListing(t), said = v => (ours ? v : null);
+    nf.changes.forEach(c => changes.push(log(own, c.field, said(c.old), said(c.new), c.note)));
+    if (nf.label !== p.label) { patch.label = nf.label; changes.push(log(own, 'label', said(p.label || null), said(nf.label), ours ? undefined : 'Renamed in Asana')); }
     // a row from before places, or one linked by hand: its place, found or made, at the address its name gives now
     if (!p.place_id) {
       const place = await findOrMakePlace(client, places, { core: nf.moved ? core : (p.core || {}), market: p.market || t.market || null, devId: p.dev_project_id || devOfListing[t.gid] || null });

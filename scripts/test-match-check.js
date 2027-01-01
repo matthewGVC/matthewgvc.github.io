@@ -761,10 +761,12 @@ const all = [].concat(M.check(job({ de_stage: 'In contract', asana: { gone: NOW,
 check('no em dashes in any text', all.filter(m => /—/.test(m.text)).length, 0);
 
 /* ---------- M30: a name the helper can't fix ---------- */
-const named = (name, o) => job(Object.assign({ market: 'NYC', asana: { name } }, o || {}));
+const named = (name, o) => job(Object.assign({ market: 'NYC', asana: { name, fields: { 'Deal Side': 'List Side' } } }, o || {}));
 const m30 = (j) => has(M.check(j, ctx()), 'M30');
 check('M30: a name the rule cannot read gets a line', m30(named('444 Spruce - C609')).map(m => [m.key, m.text, m.values, m.fixAt]),
   [['M30', "Asana's name \"444 Spruce - C609\" doesn't follow the naming rule (the street has no street type at the end). Matt fixes it in Asana.", { name: '444 Spruce - C609' }, 'Asana']]);
+check('M30: a buyer\'s or a tenant\'s task is not named, nor what is read in it; our own is', ['Buy Side', 'Tenant', null, 'List Side'].map(s => m30(job({ market: 'NJ', asana: { name: '7 Made Up Rd, Sample Client', fields: { 'Deal Side': s, '📍 City/Hood': 'Rumson' } } })).map(m => [/Sample Client|Rumson/.test(JSON.stringify(m)), m.text.slice(0, 30)])[0]),
+  [[false, "This listing's name in Asana d"], [false, "This listing's name in Asana d"], [false, "This listing's name in Asana d"], [true, "Asana's name \"7 Made Up Rd, Sa"]]);
 check('M30: a name the helper will fix gets none', m30(named('200 E 57 - 17A')).length, 0);
 check('M30: a rule name gets none', m30(named('400 E59 - 3H')).length, 0);
 check('M30: a Lead gets none until it is a listing', m30(named('444 Spruce - C609', { stage: 'Pitch' })).length, 0);

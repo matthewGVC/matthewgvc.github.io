@@ -72,7 +72,7 @@
                 'late'  a live tick over 45 days after its due date → the due date, approx
                 'loose' a ticked loose task (Creative Requests etc.) → its tick day
                 'house' the NJ Listings house row (Exclusive Date, → Active, CS date)
-                'land'  the Buy-Side land row's Closing date → Land closed
+                'land'  the Buy-Side land row's Closing date → Land closed (never a client's purchase there: landOf)
          A tick on a batch day BEFORE its due date is no hint; it goes in early (M13)
          and still counts as open when picking next (it hasn't happened yet, D64).
          A batch day = 10 or more ticks on one local day in that project.
@@ -533,6 +533,19 @@
     return out;
   }
 
+  /* the one Buy Side task that is the land's purchase, never a client buying a home there: no unit or house in its name, closed
+     before the building work began, and before a house we built there (it has been in TJ New Dev) was in contract. Of several, the earliest */
+  function landOf(lands, houses, began, now, tz) {
+    var signed = (houses || []).filter(function (h) {
+      return (h.history || []).some(function (e) { return e && (norm(e.from) === 'tj new dev' || norm(e.to) === 'tj new dev'); });
+    }).map(function (h) { var d = datesOf(h, h.history || [], now, { tz: tz }), c = d.contractOn || d.closedOn; return c && c.on; });
+    var before = signed.concat(began || []).filter(Boolean).sort()[0];
+    return (lands || []).map(function (l) { return { gid: l.gid, name: l.name, side: field(l, 'Deal Side'), on: dayOf(field(l, '🗓️ Closing Date')) }; }).filter(function (l) {
+      var a = addr().splitName(l.name);
+      return l.on && String(l.side || '').trim().toLowerCase() === 'buy side' && !a.unit && !a.house && !(before && l.on >= before);
+    }).sort(function (x, y) { return x.on < y.on ? -1 : x.on > y.on ? 1 : 0; })[0] || null;
+  }
+
   function devHints(project, tasks, extras, today) {
     var ex = extras || {}, tz = ex.tz || TZ, now = todayOf(today, tz);
     var list = tasks || [], pname = (project && project.name) || 'project';
@@ -579,10 +592,9 @@
       var cs = dd.contractOn || dd.closedOn;
       if (cs) hint('contractsSales', cs.on, false, 'house', src, h.gid);
     });
-    (ex.lands || []).forEach(function (l) {
-      var c = dayOf(field(l, '🗓️ Closing Date'));
-      if (c) hint('landClosed', c, false, 'land', 'Asana: the land purchase\'s closing date', l.gid);
-    });
+    var began = hints.filter(function (h) { return h.key === 'groundbreaking' || h.key === 'tco'; }).map(function (h) { return h.date; });
+    var bought = landOf(ex.lands, ex.houses, began.concat(ex.began || []), now, tz);
+    if (bought) hint('landClosed', bought.on, false, 'land', 'Asana: the land purchase\'s closing date', bought.gid);
     // loose tasks the caller already matched to this development
     (ex.loose || []).forEach(function (l) {
       if (!l.completedAt) return;

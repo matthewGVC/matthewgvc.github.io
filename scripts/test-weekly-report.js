@@ -76,12 +76,16 @@ check('notes under What changed; pieces made under Marketing', [/What changed th
 
 {
   const CHG = require('../helper/weekly/changed.js'), L = (id, city, x) => ({ id, type: 'listing', market: 'NJ', name: '12 Sample Ct', city, ...x }), D = (facts, x) => ({ id: 'd', type: 'development', market: 'NJ', name: '12 Sample Ct', facts, ...x });
-  const own = (jobs, dev) => CHG.ownNames(jobs, { properties: jobs.concat(...jobs.map(j => j.homes || [])).filter(j => j.type !== 'development').map(j => ({ id: j.id, core: { city: j.city } })), devProjects: dev || [] });
+  const own = (jobs, dev) => CHG.ownNames(jobs, { properties: jobs.concat(...jobs.map(j => j.homes || [])).filter(j => j.type !== 'development').map(j => ({ id: j.id, core: { city: j.city }, dev_project_id: j.of })), devProjects: dev || [] });
   const names = (...a) => own(...a).map(j => j.name), row = [{ id: 'd', house_listing_id: 'h', facts: { town: 'Sea Bright' } }];
   check('a development and its own house share one town, whichever of them says it', [names([D({ town: 'Sea Bright' }), L('h', 'Rumson')], row), names([D({}), L('h', 'Rumson'), L('x', 'Toms River')], [{ id: 'd', house_listing_id: 'h', facts: {} }])],
     [['12 Sample Ct', '12 Sample Ct'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']]);
   check('beside another town, one town spelled two ways is written one way', [names([L('a', 'Wall Township'), L('b', 'Wall'), L('c', 'Toms River')]), names([L('a', 'RUMSON, NJ'), L('b', 'RUMSON'), L('e', 'Rumson'), L('c', 'Toms River')])],
     [['12 Sample Ct, Wall', '12 Sample Ct, Wall', '12 Sample Ct, Toms River'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']]);
+  check('a home tied to its development by the link alone shares its town too', [names([D({ town: 'Sea Bright' }), L('h', 'Rumson', { of: 'd' })]), names([D({}), L('h', 'Rumson', { of: 'd' }), L('x', 'Toms River')]), own([D({}, { homes: [L('k', 'Rumson', { of: 'd' })] }), L('x', 'Toms River')]).map(j => [j.name].concat((j.homes || []).map(h => h.name)))],
+    [['12 Sample Ct', '12 Sample Ct'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River'], [['12 Sample Ct, Rumson', '12 Sample Ct, Rumson'], ['12 Sample Ct, Toms River']]]);
+  check('a state is no town, and a town typed small is written as the others have it', [names([L('a', 'Rumson'), L('b', 'NJ'), L('c', 'Toms River')]), names([L('a', 'wall'), L('b', 'Wall Township'), L('c', 'Toms River')])],
+    [['12 Sample Ct, Rumson', '12 Sample Ct', '12 Sample Ct, Toms River'], ['12 Sample Ct, Wall Township', '12 Sample Ct, Wall Township', '12 Sample Ct, Toms River']]);
   const two = own([D({ town: 'Rumson' }, { homes: [L('k', null)] }), L('c', 'Toms River')]);
   check('a home listed under its development says the town too, and the row it came from is left as it was', [two[0].name, two[0].homes[0].name, two[1].name], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']);
 }

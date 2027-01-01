@@ -81,15 +81,18 @@ function cleanNames(jobs, rows) {
 /* one street name in two towns: each says its town. Where the town doesn't tell homes apart (New York) or only one is known, nothing is added.
    A development, its house and its homes are one place, so they share its town; one town spelled two ways is written one way, the shortest */
 function ownNames(jobs, rows) {
-  const core = {}, house = {}, devOf = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
-  (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; });
-  const own = id => (core[id] || {}).town || (core[id] || {}).city || '', facts = {};
-  (rows.devProjects || []).forEach(d => { facts[d.id] = d.facts || {}; if (d.house_listing_id) { house[d.id] = d.house_listing_id; devOf[d.house_listing_id] = d.id; } });
-  const devTown = (id, f) => (f || facts[id] || {}).town || own(house[id]);
-  const townOf = (j, dev) => !MK.townMatters(j.market || (dev || {}).market) ? '' : String(dev ? devTown(dev.id, dev.facts) || own(j.id) : j.type === 'development' ? devTown(j.id, j.facts) : (devOf[j.id] && devTown(devOf[j.id])) || own(j.id)).trim();
+  const core = {}, kin = {}, devOf = {}, facts = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
+  const real = t => { const x = String(t || '').trim(); return /^(NJ|NY|FL)\.?$/i.test(x) ? '' : x; };   // a state is no town
+  const own = id => real((core[id] || {}).town) || real((core[id] || {}).city);
+  const ties = (dev, id) => { devOf[id] = dev; (kin[dev] = kin[dev] || []).push(id); };
+  jobs.forEach(j => { if (j.type === 'development') facts[j.id] = j.facts || {}; });
+  (rows.devProjects || []).forEach(d => { facts[d.id] = facts[d.id] || d.facts || {}; if (d.house_listing_id) ties(d.id, d.house_listing_id); });   // its own house speaks first
+  (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; if (p.dev_project_id && !devOf[p.id]) ties(p.dev_project_id, p.id); });
+  const devTown = id => real((facts[id] || {}).town) || (kin[id] || []).map(own).filter(Boolean)[0] || '';
+  const townOf = (j, dev) => !MK.townMatters(j.market || (dev || {}).market) ? '' : dev ? devTown(dev.id) || own(j.id) : j.type === 'development' ? devTown(j.id) : (devOf[j.id] && devTown(devOf[j.id])) || own(j.id);
   const note = (j, dev) => { const t = townOf(j, dev); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); };
   jobs.forEach(j => { note(j); (j.homes || []).forEach(h => note(h, j)); });
-  const plain = (a, b) => a.length - b.length || (b !== b.toUpperCase()) - (a !== a.toUpperCase()) || (a < b ? -1 : a > b ? 1 : 0);
+  const plain = (a, b) => /^[a-z]/.test(a) - /^[a-z]/.test(b) || a.length - b.length || (b !== b.toUpperCase()) - (a !== a.toUpperCase()) || (a < b ? -1 : a > b ? 1 : 0);
   const named = (j, dev) => {
     const t = townOf(j, dev), l = by[key(j.name)] || [];
     return t && l.some(x => !PL.sameTown(x, l[0])) ? Object.assign({}, j, { name: j.name + ', ' + l.filter(x => PL.sameTown(x, t)).sort(plain)[0], baseName: j.name }) : j;

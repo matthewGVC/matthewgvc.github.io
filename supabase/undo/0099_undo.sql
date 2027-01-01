@@ -2,7 +2,7 @@
 -- Put the page from before 0099 back first: the one that came with it reads the view. Safe to run more than once.
 drop policy if exists "agents read the cleaned copy" on public.dev_projects;
 drop policy if exists "land steps stay with the office" on public.changes;
-drop policy if exists "the shared sign-in reads posts" on public.asana_tasks;
+drop policy if exists "the shared sign-in reads no development steps" on public.asana_tasks;
 drop policy if exists "the shared sign-in reads listings lines" on public.asana_writes;
 do $$
 declare v_not_agent constant text := '(select public.member_role()) <> ''team''';
@@ -287,11 +287,13 @@ end $$;
 
 drop view if exists public.dev_projects_seen;
 drop function if exists public.dev_keys();
+drop function if exists public.dev_lines_seen();
 drop function if exists public.seen_scan(jsonb);
 drop function if exists public.seen_match(jsonb);
 drop function if exists public.seen_overview(jsonb,jsonb);
 drop function if exists public.seen_next(jsonb,jsonb);
-drop function if exists public.seen_milestones(jsonb);
+drop function if exists public.seen_milestones(jsonb,jsonb);
+drop function if exists public.names_land(jsonb,text[],text[]);
 drop function if exists public.seen_schedule(jsonb);
 drop function if exists public.land_names(jsonb);
 drop function if exists public.company_steps(jsonb);

@@ -108,6 +108,6 @@ the milestones and the history. A page asks for `/rest/v1/dev_projects?...` as b
 - The rule is in two places, `withoutLand` in `assets/js/who-sees.js` and `land_steps()` in the database: change both together. `node scripts/test-dev-seen-db.js`
   runs the same schedules through both, and fails while the view lacks a column the table has.
 - A rule or a function that looks a development up as the person asking finds none for an agent: use `dev_keys()` (ids only) or the view.
-- Running an older migration again (0005, 0036, 0041, 0051, 0058, 0082) undoes part of it: run 0099 after it.
+- Running an older migration again (0005, 0041, 0058, 0073, 0082, or any with `save_job`) undoes part of it: run 0099 after it. Its undo goes before 0070's.
 - TJ's page (`site_board()`) leaves out the company set-up steps (LLC, bank account, checks) and what is under them, as well as the money words. Our call, not
   Matt's (2027-01-01). A step that names the HUD stays there: the one that has the power and the meter taken out does.

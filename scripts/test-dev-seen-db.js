@@ -71,6 +71,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
     'and the one above it, in either order': [T('g', 'Top'), T('p', 'Paperwork', null, 'g'), T('p1', 'LLC', null, 'p'), T('y1', 'LLC', null, 'y'), T('y', 'Paperwork', null, 'z'), T('z', 'Top')],
     'a parent that is not there': [T('x', 'Work', 'Construction', 'gone'), T('x1', 'Work', null, 'x')],
     'a loop': [T('x', 'Work', null, 'y'), T('y', 'Work', null, 'x'), T('z', 'Work')],
+    'one read twice, in the project and under a step': [T('p', 'Frame'), T('x', 'Work', 'Purchase'), T('x', 'Work', null, 'p'), T('y', 'Work', null, 'p'), T('y', 'Work', 'Advisory'), T('z', 'Work', null, 'x')],
     'nothing': []
   };
   for (const k of Object.keys(cases)) check('the same steps as the pages: ' + k, await shownSql(cases[k]), shownJs(cases[k]));
@@ -80,6 +81,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   for (let n = 0; n < 200; n++) {
     const ts = Array.from({ length: 2 + rnd(14) }, (_, i) => T('t' + i, NAM[rnd(3) ? [0, 1, 5, 6, 7][rnd(5)] : rnd(8)], SEC[rnd(3) ? [0, 1, 6, 7][rnd(4)] : rnd(8)], null));
     ts.forEach((t, i) => { if (rnd(2)) { const p = rnd(ts.length + 1); if (p !== i) { t.parentGid = 't' + p; if (rnd(4)) t.section = null; } } });
+    if (!rnd(3)) ts.push(Object.assign({}, ts[rnd(ts.length)], { section: SEC[rnd(8)], parentGid: rnd(2) ? 't' + rnd(ts.length) : null }));   // read twice
     const a = await shownSql(ts), b = shownJs(ts); hidden += ts.length - b.length; if (JSON.stringify(a) !== JSON.stringify(b)) differ.push({ n, a, b, ts: ts.map(t => [t.gid, t.name, t.section, t.parentGid]) });
   }
   check('the same steps on 200 made-up schedules', differ.slice(0, 1), []); check('...and they do hide some', hidden > 200, true);
@@ -91,9 +93,9 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const tasks = [T('L1', 'Close on Property', 'Purchase'), T('L2', 'Open LLC bank account', 'Purchase'), T('L3', 'Survey the lot', 'Purchase'), T('C1', 'Frame the house'), T('C2', 'Order windows', null, 'C1'), T('C3', 'New Dev LLC filing'), T('C4', 'Send forms', null, 'C3'), T('A1', 'Renders', 'Asset Generation'),
     T('D1', 'Pay deposit'), T('H1', 'Send the HUD, take the meter out'), T('S1', 'Site visit', 'Land')];
   const DEV = {
-    milestones: { landClosed: { done: true, on: '2026-03-17', source: 'Asana', note: 'Asana: Close on Property', asanaGid: 'L1', evidence: 'L1' }, permits: { done: true, on: '2026-05-01', note: 'Asana: Permits' }, agreement: { done: true, on: '2026-01-02', note: 'Filed by the LLC' } },
+    milestones: { landClosed: { done: true, on: '2026-03-17', source: 'Asana', note: 'Asana: Close on Property', asanaGid: 'L1', evidence: 'L1' }, permits: { done: true, on: '2026-05-01', note: 'Asana: Permits', asanaGid: 'C1' }, renders: { done: true, on: '2026-06-01', source: 'Asana', note: 'Asana: 12 Sample, Survey the lot', asanaGid: 'L3', evidence: 'L3' }, finishes: { on: '2027-06-01', note: 'From Site visit' }, agreement: { done: true, on: '2026-01-02', note: 'Filed by the LLC' } },
     milestone_hints: [{ key: 'landClosed', date: '2026-03-17', rule: 'Close on Property' }], asana_map: { landClosed: ['L1'], permits: ['C1'] },
-    next_milestone: { key: 'renders', name: 'Renders', dueOn: '2027-03-01', family: 'NJ', early: [{ key: null, name: 'Survey the lot' }, { key: 'landClosed', name: 'Close' }, { key: null, name: 'Order windows' }], slips: { L3: { count: 1, days: 4 }, C2: { count: 2, days: 9 } } },
+    next_milestone: { key: 'renders', name: 'Renders', dueOn: '2027-03-01', family: 'NJ', early: [{ key: null, name: 'Frame the house', gid: 'L1', dueOn: '2027-01-05' }, { key: null, name: 'Survey the lot' }, { key: 'landClosed', name: 'Close' }, { key: null, name: 'Order windows' }], slips: { L3: { count: 1, days: 4 }, C2: { count: 2, days: 9 } } },
     match: { list: [{ code: 'M31', text: "'Survey the lot' was due" }, { code: 'M47', text: 'Its project was deleted', values: { lost: 'deleted', name: 'x' } }] },
     schedule: { readAt: '2027-01-01', tasks }, scan: { scannedAt: '2027-01-01', folderUrl: 'https://drive.google.com/x', groups: [{ name: '6 - Documents', count: 4, pieces: { brochure: [{ name: 'B.png' }] } }, { name: 'Empty' }], found: { x: 1 } },
     facts: { kind: 'sfh', town: 'Madeup' }, overview: { steps: { done: 1, total: 9 }, open: [{ label: 'Survey the lot', on: '2027-01-10', section: 'Purchase', land: true }, { label: 'Close on Property', on: '2027-01-11' }, { label: 'Order windows', on: '2027-01-12' }, { label: 'Site visit', on: '2027-01-13', section: 'Land' }], lastDone: '2026-12-01', asanaOpen: { landClosed: '2027-01-11', tco: '2027-09-01' }, units: { total: 1 } }
@@ -115,7 +117,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   for (const w of WIDE) wide[w] = JSON.stringify(sorted((await as(w, 'select to_jsonb(d) r from public.dev_projects_seen d where id = $1', [nj]))[0].r)) === JSON.stringify(sorted(whole));
   check('everyone else reads the row exactly as it is', wide, WIDE.reduce((a, w) => (a[w] = true, a), {}));
   const clean = Object.assign({}, whole, {
-    milestones: { landClosed: { done: true }, permits: DEV.milestones.permits, agreement: { done: true, on: '2026-01-02' } }, milestone_hints: [], asana_map: { permits: ['C1'] },
+    milestones: { landClosed: { done: true }, permits: DEV.milestones.permits, renders: { done: true, on: '2026-06-01', source: 'Asana' }, finishes: { on: '2027-06-01' }, agreement: { done: true, on: '2026-01-02' } }, milestone_hints: [], asana_map: { permits: ['C1'] },
     next_milestone: Object.assign({}, DEV.next_milestone, { early: [{ key: null, name: 'Order windows' }], slips: { C2: { count: 2, days: 9 } } }),
     match: { list: [{ code: 'M47', values: { lost: 'deleted' } }] }, schedule: { readAt: '2027-01-01', hid: true, tasks: tasks.filter(t => ['C1', 'C2', 'A1', 'D1'].includes(t.gid)) },
     scan: { scannedAt: '2027-01-01', folderUrl: 'https://drive.google.com/x', groups: [{ pieces: { brochure: [{ name: 'B.png' }] } }, { pieces: {} }] }, ssdg_folder: null,
@@ -126,6 +128,7 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const next = async (n, ts) => { await q('update public.dev_projects set next_milestone = $1, schedule = $2 where id = $3', [JSON.stringify(n), JSON.stringify({ tasks: ts || tasks }), fl]); return (await as('agentfl', 'select next_milestone n from public.dev_projects_seen where id = $1', [fl]))[0].n; };
   check('what comes next is never a hidden step', [await next({ key: 'landClosed', name: 'x' }), await next({ key: null, name: 'Survey the lot' }), await next({ key: null, name: 'Get the HUD' }), (await next({ key: null, name: 'Renders' }) || {}).name], [null, null, null, 'Renders']);
   check('a shown step that shares its name with a hidden one stays', (await next({ key: null, name: 'Survey' }, [T('a', 'Survey', 'Purchase'), T('b', 'Survey')]) || {}).name, 'Survey');
+  check('...but not when the day is the hidden one\'s', await next({ key: null, name: 'Survey', dueOn: '2027-01-09' }, [T('a', 'Survey', 'Purchase', null, { dueOn: '2027-01-09' }), T('b', 'Survey')]), null);
   check('an open land purchase isn\'t there at all', await (async () => { await q("update public.dev_projects set milestones = '{\"landClosed\": {\"on\": \"2027-02-01\"}, \"permits\": {\"on\": \"2027-03-01\"}}' where id = $1", [fl]); return (await as('agentfl', 'select milestones m from public.dev_projects_seen where id = $1', [fl]))[0].m; })(), { permits: { on: '2027-03-01' } });
   for (const s of ['1. Purchasing', 'Land', 'New Dev LLC', '', null]) { await q('update public.dev_projects set schedule = $1 where id = $2', [JSON.stringify({ tasks: [T('r1', 'Close the sale', s), T('r2', 'Frame')] }), fl]);
     check('a renamed section brings nothing back: ' + s, (await as('agentfl', 'select schedule s from public.dev_projects_seen where id = $1', [fl]))[0].s.tasks.map(t => t.gid), ['r2']); }
@@ -141,10 +144,12 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   check('...and the developments are there', (await q('select count(*)::int n from public.dev_projects'))[0].n, 2);
 
   /* ---------- a listing, and the photo files ---------- */
+  const line0 = async () => { await q('delete from public.changes'); await q("insert into public.changes (dev_project_id, note, source) values ($1, 'Framing is done', 'Matt')", [nj]); };
   await q("insert into storage.objects (bucket_id, name) values ('property-photos', $1), ('property-photos', $2), ('property-photos', $3)", [nj + '/a.jpg', house + '/a.jpg', gone + '/a.jpg']);
   const reach = {}; for (const w of NARROW.concat('opsnj')) reach[w] = [(await as(w, 'select slug from public.properties order by slug')).map(r => r.slug).join(), await same(w, 'select id from storage.objects')];
   check('an agent still opens a development\'s house, and sees its photos', reach, { agentnj: ['12-sample-ln-house,5-live-st', 2], agentfl: ['12-sample-ln-house', 2], agentny: ['12-sample-ln-house', 2], shared: ['12-sample-ln-house,5-live-st,9-gone-st', 3], opsnj: ['12-sample-ln-house,5-live-st,9-gone-st', 3] });
   check('the keys are for members only', [await same('tj', 'select * from public.dev_keys()'), await same('off', 'select * from public.dev_keys()'), /permission denied/.test(await as('anon', 'select * from public.dev_keys()'))], [0, 0, true]);
+  await line0(); check('the history\'s list is for members only too', [await same('tj', 'select * from public.dev_lines_seen()'), await same('off', 'select * from public.dev_lines_seen()'), await same('agentnj', 'select * from public.dev_lines_seen()'), /permission denied/.test(await as('anon', 'select * from public.dev_lines_seen()'))], [0, 0, 1, true]);
 
   /* ---------- a note ---------- */
   const note = (w, n) => as(w, "select public.save_job('dev_projects', $1, 1, '{}'::jsonb, $2::jsonb) r", [nj, JSON.stringify([{ note: n }])]);
@@ -160,18 +165,21 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   const dv = ['dev_project_id', nj], ls = ['property_id', live];
   await line(dv, 'milestones', null, DEV.milestones.landClosed, "Land closed: Asana: the land purchase's closing date"); await line(dv, 'milestones', null, { done: true, on: '2026-03-17' }, null);
   await line(dv, 'milestones', null, { done: true, on: '2026-05-01' }, 'Permits / zoning: Filled from Asana'); await line(dv, 'match', null, null, "Mismatch found: 'Survey the lot' was due"); await line(dv, 'milestone_hints', null, [1], 'x');
+  await q('update public.dev_projects set schedule = $1 where id = $2', [JSON.stringify({ tasks }), nj]);
+  await line(dv, 'milestones', null, { done: true, on: '2026-06-01', note: 'Asana: 12 Sample, Survey the lot', asanaGid: 'L3' }, 'Renders: Filled from Asana: 12 Sample, Survey the lot'); await line(dv, 'milestones', { done: true, asanaGid: 'L3' }, null, 'Renders: No longer ticked'); await line(dv, null, null, null, 'Site visit went well', id.matt);
   await line(dv, null, null, null, 'Ask about the LLC', id.matt); await line(dv, null, null, null, 'My own note on the LLC', id.agentnj); await line(dv, null, null, null, 'Framing is done', id.matt); await line(dv, 'facts', null, { town: 'Madeup' }, 'Town');
   await line(ls, null, null, null, 'The buyer has an LLC', id.matt); await line(ls, 'match', null, null, 'A listing\'s own line');
   const log = async w => (await as(w, 'select note from public.changes order by note nulls last')).map(r => r.note);
   const few = ['A listing\'s own line', 'Framing is done', 'Permits / zoning: Filled from Asana', 'The buyer has an LLC', 'Town'];
   check('an agent reads their own note, and no line of a hidden step', [await log('agentnj'), await log('shared')], [few.concat('My own note on the LLC').sort(), few]);
   check('an agent elsewhere, the development\'s lines only', await log('agentfl'), ['Framing is done', 'Permits / zoning: Filled from Asana', 'Town']);
-  const all = {}; for (const w of WIDE) all[w] = (await log(w)).length; check('everyone else reads every line', all, WIDE.reduce((a, w) => (a[w] = 11, a), {}));
+  const all = {}; for (const w of WIDE) all[w] = (await log(w)).length; check('everyone else reads every line', all, WIDE.reduce((a, w) => (a[w] = 14, a), {}));
 
   /* ---------- the copies of Asana ---------- */
-  await q("insert into public.asana_tasks (gid, project_gid, kind, name, section, dev_project_id) values ('L2', 'p', 'dev', 'Open LLC bank account', 'Purchase', $1), ('P1', 'p', 'post', 'A post', null, $1), ('X1', 'p', 'loose', 'Set up LLC', null, null)", [nj]);
+  await q("insert into public.asana_tasks (gid, project_gid, kind, name, section, dev_project_id) values ('L2', 'p', 'dev', 'Open LLC bank account', 'Purchase', $1), ('P1', 'p', 'post', 'A post', null, $1), ('G1', 'p', 'listing', 'A listing', null, null), ('X1', 'p', 'loose', 'Set up LLC', null, null)", [nj]);
+  await q(`update public.asana_tasks set fields = '{"Deal Side": "List Side"}' where gid = 'G1'`);
   const at = {}; for (const w of ['agentnj', 'shared', 'mktg', 'opsnj', 'admin']) at[w] = (await as(w, 'select gid from public.asana_tasks order by gid')).map(r => r.gid).join();
-  check('the copies of Asana\'s tasks: posts for the two, the rest as before', at, { agentnj: 'P1', shared: 'P1', mktg: 'L2,P1,X1', opsnj: 'L2,P1,X1', admin: 'L2,P1,X1' });
+  check('the copies of Asana\'s tasks: no development step for the two, the rest as before', at, { agentnj: 'P1', shared: 'G1,P1', mktg: 'G1,L2,P1,X1', opsnj: 'G1,L2,P1,X1', admin: 'G1,L2,P1,X1' });
   await q("insert into public.asana_writes (dev_project_id, task_gid, field, asana_field, value, asked_by, status) values ($1, 'L2', 'step', 'Open LLC bank account', '{}', 'x', 'done')", [nj]);
   await q("insert into public.asana_writes (property_id, task_gid, field, asana_field, value, asked_by, status) values ($1, 'Z9', 'step', 'Get the HUD', '{}', 'x', 'done')", [live]);
   const aw = {}; for (const w of ['agentnj', 'agentfl', 'shared', 'mktg', 'opsnj', 'matt', 'helper']) aw[w] = (await as(w, 'select task_gid g from public.asana_writes order by 1')).map(r => r.g).join();
@@ -193,15 +201,14 @@ const T = (gid, name, section, parentGid, more) => Object.assign({ gid, name, se
   check('what was seen is kept short', await as('matt', "select public.ask_dev('line', null, 'none', '{\"units\":2}'::jsonb, $1::jsonb) r", [JSON.stringify({ units: null, x: 'x'.repeat(10000) })]), 'bad value');
 
   /* ---------- the way back ---------- */
-  const state = async () => (await q("select (select json_agg(json_build_object('n', p.oid::regprocedure::text, 'b', replace(p.prosrc, chr(13), ''), 'a', p.proacl::text, 'c', p.proconfig, 'd', p.prosecdef) order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace = 'public'::regnamespace) f, (select json_agg(json_build_object('t', tablename, 'p', policyname, 'c', cmd, 'r', permissive, 'q', qual, 'w', with_check) order by tablename, policyname) from pg_policies) p, (select json_agg(viewname) from pg_views where schemaname = 'public') v"))[0];
-  const now = await state(); await db.exec(BACK); await db.exec(BACK); const back = await state();
-  const before = new PGlite(); await before.exec(STUBS);
-  for (const f of files.filter(f => f < FILE && f < '0004')) await before.exec(read(path.join(DIR, f)));
-  await before.query("insert into auth.users (email, email_confirmed_at) values ('matthew@" + D + "', now()), ('helper@" + D + "', now()), ('team@" + D + "', now()), ('tv@" + D + "', now())");
-  for (const f of files.filter(f => f < FILE && f >= '0004')) await before.exec(read(path.join(DIR, f)));
-  const was = (await before.query("select 1")).rows && await (async () => { const keep = db.query; const rows = (await before.query("select (select json_agg(json_build_object('n', p.oid::regprocedure::text, 'b', replace(p.prosrc, chr(13), ''), 'a', p.proacl::text, 'c', p.proconfig, 'd', p.prosecdef) order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace = 'public'::regnamespace) f, (select json_agg(json_build_object('t', tablename, 'p', policyname, 'c', cmd, 'r', permissive, 'q', qual, 'w', with_check) order by tablename, policyname) from pg_policies) p, (select json_agg(viewname) from pg_views where schemaname = 'public') v")).rows[0]; return keep && rows; })();
-  if (files[files.length - 1] === FILE) { const diff = k => was[k].filter((x, i) => JSON.stringify(x) !== JSON.stringify((back[k] || [])[i])).map(x => x.n || x.t + ' ' + x.p).slice(0, 5);
-    check('the undo, twice, puts every function and rule back word for word', [was.f.length === back.f.length, diff('f'), was.p.length === back.p.length, diff('p'), back.v], [true, [], true, [], was.v]); }
+  const state = async where => (await (where || db).query("select (select json_agg(json_build_object('n', p.oid::regprocedure::text, 'b', replace(p.prosrc, chr(13), ''), 'a', p.proacl::text, 'c', p.proconfig, 'd', p.prosecdef) order by p.oid::regprocedure::text) from pg_proc p where p.pronamespace = 'public'::regnamespace) f, (select json_agg(json_build_object('t', tablename, 'p', policyname, 'c', cmd, 'r', permissive, 'q', qual, 'w', with_check) order by tablename, policyname) from pg_policies) p, (select json_agg(viewname) from pg_views where schemaname = 'public') v")).rows[0];
+  const now = await state(); await db.exec(BACK); await db.exec(SQL);
+  const alone = new PGlite(); await alone.exec(STUBS);   // the files before this one, then this one on and off: whatever comes later
+  await alone.query("insert into auth.users (email, email_confirmed_at) values ('matthew@" + D + "', now()), ('helper@" + D + "', now()), ('team@" + D + "', now()), ('tv@" + D + "', now())");
+  for (const f of files.filter(f => f < FILE)) await alone.exec(read(path.join(DIR, f)));
+  const was = await state(alone); await alone.exec(SQL); await alone.exec(SQL); const on = await state(alone); await alone.exec(BACK); await alone.exec(BACK); const back = await state(alone);
+  const diff = k => was[k].filter((x, i) => JSON.stringify(x) !== JSON.stringify((back[k] || [])[i])).map(x => x.n || x.t + ' ' + x.p).slice(0, 5);
+  check('the undo, twice, puts every function and rule back word for word', [was.f.length === back.f.length, diff('f'), was.p.length === back.p.length, diff('p'), back.v, on.f.length > was.f.length], [true, [], true, [], was.v, true]);
   await db.exec(SQL); await db.exec(SQL); check('and it goes on again, twice', JSON.stringify(await state()) === JSON.stringify(now), true);
 
   console.log(pass + ' passed, ' + failures.length + ' failed'); failures.forEach(x => console.log('FAIL ' + x)); process.exit(failures.length ? 1 : 0);

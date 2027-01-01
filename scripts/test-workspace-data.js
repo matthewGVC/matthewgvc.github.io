@@ -980,4 +980,12 @@ if (failures.length) {
   failures.forEach(f => console.log('  FAIL ' + f));
   process.exit(1);
 }
+/* a building's unit Elliman has dropped: the recorded day, and never Active */
+{
+  const B = { id: 'b', facts: {} }, M = c => ({ list: [{ code: c, values: { lastSeen: '2026-12-04' } }] });
+  check('droppedOn: a building\'s unit, by M44 or M9; never a house\'s home, a buyer\'s side, or one with no line',
+    [W.droppedOn({ match: M('M44') }, B), W.droppedOn({ match: M('M9') }, B), W.droppedOn({ match: M('M44') }, { facts: { homes: 2 } }), W.droppedOn({ match: M('M44') }, { house_listing_id: 'x' }), W.droppedOn({ match: M('M44'), side: 'buy' }, B), W.droppedOn({ match: {} }, B), W.droppedOn({ match: M('M44') }, null)],
+    ['2026-12-04', '2026-12-04', null, null, null, null, null]);
+  check('stageShown: dropped while Live is Not on Elliman; any other stage is itself', [W.stageShown({ stage: 'Live', goneSince: '2026-12-04' }), W.stageShown({ stage: 'Live' }) === W.stageWord('Live'), W.stageShown({ stage: 'In contract', goneSince: '2026-12-04' }) === W.stageWord('In contract')], ['Not on Elliman', true, true]);
+}
 console.log(pass + ' passed');

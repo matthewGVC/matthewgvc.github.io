@@ -713,7 +713,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var dev = dv || (kind === 'dev' ? row : null);
     return (dev || kind !== 'listing' || !row.dev_project_id ? Promise.resolve(dev) : rest('/dev_projects?id=eq.' + encodeURIComponent(row.dev_project_id) + '&select=id,slug,label,house_listing_id,drive_folder,homes:facts->homes').then(function (d) { return d && d[0]; }))
       .then(function (d) {
-        state.gone = kind === 'listing' && !dv ? W.goneOf(row, d) : null;   // a building's unit Elliman has dropped, and the day it was last there
+        state.gone = kind === 'listing' && !dv ? W.droppedOn(row, d) : null;   // a building's unit Elliman has dropped, and the day it was last there
         state.parent = !dev && d && d.drive_folder ? { slug: d.slug, label: d.label || d.slug } : null;
         return d && W.homesOf(d) > 1 ? rest('/properties?dev_project_id=eq.' + encodeURIComponent(d.id) + '&select=id,slug,stage,side,core,dev_project_id,gone:asana->>gone').then(function (rows) { return { dev: d, rows: rows || [] }; }) : null;
       }).catch(function () { return null; });

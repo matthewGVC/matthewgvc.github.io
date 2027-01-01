@@ -9,7 +9,7 @@
      GVC_JP.units.withOff(units, rows, dev) → a unit whose listing here is Off market says so, whatever Elliman said last; Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
                                       has none). Each home that isn't on Elliman, while others are, says so in `off`: "Not on Elliman", or since when
                                       for one last seen there more than GONE_DAYS ago (the Errors check "Gone from Elliman" waits the same)
-                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.goneOf) is never for sale: "Not on Elliman", "Since 4 Dec"
+                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.droppedOn) is never for sale: "Not on Elliman", "Since 4 Dec"
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
                                       where they came from ('elliman' or 'workspace'). Its count line is
                                       the helper's nightly overview.units when there is one (N of TOTAL
@@ -71,7 +71,7 @@
       // our own unit: the recorded day, never one worked out from a read that may have failed
       var W = global.GVC_WS, mine = (rows || []).filter(function (r) { return r && r.match !== undefined && r.de_listing_id && r.de_listing_id === u.id && !W.isArchived(r); })[0];
       if (!mine || !W.isBuilding(dev)) return;
-      var on = W.goneOf(mine, dev), sale = u.word === 'For sale' || u.word === 'For rent';
+      var on = W.droppedOn(mine, dev), sale = u.word === 'For sale' || u.word === 'For rent';
       u.off = on ? (sale ? 'Since ' : 'Not on Elliman since ') + W.fmtDay(on) : '';
       if (on && sale) u.word = 'Not on Elliman';
     });

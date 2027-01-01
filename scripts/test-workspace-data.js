@@ -359,6 +359,8 @@ check('synced: hours', W.syncedAgo(evOk(ago(125)), { started_at: ago(130), ok: t
 check('synced: past a day names the day', /^Synced on [A-Z][a-z]{2} \d+ [A-Z][a-z]{2}$/.test(W.syncedAgo(null, { started_at: ago(3000), ok: true }, now).text), true);
 check('synced: the events check wins when it is newer', W.syncedAgo(evOk(ago(2)), { started_at: ago(30), ok: true }, now).text, 'Synced 2 min ago');
 check('synced: the 30-minute read wins when the events check is older', W.syncedAgo(evOk(ago(9)), { started_at: ago(3), ok: true }, now).text, 'Synced 3 min ago');
+check('synced: a feed that was started again is said, and stays green', (h => [h.state, h.text, h.why])(W.syncedAgo({ checked_at: ago(2), ok: true, detail: "0 tasks changed; Asana's change feed had stopped for NYC and was started again" }, null, now)), ['ok', 'Synced 2 min ago', "Asana's change feed had stopped for NYC and was started again."]);
+check('synced: an ordinary good check says nothing more', W.syncedAgo({ checked_at: ago(2), ok: true, detail: '1 task changed' }, null, now).why, null);
 const late = W.syncedAgo(evOk(ago(11)), { started_at: ago(400), ok: true }, now);
 check('synced: amber after 10 minutes', [late.state, late.text, /Is the PC on\?/.test(late.why)], ['amber', 'Synced 11 min ago', true]);
 check('synced: not amber at 10 minutes', W.syncedAgo(evOk(ago(10)), null, now).state, 'ok');
@@ -914,6 +916,12 @@ check('a one-house development that is a possible return keeps its house as its 
   check('comingUp: every date in the next 14 days, soonest first; later and undated ones left out',
     up.soon.map(l => [l.job.name, l.label, l.on]), [['B', 'Board interview', '2026-12-16'], ['Dev soon', 'Permits', '2026-12-20'], ['B', 'Contract closing', '2026-12-22']]);
   check('comingUp: the last day of the window counts', W.comingUp([J({ name: 'E', dates: [d('ccOn', '2026-12-28')] })], T, 14).soon.length, 1);
+  const pj = (stage, type) => J({ name: 'P', type: type || 'pitch', stage, pitchedOn: '2026-12-18', dates: [d('pitchedOn', '2026-12-18')] });
+  check('comingUp: an open pitch still to come is among them', W.comingUp([pj('Pitch')], T, 14).soon.map(l => [l.job.name, l.label, l.on]), [['P', 'Pitch', '2026-12-18']]);
+  check('comingUp: one lost, won or archived is not', W.comingUp([pj('Not won'), pj('Archived', 'listing'), pj('Prep', 'listing')], T, 14).soon, []);
+  check('comingUp: nor one already held, or further off', W.comingUp([J({ name: 'P', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2026-12-01')] }), J({ name: 'Q', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2027-02-01')] })], T, 14).soon, []);
+  check('a pitch in words: on the card with its weekday, on its row without', [W.aheadWords('Pitch', '2026-12-18', T, true), W.dateLine(pj('Pitch'), T, 14)], ['Pitch Fri 18 Dec', { text: 'Pitch 18 Dec', tone: 'soon' }]);
+  check('a pitch today', W.keyDate(J({ type: 'pitch', stage: 'Pitch', pitchedOn: T, dates: [d('pitchedOn', T)] }), T).text, 'Pitch today');
   check('comingUp: nothing in, nothing out', W.comingUp([], T), { late: [], devLate: [], soon: [] });
   check('fmtWeekday', W.fmtWeekday('2026-12-17'), 'Thu 17 Dec');
 

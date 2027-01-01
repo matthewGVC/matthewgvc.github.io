@@ -209,7 +209,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/42-owner-linked.png', fullPage: true });
     check('no page errors in any of it', o.errs, []); await o.ctx.close();
 
-    /* ---------- an ops manager and an admin: the nine facts, and nothing that is the owner's (0075) ---------- */
+    /* ---------- an ops manager and an admin: the nine facts, and nothing that is the owner's (0076) ---------- */
     const JAMES = { name: 'James', role: 'ops', markets: ['NJ', 'FL'] }, buttons = x => x.page.evaluate(() => [document.querySelectorAll('[data-edit]').length, document.querySelectorAll('#dfStatus, [data-kind], [data-fact="asana"]').length]);
     for (const [who, row, want] of [[JAMES, ROW, [9, 0]], [{ name: 'Jon', role: 'admin' }, ROW, [9, 0]], [{ name: 'K', role: 'ops', markets: ['FL'] }, HOUSE, [0, 0]], [{ name: 'S', role: 'marketing' }, ROW, [0, 0]], [{ name: 'A', role: 'team', markets: ['FL'] }, ROW, [0, 0]]]) {
       o = await open(browser, { row, canEdit: false, who, slim: who.role === 'team' }); check('who may change them: ' + who.role + ' on ' + row.market, await buttons(o), want); await o.ctx.close();

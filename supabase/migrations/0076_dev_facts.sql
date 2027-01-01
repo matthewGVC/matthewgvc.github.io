@@ -1,5 +1,5 @@
 -- ============================================================
--- 0075: A DEVELOPMENT'S FACTS, CHANGED BY THE PEOPLE WHO RUN IT (Matt, 2026-12-31: "We should be able to work ENTIRELY end to end in the workspace")
+-- 0076: A DEVELOPMENT'S FACTS, CHANGED BY THE PEOPLE WHO RUN IT (Matt, 2026-12-31: "We should be able to work ENTIRELY end to end in the workspace")
 --
 --   save_dev_fact(development, fact, value, seen)   one of the nine facts on its Facts card: the owner, admins, and an ops manager in their
 --      own markets. `seen` is what the person had in front of them: if the fact has changed since, nothing is saved ('changed').
@@ -7,13 +7,13 @@
 --   What it is (House or Building), its status, its Asana project, its pipeline lines and how many homes stay the owner's: save_job, link_dev_project.
 --   guard_dev_project_facts (0035) and guard_member_writes (0058) let that one function through, for that one row, and are otherwise word for word as they were.
 --
--- Safe to run more than once. The way back is supabase/undo/0075_undo.sql, once the pages are back on the older code.
+-- Safe to run more than once. The way back is supabase/undo/0076_undo.sql, once the pages are back on the older code.
 -- ============================================================
 create or replace function public.guard_dev_project_facts() returns trigger
 language plpgsql set search_path = public as $$
 begin
   if auth.uid() is null or public.member_role() in ('owner', 'helper') then return new; end if;
-  -- 0075: save_dev_fact, which has judged who, which fact and the value: the facts and nothing else
+  -- 0076: save_dev_fact, which has judged who, which fact and the value: the facts and nothing else
   if tg_op = 'UPDATE' and current_setting('gvc.dev_fact', true) = new.id::text
      and (to_jsonb(new) - 'facts' - 'updated_at' - 'updated_by' - 'version') = (to_jsonb(old) - 'facts' - 'updated_at' - 'updated_by' - 'version') then return new; end if;
   if tg_op = 'UPDATE'
@@ -41,7 +41,7 @@ begin
   elsif tg_table_name = 'dev_projects' then
     if v_role in ('admin', 'marketing') then v_may := array['match', 'drive_folder', 'folder_state'];
     elsif v_role = 'ops' then v_may := array['match']; end if;   -- they see every state's developments on Errors, with Dismiss
-    if v_role in ('admin', 'ops') and current_setting('gvc.dev_fact', true) = v_id then v_may := array['facts']; end if;   -- 0075: save_dev_fact
+    if v_role in ('admin', 'ops') and current_setting('gvc.dev_fact', true) = v_id then v_may := array['facts']; end if;   -- 0076: save_dev_fact
   else   -- the copies of Asana's tasks and Elliman's listings: which job one belongs to, or that it isn't ours
     if v_role in ('admin', 'ops') then v_may := array['property_id', 'ignored'];
     elsif v_role = 'marketing' then v_may := array['ignored']; end if;

@@ -75,7 +75,7 @@
                                                  ops manager to their own markets (the page asks mayEdit(job) too); behind a switch
      startDev     owner, admin, ops              start a development, or have its Asana project made, an ops manager in their own markets only: may_start_dev()
                                                  (0054); behind a switch, and only where markets.js names a usual kind (usualDev)
-     editDevFacts owner, admin, ops              change one of a development's nine facts, an ops manager in their own markets only: save_dev_fact() (0075). What it
+     editDevFacts owner, admin, ops              change one of a development's nine facts, an ops manager in their own markets only: save_dev_fact() (0076). What it
                                                  is, its status and its Asana project stay editJob's
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
@@ -120,7 +120,7 @@
     startDev: EDITORS,
     /* 0070: a finished step ticked in Asana (and a tick taken back), an ops manager in their own markets */
     tickSteps: EDITORS,
-    /* 0075: a development's own facts, an ops manager in their own markets */
+    /* 0076: a development's own facts, an ops manager in their own markets */
     editDevFacts: EDITORS,
     /* R5: the private deal tables (0040) */
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],

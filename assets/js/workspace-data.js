@@ -885,7 +885,9 @@
     if (failed) return { state: 'red', text: good ? words : 'Sync failed', why: failed.why || 'No reason was recorded.' };
     if (!good) return { state: 'never', text: words, why: null };
     if (now - good > 10 * 60e3) return { state: 'amber', text: words, why: 'Nothing has checked Asana for over 10 minutes. Is the PC on?' };
-    return { state: 'ok', text: words, why: null };
+    // the one-minute check restarted Asana's change feed in the last hour (helper/asana-events.js): said behind the green words
+    var said = /; (Asana's change feed had stopped .*)$/.exec((state && state.ok && state.detail) || '');
+    return { state: 'ok', text: words, why: said ? said[1] + '.' : null };
   }
   /* the pill and the Overview's card: the new words once sync_state can be read, today's until then (before 0026) */
   function asanaStatus(state, run, now) {
@@ -1022,12 +1024,13 @@
      closingDate(job, today) → the same shape for a sale in a deal: its contract closing, due or was due, else "No closing date".
      An exclusive's end ahead only counts inside 60 days. A Closing Date
      ahead of today is a data error (M33), never a plan. */
+  // a pitch's own date counts while it is an open pitch: a date still to come is a meeting to get ready for
   var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
   function addDays(s, n) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
   function inDeal(j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }
   function aheadDates(j, today) {
     return (j.dates || []).filter(function (d) {
-      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
+      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && (!KEY_SKIP[d.key] || (d.key === 'pitchedOn' && j.type === 'pitch' && j.stage === 'Pitch')) && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }

@@ -46,7 +46,7 @@
     EF.set({ rows: got.rows, sw: got.sw, me: ctx.me, sees: o.sees, esc: ctx.esc, today: today, reload: function () { got = null; o.reload(); }, redraw: paint, rowOf: function (id) { return id === row.id ? row : null; } });
     host.onclick = function (e) {
       var b = e.target.closest('button'), li = $('askCard'); if (!b || !li) return;
-      if (b.id === 'askNo') { var t = $('stageAskBtn'); if (t) t.click(); return; }
+      if (b.id === 'askNo') { e.stopPropagation(); if (JP.stageAsk) JP.stageAsk.ended(); return; }   // (stopped here: the page's own click closes a sheet pressed outside of)
       EF.click(b, li, it);
     };
     paint(); EF.after();

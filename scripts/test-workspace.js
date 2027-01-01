@@ -3238,6 +3238,23 @@ function part(n) {
       }
       await t.ctx.close();
     }
+    for (const [n, word] of [[5, 'Pitch '], [-5, 'Pitched ']]) {
+      const T = HR('', {}); T.properties[0].stage = 'Pitch'; T.properties[0].milestones = { pitchedOn: { on: plus(n), planned: n > 0 } };
+      t = await open(browser, { path: '/workspace/jobs/', rows: T, members: [OWN], viewport: PH, folded: true }); p = t.page;
+      await p.click('#grps button[data-v="pitch"]');
+      const day = await p.evaluate(s => window.GVC_WS.fmtDay(s), plus(n)), said = await p.$eval('#list .rs[href*="100-example"]', e => e.textContent);
+      check('phone Resell: a pitch ' + (n > 0 ? 'still to come is not called pitched' : 'gone by says pitched'), said.includes(word + day), true);
+      await t.ctx.close();
+    }
+    for (const v of [{ width: 1280, height: 900 }, PH]) for (const [n, stage, there] of [[5, 'Pitch', true], [-5, 'Pitch', false], [5, 'Archived', false]]) {
+      const T = HR('', {}); T.properties[0].stage = stage; T.properties[0].milestones = { pitchedOn: { on: plus(n), planned: n > 0 } };
+      t = await open(browser, { path: '/workspace/', rows: T, members: [OWN], viewport: v, folded: true }); p = t.page;
+      const say = await p.evaluate(s => window.GVC_WS.fmtWeekday(s), plus(n));
+      const up = (await p.$$eval('#up a[href*="100-example"]', e => e.map(x => [x.textContent.replace(/\s+/g, ' '), x.querySelector('.ph') ? x.querySelector('.ph').className : ''])));
+      check('Next two weeks at ' + v.width + ': ' + (there ? 'an open pitch still to come' : stage === 'Pitch' ? 'a pitch already held is not there' : 'an archived pitch is not there'),
+        there ? [up.length, up[0] && /100 Example/.test(up[0][0]) && /Pitch/.test(up[0][0]) && up[0][0].includes(say), v === PH || /ph-presentation-chart/.test(up[0][1])] : up.length, there ? [1, true, true] : 0);
+      await t.ctx.close();
+    }
     t = await open(browser, { path: '/workspace/jobs/', rows: HR('M34', { ccOn: plus(-5) }), members: [OWN], viewport: PH, folded: true }); p = t.page;
     await p.click('#grps button[data-v="contract"]');
     check('phone Resell: a deal says which stage it is at', await p.$$eval('#list .rs[href*="100-example"] .rs-b > small', e => e.map(x => x.textContent.split(',')[0])), ['In contract']);

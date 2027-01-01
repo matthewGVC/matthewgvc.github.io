@@ -145,7 +145,7 @@ async function prove(o) {
 /* the command line; deps are a test's stand-ins */
 async function main(argv, deps) {
   if ((argv || []).length) throw new Error('This proof runs on the test listing only and takes nothing else.\n' + USAGE);
-  const d = deps || {}, call = d.call || AW.stageCaller(require('./config.js').loadConfig());
+  const d = deps || {}, cfg = d.call ? null : require('./config.js').loadConfig(), call = d.call || require('./notices.js').proof(AW.stageCaller(cfg), cfg, 'a proof by hand');
   return prove({ call, helperUp: d.helperUp || (() => require('./backfill.js').helperAnswering()), say: d.say, sleep: d.sleep, now: d.now });
 }
 

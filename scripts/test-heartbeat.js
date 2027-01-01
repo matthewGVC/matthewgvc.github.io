@@ -17,6 +17,15 @@ const setup = o => {
 };
 
 (async () => {
+  {   // the stop at 50 emails or notices in an hour (0076): Matt is emailed once
+    const row = { id: 7, job: 'the name fix', stop: true, told_at: null, cleared_at: null }, told = [], s = setup();
+    const client = { upsert: async () => {}, select: async () => [Object.assign({}, row)], rpc: async (f, a) => { if (f !== 'told_stop') throw new Error('no such function'); told.push(a.p_id); return true; } };
+    const b = H.createHeartbeat({ home: s.home, now: () => s.x.t, log: () => {}, fetch: async () => { throw new Error('offline'); }, mail: { ready: () => true, send: async m => { s.sent.push(m); } }, client });
+    await b.beat({}); s.x.t += 11 * MIN; await b.beat({});
+    check('automatic changes stopped: one email, to Matt alone, naming the job and the way on', [s.sent.map(m => [m.to, m.subject]), /the name fix/.test(s.sent[0].html) && /Start them again/.test(s.sent[0].html), told[0]], [[[SENDER, 'Workspace: automatic changes have stopped']], true, 7]);
+    row.id = 8; s.x.t += 11 * MIN; await b.beat({}); check('a second stop is its own email', s.sent.length, 2);
+    row.cleared_at = 'x'; row.id = 9; s.x.t += 11 * MIN; await b.beat({}); check('one Matt has cleared is not', s.sent.length, 2);
+  }
   {
     const s = setup(), h = s.make();
     await h.beat({}); check('the first beat: a row, no email', [s.rows, s.sent.length], [[['sync_state', 'heartbeat', true, 'running']], 0]);

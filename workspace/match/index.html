@@ -168,6 +168,7 @@
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
+  <div id="stopNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></div>
   <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="goneWrap"></div><div id="leadWrap"></div>
     <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
     <section class="card" id="leadDoors" aria-labelledby="ld-h" data-collapse="off" hidden></section>
@@ -551,7 +552,7 @@
   }
 
   // the owner's one line when the desktop app's questions to Claude were stopped in the last day
-  function usageNote() { GVC_USAGE.show($('usageNote'), { can: !!data && data.sees.can('seeUsage'), call: P.call }); }
+  function usageNote() { var o = { can: !!data && data.sees.can('seeUsage'), call: P.call }; GVC_USAGE.show($('usageNote'), o); GVC_USAGE.stopped($('stopNote'), o); }
 
   /* ---------- where leads come from (stage 11d) ----------
      M41 "Leads gone quiet" and M42 "Leads from somewhere new" are drawn here, as M40 is, from the counts the desktop app stores: never when the

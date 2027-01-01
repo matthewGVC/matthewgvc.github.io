@@ -174,7 +174,8 @@ function world(rows, o) {
     }
     throw new Error('not a call this may make: ' + method + ' ' + p);
   };
-  w.db = {
+  w.taken = []; w.db = {
+    rpc: async (f, a) => { if (w.stopped) return { ok: false, stopped: true }; w.taken.push(a.p_n); return { ok: true, stopped: false }; },
     select: async (table, match, cols, opt) => { if (table === 'places') return copy(o.places || []); const from = { properties: w.rows, asana_writes: w.writes, changes: w.past }[table];
       if (!from) throw new Error('not a table this may read: ' + table);
       if (!cols || cols === '*' || (table !== 'properties' && !Object.keys(match || {}).length)) throw new Error('a whole ' + table + ' is never read');
@@ -452,7 +453,16 @@ const ready = async (rows, o) => { const w = world(rows.concat(TEST()), o); w.pr
     fs.writeFileSync(path.join(w.dir, 'zip-fill-written.json'), '{'); check('a damaged list', /cannot be read/.test((await w.go(FNO)).err), true);
     fs.renameSync(path.join(w.dir, 'gone'), path.join(w.dir, 'zip-fill-written.json'));
     fs.appendFileSync(path.join(w.dir, w.logs(/^zip-fill-log/)[0]), '{"event":"wri'); check('a log line that cannot be read stops it', /cannot be read/.test((await w.go(FNO)).err), true);
-    const b = await ready(many(120)); r = await b.go(FNO); await b.go('pass NYC open'); r = await b.go('rest NYC open');
+    {   // never more than 50 people told at once (notices.js): every task here is followed by one, or by thirty
+      const c = await ready(many(60)); await c.go(FNO); await c.go('pass NYC open'); c.taken.length = 0; r = await c.go('rest NYC open');
+      check('rest sends what 50 people follow, counts it once, and says more wait', [r.err, c.puts.length, c.taken, /5 more wait/.test(r.out)], [null, 55, [50], true]);
+      r = await c.go('rest NYC open'); check('  and the next run sends the rest', [r.err, c.puts.length, c.taken], [null, 60, [50, 5]]);
+      c.stopped = true; const n = c.puts.length, ul = 'undo ' + c.logs(/^zip-fill-log/)[0]; r = await c.go(ul);
+      check('stopped: undo sends nothing, and the pass still stands', [/Matt starts them again/.test(r.err), c.puts.length, c.events().some(x => x.event === 'unpass')], [true, n, false]);
+      const big = await ready(many(1)); big.tasks[big.rows[0].asana_gid].followers = Array.from({ length: 51 }, (_, i) => ({ gid: 'f' + i, name: 'N' + i })); r = await big.go(FNO);
+      check('one task with 51 followers is refused, in words, and nobody else is stopped', [/tell 51 people at once, and the limit is 50/.test(r.err), big.puts.length, big.taken], [true, 0, []]);
+    }
+    const b = await ready(many(120)); b.rows.forEach(x => { if (b.tasks[x.asana_gid]) b.tasks[x.asana_gid].followers = []; }); r = await b.go(FNO); await b.go('pass NYC open'); r = await b.go('rest NYC open');
     check('rest stops at the hundredth, with every one read again', [/used up/.test(r.err), b.puts.length, b.events().filter(x => x.event === 'checked').length], [true, 100, 100]);
     b.t += 864e5; r = await b.go('rest NYC open'); check('a plan over a day old is refused', [/over a day old/.test(r.err), b.puts.length], [true, 100]);
     b.rows.forEach(x => { if (b.tasks[x.asana_gid]) x.asana.fields[ZIP] = b.zip(x.asana_gid); }); await b.go('plan'); r = await b.go('rest NYC open'); check('the next day, on a new plan, the last of them', [r.err, b.puts.length], [null, 120]);

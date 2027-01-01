@@ -1,0 +1,166 @@
+/* helper/notices.js: NEVER MORE THAN 50 EMAILS OR NOTICES AT ONCE (Matt, 2026-12-31; database part 0076).
+
+   Every write to Asana (asana-write.js asanaCall) and every email to anyone but Matt (mail/gmail.js) asks a `tells` first, and is refused when it has none.
+   A `tells` is (request, read) → resolves when it may go, or throws with `notSent: true`: nothing has been sent, so nobody reads it as "it may have landed".
+
+     press(what, { times, extra })   a person's own press. Never waits for the hour. The first write counts the whole press, people x times + extra, and one
+                                     that could tell more than 50 is refused in words the page shows. A write beyond `times` is counted on top
+     app(db, job, { times, extra })  the app's own work: taken from the hour before each write, or before the first of `times`. Refused or unanswered:
+                                     `held: true`, and the work waits. proof(call, cfg, job) is the same for a *-prove.js file, its whole run at once
+     fit(read, items, { times, extra })   the first items that together could tell 50 at most → { part, counts, left, unread } (items: [{ gid }])
+     chunk(db, job, counts, own)     a script's next part, or several of the app's tasks: { gid: people x writes } is taken whole, once → { n, tells },
+                                     { held: true }, or { tooMany: n } when it is over 50 by itself: nothing is asked then, so the app's own work
+                                     goes on. With `own` it is the app's own work, and too many is a stop like any other
+     paid(id) / folder(db, id)       the folder the nightly scan asks for: taken before it is queued, then its one write goes; one not taken is counted then
+     people(read, gid)               a task's followers, tried twice; 0 when the task is gone; null when it can't be read
+     holding(db)                     true while the app's own work is stopped, looked at once a minute
+
+   How many: the task's followers, the most a change could tell. Nobody has proved which changes make Asana tell a follower. A project's: its members.
+   A date moved on a step adds the followers of the steps waiting on it. STEPS is added where Asana's own rules make a checklist for others.
+   EXCEPT is the one exception, a development's template, copied in one press: change it here and nowhere else.
+   Presses and emails go to the app's log, never to the database, and no name is ever written down. */
+'use strict';
+
+const LIMIT = 50;
+const STEPS = 20;                                   // the longest checklist one of Asana's rules was seen to add (New York, In Prep to List)
+const EXCEPT = { 'start a development': true };     // false: that press is refused like any other over the limit
+const EXCEPT_MOST = 156;                            // the most one copy of a template could tell, counted from four developments
+const LOOK_MS = 60000;
+
+const log = m => console.log(new Date().toISOString() + ' notices: ' + m);
+const refuse = (said, more) => Object.assign(new Error(said), { said, notSent: true }, more || {});
+// `said` is the short form a row keeps ("Asana could not be updated: " goes before it); the message is the whole sentence
+const tooMany = n => Object.assign(new Error('That would tell ' + n + ' people at once, and the limit is ' + LIMIT + '. Nothing was sent.'), { said: 'that would tell ' + n + ' people at once, and the limit is ' + LIMIT, notSent: true });
+const HELD = () => refuse('Automatic changes are waiting: more than ' + LIMIT + ' people could have been told in an hour', { held: true });
+const NOBODY = () => refuse('Nobody said who is asking for this, so nothing was sent');
+
+async function twice(read, path) {
+  for (let i = 0; ; i++) {
+    try { return await read(path); } catch (e) { if (e && e.status === 404) return null; if (i) throw e; }
+  }
+}
+async function people(read, gid) {
+  try {
+    const t = await twice(read, '/tasks/' + encodeURIComponent(gid) + '?opt_fields=followers.gid');
+    return t === null ? 0 : t && Array.isArray(t.followers) ? t.followers.length : null;
+  } catch (e) { return null; }
+}
+
+/* who a request could tell: { gid?, n } with n null when it can't be read; throws for a kind of write it doesn't know */
+async function told(req, read) {
+  if (typeof req.emails === 'number') return { gid: 'emails', n: req.emails };
+  const path = String(req.path).split('?')[0], data = (req.body && req.body.data) || {};
+  let m;
+  if (path === '/tasks') return { gid: 'new', n: 0 };
+  if ((m = /^\/sections\/[^/]+\/addTask$/.exec(path)) && data.task) return { gid: String(data.task), n: await people(read, data.task) };
+  if ((m = /^\/projects\/([^/]+)$/.exec(path))) {
+    try { const p = await twice(read, '/projects/' + m[1] + '?opt_fields=members.gid'); return { gid: m[1], n: p === null ? 0 : p && Array.isArray(p.members) ? p.members.length : null }; }
+    catch (e) { return { gid: m[1], n: null }; }
+  }
+  if ((m = /^\/tasks\/([^/]+)(\/(stories|addProject))?$/.exec(path))) {
+    const gid = decodeURIComponent(m[1]);
+    let n = await people(read, gid);
+    if (n !== null && !m[2] && ('due_on' in data || 'start_on' in data)) {   // Asana may move the steps that wait on it
+      try { const w = (await twice(read, '/tasks/' + m[1] + '/dependents?limit=100&opt_fields=followers.gid')) || []; n += w.reduce((s, t) => s + ((t && t.followers) || []).length, 0); }
+      catch (e) { n = null; }
+    }
+    return { gid, n };
+  }
+  throw refuse('The app doesn\'t know who that change could tell, so nothing was sent');
+}
+
+/* why a template may not be copied now, or null */
+const refusedPress = what => (EXCEPT[what] ? null : tooMany(EXCEPT_MOST));
+
+function press(what, o) {
+  const times = (o && o.times) || 1, extra = (o && o.extra) || 0;
+  let left = 0, sum = 0;
+  return async (req, read) => {
+    if (/^\/project_templates\/\d+\/instantiateProject/.test(String(req.path))) {
+      if (!Object.prototype.hasOwnProperty.call(EXCEPT, what)) throw NOBODY();
+      if (refusedPress(what)) throw refusedPress(what);
+      log('a press, ' + what + ': up to ' + EXCEPT_MOST + ' (the one exception)');
+      return;
+    }
+    if (left > 0) { left--; return; }
+    const t = await told(req, read), n = (t.n || 0) * (sum ? 1 : times) + (sum ? 0 : extra);
+    if (sum + n > LIMIT) { log('a press, ' + what + ': refused, up to ' + (sum + n)); throw tooMany(sum + n); }
+    if (!sum) left = times - 1;
+    sum += n;
+    log('a press, ' + what + ': up to ' + sum + (t.n === null ? ' (its followers couldn\'t be read)' : ''));
+  };
+}
+
+const state = { held: false, looked: 0 };
+/* asked before the app's own work is sent → true, or false when it waits. No answer from the database counts as waiting */
+async function take(db, job, n) {
+  let r = null;
+  try { r = await db.rpc('take_notices', { p_job: job, p_n: n }); } catch (e) { log(job + ' waits: the count could not be reached (' + e.message + ')'); }
+  if (r && r.ok === true) { if (n) log(job + ': up to ' + n); return true; }
+  if (r && !state.held) log('STOPPED at ' + job + ', which could tell ' + n + ' more: over ' + LIMIT + ' in an hour. Automatic changes wait until Matt starts them again on the Errors page');
+  if (r) { state.held = true; state.looked = Date.now(); }
+  return false;
+}
+/* the newest stop nobody has cleared, or null */
+async function openStop(db) {
+  const s = ((await db.select('notices', { stop: true }, 'id,at,job,n,told_at,cleared_at', { order: 'id.desc', limit: 1 })) || [])[0];
+  return s && !s.cleared_at ? s : null;
+}
+async function holding(db, now) {
+  const t = now || Date.now();
+  if (!state.held || Math.abs(t - state.looked) < LOOK_MS) return state.held;
+  state.looked = t;
+  try { state.held = !!(await openStop(db)); if (!state.held) log('started again'); } catch (e) { /* it stays as it was */ }
+  return state.held;
+}
+
+function app(db, job, o) {
+  const times = (o && o.times) || 1, extra = (o && o.extra) || 0;
+  let left = 0;
+  return async (req, read) => {
+    if (left > 0) { left--; return; }
+    const t = await told(req, read);
+    if (t.n === null) { log(job + ' waits: the followers could not be read'); throw HELD(); }
+    if (!(await take(db, job, t.n * times + extra))) throw HELD();
+    left = times - 1;
+  };
+}
+const proof = (call, cfg, job) => telling(call, app(require('./supabase.js').createClient(cfg), job, { times: 8, extra: STEPS }));
+
+async function fit(read, items, o) {
+  const times = (o && o.times) || 1, extra = (o && o.extra) || 0, counts = {}, part = [];
+  let sum = 0;
+  for (const x of items) {
+    const n = await people(read, x.gid);
+    if (n === null) return { part, counts, left: items.length - part.length, unread: true };
+    const more = n * times + extra;
+    if (part.length && sum + more > LIMIT) break;
+    counts[x.gid] = (counts[x.gid] || 0) + more; sum += more; part.push(x);
+  }
+  return { part, counts, left: items.length - part.length, unread: false };
+}
+
+async function chunk(db, job, counts, own) {
+  const left = Object.assign({}, counts), n = Object.keys(left).reduce((s, k) => s + left[k], 0);
+  if (!Number.isInteger(n) || n < 0) return { held: true };
+  if (n > LIMIT && !own) { log(job + ': refused, up to ' + n + ' in one go'); return { tooMany: n }; }
+  if (!(await take(db, job, n))) return { held: true };
+  return { n, tells: async (req, read) => {
+    const t = await told(req, read);
+    if (!(t.gid in left)) throw refuse('That one wasn\'t counted, so nothing was sent');
+    if (t.n === null || t.n > left[t.gid]) throw refuse('More people could be told than were counted, so nothing was sent');
+    left[t.gid] -= t.n;
+  } };
+}
+
+const bought = new Set();
+const paid = id => { bought.add(String(id)); };
+const folder = (db, id) => (bought.delete(String(id)) ? press('a folder the nightly scan asked for') : app(db, 'a folder the nightly scan asked for'));
+
+/* a read of Asana for a job that has none of its own, or null with no token */
+const reader = cfg => { const call = require('./asana-write.js').folderCaller(cfg); return call && (p => call('GET', p)); };
+
+/* the same call with a `tells`; a test's plain function goes as it is */
+const telling = (call, t) => (call && typeof call.telling === 'function' ? call.telling(t) : call);
+
+module.exports = { LIMIT, STEPS, EXCEPT, EXCEPT_MOST, press, refusedPress, app, proof, fit, chunk, paid, folder, people, told, reader, take, holding, openStop, telling, NOBODY, state };

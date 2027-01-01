@@ -88,6 +88,22 @@ const BOTH = (a, b) => ({ stageFromStatus: a, stageFromSection: b });
     check('the app: a saved fact goes to Asana, then its task is read again by itself', [r, sent.length, reads, w.status], [{ done: 1, failed: 0 }, 1, [['events', ['77']]], 'done']);
     await jobs.asanaWrite();
     check('the app: and once only', reads.length, 1);
+    /* stopped at 50 people in an hour (notices.js): a person's save goes on, the app's own tick goes back in the queue and waits */
+    {
+      const NT = require('../helper/notices.js'), A2 = require('../helper/asana-write.js'); let calls = 0;
+      const d2 = Object.assign({}, db, { rpc: async () => { calls++; return { ok: false, stopped: true }; }, select: async (t, m, c, o) => (t === 'notices' ? [{ id: 1, stop: true, cleared_at: null }] : db.select(t, m, c, o)) });
+      w.status = 'waiting'; w.asked_by = null; const n = sent.length;
+      require('fs').writeFileSync(require('path').join(home, 'fix-write.json'), JSON.stringify({ on: true, markets: ['NYC'], steps: true }));
+      T.asana_writes.push({ id: 's1', property_id: 'p1', task_gid: '77', field: 'step', asana_field: 'Create New Folder in Teams Files', value: { done: true }, status: 'waiting', asked_at: new Date(Date.now() - 3 * 86400000).toISOString() });
+      task.name = 'Create New Folder in Teams Files'; task.completed = false; task.resource_subtype = 'default_task'; task.num_subtasks = 0; task.parent = { gid: '77' };
+      NT.state.held = false;
+      const go = () => A2.writeWaiting({ db: d2, cfg: { asanaToken: 'tok', home, asana: { listings: { NYC: 'NY' } } }, fetch });
+      await go();
+      check('stopped: a person\'s save, with no name on it, still goes', [w.status, sent.length - n], ['done', 1]);
+      const step = T.asana_writes[1];
+      check('stopped: the app\'s own tick waits as it was, three days old and never failed', [step.status, step.error || null], ['waiting', null]);
+      T.asana_writes.pop(); NT.state.held = false;
+    }
     /* the reading back is never why a write fails */
     const AW = require('../helper/asana-write.js');
     Object.assign(w, { status: 'waiting', value: 6 });

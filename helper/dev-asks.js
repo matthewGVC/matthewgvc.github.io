@@ -26,6 +26,7 @@ const fs = require('fs'), path = require('path');
 const D = require('../assets/js/dev-asks.js');
 const MAP = require('../assets/js/asana-map.js');
 const { readCount, writeCount } = require('./asana-write.js');
+const NT = require('./notices.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
 const MK = require('../assets/js/markets.js');
 
@@ -49,10 +50,13 @@ const refused = e => !!e && e.status >= 400 && e.status < 500;
 const whyRefused = e => (e.status === 401 || e.status === 403 ? S.refused : e.status === 404 ? S.gone : e.status === 429 ? S.busy : S.no);
 
 function createWriter(o) {
-  const { db, call, post, list } = o, on = o.on || ON, clock = o.now || (() => new Date()), iso = () => clock().toISOString();
+  const { db, list } = o, on = o.on || ON, clock = o.now || (() => new Date()), iso = () => clock().toISOString();
   const sleep = o.sleep || (n => new Promise(r => setTimeout(r, n))), log = o.log || (() => {});
   const mine = new Set();   // the asks this copy is working right now
   let running = null, again = false, said = null, saidAt = -Infinity;
+  // each ask is one person's press, counted whole before its first write (notices.js); the asks are worked one after another
+  let asking = null;
+  const tells = (req, read) => asking(req, read), call = NT.telling(o.call, tells), post = NT.telling(o.post, tells);
 
   const isOff = () => fs.existsSync(path.join(o.home, OFF_FILE));
   const word = () => (isOff() ? 'off' : D.switchWord(on));
@@ -79,7 +83,7 @@ function createWriter(o) {
     try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
     catch (e) { back(); throw stop(S.away); }
     try { return await request(); }
-    catch (e) { if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
+    catch (e) { if (refused(e)) { back(); throw stop(whyRefused(e)); } if (e && e.notSent) { back(); throw stop(e.message); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
   }
 
   async function devOf(a) {
@@ -389,6 +393,7 @@ function createWriter(o) {
   async function work(a) {
     if (!DO[a.kind]) return failed(a, S.dark);
     let result;
+    asking = NT.press('a development\'s ' + a.kind, { times: a.kind === 'house' || a.kind === 'line' ? 2 : 1, extra: a.kind === 'dates' || a.kind === 'line' ? 0 : NT.STEPS });
     try { result = await DO[a.kind](a); }
     catch (e) {
       if (!e.say) log('dev asks: ' + a.kind + ' stopped: ' + e.message);

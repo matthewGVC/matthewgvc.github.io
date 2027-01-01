@@ -234,6 +234,7 @@ seen it, read it before you change or explain that feature, and keep it current 
 - `deals-and-cheat-sheet.md`: the Cheat Sheet, sellers, deal records, the track record and its map
 - `weekly-emails.md`: the team's Sunday emails, built and switched off
 - `team-website.md`: the listings on the team's public website, updated each day at 9:30 AM New York time
+- `fifty-stop.md`: never more than 50 emails or Asana notices at once, and what every new write to Asana or email must say first
 - `showsheet.md`: the Showsheet Generator, the most asked-for change
 
 Always true, whichever file you are in: nothing is written to Follow Up Boss or to the calendar; Asana stays the master of which listings exist, their stage and

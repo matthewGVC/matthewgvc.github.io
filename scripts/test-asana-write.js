@@ -8,6 +8,11 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-asana-write-'));
 process.env.GVC_HELPER_HOME = HOME;
 const AW = require('../helper/asana-write.js');
+// who a write could tell is counted first (helper/notices.js, tested in test-notices.js): here every task is followed by nobody, and that read isn't listed
+const nobody = f => async (u, i) => (i && i.method === 'GET' && /\?opt_fields=followers\.gid$/.test(u) ? { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: { followers: [] } }) } : f(u, i));
+const write0 = AW.writeWaiting, call0 = AW.asanaCall;
+AW.writeWaiting = o => write0(o && o.fetch ? Object.assign({}, o, { fetch: nobody(o.fetch) }) : o);
+AW.asanaCall = o => call0(Object.assign({ tells: async () => {} }, o, { fetch: nobody(o.fetch) }));
 const MOVES = require('../assets/js/stage-moves.js');
 const FRQ = require('../assets/js/folder-request.js');
 let pass = 0, fail = 0;

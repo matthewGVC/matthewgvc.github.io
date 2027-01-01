@@ -136,8 +136,10 @@ check('steps: no schedule is no schedule', [P.marli.steps(null), P.matt.steps(nu
 check('seesStep: by name, or by its section', [P.marli.seesStep('Order checks'), P.marli.seesStep('Finish readiness check'), P.marli.seesStep('Close', 'Acquisition'), P.james.seesStep('Order checks')], [false, true, false, true]);
 check('devRows: an open land purchase is never an agent\'s next milestone; a closed one, and everyone else\'s, stay', (() => { const at = d => [d.next_milestone && d.next_milestone.key, Object.keys(d.milestones)];
   const open = { next_milestone: { key: 'landClosed' }, milestones: { agreement: { done: true }, landClosed: { on: '2027-01-05' } } }, shut = { next_milestone: { key: 'permits' }, milestones: { landClosed: { done: true } } };
+  check('the land purchase is never named to an agent, and is to ops', [P.marli.seesMilestone('landClosed'), P.marli.seesMilestone('permits'), P.james.seesMilestone('landClosed')], [false, true, true]);
   return [at(P.marli.devRows([open])[0]), at(P.marli.devRows([shut])[0]), at(P.james.devRows([open])[0])]; })(), [[null, ['agreement']], ['permits', ['landClosed']], ['landClosed', ['agreement', 'landClosed']]]);
 check('devRows: how many steps are done is never on an agent\'s row (land steps are in it); it stays for everyone else', [P.marli, P.james].map(w => !!w.devRows([{ id: 'd', overview: { steps: { done: 1, total: 2 } } }])[0].overview.steps), [false, true]);
+check('devRows: a step marked as under a hidden one is left off an agent\'s row, and stays for everyone else', [P.marli, P.james].map(w => w.devRows([{ id: 'd', overview: { open: [{ label: 'File the paperwork', land: true }, { label: 'Framing' }] } }])[0].overview.open.length), [1, 2]);
 check('devRows: an agent\'s next step skips the land steps, everyone else\'s list is untouched', (() => { const rows = [{ id: 'd', overview: { units: 1, open: [{ label: 'Close', section: 'Purchase' }, { label: 'Order checks' }, { label: 'Frame roof' }] } }, { id: 'e' }];
   return [P.marli.devRows(rows).map(d => d.overview && d.overview.open.map(x => x.label)), P.marli.devRows(rows)[0].overview.units, P.james.devRows(rows)[0].overview.open.length, P.marli.devRows(null)]; })(), [[['Frame roof'], undefined], 1, 3, []]);
 check('devStates: a site lead has an empty list (null would mean every state)', P.tj.devStates, []);
@@ -247,8 +249,8 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], markFiles: ['owner', 'admin', 'marketing', 'ops'], openPaperwork: ['owner', 'ops'], makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'marketing'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
-  readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
+  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'], markFiles: ['owner', 'admin', 'marketing', 'ops'], openPaperwork: ['owner', 'ops'], makeShowsheet: ['ops'], askPiece: ['owner', 'admin', 'marketing', 'ops', 'team'], workAsks: ['owner', 'marketing'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
+  readClientDeals: ['team'], readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());
@@ -257,6 +259,15 @@ for (const cap of Object.keys(CAP_ROLES)) {
     const want = CAP_ROLES[cap].indexOf(role) !== -1;
     check('can(' + cap + '): ' + role + ' -> ' + want, [SEES.can({ role, market: 'NJ' }, cap), of({ name: 'x', role, market: 'NJ' }, { roster }).can(cap)], [want, want]);
   }
+}
+// where a listing's footage is and who OK'd its video: may_note_video() (0087) says the same
+{
+  const L = o => Object.assign({ id: 'x', market: 'NYC', stage: 'Live', core: { agentIds: ['katie-cook'] } }, o), yes = (row, house) => ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'katie', 'tj', 'shared', 'helper'].filter(k => P[k].mayNoteVideo(row, house));
+  check('footage: a New York listing, its own agent', yes(L()), ['matt', 'jonathan', 'sydney', 'ayuen', 'katie']);
+  check('footage: somebody else\'s, and one only suggested', [yes(L({ core: { agentIds: ['gary-kasparov'] } })), yes(L({ core: { suggestedAgentIds: ['katie-cook'] } })), yes(L({ core: null }))], [0, 1, 2].map(() => ['matt', 'jonathan', 'sydney', 'ayuen']));
+  check('footage: closed, and another market\'s', [yes(L({ stage: 'Sold' })), yes(L({ market: 'NJ' }))], [['matt', 'jonathan', 'sydney', 'ayuen'], ['matt', 'jonathan', 'sydney', 'james']]);
+  check('footage: a development\'s home in another market, its own agent', [yes(L({ market: 'NJ', dev_project_id: 'd' })), yes(L({ market: 'NJ' }), true)], [0, 1].map(() => ['matt', 'jonathan', 'sydney', 'james', 'katie']));
+  check('footage: no listing', yes(null), []);
 }
 // R11: a folder is asked for in a market (may_ask_folder_for, 0055, says the same)
 check('folders by market: the owner and an admin everywhere; an ops manager in their own markets only; marketing and an agent nowhere',
@@ -272,6 +283,16 @@ check('starting a development, by market: the owner and an admin everywhere; an 
 check('a development\'s facts, by market: the same people (save_dev_fact, 0076)',
   [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('editDevFacts', m))).join('')),
   ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
+check('feedback and a showing, by market: the same people (guard_ops_market, 0059)',
+  [P.matt, P.jonathan, P.ayuen, P.james, P.karl, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper].map(w => ['NYC', 'NJ', 'FL'].map(m => Number(w.can('addFeedback', m))).join('')),
+  ['111', '111', '100', '011', '001', '000', '000', '000', '000', '000', '000']);
+{ // GVC_CAL.canAdd on its own: a page with nothing on it
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../assets/js/calendar-page.js'), 'utf8'), a = src.indexOf('  function can(me, cap'), b = src.indexOf('  function canRemove(');
+  const canAdd = new Function('global', src.slice(a, b) + '; return canAdd;')({ GVC_SEES: SEES }), ops = { me: { role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] } }, own = { me: { role: 'owner' } };
+  check('canAdd: an ops manager gets the box in their own markets only, by the listing\'s market, then the event\'s; the owner everywhere',
+    [canAdd(ops, {}, { market: 'FL' }), canAdd(ops, {}, { market: 'NYC' }), canAdd(ops, { market: 'NYC' }, { market: 'NJ' }), canAdd(ops, { market: 'NYC' }), canAdd(ops, { market: 'NJ' }), canAdd(ops, {}), canAdd(own, { market: 'NYC' }, { market: 'NYC' })],
+    [true, false, true, false, true, true, true]);
+}
 check('its page: the owner, an admin, and an ops manager with New Jersey or Florida; never marketing, an agent or a New York ops manager',
   [P.matt, P.jonathan, P.james, P.karl, P.ayuen, P.sydney, P.katie, P.marli, P.tj, P.shared, P.helper, P.nullRole].map(w => w.pageAllowed('start-dev')), [true, true, true, true, false, false, false, false, false, false, false, false]);
 check('its page is in no one\'s nav', [P.matt, P.jonathan, P.james].map(w => w.nav.indexOf('start-dev')), [-1, -1, -1]);
@@ -351,6 +372,13 @@ check('errors: an agent\'s own unit of a development shows no line', P.katie.err
 // a won pitch is not live work: opened by link it is closed to agents and shared, whatever its listing's stage
 const wonPitch = job({ id: 'w', type: 'pitch', market: 'NYC', stage: 'Pitch', outcome: 'won', agentIds: ['katie-cook'] });
 const wonById = job({ id: 'w2', type: 'pitch', market: 'NYC', stage: 'Pitch', won_property_id: 'l', agentIds: ['katie-cook'] });
+{ const on = (a, s, id) => SEES.onListing({ agentIds: a, suggestedAgentIds: s }, id);
+  check('whose listing to add to: the confirmed; the suggested only while nobody is confirmed; no id or no listing is nobody',
+    [on(['a'], ['b'], 'a'), on(['a'], ['b'], 'b'), on([], ['b'], 'b'), on(null, ['b'], 'b'), on(undefined, undefined, 'b'), on([], ['b'], null), SEES.onListing(null, 'b')], [true, false, true, true, false, false, false]);
+  check('onListing: a list that isn\'t one names nobody', [on(null, 'xbx', 'b'), on('abc', ['b'], 'b'), on({}, ['b'], 'b'), on('b', null, 'b'), on('', ['b'], 'b')], [false, false, false, false, false]);
+  const st = (a, s, stage) => SEES.onListing({ agentIds: a, suggestedAgentIds: s, stage }, 'b');
+  check('a suggested agent adds to an open listing only; a confirmed one as before, whatever its stage',
+    [['Prep', 'Live', 'In contract', 'Archived', 'Off market', 'Not won', 'Sold', 'Rented', null].map(x => st([], ['b'], x)), st(['b'], [], 'Sold')], [[true, true, true, false, false, false, false, false, false], true]); }
 check('won pitch: not live', [require('../assets/js/who-sees.js').isLive(wonPitch), require('../assets/js/who-sees.js').isLive(wonById), require('../assets/js/who-sees.js').isLive(nycPitchSuggested)], [false, false, true]);
 check('won pitch: inScope false for an agent and shared, true for owner and ops',
   [P.katie.inScope(wonPitch), P.shared.inScope(wonPitch), P.matt.inScope(wonPitch), P.ayuen.inScope(wonPitch), P.katie.inScope(wonById)], [false, false, true, true, false]);

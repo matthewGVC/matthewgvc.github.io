@@ -53,12 +53,12 @@ check('a change with a later clock than today is ignored', active([price(-3)], [
 /* ---------- Active before the workspace knew it ---------- */
 const T2 = '2026-12-22', since = row => (K.of(J(), row, { moves: none, today: T2 }) || {}).title || null;
 const lst = o => Object.assign({ created_at: '2026-10-21T20:00:00Z', milestones: { listedOn: { on: '2026-03-01', planned: false } }, core: { originalPrice: 500, price: 500 } }, o);
-check('a price that never moved: counted from the listing date', since(lst()), 'No price or stage change since 1 Mar 2026.');
+check('a price that never moved: counted from the listing date', since(lst()), 'No price or stage change since Mar 1, 2026.');
 check('Elliman\'s price is the one compared', since(lst({ de: { price: 450 } })), null);
 check('a price that had moved, by either sign, or that can\'t be told: counted from the day we could see it, so not yet', [since(lst({ core: { originalPrice: 600, price: 500 } })), since(lst({ de: { priceChangePercent: -4 } })), since(lst({ core: { price: 500 } })), since(lst({ core: { originalPrice: 500 } }))], [null, null, null, null]);
-check('a row made after the log began, price already moved: from the day it was made', (K.of(J(), lst({ created_at: '2026-12-01T12:00:00Z', core: { originalPrice: 600, price: 500 } }), { moves: none, today: '2027-03-01' }) || {}).title, 'No price or stage change since 1 Dec 2026.');
+check('a row made after the log began, price already moved: from the day it was made', (K.of(J(), lst({ created_at: '2026-12-01T12:00:00Z', core: { originalPrice: 600, price: 500 } }), { moves: none, today: '2027-03-01' }) || {}).title, 'No price or stage change since Dec 1, 2026.');
 const early = o => lst(Object.assign({ created_at: '2026-08-27T12:00:00Z', milestones: {} }, o));
-check('no listing date, here before the log began: a price that had moved counts from the log, one that never did from the day it came in', [early({ core: { originalPrice: 600, price: 500 } }), early()].map(r => (K.of(J(), r, { moves: none, today: '2027-02-01' }) || {}).title), ['No price or stage change since 21 Oct 2026.', 'No price or stage change since 27 Aug 2026.']);
+check('no listing date, here before the log began: a price that had moved counts from the log, one that never did from the day it came in', [early({ core: { originalPrice: 600, price: 500 } }), early()].map(r => (K.of(J(), r, { moves: none, today: '2027-02-01' }) || {}).title), ['No price or stage change since Oct 21, 2026.', 'No price or stage change since Aug 27, 2026.']);
 check('today is New York\'s, so a change made late in the evening further west still counts', [K.day('2026-12-23T05:30:00Z'), days(J(), old, { today: K.day('2026-12-23T05:30:00Z'), moves: K.moves([price(0, { at: '2026-12-23T05:29:00Z' })], []) })], ['2026-12-23', null]);
 check('a planned listing date is not one', since(lst({ milestones: { listedOn: { on: '2026-03-01', planned: true } } })), null);
 
@@ -83,8 +83,8 @@ check('a move on one of its listings counts', days(DEV(), ms, { units: ['u'], mo
 /* ---------- the words ---------- */
 const say = (j, row) => { const s = K.of(j, row, { moves: none, today }); return [s.text, s.title]; };
 check('the words', [say(J(), { created_at: back(95) }), say(J({ stage: 'Prep' }), { created_at: back(62) }), say(pj, { created_at: back(90) }), say(DEV(), ms)], [
-  ['No change in 95 days', 'No price or stage change since 27 Mar 2027.'], ['62 days in Prep', 'In Prep since at least 29 Apr 2027.'],
-  ['No change in 50 days', 'No price or stage change and no note since 11 May 2027.'], ['No change in 100 days', 'No milestone or finished step since 22 Mar 2027.']]);
+  ['No change in 95 days', 'No price or stage change since Mar 27, 2027.'], ['62 days in Prep', 'In Prep since at least Apr 29, 2027.'],
+  ['No change in 50 days', 'No price or stage change and no note since May 11, 2027.'], ['No change in 100 days', 'No milestone or finished step since Mar 22, 2027.']]);
 check('a time near midnight is New York\'s day', days(J(), { created_at: '2027-04-01T03:30:00Z' }), 91);
 
 /* ---------- it stays quiet: never an Errors check, never in the counts ---------- */

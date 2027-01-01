@@ -409,7 +409,7 @@ function part(n) {
     check('none of the 5,000 far-future rows is drawn', await p.$$eval('.cal-row', rows => rows.filter(r => /Far future/.test(r.textContent)).length), 0);
     const jobsAt = far.__log.filter(x => x.table === 'properties')[0], devAt = far.__log.filter(x => x.table === 'dev_projects')[0];
     check('the jobs were asked for before the events answered (nothing waits on them)', [jobsAt.start < evReqs()[0].done, devAt.start < evReqs()[0].done], [true, true]);
-    check('the jobs read takes no pitches and only the columns scope needs', [far.__log.filter(x => x.table === 'pitches').length, /select=id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section,gone:asana->>gone$|&/.test(decodeURIComponent(jobsAt.search))], [0, true]);
+    check('the jobs read takes no pitches and only the columns scope needs', [far.__log.filter(x => x.table === 'pitches').length, new URLSearchParams(jobsAt.search).get('select')], [0, 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,suggested:core->suggestedAgentIds,asana_section:asana->>section,gone:asana->>gone']);
     // the earlier control: three presses, each asks only for its own slice, then it stops
     for (let i = 0; i < 3; i++) { await p.click('#earlier'); await p.waitForFunction(n => !document.querySelector('#earlier').disabled || document.querySelector('#earlier').hidden, null, i); await p.waitForTimeout(150); }
     const all = evReqs(), ws = all.map(win);
@@ -538,8 +538,8 @@ function part(n) {
 
   /* ---------- who may add feedback ---------- */
   if (part(7)) {
-  const boxes = async (members, rosterId) => {
-    const x = await open(browser, { members, rosterId });
+  const boxes = async (members, rosterId, core, stage) => {
+    const x = await open(browser, Object.assign({ members, rosterId }, core ? { rows: Object.assign(rowsFor(), { properties: rowsFor().properties.map(r => r.id === 'p1' ? Object.assign({}, r, { core }, stage ? { stage } : {}) : r) }) } : {}));
     for (const k of ['k1', 'k2', 'k4']) await x.page.click('.cal-row[data-key="' + k + '"] .cal-t').catch(() => {});
     const r = (await x.page.$$eval('.cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.getAttribute('data-key')))).sort();
     const rm = await x.page.$$eval('.cal-row [data-rm]', e => e.length);
@@ -550,6 +550,12 @@ function part(n) {
   check('admin and ops: a box on every opened row', [(await boxes(as('admin')))[0], (await boxes(as('ops')))[0]], [['k1', 'k2', 'k4'], ['k1', 'k2', 'k4']]);
   check('a team member sees the box only on a showing she is an agent on, or whose deal she is on', (await boxes(as('team'), 'katie-cook'))[0], ['k1', 'k4']);
   check('a team member who is not on a showing\'s deal: no box on it', (await boxes(as('team'), 'john-gasdaska'))[0], ['k2', 'k4']);
+  const said = (c, who) => boxes(as('team'), who || 'gary-kasparov', c).then(r => r[0]);
+  check('an agent Asana names on the deal has the box while nobody is confirmed, and not once someone is; another name, or none, gives nothing',
+    [await said({ suggestedAgentIds: ['gary-kasparov'] }), await said({ agentIds: [], suggestedAgentIds: ['gary-kasparov'] }), await said({ agentIds: ['katie-cook'], suggestedAgentIds: ['gary-kasparov'] }), await said({ suggestedAgentIds: ['john-gasdaska'] }), await said({})],
+    [['k1', 'k4'], ['k1', 'k4'], [], [], []]);
+  const named = { suggestedAgentIds: ['gary-kasparov'] };
+  check('...only while the listing is open, and only for an agent', [(await boxes(as('team'), 'gary-kasparov', named, 'Accepted offer'))[0], (await boxes(as('team'), 'gary-kasparov', named, 'Off market'))[0], (await boxes(as('marketing'), 'gary-kasparov', named))[0]], [['k1', 'k4'], [], []]);
   check('a team member with no roster id: no box', (await boxes(as('team'), null))[0], []);
   check('marketing (not on it) and the shared sign-in: no box', [(await boxes(as('marketing'), null))[0], (await boxes(as('shared'), null))[0]], [[], []]);
   t = await open(browser, { members: as('team'), rosterId: 'john-gasdaska' });
@@ -576,8 +582,8 @@ function part(n) {
   {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
-    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier',
-      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox']);
+    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier, how to write a showing',
+      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox', 'howBox']);
     check('the first part\'s heading', await text(p, '#shows-h'), 'Showings and open houses');
     check('the first part holds only showings, buyer-side showings and open houses, day by day', await inDays(p), ['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing']);
     check('rows in the first part keep their kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Buyer-side showing', 'Open house', 'Showing']);
@@ -749,6 +755,11 @@ function part(n) {
   await p.selectOption('#agent', '');
   check('375 px: a showing called off is not drawn, as on a computer', await p.$$eval('.cal-row[data-key="c9"]', e => e.length), 0);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });
+  check('375 px: how to write a showing is folded away under the list', [await p.isVisible('#howBox > summary'), await p.isVisible('#showHow')], [true, false]);
+  await p.click('#howBox > summary');
+  { const SN = require('../assets/js/showing-name.js');
+    check('how to write a showing: the examples with their Location, then every rule, the same words as "How we name and file"', [await p.$$eval('.cal-how-ex', e => e.map(x => [...x.children].map(c => c.textContent))), await p.$$eval('.cal-how-r li', e => e.map(x => x.textContent))], [SN.EXAMPLES.map(e => [e.name, 'Location: ' + e.where]), SN.RULES]); }
+  if (process.env.SHOTS) { await p.locator('#howBox').screenshot({ path: process.env.SHOTS + '/calendar-how-375.png' }); const was = p.viewportSize(); await p.setViewportSize({ width: 1280, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/calendar-how-1280.png', fullPage: true }); await p.setViewportSize(was); }
   await p.click('#meetBox > summary');
   await p.click('.cal-row[data-key="m5"] [data-tog]');
   check('375 px, Meetings open: no sideways scroll, nothing wider than the screen', await p.evaluate(() => {

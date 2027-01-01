@@ -1,5 +1,5 @@
 /* ============================================================
-   ASKS: a piece, or a change to one, that somebody asked a person for (piece_asks, 0081). The words the job's page and the
+   ASKS: a piece, or a change to one, that somebody asked a person for (piece_asks, 0095). The words the job's page and the
    Overview's card share, so an ask reads the same on both.
 
      GVC_ASKS.WHAT                [[key, label]] what can be asked for, as the form lists it
@@ -16,13 +16,12 @@
    ============================================================ */
 (function (global, factory) {
   'use strict';
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else global.GVC_ASKS = factory();
-})(typeof window !== 'undefined' ? window : globalThis, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./words.js'));
+  else global.GVC_ASKS = factory(global.GVC_WORDS);
+})(typeof window !== 'undefined' ? window : globalThis, function (WORDS) {
   'use strict';
   var WHAT = [['showsheet', 'Showsheet'], ['brochure', 'Brochure'], ['postcard-listed', 'Just Listed postcard'], ['postcard-sold', 'Just Sold postcard'], ['seller', 'Seller package'], ['signage', 'Sign'],
     ['floorplan', 'Floorplan'], ['photos', 'Photos'], ['video', 'Video'], ['email', 'Email'], ['social', 'Social post'], ['other', 'Something else']];
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var SAID = { 'not allowed': 'You can\'t do that on this job.', 'bad value': 'Something in it can\'t be used. Look over the note and the day, then send it again.', 'too many': 'That\'s 20 asks today, the most one person can send. Try again tomorrow.' };
 
   function label(key) { var w = WHAT.filter(function (x) { return x[0] === key; })[0]; return w ? w[1] : 'Something else'; }
@@ -39,7 +38,7 @@
     var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(String(v || '')), d = m ? null : new Date(v || NaN);
     if (!m && isNaN(d)) return '';
     var p = m ? [+m[1], +m[2], +m[3]] : parts(d);
-    return MONTHS[p[1] - 1] + ' ' + p[2] + (p[0] !== parts(new Date())[0] ? ', ' + p[0] : '');
+    return WORDS.date(p[0] + '-' + two(p[1]) + '-' + two(p[2]), { year: p[0] !== parts(new Date())[0] });
   }
   function going(a) { return a.status === 'open' || a.status === 'taken'; }
   function late(a) { return going(a) && !!a.need_by && a.need_by < today(); }

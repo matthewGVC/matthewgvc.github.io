@@ -7,7 +7,7 @@
      GVC_DEAL_SHEET.TERMS            one row per kept term: [key, label, kind, sent]
                                        kind 'head'  drawn in the heading or under The deal, never again below
                                             'money' a bare number reads as dollars ("2500000" → $2,500,000; "2129.63" → $2,129.63, cents only when it has them)
-                                            'date'  a bare date reads as the workspace writes dates ("9/14/12" → 14 Sep 2012)
+                                            'date'  a bare date reads as the workspace writes dates ("9/14/12" → Sep 14, 2012)
                                             ''      shown as the sheet words it
                                      Anything else a term holds is shown exactly as written.
                                        sent true   the line is on the printed transaction sheet, which leaves the team
@@ -17,13 +17,13 @@
      GVC_DEAL_SHEET.ROLES            the people blocks in the sheet's own order: [role, one, many]
      sideWords(side)                 'We listed it' | 'We brought the buyer' | 'Both sides' | ''
      kindWords(kind)                 'Co-op' | 'Condo' | ''
-     dateWords(rec, fmt)             "Closed 14 Mar 2024" | "Closed" | "In progress, closing 3 Feb 2027" |
-                                     "In progress, in contract since 3 Nov 2026" | "In progress" |
-                                     "Fell through 28 Dec 2026" (a marked deal, before anything else) | '' (a record whose
+     dateWords(rec, fmt)             "Closed Mar 14, 2024" | "Closed" | "In progress, closing Feb 3, 2027" |
+                                     "In progress, in contract since Nov 3, 2026" | "In progress" |
+                                     "Fell through Dec 28, 2026" (a marked deal, before anything else) | '' (a record whose
                                      source is neither file says nothing)   (fmt writes a date)
      fellOn(rec)                     the New York day a deal fell through, '' while it is on
      openWords(rec, fmt)             what an in-progress sheet with no known status says of itself, as the sheet's word and not ours:
-                                     "The sheet says closing 3 Feb 2027" | "The sheet says contract signed 3 Nov 2026" | ''
+                                     "The sheet says closing Feb 3, 2027" | "The sheet says contract signed Nov 3, 2026" | ''
      sourceWords(rec)                "From the closed-deals sheet, tab 12E"
      title(rec)                      the address and apartment; else the building's name; else "No address on the sheet"
      softLine(rec, fmt, st)          the list's one soft line: side · co-op or condo · the date words (an in-progress record: its real
@@ -36,7 +36,7 @@
                                        near = { listings: [{ place_id, side, kind, stage, milestones }], closings: [{ deal_id, state, closed_on }],
                                                 sheets: how many in-progress sheets this home has,
                                                 other: true when a closing names another of this home's sheets }
-     statusWords(st, fmt)            "In contract since 3 Nov 2026" | "Closed 11 Dec 2026" | "The listing is Active" | ...
+     statusWords(st, fmt)            "In contract since Nov 3, 2026" | "Closed Dec 11, 2026" | "The listing is Active" | ...
      statuses(rows, near)            { record id: its status } for every in-progress record that hasn't fallen through
      tabNumber(tab)                  the number that ends the client part of a tab's name ("... 3"), '' when it has none: the only part of
                                      a tab's name a list may show, as the rest names a person
@@ -206,6 +206,7 @@
   /* ---------- what really happened to an in-progress sheet's home ---------- */
   var IN_DEAL = ['Accepted offer', 'In contract'], CLOSED = ['Sold', 'Rented'];
   function msDay(p, k) { var m = ((p && p.milestones) || {})[k], on = m && typeof m === 'object' ? (m.planned ? '' : m.on) : m; return String(on || '').slice(0, 10); }
+  function places() { return typeof window !== 'undefined' && window.GVC_PLACES ? window.GVC_PLACES : typeof require === 'function' ? require('./places.js') : null; }
   function statusOf(rec, near) {
     near = near || {};
     var sheets = near.sheets || 1, out = function (is, on, stage) { return { is: is, on: on || '', stage: stage || '', sheets: sheets }; };
@@ -213,7 +214,7 @@
     var of = function (is, on, stage) { var s = out(is, on, stage); s.sheets = 1; return s; };   // this very sheet, whatever else the home has
     if (named.length === 1 && named[0].state === 'closed') return of('closed', String(named[0].closed_on || '').slice(0, 10), 'Sold');
     if (near.other) return of('off', '', 'Other sheet');
-    var here = !rec.place_id ? [] : (near.listings || []).filter(function (p) { return p && p.place_id === rec.place_id && p.stage !== 'Pitch'; });
+    var here = !rec.place_id ? [] : (near.listings || []).filter(function (p) { return p && p.place_id === rec.place_id && p.stage !== 'Pitch' && !(places() && places().lostPitch(p)); });   // a pitch, open or not won, was never a deal
     var at = here.filter(function (p) {
       return p.kind !== 'rental' && (!rec.side || rec.side === 'both' || (p.side === 'buy' ? 'buy' : 'list') === rec.side);
     });

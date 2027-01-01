@@ -1,5 +1,5 @@
 /* ============================================================
-   JOB PAGE: asking a person for a piece, or a change to one (piece_asks, 0081). Drawn straight after Marketing.
+   JOB PAGE: asking a person for a piece, or a change to one (piece_asks, 0095). Drawn straight after Marketing.
 
      GVC_JP.asks.html(ctx)           the card, or '' for somebody who can't ask on this job (GVC_SEES mayAsk, the database's own rule)
      GVC_JP.asks.wire(host, ctx)     reads the job's asks and draws them

@@ -25,8 +25,8 @@
      No built_from: 'untracked' when a file exists ("made before the
      workspace kept track", never stale), else 'none'.
      Two clocks: G: shows a file's own saved date, Google's modifiedTime also
-     moves when Drive touches the file's details (225 E79, 11-03: G: 2 Dec,
-     Google 4 Dec, the same photo). A date is only compared with one from the
+     moves when Drive touches the file's details (225 E79, 11-03: G: Dec 2,
+     Google Dec 4, the same photo). A date is only compared with one from the
      same clock (built_from.clock, else 'disk': the helper reads G:); across
      clocks a file's date is not judged, its path and version still are.
 
@@ -140,7 +140,7 @@
     return !isNaN(at) && !(at < Date.parse(fresh.since));
   }
 
-  /* the record of a file a person put in the folder and marked current (0080, job-page/add-files.js), this folder's */
+  /* the record of a file a person put in the folder and marked current (0094, job-page/add-files.js), this folder's */
   function added(doc, row) {
     return !!doc && !doc.built_from && !!doc.output && doc.output.via === 'added' && counts(doc, row);
   }

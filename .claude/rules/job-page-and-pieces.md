@@ -6,6 +6,8 @@ paths:
   - "assets/js/errors-fix.js"
   - "assets/css/errors-fix.css"
   - "assets/js/piece-*.js"
+  - "assets/js/old-price.js"
+  - "assets/css/old-price.css"
   - "helper/pieces.js"
   - "helper/piece-*.js"
   - "helper/pdf/**"
@@ -54,7 +56,7 @@ The first agent is the point person sent to Asana. If someone else saves the age
 changes and asks for a second look before saving. A rental with no rent of its own reads its price as the rent, only when it is small enough to be a month's
 (`rentFrom`, `assets/js/job-facts.js`); a sale price never prints as a rent, nor a rent as a sale price (`node scripts/test-rent.js`).
 
-A folder whose name in Drive ends in a space or a full stop ("Photos ", "1006 Pheasant Ln.") is read as "Photos" by the pages (`folderOf` in `assets/js/drive-web.js`), as Drive on a PC already does; two that differ only by that ending are read as one, with the files of both. Nothing in Drive is renamed (`node scripts/test-drive-web.js`).
+A folder whose name in Drive ends in a space or a full stop ("Photos ", "1006 Pheasant Ln.") is read as "Photos" by the pages (`folderOf` in `assets/js/drive-web.js`), as Drive on a PC already does; two that differ only by that ending are read as one, with the files of both. Nothing in Drive is renamed (`node scripts/test-drive-web.js`). A JPEG, PNG or PDF saved in Google Drive with no ending is read with the one it should have (`ended`, the same file), unless a file beside it already has that name.
 
 ### Text that doesn't fit (2026-12-28)
 A piece whose text runs out of room is still made, and says so where Make was pressed: the tool's bar, the listing page's message, and the piece's row ("Doesn't all fit"),
@@ -88,3 +90,14 @@ The folder card links to the paperwork folders at the top of the job's folder, a
 (`GVC_DRIVE_RULES.paperKind`), never by the folder's name, which can hold a client's. The folder is not opened or listed by the page. Google Drive's own sharing is what lets anybody in. Loose paperwork files stay a count, and a paperwork folder inside Marketing or Photos gets no link.
 
 A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).
+
+## After a price change
+At the top of a listing's Marketing card, one line says which pieces still show the old price or may (`old-price.js`, drawn by `job-page/old-price.js`). The owner, admin, ops and marketing see it; an agent doesn't. In Prep or Active only.
+
+- "Still the old price": the workspace made it, and its record holds another price. "Check these": made by hand and saved on or before the day of the change, or Google's date can't be trusted (it moves when anything about a file is touched, so last night's scan has to agree before a file is cleared).
+- The day comes from the listing's own `changes` rows, for 90 days. With no row that ends at today's price, no day is claimed.
+- A cut made in Asana on a listing linked to Elliman writes no row until Elliman has it. Until then the line only says the two have different prices (the stored line M3), never which one is behind.
+- It makes and sends nothing. The owner's button goes to the piece's own row, where Update is; everyone else is told to ask Matt. No price and no file name is on it.
+
+Only a finished piece counts as the newer one: nothing in the piece folder's Links, Design, Source, Photos or Old folder (only when the folder's whole name says so: "New Design" may hold the finished one; `inWorkFolder` in `drive-rules.js`, one rule for the Marketing rows, the Errors check, To make next and this line) and no picture further down. The nightly scan keeps no path, so it marks those (`work`, `under`) and says it does (`marks: 1`); from a scan without the marks the line says it can't tell.
+Tests: `test-old-price.js` and part 41 of `test-job-page.js`.

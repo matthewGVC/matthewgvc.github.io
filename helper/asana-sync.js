@@ -166,7 +166,10 @@ function syncNow(opts) {
 const MAX_RELINKED = 20;
 async function relinked(client) {
   const rows = await client.select('properties', null, 'asana_gid,was:asana->>gid', { order: 'updated_at.desc' });   // the newest first: one that can't be read never holds up the rest
-  return rows.filter(r => /^\d+$/.test(String(r.asana_gid || '')) && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).slice(0, MAX_RELINKED);
+  const has = new Set(rows.map(r => String(r.asana_gid || '')));
+  // and a Buy Side task somebody has just said is our own purchase (0091): it has no listing until it is read again
+  const ours = (await client.select('buy_side_answers', { ours: true }, 'task_gid', { order: 'answered_at.desc', limit: MAX_RELINKED }).catch(() => []) || []).map(a => String(a.task_gid)).filter(g => !has.has(g));
+  return rows.filter(r => /^\d+$/.test(String(r.asana_gid || '')) && String(r.asana_gid) !== String((r.asana ? r.asana.gid : r.was) || '')).map(r => String(r.asana_gid)).concat(ours).slice(0, MAX_RELINKED);
 }
 
 async function syncOnce(o) {
@@ -234,7 +237,7 @@ async function planNow(opts) {
   return { ok: true, plan, files, report: Object.assign(summary(run), { warnings: run.warnings.concat(warnings) }) };
 }
 
-module.exports = { dryRun, syncNow };
+module.exports = { dryRun, syncNow, relinked };
 
 function done(r) {
   const rep = r.report || {};

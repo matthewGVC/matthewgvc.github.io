@@ -66,7 +66,8 @@
    in Asana"; a Live deal that was never on Elliman raises nothing (2026-12-11), one that has gone from it is M44.
    M3 compares DE with Asana's Current Price only (never the Original Price
    fallback), and is skipped when the job's kind and Asana's Sale/Rent
-   disagree (a linking problem, not a price one). M11 fires only when Asana
+   disagree (a linking problem, not a price one). A price changed from the listing's page is the
+   other way round: Elliman is what to fix, and M22 says nothing while that line shows (2027-01-01). M11 fires only when Asana
    names an agent who is not among the confirmed ones (a subset is fine).
 
    No line where there is nothing left to do (2026-12-28): M1 once Elliman itself has stopped showing the listing; M2 for a home
@@ -207,7 +208,7 @@
   var DEAL = ['Accepted offer', 'In contract'], OPEN = ['Prep', 'Live'].concat(DEAL);
   var STAGE_FIELD = { 'Accepted offer': ['🗓️ AO Date', 'AO Date'], 'In contract': ['🗓️ CS Date', 'CS Date'] };
   var DE_WORDS = { Active: 'Active', ActiveUnderContract: 'Contract signed', Pending: 'Pending' };
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var RANK = { 'Prep': 0, 'Live': 1, 'Accepted offer': 2, 'In contract': 3, 'Sold': 4, 'Rented': 4, 'Off market': 5 };
   var PREP_ON = ['Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'];   // M6 / M18 (D88)
   var ONCE_LIVE = ['Live', 'Accepted offer', 'In contract', 'Sold', 'Rented'];
@@ -251,8 +252,7 @@
     return Math.round((p(b) - p(a)) / 86400000);
   }
   function fmtDay(d, now) {
-    var x = String(d).split('-');
-    return +x[2] + ' ' + MONTHS[+x[1] - 1] + (now && now.slice(0, 4) !== x[0] ? ' ' + x[0] : '');
+    return WD().date(d, { year: !!now && now.slice(0, 4) !== String(d).slice(0, 4) });
   }
   function trim(n, dp) { return String(+n.toFixed(dp)); }
   function money(v) {
@@ -407,6 +407,9 @@
     });
   }
 
+  /* a short mark that changes when a name does and says nothing of it: a line answered for one name comes back for the next */
+  function mark(s) { var n = 5381, t = String(s || ''); for (var i = 0; i < t.length; i++) n = (n * 33 + t.charCodeAt(i)) % 100003; return n; }
+
   /* the "How we name and file" card a job's naming, folder and Drive lines link to (stage 6, decision 37) */
   function cardOf(job, a) {
     var name = (a && a.name) || '', NM = libs().N, MK = libs().M;
@@ -486,9 +489,11 @@
     if (stage && stage !== 'Archived' && stage !== 'Pitch' && !past && a && !graveyard(a) && !libs().G.ellimanOnly(job)) {
       var NM = libs().N;
       var rn = NM && NM.ruleName(a.name, { market: job.market, cityHood: (a.fields || {})['📍 City/Hood'], rental: job.kind === 'rental', devHouse: !!job.dev_project_id });
-      if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Asana', since: null,
+      // a buyer's or a tenant's task can carry a client's name: the line, which is logged too, says neither it nor what is read in it
+      var theirs = !!a.fields && (!!a.wasTheirs || !MAP.isGvcListing({ fields: a.fields }));
+      if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: theirs ? { h: mark(a.name) } : { name: a.name }, fixAt: 'Asana', since: null,
         who: ['Matt'], toMatt: true, help: cardOf(job, a),
-        text: "Asana's name \"" + a.name + "\" doesn't follow the naming rule (" + rn.why + "). Matt fixes it in Asana." });
+        text: theirs ? "This listing's name in Asana doesn't follow the naming rule. Matt fixes it in Asana." : "Asana's name \"" + a.name + "\" doesn't follow the naming rule (" + rn.why + "). Matt fixes it in Asana." });
     }
     // M44 before the rest: a development's unit with no Asana task can go from Elliman too
     var off = offElliman(job, a, ctx);
@@ -609,7 +614,17 @@
       var srText = String(f['Sale/Rent'] || '').toLowerCase();
       var aKind = /sale/.test(srText) && !/rent/.test(srText) ? 'sale' : /rent/.test(srText) && !/sale/.test(srText) ? 'rental' : null;
       var kindClash = !!(aKind && job.kind && job.kind !== aKind);
-      if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
+      /* a price changed from a listing's page (asana.priceAsk, left by helper/price-write.js): while Asana holds it and Elliman still shows the
+         price it had then, Elliman is the one behind. Where only the Original Price was changed, only while Current is blank */
+      var pa = a.priceAsk, held = pa && Number(f[pa.field === 'original' ? '💵 Original Price' : '💵 Current Price']);
+      var ours = !!pa && !kindClash && !empty(pa.elliman) && Number(pa.elliman) === Number(de.price) && Number(pa.to) !== Number(de.price) &&
+        held === Number(pa.to) && (pa.field !== 'original' || empty(aCur));
+      if (ours) {
+        var exact = function (n) { return '$' + Number(n).toLocaleString('en-US') + (job.kind === 'rental' ? '/mo' : ''); }, on = today(pa.at);
+        add('M3', 'M3', 'The price was changed here to ' + exact(pa.to) + ' on ' + fmtDay(on, now) + '. DE last showed ' + exact(de.price) + '. If the new price is right and it is listed there, change it there.',
+          { asana: Number(pa.to), de: de.price, changedOn: on }, 'DE');
+        ours = applyDismissed(out.slice(-1), prev.dismissed).length > 0;   // one a person has answered is not there to be seen, so M22 is not held back for it
+      } else if (!kindClash && !empty(aCur) && !empty(de.price) && Number(aCur) !== Number(de.price)) {
         var mo = job.kind === 'rental' ? '/mo' : '';
         add('M3', 'M3', 'Asana says ' + money(aCur) + mo + '; DE says ' + money(de.price) + mo + '. Change the Current Price in Asana to match. If DE is the wrong one, change it there first.', { asana: aCur, de: de.price }, 'Asana');
       }
@@ -627,7 +642,7 @@
 
       /* M22: Asana's Original Price vs DE's (the implied original, or DE's price while Current is blank) */
       var orig = Number(f['💵 Original Price']) || null, dp = Number(de.price) || null, pcp = de.priceChangePercent;
-      if (orig && dp && !kindClash && job.kind !== 'rental' && aKind !== 'rental') {
+      if (orig && dp && !ours && !kindClash && job.kind !== 'rental' && aKind !== 'rental') {
         var hasPcp = typeof pcp === 'number' && isFinite(pcp);
         var implied = hasPcp ? dp / (1 + pcp / 100) : empty(aCur) ? dp : null;
         // a home taken off and relisted lower starts a new history on Elliman at the cut price; Asana keeping the first,
@@ -1012,7 +1027,7 @@
   var KEY = {
     M1: 'Asana and DE disagree on the stage. When Asana is ahead, it waits 14 days first.',
     M2: 'The listing is in one place but not the other: on Elliman but not in Asana, or the Asana task is gone.',
-    M3: 'The price on DE differs from Asana\'s Current Price.',
+    M3: 'The price on DE differs from Asana\'s price.',
     M4: 'Beds, baths or square feet differ between DE and Asana.',
     M5: 'The closing date in Asana and on DE are more than 3 days apart.',
     M6: 'A Drive folder problem: none linked once the listing is in Prep or later (off market too), the linked folder is gone, or Asana\'s Drive Link points elsewhere.',

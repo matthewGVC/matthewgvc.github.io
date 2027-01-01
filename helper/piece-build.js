@@ -11,7 +11,7 @@
      startBuilder(cfg)    the real one, once the helper has its account; poke() reaches it
 
    One request: claim it (waiting → working, so it is never made twice), ask the database whether
-   whoever asked still may (may_make_piece_for, 0081: it may have waited for days), read the
+   whoever asked still may (may_make_piece_for, 0095: it may have waited for days), read the
    job and the piece's records with the helper's own account, check the job's
    folder (piece.js jobFolderOf: linked, under Shared drives, no paperwork), read
    the folder's tree (scan.js treeOf), let the piece's own page lay it out

@@ -41,7 +41,6 @@
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
   var FAIL = 'Drive hasn\'t downloaded this yet.';
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var cache = {};   // drive_folder → Promise<{ tree, health }>
   var msgs = {};    // card id → last message, kept across a redraw
 
@@ -63,11 +62,11 @@
   }
   function day(v) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v));   // a plain date is that day wherever the page is
-    if (m) return +m[3] + ' ' + MONTHS[+m[2] - 1];
+    if (m) return global.GVC_WORDS.date(m[0]);
     var t = typeof v === 'number' ? v : Date.parse(v);
     if (isNaN(t)) return '';
     var d = new Date(t);
-    return d.getDate() + ' ' + MONTHS[d.getMonth()];
+    return global.GVC_WORDS.date(d);
   }
   function folder(ctx) {
     var r = ctx.row, key = r.drive_folder;

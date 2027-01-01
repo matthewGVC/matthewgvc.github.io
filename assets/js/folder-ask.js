@@ -7,6 +7,7 @@
                                        a 409 means one is already open for the place, so it is found and shown (joined: true)
                                        A fresh folder's 409 (o.fresh) shows the open request only when it is a fresh folder for
                                        this same listing; any other says ANOTHER (a sale and its rental share an address)
+                                       an answer lost on the way is looked for first; not found, the error says it may have been sent
      GVC_FOLDER_ASK.fresh(row, existing) → what a page says before a listing already here gets a fresh year folder (D166):
                                        null when it may not have one (only a sell-side listing in Prep, no development's house),
                                        { stop } when its linked folder isn't one home's by the standard, else { confirm, folder }:
@@ -37,6 +38,7 @@
   var FR = function () { return global.GVC_FOLDER_REQUEST; }, P = function () { return global.GVC_PROPS; };
   var NO_LINK = 'The Drive link isn\'t ready yet.';
 
+  var LOST = 'No answer came back, so it may have been sent. ';
   var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
 
   function fresh(row, existing) {
@@ -121,7 +123,9 @@
   }
   function send(o) {
     var row = FR().rowOf(o);
-    return P().call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) {
+    if (global.crypto && global.crypto.randomUUID) row.id = global.crypto.randomUUID();   // its number, made here
+    var post = { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) };
+    return P().call('/rest/v1/folder_requests', post).then(function (r) {
       var made = r && r[0];
       return made ? { req: made, joined: false } : find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) { return { req: q, joined: false }; });
     }, function (e) {
@@ -139,7 +143,12 @@
       });
       if (e && e.status === 401) throw new Error('Your sign-in has ended. Reload the page, sign in, and try again.');
       if (e && (e.status === 403 || /row-level security|permission/i.test(e.message || ''))) throw new Error('Only the owner, admins and ops managers can make a folder.');
-      throw e;
+      if (!post.sent || (e && e.status && e.status < 500)) throw e;   // refused, or stopped before it was sent: its own words
+      // the answer was lost, and the ask may be there all the same: looked for by its own number before anything is said, so nobody asks twice
+      return (row.id ? get(row.id) : Promise.resolve(null)).then(function (q) {
+        if (q) return { req: q, joined: false };
+        throw new Error(LOST + (row.start_listing ? 'Load the page again to see.' : 'Wait a few minutes, then look for the folder in Drive.'));
+      });
     });
   }
   global.GVC_FOLDER_ASK = { send: send, fresh: fresh, freshState: freshState, find: find, get: get, startSwitch: startSwitch, unsure: unsure, unfinished: unfinished, missing: missing, homeKey: homeKey, backMarkets: backMarkets, open: open, stateWord: stateWord, result: result, notes: notes, NO_LINK: NO_LINK };

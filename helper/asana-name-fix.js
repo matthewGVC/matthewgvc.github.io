@@ -16,6 +16,9 @@
    zip (helper/zip-fill.js, R10), price, commission, contract field or client name. A name ruleName isn't sure of is
    never touched: it is left for Matt (Errors M30).
 
+   A task whose address someone is changing from its page (an asana_writes row of field 'name', helper/address-write.js) is left alone while the
+   row waits or is being sent (under ten minutes old) and for ten minutes after it is done.
+
      planFixes(props, { skip }) → { fixes: [{ gid, propertyId, from, to, town, fill: { hood }, why }], left: [{ gid, propertyId, name, why }] }
          pure. Rows with an Asana task and a stage; skip holds the gids Matt said no to (cfg.nameFixSkip).
          The newest deal wins (decision 13): deals on one place take the base name of the place's
@@ -40,9 +43,10 @@ const path = require('path'), fs = require('fs');
 const N = require('../assets/js/naming.js');
 const A = require('../assets/js/address-aliases.js');
 const GP = require('../assets/js/places.js');
-const { asanaCall, valueFor } = require('./asana-write.js');
+const { asanaCall, lastLook, valueFor } = require('./asana-write.js');
 const { findField } = require('./asana/allow.js');
 const NT = require('./notices.js');
+const AF = require('../assets/js/address-fix.js');
 
 const HOOD = '📍 City/Hood';
 const PER_RUN = 20;
@@ -131,6 +135,13 @@ const failedOn = new Map();
 const skippedOn = new Map();
 const dayOf = d => { const x = new Date(d); return x.getFullYear() + '-' + (x.getMonth() + 1) + '-' + x.getDate(); };
 
+/* the tasks a person's change of address holds: waiting or working under ten minutes, or done under ten minutes ago. The newest rows only */
+async function beingAsked(db, now) {
+  const rows = (await db.select('asana_writes', { field: AF.FIELD }, 'task_gid,status,asked_at,done_at', { order: 'asked_at.desc', limit: 100 })) || [];
+  const fresh = t => now.getTime() - Date.parse(t) < AF.WAIT_MS;
+  return new Set(rows.filter(w => w.status === 'done' ? fresh(w.done_at) : (w.status === 'waiting' || w.status === 'working') && fresh(w.asked_at)).map(w => String(w.task_gid)));
+}
+
 /* It runs beside the edits to Asana, every minute, and reads every listing's facts to plan. With nothing to
    fix that read was about 0.9 GB of database traffic a day (2026-12-14), so after a run that finds nothing
    due it rests for QUIET_MS before reading again. */
@@ -149,8 +160,10 @@ async function fixNames(o) {
   const rowOf = new Map(props.filter(p => p && p.asana_gid).map(p => [String(p.asana_gid), p]));
   const plan = planFixes(props, { skip: cfg.nameFixSkip });
   const held = f => { const s = skippedOn.get(f.gid); return s && s.day === today && s.from === norm(f.from); };
-  const due = plan.fixes.filter(f => failedOn.get(f.gid) !== today && !held(f)).slice(0, PER_RUN);
-  if (!due.length) quietUntil = now.getTime() + (o.quietMs == null ? QUIET_MS : o.quietMs);
+  const open = plan.fixes.filter(f => failedOn.get(f.gid) !== today && !held(f));
+  const asked = open.length ? await beingAsked(db, now) : new Set();
+  const due = open.filter(f => !asked.has(f.gid)).slice(0, PER_RUN);
+  if (!due.length && !asked.size) quietUntil = now.getTime() + (o.quietMs == null ? QUIET_MS : o.quietMs);
   const skip = f => { skippedOn.set(f.gid, { day: today, from: norm(f.from) }); out.skipped++; };
   const log = (f, newValue, note) => db.insert('changes', [{ property_id: f.propertyId, field: 'asana name', old_value: f.from,
     new_value: newValue, note, source: 'Helper', at: now.toISOString() }]).catch(() => {});
@@ -186,7 +199,11 @@ async function fixNames(o) {
         catch (e) { left.push(label + ' (' + String(e.message).slice(0, 120) + ')'); }
       };
       if (!f.history && !town && f.fill && f.fill.hood) extra('City/Hood', f.fill.hood, 'City/Hood', field);
-      await call('PUT', at, { data });
+      const r = await lastLook(call, 'PUT', at, { data }, async () => {   // renamed or filled meanwhile: left, like the ones above
+        const t = await call('GET', at + '?opt_fields=' + encodeURIComponent(TASK_FIELDS)), h = findField(t.custom_fields, HOOD);
+        return norm(t.name) !== live || String((h && h.display_value) || '') !== String((field && field.display_value) || '');
+      });
+      if (r.there) { skip(f); continue; }
       out.done++;
       if (o.onSent) { try { o.onSent({ task_gid: f.gid, field: 'name' }); } catch (e) { /* reading it back never fails the rename */ } }
       let note = NOTE;

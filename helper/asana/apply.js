@@ -672,7 +672,17 @@ async function writeRun(o, sr, out, now) {
       const shown = facts[k].value;
       if (!eq(core[k], shown)) { changes.push(log(own, k, core[k], shown)); core[k] = shown; }
     });
-    if (Object.keys(facts).length) core.facts = facts;
+    /* a price emptied in Asana goes here too, so a listing never keeps an old one. Only Asana's own, and only where this same task held one at the last
+       read or was given it from the listing's page since (priceAsk): a new task's blank takes nothing away (D167) */
+    const last = p.asana || {}, was$ = n => !!Number((last.fields || {})[n]);
+    if (last.gid === t.gid) [['price', ['💵 Current Price', '💵 Original Price']], ['originalPrice', ['💵 Original Price']]].forEach(([k, names]) => {
+      const said = ((facts[k] || {}).bySource || {}).Asana;
+      if (k in f0 || said === undefined || !names.every(n => n in (t.fields || {})) || !(names.some(was$) || (last.priceAsk && Number(last.priceAsk.to) === Number(said)))) return;
+      facts = F.takeBack(facts, k, 'Asana');
+      const shown = facts[k] ? facts[k].value : null;
+      if (!eq(core[k] === undefined ? null : core[k], shown)) { changes.push(log(own, k, core[k], shown, 'Emptied in Asana')); if (shown === null) delete core[k]; else core[k] = shown; }
+    });
+    if (Object.keys(facts).length || core.facts) core.facts = facts;
     const a = L.addrOf(t.name);
     if (a.town && !core.city && !core.neighborhood) core.city = a.town;
     // another task behind this listing: what it had stays until the new task has its own (D167)

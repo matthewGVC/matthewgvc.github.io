@@ -544,6 +544,26 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     { const { relinked } = require('../helper/asana-sync.js'), rows = [{ asana_gid: '5', was: '5' }, { asana_gid: '6', was: '4' }], c = ans => ({ select: async t => (t === 'properties' ? rows : ans()) });
       check('answered ours and not a listing yet: read at the next update', [await relinked(c(async () => [{ task_gid: '5' }, { task_gid: '7' }])), await relinked(c(async () => { throw new Error('no table'); }))], [['6', '7'], ['6']]); }
   }
+  /* ================= a price emptied in Asana goes here too ================= */
+  {
+    const CUR = '💵 Current Price', ORI = '💵 Original Price', f = (c, o) => ({ fields: { [CUR]: c, [ORI]: o } });
+    const row = (price, by, source, snap, x) => listing('p1', 'g1', '1 Test St', '1A', { core: { address: '1 Test St', unit: '1A', price, facts: { price: { value: price, source, bySource: by } } },
+      asana: Object.assign({ gid: 'g1', name: '1 Test St - 1A', projectGid: NJ, checklist: [], fields: snap }, x || {}) });
+    const after = async (r, t) => { const db = fakeDb({ properties: [r], asana_tasks: [line('g1', '1 Test St - 1A', { property_id: 'p1' })] }); await go(db, [task('g1', '1 Test St - 1A', t)]);
+      const c = P(db, 'p1').core; return [c.price === undefined ? null : c.price, ((c.facts || {}).price || {}).source || null, db.T.changes.filter(x => x.field === 'price').map(x => [x.old_value, x.new_value, x.note])]; };
+    const held = { [CUR]: 500, [ORI]: null }, none = { [CUR]: null, [ORI]: null }, gone = [null, null, [[500, null, 'Emptied in Asana']]];
+    check('emptied since the last read: no price left, and the log says why', await after(row(500, { Asana: 500 }, 'Asana', held), f(null, null)), gone);
+    check('0 is empty too', await after(row(500, { Asana: 500 }, 'Asana', held), f(0, 0)), gone);
+    check('set from the listing\'s page and emptied in Asana before any read', await after(row(500, { Asana: 500 }, 'Asana', none, { priceAsk: { field: 'original', to: 500 } }), f(null, null)), gone);
+    check('Elliman\'s price shows instead when it has one', await after(row(500, { Asana: 500, DE: 480 }, 'Asana', held), f(null, null)), [480, 'DE', [[500, 480, 'Emptied in Asana']]]);
+    check('Elliman\'s own, or one the team typed, stays', [await after(row(480, { Asana: 500, DE: 480 }, 'DE', held), f(null, null)), await after(row(470, { Asana: 500, Matt: 470 }, 'Matt', held), f(null, null))], [[480, 'DE', []], [470, 'Matt', []]]);
+    check('Current emptied with an Original left: that one shows', (await after(row(500, { Asana: 500 }, 'Asana', { [CUR]: 500, [ORI]: 600 }), f(null, 600))).slice(0, 2), [600, 'Asana']);
+    check('never held by this task, a field the read left out, or another task behind the listing: it stays', [await after(row(500, { Asana: 500 }, 'Asana', none), f(null, null)), await after(row(500, { Asana: 500 }, 'Asana', held), {}),
+      await after(row(500, { Asana: 500 }, 'Asana', held, { gid: 'g0' }), f(null, null))].map(x => x[0]), [500, 500, 500]);
+    const db = fakeDb({ properties: [row(500, { Asana: 500 }, 'Asana', { [CUR]: null, [ORI]: 500 })], asana_tasks: [line('g1', '1 Test St - 1A', { property_id: 'p1' })] }); P(db, 'p1').core.originalPrice = 500; P(db, 'p1').core.facts.originalPrice = { value: 500, source: 'Asana', bySource: { Asana: 500 } };
+    for (const i of [1, 2]) await go(db, [task('g1', '1 Test St - 1A', f(null, null))]);
+    check('the original price goes with it, once', ['price' in P(db, 'p1').core, 'originalPrice' in P(db, 'p1').core, db.T.changes.filter(x => /rice$/.test(x.field)).length], [false, false, 2]);
+  }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);

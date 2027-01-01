@@ -217,17 +217,17 @@ async function writeNameRow(w, x) {
     if (now !== v.from && now !== v.to) throw stop(S.renamed);
     return now === v.to;
   };
-  let answer = null;
+  let answer = null, lost = false;
   try {
     const put = await AW().lastLook(x.call, 'PUT', at, { data: { name: v.to } }, look);
     if (put.there) return { wrote: false };
     answer = put.data;
-  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
   if (answer && answer.name === v.to) return { wrote: true };
   let back;
   try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe); }
   if (back && back.name === v.to) return { wrote: true };
-  throw stop(back && back.name === v.from ? S.unsaved : S.maybe);
+  throw stop(!lost && back && back.name === v.from ? S.unsaved : S.maybe);
 }
 
 /* one waiting name row: claimed, written, marked → 'done' | 'failed' | null (someone else had it)

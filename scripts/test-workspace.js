@@ -337,6 +337,15 @@ function part(n) {
   await p.evaluate(() => { window.__marker = 1; });
   await Promise.all([p.waitForNavigation({ waitUntil: 'networkidle' }), p.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))]);
   check('a page restored from history reloads itself', await p.evaluate(() => window.__marker), undefined);
+  { // Back from a listing: where the person was, once the list is drawn again; a fresh visit starts at the top
+    const t = await open(browser, { rows: rowsFor() }), q = t.page; await q.setViewportSize({ width: 1000, height: 320 });
+    const y = await q.evaluate(() => { scrollTo({ top: 260, behavior: 'instant' }); return Math.round(scrollY); });
+    const home = q.url(); await q.goto(home.replace(/workspace\/.*$/, 'workspace/platforms/')); await q.goBack({ waitUntil: 'networkidle' });
+    await q.waitForFunction(v => Math.abs(scrollY - v) < 3, y, { timeout: 9000 }).catch(() => {});
+    check('Back puts the page where it was', [y > 200, Math.abs(await q.evaluate(() => scrollY) - y) < 3], [true, true]);
+    await q.goto(home.replace(/workspace\/.*$/, 'workspace/platforms/')); await q.goto(home); await q.waitForTimeout(700);
+    check('a fresh visit starts at the top', await q.evaluate(() => scrollY), 0);
+    await t.ctx.close(); }
 
   /* tasks write to todos */
   await p.click('#tasks > summary');
@@ -2014,7 +2023,7 @@ function part(n) {
       const R = rowsFor(), P = id => R.properties.find(x => x.id === id);
       P('p1').core.agentIds = ['elyse-gutman']; P('p1').scan.folderUrl = folderUrl === undefined ? 'https://drive.google.com/drive/folders/F1' : folderUrl;
       P('p1').match.list.push({ code: 'M34', key: 'M34', text: 'The contract closing has passed.', values: { ccOn: dayAt(-10) }, fixAt: 'Asana', who: [], since: dayAt(-9) });
-      P('p2').milestones = { boardInterviewOn: { on: dayAt(3), planned: true } };
+      Object.assign(P('p2'), { status_since: dayAt(-30), milestones: { acceptedOfferOn: { on: dayAt(-1) }, boardInterviewOn: { on: dayAt(3), planned: true } } });   // its offer is newer than the day it came on, so the board days are this deal's
       return R;
     };
     const P1 = '/workspace/job/?listing=100-example-st-residence-4a', P2 = '/workspace/job/?listing=20-sample-ave-7b';
@@ -2085,11 +2094,11 @@ function part(n) {
     const RK = over => {
       const R = rowsFor(over), P = id => R.properties.find(x => x.id === id);
       P('p1').match.list.push({ code: 'M34', key: 'M34', text: 'The contract closing has passed.', values: { ccOn: dayAt(-10) }, fixAt: 'Asana', who: [], since: dayAt(-9) });
-      P('p2').milestones = { boardInterviewOn: { on: dayAt(3), planned: true } };
+      Object.assign(P('p2'), { status_since: dayAt(-30), milestones: { acceptedOfferOn: { on: dayAt(-1) }, boardInterviewOn: { on: dayAt(3), planned: true } } });   // its offer is newer than the day it came on, so the board days are this deal's
       P('p3').milestones = { listedOn: { on: dayAt(-20), planned: false } };
       P('p4').milestones = { listedOn: { on: dayAt(20), planned: true } };
       R.properties.push({ id: 'p5', slug: '55-other-st', label: 'o', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, core: { address: '55 Other St', agentIds: ['elyse-gutman'] },
-        de_listing_id: '9005', folder_state: 'unlinked', milestones: { boardApprovedOn: { on: dayAt(6), planned: true } },
+        de_listing_id: '9005', folder_state: 'unlinked', status_since: dayAt(-30), milestones: { acceptedOfferOn: { on: dayAt(-1) }, boardApprovedOn: { on: dayAt(6), planned: true } },
         match: { list: [{ code: 'M34', key: 'M34', text: 'The contract closing has passed.', values: { ccOn: dayAt(-3) }, fixAt: 'Asana', who: [], since: dayAt(-2) }], dismissed: {} } });
       return R;
     };
@@ -2174,7 +2183,7 @@ function part(n) {
 
     /* more than 4 lines: the rest sit behind a button */
     const RF = RK();
-    for (let i = 1; i <= 9; i++) RF.properties.push({ id: 'n' + i, slug: i + '-many-st', label: 'm', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, core: { address: i + ' Many St' }, de_listing_id: '98' + i, folder_state: 'linked', drive_folder: 'm' + i, milestones: { boardInterviewOn: { on: dayAt(i), planned: true } } });
+    for (let i = 1; i <= 9; i++) RF.properties.push({ id: 'n' + i, slug: i + '-many-st', label: 'm', kind: 'sale', market: 'NYC', stage: 'In contract', stage_source: 'Asana', version: 1, core: { address: i + ' Many St' }, de_listing_id: '98' + i, folder_state: 'linked', drive_folder: 'm' + i, milestones: { boardInterviewOn: { on: dayAt(i), planned: true } } });
     tk = await open(browser, { rows: RF });
     const nAll = await tk.page.$$eval('#up .ln', e => e.length), vis = () => tk.page.$$eval('#up .ln', els => els.filter(e => e.offsetParent !== null).length);
     check('Next two weeks: more than 4 lines fold behind a button that says how many more', [nAll > 4, await vis(), await text(tk.page, '#up .ov-more')], [true, 4, 'Show ' + (nAll - 4) + ' more']);
@@ -2246,6 +2255,7 @@ function part(n) {
     check('phone, 375 px: no sideways scroll and no row wider than the screen', [ph.scroll <= 376, ph.wide], [true, 0]);
     check('phone, 375 px: the cards sit above the listings', ph.up < ph.jobs, true);
     check('phone, 375 px: the tiles, the dates and the homes show, and everything to tap is 44px high', [ph.lines, ph.low, ph.meta !== 'none'], [[true, true], [], true]);
+    check('phone, 375 px: a long step name is read whole in Next two weeks, never cut with dots', await tk.page.$eval('#up .dc > span:last-child small', e => { e.textContent = 'Virtually stage the terrace pictures and the roof deck'; return [e.scrollWidth <= e.clientWidth, e.scrollHeight <= e.clientHeight + 1, e.getBoundingClientRect().height > 30, getComputedStyle(e).textOverflow]; }), [true, true, true, 'clip']);
     check('phone, 375 px: no page errors', tk.errors, []);
     const boxes = p => p.evaluate(() => [...document.querySelectorAll('main input[type=search], main #wsSearch')].filter(e => e.getClientRects().length).map(e => e.id));
     check('phone, 390 px: the owner searches from the bar, with no box in the page', [await boxes(tk.page), await tk.page.isVisible('#wsSearchBtn')], [[], true]);

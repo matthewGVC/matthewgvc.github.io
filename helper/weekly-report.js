@@ -199,8 +199,8 @@ function build(rows, opts) {
   });
   const jobLink = n => link({ name: n, href: byJob[n].href });
   const changedBody = rowsOf(Object.keys(sameText).sort((x, y) => sameText[x][0] < sameText[y][0] ? -1 : 1).map(t => ({ body: sameText[t].map(jobLink).join(', ') + '<br>' + muted(keep(t)) })).concat(lists.length ? [{ body: '<b>Expected listing dates set or moved</b><br>' + lists.map(x => link(x) + ' ' + muted('(' + keep(x.text) + ')')).join(', ') }] : []));
-  /* leads: counts per place per day, every-market edition only; a read that failed (rows.leads null) draws nothing */
-  const leadsBody = market ? '' : (() => {
+  /* leads: counts per place per day, every-market edition only; a read that failed (rows.unread) says so */
+  const leadsBody = market ? '' : (rows.unread || []).includes('leads') ? rowsOf([{ body: muted('The lead counts couldn\'t be read, so they are not in this email.') }]) : (() => {
     const lead = rows.leads, ny = opts.nyToday || today;
     if (!lead || !lead.state) return '';
     const m = L.mode(lead.state, ny);
@@ -217,8 +217,9 @@ function build(rows, opts) {
     if (m === 'ok' && !lines.length) return '';
     return rowsOf((m === 'stale' ? [{ body: muted(esc(L.emailUpdated(readDay, year))) }] : []).concat(lines.map(t => ({ body: esc(t) }))));
   })();
-  /* showings: the week's count per listing; a read that failed (rows.showings null) draws nothing */
-  const showingsBody = (() => {
+  /* showings: the week's count per listing; a read that failed (rows.unread) says so */
+  const unread = rows.unread || [], lost = (part, text) => unread.includes(part) ? rowsOf([{ body: muted(text) }]) : '';   // a part whose read failed says so, never a quiet zero
+  const showingsBody = lost('showings', 'This week\'s showings couldn\'t be read, so they are not in this email. The Calendar has them.') || (() => {
     const sh = rows.showings;
     if (!sh || !opts.now) return '';
     const houses = new Set((rows.devProjects || []).map(d => d.house_listing_id).filter(Boolean));
@@ -235,7 +236,7 @@ function build(rows, opts) {
       g.n + (g.n === 1 ? ' showing' : ' showings') + (g.need ? ', ' + g.need + (g.need === 1 ? ' needs feedback' : ' need feedback') : '') })));
   })();
   const newsletterBody = rowsOf(rows.newsletter && !market ? [{ body: esc(rows.newsletter) }] : []);   // only when something is wrong
-  const marketingBody = rowsOf((Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n }) + (made[n].what ? ' ' + muted('(' + esc(made[n].what) + ')') : '')).join(', ') }] : [])
+  const marketingBody = rowsOf((unread.includes('documents') ? [{ body: muted('The pieces we made couldn\'t be read, so the ones out of date are not in this email.') }] : []).concat(Object.keys(made).length ? [{ body: '<b>Made this week</b><br>' + Object.keys(made).sort().map(n => link({ href: made[n].href, name: n }) + (made[n].what ? ' ' + muted('(' + esc(made[n].what) + ')') : '')).join(', ') }] : [])
     .concat(stale.length ? [{ body: '<b>Out of date</b><br>' + stale.map(j => link(j) + ' ' + muted('(' + esc(j.stalePieces.map(p => p.label.toLowerCase()).join(', ')) + ')')).join(', ') }] : []));
 
   const groups = agenda.map(a => Object.assign({ say: '' }, a, { over: 0 })), sec = (title, html, note) => ({ title, note, html });
@@ -260,68 +261,89 @@ function endOfDay(day) {
   return ['T04:00:00Z', 'T05:00:00Z'].map(t => new Date(Date.parse(next + t) - 1000)).filter(d => L.nyDay(d) === day).pop();
 }
 
+/* unread: the parts whose read failed. The email says so for each, and the Sunday one waits for them first (sendWeekly) */
 async function readRows(db, now) {
+  const unread = [], soft = (part, p) => p.catch(() => { unread.push(part); return null; });
   const [properties, pitches, devProjects, changes, documents] = await Promise.all([
     db.select('properties'), db.select('pitches'), db.select('dev_projects'),
-    db.select('changes', null, '*', { order: 'at.desc', where: ['at=gte.' + new Date(new Date(now).getTime() - 30 * 864e5).toISOString()] }), db.select('documents').catch(() => [])
+    db.select('changes', null, '*', { order: 'at.desc', where: ['at=gte.' + new Date(new Date(now).getTime() - 30 * 864e5).toISOString()] }), soft('documents', db.select('documents'))
   ]);
-  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents, leads: await readLeads(db), showings: await readShowings(db, now) };
+  const leads = await soft('leads', readLeads(db)), showings = await soft('showings', readShowings(db, now));
+  return { properties: properties.filter(p => p.stage), pitches, devProjects, changes, documents: documents || [], leads, showings, unread };
 }
 
-/* the lead counts, or null when they can't be read (the email then says nothing about leads, and still goes out): the state
+/* the lead counts, or null when they were never on (the email then says nothing about leads); it throws when they can't be read: the state
    first; nothing more is read before the counts were ever on. Counts per place per day only, never a person */
 async function readLeads(db) {
-  try {
-    const state = L.stateOf(await db.select('lead_state'));
-    if (!state) return null;
-    if (state.status !== 'on' && !state.everOn) return { state };
-    const places = L.placesOf(await db.select('lead_doors', null, 'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days'));
-    if (!places) return null;
-    if (!state.readDay) return { state, places, days: [] };
-    const to = L.addDays(state.readDay, -1);
-    const days = await db.select('lead_days', null, 'door_id,day,n', { limit: 2000, where: ['day=gte.' + L.addDays(to, -6), 'day=lte.' + to] });
-    return Array.isArray(days) ? { state, places, days } : null;
-  } catch (e) { return null; }
+  const got = await db.select('lead_state'), state = L.stateOf(got);
+  if (!state) { if (Array.isArray(got) && !got.length) return null; throw new Error('the lead counts\' state could not be read'); }
+  if (state.status !== 'on' && !state.everOn) return { state };
+  const doors = await db.select('lead_doors', null, 'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days'), places = L.placesOf(doors);
+  if (Array.isArray(doors) && !doors.length) return null;   // on, with no places yet
+  if (!places) throw new Error('the lead counts\' places could not be read');
+  if (!state.readDay) return { state, places, days: [] };
+  const to = L.addDays(state.readDay, -1);
+  const days = await db.select('lead_days', null, 'door_id,day,n', { limit: 2000, where: ['day=gte.' + L.addDays(to, -6), 'day=lte.' + to] });
+  if (!Array.isArray(days)) throw new Error('the lead counts could not be read');
+  return { state, places, days };
 }
 
-/* the showings of the 15 days ending at `now`, or null when any of it can't be read (the email then says nothing about them).
+/* the showings of the 15 days ending at `now`, or null with no `now`; it throws when any of it can't be read.
    No title, place or name is asked for, and of the workspace's feedback only which showing it is on */
 async function readShowings(db, now) {
   if (!now) return null;
-  try {
-    const last = L.nyDay(now), first = L.addDays(last, -14), CHUNK = 50;
-    const events = (await db.select('calendar_events', { kind: 'listing_showing' }, 'event_key,kind,starts_at,ends_at,cancelled,market,property_id,notes_feedback,hidden_at',
-      { limit: 500, order: 'starts_at.desc', where: ['starts_at=gte.' + first + 'T00:00:00Z', 'starts_at=lte.' + new Date(now).toISOString()] })).filter(e => !e.hidden_at);   // hidden: 0071
-    const typed = await db.select('typed_showings', null, 'id,event_key,property_id,shown_on,separate,created_at',
-      { limit: 500, order: 'shown_on.desc', where: ['shown_on=gte.' + first, 'shown_on=lte.' + last] });
-    const ids = [...new Set(events.concat(typed).map(e => e.property_id).filter(Boolean))], feedback = [];
-    for (let i = 0; i < ids.length; i += CHUNK) {
-      const got = await db.select('showing_feedback', null, 'id,event_key,created_at', { where: ['property_id=in.(' + ids.slice(i, i + CHUNK).join(',') + ')'] });
-      got.forEach(f => feedback.push({ event_key: f.event_key, created_at: f.created_at, text: 'said' }));   // a line is never blank (0032), so that it is there is enough
-    }
-    return { events, typed, feedback };
-  } catch (e) { return null; }
+  const last = L.nyDay(now), first = L.addDays(last, -14), CHUNK = 50;
+  const events = (await db.select('calendar_events', { kind: 'listing_showing' }, 'event_key,kind,starts_at,ends_at,cancelled,market,property_id,notes_feedback,hidden_at',
+    { limit: 500, order: 'starts_at.desc', where: ['starts_at=gte.' + first + 'T00:00:00Z', 'starts_at=lte.' + new Date(now).toISOString()] })).filter(e => !e.hidden_at);   // hidden: 0071
+  const typed = await db.select('typed_showings', null, 'id,event_key,property_id,shown_on,separate,created_at',
+    { limit: 500, order: 'shown_on.desc', where: ['shown_on=gte.' + first, 'shown_on=lte.' + last] });
+  const ids = [...new Set(events.concat(typed).map(e => e.property_id).filter(Boolean))], feedback = [];
+  for (let i = 0; i < ids.length; i += CHUNK) {
+    const got = await db.select('showing_feedback', null, 'id,event_key,created_at', { where: ['property_id=in.(' + ids.slice(i, i + CHUNK).join(',') + ')'] });
+    got.forEach(f => feedback.push({ event_key: f.event_key, created_at: f.created_at, text: 'said' }));   // a line is never blank (0032), so that it is there is enough
+  }
+  return { events, typed, feedback };
 }
 
 /* what is wrong with the Delray newsletter's sign-ups, or '': counts only, and it never stops the email */
 function newsletterLine(home, now) {
-  try { return require('./mailerlite/newsletter.js').status(home, now); } catch (e) { return ''; }
+  try { return require('./mailerlite/newsletter.js').status(home, now); } catch (e) { return 'Delray newsletter sign-ups: how they are doing couldn\'t be read.'; }
 }
 
-// every market in one email for now; per-market editions are stage 13
+const PART_TRIES = 6, MUST_TRIES = 18, LAST_TRY_MS = 15 * 60000;   // ten minutes apart (weekly/wait.js): about an hour for a part, three without the listings
+
+/* every market in one email for now; per-market editions are stage 13. waits: the app's own note of this Sunday's tries ({});
+   without one (sent by hand) it goes at once, and says what couldn't be read */
 async function sendWeekly(o) {
-  const { addresses, SENDER } = require('./mail/gmail.js'), NT = require('./notices.js');
+  const { addresses, SENDER } = require('./mail/gmail.js'), NT = require('./notices.js'), { weeklySlot } = require('./schedule.js');
   const to = [].concat(o.cfg.weeklyTo || MATT), many = addresses(to);
-  const now = o.now || new Date();
+  const now = o.now || new Date(), held = { ok: true, held: true, to, subject: '' };
+  const slot = o.waits ? weeklySlot(now) : null, w = o.waits && require('./weekly/wait.js').waiting(o.waits, 'the Sunday email', slot, now);
+  if (w) {
+    if (!slot) return { ok: false, aborted: 'Too late for this Sunday\'s email' };   // jobs run one after another, so this one can start long after it was due
+    if ((lastSent(o.cfg) || 0) >= slot) { w.over(); return { ok: true, skipped: 'Already sent this Sunday.' }; }   // by hand, while this one waited
+    if (w.resting()) return held;
+  }
   // to Matt alone it always goes; with anybody else on it, it is counted like the rest and may have to wait (notices.js)
-  const got = many.every(a => a === SENDER) ? {} : await NT.chunk(o.client, 'the Sunday email', { emails: many.length }, true);
-  if (got.held) return { ok: true, held: true, to, subject: '' };
-  const rows = await readRows(o.client, now);
+  const alone = many.every(a => a === SENDER), last = w && !weeklySlot(new Date(+now + LAST_TRY_MS));
+  if (!alone && await NT.holding(o.client)) return held;
+  const again = (what, most) => w && w.failed(what) < most && !last;
+  let rows;
+  try { rows = await readRows(o.client, now); } catch (e) { if (again('the listings', MUST_TRIES)) return held; if (w) w.over(); throw e; }
+  if (rows.unread.length && again(rows.unread.join(', '), PART_TRIES)) return held;
+  const got = alone ? {} : await NT.chunk(o.client, 'the Sunday email', { emails: many.length }, true);
+  if (got.away && w && !again('the count of emails', MUST_TRIES)) { w.over(); throw new Error('The count of emails could not be reached, so the Sunday email didn\'t go'); }
+  if (got.held) return held;
+  if (w) w.over();
   rows.newsletter = newsletterLine(o.cfg.home, now);
   const photos = await PH.load(rows.properties, { driveRoot: DRIVE });
   const r = build(rows, { now, today: o.today || W.today(), nyToday: o.nyToday || L.nyDay(new Date()), photos });
-  const id = await o.mail.send({ to, subject: r.subject, html: r.html, images: r.images, tells: got.tells });
-  require('fs').writeFileSync(sentFile(o.cfg), JSON.stringify({ at: new Date().toISOString(), to, subject: r.subject }));
+  // written down before it goes, so one with no answer is never sent again by a restart that evening
+  const fs = require('fs'), f = sentFile(o.cfg), was = fs.existsSync(f) ? fs.readFileSync(f) : null;
+  fs.writeFileSync(f, JSON.stringify({ at: now.toISOString(), to, subject: r.subject }));
+  let id;
+  try { id = await o.mail.send({ to, subject: r.subject, html: r.html, images: r.images, tells: got.tells }); }
+  catch (e) { if (e.notSent) { if (was) fs.writeFileSync(f, was); else fs.unlinkSync(f); } throw e; }   // it certainly didn't go: a restart may try it again
   return { to, subject: r.subject, id };
 }
 
@@ -334,7 +356,7 @@ async function main(argv) {
     const mail = require('./mail/gmail.js').createMail(cfg);
     if (!mail.ready()) { console.log('No Gmail sign-in yet: run node helper/mail/sign-in.js'); return; }
     const s = await sendWeekly({ cfg, client: db, mail });
-    if (s.held) { console.log('Not sent: automatic emails and changes are stopped at 50 people in an hour. Matt starts them again on the Errors page.'); return; }
+    if (s.held) { console.log('Not sent: the count of emails couldn\'t be reached, or automatic emails and changes are stopped at 50 people in an hour. Matt starts them again on the Errors page.'); return; }
     console.log('Sent "' + s.subject + '" to ' + s.to.join(', '));
     return;
   }

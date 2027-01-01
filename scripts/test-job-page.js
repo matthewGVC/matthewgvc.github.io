@@ -298,9 +298,13 @@ async function open(browser, opts) {
       writes.push('POST set_job_video ' + JSON.stringify(b));
       if (opts.videoSlow) await new Promise(ok => setTimeout(ok, 700));
       if (opts.videoDrop && !opts.videoDropped) { opts.videoDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
+      if (opts.videoHang) return;   // it never answers
       if (opts.videoTheirs && !opts.videoTold) { opts.videoTold = true; T.job_video = [opts.videoTheirs]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, row: opts.videoTheirs }) }); }
       const row = b.p_footage || b.p_note || b.p_ok_by ? { property_id: b.p_property, footage: b.p_footage, note: b.p_note, ok_by: b.p_ok_by, ok_on: b.p_ok_on, ok_noted_by: b.p_ok_by ? 'XX' : null, updated_at: new Date().toISOString() } : null;
-      T.job_video = row ? [row] : [];
+      const same = was && row && ['footage', 'note', 'ok_by', 'ok_on'].every(k => (was[k] || null) === (row[k] || null));   // saying what is there already is no clash (0087)
+      if (opts.videoLost !== undefined && was && !same && b.p_seen !== was.updated_at) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, row: was }) });
+      T.job_video = row ? [same ? was : row] : [];
+      if (opts.videoLost > 0) { opts.videoLost--; return r.abort(); }   // saved, and the answer is lost
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, row: row, was: was }) });
     }
     if (table === 'save_job') {
@@ -2510,8 +2514,8 @@ function part(n) {
   p = t.page;
   check('showings: the card is there, counting this deal\'s dates only', [await card(p, '#showingsN'), await p.$$eval('#showingsCard .cal-row', e => e.length)], ['3', 3]);
   check('showings: coming up first (soonest first), then past', await p.$$eval('#showingsCard .cal-sub', e => e.map(x => x.textContent)), ['Coming up', 'Past', 'Removed from the calendar']);
-  check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [DE - John]']);
-  check('showings: a cancelled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Cancelled', ['Katie Cook']]);
+  check('showings: the titles in that order, as written', await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), ['KC - Showing - next', 'Open house', 'GK: Showing - past [Elliman - John]']);
+  check('showings: a canceled date says so; agents show as faces', [await card(p, '#showingsCard .cal-row.cancelled .chip.stale'), await p.$$eval('#showingsCard .cal-row', rows => [...rows[0].querySelectorAll('.face img')].map(x => x.alt))], ['Canceled', ['Katie Cook']]);
   check('showings: the calendar\'s note and the workspace line sit under their date; text is as typed',
     await p.$$eval('#showingsCard .cal-row:last-child .cal-fbt', e => e.map(x => x.textContent)), ['Liked it; thinks the price is high.', 'Buyer asked about the board package [helper]']);
   check('showings: feedback on a date that left the calendar is under Removed from the calendar', await p.$$eval('#showingsGone .cal-fbt', e => e.map(x => x.textContent)), ['Feedback on a date that left the calendar [DE]']);
@@ -2587,7 +2591,7 @@ function part(n) {
   check('showings: a calendar and a written one that day are one row, with both halves\' feedback', [await p.$$eval('#showingsCard .cal-row', e => e.length), (await p.$$eval('#showingsCard .cal-fbt', e => e.map(x => x.textContent))).sort(), await card(p, '[data-shrm]'), await p.$('#showingsGone')],
     [1, ['From the calendar half', 'From the written half'], 'Remove what was written here', null]);
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
-  check('showings: the row stays as the calendar\'s, and typed lines are never Removed from the calendar', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [DE - John]'], null, null]);
+  check('showings: the row stays as the calendar\'s, and typed lines are never Removed from the calendar', [await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent)), await p.$('[data-shrm]'), await p.$('#showingsGone')], [['GK: Showing - past [Elliman - John]'], null, null]);
   await t.ctx.close();
 
   // who may do what
@@ -2745,7 +2749,7 @@ function part(n) {
   check('showings: an agent gets it on their own dates alone where somebody else is confirmed', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: ['elyse-gutman'] }),
     ['KC - Showing - next']);
   check('showings: and on all of them while Asana suggests them and nobody is confirmed (0093)', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: [] }),
-    ['KC - Showing - next', 'GK: Showing - past [DE - John]']);
+    ['KC - Showing - next', 'GK: Showing - past [Elliman - John]']);
   check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
   check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -2844,6 +2848,13 @@ function part(n) {
     check('folder: a Prep deal is not asked Sale or Rental; the button is on', [await p.$('#fmkType'), await p.$eval('#fmkGo', b => [b.disabled, b.textContent.trim()])], [null, [false, 'Make its folder']]);
     check('folder: no page errors', t.errors, []);
     await t.ctx.close();
+    // Matt's computer is off: shut, with the reason beside it, and a press the page didn't draw asks for nothing (it would be made days later)
+    { const ago = m => [{ kind: 'start-listing', checked_at: new Date(Date.now() - m * 6e4).toISOString(), ok: true, detail: 'on:NYC' }], gone = async (m, press) => { const R = rowsFor(); R.sync_state = ago(m); t = await open(browser, { path: FOLD, rows: R }); await settle(t.page);
+        const shut = await t.page.$eval('#fmkGo', b => b.disabled);   // as drawn: the press below opens it by hand
+        if (press) await t.page.evaluate(() => { const g = document.getElementById('fmkGo'); g.disabled = false; g.click(); }); await settle(t.page);
+        const r = [[shut, await t.page.$eval('#fmkGo', b => b.getAttribute('aria-describedby'))], await t.page.$eval('#fmkAway', e => e.textContent).catch(() => null), t.writes.filter(w => /folder_requests/.test(w)).length, t.errors]; await t.ctx.close(); return r; };
+      check('folder: with the computer quiet for 20 minutes the button is shut and says why', await gone(20, true), [[true, 'fmkAway'], 'Matt\'s computer hasn\'t checked in, so a folder can\'t be made right now. Reload this page in a few minutes.', 0, []]);
+      check('folder: heard from five minutes ago, it is open', await gone(5), [[false, null], null, 0, []]); }
     // the building's own folder, spelled another way: the path shown is the one the desktop uses
     { const R = rowsFor(), home = R.properties.find(x => x.slug === '30-first-ave-2c'); R.properties.push(Object.assign({}, home, { id: 'nb', slug: 'nb', label: '30 1st Ave - 9Z', drive_folder: 'GVC - New York/Building Information/30 1st Ave/9Z', folder_state: 'linked', core: Object.assign({}, home.core, { address: '30 1st Ave', unit: '9Z' }) }));
       t = await open(browser, { path: FOLD, rows: R }); await t.page.waitForFunction(() => /1st Ave/.test(document.getElementById('fmkPath').textContent), null, { timeout: 4000 }).catch(() => {});
@@ -3110,6 +3121,12 @@ function part(n) {
     check('More, owner, links still to make: the first due is the one in the row', await rowLinks(p), [['link', 'Link Google Drive']]);
     check('More, owner: the other links and Restore are in the menu', [await moreOf(p), await text(p, '#linkDe'), await text(p, '#archive')], [['linkAsana', 'linkDe', 'seEdit', 'archive'], 'Link Elliman', 'Restore']);
     await t.ctx.close();
+    for (const [who, me, say] of [['owner', OWNER, "Link the job's Drive folder to see its photos."], ['ops', OPS, 'No photos to show until its Drive folder is linked.'], ['an agent', AGENT, null]]) {
+      const none = rowsFor(); none.properties.filter(x => x.slug === '20-sample-ave-7b')[0].photo_order = ['Photos/5 Finals/a.jpg'];   // picked before its folder was unlinked, so the row opens
+      t = await seen(me, none, '/workspace/job/?listing=20-sample-ave-7b');
+      check('photos with no folder, ' + who + ': told to link it only when they can', await t.page.$eval('#phBody', e => e.textContent.trim()).catch(() => null), say);
+      await t.ctx.close();
+    }
     t = await seen(OPS); p = t.page;
     check('More, ops (no StreetEasy link): Link StreetEasy alone, and no link button or Archive is anywhere', [await moreOf(p), await p.$$eval('#link, #linkAsana, #linkDe, #archive', e => e.length)], [['seEdit'], 0]);
     await t.ctx.close();
@@ -3200,7 +3217,7 @@ function part(n) {
     /* --- 4. every date of the deal, and what is next --- */
     const DAYS = [ymd(NOW - 100 * 864e5), ymd(NOW - 40 * 864e5), ymd(NOW), ymd(NOW + 6 * 864e5), ymd(NOW + 40 * 864e5)];
     const withDates = () => { const x = rowsFor();   // deliberately out of order in the row; the page sorts by day
-      x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; return x; };
+      x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; x.properties[0].asana = Object.assign({}, x.properties[0].asana, { statusSince: DAYS[0] }); return x; };   // its offer came after it was listed, so the days are this deal's
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
       t = await seen(who, withDates()); p = t.page;
       check('dates, ' + label + ': the stages card is headed by where the deal is', /^Live( since [A-Z][a-z]{2} \d+(, \d{4})?)?$/.test(await text(p, '#stagesCard h2')), true);
@@ -3475,6 +3492,10 @@ function part(n) {
         t = await seen(who, sel, LISTING, shut); p = t.page;
         check('photos in Selects alone, ' + label + ': the row says so', await text(p, '#kitCard [data-kit="photos"] .ln-v'), 'Selects only');
         if (who === OWNER) check('photos in Selects alone: and the line under it has the count', /3 finished photos in the folder/.test(await p.$eval('#phBody', e => e.textContent)), true);
+        check('photos in an archived Selects alone: none, before Drive is read and after', await p.evaluate(() => {
+          const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), t = d('', [d('Photos', [d('Archive', [d('Selects', [f('1.jpg')])])])]), scan = { pieces: { photos: [] }, health: { counts: { photos: { selects: 1 }, selectsNow: 0 } } };
+          return [GVC_JP.photos.selectsOnly({ row: { scan } }, null), GVC_JP.photos.selectsOnly({ row: { scan } }, t)];
+        }), [false, false]);
         check('photos in Selects alone: read live, the same; Finals, Edits or a loose photo beside them is not it', await p.evaluate(() => {
           const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), only = (...c) => GVC_JP.photos.selectsOnly({ row: {} }, d('', [d('Photos', c)])), S = d('6 Selects', [f('1.jpg')]);
           return [only(S), only(S, d('5 Finals', [f('1.jpg')])), only(S, d('2 Edits', [f('1.jpg')])), only(S, f('2.jpg')), only(d('5 Finals', [f('1.jpg')])), only()];
@@ -3932,7 +3953,7 @@ function part(n) {
             await x.ctx.close();
           }
           return out;
-        })(), [[0, 3, 0], [0, 1, 0], [0, 3, 0]]);
+        })(), [[0, 4, 0], [0, 1, 0], [0, 3, 0]]);   // the New Jersey one has no folder: its folder form asks when the computer was last heard from
       check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or an old row that never allowed it means no control; a row that says on but is over 15 minutes old draws it shut (below); 10 minutes old is still on',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
           await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 1, 0, 0, 1]);
@@ -4852,7 +4873,9 @@ function part(n) {
         check('facts: with Elliman\'s different too, the one being sent is still nobody\'s to change', [/Asana still says 10002/.test(row), /Change it in Asana/.test(row), /DE says 10004/.test(row)], [true, false, true]); }
       delete own.core.facts.zip.bySource.DE;
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
-        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]); }
+        [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]);
+      { const x = await see({ sw: null, writes: [wr('waiting', { zip: { from: '10002', to: '10001' } })], prop: own }, { init: () => { window.__datesPollMs = 700; } }); const r = [!!(await x.page.$('[data-fact="zip"] [data-sending]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close();
+        check('facts: the same while the Errors page\'s own fix is being sent', r, [true, false]); } }
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
       check('copy: when it fails, the line to copy by hand is on the screen (a link, a path)', await x.page.evaluate(async () => {
@@ -5642,6 +5665,7 @@ function part(n) {
     const line = async (o, w) => { const x = await go(Object.assign({ writes: [w] }, o)), r = [await text(x.page, '#stageLine'), await n(x.page, '#stageRetry'), await n(x.page, '#stageAskBtn')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
     check('forward: only the date landed: it says so, never "Nothing changed", and can be tried again', await line({ stage: 'Live' }, wr('offer-in', 'failed', { error: 'the date was saved, but the listing was not moved' })), ['The date was saved in Asana, but the listing was not moved. Try again', 1, 1]);
     check('forward: the date landed and the move has no answer: both are said', await line({ stage: 'Live', dates: { acceptedOfferOn: day(3) } }, wr('offer-in', 'failed', { error: 'the date was saved, then Asana did not answer. Check Asana' })), ['The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again. Try again', 1, 1]);
+    check('forward: the date has no answer: nothing says it failed, or that it was saved', await line({ stage: 'Live', dates: { acceptedOfferOn: day(3) } }, wr('offer-in', 'failed', { error: 'Asana did not answer when the date was sent. Check Asana' })), ['We can\'t tell if Asana took the date, so the listing was not moved from here. Check Asana before trying again. Try again', 1, 1]);
     check('forward: the date has changed again since, so Try again could only be refused: not offered', await line({ stage: 'Live', dates: { acceptedOfferOn: day(9) } }, wr('offer-in', 'failed', { error: 'Asana is busy. Try again in a few minutes' })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 0, 1]);
     const OFFER = FX.label('acceptedOfferOn', 'sale').toLowerCase() + ' date';
     check('forward: a newer date in Asana is named, with no Try again', [await line({ stage: 'Live', dates: { acceptedOfferOn: day(8) } }, wr('offer-in', 'failed', { error: 'Asana has a different date for this now', seen: { acceptedOfferOn: day(8) } })), (await line({ stage: 'Live' }, wr('offer-in', 'failed', { error: 'Asana has a different date for this now', seen: { acceptedOfferOn: null } })))[0]],
@@ -5808,8 +5832,10 @@ function part(n) {
     x = await go(MKT, rows({ job_video: [saved({ ok_on: ymd(NOW - 3 * 864e5) })] })); q = x.page;
     const claims = await q.evaluate(([after, before]) => { let c; const V = GVC_JP.videoLine, t = V.tail; V.tail = (ctx, ...a) => { c = ctx; return t(ctx, ...a); }; GVC_JP.redraw(); V.tail = t;
       const said = (name, scan, clock) => { c.row.scan.pieces.video[0].modified = scan; return /changed after that OK/.test(t(c, 'video', { name, modified: after, clock }).html); };
-      return [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)]; }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
-    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true]); await x.ctx.close();
+      const four = [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)], v = c.row.scan.pieces.video;
+      v.push({ name: 'Tour.mp4', path: 'Video/Archive/Tour.mp4', archived: true, modified: before });
+      return four.concat(said('Tour.mp4', after, 'google')); }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
+    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true, true]); await x.ctx.close();
 
     // the line drops, then somebody else got there first
     x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
@@ -5818,6 +5844,29 @@ function part(n) {
     x = await go(MKT, rows(), { videoTheirs: saved({ note: 'Theirs', footage: 'Their drive' }) }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
     check('video line: theirs is said, mine stays', [/It now says: footage, Their drive; note, Theirs; Jonathan Conlon OK'd it/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value), await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], [true, 'Mine', 'Their drive', 'jonathan-conlon']);
     await q.click('#vlShut'); check('video line: Cancel shows theirs', /Theirs/.test(await say(q, 'video')), true); await x.ctx.close();
+
+    // saved, but the answer is lost: it asks again by itself, and says so only when that gets no answer either; a word of your own is never called somebody else's
+    x = await go(MKT, rows(), { videoLost: 1 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: an answer lost once is asked for again, and it is saved', [/Mine/.test(await say(q, 'video')), await q.$$eval('#vlForm', e => e.length), sent(x).length], [true, 0, 2]); await x.ctx.close();
+    x = await go(MKT, rows(), { videoLost: 2 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: lost twice, it says it may have saved', [/it may have saved/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value)], [true, 'Mine']);
+    await q.evaluate(() => { const c = GVC_PROPS.call; GVC_PROPS.call = (...a) => (/set_job_video/.test(a[0]) ? Promise.reject(new Error('Sign in again')) : c(...a)); window.__back = () => { GVC_PROPS.call = c; }; });
+    await q.click('#vlSave'); await settle(q); check('video line: ...and still does when the next press can\'t be sent', /it may have saved/.test(await text(q, '#vlForm [role="alert"]')), true); await q.evaluate(() => window.__back());
+    await q.fill('#vlNote', 'Mine, longer'); await q.click('#vlSave'); await settle(q);
+    check('video line: ...then another word on it is saved, and nobody else is blamed', [/Mine, longer/.test(await say(q, 'video')), await q.$$eval('#vlForm', e => e.length)], [true, 0]); await x.ctx.close();
+    x = await go(MKT, rows(), { videoLost: 2 }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q); await q.click('#vlShut'); await settle(q);
+    check('video line: ...or Cancel reads what is there', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
+    x = await go(MKT, rows(), { videoHang: true, init: () => { window.GVC_JP_TIMEOUT_MS = 400; } }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave');
+    await q.waitForFunction(() => /may have saved/.test((document.querySelector('#vlForm [role="alert"]') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+    check('video line: one that never answers gives the form back', [/may have saved/.test(await text(q, '#vlForm')), await q.$eval('#vlSave', e => e.disabled)], [true, false]); await x.ctx.close();
+
+    // the folder was moved: its photos, plan and video aren't "None yet", and an agent is told why
+    for (const [what, w, slim] of [['the owner', null, false], ['the listing\'s agent', AGENT, true]]) {
+      const r = rows(); r.properties[0].folder_state = 'broken'; r.properties[0].core.agentIds = ['katie-cook'];
+      x = await go(w, r); q = x.page;
+      check('moved folder, ' + what + ': the rows say so', [await q.$$eval('#kitCard .ln-v', e => e.map(n => n.textContent.trim()).filter(t => t === 'Folder moved').length > 1), /None yet/.test(await q.$$eval('#kitCard [data-kit="photos"], #kitCard [data-kit="floorplan"], #kitCard [data-kit="video"]', e => e.map(n => n.textContent).join(' '))), /moved or renamed, so its files can't be read here\.( Ask Matt to link it again\.)?$/.test(await text(q, '[data-moved]')), /Ask Matt/.test(await text(q, '[data-moved]')), x.errors], [true, false, true, slim, []]);
+      await x.ctx.close();
+    }
 
     // while it saves nothing can be typed or cancelled; View as saves nothing; a shoot from the last time it was listed isn't this one's
     x = await go(MKT, rows(), { videoSlow: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave');

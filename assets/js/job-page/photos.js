@@ -229,7 +229,9 @@
 
   /* photos in Selects alone: no Finals, Edits or loose ones, so the scan lists none (folder-health.js), while its count has them */
   function selectsOnly(ctx, tree) {
-    var c = ((((ctx.row.scan || {}).health || {}).counts || {}).photos) || {};
+    var n = ctx.row.scan || {}, c = (((n.health || {}).counts || {}).photos) || {};
+    // an archived Edits or Finals is in the scan's count, but the scan then lists no photo
+    if (!tree && n.pieces && n.pieces.photos) { var now = n.health.counts.selectsNow; return (now === undefined ? +c.selects : +now) > 0 && !n.pieces.photos.length; }
     if (tree) { c = {}; (setsOf(tree) || []).forEach(function (s) { c[s.key === 'edits' || s.key === 'loose' ? 'edited' : s.key] = s.count; }); }
     return +c.selects > 0 && !(+c.finals > 0) && !(+c.edited > 0);
   }
@@ -268,7 +270,7 @@
       var n = c.usable != null ? +c.usable || 0 : +c.edited || 0;   // the usable photos (GVC_HEALTH); an older scan: edited
       body = (ctx.row.scan && ctx.row.scan.scannedAt ? '<p class="soft" style="font-size:13px">' + n + ' finished photos in the folder.</p>' : '') +
         '<p class="soft" style="font-size:13px"><button class="linkb" type="button" data-connect-drive>Connect Drive</button> to see the photos.</p>';   // Drive isn't connected here: the person connects it themselves
-    } else body = '<p class="soft">Link the job\'s Drive folder to see its photos.</p>';
+    } else body = '<p class="soft">' + (ctx.canEdit ? 'Link the job\'s Drive folder to see its photos.' : 'No photos to show until its Drive folder is linked.') + '</p>';   // who can't link one isn't told to
     // Watermark folds into the photo step (D16): staged photos are marked there, then saved back to the folder
     return '<div id="photosCard"><div id="phBody">' + body + '</div><div id="phPicks">' + picksHtml(ctx) + '</div>' +
       // the Watermark tool is Matt's alone (tools sit behind his sign-in), so only the owner is offered the link

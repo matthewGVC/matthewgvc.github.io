@@ -126,17 +126,17 @@ async function writePriceRow(w, x) {
   if (c.n >= PRICE_DAILY) throw stop(S.cap);
   try { AW().writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
   const giveBack = () => { try { AW().writeCount(x.countFile, c); } catch (e) { /* the day has one fewer */ } };   // nothing was sent, so it isn't one of the day's
-  let answer = null;
+  let answer = null, lost = false;
   try {
     const put = await AW().lastLook(x.call, 'PUT', at, { data: { custom_fields: { [field.gid]: v.to } } }, look);
     if (put.there) { giveBack(); return { wrote: false }; }
     answer = put.data;
-  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed
+  } catch (e) { if (e.notSent) giveBack(); if (e.notSent || e.status >= 400 && e.status < 500) throw e; lost = true; }   // refused: nothing was written. Anything else may have landed, or may still
   if (holds(answer, name) === v.to) return { wrote: true };
   let back;
   try { back = await x.call('GET', at); } catch (e) { throw stop(S.maybe, { later: true }); }   // Asana isn't answering: the row stays half-done, and is looked up (never sent) on the next run and at ten minutes
   if (holds(back, name) === v.to) return { wrote: true };
-  throw stop(holds(back, name) === v.from ? S.unsaved : S.maybe);
+  throw stop(!lost && holds(back, name) === v.from ? S.unsaved : S.maybe);
 }
 
 /* one waiting price row: claimed, written, marked → 'done' | 'failed' | null (someone else had it)

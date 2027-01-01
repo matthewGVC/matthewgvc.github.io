@@ -22,6 +22,8 @@
      A held task is counted by reason in the log and named by its gid in a hand run. It is never guessed at.
    - A task's name is taken only when every word of it is accounted for (readName): a surname or a note after a dash
      never becomes a town, a unit or an address.
+   - A home sold and then put back on the market on its old task keeps its old sale (MAP.soldBefore): its closing date is the one the workspace
+     logged, or the field's while it still holds the old one, and its agents are the ones it had then. With no date known it is held.
    - Asana's own price is never used: it is usually the asking price.
    - A buyer's or tenant's deal under contract takes its stage, dates and agents from its own tasks, never the listing's agents; an agent
      reads it only through client_deals() (0083), and a choice made in the workspace is laid over it there, never written here.
@@ -65,6 +67,7 @@ const day = v => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slic
 /* a day the calendar has: 2027-02-30 is none (the database would refuse the whole set for it) */
 const realDay = v => { const d = day(v), at = d ? Date.parse(d + 'T00:00:00Z') : NaN; return !isNaN(at) && new Date(at).toISOString().slice(0, 10) === d ? d : null; };
 const daysFrom = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);   // b − a
+const dayIn = v => day(v && typeof v === 'object' ? v.on : v);   // a logged date, plain or { on }
 const near = (a, b) => Math.abs(daysFrom(a, b)) <= NEAR;
 const byGid = (a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0);
 const norm = s => String(s || '').replace(/[^\p{L}\p{N}\s/&-]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -222,7 +225,10 @@ function build(o) {
     const market = marketOf[t.project_gid], stage = MAP.stageOf(t).stage, f = t.fields || {}, side = SIDES[String(f['Deal Side'] || '').trim().toLowerCase()];
     if (!market || (t.kind && t.kind !== 'listing')) return;
     const done = stage === 'Sold' || stage === 'Rented', open = stage === 'Accepted offer' || stage === 'In contract';
-    if (!done && !(open && side === 'buy')) return;
+    const log = !t.property_id ? [] : (o.changes || []).filter(c => c.property_id === t.property_id).sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)), closings = log.filter(c => c.field === 'closedOn');
+    const held0 = day((t.fields || {})['🗓️ Closing Date']), known = closings.reduce((l, c) => l.concat(dayIn(c.old_value), dayIn(c.new_value)), [held0]).filter(Boolean);
+    const before = MAP.soldBefore(t.history).filter(b => !b.slip || known.some(d => d > b.to));
+    if (!done && !(open && side === 'buy') && !before.length) return;
     if (!o.lastFull || Date.parse(t.last_seen) < Date.parse(o.lastFull)) { counts.notSeen++; return; }
     if (isDuplicate(t.name)) { counts.duplicates++; return; }   // someone marked it [Duplicate] on purpose: listed nowhere (D167)
     if (!side) return hold(t, 'no Deal Side the record knows');
@@ -235,6 +241,22 @@ function build(o) {
     const it = { gid: t.gid, side, hood: market !== 'NYC' && hood && /^[a-z][a-z .'-]{1,40}$/i.test(hood) ? hood : null, kind: rental ? 'rental' : 'sale', on: day(f['🗓️ Closing Date']), signed: day(f['🗓️ CS Date']) || day(f['🗓️ AO Date']),
       address: street, typed: a.street, unit: a.unit, town, zip: a.zip || zipOf(f['📍 Zip']), gone_id: t.property_id || null, agents: MAP.agentsOf(t, o.initials, o.roster).ids, spot: spot(market, street, a.unit, town) };
     if (side === 'buy' && it.kind === 'sale' && ours(it)) return hold(t, 'our own purchase');   // a tenant's lease is never a purchase
+    /* the sales before this one, on the same task */
+    before.forEach((b, i) => {
+      // the closing date as it stood when the home came back: a corrected one, never the slip it replaced, nor a day long after it was marked sold
+      // (the next deal's plan); cleared a little sooner, the last it had
+      const after = i ? before[i - 1].to : '', fits = d => d && d > after && d <= b.to && (!b.marked || daysFrom(b.marked, d) <= NEAR), n = closings.findIndex(c => day(c.at) >= b.to), then = n === -1 ? closings : closings.slice(0, n);
+      const on = [n === -1 ? it.on : dayIn(closings[n].old_value)].concat(then.slice().reverse().reduce((l, c) => l.concat(dayIn(c.new_value), dayIn(c.old_value)), [])).find(fits);
+      if (!on) return hold(t, 'sold before on the same task, and no closing date is known');
+      // its agents and its kind as they were then: the first change since says what it was (Asana's Point Person is logged as suggestedAgentIds)
+      const settled = b.marked && daysFrom(b.marked, b.to) > NEAR ? NEAR : null, since = x => (settled === null ? day(x.at) >= b.to : daysFrom(b.marked, day(x.at)) > settled);   // a fix just after the sale is its own
+      const was = (k, ok) => { const c = log.find(x => x.field === k && since(x) && ok(x.old_value)); return c ? c.old_value : null; }, agents = was('suggestedAgentIds', Array.isArray) || was('agentIds', Array.isArray), real = v => v === 'sale' || v === 'rental', now = (props.get(t.property_id) || {}).kind, kind = was('kind', real) || (real(now) ? now : null);   // past Pitch the workspace's own kind never follows the task's name
+      closed.push(Object.assign({}, it, { on, signed: null }, agents ? { agents } : {}, kind ? { kind } : {}));
+    });
+    const last = before.length ? before[before.length - 1].to : null;   // the old sale's dates, left on the task
+    if (last && it.on && it.on <= last) it.on = null;
+    if (last && it.signed && it.signed <= last) it.signed = null;
+    if (!done && !(open && side === 'buy')) return;
     if (!done) {
       const whose = MAP.agentsOf(t, o.initials, o.roster), names = whose.ids.concat(whose.ask.map(x => '?' + x.toUpperCase()), whose.others.map(x => '?' + x.initials.toUpperCase())).sort();
       Object.assign(it, { was: it.kind, kind: it.kind + '|' + names.join(), stage, at: t.modified_at || '', offer_on: realDay(f['🗓️ AO Date']), signed_on: realDay(f['🗓️ CS Date']), closing_on: realDay(f['🗓️ Closing Date']) });
@@ -377,7 +399,7 @@ function build(o) {
     row.building_id = (place && place.building_id) || (b ? b.id : null);
     row.deal_id = d ? d.id : null;
     row.from_list = !!r.line;
-    row.asana_gids = ts.map(t => t.gid);
+    row.asana_gids = ts.map(t => t.gid).filter((g, i, all) => all.indexOf(g) === i);
     if (!closedRow) {   // the stage and days are those of the task changed last, and it comes first. The address stays the oldest's: a choice made in the workspace is held to it
       const last = ts.slice().sort((a, b) => (b.at < a.at ? -1 : b.at > a.at ? 1 : 0) || byGid(a.gid, b.gid));
       row.asana_gids = last.map(t => t.gid);
@@ -418,6 +440,12 @@ async function read(client, table, match, cols, opts) {
   return rows;
 }
 
+/* what changed on the homes sold and back on one task, and on no others: few, whatever the log grows to */
+async function logged(client, tasks) {
+  const ids = tasks.filter(t => t.property_id && MAP.soldBefore(t.history).length).map(t => t.property_id), out = [];
+  for (let i = 0; i < ids.length; i += 50) out.push(...await read(client, 'changes', null, 'property_id,field,old_value,new_value,at', { where: ['property_id=in.(' + ids.slice(i, i + 50).join(',') + ')'] }));
+  return out;
+}
 /* everything build() needs. lines: the sold list in memory (a hand run), else read from the database */
 async function gather(o) {
   const { client, cfg } = o, at = o.at;
@@ -432,12 +460,14 @@ async function gather(o) {
   if (!(history || []).length || !elliman.length) throw plain('the New Jersey sales from the MLS could not be read');
   // the map's zips only put a slip right: without them the set is still built
   const points = await client.select('deal_points', {}, 'key,zip').catch(() => []);
+  const tasks = await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at,modified_at');
   return {
     points: points || [], fixes: await FIX.load(client), list, lastFull: full.started_at, today: C.nyDay(at), listings: cfg.asana.listings, roster: o.roster || R.roster(), initials: o.initials || R.rosterInitials(),
-    tasks: await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at,modified_at'),
-    properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
+    tasks,
+    properties: await read(client, 'properties', {}, 'id,side,kind,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
-    answers: await client.select('buy_side_answers', {}, 'task_gid,ours').catch(() => []) || [],
+    answers: await read(client, 'buy_side_answers', {}, 'task_gid,ours').catch(() => { throw plain('what was answered about Buy Side tasks could not be read'); }),   // never taken as no answers: the record as it was stays
+    changes: await logged(client, tasks),
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
     people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours'),

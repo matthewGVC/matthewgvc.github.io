@@ -23,7 +23,7 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got));
 }
 
-const CUR = P.ASANA.current, ORI = P.ASANA.original, iso = ms => new Date(ms).toISOString(), ago = m => iso(Date.now() - m * 60000), day = t => FX.words(FX.nyDay(Date.parse(t)));
+const CUR = P.ASANA.current, ORI = P.ASANA.original, iso = ms => new Date(ms).toISOString(), ago = m => iso(Date.now() - m * 60000), day = t => FX.words(FX.nyDay(Date.parse(t))).replace(/^(\d+) (\w+) (\d+)$/, '$2 $1, $3');
 const fact = (v, source) => ({ price: { value: v, source, bySource: { [source]: v } } });
 /* a listing whose price is Asana's; `f`: Asana's fields */
 const listing = (o, f, asana) => {
@@ -56,7 +56,7 @@ async function open(browser, opts) {
   });
   // a change already there when the page opens: asked about slowly, so the page comes to rest
   const still = T.asana_writes.some(w => w.status !== 'failed') || !!T.contract.tried && T.contract.tried.status === 'waiting';
-  await page.addInitScript(ms => { window.__pricePollMs = ms; }, still ? 60000 : 100);
+  await page.addInitScript(ms => { window.__pricePollMs = ms; }, opts.poll || (still ? 60000 : 100));
   if (opts.as) await page.addInitScript(k => sessionStorage.setItem('gvc.viewas', k), opts.as);
   await page.route('**/rest/v1/**', async r => {
     const u = new URL(r.request().url()), table = u.pathname.split('/').pop(), m = r.request().method();
@@ -104,6 +104,12 @@ const heights = (p, sel) => p.$$eval(sel, l => l.map(e => Math.round(e.getBoundi
 const shot = async (p, name, sel) => { if (process.env.SHOTS) { if (sel) await p.$eval(sel, e => e.scrollIntoView({ block: 'center' })); await p.screenshot({ path: path.join(process.env.SHOTS, name + '.png') }); } };
 const NONE = 'Contract price: nothing saved from here to show. Asana may already have one.';
 const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by Olly Ops on ' + day(at) + '. Asana isn\'t read back, so check there before you rely on it.';
+
+/* the computer slept twenty minutes: the clock jumps, and every state the line then shows is kept in __seen */
+const asleep = (p, sel) => p.evaluate(s => {
+  const was = Date.now.bind(Date), look = () => { const e = document.querySelector(s), k = e && e.getAttribute('data-state'); if (k && window.__seen[window.__seen.length - 1] !== k) window.__seen.push(k); };
+  window.__seen = []; new MutationObserver(look).observe(document.body, { childList: true, subtree: true, attributes: true }); Date.now = () => was() + 20 * 60000;
+}, sel), seen = p => p.evaluate(() => window.__seen), LATER = 19 * 60000;
 
 (async () => {
   const browser = await chromium.launch();
@@ -166,7 +172,7 @@ const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by
     for (const [name, s] of [['no row', []], ['off', [sw({ detail: 'off' })]], ['another market', [sw({ detail: 'on:NJ' })]], ['the dates\' switch', [sw({ kind: 'fix-write' })]]]) {
       const r = DEAL(); r.sync_state = s; r.contract.tried = { to: 1890000, from: 1913000, status: 'failed', error: P.SAY.changed, seen: { v: 1900000 }, asked_at: ago(5), done_at: ago(5) };
       t = await open(browser, { rows: r }); p = t.page;
-      check('switch ' + name + ': no link, the contract price still said, no button', [await has(p, '#priceBtn'), await txt(p, '#contractMain'), await has(p, '#contractHost button'), await txt(p, '#contractLine')], [0, savedText('$1,913,000', r.contract.last.at), 0, 'On ' + day(ago(5)) + ' Asana had $1,900,000. Nothing was changed.']);
+      check('switch ' + name + ': no link, the contract price still said, no button', [await has(p, '#priceBtn'), await txt(p, '#contractMain'), await has(p, '#contractHost button'), await txt(p, '#contractLine')], [0, savedText('$1,913,000', r.contract.last.at), 0, 'On ' + day(ago(5)) + ', Asana had $1,900,000. Nothing was changed.']);
       await t.ctx.close();
     }
     { const r = DEAL(); r.sync_state = [sw({ checked_at: ago(40) })]; t = await open(browser, { rows: r }); p = t.page; }
@@ -358,6 +364,34 @@ const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by
     t.T.contractFail = true; await p.click('#contractBtn'); await p.fill('#contract-box', '1,870,000'); await p.evaluate(() => GVC_JP.reload()); await wait(p, 600);
     check('contract: unreadable on a reload, what was known and typed stays', [await txt(p, '#contractMain'), await p.inputValue('#contract-box')], [savedText('$1,913,000', kept.last.at) + ' Change it', '1,870,000']);
     await t.ctx.close();
+    // the computer slept while one was on its way
+    for (const sent of [true, false]) {
+      t = await open(browser, { poll: 700, rows: rows({ asana_writes: [ask('waiting', 1)] }) }); p = t.page;
+      await p.waitForSelector('#priceLine[data-state="waiting"]');
+      if (sent) Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now() + LATER) });
+      await asleep(p, '#priceLine'); await p.waitForSelector('#priceLine[data-state="' + (sent ? 'done' : 'old') + '"]');
+      check('slept: ' + (sent ? 'sent meanwhile, so never said to be late' : 'never sent, and said only once it was read again'), [(await seen(p)).filter(k => k !== 'waiting'), t.errors], [[sent ? 'done' : 'old'], []]);
+      await t.ctx.close();
+      t = await open(browser, { poll: 700, rows: rows({ properties: [listing({ stage: 'In contract' })], contract: { last: null, tried: { to: 1890000, from: null, status: 'waiting', error: null, seen: null, asked_at: ago(1), done_at: null }, older: false } }) }); p = t.page;
+      await p.waitForSelector('#contractLine[data-state="waiting"]');
+      if (sent) t.T.contract = { last: { to: 1890000, by: 'Olly Ops', at: iso(Date.now() + LATER) }, tried: null, older: false };
+      await asleep(p, '#contractLine'); await p.waitForSelector('#contractLine[data-state="' + (sent ? 'saved' : 'old') + '"]');
+      check('slept, contract: ' + (sent ? 'the same' : 'the same when it never went'), [(await seen(p)).filter(k => k !== 'waiting'), t.errors], [[sent ? 'saved' : 'old'], []]);
+      await t.ctx.close();
+    }
+    // typed, gone on to another box, and the page draws itself again: the cursor never comes back to the price
+    t = await open(browser, {}); p = t.page;
+    await p.click('#priceBtn'); await p.fill('#price-box', '1,900,000');
+    await p.evaluate(() => { const i = document.createElement('input'); i.id = 'zz'; document.getElementById('page').append(i); i.focus(); });
+    await p.evaluate(() => GVC_JP.redraw()); await wait(p);
+    check('a redraw while typing elsewhere leaves the cursor out of the price', [await isOpen(p, 'price'), await p.inputValue('#price-box'), await focusId(p) === 'price-box'], [true, '1,900,000', false]);
+    await t.ctx.close();
+    // the page reads the listing again on a slow line: the form never goes away
+    t = await open(browser, { slow: 400 }); p = t.page;
+    await p.click('#priceBtn'); await p.fill('#price-box', '1,900,000');
+    await p.evaluate(() => { window.__gone = 0; const f = () => { if (document.getElementById('priceHost') && !document.getElementById('price-box')) window.__gone++; }; new MutationObserver(f).observe(document.body, { childList: true, subtree: true }); return GVC_JP.reload(); }); await wait(p, 900);
+    check('a slow reload never takes the form away', [await p.evaluate(() => window.__gone), await p.inputValue('#price-box'), await focusId(p), t.errors], [0, '1,900,000', 'price-box', []]);
+    await t.ctx.close();
     // saved while the page is reading the listing again
     t = await open(browser, { slow: 400 }); p = t.page;
     await p.click('#priceBtn'); await p.fill('#price-box', '1,900,000'); await p.click('#priceSave'); await p.evaluate(() => { GVC_JP.reload(); });
@@ -387,7 +421,7 @@ const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by
     check('line: one for a task it had before', await line(ask('waiting', 1, { task_gid: '899' })), [null, null, '$2,000,000', null, 1, '']);
     check('line: an older kind of row is no ask', await line(ask('waiting', 1, { value: 1900000 })), [null, null, '$2,000,000', null, 1, '']);
     const newer = ask('failed', 5, { error: P.SAY.changed, seen: { v: 1950000 } });
-    check('line: newer in Asana, not read yet: no button', await line(newer), ['newer', 'On ' + day(ago(5)) + ' Asana had $1,950,000. Nothing was changed.', '$2,000,000', null, 1, '']);
+    check('line: newer in Asana, not read yet: no button', await line(newer), ['newer', 'On ' + day(ago(5)) + ', Asana had $1,950,000. Nothing was changed.', '$2,000,000', null, 1, '']);
     t = await open(browser, { rows: rows({ asana_writes: [newer], properties: [listing({}, { [CUR]: 1950000 })] }) }); p = t.page;
     await p.click('#priceAct');
     check('newer: its button opens the form with that price, and sends nothing', [await isOpen(p, 'price'), await p.inputValue('#price-box'), (await says(p, 'price'))[0], t.asks.length, await p.$eval('#priceAct', b => b.getAttribute('aria-expanded'))], [true, '$1,900,000', 'Asana\'s Current Price goes from $1,950,000 to $1,900,000.', 0, 'true']);
@@ -427,7 +461,7 @@ const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by
     check('contract: waited too long', await cl({ last, tried: tried({ status: 'waiting', asked_at: ago(20), done_at: null }) }), [SAVED + ' Change it', 'old', '$1,890,000 was not sent. Matt\'s computer may have been off. Save it again.', null, '']);
     check('contract: unclear, past a day', await cl({ tried: tried({ error: P.SAY.maybe, asked_at: ago(3000) }) }), [NONE + ' Save it', 'unsure', 'Asana may or may not have $1,890,000. Check there before you try again.', null, '']);
     check('contract: refused', await cl({ last, tried: tried({ error: P.SAY.cap }) }), [SAVED + ' Change it', 'failed', '$1,890,000 was not saved: that is all the changes for today. Change it in Asana. Nothing changed.', null, '']);
-    check('contract: newer in Asana', await cl({ last, tried: tried({ error: P.SAY.changed, seen: { v: 1900000 } }) }), [SAVED + ' Change it', 'newer', 'On ' + day(ago(5)) + ' Asana had $1,900,000. Nothing was changed. Change it to $1,890,000', 'Change it to $1,890,000', '']);
+    check('contract: newer in Asana', await cl({ last, tried: tried({ error: P.SAY.changed, seen: { v: 1900000 } }) }), [SAVED + ' Change it', 'newer', 'On ' + day(ago(5)) + ', Asana had $1,900,000. Nothing was changed. Change it to $1,890,000', 'Change it to $1,890,000', '']);
     t = await open(browser, { rows: rows({ properties: [listing({ stage: 'Sold' })], contract: { last, tried: tried({ error: P.SAY.changed, seen: { v: null } }), older: false } }) }); p = t.page;
     await p.click('#contractAct');
     check('contract: empty in Asana; its button fills the form and sends nothing', [await p.inputValue('#contract-box'), (await says(p, 'contract'))[0], t.asks.length], ['$1,890,000', 'Asana\'s Contract Price becomes $1,890,000, if it is blank there now.', 0]);

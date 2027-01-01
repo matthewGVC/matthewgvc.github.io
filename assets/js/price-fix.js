@@ -118,7 +118,7 @@
     if (f === 'current' && num(o.from) === null && held(row, 'original') !== null) say('blank', 'Asana\'s Current Price is blank. Its Original Price is ' + money(held(row, 'original')) + '.');
     if (deal) say('deal', rent ? 'This is the asking rent. The whole team sees it.' : 'This is the asking price. The whole team sees it.' + (o.contract ? ' The agreed price goes under Contract price.' : ''));
     if (de !== null && num(o.to) !== null && o.to !== de) say('elliman', 'Elliman last showed ' + money(de) + '. If it is listed there, change it there too' + (!rent ? ': our website and the pieces follow Elliman.' : o.typedRent ? '.' : ': the pieces follow Elliman.'));
-    say('tell', steps || FOLLOW);
+    say('tell', steps || (f === 'current' && lib('MK').priceNone(row)) || FOLLOW);
     if (steps && asks(o.rows).some(function (w) { return w.status === 'done' && w.value.field === 'current' && age(w.done_at || w.asked_at, o.now) < DAY_MS; })) say('typo', 'Fixing a typo? Any steps from the first change stay in Asana.');
     if (de === null && row.stage !== 'Pitch') say('screen', 'An office screen that shows this listing shows the new price too.');
     return out;
@@ -171,7 +171,7 @@
   var SINCE = { changed: 'The price changed while you were typing. Look at it again before you save.', moved: 'This listing\'s stage changed while you were typing. Look again before you save.' };
   function said(e) { return lib('FX').said(e, SAID); }
 
-  function dayOf(iso) { return lib('FX').words(lib('FX').nyDay(Date.parse(iso))); }
+  function dayOf(iso) { return lib('FX').words(lib('FX').nyDay(Date.parse(iso))).replace(/^(\d+) (\w+) (\d+)$/, '$2 $1, $3'); }   // month first
   /* one try, in words. t: { status, error, to, seen, asked_at, done_at }; name: the Asana field's; keep: an unclear one stays until a later one lands */
   function tryLine(t, name, now, keep) {
     var $y = money(t.to), old = age(t.asked_at, now) >= DAY_MS, e = String(t.error || '').trim().replace(/[.\s]+$/, ''), on, x;
@@ -186,7 +186,7 @@
     if (e === SAY.old) return late();
     if (old) return null;
     if (e === SAY.changed && own(t.seen, 'v')) {
-      on = 'On ' + dayOf(t.done_at || t.asked_at); x = num(t.seen.v);
+      on = 'On ' + dayOf(t.done_at || t.asked_at) + ','; x = num(t.seen.v);
       return x === null ? say('newer', on + ' the ' + name + ' in Asana was empty. Nothing was changed.', 'Save ' + $y, null)
         : say('newer', on + ' Asana had ' + money(x) + '. Nothing was changed.', 'Change it to ' + $y, x);
     }

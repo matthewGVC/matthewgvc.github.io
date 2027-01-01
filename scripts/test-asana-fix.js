@@ -257,4 +257,5 @@ check('no sentence says "DE", "helper", a check code or an Asana field\'s own sh
 check('a stored reason starts lower-case or with Asana, and has no full stop at its end', Object.values(FX.SAY).filter(t => !/^([a-z]|Asana)/.test(t) || /\.$/.test(t)), []);
 
 if (failures.length) { console.log('  FAIL ' + failures.join('\n  FAIL ')); console.log(pass + ' passed, ' + failures.length + ' failed'); process.exit(1); }
+check('asOf: an open row is judged by when it was last read, anything else by now', [FX.asOf([{ status: 'waiting' }], 5, 9), FX.asOf([{ status: 'done' }, { status: 'working' }], 5, 9), FX.asOf([{ status: 'done' }], 5, 9), FX.asOf([], 5, 9), FX.asOf([null], 5, 9), FX.asOf([{ status: 'waiting' }], 0, 9), FX.asOf([{ status: 'waiting' }], 12, 9)], [5, 5, 9, 9, 9, 9, 9]);
 console.log(pass + ' passed, 0 failed');

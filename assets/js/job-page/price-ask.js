@@ -32,7 +32,7 @@
   var st = fresh(null);
   /* form: the open one { k, text, start, from, what, box, by }; parked: one put away for the other, by kind; answer: what contract_price() said;
      saved: a contract price sent from this page has landed; fixed: how many saves have been answered here, so a read that began before one never undoes it */
-  function fresh(row) { return { row: row, ctx: null, sw: null, at: 0, rows: [], answer: null, read: false, form: null, parked: {}, why: {}, busy: false, sure: false, saved: false, askedAt: 0, fixed: 0, top: '', timer: null, idle: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, sw: null, at: 0, rows: [], readAt: 0, answer: null, answerAt: 0, read: false, form: null, parked: {}, why: {}, busy: false, sure: false, saved: false, askedAt: 0, fixed: 0, top: '', timer: null, idle: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -48,8 +48,10 @@
   }
   function mayContract(ctx) { return person(ctx) && P().fitsContract(ctx.row); }
   function may(ctx, k) { return k === 'price' ? mayPrice(ctx) : mayContract(ctx); }
-  function contract() { return P().contractLine(st.answer, Date.now()); }
-  function line(ctx, k) { return !may(ctx, k) ? null : k === 'price' ? P().lineOf(st.rows, ctx.row, Date.now()) : st.answer && contract().line; }
+  /* never said to be late before it has been read again (asana-fix.js asOf) */
+  function asOf() { return global.GVC_ASANA_FIX.asOf(st.rows, st.readAt, Date.now()); }
+  function contract() { return P().contractLine(st.answer, global.GVC_ASANA_FIX.asOf([st.answer && st.answer.tried], st.answerAt, Date.now())); }
+  function line(ctx, k) { return !may(ctx, k) ? null : k === 'price' ? P().lineOf(st.rows, ctx.row, asOf()) : st.answer && contract().line; }
   function isOn(ctx) { return P().isOn(st.sw, ctx.row.market, st.at); }
   function isAway(ctx) { return P().isAway(st.sw, ctx.row.market, st.at); }
   function going(ctx, k) { var l = line(ctx, k); return !!l && l.kind === 'waiting'; }
@@ -67,7 +69,7 @@
   function asking(ctx) { var s = ctx.priceShown(), n = P().num(priceOf(ctx, s)); return n !== null ? n : P().num(s.value); }
   function priceOf(ctx, shown) {
     var theirs = shown.value !== null && shown.source !== 'Asana';
-    return st.row === ctx.row && st.read && !theirs && mayPrice(ctx) ? P().overlay(st.rows, ctx.row, Date.now()) : null;
+    return st.row === ctx.row && st.read && !theirs && mayPrice(ctx) ? P().overlay(st.rows, ctx.row, asOf()) : null;
   }
 
   /* ---------- the lines and the links ---------- */
@@ -186,7 +188,7 @@
       out = null;
       if (gone()) return;
       var w = Array.isArray(r) ? r[0] : r, v = (w && w.value) || {};
-      st.busy = false; st.since = Date.now(); st.fixed++;
+      st.busy = false; st.since = st[f.k === 'price' ? 'readAt' : 'answerAt'] = Date.now(); st.fixed++;
       closeForm(false);
       if (w && w.id && f.k === 'price') st.rows = [w].concat(st.rows.filter(function (x) { return x.id !== w.id; }));
       if (w && w.id && f.k === 'contract') st.answer = Object.assign({ last: null, older: false }, st.answer, { tried: { to: v.to, from: v.from, status: w.status, error: w.error, seen: w.seen, asked_at: w.asked_at, done_at: w.done_at } });
@@ -256,6 +258,8 @@
       // why it would be refused, once the person has stopped: never at the first key
       st.idle = setTimeout(function () { if (st.form && isOpen(k) && !st.busy && st.form.text.trim() && st.form.text !== st.form.start) err(typed(st.ctx).no || ''); }, IDLE_MS);
     });
+    // gone on to something else on the page: a redraw never brings the cursor back here
+    d.addEventListener('focusout', function (e) { if (st.form && e.relatedTarget && !d.contains(e.relatedTarget)) st.form.box = false; });
     d.addEventListener('click', function (e) {
       if (e.target === d) {   // the dimmed page behind a phone's sheet: it closes only when nothing would be lost
         if (d.matches(':modal') && e.clientY < d.getBoundingClientRect().top && !st.busy && st.form.text === st.form.start) closeForm();
@@ -286,13 +290,13 @@
     if (!/^(waiting|done)$/.test(state('price')) && state('contract') !== 'waiting') { st.since = 0; return; }
     if (!st.since) st.since = Date.now();
     var gone = Date.now() - st.since, mine = st;
-    if (gone > P().WAIT_MS) return;
+    if (gone > P().WAIT_MS && !KINDS.some(function (k) { return state(k) === 'waiting'; })) return;
     st.timer = setTimeout(function () { tick(mine); }, global.__pricePollMs || (gone < FAST_MS ? 5000 : 30000));
   }
   function tick(mine) {
     if (st !== mine || (st.ctx.currentRow && st.ctx.currentRow() !== st.row)) return;
     var was = KINDS.map(state), sent = was[1] === 'waiting' ? st.answer.tried.to : null, jobs = [], next = function () { if (st === mine) follow(); };
-    if (Date.now() - st.since > P().WAIT_MS) return paint(st.ctx);
+    if (Date.now() - st.since > P().WAIT_MS && was.indexOf('waiting') === -1) return paint(st.ctx);
     if (was[0] === 'waiting') jobs.push(readRows());
     if (was[1] === 'waiting') jobs.push(readContract());
     if (jobs.length) { Promise.all(jobs).then(function () { if (st !== mine) return; if (sent !== null && !state('contract') && st.answer && st.answer.last && st.answer.last.to === sent) st.saved = true; if (KINDS.map(state).join() !== was.join()) paint(st.ctx); else next(); }); return; }
@@ -311,7 +315,7 @@
     if (!mayPrice(st.ctx)) return Promise.resolve();
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(st.row.id) + '&field=eq.' + P().ASKING + '&select=*&order=asked_at.desc&limit=10')
       // never one for a task this listing had before
-      .then(function (rows) { if (st === mine && n === st.fixed) st.rows = (rows || []).filter(function (w) { return !w.task_gid || String(w.task_gid) === String(st.row.asana_gid); }); }, function () { /* unreadable: the line stays as it was */ });
+      .then(function (rows) { if (st === mine && n === st.fixed) { st.rows = (rows || []).filter(function (w) { return !w.task_gid || String(w.task_gid) === String(st.row.asana_gid); }); st.readAt = Date.now(); } }, function () { /* unreadable: the line stays as it was */ });
   }
   /* asked as a POST, so no copy of the answer is kept by the browser */
   function readContract() {
@@ -320,7 +324,7 @@
     var ask = function () { return call('/rest/v1/rpc/contract_price', { method: 'POST', body: JSON.stringify({ p_property: mine.row.id }) }); };
     // a question, so it is safe to ask once more, as every other read does
     return ask().catch(function (e) { if (e && e.status && e.status < 500 || e && e.signIn) throw e; return new Promise(function (r) { setTimeout(r, 1500); }).then(ask); })
-      .then(function (a) { if (st === mine && n === st.fixed) st.answer = a || null; }, function () { /* unreadable: nothing is said of it */ });
+      .then(function (a) { if (st === mine && n === st.fixed) { st.answer = a || null; st.answerAt = Date.now(); } }, function () { /* unreadable: nothing is said of it */ });
   }
   function readSwitch() {
     var mine = st;
@@ -364,10 +368,9 @@
       // the page read this listing again (something else on it was saved): a form half filled in opens as it was
       st = fresh(ctx.row); st.ctx = ctx;
       // what was known stays until the new answers are in, or can't be had
-      if (same) { st.rows = old.rows; st.answer = old.answer; st.sw = old.sw; st.at = old.at; st.since = old.since; st.kept = draft || old.kept || null; st.parked = old.parked; }   // kept: in case it is read again before this reading is back
+      if (same) { st.rows = old.rows; st.readAt = old.readAt; st.answer = old.answer; st.answerAt = old.answerAt; st.sw = old.sw; st.at = old.at; st.since = old.since; st.kept = draft || old.kept || null; st.parked = old.parked; }   // kept: in case it is read again before this reading is back
       st.busy = !!out && out.id === ctx.row.id && !out.why;   // one sent before the page read the listing again is still on its way
-      var mine = st;
-      readAll().then(function () {
+      var mine = st, draw = function () {
         if (st !== mine) return;
         var kept = st.kept;
         st.read = true; st.kept = null;
@@ -375,7 +378,9 @@
         if (kept && sheet(kept.k)) openForm(st.ctx, kept.k, { draft: kept }); else if (kept) st.parked[kept.k] = kept;   // no form to open just now: the typing waits for the next one
         refused(st.ctx);
         if (st.busy) shut(true);
-      });
+      };
+      if (same && old.read) draw();   // from what was known, at once: nobody waits for the reads with half a price typed
+      readAll().then(draw);
     }
   };
 })(window);

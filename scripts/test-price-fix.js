@@ -55,8 +55,8 @@ const rent = (o, x) => row(Object.assign({ kind: 'rental' }, o), Object.assign({
 check('a rental on Elliman', [text(ids({ to: 8500 }, rent({ de: { price: 9000 } })), 'elliman'), text(ids({ to: 8500, typedRent: true }, rent({ de: { price: 9000 } })), 'elliman')], ['Elliman last showed $9,000. If it is listed there, change it there too: the pieces follow Elliman.', 'Elliman last showed $9,000. If it is listed there, change it there too.']);
 check('in a deal', [text(ids({ contract: true }, row({ stage: 'In contract' })), 'deal'), text(ids({}, row({ stage: 'Accepted offer' })), 'deal'), text(ids({}, rent({ stage: 'In contract' })), 'deal'), text(ids(), 'deal')],
   ['This is the asking price. The whole team sees it. The agreed price goes under Contract price.', 'This is the asking price. The whole team sees it.', 'This is the asking rent. The whole team sees it.', undefined]);
-const tell = (o, x, a) => text(ids({}, row(o, x, a)), 'tell'), STEPS = n => 'Asana may add two steps: the price change email, for ' + n + ', and the change in Results, for Jonathan.', FOL = 'Asana may tell the people who follow this task.';
-check('Asana\'s own price rule: New York and New Jersey while Active, never Florida', [tell(), tell({ market: 'NJ' }), tell({ market: 'FL' })], [STEPS('Ayuen'), STEPS('James'), FOL]);
+const tell = (o, x, a) => text(ids({}, row(o, x, a)), 'tell'), STEPS = n => 'Asana may add two steps: the price change email, for ' + n + ', and the change in Results, for Jonathan.', FOL = 'Asana may tell the people who follow this task.', NONE_FL = 'Asana adds no steps for a price change in Florida. It may tell the people who follow this task.';
+check('Asana\'s own price rule: New York and New Jersey while Active, Florida says plainly that none are added', [tell(), tell({ market: 'NJ' }), tell({ market: 'FL' }), tell({ market: 'FL', stage: 'In contract' }, { '📍 State': 'Florida' }), tell({ market: 'FL' }, { '📍 State': 'New Jersey' })], [STEPS('Ayuen'), STEPS('James'), NONE_FL, NONE_FL, FOL]);
 check('only in the Active section, whatever our stage says', [tell({ stage: 'In contract' }, {}, { section: '🔵In Contract' }), tell({ stage: 'Accepted offer' }, {}, { section: 'Accepted Offer/Attorney Review' }), tell({}, {}, { section: '🟢Active' }), tell({}, {}, { section: null }), tell({ stage: 'In contract' }, {}, { section: null })], [FOL, FOL, STEPS('Ayuen'), STEPS('Ayuen'), FOL]);
 check('only its own state, never a new development', [tell({}, { '📍 State': 'New York' }), tell({}, { '📍 State': 'New Jersey' }), tell({}, { 'ℹ️ Property Type': 'New Development' })], [STEPS('Ayuen'), FOL, FOL]);
 check('no steps, no word about a typo', only(ids({ rows: [{ id: 'w', field: 'price', status: 'done', asked_at: ago(60), done_at: ago(60), value: { field: 'current', from: 1, to: 2 } }] }, row({ market: 'FL' }))), 'change,tell,screen');
@@ -81,9 +81,9 @@ check('unclear', [line([w('working', 11)]), line([w('failed', 5, { error: P.SAY.
 check('refused', [line([w('failed', 5, { error: P.SAY.cap })]), line([w('failed', 5, { error: '' })]), over([w('failed', 5, { error: P.SAY.cap })]), line([w('failed', 5, { error: 'Replaced' })])],
   [['failed', '$1,900,000 was not saved: that is all the changes for today. Change it in Asana. Nothing changed.', null], ['failed', '$1,900,000 was not saved: something went wrong. Tell Matt. Nothing changed.', null], null, null]);
 const newer = v => w('failed', 5, { error: P.SAY.changed, seen: { v } });
-check('Asana held another', line([newer(1950000)]), ['newer', 'On 1 Jan 2027 Asana had $1,950,000. Nothing was changed.', null]);
-check('and our copy has caught up', line([newer(1950000)], row({}, { [CUR]: 1950000 })), ['newer', 'On 1 Jan 2027 Asana had $1,950,000. Nothing was changed.', { label: 'Change it to $1,900,000', from: 1950000, to: 1900000 }]);
-check('Asana held nothing', line([newer(null)], row({}, { [CUR]: null })), ['newer', 'On 1 Jan 2027 the Current Price in Asana was empty. Nothing was changed.', { label: 'Save $1,900,000', from: null, to: 1900000 }]);
+check('Asana held another', line([newer(1950000)]), ['newer', 'On Jan 1, 2027, Asana had $1,950,000. Nothing was changed.', null]);
+check('and our copy has caught up', line([newer(1950000)], row({}, { [CUR]: 1950000 })), ['newer', 'On Jan 1, 2027, Asana had $1,950,000. Nothing was changed.', { label: 'Change it to $1,900,000', from: 1950000, to: 1900000 }]);
+check('Asana held nothing', line([newer(null)], row({}, { [CUR]: null })), ['newer', 'On Jan 1, 2027, the Current Price in Asana was empty. Nothing was changed.', { label: 'Save $1,900,000', from: null, to: 1900000 }]);
 check('Asana says it already', line([newer(1900000)], row({}, { [CUR]: 1900000 })), null);
 check('an older kind of row is no ask', [line([{ id: 'x', field: 'price', status: 'waiting', asked_at: ago(1), value: 1900000 }]), over([{ id: 'x', field: 'price', status: 'done', asked_at: ago(1), value: '1900000' }]), over([{ id: 'x', field: 'contract', status: 'waiting', asked_at: ago(1), value: { from: null, to: 1, stage: 'Sold' } }])], [null, null, null]);
 
@@ -100,12 +100,12 @@ check('one that has landed', as({ value: 2050000, source: 'DE' }, row(), [w('don
 
 /* ---------- the contract price's line ---------- */
 const last = { to: 1900000, by: 'Ops Person', at: ago(3000) }, tried = o => Object.assign({ to: 1950000, from: 1900000, status: 'failed', error: null, seen: null, asked_at: ago(5), done_at: ago(5) }, o), cl = a => { const l = P.contractLine(a, now); return [l.main, l.button, l.from, l.line && [l.line.kind, l.line.text, l.line.act && l.line.act.label]]; };
-const NONE = 'nothing saved from here to show. Asana may already have one.', SAVED = '$1,900,000, last saved from here by Ops Person on 30 Dec 2026. Asana isn\'t read back, so check there before you rely on it.';
+const NONE = 'nothing saved from here to show. Asana may already have one.', SAVED = '$1,900,000, last saved from here by Ops Person on Dec 30, 2026. Asana isn\'t read back, so check there before you rely on it.';
 check('nothing', [cl({ last: null, tried: null, older: false }), cl(null)], [[NONE, 'Save it', null, null], [NONE, 'Save it', null, null]]);
 check('saved', cl({ last, tried: null }), [SAVED, 'Change it', 1900000, null]);
 check('a try never replaces it', cl({ last, tried: tried({ status: 'waiting' }) }), [SAVED, 'Change it', 1900000, ['waiting', 'Saving $1,950,000 to Asana. This takes about a minute.', null]]);
-check('Asana held something else', cl({ last: null, tried: tried({ error: P.SAY.changed, seen: { v: 1800000 } }) }), [NONE, 'Save it', 1800000, ['newer', 'On 1 Jan 2027 Asana had $1,800,000. Nothing was changed.', 'Change it to $1,950,000']]);
-check('Asana held nothing now', cl({ last, tried: tried({ error: P.SAY.changed, seen: { v: null } }) }), [SAVED, 'Change it', null, ['newer', 'On 1 Jan 2027 the Contract Price in Asana was empty. Nothing was changed.', 'Save $1,950,000']]);
+check('Asana held something else', cl({ last: null, tried: tried({ error: P.SAY.changed, seen: { v: 1800000 } }) }), [NONE, 'Save it', 1800000, ['newer', 'On Jan 1, 2027, Asana had $1,800,000. Nothing was changed.', 'Change it to $1,950,000']]);
+check('Asana held nothing now', cl({ last, tried: tried({ error: P.SAY.changed, seen: { v: null } }) }), [SAVED, 'Change it', null, ['newer', 'On Jan 1, 2027, the Contract Price in Asana was empty. Nothing was changed.', 'Save $1,950,000']]);
 check('an unclear one stays past a day, a refused one goes', [cl({ last, tried: tried({ error: P.SAY.maybe, asked_at: ago(9000) }) })[3][0], cl({ last, tried: tried({ error: P.SAY.cap, asked_at: ago(9000) }) })[3]], ['unsure', null]);
 const cs = o => P.contractSays(Object.assign({ from: null, to: 1900000, older: false }, o));
 check('the contract form', [only(cs()), only(cs({ to: null })), only(cs({ older: true }))], ['change,sees,tell,clear', 'sees,tell,clear', 'change,older,sees,tell,clear']);

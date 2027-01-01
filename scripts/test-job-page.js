@@ -291,6 +291,16 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'set_job_video') {   // 0082
+      const b = JSON.parse(r.request().postData() || '{}'), was = (T.job_video || [])[0] || null;
+      writes.push('POST set_job_video ' + JSON.stringify(b));
+      if (opts.videoSlow) await new Promise(ok => setTimeout(ok, 700));
+      if (opts.videoDrop && !opts.videoDropped) { opts.videoDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
+      if (opts.videoTheirs && !opts.videoTold) { opts.videoTold = true; T.job_video = [opts.videoTheirs]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, row: opts.videoTheirs }) }); }
+      const row = b.p_footage || b.p_note || b.p_ok_by ? { property_id: b.p_property, footage: b.p_footage, note: b.p_note, ok_by: b.p_ok_by, ok_on: b.p_ok_on, ok_noted_by: b.p_ok_by ? 'XX' : null, updated_at: new Date().toISOString() } : null;
+      T.job_video = row ? [row] : [];
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, row: row, was: was }) });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
@@ -374,7 +384,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2, 1, 4];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -5523,6 +5533,80 @@ function part(n) {
     check('disagree on a phone: every link and button is 44 px tall and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('.fl, .mm-go, #factsCheck, #factsFix')].filter(a => { const r = a.getBoundingClientRect(); return r.height && r.height < 44; }).length, document.documentElement.scrollWidth <= 375]), [0, true]);
     if (process.env.SHOTS) for (const c of ['factsCard', 'asanaCard']) await p.locator('#' + c).screenshot({ path: process.env.SHOTS + '/' + c + '-phone.png' });
     await t.ctx.close();
+  }
+
+  if (part(40)) {   // the shoot, the footage and the video's OK, in the Photos and Video rows (shoots.js, job-page/video-line.js, 0082)
+    const who = (role, name, markets) => ({ name, initials: 'XX', role, market: markets ? markets[0] : null, markets: markets || null });
+    const MKT = who('marketing', 'Sydney Manno'), AGENT = who('team', 'Katie Cook', ['NYC']);
+    const ev = (key, title, at, o) => Object.assign({ id: 'id-' + key, event_key: key, title, starts_at: iso(at), ends_at: iso(at + 36e5), all_day: false, kind: 'other_work', cancelled: false, market: 'NYC', agent_ids: [], property_id: 'p1', notes_feedback: [] }, o);
+    const rows = o => { const r = rowsFor(); r.calendar_events = [ev('v1', 'AB - Photos - a private word', NOW + 3 * 864e5), ev('v2', 'Video', NOW - 4 * 864e5), ev('v3', 'Lunch with somebody', NOW + 864e5), ev('v4', 'Video elsewhere', NOW + 864e5, { property_id: 'p9' })];
+      r.properties[0].scan.pieces.video = [{ name: 'Tour.mp4', path: 'Video/Tour.mp4', modified: iso(NOW - 2 * 864e5) }]; r.job_video = []; return Object.assign(r, o || {}); };
+    const go = async (m, r, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows: r, members: m ? [m] : undefined }, o || {})); await settle(x.page); return x; };
+    const say = async (q, k) => (await q.$$eval('[data-slot="vl-' + k + '"]', e => e.map(n => n.textContent).join('|'))).replace(/\d+ [A-Z][a-z]{2}( \d{4})?/g, 'DAY');
+    const sent = x => x.writes.filter(w => /set_job_video/.test(w)).map(w => JSON.parse(w.replace('POST set_job_video ', '')));
+
+    let x = await go(MKT, rows()), q = x.page; await openKit(q, 'photos'); await openKit(q, 'video');
+    check('video line: the day and the kind, and nothing else from the calendar', [await say(q, 'photos'), await say(q, 'video')], ['Photo shoot on the calendar: DAY', 'A video shoot was on the calendar for DAYNo OK noted.Add footage or OK']);
+    check('video line: no event\'s own words anywhere on those rows', /private word|Lunch|elsewhere/.test(await q.$$eval('.vl', e => e.map(n => n.textContent).join(' '))), false);
+    await q.click('#vlOpenForm');
+    check('video line: the form takes the keyboard, and says who sees it', [await q.evaluate(() => document.activeElement.id), /No door codes or client names/.test(await text(q, '#vlForm'))], ['vlFootage', true]);
+    await q.fill('#vlFootage', 'Drive A, folder 3'); await q.selectOption('#vlWho', 'jonathan-conlon'); await q.click('#vlSave');
+    check('video line: a name with no day is not sent', [await text(q, '#vlForm [role="alert"]'), sent(x).length, await q.evaluate(() => document.activeElement.id)], ['Pick the day they OK\'d it.', 0, 'vlDay']);
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('video line: a redraw keeps what is typed', [await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], ['Drive A, folder 3', 'jonathan-conlon']);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-form.png', fullPage: true });
+    await q.fill('#vlDay', ymd(NOW - 864e5)); await q.click('#vlSave'); await settle(q);
+    check('video line: saved, and it reads back', [await say(q, 'video'), sent(x).map(b => [b.p_property, b.p_footage, b.p_note, b.p_ok_by, b.p_seen])], ['A video shoot was on the calendar for DAYFootage: Drive A, folder 3Jonathan Conlon OK\'d the video on DAY, noted by XX.Change', [['p1', 'Drive A, folder 3', null, 'jonathan-conlon', null]]]);
+    check('video line: the keyboard is on Change, and no error', [await q.evaluate(() => document.activeElement.id), x.errors], ['vlOpenForm', []]);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-saved.png', fullPage: true });
+    await x.ctx.close();
+
+    // the video is newer than the OK; an OK from before the home came back; a listing that is done
+    const saved = o => Object.assign({ property_id: 'p1', footage: null, note: 'Two cuts.', ok_by: 'jonathan-conlon', ok_on: ymd(NOW - 9 * 864e5), ok_noted_by: 'SM', updated_at: iso(NOW - 9 * 864e5) }, o);
+    x = await go(MKT, rows({ job_video: [saved()] })); await openKit(x.page, 'video');
+    check('video line: changed after the OK', /Two cuts\..*The video changed after that OK\./.test(await say(x.page, 'video')), true); await x.ctx.close();
+    const shut = rows(); shut.properties[0].stage = 'Sold'; x = await go(MKT, shut); await openKit(x.page, 'video');
+    check('video line: a sold home asks for no OK', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYAdd footage or OK'); await x.ctx.close();
+    const back = rows({ job_video: [saved({ footage: 'Old drive', footage_at: iso(NOW - 40 * 864e5), note: 'New note', note_at: iso(NOW - 864e5), ok_on: ymd(NOW - 40 * 864e5) })] }), b0 = back.properties[0];
+    b0.drive_folder = b0.drive_folder + '/2026 listing'; b0.scan.fresh = { since: iso(NOW - 10 * 864e5) };
+    x = await go(MKT, back); await openKit(x.page, 'video');
+    check('video line: a home that came back says which lines are from before', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYFootage: Old drive From the last time it was listed.New noteJonathan Conlon OK\'d the video on DAY, noted by SM. From the last time it was listed.No OK noted for this video.Change'); await x.ctx.close();
+
+    // the line drops, then somebody else got there first
+    x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: a save that fails keeps what was typed', [/didn't save/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value)], [true, 'Mine']);
+    await q.click('#vlSave'); await settle(q); check('video line: and the next try saves it', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
+    x = await go(MKT, rows(), { videoTheirs: saved({ note: 'Theirs', footage: 'Their drive' }) }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: theirs is said, mine stays', [/It now says: footage, Their drive; note, Theirs; Jonathan Conlon OK'd it/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value), await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], [true, 'Mine', 'Their drive', 'jonathan-conlon']);
+    await q.click('#vlShut'); check('video line: Cancel shows theirs', /Theirs/.test(await say(q, 'video')), true); await x.ctx.close();
+
+    // while it saves nothing can be typed or cancelled; View as saves nothing; a shoot from the last time it was listed isn't this one's
+    x = await go(MKT, rows(), { videoSlow: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave');
+    check('video line: shut while it saves', await q.$$eval('#vlForm .inp, #vlForm button', e => e.every(n => n.disabled)), true); await q.waitForSelector('#vlForm', { state: 'detached' }); check('video line: then it is saved', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
+    x = await go(null, rows(), { init: () => sessionStorage.setItem('gvc.viewas', 'marketing') }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm');
+    check('video line: View as saves nothing', [await q.$eval('#vlSave', e => e.disabled), /Preview only/.test(await text(q, '#vlForm')), sent(x)], [true, true, []]); await x.ctx.close();
+    const again = rows(), g0 = again.properties[0]; g0.drive_folder = g0.drive_folder + '/2026 listing'; g0.scan.fresh = { since: iso(NOW - 2 * 864e5) };
+    x = await go(MKT, again); await openKit(x.page, 'video'); check('video line: no shoot from the last time it was listed', /was on the calendar/.test(await say(x.page, 'video')), false); await x.ctx.close();
+
+    // who may add: the listing's own agent, file or no file; an ops manager of another market reads only; a failed read never says "No OK noted"
+    x = await go(who('ops', 'James Huber', ['NJ', 'FL']), rows()); if (await x.page.$('[data-slot="vl-video"]')) check('video line: ops of another market reads only', await x.page.$$eval('#vlOpenForm', e => e.length), 0); await x.ctx.close();
+    const bare = rows(); bare.properties[0].scan.pieces.video = []; bare.properties[0].core.agentIds = ['katie-cook'];
+    x = await go(AGENT, bare); q = x.page; await openKit(q, 'video');
+    check('video line: the listing\'s agent, before there is a video', [await say(q, 'video'), x.errors], ['A video shoot was on the calendar for DAYAdd footage or OK', []]); await x.ctx.close();
+    const others = rows({ calendar_events: [] }); others.properties[0].core.agentIds = ['gary-kasparov'];
+    x = await go(AGENT, others); await openKit(x.page, 'video');
+    check('video line: somebody else\'s listing: it reads, with no shoot and nothing saved, and there is nothing to press', await say(x.page, 'video'), 'No OK noted.'); await x.ctx.close();
+    x = await go(MKT, rows(), { refuseTables: ['job_video'] }); await openKit(x.page, 'video');
+    check('video line: a read that failed is never "No OK noted"', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYThe footage and the OK couldn\'t be read. Reload the page to try again.'); await x.ctx.close();
+
+    // read live from Drive, and a phone
+    x = await go(MKT, rows(), { drive: { web: true } }); await openKit(x.page, 'video');
+    check('video line: one of each after Drive is read', [await x.page.$$eval('[data-slot="vl-video"]', e => e.length), await x.page.$$eval('[data-slot="vl-photos"]', e => e.length), x.errors], [1, 1, []]);
+    check('video line: and it still says it', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYNo OK noted.Add footage or OK'); await x.ctx.close();
+    x = await go(MKT, rows(), { phone: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm');
+    check('video line: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('.vl button,.vl .inp', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-phone.png', fullPage: true });
+    await x.ctx.close();
   }
 
   await browser.close();

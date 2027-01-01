@@ -317,7 +317,7 @@
      One not made yet is a row with the rest, so there is never an empty frame */
   var PICS = ['photos', 'showsheet', 'floorplan', 'video'];
   function row(ctx, o) {
-    var esc = ctx.esc, fold = (o.pitch ? 'kit-pitch-' : 'kit-') + o.key, more = !!(o.body || o.acts || (o.slot && (!o.off || o.into)));
+    var esc = ctx.esc, fold = (o.pitch ? 'kit-pitch-' : 'kit-') + o.key, more = !!(o.body || o.acts || (o.tail && o.tail.opens) || (o.slot && (!o.off || o.into)));
     var line = '<i class="ph ph-' + ICON[o.key] + '" aria-hidden="true"></i><b>' + esc(o.title) + '</b><span class="ln-v' + (o.cls || '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '>' + esc(o.val) + '</span>';
     var cls = 'ln kt-row' + (o.off ? ' off' : '');
     if (!o.pitch && !o.off && PICS.indexOf(o.key) !== -1) {
@@ -327,7 +327,7 @@
     return '<div class="kt' + (o.stale ? ' stale' : '') + '" data-kit="' + esc(o.key) + '">' +
       (more ? '<button class="' + cls + '" type="button"' + JP.fold.attrs(fold) + '>' + line + (cls.indexOf('kt-tile') === -1 ? '<i class="ph ph-caret-right ln-go" aria-hidden="true"></i>' : '') + '</button>' : '<div class="' + cls + '">' + line + '</div>') +
       JP.fold.panel(more ? fold : fold + '-off', (o.body ? '<div class="kt-body">' + o.body + '</div>' : '') + (o.acts ? '<div class="kt-menu">' + o.acts + '</div>' : '') +
-        (o.slot !== undefined ? '<div class="kt-slot" data-slot="' + esc(o.key) + '">' + o.slot + '</div>' : ''), false, ' class="kt-in"') + '</div>';
+        (o.slot !== undefined ? '<div class="kt-slot" data-slot="' + esc(o.key) + '">' + o.slot + '</div>' : '') + (o.tail ? o.tail.html : ''), false, ' class="kt-in"') + '</div>';
   }
   /* two columns read down the first, then down the second; one on a phone, in the same order */
   function columns(rows) {
@@ -540,7 +540,7 @@
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
     return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
-      val: !has ? (unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into,
+      val: !has ? (unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
@@ -676,6 +676,7 @@
       remember();   // focus goes back to the same row
       body.innerHTML = out.html;
       body.querySelectorAll('[data-slot]').forEach(function (s) { if (kept[s.dataset.slot]) s.replaceWith(kept[s.dataset.slot]); });
+      if (JP.videoLine) JP.videoLine.drawn();   // Drive may know a newer video than last night's scan did
       if (slot && at.isConnected && at.getClientRects().length) at.focus({ preventScroll: true });   // moving it took the focus off it
       else if (slot) pending = { root: 'kitBody', key: slot.dataset.slot };
       var madeN = host.querySelector('#kitMade');

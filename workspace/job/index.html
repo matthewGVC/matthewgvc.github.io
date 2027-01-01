@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
 <link rel="stylesheet" href="../../assets/css/new-dev.css">
 <link rel="stylesheet" href="../../assets/css/dev-start.css">
+<link rel="stylesheet" href="../../assets/css/video-line.css">
 <style>
 /* the top of the page: the home's photo when Elliman has one, then its name, what it costs, what matters now and the ways out */
 .hd{margin:10px 0 20px}
@@ -629,6 +630,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/folder-preview.js"></script>
 <script src="../../assets/js/folder-ask.js"></script>
 <script src="../../assets/js/job-page/folder.js"></script>
+<script src="../../assets/js/shoots.js"></script>
+<script src="../../assets/js/job-page/video-line.js"></script>
 <script src="../../assets/js/job-page/kit.js"></script>
 <script src="../../assets/js/floorplan-prompt.js"></script>
 <script src="../../assets/js/job-page/floorplans.js"></script>
@@ -1419,6 +1422,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     [['kitHost', 'kit'], ['fpHost', 'floorplans'], ['photosHost', 'photos'], ['docHost', 'doc'], ['folderHost', 'folder']].forEach(function (x) {
       if ($(x[0])) JP[x[1]].wire($(x[0]), c);
     });
+    if (kind === 'listing') JP.videoLine.wire(c);
 
     // Open folder: the folder on drive.google.com in a new tab, File Explorer only when no Drive link is known (Matt, 10-30)
     // More closes when its form opens or a click lands outside it (render wires once per draw; the document listener is set once below)

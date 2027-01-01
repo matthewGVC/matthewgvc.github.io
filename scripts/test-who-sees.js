@@ -247,7 +247,7 @@ const CAP_ROLES = {
   addFeedback: ['owner', 'admin', 'ops'], removeFeedback: ['owner'], calendarReview: ['owner'], seeUsage: ['owner'],
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
-  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
+  fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], noteVideo: ['owner', 'admin', 'marketing', 'ops', 'team'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
   readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
@@ -257,6 +257,15 @@ for (const cap of Object.keys(CAP_ROLES)) {
     const want = CAP_ROLES[cap].indexOf(role) !== -1;
     check('can(' + cap + '): ' + role + ' -> ' + want, [SEES.can({ role, market: 'NJ' }, cap), of({ name: 'x', role, market: 'NJ' }, { roster }).can(cap)], [want, want]);
   }
+}
+// where a listing's footage is and who OK'd its video: may_note_video() (0082) says the same
+{
+  const L = o => Object.assign({ id: 'x', market: 'NYC', stage: 'Live', core: { agentIds: ['katie-cook'] } }, o), yes = (row, house) => ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'katie', 'tj', 'shared', 'helper'].filter(k => P[k].mayNoteVideo(row, house));
+  check('footage: a New York listing, its own agent', yes(L()), ['matt', 'jonathan', 'sydney', 'ayuen', 'katie']);
+  check('footage: somebody else\'s, and one only suggested', [yes(L({ core: { agentIds: ['gary-kasparov'] } })), yes(L({ core: { suggestedAgentIds: ['katie-cook'] } })), yes(L({ core: null }))], [0, 1, 2].map(() => ['matt', 'jonathan', 'sydney', 'ayuen']));
+  check('footage: closed, and another market\'s', [yes(L({ stage: 'Sold' })), yes(L({ market: 'NJ' }))], [['matt', 'jonathan', 'sydney', 'ayuen'], ['matt', 'jonathan', 'sydney', 'james']]);
+  check('footage: a development\'s home in another market, its own agent', [yes(L({ market: 'NJ', dev_project_id: 'd' })), yes(L({ market: 'NJ' }), true)], [0, 1].map(() => ['matt', 'jonathan', 'sydney', 'james', 'katie']));
+  check('footage: no listing', yes(null), []);
 }
 // R11: a folder is asked for in a market (may_ask_folder_for, 0055, says the same)
 check('folders by market: the owner and an admin everywhere; an ops manager in their own markets only; marketing and an agent nowhere',

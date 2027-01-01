@@ -28,7 +28,7 @@
    Leads (stage 11d): counts only, in the every-market edition only, from assets/js/leads.js. The week is the 7 days
    ending the day before the last good read's day; opts.nyToday is the real New York day (the read is "old" against it).
    Showings (stage 11d, part 2): how many each listing had in the week ending at opts.now, and how many of those still need
-   feedback (assets/js/showings.js). Never what was said or who came. A development's unit stays out, as on its own page.
+   feedback (assets/js/showings.js). Never what was said or who came. A development's unit stays out, as it does of the listings here.
    ============================================================ */
 'use strict';
 

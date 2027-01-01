@@ -315,6 +315,8 @@
     return (m.list || []).filter(function (x) { var k = d[x.key || x.code]; return !(k && (same(k.values, x.values) || backOn(x, k.values))); });
   }
 
+  /* the day a development's unit left Elliman (the recorded last-seen day on M44, or on M9 when its exclusive has ended too; match-check.js writes them only from a fresh read), dismissed or not, else null */
+  function goneSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return (l.code === 'M44' || l.code === 'M9') && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
   /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
   function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
 
@@ -678,6 +680,12 @@
       dj.mismatches = dj.match.length; dj.offSince = h.offSince;
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
+    });
+    // a building's units (Casa Avenida, Le Rêve): each job says whose it is, and since when Elliman hasn't shown it. A house development's homes are listings of their own, or fold (above)
+    (rows.devProjects || []).forEach(function (d) {
+      if (homesOf(d) || d.house_listing_id) return;
+      var of = {}; (rows.properties || []).forEach(function (p) { if (p.dev_project_id === d.id) of[p.id] = p; });
+      jobs.forEach(function (j) { if (j.type !== 'development' && j.side !== 'buy' && of[j.id]) { j.unitOf = d.label; j.goneSince = goneSinceOf(of[j.id].match); } });
     });
     // a development shows one of its homes' photos
     jobs.forEach(function (j) {
@@ -1067,7 +1075,7 @@
     if (a) return { kind: 'soon', label: a.label, on: a.on, text: a.label + ' ' + (a.on === today ? 'today' : fmtDay(a.on)) };
     if (j.type === 'pitch') return { kind: 'soft', label: 'Pitched', on: j.pitchedOn || null, text: j.stage === 'Not won' ? 'Not won' : j.pitchedOn ? (j.pitchedOn > today ? 'Pitch ' : 'Pitched ') + fmtDay(j.pitchedOn) : 'Lead' };
     if (inDeal(j)) return { kind: 'soft', label: '', on: null, text: 'No closing date' };
-    if (j.stage === 'Live') {
+    if (j.stage === 'Live' && !j.goneSince) {   // a unit Elliman has stopped showing is never said to be active
       var l = (j.dates || []).filter(function (d) { return d.key === 'listedOn' && d.on <= today; })[0];
       if (l) return { kind: 'soft', label: 'Active since', on: l.on, text: 'Active since ' + fmtDay(l.on) };
     }

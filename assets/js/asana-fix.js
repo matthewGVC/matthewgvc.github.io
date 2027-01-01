@@ -4,7 +4,7 @@
    One table and one set of sentences, read by everything that needs them, so the pages, the database and the desktop app
    cannot drift:
      - the listing page's "Change the dates" (assets/js/job-page/dates-ask.js) and the Errors page's "Fix it here";
-     - ask_fix() (migrations 0051, 0068 and 0083) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
+     - ask_fix() (migrations 0051, 0068, 0083 and 0084) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
      - the desktop app's writer (helper/asana-write.js) sends one edit as ONE write to one Asana task, after comparing Asana with
        what the person saw. Asana stays the master of every one of these fields.
 
@@ -13,9 +13,11 @@
    a date that must still be there (Contract closing, while Closed is cleared): it is checked and never written.
 
      nyDay(ms) New York's day; clearAsk(keys, kind) the question before a date is cleared
+     listedAsk(words) the question before a Listed date is saved: Asana may add steps and tell people (words: GVC_MARKETS.listedWords)
      KEYS, DATES, has(key), asanaField(key), label(key, kind), formKeys(kind)
      formParts(stage, kind, held) → { main, more }: the form's boxes at that stage. held: { key: value or null } as the person sees it (a key the task
-                            has no field for is absent, and has no box). main: the stage's own, and any date held; more: the rest, behind "More dates"
+                            has no field for is absent, and has no box). main: the stage's own, and any date held; more: the rest, behind "More dates".
+                            Listed has no box before Active (Pitch, In prep) unless Asana holds one, and is never behind "More dates"
      underDev(row)          a development's home that is not listed yet
      fitsStatus(row)        may its blank Listing Status be filled in: only while its task sits in Asana's TJ New Dev, a home still under its development too
      fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
@@ -60,12 +62,14 @@
   var MIN = 60000, FRESH_MS = 15 * MIN, WAIT_MS = 10 * MIN, DAY_MS = 24 * 60 * MIN;
   var LINK = 'https://www.elliman.com/';
   /* past: today or earlier; clear: may be cleared (a deal can fall through; the quiet five are plans); sale: never on a rental;
-     quiet: pitch, est. listing and the board, which the form offers no "An earlier task had" for. The order is the form's */
+     quiet: pitch, est. listing and the board, which the form offers no "An earlier task had" for. The order is the form's.
+     listedOn (0084) is never cleared, may be a day ahead, and is loud: the form asks before it is saved (listedAsk) */
   var T = {
     pitchedOn:          { asana: '🗓️ Pitch', name: 'Pitch', date: true, clear: true, quiet: true },
     exclusiveOn:        { asana: '🗓️ Exclusive Date', name: 'Exclusive starts', date: true },
     exclusiveExpiresOn: { asana: '🗓️ Exclusive Expires', name: 'Exclusive ends', date: true },
     estListingOn:       { asana: '🗓️ Est. Listing Date', name: 'Est. listing', date: true, clear: true, quiet: true },
+    listedOn:           { asana: '🗓️ Listing Date', name: 'Listed', date: true },
     acceptedOfferOn:    { asana: '🗓️ AO Date', name: 'Offer accepted', rental: 'Application accepted', date: true, past: true, clear: true },
     contractOn:         { asana: '🗓️ CS Date', name: 'Contract signed', rental: 'Lease signed', date: true, past: true, clear: true },
     boardPackageOn:     { asana: '🗓️ BPS Date', name: 'Board package', date: true, clear: true, quiet: true },
@@ -99,7 +103,8 @@
   var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = DATES.length;   // one press may change every date (ask_fix says the same)
   /* the boxes a stage shows before "More dates"; a stage not here (a deal, or closed) shows every date but the two of before it was listed */
   var FIRST_BOXES = { 'Pitch': ['pitchedOn', 'estListingOn'], 'Prep': ['exclusiveOn', 'exclusiveExpiresOn', 'estListingOn'],
-    'Live': ['exclusiveOn', 'exclusiveExpiresOn', 'acceptedOfferOn'], 'Off market': ['exclusiveOn', 'exclusiveExpiresOn', 'closedOn'] };
+    'Live': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn'], 'Off market': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'closedOn'] };
+  var BEFORE_LISTED = ['Pitch', 'Prep'];
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -110,7 +115,8 @@
   function formParts(stage, kind, held) {
     var first = own(FIRST_BOXES, stage) ? FIRST_BOXES[stage] : DATES.filter(function (k) { return k !== 'pitchedOn' && k !== 'estListingOn'; });
     // a pitch has no deal yet: its own two and the exclusive's, and a deal date only if Asana already holds one
-    var all = formKeys(kind).filter(function (k) { return held[k] !== undefined && (stage !== 'Pitch' || first.indexOf(k) !== -1 || /^exclusive/.test(k) || !!held[k]); });
+    var all = formKeys(kind).filter(function (k) { return held[k] !== undefined && (stage !== 'Pitch' || first.indexOf(k) !== -1 || /^exclusive/.test(k) || !!held[k]) &&
+      (k !== 'listedOn' || BEFORE_LISTED.indexOf(stage) === -1 || !!held[k]); });
     var main = all.filter(function (k) { return !!held[k] || first.indexOf(k) !== -1; }), more = all.filter(function (k) { return main.indexOf(k) === -1; });
     return main.length ? { main: main, more: more } : { main: more, more: [] };
   }
@@ -125,6 +131,7 @@
     var n = keys.map(function (k) { return label(k, kind).toLowerCase(); });
     return 'Clear the ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' : '') + n[n.length - 1] + ' date' + (n.length > 1 ? 's' : '') + ' in Asana?';
   }
+  function listedAsk(words) { return 'Save the new Listed date? ' + words; }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
     var d = new Date(s + 'T12:00:00Z');
@@ -426,6 +433,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, formParts: formParts, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, formParts: formParts, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, listedAsk: listedAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

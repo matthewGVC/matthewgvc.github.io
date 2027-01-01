@@ -20,7 +20,8 @@
    the card grows around, so it covers nothing. A redraw of the page keeps an open form and what was typed. Its dates are Asana's own, never `milestones` (a milestone can be one kept from
    an earlier task: that shows as a hint with Use it, never for the pitch, est. listing or board dates).
    Which boxes show is GVC_ASANA_FIX.formParts: the stage's own and any date Asana holds, the rest behind "More dates", which opens by itself
-   for a date inside it that was asked for, typed, just cleared or focused from elsewhere, and stays open over a redraw. Clearing a date asks once, and so does a date whose year may be a slip (GVC_ASANA_FIX.yearOdd). A refusal is said in the form, which keeps what was typed.
+   for a date inside it that was asked for, typed, just cleared or focused from elsewhere, and stays open over a redraw. Clearing a date asks once, and so does a date whose year may be a slip (GVC_ASANA_FIX.yearOdd), and so does a Listed
+   date (0084): Asana may add Just Listed steps and tell people (GVC_ASANA_FIX.listedAsk). A refusal is said in the form, which keeps what was typed.
 
    While a change is on its way the page asks every 5 seconds for 2 minutes, then every 30, and stops at 10 minutes. "Look again" waits
    the same way until the workspace holds the newer date Asana gave, then opens the form with Asana's date and the person's own beside it.
@@ -56,6 +57,7 @@
   function free(ctx) { var l = line(ctx); return may(ctx) && keys(ctx).length > 0 && !(l && l.kind === 'waiting'); }
 
   /* ---------- the list ---------- */
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function datesOf(ctx) {
     var W = ctx.W, over = laid(ctx), today = W.today(new Date());
     var list = (ctx.job.dates || []).filter(function (d) { return !(d.key in over); });
@@ -135,7 +137,6 @@
   function formHtml(ctx) {
     var F = FX(), esc = ctx.esc;
     return '<form id="datesForm" novalidate><h3 class="sa-h" id="datesH" tabindex="-1">' + esc($('datesBtn').textContent) + '</h3><p class="sa-note">' + esc(F.WHERE) + '</p>' +
-      (datesOf(ctx).some(function (d) { return d.key === 'listedOn'; }) ? '<p class="sa-note" id="datesListed">Is the Listed date wrong? ' + asanaLink(ctx, 'Change its Listing Date in Asana') + '.</p>' : '') +
       boxesHtml(ctx) + '<div class="da-foot"><p class="fmsg" id="datesErr" role="alert"></p><div class="sa-yn"><button class="b primary" type="submit" id="datesSave" disabled>Save to Asana</button>' +
       '<button class="b ghost" type="button" id="datesCancel">Cancel</button></div></div></form>' +
       '<div id="datesSure" hidden><p class="sa-say" id="datesSureText" tabindex="-1"></p><div class="sa-yn"><button class="b primary" type="button" id="datesYes"></button><button class="b ghost" type="button" id="datesBack">Back</button></div></div>';
@@ -197,6 +198,9 @@
     if (gone.length && !st.sure.clear) { st.asking = 'clear'; step(FX().clearAsk(gone, kind(ctx)), 'Yes, clear it'); return; }
     var odd = Object.keys(t.set).filter(function (k) { return t.set[k] !== null && FX().yearOdd(k, t.set[k], today); });
     if (odd.length && !st.sure.year) { st.asking = 'year'; st.askedAt = Date.now(); step(FX().yearAsk(odd.map(function (k) { return [FX().label(k, kind(ctx)), t.set[k]]; })), 'Yes, save it'); return; }
+    if (own(t.set, 'listedOn') && !st.sure.listed) {
+      st.asking = 'listed'; st.askedAt = Date.now(); step(FX().listedAsk(global.GVC_MARKETS.listedWords(ctx.row)), 'Yes, save it'); return;
+    }
     send(ctx, FX().ask(t.set, st.seen));
   }
   /* the one call. Never under View as: the buttons that reach it are disabled there, and this refuses as well. */
@@ -293,7 +297,7 @@
       if (b.id === 'datesCancel') closeForm();
       else if (b.id === 'datesBack') step(null);
       else if (b.id === 'datesYes') {
-        if (st.asking === 'year' && Date.now() - st.askedAt < 600) return;   // the second half of a double press on the button that stood here before: never a yes
+        if (st.asking !== 'clear' && Date.now() - st.askedAt < 600) return;   // the second half of a double press on the button that stood here before: never a yes
         st.sure[st.asking] = true; save(ctx);
       }
       else if (b.hasAttribute('data-use-date')) { var i = $('da-' + b.getAttribute('data-for')); i.value = b.getAttribute('data-use-date'); i.focus(); touched(); }

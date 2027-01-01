@@ -906,6 +906,12 @@ async function writeWaiting(o) {
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
   const askingFor = async w => {
     if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: { graveyard: 0, 'in prep to list': NT.PREP }[(MOVES.of(w.value) || {}).section] ?? NT.STEPS });   // Asana adds nothing in the Graveyard, and its longest checklist in In Prep to List
+    // a Listed date changed (0084): Asana's Just Listed steps may tell people on top of the task's followers. Null: the listing can't be read, so it waits
+    const l = w.field === FIX.FIELD && w.value && w.value.listedOn;
+    if (l && l.from !== l.to) {
+      let p; try { p = ((await db.select('properties', { id: w.property_id }, 'id,market,asana', { limit: 1 })) || [])[0]; } catch (e) { return null; }
+      return NT.press('a change', { extra: MK.listedSteps(p) });
+    }
     let p = presses.find(x => same(x.w, w));
     if (!p) {
       const more = rows.length < BATCH ? rows : (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 }).catch(() => [])).concat(w);   // the batch may have cut it in two
@@ -931,6 +937,7 @@ async function writeWaiting(o) {
       }
     }
     const tells = await askingFor(w);
+    if (!tells) continue;
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
     if (w.field === AF.FIELD) {
       const now_ = AD.readNameSwitch(fixFile);   // read again before each row

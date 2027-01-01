@@ -11,7 +11,7 @@ async function ofDev(db, w, gid, done, at) {
   const d = (await db.select('dev_projects', { id: w.dev_project_id }, 'id,schedule,overview,version', { limit: 1 }))[0], tasks = d && d.schedule && d.schedule.tasks;
   if (!Array.isArray(tasks) || !tasks.some(t => t && String(t.gid) === gid && !!t.completed !== done)) return null;
   const schedule = Object.assign({}, d.schedule, { tasks: tasks.map(t => (t && String(t.gid) === gid ? Object.assign({}, t, { completed: done, completedAt: done ? at : null }) : t)) });
-  const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), lastDone: OV.lastDoneOf(schedule), askedAt: new Date().toISOString() });   // askedAt: when a tick was last put on it, for the read that began before
+  const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), lastDone: OV.lastDoneOf(schedule), askedAt: new Date().toISOString() });   // askedAt: when a tick was last put on our copy, so a read that began earlier can tell it is older
   return { table: 'dev_projects', id: d.id, version: d.version, patch: { schedule, overview } };
 }
 async function ofListing(db, w, gid, done, at) {

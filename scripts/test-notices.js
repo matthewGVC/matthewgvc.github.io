@@ -59,6 +59,7 @@ const put = (c, gid, data) => c('PUT', '/tasks/' + gid, { data: data || { name: 
     check('51 is refused, in words', await go(51), ['That would tell 51 people at once, and the limit is 50. Nothing was sent.', 0]);
     check('two fields saved in one go count twice', await go(26, { times: 2 }), ['That would tell 52 people at once, and the limit is 50. Nothing was sent.', 0]);
     check('a move with its checklist', [await go(30, { extra: 20 }), (await go(31, { extra: 20 }))[1]], [[null, 1], 0]);
+    check('the most a checklist was seen to tell, and a new listing fits under the limit with it', [NT.STEPS, NT.PREP, NT.NEW, NT.NEW <= NT.LIMIT], [20, 38, 45, true]);
     const a = asana({ 1: 20 }), c = a.call.telling(NT.press('a change', { times: 2 }));
     await put(c, 1); await put(c, 1);
     const e = await fell(put(c, 1));

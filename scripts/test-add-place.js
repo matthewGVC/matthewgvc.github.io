@@ -751,7 +751,7 @@ function part(n) {
     t = await open(browser, { sw: ON_ALL }); p = t.page;
     const FL_SAYS = 'Asana adds the Florida team to the task, and they may be emailed. It also adds one step for its picture. It takes a few minutes.';
     check('R11: what Asana does is said for each market and kind, and the town is asked in New Jersey and Florida', [await form('NYC', 'resale'), await form('NYC', 'rental'), await form('NJ', 'resale'), await form('NJ', 'rental'), await form('FL', 'resale'), await form('FL', 'rental')],
-      [['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', false], ['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', false], ['Asana adds its checklist and may email people. It takes a few minutes.', true],
+      [['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', false], ['Asana will email your teammates on the listing\'s checklist. It takes a few minutes.', false], ['Asana adds its checklist and may email James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task. It takes a few minutes.', true],
         ['Asana may add its checklist and email people. It takes a few minutes.', true], [FL_SAYS, true], [FL_SAYS, true]]);
     await p.fill('#apAddress', '12 Elm St');
     const neither = [await text(p, '#apNeed'), (await goState(p))[0]]; await p.fill('#apTown', 'Red Bank'); const noLead = await text(p, '#apNeed'); await p.fill('#apTown', '');

@@ -861,7 +861,7 @@ async function writeWaiting(o) {
   const same = (a, b) => a.task_gid === b.task_gid && a.asked_at === b.asked_at && a.asked_by === b.asked_by && a.field !== 'stage' && b.field !== 'stage', presses = [];
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
   const askingFor = async w => {
-    if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: (MOVES.of(w.value) || {}).section === 'graveyard' ? 0 : NT.STEPS });   // Asana adds nothing in the Graveyard
+    if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: { graveyard: 0, 'in prep to list': NT.PREP }[(MOVES.of(w.value) || {}).section] ?? NT.STEPS });   // Asana adds nothing in the Graveyard, and its longest checklist in In Prep to List
     let p = presses.find(x => same(x.w, w));
     if (!p) {
       const more = rows.length < BATCH ? rows : (await db.select('asana_writes', { task_gid: w.task_gid, status: 'waiting' }, '*', { limit: 50 }).catch(() => [])).concat(w);   // the batch may have cut it in two
@@ -1581,7 +1581,7 @@ async function createListingTask(call, o) {
   const req = o.req, clock = typeof o.now === 'function' ? () => +o.now() : Date.now;
   const log = o.log || (() => {}), cap = o.dailyCap > 0 ? o.dailyCap : START_DAILY;
   const b = makeBudget(o.budgetMs || READ_MS, clock);
-  call = NT.telling(call, NT.press('a new listing', { extra: NT.STEPS }));
+  call = NT.telling(call, NT.press('a new listing', { extra: NT.NEW }));
   if (!o.project) throw stop(START_SAY.noProject);
   const read = await readProject(call, o.project, b.until);
   const built = buildCreate(req, o.project, read, o);

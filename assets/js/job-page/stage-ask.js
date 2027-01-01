@@ -133,7 +133,7 @@
     'pitch-back': { label: 'Bring the pitch back', says: function (n) { return n + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.'; }, yes: 'Yes, bring it back', did: 'brought the pitch back', trigger: 'Bring the pitch back' },
     /* a new house (0078): out of TJ New Dev once it is ready, and back there when that was too soon */
     'ready-to-list':  { label: 'It\'s ready to list', small: 'It goes to In Prep to List.', says: function (n) { return n + ' is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List.'; }, yes: 'Yes, it\'s ready', did: 'said it\'s ready to list', trigger: 'Is it ready to list?' },
-    'still-building': { label: 'It\'s still being built', small: 'It goes back to TJ New Dev.', says: function (n) { return n + ' is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people.'; }, yes: 'Yes, put it back', did: 'put it back with the houses being built' },
+    'still-building': { label: 'It\'s still being built', small: 'It goes back to TJ New Dev.', says: function (n) { return n + ' is still being built. Its task goes back to TJ New Dev in Asana. We don\'t know yet whether Asana emails anyone or changes its checklist when that happens.'; }, yes: 'Yes, put it back', did: 'put it back with the houses being built' },
     'deal-fell-through': { label: 'The deal fell through', small: 'It goes back to Active.', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
       rental: { label: 'Application fell through', small: 'It goes back to Active.', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
@@ -353,7 +353,7 @@
     if (quiet) return emails && adds === null ? ' Asana then rebuilds its checklist and tells the team.' :
       ' Moved to In Prep to List, it ' + (adds ? 'gets' : 'may get') + ' a new checklist and ' + (emails ? 'the team is emailed.' : 'people may be emailed.');
     if (emails) return ' Asana ' + (ctx.row.stage === 'Pitch' ? 'adds' : 'rebuilds') + ' its checklist and emails the team.';
-    return ' Asana ' + (adds ? 'adds its checklist and may email people.' : 'may add its checklist and email people.');
+    return ' Asana ' + (adds ? 'adds its checklist and may email ' + MK().prepWho(ctx.row.market) + '.' : 'may add its checklist and email people.');
   }
   /* the confirm step's sentence: the move's own, plus (for the three reasons) what the workspace does, or (for a loud move) what Asana does, with a
      warning when a checklist would come on top of one the listing holds (New York: only while that one has open steps) */
@@ -367,7 +367,7 @@
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
       ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
     if (move === 'pitch-back') return text;
-    if (move === 'still-building') return text + (((ctx.row.asana && ctx.row.asana.checklist) || []).some(function (b) { return (b && b.steps || []).length; }) ? ' The checklist already on it stays, and Asana may add a second one the next time it is ready to list.' : '');
+    if (move === 'still-building') return text + (((ctx.row.asana && ctx.row.asana.checklist) || []).some(function (b) { return (b && b.steps || []).length; }) ? ' The workspace leaves the checklist as it is, and Asana may add a second one the next time it is ready to list.' : '');
     if (move === 'pitch-mistake' && ctx.row.drive_folder) text += ' Its folder and files stay where they are.';
     if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
     // a lead's own picture step (New Jersey adds one) is not a checklist

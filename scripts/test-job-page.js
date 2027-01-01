@@ -4856,7 +4856,7 @@ function part(n) {
       [N + ' goes back to Active.' + NONE, 'The deal on ' + N + ' fell through. It goes back to Active.' + NONE, 'The application on ' + N + ' fell through. It goes back to Active.' + NONE]);
     const list = done => [{ block: 'prep', steps: [{ name: 'Photos', done: true }, { name: 'Sign', done }] }];
     const prep = (shape, on, ck) => confirm(book(shape, { stage: 'Off market' }, Object.assign({}, GR, { checklist: ck || [], fields: on === undefined ? {} : { [X]: on } })), 'back-prep');
-    const P0 = N + ' goes back to In Prep to List.', YES = ' Asana adds its checklist and may email people.', TWO = ' It already has a checklist, so there will be two. Nothing here removes the old one.';
+    const P0 = N + ' goes back to In Prep to List.', YES = ' Asana adds its checklist and may email James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task.', TWO = ' It already has a checklist, so there will be two. Nothing here removes the old one.';
     check('markets: back to In Prep in New Jersey: a checklist only while the exclusive date is empty; when that was not read, only what may happen', await Promise.all([prep('sale', null), prep('sale', '2026-11-02'), prep('sale')]), [P0 + YES, P0 + NONE, P0 + ' Asana may add its checklist and email people.']);
     check('markets: a checklist already there is said, finished or open, when another will come, and not when none will', await Promise.all([prep('sale', null, list(true)), prep('sale', null, list(false)), prep('sale', undefined, list(true)), prep('sale', '2026-11-02', list(false))]),
       [P0 + YES + TWO, P0 + YES + TWO, P0 + ' Asana may add its checklist and email people. It already has a checklist, so there may be two. Nothing here removes the old one.', P0 + NONE]);
@@ -4962,7 +4962,7 @@ function part(n) {
         if (process.env.SHOTS) { await q.click('#stageAskBtn'); await q.waitForTimeout(300); await q.screenshot({ path: process.env.SHOTS + '/house-confirm-390.png' }); await q.keyboard.press('Escape'); }
         await q.setViewportSize({ width: 1280, height: 844 }); await settle(q); return r; })(), [true, true, true]);
       await q.click('#stageAskBtn'); if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/house-confirm-1280.png' });
-      check('a lone house: the press opens on the one question, which says what Asana does', await text(q, '#stageConfirmText'), '619 Example Ave is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List. Asana adds its checklist and may email people.');
+      check('a lone house: the press opens on the one question, which says what Asana does', await text(q, '#stageConfirmText'), '619 Example Ave is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List. Asana adds its checklist and may email James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task.');
       await q.click('#stageYes'); await q.waitForSelector('#stageLine');
       check('a lone house: Yes asks once, for the house, and the question goes while it is on its way', [x.asks, await text(q, '#stageAskBtn'), /said it's ready to list.*Asana is updating\./.test(await text(q, '#stageLine'))], [[{ p_id: 'p7', p_move: 'ready-to-list' }], null, true]);
       const w = x.T.asana_writes.filter(r => r.field === 'stage')[0], h = rows.properties.find(r => r.id === 'p7');
@@ -4973,7 +4973,7 @@ function part(n) {
       await q.click('#stageAskBtn'); const offered = await q.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await shot('listing'); if (!(await q.$('#stageSheet[open]'))) await q.click('#stageAskBtn');   // a picture changes the width, which closes it
       check('a lone house: the way back is last, at once', [offered.slice(-1), offered[0], offered.indexOf('ready-to-list')], [['still-building'], 'go-active', -1]);
       await q.click('[data-stage-move="still-building"]');
-      check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people. The checklist already on it stays, and Asana may add a second one the next time it is ready to list.');
+      check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana. We don\'t know yet whether Asana emails anyone or changes its checklist when that happens. The workspace leaves the checklist as it is, and Asana may add a second one the next time it is ready to list.');
       await q.click('#stageYes'); await q.waitForSelector('#stageLine');
       check('a lone house: on its way back nothing else is offered', [x.asks.slice(1), await text(q, '#stageAskBtn')], [[{ p_id: 'p7', p_move: 'still-building' }], null]);
       Object.assign(x.T.asana_writes.filter(r => r.field === 'stage')[0], { status: 'done', done_at: iso(Date.now()) }); h.asana = Object.assign({}, h.asana, TJ); await q.waitForSelector('#readyCard'); await q.waitForSelector('#stageAskBtn'); await q.click('#stageAskBtn');

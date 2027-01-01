@@ -427,7 +427,7 @@
     return Object.assign({}, row, { core: Object.assign({}, c, { address: G.out(c.address, GVC_MARKETS.orDefault(row.market)) }) });
   }
   function lay() {
-    // a record made for a file somebody added (0076) holds no wording: a fresh start, not saved work that is empty
+    // a record made for a file somebody added (0078) holds no wording: a fresh start, not saved work that is empty
     var saved = M.doc && M.doc.state && typeof M.doc.state === 'object' && Object.keys(M.doc.state).length ? JSON.parse(JSON.stringify(M.doc.state)) : null;
     var lists = saved && saved.listsFrom && typeof saved.listsFrom === 'object' ? saved.listsFrom : null;
     if (saved) delete saved.listsFrom;

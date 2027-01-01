@@ -81,6 +81,9 @@ const REOPEN_AFTER = 60 * 60000;
 const SAY_FOR = 60 * 60000;
 const KEEP_OLD = 10 * 60000;    // a place just left is still read this long: what was on its way to it is a tick or a comment nothing else can tell
 const AGAIN = 5;                // a task Asana wouldn't give is asked for on this many more checks
+const few = (n, one, many) => (n || 0) + ' ' + (n === 1 ? one : many || one + 's');
+const dayLine = d => 'Asana\'s change feed on ' + d.on + ' (UTC): ' + few(d.checks, 'check') + ', started again ' + few(d.restarts, 'time') + ', ' + few(d.plains, 'catch-up read') + '; '
+  + few(d.named, 'changed task') + ' the feed named, ' + (d.own || 0) + ' found only by looking, ' + (d.again || 0) + ' asked for again';
 const UNHEARD_FOR = 15 * 60000; // one change the feed missed is let go; a feed that has really stopped goes on making new ones
 const NAMED_FOR = 10 * 60000;   // the look can show a change a check after the feed named it
 
@@ -229,6 +232,7 @@ async function checkEvents(o) {
     const lastPlain = Date.parse(saved.lastPlainAt);
     const plain = out.gap || (!!waitingSince && (!lastPlain || now.getTime() - lastPlain >= PLAIN_EVERY));
     // the plain read has every modified task: read again after it only what the feed named (a tick, a comment)
+    const own = Object.keys(out.gids).filter(g => !byFeed.has(g)).length;      // found only by looking
     if (plain) Object.keys(out.gids).forEach(g => { if (!byFeed.has(g)) delete out.gids[g]; });
     const n = Object.keys(out.gids).length;
     if (plain) await run({ kind: 'plain' });
@@ -247,7 +251,13 @@ async function checkEvents(o) {
     delete next.failures; delete next.firstFailedAt; delete next.lastFailedAt;
     if (plain) { delete next.plainWaiting; next.lastPlainAt = now.toISOString(); }
     else if (waitingSince) next.plainWaiting = waitingSince;
+    /* the day's count, in the log once the day is over: how often a feed was started again, and what was read beyond what the feed named */
+    const day = at.slice(0, 10), was = saved.day && saved.day.on ? saved.day : null, c = was && was.on === day ? was : { on: day };
+    const plus = (k, by) => { c[k] = (c[k] || 0) + by; };
+    plus('checks', 1); plus('restarts', restarted.length); plus('plains', plain ? 1 : 0); plus('named', byFeed.size); plus('own', own); plus('again', Object.keys(again).length);
+    next.day = c;
     saveTokens(stateFile, next);
+    if (was && was.on !== day) log(dayLine(was));
     out.detail = plain ? GAP : n + (n === 1 ? ' task changed' : ' tasks changed') + (deferred ? ' (' + deferred + ' waiting for the 15-minute read)' : '');
     if (restarted.length) log('Asana\'s change feed had stopped for ' + restarted.join(' and ') + '; it was started again');
     const lately = Object.keys(listings).filter(m => since(next.restarted[listings[m]]) < SAY_FOR);

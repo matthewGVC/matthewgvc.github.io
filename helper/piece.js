@@ -185,7 +185,7 @@ function pieceRoute(o) {
     const noun = table === 'pitches' ? 'pitch' : 'listing';
     if (!row) throw fail(404, 'No ' + noun + ' with that id.');
     const jobAbs = jobFolderOf(row, root, noun);
-    // files a person added are waiting to be named and moved in this folder (file_marks, 0076): the builder's makes are refused by the database
+    // files a person added are waiting to be named and moved in this folder (file_marks, 0078): the builder's makes are refused by the database
     const filing = async () => {
       if (!hasP) return;
       const rows = await Promise.all(['waiting', 'working'].map(s => client.select('file_marks', { property_id: row.id, status: s }, 'id', { limit: 1 }).catch(e => { if (e.status === 404) return []; throw e; })));

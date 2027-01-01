@@ -336,7 +336,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.dev_requests (ask, market, kind, name, address, town) values ('new', 'NJ', 'house', '1 Seed St', '1 Seed St', 'Seedtown')`);
   await sup(`insert into public.dev_asks (kind, market, label, value, asked_by) values ('newline', 'NJ', 'Seed Court', '{"name": "Seed Court"}', 'Seed')`);   // 0073: read by whoever may ask in that market
-  await sup(`insert into public.file_marks (property_id, tool, folder_id, keep, move, asked_name) values ($1, 'brochure', 'seed-folder-1', '[]', '[]', 'Seed')`, [ap.live]);   // 0076: read by whoever may ask for that listing
+  await sup(`insert into public.file_marks (property_id, tool, folder_id, keep, move, asked_name) values ($1, 'brochure', 'seed-folder-1', '[]', '[]', 'Seed')`, [ap.live]);   // 0078: read by whoever may ask for that listing
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const dealId = (await sup(`insert into public.deal_records (source, source_tab, address, sale_price) values ('nyc-closed', 'Seed Tab', '1 Seed St', 1000000) returning id`)).rows[0].id;
   await sup(`insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Seed Buyer')`, [dealId]);
@@ -346,6 +346,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.deal_points (key, market, status, lat, lng, source) values ('NYC|1 seed st|', 'NYC', 'placed', 40.7, -73.9, 'geosearch')`);   // 0056: where it is on the map
   await sup(`insert into public.deal_address_fixes (market, was, zip, lat, lng, found_in) values ('NYC', '1 Seed St', '10001', 40.7, -73.9, 'one; two')`);   // 0057: read by the helper only
   await sup(`insert into public.source_findings (property_id, field, asana_field, says, fix) values ($1, 'propertyType', 'Property Type', 'the building is a co-op', 'Change it to Co-op')`, [ap.nyc]);   // 0061: read by the helper only
+  await sup(`insert into public.notices (job, n) values ('a seed job', 1)`);   // 0077: read by the owner and the helper only
   const rowCount = {};
   for (const t of tables) rowCount[t] = (await sup('select count(*)::int n from public.' + t)).rows[0].n;
   check('every public table has at least one row before the sweep (so 0 rows means refused)', tables.filter(t => rowCount[t] === 0), []);

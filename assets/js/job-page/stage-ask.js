@@ -1,5 +1,5 @@
 /* ============================================================
-   JOB PAGE: "Take it off the market", "Bring it back" and "The deal fell through" (R3, R3b and R3c, D158, D164 and D165), the quiet link in the
+   JOB PAGE: "Change the stage", "Take it off the market", "Bring it back" and "The deal fell through" (0075, R3, R3b and R3c, D158, D164 and D165), the quiet link in the
    header of a listing's Stages and dates card. One trigger, whose words follow the stage. Every market since R11, each on its own switch.
 
      GVC_JP.stageAsk.html(ctx)       → the two hosts' HTML: { control, line } (drawn from what has been read so far)
@@ -13,6 +13,12 @@
    stage. A bring-back and a deal that fell through are LOUD: they need the switch's second word, on+back, and each confirm sentence says what
    Asana then does, by that market's own rules (GVC_MARKETS.asanaAdds): a checklist comes only on the way into In Prep to List, in New York and
    New Jersey, while the Exclusive Date is empty. When that date was not read, New York keeps its old sentence and New Jersey says what may happen.
+
+   Moving it forward (0075): on the market, offer accepted, signed, closed and "everything is done" come first in the same sheet, which then reads
+   "Change the stage". Each asks for the day it happened (today filled in; the date Asana has beside it, or filled in for a closing whose contract date
+   is known) and goes through ask_forward with the date the person saw, so a newer one in Asana is never written over. They are offered while the
+   market's switch is on+back and the 'stage-forward' row names it, and while one is on its way nothing else is. The card's own link to Asana
+   (#moveOn) is hidden while one is offered or on its way. What Asana adds is said before the press (GVC_MARKETS.moveWords).
 
    The control is drawn only when ALL hold:
      - the page is a listing (not a pitch or a development; a development's one house counts outside New York), not a buy side,
@@ -93,6 +99,16 @@
 
   /* each move: its row in the list, the confirm sentence and its Yes, and what the waiting line says was done */
   var WORDS = {
+    'go-active': { label: 'It\'s on the market', small: 'It goes to Active.', says: function (n) { return n + ' is on the market. It goes to Active.'; }, day: 'The day it was listed', yes: 'Yes, it\'s on the market', did: 'moved it to Active' },
+    'offer-in':  { label: 'We accepted an offer', small: 'It goes to Accepted offer.', says: function (n) { return 'We accepted an offer on ' + n + '. It goes to Accepted offer.'; }, day: 'The day it was accepted', yes: 'Yes, we accepted an offer', did: 'said an offer was accepted',
+      rental: { label: 'Application accepted', small: 'It goes to Application accepted.', says: function (n) { return 'An application was accepted for ' + n + '.'; }, day: 'The day it was accepted', yes: 'Yes, it was accepted', did: 'said an application was accepted' } },
+    'signed':    { label: 'The contract is signed', small: 'It goes to In contract.', says: function (n) { return 'The contract on ' + n + ' is signed. It goes to In contract.'; }, day: 'The day it was signed', yes: 'Yes, it\'s signed', did: 'said the contract is signed',
+      rental: { label: 'The lease is signed', small: 'It goes to Lease signed.', says: function (n) { return 'The lease on ' + n + ' is signed.'; }, day: 'The day it was signed', yes: 'Yes, it\'s signed', did: 'said the lease is signed' } },
+    'closed-done': { label: 'It closed, all done', small: 'It goes to Complete in Asana.', says: function (n) { return n + ' closed, and nothing is left to do. It goes to Complete in Asana.'; }, day: 'The day it closed', yes: 'Yes, it closed', did: 'said it closed',
+      rental: { label: 'It\'s rented, all done', small: 'It goes to Complete in Asana.', says: function (n) { return n + ' is rented, and nothing is left to do. It goes to Complete in Asana.'; }, day: 'The day it was rented', yes: 'Yes, it\'s rented', did: 'said it\'s rented' } },
+    'closed-open': { label: 'It closed, not all done', small: 'We\'re still waiting on commission or a review. It goes to Post-Closing in Asana.', says: function (n) { return n + ' closed, and we\'re still waiting on commission or a review. It goes to Post-Closing in Asana.'; }, day: 'The day it closed', yes: 'Yes, it closed', did: 'said it closed',
+      rental: { label: 'It\'s rented, not all done', small: 'We\'re still waiting on commission or a review. It goes to Post-Closing in Asana.', says: function (n) { return n + ' is rented, and we\'re still waiting on commission or a review. It goes to Post-Closing in Asana.'; }, day: 'The day it was rented', yes: 'Yes, it\'s rented', did: 'said it\'s rented' } },
+    'finished':  { label: 'Everything is done', trigger: 'Is everything done?', says: function (n) { return 'Everything is done for ' + n + '. It goes to Complete in Asana.'; }, yes: 'Yes, everything is done', did: 'said everything is done' },
     'lost':      { label: 'We lost it',             small: 'It\'s no longer ours.', says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
     'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
     'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now',
@@ -109,9 +125,9 @@
     'pitch-lost': { label: 'We didn\'t get it', says: function (n) { return 'We didn\'t get ' + n + '. It is archived here.'; }, yes: 'Yes, we didn\'t get it', did: 'said we didn\'t get it', trigger: 'How did the pitch go?' },
     'pitch-mistake': { label: 'It was added by mistake', says: function (n) { return n + ' was added by mistake. It is archived here and nothing is deleted. In a few minutes the same home can be added again.'; }, yes: 'Yes, it was a mistake', did: 'said it was added by mistake', trigger: 'How did the pitch go?' },
     'pitch-back': { label: 'Bring the pitch back', says: function (n) { return n + ' is a pitch again. Its task goes back to Leads in Asana, and Asana may add teammates to it and email them.'; }, yes: 'Yes, bring it back', did: 'brought the pitch back', trigger: 'Bring the pitch back' },
-    'deal-fell-through': { label: 'The deal fell through', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
+    'deal-fell-through': { label: 'The deal fell through', small: 'It goes back to Active.', trigger: 'Did the deal fall through?', yes: 'Yes, the deal fell through', did: 'marked the deal as fallen through',
       says: function (n) { return 'The deal on ' + n + ' fell through. It goes back to Active.'; },
-      rental: { label: 'Application fell through', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
+      rental: { label: 'Application fell through', small: 'It goes back to Active.', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
         says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active.'; } } }
   };
   var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
@@ -128,6 +144,10 @@
   var MOVED = 'it has already been moved in Asana';             // a deal move whose stage has changed (STAGE_SAY.moved)
   var NOTGRAVE = 'it is not in Asana\'s Graveyard any more';     // a bring-back whose task has left the Graveyard (STAGE_SAY.notGrave)
   var MAYBE = 'Asana did not answer. Check Asana';              // a move that may have landed (STAGE_SAY.awayMaybe)
+  var ONLYDATE = 'the date was saved, but the listing was not moved';   // a forward move's date landed and its move did not (STAGE_SAY.dateOnly)
+  var DATEMAYBE = 'the date was saved, then Asana did not answer. Check Asana';   // the same, and its move may have landed (STAGE_SAY.dateAway)
+  var NEWER = 'Asana has a different date for this now';                 // (STAGE_SAY.dateNewer; the row's `seen` says which)
+  var BOTH = 'It\'s for sale and for rent. If this is the rental, ';   // then the link: Asana keeps one task for both, as a sale
   var UNSURE = / Check Asana$/;
   /* ask_stage's refusals, in plain words */
   var SAID = {
@@ -137,6 +157,9 @@
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
     'not this listing': 'This listing cannot be changed here. Change it in Asana.',
     'bad move': 'This listing cannot be changed here. Change it in Asana.',
+    'changed': 'Asana has changed since this page loaded. Reload the page and look again.',
+    'bad date': 'Pick a day that has already happened.',
+    'no field': 'Asana has no place for that date on this listing. Change it in Asana.',
     'still being built': 'This house is still being built. Move it in Asana when it\'s ready to list.',
     'there already': 'This home is already a pitch or a listing again. Reload the page.',
     'on the pipeline': 'This listing is on the new development pipeline too. Move it in Asana.'
@@ -147,7 +170,7 @@
   var CHEVRON = '<svg class="sa-chev" width="14" height="14" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path d="m 2.5 4.5 l 3.5 3.5 l 3.5 -3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var st = fresh(null);
-  function fresh(row) { return { row: row, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
+  function fresh(row) { return { row: row, sw: null, prep: null, released: null, write: null, read: false, open: false, asking: null, off: false, day: null, dayMsg: '', forward: null, msg: '', busy: false, timer: null, since: 0, grew: null }; }
 
   function SM() { return global.GVC_STAGE_MOVES; }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -173,9 +196,14 @@
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
   /* a move's words, with the rental ones for a rental listing */
-  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && r.kind === 'rental' ? w.rental : w; }
+  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && (r.kind === 'rental' || (isForward(move) && saleRent(r) === 'For Rent')) ? w.rental : w; }
+  function saleRent(r) { return String(((r.asana && r.asana.fields) || {})['Sale/Rent'] || '').trim(); }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
+  function isForward(move) { return !!(SM() && SM().of(move) && SM().of(move).group === 'forward'); }
+  function section(ctx) { return String((ctx.row.asana && ctx.row.asana.section) || ''); }
+  /* the moves this listing's stage has at all; "everything is done" only while it is in Post-Closing */
+  function moves(ctx) { return SM().movesFrom(ctx.row.stage, section(ctx)); }
   function ofPitch(move) { return !!(SM() && SM().of(move) && SM().of(move).group === 'pitch'); }
   /* made one at a time, and not again for ten minutes: a loud move, or one back to In Prep to relist (ask_stage says the same) */
   function single(move) { return move === 'to-prep' || loud(move); }
@@ -191,19 +219,22 @@
   }
   /* "How did the pitch go?" has been answered and Asana or this page is still catching up: neither answer is offered, nor the link to Asana */
   function answered(ctx) { return ctx.row.stage === 'Pitch' && !!st.write && ofPitch(st.write.value) && inFlight(ctx, st.write.value); }
+  /* a forward move is on its way, or has just landed and this page is still catching up */
+  function goingOn(ctx) { var w = st.write; return !!w && isForward(w.value) && moves(ctx).indexOf(w.value) !== -1 && inFlight(ctx, w.value); }
   /* the switch is fresh and says a word this move may use: a loud move needs on+back, a reason either word, no move the quiet family;
      back to In Prep to relist needs the market's word (either one) and its own row naming the market */
   function switchOn(ctx, move) {
     var sw = st.sw, prep = move === 'to-prep';
-    return !!(sw && sw.ok === true && SM().isOn(sw.detail, prep ? undefined : move) && age(sw.checked_at) < FRESH_MS) && (!prep || SM().prepOn(st.prep, ctx.row.market, now()));
+    return !!(sw && sw.ok === true && SM().isOn(sw.detail, prep ? undefined : move) && age(sw.checked_at) < FRESH_MS) && (!prep || SM().prepOn(st.prep, ctx.row.market, now())) && (!isForward(move) || SM().forwardOn(st.forward, ctx.row.market, now()));
   }
   /* the moves offered now, in menu order. `preview` (the owner's View as) runs the same rules and ignores only the in-flight rule: nothing can
      be asked from there, so a waiting row does not hide the control. */
   function movesOf(ctx, preview) {
     if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return [];
-    var sec = String((ctx.row.asana && ctx.row.asana.section) || '').toLowerCase();
-    return SM().movesFrom(ctx.row.stage).filter(function (k) {
-      if (!switchOn(ctx, k)) return false;
+    var sec = section(ctx).toLowerCase();
+    if (!preview && goingOn(ctx)) return [];   // one is on its way: nothing else until it lands
+    return moves(ctx).filter(function (k) {
+      if (!switchOn(ctx, k) || SM().dateOf(k, ctx.row) === false) return false;
       var m = SM().of(k);
       if (m.group === 'back' && sec.indexOf('graveyard') === -1) return false;   // a bring-back needs the stored section to be the Graveyard
       if (k === 'pitch-back' && !backPitch(ctx)) return false;
@@ -224,6 +255,8 @@
     var d = new Date(iso), h = d.getHours(), m = d.getMinutes();
     return isNaN(d) ? '' : (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + (h < 12 ? ' am' : ' pm');
   }
+  function newer(w) { return !!w && w.status === 'failed' && String(w.error || '').indexOf(NEWER) === 0; }
+  function dayOf(iso) { return global.GVC_ASANA_FIX.words(iso); }
   function moveOf(w) { var v = w && w.value; return own(WORDS, v) ? v : null; }
   /* what a failed row says: a whole sentence for the three reasons the page reads for itself, else the reason and whether nothing was written */
   function failed(w) {
@@ -231,6 +264,9 @@
     if (raw === KEEP) return 'The reason could not be saved, so Asana was not told. Try again.';
     if (raw === MOVED) return 'It has already been moved in Asana. Nothing changed.';
     if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana.';
+    if (raw === ONLYDATE) return 'The date was saved in Asana, but the listing was not moved.';
+    if (raw === DATEMAYBE) return 'The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again.';
+    if (newer(w)) { var s = w.seen || {}, k = Object.keys(s)[0], d = k && global.GVC_ASANA_FIX.label(k, st.row && st.row.kind); return 'Asana\'s ' + (d ? d.toLowerCase() + ' date' : 'date') + (k && s[k] ? ' is ' + dayOf(s[k]) : ' is blank') + ', not what the page showed. Nothing changed.'; }
     if (raw === MAYBE) return 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.';
     var t = global.GVC_WORDS ? global.GVC_WORDS.plain(raw) : raw;
     if (!t) return 'Asana could not be updated: no reason was given.';
@@ -249,8 +285,7 @@
     }
     if (w.status === 'failed') return age(w.asked_at) < DAY_MS ? { kind: 'failed', move: move, text: failed(w) } : null;
     if (w.status === 'done') {
-      var to = SM() && SM().of(move) ? SM().of(move).to : null;
-      if (ctx.row.stage === to || (ofPitch(move) && ctx.row.stage !== 'Pitch') || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
+      if ((move === 'finished' ? !SM().of(move).needs.test(section(ctx)) : SM() && SM().endsIn(move).indexOf(ctx.row.stage) !== -1) || (ofPitch(move) && ctx.row.stage !== 'Pitch') || age(w.done_at || w.asked_at) >= WAIT_MS) return null;   // the stage has changed (or this is old news): nothing to say
       // a loud move says only what was done and when, with no claim about the present
       if (loud(move)) { var when = clock(w.done_at || w.asked_at); return { kind: 'done', move: move, text: 'Moved in Asana' + (when ? ' at ' + when : '') + '. This page catches up in a few minutes.' }; }
       return { kind: 'done', move: move, text: 'Asana has been updated. The stage here follows shortly.' };
@@ -259,7 +294,7 @@
   }
 
   /* the trigger's words follow the moves offered: a take-off, a bring-back, or the deal that fell through (the first move's own) */
-  function triggerWord(ctx, list) { var w = wordOf(list[0], ctx); return (w && w.trigger) || (ctx.row.stage === 'Prep' ? 'Stop this listing' : 'Take it off the market'); }
+  function triggerWord(ctx, list) { var w = wordOf(list[0], ctx); return (w && w.trigger) || (isForward(list[0]) ? 'Change the stage' : '') || (ctx.row.stage === 'Prep' ? 'Stop this listing' : 'Take it off the market'); }
   /* the moves in the order the sheet lists them: a bring-back's remembered target first (and marked), else Active then In Prep to List */
   function sheetOrder(ctx, list) {
     var back = list.filter(function (k) { return SM().of(k).group === 'back'; });
@@ -297,6 +332,10 @@
      warning when a checklist would come on top of one the listing holds (New York: only while that one has open steps) */
   function sayOf(ctx, move) {
     var w = wordOf(move, ctx), text = w.says(ctx.job.name);
+    if (isForward(move)) {
+      var add = MK().moveWords(ctx.row, move, dayChanges(ctx, move));
+      return text + (add ? ' ' + add : '');
+    }
     // back to In Prep to relist: never quietOff's words, which are about the Graveyard
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
       ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
@@ -312,6 +351,43 @@
     var open = steps.some(function (b) { return (b && b.steps || []).some(function (x) { return x && x.done === false; }); });
     return text + (open ? TWO_SETS : '');
   }
+  /* ---------- the day a forward move happened ---------- */
+  function today() { return global.GVC_ASANA_FIX.nyDay(now()); }
+  function heldDay(ctx, name) { var v = ((ctx.row.asana && ctx.row.asana.fields) || {})[name]; return v ? String(v).slice(0, 10) : null; }
+  /* what the box starts with: today. A closing starts with Asana's own date when that is past and not before the contract's: "Did it close?" may just
+     have been answered. Any other date there may be an old deal's, so it is shown beside the box and never filled in */
+  function firstDay(ctx, move) {
+    var has = heldDay(ctx, SM().dateOf(move, ctx.row)), signed = heldDay(ctx, SM().MOVE_DATES.contractOn);
+    return SM().of(move).date === 'closedOn' && has && signed && has >= signed && has <= today() ? has : today();
+  }
+  /* a deal on a home that is for sale and for rent at once (Asana says both, or Elliman has its rental open): which of the two is it */
+  function bothHtml(ctx, move) {
+    var says = saleRent(ctx.row), both = ctx.row.kind !== 'rental' && /sale/i.test(says) && /rent/i.test(says);
+    return ['go-active', 'finished'].indexOf(move) !== -1 || says === 'For Rent' || !(both || (JP.alsoRent && JP.alsoRent.open(ctx))) ? '' :
+      '<p class="sa-note" id="stageBoth">' + ctx.esc(BOTH) + asanaLink(ctx, 'set Sale/Rent to For Rent in Asana') + ' first.</p>';
+  }
+  function dayChanges(ctx, move) { var name = SM().dateOf(move, ctx.row); return !!name && st.day !== heldDay(ctx, name); }
+  /* the small line under the day: what Asana has, when that is another day */
+  function hintHtml(ctx, move) {
+    var name = SM().dateOf(move, ctx.row), has = name && heldDay(ctx, name);
+    if (!has || has === st.day) return '';
+    return ctx.esc('Asana has ' + dayOf(has) + '.') + (has > today() ? ' It will be changed to the day you pick.' : ' <button class="linkb" type="button" id="stageDayUse"' + (st.busy ? ' disabled' : '') + '>Use it</button>');
+  }
+  function dayHtml(ctx, move) {
+    var name = SM().dateOf(move, ctx.row), esc = ctx.esc, off = st.busy ? ' disabled' : '';
+    if (!name) return '';
+    return '<div class="da-f sa-day"><label for="stageDay">' + esc(wordOf(move, ctx).day) + '</label><input class="inp" type="date" id="stageDay" value="' + esc(st.day || '') + '" min="2010-01-01" max="' + today() + '" aria-describedby="stageDayHint stageDayMsg"' + off + '>' +
+      '<small id="stageDayHint">' + hintHtml(ctx, move) + '</small><p class="fmsg" id="stageDayMsg" role="alert">' + esc(st.dayMsg) + '</p></div>';
+  }
+  /* why the day in the box can't be sent, or '' */
+  function dayWrong(ctx, move) {
+    if (!SM().dateOf(move, ctx.row)) return '';
+    if (!global.GVC_ASANA_FIX.realDay(st.day) || st.day < '2010-01-01') return 'Pick the day it happened.';
+    if (st.day > today()) return 'That day hasn\'t come yet. Change the stage once it has happened.';
+    var signed = SM().of(move).date === 'closedOn' && heldDay(ctx, SM().MOVE_DATES.contractOn);
+    return signed && st.day < signed ? 'Asana has the ' + (ctx.row.kind === 'rental' || saleRent(ctx.row) === 'For Rent' ? 'lease' : 'contract') + ' signed on ' + dayOf(signed) + ', after that day. Check both dates.' : '';
+  }
+
   /* R11b, the Exclusive Date blank: what to do about it first, then the way on (the desktop app reads the task itself, so the date may just have been filled in) */
   function blankHtml(ctx) {
     var esc = ctx.esc, off = st.busy ? ' disabled' : '', link = String((ctx.row.asana && ctx.row.asana.permalink) || '');
@@ -327,17 +403,19 @@
     if (st.asking === 'to-prep' && MK().relistReady(ctx.row) === 'blank') return blankHtml(ctx);
     if (own(WORDS, st.asking)) {
       var next = st.asking === 'to-prep' && JP.folder && JP.folder.freshNext && JP.folder.freshNext(ctx);
-      return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' +
+      return '<div id="stageConfirm"><p class="sa-say" id="stageConfirmText" tabindex="-1">' + esc(sayOf(ctx, st.asking)) + '</p>' + (isForward(st.asking) ? bothHtml(ctx, st.asking) + dayHtml(ctx, st.asking) : '') +
         (ofPitch(st.asking) ? '' : '<p class="sa-note" id="stageConfirmNote">' + esc(NOTE) + '</p>') + (next ? '<p class="sa-note" id="stageConfirmNext">' + esc(FRESH_NEXT) + '</p>' : '') +
         '<div class="sa-yn"><button class="b primary" type="button" id="stageYes"' + off + '>' + esc(wordOf(st.asking, ctx).yes) + '</button>' +
         '<button class="b ghost" type="button" id="stageNo"' + off + '>Cancel</button></div></div>';
     }
-    var list = sheetOrder(ctx, movesOf(ctx)), back = list.length && SM().of(list[0]).group === 'back';
-    var four = list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
-    return '<h3 class="sa-h" id="stageSheetH">' + esc(list.length && ofPitch(list[0]) ? 'How did the pitch for ' + name + ' go?' : back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
+    var list = listed(ctx), fwd = list.some(isForward), back = list.length && SM().of(list[0]).group === 'back';
+    var four = fwd || list.indexOf('to-prep') !== -1;   // the small lines tell the four apart; without the fourth the three stand as they always did
+    return '<h3 class="sa-h" id="stageSheetH">' + esc(fwd ? 'What happened with ' + name + '?' : list.length && ofPitch(list[0]) ? 'How did the pitch for ' + name + ' go?' : back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
       list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(wordOf(k, ctx).small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }
+  /* the rows of the sheet: every move offered, or (from "No, it ended") only the ways off the market */
+  function listed(ctx) { return sheetOrder(ctx, movesOf(ctx).filter(function (k) { return !st.off || ['off', 'prep'].indexOf(SM().of(k).group) !== -1; })); }
   function asanaLink(ctx, t) {
     var esc = ctx.esc, link = String((ctx.row.asana && ctx.row.asana.permalink) || '');
     return /^https:\/\/app\.asana\.com\//.test(link) ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(t) + '</a>' : esc(t);
@@ -356,19 +434,19 @@
   /* a house still being built, for the people who would have the control: why there is none, and what to do when it is ready */
   function buildingHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || s === 'Archived' || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (!SM() || !fits(ctx) || !may(ctx) || !built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageBuilding">This house is still being built. When it\'s ready to list, move it to In Prep to List in Asana.</p>';
   }
   /* a listing on the new development pipeline too, not released: why there is no control. Off the market and in a deal the quiet line above says how */
   function pipelineHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || s === 'Archived' || !SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
-    return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : 'To take it off the market, ') + asanaLink(ctx, 'move it in Asana') + '.</p>';
+    if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !stays(ctx) || s === 'Archived' || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
+    return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : s === 'Sold' || s === 'Rented' ? 'When everything is done, ' : 'To change its stage, ') + asanaLink(ctx, s === 'Sold' || s === 'Rented' ? 'move it to Complete in Asana' : 'move it in Asana') + '.</p>';
   }
   /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
-    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(SM().movesFrom(s).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }
@@ -376,8 +454,14 @@
      failed loud move, or one back to In Prep to relist, only while that same move is offered right now (movesOf: stage, Graveyard section, completed task, switch word, in-flight rule) */
   function retryOk(ctx, l, preview) {
     if (!fits(ctx) || !may(ctx) || completed(ctx) || stays(ctx)) return false;
+    if (newer(st.write) || moreSince(ctx, l.move)) return false;   // what the person saw has changed: they look again and choose
     if (single(l.move) || ofPitch(l.move)) return movesOf(ctx, preview).indexOf(l.move) !== -1;
     return switchOn(ctx, l.move) && TRY_STAGES.indexOf(ctx.row.stage) !== -1;
+  }
+  /* a forward move's date in Asana is neither the day it sent nor the one it was sent over: Try again would be refused each time */
+  function moreSince(ctx, move) {
+    var name = isForward(move) && SM().dateOf(move, ctx.row), w = st.write || {}, has = name ? heldDay(ctx, name) : null;
+    return !!name && has !== (w.stage_on || null) && has !== (w.stage_from || null);
   }
   function lineHtml(ctx) {
     var esc = ctx.esc, out = '', l = lineOf(ctx), preview = !!(ctx.me && ctx.me.preview);
@@ -395,14 +479,14 @@
 
   /* ---------- the sheet (a phone) or the popover (wider): one <dialog> ---------- */
   function sheet() { return $('stageSheet'); }
-  function rows() { var d = sheet(); return d ? [].slice.call(d.querySelectorAll('button:not([disabled]), a[href]')) : []; }
+  function rows() { var d = sheet(); return d ? [].slice.call(d.querySelectorAll('button:not([disabled]), a[href], input:not([disabled])')) : []; }
   /* fill the open dialog for the step it is on, and put the focus where that step wants it */
   function fill(ctx, focus) {
     var d = sheet();
     if (!d) return;
     d.innerHTML = sheetHtml(ctx);
     if (st.asking) { d.setAttribute('role', 'alertdialog'); d.setAttribute('aria-labelledby', 'stageConfirmText'); 
-      var by = ['stageConfirmNote', 'stageConfirmNext'].filter($).join(' ');
+      var by = ['stageBoth', 'stageConfirmNote', 'stageConfirmNext'].filter($).join(' ');
       if (by) d.setAttribute('aria-describedby', by); else d.removeAttribute('aria-describedby'); }
     else { d.removeAttribute('role'); d.removeAttribute('aria-describedby'); d.setAttribute('aria-labelledby', 'stageSheetH'); }
     if (focus) { var to = st.asking ? $('stageConfirmText') : rows()[0]; if (to) to.focus(); }
@@ -417,12 +501,14 @@
     var over = d.getBoundingClientRect().bottom + 12 - card.getBoundingClientRect().bottom;
     if (over > 0) { st.grew = card.style.minHeight || ''; card.style.minHeight = Math.ceil(card.getBoundingClientRect().height + over) + 'px'; }
   }
-  function openSheet(ctx) {
+  function choose(ctx, move) { st.asking = move; st.dayMsg = ''; st.day = move && isForward(move) && SM().dateOf(move, ctx.row) ? firstDay(ctx, move) : null; }
+  function openSheet(ctx, off) {
     var d = sheet(), btn = $('stageAskBtn');
     if (!d || d.open || st.busy) return;
     // one move offered (the deal that fell through, or a bring-back with one target): no list to pick from, straight to the confirm step
-    var one = movesOf(ctx);
-    st.open = true; st.asking = one.length === 1 && !ofPitch(one[0]) ? one[0] : null; st.msg = '';
+    st.off = !!off;
+    var one = listed(ctx);
+    st.open = true; choose(ctx, one.length === 1 && !ofPitch(one[0]) ? one[0] : null); st.msg = '';
     var m = $('stageMsg'); if (m) m.textContent = '';
     if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();
     if (btn) btn.setAttribute('aria-expanded', 'true');
@@ -431,13 +517,13 @@
   /* however it closes: shut, emptied, the card its own height again, and the focus back on the trigger */
   function closeSheet(focus) {
     var d = sheet(), btn = $('stageAskBtn');
-    st.open = false; st.asking = null;
+    st.open = false; st.asking = null; st.off = false;
     if (d) { if (d.open) d.close(); grow(); d.innerHTML = ''; }
     if (btn) { btn.setAttribute('aria-expanded', 'false'); if (focus !== false) btn.focus(); }
   }
 
-  /* the card's own link to Asana goes while this page can move a pitch on itself */
-  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = answered(ctx) || movesOf(ctx, !!(ctx.me && ctx.me.preview)).indexOf('won') !== -1; }
+  /* the card's own link to Asana goes while this page can move the listing on itself, or is doing it */
+  function moveLink(ctx) { var m = $('moveOn'); if (m) m.hidden = answered(ctx) || (fits(ctx) && goingOn(ctx)) || movesOf(ctx, !!(ctx.me && ctx.me.preview)).some(function (k) { return k === 'won' || isForward(k); }); }
   function paint(ctx) {
     var a = $('stageAskHost'), b = $('stageLineHost');
     if (!a || !b) return;
@@ -467,8 +553,16 @@
   }
 
   /* the one call. Never under View as: the buttons that reach it are drawn disabled there, and this refuses as well. */
-  function send(ctx, move) {
+  function send(ctx, move, again) {
     if (st.busy || !own(WORDS, move) || (ctx.me && ctx.me.preview)) return;
+    var fwd = isForward(move), body = { p_id: ctx.row.id, p_move: move };
+    if (fwd) {
+      // Try again sends the same day and the same day seen: the date may be in Asana already, and is then left alone
+      var name = SM().dateOf(move, ctx.row), old = again ? st.write || {} : null;
+      if (!again && (st.dayMsg = dayWrong(ctx, move))) { fill(ctx, false); $('stageDay').focus(); return; }
+      body.p_on = !name ? null : again ? old.stage_on || null : st.day;
+      body.p_from = !name ? null : again ? old.stage_from || null : heldDay(ctx, name);
+    }
     var inSheet = !!(sheet() && sheet().open);
     st.busy = true; st.msg = '';
     paint(ctx);
@@ -480,7 +574,7 @@
       var to = $('stageAskBtn') || $('stageLine');
       if (inSheet && to) to.focus();   // the sheet is gone: the focus goes back to what opened it, or to the line that took its place
     };
-    call('/rest/v1/rpc/ask_stage', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_move: move }) }).then(function (r) {
+    call('/rest/v1/rpc/' + (fwd ? 'ask_forward' : 'ask_stage'), { method: 'POST', body: JSON.stringify(body) }).then(function (r) {
       var row = Array.isArray(r) ? r[0] : r;
       // the answer is the row that was added; if it did not come back whole, read it
       if (row && row.property_id === ctx.row.id && row.status) { st.write = row; after(); }
@@ -496,7 +590,7 @@
     var btn = $('stageAskBtn'), d = sheet(), retry = $('stageRetry');
     if (btn && !btn.disabled && !btn._sa) {
       btn._sa = true;
-      btn.addEventListener('click', function () { if (sheet() && sheet().open) closeSheet(); else openSheet(ctx); });
+      btn.addEventListener('click', function () { if (sheet() && sheet().open) closeSheet(); else openSheet(ctx, st.off); });
     }
     if (d && !d._sa) {
       d._sa = true;
@@ -511,14 +605,22 @@
         if (b.id === 'stageSheetCancel' || b.id === 'stageNo') closeSheet();
         else if (b.id === 'stageYes') send(ctx, st.asking);
         else if (b.id === 'stageDates') { closeSheet(); JP.datesAsk.open(ctx, 'exclusiveOn'); }
-        else if (b.hasAttribute('data-stage-move')) { st.asking = b.getAttribute('data-stage-move'); fill(ctx, true); }
+        else if (b.id === 'stageDayUse') { st.day = heldDay(ctx, SM().dateOf(st.asking, ctx.row)); st.dayMsg = ''; fill(ctx, false); $('stageDay').focus(); }
+        else if (b.hasAttribute('data-stage-move')) { choose(ctx, b.getAttribute('data-stage-move')); fill(ctx, true); }
+      });
+      // the day, as it is typed: only the words that depend on it are written again, never the box
+      d.addEventListener('input', function (e) {
+        if (e.target.id !== 'stageDay') return;
+        st.day = e.target.value; st.dayMsg = '';
+        $('stageDayMsg').textContent = ''; $('stageDayHint').innerHTML = hintHtml(ctx, st.asking); $('stageConfirmText').textContent = sayOf(ctx, st.asking); grow();
       });
       // Escape closes it (a modal's own Escape arrives as `cancel`); the arrow keys move between rows; Tab stays inside
       d.addEventListener('cancel', function (e) { e.preventDefault(); if (!st.busy) closeSheet(); });
       d.addEventListener('keydown', function (e) {
-        var list = rows(), at = list.indexOf(document.activeElement), to = null;
+        var list = rows(), at = list.indexOf(document.activeElement), to = null, box = e.target.id === 'stageDay';   // (the arrows, Home and End are the box's own)
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!st.busy) closeSheet(); return; }
         if (!list.length) return;
+        if (box && e.key !== 'Tab') return;
         if (e.key === 'ArrowDown' || e.key === 'ArrowRight') to = list[(at + 1) % list.length];
         else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') to = list[at <= 0 ? list.length - 1 : at - 1];
         else if (e.key === 'Home') to = list[0];
@@ -527,7 +629,7 @@
         if (to) { e.preventDefault(); to.focus(); }
       });
     }
-    if (retry && !retry.disabled) retry.addEventListener('click', function () { send(ctx, retry.getAttribute('data-stage-move')); });
+    if (retry && !retry.disabled) retry.addEventListener('click', function () { send(ctx, retry.getAttribute('data-stage-move'), true); });
   }
   // wider screens: a click anywhere outside the popover and its trigger closes it (set once; a phone's sheet is a modal)
   document.addEventListener('click', function (e) {
@@ -538,27 +640,33 @@
   });
 
   /* the two reads, each one row; `mine` is the load they belong to, so an answer that arrives after the page moved on is dropped */
+  // select=*, never the newest column by name: a read must not fail while the database is a step behind
   function readWrite(ctx) {
     var mine = st;
-    return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.stage&select=id,property_id,value,asked_by,status,error,asked_at,done_at&order=asked_at.desc&limit=1')
+    return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.stage&select=*&order=asked_at.desc&limit=1')
       .then(function (rows) { if (st === mine) st.write = (rows || [])[0] || null; }, function () { /* unreadable: the line stays as it was */ });
   }
   /* the market's own switch row, the one for back to In Prep to relist, and (outside New York) the pipeline's release, all in one read */
   function readSwitch(ctx) {
     var mine = st, kind = SM().switchKind(ctx.row.market), rel = SM().PIPELINE_KIND, prep = SM().PREP_KIND, both = kind !== 'stage-write';
-    return call('/rest/v1/sync_state?kind=' + 'in.(' + [kind].concat(both ? [rel] : [], [prep]).join(',') + ')' + '&select=kind,checked_at,ok,detail').then(function (rows) {
+    return call('/rest/v1/sync_state?kind=' + 'in.(' + [kind].concat(both ? [rel] : [], [prep, SM().FORWARD_KIND]).join(',') + ')' + '&select=kind,checked_at,ok,detail').then(function (rows) {
       if (st !== mine) return;
       var of = function (k) { return (rows || []).filter(function (r) { return r && r.kind === k; })[0] || null; };
-      st.sw = of(kind); st.prep = of(prep); st.released = both ? of(rel) : null;
+      st.sw = of(kind); st.prep = of(prep); st.forward = of(SM().FORWARD_KIND); st.released = both ? of(rel) : null;
     }, function () { /* unreadable: no control */ });
   }
 
   /* while a line waits: the one row again every few seconds, 10 minutes at most; once Asana is written, the listing's
      stage (one column of one row) until it changes, then the page reloads with the new stage */
+  /* the newest row was refused over a date this copy of the listing does not hold yet */
+  function behind(ctx) {
+    var w = st.write, s = newer(w) && w.seen, k = s && Object.keys(s)[0];
+    return !!k && own(SM().MOVE_DATES, k) && heldDay(ctx, SM().MOVE_DATES[k]) !== (s[k] || null);
+  }
   function stop() { if (st.timer) { clearInterval(st.timer); st.timer = null; } }
   function follow(ctx) {
     var l = lineOf(ctx);
-    if (!l || l.kind === 'failed' || l.kind === 'late') { stop(); return; }
+    if (!l || (l.kind === 'failed' && !behind(ctx)) || l.kind === 'late') { stop(); return; }
     if (st.timer) return;
     if (!st.since) st.since = now();
     st.timer = setInterval(function () {
@@ -567,17 +675,25 @@
       if (now() - st.since > WAIT_MS) { stop(); if ((lineOf(ctx) || {}).kind === 'late') paint(ctx); return; }   // it waited 10 minutes in front of the person: say so
       var was = lineOf(ctx);
       st.tick = (st.tick || 0) + 1;
+      if (was && was.kind === 'failed') {   // Asana's newer date: the page loads again once the workspace holds it, so the next look shows it
+        if (st.tick % 3 || st.busy || (sheet() && sheet().open)) return;
+        call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=asana').then(function (rows) {
+          var a = rows && rows[0] && rows[0].asana;
+          if (a && !behind({ row: { asana: a } }) && !(sheet() && sheet().open)) { stop(); if (JP.reload) JP.reload(); }
+        }, function () { /* the next tick asks again */ });
+        return;
+      }
       if (was && was.kind === 'done') {
         if (st.tick % 3) return;   // the stage comes back with the next read of Asana, about a minute: ask less often
-        call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=stage').then(function (rows) {
+        call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=stage' + (was.move === 'finished' ? ',section:asana->>section' : '')).then(function (rows) {
           var s = rows && rows[0] && rows[0].stage;
-          if (s && s !== st.row.stage) { stop(); if (JP.reload) JP.reload(); }
+          if (s && (s !== st.row.stage || (was.move === 'finished' && rows[0].section && !SM().of('finished').needs.test(rows[0].section)))) { stop(); if (JP.reload) JP.reload(); }
         }, function () { /* the next tick asks again */ });
         return;
       }
       readWrite(ctx).then(function () {
         var is = lineOf(ctx);
-        if (!is || !was || is.kind !== was.kind) { if (!is || is.kind === 'failed' || is.kind === 'late') stop(); paint(ctx); }
+        if (!is || !was || is.kind !== was.kind) { if (!is || (is.kind === 'failed' && !behind(ctx)) || is.kind === 'late') stop(); paint(ctx); }
       });
     }, global.__stagePollMs || 5000);   // (the page's tests set their own, faster, tick)
   }
@@ -592,7 +708,7 @@
        the same load only wires (the page drew the trigger closed, so anything that was open is gone) */
     wire: function (ctx) {
       if (!$('stageAskHost')) return;
-      if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.grew = null; moveLink(ctx); bind(ctx); follow(ctx); } return; }
+      if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.off = false; st.grew = null; moveLink(ctx); bind(ctx); follow(ctx); } return; }
       stop();
       st = fresh(ctx.row);
       // the line is for everyone who opens the listing, and the switch is only asked about where the control could be drawn
@@ -604,6 +720,8 @@
         paint(ctx);
       });
     },
+    /* "No, it ended" on the phone's question card: the same sheet, with only the ways off the market */
+    ended: function () { var b = $('stageAskBtn'); if (b && !b.disabled) { st.off = true; b.click(); } },
     houseCard: houseCard,   // may this page have the Stages and dates card (steps() in workspace/job/index.html)
     WORDS: WORDS
   };

@@ -315,6 +315,8 @@
     return (m.list || []).filter(function (x) { var k = d[x.key || x.code]; return !(k && (same(k.values, x.values) || backOn(x, k.values))); });
   }
 
+  /* the day a development's unit left Elliman (the recorded last-seen day on M44, or on M9 when its exclusive has ended too; match-check.js writes them only from a fresh read), dismissed or not, else null */
+  function goneSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return (l.code === 'M44' || l.code === 'M9') && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
   /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
   function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
 
@@ -499,7 +501,7 @@
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
       next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
-      work: work, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
+      work: work, hints: (d.milestone_hints || []).length, units: M && M.unitsNow ? M.unitsNow(d) : ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
   }
@@ -679,6 +681,12 @@
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
     });
+    // a building's units (Casa Avenida, Le Rêve): each job says whose it is, and since when Elliman hasn't shown it. A house development's homes are listings of their own, or fold (above)
+    (rows.devProjects || []).forEach(function (d) {
+      if (homesOf(d) || d.house_listing_id) return;
+      var of = {}; (rows.properties || []).forEach(function (p) { if (p.dev_project_id === d.id) of[p.id] = p; });
+      jobs.forEach(function (j) { if (j.type !== 'development' && j.side !== 'buy' && of[j.id]) { j.unitOf = d.label; j.goneSince = goneSinceOf(of[j.id].match); } });
+    });
     // a development shows one of its homes' photos
     jobs.forEach(function (j) {
       if (j.type !== 'development' || j.cover) return;
@@ -802,6 +810,12 @@
     if (c.field === 'house_listing_id') return c.new_value ? 'Joined with its house\'s listing' : 'Its house is a listing of its own again';
     if (c.field === 'from_pitch_id') return 'Made from a won pitch';
     if (!c.field) return c.note || 'Changed';
+    // a development's own fact (save_dev_fact): which one, and what it was
+    var df = c.field === 'facts' && /^(.+) (?:set by hand|cleared)\.$/.exec(c.note || '');
+    if (df) {
+      var fv = function (v) { return v === null || v === undefined || typeof v === 'object' ? '' : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? fmtDayYear(v) : String(v); }, was = fv(c.old_value), is = fv(c.new_value);
+      return df[1] + (!is ? ' cleared' + (was ? ', it was ' + was : '') : was && was !== is ? ' ' + was + ' → ' + is : ' set to ' + is);
+    }
     if (/^piece:/.test(c.field)) return c.note || 'A piece was made';   // "Showsheet made"; its value is the file's name
     var F = factsApi(), f = factField(c.field), label = fieldLabel(c.field);
     var kind = f ? f.kind : DATE_LABEL[c.field] || DATES.indexOf(c.field) !== -1 ? 'date' : LINKS.indexOf(c.field) !== -1 ? 'link' : 'text';
@@ -1024,12 +1038,13 @@
      closingDate(job, today) → the same shape for a sale in a deal: its contract closing, due or was due, else "No closing date".
      An exclusive's end ahead only counts inside 60 days. A Closing Date
      ahead of today is a data error (M33), never a plan. */
+  // a pitch's own date counts while it is an open pitch: a date still to come is a meeting to get ready for
   var KEY_SKIP = { pitchedOn: 1, closedOn: 1 }, EXCL_DAYS = 60;
   function addDays(s, n) { var d = new Date(day(s) + 'T12:00:00'); d.setDate(d.getDate() + n); return ymd(d); }
   function inDeal(j) { return j.stage === 'Accepted offer' || j.stage === 'In contract'; }
   function aheadDates(j, today) {
     return (j.dates || []).filter(function (d) {
-      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && !KEY_SKIP[d.key] && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
+      return d.on >= today && !(inDeal(j) && (d.key === 'listedOn' || d.key === 'estListingOn')) && (!KEY_SKIP[d.key] || (d.key === 'pitchedOn' && j.type === 'pitch' && j.stage === 'Pitch')) && DATE_LABEL[d.key] && !(d.key === 'exclusiveExpiresOn' && d.on > addDays(today, EXCL_DAYS));
     }).map(function (d) { return { key: d.key, label: DATE_LABEL[d.key][1], on: d.on }; }).sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
   }
   function lineOf(j, code) { return ((j && j.match) || []).filter(function (m) { return m.code === code; })[0] || null; }
@@ -1060,7 +1075,7 @@
     if (a) return { kind: 'soon', label: a.label, on: a.on, text: a.label + ' ' + (a.on === today ? 'today' : fmtDay(a.on)) };
     if (j.type === 'pitch') return { kind: 'soft', label: 'Pitched', on: j.pitchedOn || null, text: j.stage === 'Not won' ? 'Not won' : j.pitchedOn ? (j.pitchedOn > today ? 'Pitch ' : 'Pitched ') + fmtDay(j.pitchedOn) : 'Lead' };
     if (inDeal(j)) return { kind: 'soft', label: '', on: null, text: 'No closing date' };
-    if (j.stage === 'Live') {
+    if (j.stage === 'Live' && !j.goneSince) {   // a unit Elliman has stopped showing is never said to be active
       var l = (j.dates || []).filter(function (d) { return d.key === 'listedOn' && d.on <= today; })[0];
       if (l) return { kind: 'soft', label: 'Active since', on: l.on, text: 'Active since ' + fmtDay(l.on) };
     }

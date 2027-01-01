@@ -44,7 +44,8 @@ function fakeDb(seed) {
   const copy = x => JSON.parse(JSON.stringify(x));
   const matches = (row, m) => Object.keys(m || {}).every(k => String(row[k]) === String(m[k]));
   const db = {
-    T, writes: [],
+    T, writes: [], taken: [], stop: false,
+    rpc: async (f, a) => { db.taken.push(a.p_n); return db.stop ? { ok: false, stopped: true } : { ok: true, stopped: false }; },
     ready: () => true,
     select: async (t, m, cols, o) => { const r = (T[t] || []).filter(r => matches(r, m)).map(copy); if (o && o.order === 'at.desc') r.sort((a, b) => String(b.at).localeCompare(String(a.at))); return o && o.limit ? r.slice(0, o.limit) : r; },
     insert: async (t, rows) => { db.writes.push(['insert', t]); [].concat(rows).forEach(r => T[t].push(copy(r))); return [].concat(rows).map(copy); },
@@ -59,6 +60,7 @@ function fakeAsana(tasks, fail) {
   const calls = [];
   const fetch = async (url, init) => {
     const p = String(url).replace('https://app.asana.com/api/1.0', '');
+    if (/\?opt_fields=followers\.gid$/.test(p)) return { ok: true, status: 200, json: async () => ({ data: { followers: [{ gid: '1' }] } }) };   // the count before a write (notices.js)
     const body = init.body ? JSON.parse(init.body) : null;
     calls.push({ method: init.method, path: p, body, auth: init.headers.authorization });
     const gid = decodeURIComponent((/^\/tasks\/([^/?]+)/.exec(p) || [])[1] || '');
@@ -170,6 +172,14 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     check('fixNames: one changes row, source Helper', ch, [{ property_id: 'p-f1', field: 'asana name', old_value: '512 Laurel Rd, Oakton', new_value: '512 Laurel Rd',
       note: 'Renamed in Asana by the helper (naming rule)', source: 'Helper' }]);
     check('fixNames: it writes no other table', db.writes, [['insert', 'changes']]);
+  }
+  {   // stopped at 50 in an hour (notices.js): nothing goes, nothing is marked failed, and it goes once Matt starts them again
+    const fa = fakeAsana({ f1: task('512 Laurel Rd, Oakton', null) }), db = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'f1', row: { market: 'NJ' } })] });
+    db.stop = true; const NT = require('../helper/notices.js');
+    const a = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
+    db.stop = false; const held = NT.state.held; NT.state.held = false;
+    const b = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
+    check('fixNames: refused at 50, it waits and goes later', [a, held, b.done, b.failed, db.taken], [{ done: 0, failed: 0, skipped: 0 }, true, 1, 0, [2, 2]]);
   }
   {
     const fa = fakeAsana({ f2: task('512 Laurel Rd, Oakton', 'Oakton') });

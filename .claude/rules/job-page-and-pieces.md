@@ -19,11 +19,11 @@ Marketing and Facts; a development on its steps (late and next, `assets/js/job-p
 **Photos across the top** of a computer's page: five, only where Drive is connected and last night's scan counted that many finished ones; anyone else sees one photo beside the name, as before. A piece that is
 made shows as a picture in Marketing (a showsheet's own first page, drawn by `assets/vendor/pdfjs`, loaded only then); one not made yet is a plain row. A phone doesn't read Drive, so there it is an icon.
 **The question card** (`ask-card.js`, a phone only) is the Errors page's own line for an exclusive ending or a closing past its day, with its own form and its own way to Asana (`errors-fix.js`). Only a person who can
-answer it on the Errors page sees it, and "No, it ended" only opens "Take it off the market". It writes nothing itself.
+answer it on the Errors page sees it, and "No, it ended" only opens the ways off the market, never a move forward. It writes nothing itself.
 
 **Add a note** in the header opens the "Notes and changes" card at its box. A Copy link button copies inside the tap (an iPhone refuses a copy that starts after a wait) and itself reads Copied (`JP.drive.copy`, `folder.js`).
 The Elliman button is hidden where it would only open "Page not found": the listing has the Errors line M44, or its address is in Elliman's old form (`/sales/detail/`). A development's home kept with its development is never asked for a Drive folder of its own.
-In Prep to List, the control in the stages card reads "Stop this listing"; from Active it is "Take it off the market" (`stage-ask.js`).
+The control in the stages card reads "Change the stage" from In Prep to List to In contract, and "Is everything done?" in Post-Closing. While moving forward is switched off it reads "Stop this listing" from In Prep to List and "Take it off the market" from Active (`stage-ask.js`).
 
 ## Making a job's pieces through the desktop helper
 Make or Update on a job page's Marketing card (one row a piece, with when it was made; a click opens the row in place, with its Open, Copy link and the rest; the owner alone sees Make) queues a row in `piece_requests` (migration 0017). Matt's desktop
@@ -64,6 +64,8 @@ The desktop app only passes it on, so a change here needs no restart.
 
 ## The files in the Folder card
 `assets/js/job-page/files.js` lists the job's folder on its page: every folder starts shut, a folder opened shows its files newest first, 12 at a time, each with Open and Copy link, and a find box when there are more than 12. **What may be named is one rule, `showable` in `assets/js/drive-rules.js`, the same for every role**: pictures, films, PDFs and design files inside Photos, Floorplan, Showsheet, Brochure, Postcard, Signage or Video, never in an archive, old or raw folder, and never with a private word in the name (offer, invoice, CMA and so on). A PDF, which is what paperwork comes as, must also say in its name that it is a piece ("Floorplan v2") or give an address ("77W55 4C"); "Jane Doe.pdf" is only counted. Everything else is a count with "Open in Drive"; what a person can open there is Drive's own say. A name the rule misses is fixed there, with its case in `scripts/test-files-rule.js`. File names are never on a button (Matt, 2026-11-03): a screen reader hears them. The small pictures are Google's own copies, taken only from its picture host. Nothing here writes to Drive. `scripts/test-job-page.js`, part 36.
+Google lists only the shared drives a person is on. A job in one they aren't on says so, in every card that reads the folder, with who can add them (`driveAccess` in `assets/js/markets.js`, raised in `drive-web.js`); only a folder missing from a drive they can see is called moved or renamed.
+
 **An agent has no Folder card and sees finished photos only** (`finished` in `photos.js`): Selects and Finals, or Edits when there are no Finals, never Raw, PS or Staged, and "Open folder" goes to that finished set (`photosDir` in `kit.js`), not to all of Photos. A photo whose name looks private (`privateName`) is not drawn anywhere on the page, for anyone. The counts beside a folder are of the files it lists; the words never say "read", and never show a backslash.
 
 ## Add files (2026-12-31)

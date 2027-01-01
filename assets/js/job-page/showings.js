@@ -12,7 +12,8 @@
    joins the two and says which wait for feedback. The coming ones come first, then the past ones. Feedback on an event
    that has left the calendar sits under "Removed from the calendar".
    Who may add feedback (GVC_CAL.canAdd) may also write a showing down, so for them the card is there on an empty listing
-   too. An archived listing takes no new showing. A development's unit keeps the calendar's card and nothing more.
+   too. An archived listing takes no new showing. A development's unit takes them like any listing,
+   without the update for the owner: its owner is the developer.
    A read that fails is said, never drawn as "nothing here". Under View as nothing can be added or removed; an empty card is
    still drawn for a person who would have it, its button greyed, so the preview shows what they see (Matt, 2026-12-22).
    What is half written (the Add a showing form, a feedback box) is held in `half` and put back whenever the card is drawn again:
@@ -51,9 +52,9 @@
     function today() { return S.dayOf(Date.now(), row.market); }
     function preview() { return !!(who && who.me && who.me.preview); }
     function mayAdd() { return !preview() && CAL.canAdd(who, {}, deal); }
-    function mayWrite() { return mayAdd() && !unit && typedOk && row.stage !== 'Archived'; }
-    function wouldWrite() { return preview() && CAL.canAdd(who, {}, deal) && !unit && typedOk && row.stage !== 'Archived'; }
-    function marks() { return !unit && typedOk && fbOk; }
+    function mayWrite() { return mayAdd() && typedOk && row.stage !== 'Archived'; }
+    function wouldWrite() { return preview() && CAL.canAdd(who, {}, deal) && typedOk && row.stage !== 'Archived'; }
+    function marks() { return typedOk && fbOk; }
     function el(sel) { return host.querySelector(sel); }
 
     /* ---------- drawing ---------- */
@@ -87,13 +88,13 @@
         '<p class="cal-msg" id="shwMsg" role="alert"></p></div></div>';
     }
     function updateHtml() {
-      if (!marks() || !mayAdd()) return '';
+      if (unit || !marks() || !mayAdd()) return '';
       return '<div class="shw-up"><button class="b sm" type="button" id="shwUp">This week\'s update for the owner</button><div id="shwUpBox" hidden></div></div>';
     }
     function draw() {
       var keys = {}; list.forEach(function (e) { keys[e.event_key] = 1; });
       var gone = fbs.filter(function (x) { return !keys[x.event_key] && !/^typed:/.test(x.event_key); });
-      var lost = !typedOk && !unit && !list.length;
+      var lost = !typedOk && !list.length;
       if (!list.length && !gone.length && !lost && !mayWrite() && !wouldWrite()) { host.innerHTML = ''; return; }
       var kept = half.form, why = half.say, at = Date.now(), waits = marks() ? S.waiting(list, fbs, today()) : [];
       var ahead = function (e) { return !e.typed && Date.parse(e.ends_at || e.starts_at) >= at; };
@@ -101,10 +102,10 @@
       var past = list.filter(function (e) { return !ahead(e); });
       var ul = function (rows) { return '<ul class="cal-list">' + rows.map(function (e) { return rowHtml(e, waits.indexOf(e) !== -1); }).join('') + '</ul>'; };
       host.innerHTML = '<div class="card" id="showingsCard"><div class="card-h"><div><h2>Showings</h2></div>' +
-        (waits.length ? '<span class="card-n soon" id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</span>' : !typedOk && !unit ? '' : '<span class="card-n" id="showingsN">' + (list.length || (gone.length ? 0 : 'None yet')) + '</span>') + '</div>' +
+        (waits.length ? '<span class="card-n soon" id="showingsWait">' + esc(S.waitingLine(waits.length)) + '</span>' : !typedOk ? '' : '<span class="card-n" id="showingsN">' + (list.length || (gone.length ? 0 : 'None yet')) + '</span>') + '</div>' +
         '<p class="soft" id="shwNote" role="status"></p>' +
         (lost ? '<p class="soft" id="showingsLost">Couldn\'t load the showings right now. Reload the page.</p>' : '') +
-        (!lost && !typedOk && !unit ? '<p class="soft" id="showingsPart">Couldn\'t load the showings the team wrote down. Reload the page.</p>' : '') +
+        (!lost && !typedOk ? '<p class="soft" id="showingsPart">Couldn\'t load the showings the team wrote down. Reload the page.</p>' : '') +
         (!fbOk ? '<p class="soft" id="showingsNoFb">Couldn\'t load the feedback right now. Reload the page.</p>' : '') +
         (mayWrite() ? formHtml() : wouldWrite() ? '<p class="shw-new"><button class="b sm" type="button" disabled>Add a showing</button> <span class="soft">Preview only</span></p>' : '') + updateHtml() +
         (!list.length && !lost && !gone.length ? '<p class="soft" id="showingsNone">No showings recorded yet.</p>' : '') +
@@ -230,7 +231,7 @@
 
     /* ---------- reading ---------- */
     function read() {
-      var typedRead = unit ? Promise.resolve([]) : P.call('/rest/v1/typed_showings?select=' + TYPED_COLS + '&property_id=eq.' + id + '&order=shown_on.desc&limit=500').catch(function () { return null; });
+      var typedRead = P.call('/rest/v1/typed_showings?select=' + TYPED_COLS + '&property_id=eq.' + id + '&order=shown_on.desc&limit=500').catch(function () { return null; });
       return Promise.all([
         P.call('/rest/v1/calendar_events?select=' + COLS + '&property_id=eq.' + id + '&order=starts_at.asc&limit=500'),
         // read here and not through GVC_CAL.loadFeedback, which turns a failed read into an empty list
@@ -240,8 +241,6 @@
         fbOk = !!r[1]; typedOk = !!r[2];
         fbs = (r[1] || []).slice().reverse();
         list = S.join(r[0] || [], r[2] || []);
-        // a unit with nothing to show: no card, and nobody is asked who is signed in
-        if (unit && !list.length && !fbs.length) { host.innerHTML = ''; return; }
         return CAL.identity().then(function (w) { who = w; draw(); });
       });
     }

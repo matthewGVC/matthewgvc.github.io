@@ -5457,6 +5457,15 @@ function part(n) {
     check('disagree: a rent that differs counts, and its row says who has what', [await said(p), await list(p), await text(p, 'tr[data-fact="rent"] .fo'), await p.$$eval('[data-home="Elliman"] a', e => e.length)], ['1 fact disagrees', ['rent'], 'Asana says $4,200. Change it in Asana', await p.$$eval('[data-home="Elliman"]', e => e.length)]);
     await t.ctx.close();
 
+    // for sale and for rent at once: Asana's one price is the other deal's, so it is said and never counted or sent to be changed (555 W59 - PHC)
+    for (const [kind, sr, n, line] of [['sale', 'For Rent', null, 'Asana has the rent, $29,995 a month'], ['rental', 'For Sale', null, 'Asana has the sale price, $8,995,000'], ['sale', 'For Sale', '1 fact disagrees', 'Asana says $29,995. Change it in Asana'], ['sale', 'For Sale or Rent', '1 fact disagrees', 'Asana says $29,995. Change it in Asana']]) {
+      t = await go(ROWS(x => { x.kind = kind; x.asana.fields = Object.assign({}, x.asana.fields, { 'Sale/Rent': sr }); const [v, a] = kind === 'sale' ? [8650000, 29995] : [29000, 8995000]; x.core.facts = { price: { value: v, source: 'DE', bySource: { DE: v, Asana: a } } }; x.core.price = v; })); p = t.page;
+      const row = 'tr[data-fact="' + (kind === 'sale' ? 'price' : 'rent') + '"]';
+      if (!n) await p.click('#factsAll');
+      check('disagree: a ' + kind + ' Asana has as ' + sr, [await said(p), await p.$eval(row + ' .fo', e => e.textContent), /Change it in Asana/.test(await p.$eval(row, e => e.textContent)), t.errors], [n, line, !!n, []]);
+      await t.ctx.close();
+    }
+
     // over: Asana is left as it is, Elliman's still counts; off the market may come back, so it all counts
     const both = st => ROWS(x => { x.stage = st; x.core.facts.yearBuilt = { value: 1960, source: 'Matt', bySource: { Matt: 1960, DE: 1961 } }; x.core.yearBuilt = 1960; });
     for (const [st, n] of [['Sold', '1 fact disagrees'], ['Off market', '4 facts disagree']]) { t = await go(both(st)); check('disagree: ' + st, [await said(t.page), /Asana says \$2,300,000/.test(await t.page.$eval('tr[data-fact="price"]', e => e.textContent))], [n, true]); await t.ctx.close(); }

@@ -137,7 +137,10 @@ function createWriter(o) {
     let now = answer && datesOf(answer);
     if (!now || !same(now, a.value)) {
       try { now = datesOf(await call('GET', at)); } catch (e) { throw stop(S.maybe); }
-      if (!same(now, a.value)) throw stop(!same(now, has) && !answer ? S.changed : answer ? S.unsaved : S.maybe, now);   // no answer, and not there yet: it may still land
+      if (!same(now, a.value)) {
+        if (!answer) await keep(now);
+        throw stop(answer ? S.unsaved : S.maybe, now);   // no answer: it may still land, or have landed and been changed since
+      }
     }
     // the write is confirmed: what follows only adds to the answer, so nothing here may fail it
     const out = Object.assign({ moved: [], overlap: [] }, now);
@@ -448,7 +451,7 @@ function createWriter(o) {
         let next = null; try { next = await waitingOn(a.task_gid); } catch (e) { /* said below */ }
         return done(a, Object.assign({ moved: [], overlap: now.due ? (next || []).filter(x => (x.start || x.due) && (x.start || x.due) < now.due).map(x => ({ gid: x.gid, name: x.name })) : [] }, !next || next.length ? { unread: true } : {}, now));
       }
-      return failed(a, same(now, a.seen) ? S.maybe : S.changed, now);   // sent, and no answer was heard: never "not saved"
+      return failed(a, S.maybe, now);   // sent, and no answer was heard: never "not saved", nor "nothing was changed" when a teammate has moved it since
     }
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);

@@ -5390,7 +5390,12 @@ function part(n) {
     await t.ctx.close();
 
     t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
+    await p.click('[data-fold="sched-tools"], [aria-controls="sched-tools"]'); await p.click('[data-view="list"]');
+    check('steps, as a list: the same circles', await circles(), ['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy']);
+    await snap('list');
     await p.click('[data-step="s2"]'); await p.click('[data-step-yes]'); await p.waitForSelector('.st-bad');
+    check('steps, as a list: why it failed is under its own step', await p.$eval('.st-bad', e => e.closest('tr').previousElementSibling.querySelector('.st-tick').dataset.step), 's2');
+    await p.click('[data-view="gantt"]');
     check('steps: a refusal is one plain sentence, with the step still open', [await text(p, '.st-bad'), await circles().then(c => c.length)], ['That is a lot of steps in an hour. Try again later, or tick it in Asana.', 3]);
     await t.ctx.close();
     t = await open(browser, { path: DEV, rows: R({ rows: [ROW({ id: 'f', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), ROW({ asked_at: iso(now - 9e4), done_at: iso(now - 8e4) })] }) }); p = t.page;

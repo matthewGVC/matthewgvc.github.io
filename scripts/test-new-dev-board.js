@@ -477,6 +477,9 @@ const rowOf = (page, slug) => page.evaluate(s => {
       h = await at({ member: { name: 'Marli Silver', initials: 'MS', role: 'team', markets: ['NJ'] } });
       check('homes: an agent, who lists no sold home, keeps that development; a listed one still moves', [(await slugs(h.page)).sort(), (await listedOf(h.page)).map(x => x[0])], [['304-union-ln', '405-old-bridge-rd', '610-agnes'], ['Now a listing: 619 Bradley Ave']]);
       await h.ctx.close();
+      h = await at({ member: { name: 'Marli Silver', initials: 'MS', role: 'team', markets: ['NJ'] }, houses: houses.map(x => x.id === 'b1' || x.id === 'o2' ? Object.assign({}, x, { stage: 'Sold' }) : x) });
+      check('homes: an agent, once every home is sold: it is off their board, not drawn as still being built', [(await slugs(h.page)).sort(), (await listedOf(h.page)).map(x => x[0]), h.errs], [['304-union-ln', '610-agnes'], [], []]);
+      await h.ctx.close();
       h = await at({ member: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', markets: ['NYC'] } });
       check('homes: an ops manager elsewhere sees the same as the owner', [(await slugs(h.page)).sort(), (await listedOf(h.page)).length], [['304-union-ln', '610-agnes'], 1]);
       await h.ctx.close();

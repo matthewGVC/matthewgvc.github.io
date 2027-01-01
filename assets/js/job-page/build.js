@@ -158,8 +158,8 @@
         var s = B.statusOf(t, today);
         var waits = (t.deps || []).map(function (g) { return names[g]; }).filter(Boolean).join(', ');
         // on a phone a row is a block: the name, then its target and status, then the rest (job-dev.css); an empty cell takes no line there
-        return '<tr><td>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + edit('date', ctx, t, esc(day(W, t.dueOn))) +
-          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>' + (function (x) { return x ? '<tr class="dv-tr"><td colspan="5">' + x + '</td></tr>' : ''; })(edit('under', ctx, t));
+        return '<tr><td><div class="sl-n">' + asks('mark', ctx, t) + '<div>' + esc(t.name) + '<small>' + esc(t.parentName || B.sectionLabel(t.section)) + '</small></div></div></td><td class="m" data-k="Start">' + esc(day(W, t.startOn)) + '</td><td class="m" data-k="Due">' + edit('date', ctx, t, esc(day(W, t.dueOn))) +
+          '</td><td><span class="chip s-' + s + '">' + esc(STATUS[s]) + '</span></td><td data-k="Waits on">' + esc(waits) + '</td></tr>' + (function (x) { return x ? '<tr class="dv-tr"><td colspan="5">' + x + '</td></tr>' : ''; })(asks('under', ctx, t) + edit('under', ctx, t));
       }).join('') + '</tbody></table></div>';
   }
 

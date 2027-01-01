@@ -209,6 +209,8 @@ const FINE = { wide: false, small: [], narrow: [] };
   await t.page.fill('#dsAddress', '');
   await shot(t, '08-form-from-a-line'); await t.ctx.close();
   t = await open(browser, { q: '?line=7705' }); check('a line in Graveyard says so', await text(t.page, '.ds-from'), 'From the pipeline: 90 Sample Rd, in Graveyard Not this one'); await t.ctx.close();
+  t = await open(browser, { q: '?line=7799' }); check('a link to a line that is gone or has started: said, over an empty form', [await text(t.page, '.ds-from'), await t.page.$eval('#dsAddress', e => e.value)], ['That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.', '']); await t.ctx.close();
+  t = await open(browser); check('no line asked for: nothing said about one', await t.page.$$eval('.ds-from', e => e.length), 0); await t.ctx.close();
   t = await open(browser, { q: '?line=7701', who: KARL });
   check('a line of a market that isn\'t Karl\'s fills in nothing', await t.page.$eval('#dsAddress', e => e.value), '');
   await t.ctx.close();
@@ -237,6 +239,8 @@ const FINE = { wide: false, small: [], narrow: [] };
       'start date out of range': 'Pick a start day no more than two years back or five years ahead.',
       'another ask is open': 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
       'something else': 'It could not be sent. Try again in a minute.' });
+    const lostSay = await t.page.evaluate(async () => { const was = GVC_PROPS.call, out = []; for (const e of [new TypeError('Failed to fetch'), Object.assign(new Error('x'), { status: 502 }), Object.assign(new Error('You were signed out. Sign in again.'), { signIn: true })]) { GVC_PROPS.call = () => Promise.reject(e); out.push(await GVC_DEV_ASK.sendProject({ id: 'x', market: 'NJ', label: 'X' }, '2027-02-01').then(() => null, y => y.message)); } GVC_PROPS.call = was; return out; });
+    check('no answer heard is never "not sent"; signed out is', lostSay, ['No answer came back, so it may have been sent. Reload the page to see.', 'No answer came back, so it may have been sent. Reload the page to see.', 'You were signed out. Sign in again.']);
     await t.ctx.close();
   }
 

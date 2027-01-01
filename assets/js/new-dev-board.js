@@ -136,9 +136,9 @@
       var mine = all.filter(S.inList), kept = W.onceEach(mine, jobs), byId = {};
       var over = function (l) { return l.stage === 'Sold' || l.stage === 'Rented'; };
       mine.forEach(function (j) { byId[j.id] = j; });
-      listed = jobs.filter(function (j) { return kept.indexOf(j) === -1; }).map(function (j) {
+      listed = jobs.filter(function (j) { return kept.indexOf(j) === -1 && j.homeRows.some(function (ids) { return ids.some(function (id) { return byId[id]; }); }); }).map(function (j) {
         // each home's own listing: the one for sale, else the last this person may list
-        var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); });
+        var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); }).filter(Boolean);
         // one home, or one still to sell: the name and the link are that home's
         var unsold = homes.filter(function (l) { return !over(l); }), one = homes.length === 1 ? homes[0] : unsold.length === 1 ? unsold[0] : null;
         return { id: j.id, market: j.market, town: j.town, name: one ? one.name : j.name, dev: j.name, href: one ? one.href : j.href, errors: fixN(j),

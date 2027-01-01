@@ -413,12 +413,14 @@
       return h;
     });
     var has = function (rows, stages) { return rows.some(function (r) { return !r.fold && stages.indexOf(r.stage) !== -1; }); };
-    dj.homeRows = []; dj.homesListed = live;
+    dj.homeRows = []; dj.homesListed = live; var over = live && total > 0;
     for (var k = 1; k <= total; k++) {
       var rows = rowsOf[k] || [];
       dj.homeRows.push(rows.map(function (r) { return r.id; }));
       if (!has(rows, ON_SALE) && (rows.some(function (r) { return r.fold; }) || !has(rows, LISTED))) dj.homesListed = false;
+      if (has(rows, ON_SALE.concat('Prep')) || !has(rows, ['Sold', 'Rented'])) over = false;
     }
+    dj.homesOver = over && dj.homesListed;   // sold or rented, all of them: nothing is being built, whoever looks
     var takeAgents = function (h) {
       h.agents.forEach(function (a) { if (dj.agents.indexOf(a) === -1) dj.agents.push(a); });
       dj.agentIds = (dj.agentIds || []).concat(h.agentIds.filter(function (a) { return (dj.agentIds || []).indexOf(a) === -1; }));
@@ -449,11 +451,11 @@
     });
   }
   /* `list` without the developments whose every home is a listing among `all`, the jobs this person may see (a person who may not list
-     one of them keeps the development) */
+     one of them keeps the development, until every home is sold or rented: then there is nothing being built to show) */
   function onceEach(all, list) {
     var seen = {}; (all || []).forEach(function (j) { seen[j.id] = true; });
     return (list || []).filter(function (j) {
-      return !(j.type === 'development' && j.homesListed && j.homeRows.every(function (ids) { return ids.some(function (id) { return seen[id]; }); }));
+      return !(j.type === 'development' && j.homesListed && (j.homesOver || j.homeRows.every(function (ids) { return ids.some(function (id) { return seen[id]; }); })));
     });
   }
 

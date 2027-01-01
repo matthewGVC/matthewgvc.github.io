@@ -688,6 +688,9 @@ check('a one-house development that is a possible return keeps its house as its 
   const sold = build([row('u1', 'dU', '', 'Sold'), row('u2', 'dU', 'House 2', 'Live'), row('u9', 'dU', '', 'Sold', { side: 'buy' })], [DEVS.union]);
   check('onceEach takes out a development whose every home is among the jobs given', once(sold, sold), ['u1', 'u2', 'u9']);
   check('onceEach keeps it for a person who may not list one of them', once(sold.filter(j => j.id !== 'u1'), sold.filter(j => j.type === 'development')), ['dU']);
+  const gone = build([row('u1', 'dU', '', 'Sold'), row('u2', 'dU', 'House 2', 'Sold')], [DEVS.union]), devOnly = l => l.filter(j => j.type === 'development');
+  check('every home sold: nothing is being built, so the development leaves the list of a person who may list none of them too', once(devOnly(gone), devOnly(gone)), []);
+  check('...but not while one is ready to list, or still being built', [once([], devOnly(build([row('u1', 'dU', '', 'Sold'), row('u2', 'dU', 'House 2', 'Prep', { asana: { section: 'In Prep to List' } })], [DEVS.union]))), once([], devOnly(build([row('u1', 'dU', '', 'Sold'), row('u2', 'dU', 'House 2', 'Prep')], [DEVS.union])))], [['dU'], ['dU']]);
   check('onceEach never counts our own purchase as a home', once(sold.filter(j => j.id !== 'u1' && j.id !== 'u2'), sold.filter(j => j.type === 'development')), ['dU']);
   check('onceEach leaves a development whose homes are still being built', once(build([row('b1', 'dB', '', 'Prep')], [DEVS.brad]), build([row('b1', 'dB', '', 'Prep')], [DEVS.brad])), ['dB']);
 

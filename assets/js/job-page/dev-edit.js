@@ -52,10 +52,12 @@
     return '';
   }
   /* a new step that failed after another was asked for: still said, until that one is asked for again */
-  function older(ctx) {
+  function olderRows() {
     var l = st.rows.filter(function (a) { return a.kind === 'step'; }), same = function (a, b) { return D().sameName(a.label, b.label) && String(a.value.parentGid || '') === String(b.value.parentGid || '') && String(a.value.section || '') === String(b.value.section || ''); };
-    return l.filter(function (a, i) { return i > 0 && failed(a) && !l.slice(0, i).some(function (b) { return same(a, b); }); })
-      .map(function (a) { return '<div class="st-line"><span class="st-bad">' + ctx.esc(a.label) + '. ' + ctx.esc(D().failed(a.kind, a.error)) + '</span></div>'; }).join('');
+    return l.filter(function (a, i) { return i > 0 && failed(a) && !l.slice(0, i).some(function (b) { return same(a, b); }); });
+  }
+  function older(ctx) {
+    return olderRows().map(function (a) { return '<div class="st-line"><span class="st-bad">' + ctx.esc(a.label) + '. ' + ctx.esc(D().failed(a.kind, a.error)) + '</span></div>'; }).join('');
   }
   /* a house that Asana may have already: what stopped it, by name, with a way to it: its page here, its line on New Dev, or Asana when it has neither */
   function found(ctx, a) {
@@ -155,7 +157,7 @@
   /* in the card's heading, which shows while the card is folded (a phone starts that way) */
   // never "not saved": one Asana didn't answer may have gone through, and the line under the step says which it was
   function refusal() { return st.refused && st.msg[st.refused.key] || ''; }
-  function headNote(ctx) { return known(ctx) && (refusal() || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
+  function headNote(ctx) { return known(ctx) && (refusal() || olderRows().length || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;

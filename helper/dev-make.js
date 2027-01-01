@@ -522,8 +522,8 @@ function createDevMaker(o) {
   /* ---------- one ask ---------- */
   async function work(req) {
     let existing = false, seen = null;
+    await asker(req);   // before the step goes back to the check: a start taken up again may have its page and folder, and the card says so
     await step(req, 'check');
-    await asker(req);
     if (req.ask === 'new') seen = await checkNew(req); else existing = (await checkProject(req)).existing;
     if (req.start_on) {
       const dev = await devRow(devId(req));

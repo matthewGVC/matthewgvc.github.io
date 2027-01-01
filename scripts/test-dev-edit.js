@@ -206,7 +206,7 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     { const A = (id, label, min, o) => Object.assign({ id, kind: 'step', market: 'NJ', dev_project_id: 'd1', task_gid: null, label, value: { name: label, parentGid: '10' }, seen: null, error: null, result: null, asked_at: iso(-min * 6e4), done_at: iso(-min * 3e4), asked_by: 'Matt Bloomfield' }, o);
       const bad = { status: 'failed', error: 'it waited too long. Nothing was changed. Try again' };
       T = world({ asks: [A('q3', 'Order tile', 2, { status: 'done', result: { gid: '77' } }), A('q2', 'Order doors', 15, bad)] }); t = await open(browser, JOB, T); await jobReady(t); await openAll(t.page);
-      check('an added step that failed is still said after a newer one went in', [await t.see('#schedCard .st-bad', 'Order doors. '), t.errs], [true, []]); await t.ctx.close();
+      check('an added step that failed is still said after a newer one went in', [await t.see('#schedCard .st-bad', 'Order doors. '), (await t.text('#schedCard .card-n')).includes('A change to check'), t.errs], [true, true, []]); await t.ctx.close();
       T = world({ asks: [A('q3', 'Order doors', 2, { status: 'done', result: { gid: '77' } }), A('q2', 'Order doors', 15, bad)] }); t = await open(browser, JOB, T); await jobReady(t); await openAll(t.page); await t.page.waitForTimeout(400);
       check('...but not once that one was asked for again and went in', await t.page.$$eval('#schedCard .st-bad', l => l.length), 0); await t.ctx.close(); }
     // refused, and by then the step is finished: said by name at the top

@@ -194,6 +194,7 @@ const only = (a, b) => a.sent.length - a.refused;
     const M = o => [Object.assign({ user_id: 'u1', name: 'Sam Ops', active: true, role: 'ops', market: 'NJ', markets: ['NJ'] }, o)], NO = ['failed', F.SAY.person, 0, 0];
     check('a start that waited while its person was taken off the team, lost the market or the role, or is nobody: nothing is made', [await may(M({ active: false })), await may(M({ markets: ['FL'], market: 'FL' })), await may(M({ role: 'team' })), await may(null, { asked_by: null })], [NO, NO, NO, NO]);
     check('...an admin, whatever their market: it goes on', (await may(M({ role: 'admin', market: null, markets: null })))[2], 1);
+    { const w = world({ D: { dev_requests: [ask({ start_on: '2027-01-04', status: 'waiting', step: 'folder' })], members: M({ active: false }) } }), x = await w.run(); check('...one taken up again keeps how far it got, so its page and folder are not called unmade', [x.status, x.step], ['failed', 'folder']); }
     let n = 0; const late = await may(null, null, { onSelect: t => { if (t === 'members' && ++n === 2) throw new Error('down'); } }); check('...asked again right before Asana: unreadable, so no project is asked for', [late[0], late[1], late[3], n], ['failed', F.SAY.noRecords, 0, 2]);
   }
   /* ---------- 3. the rules the page and the app share ---------- */

@@ -164,8 +164,8 @@ function createWriter(o) {
       const next = tasks.map(t => { const x = t && on.get(String(t.gid)); return x ? Object.assign({}, t, { startOn: x.start || null, dueOn: x.due || null }) : t; });
       if (step && !next.some(t => t && String(t.gid) === String(step.gid))) next.push(step);
       const schedule = Object.assign({}, d.schedule, { tasks: next });
-      // the completion date New Dev and the Overview show is the open certificate of occupancy's own day
-      const due = t => (t.dueOn ? String(t.dueOn).slice(0, 10) : null), ahead = (d.overview || {}).asanaOpen, co = ahead && 'tco' in ahead && tasks.find(t => t && !t.completed && on.has(String(t.gid)) && CO.test(String(t.name || '').trim()) && due(t) === ahead.tco);
+      // the completion date New Dev and the Overview show is the open certificate of occupancy's own day. With more than one open step of such a name, the next read says which counts
+      const due = t => (t.dueOn ? String(t.dueOn).slice(0, 10) : null), ahead = (d.overview || {}).asanaOpen, cos = tasks.filter(t => t && !t.completed && CO.test(String(t.name || '').trim())), co = ahead && 'tco' in ahead && cos.length === 1 && on.has(String(cos[0].gid)) && due(cos[0]) === ahead.tco && cos[0];
       const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), askedAt: iso() }, co ? { asanaOpen: Object.assign({}, ahead, { tco: on.get(String(co.gid)).due || null }) } : {});   // askedAt: a read that began before this leaves it alone (asana/apply.js)
       await db.update('dev_projects', { id: d.id }, { schedule, overview }, { version: d.version });
       return;
@@ -194,11 +194,13 @@ function createWriter(o) {
     const d = await devOf(a), v = a.value, place = await placeOf(d, v), there = await named(place, v.name);
     // an earlier ask for it whose answer never came, wherever that one was to go
     const lost = (await db.select('dev_asks', { kind: 'step', dev_project_id: a.dev_project_id, status: 'failed', error: S.maybeAdded }, 'id,value,label,sent_at', { order: 'asked_at.desc', limit: OPEN_CAP })).filter(x => x.sent_at && D.sameName(x.label, v.name));
+    // one that an ask has been told of since isn't lost any more: the same name asked for somewhere else is another step
+    const told = lost.length ? new Set((await db.select('dev_asks', { kind: 'step', dev_project_id: a.dev_project_id, status: 'done' }, 'id,result', { order: 'asked_at.desc', limit: OPEN_CAP })).map(x => String((x.result || {}).gid || ''))) : null;
     for (const x of lost) {
       let rows = there;
       if (placeKey(x.value) !== placeKey(v) && !(clock() - Date.parse(x.sent_at) < AGAIN_MS)) continue;   // a day later, the same name somewhere else is another step
       if (placeKey(x.value) !== placeKey(v)) { try { rows = await named(await placeOf(d, x.value), v.name); } catch (e) { if (e.say === S.wrong || e.say === S.noPlace || e.status === 404) continue; throw e; } }
-      const hit = madeSince(rows, x.sent_at);
+      const hit = madeSince(rows, x.sent_at).filter(t => placeKey(x.value) === placeKey(v) || !told.has(String(t.gid)));
       if (hit.length && !hit[0].completed) await keepNew(a, x.value, hit[0].gid, datesOf(hit[0]));
       if (hit.length) return Object.assign(added(hit[0], true), same(datesOf(hit[0]), v) ? {} : { otherDates: true });   // it has the last try's dates, not this one's
     }
@@ -450,7 +452,7 @@ function createWriter(o) {
     }
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);
-      if (hit.length) await keepNew(a, a.value, hit[0].gid, datesOf(hit[0]));
+      if (hit.length && !hit[0].completed) await keepNew(a, a.value, hit[0].gid, datesOf(hit[0]));
       return hit.length ? done(a, added(hit[0])) : failed(a, S.maybeAdded);
     }
     if (a.kind === 'line') {

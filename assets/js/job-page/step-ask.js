@@ -135,23 +135,25 @@
   /* no answer heard, or the server in trouble: the ask may be saved, and the desktop app works it. Stopped before it was sent: the reason */
   function lost(e) { return !(e && e.signIn) && !/^Couldn't reach sign-in/.test((e && e.message) || '') && !(e && e.status && e.status < 500); }
   function why(e) { return lost(e) ? 'No answer came back, so it may have been sent. Load the page again to see.' : e.status ? global.GVC_ASANA_FIX.stepSaid(e) : e.message; }
-  /* after a lost answer the asks are read once more: one that did arrive is followed like any other */
-  function found(ctx, gid, redraw) {
+  /* after a lost answer the asks are read once more: one that did arrive is followed like any other. Someone else's older one isn't this
+     one: it has to ask for the same thing, no earlier than the press (five minutes for a clock that is off) */
+  function found(ctx, gid, redraw, done, at) {
     var mine = st, was = newest(gid);
     return reads(ctx).then(function (rows) {
       if (st !== mine || st.busy) return;
       var w = (rows || []).filter(function (x) { return String(x.task_gid) === String(gid); })[0];
-      if (!w || (was && w.id === was.id)) return;
+      if (!w || (was && w.id === was.id) || !w.value || w.value.done !== done || !(Date.parse(w.asked_at) > at - 5 * MIN)) return;
+      var ok = still();
       mine.rows = rows; delete mine.msg[gid]; if (mine.open === gid) mine.open = null;
       if (w.status === 'done') { mine.last = w; if (isDev(ctx)) lay(ctx, w); }
       if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw();
-      follow(ctx, redraw);
+      follow(ctx, redraw); if (ok) land(ctx);
     }, function () { /* still no answer: what was said stays */ });
   }
 
   function send(ctx, gid, fn, args, redraw) {
     if (st.busy || preview(ctx)) return Promise.resolve();
-    var mine = st;
+    var mine = st, at = Date.now();
     st.busy = gid; delete st.msg[gid]; st.last = null; st.undoing = fn === 'undo_step' ? gid : null; redraw();
     return call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args) }).then(function (w) {
       w = Array.isArray(w) ? w[0] : w;
@@ -161,7 +163,7 @@
       redraw(); follow(ctx, redraw); if (ok) land(ctx);
     }, function (e) {
       var ok = still(); st.busy = null; st.msg[gid] = why(e); redraw(); if (ok) land(ctx);
-      if (lost(e)) return found(ctx, gid, redraw);
+      if (lost(e)) return found(ctx, gid, redraw, fn !== 'undo_step', at);
     });
   }
   /* a slow reply takes the focus only from nowhere: the page, a card's own button (where it went as the pressed one was drawn again), or a line like its own */

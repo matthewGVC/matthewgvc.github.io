@@ -61,6 +61,9 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   { const q = { refuse: new TypeError('Failed to fetch'), rows: [] }; p = await open(q); press(p, 'data-step:5'); q.rows = [row]; await press(p, 'data-step-yes:5'); await wait(5);
     check('no answer, but the ask is there: it says where it is', [/Going to Asana/.test(p.A.under(p.c, p.t[0])), /may have been sent/.test(p.A.under(p.c, p.t[0]))], [true, false]);
     q.rows = [tick({ done_at: ago(0), asked_at: ago(0) })]; await wait(50); check('...and is followed until it is done', p.t[0].completed, true); }
+  for (const [name, old] of [['someone else\'s older tick', tick({ id: 'w8', done_at: ago(40), asked_at: ago(40) })], ['an Undo of it', tick({ id: 'w9', value: { done: false }, seen: null, done_at: ago(0), asked_at: ago(0) })]]) {
+    const q = { refuse: new TypeError('Failed to fetch'), rows: [] }; p = await open(q); press(p, 'data-step:5'); q.rows = [old]; await press(p, 'data-step-yes:5'); await wait(5);
+    check('no answer, and only ' + name + ' is there: not taken for this one', [p.t[0].completed, /may have been sent/.test(p.A.under(p.c, p.t[0]))], [false, true]); }
   p = await open({ refuse: Object.assign(new Error('You were signed out. Sign in again.'), { signIn: true }) }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
   check('signed out: it says so', /You were signed out\. Sign in again\./.test(p.A.under(p.c, p.t[0])), true);
   p = await open({}, dev({ me: { role: 'owner', preview: 'ops' } })); press(p, 'data-step:5'); press(p, 'data-step-yes:5'); await wait(5);

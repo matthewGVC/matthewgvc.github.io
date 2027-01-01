@@ -640,7 +640,7 @@ a.ov-more{display:flex;align-items:center}
   function fillRows(id, xs, max, keep, foot) { $(id).className = 'ov-rows' + (opened[id] ? ' all' : ''); $(id).innerHTML = rowsIn(xs, max, keep, foot); }
 
   /* ---------- a date in words, the same on the cards (with its weekday), on a listing's row and on Resell (workspace-data.js) ---------- */
-  var DATE_ICON = { ccOn: 'key', exclusiveOn: 'file-text', exclusiveExpiresOn: 'file-text', listedOn: 'megaphone', estListingOn: 'megaphone', acceptedOfferOn: 'handshake', contractOn: 'signature',
+  var DATE_ICON = { pitchedOn: 'presentation-chart', ccOn: 'key', exclusiveOn: 'file-text', exclusiveExpiresOn: 'file-text', listedOn: 'megaphone', estListingOn: 'megaphone', acceptedOfferOn: 'handshake', contractOn: 'signature',
     boardPackageOn: 'users-three', boardInterviewOn: 'users-three', boardApprovedOn: 'users-three', offMarketOn: 'archive' };
   var DATE_KEY = W.DATE_KEY, lateWords = W.lateWords, dayWord = function (on, weekday) { return W.dayWord(on, today, weekday); }, aheadWords = function (label, on, weekday) { return W.aheadWords(label, on, today, weekday); };
 

@@ -916,6 +916,12 @@ check('a one-house development that is a possible return keeps its house as its 
   check('comingUp: every date in the next 14 days, soonest first; later and undated ones left out',
     up.soon.map(l => [l.job.name, l.label, l.on]), [['B', 'Board interview', '2026-12-16'], ['Dev soon', 'Permits', '2026-12-20'], ['B', 'Contract closing', '2026-12-22']]);
   check('comingUp: the last day of the window counts', W.comingUp([J({ name: 'E', dates: [d('ccOn', '2026-12-28')] })], T, 14).soon.length, 1);
+  const pj = (stage, type) => J({ name: 'P', type: type || 'pitch', stage, pitchedOn: '2026-12-18', dates: [d('pitchedOn', '2026-12-18')] });
+  check('comingUp: an open pitch still to come is among them', W.comingUp([pj('Pitch')], T, 14).soon.map(l => [l.job.name, l.label, l.on]), [['P', 'Pitch', '2026-12-18']]);
+  check('comingUp: one lost, won or archived is not', W.comingUp([pj('Not won'), pj('Archived', 'listing'), pj('Prep', 'listing')], T, 14).soon, []);
+  check('comingUp: nor one already held, or further off', W.comingUp([J({ name: 'P', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2026-12-01')] }), J({ name: 'Q', type: 'pitch', stage: 'Pitch', dates: [d('pitchedOn', '2027-02-01')] })], T, 14).soon, []);
+  check('a pitch in words: on the card with its weekday, on its row without', [W.aheadWords('Pitch', '2026-12-18', T, true), W.dateLine(pj('Pitch'), T, 14)], ['Pitch Fri 18 Dec', { text: 'Pitch 18 Dec', tone: 'soon' }]);
+  check('a pitch today', W.keyDate(J({ type: 'pitch', stage: 'Pitch', pitchedOn: T, dates: [d('pitchedOn', T)] }), T).text, 'Pitch today');
   check('comingUp: nothing in, nothing out', W.comingUp([], T), { late: [], devLate: [], soon: [] });
   check('fmtWeekday', W.fmtWeekday('2026-12-17'), 'Thu 17 Dec');
 

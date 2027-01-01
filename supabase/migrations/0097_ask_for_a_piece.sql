@@ -1,5 +1,5 @@
 -- ============================================================
--- 0095 (a placeholder until go-live): ASK FOR A PIECE, AND SHOWSHEETS MADE BY OPS (Matt, 2026-12-31: "I'll allow showsheets to ops for now")
+-- 0097 (a placeholder until go-live): ASK FOR A PIECE, AND SHOWSHEETS MADE BY OPS (Matt, 2026-12-31: "I'll allow showsheets to ops for now")
 --
 --   may_make_piece(listing, pitch, tool)   who may have the app make a piece: the owner, and an ops manager for a showsheet of a live listing
 --                    in their own markets, with a Drive folder of its own. In place of may_ask_piece() in the insert rule.
@@ -52,7 +52,7 @@ revoke execute on function public.piece_request_age(uuid) from public, anon;
 grant  execute on function public.piece_request_age(uuid) to authenticated;
 
 alter table public.piece_requests add column if not exists seen jsonb;
-comment on column public.piece_requests.seen is 'The files the person was told would move to Archive, [{id, name}] (0095). Null for the owner, and once the request has ended.';
+comment on column public.piece_requests.seen is 'The files the person was told would move to Archive, [{id, name}] (0097). Null for the owner, and once the request has ended.';
 
 drop policy if exists "askers add piece requests" on public.piece_requests;
 create policy "askers add piece requests" on public.piece_requests for insert to authenticated with check (public.may_make_piece(property_id, pitch_id, tool));
@@ -115,7 +115,7 @@ create index if not exists piece_asks_dev     on public.piece_asks (dev_project_
 create index if not exists piece_asks_asker   on public.piece_asks (asked_by, asked_at desc);
 create index if not exists piece_asks_going   on public.piece_asks (status) where status in ('open', 'taken');
 create index if not exists piece_asks_ended   on public.piece_asks (ended_at);
-comment on table public.piece_asks is 'What people ask a person for on a job: a piece, or a change to one (0095). Written through ask_piece() and work_piece_ask() only.';
+comment on table public.piece_asks is 'What people ask a person for on a job: a piece, or a change to one (0097). Written through ask_piece() and work_piece_ask() only.';
 
 alter table public.piece_asks enable row level security;
 revoke all on public.piece_asks from anon, authenticated;

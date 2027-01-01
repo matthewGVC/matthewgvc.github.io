@@ -24,7 +24,7 @@
    left: a file that should have gone and didn't, always said. 'stuck' (open on a computer, no permission, no usable Archive)
    is tried again the next time; 'changed' (this piece's own file on such an address, not as the record has it) is a
    person's to move. One file that can't be moved never stops the others.
-   seen: [{ id, name }], the files the person was shown before they pressed (piece_requests.seen, 0095): only those move, known by Drive id, or by
+   seen: [{ id, name }], the files the person was shown before they pressed (piece_requests.seen, 0097): only those move, known by Drive id, or by
    name while a file has none. Any other that would have gone stays ('new'). Left out for the owner.
    Nothing is overwritten or deleted; a name already in Archive\ gets ' (2)'.
    ============================================================ */

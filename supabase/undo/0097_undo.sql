@@ -1,4 +1,4 @@
--- Takes 0095 back, once the pages and the desktop app are on the older code. Only the owner may ask for a make again. A waiting request that isn't the
+-- Takes 0097 back, once the pages and the desktop app are on the older code. Only the owner may ask for a make again. A waiting request that isn't the
 -- owner's is closed first: the older app would make it without checking which files move. The asks go with the table: take a backup first
 -- (node helper/backup.js). Safe to run more than once.
 update public.piece_requests r set status = 'failed', finished_at = now(), message = 'This was taken back before it was made. Nothing was moved.'

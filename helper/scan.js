@@ -412,7 +412,7 @@ async function scanAll(o) {
   const log = (owner, id, field, oldV, newV) => Object.assign({ [owner]: id, at: now.toISOString(), field,
     old_value: oldV, new_value: newV, source: 'folder', run_id: run.id });
 
-  // files a person marked as one version (0094): together they are one current file, not two. Unreadable: each is judged by itself
+  // files a person marked as one version (0096): together they are one current file, not two. Unreadable: each is judged by itself
   let addedDocs = [];
   try { addedDocs = (await client.select('documents', { 'output->>via': 'added' }, 'property_id,output')) || []; } catch (e) { /* as before */ }
   let devRows = null;

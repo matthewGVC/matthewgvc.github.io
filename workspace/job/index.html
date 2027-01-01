@@ -895,7 +895,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         lotOf(row, dv),
         // the newest sends of the facts that go on to Asana (R9): Facts says when one failed; unreadable means none
         kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([]),
-        // Add files (0094): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
+        // Add files (0096): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
         kind === 'listing' ? rest('/file_marks?property_id=eq.' + encodeURIComponent(row.id) + '&select=' + JP.addFiles.COLS + '&order=asked_at.desc&limit=3').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
@@ -939,7 +939,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
         JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
-        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0095)
+        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0097)
         JP.mayMake = function (tool) { return JP.canAsk || (tool === 'showsheet' && kind === 'listing' && state.see.mayMakeSheet(state.row)); };
         // making a property's folder is the owner's, admins' and ops managers' (Matt, 2026-12-11 and 2026-12-22), an ops manager's in their own markets (0055)
         JP.canFolder = state.see.can('folders', row.market || null);

@@ -217,6 +217,7 @@ function snapshotOf(t, prev, at) {
     statusSince: stage ? GM.statusSince(t.history, stage, f['Sale/Rent']) : null,
     checklist: t.subtasks ? MAP.checklistOf(t.subtasks) : ((prev && prev.checklist) || [])
   };
+  if ('assigneeGid' in t) out.assigneeGid = t.assigneeGid;   // who has it; left out when the read didn't say
   const why = prev && prev.offWhy, whyAt = prev && prev.offWhyAt;
   if (typeof why === 'string' && why && typeof whyAt === 'string' && whyAt) {
     const sec = t.section ? MAP.norm(t.section) : '';
@@ -234,6 +235,7 @@ function snapshotOf(t, prev, at) {
     if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
   }
   if (prev && prev.gid === t.gid && prev.nameAsk) out.nameAsk = prev.nameAsk;   // the "Fix the address" this listing has used: kept while it is the same task, so it is never used twice
+  if (prev && prev.gid === t.gid && prev.priceAsk) out.priceAsk = prev.priceAsk;   // the last price saved from the listing's page (price-write.js): the Errors page's M3 and M22 read it
   if (prev && prev.gid === t.gid) {
     const here = s => /TJ New Dev/i.test(String(s || '')), prep = s => /In Prep to List/i.test(String(s || ''));   // once it goes on, to Active say, the day is dropped: relisted later, it is no house being built
     const was = here(prev.section) || prev.wasNewDev === true;   // a read with no section in between must not lose where it came from
@@ -260,7 +262,8 @@ function keptOf(p, t, homes) {
   Object.keys(ms).forEach(k => { if (ms[k] && ms[k].on) dates[k] = ms[k].on; });
   if (Object.keys(dates).length) kept.dates = dates;
   if (agents.length) kept.agents = agents.slice();
-  if (list.length) kept.checklist = clone(list);
+  // another task's steps: without their ids they can't be given to somebody from the listing's page (0089)
+  if (list.length) kept.checklist = list.map(b => Object.assign({}, b, { steps: (b.steps || []).map(s => { const c = Object.assign({}, s); delete c.gid; delete c.whoGid; return c; }) }));
   return kept;
 }
 /* settleKept: Asana's own value wins and the kept one goes for good. A date is Asana's when its own field is filled (a Listing Date

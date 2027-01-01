@@ -176,6 +176,28 @@ check('M3: rental job, For Rent, prices differ → fires (84 Diane)',
 check('M3: For Sale or Rent on a rental job still compares',
   has(M.check(job({ kind: 'rental', de: { price: 17000 }, asana: { fields: m3f({ 'Sale/Rent': 'For Sale or Rent', '💵 Current Price': 16000 }) } }), ctx()), 'M3').length, 1);
 
+/* ---------- M3 and M22 after a price saved from the listing's page (asana.priceAsk) ---------- */
+{
+  const ask = o => Object.assign({ field: 'current', from: 2250000, to: 2100000, at: '2026-10-09T03:30:00.000Z', elliman: 2250000 }, o);
+  const run = (fields, priceAsk, de, more) => M.check(job(Object.assign({ asana: { priceAsk, fields: m3f(fields) }, de: Object.assign({ priceChangePercent: 0 }, de) }, more)), ctx()).filter(m => m.code === 'M3' || m.code === 'M22');
+  const C = '💵 Current Price', O = '💵 Original Price', codes = l => l.map(m => m.code + ' ' + m.fixAt);
+  const first = run({ [C]: 2100000, [O]: 2400000 }, ask());
+  check('price saved here: Elliman is the one behind, in words, on the New York day, and M22 is quiet', first.map(m => [m.code, m.text, m.values, m.fixAt]),
+    [['M3', 'The price was changed here to $2,100,000 on 8 Oct. DE last showed $2,250,000. If the new price is right and it is listed there, change it there.', { asana: 2100000, de: 2250000, changedOn: '2026-10-08' }, 'DE']]);
+  check('without the note, as before: both lines, Asana to fix', codes(run({ [C]: 2100000, [O]: 2400000 })), ['M3 Asana', 'M22 Asana']);
+  check('Asana holds something else now: as before', codes(run({ [C]: 2150000, [O]: 2400000 }, ask())), ['M3 Asana', 'M22 Asana']);
+  check('Elliman has moved to something else: as before', codes(run({ [C]: 2100000, [O]: 2400000 }, ask(), { price: 2200000 })), ['M3 Asana', 'M22 Asana']);
+  check('the two agree: no M3', codes(run({ [C]: 2100000, [O]: 2250000 }, ask(), { price: 2100000 })).filter(x => /M3/.test(x)), []);
+  check('only the Original Price was changed, Current blank or 0: the line comes', [null, 0].map(v => codes(run({ [C]: v, [O]: 2100000 }, ask({ field: 'original' })))), [['M3 DE'], ['M3 DE']]);
+  check('and not once Current is filled in', codes(run({ [C]: 2250000, [O]: 2100000 }, ask({ field: 'original' }))).filter(x => /M3/.test(x)), []);
+  check('not on Elliman then: as before', codes(run({ [C]: 2100000, [O]: 2250000 }, ask({ elliman: null })))[0], 'M3 Asana');
+  check('a rent says a month', /\$2,300\/mo on .*\$2,400\/mo/.test((run({ 'Sale/Rent': 'For Rent', [C]: 2300 }, ask({ to: 2300, elliman: 2400 }), { price: 2400 }, { kind: 'rental' })[0] || {}).text), true);
+  check('sale and rental disagree: nothing', run({ 'Sale/Rent': 'For Rent', [C]: 2100000 }, ask(), {}, { kind: 'sale' }).length, 0);
+  const answered = { list: [], dismissed: { M3: { values: first[0].values, reason: 'x', at: '2026-10-09' } } };
+  check('once answered, it no longer holds M22 back', codes(M.applyDismissed(run({ [C]: 2100000, [O]: 2400000 }, ask(), {}, { match: answered }), answered.dismissed)), ['M22 Asana']);
+  check('a plain M3 answered before is not this one', codes(M.applyDismissed(first, { M3: { values: { asana: 2100000, de: 2250000 } } })), ['M3 DE']);
+}
+
 /* ---------- M4: beds / baths / sq ft ---------- */
 const m4 = has(M.check(job({ de: { beds: 3, sqft: 1250 } }), ctx()), 'M4');
 check('M4: beds and sq ft differ', m4.map(m => [m.text, m.values]),

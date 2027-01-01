@@ -476,9 +476,12 @@
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : s === 'Sold' || s === 'Rented' ? 'When everything is done, ' : 'To change its stage, ') + asanaLink(ctx, s === 'Sold' || s === 'Rented' ? 'move it to Complete in Asana' : 'move it in Asana') + '.</p>';
   }
   /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
+  /* a building's unit never has one: its stage comes from Elliman at every sync (helper/dev-units.js), until a task or a person takes it over */
+  function byElliman(r) { return !r.asana_gid && !!r.dev_project_id && !!r.de_listing_id && r.stage_source === 'DE'; }
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
     if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
+    if (byElliman(ctx.row)) return '<p class="sa-line sa-quiet" id="stageNoTask">This unit\'s stage follows Elliman. Change it there, and it shows here after the next Elliman sync.</p>';
     return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }

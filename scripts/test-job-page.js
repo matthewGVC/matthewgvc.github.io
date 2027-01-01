@@ -3894,6 +3894,10 @@ function part(n) {
       check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent is told nothing, nor is anyone on a purchase of ours or an archived listing',
         [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS }), await none({ who: OWNER, prop: { stage: 'Archived', stage_source: 'Matt', asana_gid: null } })],
         [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null, null]);
+      { const UNIT = { asana_gid: null, dev_project_id: 'dz', de_listing_id: 'e1', stage_source: 'DE' }, FOLLOWS = 'This unit\'s stage follows Elliman. Change it there, and it shows here after the next Elliman sync.', u = (who, o) => none({ who, prop: Object.assign({}, UNIT, o) });
+        check('stage ask: a building\'s unit has no task on purpose: its stage follows Elliman, said to the owner too; once a person set its stage, it isn\'t on Elliman or it isn\'t a development\'s, the usual words',
+          [await u(OWNER), await u(OPS), await u(OPS, { stage: 'Off market' }), await u(AGENT), await u(OPS, { stage_source: 'Matt' }), await u(OPS, { de_listing_id: null }), await u(OPS, { dev_project_id: null })],
+          [FOLLOWS, FOLLOWS, FOLLOWS, null, NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.']); }
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];
@@ -4663,6 +4667,13 @@ function part(n) {
     check('dates: then the line, focused, the link away, and the date gone from the list at once', [await text(p, '#datesLine'), await p.$eval('#datesLine', e => e.parentElement.getAttribute('role')), await focusId(p), await has(p, '#datesBtn'), (await dates(p)).some(x => /Contract signed/.test(x))],
       ['Saving to Asana. This takes about a minute.', 'status', 'datesLine', 0, false]);
     await shot(p, 'dates-1280-waiting');
+    // the computer slept twenty minutes, and Asana got it meanwhile: never said to be late before it is read again
+    { const s = await see({ writes: [wr('waiting', END)] }, { init: () => { window.__datesPollMs = 700; } }), q = s.page;
+      await q.waitForFunction(() => /^Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
+      Object.assign(s.T.asana_writes[0], { status: 'done', done_at: iso(Date.now() + 19 * 60000) });
+      await q.evaluate(() => { const was = Date.now.bind(Date); window.__seen = []; new MutationObserver(() => window.__seen.push((document.getElementById('datesLine') || {}).textContent || '')).observe(document.body, { childList: true, subtree: true }); Date.now = () => was() + 20 * 60000; });
+      await q.waitForFunction(() => /Asana has it/.test((document.getElementById('datesLine') || {}).textContent || ''));
+      check('dates: slept while it was on its way: never said to be late', [(await q.evaluate(() => window.__seen)).filter(x => x && !/^Saving|^Asana has it/.test(x)), s.errors], [[], []]); await s.ctx.close(); }
     // Asana has it, the workspace not yet; then the workspace has read it back
     Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()) });
     await p.waitForFunction(() => /Asana has it/.test((document.getElementById('datesLine') || {}).textContent || ''));

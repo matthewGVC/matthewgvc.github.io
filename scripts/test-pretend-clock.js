@@ -8,7 +8,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
 
 (async () => {
   clock.pin('2031-02-03T17:00:00Z');
-  const DAY = '2031-02-03', day = d => new Date(d).toISOString().slice(0, 10);
+  const DAY = '2031-02-03', day = (...d) => new Date(...d).toISOString().slice(0, 10);
   check('this code', [day(), day(Date.now()), new Date() instanceof Date, new Date() instanceof real, new Date().constructor === Date, new Date(0).getTime(), /Feb 03 2031|Feb 04 2031/.test(Date())], [DAY, DAY, true, true, true, 0, true]);
   { const was = Date.now; Date.now = () => was() + 864e5; const on = day(Date.now()); Date.now = was; check('a test\'s own Date.now goes in and comes out', [on, day(Date.now())], ['2031-02-04', DAY]); }
   check('a script in a box, and a box with its own clock', [vm.runInNewContext('new Date().toISOString().slice(0, 10)'), vm.runInNewContext('Date.now()', { Date: { now: () => 7 } })], [DAY, 7]);
@@ -23,7 +23,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   check('--clock sets the day, a pinned test keeps its own, and no clock is today', [ask(SAY, '2031-02-03T17:00:00Z'), ask('require("./scripts/pretend-clock.js").pin("2026-12-15T17:00:00Z");' + SAY, '2031-02-03T17:00:00Z'), ask(SAY, '') === ask('console.log(new Date().toISOString().slice(0, 10))', '')], ['2031-02-03', '2026-12-15', true]);
 
   const { chromium } = require('playwright'), b = await chromium.launch();
-  const where = (process.env.BASE || 'http://localhost:8080') + '/404-none', see = async p => { await p.goto(where).catch(() => {}); return p.evaluate(() => [new Date().toISOString().slice(0, 10), new Date() instanceof Date]); };
+  const see = async p => { await p.goto('data:text/html,hello'); return p.evaluate(() => [new Date().toISOString().slice(0, 10), new Date() instanceof Date]); };
   const c = await b.newContext();
   check('a page, in a context of its own or not', [await see(await c.newPage()), await see(await b.newPage())], [['2026-12-15', true], ['2026-12-15', true]]);
   await b.close();

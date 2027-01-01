@@ -1,5 +1,5 @@
 /* ============================================================
-   JOB PAGE: a showsheet made by an ops manager (0079; Matt, 2026-12-31). The owner's Make asks at once; anyone else first sees
+   JOB PAGE: a showsheet made by an ops manager (0081; Matt, 2026-12-31). The owner's Make asks at once; anyone else first sees
    what the press will move, in the showsheet's own row.
 
      GVC_JP.makeSheet.html(ctx)            the confirm, inside the showsheet's row (kit.js buildBits); '' while it is shut

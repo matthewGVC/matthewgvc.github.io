@@ -87,7 +87,9 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     check('the reads ask for the account', [/\bassignee\.gid\b/.test(allow.TASK_FIELDS), /assignee\.gid/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana', 'read.js'), 'utf8').match(/const SUBTASK_FIELDS = .*/)[0])], [true, true]);
   }
   check('keepSubtask has no fields it was not given', Object.keys(allow.keepSubtask({ gid: '2', name: 's', completed: true, completed_at: 'x', due_on: null, parent: { gid: '1' }, notes: 'secret' })),
-    ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid']);
+    ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid', 'fixed']);
+  check('a step that is changed in Asana only says why, and no project is kept with it', [{}, { resource_subtype: 'approval' }, { memberships: [{ project: { gid: '701', name: 'secret' } }] }, { memberships: [] }].map(o => { const k = allow.keepSubtask(Object.assign({ gid: '2', name: 's' }, o)); return [k.fixed, /701|secret/.test(JSON.stringify(k))]; }),
+    [[null, false], ['approval', false], ['elsewhere', false], [null, false]]);
   check('every opt_fields entry avoids notes and text', /notes|html_text|\btext\b|attachments/.test(allow.TASK_FIELDS + allow.SUBTASK_SCHEDULE_FIELDS), false);
 
   /* ---------- keepScheduleTask (D110) ---------- */

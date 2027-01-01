@@ -53,7 +53,7 @@
      pointPersonOf(ids, initials, roster, currentText?) → 'JG/KC' | { error }   stage 5: what the workspace writes to
          the Point Person (lead first; unmappable initials Asana holds are kept, past: ones dropped)
      samePointPerson(currentText, ids, initials, roster) → bool   the text already says these ids: same set, same lead
-     checklistOf(subtasks)  → [{ block, steps: [{ name, done, doneOn, who, whoGid?, gid }] }]
+     checklistOf(subtasks)  → [{ block, steps: [{ name, done, doneOn, who, whoGid?, gid, fixed? }] }]
          blocks 'prep' | 'price change' | 'contract' | 'post-closing', by the
          rule-added subtask names (listings survey §3), in subtask order; a step
          that belongs to more than one block ("Update ReSource & SE") joins the
@@ -421,6 +421,7 @@
       var step = { name: s.name, done: !!s.completed, doneOn: s.completed ? localDay(s.completedAt, tz) : null, who: s.assignee || null };
       if ('assigneeGid' in s) step.whoGid = s.assigneeGid;   // whose, by account; left out when the read didn't say
       if (s.gid) step.gid = String(s.gid);   // which step is given to somebody from the listing's page (0089): a name can be there twice
+      if (s.fixed) step.fixed = s.fixed;
       cur.steps.push(step);
     });
     return out;

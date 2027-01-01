@@ -59,6 +59,8 @@ check('no kind word says DE or helper', Object.values(W.KINDS).some(t => W.BANNE
 check('market time zones: all three are New York\'s today, shown as ET', [MK.timeZone('NYC'), MK.timeZone('NJ'), MK.timeZone('FL'), MK.zoneLabel('FL'), MK.timeZone('XX')],
   ['America/New_York', 'America/New_York', 'America/New_York', 'ET', 'America/New_York']);
 
+check('a calendar title: as typed, but for DE', ['KC - Showing [DE - John]', '[DE]', 'DEMO at Adele\'s, the helper', null].map(W.title), ['KC - Showing [Elliman - John]', '[Elliman]', 'DEMO at Adele\'s, the helper', '']);
+
 /* data-words="raw" (stage 10): what the team typed is left as written, and tidy() still rewrites the rest. This needs a
    real DOM, so it runs in the browser engine the other page tests use (no page is served: the script is added to a blank one). */
 (async () => {

@@ -540,7 +540,7 @@
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
     return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
-      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
+      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : moved(ctx, live) ? 'Folder moved' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
@@ -581,8 +581,15 @@
     var pics = PICS.filter(isPic).map(function (k) { return by[k]; }).join('');
     var lost = live && !!lastTree && !!lastTree.broken, read = live && !lost;   // the linked folder isn't there any more: nothing was read, which is not the same as an empty folder
     var old = JP.oldPrice ? JP.oldPrice.html(ctx, { pieces: pieces, live: read, lost: lost, withDev: !!withDev(ctx), judge: function (tool) { return judgeTool(ctx, tool, pieces, read); }, docOf: function (tool) { return docOf(ctx, tool); } }) : '';
-    return { html: old + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
+    var gone = moved(ctx, live) ? '<p class="soft kit-note" data-moved>The Drive folder was moved or renamed, so its files can\'t be read here.' + (ctx.slim ? ' Ask Matt to link it again.' : '') + '</p>' : '';
+    return { html: old + gone + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
       made: made, all: judgeAll(ctx, pieces, live) };
+  }
+
+  /* the linked folder isn't where it was: what it holds can't be read, which is not "None yet". One made a moment ago is only on its way */
+  function moved(ctx, live) {
+    var r = ctx.row;
+    return !!r.drive_folder && (r.folder_state === 'broken' || (live && !!lastTree && !!lastTree.broken)) && !JP.drive.justMade(ctx);
   }
 
   /* a development's home with no folder of its own: its pieces are the development's, so the card says that and links there (ctx.parent: { slug, label }) */

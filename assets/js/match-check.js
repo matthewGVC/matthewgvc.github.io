@@ -228,8 +228,8 @@
   /* ---------- small helpers ---------- */
   function firstSeen(list) {   // earliest modified date among a piece's current files, else null
     var out = null;
-    (list || []).forEach(function (f) { if (f && !f.archived && f.modified && (!out || String(f.modified) < out)) out = String(f.modified).slice(0, 10); });
-    return out;
+    (list || []).forEach(function (f) { var t = f && !f.archived && f.modified ? Date.parse(f.modified) : NaN; if (!isNaN(t) && (out === null || t < out)) out = t; });
+    return out === null ? null : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(out));   // New York's day
   }
   function empty(v) { return v === null || v === undefined || v === '' || (Array.isArray(v) && !v.length); }
   /* a field of Asana's as one string to compare: a date as its day, a list in one order; null for blank (M45) */

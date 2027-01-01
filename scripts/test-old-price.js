@@ -43,6 +43,7 @@ check('made before the cut', said(run({ docs: [made('brochure', was)], pieces: {
 check('made after it', run({ docs: [made('brochure', row())], pieces: { brochure: [f('brochure.pdf', BEFORE)] } }), null);
 check('ours was put away or deleted: nothing out there has the old price; last night\'s scan alone doesn\'t prove it; a renamed one is to be checked', [run({ docs: [made('brochure', was)] }), said(run({ docs: [made('brochure', was)], live: false })).old, said(run({ docs: [made('brochure', was)], pieces: { brochure: [f('renamed.pdf', BEFORE)] } }))], [null, ['brochure'], { old: [], check: ['brochure'], unread: false }]);
 check('only its photos moved on', run({ docs: [Object.assign(made('brochure', row()), { built_from: Object.assign(PJ.builtFrom('brochure', {}, row(), { photos: [] }), { agents: ['x'] }) })] }), null);
+check('Drive couldn\'t be read just now: it says so, whatever last night\'s scan showed', [said(run({ live: false, failed: true, pieces: {} })), run({ live: false, pieces: {} })], [{ old: [], check: [], unread: true }, null]);
 check('a hand-made file: before, the same day, after', [BEFORE, SAME, AFTER].map(d => said(run({ pieces: { brochure: [f('mine.pdf', d)] } }))), [{ old: [], check: ['brochure'], unread: false }, { old: [], check: ['brochure'], unread: false }, null]);
 check('a hand-made file with no date', said(run({ pieces: { brochure: [f('mine.pdf', null)] } })).check, ['brochure ?']);
 const g = { clock: 'google' }, scanned = list => row({ scan: { pieces: { brochure: list } } });

@@ -38,7 +38,9 @@
   function dateWords(e) {
     var o = { weekday: 'short', month: 'short', day: 'numeric' };
     o.timeZone = e.typed ? 'UTC' : global.GVC_CAL.zoneOf(e);
-    return new Intl.DateTimeFormat('en-US', o).format(new Date(e.typed ? e.day + 'T00:00:00Z' : e.starts_at));
+    var at = new Date(e.typed ? e.day + 'T00:00:00Z' : e.starts_at), year = function (d, z) { return new Intl.DateTimeFormat('en-US', { timeZone: z, year: 'numeric' }).format(d); };
+    if (year(at, o.timeZone) !== year(new Date(), 'America/New_York')) o.year = 'numeric';   // the year only when it isn't this one
+    return new Intl.DateTimeFormat('en-US', o).format(at);
   }
 
   function wire(host, ctx) {
@@ -69,8 +71,8 @@
       var mine = fbOk ? fbs.filter(function (x) { return keys.indexOf(x.event_key) !== -1; }) : null;
       return '<li class="cal-row' + (e.cancelled ? ' cancelled' : '') + '"><div class="cal-main">' +
         '<div class="cal-time">' + esc(dateWords(e)) + (e.typed ? '' : '<br><span class="soft">' + esc(CAL.when(e)) + '</span>') + '</div>' +
-        '<div class="cal-what"><span class="cal-t"><span class="cal-ttl"' + (e.typed && !e.shown_by ? '' : ' data-words="raw"') + '>' + esc(e.typed ? e.shown_by || 'Showing' : e.title) + '</span></span>' +
-        '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Cancelled</span>' : '') + (waits ? '<span class="chip pre shw-wait">Needs feedback</span>' : '') +
+        '<div class="cal-what"><span class="cal-t"><span class="cal-ttl"' + (e.typed && !e.shown_by ? '' : ' data-words="raw"') + '>' + esc(e.typed ? e.shown_by || 'Showing' : global.GVC_WORDS.title(e.title)) + '</span></span>' +
+        '<div class="cal-meta">' + (e.cancelled ? '<span class="chip stale">Canceled</span>' : '') + (waits ? '<span class="chip pre shw-wait">Needs feedback</span>' : '') +
         '<span class="chip made">' + esc(global.GVC_WORDS.kind(e.kind)) + '</span>' +
         (e.location ? '<span class="cal-loc" data-words="raw">' + esc(e.location) + '</span>' : '') + '</div></div>' +
         '<div class="cal-side">' + ((e.agent_ids || []).length ? global.GVC_FACES(e.agent_ids) : '') + '</div></div>' +

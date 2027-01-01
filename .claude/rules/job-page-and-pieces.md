@@ -61,3 +61,12 @@ A piece whose text runs out of room is still made, and says so where Make was pr
 until it is made again. Each tool's own on-page warnings decide it (`cut` in its `job-mode.js`: Brochure, both postcards, Seller Package, Showsheet's features); `buildPayload` keeps the
 answer with the PDF as `built_from.cut`, and `GVC_PIECEJOB.cutWords` is the wording. Someone who can't make pieces reads what is wrong, not how to fix it. The sign has no such warning.
 The desktop app only passes it on, so a change here needs no restart.
+
+### What disagrees about a listing
+"N facts disagree" on the Facts card counts every fact where Elliman or Asana has another value than the one shown (`GVC_FACTS.differing`, read through
+`disagree` in `assets/js/job-page/facts.js`), and opens exactly those rows; the same value written another way is not a difference, and on a listing that is
+over Asana's isn't counted. Only the people who may edit the facts see it. The Errors page's own lines stay under "To fix" in the Asana card, each with a link to
+where it is put right, and are never repeated in the Facts card. `GVC_WS.ellimanPage(job)` is the one answer for a listing's page on Elliman (none once it is
+gone from there); that page only shows the listing, so its link says "See it on Elliman", never "change it". Nothing is written to Elliman.
+On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
+and if Elliman is the wrong one, change it there first. Those two lines carry both links.

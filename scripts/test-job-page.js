@@ -373,7 +373,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -447,8 +447,8 @@ function part(n) {
   t = await open(browser, { path: LISTING });
   p = t.page;
   check('facts: no page errors', t.errors, []);
-  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002');
-  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'doc says 10003');
+  check('facts: zip is the editable fact with a warning: Asana says', await text(p, 'tr[data-fact="zip"] .fw'), 'Asana says 10002. Change it in Asana');
+  check('facts: the third source on a quiet line (raw words)', await text(p, 'tr[data-fact="zip"] .fo'), 'A document says 10003');
   check('facts: badges', [await text(p, 'tr[data-fact="zip"] .chip'), await text(p, 'tr[data-fact="sqft"] .chip'), await text(p, 'tr[data-fact="price"] .chip')], ['Team', 'Asana', 'DE']);
   check('facts: the header shows the price the job now shows, with no says-warning', [(await text(p, '#price')).includes('$2,250,000'), (await text(p, '.hd')).includes(' says ')], [true, false]);
   check('facts: extras closed with a count', [await p.$eval('details.fx', d => d.open), (await text(p, 'details.fx summary'))], [false, 'Extras · 1 filled']);
@@ -457,8 +457,8 @@ function part(n) {
     [0, [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank', 'noopener']]]);
   // the seven read-only facts: Elliman or Asana holds them, so nobody edits them here; each says where to change it
   check('read-only: no editor for any of the seven when Elliman or Asana holds a value', await p.$$eval('[data-edit="price"], [data-edit="sqft"], [data-edit="beds"], [data-edit="baths"], [data-edit="halfBaths"], [data-edit="originalPrice"], [data-edit="description"]', e => e.length), 0);
-  check('read-only: a linked deal says Change it in Elliman first for price, beds, baths, half baths and sq ft', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
-    Array(5).fill('Change it in Elliman first'));
+  check('read-only: a linked deal says Change it in Elliman first for beds, baths, half baths and sq ft; for the price, where Asana says something else, which one may be wrong', await Promise.all(['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => text(p, 'tr[data-fact="' + n + '"] [data-home]'))),
+    ['If Elliman is the wrong one, change it there first'].concat(Array(4).fill('Change it in Elliman first')));
   check('read-only: original price and description say Change it in Asana, with the task\'s link', await p.$$eval('tr[data-fact="originalPrice"] [data-home] a, tr[data-fact="description"] [data-home] a', as => as.map(x => [x.textContent.trim(), x.getAttribute('href'), x.target])),
     [['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank'], ['Change it in Asana', 'https://app.asana.com/0/1/1201', '_blank']]);
   check('facts: zip, lot size, rent and the others still edit', await p.$$eval('tr[data-fact="zip"] [data-edit], tr[data-fact="neighborhood"] [data-edit]', e => e.length), 2);
@@ -3366,7 +3366,7 @@ function part(n) {
       const diff = rowsFor(); diff.properties[0].core.facts.zip = { value: '10001', source: 'Matt', bySource: { Matt: '10001', DE: '10002' } }; diff.properties[0].core.zip = '10001';
       t = await seen(OWNER, diff, LISTING, shut); p = t.page;
       const said = parseInt(await text(p, '#factsCheck'), 10); await p.click('#factsCheck');
-      check('to check with Elliman: it opens the facts at the ones that differ, and only those', [said > 0, await inSight(BLANKS) === said, await p.isVisible('tr[data-fact="zip"]')], [true, true, true]);
+      check('facts that disagree: it opens the facts at the ones that differ, and only those', [said > 0, await inSight(BLANKS) === said, await p.isVisible('tr[data-fact="zip"]')], [true, true, true]);
       await t.ctx.close();
 
       for (const [who, label] of [[MKT, 'marketing'], [AGENT, 'an agent']]) {
@@ -4705,7 +4705,11 @@ function part(n) {
 
     // a changed zip on its way: the Asana value is named as the old one, with nothing left for the person to do
     { const own = { core: { facts: { zip: { value: '10001', source: 'Matt', bySource: { Asana: '10002', Matt: '10001' } } } } };
-      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]')), /1 to check with Elliman/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close(); return r; };
+      const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close(); return r; };
+      own.core.facts.zip.bySource.DE = '10004';
+      { const x = await see({ sw: null, writes: [sent('zip', '10001', 'waiting')], prop: own }); const row = await text(x.page, '[data-fact="zip"]'); await x.ctx.close();
+        check('facts: with Elliman\'s different too, the one being sent is still nobody\'s to change', [/Asana still says 10002/.test(row), /Change it in Asana/.test(row), /DE says 10004/.test(row)], [true, false, true]); }
+      delete own.core.facts.zip.bySource.DE;
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
         [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]); }
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
@@ -5419,6 +5423,86 @@ function part(n) {
       check('forward: at ' + w + ' the day and both buttons are a finger tall and inside the screen, and nothing runs sideways', await p.evaluate(() => [['stageDay', 'stageYes', 'stageNo'].map(i => document.getElementById(i).getBoundingClientRect()).every(r => r.height >= 43.5 && r.left >= 0 && r.right <= innerWidth), document.documentElement.scrollWidth <= innerWidth]), [true, true]);
       await x.ctx.close();
     }
+  }
+
+  /* ---------- what Elliman and Asana have otherwise: one count, one list, and the way to put each right ---------- */
+  if (part(39)) {
+    const EL = 'https://www.elliman.com/newyorkcity/sale/100-example-st-9001', AS = 'https://app.asana.com/0/1/1201';
+    const ROWS = (over, match) => { const r = rowsFor(), x = r.properties[0]; x.de.listingUrl = EL; if (match) x.match = { list: match, dismissed: {} }; if (over) over(x, r); return r; };
+    const WHO = (role, o) => [Object.assign({ name: 'Someone', initials: 'S', role }, o)];
+    const go = async (rows, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows }, o)); await settle(x.page); return x; };
+    const said = q => q.$eval('#factsCheck', e => e.textContent).catch(() => null);
+    const list = async q => { await q.click('#factsCheck'); return q.$$eval('#fold-facts .ft tr', e => e.filter(x => x.getClientRects().length).map(x => x.dataset.fact)); };
+    const links = (q, sel) => q.$$eval(sel + ' a', e => e.map(a => a.textContent + ' ' + a.href));
+    const facts = (x, more) => { Object.keys(more).forEach(k => { x.core[k] = more[k].value; x.core.facts[k] = more[k]; }); };
+
+    t = await go(ROWS()); p = t.page;
+    check('disagree: the count says facts, and the list is exactly those', [await said(p), (await list(p)).sort(), t.errors], ['3 facts disagree', ['price', 'rooms', 'zip'], []]);
+    check('disagree: an Asana value says so with the way to change it there', [await text(p, 'tr[data-fact="price"] .fo'), await links(p, 'tr[data-fact="price"] .fo')], ['Asana says $2,300,000. Change it in Asana', ['Change it in Asana ' + AS]]);
+    check('disagree: what starts on Elliman links to its page, five facts on a sale', await p.$$eval('[data-home="Elliman"] a', e => e.map(a => a.closest('tr').dataset.fact + ' ' + a.textContent + ' ' + a.href)),
+      ['price', 'beds', 'baths', 'halfBaths', 'sqft'].map(n => n + ' See it on Elliman ' + EL));
+    check('disagree: with nothing on the Errors page there is no way to it', await p.$('#factsFix'), null);
+    await p.click('#factsCheck');
+    check('disagree: pressed again it shuts', await p.isVisible('#fold-facts'), false);
+    await t.ctx.close();
+
+    // the note on the card is counted too; the same value in other words, a building's, and one on its way to Asana are not
+    t = await go(ROWS(x => { x.core.facts = {}; facts(x, { price: { value: 2250000, source: 'DE', bySource: { DE: 2250000, Asana: '2,250,000' } }, propertyType: { value: 'Condop', source: 'Matt', bySource: { Matt: 'Condop', Asana: 'Co-op, Residential' } },
+      maintenance: { value: 1800, source: 'Matt', bySource: { Matt: 1800, DE: 1850 } } }); })); p = t.page;
+    check('disagree: one noted on the card counts, the same value written another way doesn\'t', [await said(p), await list(p), /DE has \$1,850/.test(await text(p, '#factsCard .fk-2'))], ['1 fact disagrees', ['maintenance'], true]);
+    await t.ctx.close();
+
+    // a rental: its rent is the one price both keep
+    t = await go(ROWS(x => { x.kind = 'rental'; x.core.facts = { price: { value: 4000, source: 'DE', bySource: { DE: 4000, Asana: 4200 } } }; x.core.price = 4000; })); p = t.page;
+    check('disagree: a rent that differs counts, and its row says who has what', [await said(p), await list(p), await text(p, 'tr[data-fact="rent"] .fo'), await p.$$eval('[data-home="Elliman"] a', e => e.length)], ['1 fact disagrees', ['rent'], 'Asana says $4,200. Change it in Asana', await p.$$eval('[data-home="Elliman"]', e => e.length)]);
+    await t.ctx.close();
+
+    // over: Asana is left as it is, Elliman's still counts; off the market may come back, so it all counts
+    const both = st => ROWS(x => { x.stage = st; x.core.facts.yearBuilt = { value: 1960, source: 'Matt', bySource: { Matt: 1960, DE: 1961 } }; x.core.yearBuilt = 1960; });
+    for (const [st, n] of [['Sold', '1 fact disagrees'], ['Off market', '4 facts disagree']]) { t = await go(both(st)); check('disagree: ' + st, [await said(t.page), /Asana says \$2,300,000/.test(await t.page.$eval('tr[data-fact="price"]', e => e.textContent))], [n, true]); await t.ctx.close(); }
+
+    // the Errors lines stay in the Asana card, each with its way out
+    const M = [{ code: 'M1', key: 'M1', text: 'The stage differs.', fixAt: 'DE' }, { code: 'M3', key: 'M3', text: 'The price differs.', fixAt: 'Asana' }, { code: 'M6', key: 'M6', text: 'No folder is linked.' }];
+    t = await go(ROWS(null, M)); p = t.page;
+    const ways = q => q.$$eval('#asanaCard .mm li', e => e.map(l => [...l.querySelectorAll('a')].map(a => a.textContent + ' ' + a.href).join(' | ')));
+    check('to fix: each line opens where it is put right', await ways(p), ['See it on Elliman ' + EL, 'Open in Asana ' + AS + ' | See it on Elliman ' + EL, '']);
+    check('disagree: the price has one instruction, the Errors line\'s own: Asana follows Elliman', [await text(p, 'tr[data-fact="price"] [data-home]'), await text(p, 'tr[data-fact="beds"] [data-home]')], ['If Elliman is the wrong one, change it there first. See it on Elliman', 'Change it in Elliman first. See it on Elliman']);
+    check('to fix: the way there shows only with the facts that disagree', [await p.isVisible('#factsFix'), (await p.click('#factsAll'), await p.isVisible('#factsFix')), (await p.click('#factsCheck'), await p.isVisible('#factsFix')), await text(p, '#factsFix')], [false, false, true, '3 to fix under Asana tasks']);
+    const shutIt = await p.$('#asanaCard .cz-btn[aria-expanded="true"]'); if (shutIt) await shutIt.click();
+    const hid = await p.isVisible('#asanaCard .as-mm'); await p.click('#factsFix');
+    check('to fix: pressing it opens the card at the lines', [hid, await p.isVisible('#asanaCard .as-mm'), await p.evaluate(() => document.activeElement.className), t.errors], [false, true, 'as-mm', []]);
+    await t.ctx.close();
+
+    const GONE = [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 10 Dec.', fixAt: 'DE', values: { lastSeen: '2026-12-10' } }];
+    t = await go(ROWS(null, GONE)); p = t.page;
+    check('gone from Elliman: no link to a page that isn\'t there; the line opens Asana', [await ways(p), await p.$$eval('a[href*="elliman.com"]', e => e.filter(a => a.closest('.jp, .acts')).length)], [['Open in Asana ' + AS], 0]);
+    await t.ctx.close();
+    t = await go(ROWS(x => { x.asana.gone = true; }, M)); p = t.page;
+    check('the Asana task is gone: nothing opens it', [await ways(p), await p.$$eval('#factsCard a[href*="asana.com"]', e => e.length)], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], 0]);
+    await t.ctx.close();
+    t = await go(ROWS(x => { delete x.asana; x.asana_gid = null; }, M)); p = t.page;
+    check('no Asana task: its lines still show', [await ways(p), t.errors], [['See it on Elliman ' + EL, 'See it on Elliman ' + EL, ''], []]);
+    await t.ctx.close();
+    // what Elliman says of the status, and a document by its name
+    t = await go(ROWS(x => { x.de_status = null; x.details_doc = { file: 'Listing details.docx', found: ['zip'] }; })); p = t.page;
+    check('on Elliman: a status we don\'t hold is left out, never called none', /^On Elliman(, listing \S+)?$/.test(await text(p, '#onElliman')), true);
+    check('the details doc is named, its file in the hover', await p.$eval('tr[data-fact="zip"] .fo [title]', e => [e.textContent, e.title, e.closest('.fo').textContent]), ['The details doc', 'Listing details.docx', 'The details doc says 10003']);
+    await t.ctx.close();
+
+    for (const [name, who] of [['marketing', WHO('marketing')], ['an agent', WHO('team')], ['the shared sign-in', WHO('shared')], ['ops of another state', WHO('ops', { market: 'FL', markets: ['FL'] })]]) {
+      t = await go(ROWS(null, M), { members: who }); check('disagree: no count for ' + name, [await said(t.page), await t.page.$('#factsFix'), t.errors], [null, null, []]); await t.ctx.close();
+    }
+
+    t = await go(ROWS((x, r) => { x.dev_project_id = 'd1'; r.dev_projects[0].house_listing_id = 'p1'; }), { path: '/workspace/job/?dev=619-example-ave' });
+    check('disagree: a development that is one house counts like a listing', [await said(t.page), t.errors], ['3 facts disagree', []]); await t.ctx.close();
+
+    t = await go(ROWS(null, M)); p = t.page; await p.setViewportSize({ width: 375, height: 812 }); await settle(p);
+    for (const c of ['factsCard', 'asanaCard']) { const b = await p.$('#' + c + ' .cz-btn[aria-expanded="false"]'); if (b) await b.click(); }
+    await p.click('#factsCheck');
+    check('disagree on a phone: the links are there, and look like links', await p.evaluate(() => ['.fl', '.mm-go'].map(s => { const a = [...document.querySelectorAll(s)].filter(x => x.getClientRects().length)[0]; return !!a && getComputedStyle(a).color !== getComputedStyle(a.parentElement).color; })), [true, true]);
+    check('disagree on a phone: every link and button is 44 px tall and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('.fl, .mm-go, #factsCheck, #factsFix')].filter(a => { const r = a.getBoundingClientRect(); return r.height && r.height < 44; }).length, document.documentElement.scrollWidth <= 375]), [0, true]);
+    if (process.env.SHOTS) for (const c of ['factsCard', 'asanaCard']) await p.locator('#' + c).screenshot({ path: process.env.SHOTS + '/' + c + '-phone.png' });
+    await t.ctx.close();
   }
 
   await browser.close();

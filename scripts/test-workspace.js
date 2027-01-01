@@ -2023,7 +2023,7 @@ function part(n) {
       const R = rowsFor(), P = id => R.properties.find(x => x.id === id);
       P('p1').core.agentIds = ['elyse-gutman']; P('p1').scan.folderUrl = folderUrl === undefined ? 'https://drive.google.com/drive/folders/F1' : folderUrl;
       P('p1').match.list.push({ code: 'M34', key: 'M34', text: 'The contract closing has passed.', values: { ccOn: dayAt(-10) }, fixAt: 'Asana', who: [], since: dayAt(-9) });
-      P('p2').milestones = { boardInterviewOn: { on: dayAt(3), planned: true } };
+      Object.assign(P('p2'), { status_since: dayAt(-30), milestones: { acceptedOfferOn: { on: dayAt(-1) }, boardInterviewOn: { on: dayAt(3), planned: true } } });   // its offer is newer than the day it came on, so the board days are this deal's
       return R;
     };
     const P1 = '/workspace/job/?listing=100-example-st-residence-4a', P2 = '/workspace/job/?listing=20-sample-ave-7b';
@@ -2094,11 +2094,11 @@ function part(n) {
     const RK = over => {
       const R = rowsFor(over), P = id => R.properties.find(x => x.id === id);
       P('p1').match.list.push({ code: 'M34', key: 'M34', text: 'The contract closing has passed.', values: { ccOn: dayAt(-10) }, fixAt: 'Asana', who: [], since: dayAt(-9) });
-      P('p2').milestones = { boardInterviewOn: { on: dayAt(3), planned: true } };
+      Object.assign(P('p2'), { status_since: dayAt(-30), milestones: { acceptedOfferOn: { on: dayAt(-1) }, boardInterviewOn: { on: dayAt(3), planned: true } } });   // its offer is newer than the day it came on, so the board days are this deal's
       P('p3').milestones = { listedOn: { on: dayAt(-20), planned: false } };
       P('p4').milestones = { listedOn: { on: dayAt(20), planned: true } };
       R.properties.push({ id: 'p5', slug: '55-other-st', label: 'o', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, core: { address: '55 Other St', agentIds: ['elyse-gutman'] },
-        de_listing_id: '9005', folder_state: 'unlinked', milestones: { boardApprovedOn: { on: dayAt(6), planned: true } },
+        de_listing_id: '9005', folder_state: 'unlinked', status_since: dayAt(-30), milestones: { acceptedOfferOn: { on: dayAt(-1) }, boardApprovedOn: { on: dayAt(6), planned: true } },
         match: { list: [{ code: 'M34', key: 'M34', text: 'The contract closing has passed.', values: { ccOn: dayAt(-3) }, fixAt: 'Asana', who: [], since: dayAt(-2) }], dismissed: {} } });
       return R;
     };
@@ -2183,7 +2183,7 @@ function part(n) {
 
     /* more than 4 lines: the rest sit behind a button */
     const RF = RK();
-    for (let i = 1; i <= 9; i++) RF.properties.push({ id: 'n' + i, slug: i + '-many-st', label: 'm', kind: 'sale', market: 'NYC', stage: 'Live', stage_source: 'Asana', version: 1, core: { address: i + ' Many St' }, de_listing_id: '98' + i, folder_state: 'linked', drive_folder: 'm' + i, milestones: { boardInterviewOn: { on: dayAt(i), planned: true } } });
+    for (let i = 1; i <= 9; i++) RF.properties.push({ id: 'n' + i, slug: i + '-many-st', label: 'm', kind: 'sale', market: 'NYC', stage: 'In contract', stage_source: 'Asana', version: 1, core: { address: i + ' Many St' }, de_listing_id: '98' + i, folder_state: 'linked', drive_folder: 'm' + i, milestones: { boardInterviewOn: { on: dayAt(i), planned: true } } });
     tk = await open(browser, { rows: RF });
     const nAll = await tk.page.$$eval('#up .ln', e => e.length), vis = () => tk.page.$$eval('#up .ln', els => els.filter(e => e.offsetParent !== null).length);
     check('Next two weeks: more than 4 lines fold behind a button that says how many more', [nAll > 4, await vis(), await text(tk.page, '#up .ov-more')], [true, 4, 'Show ' + (nAll - 4) + ' more']);

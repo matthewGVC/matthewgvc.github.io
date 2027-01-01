@@ -2813,7 +2813,7 @@ function part(n) {
   check('showings: an agent gets it on their own dates alone where somebody else is confirmed', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: ['elyse-gutman'] }),
     ['KC - Showing - next']);
   check('showings: and on all of them while Asana suggests them and nobody is confirmed (0093)', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: [] }),
-    ['KC - Showing - next', 'GK: Showing - past [DE - John]']);
+    ['KC - Showing - next', 'GK: Showing - past [Elliman - John]']);
   check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
   check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);
@@ -2914,8 +2914,9 @@ function part(n) {
     await t.ctx.close();
     // Matt's computer is off: shut, with the reason beside it, and a press the page didn't draw asks for nothing (it would be made days later)
     { const ago = m => [{ kind: 'start-listing', checked_at: new Date(Date.now() - m * 6e4).toISOString(), ok: true, detail: 'on:NYC' }], gone = async (m, press) => { const R = rowsFor(); R.sync_state = ago(m); t = await open(browser, { path: FOLD, rows: R }); await settle(t.page);
+        const shut = await t.page.$eval('#fmkGo', b => b.disabled);   // as drawn: the press below opens it by hand
         if (press) await t.page.evaluate(() => { const g = document.getElementById('fmkGo'); g.disabled = false; g.click(); }); await settle(t.page);
-        const r = [await t.page.$eval('#fmkGo', b => [b.disabled, b.getAttribute('aria-describedby')]), await t.page.$eval('#fmkAway', e => e.textContent).catch(() => null), t.writes.filter(w => /folder_requests/.test(w)).length, t.errors]; await t.ctx.close(); return r; };
+        const r = [[shut, await t.page.$eval('#fmkGo', b => b.getAttribute('aria-describedby'))], await t.page.$eval('#fmkAway', e => e.textContent).catch(() => null), t.writes.filter(w => /folder_requests/.test(w)).length, t.errors]; await t.ctx.close(); return r; };
       check('folder: with the computer quiet for 20 minutes the button is shut and says why', await gone(20, true), [[true, 'fmkAway'], 'Matt\'s computer hasn\'t checked in, so a folder can\'t be made right now. Reload this page in a few minutes.', 0, []]);
       check('folder: heard from five minutes ago, it is open', await gone(5), [[false, null], null, 0, []]); }
     // the building's own folder, spelled another way: the path shown is the one the desktop uses
@@ -3184,10 +3185,10 @@ function part(n) {
     check('More, owner, links still to make: the first due is the one in the row', await rowLinks(p), [['link', 'Link Google Drive']]);
     check('More, owner: the other links and Restore are in the menu', [await moreOf(p), await text(p, '#linkDe'), await text(p, '#archive')], [['linkAsana', 'linkDe', 'seEdit', 'archive'], 'Link Elliman', 'Restore']);
     await t.ctx.close();
-    for (const [who, me, say] of [['owner', OWNER, "Link the job's Drive folder to see its photos."], ['ops', OPS, 'No photos to show until its Drive folder is linked.'], ['an agent', AGENT, 'No photos to show until its Drive folder is linked.']]) {
+    for (const [who, me, say] of [['owner', OWNER, "Link the job's Drive folder to see its photos."], ['ops', OPS, 'No photos to show until its Drive folder is linked.'], ['an agent', AGENT, null]]) {
       const none = rowsFor(); none.properties.filter(x => x.slug === '20-sample-ave-7b')[0].photo_order = ['Photos/5 Finals/a.jpg'];   // picked before its folder was unlinked, so the row opens
       t = await seen(me, none, '/workspace/job/?listing=20-sample-ave-7b');
-      check('photos with no folder, ' + who + ': told to link it only when they can', await t.page.$eval('#phBody', e => e.textContent.trim()), say);
+      check('photos with no folder, ' + who + ': told to link it only when they can', await t.page.$eval('#phBody', e => e.textContent.trim()).catch(() => null), say);
       await t.ctx.close();
     }
     t = await seen(OPS); p = t.page;
@@ -3280,7 +3281,7 @@ function part(n) {
     /* --- 4. every date of the deal, and what is next --- */
     const DAYS = [ymd(NOW - 100 * 864e5), ymd(NOW - 40 * 864e5), ymd(NOW), ymd(NOW + 6 * 864e5), ymd(NOW + 40 * 864e5)];
     const withDates = () => { const x = rowsFor();   // deliberately out of order in the row; the page sorts by day
-      x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; return x; };
+      x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; x.properties[0].asana = Object.assign({}, x.properties[0].asana, { statusSince: DAYS[0] }); return x; };   // its offer came after it was listed, so the days are this deal's
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
       t = await seen(who, withDates()); p = t.page;
       check('dates, ' + label + ': the stages card is headed by where the deal is', /^Live( since [A-Z][a-z]{2} \d+(, \d{4})?)?$/.test(await text(p, '#stagesCard h2')), true);
@@ -4016,7 +4017,7 @@ function part(n) {
             await x.ctx.close();
           }
           return out;
-        })(), [[0, 3, 0], [0, 1, 0], [0, 3, 0]]);
+        })(), [[0, 4, 0], [0, 1, 0], [0, 3, 0]]);   // the New Jersey one has no folder: its folder form asks when the computer was last heard from
       check('stage ask: by the switch: no row, "off", not ok, another word ("on+deals" included), or an old row that never allowed it means no control; a row that says on but is over 15 minutes old draws it shut (below); 10 minutes old is still on',
         [await drawn({ sw: null }), await drawn({ sw: SW('off') }), await drawn({ sw: SW('on', { ok: false }) }), await drawn({ sw: SW('ON') }), await drawn({ sw: SW('on', { checked_at: iso(real - 16 * 60e3) }) }),
           await drawn({ sw: SW('on+deals', { checked_at: iso(real - 16 * 60e3) }) }), await drawn({ sw: SW('on+deals') }), await drawn({ sw: SW('on', { checked_at: iso(Date.now() - 10 * 60e3) }) })], [0, 0, 0, 0, 1, 0, 0, 1]);
@@ -4937,7 +4938,7 @@ function part(n) {
       delete own.core.facts.zip.bySource.DE;
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
         [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]);
-      { const x = await see({ sw: null, writes: [wr('waiting', { zip: { from: '10002', to: '10001' } })], prop: own }); const r = [!!(await x.page.$('[data-fact="zip"] [data-sending]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close();
+      { const x = await see({ sw: null, writes: [wr('waiting', { zip: { from: '10002', to: '10001' } })], prop: own }, { init: () => { window.__datesPollMs = 700; } }); const r = [!!(await x.page.$('[data-fact="zip"] [data-sending]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close();
         check('facts: the same while the Errors page\'s own fix is being sent', r, [true, false]); } }
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
     { const x = await see(null); await x.page.setViewportSize({ width: 390, height: 700 });
@@ -6038,6 +6039,7 @@ function part(n) {
     const line = async (o, w) => { const x = await go(Object.assign({ writes: [w] }, o)), r = [await text(x.page, '#stageLine'), await n(x.page, '#stageRetry'), await n(x.page, '#stageAskBtn')]; if (x.errors.length) r.push(x.errors); await x.ctx.close(); return r; };
     check('forward: only the date landed: it says so, never "Nothing changed", and can be tried again', await line({ stage: 'Live' }, wr('offer-in', 'failed', { error: 'the date was saved, but the listing was not moved' })), ['The date was saved in Asana, but the listing was not moved. Try again', 1, 1]);
     check('forward: the date landed and the move has no answer: both are said', await line({ stage: 'Live', dates: { acceptedOfferOn: day(3) } }, wr('offer-in', 'failed', { error: 'the date was saved, then Asana did not answer. Check Asana' })), ['The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again. Try again', 1, 1]);
+    check('forward: the date has no answer: nothing says it failed, or that it was saved', await line({ stage: 'Live', dates: { acceptedOfferOn: day(3) } }, wr('offer-in', 'failed', { error: 'Asana did not answer when the date was sent. Check Asana' })), ['We can\'t tell if Asana took the date, so the listing was not moved from here. Check Asana before trying again. Try again', 1, 1]);
     check('forward: the date has changed again since, so Try again could only be refused: not offered', await line({ stage: 'Live', dates: { acceptedOfferOn: day(9) } }, wr('offer-in', 'failed', { error: 'Asana is busy. Try again in a few minutes' })), ['Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 0, 1]);
     const OFFER = FX.label('acceptedOfferOn', 'sale').toLowerCase() + ' date';
     check('forward: a newer date in Asana is named, with no Try again', [await line({ stage: 'Live', dates: { acceptedOfferOn: day(8) } }, wr('offer-in', 'failed', { error: 'Asana has a different date for this now', seen: { acceptedOfferOn: day(8) } })), (await line({ stage: 'Live' }, wr('offer-in', 'failed', { error: 'Asana has a different date for this now', seen: { acceptedOfferOn: null } })))[0]],

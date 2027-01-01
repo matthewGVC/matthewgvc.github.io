@@ -705,10 +705,11 @@
       if (global.history.state && global.history.state.track) return;   // the track record puts itself back: its list may have been narrowed by a search it doesn't keep (deals-page.js)
       at = +all()[here] || null;
       if (at === null) return;
-      var end = Date.now() + 8000, stops = ['wheel', 'touchstart', 'keydown', 'mousedown'];
+      var end = Date.now() + 8000, held = 0, stops = ['wheel', 'touchstart', 'keydown', 'mousedown'];
       function stop() { at = null; clearInterval(timer); stops.forEach(function (n) { global.removeEventListener(n, stop, true); }); }
       var timer = setInterval(function () {
-        if (!doc.querySelector('main .skel, main [aria-busy="true"]') && doc.documentElement.scrollHeight - global.innerHeight >= at - 2) { global.scrollTo({ top: at, behavior: 'instant' }); stop(); } else if (Date.now() > end) stop();
+        if (!doc.querySelector('main .skel, main [aria-busy="true"]') && doc.documentElement.scrollHeight - global.innerHeight >= at - 2) { if (Math.abs(global.scrollY - at) > 1) { global.scrollTo({ top: at, behavior: 'instant' }); held = 0; } else if (++held >= 10) stop(); }
+        if (Date.now() > end) stop();   // held for a second: a line drawn late above it, or the fonts, would move it
       }, 100);
       stops.forEach(function (n) { global.addEventListener(n, stop, true); });
     })();

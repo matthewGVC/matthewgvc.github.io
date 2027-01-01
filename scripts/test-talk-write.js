@@ -222,7 +222,7 @@ const C = o => Object.assign({ kind: 'comment' }, o);
     await passes('taking it off adds nobody', { followers: 50, row: { value: { from: '11', to: null } } });
   }
   for (const how of ['network', 500]) await passes('no clear answer (' + how + '), but it landed', { put: (a, b) => { a.give(TASK, b.assignee); return how; } });
-  check('no clear answer, and it did not land', (await go({ put: () => 500 })).is, ['failed', S.unsaved, 1]);
+  check('a server error and it is not there yet: it may still land, so never "did not save it"', [(await go({ put: () => 500 })).is, (await go({ put: () => 'network' })).is], Array(2).fill(['failed', S.maybe, 1]));
   check('an answer that says nothing is read back', (await go({ put: () => 'nothing' })).is, ['failed', S.unsaved, 1]);
   check('an answer that says nothing is not "nobody"', (await go({ put: () => 'nothing', row: { value: { from: '11', to: null } } })).is, ['failed', S.unsaved, 1]);
   check('somebody else is there afterwards', (await go({ put: a => { a.give(TASK, '44'); return 500; } })).is, ['failed', S.maybe, 1]);

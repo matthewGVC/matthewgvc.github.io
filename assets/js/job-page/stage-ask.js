@@ -157,6 +157,7 @@
   var MAYBE = 'Asana did not answer. Check Asana';              // a move that may have landed (STAGE_SAY.awayMaybe)
   var ONLYDATE = 'the date was saved, but the listing was not moved';   // a forward move's date landed and its move did not (STAGE_SAY.dateOnly)
   var DATEMAYBE = 'the date was saved, then Asana did not answer. Check Asana';   // the same, and its move may have landed (STAGE_SAY.dateAway)
+  var DATELOST = 'Asana did not answer when the date was sent. Check Asana';   // the date may have landed, and the move was never sent (STAGE_SAY.dateMaybe)
   var NEWER = 'Asana has a different date for this now';                 // (STAGE_SAY.dateNewer; the row's `seen` says which)
   var BOTH = 'It\'s for sale and for rent. If this is the rental, ';   // then the link: Asana keeps one task for both, as a sale
   var UNSURE = / Check Asana$/;
@@ -292,6 +293,7 @@
     if (raw === NOTGRAVE) return 'It is not in Asana\'s Graveyard any more. Nothing changed. Check where it is in Asana.';
     if (raw === ONLYDATE) return 'The date was saved in Asana, but the listing was not moved.';
     if (raw === DATEMAYBE) return 'The date was saved in Asana, but the move may or may not have happened. Check Asana before trying again.';
+    if (raw === DATELOST) return 'We can\'t tell if Asana took the date, so the listing was not moved from here. Check Asana before trying again.';
     if (newer(w)) { var s = w.seen || {}, k = Object.keys(s)[0], d = k && global.GVC_ASANA_FIX.label(k, st.row && st.row.kind); return 'Asana\'s ' + (d ? d.toLowerCase() + ' date' : 'date') + (k && s[k] ? ' is ' + dayOf(s[k]) : ' is blank') + ', not what the page showed. Nothing changed.'; }
     if (raw === MAYBE) return 'Asana did not answer, so the move may or may not have happened. Check Asana before trying again.';
     var t = global.GVC_WORDS ? global.GVC_WORDS.plain(raw) : raw;

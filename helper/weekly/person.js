@@ -255,7 +255,9 @@ async function build(rows, who, o) {
   add(Object.assign({ key: 'since', title: 'Last 7 days' }, cut(rowsOf.map(r => r.items.length > 1 ? { name: r.name, items: r.items } : r.one))));
 
   /* what they have: an agent's jobs not named above, an ops manager's by stage */
-  soon.forEach(x => { if (x.id) named[x.id] = true; });
+  // a development with a late step isn't named by its coming one: an agent reads that it is late only in their own list
+  const behind = {}; live.forEach(j => { if (j.type === 'development' && j.next && j.next.overdue) behind[j.id] = true; });
+  soon.forEach(x => { if (x.id && !behind[x.id]) named[x.id] = true; });
   const stage = j => plain(j.phase || j.stage), dayOf = (j, k) => { const d = (j.dates || []).filter(x => x.key === k)[0]; return d && d.on; }, told = j => ((news[j.id] || {}).says || []).join(' ');
   const status = j => {
     if (j.type === 'development') return listOn(j) || (j.next ? (j.next.overdue ? 'past due: ' : 'next: ') + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');

@@ -672,8 +672,9 @@ function moveDate(w, move, x, taskGid) {
       let again;
       try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the date was sent', STAGE_SAY.dateMaybe); }
       if (!has(again)) {
+        if (lost) throw stop('Asana did not answer after the date was sent, and the date is not there', STAGE_SAY.dateMaybe);   // it may still land
         const f = fieldOf(again);
-        throw !lost && f && sameIn(f, valueOf(f), from) ? stop('Asana did not save the date', STAGE_SAY.no) : stop('Asana holds another date after it was sent', STAGE_SAY.dateMaybe);
+        throw f && sameIn(f, valueOf(f), from) ? stop('Asana did not save the date', STAGE_SAY.no) : stop('Asana holds another date after it was sent', STAGE_SAY.dateMaybe);
       }
     }
     d.owed = null; d.landed = true;

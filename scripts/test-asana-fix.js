@@ -206,7 +206,10 @@ check('Look again waits for every date it named', [FX.caughtUp(newer, held), FX.
 check('refused, and nothing was changed', line([w({ status: 'failed', error: FX.SAY.busy })]), ['failed', 'Asana could not be updated: Asana is busy. Try again in a few minutes. Nothing changed.', 'look']);
 check('nobody knows', line([w({ status: 'failed', error: FX.SAY.maybe })]), ['unsure', 'Asana did not answer. Check Asana before trying again.', null]);
 { const r = w({ status: 'failed', error: FX.SAY.maybe }), now_ = {}; Object.keys(r.value).forEach(k => { now_[k] = r.value[k].to; });
-  check('nobody knew, and it landed after all: the line goes', [FX.lineOf([r], now_, 'sale', Date.now()), FX.lineOf([Object.assign({}, r, { error: FX.SAY.unsure })], now_, 'sale', Date.now())], [null, null]); }
+  check('nobody knew, and it landed after all: the line goes', [FX.lineOf([r], now_, 'sale', Date.now()), FX.lineOf([Object.assign({}, r, { error: FX.SAY.unsure })], now_, 'sale', Date.now())], [null, null]);
+  // D1 to D2 landed, our copy still says D1, and D2 back to D1 got no answer: our copy matches what was asked and proves nothing
+  const k = Object.keys(r.value)[0], D1 = held[k] === undefined ? null : held[k], first = w({ status: 'done', done_at: mins(1) }, { [k]: { from: D1, to: '2027-09-09' } }), back = w({ status: 'failed', error: FX.SAY.maybe }, { [k]: { from: '2027-09-09', to: D1 } });
+  check('unanswered, and our copy may be from before the last save: the line stays until ten minutes have passed', [(line([back, first]) || [])[0], line([back, Object.assign({}, first, { done_at: mins(11) })])], ['unsure', null]); }
 check('failed as too old', line([w({ status: 'failed', error: FX.SAY.old })]), ['old', 'It waited too long, so nothing was sent.', 'look']);
 check('still waiting after ten minutes: the page says it itself', line([w({ asked_at: mins(11) })]), ['old', 'It waited too long, so nothing was sent.', 'look']);
 // nothing is ever sent again by itself: every failure leads to the form

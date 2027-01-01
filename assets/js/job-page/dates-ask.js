@@ -12,7 +12,8 @@
    date may be and every sentence are assets/js/asana-fix.js.
 
    The link is drawn only when the listing fits (GVC_ASANA_FIX.fits), the person may change it (GVC_SEES 'fixInAsana' and mayEdit) and the
-   switch row (sync_state, kind 'fix-write') says this market is on. Under View as it is drawn disabled, "Preview only", and
+   switch row (sync_state, kind 'fix-write') says this market is on, as it stood when the page read it. While the desktop app has gone quiet it is
+   drawn disabled, and a line says why. Under View as it is drawn disabled, "Preview only", and
    nothing is ever sent. Everyone who can open the page sees the new date itself; nobody else gets the link or the status line.
 
    The form is one <dialog>: on a phone (640px and under) a sheet from the bottom, opened as a modal; wider, a panel under the link that
@@ -30,7 +31,7 @@
   var again = null;   // "Look again" across the page's own reload: { id, row, since, late, ready }
   var out = null;     // a change on its way, across the page's own reload: { id, set, seen, mine, why }; why: it was refused, and the form that says so isn't open yet
   var st = fresh(null);
-  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, rows: [], read: false, seen: {}, mine: {}, draft: null, busy: false, timer: null, since: 0 }; }
+  function fresh(row) { return { row: row, ctx: null, added: null, sw: null, at: 0, rows: [], read: false, seen: {}, mine: {}, draft: null, busy: false, timer: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -47,10 +48,9 @@
   function seenNow(ctx) { return Object.assign(held(ctx), laid(ctx)); }
   /* the form's dates: the ones this kind of deal has and this task has a field for */
   function keys(ctx) { var h = held(ctx); return FX().formKeys(kind(ctx)).filter(function (k) { return h[k] !== undefined; }); }
-  function canAsk(ctx) {
-    var l = line(ctx);
-    return may(ctx) && FX().isOn(st.sw, ctx.row.market, Date.now()) && keys(ctx).length > 0 && !(l && l.kind === 'waiting');
-  }
+  function canAsk(ctx) { return free(ctx) && FX().isOn(st.sw, ctx.row.market, st.at); }
+  function away(ctx) { return free(ctx) && FX().isAway(st.sw, ctx.row.market, st.at); }
+  function free(ctx) { var l = line(ctx); return may(ctx) && keys(ctx).length > 0 && !(l && l.kind === 'waiting'); }
 
   /* ---------- the list ---------- */
   function datesOf(ctx) {
@@ -84,7 +84,7 @@
         : '<p class="sa-line" id="datesLine" data-state="reading" tabindex="-1">' + esc(FX().CLOSED_WORDS.reading) + '</p>';
     }
     if (!l) return '';
-    var off = preview(ctx) || st.busy ? ' disabled' : '', on = FX().isOn(st.sw, ctx.row.market, Date.now());
+    var off = preview(ctx) || st.busy ? ' disabled' : '', on = FX().isOn(st.sw, ctx.row.market, st.at);
     // only where the form has a box for it: a zip or an Elliman link is put right on its Errors line, not here
     var c = FX().changes(l.row.value), here = keys(ctx).some(function (k) { return k in c; });
     var act = l.act && on && here ? ' <button class="linkb" type="button" id="datesAct"' + off + '>Look again</button>' +
@@ -93,8 +93,10 @@
       esc(l.text).replace('Check Asana', asanaLink(ctx, 'Check Asana')) + act + '</p>';
   }
   function controlHtml(ctx) {
-    if (!canAsk(ctx)) return '';
+    var gone = away(ctx);
+    if (!gone && !canAsk(ctx)) return '';
     var word = datesOf(ctx).length ? 'Change the dates' : 'Add the dates';
+    if (gone) return '<button class="sa-trig" type="button" id="datesBtn" disabled aria-describedby="datesAway">' + word + '</button><p class="sa-line sa-quiet" id="datesAway">' + ctx.esc(FX().awaySays('the dates')) + '</p>';
     return preview(ctx) ? '<button class="sa-trig" type="button" id="datesBtn" disabled>' + word + '</button> <span class="sa-pre">Preview only</span>'
       : '<button class="sa-trig" type="button" id="datesBtn" aria-haspopup="dialog" aria-expanded="false">' + word + '</button><dialog class="sa-sheet da-sheet" id="datesSheet"></dialog>';
   }
@@ -313,7 +315,7 @@
   function readSwitch() {
     var mine = st;
     return call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail')
-      .then(function (rows) { if (st === mine) st.sw = (rows || [])[0] || null; }, function () { /* unreadable: no link */ });
+      .then(function (rows) { if (st === mine) { st.sw = (rows || [])[0] || null; st.at = Date.now(); } }, function () { /* unreadable: no link */ });
   }
 
   JP.datesAsk = {

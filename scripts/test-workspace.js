@@ -2998,6 +2998,10 @@ function part(n) {
     t = await see({ list: NONE });
     check('fix here: no button on the lines it can\'t answer', [await has(t.page, '[data-here]'), await has(t.page, '#groups .mline') > 10], [0, true]); await t.ctx.close();
     const n = async (o, extra) => { const x = await see(Object.assign({}, M9, o), extra); const v = await has(x.page, '[data-here]') + (await has(x.page, '.fxs')); await x.ctx.close(); return v; };
+    check('fix here, the app gone quiet: one line at the top says why, and the line keeps Fix in Asana; no such line with the switch on or off, or for marketing', await (async () => {
+      const q = async o => { const x = await see(Object.assign({ list: [L('M9', { expires: plus(-3) })], days: { exclusiveOn: '2026-01-05', exclusiveExpiresOn: plus(-3) } }, o)); const r = [await visible(x.page, '#awayNote') ? await text(x.page, '#awayNote') : null, await has(x.page, '[data-here]'), /Fix in Asana/.test(await text(x.page, li('M9')))]; if (process.env.SHOTS && o.sw) await x.page.screenshot({ path: process.env.SHOTS + '/away-errors.png' }); const e = x.errors.slice(); await x.ctx.close(); return e.length ? e : r; }, OLD = iso(real - 16 * 60e3);
+      return [await q({ sw: { checked_at: OLD } }), (await q({}))[0], (await q({ sw: { detail: 'off', checked_at: OLD } }))[0], (await q({ who: MKT, sw: { checked_at: OLD } }))[0]]; })(),
+      [['Matt\'s computer hasn\'t checked in, so dates and zips can\'t be fixed from here right now. Reload this page in a few minutes, or use Fix in Asana.', 0, true], null, null, null]);
     check('fix here: an ops manager in their market has it; marketing, off, unsaid, stale and another market do not',
       [await n({ who: OPS }), await n({ who: MKT }), await n({ sw: { detail: 'off' } }), await n({ sw: null }), await n({ sw: { checked_at: iso(real - 16 * 60e3) } }), await n({ sw: { detail: 'on:NJ' } })], [1, 0, 0, 0, 0, 0]);
     check('fix here: not on a home still under its development', await n({ prop: { dev_project_id: 'd9', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } }), 0);

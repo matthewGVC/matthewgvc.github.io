@@ -11,7 +11,8 @@
      GVC_ERRORS_FIX.after()        after the lines are drawn: watches what is on its way, and opens a form "Look again" waited for
 
    Drawn only for a person who may change that listing (GVC_SEES 'fixInAsana' and mayEdit), on a listing that fits, while the switch says its
-   market is on; the status line stays for them when it is off. Under View as the button is disabled, "Preview only", and a forced click sends nothing.
+   market is on; the status line stays for them when it is off. While the desktop app has gone quiet the line has
+   Fix in Asana instead, as it does with the switch off, and the page says why once, at the top (awayNote, #awayNote). Under View as the button is disabled, "Preview only", and a forced click sends nothing.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -33,7 +34,7 @@
     var at = Date.now(), all = (C.rows || []).filter(function (w) { return w.property_id === row.id; }).map(function (w) { return FX().asFix(w, at); }).filter(Boolean);
     var mine = all.filter(function (w) { return Object.keys(FX().changes(w.value)).some(function (k) { return keys[k]; }); });   // the line's own; `all` are the listing's
     var held = FX().stored(row);
-    return { row: row, offer: offer, rows: mine, all: all, held: held, on: FX().isOn(C.sw, row.market, Date.now()), line: FX().lineOf(mine, held, row.kind, Date.now()) };
+    return { row: row, offer: offer, rows: mine, all: all, held: held, on: FX().isOn(C.sw, row.market, C.at), away: FX().isAway(C.sw, row.market, C.at), line: FX().lineOf(mine, held, row.kind, Date.now()) };
   }
   function looking(it) { return again && again.line === keyOf(it) ? again : null; }
 
@@ -53,7 +54,8 @@
     var a = about(it), none = { btn: '', form: '', status: '' };
     if (!a) return none;
     kinds[keyOf(it)] = { it: it, kind: a.line && a.line.kind };
-    var free = a.on && !(a.line && (a.line.kind === 'waiting' || a.line.kind === 'done')), pre = C.me && C.me.preview;
+    var open = !(a.line && (a.line.kind === 'waiting' || a.line.kind === 'done')), free = a.on && open, pre = C.me && C.me.preview;
+    if (a.away && open) C.gone = true;
     return { status: statusHtml(it, a),
       btn: !free ? '' : pre ? '<button class="b sm" type="button" data-here disabled>Fix it here</button><span class="pre">Preview only</span>' : '<button class="b sm" type="button" data-here aria-expanded="false">Fix it here</button>',
       form: free && !pre ? '<div class="fxf" hidden></div>' : '' };
@@ -201,7 +203,9 @@
   global.GVC_ERRORS_FIX = {
     read: read,
     readSwitch: function () { return global.GVC_PROPS.call('/rest/v1/sync_state?kind=eq.fix-write&select=kind,checked_at,ok,detail').then(function (r) { return (r || [])[0] || null; }, function () { return null; }); },
-    set: function (ctx) { C = ctx; kinds = {}; },
+    set: function (ctx) { C = ctx; C.at = Date.now(); kinds = {}; },   // the switch is judged as it stood when the page read it
+    /* why no line has Fix it here, when it is only that the desktop app has gone quiet; '' otherwise */
+    awayNote: function () { return C && C.gone ? 'Matt\'s computer hasn\'t checked in, so dates and zips can\'t be fixed from here right now. Reload this page in a few minutes, or use Fix in Asana.' : ''; },
     parts: parts, click: click, busy: function () { return busy; },
     brief: function (it) {
       var row = it.id && C && C.rowOf(it.id), m = row && ((row.match || {}).list || []).filter(function (x) { return (x.key || x.code) === it.key; })[0];

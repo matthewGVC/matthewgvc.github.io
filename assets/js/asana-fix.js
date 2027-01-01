@@ -17,7 +17,8 @@
      underDev(row)          a development's home that is not listed yet
      fitsStatus(row)        may its blank Listing Status be filled in: only while its task sits in Asana's TJ New Dev, a home still under its development too
      fits(row)              may this listing be edited at all (not who may: that is GVC_SEES 'fixInAsana' and the market)
-     isOn(sw, market, now)  the sync_state row of kind 'fix-write' allows this market and was checked in the last 15 minutes
+     isOn(sw, market, now)  the sync_state row of kind 'fix-write' allows this market and was checked in the last 15 minutes (`now`: when the page read it)
+     isAway(sw, market, now), awaySays(what)   it is switched on, but the desktop app has gone quiet; the line that says so beside a button drawn disabled
      stored(row)            { key: value or null } as the workspace last read Asana; a field the task lacks is absent
      refuse(set, row, today, saved) → '' or the one sentence that says why { key: new value } can't be saved; saved: { key: value } what our
                             own saves put there and the workspace has not read back yet (overlay's), for the exclusive's other date
@@ -124,6 +125,9 @@
     var m = sw && sw.ok === true && /^on:([A-Z,]+)$/.exec(String(sw.detail || '')), at = sw ? Date.parse(sw.checked_at) : NaN;
     return !!m && !!market && m[1].split(',').indexOf(market) !== -1 && !isNaN(at) && now - at < FRESH_MS;
   }
+  /* switched on for this market, but the desktop app had not written the row for 15 minutes when the page read it (`now` is that moment) */
+  function isAway(sw, market, now) { return !!sw && isOn(sw, market, Date.parse(sw.checked_at)) && !isOn(sw, market, now); }
+  function awaySays(what) { return 'Matt\'s computer hasn\'t checked in, so ' + what + ' can\'t be changed from here right now. Reload this page in a few minutes, or change it in Asana.'; }
 
   function stored(row) {
     var f = (row && row.asana && row.asana.fields) || {}, out = {};
@@ -262,7 +266,7 @@
     wrong: 'something went wrong. Tell Matt'
   };
   var SAID = {
-    'switched off': 'This is switched off right now. Change it in Asana instead.',
+    'switched off': 'This can\'t be changed from here right now. Reload the page to see why, or change it in Asana.',
     'busy': 'Asana is being updated for this listing right now. Try again in a few minutes.',
     'too many': 'That is a lot of changes in an hour. Try again later, or change it in Asana.',
     'not your market': 'You can change dates on listings in your own market.',
@@ -372,6 +376,6 @@
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
-    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
+    has: has, asanaField: asanaField, label: label, formKeys: formKeys, words: words, show: shown, nyDay: nyDay, realDay: realDay, clearAsk: clearAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
     SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

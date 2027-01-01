@@ -168,6 +168,7 @@
   </div>
   <div id="gate" hidden></div>
   <p id="usageNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></p>
+  <div id="awayNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></div>
   <div id="stopNote" class="banner" role="status" style="margin-left:0;margin-right:0" hidden></div>
   <div id="board" hidden><div id="groups"></div><div id="showWrap"></div><div id="goneWrap"></div><div id="leadWrap"></div>
     <section class="card" id="key" aria-labelledby="key-h"><div class="card-h"><div><h2 id="key-h">What each check means</h2></div></div><ul id="keyList"></ul></section>
@@ -775,6 +776,7 @@
       fold('Developments', devWords || String(count(dev)), dev, !ownOnly || devMine > 0) +
       fold('Not linked to a listing', String(count(kind('loose'))), kind('loose'), false) + fold('Roster', String(count(kind('roster'))), kind('roster'), false) + fold('Our test listing', String(count(tests)), tests, false);
     if (EF) EF.after();
+    var gone = EF ? EF.awayNote() : ''; $('awayNote').textContent = gone; $('awayNote').hidden = !gone;
     // a reason half typed on one line stays through whatever is done on another
     $('groups').querySelectorAll('.mline').forEach(keepReason);
     $('groups').querySelectorAll('.eg').forEach(function (d) { if (d.querySelector('.fxf:not([hidden]), .dz:not([hidden])')) d.open = true; });

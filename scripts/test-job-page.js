@@ -3438,6 +3438,19 @@ function part(n) {
         ['None finished', ['Virtual Staged1', 'Raw1'], true, true, true]);
       await t.ctx.close();
 
+      // photos in Selects alone: the count under the row says how many, so the row never says there are none
+      for (const [who, label] of [[OWNER, 'owner'], [AGENT, 'an agent']]) {
+        const sel = rowsFor(); sel.properties[0].scan.pieces.photos = []; sel.properties[0].scan.health.counts.photos = { edited: 0, staged: 0, print: 0, web: 0, raw: 2, finals: 0, selects: 3, ps: 0, usable: 3 };
+        t = await seen(who, sel, LISTING, shut); p = t.page;
+        check('photos in Selects alone, ' + label + ': the row says so', await text(p, '#kitCard [data-kit="photos"] .ln-v'), 'Selects only');
+        if (who === OWNER) check('photos in Selects alone: and the line under it has the count', /3 finished photos in the folder/.test(await p.$eval('#phBody', e => e.textContent)), true);
+        check('photos in Selects alone: read live, the same; Finals, Edits or a loose photo beside them is not it', await p.evaluate(() => {
+          const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), only = (...c) => GVC_JP.photos.selectsOnly({ row: {} }, d('', [d('Photos', c)])), S = d('6 Selects', [f('1.jpg')]);
+          return [only(S), only(S, d('5 Finals', [f('1.jpg')])), only(S, d('2 Edits', [f('1.jpg')])), only(S, f('2.jpg')), only(d('5 Finals', [f('1.jpg')])), only()];
+        }), [true, false, false, false, false, false]);
+        await t.ctx.close();
+      }
+
       // a floorplan version written down, no file yet
       const rec = rowsFor(); rec.properties[0].scan.pieces.floorplan = [];
       t = await seen(OPS, rec, LISTING, shut); p = t.page;

@@ -13,9 +13,9 @@
   var PLACE = '400 E59 - 3H';
   var api = {
     RULES: [
-      'The title is: your initials, " - Showing - ", the other agent\'s name, and their firm in brackets.',
+      'The title is: your initials, " - Showing - ", the other agent\'s name, and their firm in parentheses.',
       'Location is our place\'s name, written as the workspace shows it, so the showing finds its listing.',
-      'A cancelled showing keeps its title, with CANCELED in front of it.',
+      'A canceled showing keeps its title, with CANCELED in front of it.',
       'Older events don\'t need renaming. The workspace only reads the calendar, and it never changes one.'
     ],
     EXAMPLES: [{ name: 'KC - Showing - Jane Smith (Compass)', where: PLACE }, { name: 'CANCELED KC - Showing - Jane Smith (Compass)', where: PLACE }]

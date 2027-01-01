@@ -37,7 +37,7 @@
 
   /* the rules every place shares, as short sentences (spec 1B, 1C, decisions 17, 23, 75) */
   var COMMON = [
-    'Never in the name: the town, a zip code, "Apt." or "Unit", or a neighbourhood tag.',
+    'Never in the name: the town, a zip code, "Apt." or "Unit", or a neighborhood tag.',
     'A combined unit is written as one (18/19E, 10BCD). In a folder name the / becomes a space (18 19E).',
     'Empty folders aren\'t required. A new place starts with Photos/1 Raw and Floorplan, and the rest are made when first needed.',
     'Photos: the workspace shows the ones in Selects (the short list). If Selects is empty it shows Finals, and if that is empty too, Edits.',

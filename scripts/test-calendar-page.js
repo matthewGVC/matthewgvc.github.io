@@ -576,8 +576,8 @@ function part(n) {
   {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
-    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier',
-      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox']);
+    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier, how to write a showing',
+      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox', 'howBox']);
     check('the first part\'s heading', await text(p, '#shows-h'), 'Showings and open houses');
     check('the first part holds only showings, buyer-side showings and open houses, day by day', await inDays(p), ['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing']);
     check('rows in the first part keep their kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Buyer-side showing', 'Open house', 'Showing']);

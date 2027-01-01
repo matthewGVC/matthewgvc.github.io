@@ -834,6 +834,22 @@ async function marketOfRow(db, w) {
   return (p && p.market) || null;
 }
 
+/* may whoever asked still ask, now that it is about to be sent? On the team today, in a role and a market that may: the rule the database asked when
+   it was pressed (may_tick, may_ask_folder_for; helper/dev-asks.js asks the same). `who`: { name } for a change, { user_id } for a folder request.
+   (The app itself asks for some folders: helper/scan.js, role 'helper'.) A read that fails throws: the row is left as it was, for the next run */
+async function stillMay(db, who, market) {
+  const m = await db.select('members', Object.assign({ active: true }, who), 'role,market,markets');
+  if ((m || []).some(x => ['owner', 'admin', 'helper'].indexOf(x.role) !== -1)) return true;
+  const ops = (m || []).filter(x => x.role === 'ops'), at = ops.length ? (typeof market === 'function' ? await market() : market) : null;   // the market is read for an ops manager only
+  return !!at && ops.some(x => ((x.markets || []).length ? x.markets : [x.market]).indexOf(at) !== -1);
+}
+/* the market a waiting change is in: its listing's, else its development's */
+async function marketAsked(db, w) {
+  if (w.property_id || !w.dev_project_id) return marketOfRow(db, w);
+  const d = ((await db.select('dev_projects', { id: w.dev_project_id }, 'id,market', { limit: 1 })) || [])[0];
+  return (d && d.market) || null;
+}
+
 /* no edit is waiting or half-done; a read that fails says nothing, so the run goes on as usual */
 async function nothingOpen(db) {
   try { const r = await db.select('asana_writes', {}, 'id,status', { limit: 1, where: ['status=in.(waiting,working)'] }); return Array.isArray(r) && !r.length; } catch (e) { return false; }
@@ -891,6 +907,15 @@ async function writeWaiting(o) {
   };
   for (const w of rows) {
     if (ours(w) && !(await mayGo(w))) continue;
+    if (w.asked_by) {
+      let may; try { may = await stillMay(db, { name: w.asked_by }, () => marketAsked(db, w)); } catch (e) { continue; }   // couldn't be read: it waits for the next run
+      if (!may) {
+        const no = { status: 'failed', done_at: now(), error: FIX_SAY.person };
+        const hit = await db.update('asana_writes', { id: w.id, status: 'waiting' }, no).catch(() => []);
+        if (hit && hit.length) { failed++; (o.log || console.log)('A change was not sent: whoever asked for it is no longer on the team, or no longer works in that market'); }
+        continue;
+      }
+    }
     const tells = await askingFor(w);
     const isStage = w.field === 'stage', isFix = w.field === FIX.FIELD;
     if (isFix) {
@@ -1694,7 +1719,7 @@ async function syncOneTask(o) {
   return { res: fin.v };
 }
 
-module.exports = { NT_PEOPLE, accountOf, writeWaiting, asanaCall, lastLook, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, sayStepSwitch, STEP_DAILY,
+module.exports = { stillMay, NT_PEOPLE, accountOf, writeWaiting, asanaCall, lastLook, valueFor, writeFolderStep, findFolderStep, folderCaller, FIELDS, writeStepRow, isStepTick, readStepSwitch, sayStepSwitch, STEP_DAILY,
   writeStage, prepOptions, keepWhy, clearWhy, sectionAddPath, isSectionMove, stageRecord, stageCaller, readStageSwitch, stageSwitchFile, stageWord, stageFor, queueFilter, plainReason, fullReason, STAGE_SAY, WORKSPACE_KEYS,
   readStartSwitch, startSwitchFile, startWord, sayStartSwitch, sayPitchSwitch, pitchOn, forwardWord, sayForwardSwitch,
   readFixSwitch, fixSwitchFile, fixReason, writeFixRow, proofStatus, FIX_SAY, FIX_DAILY, readCount, writeCount,

@@ -69,6 +69,7 @@ const LINK_MS = 3 * 60 * 1000;
 // a request 'working' longer than this was left by a helper that stopped: runAll takes it back
 const STUCK_MS = 10 * 60 * 1000;
 const OTHER_MARKET = 'This listing is in a different market from the one that was asked for. Reload the page and try again.';
+const NOT_NOW = 'Whoever asked for this can\'t start jobs in this market now. Nothing was made.';
 const DEV_MSG = 'Developments and their houses are made by hand.';
 // a task that is made but whose listing has not appeared: finishTasks fails it this long after it was claimed (the in-line phase is up to
 // 520 s of it, then one full 15-minute plain read (asana-events.js PLAIN_EVERY), a plain run and a margin)
@@ -743,6 +744,16 @@ function createMaker(o) {
     }
     let r;
     const mode = startMode(mine), pitch = mine.pitch === true;
+    // one whose task is made already is finished whoever asked; any other only while that person may still ask for it
+    if (!mine.task_gid) {
+      let may; try { may = !!mine.asked_by && await AW.stillMay(db, { user_id: mine.asked_by }, mine.market); } catch (e) { may = null; }
+      if (may !== true) {
+        const say = may === null ? 'Who asked for this couldn\'t be checked just now. Nothing was made. Try again in a minute.' : NOT_NOW;
+        log('folder request ' + mine.id + ': ' + say);
+        await failed(mine, say);
+        return { failed: mine.id, message: say };
+      }
+    }
     try {
       if (pitch && mode !== 'on') throw fail(mode === 'market' ? PITCH_NOT_ON : AW.START_SAY.pitchOff);   // never a folder in its place
       typedHome(mine);

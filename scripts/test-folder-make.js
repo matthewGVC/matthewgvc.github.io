@@ -125,9 +125,9 @@ function fakeDb(T, o) {
   return db;
 }
 
-const baseTables = () => ({ folder_requests: [], properties: [], places: [], buildings: [], changes: [] });
+const baseTables = () => ({ members: [{ user_id: 'u-ops', active: true, role: 'ops', market: 'NYC', markets: ['NYC', 'NJ', 'FL'] }], folder_requests: [], properties: [], places: [], buildings: [], changes: [] });
 let reqN = 0;
-const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
+const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null, asked_by: 'u-ops' }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
 
 function maker(root, T, o) {
   o = o || {};
@@ -1293,7 +1293,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('finishTasks: a listing there but no kept path: the request is put back to waiting with its task, to make the folder', [T4.folder_requests[0].status, T4.folder_requests[0].task_gid], ['waiting', 'gA']);
       // reclaim never takes back a listing waiting at task, however old; any other long-working request is taken back
       const T5 = tables(), w5 = MAKER(drive(), T5, asanaFake(), { maker: at('12:00') });
-      T5.folder_requests.push(base({ id: 'old-task' }), base({ id: 'old-folder', step: 'folder', task_gid: null, address: '9 Other St', started_at: '2026-12-20T09:00:00Z', asked_at: '2026-12-20T08:59:00Z' }));
+      T5.folder_requests.push(base({ id: 'old-task' }), base({ id: 'old-folder', asked_by: 'u-ops', step: 'folder', task_gid: null, address: '9 Other St', started_at: '2026-12-20T09:00:00Z', asked_at: '2026-12-20T08:59:00Z' }));
       await w5.m.runAll();
       check('reclaim: a listing at task is not taken back, however old; a long-working one at another step is taken back and worked', [T5.folder_requests.find(x => x.id === 'old-task').status, T5.folder_requests.find(x => x.id === 'old-folder').status], ['working', 'done']);
     }
@@ -1376,7 +1376,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     /* runAll takes back a request left working for more than 10 minutes (a helper that stopped mid-way), and leaves a fresh one alone */
     {
       const T5 = baseTables(), root5 = drive(), t0 = new Date('2026-12-12T12:00:00Z');
-      T5.folder_requests.push({ id: 'old', status: 'working', started_at: '2026-12-12T11:40:00Z', asked_at: '2026-12-12T11:39:00Z', market: 'FL', type: 'resale', address: '8 Late Dr', unit: null, town: null, property_id: null });
+      T5.folder_requests.push({ id: 'old', status: 'working', asked_by: 'u-ops', started_at: '2026-12-12T11:40:00Z', asked_at: '2026-12-12T11:39:00Z', market: 'FL', type: 'resale', address: '8 Late Dr', unit: null, town: null, property_id: null });
       T5.folder_requests.push({ id: 'fresh', status: 'working', started_at: '2026-12-12T11:55:00Z', asked_at: '2026-12-12T11:54:00Z', market: 'FL', type: 'resale', address: '9 Busy Dr', unit: null, town: null, property_id: null });
       const w5 = maker(root5, T5, { now: () => t0 });
       guard.on = true; const r5 = await w5.m.runAll(); guard.on = false;
@@ -1420,6 +1420,22 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('scan.js loaded first: the shared reads are functions', a.stdout.trim(), 'function,function,function,function');
     check('folder-make.js loaded first: the same', b.stdout.trim(), 'function,function,function,function');
     check('folder-make.js never pulls in scan.js or the AI', cp.spawnSync(process.execPath, ['-e', "require('./helper/folder-make.js');console.log(Object.keys(require.cache).some(k=>/helper[\\\\/](scan|folder-ai)\\.js$/.test(k)))"], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }).stdout.trim(), 'false');
+  }
+
+  // whoever asked has to be on the team, in that market, when it is made and not only when it was pressed
+  {
+    const was = { active: true, role: 'ops', market: 'NYC', markets: ['NYC'] }, out = [];
+    for (const [who, asker] of [[was], [{ active: false }], [{ role: 'agent' }], [{ markets: ['NJ'] }], [{ markets: [], market: 'NYC' }], [{ role: 'admin', markets: null, market: null }], [{ role: 'helper', markets: null, market: null }], [was, null]]) {
+      const T = baseTables(), root = drive(), before = tree(root); T.members = [Object.assign({ user_id: 'u-ops' }, was, who)];
+      const r = request(T, { market: 'NYC', address: '1 Test St', unit: '4A', asked_by: asker === undefined ? 'u-ops' : asker }); await maker(root, T).m.runOne();
+      out.push([r.status, newOnes(before, tree(root)).length > 0, r.status === 'failed' ? r.message : null]);
+    }
+    const OK = ['done', true, null], NO = ['failed', false, 'Whoever asked for this can\'t start jobs in this market now. Nothing was made.'];
+    check('who asked: off the team, in another role or another market by now: nothing is made and the page says why', out, [OK, NO, NO, NO, OK, OK, OK, NO]);
+    const T = baseTables(), root = drive(), before = tree(root), r = request(T, { market: 'NYC', address: '1 Test St', unit: '4A' }); delete T.members;
+    const w = maker(root, T), sel = w.db.select; w.db.select = async (t, ...x) => { if (t === 'members') throw new Error('away'); return sel.call(w.db, t, ...x); };
+    await w.m.runOne();
+    check('who asked: the team can\'t be read: nothing is made, and it can be tried again', [r.status, r.message, newOnes(before, tree(root)).length], ['failed', 'Who asked for this couldn\'t be checked just now. Nothing was made. Try again in a minute.', 0]);
   }
 
   if (failures.length) { console.log(pass + ' passed, ' + failures.length + ' failed\n'); failures.forEach(f => console.log('  FAIL ' + f)); process.exit(1); }

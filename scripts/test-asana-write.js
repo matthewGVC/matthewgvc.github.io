@@ -49,7 +49,9 @@ function fakeDb(rows, props) {
   const conflict = () => Object.assign(new Error('the row changed'), { name: 'ConflictError' });
   const ins = where => (where || []).map(w => { const m = /^([a-z_]+)=in\.\(([^)]*)\)$/.exec(w); if (!m) throw new Error('not a filter: ' + w); return [m[1], m[2].split(',')]; });
   const db = { log, rows, said, fixSaid, forwardSaid, reads, propLog, props: T.properties, conflicts: 0, failProps: false,
+    members: [{ active: true, role: 'owner' }],   // whoever asked, whatever their name; a test of who may ask puts its own here
     select: async (t, m, cols, o) => {
+      if (t === 'members') { if (!db.members) throw new Error('away'); return db.members.filter(x => x.active === m.active && (!x.name || x.name === m.name)); }
       reads.push([t, m, (o && o.where) || null]);
       const only = ins(o && o.where);
       const out = (T[t] || []).filter(r => Object.keys(m).every(k => r[k] === m[k]) && only.every(i => i[1].includes(r[i[0]])));
@@ -296,6 +298,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     { const asks = async (o, rows, json) => { const got = []; await run(stageAsana(o || {}), rows || [stageRow('lost')], json || '{"on":true}', { onSent: q => got.push([q.task_gid, q.field]) }); return got; };
       check('read back (follow-write.js): a stage move that landed, or may have, and one a person made first; never one refused before Asana was asked', [await asks(), await asks({ failAdd: 500 }), await asks({ status: '🔴 In Contract', section: '🔴 In Contract' }), await asks({}, [stageRow('lost', { task_gid: 'other' })])],
         [[['t9', 'stage']], [['t9', 'stage']], [['t9', 'stage']], []]); }
+    { const d = fakeDb([stageRow('lost')], props()), x = stageAsana({}); d.members = [{ name: 'Avery Sample', active: false, role: 'owner' }];
+      await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: x.fetch, home: home('{"on":true}'), now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: () => {} });
+      check('who asked: a move asked for by someone since taken off the team is never sent', [d.rows[0].status, d.rows[0].error, x.calls], ['failed', 'whoever asked can\'t change this listing now', []]); }
     const ON = '{"on":true}', STRAY = '{"on":true,"deals":true}';
 
     /* writeStage by itself: a section move, never a status */
@@ -1198,6 +1203,19 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       const x = fake(), looked = new Set(); await go(x, null, { db: d, looked }); const mid = d.rows[0].status; await go(x, null, { db: d, looked });
       check('Asana has it but our row could not be marked: it is not called failed, and the next run marks it done', [mid, d.rows[0].status, x.bodies.length, d.notes.length], ['working', 'done', 1, 1]); }
 
+    /* ---------- who asked: on the team, in that market, when it is sent and not only when it was pressed ---------- */
+    {
+      const ME = { name: 'Avery Sample', active: true, role: 'ops', market: 'NYC', markets: ['NYC'] }, ask = async (m, row) => {
+        const x = fake(), d = mkDb([Object.assign(FIX1(), { asked_by: 'Avery Sample' }, row)]); d.members = m; await go(x, null, { db: d }); return [d.rows[0].status, d.rows[0].error || null, x.calls.length > 0]; };
+      const NO = ['failed', FX.SAY.person, false], OK = ['done', null, true], who = o => [Object.assign({}, ME, o)];
+      check('who asked: a date goes only while that person may still change this listing', [await ask(who()), await ask(who({ active: false })), await ask([]), await ask(who({ role: 'agent' })), await ask(who({ markets: ['NJ', 'FL'] })), await ask(who({ markets: [] })), await ask(who({ role: 'admin', market: null, markets: null })), await ask(who({ name: 'Someone Else' }))],
+        [OK, NO, NO, NO, NO, OK, OK, NO]);
+      check('who asked: the team can\'t be read: nothing is sent, and it waits for the next run', await ask(null), ['waiting', null, false]);
+      check('who asked: the older fields ask the same, before anything of Asana\'s is read', await ask([], { field: 'zip', asana_field: '📍 Zip', value: '10003' }), NO);
+      check('who asked: Facts and the agents card say why, and the 50 stop\'s own words too', [FX.failedText(FX.SAY.person), FX.failedText('that would tell 61 people at once, and the limit is 50'), FX.failedText('that would tell everyone')],
+        ['Asana could not be updated: whoever asked can\'t change this listing now.', 'Asana could not be updated: that would tell 61 people at once, and the limit is 50.', 'Asana could not be updated: something went wrong. Tell Matt.']);
+    }
+
     /* ---------- the six older fields: the same compare, by `seen` (0051), and the same fixed reasons ---------- */
     const CF = (name, type, v) => ({ gid: 'cf', name, resource_subtype: type, text_value: type === 'text' ? v : null, number_value: type === 'number' ? v : null, display_value: v === null ? null : String(v) });
     const six = async (field, cf, value, seen, o) => {
@@ -1257,7 +1275,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       fs.writeFileSync(path.join(dir, 'fix-write.json'), JSON.stringify(o.sw || { on: true, markets: ['NYC', 'NJ', 'FL'], steps: true })); if (o.count !== undefined) fs.writeFileSync(path.join(dir, 'step-write-count.json'), o.count);
       const row = Object.assign({ id: 's' + k, property_id: folder ? 'p1' : null, dev_project_id: folder ? null : 'd1', task_gid: '55', field: 'step', asana_field: 'Pour the slab', value: { done: true }, seen: null, asked_by: 'Matt', status: 'waiting', asked_at: '2026-12-28T16:59:50Z' }, o.row);
       const world = Object.assign({ gid: '55', name: folder ? FOLD : 'Pour the slab', completed: false, completed_at: null, completed_by: null, resource_subtype: 'default_task', num_subtasks: 0, parent: folder ? { gid: '900' } : null, memberships: folder ? [] : [{ project: { gid: '700' } }] }, o.task);
-      const db = fakeDb([row], [Object.assign({ id: 'p1', market: 'NYC', asana_gid: '900' }, o.prop)]), sel = db.select, words = [], calls = [], up = db.upsert;
+      const db = fakeDb([row], [Object.assign({ id: 'p1', market: 'NYC', asana_gid: '900' }, o.prop)]), sel = db.select, words = [], calls = [], team = o.members && (db.members = o.members), up = db.upsert;
       db.upsert = async (t, r, key) => { if (r[0].kind === 'step-write') { words.push(r[0].detail); return r; } return up(t, r, key); };
       db.select = async (t, m, c, x) => (t === 'dev_projects' ? (o.dev === null ? [] : [Object.assign({ id: 'd1', market: 'NJ', archived_at: null, asana_project_gid: '700', schedule: { tasks: [{ gid: '55', parentGid: null }, { gid: '56', parentGid: '50' }] } }, o.dev)]) : sel(t, m, c, x));
       const land = done => Object.assign(world, { completed: done, completed_at: done ? new Date(clock.t + 400).toISOString() : null, completed_by: done ? { gid: 'me' } : null });
@@ -1298,6 +1316,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     for (const sw of [{ on: true, markets: ['NJ'] }, { on: true, markets: ['NJ'], steps: 'true' }, { on: false, markets: ['NJ'], steps: true }]) { r = await go({ sw }); check('step: switched off: left waiting, Asana not asked ' + JSON.stringify(sw), [r.row.status, r.calls.length, r.words], ['waiting', 0, []]); }
     r = await go({ row: { status: 'working' } }); check('step: a half-done row is never sent again', [r.row.status, r.calls.length], ['working', 0]);
 
+    { const R = [], row = { asked_by: 'Avery Sample' }; for (const markets of [['NJ'], ['NYC']]) { let sent = 0; const x = await go({ row, members: [{ name: 'Avery Sample', active: true, role: 'ops', markets }], put: q => { sent++; q.land(true); return q.res(JSON.parse(JSON.stringify(q.world))); } }); R.push([x.row.status, x.row.error || null, sent]); }
+      check('who asked: a development\'s step is asked about in the development\'s market', R, [['done', null, 1], ['failed', require('../assets/js/asana-fix.js').SAY.person, 0]]); }
     { const at = async (n, busy) => { let gets = 0, left = busy, sent = 0; const x = await go({ subs: [], onRead: w => { if (++gets === n) Object.assign(w, { completed: true, completed_at: '2026-12-28T17:00:00.000Z', completed_by: { gid: 'james' } }); }, put: q => { sent++; if (left-- > 0) return q.res(null, 429); q.land(true); return q.res(JSON.parse(JSON.stringify(q.world))); } }); return [x.row.status, sent, x.row.seen, x.world.completed_by.gid]; };
       check('step: ticked by hand just before, or while Asana was busy: theirs stays, and it is not ours to take back', [await at(2, 0), await at(3, 1)], [['done', 0, null, 'james'], ['done', 1, null, 'james']]); }
 

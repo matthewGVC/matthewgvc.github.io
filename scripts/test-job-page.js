@@ -319,7 +319,7 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'mark_files' || table === 'cancel_file_mark') {   // 0094: Add files' two calls
+    if (table === 'mark_files' || table === 'cancel_file_mark') {   // 0096: Add files' two calls
       const body = JSON.parse(r.request().postData() || '{}'), all = T.file_marks = T.file_marks || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.markFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.markFail }) });
@@ -5533,7 +5533,7 @@ function part(n) {
 
   if (process.env.PART_TIMES) console.log('  part ' + partNow + ': ' + ((Date.now() - partAt) / 1000).toFixed(1) + 's');
   /* ---------- a finished step, marked done in Asana (0070) ---------- */
-  /* ---------- Add files (add-files.js, 0094) ---------- */
+  /* ---------- Add files (add-files.js, 0096) ---------- */
   if (part(38)) {
   const D = 'https://drive.google.com/file/d/', LOW = '0123456789', id = k => k + LOW;
   const F = (k, name, day, more) => Object.assign({ id: id(k), name, url: D + k + '/view', thumb: null, created: '2026-12-' + day + 'T12:00:00Z', modified: '2020-01-01T12:00:00Z' }, more || {});
@@ -6370,7 +6370,15 @@ function part(n) {
     check('old price: a redraw keeps it open', await q.$eval('#fold-kit-oldprice', e => e.hidden), false);
     await x.ctx.close();
 
-    for (const m of [OPS, MKT, ADMIN]) { x = await go(m, cut()); await x.page.click('#oldPrice .op-h'); check('old price: ' + m.role + ' sees both, and who to ask; nothing to press that they may not do', [(await lines(x.page)).length, await acts(x.page), /If one is old, ask Matt for a new one\./.test(await text(x.page, '#oldPrice')), x.writes, x.errors], [2, [], true, [], []]); await x.ctx.close(); }
+    x = await go(OPS, cut()); q = x.page; await q.click('#oldPrice .op-h');
+    check('old price: an ops manager has no Update on either of these: one is Matt\'s to make, one was made by hand', await acts(q), ['ask brochure', 'ask showsheet']);
+    await q.click('[data-oldprice-ask="brochure"]'); await settle(q);
+    check('old price: the ask is filled in and not sent', [await q.$eval('#askWhat', s => s.value), await q.$eval('[data-ask-new="1"]', b => b.getAttribute('aria-pressed')), await q.$eval('#askNote', n => n.value), x.writes, x.errors], ['brochure', 'true', 'New price.', [], []]);
+    await q.fill('#askNote', 'My own words'); await q.click('[data-oldprice-ask="brochure"]'); await settle(q);
+    check('old price: what was typed stays', await q.$eval('#askNote', n => n.value), 'My own words');
+    await x.ctx.close();
+
+    for (const m of [MKT, ADMIN]) { x = await go(m, cut()); await x.page.click('#oldPrice .op-h'); check('old price: ' + m.role + ' asks for both', [await acts(x.page), x.errors], [['ask brochure', 'ask showsheet'], []]); await x.ctx.close(); }
     x = await go(AGENT, cut()); check('old price: an agent has no line', [await x.page.$('#oldPrice'), x.errors], [null, []]); await x.ctx.close();
 
     const shown = async rows => { const y = await go(null, rows), r = await y.page.$eval('#oldPrice', e => e.hidden ? '' : e.querySelector('.op-h').textContent); await y.ctx.close(); return r; };

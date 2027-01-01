@@ -337,7 +337,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.dev_requests (ask, market, kind, name, address, town) values ('new', 'NJ', 'house', '1 Seed St', '1 Seed St', 'Seedtown')`);
   await sup(`insert into public.dev_asks (kind, market, label, value, asked_by) values ('newline', 'NJ', 'Seed Court', '{"name": "Seed Court"}', 'Seed')`);   // 0073: read by whoever may ask in that market
-  await sup(`insert into public.file_marks (property_id, tool, folder_id, keep, move, asked_name) values ($1, 'brochure', 'seed-folder-1', '[]', '[]', 'Seed')`, [ap.live]);   // 0094: read by whoever may ask for that listing
+  await sup(`insert into public.file_marks (property_id, tool, folder_id, keep, move, asked_name) values ($1, 'brochure', 'seed-folder-1', '[]', '[]', 'Seed')`, [ap.live]);   // 0096: read by whoever may ask for that listing
   await sup(`insert into public.job_video (property_id, footage, by_initials, by_user) values ($1, 'seed', 'XX', gen_random_uuid())`, [ap.live]);   // 0087: with its listing
   await sup(`insert into public.job_video_changes (property_id, was, by_user) values ($1, '{}', gen_random_uuid())`, [ap.live]);   // 0087: the owner and the helper
   await sup(`insert into public.piece_asks (id, property_id, job_name, what, note, asked_name) values (gen_random_uuid(), $1, 'Seed', 'other', 'seed', 'Seed')`, [ap.live]);   // 0097: the owner, admin, marketing and the helper read all, anyone else their own

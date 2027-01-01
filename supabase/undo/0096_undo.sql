@@ -1,4 +1,4 @@
--- Takes 0094 back, once the pages and the desktop app are on the older code. helper_look() goes back to 0073's. The asks go with the table: take a
+-- Takes 0096 back, once the pages and the desktop app are on the older code. helper_look() goes back to 0073's. The asks go with the table: take a
 -- backup first (node helper/backup.js). The pieces' records stay: an older page reads an added one as saved by hand. Safe to run more than once.
 create or replace function public.helper_look() returns json
 language sql stable security invoker set search_path = '' as $$

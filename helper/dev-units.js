@@ -45,6 +45,10 @@
    ============================================================ */
 'use strict';
 
+const MAP = require('../assets/js/asana-map.js');
+/* held by a buyer's or a tenant's task, now or until its name was put right: its old name can be a client's, and is not logged (asana/apply.js) */
+const theirs = p => !!(p.asana && p.asana.fields && (!MAP.isGvcListing(p.asana) || p.asana.wasTheirs));
+
 const P = require('../assets/js/property-library.js');
 const A = require('../assets/js/address-aliases.js');
 const DA = require('../assets/js/dev-addresses.js');
@@ -162,7 +166,7 @@ async function syncDevUnits(client, o) {
         }
         // a unit made before the naming rule takes its rule name on its next run
         const label = ruleLabel(patch.core || p.core, p.market);
-        if (label && label !== p.label) { patch.label = label; ch.push(change(p.id, 'label', p.label || null, label, 'Named by the naming rule')); }
+        if (label && label !== p.label) { patch.label = label; ch.push(change(p.id, 'label', theirs(p) ? null : p.label || null, label, 'Named by the naming rule')); }
         const moves = p.stage_source === 'DE' && p.stage !== stage;
         if (moves) { patch.stage = stage; patch.stage_source = 'DE'; ch.push(change(p.id, 'stage', p.stage, stage, gone ? 'No longer on Elliman' : 'Elliman shows it ' + W.stageWord(mapped, p.kind))); }
         if (ch.length) {

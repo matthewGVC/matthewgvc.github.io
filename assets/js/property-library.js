@@ -143,7 +143,7 @@
     var l = left().filter(function (x) { return x !== id; }); if (on) l.push(id);
     try { if (l.length) global.localStorage.setItem(LEFT, JSON.stringify(l.slice(-LEFT_MAX))); else global.localStorage.removeItem(LEFT); } catch (e) { /* no storage: this page's own tries are all there is */ }
   }
-  /* what an earlier page couldn't end, asked for by id (end_sign_in, migration 0080); only an answer takes it off the list */
+  /* what an earlier page couldn't end, asked for by id (end_sign_in, migration 0081); only an answer takes it off the list */
   function endLeft() {
     return Promise.all(left().map(function (id) {
       return ask('/rest/v1/rpc/end_sign_in', { method: 'POST', headers: { apikey: CFG.publishableKey, 'content-type': 'application/json' }, body: JSON.stringify({ p_session: id }) }, 8000)

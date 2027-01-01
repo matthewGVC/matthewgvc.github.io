@@ -1,8 +1,8 @@
-/* node scripts/test-end-sign-in-db.js: migration 0080 on a database of its own: a sign-in is ended by its id, by anyone, and nothing is given away. */
+/* node scripts/test-end-sign-in-db.js: migration 0081 on a database of its own: a sign-in is ended by its id, by anyone, and nothing is given away. */
 'use strict';
 const fs = require('fs'), path = require('path');
 const { PGlite } = require('@electric-sql/pglite');
-const SQL = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0080_end_sign_in.sql'), 'utf8'), UNDO = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0080_undo.sql'), 'utf8');
+const SQL = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '0081_end_sign_in.sql'), 'utf8'), UNDO = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0081_undo.sql'), 'utf8');
 let pass = 0; const failures = [];
 const check = (n, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else failures.push(n + '\n      expected ' + JSON.stringify(want) + '\n      got      ' + JSON.stringify(got)); };
 (async () => {

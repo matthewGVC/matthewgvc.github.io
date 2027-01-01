@@ -1,7 +1,7 @@
 -- ============================================================
--- 0081: the same street in two towns is two places, and Try again is the ask of whoever presses it (the number is a placeholder until it goes live)
+-- 0082: the same street in two towns is two places, and Try again is the ask of whoever presses it
 --
---   Run AFTER 0080. Safe to run more than once. Back up first (node helper/backup.js). Way back: supabase/undo/0081_undo.sql
+--   Run AFTER 0081. Safe to run more than once. Back up first (node helper/backup.js). Way back: supabase/undo/0082_undo.sql
 --
 --   ask_dev   0073's, word for word, but for a new pipeline line: while one waits for Asana, another of the same name was refused as "on its way
 --             already" even in another town. Two towns that differ are two places now; a blank town still counts as either. The desktop app still looks in Asana before it adds either.

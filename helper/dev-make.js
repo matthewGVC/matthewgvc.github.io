@@ -197,7 +197,7 @@ function createDevMaker(o) {
     if (existing && !s.existing) throw stop(F.SAY.notStartedHere);
     return s;
   }
-  /* whoever asked may still ask: a request can wait for days while the computer is off. Try again makes it the ask of whoever presses it (0081) */
+  /* whoever asked may still ask: a request can wait for days while the computer is off. Try again makes it the ask of whoever presses it (0082) */
   async function asker(req) {
     mayGo(req);   // switched off is said first: it is so whoever asked
     let ok; try { ok = !!req.asked_by && await stillMay(db, { user_id: req.asked_by }, req.market); } catch (e) { throw stop(F.SAY.noRecords); }

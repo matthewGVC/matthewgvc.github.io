@@ -1,5 +1,5 @@
 /* ============================================================
-   OVERVIEW: what has been asked for (piece_asks, 0095).
+   OVERVIEW: what has been asked for (piece_asks, 0097).
 
      GVC_ASKS_CARD.mount(host, { me, see })   "Asked for" for whoever takes asks (the owner and marketing): every open one, late first.
                                               "Your asks" for anyone else: their own, and those ended in the last 14 days. Nothing when there are none.

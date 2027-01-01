@@ -937,7 +937,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
         JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
-        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0095)
+        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0097)
         JP.mayMake = function (tool) { return JP.canAsk || (tool === 'showsheet' && kind === 'listing' && state.see.mayMakeSheet(state.row)); };
         // making a property's folder is the owner's, admins' and ops managers' (Matt, 2026-12-11 and 2026-12-22), an ops manager's in their own markets (0055)
         JP.canFolder = state.see.can('folders', row.market || null);

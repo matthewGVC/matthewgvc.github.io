@@ -51,11 +51,11 @@
      readSellers  owner, admin, marketing, ops, team   see those lines on screen: the seller-lines read policy (0031); never the shared sign-in
      editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
-     makePieces   owner                          ask the helper to make any piece: may_make_piece() (0095)
+     makePieces   owner                          ask the helper to make any piece: may_make_piece() (0097)
      makeShowsheet ops                           the same for a showsheet alone, on a live listing in their own markets with a Drive folder (Matt, 2026-12-31): the
                                                  page asks mayMakeSheet(row); they see what moves to Archive first (job-page/make-sheet.js)
-     askPiece     owner, admin, marketing, ops, team   ask a person for a piece or a change: ask_piece() (0095). The page asks mayAsk(kind, row), the same rule
-     workAsks     owner, marketing               take an ask, give it back, say it's done or can't be: work_piece_ask() (0095); whoever asked cancels their own
+     askPiece     owner, admin, marketing, ops, team   ask a person for a piece or a change: ask_piece() (0097). The page asks mayAsk(kind, row), the same rule
+     workAsks     owner, marketing               take an ask, give it back, say it's done or can't be: work_piece_ask() (0097); whoever asked cancels their own
      noteVideo    owner, admin, marketing, ops, team   where a listing's footage is and who OK'd its video: set_job_video() (0087), an ops manager in their own markets
                                                  and an agent on their own listings. The page asks mayNoteVideo(row), the same rule
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
@@ -273,11 +273,11 @@
 
     function mayEdit(job) { return can(who, 'editFacts') && !!job && marketOk(job.market); }
 
-    /* a showsheet made by someone other than the owner: may_make_piece() (0095). A folder another listing shares is found when it is read */
+    /* a showsheet made by someone other than the owner: may_make_piece() (0097). A folder another listing shares is found when it is read */
     function mayMakeSheet(row) {
       return !!row && can(who, 'makeShowsheet', row.market || null) && row.side !== 'buy' && !has(['Archived', 'Sold', 'Rented', 'Off market'], row.stage || 'Archived') && !!String(row.drive_folder || '').trim();
     }
-    /* may this person ask for a piece here, and so read the job's asks: may_ask_on() (0095), on the page's own row. kind: listing, pitch or dev;
+    /* may this person ask for a piece here, and so read the job's asks: may_ask_on() (0097), on the page's own row. kind: listing, pitch or dev;
        house: the listing is the home of a one-house development */
     function mayAsk(kind, row, house) {
       if (!row || !can(who, 'askPiece')) return false;

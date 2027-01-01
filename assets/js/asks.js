@@ -1,5 +1,5 @@
 /* ============================================================
-   ASKS: a piece, or a change to one, that somebody asked a person for (piece_asks, 0095). The words the job's page and the
+   ASKS: a piece, or a change to one, that somebody asked a person for (piece_asks, 0097). The words the job's page and the
    Overview's card share, so an ask reads the same on both.
 
      GVC_ASKS.WHAT                [[key, label]] what can be asked for, as the form lists it

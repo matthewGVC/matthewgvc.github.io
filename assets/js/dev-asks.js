@@ -108,7 +108,7 @@
     var x = nameKey(a), y = nameKey(b), t = townKey(townA), u = townKey(townB);
     if (t && u && t.indexOf(u) !== 0 && u.indexOf(t) !== 0 || x.phase && y.phase && x.phase !== y.phase) return false;
     if (x.lot && y.lot && x.lot !== y.lot) return false;
-    return (x.street ? x.street === y.street : !!x.name && x.name === y.name) || AD().names(a, b) || AD().names(b, a);   // or one holds the other: "🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"
+    return (x.street ? x.street === y.street : !!x.name && x.name === y.name) || AD().names(a, b, townA || townB) || AD().names(b, a, townB || townA);   // or one holds the other: "🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"
   }
   function realDay(s) {
     if (typeof s !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;

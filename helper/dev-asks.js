@@ -283,7 +283,7 @@ function createWriter(o) {
     const same = /^\s*\d/.test(a.street) && ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
     // more in the title than an address ("🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"): only a person can say
     const held = !same && (bare(a.street) !== bare(v.address) || !/^\s*\d/.test(a.street));
-    if (held && !ADDR.names(streetKey(t.name), streetKey(v.address))) return 'no';
+    if (held && !ADDR.names(streetKey(t.name), streetKey(v.address), v.town)) return 'no';
     const at = held && v.lot && /\(?\s*\b(?:house|lot)\s*#?\s*(\d+)\s*\)?\s*$/i.exec(LINK.withoutDuplicate(t.name)); if (at && at[1] !== String(v.lot)) return 'no';   // the lot's other house
     const ours = !!tail && !!v.town && GP.sameTown(tail, v.town), clash = !!field && !!v.town && !GP.sameTown(field, v.town);
     if (clash && !ours) return 'no';

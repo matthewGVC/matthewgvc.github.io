@@ -22,7 +22,7 @@
                        ("555 W59 - PHC" is not "555 W59"); a town may be on one
                        side only, but two different towns never match
      sameStreet(a, b)  the street and house number only, unit and town ignored
-     names(title, street)  may this title be that address, whatever else is in it: an emoji, a name before it, its town after it with
+     names(title, street, town?)  may this title be that address, whatever else is in it: an emoji, a name before it, its town after it with
                        no comma ("Oak House - 12 Oak St", "12 Oak St Red Bank")? For asking a person, never for deciding
 
    The canonical form drops "street" (NYC folders leave it off: "176 E71")
@@ -128,18 +128,22 @@
   }
 
   /* a street's own name going on with no Street or Road after it: "12 Oak Hill" and "12 Oak Way" are not 12 Oak St. ENDS: right after the name only, as a town can hold one
-     later on (Short Hills, Park Ridge); WAYS: anywhere after it, as no town does */
-  var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|CREST|BROOK|CREEK|VIEW|WOODS?|MEADOWS?|VALLEY|MANOR|BEND|ESTATES?|GARDENS?|COMMONS?|GREEN|GLEN|CROSSING|HEIGHTS|PLAZA)$/;
-  var WAYS = /^(WAY|RUN|KNOLL|LOOP|ROW|PATH|PIKE|TURNPIKE|TPKE|HIGHWAY|HWY|ROUTE|RTE|ALLEY|CRESCENT|WALK|MEWS|CAUSEWAY|EXTENSION|EXT)$/;
-  function names(title, street) {
+     later on (Short Hills); LAST: only as the last word, as a town can start with one (Glen Rock, Point Pleasant); WAYS: anywhere after it, as no town does. The town the person
+     typed comes before all three. A word in none of them reads as a town nobody gave: may be the same place, so a person is asked */
+  var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|CREST|BROOK|CREEK|WOODS?|MEADOWS?|MDWS?|VALLEY|MANOR|BEND|ESTATES?|GARDENS?|COMMONS?|CROSSING|XING|HEIGHTS|HTS|PLAZA|COVE|TRACE|LANDING|CHASE|HAMMOCK|POINTE|TREE|FIELDS?|VISTA|FARMS?|CLOSE)$/;
+  var LAST = /^(GLEN|GREEN|POINT|PARK|SHORES?|HARBOU?R|ISLES?|ISLAND|LAKES?|FOREST|BAY|KEY|VIEW|PASS)$/;
+  var WAYS = /^(WAY|RUN|KNOLL|LOOP|ROW|PATH|PIKE|TURNPIKE|TPKE|HIGHWAY|HWY|ROUTE|RTE|ALLEY|CRESCENT|CRES|WALK|MEWS|CAUSEWAY|EXTENSION|EXT)$/;
+  function names(title, street, town) {
     var want = parts(splitName(street).street), have = parts(String(title || '').replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' '));
     if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
+    var place = town ? parts(town) : null; place = place ? place.core.concat(place.type ? [place.type] : []) : [];
     var all = have.core.concat(have.type ? [have.type] : []), isType = function (w) { return !!TYPES[w]; };
     return all.some(function (w, i) {
       if (want.core.some(function (c, k) { return all[i + k] !== c; })) return false;
       var rest = all.slice(i + want.core.length), next = rest[0];
       if (next && isType(next)) return !want.type || next === want.type;
-      return !next || !ENDS.test(next) && !rest.some(function (x) { return isType(x) || WAYS.test(x); });   // "12 Oak Hill Rd" is not 12 Oak St
+      if (!next || place.length && place.every(function (c, k) { return rest[k] === c; })) return true;
+      return !ENDS.test(next) && !(rest.length === 1 && LAST.test(next)) && !rest.some(function (x) { return isType(x) || WAYS.test(x); });   // "12 Oak Hill Rd" is not 12 Oak St
     });
   }
 

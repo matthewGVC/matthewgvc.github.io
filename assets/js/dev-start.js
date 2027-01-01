@@ -148,7 +148,7 @@
       var street = !!address && streetsOf(d).some(function (s) { return A().sameStreet(s, address); });
       var here = d.market === f.market, named = here && !!name && plain(d.label) === name;
       if (here && (street || named) && there) { if (!stop) stop = { dev: d, say: hereSay(d) }; return; }
-      if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })) || (!!address && A().names(d.label, address)))) near.push(d);
+      if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })) || (!!address && A().names(d.label, address, f.town)))) near.push(d);
     });
     return { stop: stop, near: near };
   }
@@ -162,7 +162,7 @@
       if (!free(l, f.market)) return;
       var n = bare(l.name);
       if ((hasNumber(n) && A().sameStreet(n, address)) && PL().sameTown(l.town, f.town)) out.same.push(l);
-      else if ((hasNumber(n) ? number(n) === number(address) : plain(n) === name) || A().names(n, address)) out.like.push(l);
+      else if ((hasNumber(n) ? number(n) === number(address) : plain(n) === name) || A().names(n, address, f.town)) out.like.push(l);
     });
     return out;
   }
@@ -187,7 +187,7 @@
   function houses(f, rows, own) {
     var here = (rows || []).filter(function (p) { return p.side !== 'buy' && !p.gone && p.stage && p.market === f.market && PL().sameTown(p.city, f.town); });
     var is = function (p) { return A().sameStreet(p.address || p.label, f.address); };
-    var may = here.filter(function (p) { return !is(p) && p.dev_project_id !== (own || '') && (p.stage === 'Prep' || ON_MARKET.indexOf(p.stage) !== -1) && (A().names(p.address, f.address) || A().names(p.label, f.address)); })[0];
+    var may = here.filter(function (p) { return !is(p) && p.dev_project_id !== (own || '') && (p.stage === 'Prep' || ON_MARKET.indexOf(p.stage) !== -1) && (A().names(p.address, f.address, f.town) || A().names(p.label, f.address, f.town)); })[0];
     if (may) return { stop: 'A listing here may be this address already: ' + (tidy(may.label) || tidy(may.address)) + '. Ask Matt.' };   // its name has more in it than the address, so nobody can be sure
     var at = here.filter(is), mine = own ? at.filter(function (p) { return p.dev_project_id === own; }) : [];
     at = at.filter(function (p) { return !own || p.dev_project_id !== own; });

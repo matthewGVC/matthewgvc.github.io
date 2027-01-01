@@ -315,7 +315,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   // one with a day copies the template again: said again first
   t = await open(browser, { asks: [stopped({ start_on: '2027-03-01' })], q: '?ask=a1' }); await t.page.click('[data-press="retry"]'); await warned(t.page);
   check('Try again with a day: the warning first, nothing pressed', [t.calls, await vis(t.page, '[data-press="retry"]'), /up to about 110 Asana notices/.test(await text(t.page, '.ds-warn'))], [[], false, true]);
-  await shot(t, '23-try-again-warning'); await t.page.click('[data-warn="no"]');
+  await shot(t, '23-try-again-warning'); await t.page.waitForTimeout(450); await t.page.click('[data-warn="no"]');
   check('Go back: the button is there again with the focus, and nothing pressed', [t.calls, await t.page.evaluate(() => document.activeElement.dataset.press), await t.page.$('.ds-warn') === null], [[], 'retry', true]);
   await t.page.click('[data-press="retry"]'); await yes(t.page); await t.page.waitForTimeout(150); check('its second button: one call, with the mark', t.calls, [['retry_dev_request', 'a1', true]]); await t.ctx.close();
 

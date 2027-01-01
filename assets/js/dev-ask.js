@@ -90,7 +90,7 @@
   }
   /* ---------- the warning before the notices ---------- */
   function warn(o) {
-    var box = document.createElement('div'), up = Date.now(), over = false, go = null, doc = document;
+    var box = document.createElement('div'), born = Date.now(), up = born, over = false, go = null, doc = document;
     box.className = 'ds-warn'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Before it starts');
     box.innerHTML = '<p class="ds-hint" role="status" tabindex="-1">Checking how many Asana notices this could send.</p><div class="ds-acts"><button class="b" type="button" data-warn="no">Go back</button></div>';
     o.after.hidden = true; o.after.insertAdjacentElement('afterend', box); box.querySelector('p').focus({ preventScroll: true });
@@ -105,13 +105,14 @@
       box.innerHTML = '<h3 tabindex="-1">' + esc(w.title) + '</h3>' + (w.who ? '<ul>' + w.who.map(function (x) { return '<li><span>' + esc(x[0]) + '</span><small>' + esc(x[1]) + '</small></li>'; }).join('') + '</ul>' : '') +
         w.lines.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') +
         '<div class="ds-acts"><button class="b" type="button" data-warn="no">Go back</button><button class="b primary" type="button" data-warn="yes">' + esc(o.go) + '</button></div>';
+      var sel = global.getSelection && global.getSelection(); if (sel && !/^(INPUT|TEXTAREA)$/.test((doc.activeElement || {}).tagName)) sel.removeAllRanges();   // a double press of the first button would leave it all marked blue
       up = Date.now(); go = box.querySelector('[data-warn="yes"]');
       box.querySelector('h3').focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' });
     });
     box.addEventListener('click', function (e) {
       var b = e.target.closest('[data-warn]'); if (!b || over) return;
       e.stopPropagation();
-      if (b !== go) { if (!go && Date.now() - up < 400) return; return back(); }   // a double press of the first button never lands on Go back
+      if (b !== go) { if (Date.now() - born < 400) return; return back(); }   // a double press of the first button never lands on Go back
       if (Date.now() - up < 700) return;   // the second half of a double press is not a yes
       close(); o.yes();
     });

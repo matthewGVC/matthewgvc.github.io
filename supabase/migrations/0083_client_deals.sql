@@ -1,5 +1,5 @@
 -- ============================================================
--- 0081 — DEALS FOR OUR BUYERS AND TENANTS (workflow map, 2026-12-31)
+-- 0083 — DEALS FOR OUR BUYERS AND TENANTS (workflow map, 2026-12-31)
 --
 --   deal_closings.stage, offer_on, signed_on, closing_on
 --                               what Asana says of a deal under contract, written by the morning job. Null on a closed row.
@@ -13,7 +13,7 @@
 --                               those that are theirs, without agents or chooser. Everybody else: none.
 --
 -- No client's name, price or note is in any of it. Needs 0032, 0048 and 0067. Safe to run more than once. Back up first.
--- The way back is supabase/undo/0081_undo.sql.
+-- The way back is supabase/undo/0083_undo.sql.
 -- ============================================================
 alter table public.deal_closings add column if not exists stage text;
 alter table public.deal_closings add column if not exists offer_on date;
@@ -67,7 +67,7 @@ create table if not exists public.client_deal_agents (
   chosen_at  timestamptz not null default now()
 );
 comment on table public.client_deal_agents is
-  'Whose deal it is, chosen in the workspace where Asana names nobody (0081). Written only by set_client_deal_agents(); read through client_deals().';
+  'Whose deal it is, chosen in the workspace where Asana names nobody (0083). Written only by set_client_deal_agents(); read through client_deals().';
 alter table public.client_deal_agents enable row level security;
 drop policy if exists "owner and the app read chosen agents" on public.client_deal_agents;
 create policy "owner and the app read chosen agents" on public.client_deal_agents for select to authenticated

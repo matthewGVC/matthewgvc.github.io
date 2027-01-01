@@ -1,6 +1,6 @@
 /* ============================================================
    THE TRACK RECORD AND THE DEAL SHEETS (workspace/deals/, stage R5). Three views, read-only but for two things: a deal marked as
-   fallen through (0065) can be put back (deal_back), and the agent of a buyer's or tenant's deal chosen where Asana names nobody (0081):
+   fallen through (0065) can be put back (deal_back), and the agent of a buyer's or tenant's deal chosen where Asana names nobody (0083):
      ./               the track record: every closed deal, counted and totalled, by year, building, town or agent
      ./?view=sheets   the deal sheets, found by address
      ./?id=           one deal laid out the way the paper deal sheet is
@@ -78,7 +78,7 @@
   }
 
   /* ---------- the track record ---------- */
-  /* a deal under way for a buyer or tenant (client_deals(), 0081): its stage, days and agent, its task, and the choice of an agent where Asana
+  /* a deal under way for a buyer or tenant (client_deals(), 0083): its stage, days and agent, its task, and the choice of an agent where Asana
      names nobody. X = { by: { deal id: row }, o, preview, edit: the deal being chosen for }; with no X the line is the plain one */
   function openRow(DS, r, X) {
     var C = global.GVC_CLIENT_DEALS, d = X.by[r.id], to = C.asana(d), none = !(d.agents || []).length, can = none || !!d.chosen_by, label = none ? 'Choose the agent' : 'Change';

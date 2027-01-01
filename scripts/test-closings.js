@@ -112,7 +112,7 @@ const why = b => b.held.map(h => h.why);
   b = story('a contract ticked complete, and two tasks for one home', { tasks: [task('12 Example St - 4A', null, 'Buy Side', { status: 'In contract', done: FULL }), task('14 Example St - 4A', null, 'Buy Side', { status: 'In contract' }), task('14 E Example St - 4A', null, 'Buy Side', { status: 'Accepted offer' }), task('14 Example Street, Apt. 4A', null, 'Tenant', { status: 'Accepted offer' })] });
   check('...the first is held, and a buyer\'s and a tenant\'s at one home are two deals', [b.own.map(r => [r.address, r.kind, r.asana_gids.length]), why(b)], [[['14 E Example St', 'sale', 1], ['14 Example Street', 'rental', 1], ['14 Example St', 'sale', 1]], ['under contract but ticked complete']]);
 
-  /* ---- a buyer's or a tenant's deal under way: its stage, its days and whose it is (0081) ---- */
+  /* ---- a buyer's or a tenant's deal under way: its stage, its days and whose it is (0083) ---- */
   const PP = '🧑‍💼 Point Person', AO = '🗓️ AO Date', CS = '🗓️ CS Date', CL = '🗓️ Closing Date', HOOD = '📍 City/Hood';
   const way = (name, more, fields) => Object.assign(task(name, null, (more && more.side) || 'Buy Side', Object.assign({ status: 'In contract' }, more, { fields })), { modified_at: (more && more.at) || '2026-12-01T00:00:00Z' });
   const ours = x => x.own.map(r => [r.address, r.kind, r.stage, r.offer_on, r.signed_on, r.closing_on, r.agents]);

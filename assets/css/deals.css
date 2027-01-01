@@ -149,6 +149,7 @@ a.tr-row b{color:var(--gvc-link)}   /* the ones that open a deal sheet */
 .tr-find .tr-pick{flex:0 0 170px}
 @media (min-width:1100px){ [data-view="track"] .dl{max-width:960px} }
 .tr-listbar + #trResults > .dl-year:first-child{margin-top:8px}
+.tr-listbar + #trResults > .dl-year:first-child:has(.tr-from){margin-top:24px}   /* deals under way start with a heading, not a fold */
 details .tr-row{padding-right:24px}   /* prices end where the group's total ends, clear of the chevron */
 
 /* ---------- one deal: the sheet ---------- */

@@ -180,7 +180,7 @@
       : '<div class="' + (cards ? 'hcs' : 'rss') + '">' + gs.map(function (g) { return phoneRow(g, cards); }).join('') + '</div>';
   }
   function phoneRow(g, card) {
-    var j = g.lead, pitch = j.type === 'pitch', d = pitch ? { text: j.pitchedOn ? (j.pitchedOn > today ? 'Pitch ' : 'Pitched ') + W.fmtDay(j.pitchedOn) : '', tone: '' } : W.dateLine(j, today), el = pitch ? null : W.ellimanWord(j);
+    var j = g.lead, pitch = j.type === 'pitch', d = pitch ? { text: j.pitchedOn ? (j.pitchedOn === today ? 'Pitch today' : (j.pitchedOn > today ? 'Pitch ' : 'Pitched ') + W.fmtDay(j.pitchedOn)) : '', tone: '' } : W.dateLine(j, today), el = pitch ? null : W.ellimanWord(j);
     var g1 = groupOf(j), what = [g1 === 'contract' || g1 === 'other' ? j.phase || j.stage : '', !f.market && !(S.markets && S.markets.length === 1) && !j.place ? j.market : '', j.type === 'rental' ? 'Rental' : '', W.roomsOf(j).replace(/^s/, 'S'), j.place, W.alsoRentWord(j, shell.rentals), g.history ? g.history + ' past deal' + (g.history === 1 ? '' : 's') : ''].filter(Boolean).join(', ');
     var more = g.live.filter(function (x) { return x !== j; }).map(function (x) { return '<span class="chip ' + x.chip + '">' + esc(GVC_PLACES.dealWord(x)) + '</span>'; }).join('');
     var faces = (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '', pic = GVC_PHOTO.html({ name: j.name, cover: j.cover }, { w: 240 });

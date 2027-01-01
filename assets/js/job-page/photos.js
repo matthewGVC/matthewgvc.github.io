@@ -227,6 +227,13 @@
     return Object.keys(c).some(function (k) { return +c[k] > 0; });
   }
 
+  /* photos in Selects alone: no Finals, Edits or loose ones, so the scan lists none (folder-health.js), while its count has them */
+  function selectsOnly(ctx, tree) {
+    var c = ((((ctx.row.scan || {}).health || {}).counts || {}).photos) || {};
+    if (tree) { c = {}; (setsOf(tree) || []).forEach(function (s) { c[s.key === 'edits' || s.key === 'loose' ? 'edited' : s.key] = s.count; }); }
+    return +c.selects > 0 && !(+c.finals > 0) && !(+c.edited > 0);
+  }
+
   function tile(path, ctx, p) {
     var esc = ctx.esc, name = label(path), hero = p.hero === path, picked = p.order.indexOf(path) !== -1, t = thumbs[path];
     var inner = t && t.url ? '<img alt="' + esc(name) + '" src="' + esc(t.url) + '">' : t ? esc(t.fail) : '';
@@ -423,5 +430,5 @@
     });
   }
 
-  JP.photos = { any: any, html: html, wire: wire, setsOf: setsOf, count: count, across: across, small: small };
+  JP.photos = { any: any, selectsOnly: selectsOnly, html: html, wire: wire, setsOf: setsOf, count: count, across: across, small: small };
 })(window);

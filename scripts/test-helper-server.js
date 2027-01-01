@@ -298,6 +298,15 @@ function req(method, p, headers, body) {
   check('startup reads: every one newest first, limit 1, never the totals', runCalls.length > 0 && runCalls.every(c => c.t === 'sync_runs' && c.o && c.o.order === 'started_at.desc' && c.o.limit === 1 && !/totals/.test(c.cols || '*') && (c.cols || '*') !== '*'), true);
   check('no token: no Asana jobs', Object.keys(asanaJobs({}, {})), []);
   check('token: asana, asanaFull, people jobs, the edits to Asana and the events check', Object.keys(asanaJobs({ asanaToken: 'x' }, {})).sort(), ['asana', 'asanaEvents', 'asanaFull', 'asanaWrite', 'people']);
+  {
+    const { accountsJobs } = require('../helper/runner.js');
+    check('the accounts job exists only with the Asana token', [Object.keys(accountsJobs({}, {})), Object.keys(accountsJobs({ asanaToken: 'x' }, {}))], [[], ['accounts']]);
+    check('the team\'s accounts: once a day at 3:20, only when the runner has the job, and at once when it has never run', [
+      due(at('2026-10-20T03:19:00'), Object.assign({}, quiet, { accounts: at('2026-10-19T03:20:00') }), { accounts: true }),
+      due(at('2026-10-20T03:20:00'), Object.assign({}, quiet, { accounts: at('2026-10-19T03:20:00') }), { accounts: true }),
+      due(at('2026-10-20T10:00:00'), Object.assign({}, quiet), { accounts: true }),
+      due(at('2026-10-20T10:00:00'), Object.assign({}, quiet), {})].map(l => l.includes('accounts')), [false, true, true, false]);
+  }
   const minute = { asana: at('2026-10-20T10:00:00'), asanaWrite: at('2026-10-20T10:00:00'), asanaEvents: at('2026-10-20T10:00:00') };
   check('the edits to Asana: each minute, never without a token', [
     due(at('2026-10-20T10:01:00'), Object.assign({}, minute, quiet), { asana: true }).filter(k => k !== 'asanaEvents'),

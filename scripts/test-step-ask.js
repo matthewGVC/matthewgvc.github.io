@@ -12,9 +12,10 @@ const ago = min => new Date(Date.now() - min * 60000).toISOString(), wait = ms =
 
 /* a page with its answers. o: { rows, sw (the switch row), read (when Asana was last read), refuse } */
 function page(o) {
-  const calls = [], drawn = { n: 0 }, w = { document: { querySelector: () => null, getElementById: () => null }, GVC_ASANA_FIX: FX, __stepPollMs: 15, GVC_JP: { redraw: () => { drawn.n++; } }, setTimeout, clearTimeout, Promise };
+  const calls = [], drawn = { n: 0 }, w = { document: { querySelector: () => null, getElementById: () => null }, GVC_ASANA_FIX: FX, __stepPollMs: 15, __stepSlowMs: o.slow, GVC_JP: { redraw: () => { drawn.n++; } }, setTimeout, clearTimeout, Promise };
   w.GVC_PROPS = { call: (p, init) => { calls.push([p, init]);
-    if (/\/rpc\//.test(p)) return o.refuse ? Promise.reject(new Error(o.refuse)) : Promise.resolve(o.answer);
+    if (o.down && /asana_writes/.test(p)) { o.down--; return Promise.reject(new Error('offline')); }
+    if (/\/rpc\//.test(p)) return o.refuse ? Promise.reject(o.refuse.message ? o.refuse : Object.assign(new Error(o.refuse), { status: 400 })) : Promise.resolve(o.answer);
     const ans = (/sync_state/.test(p) ? [o.sw === undefined ? { kind: 'step-write', ok: true, checked_at: ago(1), detail: 'on:NYC,NJ' } : o.sw].filter(Boolean) : /sync_runs/.test(p) ? [{ started_at: o.read || ago(20) }] : JSON.parse(JSON.stringify(o.rows || [])));
     return /asana_writes/.test(p) && o.hold ? o.hold.then(() => ans) : Promise.resolve(ans); } };
   w.window = w; vm.runInNewContext(SRC, w);
@@ -53,6 +54,26 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
 
   p = await open({ refuse: 'busy' }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
   check('a refusal is said in plain words', /on its way to Asana already/.test(p.A.under(p.c, p.t[0])), true);
+  // no answer to the press: it may have been sent, so never "did not go through", and one that did arrive is found and followed
+  for (const [name, e] of [['the line dropped', new TypeError('Failed to fetch')], ['the server in trouble', Object.assign(new Error('x'), { status: 504 })]]) {
+    p = await open({ refuse: e, rows: [] }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
+    check('no answer, ' + name + ': it may have been sent', [/it may have been sent\. Load the page again/.test(p.A.under(p.c, p.t[0])), /did not go through/.test(p.A.under(p.c, p.t[0]))], [true, false]); }
+  { const q = { refuse: new TypeError('Failed to fetch'), rows: [] }; p = await open(q); press(p, 'data-step:5'); q.rows = [row]; await press(p, 'data-step-yes:5'); await wait(5);
+    check('no answer, but the ask is there: it says where it is', [/Going to Asana/.test(p.A.under(p.c, p.t[0])), /may have been sent/.test(p.A.under(p.c, p.t[0]))], [true, false]);
+    q.rows = [tick({ done_at: ago(0), asked_at: ago(0) })]; await wait(50); check('...and is followed until it is done', p.t[0].completed, true); }
+  { const q = { refuse: 'busy', rows: [] }; p = await open(q); press(p, 'data-step:5'); q.rows = [tick({ id: 'w7', status: 'waiting', seen: null, asked_at: ago(8), done_at: null })]; await press(p, 'data-step-yes:5'); await wait(5);
+    check('someone else\'s is on its way: that one is shown', [/Going to Asana/.test(p.A.under(p.c, p.t[0])), /already/.test(p.A.under(p.c, p.t[0]))], [true, false]);
+    q.rows = [tick({ id: 'w7', status: 'failed', asked_at: ago(8), done_at: ago(0), error: 'a smaller step under it is still open' })]; await wait(50);
+    check('...and followed: when it fails, the page says so', /could not be updated: a smaller step/.test(p.A.under(p.c, p.t[0])), true); }
+  for (const [name, old] of [['someone else\'s older tick', tick({ id: 'w8', done_at: ago(40), asked_at: ago(40) })], ['an Undo of it', tick({ id: 'w9', value: { done: false }, seen: null, done_at: ago(0), asked_at: ago(0) })]]) {
+    const q = { refuse: new TypeError('Failed to fetch'), rows: [] }; p = await open(q); press(p, 'data-step:5'); q.rows = [old]; await press(p, 'data-step-yes:5'); await wait(5);
+    check('no answer, and only ' + name + ' is there: not taken for this one', [p.t[0].completed, /may have been sent/.test(p.A.under(p.c, p.t[0]))], [false, true]); }
+  { p = await open({ refuse: Object.assign(new Error('You\'re offline. Connect to the internet, then try again.'), { reach: true, unsent: true }), rows: [] }); press(p, 'data-step:5'); const n = p.calls.length; await press(p, 'data-step-yes:5'); await wait(5);
+    check('pressed with no internet: it says so, never that it may have been sent, and looks for nothing', [/You're offline\. Connect/.test(p.A.under(p.c, p.t[0]).replace(/&#39;/g, '\'')), /may have been sent/.test(p.A.under(p.c, p.t[0])), p.calls.length - n], [true, false, 1]);
+    p = await open({ refuse: Object.assign(new Error('x'), { unsent: true }), rows: [] }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
+    check('not sent for another reason: it did not go through', /did not go through\. Try again/.test(p.A.under(p.c, p.t[0])), true); }
+  p = await open({ refuse: Object.assign(new Error('You were signed out. Sign in again.'), { signIn: true }) }); press(p, 'data-step:5'); await press(p, 'data-step-yes:5');
+  check('signed out: it says so', /You were signed out\. Sign in again\./.test(p.A.under(p.c, p.t[0])), true);
   p = await open({}, dev({ me: { role: 'owner', preview: 'ops' } })); press(p, 'data-step:5'); press(p, 'data-step-yes:5'); await wait(5);
   check('View as sends nothing', [p.calls.some(c => /rpc/.test(c[0])), /Preview only/.test(p.A.under(p.c, p.t[0]))], [false, true]);
 
@@ -64,11 +85,15 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   p = await open({ rows: [tick({})] }); check('Undo stands beside a step done here', /by Ayuen.*data-step-undo="w1"/.test(p.A.under(p.c, T)), true);
   p = await open({ rows: [tick({ done_at: ago(31 * 1440) })] }); check('not after 30 days', /undo/.test(p.A.under(p.c, T)), false);
   p = await open({ rows: [tick({ seen: null })] }); check('not for one that was done in Asana already', /undo/.test(p.A.under(p.c, T)), false);
+  p = await open({ rows: [tick({ status: 'failed', error: FX.STEP.SAY.maybe })] }); check('one that may have landed is never said not to have', [/it may have been changed\. Check Asana\./.test(p.A.under(p.c, p.t[0])), /could not be updated/.test(p.A.under(p.c, p.t[0]))], [true, false]);
   p = await open({ rows: [tick({ status: 'failed', error: 'a smaller step under it is still open' })] }); check('a failure says why', /could not be updated: a smaller step under it is still open\./.test(p.A.under(p.c, p.t[0])), true);
   p = await open({ rows: [tick({ id: 'w2', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), tick({ asked_at: ago(9), done_at: ago(9) })] });
   check('an Undo that failed says why, on the finished step', /could not be updated: someone has changed it/.test(p.A.under(p.c, T)), true);
   p = await open({ rows: [tick({ status: 'waiting', asked_at: ago(12), done_at: null })] }); const m = p.calls.length; await wait(50);
-  check('after ten minutes it says to check Asana and stops asking', [/Check Asana/.test(p.A.under(p.c, p.t[0])), p.calls.length], [true, m]);
+  check('after ten minutes it says to check Asana, and no longer asks every few seconds', [/Check Asana/.test(p.A.under(p.c, p.t[0])), p.calls.length], [true, m]);
+  { const q = { slow: 20, rows: [tick({ status: 'waiting', asked_at: ago(12), done_at: null })] }; p = await open(q); q.rows = [tick({ asked_at: ago(12), done_at: ago(0) })]; await wait(60);
+    check('...but it still looks now and then: done once the PC is back', [p.t[0].completed, /Done in Asana/.test(p.A.said(p.c))], [true, true]); }
+  { const q = { down: 2, rows: [] }; p = await open(q); check('the first read fails: no circle yet', p.A.mark(p.c, p.t[0]), ''); await wait(80); check('...it is tried again, and the circles come', /data-step="5"/.test(p.A.mark(p.c, p.t[0])), true); }
 
   // the step sits among the finished ones, in a shut band: how its Undo goes is said at the top of the card
   const fin = () => dev({ row: { id: 'd1', market: 'NJ', schedule: { tasks: [{ gid: '5', name: 'Pour', completed: true }] } } }), back = tick({ id: 'w2', status: 'waiting', value: { done: false }, asked_at: ago(0), done_at: null });

@@ -73,7 +73,7 @@ const UNCONFIRMED = ['tvfake'];
   }
 
   // 0058 and 0059 narrow what an agent reads and who writes what, which would hide the rows these checks look at: test-locks-db.js and test-rules-db.js run them, on top of every file here
-  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_/.test(f)).sort();
+  const files = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && !/^005[89]_|_(folder_requests_by_state|showings_for_suggested)\.sql$/.test(f)).sort();   // these two need 0058's my_markets(): test-folder-reads-db.js, test-showings-db.js
   const old = files.filter(f => f.slice(0, 4) <= '0003');
   const fresh = files.filter(f => f.slice(0, 4) > '0003' && f.slice(0, 4) <= UPTO);
   const F99 = files.find(f => /^\d{4}_review_hardening\.sql$/.test(f));
@@ -134,8 +134,8 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents'], UPTO >= '0080' ? ['file_marks'] : [], ['floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
-    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members'], UPTO >= '0076' ? ['notices'] : [], ['photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0089' ? ['asana_users'] : [], UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0091' ? ['buy_side_answers'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes'], UPTO >= '0083' ? ['client_deal_agents'] : [], ['de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents'], UPTO >= '0094' ? ['file_marks'] : [], ['floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+    .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0087' ? ['job_video', 'job_video_changes'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members'], UPTO >= '0076' ? ['notices'] : [], ['photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
   check('properties columns', ['kind', 'market', 'stage', 'stage_source', 'units', 'extras', 'de_listing_id', 'de_status', 'de', 'mls_id',
@@ -1817,7 +1817,8 @@ const UNCONFIRMED = ['tvfake'];
       // 0036: its status, kind and unit counts; a milestone's off and inProgress flags
       .concat(['status', 'facts', 'facts.kind', 'overview', 'overview.units', 'overview.units.total', 'overview.units.seen', 'overview.units.contract', 'overview.units.sold'].map(k => 'devProjects[].' + k))
       .concat([].concat(...['agreement', 'landClosed', 'architecturals', 'permits', 'renders', 'finishes', 'floorplans', 'branding', 'listingAgreement', 'websiteLive', 'groundbreaking', 'launchEvent', 'showingAssets', 'listedUnits', 'construction', 'tco', 'contractsSales', 'closedOut'].map(k => ['devProjects[].milestones.' + k, 'devProjects[].milestones.' + k + '.done', 'devProjects[].milestones.' + k + '.off', 'devProjects[].milestones.' + k + '.inProgress'])))
-      .concat(['starts_at', 'all_day', 'place'].map(k => 'events[].' + k));
+      .concat(['starts_at', 'all_day', 'place'].map(k => 'events[].' + k))
+      .concat(['properties[].asana.section', 'devProjects[].house_listing_id', 'devProjects[].facts.homes']);   // 0080: a house that is a listing now
     const got = []; for (const m of ['NYC', 'NJ', 'FL']) for (const who of ['tv', 'matt']) got.push(...paths((await as(who, `select public.tv_board('${m}') r`)).rows[0].r, '').map(x => x.slice(1)));
     check('0034: every key tv_board returns, at every depth, is on the allow-list (NYC, NJ and FL, for the TV account and the owner)', [...new Set(got)].filter(k => ALLOW.indexOf(k) === -1), []);
     check('0034: NYC and FL boards hold only their own state', [(await as('tv', `select public.tv_board('NYC') r`)).rows[0].r.properties.filter(p => /^34-tv/.test(p.slug)).map(p => p.slug), (await as('tv', `select public.tv_board('FL') r`)).rows[0].r.properties.filter(p => /^34-tv/.test(p.slug)).length], [['34-tv-nyc'], 0]);
@@ -2121,7 +2122,7 @@ const UNCONFIRMED = ['tvfake'];
       check('0037: nor is its open house; a near miss\'s is', b37.events.map(e => e.place), ['2 Test St']);
       const src37 = async () => (await q99(`select md5(p.prosrc) m from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'tv_board'`))[0].m;
       const h37 = await snap99();
-      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8')); for (const f of fs.readdirSync(DIR).filter(x => /_calendar_hidden\.sql$/.test(x) && UPTO >= '0071')) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));   // 0071 has the newest tv_board
+      await db.exec(fs.readFileSync(path.join(DIR, F37), 'utf8')); for (const f of fs.readdirSync(DIR).filter(x => /_(calendar_hidden|tv_homes)\.sql$/.test(x) && x.slice(0, 4) <= UPTO)) await db.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));   // 0071, then 0079, have the newest tv_board
       check('0037: running it again changes nothing', diff99(await snap99(), h37), []);
       // the reference for the undo: tv_board as 0036 alone leaves it
       await db.exec(fs.readFileSync(path.join(DIR, F36), 'utf8'));
@@ -3443,7 +3444,11 @@ const UNCONFIRMED = ['tvfake'];
     const undo50 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0051_undo.sql'), 'utf8');
     const FX = require('../assets/js/asana-fix.js');
     const A = k => FX.asanaField(k);
-    await db.exec(SQL50);
+    // ask_fix() is rebuilt by later files (0068, 0085, 0086): the newest goes on top, and is what these checks run and read
+    const FASK = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= UPTO && /create or replace function public\.ask_fix\(/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))).sort().pop();
+    const SQLASK = fs.readFileSync(path.join(DIR, FASK), 'utf8');
+    const put51 = async () => { await db.exec(SQL50); await db.exec(SQLASK); };
+    await put51();
     for (const [k, role, mk] of [['ops50', 'ops', ['NYC']], ['opsnj50', 'ops', ['NJ']], ['opsnone50', 'ops', null], ['agent50', 'team', ['NYC']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
       await db.query(`insert into public.members (user_id, name, initials, role, markets) values ($1, $2, 'XX', $3, $4)`, [id[k], k + ' person', role, mk]);
@@ -3469,12 +3474,12 @@ const UNCONFIRMED = ['tvfake'];
     const END = to => ({ exclusiveExpiresOn: { from: '2026-07-05', to } });
 
     /* the SQL's lists are asana-fix.js's */
-    const sqlFields = Object.fromEntries([...SQL50.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]));
-    const list = v => [...((new RegExp(v + '\\s+text\\[\\] := array\\[([^\\]]*)\\]').exec(SQL50) || [])[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1]);
-    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.filter(k => k !== 'listingStatus').map(k => [k, A(k)])));   // that one came with 0068: test-blank-status-db.js
+    const sqlFields = Object.fromEntries([...SQLASK.matchAll(/^\s+'(\w+)',\s+'([^']+)'[,)]/gm)].map(m => [m[1], m[2]]));
+    const list = v => [...((new RegExp(v + '\\s+text\\[\\] := array\\[([^\\]]*)\\]').exec(SQLASK) || [])[1] || '').matchAll(/'([^']+)'/g)].map(m => m[1]);
+    check('0051: the SQL\'s keys and fields are asana-fix.js\'s', sqlFields, Object.fromEntries(FX.KEYS.map(k => [k, A(k)])));
     check('0051: so are the dates that may not be ahead, those that may be cleared, and those a rental lacks', [list('v_past'), list('v_clear'), list('v_sale')], ['past', 'clear', 'sale'].map(w => FX.DATES.filter(k => FX.TABLE[k][w])));
-    check('0051: every refusal the SQL gives has its words', [...new Set([...SQL50.slice(SQL50.indexOf('function public.ask_fix'), SQL50.indexOf('revoke execute on function public.ask_fix')).matchAll(/raise exception '([^']+)'/g)].map(m => m[1]))].filter(m => m !== 'not allowed' && !FX.SAID[m]), []);
-    check('0051: two asks at the same instant take turns (read in the SQL: this database has one connection)', /pg_advisory_xact_lock\(hashtext\('ask_fix:' \|\| p_id::text\)\)/.test(SQL50), true);
+    check('0051: every refusal the SQL gives has its words', [...new Set([...SQLASK.slice(SQLASK.indexOf('function public.ask_fix'), SQLASK.indexOf('revoke execute on function public.ask_fix')).matchAll(/raise exception '([^']+)'/g)].map(m => m[1]))].filter(m => m !== 'not allowed' && !FX.SAID[m]), []);
+    check('0051: two asks at the same instant take turns (read in the SQL: this database has one connection)', /pg_advisory_xact_lock\(hashtext\('ask_fix:' \|\| p_id::text\)\)/.test(SQLASK), true);
 
     const p1 = await mk50(), nj1 = await mk50({ market: 'NJ' });
     check('0051: before the desktop app has said anything, every ask is "switched off"', await once('matt', p1, CC), 'switched off');
@@ -3501,7 +3506,7 @@ const UNCONFIRMED = ['tvfake'];
       const b = await q(); await ask('matt', p1, CC); const a = await q(); await clear(); return a === b; })(), true);
 
     /* the keys */
-    check('0051: an unknown key, none, more than six, extra words, a number, no from', [await once('matt', p1, { listedOn: { from: null, to: '2026-01-01' } }), await once('matt', p1, {}), await once('matt', p1, Object.fromEntries(FX.KEYS.map(k => [k, { from: null, to: null }]))),
+    check('0051: an unknown key, none, more keys than a press may hold, extra words, a number, no from', [await once('matt', p1, { listingOn: { from: null, to: '2026-01-01' } }), await once('matt', p1, {}), await once('matt', p1, Object.fromEntries(FX.KEYS.map(k => [k, { from: null, to: null }]))),
       await once('matt', p1, { ccOn: { from: null, to: '2027-03-01', note: 'x' } }), await once('matt', p1, { ccOn: { from: null, to: 5 } }), await once('matt', p1, { ccOn: { to: '2027-03-01' } }), await once('matt', p1, [1]), await once('matt', p1, { ccOn: '2027-03-01' })], Array(8).fill('bad value'));
     check('0051: a change to the same value is no change', await once('matt', p1, END('2026-07-05')), 'bad value');
 
@@ -3558,7 +3563,7 @@ const UNCONFIRMED = ['tvfake'];
       await val(KEEP2, Object.assign({ kind: 'rental' }, BOTH)), await val(Object.assign({ exclusiveOn: { from: '2026-01-05', to: '2026-01-05' } }, GONE), BOTH)], Array(5).fill('bad value'));
     const FULL = Object.fromEntries(FX.DATES.map(k => [A(k), '2026-05-05']));
     const cl = {}; for (const k of FX.DATES) cl[k] = await val({ [k]: { from: '2026-05-05', to: null } }, { fields: FULL });
-    check('0051: cleared: the four deal dates, never the exclusive\'s', cl, Object.fromEntries(FX.DATES.map(k => [k, FX.TABLE[k].clear ? 'asked' : 'bad date'])));
+    check('0051: cleared: every date but the exclusive\'s two', cl, Object.fromEntries(FX.DATES.map(k => [k, FX.TABLE[k].clear ? 'asked' : 'bad date'])));
     check('0051: the zip is five digits; the Elliman link is Elliman\'s and only fills a blank', [await val({ zip: { from: '10012', to: '10021' } }), await val({ zip: { from: '10012', to: '1002' } }), await val({ zip: { from: '10012', to: null } }),
       await val({ listingUrl: { from: null, to: 'https://www.elliman.com/a' } }), await val({ listingUrl: { from: null, to: 'https://www.elliman.com.example/a' } }), await val({ listingUrl: { from: 'https://www.elliman.com/b', to: 'https://www.elliman.com/a' } }, { fields: { [A('listingUrl')]: 'https://www.elliman.com/b' } })],
       ['asked', 'bad value', 'bad value', 'asked', 'bad value', 'bad value']);
@@ -3567,6 +3572,49 @@ const UNCONFIRMED = ['tvfake'];
     for (let i = 0; i < 20; i++) await put(nj1, CC, { by: mattName50, mins: 50, doneMins: 49 });
     check('0051: the twenty-first ask in an hour is refused, for that person only', [said(await ask('matt', p1, CC)), said(await ask('adminu', p1, CC))], ['too many', 'asked']);
     await clear();
+
+    /* 0085: the pitch, est. listing and board dates */
+    if (UPTO >= '0085') {
+      const QUIET = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'], blank = Object.fromEntries(QUIET.map(k => [A(k), null]));
+      const each = async (from, to, o) => { const got = []; for (const k of QUIET) got.push(await val({ [k]: { from, to } }, o)); return got; };
+      const held = { fields: Object.fromEntries(QUIET.map(k => [A(k), '2026-05-05'])) };
+      check('0085: each of the five is set, on a sale and on a rental', [await each(null, '2026-12-01', { fields: blank }), await each(null, '2026-12-01', { fields: blank, kind: 'rental' })], Array(2).fill(Array(5).fill('asked')));
+      check('0085: none is refused for being ahead or back, within 2010 to ten years on', [await each(null, NYT.t, { fields: blank }), await each(null, '2010-01-01', { fields: blank }), await each(null, '2009-12-31', { fields: blank }), await each(null, NYT.far, { fields: blank })],
+        [Array(5).fill('asked'), Array(5).fill('asked'), Array(5).fill('bad date'), Array(5).fill('bad date')]);
+      check('0085: each is cleared, and from must be what Asana holds', [await each('2026-05-05', null, held), await each('2026-05-06', null, held)], [Array(5).fill('asked'), Array(5).fill('changed')]);
+      check('0085: a task without the field says so', await each(null, '2026-12-01'), Array(5).fill('no field'));
+      const every = Object.fromEntries(FX.DATES.map(k => [k, { from: '2026-05-05', to: '2026-05-06' }]));
+      check('0085: one press may hold every date, and not one thing more', [await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], ['asked', 'bad value']);
+      check('0085: a home still under its development is refused for them as for the rest', await each(null, '2026-12-01', { dev: dev50, stage: 'Prep', asana: { section: '🏗️TJ New Dev' }, fields: blank }), Array(5).fill('not this listing'));
+      const undo83 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0085_undo.sql'), 'utf8'), SQL68 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8');
+      const fn = t => { t = t.replace(/\r\n/g, '\n'); return t.slice(t.indexOf('create or replace function public.ask_fix')).trim(); };
+      check('0085: the undo is 0068\'s function and grants, word for word', fn(undo83), fn(SQL68));
+      await db.exec(undo83); await db.exec(undo83);
+      const back = [await each(null, '2026-12-01', { fields: blank }), await val(CC)];
+      await db.exec(SQLASK); await db.exec(SQLASK);
+      check('0085: after the undo the five are refused and the rest still go; then it goes on again, twice', [back, await each(null, '2026-12-01', { fields: blank })], [[Array(5).fill('bad value'), 'asked'], Array(5).fill('asked')]);
+      await clear();
+    }
+
+    /* 0086: the Listed date */
+    if (UPTO >= '0086') {
+      const L = (from, to) => ({ listedOn: { from, to } }), blank = { [A('listedOn')]: null }, held = { fields: { [A('listedOn')]: '2026-05-05' } };
+      check('0086: a Listed date is filled and changed, on a sale and on a rental', [await val(L(null, '2026-12-01'), { fields: blank }), await val(L(null, '2026-12-01'), { fields: blank, kind: 'rental' }), await val(L('2026-05-05', '2026-05-06'), held)], ['asked', 'asked', 'asked']);
+      check('0086: ...it may be a day ahead, and 2010 to ten years on', [await val(L(null, NYT.t), { fields: blank }), await val(L(null, '2010-01-01'), { fields: blank }), await val(L(null, '2009-12-31'), { fields: blank }), await val(L(null, NYT.far), { fields: blank })], ['asked', 'asked', 'bad date', 'bad date']);
+      check('0086: ...it is never cleared', [await val(L('2026-05-05', null), held), await val(L(null, null), { fields: blank })], ['bad date', 'bad value']);
+      check('0086: ...from must be what Asana holds, and the task must have the field', [await val(L('2026-05-06', '2026-05-07'), held), await val(L(null, '2026-12-01'))], ['changed', 'no field']);
+      const every = Object.fromEntries(FX.DATES.map(k => [k, { from: '2026-05-05', to: '2026-05-06' }]));
+      check('0086: one press may hold all twelve dates, and not a thirteenth thing', [FX.DATES.length, await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], [12, 'asked', 'bad value']);
+      const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8').replace(/\r\n/g, '\n'); };
+      const fn = (t, name) => { const a = t.indexOf('create or replace function public.' + name + '('), tail = 'grant  execute on function public.' + name + '(', b = t.indexOf(tail, a); return a < 0 || b < 0 ? name + ' not found' : t.slice(a, t.indexOf('\n', b)); };
+      const undo84 = at('undo', '0086');
+      check('0086: the undo is 0085\'s ask_fix and 0075\'s ask_forward, with their grants, word for word', [fn(undo84, 'ask_fix'), fn(undo84, 'ask_forward')], [fn(at('migrations', '0085'), 'ask_fix'), fn(at('migrations', '0075'), 'ask_forward')]);
+      await db.exec(undo84); await db.exec(undo84);
+      const back = [await val(L(null, '2026-12-01'), { fields: blank }), await val(CC)];
+      await db.exec(SQLASK); await db.exec(SQLASK);   // the file as it is on disk: its line endings are part of a function's text
+      check('0086: after the undo a Listed change is refused and the rest still go; then it goes on again, twice', [back, await val(L(null, '2026-12-01'), { fields: blank })], [['bad value', 'asked'], 'asked']);
+      await clear();
+    }
 
     /* `seen` on the six facts, and the ops market rule */
     const seenOf = async pid => (await db.query(`select field, value, seen from public.asana_writes where property_id = $1 and field <> 'fix' order by field`, [pid])).rows;
@@ -3592,13 +3640,14 @@ const UNCONFIRMED = ['tvfake'];
     check('0051: the owner, the desktop app and SQL can', [await upd('matt', MKT), await upd('helper', ASN), (await db.query(`update public.properties set market = 'NYC' where id = $1`, [p1])).affectedRows], [1, 1, 1]);
     const ins = (who, cols, vals) => as(who, `insert into public.properties (slug, label, core${cols}) values ($1, 'New', '{}'${vals})`, ['50-test-ins-' + (++n50)]).then(() => 'in', e => /come from Asana/.test(e.message) ? 'refused' : e.message);
     check('0051: nor set them on a new row; a tool\'s own new property (address and facts only) still goes in', [await ins('ops50', ', market', `, 'NYC'`), await ins('adminu', ', asana', `, '{"gid":"1"}'`), await ins('ops50', '', ''), await ins('matt', ', market', `, 'NYC'`), await ins('helper', ', market, asana', `, 'NYC', '{}'`)], ['refused', 'refused', 'in', 'in', 'in']);
+    if (UPTO >= '0091') await db.query(`insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('another2', '1', 'listing', 'Another 2', '{"Deal Side":"List Side"}')`);
     check('0051: the pages\' own direct writes still pass: Link Asana sends only the link', await as('ops50', `update public.properties set asana_gid = 'another2' where id = $1`, [opsP]).then(r => r.affectedRows, e => e.message), 1);
 
     /* one transaction, a second run, and the way back */
     const sig50 = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
       (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'asana_writes' order by 1`)).rows]);
     const s50 = await sig50();
-    await db.exec(SQL50);
+    await put51();
     check('0051: running it again changes nothing', await sig50() === s50, true);
     check('0051: ask_fix is security definer with its search path pinned; a signed-in person runs it, anon does not', (await db.query(`select p.prosecdef sd, p.proconfig cfg, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p where p.proname = 'ask_fix'`)).rows,
       [{ sd: true, cfg: ['search_path=public'], a: true, n: false }]);
@@ -3614,9 +3663,8 @@ const UNCONFIRMED = ['tvfake'];
     // rolled back part-way, nothing of it stays
     await db.exec('begin'); await db.exec(SQL50); await db.exec('rollback');
     check('0051: run inside one transaction and rolled back, it leaves nothing', await sig50() === s50u, true);
-    let b50 = null; try { await db.exec(SQL50); } catch (e) { b50 = e.message; }
+    let b50 = null; try { await put51(); } catch (e) { b50 = e.message; }
     check('0051: it applies again after the undo', [b50, await sig50() === s50], [null, true]);
-    await db.exec(fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8'));   // the newest ask_fix goes back on top
     check('0051: the undo file is not in the numbered migrations', fs.readdirSync(DIR).filter(f => /undo/i.test(f)), []);
     // with nothing but 0051's own lines taken out, each rebuilt body is the older one: no other line moved
     const added = (now, was) => { const a = now.split('\n'), b = was.split('\n'); let i = 0; const extra = []; a.forEach(l => { if (l === b[i]) i++; else extra.push(l); }); return [i === b.length, extra.length > 0]; };
@@ -4083,6 +4131,7 @@ const UNCONFIRMED = ['tvfake'];
   /* ---------- 0075: a listing moved forward, with its date ---------- */
   if (UPTO >= '0075') {
     const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
+    const LATER = UPTO >= '0086' ? at('migrations', '0086') : '';   // rebuilds ask_forward: it goes back on top after 0075's own file is run again
     const SQL = at('migrations', '0075'), undo = at('undo', '0075'), SM = require('../assets/js/stage-moves.js'), NAMES = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group === 'forward');
     const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
     const from = {}, field = {};
@@ -4094,7 +4143,7 @@ const UNCONFIRMED = ['tvfake'];
     const sig = async () => JSON.stringify([(await db.query(`select p.proname, md5(p.prosrc) h, p.prosecdef, p.proconfig, has_function_privilege('authenticated', p.oid, 'execute') a, has_function_privilege('anon', p.oid, 'execute') n from pg_proc p join pg_namespace s on s.oid = p.pronamespace where s.nspname = 'public' order by 1, 2`)).rows,
       (await db.query(`select column_name, data_type from information_schema.columns where table_name = 'asana_writes' order by 1`)).rows]);
     const s75 = await sig();
-    check('0075: over itself it changes nothing; the owner\'s rights, for the signed-in only', [await run(SQL), await sig() === s75, JSON.parse(s75)[0].filter(f => f.proname === 'ask_forward').map(f => [f.prosecdef, f.proconfig, f.a, f.n])], [null, true, [[true, ['search_path=public'], true, false]]]);
+    check('0075: over itself it changes nothing; the owner\'s rights, for the signed-in only', [await run(SQL), await run(LATER), await sig() === s75, JSON.parse(s75)[0].filter(f => f.proname === 'ask_forward').map(f => [f.prosecdef, f.proconfig, f.a, f.n])], [null, null, true, [[true, ['search_path=public'], true, false]]]);
 
     for (const [k, role, mk] of [['ops75', 'ops', ['NYC']], ['admin75', 'admin', ['NYC']], ['agent75', 'team', ['NYC']]]) {
       id[k] = (await db.query('insert into auth.users (email) values ($1) returning id', [k + '@example.com'])).rows[0].id;
@@ -4130,6 +4179,19 @@ const UNCONFIRMED = ['tvfake'];
     check('0075: a date already in Asana must be the one that was seen, or the one asked for', [await one('matt', H, 'closed-done', TODAY), await one('matt', H, 'closed-done', TODAY, BEFORE), await one('matt', H, 'closed-done', BEFORE)], ['changed', 'asked', 'asked']);
     await db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, status, done_at, asked_by) values ($1, 'x', 'fix', 'Dates and links', $2, 'done', now(), 'matt')`, [H, JSON.stringify({ closedOn: { from: BEFORE, to: TODAY } })]);
     check('0075: our own save of it a moment ago counts as seen', await one('matt', H, 'closed-done', BEFORE, TODAY), 'asked');
+    if (UPTO >= '0086') {
+      await sw('fix-write', 'on:NYC');
+      const G = await mk('NYC', 'Prep', { dates: { listedOn: BEFORE } });
+      check('0086: a Listed date Asana holds, as the page saw it: Go active asks', await one('matt', G, 'go-active', TODAY, BEFORE), 'asked');
+      check('0086: ...a day the workspace doesn\'t hold is "changed"', await one('matt', G, 'go-active', TODAY, TODAY), 'changed');
+      const put84 = status => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, status, done_at, asked_by) values ($1, 'x', 'fix', 'Dates and links', $2, $3, now(), 'matt')`, [G, JSON.stringify({ listedOn: { from: BEFORE, to: TODAY } }), status]);
+      await put84('done');
+      check('0086: ...our own save of it a moment ago, not read back yet, counts as seen', await one('matt', G, 'go-active', TODAY, TODAY), 'asked');
+      await put84('waiting');
+      check('0086: ...and while a Listed change waits, Go active waits its turn', await one('matt', G, 'go-active', TODAY, BEFORE), 'busy with the fix');
+      await clear();
+      check('0086: ...the other way round too: a Listed change waits while a move does', await (async () => { await ask('matt', G, 'go-active', TODAY, BEFORE); const r = await as('matt', 'select public.ask_fix($1, $2::jsonb) r', [G, JSON.stringify({ listedOn: { from: BEFORE, to: TODAY } })]).then(() => 'asked', e => e.message); await clear(); return r; })(), 'busy with the stage');
+    }
     check('0075: a task that has no such field but should, one never read since it was linked, a buyer\'s deal, and one long finished', [await (async () => { const pid = await mk('NYC', 'In contract'); await db.query(`update public.properties set asana = asana - 'fields' where id = $1`, [pid]); return one('matt', pid, 'closed-done', TODAY); })(), await one('matt', await mk('NYC', 'Live', { other: '1' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Live', { side: 'buy' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Sold', { section: 'Complete' }), 'finished')], ['no field', 'not this listing', 'not this listing', 'not from this stage']);
     check('0075: a house still being built', await one('matt', await mk('NJ', 'Prep', { section: '🏗️TJ New Dev' }), 'go-active', TODAY), 'still being built');
     const off = []; for (const [k, d, old] of [['stage-write', 'on'], ['stage-write', 'on+back', '16 minutes'], [SM.FORWARD_KIND, 'on:NJ,FL'], [SM.FORWARD_KIND, 'off'], [SM.FORWARD_KIND, 'on:NYC', '16 minutes']]) { await sw(k, d, old); off.push(await one('matt', P, 'offer-in', TODAY)); await sw(k, k === 'stage-write' ? 'on+back' : 'on:NYC,NJ,FL'); }
@@ -4138,8 +4200,8 @@ const UNCONFIRMED = ['tvfake'];
     await ask('matt', P, 'offer-in', TODAY); await ask('matt', await mk('NJ', 'Sold'), 'finished'); await db.query(`update public.asana_writes set status = 'working' where property_id = $1`, [P]);
     check('0075: the undo fails what is open, half-done or not, takes the function and the columns off, says off; twice is the same as once; and it goes on again',
       [await run(undo), (await db.query(`select value, status, error from public.asana_writes where value in ('"offer-in"', '"finished"') order by value::text`)).rows, (await db.query(`select detail from public.sync_state where kind = 'stage-forward'`)).rows[0].detail,
-        JSON.parse(await sig())[0].some(f => f.proname === 'ask_forward'), /stage_on|stage_from/.test(await sig()), await run(undo), await run(SQL), await sig() === s75],
-      [null, [{ value: 'finished', status: 'failed', error: 'that change is switched off right now. Change it in Asana' }, { value: 'offer-in', status: 'failed', error: 'the desktop app restarted mid-change. Check Asana' }], 'off', false, false, null, null, true]);
+        JSON.parse(await sig())[0].some(f => f.proname === 'ask_forward'), /stage_on|stage_from/.test(await sig()), await run(undo), await run(SQL), await run(LATER), await sig() === s75],
+      [null, [{ value: 'finished', status: 'failed', error: 'that change is switched off right now. Change it in Asana' }, { value: 'offer-in', status: 'failed', error: 'the desktop app restarted mid-change. Check Asana' }], 'off', false, false, null, null, null, true]);
     await clear(); await db.query(`delete from public.properties where slug like '75-test-%'`); await db.query(`delete from public.sync_state where kind like 'stage-%'`);
     for (const k of ['ops75', 'admin75', 'agent75']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
   }
@@ -4196,6 +4258,63 @@ const UNCONFIRMED = ['tvfake'];
     await clear(); await db.query(`delete from public.dev_pipeline where name = 'x'`); await db.query('update public.dev_projects set house_listing_id = null where id = $1', [dev]);
     await db.query(`delete from public.properties where slug like '78-test-%'`); await db.query('delete from public.dev_projects where id = $1', [dev]); await db.query(`delete from public.sync_state where kind like 'stage-%'`);
     for (const k of ['ops79', 'opsnj79', 'admin79', 'agent79']) { await db.query('delete from public.members where user_id = $1', [id[k]]); await db.query('delete from auth.users where id = $1', [id[k]]); }
+  }
+
+  /* ---------- 0080: a house that is a listing now, on the office screens ---------- */
+  if (UPTO >= '0080') {
+    const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
+    const WS = require('../assets/js/workspace-data.js'), REEL = require('../assets/js/tv-reel.js'), TODAY = new Date().toISOString().slice(0, 10), TJ = '\u{1F3D7}\uFE0FTJ New Dev', IN = '\u{1F6E0}\uFE0F In Prep to List';
+    const dev = async (slug, facts, status) => (await db.query(`insert into public.dev_projects (slug, label, market, facts, status) values ($1, $1, 'NJ', $2, $3) returning id`, ['79-' + slug, JSON.stringify(facts), status || 'active'])).rows[0].id;
+    const home = async (slug, d, stage, section, o) => (await db.query(`insert into public.properties (slug, label, market, stage, side, kind, dev_project_id, asana, core, milestones) values ($1, $2, 'NJ', $3, $4, 'sale', $5, $6, $7, $8) returning id`,
+      ['79-' + slug, '79 ' + slug, stage, (o && o.side) || 'list', d, JSON.stringify(Object.assign({ section, secret: 'SECRET79' }, o && o.gone ? { gone: 'x' } : {})), JSON.stringify({ address: '79 ' + slug, unit: (o && o.unit) || '', price: 790000, sellers: 'SECRET79' }), JSON.stringify(stage === 'Sold' ? { ccOn: { on: TODAY } } : {})])).rows[0].id;
+    const one = await dev('one', { homes: 1 }), built = await dev('built', { homes: 1 }), lot = await dev('lot', { homes: 2 }), half = await dev('half', { homes: 2 }), part = await dev('part', { homes: 2 }), tower = await dev('tower', {}), done = await dev('done', { homes: 1 }, 'finished'), loose = await dev('loose', { homes: 1 }), gone = await dev('gone', { homes: 1 });
+    await home('one-a', one, 'Prep', IN); await home('built-a', built, 'Prep', TJ);
+    await home('lot-a', lot, 'Live', '', { unit: 'House 1' }); await home('lot-b', lot, 'In contract', 'In Contract', { unit: 'House 2' });
+    await home('half-a', half, 'Prep', IN, { unit: 'House 1' }); await home('half-b', half, 'Prep', TJ, { unit: 'House 2' });
+    await home('part-a', part, 'Sold', 'Complete', { unit: 'House 1' }); await home('part-b', part, 'Live', 'Active', { unit: 'House 2' });
+    await home('tower-a', tower, 'Live', null, { unit: '205' }); await home('tower-b', tower, 'Prep', IN, { unit: '206' });
+    await home('done-a', done, 'Live', 'Active'); await home('gone-a', gone, 'Live', 'Active', { gone: true }); await home('one-buy', one, 'Live', 'Active', { side: 'buy' });
+    await home('blank-a', built, 'Prep', '');
+    const again = await dev('again', { homes: 2 }), idle = await dev('idle', { homes: 1 }, 'dormant'), block = await dev('block', { kind: 'multi' });
+    await home('again-a', again, 'Live', 'Active', { unit: 'House 1' }); await home('again-b', again, 'Rented', 'Complete', { unit: 'House 2' }); await home('again-c', again, 'Prep', TJ, { unit: 'House 2' });
+    await home('idle-a', idle, 'Prep', TJ); const nowhere = await dev('nowhere', { homes: 1 }); await db.query('update public.dev_projects set market = null where id = $1', [nowhere]); await home('nowhere-a', nowhere, 'Prep', TJ); const bu = await home('block-a', block, 'Live', 'Active'); await home('block-b', block, 'Live', 'Active', { unit: '2' }); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [bu, block]);
+    const lh = await home('loose-a', null, 'Prep', TJ); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [lh, loose]);
+    const read = async () => {
+      const b = (await as('tv', `select public.tv_board('NJ') r`)).rows[0].r, jobs = WS.buildJobs({ properties: b.properties, pitches: b.pitches, devProjects: b.devProjects }, TODAY), m = REEL.model(b, jobs, TODAY), mine = l => l.filter(x => /^79/.test(x.name)).map(x => x.name.replace(/^79[ -]/, '')).sort();
+      return { b, sent: b.properties.filter(p => /^79-/.test(p.slug)).map(p => p.slug.slice(3)).sort(), stages: m.stages.map(s => [s.name, mine(s.deals)]).filter(x => x[1].length), devs: mine(m.devs) };
+    };
+    const r = await read();
+    check('0080: sent: a house development\'s homes; not a building\'s unit, a purchase, one whose task is gone, or one being built on a development that isn\'t live', r.sent, ['again-a', 'again-b', 'again-c', 'blank-a', 'built-a', 'done-a', 'half-a', 'half-b', 'loose-a', 'lot-a', 'lot-b', 'one-a', 'part-a', 'part-b']);
+    check('0080: on the board each is in its stage, a sold one in none, one still being built in none', r.stages, [['Prep', ['half-a', 'one-a']], ['Live', ['again-a', 'done-a', 'lot-a', 'part-b']], ['In contract', ['lot-b']]]);
+    check('0080: and a development stays only while a house of it isn\'t a listing, so nothing shows twice', r.devs, ['again', 'block', 'built', 'gone', 'half', 'loose', 'tower']);
+    check('0080: the houses from before the form are workspace-data.js\'s own list', [...at('migrations', '0080').match(/d\.slug in \(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort(), Object.keys(WS.HOMES).sort());
+    const sold = r.b.properties.find(p => p.slug === '79-part-a'), being = r.b.properties.find(p => p.slug === '79-half-b');
+    check('0080: so does one still being built', [being.core, being.de, being.milestones], [{ unit: 'House 2', address: '79 half-b' }, {}, {}]);
+    check('0080: a sold home goes by name only, and a home gives no more of Asana than its section', [sold.core, sold.de, sold.milestones, r.b.properties.find(p => p.slug === '79-one-a').asana, JSON.stringify(r.b).includes('SECRET79')], [{ unit: 'House 1', address: '79 part-a' }, {}, {}, { section: IN }, false]);
+    check('0080: both lists of those houses are one', new Set([...at('migrations', '0080').matchAll(/d\.slug in \(([^)]*)\)/g)].map(m => m[1])).size, 1);
+    { const d = await dev('nohomes', {}), h = await home('nohomes-a', null, 'Live', 'Active'); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [h, d]); const x = await read();
+      check('0080: a development that isn\'t known to be a house names no listing as its house, so that one stays in its stage', [x.b.devProjects.find(v => v.id === d).house_listing_id, x.stages.find(v => v[0] === 'Live')[1].includes('nohomes-a')], [null, true]);
+      await db.query('update public.dev_projects set house_listing_id = null where id = $1', [d]); await db.query('delete from public.properties where id = $1', [h]); await db.query('delete from public.dev_projects where id = $1', [d]); }
+    // and its open houses with it, for a home that is a listing of its own only (Matt's own house with a development's record: 619 Bradley)
+    await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at, property_id) select 'tv80#' || p.slug, 'Open house', now() + interval '1 day', 'open_house', now(), p.id from public.properties p where p.slug like '79-%'`);
+    check('0080: an open house shows for each house that is a listing, never one still being built, sold, or a building\'s unit', (await read()).b.events.map(e => e.place).filter(x => /^79/.test(x)).sort(), ['again-a', 'done-a', 'half-a', 'lot-a', 'lot-b', 'one-a', 'part-b'].map(x => '79 ' + x).sort().map(x => x + (({ 'again-a': ' House 1', 'half-a': ' House 1', 'lot-a': ' House 1', 'lot-b': ' House 2', 'part-b': ' House 2' })[x.slice(3)] || '')));
+    await db.query(`delete from public.calendar_events where event_key like 'tv80#%'`);
+    // the New Dev page's word and the screen's are one, for a house Elliman doesn't show in each state (units.own, helper/dev-overview.js), and for one with none
+    { const MS = require('../assets/js/dev-milestones.js'), words = [], U = { total: 1, seen: 0, listed: 0, contract: 0, sold: 0, left: 1 }, ms = { architecturals: { done: true }, permits: { done: true } };
+      for (const [k, own] of [['none', null], ['sale', { listed: 1, contract: 0, sold: 0 }], ['signed', { listed: 0, contract: 1, sold: 0 }], ['sold', { listed: 0, contract: 0, sold: 1 }]]) {
+        const units = Object.assign({}, U, own ? { own } : {}), facts = { kind: 'sfh', homes: 1, units: 1 }, d = await dev('own-' + k, facts);
+        await db.query('update public.dev_projects set milestones = $1, overview = $2 where id = $3', [JSON.stringify(ms), JSON.stringify({ units }), d]);
+        const b = (await as('tv', `select public.tv_board('NJ') r`)).rows[0].r.devProjects.find(x => x.id === d), o = own || { contract: 0, sold: 0 };
+        words.push([k, [b.overview.units.contract, b.overview.units.sold, 'own' in b.overview.units], MS.stageWord(b) === MS.stageWord({ milestones: ms, facts, overview: { units: Object.assign({}, U, { contract: o.contract, sold: o.sold }) } }), MS.stageWord(b) === MS.stageWord({ milestones: ms, facts, overview: { units } })]);
+      }
+      const pageAdds = /own = u && u\.own/.test(fs.readFileSync(path.join(__dirname, '..', 'assets', 'js', 'dev-milestones.js'), 'utf8'));   // the page's half came on another branch
+      check('0080: a house Elliman doesn\'t show counts by its own stage, and its word is the New Dev page\'s', words.map(w => pageAdds ? w : w.slice(0, 3)), [['none', 0, 0], ['sale', 0, 0], ['signed', 1, 0], ['sold', 0, 1]].map(([k, contract, sold]) => [k, [contract, sold, false], true].concat(pageAdds ? [true] : [])));
+      await db.query(`delete from public.dev_projects where slug like '79-own-%'`); }
+    const src = async () => (await db.query(`select md5(prosrc) m from pg_proc where proname = 'tv_board'`)).rows[0].m, now = await src(), undo = at('undo', '0080');
+    await db.exec(at('migrations', '0080')); const rerun = await src(); await db.exec(undo); await db.exec(undo); const back = await src(), u = await read();
+    const s71 = at('migrations', '0071'); await db.exec(s71.slice(s71.indexOf('create or replace function public.tv_board'))); const ref = await src(); await db.exec(at('migrations', '0080'));
+    check('0080: run again it is the same; the undo, twice, is 0071\'s; the page still works with it; and it goes on again', [rerun === now, back === ref, u.sent, u.devs.includes('one'), await src() === now], [true, true, ['loose-a'], true, true]);
+    await db.query(`update public.dev_projects set house_listing_id = null where slug like '79-%'`); await db.query(`delete from public.properties where slug like '79-%'`); await db.query(`delete from public.dev_projects where slug like '79-%'`);
   }
 
   /* ---------- 0077: never more than 50 emails or notices at once ---------- */

@@ -43,7 +43,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function (RULES) {
   'use strict';
 
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var KEYS = ['floorplan', 'photos', 'showsheet', 'brochure', 'postcard', 'signage', 'video', 'openhouse'];
   var LABEL = { floorplan: 'floorplan', photos: 'edited photo', showsheet: 'showsheet', brochure: 'brochure',
     postcard: 'postcard', signage: 'signage', video: 'video', openhouse: 'open house' };
@@ -90,7 +90,7 @@
   // (and says when its date is Google's, not G:'s: GVC_STALE never compares the two clocks)
   function withUrl(f, c) { if (/^https:\/\/drive\.google\.com\//.test(c.url || '')) f.url = c.url; if (c.clock === 'google') f.clock = 'google'; return f; }
   function ms(v) { var t = typeof v === 'number' ? v : Date.parse(v); return isNaN(t) ? 0 : t; }
-  function fmt(v) { var d = new Date(ms(v)); return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()]; }
+  function fmt(v) { return WD().date(new Date(ms(v)).toISOString()); }
   function folderKey(name) {
     var n = low(name).trim();
     if (USABLE[RULES.photoSet(n)]) return 'photos';
@@ -113,7 +113,7 @@
     return end ? (/^b/i.test(end[1]) ? 'brochure' : 'showsheet') : null;
   }
 
-  /* files a person marked as one version (a PDF and its design file, a front and a back: output.files of an added piece, 0080)
+  /* files a person marked as one version (a PDF and its design file, a front and a back: output.files of an added piece, 0094)
      count as one. together: [[name, …], …] */
   function oneVersion(list, together) {
     var seen = {};

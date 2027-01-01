@@ -157,6 +157,10 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
   err = null;
   try { await L.setAside(api, AS); } catch (e) { err = e; }
   check('ignore: a task the workspace has no copy of: said so', err && err.message, 'The workspace has no copy of this Asana task yet. Wait for the next Asana sync, then try again.');
+  api = fakeApi([['PATCH', '/rest/v1/asana_tasks', []]]);
+  err = null;
+  try { await L.setAside(api, AS, true); } catch (e) { err = e; }
+  check('ignore: somebody who isn\'t given a buyer\'s task is told who can', err && err.message, 'Only ops or an admin can ignore this one: in Asana it isn\'t on our side of a deal.');
   api = fakeApi([], false);
   err = null;
   try { await L.setAside(api, DE); } catch (e) { err = e; }
@@ -174,14 +178,18 @@ const AS = { type: 'asana', gid: '1600', name: '52 E4 - 10', market: 'NYC' };
     { de_listing_id: '9207', feed: 'featured', kind: 'sale', raw: { street: '3 Ignored Pl' }, last_seen: NOWS, ignored: true }];
   check('from the job, DE: same kind, recent, featured or the team\'s, free, same street first',
     L.jobCandidates(ROWS[0], 'de', DEL, A).map(c => [c.link.id, c.same]), [['9201', true], ['9206', false]]);
-  const TASKS = [{ gid: '1', kind: 'listing', name: 'Pheasant Ln 204' }, { gid: '2', kind: 'listing', name: '1006 Pheasant Ln, Wall', property_id: 'p1' },
-    { gid: '3', kind: 'listing', name: 'Taken', property_id: 'p2' }, { gid: '4', kind: 'dev', name: 'A dev task' }, { gid: '5', kind: 'listing', name: 'Ignored', ignored: true }];
+  const TASKS = [{ gid: '1', kind: 'listing', side: 'List Side', name: 'Pheasant Ln 204' }, { gid: '2', kind: 'listing', side: 'List Side', name: '1006 Pheasant Ln, Wall', property_id: 'p1' },
+    { gid: '3', kind: 'listing', side: 'List Side', name: 'Taken', property_id: 'p2' }, { gid: '4', kind: 'dev', name: 'A dev task' }, { gid: '5', kind: 'listing', side: 'List Side', name: 'Ignored', ignored: true }];
   check('job picker: a task marked "[Duplicate]" is never offered', L.jobCandidates(ROWS[0], 'asana', ['1006 Pheasant Ln', '[Duplicate] 1006 Pheasant Ln', '1006 Pheasant Ln [ DUPLICATE ]', '1006 Pheasant Ln - Duplicate Key']
-    .map((name, i) => ({ gid: 'd' + i, kind: 'listing', name, section: 'Active', property_id: null, ignored: false })), A).map(c => c.link.gid).sort(), ['d0', 'd3']);
+    .map((name, i) => ({ gid: 'd' + i, kind: 'listing', side: 'List Side', name, section: 'Active', property_id: null, ignored: false })), A).map(c => c.link.gid).sort(), ['d0', 'd3']);
   check('from the job, Asana: the same house number comes before the rest', L.jobCandidates({ id: 'u', label: '12 Elm Ln (House 1)', market: 'NJ', core: {} }, 'asana',
-    ['10 Mitchell Pl', '112 Elm Ln', '12 Elm Avenue (House 1)'].map((name, i) => ({ gid: 'n' + i, kind: 'listing', name })), A).map(c => c.link.gid)[0], 'n2');
+    ['10 Mitchell Pl', '112 Elm Ln', '12 Elm Avenue (House 1)'].map((name, i) => ({ gid: 'n' + i, kind: 'listing', side: 'Landlord', name })), A).map(c => c.link.gid)[0], 'n2');
   const tc = L.jobCandidates(Object.assign({}, ROWS[0], { asana_gid: '2' }), 'asana', TASKS, A);
   check('from the job, Asana: listing tasks not another job\'s; the linked one first', tc.map(c => [c.link.gid, c.current]), [['2', true], ['1', false]]);
+  check('from the job, Asana: a buyer\'s or a tenant\'s task is never offered, nor one with no Deal Side or one not known', L.jobCandidates(ROWS[0], 'asana', ['Buy Side', 'Buy (Direct)', 'Tenant', null, '', undefined, 'Odd', 'List Side', 'List (Direct)', 'Direct', 'Both Sides', 'Landlord']
+    .map((side, i) => ({ gid: 's' + i, kind: 'listing', name: '1006 Pheasant Ln', side })), A).map(c => c.link.gid).sort(), ['s10', 's11', 's7', 's8', 's9']);
+  for (const replace of [false, true]) { const a = fakeApi([['PATCH', '/rest/v1/properties', [{ id: 'p4' }]]]), no = await L.linkTo(a, ROWS[3], Object.assign({ theirs: true }, AS), { replace }).then(() => 'linked', e => e.message);
+    check('a line for a buyer\'s or a tenant\'s task can\'t be linked, and nothing is sent' + (replace ? ', relinking too' : ''), [no, a.calls.length], ['That task isn\'t on our side of the deal in Asana, so it can\'t be linked to a listing.', 0]); }
   api = fakeApi([['PATCH', '/rest/v1/properties', [{ id: 'p3', version: 2 }]]]);
   await L.linkTo(api, ROWS[2], { type: 'de', id: '9202', kind: 'rental' }, { replace: true });
   check('relink DE: the job, then the old listing lets go, then the new one, then the log', api.calls.map(x => x[0] + ' ' + x[1].split('?')[0] + (x[1].indexOf('8001') !== -1 ? ' (old)' : '')),

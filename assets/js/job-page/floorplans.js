@@ -7,7 +7,7 @@
    sheet), from the floorplan files found in the folder (live, or last
    night's scan): the version from a v1\ v2\ folder or "v2" in the name, the
    render from the name. Versions recorded in the floorplans table show even
-   before a file exists ("v3 recorded 21 Oct, no file yet"). Alternate
+   before a file exists ("v3 recorded Oct 21, no file yet"). Alternate
    layouts are listed when names say "alt", "alternate" or "option".
    The floorplan process's folders: Floorplan/Branded/ fills the Branded
    column and Floorplan/Unbranded/ the Unbranded one, one entry per version

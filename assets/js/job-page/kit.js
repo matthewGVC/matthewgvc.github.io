@@ -2,7 +2,7 @@
    JOB PAGE: the Marketing card (spec §2.7, S12, S16, D60, D74).
 
      GVC_JP.kit.html(ctx, inner)      the card: one quiet row per piece, in two columns: its icon, its name, one word or
-                                      figure (30, 26 Aug, Not made), and it opens in place. Open, a row holds all there
+                                      figure (30, Aug 26, Not made), and it opens in place. Open, a row holds all there
                                       is on the piece: when, what changed, the Asana step, the files with Open
                                       and Copy link, and for the owner Make, Update and Edit. A piece that isn't there
                                       yet is grey; with nothing to say about it, it doesn't open.
@@ -22,7 +22,7 @@
      GVC_JP.kit.wire(host, ctx)       the card's controls; Drive's read repaints the rows
      GVC_JP.kit.wirePieces(ctx, host) the made PDFs' Copy link buttons (after each paint)
 
-   Never a file's own name on the card: "Updated 5 Dec", "Made 3 Nov, A5, 6 older
+   Never a file's own name on the card: "Updated Dec 5", "Made Nov 3, A5, 6 older
    versions". The track's states: done (file and tick) · fileOpen (file, Asana open) ·
    tickedNoFile · notHere (ticked before the listing's fresh folder began) · notStarted · notUsed (signage in NYC: no row) · tracked (video, tracked only).
    Drawn from last night's scan at once, then live from Drive when it is connected here. Open
@@ -193,7 +193,7 @@
   var FOLDER_KEY = { brochure: 'brochure', signage: 'signage' };
   var CUT = 'Doesn\'t all fit';   // a made PDF with text cut off or left off, on its row
   var TIDY = 'Old one not archived';   // an older version the desktop app couldn't move (leftLines), on its row
-  /* the names of the files a person added and marked current (0080): one version, whatever how many */
+  /* the names of the files a person added and marked current (0094): one version, whatever how many */
   function addedFiles(doc) { var o = (doc && doc.output) || {}; return o.via === 'added' ? (Array.isArray(o.files) && o.files.length ? o.files.map(function (f) { return f.name; }) : [o.name]).filter(Boolean) : []; }
   /* may this person say which file is current, here and now (add-files.js) */
   function marking(ctx, tool) { return !!(JP.addFiles && JP.addFiles.may(ctx) && JP.drive.mode(ctx) === 'live' && JP.addFiles.tools(ctx).indexOf(tool) !== -1); }
@@ -329,7 +329,7 @@
      One not made yet is a row with the rest, so there is never an empty frame */
   var PICS = ['photos', 'showsheet', 'floorplan', 'video'];
   function row(ctx, o) {
-    var esc = ctx.esc, fold = (o.pitch ? 'kit-pitch-' : 'kit-') + o.key, more = !!(o.body || o.acts || (o.slot && (!o.off || o.into)));
+    var esc = ctx.esc, fold = (o.pitch ? 'kit-pitch-' : 'kit-') + o.key, more = !!(o.body || o.acts || (o.tail && o.tail.opens) || (o.slot && (!o.off || o.into)));
     var line = '<i class="ph ph-' + ICON[o.key] + '" aria-hidden="true"></i><b>' + esc(o.title) + '</b><span class="ln-v' + (o.cls || '') + '"' + (o.id ? ' id="' + o.id + '"' : '') + '>' + esc(o.val) + '</span>';
     var cls = 'ln kt-row' + (o.off ? ' off' : '');
     if (!o.pitch && !o.off && PICS.indexOf(o.key) !== -1) {
@@ -339,7 +339,7 @@
     return '<div class="kt' + (o.stale ? ' stale' : '') + '" data-kit="' + esc(o.key) + '">' +
       (more ? '<button class="' + cls + '" type="button"' + JP.fold.attrs(fold) + '>' + line + (cls.indexOf('kt-tile') === -1 ? '<i class="ph ph-caret-right ln-go" aria-hidden="true"></i>' : '') + '</button>' : '<div class="' + cls + '">' + line + '</div>') +
       JP.fold.panel(more ? fold : fold + '-off', (o.body ? '<div class="kt-body">' + o.body + '</div>' : '') + (o.acts ? '<div class="kt-menu">' + o.acts + '</div>' : '') +
-        (o.slot !== undefined ? '<div class="kt-slot" data-slot="' + esc(o.key) + '">' + o.slot + '</div>' : ''), false, ' class="kt-in"') + '</div>';
+        (o.slot !== undefined ? '<div class="kt-slot" data-slot="' + esc(o.key) + '">' + o.slot + '</div>' : '') + (o.tail ? o.tail.html : ''), false, ' class="kt-in"') + '</div>';
   }
   /* two columns read down the first, then down the second; one on a phone, in the same order */
   function columns(rows) {
@@ -553,7 +553,7 @@
     var unfinished = x.key === 'photos' && !has && !ctx.slim && JP.photos.any(ctx, live ? lastTree : null);
     var into = !ctx.slim && (x.key === 'floorplan' ? ctx.canAsk || JP.floorplans.known(ctx.row) : unfinished || (x.key === 'photos' && !!(ctx.row.photo_hero || (ctx.row.photo_order || []).length)));
     return { title: x.label, done: x.state === 'done' && !side, has: has, html: function (slot) { return row(ctx, { key: x.key, pic: has ? picOf(ctx, x.key, live) : '', title: x.label, stale: (x.state === 'fileOpen' || x.state === 'tickedNoFile') && !ctx.slim, off: !has,
-      val: !has ? (unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into,
+      val: !has ? (x.key === 'photos' && JP.photos.selectsOnly(ctx, live ? lastTree : null) ? 'Selects only' : unfinished && !(!live && usableIn(ctx)) ? 'None finished' : 'None yet') : val || (cur || x.file ? dayWord(ctx, (cur || x.file).modified) : 'Older only'), acts: ctx.slim && !has ? '' : lv + acts, slot: slot, into: into, tail: JP.videoLine ? JP.videoLine.tail(ctx, x.key, x.file || cur) : null,   // the shoot, the footage and the OK: for an agent too, file or not
       body: ctx.slim && !has ? '' : (x.state === 'notHere' ? '<div class="d kt-st">Not in this folder yet</div>' : '') + (file ? '<div class="d" data-kit-file>' + file + '</div>' : '') + asanaLines(ctx, x, has) }); } };
   }
 
@@ -609,7 +609,9 @@
     if (slots.files) last.push(row(ctx, { key: 'files', title: 'More in the Drive folder', val: slots.filesWord || '', slot: slots.files }));
     var isPic = function (k) { return PICS.indexOf(k) !== -1 && /\bkt-tile\b/.test(by[k] || ''); };
     var pics = PICS.filter(isPic).map(function (k) { return by[k]; }).join('');
-    return { html: (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
+    var lost = live && !!lastTree && !!lastTree.broken, read = live && !lost;   // the linked folder isn't there any more: nothing was read, which is not the same as an empty folder
+    var old = JP.oldPrice ? JP.oldPrice.html(ctx, { pieces: pieces, live: read, lost: lost, withDev: !!withDev(ctx), judge: function (tool) { return judgeTool(ctx, tool, pieces, read); }, docOf: function (tool) { return docOf(ctx, tool); } }) : '';
+    return { html: old + (pics ? '<div class="kit-pics">' + pics + '</div>' : '') + columns(Object.keys(ICON).filter(function (k) { return by[k] && !isPic(k); }).map(function (k) { return by[k]; })) + (last.length ? '<div class="kit-last">' + last.join('') + '</div>' : ''),
       made: made, all: judgeAll(ctx, pieces, live) };
   }
 
@@ -670,6 +672,7 @@
       }, function (e) { say(e.timeout ? JP.drive.FAIL : e.message); });
     };
     var hook = function () {
+      if (JP.oldPrice) JP.oldPrice.wire(body, ctx);
       wirePieces(ctx, body);
       body.querySelectorAll('[data-copy]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -703,18 +706,23 @@
       if (kept.files) words.filesWord = says('files');
       var out = rowsHtml(x.health.pieces, ctx, true, words);
       var at = global.document.activeElement, slot = at && at.closest && body.contains(at) ? at.closest('[data-slot]') : null;
-      remember();   // focus goes back to the same row
+      remember();   // focus goes back to the same row, or to the same button of the old-price line
+      var onOld = at && at.closest && at.closest('#oldPrice') ? JP.held.of(at) : null;
+      if (onOld) pending = null;
       body.innerHTML = out.html;
       body.querySelectorAll('[data-slot]').forEach(function (s) { if (kept[s.dataset.slot]) s.replaceWith(kept[s.dataset.slot]); });
+      if (JP.videoLine) JP.videoLine.drawn();   // Drive may know a newer video than last night's scan did
       if (slot && at.isConnected && at.getClientRects().length) at.focus({ preventScroll: true });   // moving it took the focus off it
       else if (slot) pending = { root: 'kitBody', key: slot.dataset.slot };
       var madeN = host.querySelector('#kitMade');
       if (madeN) madeN.textContent = countWords(out.made);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) reading.remove();
+      if (onOld) JP.held.back(onOld);
       if (ctx.onSheet && body.isConnected) ctx.onSheet(out.all);   // a read that lands after a redraw paints nothing
       hook();
     }, function (e) {
+      if (JP.oldPrice && body.isConnected) JP.oldPrice.failed(body, ctx);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) { reading.className = 'fmsg'; reading.setAttribute('role', 'alert'); reading.textContent = e.timeout ? JP.drive.FAIL : e.message; }
     });

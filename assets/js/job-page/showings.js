@@ -19,7 +19,7 @@
    What is half written (the Add a showing form, a feedback box) is held in `half` and put back whenever the card is drawn again:
    saving anything else on the page draws the whole page.
    Titles, locations, names and feedback are the team's own words and are drawn inside data-words="raw".
-   "This week's update for the owner" is for the same people: words for the listing's owner, which a person edits and sends from their
+   "This week's update for the owner" is for the same people, less an agent Asana only suggests: words for the listing's owner, which a person edits and sends from their
    own email (Matt, 2026-12-21). Nothing here sends anything.
    Nothing here writes to Google; feedback goes through add_feedback(), a showing through add_showing() and
    remove_showing().
@@ -45,13 +45,14 @@
     if (!host || !ctx || ctx.kind !== 'listing' || !ctx.row || !global.GVC_CAL || !global.GVC_SHOWINGS) return;
     var CAL = global.GVC_CAL, S = global.GVC_SHOWINGS, P = global.GVC_PROPS, esc = ctx.esc, row = ctx.row, id = encodeURIComponent(row.id);
     var unit = !!row.dev_project_id && !ctx.dev && !ctx.lot;   // ctx.lot: a house on a two-home lot is a listing of its own
-    var deal = { agentIds: (row.core && row.core.agentIds) || [] };
+    var deal = { agentIds: (row.core && row.core.agentIds) || [], suggestedAgentIds: (row.core && row.core.suggestedAgentIds) || [], stage: row.stage || null, market: row.market };
     var list = [], fbs = [], fbOk = true, typedOk = true, who = null;
     if (half.id !== row.id) half = { id: row.id, form: null, boxes: {}, busy: false, say: '' };
 
     function today() { return S.dayOf(Date.now(), row.market); }
     function preview() { return !!(who && who.me && who.me.preview); }
     function mayAdd() { return !preview() && CAL.canAdd(who, {}, deal); }
+    function speaks() { return !preview() && CAL.canAdd(who, {}, { agentIds: deal.agentIds, market: deal.market }); }   // for the listing, to its owner: an agent Asana only suggests doesn't
     function mayWrite() { return mayAdd() && typedOk && row.stage !== 'Archived'; }
     function wouldWrite() { return preview() && CAL.canAdd(who, {}, deal) && typedOk && row.stage !== 'Archived'; }
     function marks() { return typedOk && fbOk; }
@@ -88,7 +89,7 @@
         '<p class="cal-msg" id="shwMsg" role="alert"></p></div></div>';
     }
     function updateHtml() {
-      if (unit || !marks() || !mayAdd()) return '';
+      if (unit || !marks() || !speaks()) return '';
       return '<div class="shw-up"><button class="b sm" type="button" id="shwUp">This week\'s update for the owner</button><div id="shwUpBox" hidden></div></div>';
     }
     function draw() {

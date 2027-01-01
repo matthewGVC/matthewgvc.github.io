@@ -480,6 +480,9 @@ exit ends it). Run it from the main repo folder.
   - `undo <log>`, only on Matt's word and with the app stopped: clears the zips that log filled that are still ours, and takes Asana's value off the listing. One that never landed is left
     alone, and so is one whose stories show anybody but the app touched the zip since, or don't say: those are named for a person. The app writes under Matt's own Asana account, so if Matt types the same zip again by hand after the fill, `undo` can't tell it from ours and clears it. After an undo no group goes on, passed or not, before a
     new `plan`; then the undone group needs `first` and `pass` again, and the later groups wait for it, `rest` too. `--matt-saw <task>` as above. Tests: `node scripts/test-zip-fill.js`.
+- **Fix the address** (`address-write.js`, field `name` of `asana_writes`, left by `ask_name`): one rename of one listing's task, once, after the new address was looked for here and in
+  Asana. **The switch:** `"names": true` in `fix-write.json`, for the markets that file is on for; it is said as `name-write` in `sync_state`. 30 a New York day
+  (`name-write-count.json`); rows over 10 minutes old are never sent, and a half-done one is looked up, never sent again. The name fix leaves the task alone meanwhile.
 - The Asana name fix (stage 2, decision 12; `asana-name-fix.js`): **off** until the config says
   `"asanaNameFix": true`. When on, the same one-minute job renames up to 20 tasks a run to the
   naming rule, fills an empty `📍 City/Hood` (the name's town, else the job's hood or town; never a zip)
@@ -615,6 +618,8 @@ Claude account ran out of credit and the database went over its monthly traffic 
 - **The rule for new work:** a job that calls a paid service, or reads a table that can grow past a few thousand rows,
   needs a cap in code and a cost estimate in its plan (questions a day, rows read a day) before it is built. A job that
   runs each minute never reads a whole table: it asks for what changed, or rests when there is nothing to do.
+- The whole running app shares one sign-in to the database, renewed once for every job, and each program ends its own as it closes
+  (`supabase.js`, `sign-out.js`). Stopped by force it can't, so each restart of the app leaves one open.
 - One question every 15 seconds says whether anything is waiting (`look.js`, `helper_look()`, 0064); a new worker adds itself there and has no
   timer of its own. A table read again and again is read with `{ keep: true }` (`supabase.js`): only rows that changed are sent. Never use it for a
   backup, and restart the app after a migration that adds a column.

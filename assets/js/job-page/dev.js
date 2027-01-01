@@ -49,7 +49,8 @@
 
   function html(ctx) {
     var W = ctx.W, esc = ctx.esc, r = ctx.row, ms = r.milestones || {};
-    var keys = ctx.sfh && r.schedule ? HOUSE_KEYS : W.DEV_KEYS;
+    // buying the land is not for agents (who-sees.js seesStep), here as in the header's days
+    var keys = (ctx.sfh && r.schedule ? HOUSE_KEYS : W.DEV_KEYS).filter(function (k) { return k !== 'landClosed' || !ctx.see || ctx.see.seesStep('Land closed', 'Purchase'); });
     return '<div class="card" id="msCard" data-collapse="off"><div class="card-h"><div><h2>Milestones</h2></div></div>' +
       '<p class="fmsg" id="msMsg" role="alert">' + esc((ticking && ticking.msg) || '') + '</p>' +
       '<ul class="log" id="msList">' + keys.map(function (k) {

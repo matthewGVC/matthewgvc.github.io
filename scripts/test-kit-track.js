@@ -135,6 +135,12 @@ res = K.track({ kind: 'sale', market: 'NJ', pieces: { openhouse: [
 check('open house row', [row(res, 'openhouse').label, row(res, 'openhouse').state, row(res, 'openhouse').file.name, row(res, 'openhouse').older, row(res, 'openhouse').step], ['Open house', 'done', 'trifold v11.pdf', 2, null]);
 check('no open house files: not started', row(K.track({ kind: 'sale', market: 'NJ', pieces: {}, checklist: [] }), 'openhouse').state, 'notStarted');
 
+/* what a piece was made with is never the piece; an archived one still counts as older */
+const pf = (p, o) => Object.assign({ name: p.split('/').pop(), path: p, modified: '2026-10-09T10:00:00Z', archived: false }, o);
+check('only files in Links or Design: no showsheet, by path and by the scan\'s mark', [[pf('Showsheet/Links/a.pdf'), pf('Showsheet/Design/b.pdf')], [{ name: 'a.pdf', modified: '2026-10-09T10:00:00Z', work: true }]].map(l => row(K.track({ kind: 'sale', market: 'NYC', pieces: { showsheet: l }, checklist: [] }), 'showsheet').state), ['notStarted', 'notStarted']);
+check('a finished one in New Design counts, and so does an archived one in any folder of Archive', ['Showsheet/New Design/S.pdf', 'Showsheet/Archive/Old/v1.pdf', 'Showsheet/Archive/Design/v1.pdf'].map(p => (r => [r.state, r.older])(row(K.track({ kind: 'sale', market: 'NYC', pieces: { showsheet: [pf(p, { archived: /Archive/.test(p) })] }, checklist: [] }), 'showsheet'))), [['done', 0], ['notStarted', 1], ['notStarted', 1]]);
+check('the finished one is shown beside a newer one in Links, and the archived one is counted', (r => [r.file.name, r.older])(row(K.track({ kind: 'sale', market: 'NYC', pieces: { brochure: [pf('Brochure/Links/new.pdf', { modified: '2026-10-20T10:00:00Z' }), pf('Brochure/B.pdf'), pf('Brochure/Archive/old.pdf', { archived: true })] }, checklist: [] }), 'brochure')), ['B.pdf', 1]);
+
 /* STEPS match match-check's patterns */
 check('STEPS pieces', K.STEPS.pieces.map((p) => p[0]), ['showsheet', 'floorplan', 'photos', 'postcard']);
 check('never-file pattern', K.STEPS.neverFile.test('send just listed email'), true);

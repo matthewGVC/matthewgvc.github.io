@@ -142,6 +142,13 @@
   }
   /* a folder's name as Drive on a PC gives it, with no space or full stop at the end: "Photos " is the job's Photos, "1006 Pheasant Ln." is 1006 Pheasant Ln */
   function named(n) { return String(n || '').replace(/[\s.]+$/, '') || n; }
+  /* a file's name as Drive on a PC gives it: a photo or a PDF saved with no ending gets its own ("Bathroom 1 " is "Bathroom 1 .jpg" there),
+     so it's counted, shown and opened like the rest. Not when a file beside it already has that name */
+  var ENDING = { 'image/jpeg': '.jpg', 'image/png': '.png', 'application/pdf': '.pdf' };
+  function ended(x, all) {
+    var e = ENDING[x.mimeType], n = x.name + e;
+    return !e || /\.[a-z0-9]{1,5}$/i.test(x.name) || all.some(function (y) { return y.name === n; }) ? x.name : n;
+  }
   /* f.more: the ids of folders beside it that differ only by that ending. They are read as one, so neither's files are hidden */
   function folderOf(f, path, driveId) {
     return dirHandle(named(f.name), path, function () {
@@ -150,9 +157,9 @@
         xs.forEach(function (x) { if (x.mimeType === FOLDER) (byName[named(x.name)] = byName[named(x.name)] || []).push(x); });
         xs.forEach(function (x) {
           if (x.mimeType !== FOLDER) {
-            var n = x.name;   // two folders read as one may each have an 01.jpg: the second is "01 (2).jpg", so both can be opened
+            var own = ended(x, xs), n = own;   // two folders read as one may each have an 01.jpg: the second is "01 (2).jpg", so both can be opened
             if (f.more && used[n] && global.GVC_DRIVE_RULES.isJunk(n)) return;   // a second .DS_Store stays out of sight
-            if (f.more) for (var i = 2; used[n]; i++) n = x.name.replace(/(\.[^.]*)?$/, ' (' + i + ')$1');
+            if (f.more) for (var i = 2; used[n]; i++) n = own.replace(/(\.[^.]*)?$/, ' (' + i + ')$1');
             used[n] = true; out.push({ file: Object.assign({}, x, { name: n }) }); return;
           }
           var name = named(x.name), all = byName[name];

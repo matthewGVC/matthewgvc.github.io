@@ -96,6 +96,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
   check('Asana tables are read in gid order (they have no id)', fake.log.filter(l => /^GET \/rest\/v1\/asana_/.test(l)).every(l => /[?&]order=gid/.test(l)), true);
   T.dev_budgets = [{ dev_project_id: 'd1' }];
   await c.select('dev_budgets');
+  T.job_video = [{ property_id: 'p1' }]; await c.select('job_video'); check('a video\'s line is read in listing order (it has no id)', /[?&]order=property_id/.test(fake.log.filter(l => /^GET \/rest\/v1\/job_video/.test(l)).pop()), true);
   check('budgets are read in development order (they have no id)', /[?&]order=dev_project_id/.test(fake.log.filter(l => /^GET \/rest\/v1\/dev_budgets/.test(l)).pop()), true);
   T.streeteasy = [{ property_id: 'p1', url: 'https://streeteasy.com/building/x/1a' }];
   await c.select('streeteasy');

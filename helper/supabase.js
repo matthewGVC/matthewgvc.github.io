@@ -30,6 +30,9 @@
          → where also takes '<column>=ilike.<digits>%' or '<digits> %' (a street number, then anything), on a plain column or on
            core->>address, and nothing else: the value is digits, at most one space and one trailing %
 
+   Everything in one running program shares one sign-in, renewed once for all of them, and the program ends that one sign-in as it
+   closes (sign-out.js), however many jobs it ran. A job that finishes ends nothing: others may still be using it.
+
    Errors carry .status (404 = the table doesn't exist yet).
    ============================================================ */
 'use strict';
@@ -41,27 +44,51 @@ class ConflictError extends Error {
   }
 }
 
+/* one holder for each account this program signs in as: { session, going }. A test's own fetch gets a holder of its own */
+const holders = new Map();
+function holderOf(base, cfg) {
+  const id = JSON.stringify([base, cfg.publishableKey, cfg.helperEmail, cfg.helperPassword]);
+  if (!holders.has(id)) {
+    if (!holders.size) process.on('exit', signOutAll);
+    holders.set(id, { base, key: cfg.publishableKey, session: null, going: null });
+  }
+  return holders.get(id);
+}
+/* A program that is closing can't wait for an answer of its own, so another one asks for it and this one waits, 6 seconds at most.
+   The sign-in goes over its input, never on its command line. One that was stopped by force can't do this: its sign-in stays open. */
+function signOutAll() {
+  const ends = Array.from(holders.values()).filter(h => h.session).map(h => ({ base: h.base, key: h.key, access: h.session.access, refresh: h.session.refresh, over: Date.now() >= h.session.expires }));
+  if (!ends.length) return;
+  try { require('child_process').spawnSync(process.execPath, [require('path').join(__dirname, 'sign-out.js')], { input: JSON.stringify(ends), stdio: ['pipe', 'ignore', 'ignore'], timeout: 6000, windowsHide: true }); }
+  catch (e) { /* it closes all the same */ }
+}
+
 function createClient(cfg, opts) {
   const doFetch = (opts && opts.fetch) || globalThis.fetch;
   const base = String(cfg.supabaseUrl || '').replace(/\/$/, '');
-  let session = null;
+  const held = (opts && opts.fetch) ? { session: null, going: null } : holderOf(base, cfg);
 
   function ready() { return !!(cfg.helperEmail && cfg.helperPassword && base && cfg.publishableKey); }
 
   async function token() {
-    if (session && Date.now() < session.expires) return session.access;
+    if (held.session && Date.now() < held.session.expires) return held.session.access;
     if (!ready()) throw new Error('No helper account yet: add helperEmail and helperPassword to the helper\'s config.');
+    if (!held.going) held.going = signIn().finally(() => { held.going = null; });   // the jobs that ask meanwhile wait for the same one
+    return held.going;
+  }
+  async function signIn() {
+    const session = held.session;
     const body = session ? { refresh_token: session.refresh } : { email: cfg.helperEmail, password: cfg.helperPassword };
     const r = await doFetch(base + '/auth/v1/token?grant_type=' + (session ? 'refresh_token' : 'password'), {
       method: 'POST', headers: { apikey: cfg.publishableKey, 'content-type': 'application/json' }, body: JSON.stringify(body)
     });
     const j = await r.json();
     if (!r.ok || !j.access_token) {
-      if (session) { session = null; return token(); }
+      if (session) { held.session = null; return signIn(); }
       throw new Error('The helper account couldn\'t sign in (' + (j.error_description || j.msg || r.status) + ').');
     }
-    session = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + Math.max(0, (j.expires_in || 3600) - 60) * 1000 };
-    return session.access;
+    held.session = { access: j.access_token, refresh: j.refresh_token, expires: Date.now() + Math.max(0, (j.expires_in || 3600) - 60) * 1000 };
+    return held.session.access;
   }
 
   async function request(method, path, body, headers) {
@@ -104,7 +131,7 @@ function createClient(cfg, opts) {
   /* pages are read in key order: without an order, Postgres may hand rows back
      in a different order per page and a long read could skip or repeat rows */
   const KEY = { members: 'user_id', de_listings: 'de_listing_id', documents: 'property_id,pitch_id,tool', asana_tasks: 'gid', asana_people: 'gid',
-    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key' };
+    dev_budgets: 'dev_project_id', streeteasy: 'property_id', deal_sellers: 'property_id', sync_state: 'kind', lead_days: 'door_id,day', deal_points: 'key', job_video: 'property_id', asana_users: 'gid' };
   /* opts.keep: a table read again and again (the Asana sync, every half hour) is kept here, and only what changed is asked for. First
      each row's key and version (xmin: Postgres gives a row a new one at every write, whoever makes it), then the rows whose version is new;
      a key that has gone is a row that was deleted. So the answer is the table as it is now, at about a tenth of the traffic. A copy is

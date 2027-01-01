@@ -303,7 +303,7 @@
     if (!s) return '';
     var l = s.listing, name = l && (l.label || 'This one');
     return !l ? esc(s.text) : sure ? '<b>Start a fresh folder for ' + esc(name) + '?</b>'
-      : '<b>' + (s.pitch ? 'This address is already a pitch.' : 'This property already exists.') + '</b> ' + esc([name, l.kind === 'rental' ? 'Rental' : 'Sale'].concat(s.pitch ? [] : WS.stageWord(l.stage, l.kind)).join(' · '));
+      : '<b>' + (s.pitch ? 'This address is already a pitch.' : 'This property already exists.') + '</b> ' + esc([name, l.kind === 'rental' ? 'Rental' : 'Sale'].concat(s.pitch ? [] : WS.stageShown(l)).join(' · '));
   }
   /* what can be done about a listing already here: open it, or give a new listing there a clean folder (its question takes both lines' place) */
   function waysHtml(s) {
@@ -435,7 +435,9 @@
     var open = ASK.open(req), failed = req.status === 'failed', made = madeListing(), states = FR.stepStates(req), tail = '';
     if (open && !slow) tail += '<p class="ap-note" id="apLeave">' + esc(LEAVE) + '</p>';
     var pitch = FR.isPitch(req), what = pitch ? 'pitch' : 'listing';
-    if (pitch && req.pitch_on) tail += '<p class="ap-note" id="apPitchDay">' + esc('Pitch date: ' + GVC_ASANA_FIX.words(req.pitch_on) + '.') + '</p>';
+    var used = made && ASK.result(req).usedTask;
+    if (used) tail += '<p class="ap-note" id="apUsed">' + esc('Asana already had a task for this home, so that one was used. Nothing you typed was put on that task: check its agent' + (pitch ? ' and its pitch date' : '') + ' on its page.') + '</p>';
+    if (pitch && req.pitch_on && !used) tail += '<p class="ap-note" id="apPitchDay">' + esc('Pitch date: ' + GVC_ASANA_FIX.words(req.pitch_on) + '.') + '</p>';
     var after = made && !pitch ? MK.startWords(req.market, req.type).after : '', left = made && ASK.result(req).townLeftOut;
     if (after) tail += '<p class="ap-note" id="apDoneNote">' + esc(after) + '</p>';
     if (left) tail += '<p class="ap-note" id="apTownLeft">' + esc('Asana\'s City/Hood list has no ' + left + ', so it was left blank. Add it in Asana.') + '</p>';
@@ -536,7 +538,7 @@
   function dayGood(go) {
     var FX = GVC_ASANA_FIX, box = $('apPitchOn'), today = FX.nyDay(Date.now()), half = box.validity && box.validity.badInput, no = half ? 'Finish the pitch date, or clear it.' : f.on ? FX.yearWrong(f.on, today) : '';
     if (no) { $('apDayMsg').textContent = no; box.focus(); return false; }
-    if (!f.on || !FX.yearOdd('pitchOn', f.on, today) || (yearAt && Date.now() - yearAt >= 600)) { yearAt = 0; return true; }
+    if (!f.on || !FX.yearOdd('pitchedOn', f.on, today) || (yearAt && Date.now() - yearAt >= 600)) { yearAt = 0; return true; }
     if (!yearAt) { yearAt = Date.now(); $('apDayMsg').textContent = FX.yearAsk([['Pitch date', f.on]]); go.lastChild.textContent = 'Yes, add the pitch'; }
     return false;
   }
@@ -698,13 +700,22 @@
     return Promise.all([
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
-      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
+      get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
       houses.length ? get('/rest/v1/dev_projects?select=id,slug,label,market,house_listing_id,homes:facts->homes,address:facts->>address,town:facts->>town&archived_at=is.null&status=eq.active&market=in.(' + houses.join(',') + ')&order=id.asc&limit=1000') : []
-    ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] }; });
+    ]).then(function (r) {
+      known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] };
+      // a development's unit Elliman has dropped is never said to be active here, as on its own page: its development says whether it is a building. Read only when there is one
+      var gone = known.deals.map(function (x) { return { x: x, on: x.dev_project_id && WS.droppedOn({ side: x.side, match: { list: x.found } }, {}) }; }).filter(function (g) { return g.on; });
+      var ids = gone.map(function (g) { return g.x.dev_project_id; }).filter(function (id, i, all) { return all.indexOf(id) === i; });
+      return ids.length ? get('/rest/v1/dev_projects?select=id,slug,house_listing_id,homes:facts->homes&id=in.(' + ids.join(',') + ')&order=id.asc&limit=1000').then(function (devs) {
+        gone.forEach(function (g) { var d = devs.filter(function (v) { return v.id === g.x.dev_project_id; })[0]; if (WS.isBuilding(d)) g.x.goneSince = g.on; });
+      }) : null;
+    });
   }
 
   var wired = false;
   function show(me, markets) {
+    if (!me || !me.role) return gate('Not on the team list', GVC_SHELL.NOT_ON_TEAM);
     if (!GVC_SEES.can(me, 'folders')) return gate('Adding a property is for the owner, admins and ops managers', 'Ask Matt or your ops manager to add it.');
     preview = !!me.preview;
     mine = MK.CODES.filter(function (c) { return GVC_SEES.can(me, 'folders', c); });

@@ -169,7 +169,7 @@
 
     /* ---------- design, photo and video ---------- */
     p('make', 'adobe', 'Adobe Creative Cloud', 'https://www.adobe.com/creativecloud.html', 'adobe', true, '',
-      'Illustrator, Photoshop, InDesign and Premiere: the brochures, signs, floorplans and videos.', 'Matt and the marketing team.', 'Team licences in the Subscriptions list.'),
+      'Illustrator, Photoshop, InDesign and Premiere: the brochures, signs, floorplans and videos.', 'Matt and the marketing team.', 'Team licenses in the Subscriptions list.'),
     p('make', 'adobe-stock', 'Adobe Stock', 'https://stock.adobe.com/', 'adobe', true, '',
       'Licensed stock photos and video.', 'Marketing.', ''),
     p('make', 'envato', 'Envato Elements', 'https://elements.envato.com/', 'envato', true, '',
@@ -208,7 +208,7 @@
     p('team', 'drive', 'Google Drive', 'https://drive.google.com/', 'drive', true, '',
       'The shared drives: every job\'s files, photos and pieces.', 'The whole team.', 'See "How we name and file" in this footer.'),
     p('team', 'calendar', 'Google Calendar', 'https://calendar.google.com/', 'calendar', true, '',
-      'Showings, shoots and open houses, one colour per market.', 'The whole team; the workspace reads it.',
+      'Showings, shoots and open houses, one color per market.', 'The whole team; the workspace reads it.',
       'A small script copies each person\'s calendar into their market\'s shared one (SOP "Elliman & GVC Calendar Sync Setup").'),
     p('team', 'meet', 'Google Meet', 'https://meet.google.com/', 'meet', true, '',
       'Video calls, with Gemini notes.', 'The whole team.', ''),
@@ -219,7 +219,7 @@
     p('team', 'notion', 'Notion', 'https://www.notion.so/', 'notion', true, '',
       'Notes and cheat sheets.', 'Ayuen.', 'His NYC listing cheat sheets now live in the workspace.'),
     p('team', 'fathom', 'Fathom', 'https://fathom.video/', 'fathom', true, '',
-      'Records and summarises video calls.', 'In the Subscriptions list.', ''),
+      'Records and summarizes video calls.', 'In the Subscriptions list.', ''),
     p('team', 'granola', 'Granola', 'https://www.granola.ai/', 'granola', true, '',
       'Meeting notes.', 'Matt.', ''),
     p('team', 'indeed', 'Indeed', 'https://www.indeed.com/', 'indeed', true, '',

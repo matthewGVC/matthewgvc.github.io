@@ -121,6 +121,7 @@
     var msg = li.querySelector('.msg');
     if (busy || (C.me && C.me.preview)) return;
     var no = Object.keys(p).length ? FX().refuse(FX().changes(p), a.row, C.today, now(a)) : 'That is what Asana already says.';
+    if (!no && p.estListingOn && p.estListingOn.to && p.estListingOn.to < C.today) no = 'That day has already passed. Pick the day you expect to list.';   // it would only bring this line back
     if (no) { msg.textContent = no; b.focus(); return; }
     // a year that may be a slip is asked about once: the same button then says yes. A double press is one press
     var set = FX().changes(p), odd = Object.keys(set).filter(function (k) { return set[k] !== null && FX().yearOdd(k, set[k], C.today); }), f = li.querySelector('.fxf');

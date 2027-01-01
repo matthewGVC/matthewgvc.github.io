@@ -199,7 +199,8 @@ async function writePeople(client, people, now) {
    kept, for the same task only, while the task is in In Prep to List (or the section can't be read) and, in Active, for WHY_FRESH_MS (the move
    may not have landed yet); in any other section it goes at once. Left out unless set.
    leftNewDevAt is when a read first found a new house's task gone from TJ New Dev to In Prep to List, whoever moved it, kept while it stays there: the days it has been in Prep count from then
-   (stuck.js), since its stage was Prep before and after. Kept for the same task; gone again once the task is back there. Left out unless set. */
+   (stuck.js), since its stage was Prep before and after. Kept for the same task; gone again once the task is anywhere else.
+   wasNewDev marks a read with no section straight after TJ New Dev, until one has a section again. Both are left out unless set. */
 const WHY_FRESH_MS = 10 * 60000;
 function snapshotOf(t, prev, at) {
   const f = t.fields || {}, status = f['Listing Status'] || null;
@@ -233,7 +234,9 @@ function snapshotOf(t, prev, at) {
   }
   if (prev && prev.gid === t.gid) {
     const here = s => /TJ New Dev/i.test(String(s || '')), prep = s => /In Prep to List/i.test(String(s || ''));   // once it goes on, to Active say, the day is dropped: relisted later, it is no house being built
-    if (here(prev.section) && prep(t.section)) out.leftNewDevAt = new Date(at === undefined ? Date.now() : at).toISOString();
+    const was = here(prev.section) || prev.wasNewDev === true;   // a read with no section in between must not lose where it came from
+    if (was && !t.section) out.wasNewDev = true;
+    if (was && prep(t.section)) out.leftNewDevAt = new Date(at === undefined ? Date.now() : at).toISOString();
     else if (typeof prev.leftNewDevAt === 'string' && (!t.section || prep(t.section))) out.leftNewDevAt = prev.leftNewDevAt;
   }
   return out;

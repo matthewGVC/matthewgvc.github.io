@@ -400,6 +400,12 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
 /* R11: what Asana's own rules do in each market, read 2026-12-21 */
 {
   const MK = require('../assets/js/markets.js');
+  {   // a page that asks markets.js for something it doesn't hand out stops there, with nothing said
+    const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(js|html)$/.test(e.name) ? [path.join(d, e.name)] : []);
+    const asked = ['assets', 'workspace', 'tools', 'helper'].flatMap(d => walk(path.join(__dirname, '..', d))).flatMap(x => [...fs.readFileSync(x, 'utf8').matchAll(/\b(?:MK\(\)|GVC_MARKETS)\.(\w+)/g)].map(m => m[1]));
+    check('every name the pages ask markets.js for is one it has', [asked.length > 50, [...new Set(asked)].filter(k => !(k in MK))], [true, []]);
+    check('who a move to In Prep may email: named in New Jersey, with the task\'s followers; nobody is named where it isn\'t known', ['NJ', 'FL', 'x'].map(MK.prepWho), ['James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task', 'people', 'people']);
+  }
   check('markets: In Prep to List brings a checklist in New York and New Jersey and not in Florida, the Graveyard emails nobody, and the team is known to be emailed in New York only',
     ['NYC', 'NJ', 'FL', 'CT', null].map(m => ['prepSteps', 'prepEmails', 'quietOff'].map(k => MK.asanaRule(m, k))), [[true, true, true], [true, null, true], [false, false, true], [null, null, null], [null, null, null]]);
   const T = (market, fields, over) => Object.assign({ market, asana: { fields } }, over || {}), X = '🗓️ Exclusive Date', PT = 'ℹ️ Property Type';

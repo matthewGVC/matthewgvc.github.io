@@ -51,14 +51,16 @@ check('links: one bad among good, any case, in brackets', [T.read(A + '/0/1/2 ' 
 check('links: elsewhere', T.read('https://www.elliman.com/x').text, 'https://www.elliman.com/x');
 check('sent', [T.sent('Olly Ops', false, 'Hi'), T.sent('Matt', true, 'Hi')], ['Olly Ops (from the workspace): Hi', 'Hi']);
 
-const al = (w, copy) => { const l = T.assignLine([w], '900', P, NOW, copy); return l && [l.kind, l.text]; };
+const al = (w, copy) => { const l = T.assignLine([w], row({}, { assigneeGid: copy || '11', checklist: [{ block: 'prep', steps: [step()] }] }), P, NOW); return l && [l.kind, l.text]; };
 check('assign: on its way', al(ask()), ['waiting', 'Giving this to Ann Agent in Asana. This takes about a minute.']);
-check('assign: off, on its way', al(ask({}, { to: null }))[1], 'Taking it off in Asana. This takes about a minute.');
+check('assign: off, on its way', al(ask({}, { to: null }))[1], 'Taking everybody off this in Asana. This takes about a minute.');
 check('assign: done, then read back', [al(ask({ status: 'done', done_at: ago(1) }), '11'), al(ask({ status: 'done', done_at: ago(1) }), '12')], [['done', 'Ann Agent has this in Asana now.'], null]);
 check('assign: never sent', al(ask({ asked_at: ago(20) })), ['old', 'The change was not sent. Matt\'s computer may have been off. Try it again.']);
 check('assign: unclear', [al(ask({ status: 'working', asked_at: ago(20) })), al(ask({ status: 'failed', error: T.SAY.maybe }))].map(l => l[0]), ['unsure', 'unsure']);
 check('assign: refused', al(ask({ status: 'failed', error: T.SAY.newer })), ['failed', 'The change was not sent: somebody else has it in Asana now.']);
-check('assign: a day old, or another task\'s', [al(ask({ status: 'failed', asked_at: ago(1500) })), al(ask({ task_gid: '55' }))], [null, null]);
+check('assign: a day old, or another task\'s', [al(ask({ status: 'failed', asked_at: ago(1500) })), al(ask({ task_gid: '56' }))], [null, null]);
+check('assign: a step is named', [al(ask({ task_gid: '55' }, { from: null }))[1], al(ask({ task_gid: '55', status: 'done', done_at: ago(1) }, { from: null }))[1]], ['Giving “Sign” to Ann Agent in Asana. This takes about a minute.', 'Ann Agent has “Sign” in Asana now.']);
+check('assign: failed, and Asana says it already', al(ask({ status: 'failed', error: T.SAY.maybe }), '12'), null);
 const cl = o => { const l = T.commentLine([Object.assign({ field: 'comment', status: 'waiting', asked_at: ago(1), value: { print: 'x' } }, o)], NOW); return l && [l.kind, l.text]; };
 check('comment: each state', [cl(), cl({ status: 'done', done_at: ago(60) }), cl({ asked_at: ago(20) }), cl({ status: 'failed', error: T.SAY.unsure }), cl({ status: 'failed', error: T.SAY.cap })], [['waiting', 'Sending your comment to Asana. This takes about a minute.'], ['done', 'Your comment is in Asana.'],
   ['old', 'Your comment was not sent. Matt\'s computer may have been off. Send it again.'], ['unsure', 'Asana may or may not have your comment. Check there before you write it again.'], ['failed', 'Your comment was not sent: that is all of these for today. Do it in Asana.']]);

@@ -244,7 +244,17 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
   .pa-top .sa-pre{margin:0}
   #priceLineHost,.pa-top > #priceControl > .sa-line{margin-bottom:8px}
 }
-@media print{#contractHost{display:none !important}}
+@media print{#contractHost,#talkHost{display:none !important}}
+/* who has the Asana task, and a comment on it (talk-ask.js), on the Asana tasks card: the same links, lines and sheet */
+#talkHost:has(> #talkControl:empty):has(> #talkLineHost:empty),#talkLineHost:empty{display:none}
+.tk{margin-top:14px}
+.tk-who{margin:0;font-size:15px;color:var(--ink)}
+.tk-row{display:flex;flex-wrap:wrap;align-items:center;column-gap:20px}
+.tk .tk-row .sa-trig{margin:0}
+.tk :is(.tk-who,.sa-line):focus{outline:none}
+.tk .sa-line{margin-top:4px}
+.tk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 20px}
+.tk textarea.inp{height:auto;min-height:112px;padding:10px 12px;resize:vertical}
 @media (prefers-reduced-motion:reduce){ .sa-chev{transition:none} }
 .log{list-style:none;margin:0;padding:0}
 .log li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:14px}
@@ -623,6 +633,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/asana-fix.js"></script>
 <script src="../../assets/js/address-fix.js"></script>
 <script src="../../assets/js/price-fix.js"></script>
+<script src="../../assets/js/talk-fix.js"></script>
+<script defer src="../../assets/js/asana-map.js"></script>
 <script src="../../assets/js/errors-fix.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/fold.js"></script>
@@ -634,6 +646,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/job-page/dates-ask.js"></script>
 <script src="../../assets/js/job-page/address-ask.js"></script>
 <script src="../../assets/js/job-page/price-ask.js"></script>
+<script src="../../assets/js/job-page/talk-ask.js"></script>
 <script src="../../assets/js/deal-sheet.js"></script>
 <script src="../../assets/js/job-page/deal-link.js"></script>
 <script src="../../assets/js/job-page/also-rent.js"></script>
@@ -1229,7 +1242,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     }).join('');
     return '<div class="card" id="asanaCard">' + head +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ' + esc(W.chipOf(stage)) + '">' + esc(stage) + '</span>' + (a.gone ? '<span class="chip stale">Asana task gone</span>' : '') + '</div>' +
-      (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + mm +
+      (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + JP.talkAsk.html(ctx()) + mm +   // who has the task, and a comment on it (talk-ask.js)
       ck + '</div>';
   }
 
@@ -1487,6 +1500,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     JP.datesAsk.wire(c);
     JP.addressAsk.wire(c);
     JP.priceAsk.wire(c);
+    JP.talkAsk.wire(c);
     if ($('dealSheetHost') || $('pastDealHost')) JP.dealSheet.wire(c);
     if ($('alsoRentHost')) JP.alsoRent.wire($('alsoRentHost'), Object.assign({}, c, { paintNow: paintNow }));
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none

@@ -19,8 +19,8 @@
      agentSays(o)             → what changes about the listing's suggested agent, or ''
      clean(text), read(text)  → the text as it is sent; { text } or { no: the sentence }
      sent(name, owner, text)  → what Asana gets
-     assignLine(rows, taskGid, people, now), commentLine(rows, now) → the status line { kind, text } or null
-     SAY what a failed row stores; SAID the database's refusals; said(e)
+     assignLine(rows, row, people, now), commentLine(rows, now) → the status line { kind, text, row } or null
+     SAY what a failed row stores; SAID the database's refusals; SINCE for a form still open; said(e)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -46,6 +46,7 @@
     return !!(row && row.id && row.market && row.stage && row.stage !== 'Archived' && row.asana_gid && a && String(a.gid || '') === String(row.asana_gid) && !a.gone && !a.completed &&
       !/\[\s*duplicate\s*\]/i.test(String(a.name || '')) && !/TJ New Dev/i.test(String(a.section || (row.dev_project_id && row.stage === 'Prep' ? 'TJ New Dev' : ''))));
   }
+  function steps(row) { return (((row && row.asana) || {}).checklist || []).reduce(function (all, b) { return all.concat(b.steps || []); }, []); }
   function stepFits(row, step) { return fits(row) && !!step && !!step.gid && !step.done && !step.fixed && own(step, 'whoGid'); }
 
   /* ---------- who has it ---------- */
@@ -141,6 +142,7 @@
     'too many': 'That is a lot in an hour. Try again later, or use Asana.',
     'bad value': 'Nothing has changed.'
   });
+  var SINCE = 'Somebody else has this in Asana now. Look again before you save.';   // the form is still open, and shows it already
   function said(e) { return lib('FX').said(e, SAID); }
   function isOpen(w) { return w.status === 'waiting' || w.status === 'working'; }
   /* `it` opens the sentences ("This", "Your comment"); `again` is what to do */
@@ -152,14 +154,18 @@
     if (w.status !== 'failed' || e === 'Replaced') return null;
     return say('failed', o.it + ' was not sent: ' + (e || SAY.wrong) + '.');
   }
-  /* copy: whom our copy says has it. Once that is somebody else than before the change, Asana has been read back */
-  function assignLine(rows, gid, list, now, copy) {
-    var w = mine(rows, gid)[0], p, to;
+  /* the newest change of the listing's task or one of its steps. Once our copy says somebody else than before it, Asana has been read back */
+  function assignLine(rows, row, list, now) {
+    var all = steps(row), ours = function (w) { return String(w.task_gid) === String(row.asana_gid) ? row.asana : all.filter(function (x) { return x.gid && String(x.gid) === String(w.task_gid); })[0]; };
+    var w = (rows || []).filter(function (x) { return x && x.field === ASSIGN && x.value && own(x.value, 'from') && own(x.value, 'to') && ours(x); }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); })[0], at, p, to, it, copy;
     if (!w) return null;
-    p = id(w.value.to) === null ? null : pick(list, w.value.to); to = id(w.value.to) === null ? 'nobody' : p ? p.name : 'somebody';
-    if (w.status === 'done') return age(w.done_at || w.asked_at, now) < WAIT_MS && (copy === undefined || id(copy) === id(w.value.from)) ? { kind: 'done', text: to === 'nobody' ? 'Nobody has this in Asana now.' : to + ' has this in Asana now.', row: w } : null;
-    return tryLine(w, now, { it: 'The change', again: 'Try it again.', going: to === 'nobody' ? 'Taking it off in Asana. This takes about a minute.' : 'Giving this to ' + to + ' in Asana. This takes about a minute.',
-      unsure: 'Asana may or may not have changed who has this. Check there before you try again.' });
+    at = ours(w); copy = id(at[at === row.asana ? 'assigneeGid' : 'whoGid']);
+    it = at === row.asana ? 'this' : '\u201c' + at.name + '\u201d';
+    p = id(w.value.to) === null ? null : pick(list, w.value.to); to = id(w.value.to) === null ? '' : p ? p.name : 'somebody';
+    if (w.status === 'done') return age(w.done_at || w.asked_at, now) < WAIT_MS && copy === id(w.value.from) ? { kind: 'done', text: (to ? to.charAt(0).toUpperCase() + to.slice(1) : 'Nobody') + ' has ' + it + ' in Asana now.', row: w } : null;
+    if (w.status === 'failed' && copy === id(w.value.to)) return null;   // Asana says it already
+    return tryLine(w, now, { it: 'The change', again: 'Try it again.', going: to ? 'Giving ' + it + ' to ' + to + ' in Asana. This takes about a minute.' : 'Taking everybody off ' + it + ' in Asana. This takes about a minute.',
+      unsure: 'Asana may or may not have changed who has ' + it + '. Check there before you try again.' });
   }
   function commentLine(rows, now) {
     var w = (rows || []).filter(function (x) { return x && x.field === COMMENT; }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); })[0];
@@ -168,8 +174,8 @@
     return tryLine(w, now, { it: 'Your comment', again: 'Send it again.', going: 'Sending your comment to Asana. This takes about a minute.', unsure: 'Asana may or may not have your comment. Check there before you write it again.' });
   }
 
-  return { ASSIGN: ASSIGN, COMMENT: COMMENT, KINDS: [ASSIGN, COMMENT], KIND: KIND, SWITCH: SWITCH, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, MOST: MOST, SAY: SAY, SAID: SAID,
-    fits: fits, stepFits: stepFits, whoHas: whoHas, people: people, pick: pick, hasIt: hasIt, agentSays: agentSays, assignSays: assignSays, commentSays: commentSays,
+  return { ASSIGN: ASSIGN, COMMENT: COMMENT, KINDS: [ASSIGN, COMMENT], KIND: KIND, SWITCH: SWITCH, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, MOST: MOST, SAY: SAY, SAID: SAID, SINCE: SINCE,
+    fits: fits, steps: steps, stepFits: stepFits, whoHas: whoHas, people: people, pick: pick, hasIt: hasIt, agentSays: agentSays, assignSays: assignSays, commentSays: commentSays,
     clean: clean, size: size, read: read, sent: sent, assignLine: assignLine, commentLine: commentLine, said: said,
     isOn: function (sw, m, now) { return lib('FX').isOn(sw, m, now); }, isAway: function (sw, m, now) { return lib('FX').isAway(sw, m, now); } };
 });

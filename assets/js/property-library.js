@@ -1192,7 +1192,8 @@
     call: call, kept: kept, allListings: allListings, latestChanges: latestChanges, shrink: shrink, hashOf: hashOf,
     /* the signed-in session's access token, refreshed when it has run out: the Calendar page hands it to
        the helper so the helper can ask Supabase who is asking (the owner's review list, stage 10) */
-    accessToken: function () { return fresh().then(function (s) { return s.access_token; }); }
+    accessToken: function () { return fresh().then(function (s) { return s.access_token; }); },
+    uid: function () { return fresh().then(whoIs); }   // whose own asks to read (talk-ask.js); '' when the sign-in doesn't say
   };
 
   /* Node can require this file to test the pure helpers — the address and unit

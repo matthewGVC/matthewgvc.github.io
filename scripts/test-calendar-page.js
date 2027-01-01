@@ -582,8 +582,8 @@ function part(n) {
   {
     t = await open(browser, { members: OWNER, rows: richRows() });
     p = t.page;
-    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier',
-      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox']);
+    check('the board runs in order: its heading, the showings and open houses, Show two more weeks, Meetings, Earlier, how to write a showing',
+      await p.$$eval('#calBoard > *', els => els.flatMap(e => e.matches('.cal-end') ? [...e.children].map(x => x.id) : [e.id])), ['shows-h', 'days', 'later', 'meetBox', 'earlierBox', 'howBox']);
     check('the first part\'s heading', await text(p, '#shows-h'), 'Showings and open houses');
     check('the first part holds only showings, buyer-side showings and open houses, day by day', await inDays(p), ['R1 showing', 'R2 buyer showing', 'R3 open house', 'R4 showing']);
     check('rows in the first part keep their kind chip', await p.$$eval('#days .chip.made', els => els.map(e => e.textContent)), ['Showing', 'Buyer-side showing', 'Open house', 'Showing']);
@@ -755,6 +755,11 @@ function part(n) {
   await p.selectOption('#agent', '');
   check('375 px: a showing called off is not drawn, as on a computer', await p.$$eval('.cal-row[data-key="c9"]', e => e.length), 0);
   if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/calendar-375-top.png', fullPage: true });
+  check('375 px: how to write a showing is folded away under the list', [await p.isVisible('#howBox > summary'), await p.isVisible('#showHow')], [true, false]);
+  await p.click('#howBox > summary');
+  { const SN = require('../assets/js/showing-name.js');
+    check('how to write a showing: the examples with their Location, then every rule, the same words as "How we name and file"', [await p.$$eval('.cal-how-ex', e => e.map(x => [...x.children].map(c => c.textContent))), await p.$$eval('.cal-how-r li', e => e.map(x => x.textContent))], [SN.EXAMPLES.map(e => [e.name, 'Location: ' + e.where]), SN.RULES]); }
+  if (process.env.SHOTS) { await p.locator('#howBox').screenshot({ path: process.env.SHOTS + '/calendar-how-375.png' }); const was = p.viewportSize(); await p.setViewportSize({ width: 1280, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/calendar-how-1280.png', fullPage: true }); await p.setViewportSize(was); }
   await p.click('#meetBox > summary');
   await p.click('.cal-row[data-key="m5"] [data-tog]');
   check('375 px, Meetings open: no sideways scroll, nothing wider than the screen', await p.evaluate(() => {

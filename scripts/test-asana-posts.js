@@ -143,6 +143,18 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
     check('applyPosts: a completed post with no listing never lands on a newer one', [(await go(rows, was(null), DONE)).to, (await go([rows[1]], [], DONE)).to], ['old', null]);
   }
 
+  {   // a buyer's or tenant's task in the Social Media project, known only by the side it says itself (no listing line)
+    const post = side => allow.keepPost({ gid: 'x', name: '41 Bay Rd (Sample Client)', memberships: [{ project: { gid: 'social' }, section: { name: 'Posted' } }],
+      custom_fields: [{ name: '🏡2026 Properties', multi_enum_values: [{ name: '41 Bay Rd' }] }].concat(side ? [{ name: 'Deal Side', display_value: side }] : []) }, 'social');
+    const put = async (side, cache) => { const w = [];
+      await P.applyPosts({ client: { select: async (t, m) => (t === 'asana_tasks' && m.kind === 'post' ? cache : []), upsert: async (t, r) => { w.push(...r); } }, posts: [post(side)], now: new Date('2026-10-23T12:00:00Z') });
+      return w.map(r => [r.gid, r.name, r.fields, r.property_id, r.dev_project_id]); };
+    const old = [{ gid: 'x', project_gid: 'social', kind: 'post', name: '41 Bay Rd (Sample Client)', fields: { tags: ['41 Bay Rd'] }, property_id: 'p1', dev_project_id: null }];
+    const blank = ['x', 'Asana task x', {}, null, null], hushed = [Object.assign({}, old[0], { name: 'Asana task x', fields: {}, property_id: null })];
+    for (const side of ['Buy Side', 'Buy (Direct)', 'Tenant']) check('applyPosts: a ' + side + ' task is no post: not stored, a stored one loses its name, once', [await put(side, []), await put(side, old), await put(side, hushed)], [[], [blank], []]);
+    check('applyPosts: one of our side, or with no side, is a post by its name', [(await put('List Side', []))[0][1], (await put('', hushed))[0][1]], ['41 Bay Rd (Sample Client)', '41 Bay Rd (Sample Client)']);
+  }
+
   let routines = null;
   await P.readPosts({ get: async (path, q) => { routines = q.opt_fields; return [
     { gid: 'r1', name: 'Daily Instagram Engagement', memberships: [{ section: { name: 'Tasks & Routines' } }] },

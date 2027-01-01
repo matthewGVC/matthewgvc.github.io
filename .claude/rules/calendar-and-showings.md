@@ -41,3 +41,5 @@ Which agents may add a showing or feedback on a listing is one rule in two place
 
 A showing or an open house always reads on its home's own clock and says ET, whatever clock the device is on: `W.apptOf` in `assets/js/workspace-data.js` on the Overview, `when` in `calendar-page.js`
 on the Calendar and a listing's page. An all-day one says its day and no time. `W.fmtWhen` (the reader's own clock) is only for when something synced or changed.
+
+How a showing is written on the calendar is said once, in `assets/js/showing-name.js`: the last card of "How we name and file", and "How to write a showing" under the Calendar page's list, for agents, who don't have that page (Matt, 2026-12-11). The other how-tos (the open house playbook, the set-up folder for a new person, Asana's SOPs) are `HOWTOS` in `assets/js/guide.js`. That file is public, so a document anyone with its link can open is never linked there, only the private folder it sits in.

@@ -515,9 +515,9 @@ function part(n) {
     [await stopFor([deal({ unit: '5B' })]), await stopFor([deal({ kind: 'rental' })]), await stopFor([deal({ market: 'FL' })]), await stopFor([deal({ side: 'buy' })]), await stopFor([deal({ stage: 'Sold' }), deal({ stage: 'Archived' })])], [CLEAR, CLEAR, CLEAR, CLEAR, CLEAR]);
   check('stop: a rental stops a rental', (await stopFor([deal({ kind: 'rental' })], { type: 'rental' }))[1], true);
   check('stop: a pitch with its own Asana task stops it; a pitch with none does not (the sync turns it into the listing)', [await stopFor([deal({ id: 'pt1', stage: 'Pitch' })]), await stopFor([deal({ stage: 'Pitch', asana_gid: null })])], [PITCH, CLEAR]);
-  check('stop: where a market files a sale under its town, another town\'s same address stops nothing and the same town\'s does',
+  check('stop: where a market files a sale under its town, another town\'s same address is not said to be here, only asked about, and the same town\'s is',
     [await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Otherton', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }),
-      (await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Testville NJ', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }))[1]], [CLEAR, true]);
+      (await stopFor([deal({ market: 'NJ', address: '1 Test Ln', unit: null, city: 'Testville NJ', label: '1 Test Ln' })], { market: 'NJ', address: '1 Test Ln', unit: '', town: 'Testville' }))[1]], [['', true, null], true]);
 
   {
     const x = await open(browser, { sw: ON_ALL, props: [deal({ id: 'live4' })] });
@@ -841,7 +841,7 @@ function part(n) {
     for (const [props, o] of [[[live({ stage: 'Sold' })], { address: '1 Test St #4A' }], [[live()], { address: '1 Test St #4A', type: 'rental' }], [[house({ address: '1 Test Ln (House 1)' })], Object.assign({}, NJ, { address: '1 Test Ln (House 2)' })], [[house({ city: 'Otherton' })], NJ]]) {
       await go(props, o); await p.click('h1'); free.push([await text(p, '#apStop'), (await goState(p))[0]]); await t.ctx.close();
     }
-    check('still started: a home sold before, a rental beside a live sale, the same address in another town; House 2 beside House 1 is no copy of it, but Asana could not read its name', free, [['', false], ['', false], ['', true], ['', false]]);
+    check('still started: a home sold before, a rental beside a live sale, the same address in another town, asked about first; House 2 beside House 1 is no copy of it, but Asana could not read its name', free, [['', false], ['', false], ['', true], ['', true]]);
     await go([house({ city: 'Testville Township' })], NJ);
     check('one town by two names is one town', await ways(), 'Open 1 Test Ln');
     await t.ctx.close();
@@ -1125,9 +1125,10 @@ function part(n) {
     await p.click('#apGo'); await p.waitForFunction(() => (document.getElementById('apErr') || {}).textContent);
     check('pitch: ...asked again before the computer has let the old one go: it says to wait, never that it is on its way', [await text(p, '#apErr'), t.T.folder_requests.length], ['Matt\'s computer is still off, or only just back on. Try again in a few minutes.', 9]);
     await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps'); await p.click('#apAgain');
+    const sent = t.writes.length;   // the one press above, refused
     for (const [id, what] of [['a1', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
-      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', SOON, 0]);
+      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length - sent], ['Back to the form', '1 Test St', '5B', SOON, 0]);
     }
     await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');

@@ -313,12 +313,10 @@
     if (!d || !(d.n > 0) || !Array.isArray(d.who) || !d.who.length) return null;
     return { n: d.n, who: d.who.filter(function (w) { return Array.isArray(w) && tidy(w[0]) && w[1] > 0; }) };
   }
-  function about(n) { return n <= 10 ? n : n <= 50 ? Math.ceil(n / 5) * 5 : Math.ceil(n / 10) * 10; }   // up, never down: it is a ceiling
   function warning(c) {
     var mail = 'Some may come as emails too, depending on each person’s Asana settings.';
     if (!c) return { title: 'This could send a lot of Asana notices', lines: ['How many, and to whom, couldn’t be counted. Asana may tell people about every task in its template.', mail] };
-    var all = c.who.reduce(function (s, w) { return s + about(w[1]); }, 0);   // the total is never less than what the lines under it add up to
-    return { title: 'This could send up to about ' + about(Math.max(c.n, all)) + ' Asana notices', who: c.who.map(function (w) { return [tidy(w[0]), 'up to ' + about(w[1])]; }),
+    return { title: 'This could send up to about ' + Math.ceil(c.n / 10) * 10 + ' Asana notices', who: c.who.map(function (w) { return [tidy(w[0]), 'up to ' + w[1]]; }),   // the total goes up to the next ten, never down; each person's own count is as counted
       lines: ['Asana copies its template, and may tell people about each task in it. This is an estimate, counted from the last development made from the same template.', mail] };
   }
   /* what the button will do, said above it */

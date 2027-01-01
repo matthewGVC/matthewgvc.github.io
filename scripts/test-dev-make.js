@@ -365,6 +365,7 @@ const only = (a, b) => a.sent.length - a.refused;
   for (const [name, more, lines] of [
     ['a house', {}, []], ['two houses', { kind: 'two', homes: 2, pipeline: [{ gid: '41', lot: '1' }, { gid: '42', lot: '2' }] }, [line({ asana_gid: '41', name: '12 Sample St - 1' }), line({ asana_gid: '42', name: '12 Sample St - 2' })]],
     ['a building', { kind: 'building', homes: null, name: 'The Sample' }, []], ['a house with a date', { start_on: '2027-02-01', pipeline: [{ gid: '43' }] }, [line({ asana_gid: '43' })]],
+    ['two houses with a date', { kind: 'two', homes: 2, start_on: '2027-02-01', pipeline: [{ gid: '44', lot: '1' }, { gid: '45', lot: '2' }] }, [line({ asana_gid: '44', name: '12 Sample St - 1' }), line({ asana_gid: '45', name: '12 Sample St - 2' })]],   // one project, one copy of the house template
     ['a slow project', { start_on: '2027-02-01' }, []]]) {
     const bad = []; let stops = 0, unsure = 0;
     for (let k = 1; k < 90; k++) {

@@ -313,7 +313,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   await t.ctx.close();
   // one with a day copies the template again: said again first
   t = await open(browser, { asks: [stopped({ start_on: '2027-03-01' })], q: '?ask=a1' }); await t.page.click('[data-press="retry"]'); await warned(t.page);
-  check('Try again with a day: the warning first, nothing pressed', [t.calls, await vis(t.page, '[data-press="retry"]'), /up to about 120 Asana notices/.test(await text(t.page, '.ds-warn'))], [[], false, true]);
+  check('Try again with a day: the warning first, nothing pressed', [t.calls, await vis(t.page, '[data-press="retry"]'), /up to about 110 Asana notices/.test(await text(t.page, '.ds-warn'))], [[], false, true]);
   await shot(t, '23-try-again-warning'); await t.page.click('[data-warn="no"]');
   check('Go back: the button is there again with the focus, and nothing pressed', [t.calls, await t.page.evaluate(() => document.activeElement.dataset.press), await t.page.$('.ds-warn') === null], [[], 'retry', true]);
   await t.page.click('[data-press="retry"]'); await yes(t.page); await t.page.waitForTimeout(150); check('its second button: one call, with the mark', t.calls, [['retry_dev_request', 'a1', true]]); await t.ctx.close();
@@ -323,7 +323,7 @@ const FINE = { wide: false, small: [], narrow: [] };
     const fill = async x => { await x.page.fill('#dsAddress', '12 Sample St'); await x.page.fill('#dsTown', 'Madeup'); await x.page.click('#dsStart [data-v="yes"]'); await x.page.fill('#dsDate', '2027-03-01'); await settle(x.page); };
     t = await open(browser); p = t.page; await fill(t); await p.dblclick('#dsGo'); await warned(p);
     check('the first press, even a double one: nothing is sent', [t.sent, await vis(p, '#dsGo')], [[], false]);
-    check('how many, who, that it is an estimate, and what each button does', (await p.$eval('.ds-warn', e => e.innerText)).split(/\n+/).map(x => x.trim()).filter(Boolean), ['This could send up to about 120 Asana notices', 'Sample Person', 'up to 70', 'Another Person', 'up to 35', 'Third Person', 'up to 7',
+    check('how many, who, that it is an estimate, and what each button does', (await p.$eval('.ds-warn', e => e.innerText)).split(/\n+/).map(x => x.trim()).filter(Boolean), ['This could send up to about 110 Asana notices', 'Sample Person', 'up to 61', 'Another Person', 'up to 35', 'Third Person', 'up to 7',
       'Asana copies its template, and may tell people about each task in it. This is an estimate, counted from the last development made from the same template.', 'Some may come as emails too, depending on each person’s Asana settings.', 'Go back', 'Yes, start it']);
     await shot(t, '40-warning');
     check('the focus is on what it says, not on the yes', [await p.evaluate(() => document.activeElement.tagName)], ['H3']);
@@ -403,7 +403,7 @@ const FINE = { wide: false, small: [], narrow: [] };
     { const wide = p.viewportSize(); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(400); const thin = await p.inputValue('#dpDate').catch(() => null); await p.setViewportSize(wide); await p.waitForTimeout(400);
       check('narrowed to a phone\'s width and back: the form and its day stay', [thin, await p.inputValue('#dpDate').catch(() => null)], ['2027-03-01', '2027-03-01']); }
     await p.dblclick('#dpGo'); await warned(p); await shot(t, '42-development-page-warning');
-    check('the warning first: nothing sent', [t.sent.length, await vis(p, '#dpGo'), /up to about 120 Asana notices/.test(await text(p, '.ds-warn'))], [0, false, true]);
+    check('the warning first: nothing sent', [t.sent.length, await vis(p, '#dpGo'), /up to about 110 Asana notices/.test(await text(p, '.ds-warn'))], [0, false, true]);
     await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200); check('the page drawn again: the warning stays', [await vis(p, '[data-warn="yes"]'), t.sent.length], [true, 0]);
     await p.fill('#dpDate', '2027-03-02'); check('another day: it goes', [await p.$('.ds-warn') === null, await vis(p, '#dpGo')], [true, true]); await p.fill('#dpDate', '2027-03-01'); await p.click('#dpGo'); await warned(p); await p.waitForTimeout(750);
     await p.evaluate(() => { const b = document.querySelector('[data-warn="yes"]'); b.click(); b.click(); GVC_JP.redraw(); }); await p.waitForSelector('#devProjHost[data-ask]');

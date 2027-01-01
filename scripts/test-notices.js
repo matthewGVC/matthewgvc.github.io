@@ -88,6 +88,8 @@ const put = (c, gid, data) => c('PUT', '/tasks/' + gid, { data: data || { name: 
     const a = asana({}), go = (what) => fell(a.call.telling(NT.press(what))('POST', '/project_templates/8/instantiateProject?opt_fields=x', { data: {} }));
     check('only starting a development may copy a template', [(await go('a change')).notSent, await go('start a development')], [true, null]);
     check('and only when the person was warned and pressed the second button', [NT.refusedPress('start a development', true), /say first how many/.test(NT.refusedPress('start a development').message), /say first how many/.test(NT.refusedPress('start a development', 'true').message), /limit is 50/.test(NT.refusedPress('a change', true).message)], [null, true, true, true]);
+    let asked = 0; await NT.press('start a development')({ method: 'POST', path: '/project_templates/8/instantiateProject' }, async () => { asked++; return { followers: Array(900).fill({}) }; });
+    check('no number stops a template, however many steps it has by then: it is never counted here', [asked, NT.EXCEPT_MOST], [0, undefined]);
     NT.EXCEPT['start a development'] = false;
     const e = await go('start a development'); NT.EXCEPT['start a development'] = true;
     check('switched off, it is refused like any other', [e.notSent, a.sent.length, /limit is 50/.test(e.message)], [true, 1, true]);

@@ -335,7 +335,7 @@
     { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
-  /* whose showings and feedback an agent may add to (0080 asks the same in the database): the listing's confirmed agents, or, while
+  /* whose showings and feedback an agent may add to (0083 asks the same in the database): the listing's confirmed agents, or, while
      nobody is confirmed, the ones its Asana task names while it is open. deal: { agentIds, suggestedAgentIds, stage }; a stage that isn't
      given isn't judged, and the database still does */
   var SHUT = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];

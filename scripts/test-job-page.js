@@ -5390,7 +5390,7 @@ function part(n) {
     await t.ctx.close();
 
     t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
-    await p.click('[data-fold="sched-tools"], [aria-controls="sched-tools"]'); await p.click('[data-view="list"]');
+    await p.click('[data-view="list"]');
     check('steps, as a list: the same circles', await circles(), ['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy']);
     await snap('list');
     await p.click('[data-step="s2"]'); await p.click('[data-step-yes]'); await p.waitForSelector('.st-bad');

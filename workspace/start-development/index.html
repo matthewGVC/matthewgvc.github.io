@@ -155,6 +155,7 @@
   function gone(l) { return /^(closed|graveyard)$/i.test(F.tidy(l.section)) ? ', in ' + F.tidy(l.section) : ''; }
   function useLine(l, typed) {
     var x = F.fromLine(l, lines);
+    lost = '';   // what was said about the link's own line is over once another is picked
     f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name) + gone(l); f.confirmedNew = false;
     if (!typed || !F.tidy(f.address)) f.address = x.address;
     f.pickedAt = [F.clean(f.address), x.address].filter(Boolean);   // none for a line that is only a name: its street is still to be typed
@@ -287,7 +288,8 @@
         var l = q.get('line') && lines.filter(function (x) { return x.asana_gid === q.get('line') && ms.indexOf(x.state) !== -1; })[0];
         if (l) { f.market = l.state; useLine(l); }
         // a link to a line that can't be used any more never opens an empty form without a word
-        lost = !q.get('line') || l ? '' : !r[4] ? 'The pipeline couldn’t be read just now, so its line isn’t filled in. Reload the page to try again.' : 'That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.';
+        var far = lines.filter(function (x) { return x.asana_gid === q.get('line'); })[0];
+        lost = !q.get('line') || l ? '' : far ? 'That pipeline line is in ' + (F.marketName(far.state) || 'no state yet') + ', where a development can’t be started from here just now.' : !r[4] ? 'The pipeline couldn’t be read just now, so its line isn’t filled in. Reload the page to try again.' : 'That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.';
         $('dsForm').hidden = false; $('dsIntro').hidden = false; paintForm();
       });
     }).then(null, function (e) { GVC_SKEL.done($('dsWait')); GVC_SHELL.couldntLoad({ host: $('gate'), hide: $('dsForm'), title: 'This page couldn’t load', e: e, needs: ['GVC_PROPS', 'GVC_SEES', 'GVC_DEV_START', 'GVC_DEV_ASK', 'GVC_ADDR', 'GVC_PLACES', 'GVC_DEV_ADDRESSES'] }); $('gate').hidden = false; });

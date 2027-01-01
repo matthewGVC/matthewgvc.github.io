@@ -206,6 +206,9 @@
   }
   function isNewer(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result && b.error === D().SAY.changed; }
 
+  /* a change that wasn't saved, or may have been, with the dates Asana had when it ended */
+  function hasNow(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result; }
+
   function begin(ctx, redraw, tries) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
     var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, year: kept.year || {}, refused: kept.refused || null, houses: null, lines: null };
@@ -217,13 +220,13 @@
       var from = Date.parse(((r[2] || [])[0] || {}).started_at);
       mine.sw = r[0]; mine.rows = r[1] || []; mine.houses = r[3]; mine.lines = r[4]; mine.at = Date.now(); mine.read = true;
       if (mine.open && mine.open !== 'add' && !/^house/.test(mine.open)) { var t = task(ctx, mine.open); if (!t || t.completed) mine.open = null; }
-      var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || isNewer(a)) && !(from > Date.parse(a.done_at)); }).reverse();
+      var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || hasNow(a)) && !(from > Date.parse(a.done_at)); }).reverse();
       var waited = function (a) { return (kept.rows || []).some(function (x) { return x.id === a.id && going(x); }); };   // it came back while the page was being read again
       // every answer is laid on the schedule first: only then is it known which warnings still stand
       fresh.forEach(function (a) {
         var key = keyOf(a);
         if (a.status === 'done') { lay(ctx, a); if (waited(a) && mine.open !== key) delete mine.draft[key]; }
-        else if (waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
+        else if (isNewer(a) && waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
       });
       var done = fresh.filter(function (a) { return a.status === 'done'; });
       if (done.some(waited)) hush(ctx);
@@ -256,6 +259,7 @@
       if (mine.rows.some(function (x) { return x !== b && key !== 'add' && keyOf(x) === key && x.status === 'done' && Date.parse(x.done_at) > Date.parse(b.done_at); })) return redraw();   // a later save of the same step came back first: its dates stand
       if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
+      if (hasNow(b)) setDates(ctx, key, b.result);
       if (b.kind === 'dates') unfold(b);
       redraw(); land(key, ok);
     });

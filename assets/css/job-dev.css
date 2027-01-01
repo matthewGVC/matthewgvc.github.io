@@ -36,7 +36,7 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .st-tick:hover::before,.st-tick[aria-expanded="true"]::before{border-color:var(--gvc-link);background:var(--gvc-paper-2)}
 .st-tick:disabled{cursor:default;opacity:.45}
 .sl-n{display:flex;align-items:center;gap:6px}
-.sl-n > div{min-width:0;overflow-wrap:anywhere}
+.sl-n > div{min-width:0}
 .sl-n .st-tick{margin-left:-9px}
 .st-tick:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:-4px}
 .st-line{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:2px 0 10px 40px;font-size:13px;font-weight:400;color:var(--gvc-text-2)}
@@ -128,6 +128,8 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
   .g-name{padding:0}
   .g-name a{display:block;padding:14px 0}
   .g-name:has(.st-tick){padding:0;gap:0;margin-left:-14px}
+  .sl-n{gap:0}
+  .sl-n .st-tick{margin-left:-4px}
   .g-one .g-name:has(.st-tick){margin-left:-14px}
   .st-tick{width:44px;height:44px;margin:0}
   .st-tick::before{width:18px;height:18px}

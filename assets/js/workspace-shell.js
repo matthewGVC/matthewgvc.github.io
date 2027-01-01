@@ -513,7 +513,7 @@
         // a development whose page is one of its listings now, one this person may list, comes up once: as that listing (D169)
         var offered = {}; jobs.forEach(function (j) { offered[j.id] = true; });
         var pageOf = {}; r[3].forEach(function (d) { pageOf[d.id] = d.house_listing_id; });
-        var found = jobs.filter(function (j) { return !(j.homesListed && offered[pageOf[j.id]]); });
+        var found = jobs.filter(function (j) { return !(j.homesListed && offered[pageOf[j.id]]) && !(j.homesOver && !j.homeRows.some(function (ids) { return ids.some(function (id) { return offered[id]; }); })); });   // every home sold, and none this person may list: nothing left to find
         var withB = r[4].withB, bs = r[4].rows;
         var out = found.map(function (j) {
           var p = raw[j.house ? j.house.id : j.id], c = (p && p.core) || {}, stage = j.goneSince && j.stage === 'Live' ? 'Not on Elliman' : j.stage;   // a unit Elliman has stopped showing is not said to be Active

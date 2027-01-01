@@ -14,7 +14,7 @@ paths:
 ---
 
 ## Adding a property or building
-A job with no folder gets **Make its folder** on its page; a building or property with no deal yet goes through
+A job with no folder gets **Make its folder** on its page (shut, with the reason, while Matt's computer hasn't checked in for 15 minutes: `away` in `folder.js`); a building or property with no deal yet goes through
 **Add a property/building** (`workspace/add-place/`, linked from Resell). Both, and the Errors page's **Folder would go
 here** line (M35, from the nightly scan's decision-25 pass), add a `folder_requests` row (migration 0033). Only Matt, admins and
 ops may ask (admins since migration 0055); Matt's desktop helper (`helper/folder-make.js`) makes the folder and its starter folders by the rule and

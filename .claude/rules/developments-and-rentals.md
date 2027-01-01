@@ -36,7 +36,7 @@ own, else the certificate of occupancy Asana has open, marked "From Asana". `nod
 ## A building's units on the Overview
 A unit of a building (Casa Avenida, Le Rêve, Opus; never a house development's home) is a row of its own in the Overview's list, with the building's name on it. `buildJobs` marks it `unitOf` and, from the recorded last-seen day
 on M44 (or M9, when the exclusive has ended too), `goneSince`: a unit Elliman has stopped showing sits under "Not on Elliman" and says since when, never under Active. Its stage follows Elliman (`helper/dev-units.js`); it has no Asana task, so nothing here
-moves it. The Overview's cards and counts, Resell, the TV and the Sunday emails leave units out; the Overview's line of showings that need feedback counts them. A unit relisted under a new Elliman number is seen by its newest one (`seenOf` in `helper/match-store.js`), and its line stays while Elliman can't be read. `node scripts/run-tests.js test-homes-once.js`.
+moves it. The Overview's cards and counts, Resell, the TV and the Sunday emails leave units out; the Overview's line of showings that need feedback counts them. A unit relisted under a new Elliman number is seen by its newest one of the same kind, sale or rental (`seenOf` in `helper/match-store.js`), and its line stays while Elliman can't be read. `node scripts/run-tests.js test-homes-once.js`.
 
 ## A home for sale and for rent at once
 Asana keeps one task for it, a sale. When Elliman also lists it as a rental, the listing's page, the Overview, Resell and the search say "Also for rent" (D173). `alsoRent` in

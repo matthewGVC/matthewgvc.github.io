@@ -696,12 +696,13 @@ a.ov-more{display:flex;align-items:center}
   var roomsOf = W.roomsOf;
   // a unit Elliman has stopped showing says so, and never says Active
   function goneWord(j) { return 'Not on Elliman since ' + W.fmtDay(j.goneSince); }
+  function kindWord(j) { return j.type === 'rental' ? 'Rental' : 'Sale'; }
   function goneChip(j, kind) { return '<span class="chip stale">' + esc((kind ? kind + ' · ' : '') + goneWord(j)) + '</span>'; }
   function row(j, g, under, card) {   // under: the heading it stands beneath, which says its stage; card: a phone's photo card, '' for a row
     var w = warnOf(j), rent = W.alsoRentWord(j, shell.rentals), stage = j.phase || j.stage, more = g.live.filter(function (d) { return d !== j; }), chips = '', marks = [];
     // the stage is the heading's to say, except where the heading isn't one or the place has more than one live deal
     if (more.length || !(under === stage || (under === 'Active' && stage === 'Live') || (under === 'Pitches' && stage === 'Pitch')))
-      chips = j.goneSince && stage === 'Live' ? goneChip(j) : '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(stage) + '</span>' + more.map(function (d) { return d.goneSince && d.stage === 'Live' ? goneChip(d, d.type === 'rental' ? 'Rental' : 'Sale') : '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
+      chips = (j.goneSince && stage === 'Live' ? goneChip(j, more.length ? kindWord(j) : '') : '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(stage) + '</span>') + more.map(function (d) { return d.goneSince && d.stage === 'Live' ? goneChip(d, kindWord(d)) : '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
     if (j.goneSince && j.stage !== 'Live') marks.push('<span class="pj-w">' + esc(goneWord(j)) + '</span>');
     if (rent) marks.push('<span>' + esc(rent) + '</span>');
     if (w) marks.push('<span class="pj-w" title="' + esc(w[1]) + '">' + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>');

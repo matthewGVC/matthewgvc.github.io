@@ -66,12 +66,13 @@ async function sourceRows(client) {
   try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return null; }
 }
 
-/* a development's unit keeps the Elliman number it was made with, and one relisted there gets a new number linked to the same deal (dev-units.js):
-   its last-seen day is the newest of all its numbers, so a unit Elliman shows today is never said to be gone (M44) */
+/* a development's unit with no Asana task keeps the Elliman number it was made with, and one relisted there gets a new number linked to the same deal (dev-units.js):
+   its last-seen day is the newest of its numbers of the same kind (a rental there says nothing about the sale) in a feed of what is listed now (a past deal's
+   row is read each time for ever), so a unit Elliman shows today is never said to be gone (M44) */
 function seenOf(p, deSeen, linked) {
-  if (!deSeen || !p.dev_project_id || !p.de_listing_id) return deSeen;
+  if (!deSeen || !p.dev_project_id || p.asana_gid || !p.de_listing_id) return deSeen;
   const at = id => Date.parse(deSeen.get(id) || '') || 0;
-  const best = linked.filter(d => d.property_id === p.id).reduce((b, d) => at(d.de_listing_id) > at(b) ? d.de_listing_id : b, p.de_listing_id);
+  const best = linked.filter(d => d.property_id === p.id && d.feed !== 'transactions' && (d.kind || 'sale') === (p.kind || 'sale')).reduce((b, d) => at(d.de_listing_id) > at(b) ? d.de_listing_id : b, p.de_listing_id);
   return best === p.de_listing_id ? deSeen : new Map(deSeen).set(p.de_listing_id, deSeen.get(best));
 }
 

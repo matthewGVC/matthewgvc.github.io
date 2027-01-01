@@ -97,11 +97,14 @@ async function relist() {
   /* M44 on a building's unit: relisted at Elliman under a new number, it is seen by the newest of its numbers, whichever run */
   { const unit = over => listing(Object.assign({ stage: 'Live', dev_project_id: 'd1', asana: null, stage_source: 'DE' }, over)), m44 = db => (db.t.properties[0].match.list || []).filter(m => m.code === 'M44').map(m => m.values.lastSeen);
     const fresh = stored(day(0), { de_listing_id: '900009', property_id: null }), again = over => stored(day(0), Object.assign({ de_listing_id: '900002' }, over));
+    const rent = again({ kind: 'rental' }), past = again({ feed: 'transactions' });
     const each = async (p, de) => { const a = base([p], de), e = base([p], de); await asanaRun(a); await ellimanRun(e, [Object.assign({}, deRow, { id: '900009', unit: '9Z', address: '9 Other St', street: '9 Other St' })]); return [m44(a), m44(e)]; };
     check('M44, a unit gone 10 days: said, in either run', await each(unit(), [stored(day(10)), fresh]), [['2026-10-10'], ['2026-10-10']]);
     check('M44, a unit relisted under a new number and shown today: nothing', await each(unit(), [stored(day(10)), again(), fresh]), [[], []]);
     check('M44, a unit whose newer number went too: its newest day', await each(unit(), [stored(day(20)), again({ last_seen: day(6) }), fresh]), [['2026-10-14'], ['2026-10-14']]);
-    check('M44, a listing of its own keeps to its own number', (await each(unit({ dev_project_id: null }), [stored(day(10)), again(), fresh]))[0], ['2026-10-10']); }
+    check('M44, the sale gone and only a rental of that unit shown: the sale is still said to be gone', await each(unit(), [stored(day(10)), rent, fresh]), [['2026-10-10'], ['2026-10-10']]);
+    check('M44, a past deal\'s row read today is no sign of it', await each(unit({ stage: 'In contract' }), [stored(day(10)), past, fresh]), [['2026-10-10'], ['2026-10-10']]);
+    check('M44, a listing, and a home with its own Asana task, keep to their own number', [(await each(unit({ dev_project_id: null }), [stored(day(10)), again(), fresh]))[0], (await each(unit({ asana_gid: 'g1' }), [stored(day(10)), again(), fresh]))[0]], [['2026-10-10'], ['2026-10-10']]); }
 
   /* M19 (the same home twice at Elliman) works from deListings alone, as before */
   { const twin = stored(day(1), { de_listing_id: '900002', property_id: null }), db = base([listing({ stage: 'Live', kind: 'rental', asana: Object.assign(listing().asana, { relistAt: undefined }) })], [stored(day(1)), twin]);

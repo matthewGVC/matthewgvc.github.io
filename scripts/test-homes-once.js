@@ -259,7 +259,7 @@ async function search(page, q) {
           const G = chip ? '' : 'Active';
           check('units: the sale dropped, the rental still on' + (chip ? ', the Active chip' : ''), (await view(two(true, false), chip))[0], [[G, 'beach-k2', 'Active|Sale \u00b7 Not on Elliman since 4 Dec']]);
           check('units: the rental dropped, the sale still on' + (chip ? ', the Active chip' : ''), (await view(two(false, true), chip))[0], [[G, 'beach-k', 'Active|Rental \u00b7 Not on Elliman since 4 Dec']]);
-          check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0].length, chip ? 0 : 1);
+          check('units: both dropped' + (chip ? ', the Active chip' : ''), (await view(two(true, true), chip))[0], chip ? [] : [['Not on Elliman', 'beach-k', 'Sale \u00b7 Not on Elliman since 4 Dec|Rental \u00b7 Not on Elliman since 4 Dec']]);
         }
         t = await open(browser, 'matt', '', { book: withU(true) }); await t.page.click('#chips [data-f="archived"]');
         check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#jobs a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Reve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();

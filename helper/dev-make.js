@@ -213,8 +213,8 @@ function createDevMaker(o) {
     if (rows.some(r => r.id !== req.id && (r.step === 'sending' || r.step === 'making') && r.status !== 'done' && r.status !== 'cleared')) throw stop(F.SAY.other);
   }
   async function listingsAt(req) {
-    const n = F.number(req.address), like = n + (/^\d+\s/.test(req.address) ? ' %' : '%'), seen = new Map();
-    for (const col of ['core->>address', 'label']) {
+    const seen = new Map();
+    for (const like of F.patterns(req.address).map(s => s.replace(/\*/g, '%'))) for (const col of ['core->>address', 'label']) {
       const rows = await db.select('properties', { market: req.market }, F.LISTING_COLS, { where: [col + '=ilike.' + like], limit: F.LISTING_CAP + 1 });
       if (rows.length > F.LISTING_CAP) throw stop(F.SAY.tooMany);
       rows.forEach(r => seen.set(r.id, r));

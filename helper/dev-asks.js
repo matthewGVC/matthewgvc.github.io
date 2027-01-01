@@ -241,11 +241,15 @@ function createWriter(o) {
   }
   /* the four fields the sync needs, then the ones that may be missing. → [{ field, name, value, want }] and the town Asana's list lacks */
   function houseFields(sh, town) {
-    const out = [], must = (n, want) => { const f = sh.fieldOf(n), v = sh.choice(f, want); if (!v) throw stop(S.noField); out.push({ field: f, value: v, want, must: true }); };
+    const out = [], must = (n, want) => { const f = sh.fieldOf(n), v = sh.choice(f, want); if (!v) throw stop(S.noField(n, f && want)); out.push({ field: f, value: v, want, must: true }); };
     must('Listing Status', NEW_DEV); must('Deal Side', 'List Side'); must('Sale/Rent', 'For Sale'); must('📍 State', MK.get('NJ').name);
     const may = (f, v, want) => { if (f && v !== null) out.push({ field: f, value: v, want }); return !!f && v !== null; };
-    const city = sh.fieldOf('📍 City/Hood'), there = !!town && may(city, sh.choice(city, town), town), type = sh.fieldOf('ℹ️ Property Type'), units = sh.byGid(o.asana.pipelineFields.units);
-    may(type, sh.choice(type, 'Single Family Home'), 'Single Family Home'); may(units && units.resource_subtype === 'number' ? units : null, 1, '1');
+    const city = sh.fieldOf('📍 City/Hood'), count = o.asana.pipelineFields.units;
+    if (!city) throw stop(S.noField('📍 City/Hood'));   // renamed: "Asana's list has no Rumson" would be untrue
+    if (!sh.fieldOf('ℹ️ Property Type')) throw stop(S.noField('ℹ️ Property Type'));
+    if ((sh.byGid(count) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units'));
+    const there = !!town && may(city, sh.choice(city, town), town), type = sh.fieldOf('ℹ️ Property Type'), units = sh.byGid(count);
+    may(type, sh.choice(type, 'Single Family Home'), 'Single Family Home'); may(units, 1, '1');
     return { list: out, townLeftOut: town && !there ? town : null };
   }
   const valuesOf = l => Object.assign({}, ...l.map(x => ({ [x.field.gid]: x.value })));
@@ -274,9 +278,11 @@ function createWriter(o) {
   function isHouse(t, v) {
     if (!t || t.completed || LINK.isDuplicate(t.name)) return 'no';
     const a = nameOf(t), tail = a.town, field = show(t, '📍 City/Hood');
-    if (!/^\s*\d/.test(a.street)) return 'no';
-    const same = ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
-    if (!same && bare(a.street) !== bare(v.address)) return 'no';
+    const same = /^\s*\d/.test(a.street) && ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
+    // more in the title than an address ("🚧 12 Oak St", "Oak House - 12 Oak St", "12 Oak St Red Bank"): only a person can say
+    const held = !same && (bare(a.street) !== bare(v.address) || !/^\s*\d/.test(a.street));
+    if (held && !ADDR.names(streetKey(t.name), streetKey(v.address))) return 'no';
+    const at = held && v.lot && /\(?\s*\b(?:house|lot)\s*#?\s*(\d+)\s*\)?\s*$/i.exec(LINK.withoutDuplicate(t.name)); if (at && at[1] !== String(v.lot)) return 'no';   // the lot's other house
     const ours = !!tail && !!v.town && GP.sameTown(tail, v.town), clash = !!field && !!v.town && !GP.sameTown(field, v.town);
     if (clash && !ours) return 'no';
     // words after the street ("12 Oak St - The Cottage") read as a town, and only the town field can say it is another town's house
@@ -284,6 +290,7 @@ function createWriter(o) {
     const m = inside(t, o.asana.listings.NJ);
     if (clientSide(t)) return 'no';   // a buyer's or a tenant's deal, or our own purchase of the land
     if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there; one off the market may be this one, so a person looks
+    if (held) return 'unsure';
     if (v.lot === null || v.lot === undefined) return a.unit || lotTail || odd || !same ? 'unsure' : 'yes';
     const lot = lotIn(a.unit) || lotTail; return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same && !odd ? 'yes' : 'unsure';
   }
@@ -396,8 +403,8 @@ function createWriter(o) {
     if (left.some(k => !sameLine(k, has[k], a.seen[k]))) { await keep(has, t.modified_at); throw stop(S.changed, has); }
     if (!left.length) { await keep(has, t.modified_at); return has; }
     const F = o.asana.pipelineFields, sh = await shape([o.asana.pipeline]), fields = {};
-    if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = v.est ? { date: v.est } : null; }
-    if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units === undefined ? null : v.units; }
+    if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField('Est. Listing Date')); fields[F.estListing] = v.est ? { date: v.est } : null; }
+    if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units')); fields[F.units] = v.units === undefined ? null : v.units; }
     const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
     const look = ks => async () => { const n = await call('GET', at), now = lineOf(n); ours(n); if (clientSide(n)) throw stop(S.client); if (ks.some(k => !sameLine(k, now[k], has[k]))) { await keep(now, n.modified_at); throw stop(S.changed, now); } };
     let bad = null, lost = false;
@@ -435,10 +442,11 @@ function createWriter(o) {
     // a development here already, with no line of its own, is the same place too
     const devs = await db.select('dev_projects', { market: a.market }, 'slug,label,status,facts,archived_at');
     if (devs.some(x => !x.archived_at && /^(active|dormant)$/.test(x.status) && [x.label].concat(DA.ofDev(x)).some(n => n && D.near(n, v.name, (x.facts || {}).town, v.town)))) throw stop(S.devHere);
-    if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
+    if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField('State', st && state));
+    if (v.town && !city) throw stop(S.noField('City/Hood'));
     if (town) fields[F.town] = town;
-    if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }
-    if (v.est) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = { date: v.est }; }
+    if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField('# of Units')); fields[F.units] = v.units; }
+    if (v.est) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField('Est. Listing Date')); fields[F.estListing] = { date: v.est }; }
     const section = sh.sectionOf(P, v.section);
     let t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data: { name: v.name, projects: [P], memberships: [{ project: P, section }], custom_fields: fields } }, async () => {
       const now = await all(); if (exact(now).length) throw stop(S.there);

@@ -146,7 +146,7 @@
       var street = !!address && streetsOf(d).some(function (s) { return A().sameStreet(s, address); });
       var here = d.market === f.market, named = here && !!name && plain(d.label) === name;
       if (here && (street || named) && there) { if (!stop) stop = { dev: d, say: hereSay(d) }; return; }
-      if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })))) near.push(d);
+      if (here && (street || named || (number(address) && streetsOf(d).some(function (s) { return number(s) === number(address); })) || (!!address && A().names(d.label, address)))) near.push(d);
     });
     return { stop: stop, near: near };
   }
@@ -160,7 +160,7 @@
       if (!free(l, f.market)) return;
       var n = bare(l.name);
       if ((hasNumber(n) && A().sameStreet(n, address)) && PL().sameTown(l.town, f.town)) out.same.push(l);
-      else if (hasNumber(n) ? number(n) === number(address) : plain(n) === name) out.like.push(l);
+      else if ((hasNumber(n) ? number(n) === number(address) : plain(n) === name) || A().names(n, address)) out.like.push(l);
     });
     return out;
   }
@@ -180,10 +180,14 @@
 
   /* ---------- the listings at the address ---------- */
   var ON_MARKET = ['Live', 'Accepted offer', 'In contract'];
+  /* where a listing at the address is looked for: "12 …", and " 12 …" after an emoji or a name. → patterns, * for anything */
+  function patterns(address) { var n = number(address), gap = /^\d+\s/.test(tidy(address)) ? ' ' : ''; return !n ? [] : gap ? [n + ' *', '* ' + n + ' *'] : [n + '*']; }
   function houses(f, rows, own) {
-    var at = (rows || []).filter(function (p) {
-      return p.side !== 'buy' && !p.gone && p.stage && p.market === f.market && A().sameStreet(p.address || p.label, f.address) && PL().sameTown(p.city, f.town);
-    }), mine = own ? at.filter(function (p) { return p.dev_project_id === own; }) : [];
+    var here = (rows || []).filter(function (p) { return p.side !== 'buy' && !p.gone && p.stage && p.market === f.market && PL().sameTown(p.city, f.town); });
+    var is = function (p) { return A().sameStreet(p.address || p.label, f.address); };
+    var may = here.filter(function (p) { return !is(p) && p.dev_project_id !== (own || '') && (p.stage === 'Prep' || ON_MARKET.indexOf(p.stage) !== -1) && (A().names(p.address, f.address) || A().names(p.label, f.address)); })[0];
+    if (may) return { stop: 'A listing here may be this address already: ' + (tidy(may.label) || tidy(may.address)) + '. Ask Matt.' };   // its name has more in it than the address, so nobody can be sure
+    var at = here.filter(is), mine = own ? at.filter(function (p) { return p.dev_project_id === own; }) : [];
     at = at.filter(function (p) { return !own || p.dev_project_id !== own; });
     if (at.some(function (p) { return ON_MARKET.indexOf(p.stage) !== -1; })) return { stop: 'This address is already a listing, on the market or under contract. Ask Matt.' };
     var prep = at.filter(function (p) { return p.stage === 'Prep'; });
@@ -323,6 +327,6 @@
   function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'You’ll see how many Asana notices that could send before it starts.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
   return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
-    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
+    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, patterns: patterns, houseSay: houseSay,
     mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise, NOTICE_KIND: 'start-dev-notices', noticesOf: noticesOf, warning: warning };
 });

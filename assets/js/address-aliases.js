@@ -22,6 +22,8 @@
                        ("555 W59 - PHC" is not "555 W59"); a town may be on one
                        side only, but two different towns never match
      sameStreet(a, b)  the street and house number only, unit and town ignored
+     names(title, street)  may this title be that address, whatever else is in it: an emoji, a name before it, its town after it with
+                       no comma ("Oak House - 12 Oak St", "12 Oak St Red Bank")? For asking a person, never for deciding
 
    The canonical form drops "street" (NYC folders leave it off: "176 E71")
    and writes ordinals as digits ("Fifth", "5TH" → "5"). An apostrophe is dropped,
@@ -123,6 +125,17 @@
     if (!p.type) return false;
     var want = full(street), have = full(name);
     return have.indexOf(want + ' ') === 0;
+  }
+
+  function names(title, street) {
+    var want = parts(splitName(street).street), have = parts(String(title || '').replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' '));
+    if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
+    var all = have.core.concat(have.type ? [have.type] : []), isType = function (w) { return !!TYPES[w]; };
+    return all.some(function (w, i) {
+      if (want.core.some(function (c, k) { return all[i + k] !== c; })) return false;
+      var next = all[i + want.core.length];
+      return !next || (isType(next) ? !want.type || next === want.type : !all.slice(i + want.core.length).some(isType));   // "12 Oak Hill Rd" is not 12 Oak St
+    });
   }
 
   /* a unit written as a word: PHC, PH A, PH-A, Penthouse B, TH, Townhouse, Maisonette, Duplex, Garden, Garden Apt, Ground Floor, Basement */
@@ -229,5 +242,5 @@
   }
 
   return { normalize: normalize, same: same, full: full, startsWithAddress: startsWithAddress, unitKey: unitKey, matchFolder: matchFolder,
-    splitName: splitName, sameStreet: sameStreet, unitWord: unitWord };
+    splitName: splitName, sameStreet: sameStreet, names: names, unitWord: unitWord };
 });

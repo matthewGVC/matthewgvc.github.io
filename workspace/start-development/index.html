@@ -92,7 +92,7 @@
     readWait = setTimeout(function () {
       if (there[k]) return;
       there[k] = [];
-      P.call('/rest/v1/properties?select=' + F.LISTING_COLS + '&market=eq.' + k.split('|')[0] + '&core->>address=ilike.' + encodeURIComponent(k.split('|')[1]) + '*&limit=' + F.LISTING_CAP)
+      P.call('/rest/v1/properties?select=' + F.LISTING_COLS + '&market=eq.' + k.split('|')[0] + '&or=(' + encodeURIComponent(F.patterns(k.split('|')[1] + 'x').map(function (s) { return 'core->>address.ilike.' + s + ',label.ilike.' + s; }).join(',')) + ')&limit=' + F.LISTING_CAP)
         .then(function (r) { there[k] = r || []; refresh(); }, function () { /* the desktop app looks again before it makes anything */ });
     }, 350);
   }

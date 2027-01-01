@@ -28,7 +28,8 @@
          → where: extra filters that aren't "equals", each '<column>=<gt|gte|lt|lte>.<value>'
      await db.select('asana_tasks', {}, 'gid,name', { where: ['name=ilike.12 %'], limit: 200 })
          → where also takes '<column>=ilike.<digits>%' or '<digits> %' (a street number, then anything), on a plain column or on
-           core->>address, and nothing else: the value is digits, at most one space and one trailing %
+           core->>address, and nothing else: the value is digits, at most one space and one trailing %; or '% <digits> %', the number
+           after a name or an emoji
 
    Everything in one running program shares one sign-in, renewed once for all of them, and the program ends that one sign-in as it
    closes (sign-out.js), however many jobs it ran. A job that finishes ends nothing: others may still be using it.
@@ -119,9 +120,9 @@ function createClient(cfg, opts) {
       if (w === 'or=(field.neq.step,asked_by.not.is.null)') return w;   // what people asked for: it goes on while the app's own work waits (notices.js)
       // a name or an address that starts with these digits: the one pattern search, `<target>=ilike.<digits>[ ]%` (R6). The
       // target is a plain column or the one json path core->>address, and the value is only digits, at most one space, one
-      // trailing % (sent as *): nothing a person typed can widen it
-      const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%)$/.exec(String(w));
-      if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace('%', '*'));
+      // trailing % (sent as *), or the same number between spaces anywhere in it (`% 12 %`): nothing a person typed can widen it
+      const l = /^(core->>address|[a-z_][a-z0-9_]*)=ilike\.([0-9]+ ?%|% [0-9]+ %)$/.exec(String(w));
+      if (l) return encodeURIComponent(l[1]) + '=ilike.' + encodeURIComponent(l[2].replace(/%/g, '*'));
       const m = /^([a-z_][a-z0-9_]*)=(gt|gte|lt|lte)\.(.+)$/.exec(String(w));
       if (!m) throw new Error('Not a filter the helper knows: ' + w);
       return m[1] + '=' + m[2] + '.' + encodeURIComponent(m[3]);

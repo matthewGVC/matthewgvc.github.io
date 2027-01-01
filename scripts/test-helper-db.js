@@ -222,6 +222,9 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     await c7.select('asana_tasks', {}, 'gid', { where: ['name=ilike.37%'], limit: 200 });
     check('ilike: a plain column and the leading digits then % are sent', /\/asana_tasks\?name=ilike\.37\*&select=gid/.test(last('asana_tasks')), true);
     const bad = w => throwsName(() => c7.select('asana_tasks', {}, '*', { where: [w] }));
+    await c7.select('properties', { market: 'NJ' }, 'id', { where: ['label=ilike.% 12 %'], limit: 200 });
+    check('ilike: the number between spaces, after a name or an emoji', /\/properties\?market=eq\.NJ&label=ilike\.\*%2012%20\*&select=id/.test(last('properties')), true);
+    check('...and nothing looser', [await bad('name=ilike.% 12%'), await bad('name=ilike.%12 %'), await bad('name=ilike.% a %'), await bad('name=ilike.%  %'), await bad('name=ilike.% 12 %x')], Array(5).fill('Error'));
     check('ilike: a value with a second space, two %, a letter, a % in the middle or no % is refused',
       [await bad('name=ilike.12 3 %'), await bad('name=ilike.1%%'), await bad('name=ilike.a%'), await bad('name=ilike.1%2'), await bad('name=ilike.12'), await bad('name=ilike.%'), await bad('name=ilike.12  %')], ['Error', 'Error', 'Error', 'Error', 'Error', 'Error', 'Error']);
     check('ilike: a third target (another json path, or a column with anything after it) is refused',

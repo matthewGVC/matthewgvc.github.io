@@ -354,5 +354,17 @@
     { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
-  return { of: of, withoutLand: withoutLand, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
+  /* whose showings and feedback an agent may add to (0092 asks the same in the database): the listing's confirmed agents, or, while
+     nobody is confirmed, the ones its Asana task names while it is open. deal: { agentIds, suggestedAgentIds, stage }; a stage that isn't
+     given isn't judged, and the database still does */
+  var SHUT = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];
+  function onListing(deal, id) {
+    if (!deal || !id) return false;
+    var on = deal.agentIds || [];
+    if (!Array.isArray(on)) return false;
+    if (on.length) return has(on, id);
+    return Array.isArray(deal.suggestedAgentIds) && has(deal.suggestedAgentIds, id) && (deal.stage === undefined || (!!deal.stage && !has(SHUT, deal.stage)));
+  }
+
+  return { onListing: onListing, of: of, withoutLand: withoutLand, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

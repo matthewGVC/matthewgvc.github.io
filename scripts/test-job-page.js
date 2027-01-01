@@ -2594,6 +2594,23 @@ function part(n) {
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w1', etDay(-3)), typed('w2', etDay(-5), { by_user: 'u1', shown_by: null })] }) }, agentK)); p = t.page;
   check('showings: the listing\'s agent may add, and removes only what they wrote; a blank name reads Showing', [await p.$$eval('#shwAdd', e => e.length), await p.$$eval('[data-shrm]', e => e.map(x => x.dataset.shrm)), await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent))], [1, ['w2'], ['Pat Example, Example Realty', 'Showing']]);
   await t.ctx.close();
+  // an agent only suggested in Asana: the same form and boxes while nobody is confirmed, never the owner's update (0092)
+  for (const unit of [false, true]) for (const [what, core, stage, want] of [['nobody confirmed', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Live', [1, 1, 0]], ['somebody else confirmed', { agentIds: ['elyse-gutman'], suggestedAgentIds: ['katie-cook'] }, 'Live', [0, 0, 0]],
+    ['suggested, and sold', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Sold', [0, 0, 0]], ['confirmed', { agentIds: ['katie-cook'] }, 'Live', [1, 1, unit ? 0 : 1]]]) {
+    const R = E0({ calendar_events: [pastEv()] }), x = R.properties[0]; x.stage = stage; x.core = Object.assign({}, x.core, { suggestedAgentIds: [] }, core); R.calendar_events[0].agent_ids = []; if (unit) x.dev_project_id = 'd1';
+    t = await open(browser, Object.assign({ path: LISTING, rows: R }, agentK)); await settle(t.page);
+    check('showings, a ' + (unit ? 'unit' : 'listing') + ', an agent, ' + what + ': the form, the feedback box, the owner\'s update', [await t.page.$$eval('#shwAdd', e => e.length), await t.page.$$eval('#showingsCard [data-fbadd]', e => e.length), await t.page.$$eval('#shwUp', e => e.length)], want);
+    check('showings, ' + what + ': no page errors', t.errors, []);
+    await t.ctx.close();
+  }
+  for (const phone of [false, true]) {
+    const R = E0({ calendar_events: [pastEv()], typed_showings: [typed('w1', etDay(-5))] }); Object.assign(R.properties[0].core, { agentIds: [], suggestedAgentIds: ['katie-cook'] }); R.calendar_events[0].agent_ids = [];
+    t = await open(browser, Object.assign({ path: LISTING, phone, rows: R }, agentK)); p = t.page; await settle(p); await p.click('#shwAdd');
+    check('showings, a suggested agent' + (phone ? ', 375 px' : '') + ': the form opens, with no sideways scroll', [await p.isVisible('#shwForm'), await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)], [true, true]);
+    if (process.env.SHOTS) await p.$eval('#showingsCard', e => e.scrollIntoView()).then(() => p.waitForTimeout(800));
+    if (process.env.SHOTS) await (await p.$('#showingsCard')).screenshot({ path: process.env.SHOTS + '/suggested-' + (phone ? 'phone' : 'wide') + '.png' });
+    await t.ctx.close();
+  }
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w2', etDay(-5), { by_user: 'u1' })] }), rpcFail: { remove_showing: 'Someone else has added feedback to this showing.', add_showing: 'Not allowed.' } }, agentK)); p = t.page;
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
   check('showings: a refused Remove says why, and the row stays', [await card(p, '.shw-rmsay'), await card(p, '[data-shrm]')], ['Someone else has added feedback to this showing.', 'Remove']);
@@ -2716,16 +2733,19 @@ function part(n) {
     if (process.env.SHOTS) await (await p.$('#showingsCard')).screenshot({ path: process.env.SHOTS + '/showings-' + (phone ? 'phone' : 'wide') + '.png' });
     await t.ctx.close();
   }
-  const boxesFor = async (members, rosterId) => {
-    const x = await open(browser, { path: LISTING, rows: SH(), members, rosterId });
+  const boxesFor = async (members, rosterId, core) => {
+    const R = SH(); Object.assign(R.properties[0].core, core);
+    const x = await open(browser, { path: LISTING, rows: R, members, rosterId });
     const r = await x.page.$$eval('#showingsCard .cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.querySelector('.cal-ttl').textContent));
     await x.ctx.close();
     return r;
   };
   check('showings: ops gets the box on all; the shared sign-in and marketing on none', [(await boxesFor([{ name: 'Ayuen', initials: 'AG', role: 'ops' }], null)).length, await boxesFor([{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }], null),
     await boxesFor([{ name: 'Sydney', initials: 'S', role: 'marketing' }], null)], [2, [], []]);
-  check('showings: an agent gets it on her own dates, and on the deal she is on', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook'),
+  check('showings: an agent gets it on their own dates alone where somebody else is confirmed', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: ['elyse-gutman'] }),
     ['KC - Showing - next']);
+  check('showings: and on all of them while Asana suggests them and nobody is confirmed (0092)', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: [] }),
+    ['KC - Showing - next', 'GK: Showing - past [DE - John]']);
   check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
   check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);

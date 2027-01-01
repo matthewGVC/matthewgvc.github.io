@@ -7,6 +7,7 @@
      BASE=http://localhost:8090 node scripts/test-start-development.js        (SHOTS=<folder> also saves a picture of each state)
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2027-01-01T17:00:00Z');   // the start dates below are fixed ones, so the day is fixed too
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const BASE = process.env.BASE || 'http://localhost:8080', SHOTS = process.env.SHOTS;

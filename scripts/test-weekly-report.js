@@ -2,6 +2,7 @@
    The Sunday email's builder (helper/weekly-report.js, overhaul step 3).
      node scripts/test-weekly-report.js
    ============================================================ */
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 const R = require('../helper/weekly-report.js');
 let pass = 0, fail = 0;
 function check(name, got, want) {

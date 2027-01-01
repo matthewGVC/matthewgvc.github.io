@@ -71,7 +71,7 @@ function news(rows, jobs, week, from, now, today) {
       seen[id] = true;
       const got = (by[id] || []).slice().sort((a, b) => a.at < b.at ? -1 : 1), p = prop[id];
       CH.made(got, j).forEach(t => add(j, '').made.push(t.replace(/^New /, '')));
-      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'A home added' : 'New on the board' + (j.stage ? ', ' + j.stage : '')); return; }
+      if (p && Date.parse(p.created_at) >= from) { add(j, j.type === 'development' ? 'A home added' : 'New on the board' + (j.stage ? ', ' + plain(W.stageShown(j, p.asana)) : '')); return; }
       const move = got.filter(c => c.field === 'stage')[0], cost = got.filter(c => c.field === 'price' && c.old_value != null && c.new_value != null);
       if (move && j.type !== 'development' && move.old_value && move.old_value !== j.stage) add(j, 'Moved to ' + W.stageWord(j.stage, j.kind, p && p.asana));
       if (move && j.type === 'development' && p && move.old_value && move.old_value !== p.stage) add(j, p.label + ' moved to ' + W.stageWord(p.stage, p.kind, p.asana));

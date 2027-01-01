@@ -73,6 +73,8 @@ check('notes under What changed; pieces made under Marketing', [/What changed th
   check('a finished house on the market leaves New developments; one with a step open stays', [/1 of 1 done/.test(house('Live', true)), /0 of 1 done/.test(house('Live', false))], [false, true]);
 }
 
+check('a listing new this week says Active, never Live', /New on the board, (Active|Live)/.exec(R.build({ properties: [prop({ stage: 'Live', milestones: {}, created_at: '2026-11-01T12:00:00Z' })] }, { today: '2026-11-02' }).html)[1], 'Active');
+
 /* Marketing's Out of date line names the piece (it printed "[object Object]"), and the listing the sync is tested on is nowhere */
 {
   const T = require('../assets/js/piece-stale.js'), real = T.stale;

@@ -74,7 +74,7 @@
     'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'not this': 'This can\'t be changed from here. Change it in Asana.',
     'bad value': 'Asana can\'t take that. Check what you typed.',
-    'busy': 'This is on its way to Asana already.',
+    'busy': 'Another change to this is on its way to Asana, so yours wasn\'t sent. Try again once it\'s there.',
     'too many': 'That is a lot of changes in an hour. Try again later, or use Asana.'
   };
 

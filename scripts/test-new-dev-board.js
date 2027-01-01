@@ -130,7 +130,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
       const devs = [Object.assign({ id: 'z1', slug: 'bare', label: '1 Bare St', facts: { kind: 'sfh' }, milestones: {}, overview: late }, D0), Object.assign({ id: 'z2', slug: 'built', label: '2 Built St', facts: { kind: 'sfh' }, milestones: { landClosed: done(), groundbreaking: done(), tco: done() }, overview: late }, D0),
         Object.assign({ id: 'z3', slug: 'none', label: '3 None St', facts: { kind: 'sfh' }, milestones: {}, overview: {} }, D0)];
       let z = await open(browser, { devs, houses: [] }); await z.page.waitForFunction(() => window.__ndOut);
-      const at = s => z.page.evaluate(x => { const li = document.querySelector('.nd-row[data-slug="' + x + '"]'); return [[...li.querySelectorAll('.nd-step')].map(e => e.textContent.indexOf('Punch list') === 0 && /overdue/.test(e.textContent)), /No steps entered yet/.test(li.textContent), /3 of 9 steps done/.test(li.textContent)]; }, s);
+      const at = s => z.page.evaluate(x => { const li = document.querySelector('.nd-row[data-slug="' + x + '"]'); return [[...li.querySelectorAll('.nd-step')].map(e => e.textContent.indexOf('Punch list') === 0 && /overdue/.test(e.textContent)), /No phase set yet/.test(li.textContent), /3 of 9 steps done/.test(li.textContent)]; }, s);
       check('no phase started, steps entered: the late one shows, once', await at('bare'), [[true], false, true]);
       check('the certificate is in and a step is late: it shows, once', await at('built'), [[true], false, true]);
       check('no steps at all: says so', await at('none'), [[], true, false]);

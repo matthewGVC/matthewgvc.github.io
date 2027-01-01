@@ -106,6 +106,11 @@ const HOME_COLS = 'address:core->>address,unit:core->>unit,city:core->>city';
 const matches = (name, core) => LINK.sameAddress(name, core) ||
   LINK.sameAddress(LINK.oneSpelling(name), Object.assign({}, core, { address: LINK.oneSpelling(core.address) }));
 
+/* a penthouse or a townhouse spelled out is the short form here ("Penthouse A" is PHA). Only for this look: the sync's own matching, and the
+   places keyed by it, stay as they are */
+const short = s => (s == null ? s : String(s).replace(/\bpent\s*house\b/gi, 'PH').replace(/\btown\s*house\b/gi, 'TH'));
+const shortRow = r => Object.assign({}, r, { address: short(r.address), unit: short(r.unit), label: short(r.label) }, r.asana ? { asana: Object.assign({}, r.asana, { name: short(r.asana.name) }) } : {});
+
 /* a development's street: its own streets (dev-addresses.js, its facts, a label that is an address), or a house of it (homes.js devAt) */
 async function devStreet(db, p, home, props) {
   const devs = (await db.select('dev_projects', {}, 'id,slug,label,market,archived_at,house_listing_id,facts', { limit: DEVS_CAP })) || [];
@@ -130,7 +135,7 @@ function ourHome(p, v, home, rows) {
     const h = FF.homeOf(r), town = LINK.rowTown(r) || h.town;
     if (byTown && !GP.sameTown(town, home.town)) return false;
     const named = String((r.asana && r.asana.name) || '');
-    return matches(v.to, { address: r.address, unit: r.unit }) || FF.sameHome(Object.assign({}, h, { town: '' }), Object.assign({}, home, { town: '' })) ||
+    return matches(short(v.to), { address: r.address, unit: r.unit }) || FF.sameHome(Object.assign({}, h, { town: '' }), Object.assign({}, home, { town: '' })) ||
       (!!named && matches(LINK.withoutDuplicate(named), { address: home.address, unit: home.unit }));
   });
 }
@@ -138,7 +143,7 @@ function ourHome(p, v, home, rows) {
 async function askedFor(db, p, home) {
   const rows = (await db.select('folder_requests', { market: p.market }, 'id,address,unit,town,type,status', { where: ['status=in.(waiting,working)'], limit: REQUESTS_CAP })) || [];
   if (rows.length >= REQUESTS_CAP) throw stop(F.SAY.many);
-  return rows.some(r => {
+  return rows.map(shortRow).some(r => {
     const t = FR.homeTyped(r), x = t.clash || t.townClash ? r : t;
     return FF.sameHome(FF.homeOf({ address: x.address, unit: x.unit || '', city: x.town || '' }), home);
   });
@@ -154,7 +159,7 @@ async function inAsana(call, project, p, gid, home) {
       if (!t || String(t.gid) === gid || LINK.isDuplicate(t.name)) continue;
       const fields = {};
       ['Deal Side', 'Sale/Rent', '📍 City/Hood'].forEach(n => { const f = findField(t.custom_fields, n); if (f) fields[n] = f.display_value; });
-      const task = { gid: String(t.gid), name: String(t.name || ''), market: p.market, fields };
+      const task = { gid: String(t.gid), name: short(t.name || ''), market: p.market, fields };
       if (!LINK.townsAgree(task, home.town)) continue;
       const exact = matches(task.name, { address: home.address, unit: home.unit, city: home.town });
       if (!exact && !FF.sameHome(FF.homeOf({ label: task.name, market: p.market }), home)) continue;
@@ -193,10 +198,12 @@ async function writeNameRow(w, x) {
   if (task.name !== v.from) throw stop(S.renamed);
 
   const hood = findField(task.custom_fields, '📍 City/Hood');
-  const home = { address: v.address, unit: v.unit, town: MK.townMatters(p.market) ? FR.tidy((hood && hood.display_value) || LINK.rowTown(p)) : '' };
+  const home = { address: short(v.address), unit: short(v.unit), town: MK.townMatters(p.market) ? FR.tidy((hood && hood.display_value) || LINK.rowTown(p)) : '' };
   const here = r => !r.market || r.market === p.market;   // an old row that names no market may be this one's
-  const props = ((await db.select('properties', {}, 'id,label,market,kind,side,stage,dev_project_id,asana,' + HOME_COLS)) || []).filter(here);
-  const pitches = ((await db.select('pitches', {}, 'id,label,market,' + HOME_COLS)) || []).filter(here);
+  const props = ((await db.select('properties', {}, 'id,label,market,kind,side,stage,dev_project_id,asana,' + HOME_COLS)) || []).filter(here).map(shortRow);
+  // a pitch won into this listing, or held by this same task, is this home's own
+  const pitches = ((await db.select('pitches', {}, 'id,label,market,asana_gid,won_property_id,' + HOME_COLS)) || [])
+    .filter(r => here(r) && r.won_property_id !== p.id && String(r.asana_gid || '') !== gid).map(shortRow);
   if (props.length >= HOMES_CAP || pitches.length >= HOMES_CAP) throw stop(S.many);
   if (await devStreet(db, p, home, props)) throw stop(S.dev);
   if (ourHome(p, v, home, props.concat(pitches)) || await askedFor(db, p, home)) throw stop(S.taken);
@@ -209,6 +216,7 @@ async function writeNameRow(w, x) {
   try { AW().writeCount(x.countFile, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
   // Asana was busy: the name is looked at again before the same write is sent once more, since a teammate may have typed one in that wait
   const again = async () => { if ((await x.call('GET', at)).name !== v.from) throw Object.assign(stop(S.renamed), { notSent: true }); };
+  await again();   // all that looking took a while: a name typed in Asana meanwhile is never written over
   let answer = null;
   try { answer = await x.call('PUT', at, { data: { name: v.to } }, undefined, again); }
   catch (e) { if (e.notSent || e.status >= 400 && e.status < 500) throw e; }   // refused: nothing was written. Anything else may have landed

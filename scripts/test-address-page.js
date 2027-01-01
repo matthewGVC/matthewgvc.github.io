@@ -87,13 +87,13 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
   let t, p;
 
   /* ---------- who sees it ---------- */
-  const seen = async (o) => { const x = await open(browser, o); const got = [await has(x.page, '#addrBtn'), x.errors.join()]; await x.ctx.close(); return got; };
+  const seen = async (o) => { const x = await open(browser, o); const got = [await has(x.page, '#addrBtn'), x.errors.join()]; if (!o.elsewhere && !(await has(x.page, '#page h1 [data-name]'))) got.push('no listing drawn'); await x.ctx.close(); return got; };
   const YES = [1, ''], NO = [0, ''];
   const one = (o, asana) => ({ rows: rows({ properties: [listing(o, asana)] }) });
   check('who: the owner', await seen({}), YES);
   check('who: an admin', await seen({ members: [{ name: 'Ad Min', role: 'admin' }] }), YES);
   check('who: ops in their market', await seen({ members: [{ name: 'Olly Ops', role: 'ops', market: 'NYC' }] }), YES);
-  check('who: ops of another market', await seen({ members: [{ name: 'Olly Ops', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] }), NO);
+  check('who: ops of another market', await seen({ members: [{ name: 'Olly Ops', role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }], elsewhere: true }), NO);
   check('who: an agent', await seen({ members: [{ name: 'Katie Cook', role: 'team', market: 'NYC' }] }), NO);
   check('who: a pitch that is a listing', await seen(one({ stage: 'Pitch' })), YES);
   check('switch: no row', await seen({ rows: rows({ sync_state: [] }) }), NO);
@@ -188,12 +188,17 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
   check('folder: renamed with it', await txt(p, '#addrFolder'), F.FOLDER.follows);
   check('tidy: nothing to say', await has(p, '#addrTidy'), 0);
   await type(p, '9 Park Ave', null);
-  check('tidy: the shorter spelling', await txt(p, '#addrTidy'), 'Asana\'s name will then be tidied to 9 Park - 3. This page keeps what you typed.');
-  check('pieces: none made, no line', await has(p, '#addrPieces'), 0);
+  check('tidy: the shorter spelling', await txt(p, '#addrTidy'), 'Asana\'s name will then be shortened to 9 Park - 3, and so will the name on this page.');
+  check('pieces: none made, no line; not on Elliman, no line', [await has(p, '#addrPieces'), await has(p, '#addrElliman')], [0, 0]);
   await t.ctx.close();
   t = await open(browser, { rows: rows({ properties: [listing({ drive_folder: null, folder_state: 'unlinked' })] }) }); p = t.page;
   await start(p); await type(p, null, '3');
   check('folder: none, nothing said', [await has(p, '#addrFolder'), await has(p, '#addrChange')], [0, 1]);
+  await t.ctx.close();
+
+  t = await open(browser, { rows: rows({ properties: [listing({ de_listing_id: 'e1' })] }) }); p = t.page;
+  await start(p); await type(p, null, '3');
+  check('on Elliman: its page and the website keep Elliman\'s', await txt(p, '#addrElliman'), 'Elliman\'s page and our website keep the address Elliman has. If that is wrong too, change it on Elliman.');
   await t.ctx.close();
 
   /* ---------- the press ---------- */
@@ -234,7 +239,7 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
   }
   t.T.fail = 'something odd';
   await press(p);
-  check('database: anything else', await txt(p, '#addrErr'), F.said({ message: 'something odd' }));
+  check('database: anything else', await txt(p, '#addrErr'), FX.NOT_SENT);
   check('database: each was one call', [t.asks.length, t.errors], [Object.keys(F.SAID).length + 3, []]);
   await t.ctx.close();
 
@@ -245,10 +250,21 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
     await type(p, '11 Made Up Rd', '4');
     await p.evaluate(() => GVC_JP.redraw()); await wait(p);
     check(width + ' redraw: open, as typed, Save ready', [await p.$eval('#addrSheet', d => d.open), await p.inputValue('#ad-street'), await p.inputValue('#ad-unit'), await p.$eval('#addrSave', b => b.disabled)], [true, '11 Made Up Rd', '4', false]);
+    check(width + ' redraw: still typing in the same box', await focusId(p), 'ad-unit');
     await p.evaluate(() => GVC_JP.reload()); await wait(p, 600);
     check(width + ' reload: the same', [await p.$eval('#addrSheet', d => d.open), await p.inputValue('#ad-street'), await p.inputValue('#ad-unit'), t.errors], [true, '11 Made Up Rd', '4', []]);
     await t.ctx.close();
   }
+  // someone puts the street right while only the unit is being typed here
+  t = await open(browser, {}); p = t.page;
+  await start(p); await type(p, null, '4');
+  t.T.properties[0] = listing({ label: '8 Made Up Rd 2' }, { name: '8 Made Up Rd - 2' });
+  await p.evaluate(() => GVC_JP.reload()); await wait(p, 600);
+  check('renamed meanwhile: the box not touched takes the new street, and the form says so', [await p.inputValue('#ad-street'), await p.inputValue('#ad-unit'), await txt(p, '#addrErr')],
+    ['8 Made Up Rd', '4', 'Asana\'s name changed to 8 Made Up Rd - 2 while this was open. Check both boxes before you save.']);
+  await press(p); check('and the press keeps their street', t.asks.map(a => [a.p_from, a.p_to]), [['8 Made Up Rd - 2', '8 Made Up Rd - 4']]);
+  await t.ctx.close();
+
   t = await open(browser, { slow: 600 }); p = t.page;
   t.T.fail = 'changed';
   await start(p); await type(p, '11 Made Up Rd', '4'); await p.click('#addrSave');
@@ -260,10 +276,10 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.screenshot({ 
   /* ---------- what an earlier ask says ---------- */
   const line = async (w) => { const x = await open(browser, { rows: rows({ asana_writes: [w] }) }); const q = x.page;
     const got = [await q.$eval('#addrLine', e => e.getAttribute('data-state')).catch(() => null), await txt(q, '#addrLine'), await has(q, '#addrBtn'), await has(q, '#addrLine a[href="https://app.asana.com/0/1/900"]'), x.errors.join()]; await x.ctx.close(); return got; };
-  check('line: waited too long', await line(ask('waiting', 20)), ['old', 'The new address waited too long, so nothing was sent.', 1, 0, '']);
+  check('line: waited too long', await line(ask('waiting', 20)), ['old', 'Matt\'s computer didn\'t pick up the new address in time, so nothing was changed. Try again.', 1, 0, '']);
   check('line: half done, with the way to Asana', await line(ask('working', 20)), ['unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.', 1, 1, '']);
   check('line: no answer holds the link back ten minutes', await line(ask('failed', 5, { error: F.SAY.maybe })), ['unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.', 0, 1, '']);
-  check('line: failed', await line(ask('failed', 5, { error: F.SAY.taken })), ['failed', 'Asana could not be updated: that address is already a listing or a pitch. Nothing changed.', 1, 0, '']);
+  check('line: failed', await line(ask('failed', 5, { error: F.SAY.taken })), ['failed', 'Not changed to 7 Made Up Rd - 3: that address is already a listing or a pitch.', 1, 0, '']);
   check('line: a day old says nothing', (await line(ask('failed', 1500, { error: F.SAY.taken })))[0], null);
 
   await browser.close();

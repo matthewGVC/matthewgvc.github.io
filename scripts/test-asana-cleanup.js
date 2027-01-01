@@ -471,8 +471,12 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       [row(['7 Made Up', ''], { done_at: ago(1500) })], [row(['7 Made Up', ''], { property_id: 'p2' })], [row(['7 Made Up Rd', ''])]].map(async a => (x => [x[2], x[4]])(await one(world(a), '7 Made Up')))), Array(6).fill(['2', null]));
     check('the newest ask is the one', (await one(world([row(['7 Made Up', ''], { id: 'w2', asked_at: ago(3), done_at: ago(2) }), row(['7 Made Up Rd', '2'])]), '7 Made Up'))[4], 'w2');
     db = world([row(['7 Made Up', ''])]); await one(db, '7 Made Up'); await one(db, '7 Made Up', { section: 'Graveyard', fields: { 'Listing Status': 'Graveyard' } }); check('kept whatever the section', is(db)[4], 'w1');
-    db = world([row(['7 Made Up', ''])]); const up = db.update; let once = true; db.update = async (t, m, x) => (t === 'properties' && once ? (once = false, []) : up(t, m, x));
-    const first = await one(db, '7 Made Up'); check('a save that lost its turn takes neither; the next read takes both', [[first[2], first[4]], (x => [x[2], x[4]])(await one(db, '7 Made Up'))], [['2', null], [null, 'w1']]);
+    db = world([row(['7 Made Up', ''])]); const up = db.update; let lose = 1;
+    db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; const r = P(db, 'p1'); r.version++; r.core.beds = 3; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up(t, m, x, o); };
+    check('someone saved the listing meanwhile: read again and taken at once, their change kept', [await one(db, '7 Made Up'), P(db, 'p1').core.beds], [['7 Made Up', '7 Made Up', null, [], 'w1'], 3]);
+    db = world([row(['7 Made Up', ''])]); const up2 = db.update; lose = 2;
+    db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up2(t, m, x, o); };
+    const first = await one(db, '7 Made Up'); check('twice: neither is taken; the next read takes both', [[first[2], first[4]], (x => [x[2], x[4]])(await one(db, '7 Made Up'))], [['2', null], [null, 'w1']]);
   }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');

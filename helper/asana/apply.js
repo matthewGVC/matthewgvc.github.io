@@ -610,7 +610,7 @@ async function writeRun(o, sr, out, now) {
     return (was || []).some(c => c.old_value === 'Pitch' || c.new_value === 'Pitch');
   }
 
-  async function updateListing(p, t, stage, link, fromPitch) {
+  async function updateListing(p, t, stage, link, fromPitch, second) {
     const own = { property_id: p.id };
     let core = clone(p.core) || {};
     const patch = {}, changes = [];
@@ -707,6 +707,15 @@ async function writeRun(o, sr, out, now) {
     const lotPlace = lot && places.places.find(x => x.id === (patch.place_id || p.place_id));
     if (lot) { patch.dev_project_id = lot.id; changes.push(log(own, 'dev_project_id', null, lot.id, joinedNote(lot, lotPlace))); }
     const saved = await save('properties', p, patch, changes);
+    // someone saved the listing meanwhile. A person's "Fix the address" can't wait for the next time the task changes: the row is read again, once
+    if (!saved && ask && !second) {
+      const fresh = ((await client.select('properties', { id: p.id })) || [])[0];
+      if (fresh) {
+        Object.keys(p).forEach(k => { delete p[k]; });
+        Object.assign(p, fresh); conflicted.delete(p.id);
+        return updateListing(p, t, stage, link, fromPitch, true);
+      }
+    }
     if (saved && lot) await joinPlace(lotPlace, lot);
     // the place's name is its newest list-side deal's
     if (saved && 'label' in patch && p.place_id && newestOn(p.place_id) === p) {

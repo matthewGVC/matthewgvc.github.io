@@ -76,7 +76,11 @@ check('renamed by hand in between', F.unread([w('done', 1)], row('8 Made Up - 2'
 check('a day later', F.unread([w('done', 1500)], row(nm), now), null);
 check('there and back again: only the newest counts', F.unread([w('done', 30), w('done', 5, { id: 'w2', value: F.valueOf(row('7 Made Up Rd - 2'), '7 Made Up', '2') })], row(nm, { asana: { gid: '1', name: nm, nameAsk: 'w2' } }), now), null);
 check('no answer holds ten minutes', [!!F.unread([w('failed', 5, { error: F.SAY.maybe })], row(nm), now), F.unread([w('failed', 11, { error: F.SAY.maybe })], row(nm), now)], [true, null]);
-check('refused', F.lineOf([w('failed', 1, { error: F.SAY.taken })], row(nm), now).text, 'Asana could not be updated: that address is already a listing or a pitch. Nothing changed.');
+check('refused', F.lineOf([w('failed', 1, { error: F.SAY.taken })], row(nm), now).text, 'Not changed to 7 Made Up Rd - 2: that address is already a listing or a pitch.');
 check('another kind of row is no ask', F.newest([{ field: 'fix', asked_at: ago(1) }]), null);
 check('the database\'s words', F.said(new Error('another deal')), F.NO.shared);
+check('no answer: it may have been sent; an answer we don\'t know: it was not', [F.said(new TypeError('Failed to fetch')), F.said(Object.assign(new Error('odd'), { status: 500 }))], ['We couldn\'t tell if that was sent. Reload the page before you try again.', require('../assets/js/asana-fix.js').NOT_SENT]);
+check('a New York building with no unit: its folder may hold other homes', [fol(ny + '99 W99', '97 W99'), fol(ny + '99 W99', '99 W99')], [F.FOLDER.building, '']);
+check('landed but not here after ten minutes: says so', [1, 20].map(m => F.lineOf([w('done', m)], row(nm), now).text), ['Asana has the new address. This page catches up in a minute or two.', 'Asana has the new address, but it hasn\'t reached this page yet. Look at it in Asana.']);
+check('too late, by the page or by the app: one sentence', F.lineOf([w('failed', 1, { error: F.SAY.old })], row(nm), now).text, F.lineOf([w('waiting', 20)], row(nm), now).text);
 console.log(n - bad + ' passed' + (bad ? ', ' + bad + ' failed' : '')); process.exit(bad ? 1 : 0);

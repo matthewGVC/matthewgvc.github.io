@@ -71,6 +71,14 @@ r = ask({ address: '7 Made Up Rd' }, '7 Made Up Rd', '7 Made Up Rd', '2b');
 check('a unit added', [r.core.unit, r.moved], ['2b', true]);
 r = ask({ address: '7 Made Up Rd', unit: '2b' }, '7 Made Up Rd - 2b', '7 Made Up Rd', '2B');
 check('its letters put right', r.core.unit, '2B');
+for (const line of ['7 Made Up Rd, Residence 12E', '7 Made Up Rd #12E', '7 Made Up Rd Apt 12E', '7 Made Up Rd, Apt. 12E']) for (const unit of ['12E', null]) {
+  r = ask({ address: line, unit }, '7 Made Up Rd - 12E', '7 Made Up Rd', '');
+  check('taken away, and out of "' + line + '" (' + unit + ')', [r.core, r.changes.map(c => c.field), r.moved], [{ address: '7 Made Up Rd' }, ['unit'], true]);
+  r = ask({ address: line, unit }, '7 Made Up Rd - 12E', '7 Made Up Rd', '12F');
+  check('changed, and the old one out of "' + line + '" (' + unit + ')', [r.core.address, r.core.unit], ['7 Made Up Rd', '12F']);
+}
+r = ask({ address: '7 Made Up Rd, PHA', unit: null }, '7 Made Up Rd - PHA', '7 Made Up Rd', '');
+check('a penthouse taken out of the address line', [r.core, r.changes.length], [{ address: '7 Made Up Rd' }, 1]);
 r = nameFlow({ core: { address: '7 Made Up', unit: '2' } }, '7 Made Up Road - 2', by('7 Made Up - 2', '7 Made Up Rd', '2'));
 check('renamed by hand since: the ask says nothing', [r.core.address, r.moved], ['7 Made Up', false]);
 

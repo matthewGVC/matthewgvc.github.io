@@ -58,9 +58,9 @@
     dev: 'This is a development\'s home. Change its address in Asana.',
     more: 'Asana\'s name for this listing says more than the street and the unit. Change it in Asana.',
     same: 'Nothing has changed.',
-    street: 'Type the street with its number, like 7 Made Up Rd.',
-    unit: 'This unit can\'t be read back from Asana\'s name. Ask Matt.',
-    shared: 'Another deal is on this home. Ask Matt.'
+    street: 'Put only the number and the street in Street, like 7 Made Up Rd. The unit goes in Unit.',
+    unit: 'That unit won\'t work in Asana\'s name. Check it, or ask Matt.',
+    shared: 'This home has another deal (a sale, a rental or a pitch), so its address can\'t be changed here. Ask Matt.'
   };
   function nameOf(row) { return String((row && row.asana && row.asana.name) || ''); }
   function fits(row) {
@@ -88,7 +88,7 @@
   }
 
   function norm(p) { return String(p || '').replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, ''); }
-  var FOLDER = { follows: 'Its folder is renamed too, unless one with that name is already there.', stays: 'Its folder stays where it is. Ask Matt to move it.' };
+  var FOLDER = { follows: 'Its folder is renamed too, unless one with that name is already there.', stays: 'Its folder stays where it is. Ask Matt to move it.', building: 'Its folder may stay as it is. Ask Matt to check it.' };
   function folderLine(row, to) {
     var W = lib('W'), have = norm(row.drive_folder).split('/'), town, want, up, wantUp;
     if (!row.drive_folder || (row.folder_state && row.folder_state !== 'linked')) return '';
@@ -99,15 +99,16 @@
     want = norm(want).split('/');
     up = have.slice(0, -1).join('/').toLowerCase(); wantUp = want.slice(0, -1).join('/').toLowerCase();
     if (up !== wantUp) return FOLDER.stays;
-    return have[have.length - 1].toLowerCase() === want[want.length - 1].toLowerCase() ? '' : FOLDER.follows;
+    return have[have.length - 1].toLowerCase() === want[want.length - 1].toLowerCase() ? ''
+      : lib('MK').get(row.market).buildingFolders && !partsOf(to).unit ? FOLDER.building : FOLDER.follows;   // a building's own folder may hold other homes'
   }
 
   function isOn(sw, market, now) { return lib('FX').isOn(sw, market, now); }
   function isAway(sw, market, now) { return lib('FX').isAway(sw, market, now); }
 
-  /* shown after "Asana could not be updated: " */
+  /* shown after "Not changed to <the new name>: " */
   var SAY = Object.assign({}, lib('FX').SAY, {
-    renamed: 'someone has renamed it in Asana since. Reload the page and look again',
+    renamed: 'someone had renamed it in Asana first. Check the name above, and try again if it is still wrong',
     taken: 'that address is already a listing or a pitch',
     shared: 'another deal is on this home. Ask Matt',
     dev: 'that street is one of our developments. Ask Matt',
@@ -115,13 +116,15 @@
     many: 'there was too much to look through to be sure. Ask Matt'
   });
   var SAID = Object.assign({}, lib('FX').SAID, {
-    'still reading': 'The last change is still being read back. Try again in a few minutes.',
+    'still reading': 'The last address change hasn\'t reached this page yet. Try again in a few minutes.',
     'another deal': NO.shared,
     'not your market': 'You can change addresses in your own market.',
     'changed': 'Someone has renamed this in Asana since the page loaded. Reload the page and look again.',
     'bad value': NO.unit
   });
-  function said(e) { return lib('FX').said(e, SAID); }
+  /* no answer at all: it may have been sent */
+  var LOST = 'We couldn\'t tell if that was sent. Reload the page before you try again.';
+  function said(e) { var t = lib('FX').said(e, SAID); return t === lib('FX').NOT_SENT && !(e && e.status) ? LOST : t; }
 
   function age(iso, now) { var t = Date.parse(iso); return isNaN(t) ? Infinity : now - t; }
   function newest(rows) { return (rows || []).filter(function (w) { return w && w.field === FIELD; }).sort(function (a, b) { return Date.parse(b.asked_at) - Date.parse(a.asked_at); })[0] || null; }
@@ -131,16 +134,18 @@
     if (w.status === 'failed') return (w.error === SAY.maybe || w.error === SAY.unsure) && age(w.done_at || w.asked_at, now) < WAIT_MS ? w : null;
     return w.status === 'done' && age(w.done_at || w.asked_at, now) < DAY_MS && String(a.nameAsk || '') !== String(w.id) && a.name === w.value.from ? w : null;
   }
+  var OLD = 'Matt\'s computer didn\'t pick up the new address in time, so nothing was changed. Try again.';
   function lineOf(rows, row, now) {
     var w = newest(rows);
     if (!w) return null;
     var say = function (k, t) { return { kind: k, text: t, row: w }; }, open = w.status === 'waiting' || w.status === 'working';
     if (open && age(w.asked_at, now) < WAIT_MS) return say('waiting', 'The new address is on its way to Asana. This takes about a minute.');
-    if (open) return age(w.asked_at, now) >= DAY_MS ? null : w.status === 'waiting' ? say('old', 'The new address waited too long, so nothing was sent.') : say('unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.');
-    if (w.status === 'done') return unread(rows, row, now) ? say('done', 'Asana has the new address. This page catches up in a minute or two.') : null;
+    if (open) return age(w.asked_at, now) >= DAY_MS ? null : w.status === 'waiting' ? say('old', OLD) : say('unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.');
+    if (w.status === 'done') return !unread(rows, row, now) ? null : say('done', age(w.done_at || w.asked_at, now) < WAIT_MS ? 'Asana has the new address. This page catches up in a minute or two.'
+      : 'Asana has the new address, but it hasn\'t reached this page yet. Look at it in Asana.');
     if (w.status !== 'failed' || w.error === 'Replaced' || age(w.asked_at, now) >= DAY_MS || nameOf(row) === (w.value || {}).to) return null;
     if (w.error === SAY.maybe || w.error === SAY.unsure) return say('unsure', 'We can\'t tell if Asana took the new address. Check Asana before trying again.');
-    return say('failed', 'Asana could not be updated: ' + String(w.error || SAY.wrong).replace(/[.\s]+$/, '') + '. Nothing changed.');
+    return say('failed', w.error === SAY.old ? OLD : 'Not changed to ' + ((w.value || {}).to || 'the new address') + ': ' + String(w.error || SAY.wrong).replace(/[.\s]+$/, '') + '.');
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, NO: NO, FOLDER: FOLDER, SAY: SAY, SAID: SAID, tidy: tidy, nameFrom: nameFrom, partsOf: partsOf,

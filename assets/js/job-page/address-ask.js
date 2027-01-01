@@ -23,6 +23,7 @@
   var F = function () { return global.GVC_ADDRESS_FIX; };
   var TELL = 'Asana may tell the people who follow this task.';
   var PIECES = 'Its pieces keep the old address until they are made again.';
+  var ELLIMAN = 'Elliman\'s page and our website keep the address Elliman has. If that is wrong too, change it on Elliman.';
   var UNREAD = 'We couldn\'t check for another deal on this home, so this can\'t be saved. Close this and try again.';
   var MADE = ['showsheet', 'brochure', 'postcard', 'signage', 'openhouse'];   // the folder's pieces that print the address
   var out = null;   // a change on its way, across the page's own reload: { id, typed, why }; why: it was refused, and the form that says so isn't open yet
@@ -42,7 +43,7 @@
   function pieces(ctx, before) {
     var t = before ? Date.parse(before) : Infinity, scan = (ctx.row.scan && ctx.row.scan.pieces) || {};
     return (ctx.docs || []).some(function (d) { return d && !(Date.parse(d.built_at) >= t); }) ||
-      (!before && MADE.some(function (k) { return (scan[k] || []).some(function (f) { return f && !f.archived && !f.design; }); }));
+      MADE.some(function (k) { return (scan[k] || []).some(function (f) { return f && !f.archived && !f.design && (!before || Date.parse(f.modified) < t); }); });
   }
 
   /* ---------- the link and the status line ---------- */
@@ -79,8 +80,8 @@
     r = global.GVC_NAME && global.GVC_NAME.ruleName(v.to, { market: row.market, cityHood: (row.asana.fields || {})['📍 City/Hood'], rental: row.kind === 'rental' });
     folder = F().folderLine(row, v.to);
     return p('Asana\'s name changes from <b>' + esc(v.from) + '</b> to <b>' + esc(v.to) + '</b>.', 'addrChange') +
-      (r && r.sure && r.name.length < v.to.length ? p('Asana\'s name will then be tidied to <b>' + esc(r.name) + '</b>. This page keeps what you typed.', 'addrTidy') : '') +
-      (folder ? p(esc(folder), 'addrFolder') : '') + p(esc(TELL), 'addrTell') + (pieces(ctx) ? p(esc(PIECES), 'addrPieces') : '');
+      (r && r.sure && r.name.length < v.to.length ? p('Asana\'s name will then be shortened to <b>' + esc(r.name) + '</b>, and so will the name on this page.', 'addrTidy') : '') +
+      (folder ? p(esc(folder), 'addrFolder') : '') + p(esc(TELL), 'addrTell') + (pieces(ctx) ? p(esc(PIECES), 'addrPieces') : '') + (row.de_listing_id ? p(esc(ELLIMAN), 'addrElliman') : '');
   }
   /* Save is shut until the other deals are read, and while one is on this home */
   function state(ctx) {
@@ -94,12 +95,15 @@
     if (!place) return done([]);
     call('/rest/v1/properties?place_id=eq.' + encodeURIComponent(place) + '&select=id').then(function (rows) { done(rows || []); }, function () { done(null); });
   }
-  /* `draft`: what was typed before the page drew itself again ({ street, unit }); the form then opens as it was */
+  /* `draft`: what was typed before the page drew itself again ({ street, unit, name, box }); the form then opens as it was. `name` is Asana's
+     name then: when it has changed since, a box nobody touched takes the new one, so an old street is never sent back over someone's fix */
   function openForm(ctx, draft) {
     var d = sheet(), btn = $('addrBtn'), at = document.activeElement, esc = ctx.esc, now;
     if (!d || d.open || st.busy) return;
     now = F().partsOf(ctx.row.asana.name);
-    st.draft = draft || { street: now.street, unit: now.unit };
+    var name = ctx.row.asana.name, newer = !!draft && !!draft.name && draft.name !== name, was = newer ? F().partsOf(draft.name) : null;
+    var box = function (k) { return newer && F().tidy(draft[k]) === was[k] ? now[k] : draft[k]; };
+    st.draft = draft ? { street: box('street'), unit: box('unit'), name: name, box: draft.box } : { street: now.street, unit: now.unit, name: name };
     d.innerHTML = '<form id="addrForm" novalidate><h3 class="sa-h" id="addrH" tabindex="-1">Fix the address</h3><div class="da-grid">' +
       '<div class="da-f"><label for="ad-street">Street</label><input class="inp" type="text" id="ad-street" autocomplete="off" value="' + esc(st.draft.street) + '"></div>' +
       '<div class="da-f"><label for="ad-unit">Unit</label><input class="inp" type="text" id="ad-unit" autocomplete="off" aria-describedby="ad-unit-hint" value="' + esc(st.draft.unit) + '"><small id="ad-unit-hint">Leave it blank if there is none.</small></div></div>' +
@@ -110,7 +114,10 @@
     if (!draft) { st.others = undefined; $('addrH').focus(); }
     // opened again by itself: the person may be typing somewhere else, and show() takes the cursor to the form
     else if (at && at !== document.body && at.isConnected && !d.contains(at)) at.focus({ preventScroll: true });
+    // the box they were typing in went with the old page
+    else if (draft.box && $(draft.box)) { $(draft.box).focus(); $(draft.box).setSelectionRange(1e4, 1e4); }
     state(ctx);
+    if (newer) err('Asana\'s name changed to ' + name + ' while this was open. Check both boxes before you save.');
     if (!st.others) readOthers(ctx);
   }
   function closeForm(focus) {
@@ -129,6 +136,7 @@
     clearTimeout(st.idle);
     err(no);
     if (no) return;
+    t.name = ctx.row.asana.name;
     var v = F().valueOf(ctx.row, t.street, t.unit), o = out = { id: ctx.row.id, typed: t, why: '' }, gone = function () { return !st.row || st.row.id !== o.id; };
     st.busy = true;
     off(true);
@@ -168,7 +176,9 @@
 
   function paint(ctx) {
     if (isOpen() || !$('addrHost')) return;   // an open form is never drawn over
+    var held = document.activeElement && document.activeElement.id === 'addrLine';
     $('addrLineHost').innerHTML = lineHtml(ctx);
+    if (held && $('addrLine')) $('addrLine').focus({ preventScroll: true });
     // drawn again only when it would differ, so a read landing in the background never takes the focus off the link
     var h = controlHtml(ctx), c = $('addrControl');
     if (c._was !== h) { c.innerHTML = h; c._was = h; }
@@ -182,7 +192,7 @@
     d._ad = true;
     d.addEventListener('submit', function (e) { e.preventDefault(); save(st.ctx); });
     d.addEventListener('input', function () {
-      st.draft = typed();
+      st.draft = Object.assign(typed(), { name: st.ctx.row.asana.name, box: document.activeElement && document.activeElement.id });
       clearTimeout(st.idle);
       err('');
       state(st.ctx);

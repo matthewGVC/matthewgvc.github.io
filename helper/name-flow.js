@@ -47,6 +47,14 @@ function follow(facts, field, shown, value) {
   return f;
 }
 
+/* the street and the unit of an address line, however the unit sits in it ("…, Residence 12E", "… #12E", "… Apt 12E", "…, PHA") */
+function lineOf(address) {
+  const p = P.unitOf({ address });
+  if (p.unit) return p;
+  const s = A.splitName(address || '');
+  return s.unit ? { address: s.street, unit: s.unit } : { address, unit: '' };
+}
+
 function nameFlow(row, taskName, ask) {
   row = row || {};
   const base = N.baseName(taskName);
@@ -55,13 +63,13 @@ function nameFlow(row, taskName, ask) {
   const changes = [];
   let moved = false;
   const a = L.addrOf(taskName);
-  const cur = P.unitOf(core);
+  const cur = P.unitOf(core), held = lineOf(core.address);
   const typed = ask && ask.value && ask.value.to === taskName ? AF.partsChanged(ask.value) : { street: false, unit: false };
 
   if (typed.unit && !a.unit) {   // taken away: a blank is no value to a fact, so the fact goes, and the unit goes from the old address line it may live in
-    const had = blank(core.unit) ? cur.unit : core.unit;
+    const had = blank(core.unit) ? held.unit : core.unit;
     if (!blank(had)) {
-      if (blank(core.unit)) core.address = cur.address;
+      if (held.unit) core.address = held.address;
       if (core.facts) {
         core.facts = Object.assign({}, core.facts); delete core.facts.unit;
         if (core.facts.address && core.address !== clone(row.core).address) delete core.facts.address;   // its record held the unit too
@@ -79,6 +87,10 @@ function nameFlow(row, taskName, ask) {
       core.unit = shown;
       moved = true;
     }
+    if (typed.unit && held.unit && core.unit === a.unit) {   // the old one is not left in the address line beside the new one
+      core.address = held.address;
+      if (core.facts.address) { core.facts = Object.assign({}, core.facts); delete core.facts.address; }
+    }
   }
 
   if (/^\d/.test(a.street || '') && (typed.street ? a.street !== cur.address : !A.sameStreet(a.street, GP.cleanStreet(cur.address)))) {
@@ -87,7 +99,7 @@ function nameFlow(row, taskName, ask) {
     const shown = facts.address ? facts.address.value : was;
     core.facts = facts;
     if (shown !== was) {
-      if (blank(core.unit) && cur.unit && !(typed.unit && !a.unit)) core.unit = cur.unit;   // the unit lived inside the old address line
+      if (blank(core.unit) && cur.unit && !typed.unit) core.unit = cur.unit;   // the unit lived inside the old address line
       changes.push({ field: 'address', old: was === undefined ? null : was, new: shown, note: NOTE });
       core.address = shown;
       moved = true;

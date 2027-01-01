@@ -57,6 +57,7 @@ function fakeAsana(tasks, o) {
     a.calls.push(method + ' ' + p.split('?')[0]);
     if ((m = /^\/projects\/([^/]+)\/tasks\?limit=100&opt_fields=[^&]+(?:&offset=(\d+))?$/.exec(p))) {
       if (o.listDown) throw new Error('network');
+      if (o.onList) o.onList(a);
       const all = Object.keys(a.tasks).map(g => a.tasks[g]).filter(t => t.memberships.some(x => x.project.gid === m[1])), at = +(m[2] || 0);
       if (o.endless) return ok([], { next_page: { offset: '1' } });
       return ok(copy(all.slice(at, at + 100)), { next_page: all.length > at + 100 ? { offset: String(at + 100) } : null });
@@ -202,6 +203,19 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
   await refused('already a home: a pitch of the old kind', S.taken, { T: { pitches: [{ id: 'q1', market: 'NYC', label: 'x', address: '7 Made Up Rd', unit: '2' }] } });
   await passes('another unit is another home', { props: [other({ name: '7 Made Up Rd - 3', unit: '3' })] });
   for (const market of ['NYC', 'NJ']) await refused('already a home: an old row that names no market (' + market + ')', S.taken, { market, p: { city: 'Oakton' }, props: [other({ market: null, city: 'Oakton' })] });
+  for (const [typed, there] of [['PHA', 'Penthouse A'], ['PH', 'Penthouse'], ['TH', 'Townhouse'], ['Penthouse A', 'PHA']]) {
+    await refused('a ' + there + ' here, ' + typed + ' typed', S.taken, { unit: typed, props: [other({ unit: there, name: '7 Made Up Rd - ' + there })] });
+    await refused('a ' + there + ' in Asana only, ' + typed + ' typed', S.taken, { unit: typed, tasks: [task('77', '7 Made Up Rd - ' + there, 'NYC')] });
+  }
+  await passes('another penthouse is another home', { unit: 'PHB', props: [other({ unit: 'Penthouse A', name: '7 Made Up Rd - Penthouse A' })] });
+  const won = o => ({ T: { pitches: [Object.assign({ id: 'q1', market: 'NYC', label: '7 Made Up - 2', address: '7 Made Up', unit: '2' }, o)] }, from: '7 Made Up - 2' });
+  await passes('the pitch it was won from is its own', won({ won_property_id: 'me' }));
+  await passes('so is one held by the same task', won({ asana_gid: '500' }));
+  await refused('another listing\'s pitch is not', S.taken, won({ won_property_id: 'p9', asana_gid: '9' }));
+  {
+    const r = await go({ onList: a => { a.tasks['500'].name = '11 Made Up Rd - 2'; } });
+    check('renamed by hand while we were looking: never written over', [r.is, r.a.tasks['500'].name, r.T.changes.length], [['failed', S.renamed, 0], '11 Made Up Rd - 2', 0]);
+  }
   await passes('another market\'s', { props: [other({ market: 'NJ' })] });
   await passes('another town\'s (NJ)', { market: 'NJ', p: { city: 'Oakton' }, props: [other({ market: 'NJ', city: 'Elmville' })] });
   await refused('the same town (NJ)', S.taken, { market: 'NJ', p: { city: 'Oakton' }, props: [other({ market: 'NJ', city: 'Oakton Township' })] });
@@ -257,7 +271,7 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
     r = await go({ put: (a, t) => { t.name = 'Something else'; return 500; } });
     check('something else is there afterwards', r.is, ['failed', S.maybe, 1]);
     r = await go({ put: () => 400 });
-    check('refused by Asana: said so, not read back', [r.is, r.a.calls.filter(c => c === 'GET /tasks/500').length], [['failed', S.no, 1], 1]);
+    check('refused by Asana: said so, not read back', [r.is, r.a.calls.filter(c => c === 'GET /tasks/500').length], [['failed', S.no, 1], 2]);
     r = await go({ put: (a, t) => { t.name = '11 Made Up Rd - 2'; return 429; } });
     check('busy, and renamed by hand during the wait: not written over', [r.is, r.a.tasks['500'].name], [['failed', S.renamed, 1], '11 Made Up Rd - 2']);
     r = await go({ put: a => (a.puts.length === 1 ? 429 : null) });

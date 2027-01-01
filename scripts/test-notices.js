@@ -19,6 +19,7 @@ function asana(followers, o) {
     const gid = (/\/(?:tasks|projects)\/(\d+)/.exec(p) || [])[1], list = n => Array.from({ length: n }, (_, i) => ({ gid: String(i) }));
     if ((o.bad || []).includes(gid)) return no(500);
     if ((o.gone || []).includes(gid)) return no(404);
+    if (/dependents/.test(p) && o.noAfter) return no(500);
     if (/dependents/.test(p)) return ok((o.after || []).map(n => ({ followers: list(n) })));
     if (/^\/projects/.test(p)) return ok({ members: list(followers[gid] || 0) });
     return ok({ followers: list(followers[gid] || 0) });
@@ -73,6 +74,9 @@ const put = (c, gid, data) => c('PUT', '/tasks/' + gid, { data: data || { name: 
     const w = asana({ 1: 10 }, { after: [25, 20] });
     const e2 = await fell(put(w.call.telling(NT.press('dates')), 1, { due_on: '2027-01-01' }));
     check('a date counts the steps waiting on it', e2 && e2.said, 'that would tell 55 people at once, and the limit is 50');
+    // the steps waiting on it can't be read: the step's own followers still count
+    const noDeps = async n => { const x = asana({ 1: n }, { noAfter: true }); const e = await fell(put(x.call.telling(NT.press('dates')), 1, { due_on: '2027-01-01' })); return [e && e.said, x.sent.length]; };
+    check('the steps waiting on it can\'t be read: its own followers still count', [await noDeps(51), await noDeps(9)], [['that would tell 51 people at once, and the limit is 50', 0], [null, 1]]);
     const s = asana({ 5: 51 });
     const e3 = await fell(s.call.telling(NT.press('a move'))('POST', '/sections/3/addTask', { data: { task: '5' } }));
     check('a move counts the followers of the task, not the section', [e3.notSent, s.sent.length], [true, 0]);

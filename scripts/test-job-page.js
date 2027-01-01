@@ -1329,6 +1329,9 @@ function part(n) {
     check('the development\'s list: the sale dropped, its rental still on: the rental stays for rent', await list(GONE, iso(NOW), R => { const o = R.de_listings.find(d => d.de_listing_id === '3'); R.de_listings.push(Object.assign({}, o, { de_listing_id: '31', property_id: 'u3', kind: 'rental' })); }).then(r => r[0]), '1 for rent, 1 for sale, 1 in contract, 1 not on Elliman');
     check('the development\'s list: last in contract on Elliman, then dropped, and Live here: the same words as its page', await list(GONE, iso(NOW - 40 * 864e5), R => { R.de_listings.find(d => d.de_listing_id === '3').raw.status = 'Pending'; }).then(r => r[1]), 'Not on EllimanSince ' + on);
     check('the development\'s list: for sale on Elliman, and a rental of it being prepared here: both are in the list', await list({ list: [], dismissed: {} }, iso(NOW), R => { R.properties.push(Object.assign({}, R.properties.find(p => p.id === 'u3'), { id: 'u5', slug: 'b-rental', kind: 'rental', stage: 'Prep', de_listing_id: null })); }).then(r => r[0]), '2 for sale, 1 in contract, 1 not listed yet');
+    { const only = k => R => { Object.assign(R.properties.find(p => p.id === 'u3'), { stage: 'Prep', de_listing_id: null }); R.de_listings.forEach(d => { if (d.de_listing_id === '3') Object.assign(d, { property_id: null, kind: k }); }); R.dev_projects.find(d => d.slug === 'le-reve').overview = { units: { total: 6, sold: 0, contract: 1, left: 5, offElliman: 3 } }; };
+      const n = async k => ((await list({ list: [], dismissed: {} }, iso(NOW), only(k)))[0].match(/(\d+) ha(?:s|ve) no listing yet/) || [])[1];
+      check('the development\'s list: Elliman shows only a rental of it, and our sale is being prepared: the sale has a line, so it isn\'t counted as missing one', [await n('sale'), await n('rental')], ['3', '2']); }
     check('the development\'s list: none of Elliman\'s read: a dropped one still isn\'t for sale', await list(GONE, null, R => { R.de_listings = []; }).then(r => r[1]), 'Not on EllimanSince ' + on);
     check('the development\'s list: days of failed reads don\'t make a unit say it has gone', await list(null, iso(NOW - 10 * 864e5)), ['2 for sale, 1 in contract', 'For sale']);
   }
@@ -5244,7 +5247,19 @@ function part(n) {
     check('a home with no folder: an ops manager reads the same line and keeps the rows', [await text(p, '#kitDev'), !!(await p.$('#kitBody .kit')), t.errors], ['Its pieces are with 619 Example Ave.', true, []]);
     await t.ctx.close();
 
+    /* a house sold without ever being on Elliman has its line, so it is never one with no listing yet */
+    { const S1 = rowsFor(); S1.dev_projects.push({ id: 'd2', slug: 'oak-lot', label: 'Oak Lot', market: 'NJ', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], facts: { kind: 'sfh', homes: 2 }, overview: { units: { total: 2, sold: 1, contract: 0, left: 1, offElliman: 2 } } });
+      ['Sold', 'Prep'].forEach((stage, i) => S1.properties.push({ id: 'o' + i, slug: 'oak-' + i, label: '9 Oak Lot, House ' + (i + 1), stage, kind: 'sale', market: 'NJ', dev_project_id: 'd2', core: { address: '9 Oak Lot', unit: 'House ' + (i + 1) } }));
+      await go(S1, '/workspace/job/?dev=oak-lot');
+      check('units: a house sold off Elliman is in the list and isn\'t counted as having no listing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [2, '1 sold, 1 left', []]);
+      await t.ctx.close(); }
     /* the unit list names the homes that aren't on Elliman */
+    { const RR = rowsFor(), e1 = (id, unit, kind) => ({ de_listing_id: id, kind, last_seen: iso(NOW), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 5000, status: 'Active' } });
+      RR.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 5, sold: 0, contract: 0, left: 5, offElliman: 3 } } });
+      RR.de_listings = [e1('1', 'E', 'sale'), e1('2', 'C', 'sale'), e1('3', 'C', 'rental'), e1('4', 'B', 'rental')];
+      await go(RR, '/workspace/job/?dev=le-reve');
+      check('units: one only for rent has its line, so it isn\'t counted as missing; one for sale and for rent changes nothing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [4, '5 units: 5 left. 2 have no listing yet, so they aren\'t shown', []]);
+      await t.ctx.close(); }
     const RU2 = rowsFor();
     RU2.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 6, sold: 0, contract: 0, left: 6, offElliman: 3 } } });
     const el = (id, unit, seen) => ({ de_listing_id: id, last_seen: iso(NOW - seen * 864e5), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 1000000, status: 'Active' } });
@@ -5395,12 +5410,22 @@ function part(n) {
     check('steps: undone: the step is open again', [await circles(), await text(p, '#schedCard .card-n'), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], '1 of 4 done', []]);
     await t.ctx.close();
 
+    { const Q = R(); Q.dev_projects[0].status = 'dormant'; const behind = Q.dev_projects[0].schedule.tasks.filter(x => x.dueOn && !x.completed && x.dueOn < ymd(NOW)).map(x => x.name); t = await open(browser, { path: DEV, rows: Q });
+      check('a paused development: a step whose day has gone isn\'t under Next', [behind.length > 0, await t.page.$$eval('#ovCard .ln b', (e, b) => e.filter(x => b.indexOf(x.textContent) !== -1).length, behind)], [true, 0]);
+      check('a paused development: nothing on its page is called late', [await t.page.$eval('#ovCard', e => /late/i.test(e.textContent)), await t.page.$$eval('#schedCard .g-tog .late, #schedCard .g-row.s-late', e => e.length), t.errors], [false, 0, []]);
+      await t.page.click('[data-view="list"]');
+      check('...nor in its list', await t.page.$$eval('#schedCard .chip.s-late', e => e.length), 0); await t.ctx.close(); }
     t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
+    await p.click('[data-view="list"]');
+    check('steps, as a list: the same circles', await circles(), ['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy']);
+    await snap('list');
     await p.click('[data-step="s2"]'); await p.click('[data-step-yes]'); await p.waitForSelector('.st-bad');
+    check('steps, as a list: why it failed is under its own step', await p.$eval('.st-bad', e => e.closest('tr').previousElementSibling.querySelector('.st-tick').dataset.step), 's2');
+    await p.click('[data-view="gantt"]');
     check('steps: a refusal is one plain sentence, with the step still open', [await text(p, '.st-bad'), await circles().then(c => c.length)], ['That is a lot of steps in an hour. Try again later, or tick it in Asana.', 3]);
     await t.ctx.close();
     t = await open(browser, { path: DEV, rows: R({ rows: [ROW({ id: 'f', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), ROW({ asked_at: iso(now - 9e4), done_at: iso(now - 8e4) })] }) }); p = t.page;
-    await p.click('[data-phase="__finished"]');
+    check('steps: an Undo that failed opens the finished steps, so that it is seen', await p.$eval('[data-phase="__finished"]', b => b.getAttribute('aria-expanded')), 'true');
     check('steps: an Undo that failed says why, under Finished steps', (await lines()).slice(-1), ['Asana could not be updated: someone has changed it in Asana since. Change it there.']);
     await t.ctx.close();
 

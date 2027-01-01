@@ -192,7 +192,8 @@ async function build(rows, who, o) {
   if (groups.length || !waits) add({ key: 'need', title: 'Needs you', groups, rows: waits ? [] : [{ text: 'Showings couldn\'t be checked this week.' }] });
 
   /* the next two weeks: dates and development steps, and an agent's own showings and open houses among them */
-  const soon = cu.soon.filter(l => aheadWords(l.label) !== 'Exclusive ends').map(l => ({ sort: l.on, id: l.job.id, name: l.job.name, href: url(l.job.href),
+  // marketing isn't sent a step that stands behind a late one: which building steps they hear of is Matt's to say
+  const soon = cu.soon.filter(l => aheadWords(l.label) !== 'Exclusive ends' && !(marketing && l.job.type === 'development' && l.job.next && l.job.next.overdue)).map(l => ({ sort: l.on, id: l.job.id, name: l.job.name, href: url(l.job.href),
     text: plain(aheadWords(l.label)), side: W.fmtWeekday(l.on) }));
   if (!agent && rows.events) {   // the open houses on the listings this person answers for
     const home = {}, end = SHOW.addDays(today, UP_DAYS);
@@ -234,7 +235,7 @@ async function build(rows, who, o) {
   SINCE.lines(Object.assign({ jobs: mine, asana, stageWord: W.stageWord }, words))
     .concat(SINCE.lines(Object.assign({ jobs: units, asana, stageWord: W.stageWord }, words, { changes: week.filter(c => c.field === 'stage') })))
     .concat(SINCE.devLines(Object.assign({ devs: devs.map(j => ({ id: j.id, name: j.name, href: j.href, live: W.isLiveDev(j), row: devRow[j.id], homes: (j.homes || []).map(h => ({ id: h.id, createdAt: made[h.id] })) })),
-      phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL }, words))).forEach(l => say(l, plain(unpriced[l.id] ? l.text.replace('Price changed', 'Price set') : l.text)));
+      phaseOf: r => MS.currentPhase(r) >= 0 ? MS.stageWord(r) : null, labels: W.DEV_LABEL, sees: S.seesMilestone }, words))).forEach(l => say(l, plain(unpriced[l.id] ? l.text.replace('Price changed', 'Price set') : l.text)));
   if (!marketing) mine.map(j => ({ j, ids: [j.id] })).concat(devs.filter(j => W.isLiveDev(j)).map(j => ({ j, ids: (j.homes || []).map(h => h.id).concat(devRow[j.id].house_listing_id || []) }))).forEach(x => [...new Set(x.ids)].forEach(id => {
     const got = week.filter(c => c.property_id === id && !{ seed: 1, match: 1, folder: 1, doc: 1 }[c.source]), at = Math.max(0, ...got.map(c => Date.parse(c.at)));
     if (Date.parse(made[id]) >= from) return;   // new on the board says it
@@ -254,23 +255,30 @@ async function build(rows, who, o) {
   add(Object.assign({ key: 'since', title: 'Last 7 days' }, cut(rowsOf.map(r => r.items.length > 1 ? { name: r.name, items: r.items } : r.one))));
 
   /* what they have: an agent's jobs not named above, an ops manager's by stage */
+  // a development with a late step stays in an agent's own list, wherever else it is named: only there do they read that it is late
+  const behind = {}; live.forEach(j => { if (j.type === 'development' && j.next && j.next.overdue) behind[j.id] = true; });
   soon.forEach(x => { if (x.id) named[x.id] = true; });
   const stage = j => plain(j.phase || j.stage), dayOf = (j, k) => { const d = (j.dates || []).filter(x => x.key === k)[0]; return d && d.on; }, told = j => ((news[j.id] || {}).says || []).join(' ');
   const status = j => {
-    if (j.type === 'development') return listOn(j) || (j.next ? (j.next.overdue ? 'past due: ' : 'next: ') + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');
+    if (behind[j.id]) {   // late first, then the day it lists unless this week's news has just said it
+      const on = listOn(j), said = on && (' ' + told(j)).includes(' ' + on.replace('expected to list ', ''));
+      return 'past due: ' + j.next.label.trim() + ', ' + D(j.next.on) + (on && !said ? '. ' + cap(on) : '');
+    }
+    if (j.type === 'development') return listOn(j) || (j.next ? 'next: ' + j.next.label.trim() + (j.next.on ? ', ' + D(j.next.on) : '') : '');
     if (inDeal(j)) { const k = W.closingDate(j, today); return !k || !k.on ? (j.stage === 'In contract' ? 'no closing date' : '') : k.on < today ? '' : 'closes ' + D(k.on); }
     const ex = dayOf(j, 'exclusiveExpiresOn'), up = dayOf(j, 'listedOn');
     return ex && ex >= today ? 'exclusive ends ' + D(ex) : j.stage === 'Live' && up && up <= today ? 'active since ' + D(up) : '';
   };
   if (agent) {
     const word = j => { const t = status(j); return t && !(' ' + told(j) + ' ').includes(' ' + t.replace(/^(exclusive ends|expected to list|closes) /, '')) ? cap(plain(t)) : ''; };
-    const rest = live.filter(j => !named[j.id] && (!news[j.id] || word(j))), devsOnly = rest.length && rest.every(j => j.type === 'development');
+    const rest = live.filter(j => (!named[j.id] || behind[j.id]) && (!news[j.id] || word(j))), devsOnly = rest.length && rest.every(j => j.type === 'development');
     add({ key: 'own', title: (rest.length < live.length ? 'Your other ' : 'Your ') + (devsOnly ? 'developments' : 'listings'), rows: rest.sort(byStage).map(j => ({ name: j.name, href: url(j.href), text: word(j), side: /^Active since/.test(word(j)) ? '' : stage(j) })) });
   }
   if (ops) {
     const all1 = (word, js, says) => js.length ? { name: word + ' (' + js.length + ')', items: js.sort(byName).map(j => ({ name: j.name, href: url(j.href), text: says ? plain(says(j)) : '' })) } : null;
     const of = is => live.filter(is), phases = {};
-    all.filter(j => j.type === 'development' && W.isLiveDev(j) && S.inState(j)).forEach(j => { const w = stage(j) === 'Not tracked yet' ? 'No phase set yet' : stage(j); (phases[w] = phases[w] || []).push(j); });
+    // from the lists above, so a development whose every home is a listing is there once, as its listing
+    of(j => j.type === 'development').forEach(j => { const w = stage(j); (phases[w] = phases[w] || []).push(j); });
     add({ key: 'own', title: 'Listings', rows: [all1('In a deal', of(j => listing(j) && inDeal(j)), status), all1('Active', of(j => listing(j) && j.stage === 'Live')), all1('Prep', of(j => listing(j) && j.stage === 'Prep')),
       all1('Pitches', of(j => j.type === 'pitch'))].filter(Boolean) });
     add({ key: 'devs', title: 'Developments', rows: Object.keys(phases).sort((a, b) => (a === 'No phase set yet') - (b === 'No phase set yet') || (a < b ? -1 : 1)).map(w => all1(w, phases[w], listOn)) });

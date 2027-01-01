@@ -116,7 +116,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   await t.ctx.close();
   // the page's own refusal, whatever the frame around it lets through
   t = await open(browser, { who: AGENT });
-  check('the page refuses by itself too', await t.page.evaluate(() => { document.querySelector('main').hidden = false; return [document.getElementById('dsForm').hidden, document.getElementById('gate').innerText.replace(/\s+/g, ' ').trim()]; }), [true, 'This page isn’t open to you Starting a development is for the owner, admins and ops managers.']);
+  check('the page refuses by itself too', await t.page.evaluate(() => { document.querySelector('main').hidden = false; return [document.getElementById('dsForm').hidden, document.getElementById('gate').innerText.replace(/\s+/g, ' ').trim()]; }), [true, 'This page isn’t open to you Starting a development is for the owner, admins and the ops managers in New Jersey and Florida.']);
   await t.ctx.close();
 
   /* ---------- the way in ---------- */

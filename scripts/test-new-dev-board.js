@@ -424,7 +424,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: the headline, the board\'s own search and filters step aside', ph.hidden, [false, false, false, false]);
     check('phone: every row has its photo or its tile, its phase and what is left', [ph.pics, /selling/.test(units), /left/.test(units)], [true, true, true]);
     check('phone: a row says its completion, and the pipeline\'s own word for it', [/Completion Q4 2027/.test(units), await o.page.evaluate(() => [...document.querySelectorAll('.nd .rs small')].some(x => /date has passed/.test(x.textContent)) || !document.querySelector('.nd [data-slug="fair"]')), await o.page.evaluate(() => { const w = [...document.querySelectorAll('.nd .rss .rs small')].map(x => x.textContent); return w.some(x => x === 'Active') ; })], [true, true, false]);
-    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, due \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
+    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, overdue since \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
     if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/new-dev-board-phone.png', fullPage: true });
     check('phone: no sideways scroll', ph.wide, false);
     await o.page.click('#ndTabs button[data-v="pipe"]');

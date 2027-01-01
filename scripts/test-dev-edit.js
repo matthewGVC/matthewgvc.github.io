@@ -229,6 +229,7 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     t = await open(browser, JOB, world()); p = t.page; await jobReady(t);
     const BOXES = [['[data-edit="architect"]', '#dfIn', 'Half a name'], ['#dfLink', '#dfUrl', 'https://app.asana.com/half'], ['#msList [data-tick]', '#msDate', D(-9)], ['', '#noteText', 'Half a note'], ['', '#budgetSheet', 'half a link']], kept = [];
     for (const [opener, box, v] of BOXES) {
+      if (opener === '#dfLink') await p.click('#dfCancel');   // one box at a time in the facts: what is typed in the first would stop the second
       const put = await p.evaluate(([o, s, x]) => { if (o) { const b = document.querySelector(o); if (!b) return 'no opener'; b.click(); } const i = document.querySelector(s); if (!i) return 'no box'; i.value = x; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return 'in'; }, [opener, box, v]);
       const now = () => p.$eval(box, i => i.value).catch(() => null); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(150); const drawn = await now(); await p.evaluate(() => GVC_JP.reload()); await p.waitForTimeout(700); kept.push([box, put, drawn === v, (await now()) === v]);
     }

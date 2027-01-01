@@ -21,6 +21,7 @@
   var P = function () { return global.GVC_PROPS; }, F = function () { return global.GVC_DEV_START; };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var NOT_YOURS = 'Only the owner, admins and ops managers can start a development, each in their own markets.';
+  var MAYBE = 'No answer came back, so it may have been sent. Reload the page to see.';
   var LINE_TAKEN = 'That pipeline line is gone or already has a development. Reload the page.';
 
   function readSwitch() {
@@ -51,6 +52,9 @@
     var m = String((e && e.message) || '');
     if (e && (e.status === 401 || e.status === 403) || /not allowed|row-level security|permission/i.test(m)) return new Error(NOT_YOURS);
     for (var i = 0; i < REASONS.length; i++) if (REASONS[i][0].test(m)) return new Error(REASONS[i][1]());
+    if (e && (e.signIn || /^Couldn't reach sign-in/.test(m))) return new Error(m);   // stopped before anything was sent
+    // no answer, or a server's trouble: the ask may be saved, and the desktop app works it. Never "not sent" (as GVC_DEV_ASKS.said)
+    if (e && (!e.status || e.status >= 500)) return new Error(MAYBE);
     return new Error('It could not be sent. Try again in a minute.');
   }
   function send(form) {

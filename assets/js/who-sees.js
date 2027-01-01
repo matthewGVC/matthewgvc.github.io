@@ -35,6 +35,7 @@
                setting up the company (Matt, 2026-12-22: "Not for agents"): the Purchase / Acquisition section, and in any other section a step
                naming an LLC, a bank account, checks or a HUD, each with the steps under it. Everyone else gets the list as it is.
      devRows(rows) the developments' rows for a list (Overview, New Dev, Resell): the steps this person doesn't see left out of overview.open, and no count of them (overview.steps)
+     seesMilestone(key)      false for the land purchase, for the same people
      seesStep(name, section) the same rule for one step, by its name and its section when known
      mayEdit(job) the edit buttons of a listing's own facts: editFacts, and for an ops manager a listing in their own markets (save_job, 0051)
      can(cap)  what the person may DO, from their role (see CAPS below). Also GVC_SEES.can(who, cap).
@@ -79,6 +80,8 @@
                                                  is, its status and its Asana project stay editJob's
      readDeals    owner, admin, ops              read a past deal's sheet on screen (workspace/deals/, and its line on a listing's page): the private
                                                  deal tables (0040). An ops manager's reads are narrowed to their own markets by the page
+     readClientDeals  team                       the Overview's card of an agent's own buyers' and tenants' deals under way (0083): the database gives them only
+                                                 theirs. The owner, admins and ops have them on the track record instead
      readTrack    owner, admin, marketing, ops, team   read the track record of closed deals (same page). Without readDeals it comes from a database
                                                  function that has no price, day, deal under contract or deal sheet to give
 
@@ -123,6 +126,7 @@
     /* 0076: a development's own facts, an ops manager in their own markets */
     editDevFacts: EDITORS,
     /* R5: the private deal tables (0040) */
+    readClientDeals: ['team'],   // client deals: an agent's own buyers' and tenants', on their Overview
     readDeals: EDITORS, readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'],
     /* the Overview's "To make next" card */
     marketingHome: ['marketing']
@@ -241,11 +245,14 @@
     function steps(tasks) { return narrow ? withoutLand(tasks) : tasks; }
     function seesStep(name, section) { return !narrow || !(LAND_NAME.test(name || '') || LAND_SECTION.test(section || '')); }
 
+    /* a milestone by its key: a done land purchase stays on the row for its phase, but it is never named to them */
+    function seesMilestone(key) { return !narrow || key !== 'landClosed'; }
+
     /* the developments as this person's lists read them: a step they don't see is never named as what's next */
     function devRows(rows) {
       return !narrow ? rows || [] : (rows || []).map(function (d) {
         var o = d && d.overview, ms = d && d.milestones, nm = d && d.next_milestone, out = {};
-        if (o) { out.overview = Object.assign({}, o); delete out.overview.steps; if (o.open) out.overview.open = o.open.filter(function (x) { return x && seesStep(x.label, x.section); }); }   // the count has the land steps in it
+        if (o) { out.overview = Object.assign({}, o); delete out.overview.steps; if (o.open) out.overview.open = o.open.filter(function (x) { return x && !x.land && seesStep(x.label, x.section); }); }   // the count has the land steps in it
         // the land purchase is a milestone too: while it is open it is never what's next either
         if (nm && nm.key === 'landClosed') out.next_milestone = null;
         if (ms && ms.landClosed && !ms.landClosed.done) { out.milestones = Object.assign({}, ms); delete out.milestones.landClosed; }
@@ -315,7 +322,7 @@
       budgets: view === 'owner' || who.role === 'admin' || view === 'ops',
       can: function (cap, market) { return can(who, cap, market); },
       isMine: isMine, inScope: inScope, inList: inList, inState: inState, eventInScope: eventInScope, errorInScope: errorInScope, errorToFix: errorToFix, mayEdit: mayEdit,
-      steps: steps, seesStep: seesStep, devRows: devRows
+      steps: steps, seesStep: seesStep, seesMilestone: seesMilestone, devRows: devRows
     };
   }
 
@@ -335,5 +342,5 @@
     { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
-  return { of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
+  return { of: of, withoutLand: withoutLand, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

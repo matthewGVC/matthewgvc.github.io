@@ -55,6 +55,7 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/rpc/link_dev_project', r => {
     links.push(JSON.parse(r.request().postData()));
     const m = (opts.linkSays || [])[links.length - 1];
+    if (m === 'dropped') return r.abort();
     return r.fulfill({ status: m ? 400 : 200, contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: m } : { id: 'd1' }) });
   });
   await page.goto(BASE + '/scripts/fixtures/new-dev-board.html');
@@ -150,7 +151,11 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.fill('#dfIn', 'javascript:alert(1)');
     await q.click('#dfSave');
     check('owner: website must be https', await q.evaluate(() => document.getElementById('dfMsg').textContent), 'A website starts with https://');
-    await q.click('#dfCancel');
+    const held = () => q.evaluate(() => [(document.getElementById('dfIn') || {}).value || null, document.activeElement.id, document.getElementById('dfMsg').textContent]), FIRST = ['javascript:alert(1)', 'dfIn', 'Save or cancel what you are typing first.'];
+    await q.click('[data-edit="builder"]'); const one = await held(); await q.click('[data-status="dormant"]'); const two = await held(); await q.click('[data-kind="sfh"]'); const three = await held();
+    check('half typed: another Edit, a Status or what it is keeps it, and says why', [one, two, three, o.saves.length], [FIRST, FIRST, FIRST, 0]);
+    await q.click('#dfCancel'); check('Cancel: back on that fact\'s Edit', await q.evaluate(() => document.activeElement.dataset.edit || null), 'website');
+    await q.click('[data-edit="builder"]'); await q.click('[data-edit="architect"]'); check('only looked at: the next one opens', await q.evaluate(() => [document.querySelectorAll('#dfIn').length, document.getElementById('dfMsg').textContent]), [1, '']); await q.click('#dfCancel');
     await q.click('[data-status="dormant"]');
     await q.waitForFunction(() => window.__reloads > 0);
     check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Possible return.' }]]);
@@ -202,7 +207,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
       o = await open(browser, { row: PLAIN, canEdit: true, app }); await o.page.click('#dfLink');
       check('checked: ' + want, [await paste(o.page, 'https://app.asana.com/0/123456/list'), await o.page.$('#dfLinkYes'), o.links], [want, null, []]); await o.ctx.close();
     }
-    for (const [linkSays, want, tries] of [[['taken: 9 Other St'], 'That project already belongs to 9 Other St.', 1], [['team list'], 'That is one of the team’s own lists, not a development’s project.', 1], [['not allowed'], 'Only the owner can link a project.', 1], [['conflict', 'conflict'], 'This development changed a moment ago. Try again.', 2], [['no function'], 'It couldn’t be linked. Try again in a minute.', 1]]) {
+    for (const [linkSays, want, tries] of [[['taken: 9 Other St'], 'That project already belongs to 9 Other St.', 1], [['team list'], 'That is one of the team’s own lists, not a development’s project.', 1], [['not allowed'], 'Only the owner can link a project.', 1], [['conflict', 'conflict'], 'This development changed a moment ago. Try again.', 2], [['no function'], 'It couldn’t be linked. Try again in a minute.', 1], [['dropped'], 'No answer came back, so it may have been linked. Load the page again to see.', 1]]) {
       o = await open(browser, { row: PLAIN, canEdit: true, linkSays }); await o.page.click('#dfLink'); await paste(o.page, 'https://app.asana.com/0/123456'); await o.page.click('#dfLinkYes'); await o.page.waitForFunction(() => /\.$/.test(document.getElementById('dfMsg').textContent));
       check('not linked: ' + want, [await said(o), o.links.length], [want, tries]); await o.ctx.close();
     }

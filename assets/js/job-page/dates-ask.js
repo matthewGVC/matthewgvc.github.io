@@ -8,7 +8,7 @@
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
 
-   Asana stays the master of these dates. The form asks the database (ask_fix, migrations 0051 and 0083) for any number of them at once;
+   Asana stays the master of these dates. The form asks the database (ask_fix, migrations 0051 and 0085) for any number of them at once;
    the desktop app compares Asana with what the person saw, writes once and marks the row; the normal read brings the date back. What each
    date may be and every sentence are assets/js/asana-fix.js.
 
@@ -22,7 +22,7 @@
    an earlier task: that shows as a hint with Use it, never for the pitch, est. listing or board dates).
    Which boxes show is GVC_ASANA_FIX.formParts: the stage's own and any date Asana holds, the rest behind "More dates", which opens by itself
    for a date inside it that was asked for, typed, just cleared or focused from elsewhere, and stays open over a redraw. Clearing a date asks once, and so does a date whose year may be a slip (GVC_ASANA_FIX.yearOdd), and so does a Listed
-   date (0084): Asana may add Just Listed steps and tell people (GVC_ASANA_FIX.listedAsk). A refusal is said in the form, which keeps what was typed.
+   date (0086): Asana may add Just Listed steps and tell people (GVC_ASANA_FIX.listedAsk). A refusal is said in the form, which keeps what was typed.
 
    While a change is on its way the page asks every 5 seconds for 2 minutes, then every 30, and stops at 10 minutes. "Look again" waits
    the same way until the workspace holds the newer date Asana gave, then opens the form with Asana's date and the person's own beside it.

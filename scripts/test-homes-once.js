@@ -182,6 +182,7 @@ async function search(page, q) {
       if (process.env.SHOTS && who === 'matt') { await t.page.screenshot({ path: process.env.SHOTS + '/nd-wide.png' }); await t.page.setViewportSize({ width: 390, height: 900 }); await t.page.screenshot({ path: process.env.SHOTS + '/nd-phone.png', fullPage: true }); }
       check(who + ', New Dev: no page errors', t.errs, []);
       await t.ctx.close();
+      if (who === 'marli') { const book = BOOK(); book.properties.find(x => x.id === 'b1').stage = 'Sold'; t = await open(browser, who, '', { book }); check('marli, the search: a house that sold, with nothing left to build, is not offered as a development', (await search(t.page, 'bradley')).map(x => x[2]), []); await t.ctx.close(); }
       check(who + ', the search: 619 Bradley once', await (async () => { t = await open(browser, who, ''); const r = (await search(t.page, 'bradley')).map(x => x[2]); await t.ctx.close(); return r; })(), who === 'nyc' ? [] : ['listing=619-bradley-ave']);
     }
     /* ---------- showings at a lot's second house: a listing of its own ---------- */

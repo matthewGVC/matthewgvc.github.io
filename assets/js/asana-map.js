@@ -419,7 +419,7 @@
       if (!block) block = 'prep';
       if (!cur || cur.block !== block) { cur = { block: block, steps: [] }; out.push(cur); }
       var step = { name: s.name, done: !!s.completed, doneOn: s.completed ? localDay(s.completedAt, tz) : null, who: s.assignee || null };
-      if (s.gid) step.gid = String(s.gid);   // what a tick from the listing's page goes by (0085): a name can be there twice
+      if (s.gid) step.gid = String(s.gid);   // what a tick from the listing's page goes by (0087): a name can be there twice
       if (s.under) step.under = s.under;
       if (s.fixed) step.fixed = s.fixed;
       cur.steps.push(step);

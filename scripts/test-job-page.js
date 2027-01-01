@@ -282,7 +282,7 @@ async function open(browser, opts) {
       (T.asana_writes = T.asana_writes || []).unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'ask_step' || table === 'undo_step' || table === 'ask_listing_step') {   // 0070, 0085: a finished step ticked in Asana, or the tick taken back
+    if (table === 'ask_step' || table === 'undo_step' || table === 'ask_listing_step') {   // 0070, 0087: a finished step ticked in Asana, or the tick taken back
       const body = JSON.parse(r.request().postData() || '{}'), all = T.asana_writes = T.asana_writes || [];
       writes.push('POST ' + table + ' ' + JSON.stringify(body));
       if (opts.stepFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.stepFail }) });
@@ -4804,7 +4804,7 @@ function part(n) {
           const late = h => { const d = document.createElement('div'); d.style.height = h + 'px'; document.querySelector('main').prepend(d); return new Promise(r => setTimeout(r, 200)); };
           await new Promise(r => setTimeout(r, 100)); await late(900);
           const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
-    // the Listed date (0084): a box in sight from Active on, and asked about before it is sent, in the market's own words
+    // the Listed date (0086): a box in sight from Active on, and asked about before it is sent, in the market's own words
     { const was = FX.nyDay(real - 30 * 864e5), now = FX.nyDay(real - 10 * 864e5), far = FX.nyDay(real - 300 * 864e5), days = Object.assign({ listedOn: was }, DAY);
       let x = await see({ days }); let q = x.page; await q.click('#datesBtn');
       check('listed: a box in sight with what Asana holds, and no note sending you to Asana', [await q.$$eval('#datesForm > .da-grid #da-listedOn', e => e.map(i => i.value)), await has(q, '#datesListed')], [[was], 0]);
@@ -5294,7 +5294,19 @@ function part(n) {
     check('a home with no folder: an ops manager reads the same line and keeps the rows', [await text(p, '#kitDev'), !!(await p.$('#kitBody .kit')), t.errors], ['Its pieces are with 619 Example Ave.', true, []]);
     await t.ctx.close();
 
+    /* a house sold without ever being on Elliman has its line, so it is never one with no listing yet */
+    { const S1 = rowsFor(); S1.dev_projects.push({ id: 'd2', slug: 'oak-lot', label: 'Oak Lot', market: 'NJ', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], facts: { kind: 'sfh', homes: 2 }, overview: { units: { total: 2, sold: 1, contract: 0, left: 1, offElliman: 2 } } });
+      ['Sold', 'Prep'].forEach((stage, i) => S1.properties.push({ id: 'o' + i, slug: 'oak-' + i, label: '9 Oak Lot, House ' + (i + 1), stage, kind: 'sale', market: 'NJ', dev_project_id: 'd2', core: { address: '9 Oak Lot', unit: 'House ' + (i + 1) } }));
+      await go(S1, '/workspace/job/?dev=oak-lot');
+      check('units: a house sold off Elliman is in the list and isn\'t counted as having no listing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [2, '1 sold, 1 left', []]);
+      await t.ctx.close(); }
     /* the unit list names the homes that aren't on Elliman */
+    { const RR = rowsFor(), e1 = (id, unit, kind) => ({ de_listing_id: id, kind, last_seen: iso(NOW), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 5000, status: 'Active' } });
+      RR.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 5, sold: 0, contract: 0, left: 5, offElliman: 3 } } });
+      RR.de_listings = [e1('1', 'E', 'sale'), e1('2', 'C', 'sale'), e1('3', 'C', 'rental'), e1('4', 'B', 'rental')];
+      await go(RR, '/workspace/job/?dev=le-reve');
+      check('units: one only for rent has its line, so it isn\'t counted as missing; one for sale and for rent changes nothing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [4, '5 units: 5 left. 2 have no listing yet, so they aren\'t shown', []]);
+      await t.ctx.close(); }
     const RU2 = rowsFor();
     RU2.dev_projects.push({ id: 'd2', slug: 'le-reve', label: 'Le Reve', market: 'FL', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], overview: { units: { total: 6, sold: 0, contract: 0, left: 6, offElliman: 3 } } });
     const el = (id, unit, seen) => ({ de_listing_id: id, last_seen: iso(NOW - seen * 864e5), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 1000000, status: 'Active' } });
@@ -5445,12 +5457,22 @@ function part(n) {
     check('steps: undone: the step is open again', [await circles(), await text(p, '#schedCard .card-n'), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], '1 of 4 done', []]);
     await t.ctx.close();
 
+    { const Q = R(); Q.dev_projects[0].status = 'dormant'; const behind = Q.dev_projects[0].schedule.tasks.filter(x => x.dueOn && !x.completed && x.dueOn < ymd(NOW)).map(x => x.name); t = await open(browser, { path: DEV, rows: Q });
+      check('a paused development: a step whose day has gone isn\'t under Next', [behind.length > 0, await t.page.$$eval('#ovCard .ln b', (e, b) => e.filter(x => b.indexOf(x.textContent) !== -1).length, behind)], [true, 0]);
+      check('a paused development: nothing on its page is called late', [await t.page.$eval('#ovCard', e => /late/i.test(e.textContent)), await t.page.$$eval('#schedCard .g-tog .late, #schedCard .g-row.s-late', e => e.length), t.errors], [false, 0, []]);
+      await t.page.click('[data-view="list"]');
+      check('...nor in its list', await t.page.$$eval('#schedCard .chip.s-late', e => e.length), 0); await t.ctx.close(); }
     t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
+    await p.click('[data-view="list"]');
+    check('steps, as a list: the same circles', await circles(), ['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy']);
+    await snap('list');
     await p.click('[data-step="s2"]'); await p.click('[data-step-yes]'); await p.waitForSelector('.st-bad');
+    check('steps, as a list: why it failed is under its own step', await p.$eval('.st-bad', e => e.closest('tr').previousElementSibling.querySelector('.st-tick').dataset.step), 's2');
+    await p.click('[data-view="gantt"]');
     check('steps: a refusal is one plain sentence, with the step still open', [await text(p, '.st-bad'), await circles().then(c => c.length)], ['That is a lot of steps in an hour. Try again later, or tick it in Asana.', 3]);
     await t.ctx.close();
     t = await open(browser, { path: DEV, rows: R({ rows: [ROW({ id: 'f', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), ROW({ asked_at: iso(now - 9e4), done_at: iso(now - 8e4) })] }) }); p = t.page;
-    await p.click('[data-phase="__finished"]');
+    check('steps: an Undo that failed opens the finished steps, so that it is seen', await p.$eval('[data-phase="__finished"]', b => b.getAttribute('aria-expanded')), 'true');
     check('steps: an Undo that failed says why, under Finished steps', (await lines()).slice(-1), ['Asana could not be updated: someone has changed it in Asana since. Change it there.']);
     await t.ctx.close();
 
@@ -5477,7 +5499,7 @@ function part(n) {
     check('steps: and its Undo works', [t.writes.filter(w => /undo_step/.test(w)), await text(p, '#folderStep')], [['POST undo_step {"p_write":"old"}'], 'Taking the tick off in Asana']);
     await t.ctx.close();
 
-    // a listing's own checklist (0085)
+    // a listing's own checklist (0087)
     const STEPS = () => [{ block: 'prep', steps: [{ gid: 'c1', name: 'Create Show Sheet', done: true, doneOn: '2026-12-02', who: null }, { gid: 'c2', name: 'Order Photos', done: false, doneOn: null, who: null }, { gid: 'c3', name: '123 Example St - Pics/Video/FP', done: false, doneOn: null, who: null, fixed: 'elsewhere' },
       { gid: 'c4', name: 'Activate Listing', done: false, doneOn: null, who: null, under: 4 }, { gid: 'c7', name: 'Brand Floor Plan', done: false, doneOn: null, who: null }] }, { block: 'contract', steps: [{ gid: 'c5', name: 'Update ReSource & SE', done: false, doneOn: null, who: null }] }, { block: 'post-closing', steps: [{ gid: 'c6', name: 'Update ReSource & SE', done: false, doneOn: null, who: null }] }];
     const CK = o => { const X = rowsFor(), r = X.properties[0]; r.asana = Object.assign({}, r.asana, { gid: r.asana_gid, checklist: STEPS() }); X.sync_state = o && o.off ? [] : [Object.assign({}, SWITCH, o && o.quiet ? { checked_at: iso(now - 20 * 60000) } : {})]; X.asana_writes = []; return X; };

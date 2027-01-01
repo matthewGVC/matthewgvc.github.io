@@ -7,12 +7,12 @@
      GVC_JP.stepAsk.wire(host, ctx, redraw)  → their controls, and the first read; redraw draws the card again
      GVC_JP.stepAsk.folder(ctx)       → a listing's Folder card: "Ticked in Asana: Create New Folder in Teams Files", with Undo ('' while there is none)
      GVC_JP.stepAsk.wireFolder(host, ctx)
-     GVC_JP.stepAsk.list(ctx)         → a listing's whole checklist, for its Asana card (#stepsHost), with the same circles, question and Undo (0085)
+     GVC_JP.stepAsk.list(ctx)         → a listing's whole checklist, for its Asana card (#stepsHost), with the same circles, question and Undo (0087)
      GVC_JP.stepAsk.wireList(ctx)
 
    One step at a time, by the owner, admins and an ops manager in their own markets (GVC_SEES 'tickSteps'), while the desktop app's switch
    (sync_state 'step-write') names the market. On a development, while the desktop app has gone quiet, the circles and Undo stay, shut: dev-edit.js says why (quiet(ctx)). The page asks the database (ask_step, undo_step), the desktop app writes to Asana, and
-   the page asks every few seconds how it went, for ten minutes at most. A development's schedule is read back about every half hour, so a
+   the page asks every few seconds how it went, and once a minute after ten minutes, for a day. A development's schedule is read back about every half hour, so a
    step done here is laid over it until Asana has been read since. A listing's checklist is read again seconds after each tick, so it is believed as it
    loads, and only a step that finishes while the page is open is laid over it. A listing's two cards share one state and are drawn again together.
    Under View as nothing is sent. The words of a failure are GVC_ASANA_FIX.STEP's.
@@ -63,7 +63,7 @@
     var w = newest(gid), esc = ctx.esc, m = st.msg[gid];
     if (m) return line('<span class="st-bad">' + esc(m) + '</span>', '', 'alert');
     if (going(w)) return line(age(w.asked_at) > 10 * MIN ? 'This is taking longer than it should. Check Asana.' : w.value.done ? 'Going to Asana' : 'Taking the tick off in Asana', '', 'status');
-    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.</span>');
+    if (w && w.status === 'failed' && age(w.done_at || w.asked_at) < SHOW_FAIL) return line('<span class="st-bad">' + (w.error === STEP().SAY.maybe ? 'Asana did not answer, so it may have been changed. Check Asana.' : 'Asana could not be updated: ' + esc(w.error || STEP().SAY.away) + '.') + '</span>');
     return '';
   }
 
@@ -82,6 +82,8 @@
       '<button class="b sm primary" type="button" data-step-yes="' + ctx.esc(t.gid) + '"' + (st.away ? off(ctx) : st.busy || preview(ctx) ? ' disabled' : '') + '>Mark it done</button><button class="b sm" type="button" data-step-no>Cancel</button>' +
       (preview(ctx) ? ' <span class="sa-pre">Preview only</span>' : '') + '</div>' + (st.msg[t.gid] ? standing(ctx, t.gid) : '');
   }
+  /* something to say under this step that a shut phase would hide */
+  function news(ctx, t) { return isDev(ctx) && ready(ctx) && !(t.completed && st.undoing === t.gid) ? standing(ctx, t.gid) : ''; }
   function said(ctx) {
     if (!isDev(ctx) || !ready(ctx)) return '';
     if (st.undoing) {   // the step is among the finished ones, in a shut band: how its Undo goes is said up here
@@ -100,11 +102,14 @@
     ((ctx.row.schedule || {}).tasks || []).forEach(function (t) { if (String(t.gid) === String(w.task_gid)) t.completed = w.value.done === true; });
   }
 
+  /* the Marketing checklist counts some of the same steps */
+  function recount(ctx) { if (!isDev(ctx) && st.last && JP.kit && JP.kit.recount) JP.kit.recount(ctx); }
+
   function reads(ctx) {
     var own = isDev(ctx) ? 'dev_project_id' : 'property_id';
     return call('/rest/v1/asana_writes?' + own + '=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.step&select=*&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 31 * DAY).toISOString()) + '&order=asked_at.desc&limit=200');
   }
-  function begin(ctx, redraw) {
+  function begin(ctx, redraw, tries) {
     if (st.timer) clearTimeout(st.timer);
     var kept = st.row && st.row.id === ctx.row.id ? st : {};
     st = { row: ctx.row, rows: [], on: false, away: false, read: false, open: kept.open || null, busy: kept.busy || null, msg: kept.msg || {}, last: kept.last || null, undoing: kept.undoing || null, timer: null };
@@ -125,14 +130,14 @@
       });
       if (laid && JP.redraw) JP.redraw(); else redraw();
       follow(ctx, redraw);
-    }, function () { /* unreadable: no circle, and the schedule reads as Asana was last read */ });
+    }, function () { if (tries !== 20) mine.timer = setTimeout(function () { if (st === mine) begin(ctx, redraw, (tries || 0) + 1); }, global.__stepPollMs || 15000); });   // unreadable: no circle, and the schedule reads as Asana was last read; tried again for five minutes
   }
-  /* while one is on its way */
+  /* while one is on its way: every few seconds for ten minutes, then once a minute for a day (the PC may be off) */
   function follow(ctx, redraw) {
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
-    var on = st.rows.filter(function (w) { return going(w) && age(w.asked_at) < 10 * MIN; });
+    var on = st.rows.filter(function (w) { return going(w) && age(w.asked_at) < DAY; });
     if (!on.length) return;
-    var mine = st, had;
+    var mine = st, had, young = function () { return on.filter(function (w) { return age(w.asked_at) < 10 * MIN; }).length; }, was = young();
     st.timer = setTimeout(function () {
       if (st !== mine) return;
       had = mine.rows.slice();
@@ -142,16 +147,35 @@
         mine.rows = mine.rows.filter(function (w) { return had.indexOf(w) === -1 && !rows.some(function (x) { return x.id === w.id; }); }).concat(rows);   // asked while this read was out: kept
         var done = on.map(function (w) { return mine.rows.filter(function (x) { return x.id === w.id; })[0]; }).filter(function (w) { return w && !going(w); });
         done.filter(function (w) { return w.status === 'done'; }).forEach(function (w) { mine.last = w; lay(ctx, w); });
-        if (!isDev(ctx) && mine.last && JP.kit && JP.kit.recount) JP.kit.recount(ctx);   // the Marketing checklist counts some of the same steps
-        if (done.length || !on.some(function (w) { return age(w.asked_at) < 10 * MIN; })) { if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw(); }
+        recount(ctx);
+        if (done.length || young() !== was) { if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw(); }
         follow(ctx, redraw);
       }, function () { if (st === mine) follow(ctx, redraw); });
-    }, global.__stepPollMs || 5000);
+    }, was ? global.__stepPollMs || 5000 : global.__stepSlowMs || MIN);
+  }
+
+  /* no answer heard, or the server in trouble: the ask may be saved, and the desktop app works it. Stopped before it was sent: the reason */
+  function lost(e) { return !(e && e.signIn) && !/^Couldn't reach sign-in/.test((e && e.message) || '') && !(e && e.status && e.status < 500); }
+  function why(e) { return lost(e) ? 'No answer came back, so it may have been sent. Load the page again to see.' : e.status ? global.GVC_ASANA_FIX.stepSaid(e) : e.message; }
+  /* after a lost answer the asks are read once more: one that did arrive is followed like any other. Someone else's older one isn't this
+     one: it has to ask for the same thing, no earlier than the press (five minutes for a clock that is off) */
+  function found(ctx, gid, redraw, done, began, was, at) {
+    var mine = st;
+    return reads(ctx).then(function (rows) {
+      if (st !== mine || st.busy) return;
+      var w = (rows || []).filter(function (x) { return String(x.task_gid) === String(gid); })[0];
+      if (!w || (was && w.id === was.id) || began && (!w.value || w.value.done !== done || !(Date.parse(w.asked_at) > began - 5 * MIN))) return;
+      var ok = still();
+      mine.rows = rows; delete mine.msg[gid]; if (mine.open === gid) mine.open = null;
+      if (w.status === 'done') { mine.last = w; lay(ctx, w); recount(ctx); }
+      if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw();
+      follow(ctx, redraw); if (ok) land(ctx, at);
+    }, function () { /* still no answer: what was said stays */ });
   }
 
   function send(ctx, gid, fn, args, redraw, at) {
     if (st.busy || preview(ctx)) return Promise.resolve();
-    var mine = st;
+    var mine = st, began = Date.now(), had = newest(gid);
     st.busy = gid; delete st.msg[gid]; st.last = null; st.undoing = fn === 'undo_step' ? gid : null; redraw();
     return call('/rest/v1/rpc/' + fn, { method: 'POST', body: JSON.stringify(args) }).then(function (w) {
       w = Array.isArray(w) ? w[0] : w;
@@ -160,7 +184,9 @@
       if (w) mine.rows.unshift(w);
       redraw(); follow(ctx, redraw); if (ok) land(ctx, at);
     }, function (e) {
-      var ok = still(); st.busy = null; st.msg[gid] = global.GVC_ASANA_FIX.stepSaid(e); redraw(); if (ok) land(ctx, at);
+      var ok = still(); st.busy = null; st.msg[gid] = why(e); redraw(); if (ok) land(ctx, at);
+      if (lost(e)) return found(ctx, gid, redraw, fn !== 'undo_step', began, had, at);
+      if (e.message === 'busy') return found(ctx, gid, redraw, null, 0, had, at);   // someone else's is on its way: that one is shown and followed
     });
   }
   /* a slow reply takes the focus only from nowhere: the page, a card's own button (where it went as the pressed one was drawn again), or a line like its own */
@@ -245,9 +271,9 @@
   /* drawn shut because the desktop app is quiet: the card says why, once */
   function quiet(ctx) { return isDev(ctx) && ready(ctx) && st.away && ((ctx.row.schedule || {}).tasks || []).some(function (t) { return !t.completed || undoable(t.gid); }); }
   function live(ctx) { return isDev(ctx) && ready(ctx) && st.on; }
-  return { mark: mark, under: under, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder, list: list, wireList: wireList };
+  return { mark: mark, under: under, news: news, said: said, quiet: quiet, live: live, wire: wire, folder: folder, wireFolder: wireFolder, list: list, wireList: wireList };
   }
 
   var dev = unit(), home = unit();
-  JP.stepAsk = { mark: dev.mark, under: dev.under, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder, list: home.list, wireList: home.wireList };
+  JP.stepAsk = { mark: dev.mark, under: dev.under, news: dev.news, said: dev.said, quiet: dev.quiet, live: dev.live, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder, list: home.list, wireList: home.wireList };
 })(window);

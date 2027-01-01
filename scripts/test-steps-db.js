@@ -70,7 +70,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   const fu = await undo('opsnj', f.id); check('its undo', [row(fu).slice(0, 3), fu.property_id === h], [['step', false, 'f1'], true]); await finish(fu);
   check('once a person has taken it back, the app leaves this listing\'s folder step alone', [await queue('helper', h, 'f1'), await queue('helper', h, 'f2')], [null, null]);
 
-  /* ---------- a listing's own checklist (0085) ---------- */
+  /* ---------- a listing's own checklist (0087) ---------- */
   const S85 = (gid, o) => Object.assign({ gid, name: 'Step ' + gid, done: false }, o), file85 = files.find(f => /_listing_steps\.sql$/.test(f));
   const list = async (steps, o, snap) => { const g = 'L' + (n + 1); return home(Object.assign({ asana_gid: g, asana: JSON.stringify(Object.assign({ gid: g, name: 'A Sample St', checklist: [{ block: 'prep', steps }] }, snap)) }, o)); };
   const askL = (w, p, g) => call('ask_listing_step', w, [p, g]), may = {};
@@ -97,8 +97,8 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   check('...and the other way round', [lastD, row(await askL('admin', l20, '6l'))[2]], ['too many', '6l']);
   const fnOf = async f => (await sup("select replace(prosrc, chr(13), '') s from pg_proc where proname = $1", [f]))[0], UNDO85 = read(path.join(__dirname, '../supabase/undo/' + file85.slice(0, 4) + '_undo.sql')), new85 = [await fnOf('ask_step'), await fnOf('queue_folder_step')];
   const keeps = async () => (await sup("select count(*) filter (where asana_field ~* 'create new folder')::int f, count(*) filter (where asana_field !~* 'create new folder')::int o from public.asana_writes where property_id is not null and status = 'done' and seen is not null"))[0], k85 = await keeps();
-  await db.exec(UNDO85); await db.exec(UNDO85); const j85 = await keeps(); check('0085\'s undo: another step\'s tick loses its Undo, the folder step\'s keeps it', [k85.o > 0, j85.o, j85.f === k85.f && j85.f > 0], [true, 0, true]); const old85 = [await fnOf('ask_step'), await fnOf('queue_folder_step'), await fnOf('ask_listing_step')]; await db.exec(SQL);
-  check('0085\'s undo, twice: 0070\'s two functions word for word, and the new one gone', [old85[0].s === (await fnOf('ask_step')).s, old85[1].s === (await fnOf('queue_folder_step')).s, old85[2] === undefined], [true, true, true]);
+  await db.exec(UNDO85); await db.exec(UNDO85); const j85 = await keeps(); check('0087\'s undo: another step\'s tick loses its Undo, the folder step\'s keeps it', [k85.o > 0, j85.o, j85.f === k85.f && j85.f > 0], [true, 0, true]); const old85 = [await fnOf('ask_step'), await fnOf('queue_folder_step'), await fnOf('ask_listing_step')]; await db.exec(SQL);
+  check('0087\'s undo, twice: 0070\'s two functions word for word, and the new one gone', [old85[0].s === (await fnOf('ask_step')).s, old85[1].s === (await fnOf('queue_folder_step')).s, old85[2] === undefined], [true, true, true]);
   await db.exec(read(path.join(DIR, file85))); await db.exec(read(path.join(DIR, file85))); check('...and it goes on again, twice', JSON.stringify([await fnOf('ask_step'), await fnOf('queue_folder_step')]) === JSON.stringify(new85) && !!(await fnOf('ask_listing_step')), true);
 
   /* ---------- reads, one owner a row, and the way back ---------- */

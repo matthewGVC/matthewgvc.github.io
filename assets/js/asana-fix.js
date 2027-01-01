@@ -4,7 +4,7 @@
    One table and one set of sentences, read by everything that needs them, so the pages, the database and the desktop app
    cannot drift:
      - the listing page's "Change the dates" (assets/js/job-page/dates-ask.js) and the Errors page's "Fix it here";
-     - ask_fix() (migrations 0051, 0068, 0083 and 0084) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
+     - ask_fix() (migrations 0051, 0068, 0085 and 0086) holds an SQL copy of the keys and the date rules; scripts/test-migrations.js holds it to this file;
      - the desktop app's writer (helper/asana-write.js) sends one edit as ONE write to one Asana task, after comparing Asana with
        what the person saw. Asana stays the master of every one of these fields.
 
@@ -63,7 +63,7 @@
   var LINK = 'https://www.elliman.com/';
   /* past: today or earlier; clear: may be cleared (a deal can fall through; the quiet five are plans); sale: never on a rental;
      quiet: pitch, est. listing and the board, which the form offers no "An earlier task had" for. The order is the form's.
-     listedOn (0084) is never cleared, may be a day ahead, and is loud: the form asks before it is saved (listedAsk) */
+     listedOn (0086) is never cleared, may be a day ahead, and is loud: the form asks before it is saved (listedAsk) */
   var T = {
     pitchedOn:          { asana: '🗓️ Pitch', name: 'Pitch', date: true, clear: true, quiet: true },
     exclusiveOn:        { asana: '🗓️ Exclusive Date', name: 'Exclusive starts', date: true },

@@ -51,6 +51,14 @@
     if (a && failed(a)) return line('<span class="st-bad">' + pre + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
     return '';
   }
+  /* a new step that failed after another was asked for: still said, until that one is asked for again */
+  function olderRows() {
+    var l = st.rows.filter(function (a) { return a.kind === 'step'; }), same = function (a, b) { return D().sameName(a.label, b.label) && String(a.value.parentGid || '') === String(b.value.parentGid || '') && String(a.value.section || '') === String(b.value.section || ''); };
+    return l.filter(function (a, i) { return i > 0 && failed(a) && !l.slice(0, i).some(function (b) { return same(a, b); }); });
+  }
+  function older(ctx) {
+    return olderRows().map(function (a) { return '<div class="st-line"><span class="st-bad">' + ctx.esc(a.label) + '. ' + ctx.esc(D().failed(a.kind, a.error)) + '</span></div>'; }).join('');
+  }
   /* a house that Asana may have already: what stopped it, by name, with a way to it: its page here, its line on New Dev, or Asana when it has neither */
   function found(ctx, a) {
     var x = a.result && a.result.like;
@@ -106,7 +114,7 @@
   function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
   function addBody(ctx) {
     if (!ctx.row.schedule || !known(ctx)) return '';
-    if (st.open !== 'add') return standing(ctx, 'add');
+    if (st.open !== 'add') return standing(ctx, 'add') + older(ctx);
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
     return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
       '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
@@ -149,7 +157,7 @@
   /* in the card's heading, which shows while the card is folded (a phone starts that way) */
   // never "not saved": one Asana didn't answer may have gone through, and the line under the step says which it was
   function refusal() { return st.refused && st.msg[st.refused.key] || ''; }
-  function headNote(ctx) { return known(ctx) && (refusal() || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
+  function headNote(ctx) { return known(ctx) && (refusal() || olderRows().length || st.rows.some(function (a) { return newest(keyOf(a)) === a && failed(a) && (a.kind !== 'house' || lots(ctx).some(function (l) { return 'house' + (l || '') === keyOf(a); })); })) ? 'A change to check. ' : ''; }
   /* what an answer has to say about other steps, as they stand now: one put right since is left out (the overlap rule is the desktop app's, dev-asks.js there) */
   function news(ctx, a) {
     var r = a.result || {}, mine = task(ctx, a.task_gid), due = mine ? mine.dueOn : r.due;
@@ -198,6 +206,9 @@
   }
   function isNewer(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result && b.error === D().SAY.changed; }
 
+  /* a change that wasn't saved, or may have been, with the dates Asana had when it ended */
+  function hasNow(b) { return b.kind === 'dates' && b.status === 'failed' && !!b.result; }
+
   function begin(ctx, redraw, tries) {
     var d = ctx.row, kept = st.row && st.row.id === d.id ? st : {}, id = encodeURIComponent(d.id), nj = d.market === 'NJ' && (d.facts || {}).kind === 'sfh', none = function () { return null; }, since = encodeURIComponent(new Date(Date.now() - 2 * DAY).toISOString());   // by when it ended too: one that waited for days while the app was off is said when it fails
     var mine = st = { row: d, sw: null, rows: kept.rows || [], read: false, open: kept.open || null, draft: kept.draft || {}, seen: kept.seen || {}, msg: kept.msg || {}, told: kept.told || [], at: 0, busy: kept.busy || false, year: kept.year || {}, refused: kept.refused || null, houses: null, lines: null };
@@ -209,13 +220,13 @@
       var from = Date.parse(((r[2] || [])[0] || {}).started_at);
       mine.sw = r[0]; mine.rows = r[1] || []; mine.houses = r[3]; mine.lines = r[4]; mine.at = Date.now(); mine.read = true;
       if (mine.open && mine.open !== 'add' && !/^house/.test(mine.open)) { var t = task(ctx, mine.open); if (!t || t.completed) mine.open = null; }
-      var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || isNewer(a)) && !(from > Date.parse(a.done_at)); }).reverse();
+      var fresh = mine.rows.filter(function (a) { return (a.status === 'done' || hasNow(a)) && !(from > Date.parse(a.done_at)); }).reverse();
       var waited = function (a) { return (kept.rows || []).some(function (x) { return x.id === a.id && going(x); }); };   // it came back while the page was being read again
       // every answer is laid on the schedule first: only then is it known which warnings still stand
       fresh.forEach(function (a) {
         var key = keyOf(a);
         if (a.status === 'done') { lay(ctx, a); if (waited(a) && mine.open !== key) delete mine.draft[key]; }
-        else if (waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
+        else if (isNewer(a) && waited(a) && newest(key) === a) newer(ctx, a); else setDates(ctx, key, a.result);
       });
       var done = fresh.filter(function (a) { return a.status === 'done'; });
       if (done.some(waited)) hush(ctx);
@@ -248,8 +259,9 @@
       if (mine.rows.some(function (x) { return x !== b && key !== 'add' && keyOf(x) === key && x.status === 'done' && Date.parse(x.done_at) > Date.parse(b.done_at); })) return redraw();   // a later save of the same step came back first: its dates stand
       if (b.status === 'done') { if (mine.open !== key) delete mine.draft[key]; delete mine.msg[key]; lay(ctx, b); hush(ctx); tell(ctx, b); if (mine.open !== key) unread(ctx, mine.open); return draw(redraw, true), land(b.kind === 'house' ? key : null, ok); }
       if (isNewer(b)) { newer(ctx, b); return draw(redraw, true), land(key, ok); }
+      if (hasNow(b)) { setDates(ctx, key, b.result); if (mine.open) unread(ctx, mine.open); }
       if (b.kind === 'dates') unfold(b);
-      redraw(); land(key, ok);
+      draw(redraw, hasNow(b)); land(key, ok);   // Asana's dates are on the other cards too
     });
   }
   /* a step's form that was only looked at has the dates as they are now; one that was typed in keeps what was typed */

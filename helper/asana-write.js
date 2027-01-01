@@ -907,7 +907,7 @@ async function writeWaiting(o) {
   const ours = w => w.field === STEP.FIELD && !w.asked_by;   // the one row nobody asks for: the folder step's tick (0070). Every other comes from a person's save
   const askingFor = async w => {
     if (w.field === 'stage') return NT.press('a move', { times: w.stage_on ? 2 : 1, extra: { graveyard: 0, 'in prep to list': NT.PREP }[(MOVES.of(w.value) || {}).section] ?? NT.STEPS });   // Asana adds nothing in the Graveyard, and its longest checklist in In Prep to List
-    // a Listed date changed (0084): Asana's Just Listed steps may tell people on top of the task's followers. Null: the listing can't be read, so it waits
+    // a Listed date changed (0086): Asana's Just Listed steps may tell people on top of the task's followers. Null: the listing can't be read, so it waits
     const l = w.field === FIX.FIELD && w.value && w.value.listedOn;
     if (l && l.from !== l.to) {
       let p; try { p = ((await db.select('properties', { id: w.property_id }, 'id,market,asana', { limit: 1 })) || [])[0]; } catch (e) { return null; }
@@ -1273,7 +1273,7 @@ async function writeFixRow(w, x) {
 }
 /* ---------- a finished step ticked, or its tick taken back (0070) ----------
    A row of field 'step': task_gid is the step's own id, value { done: true | false }. With dev_project_id it is a development's step a person pressed; with
-   property_id a step of a listing's own checklist a person pressed (0085), or its "Create New Folder in Teams Files", queued by folder-make.js once that
+   property_id a step of a listing's own checklist a person pressed (0087), or its "Create New Folder in Teams Files", queued by folder-make.js once that
    folder is made. One write of `completed` and nothing else: no comment, person or date. A tick is refused on an approval, on a listing's step that is
    also in a project (that project's rules would start), and with a smaller step still open under it, but for a listing's step a person asked for: the page
    says they stay open. Our own copy is ticked with it (keep-tick.js). A tick is taken back only

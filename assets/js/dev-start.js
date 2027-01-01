@@ -99,6 +99,7 @@
     if (!tidy(f.town)) return 'Type its town.';
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
     if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
+    if (f.kind === 'building' && +tidy(f.units) > 5000) return 'Type a number of units up to 5,000, or leave it empty.';   // the database's own limit (0054)
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
     return f.startOn ? startProblem(f.startOn, now) : null;
   }
@@ -223,6 +224,8 @@
     cap: 'Three projects were made today, which is the limit. Try again tomorrow.',
     countBad: 'Today’s count of projects couldn’t be read. Ask Matt.',
     notSaved: 'The workspace couldn’t save this just now. Try again.',
+    noRecords: 'The workspace couldn’t read its own records just now. Try again.',
+    person: 'Whoever asked for this can’t start developments in this market any more, so it stopped. If it should still go ahead, press Try again.',
     other: 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
     away: 'Matt’s computer isn’t running just now. This will carry on when it is.',
     awayRetry: 'Matt’s computer isn’t running just now. Try again when it is.',
@@ -262,8 +265,9 @@
     var out = [], house = req.kind === 'house' || req.kind === 'two';
     if (req.project_gid) out.push('Add it to ' + (house ? 'Single Family Homes in Asana.' : req.kind ? 'Multi-Unit in Asana.' : 'Single Family Homes or Multi-Unit in Asana, whichever it is.'));
     else out.push('Its Asana project waits. Make it from its page when the schedule is ready.');
-    if (req.ask === 'new' && req.kind === 'house' && !req.listing_id) out.push('Add the house to TJ New Dev in Asana. It joins this page by itself.');
-    if (req.ask === 'new' && req.kind === 'two') out.push('Add the two houses to TJ New Dev in Asana, as “' + req.address + ' - 1” and “' + req.address + ' - 2”. They join this page by themselves.');
+    // the house's own task is made on the development's page, which looks for one in Asana first; only New Jersey has a list for them
+    if (req.ask === 'new' && req.market === 'NJ' && req.kind === 'house' && !req.listing_id) out.push('Then make the house’s task in TJ New Dev, from the development’s page.');
+    if (req.ask === 'new' && req.market === 'NJ' && req.kind === 'two') out.push('Then make each house’s task in TJ New Dev, from the development’s page.');
     return out;
   }
   function stateOf(req, o) {

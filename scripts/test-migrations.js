@@ -134,7 +134,7 @@ const UNCONFIRMED = ['tvfake'];
 
   /* ---------- structure ---------- */
   const tables = (await db.query(`select table_name from information_schema.tables where table_schema = 'public' order by 1`)).rows.map(r => r.table_name);
-  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes', 'de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
+  check('tables', tables, ['asana_people', 'asana_tasks'].concat(UPTO >= '0021' ? ['asana_writes'] : [], UPTO >= '0028' ? ['building_changes'] : [], UPTO >= '0025' ? ['buildings'] : [], UPTO >= '0032' ? ['calendar_events'] : [], ['changes'], UPTO >= '0083' ? ['client_deal_agents'] : [], ['de_listings'], UPTO >= '0057' ? ['deal_address_fixes'] : [], UPTO >= '0048' ? ['deal_closings'] : [], UPTO >= '0040' ? ['deal_parties'] : [], UPTO >= '0056' ? ['deal_points'] : [], UPTO >= '0040' ? ['deal_records'] : [], UPTO >= '0031' ? ['deal_seller_changes', 'deal_sellers'] : [], UPTO >= '0048' ? ['deal_sold_list'] : [], UPTO >= '0073' ? ['dev_asks'] : [], UPTO >= '0015' ? ['dev_budgets'] : [], UPTO >= '0039' ? ['dev_pipeline'] : [], ['dev_projects'], UPTO >= '0054' ? ['dev_requests'] : [], ['developments', 'documents', 'floorplans'], UPTO >= '0033' ? ['folder_requests'] : [])
     .concat(UPTO >= '0022' ? ['google_tokens'] : [], UPTO >= '0020' ? ['invites'] : [], UPTO >= '0038' ? ['lead_days', 'lead_doors', 'lead_state'] : [], UPTO >= '0011' ? ['match_claims'] : [], ['members'], UPTO >= '0076' ? ['notices'] : [], ['photos'], UPTO >= '0017' ? ['piece_requests'] : [], ['pitches'], UPTO >= '0025' ? ['places'] : [], ['properties'], S8 ? ['screen_logins'] : [], UPTO >= '0032' ? ['showing_feedback'] : [], UPTO >= '0061' ? ['source_findings'] : [], UPTO >= '0030' ? ['streeteasy'] : [], ['sync_runs'], UPTO >= '0026' ? ['sync_state'] : [], ['todos'], UPTO >= '0047' ? ['typed_showings'] : []));
   if (UPTO >= '0023') check('0023: a development keeps its folder scan', (await db.query(`select data_type from information_schema.columns where table_name = 'dev_projects' and column_name = 'scan'`)).rows, [{ data_type: 'jsonb' }]);
   const cols = (await db.query(`select column_name from information_schema.columns where table_name = 'properties' order by 1`)).rows.map(r => r.column_name);
@@ -3444,7 +3444,7 @@ const UNCONFIRMED = ['tvfake'];
     const undo50 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0051_undo.sql'), 'utf8');
     const FX = require('../assets/js/asana-fix.js');
     const A = k => FX.asanaField(k);
-    // ask_fix() is rebuilt by later files (0068, 0083, 0084): the newest goes on top, and is what these checks run and read
+    // ask_fix() is rebuilt by later files (0068, 0085, 0086): the newest goes on top, and is what these checks run and read
     const FASK = fs.readdirSync(DIR).filter(f => /^\d{4}_.*\.sql$/.test(f) && f.slice(0, 4) <= UPTO && /create or replace function public\.ask_fix\(/.test(fs.readFileSync(path.join(DIR, f), 'utf8'))).sort().pop();
     const SQLASK = fs.readFileSync(path.join(DIR, FASK), 'utf8');
     const put51 = async () => { await db.exec(SQL50); await db.exec(SQLASK); };
@@ -3573,46 +3573,46 @@ const UNCONFIRMED = ['tvfake'];
     check('0051: the twenty-first ask in an hour is refused, for that person only', [said(await ask('matt', p1, CC)), said(await ask('adminu', p1, CC))], ['too many', 'asked']);
     await clear();
 
-    /* 0083: the pitch, est. listing and board dates */
-    if (UPTO >= '0083') {
+    /* 0085: the pitch, est. listing and board dates */
+    if (UPTO >= '0085') {
       const QUIET = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'], blank = Object.fromEntries(QUIET.map(k => [A(k), null]));
       const each = async (from, to, o) => { const got = []; for (const k of QUIET) got.push(await val({ [k]: { from, to } }, o)); return got; };
       const held = { fields: Object.fromEntries(QUIET.map(k => [A(k), '2026-05-05'])) };
-      check('0083: each of the five is set, on a sale and on a rental', [await each(null, '2026-12-01', { fields: blank }), await each(null, '2026-12-01', { fields: blank, kind: 'rental' })], Array(2).fill(Array(5).fill('asked')));
-      check('0083: none is refused for being ahead or back, within 2010 to ten years on', [await each(null, NYT.t, { fields: blank }), await each(null, '2010-01-01', { fields: blank }), await each(null, '2009-12-31', { fields: blank }), await each(null, NYT.far, { fields: blank })],
+      check('0085: each of the five is set, on a sale and on a rental', [await each(null, '2026-12-01', { fields: blank }), await each(null, '2026-12-01', { fields: blank, kind: 'rental' })], Array(2).fill(Array(5).fill('asked')));
+      check('0085: none is refused for being ahead or back, within 2010 to ten years on', [await each(null, NYT.t, { fields: blank }), await each(null, '2010-01-01', { fields: blank }), await each(null, '2009-12-31', { fields: blank }), await each(null, NYT.far, { fields: blank })],
         [Array(5).fill('asked'), Array(5).fill('asked'), Array(5).fill('bad date'), Array(5).fill('bad date')]);
-      check('0083: each is cleared, and from must be what Asana holds', [await each('2026-05-05', null, held), await each('2026-05-06', null, held)], [Array(5).fill('asked'), Array(5).fill('changed')]);
-      check('0083: a task without the field says so', await each(null, '2026-12-01'), Array(5).fill('no field'));
+      check('0085: each is cleared, and from must be what Asana holds', [await each('2026-05-05', null, held), await each('2026-05-06', null, held)], [Array(5).fill('asked'), Array(5).fill('changed')]);
+      check('0085: a task without the field says so', await each(null, '2026-12-01'), Array(5).fill('no field'));
       const every = Object.fromEntries(FX.DATES.map(k => [k, { from: '2026-05-05', to: '2026-05-06' }]));
-      check('0083: one press may hold every date, and not one thing more', [await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], ['asked', 'bad value']);
-      check('0083: a home still under its development is refused for them as for the rest', await each(null, '2026-12-01', { dev: dev50, stage: 'Prep', asana: { section: '🏗️TJ New Dev' }, fields: blank }), Array(5).fill('not this listing'));
-      const undo83 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0083_undo.sql'), 'utf8'), SQL68 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8');
+      check('0085: one press may hold every date, and not one thing more', [await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], ['asked', 'bad value']);
+      check('0085: a home still under its development is refused for them as for the rest', await each(null, '2026-12-01', { dev: dev50, stage: 'Prep', asana: { section: '🏗️TJ New Dev' }, fields: blank }), Array(5).fill('not this listing'));
+      const undo83 = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'undo', '0085_undo.sql'), 'utf8'), SQL68 = fs.readFileSync(path.join(DIR, fs.readdirSync(DIR).find(x => /^0068_/.test(x))), 'utf8');
       const fn = t => { t = t.replace(/\r\n/g, '\n'); return t.slice(t.indexOf('create or replace function public.ask_fix')).trim(); };
-      check('0083: the undo is 0068\'s function and grants, word for word', fn(undo83), fn(SQL68));
+      check('0085: the undo is 0068\'s function and grants, word for word', fn(undo83), fn(SQL68));
       await db.exec(undo83); await db.exec(undo83);
       const back = [await each(null, '2026-12-01', { fields: blank }), await val(CC)];
       await db.exec(SQLASK); await db.exec(SQLASK);
-      check('0083: after the undo the five are refused and the rest still go; then it goes on again, twice', [back, await each(null, '2026-12-01', { fields: blank })], [[Array(5).fill('bad value'), 'asked'], Array(5).fill('asked')]);
+      check('0085: after the undo the five are refused and the rest still go; then it goes on again, twice', [back, await each(null, '2026-12-01', { fields: blank })], [[Array(5).fill('bad value'), 'asked'], Array(5).fill('asked')]);
       await clear();
     }
 
-    /* 0084: the Listed date */
-    if (UPTO >= '0084') {
+    /* 0086: the Listed date */
+    if (UPTO >= '0086') {
       const L = (from, to) => ({ listedOn: { from, to } }), blank = { [A('listedOn')]: null }, held = { fields: { [A('listedOn')]: '2026-05-05' } };
-      check('0084: a Listed date is filled and changed, on a sale and on a rental', [await val(L(null, '2026-12-01'), { fields: blank }), await val(L(null, '2026-12-01'), { fields: blank, kind: 'rental' }), await val(L('2026-05-05', '2026-05-06'), held)], ['asked', 'asked', 'asked']);
-      check('0084: ...it may be a day ahead, and 2010 to ten years on', [await val(L(null, NYT.t), { fields: blank }), await val(L(null, '2010-01-01'), { fields: blank }), await val(L(null, '2009-12-31'), { fields: blank }), await val(L(null, NYT.far), { fields: blank })], ['asked', 'asked', 'bad date', 'bad date']);
-      check('0084: ...it is never cleared', [await val(L('2026-05-05', null), held), await val(L(null, null), { fields: blank })], ['bad date', 'bad value']);
-      check('0084: ...from must be what Asana holds, and the task must have the field', [await val(L('2026-05-06', '2026-05-07'), held), await val(L(null, '2026-12-01'))], ['changed', 'no field']);
+      check('0086: a Listed date is filled and changed, on a sale and on a rental', [await val(L(null, '2026-12-01'), { fields: blank }), await val(L(null, '2026-12-01'), { fields: blank, kind: 'rental' }), await val(L('2026-05-05', '2026-05-06'), held)], ['asked', 'asked', 'asked']);
+      check('0086: ...it may be a day ahead, and 2010 to ten years on', [await val(L(null, NYT.t), { fields: blank }), await val(L(null, '2010-01-01'), { fields: blank }), await val(L(null, '2009-12-31'), { fields: blank }), await val(L(null, NYT.far), { fields: blank })], ['asked', 'asked', 'bad date', 'bad date']);
+      check('0086: ...it is never cleared', [await val(L('2026-05-05', null), held), await val(L(null, null), { fields: blank })], ['bad date', 'bad value']);
+      check('0086: ...from must be what Asana holds, and the task must have the field', [await val(L('2026-05-06', '2026-05-07'), held), await val(L(null, '2026-12-01'))], ['changed', 'no field']);
       const every = Object.fromEntries(FX.DATES.map(k => [k, { from: '2026-05-05', to: '2026-05-06' }]));
-      check('0084: one press may hold all twelve dates, and not a thirteenth thing', [FX.DATES.length, await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], [12, 'asked', 'bad value']);
+      check('0086: one press may hold all twelve dates, and not a thirteenth thing', [FX.DATES.length, await val(every, { fields: FULL }), await val(Object.assign({ zip: { from: '10012', to: '10021' } }, every), { fields: FULL })], [12, 'asked', 'bad value']);
       const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8').replace(/\r\n/g, '\n'); };
       const fn = (t, name) => { const a = t.indexOf('create or replace function public.' + name + '('), tail = 'grant  execute on function public.' + name + '(', b = t.indexOf(tail, a); return a < 0 || b < 0 ? name + ' not found' : t.slice(a, t.indexOf('\n', b)); };
-      const undo84 = at('undo', '0084');
-      check('0084: the undo is 0083\'s ask_fix and 0075\'s ask_forward, with their grants, word for word', [fn(undo84, 'ask_fix'), fn(undo84, 'ask_forward')], [fn(at('migrations', '0083'), 'ask_fix'), fn(at('migrations', '0075'), 'ask_forward')]);
+      const undo84 = at('undo', '0086');
+      check('0086: the undo is 0085\'s ask_fix and 0075\'s ask_forward, with their grants, word for word', [fn(undo84, 'ask_fix'), fn(undo84, 'ask_forward')], [fn(at('migrations', '0085'), 'ask_fix'), fn(at('migrations', '0075'), 'ask_forward')]);
       await db.exec(undo84); await db.exec(undo84);
       const back = [await val(L(null, '2026-12-01'), { fields: blank }), await val(CC)];
       await db.exec(SQLASK); await db.exec(SQLASK);   // the file as it is on disk: its line endings are part of a function's text
-      check('0084: after the undo a Listed change is refused and the rest still go; then it goes on again, twice', [back, await val(L(null, '2026-12-01'), { fields: blank })], [['bad value', 'asked'], 'asked']);
+      check('0086: after the undo a Listed change is refused and the rest still go; then it goes on again, twice', [back, await val(L(null, '2026-12-01'), { fields: blank })], [['bad value', 'asked'], 'asked']);
       await clear();
     }
 
@@ -4130,7 +4130,7 @@ const UNCONFIRMED = ['tvfake'];
   /* ---------- 0075: a listing moved forward, with its date ---------- */
   if (UPTO >= '0075') {
     const at = (dir, n) => { const d = path.join(__dirname, '..', 'supabase', dir); return fs.readFileSync(path.join(d, fs.readdirSync(d).find(f => f.startsWith(n))), 'utf8'); };
-    const LATER = UPTO >= '0084' ? at('migrations', '0084') : '';   // rebuilds ask_forward: it goes back on top after 0075's own file is run again
+    const LATER = UPTO >= '0086' ? at('migrations', '0086') : '';   // rebuilds ask_forward: it goes back on top after 0075's own file is run again
     const SQL = at('migrations', '0075'), undo = at('undo', '0075'), SM = require('../assets/js/stage-moves.js'), NAMES = Object.keys(SM.MOVES).filter(k => SM.MOVES[k].group === 'forward');
     const run = async sql => { try { await db.exec(sql); return null; } catch (e) { return e.message; } };
     const from = {}, field = {};
@@ -4178,18 +4178,18 @@ const UNCONFIRMED = ['tvfake'];
     check('0075: a date already in Asana must be the one that was seen, or the one asked for', [await one('matt', H, 'closed-done', TODAY), await one('matt', H, 'closed-done', TODAY, BEFORE), await one('matt', H, 'closed-done', BEFORE)], ['changed', 'asked', 'asked']);
     await db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, status, done_at, asked_by) values ($1, 'x', 'fix', 'Dates and links', $2, 'done', now(), 'matt')`, [H, JSON.stringify({ closedOn: { from: BEFORE, to: TODAY } })]);
     check('0075: our own save of it a moment ago counts as seen', await one('matt', H, 'closed-done', BEFORE, TODAY), 'asked');
-    if (UPTO >= '0084') {
+    if (UPTO >= '0086') {
       await sw('fix-write', 'on:NYC');
       const G = await mk('NYC', 'Prep', { dates: { listedOn: BEFORE } });
-      check('0084: a Listed date Asana holds, as the page saw it: Go active asks', await one('matt', G, 'go-active', TODAY, BEFORE), 'asked');
-      check('0084: ...a day the workspace doesn\'t hold is "changed"', await one('matt', G, 'go-active', TODAY, TODAY), 'changed');
+      check('0086: a Listed date Asana holds, as the page saw it: Go active asks', await one('matt', G, 'go-active', TODAY, BEFORE), 'asked');
+      check('0086: ...a day the workspace doesn\'t hold is "changed"', await one('matt', G, 'go-active', TODAY, TODAY), 'changed');
       const put84 = status => db.query(`insert into public.asana_writes (property_id, task_gid, field, asana_field, value, status, done_at, asked_by) values ($1, 'x', 'fix', 'Dates and links', $2, $3, now(), 'matt')`, [G, JSON.stringify({ listedOn: { from: BEFORE, to: TODAY } }), status]);
       await put84('done');
-      check('0084: ...our own save of it a moment ago, not read back yet, counts as seen', await one('matt', G, 'go-active', TODAY, TODAY), 'asked');
+      check('0086: ...our own save of it a moment ago, not read back yet, counts as seen', await one('matt', G, 'go-active', TODAY, TODAY), 'asked');
       await put84('waiting');
-      check('0084: ...and while a Listed change waits, Go active waits its turn', await one('matt', G, 'go-active', TODAY, BEFORE), 'busy with the fix');
+      check('0086: ...and while a Listed change waits, Go active waits its turn', await one('matt', G, 'go-active', TODAY, BEFORE), 'busy with the fix');
       await clear();
-      check('0084: ...the other way round too: a Listed change waits while a move does', await (async () => { await ask('matt', G, 'go-active', TODAY, BEFORE); const r = await as('matt', 'select public.ask_fix($1, $2::jsonb) r', [G, JSON.stringify({ listedOn: { from: BEFORE, to: TODAY } })]).then(() => 'asked', e => e.message); await clear(); return r; })(), 'busy with the stage');
+      check('0086: ...the other way round too: a Listed change waits while a move does', await (async () => { await ask('matt', G, 'go-active', TODAY, BEFORE); const r = await as('matt', 'select public.ask_fix($1, $2::jsonb) r', [G, JSON.stringify({ listedOn: { from: BEFORE, to: TODAY } })]).then(() => 'asked', e => e.message); await clear(); return r; })(), 'busy with the stage');
     }
     check('0075: a task that has no such field but should, one never read since it was linked, a buyer\'s deal, and one long finished', [await (async () => { const pid = await mk('NYC', 'In contract'); await db.query(`update public.properties set asana = asana - 'fields' where id = $1`, [pid]); return one('matt', pid, 'closed-done', TODAY); })(), await one('matt', await mk('NYC', 'Live', { other: '1' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Live', { side: 'buy' }), 'offer-in', TODAY), await one('matt', await mk('NYC', 'Sold', { section: 'Complete' }), 'finished')], ['no field', 'not this listing', 'not this listing', 'not from this stage']);
     check('0075: a house still being built', await one('matt', await mk('NJ', 'Prep', { section: '🏗️TJ New Dev' }), 'go-active', TODAY), 'still being built');

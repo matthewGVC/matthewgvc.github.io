@@ -1109,7 +1109,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { ccOn: '2027-02-02' } });
     r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
     check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
-    // the pitch, est. listing and board dates (0083): dates like the rest, set or cleared
+    // the pitch, est. listing and board dates (0085): dates like the rest, set or cleared
     { const Q = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'], SET = Object.fromEntries(Q.map((k, i) => [k, { from: null, to: '2026-12-0' + (i + 1) }]));
       let b = fake(), s = await go(b, [fr(SET)]);
       check('the five quiet dates: one write, each to its own field', [s.row.status, b.bodies.map(x => x.data.custom_fields)], ['done', [Object.fromEntries(Q.map((k, i) => ['g-' + k, { date: '2026-12-0' + (i + 1) }]))]]);
@@ -1119,7 +1119,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('...and each is cleared', [s.row.status, s.row.error || null, b.bodies.map(x => x.data.custom_fields)], ['done', null, [Object.fromEntries(Q.map(k => ['g-' + k, null]))]]);
       const lost = []; for (const k of Q) { const x = fake({ missing: k }), y = await go(x, [fr({ [k]: { from: null, to: '2026-12-01' } })]); lost.push([y.row.error, x.bodies.length]); }
       check('...a task without the field: refused, nothing written', lost, Array(5).fill([S.field, 0])); }
-    // the Listed date (0084): loud, so Asana's Just Listed steps are counted under the 50 stop on top of the task's followers
+    // the Listed date (0086): loud, so Asana's Just Listed steps are counted under the 50 stop on top of the task's followers
     { const L = (from, to) => ({ listedOn: { from, to } }), NEWDEV = { fields: { 'ℹ️ Property Type': ['🏗️ New Development'] } };
       const most = async (followers, market, asana, value) => {
         const x = fake({ project: LISTINGS[market], held: { listedOn: '2026-12-01' } }); FOLLOW = followers;
@@ -1375,7 +1375,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       r = await go(Object.assign({ after: null }, own)); check('...and when they can\'t be read, it waits', [r.row.status, r.writes.length], ['waiting', 0]);
       r = await go({ prop: {}, task: { name: 'Take photos', followers: [{ gid: '9' }] }, after: null }); check('...a person\'s press still goes', said(r), ['done', null, 1]);
       r = await go({ prop: {}, task: { name: 'Take photos', followers: [{ gid: '9' }] }, after: many(51), count: '{"day":"2026-12-28","n":7}' }); check('a press that could tell 51: refused before anything is sent, and the day has it back', [r.row.status, r.writes.length, r.n], ['failed', 0, 7]); }
-    // a step of the listing's own checklist, that a person asked for (0085)
+    // a step of the listing's own checklist, that a person asked for (0087)
     r = await go({ prop: {}, task: { name: 'Take photos' } }); check('a listing\'s step: ticked, one write of `completed`', [said(r), r.writes], [['done', null, 1], [['/tasks/55', { data: { completed: true } }]]]);
     r = await go({ prop: {}, task: { name: 'Activate Listing', num_subtasks: 2 }, subs: [{ completed: true }, { completed: false }] }); check('a listing\'s step with a smaller one open: ticked, the page said so first', said(r), ['done', null, 1]);
     r = await go({ prop: {}, task: { name: 'Take photos', parent: { gid: '901' } } }); check('a listing\'s step that is under another task now: refused', said(r), ['failed', S.wrong, 0]);

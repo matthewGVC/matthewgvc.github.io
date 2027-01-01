@@ -136,8 +136,10 @@ check('steps: no schedule is no schedule', [P.marli.steps(null), P.matt.steps(nu
 check('seesStep: by name, or by its section', [P.marli.seesStep('Order checks'), P.marli.seesStep('Finish readiness check'), P.marli.seesStep('Close', 'Acquisition'), P.james.seesStep('Order checks')], [false, true, false, true]);
 check('devRows: an open land purchase is never an agent\'s next milestone; a closed one, and everyone else\'s, stay', (() => { const at = d => [d.next_milestone && d.next_milestone.key, Object.keys(d.milestones)];
   const open = { next_milestone: { key: 'landClosed' }, milestones: { agreement: { done: true }, landClosed: { on: '2027-01-05' } } }, shut = { next_milestone: { key: 'permits' }, milestones: { landClosed: { done: true } } };
+  check('the land purchase is never named to an agent, and is to ops', [P.marli.seesMilestone('landClosed'), P.marli.seesMilestone('permits'), P.james.seesMilestone('landClosed')], [false, true, true]);
   return [at(P.marli.devRows([open])[0]), at(P.marli.devRows([shut])[0]), at(P.james.devRows([open])[0])]; })(), [[null, ['agreement']], ['permits', ['landClosed']], ['landClosed', ['agreement', 'landClosed']]]);
 check('devRows: how many steps are done is never on an agent\'s row (land steps are in it); it stays for everyone else', [P.marli, P.james].map(w => !!w.devRows([{ id: 'd', overview: { steps: { done: 1, total: 2 } } }])[0].overview.steps), [false, true]);
+check('devRows: a step marked as under a hidden one is left off an agent\'s row, and stays for everyone else', [P.marli, P.james].map(w => w.devRows([{ id: 'd', overview: { open: [{ label: 'File the paperwork', land: true }, { label: 'Framing' }] } }])[0].overview.open.length), [1, 2]);
 check('devRows: an agent\'s next step skips the land steps, everyone else\'s list is untouched', (() => { const rows = [{ id: 'd', overview: { units: 1, open: [{ label: 'Close', section: 'Purchase' }, { label: 'Order checks' }, { label: 'Frame roof' }] } }, { id: 'e' }];
   return [P.marli.devRows(rows).map(d => d.overview && d.overview.open.map(x => x.label)), P.marli.devRows(rows)[0].overview.units, P.james.devRows(rows)[0].overview.open.length, P.marli.devRows(null)]; })(), [[['Frame roof'], undefined], 1, 3, []]);
 check('devStates: a site lead has an empty list (null would mean every state)', P.tj.devStates, []);
@@ -248,7 +250,7 @@ const CAP_ROLES = {
   leadWarnings: ['owner', 'admin', 'marketing'], editLeads: ['owner'], openLeads: ['owner', 'admin', 'ops'],
   markStage: ['owner', 'admin', 'ops'], fixOwnErrors: ['ops'],
   fixInAsana: ['owner', 'admin', 'ops'], startDev: ['owner', 'admin', 'ops'], tickSteps: ['owner', 'admin', 'ops'], editDevFacts: ['owner', 'admin', 'ops'],
-  readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
+  readClientDeals: ['team'], readDeals: ['owner', 'admin', 'ops'], readTrack: ['owner', 'admin', 'marketing', 'ops', 'team'], marketingHome: ['marketing']
 };
 const ROLES = ['owner', 'admin', 'marketing', 'ops', 'team', 'shared', 'helper', 'site', 'nonsense', null, undefined, ''];
 check('capabilities: the list is exactly the one the pages ask for', Object.keys(SEES.CAPS).sort(), Object.keys(CAP_ROLES).sort());

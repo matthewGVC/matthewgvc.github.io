@@ -26,18 +26,19 @@
 const fs = require('fs'), path = require('path');
 const D = require('../assets/js/dev-asks.js');
 const MAP = require('../assets/js/asana-map.js');
-const { readCount, writeCount, lastLook } = require('./asana-write.js');
-const NT = require('./notices.js');
+const ASANA = require('./asana-write.js'), { readCount, writeCount, lastLook } = ASANA;
+const NT = require('./notices.js'), OV = require('./dev-overview.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
 const MK = require('../assets/js/markets.js'), DA = require('../assets/js/dev-addresses.js');
 
 const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: ['NJ'], line: ['NJ', 'FL'], newline: ['NJ', 'FL'] };
 const OFF_FILE = 'dev-asks-off.json';
 const CAPS = { dates: 60, step: 20, new: 5 }, COUNTS = { dates: 'dates', line: 'dates', step: 'step', house: 'new', newline: 'new' };
-const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, LATE_MS = 10 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
+const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, LATE_MS = 10 * 60 * 1000, AGAIN_MS = 24 * 60 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
 const NEW_DEV = 'TJ New Dev', IMMINENT = 'Imminent';
 const FIELD_READ = 'custom_fields.gid,custom_fields.name,custom_fields.display_value,custom_fields.number_value,custom_fields.date_value';
 const SETTING_READ = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
+const CO = /\btco\b|substantial completion|certificate of occupancy|^co\b/i;   // as assets/js/asana-map.js reads one
 const STEP_READ = '?opt_fields=name,completed,start_on,due_on,due_at,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
 
 const S = D.SAY;
@@ -79,15 +80,22 @@ function createWriter(o) {
   /* why nothing was sent, in words the page knows */
   const whyUnsent = e => (e.say ? e : stop(refused(e) ? whyRefused(e) : D.MANY.test(e.said + D.NOTHING) ? e.said + D.NOTHING : e.said ? S.unsent : S.away));
 
-  /* the one write: the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
+  /* whoever asked may still ask: on the team today, with a role and a market that may (0073 asks the same when it is pressed; asana-write.js has the one rule) */
+  async function stillMay(a) {
+    let ok; try { ok = await ASANA.stillMay(db, { name: a.asked_by }, a.market); } catch (e) { throw stop(S.ours); }
+    if (!ok) throw stop(S.person);
+  }
+
+  /* the one write: who asked, the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
   async function send(a, request, was) {   // was: the title the task had, kept with the stamp so a restart or a lost answer still knows it
     const kind = COUNTS[a.kind], file = path.join(o.home, 'dev-asks-' + kind + '.json'), c = readCount(file, clock());
+    await stillMay(a);
     if (c.bad) throw stop(S.count);
     if (c.n >= CAPS[kind]) throw stop(S.cap);
     try { writeCount(file, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
     const back = () => { try { writeCount(file, { day: c.day, n: c.n }); } catch (e) { /* one of the day's is lost, no more */ } };
     try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
-    catch (e) { back(); throw stop(S.away); }
+    catch (e) { back(); throw stop(S.ours); }
     try { return await request(); }
     catch (e) { if (e && e.notSent) { back(); throw whyUnsent(e); } if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
   }
@@ -113,8 +121,9 @@ function createWriter(o) {
     if (t.num_subtasks > 0) throw stop(S.phase);
     if (t.due_at) throw stop(S.timed);
     const has = datesOf(t);
-    if (same(has, a.value)) return Object.assign({ moved: [], overlap: [] }, has);
-    if (!same(has, a.seen)) throw stop(S.changed, has);
+    const keep = now => keepSteps(a, [Object.assign({ gid: a.task_gid }, now)]);   // also when somebody else put it there: our copy was behind
+    if (same(has, a.value)) { await keep(has); return Object.assign({ moved: [], overlap: [] }, has); }
+    if (!same(has, a.seen)) { await keep(has); throw stop(S.changed, has); }
     if (t.resource_subtype === 'milestone' && a.value.start) throw stop(S.no);
     const before = await waitingOn(a.task_gid);
     const look = async () => {
@@ -128,7 +137,10 @@ function createWriter(o) {
     let now = answer && datesOf(answer);
     if (!now || !same(now, a.value)) {
       try { now = datesOf(await call('GET', at)); } catch (e) { throw stop(S.maybe); }
-      if (!same(now, a.value)) throw stop(!same(now, has) && !answer ? S.changed : answer ? S.unsaved : S.maybe, now);   // no answer, and not there yet: it may still land
+      if (!same(now, a.value)) {
+        if (!answer) await keep(now);
+        throw stop(answer ? S.unsaved : S.maybe, now);   // no answer: it may still land, or have landed and been changed since
+      }
     }
     // the write is confirmed: what follows only adds to the answer, so nothing here may fail it
     const out = Object.assign({ moved: [], overlap: [] }, now);
@@ -141,10 +153,31 @@ function createWriter(o) {
         if (due && (x.start || x.due) && (x.start || x.due) < due) out.overlap.push({ gid: x.gid, name: x.name });
       }
     } catch (e) { out.unread = true; }
+    await keepSteps(a, [Object.assign({ gid: a.task_gid }, now)].concat(out.moved));
     return out;
   }
 
+  /* what Asana has confirmed goes on the kept schedule and its open work at once, so New Dev, the Overview and the site lead's page don't show the old day
+     until the next read (about half an hour). Nothing here may fail the ask: that read puts it right */
+  async function keepSteps(a, days, step) {
+    for (let i = 0; i < 2; i++) try {
+      const d = (await db.select('dev_projects', { id: a.dev_project_id }, 'id,schedule,overview,version', { limit: 1 }))[0], tasks = d && d.schedule && d.schedule.tasks;
+      if (!Array.isArray(tasks)) return;
+      const on = new Map(days.map(x => [String(x.gid), x]));
+      const next = tasks.map(t => { const x = t && on.get(String(t.gid)); return x ? Object.assign({}, t, { startOn: x.start || null, dueOn: x.due || null }) : t; });
+      if (step && !next.some(t => t && String(t.gid) === String(step.gid))) next.push(step);
+      const schedule = Object.assign({}, d.schedule, { tasks: next });
+      // the completion date New Dev and the Overview show is the open certificate of occupancy's own day. With more than one open step of such a name, the next read says which counts
+      const due = t => (t.dueOn ? String(t.dueOn).slice(0, 10) : null), ahead = (d.overview || {}).asanaOpen, cos = tasks.filter(t => t && !t.completed && CO.test(String(t.name || '').trim())), co = ahead && 'tco' in ahead && cos.length === 1 && on.has(String(cos[0].gid)) && due(cos[0]) === ahead.tco && cos[0];
+      const overview = Object.assign({}, d.overview || {}, { open: OV.openOf(schedule), steps: OV.stepsOf(schedule), askedAt: iso() }, co ? { asanaOpen: Object.assign({}, ahead, { tco: on.get(String(co.gid)).due || null }) } : {});   // askedAt: a read that began before this leaves it alone (asana/apply.js)
+      await db.update('dev_projects', { id: d.id }, { schedule, overview }, { version: d.version });
+      return;
+    } catch (e) { if (e.name !== 'ConflictError' || i) { log('dev asks: the kept schedule waits for the next read: ' + e.message); return; } }
+  }
+
   /* ---------- a new step ---------- */
+  /* a step that is in Asana and may not be in our copy yet */
+  const keepNew = (a, v, gid, on) => keepSteps(a, [], { gid: String(gid), name: v.name, section: v.parentGid ? null : v.section, parentGid: v.parentGid ? String(v.parentGid) : null, startOn: on.start || null, dueOn: on.due || null, completed: false, completedAt: null, milestone: false, deps: [], link: null });
   const placeKey = v => (v.parentGid ? 'p:' + v.parentGid : 's:' + v.section);
   async function placeOf(d, v) {
     if (v.parentGid) {
@@ -164,18 +197,23 @@ function createWriter(o) {
     const d = await devOf(a), v = a.value, place = await placeOf(d, v), there = await named(place, v.name);
     // an earlier ask for it whose answer never came, wherever that one was to go
     const lost = (await db.select('dev_asks', { kind: 'step', dev_project_id: a.dev_project_id, status: 'failed', error: S.maybeAdded }, 'id,value,label,sent_at', { order: 'asked_at.desc', limit: OPEN_CAP })).filter(x => x.sent_at && D.sameName(x.label, v.name));
+    // one that an ask has been told of since isn't lost any more: the same name asked for somewhere else is another step
+    const told = lost.length ? new Set((await db.select('dev_asks', { kind: 'step', dev_project_id: a.dev_project_id, status: 'done' }, 'id,result', { order: 'asked_at.desc', limit: OPEN_CAP })).map(x => String((x.result || {}).gid || ''))) : null;
     for (const x of lost) {
       let rows = there;
+      if (placeKey(x.value) !== placeKey(v) && !(clock() - Date.parse(x.sent_at) < AGAIN_MS)) continue;   // a day later, the same name somewhere else is another step
       if (placeKey(x.value) !== placeKey(v)) { try { rows = await named(await placeOf(d, x.value), v.name); } catch (e) { if (e.say === S.wrong || e.say === S.noPlace || e.status === 404) continue; throw e; } }
-      const hit = madeSince(rows, x.sent_at);
+      const hit = madeSince(rows, x.sent_at).filter(t => placeKey(x.value) === placeKey(v) || !told.has(String(t.gid)));
+      if (hit.length && !hit[0].completed) await keepNew(a, x.value, hit[0].gid, datesOf(hit[0]));
       if (hit.length) return Object.assign(added(hit[0], true), same(datesOf(hit[0]), v) ? {} : { otherDates: true });   // it has the last try's dates, not this one's
     }
     if (there.length) throw stop(S.there);
     const data = Object.assign({ name: v.name }, place.body, v.due ? { due_on: v.due } : {}, v.start ? { start_on: v.start } : {});
     const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if ((await named(place, v.name)).length) throw stop(S.there); }));
-    if (t && t.gid) return added(t);
+    const keep = t => keepNew(a, v, t.gid, v);
+    if (t && t.gid) { await keep(t); return added(t); }
     let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { late = []; }
-    if (late.length) return added(late[0]);
+    if (late.length) { await keep(late[0]); return added(late[0]); }
     throw stop(S.maybeAdded);
   }
 
@@ -249,6 +287,11 @@ function createWriter(o) {
     ((d.facts || {}).pipeline || []).forEach(x => { if (x && x.gid) put(x.gid, x.lot); });
     Object.keys(PL.LINKS).forEach(g => { if (PL.LINKS[g].slug === d.slug) put(g, PL.LINKS[g].lot); });
     (await db.select('dev_pipeline', { dev_project_id: d.id }, 'asana_gid,lot,gone_at', { limit: OPEN_CAP })).forEach(x => { if (!x.gone_at) put(x.asana_gid, x.lot); });
+    // a line deleted in Asana is no line: marked gone here and not there any more, both (one that only left the pipeline still counts)
+    for (const g of Array.from(lines.keys())) {
+      const k = (await db.select('dev_pipeline', { asana_gid: g }, 'gone_at', { limit: 1 }))[0];
+      if (k && k.gone_at) try { await call('GET', '/tasks/' + enc(g) + '?opt_fields=name'); } catch (e) { if (e.status !== 404) throw e; lines.delete(g); }
+    }
     const all = Array.from(lines.keys());
     if (v.lot === null || v.lot === undefined) { if (all.length > 1) throw stop(S.unclear); return all[0] || null; }
     if (all.some(g => !lines.get(g))) throw stop(S.unclear);
@@ -400,18 +443,20 @@ function createWriter(o) {
 
   /* ---------- a row this copy isn't working: read Asana, never send ---------- */
   async function settle(a) {
-    if (!a.sent_at) return failed(a, S.away);
+    if (!a.sent_at) return failed(a, S.cut);
     if (a.kind === 'dates') {
       const now = datesOf(await call('GET', '/tasks/' + enc(a.task_gid) + STEP_READ));
+      await keepSteps(a, [Object.assign({ gid: a.task_gid }, now)]);
       if (same(now, a.value)) {   // what Asana moved with it can't be known now; what overlaps can
         let next = null; try { next = await waitingOn(a.task_gid); } catch (e) { /* said below */ }
         return done(a, Object.assign({ moved: [], overlap: now.due ? (next || []).filter(x => (x.start || x.due) && (x.start || x.due) < now.due).map(x => ({ gid: x.gid, name: x.name })) : [] }, !next || next.length ? { unread: true } : {}, now));
       }
-      return failed(a, same(now, a.seen) ? S.maybe : S.changed, now);   // sent, and no answer was heard: never "not saved"
+      return failed(a, S.maybe, now);   // sent, and no answer was heard: never "not saved", nor "nothing was changed" when a teammate has moved it since
     }
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);
-      return hit.length ? done(a, added(hit[0])) : failed(a, S.maybeAdded);
+      if (hit.length && !hit[0].completed) await keepNew(a, a.value, hit[0].gid, datesOf(hit[0]));
+      return hit.length ? done(a, added(hit[0], hit[0].completed)) : failed(a, S.maybeAdded);   // found: the page doesn't draw a finished one as open
     }
     if (a.kind === 'line') {
       const t = await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ), now = lineOf(t);

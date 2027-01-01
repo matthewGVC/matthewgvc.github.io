@@ -42,6 +42,7 @@
     phase: 'the step has smaller steps under it now. Change it in Asana',
     timed: 'the step has a time of day in Asana. Change it there',
     changed: 'Asana has something newer. Nothing was changed',
+    person: 'whoever asked can\'t change this market now. Nothing was changed',
     there: 'it is in Asana already. Nothing was added',
     long: 'Asana\'s list is too long to check. Nothing was changed. Ask Matt',
     left: 'its pipeline line is in Closed or Graveyard. Nothing was changed. Move the line first if this house is going ahead',
@@ -58,6 +59,8 @@
     no: 'Asana did not accept it. Nothing was changed',
     busy: 'Asana is busy. Nothing was changed. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Nothing was changed. Try again',
+    ours: 'the workspace\'s own records couldn\'t be reached, so it wasn\'t sent. Nothing was changed. Try again',
+    cut: 'it was interrupted before it was sent. Nothing was changed. Try again',
     unsent: 'it couldn\'t be sent. Nothing was changed. Tell Matt',
     unsaved: 'Asana did not save it. Try again',
     maybe: 'Asana did not answer. Check Asana',
@@ -71,7 +74,7 @@
     'switched off': 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.',
     'not this': 'This can\'t be changed from here. Change it in Asana.',
     'bad value': 'Asana can\'t take that. Check what you typed.',
-    'busy': 'This is on its way to Asana already.',
+    'busy': 'Another change to this is on its way to Asana, so yours wasn\'t sent. Try again once it\'s there.',
     'too many': 'That is a lot of changes in an hour. Try again later, or use Asana.'
   };
 

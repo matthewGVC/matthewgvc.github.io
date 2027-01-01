@@ -116,7 +116,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   await t.ctx.close();
   // the page's own refusal, whatever the frame around it lets through
   t = await open(browser, { who: AGENT });
-  check('the page refuses by itself too', await t.page.evaluate(() => { document.querySelector('main').hidden = false; return [document.getElementById('dsForm').hidden, document.getElementById('gate').innerText.replace(/\s+/g, ' ').trim()]; }), [true, 'This page isn’t open to you Starting a development is for the owner, admins and ops managers.']);
+  check('the page refuses by itself too', await t.page.evaluate(() => { document.querySelector('main').hidden = false; return [document.getElementById('dsForm').hidden, document.getElementById('gate').innerText.replace(/\s+/g, ' ').trim()]; }), [true, 'This page isn’t open to you Starting a development is for the owner, admins and the ops managers in New Jersey and Florida.']);
   await t.ctx.close();
 
   /* ---------- the way in ---------- */
@@ -125,6 +125,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   if (SHOTS) await shot(t, '00-new-dev-board');
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/', who: JON, sw: 'on:NJ' });
+  check('the link sits under its name, never beside it', await t.page.$$eval('.nd-pl .nd-go', x => x.length > 0 && x.every(a => a.getBoundingClientRect().top >= a.closest('.nd-pl-name').querySelector('span').getBoundingClientRect().bottom - 1)), true);
   check('only where it is switched on', await t.page.$$eval('.nd-go', x => x.map(a => a.getAttribute('href')).sort()), ['../start-development/?line=7701', '../start-development/?line=7702', '../start-development/?line=7703']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/', swAt: ago(16 * 60000) });
@@ -197,7 +198,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   t.asks[0].status = 'working'; t.asks[0].step = 'folder'; await p.waitForTimeout(300);
   check('it moves by itself', await p.$$eval('.ds-steps li', x => x.map(e => e.dataset.state)), ['done', 'doing', 'later']);
   Object.assign(t.asks[0], { status: 'done', dev_project_id: 'x' }); await p.waitForTimeout(300);
-  check('done, no date, two houses', [await text(p, '#dsAsk'), await p.$eval('#dsAsk a.b', a => a.getAttribute('href'))], ['30 Sample Ln is ready Its Asana project waits. Make it from its page when the schedule is ready. Add the two houses to TJ New Dev in Asana, as “30 Sample Ln - 1” and “30 Sample Ln - 2”. They join this page by themselves. Open its page', '../job/?dev=12-sample-st']);
+  check('done, no date, two houses', [await text(p, '#dsAsk'), await p.$eval('#dsAsk a.b', a => a.getAttribute('href'))], ['30 Sample Ln is ready Its Asana project waits. Make it from its page when the schedule is ready. Then make each house’s task in TJ New Dev, from the development’s page. Open its page', '../job/?dev=12-sample-st']);
   check('no page errors after all of it', t.errors, []);
   await t.ctx.close();
 
@@ -208,7 +209,10 @@ const FINE = { wide: false, small: [], narrow: [] };
   await t.page.fill('#dsAddress', '');
   await shot(t, '08-form-from-a-line'); await t.ctx.close();
   t = await open(browser, { q: '?line=7705' }); check('a line in Graveyard says so', await text(t.page, '.ds-from'), 'From the pipeline: 90 Sample Rd, in Graveyard Not this one'); await t.ctx.close();
-  t = await open(browser, { q: '?line=7701', who: KARL });
+  t = await open(browser, { q: '?line=7799' }); check('a link to a line that is gone or has started: said, over an empty form', [await text(t.page, '.ds-from'), await t.page.$eval('#dsAddress', e => e.value)], ['That pipeline line can’t be used here. It may have a development already, or have left the pipeline. Look at New Dev before you start it again.', '']); await t.ctx.close();
+  t = await open(browser, { q: '?line=7799' }); await t.page.fill('#dsAddress', '30 Sample Ln'); await settle(t.page); await t.page.click('[data-line="7701"]'); const picked = await text(t.page, '.ds-from'); await t.page.click('#dsDrop'); check('...and it is over once another line is picked, also when that one is let go', [/^From the pipeline: 30 Sample Ln/.test(picked), await t.page.$$eval('.ds-from', e => e.length)], [true, 0]); await t.ctx.close();
+  t = await open(browser); check('no line asked for: nothing said about one', await t.page.$$eval('.ds-from', e => e.length), 0); await t.ctx.close();
+  t = await open(browser, { q: '?line=7701', who: KARL }); check('a line of another market says which', await text(t.page, '.ds-from'), 'That pipeline line is in New Jersey. You can’t start a development there.');
   check('a line of a market that isn\'t Karl\'s fills in nothing', await t.page.$eval('#dsAddress', e => e.value), '');
   await t.ctx.close();
   t = await open(browser, { refuse: [409, 'duplicate key'], asks: [ask({ id: 'z', address: '12 sample st', status: 'working', step: 'check' })] });
@@ -236,6 +240,8 @@ const FINE = { wide: false, small: [], narrow: [] };
       'start date out of range': 'Pick a start day no more than two years back or five years ahead.',
       'another ask is open': 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
       'something else': 'It could not be sent. Try again in a minute.' });
+    const lostSay = await t.page.evaluate(async () => { const was = GVC_PROPS.call, out = []; for (const e of [new TypeError('Failed to fetch'), Object.assign(new Error('x'), { status: 502 }), Object.assign(new Error('You were signed out. Sign in again.'), { signIn: true })]) { GVC_PROPS.call = () => Promise.reject(e); out.push(await GVC_DEV_ASK.sendProject({ id: 'x', market: 'NJ', label: 'X' }, '2027-02-01').then(() => null, y => y.message)); } GVC_PROPS.call = was; return out; });
+    check('no answer heard is never "not sent"; signed out is', lostSay, ['No answer came back, so it may have been sent. Reload the page to see.', 'No answer came back, so it may have been sent. Reload the page to see.', 'You were signed out. Sign in again.']);
     await t.ctx.close();
   }
 
@@ -269,8 +275,8 @@ const FINE = { wide: false, small: [], narrow: [] };
   const states = [
     ['11-working', ask({ status: 'working', step: 'folder', start_on: '2027-03-01' }), {}, '12 Sample St You can leave this page. Its page Made Its folder Being made Its Asana project Next'],
     ['12-asana-slow', ask({ status: 'working', step: 'making', start_on: '2027-03-01', sent_at: ago(4 * 60000) }), {}, '12 Sample St Asana is still making the project. This can take a while. You can leave this page. Its page Made Its folder Made Its Asana project Being made'],
-    ['13-done', ask({ status: 'done', step: 'making', start_on: '2027-03-01', project_gid: '1', dev_project_id: 'x' }), {}, '12 Sample St is ready Add it to Single Family Homes in Asana. Add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
-    ['14-done-no-date', ask({ status: 'done', step: 'folder', dev_project_id: 'x' }), {}, '12 Sample St is ready Its Asana project waits. Make it from its page when the schedule is ready. Add the house to TJ New Dev in Asana. It joins this page by itself. Open its page'],
+    ['13-done', ask({ status: 'done', step: 'making', start_on: '2027-03-01', project_gid: '1', dev_project_id: 'x' }), {}, '12 Sample St is ready Add it to Single Family Homes in Asana. Then make the house’s task in TJ New Dev, from the development’s page. Open its page'],
+    ['14-done-no-date', ask({ status: 'done', step: 'folder', dev_project_id: 'x' }), {}, '12 Sample St is ready Its Asana project waits. Make it from its page when the schedule is ready. Then make the house’s task in TJ New Dev, from the development’s page. Open its page'],
     ['15-refused', ask({ status: 'failed', step: 'ready', start_on: '2027-03-01', sent_at: ago(60000), message: R.refusedBy[403] }), {}, '12 Sample St Asana refused, so no project was made. Asana doesn’t let this account use the template. Ask Matt. Its page Made Its folder Made Its Asana project Not made Try again Put this away'],
     ['16-stopped', stopped(), {}, '12 Sample St Nothing was sent to Asana. Google Drive isn’t there, so its folder wasn’t made. Try again later. Its page Made Its folder Not made Its Asana project Not made Try again Put this away'],
     ['17-cap', ask({ status: 'failed', step: 'check', start_on: '2027-03-01', message: R.cap }), {}, '12 Sample St Nothing was sent to Asana. Three projects were made today, which is the limit. Try again tomorrow. Its page Not made Its folder Not made Its Asana project Not made Try again Put this away'],

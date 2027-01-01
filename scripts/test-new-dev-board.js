@@ -51,7 +51,7 @@ const DEVS = [
   { id: 'd4', slug: 'union', label: '304 Test St', market: 'NJ', status: 'active', version: 1, folder_state: 'linked', facts: { kind: 'sfh' }, milestones: {}, overview: {} },
   { id: 'd5', slug: 'south', label: '308 Test St', market: 'NJ', status: 'finished', version: 1, folder_state: 'unlinked', facts: { kind: 'sfh' },
     milestones: { landClosed: done(), closedOut: done('2026-08-01') }, overview: {} },
-  { id: 'd6', slug: 'amalfi', label: 'Amalfi Test', market: 'NJ', status: 'dormant', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: {} },
+  { id: 'd6', slug: 'amalfi', label: 'Amalfi Test', market: 'NJ', status: 'dormant', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: { open: [{ on: dayOff(-20), label: 'Permits' }, { on: dayOff(-10), label: 'Plans' }] } },
   { id: 'd7', slug: 'westwood', label: 'Westwood Test', market: 'NJ', status: 'active', archived_at: '2026-06-01T00:00:00Z', version: 1, folder_state: 'linked', facts: {}, milestones: {}, overview: {} }
 ];
 const mon = d => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4);
@@ -124,6 +124,21 @@ const rowOf = (page, slug) => page.evaluate(s => {
 (async () => {
   const browser = await chromium.launch();
   try {
+    /* ---------- steps with no phase to sit under: never "no steps", and a late one is never hidden ---------- */
+    {
+      const late = { open: [{ label: 'Punch list', on: dayOff(-5) }, { label: 'Final clean', on: dayOff(9) }], steps: { done: 3, total: 9 } }, D0 = { market: 'NJ', status: 'active', version: 1, folder_state: 'linked', match: { list: [], dismissed: {} } };
+      const devs = [Object.assign({ id: 'z1', slug: 'bare', label: '1 Bare St', facts: { kind: 'sfh' }, milestones: {}, overview: late }, D0), Object.assign({ id: 'z2', slug: 'built', label: '2 Built St', facts: { kind: 'sfh' }, milestones: { landClosed: done(), groundbreaking: done(), tco: done() }, overview: late }, D0),
+        Object.assign({ id: 'z3', slug: 'none', label: '3 None St', facts: { kind: 'sfh' }, milestones: {}, overview: {} }, D0)];
+      let z = await open(browser, { devs, houses: [] }); await z.page.waitForFunction(() => window.__ndOut);
+      const at = s => z.page.evaluate(x => { const li = document.querySelector('.nd-row[data-slug="' + x + '"]'); return [[...li.querySelectorAll('.nd-step')].map(e => e.textContent.indexOf('Punch list') === 0 && /overdue/.test(e.textContent)), /No phase set yet/.test(li.textContent), /3 of 9 steps done/.test(li.textContent)]; }, s);
+      check('no phase started, steps entered: the late one shows, once', await at('bare'), [[true], false, true]);
+      check('the certificate is in and a step is late: it shows, once', await at('built'), [[true], false, true]);
+      check('no steps at all: says so', await at('none'), [[], true, false]);
+      if (process.env.SHOTS) await z.page.screenshot({ path: require('path').join(process.env.SHOTS, 'board-steps.png'), fullPage: true }); check('no page errors', z.errs, []); await z.ctx.close();
+      z = await open(browser, { devs, houses: [], phone: true }); await z.page.waitForFunction(() => window.__ndOut);
+      check('a phone says a step is overdue in words', await z.page.evaluate(() => [...document.querySelectorAll('.pj-d.late')].every(e => /^Punch list, overdue since /.test(e.textContent)) && document.querySelectorAll('.pj-d.late').length), 2);
+      if (process.env.SHOTS) await z.page.screenshot({ path: require('path').join(process.env.SHOTS, 'board-steps-phone.png'), fullPage: true }); await z.ctx.close();
+    }
     /* ---------- the owner, skeleton first ---------- */
     let o = await open(browser, { hold: true });
     await o.page.waitForSelector('#ndList .skel');
@@ -168,6 +183,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('no units: says so', union.units, 'Units not set');
 
     const south = await rowOf(p, 'south');
+    check('paused or finished: nothing is called late', await p.evaluate(() => [...document.querySelectorAll('[data-group="paused"] .nd-row, [data-group="finished"] .nd-row')].filter(r => /overdue|steps late/.test(r.textContent)).map(r => r.dataset.slug)), []);
     check('308 South: finished (in its state, folded), and Done', [south.state, south.group, south.segs[5]], ['NJ', 'finished', 'done']);
 
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);
@@ -409,7 +425,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('phone: the headline, the board\'s own search and filters step aside', ph.hidden, [false, false, false, false]);
     check('phone: every row has its photo or its tile, its phase and what is left', [ph.pics, /selling/.test(units), /left/.test(units)], [true, true, true]);
     check('phone: a row says its completion, and the pipeline\'s own word for it', [/Completion Q4 2027/.test(units), await o.page.evaluate(() => [...document.querySelectorAll('.nd .rs small')].some(x => /date has passed/.test(x.textContent)) || !document.querySelector('.nd [data-slug="fair"]')), await o.page.evaluate(() => { const w = [...document.querySelectorAll('.nd .rss .rs small')].map(x => x.textContent); return w.some(x => x === 'Active') ; })], [true, true, false]);
-    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, due \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
+    check('phone: late first, said in words', [ph.late.length > 0, ph.late.every(x => /, overdue since \d+ \w+/.test(x)), await o.page.evaluate(() => !!document.querySelector('.nd .rss > li:first-child .pj-d.late'))], [true, true, true]);
     if (process.env.SHOTS) await o.page.screenshot({ path: process.env.SHOTS + '/new-dev-board-phone.png', fullPage: true });
     check('phone: no sideways scroll', ph.wide, false);
     await o.page.click('#ndTabs button[data-v="pipe"]');
@@ -461,6 +477,9 @@ const rowOf = (page, slug) => page.evaluate(s => {
       await h.ctx.close();
       h = await at({ member: { name: 'Marli Silver', initials: 'MS', role: 'team', markets: ['NJ'] } });
       check('homes: an agent, who lists no sold home, keeps that development; a listed one still moves', [(await slugs(h.page)).sort(), (await listedOf(h.page)).map(x => x[0])], [['304-union-ln', '405-old-bridge-rd', '610-agnes'], ['Now a listing: 619 Bradley Ave']]);
+      await h.ctx.close();
+      h = await at({ member: { name: 'Marli Silver', initials: 'MS', role: 'team', markets: ['NJ'] }, houses: houses.map(x => x.id === 'b1' || x.id === 'o2' ? Object.assign({}, x, { stage: 'Sold' }) : x) });
+      check('homes: an agent, once every home is sold: it is off their board, not drawn as still being built', [(await slugs(h.page)).sort(), (await listedOf(h.page)).map(x => x[0]), h.errs], [['304-union-ln', '610-agnes'], [], []]);
       await h.ctx.close();
       h = await at({ member: { name: 'Ayuen Gai', initials: 'AG', role: 'ops', markets: ['NYC'] } });
       check('homes: an ops manager elsewhere sees the same as the owner', [(await slugs(h.page)).sort(), (await listedOf(h.page)).length], [['304-union-ln', '610-agnes'], 1]);

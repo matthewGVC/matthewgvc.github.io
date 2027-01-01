@@ -154,7 +154,7 @@ function keepSubtask(raw) {
     assignee: nm(raw.assignee),
     parentGid: gidOf(raw.parent),
     under: +raw.num_subtasks || 0,
-    fixed: raw.resource_subtype === 'approval' ? 'approval' : (raw.memberships || []).some(m => m && m.project) ? 'elsewhere' : null   // ticked in Asana only (0085): an approval, or a step that is also in a project, whose own rules a tick there starts
+    fixed: raw.resource_subtype === 'approval' ? 'approval' : (raw.memberships || []).some(m => m && m.project) ? 'elsewhere' : null   // ticked in Asana only (0087): an approval, or a step that is also in a project, whose own rules a tick there starts
   };
 }
 

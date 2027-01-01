@@ -445,6 +445,16 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     [rSF.devs.find(d => d.project.gid === DEV).schedule, rSF.warnings.some(x => /w2/.test(x))], [null, true]);
   await applyRun({ client: dbS, run: rSF, now: NOW });
   check('schedule: the last one is kept', dbS.T.dev_projects[0].schedule.tasks.length, 17);
+  {
+    // a date changed from the workspace while a read was under way (dev-asks.js stamps overview.askedAt): the older read leaves the dates alone, the next one writes them
+    const at = ms => new Date(new Date(NOW).getTime() + ms).toISOString(), ran = async askedAt => {
+      const row = dbS.T.dev_projects[0]; row.schedule = { tasks: [{ gid: 'w1', name: 'Newer', dueOn: '2027-03-09', completed: false }] }; row.next_milestone = { name: 'kept' }; row.overview = { open: [{ label: 'kept' }], asanaOpen: ['kept'], askedAt };
+      await applyRun({ client: dbS, run: await read(wS), now: NOW }); const r = dbS.T.dev_projects[0];
+      return [r.schedule.tasks.length, r.next_milestone.name === 'kept', r.overview.open.map(x => x.label).slice(0, 1), (r.overview.asanaOpen || [])[0] === 'kept', r.overview.askedAt === askedAt]; };
+    check('schedule: changed here since the read began: what it read is left out', await ran(at(20000)), [1, true, ['Newer'], true, true]);
+    const far = await ran(at(86400000)); check('schedule: a stamp a day ahead, from a PC whose clock was wrong: Asana\'s is written', [far[0], far[1], far[3]], [17, false, false]);
+    const then = await ran(at(-60000)); check('schedule: changed before it began: Asana\'s is written', [then[0], then[1], then[3], then[4]], [17, false, false, true]);
+  }
   check('land row: the hint is logged on the development', db3.T.changes.some(c => c.dev_project_id === 'dev1' && c.source === 'Asana'), true);
   // a hint Matt turned down on the job page (asana_map.dismissed) stays down
   let db3b = fakeDb({ dev_projects: [Object.assign({}, DEVROW, { asana_project_gid: DEV, asana_map: { dismissed: { landClosed: ['9000000000211'] } } })], asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });

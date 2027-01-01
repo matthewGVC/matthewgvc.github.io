@@ -1,5 +1,5 @@
 -- ============================================================
--- 0078: a buyer's or a tenant's Asana task is for the owner, admins, ops and the desktop app (the number is a placeholder until it goes live)
+-- 0078: a buyer's or a tenant's Asana task is for the owner, admins, ops and the desktop app
 --
 --   Run AFTER 0077. Safe to run more than once. Back up first (node helper/backup.js). Way back: supabase/undo/0078_undo.sql
 --

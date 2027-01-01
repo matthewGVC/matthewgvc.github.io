@@ -11,7 +11,7 @@
    next. Grouped by STATE (New Jersey, Florida, New York, then "No state yet": order from GVC_MARKETS.devOrder, a person's own
    state first), and inside a state in a development's life order: under way (overdue, then next date), "In the pipeline" (lines
    from Jonathan's ND Pipeline the workspace has no development for: lighter rows, no job page), then folded Paused and Finished.
-   A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline carries the
+   A development with no milestones says "No phase set yet", never six empty bars. Every line fed by the pipeline carries the
    pipeline's own section word and the month it was last touched, in grey (assets/js/dev-pipeline.js does the grouping and the words);
    one sentence at the top says what the grey words are. A development with no town or homes of its own takes its line's.
    One the person may list but not open (an agent and a paused or finished one) is a name without a link.
@@ -58,27 +58,31 @@
   function devJob(row, j, today) {
     var M = global.GVC_DEVMS, ov = row.overview || {};
     // an optional step ("… (if applicable)") is never overdue and never what's next (as GVC_WS.devJob)
-    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\bif applicable\b/i.test(x.label); });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
+    // paused, finished or archived: nothing is late there, as the headline and the emails have it
+    var still = !!row.archived_at || !!j.status && j.status !== 'active';
     return Object.assign(j, {
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
       town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),
-      overdue: open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
+      overdue: still ? 0 : open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
       upcoming: ahead ? { label: String(ahead.label).trim(), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
     });
   }
 
   /* the six-segment lifeline; the current segment carries the next step */
   function lifeline(j) {
-    if (j.stageIdx < 0) return '<div class="nd-line nd-none">No steps entered yet</div>';
-    var segs = j.phases.map(function (p, i) {
+    var step = !j.next ? '' : '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
+    var count = j.work ? '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>' : '';
+    if (j.stageIdx < 0) return '<div class="nd-line nd-none">' + (step + count || 'No phase set yet') + '</div>';
+    var held = false, segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
-      if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
-      if (p.key === 'build' && j.work) note += '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>';
+      if (cur) { note = step; held = true; }
+      if (p.key === 'build') note += count;
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
       return '<li class="nd-seg ' + p.state + (cur ? ' cur' : '') + '"><i aria-hidden="true"></i><b>' + esc(p.name) + '</b><span class="sr">: ' + word + '</span>' + note + '</li>';
     }).join('');
-    return '<ol class="nd-line" aria-label="Phases">' + segs + '</ol>';
+    return '<ol class="nd-line" aria-label="Phases">' + segs + '</ol>' + (held || !step ? '' : '<div class="nd-after">' + step + '</div>');   // every phase it got to is done and a step is still open
   }
 
   function mount(host) {
@@ -134,9 +138,9 @@
       var mine = all.filter(S.inList), kept = W.onceEach(mine, jobs), byId = {};
       var over = function (l) { return l.stage === 'Sold' || l.stage === 'Rented'; };
       mine.forEach(function (j) { byId[j.id] = j; });
-      listed = jobs.filter(function (j) { return kept.indexOf(j) === -1; }).map(function (j) {
+      listed = jobs.filter(function (j) { return kept.indexOf(j) === -1 && j.homeRows.some(function (ids) { return ids.some(function (id) { return byId[id]; }); }); }).map(function (j) {
         // each home's own listing: the one for sale, else the last this person may list
-        var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); });
+        var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); }).filter(Boolean);
         // one home, or one still to sell: the name and the link are that home's
         var unsold = homes.filter(function (l) { return !over(l); }), one = homes.length === 1 ? homes[0] : unsold.length === 1 ? unsold[0] : null;
         return { id: j.id, market: j.market, town: j.town, name: one ? one.name : j.name, dev: j.name, href: one ? one.href : j.href, errors: fixN(j),
@@ -230,7 +234,7 @@
     function phoneRow(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
       var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
-      var when = n ? n.label + (n.on ? (n.overdue ? ', due ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && group === 'under' ? 'No steps entered yet' : '';
+      var when = n ? n.label + (n.on ? (n.overdue ? ', overdue since ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && !j.work && group === 'under' ? 'No phase set yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
       var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';
       var bad = S.syncs ? (W.syncOf(j) || []).filter(function (b) { return b.ok === false; }) : [];

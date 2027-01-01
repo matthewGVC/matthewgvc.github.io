@@ -4214,21 +4214,26 @@ const UNCONFIRMED = ['tvfake'];
     await home('tower-a', tower, 'Live', null, { unit: '205' }); await home('tower-b', tower, 'Prep', IN, { unit: '206' });
     await home('done-a', done, 'Live', 'Active'); await home('gone-a', gone, 'Live', 'Active', { gone: true }); await home('one-buy', one, 'Live', 'Active', { side: 'buy' });
     await home('blank-a', built, 'Prep', '');
+    const again = await dev('again', { homes: 2 }), idle = await dev('idle', { homes: 1 }, 'dormant'), block = await dev('block', { kind: 'multi' });
+    await home('again-a', again, 'Live', 'Active', { unit: 'House 1' }); await home('again-b', again, 'Rented', 'Complete', { unit: 'House 2' }); await home('again-c', again, 'Prep', TJ, { unit: 'House 2' });
+    await home('idle-a', idle, 'Prep', TJ); const bu = await home('block-a', block, 'Live', 'Active'); await home('block-b', block, 'Live', 'Active', { unit: '2' }); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [bu, block]);
     const lh = await home('loose-a', null, 'Prep', TJ); await db.query('update public.dev_projects set house_listing_id = $1 where id = $2', [lh, loose]);
     const read = async () => {
       const b = (await as('tv', `select public.tv_board('NJ') r`)).rows[0].r, jobs = WS.buildJobs({ properties: b.properties, pitches: b.pitches, devProjects: b.devProjects }, TODAY), m = REEL.model(b, jobs, TODAY), mine = l => l.filter(x => /^79/.test(x.name)).map(x => x.name.replace(/^79[ -]/, '')).sort();
       return { b, sent: b.properties.filter(p => /^79-/.test(p.slug)).map(p => p.slug.slice(3)).sort(), stages: m.stages.map(s => [s.name, mine(s.deals)]).filter(x => x[1].length), devs: mine(m.devs) };
     };
     const r = await read();
-    check('0079: sent: a home that is a listing now; not one still being built, a building\'s unit, a purchase, or one whose task is gone', r.sent, ['done-a', 'half-a', 'loose-a', 'lot-a', 'lot-b', 'one-a', 'part-a', 'part-b']);
-    check('0079: on the board each is in its stage, a sold one in none, one still being built in none', r.stages, [['Prep', ['half-a', 'one-a']], ['Live', ['done-a', 'lot-a', 'part-b']], ['In contract', ['lot-b']]]);
-    check('0079: and a development stays only while a house of it isn\'t a listing, so nothing shows twice', r.devs, ['built', 'gone', 'half', 'loose', 'tower']);
-    const sold = r.b.properties.find(p => p.slug === '79-part-a');
+    check('0079: sent: a house development\'s homes; not a building\'s unit, a purchase, one whose task is gone, or one being built on a development that isn\'t live', r.sent, ['again-a', 'again-b', 'again-c', 'blank-a', 'built-a', 'done-a', 'half-a', 'half-b', 'loose-a', 'lot-a', 'lot-b', 'one-a', 'part-a', 'part-b']);
+    check('0079: on the board each is in its stage, a sold one in none, one still being built in none', r.stages, [['Prep', ['half-a', 'one-a']], ['Live', ['again-a', 'done-a', 'lot-a', 'part-b']], ['In contract', ['lot-b']]]);
+    check('0079: and a development stays only while a house of it isn\'t a listing, so nothing shows twice', r.devs, ['again', 'block', 'built', 'gone', 'half', 'loose', 'tower']);
+    check('0079: the houses from before the form are workspace-data.js\'s own list', [...at('migrations', '0079').match(/d\.slug in \(([^)]*)\)/)[1].matchAll(/'([^']+)'/g)].map(x => x[1]).sort(), Object.keys(WS.HOMES).sort());
+    const sold = r.b.properties.find(p => p.slug === '79-part-a'), being = r.b.properties.find(p => p.slug === '79-half-b');
+    check('0079: so does one still being built', [being.core, being.de, being.milestones], [{ unit: 'House 2', address: '79 half-b' }, {}, {}]);
     check('0079: a sold home goes by name only, and a home gives no more of Asana than its section', [sold.core, sold.de, sold.milestones, r.b.properties.find(p => p.slug === '79-one-a').asana, JSON.stringify(r.b).includes('SECRET79')], [{ unit: 'House 1', address: '79 part-a' }, {}, {}, { section: IN }, false]);
     const src = async () => (await db.query(`select md5(prosrc) m from pg_proc where proname = 'tv_board'`)).rows[0].m, now = await src(), undo = at('undo', '0079');
-    await db.exec(at('migrations', '0079')); const again = await src(); await db.exec(undo); await db.exec(undo); const back = await src(), u = await read();
+    await db.exec(at('migrations', '0079')); const rerun = await src(); await db.exec(undo); await db.exec(undo); const back = await src(), u = await read();
     const s71 = at('migrations', '0071'); await db.exec(s71.slice(s71.indexOf('create or replace function public.tv_board'))); const ref = await src(); await db.exec(at('migrations', '0079'));
-    check('0079: run again it is the same; the undo, twice, is 0071\'s; the page still works with it; and it goes on again', [again === now, back === ref, u.sent, u.devs.includes('one'), await src() === now], [true, true, ['loose-a'], true, true]);
+    check('0079: run again it is the same; the undo, twice, is 0071\'s; the page still works with it; and it goes on again', [rerun === now, back === ref, u.sent, u.devs.includes('one'), await src() === now], [true, true, ['loose-a'], true, true]);
     await db.query(`update public.dev_projects set house_listing_id = null where slug like '79-%'`); await db.query(`delete from public.properties where slug like '79-%'`); await db.query(`delete from public.dev_projects where slug like '79-%'`);
   }
 

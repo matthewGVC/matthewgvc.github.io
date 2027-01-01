@@ -14,7 +14,8 @@ declare
   v_pitch jsonb;
   v_devs  jsonb;
   v_evs   jsonb;
-  v_homes uuid[];
+  v_listed uuid[];
+  v_named  uuid[];
 begin
   -- no null shortcut (unlike the may_* functions): nobody signed in is refused
   if auth.uid() is null
@@ -26,24 +27,26 @@ begin
     raise exception 'The market must be NYC, NJ or FL.' using errcode = '22023';
   end if;
 
-  -- 0079: the homes of a house development that are listings of their own now: on past Prep, or at Prep with their task out of TJ New Dev. A house
-  -- still being built stays with its development, and a building's units are never here (workspace-data.js, foldHomes, draws the same line)
-  select coalesce(array_agg(p.id), '{}') into v_homes
-    from public.properties p
-   where p.market = p_market and p.side is distinct from 'buy' and p.asana ->> 'gone' is null
-     and (p.stage in ('Live', 'Accepted offer', 'In contract', 'Sold', 'Rented')
-          or (p.stage = 'Prep' and btrim(coalesce(p.asana ->> 'section', '')) <> '' and p.asana ->> 'section' !~* 'TJ New Dev'))
-     and exists (select 1 from public.dev_projects d
-                  where (d.id = p.dev_project_id or d.house_listing_id = p.id)
-                    and (d.facts -> 'homes' in ('1'::jsonb, '2'::jsonb) or d.house_listing_id is not null
-                         or concat_ws(' ', p.core ->> 'unit', p.label) ~* '\mhouse\s+\d+\M'));
+  -- 0079: the homes of a house development, never a building's units (how many homes: its own facts, else the ones from before the form, HOMES in
+  -- assets/js/workspace-data.js). v_listed: a listing of its own now, on past Prep or at Prep with its task out of TJ New Dev. v_named: sold, or
+  -- still being built on a live development: sent by name only, to tell the page which houses are done and which aren't. The page's foldHomes decides
+  select coalesce(array_agg(h.id) filter (where h.listed), '{}'), coalesce(array_agg(h.id) filter (where not h.listed and (h.done or h.live)), '{}')
+    into v_listed, v_named
+    from (select p.id, p.stage in ('Sold', 'Rented') as done, d.archived_at is null and d.status = 'active' as live,
+                 p.stage in ('Live', 'Accepted offer', 'In contract')
+                   or (p.stage = 'Prep' and btrim(coalesce(p.asana ->> 'section', '')) <> '' and p.asana ->> 'section' !~* 'TJ New Dev') as listed
+            from public.properties p
+            join public.dev_projects d on d.id = p.dev_project_id or (p.dev_project_id is null and d.house_listing_id = p.id)
+           where p.market = p_market and p.side is distinct from 'buy' and p.asana ->> 'gone' is null
+             and p.stage in ('Prep', 'Live', 'Accepted offer', 'In contract', 'Sold', 'Rented')
+             and (d.facts -> 'homes' in ('1'::jsonb, '2'::jsonb)
+                  or d.slug in ('304-union-ln', '405-old-bridge-rd', '315-foreman-ave', '308-south-st', '366-north-3rd-street', '401-brown-st', '610-agnes', '619-bradley', '806-riverview-drive'))) h;
 
-  -- the listings and Pitch-stage leads of the state: not our own purchases, never a building's units. A sold home of a house development is sent by
-  -- name only: it is not drawn, but it tells the page its house is done
+  -- the listings and Pitch-stage leads of the state: not our own purchases, never a building's units
   select coalesce(jsonb_agg(jsonb_build_object(
       'id', p.id, 'slug', p.slug, 'label', p.label, 'kind', p.kind, 'market', p.market, 'stage', p.stage,
       'side', p.side, 'dev_project_id', p.dev_project_id, 'place_id', p.place_id, 'asana_gid', p.asana_gid,
-      'match', null, 'scan', null, 'drive_folder', null, 'folder_state', null, 'asana', case when p.id = any (v_homes) then jsonb_build_object('section', p.asana ->> 'section') end, 'de_listing_id', null,
+      'match', null, 'scan', null, 'drive_folder', null, 'folder_state', null, 'asana', case when p.id = any (v_listed || v_named) then jsonb_build_object('section', p.asana ->> 'section') end, 'de_listing_id', null,
       'core', jsonb_strip_nulls(jsonb_build_object(
         'address', public.tv_scalar(p.core -> 'address'), 'unit', public.tv_scalar(p.core -> 'unit'),
         'city', public.tv_scalar(p.core -> 'city'), 'town', public.tv_scalar(p.core -> 'town'),
@@ -61,14 +64,14 @@ begin
         select coalesce(jsonb_object_agg(k, public.tv_date(p.milestones -> k)), '{}'::jsonb)
           from unnest(array['pitchedOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn']) as k
          where public.tv_date(p.milestones -> k) is not null)
-    ) || case when p.stage in ('Sold', 'Rented') then jsonb_build_object('de', '{}'::jsonb, 'milestones', '{}'::jsonb, 'core', jsonb_strip_nulls(jsonb_build_object(
+    ) || case when p.id = any (v_named) then jsonb_build_object('de', '{}'::jsonb, 'milestones', '{}'::jsonb, 'core', jsonb_strip_nulls(jsonb_build_object(
            'address', public.tv_scalar(p.core -> 'address'), 'unit', public.tv_scalar(p.core -> 'unit')))) else '{}'::jsonb end
       order by p.label, p.id), '[]'::jsonb)
     into v_props
     from public.properties p
    where p.market = p_market
      and p.side is distinct from 'buy'
-     and ((p.stage in ('Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract') and p.dev_project_id is null) or p.id = any (v_homes))
+     and ((p.stage in ('Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract') and p.dev_project_id is null) or p.id = any (v_listed || v_named))
      -- 0037: the sync-test listing ("1 Test St - 1A") is never on the office board
      and p.label not ilike '1 Test St%';
 
@@ -122,7 +125,7 @@ begin
    where p.market = p_market
      and p.stage in ('Pitch', 'Prep', 'Live', 'Accepted offer', 'In contract')
      and p.side is distinct from 'buy'
-     and (p.dev_project_id is null or p.id = any (v_homes))
+     and ((p.dev_project_id is null and p.id <> all (v_named)) or p.id = any (v_listed))
      and p.label not ilike '1 Test St%'
      and e.kind = 'open_house'
      and not e.cancelled

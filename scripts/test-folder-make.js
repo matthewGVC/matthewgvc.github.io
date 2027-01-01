@@ -127,7 +127,7 @@ function fakeDb(T, o) {
 
 const baseTables = () => ({ members: [{ user_id: 'u-ops', active: true, role: 'ops', market: 'NYC', markets: ['NYC', 'NJ', 'FL'] }], folder_requests: [], properties: [], places: [], buildings: [], changes: [] });
 let reqN = 0;
-const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null, asked_by: 'u-ops' }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
+const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: new Date(Date.now() - 60000 + reqN).toISOString(), type: 'resale', unit: null, town: null, property_id: null, asked_by: 'u-ops' }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
 
 function maker(root, T, o) {
   o = o || {};
@@ -195,6 +195,22 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables();
     const r = await run(root, T, { market: 'FL', address: '9 Palm Way', unit: '2B' });
     check('FL resale', [r.req.status, r.req.result && r.req.result.path], ['done', FLR + '/9 Palm Way - 2B']);
+    for (const name of ['9 Palm Way 2B', '9 Palm Way #2B', '9 Palm Way Unit 2B', '9 Palm Way-2B']) {
+      const root2 = drive(), T2 = baseTables(); fs.mkdirSync(path.join(root2, FLR, name, 'Photos', '2 Edits'), { recursive: true }); fs.writeFileSync(path.join(root2, FLR, name, 'Photos', '2 Edits', 'a.jpg'), 'x');
+      const was = tree(root2), q = await run(root2, T2, { market: 'FL', address: '9 Palm Way', unit: '2B' });
+      check('FL: a unit whose folder is named "' + name + '": that one is used or named, and no second folder is made beside it', [fs.readdirSync(path.join(root2, FLR)).filter(x => /^9 Palm/.test(x)), was.every(x => tree(root2).includes(x)), q.req.status === 'done' ? q.req.result.path.indexOf(FLR + '/' + name) === 0 : (q.req.message || '').indexOf(name) !== -1], [[name], true, true]);
+    }
+    { const root3 = drive(); fs.mkdirSync(path.join(root3, FLR, '9 Palm Way 3B'), { recursive: true }); const q = await run(root3, baseTables(), { market: 'FL', address: '9 Palm Way', unit: '2B' }); check('FL: another unit\'s folder is not this one\'s', [q.req.status, q.req.result && q.req.result.path], ['done', FLR + '/9 Palm Way - 2B']); }
+  /* asked for while Matt's computer was off (folder-request.js lapsed): until the end of that New York day, and two hours at least */
+  {
+    const at = (asked, now, more) => { const root = drive(), T = baseTables(), before = tree(root); return run(root, T, Object.assign({ market: 'NYC', address: '200 Fresh St', unit: '3C', asked_at: asked }, more), { now: () => new Date(now) }).then(r => [r.req.status, newOnes(before, tree(root)).length > 0, r.req.message || null]); };
+    const SAY = 'Matt\'s computer was off for too long after this was asked for. Nothing was made. Ask again when you\'re ready.';
+    check('late: the same New York evening it is still made', await at('2026-12-20T15:00:00Z', '2026-12-21T04:59:00Z').then(x => x.slice(0, 2)), ['done', true]);
+    check('late: past that midnight it is not, and it says so', await at('2026-12-20T15:00:00Z', '2026-12-21T05:01:00Z'), ['failed', false, SAY]);
+    check('late: asked just before midnight, it has two hours', [(await at('2026-12-21T04:50:00Z', '2026-12-21T06:49:00Z'))[0], (await at('2026-12-21T04:50:00Z', '2026-12-21T06:51:00Z'))[0]], ['done', 'failed']);
+    check('late: five days later a listing and a pitch are stopped too', [await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, point_person: 'x' }), await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, pitch: true, point_person: 'x' })], Array(2).fill(['failed', false, SAY]));
+    check('late: one whose folder was made says that', (await at('2026-12-15T15:00:00Z', '2026-12-20T15:00:00Z', { start_listing: true, step: 'folder', point_person: 'x' }))[2], 'Matt\'s computer was off for too long after this was asked for. Its folder was made. No Asana task was. Ask again when you\'re ready.');
+  }
     const r2 = await run(root, T, { market: 'FL', type: 'rental', address: '10 Palm Way' });
     check('an FL rental lands in Resale, named without "(Rental)"', [r2.req.status, r2.req.result && r2.req.result.path], ['done', FLR + '/10 Palm Way']);
   }
@@ -642,7 +658,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const SW = { on: true, markets: ['NYC', 'NJ'] }, home = (m, o) => { const T = dealT(); Object.assign(T.properties[0], { market: m }, o); T.places[0].market = m; return T; };
       const rig = async (T, ans, o) => {
         const asked = [], clock = { t: Date.parse('2026-12-28T17:00:00Z') };
-        const r = await run(drive(), T, Object.assign({ market: T.properties[0].market, address: '9 Palm Way', town: 'Rumson', property_id: 'p1' }, (o || {}).req), Object.assign({ switchFile: sw, callFn: () => (() => {}), now: () => new Date(clock.t),
+        const r = await run(drive(), T, Object.assign({ market: T.properties[0].market, address: '9 Palm Way', town: 'Rumson', property_id: 'p1', asked_at: '2026-12-28T16:59:00Z' }, (o || {}).req), Object.assign({ switchFile: sw, callFn: () => (() => {}), now: () => new Date(clock.t),
           stepSwitch: () => (o && o.sw) || SW, find: async (c, a) => { asked.push(a.taskGid); const x = ans[Math.min(asked.length, ans.length) - 1]; if (x === 'down') throw new Error('Asana couldn\'t be reached'); return x; } }, o));
         const rpc = []; r.db.rpc = async (n, a) => { rpc.push([n, a]); return { id: 'w1' }; };
         return { r, asked, rpc, look: async min => { clock.t += min * 60000; await r.m.lookSteps(); }, reads: () => r.db.reads.length };
@@ -1206,7 +1222,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     {
       const st = n => Object.assign(new Error('Asana answered ' + n), { status: n });
       const T = tables(), f = asanaFake({ post: () => { throw st(422); } }), r = await go(REQ(), T, f);
-      check('refused (422): the step goes back to the folder, the request fails in plain words, and Try again may post', [r.req.status, r.req.step, r.req.task_gid, r.req.message, f.posts().length], ['failed', 'folder', null, S.refused, 1]);
+      check('refused (422): the step goes back to the folder, the request fails in plain words, and Try again may post', [r.req.status, r.req.step, r.req.task_gid, r.req.message, f.posts().length], ['failed', 'folder', null, S.refused.replace('Nothing was made', 'Its folder was made, and nothing in Asana'), 1]);
       const T2 = tables(), f2 = asanaFake({ post: () => { throw st(500); } }), r2 = await go(REQ({ asked_at: new Date(Date.now() - 60000).toISOString() }), T2, f2);
       check('a 500: the step stays sending, the words say it may have been made', [r2.req.status, r2.req.step, r2.req.message], ['failed', 'sending', S.maybe]);
       const w = MAKER(drive(), T2, f2), again = request(T2, REQ({ id: 'q-again', asked_at: SYSNEW() })); const o2 = await w.m.runOne();
@@ -1218,7 +1234,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       await w4.m.runOne(); const row4 = T4.folder_requests.find(x => x.id === q4.id);
       check('the task made but its row not saved (twice): the step stays sending, the words say check Asana, and one post only', [row4.status, row4.step, row4.task_gid, row4.message, f4.posts().length], ['failed', 'sending', null, S.maybe, 1]);
       const r5 = await go(REQ(), tables(), asanaFake({ post: () => { throw st(404); } }));
-      check('a 404 on the post is a refusal, not "the task is gone"', [r5.req.status, r5.req.step, r5.req.message], ['failed', 'folder', S.refused]);
+      check('a 404 on the post is a refusal, not "the task is gone"', [r5.req.status, r5.req.step, r5.req.message], ['failed', 'folder', S.refused.replace('Nothing was made', 'Its folder was made, and nothing in Asana')]);
     }
     // ---- the sync: it throws, says not ok, names the task unlinked, times out; the listing never appears
     {

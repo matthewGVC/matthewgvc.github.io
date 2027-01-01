@@ -1082,6 +1082,22 @@ function part(n) {
     check('pitch: the same street in another town is being added: said in those words', await text(p, '#apErr'), 'The same address was just asked for in another town. Try again in a few minutes.');
     await t.ctx.close();
 
+    // the same street and unit, already a pitch or a listing in another town: it asks, and never refuses
+    { const OWN = { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }, at = o => deal(Object.assign({ id: 'ot', label: 'Mx Seller', market: 'NJ', address: '12 Test Elm St', unit: null, city: 'Rumson', stage: 'Pitch' }, o));
+      const put3 = async (a, town) => { await p.fill('#apAddress', a); await p.dispatchEvent('#apAddress', 'change'); await p.fill('#apTown', town); await p.dispatchEvent('#apTown', 'change'); return [await text(p, '#apUnitAsk'), (await goState(p))[0]]; };
+      await go({ member: OWN, props: [at()] }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
+      const Q = '12 Test Elm St in Rumson is already a pitch. Is yours in Fair Haven a different home? If not, correct the town, or open the one that is here.Yes, a different homeOpen the one in Rumson';
+      check('pitch: open in another town: it asks, by the address alone, and waits', [await put3('12 Test Elm Street', 'Fair Haven'), await text(p, '#apNeed'), await p.getAttribute('#apOtherGo', 'href')], [[Q, true], 'Say if it\'s a different home first.', '../job/?listing=slug-ot']);
+      if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/add-other-town-' + w + '.png', fullPage: true }); }
+      await p.click('#apSureYes'); const yes = [await text(p, '#apUnitAsk'), (await goState(p))[0]];
+      check('pitch: ...Yes lets it go; another town asks again', [yes, (await put3('12 Test Elm St', 'Middletown'))[1]], [['', false], true]);
+      await put3('12 Test Elm St', 'Fair Haven'); if (await p.$('#apSureYes')) await p.click('#apSureYes'); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+      check('pitch: ...and it is asked for in the town typed', t.writes.map(w => [w.address, w.town]), [['12 Test Elm St', 'Fair Haven']]); await t.ctx.close();
+      for (const [name, o] of [['an archived one', { stage: 'Archived' }], ['a rental', { kind: 'rental' }], ['another unit', { unit: '2B' }], ['another street', { address: '12 Test Oak St' }], ['a buyer\'s', { side: 'buy', stage: 'In contract' }]]) {
+        await go({ member: OWN, props: [at(o)] }, { market: 'NJ' }); await p.selectOption('#apLead', { index: 1 });
+        check('pitch: in another town, ' + name + ' asks nothing', await put3('12 Test Elm St', 'Fair Haven'), ['', false]); await t.ctx.close();
+      } }
+
     // one that failed, whose home is here now, is no longer missing: by its task, or by its address
     { const f = x => Object.assign(openAsk({ pitch: true, status: 'failed', message: 'x', asked_at: new Date().toISOString() })[0], x);
       await go({ requests: [f({ id: 'c1', task_gid: '77' }), f({ id: 'c2', unit: '5B' }), f({ id: 'c3', unit: '6C' })], props: [deal({ stage: 'Pitch', asana_gid: '77', address: '9 Other St', unit: '1' }), deal({ stage: 'Pitch', address: '1 Test Street', unit: '5b' })] });
@@ -1092,7 +1108,7 @@ function part(n) {
     await go({ requests: [was({ id: 'a1', asked_at: ago(1), status: 'waiting', step: null }), was({ id: 'a2', asked_at: ago(2), unit: '5B', town: 'Brooklyn', status: 'failed', step: null, message: 'Asana is busy. Nothing was made. Try again in a few minutes.' }),
       was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' }),
       was({ id: 'a7', asked_at: ago(5), unit: '9F', status: 'failed', message: 'This address is already a pitch.' }), was({ id: 'a8', asked_at: ago(6), unit: '10G', status: 'failed', step: 'sending', message: 'x' }), was({ id: 'a9', asked_at: ago(90), unit: '11H', status: 'waiting' })] });
-    check('pitch: one still waiting and one that failed are named; a finished, an old, a since-made, one that was here already and another market\'s are not; one still waiting stays however old', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.textContent)), ['1 Test St, 4A \u00b7 Pitch, waiting', '1 Test St, 5B \u00b7 Pitch, not finished', '1 Test St, 10G \u00b7 Pitch, not finished', '1 Test St, 11H \u00b7 Pitch, waiting']);
+    check('pitch: one still waiting and one that failed are named; a finished, an old, a since-made, one that was here already and another market\'s are not; one never begun stays however old, as not made', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.textContent)), ['1 Test St, 4A \u00b7 Pitch, waiting', '1 Test St, 5B \u00b7 Pitch, not finished', '1 Test St, 10G \u00b7 Pitch, not finished', '1 Test St, 11H \u00b7 Pitch, not finished']);
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-asked-' + w + '.png', fullPage: true }); }
     await p.setViewportSize({ width: 390, height: 844 });
     check('pitch: 390 px: they fit, 44 px high', await p.evaluate(() => [document.documentElement.scrollWidth <= document.documentElement.clientWidth, [...document.querySelectorAll('#apAsked button')].every(e => e.getBoundingClientRect().height >= 43.5)]), [true, true]);
@@ -1101,7 +1117,10 @@ function part(n) {
     await p.click('#apAgain');
     check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', SOON, 'true', 4, 0]);
     check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
-    for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
+    await p.click('[data-ask="a9"]'); await p.waitForSelector('#apSteps'); const late = await text(p, '#apSteps'); await p.click('#apAgain');
+    check('pitch: one asked for while the computer was off, days ago: it says so, and nothing typed is lost', [/was off for too long after this was asked for\. Nothing was made/.test(late), await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], [true, '1 Test St', '11H', SOON, 0]);
+    await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps'); await p.click('#apAgain');
+    for (const [id, what] of [['a1', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
       check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', SOON, 0]);
     }

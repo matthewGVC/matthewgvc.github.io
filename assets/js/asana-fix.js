@@ -258,10 +258,14 @@
       case 'M5': return one({ id: 'closed', label: label('closedOn', kind), input: 'closedOn', use: realDay(v.de) && v.de <= today ? { label: 'Use Elliman\'s date, ' + words(v.de), value: v.de } : null });
       case 'M23': { var m = own(BY_FIELD, v.missing) ? BY_FIELD[v.missing] : null; return m ? one({ id: 'date', label: label(m, kind), input: m }) : null; }
       case 'M24': {
-        var set = {}, names = [];
-        if (v.aoDate) { set.acceptedOfferOn = null; names.push(label('acceptedOfferOn', kind)); }
-        if (v.csDate) { set.contractOn = null; names.push(label('contractOn', kind)); }
-        return names.length ? one({ id: 'clear', label: 'Clear ' + names.join(' and ') + ' in Asana', set: set }) : null;
+        // every date the line names, the closing and board dates too (v.also, by our own keys). One changed in Asana since the line was written may be the new deal's: then nothing is offered until the next check
+        var set = {}, left = Object.assign({}, v.also, v.aoDate ? { acceptedOfferOn: v.aoDate } : {}, v.csDate ? { contractOn: v.csDate } : {});
+        var ks = DATES.filter(function (k) { return own(left, k) && realDay(left[k]) && T[k].clear && !(T[k].sale && kind === 'rental'); });
+        if (ks.some(function (k) { return now[k] && now[k] !== left[k]; })) return null;
+        ks = ks.filter(function (k) { return now[k] || !own(v.also || {}, k); });   // one of those cleared there already isn't named
+        ks.forEach(function (k) { set[k] = null; });
+        var names = ks.map(function (k) { return label(k, kind); }), last = names.pop();
+        return last ? one({ id: 'clear', label: 'Clear ' + (names.length ? names.join(', ') + ' and ' : '') + last + ' in Asana', set: set }) : null;
       }
       case 'M26': return /^\d{5}$/.test(String(v.de || '')) ? one({ id: 'zip', label: 'Use Elliman\'s zip, ' + v.de, set: { zip: String(v.de) } }) : null;
       case 'M43': return v.disagree ? one({ id: 'zip', label: 'Zip', input: 'zip' }, { note: 'Our records disagree about this zip, so the box is blank. Check which one is right before you type it.' })
@@ -340,6 +344,7 @@
   /* none of our own refusals: not sent at all (property-library.js says why), refused, or sent with its answer lost on the way, when it may be saved all the same */
   function unsaid(e) {
     if (e && e.unsent) return e.reach || e.signIn ? e.message : NOT_SENT;
+    if (e && e.status === 401) return 'Your sign-in has ended. Reload the page, sign in, and try again.';
     return e && e.status && e.status < 500 ? NOT_SENT : LOST;
   }
   function stepSaid(e) { return said(e, STEP.SAID); }

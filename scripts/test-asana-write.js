@@ -538,6 +538,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
         if (extra && extra.count !== undefined) fs.writeFileSync(path.join(h, 'fix-write-count.json'), extra.count);
         await AW.writeWaiting({ db: d, cfg: NYCFG, fetch: x.fetch, home: h, now: NOW, sections: new Map(), stageState: { at: 0 }, sleep: () => Promise.resolve(), log: m => logged.push(m), onSent: q => back.push(q.field) });
         return { back, is: [d.rows[0].status, d.rows[0].error || null, writes(x), x.st.section], seen: d.rows[0].seen, date: F && x.bodies.length && x.bodies[0].data.custom_fields, props: d.propLog, calls: x.calls, h }; };
+      for (const [m, status] of [['go-active', '🟢 Active'], ['offer-in', '📝 In Contract'], ['signed', '🟢 Active'], ['closed-done', 'Accepted Offer'], ['finished', '📝 In Contract']])
+        check('forward ' + m + ': section and status disagree in Asana (' + status + '): nothing is sent, not the date either', (await go(m, { status })).is, ['failed', SAY.split, [], AT[m][1]]);
+      check('forward: a status that says the same, or one nobody here knows, stops nothing', [(await go('signed', { status: 'Accepted Offer' })).is[0], (await go('go-active', { status: '🛠️ nothing' })).is[0]], ['done', 'done']);
       const PUT = 'PUT /tasks/t9', to = m => 'POST /sections/' + AT[m][2] + '/addTask', name = m => SECS.find(s => s[0] === AT[m][2])[1];
       for (const m of Object.keys(AT)) { const g = await go(m), F = MOVES.dateField(m);
         check('forward ' + m + ': its date first, then the one move; nothing else is written or stored', [g.is, g.date || null, g.props], [['done', null, F ? [PUT, to(m)] : [to(m)], name(m)], F ? { ['d-' + F]: { date: DAY } } : null, []]);

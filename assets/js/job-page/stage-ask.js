@@ -116,7 +116,8 @@
       rental: { label: 'It\'s rented, not all done', small: 'We\'re still waiting on commission or a review. It goes to Post-Closing in Asana.', says: function (n) { return n + ' is rented, and we\'re still waiting on commission or a review. It goes to Post-Closing in Asana.'; }, day: 'The day it was rented', yes: 'Yes, it\'s rented', did: 'said it\'s rented' } },
     'finished':  { label: 'Everything is done', trigger: 'Is everything done?', says: function (n) { return 'Everything is done for ' + n + '. It goes to Complete in Asana.'; }, yes: 'Yes, everything is done', did: 'said everything is done' },
     'lost':      { label: 'We lost it',             small: 'It\'s no longer ours.', says: function (n) { return 'We lost ' + n + '.'; },             yes: 'Yes, we lost it',             did: 'marked it lost' },
-    'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn' },
+    'withdrawn': { label: 'The seller withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The seller withdrew ' + n + '.'; }, yes: 'Yes, the seller withdrew it', did: 'marked it withdrawn',
+      rental: { label: 'The landlord withdrew it', small: 'They don\'t want it listed, and there\'s no plan to relist it.', says: function (n) { return 'The landlord withdrew ' + n + '.'; }, yes: 'Yes, the landlord withdrew it', did: 'marked it withdrawn' } },
     'paused':    { label: 'Off the market for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is off the market for now.'; }, yes: 'Yes, off the market for now', did: 'took it off the market for now',
       // an In Prep listing was never on the market: the words only, the move and what is saved are the same
       prep: { label: 'On hold for now', small: 'It should come back later. We aren\'t preparing it yet.', says: function (n) { return n + ' is on hold for now.'; }, yes: 'Yes, on hold for now', did: 'put it on hold for now' } },
@@ -139,6 +140,7 @@
       rental: { label: 'Application fell through', small: 'It goes back to Active.', trigger: 'Did the application fall through?', yes: 'Yes, it fell through', did: 'marked the application as fallen through',
         says: function (n) { return 'The application on ' + n + ' fell through. It goes back to Active.'; } } }
   };
+  var CLOSES = ['closed-done', 'closed-open', 'finished'], OVER = ' It can\'t be undone from here, only in Asana.';   // a deal that is over has no move back (stage-moves.js)
   var TWO_SETS = ' It still has open steps from the old checklist, so there will be two checklists. Nothing here removes the old one.';
   var WILL = ' The workspace moves the task in Asana.', QUIET = ' Nobody is emailed.';
   var NOTE = 'Elliman\'s site is not changed by this.';
@@ -212,7 +214,7 @@
     return !see.markets || see.markets.indexOf(r.market) !== -1;   // an ops manager: their own markets only (the database says the same)
   }
   /* a move's words, with the rental ones for a rental listing */
-  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && (r.kind === 'rental' || (isForward(move) && saleRent(r) === 'For Rent')) ? w.rental : w; }
+  function wordOf(move, ctx) { var w = own(WORDS, move) ? WORDS[move] : null; var r = ctx && ctx.row; return !w || !r ? w : w.prep && r.stage === 'Prep' ? w.prep : w.rental && (r.kind === 'rental' || saleRent(r) === 'For Rent') ? w.rental : w; }
   function saleRent(r) { return String(((r.asana && r.asana.fields) || {})['Sale/Rent'] || '').trim(); }
   function own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
   function loud(move) { return !!(SM() && SM().of(move) && SM().of(move).loud); }
@@ -363,7 +365,7 @@
     var w = wordOf(move, ctx), text = w.says(ctx.job.name);
     if (isForward(move)) {
       var add = MK().moveWords(ctx.row, move, dayChanges(ctx, move));
-      return text + (add ? ' ' + add : '');
+      return text + (add ? ' ' + add : '') + (CLOSES.indexOf(move) !== -1 ? OVER : '');
     }
     // back to In Prep to relist: never quietOff's words, which are about the Graveyard
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :

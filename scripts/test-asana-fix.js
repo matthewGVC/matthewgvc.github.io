@@ -142,6 +142,15 @@ check('M23: the one missing date, in the listing\'s own words', [offer('M23', { 
   [['Offer accepted', 'acceptedOfferOn'], ['Lease signed', 'contractOn']]);
 check('M24: clears what the line names', [short(offer('M24', { aoDate: '2026-10-01', csDate: null, liveSince: '2026-11-01' })).options, short(offer('M24', { aoDate: '2026-10-01', csDate: '2026-10-09', liveSince: '2026-11-01' })).options],
   [[['Clear Offer accepted in Asana', null, { acceptedOfferOn: null }]], [['Clear Offer accepted and Contract signed in Asana', null, { acceptedOfferOn: null, contractOn: null }]]]);
+{ const V = { aoDate: '2026-10-01', csDate: '2026-10-09', liveSince: '2026-11-01', also: { ccOn: '2026-12-16', boardPackageOn: '2026-10-20' } }, D = { [F.acceptedOfferOn]: '2026-10-01', [F.contractOn]: '2026-10-09', [F.ccOn]: '2026-12-16', [F.boardPackageOn]: '2026-10-20' };
+  const go = (v, d, o) => { const x = offer('M24', Object.assign({}, V, v), row(Object.assign({}, D, d), o)); return x && short(x).options; };
+  check('M24: the closing and board dates too, every one named on the button', go(), [['Clear Offer accepted, Contract signed, Board package and Contract closing in Asana', null, { acceptedOfferOn: null, contractOn: null, boardPackageOn: null, ccOn: null }]]);
+  check('M24: only the closing date left', go({ aoDate: null, csDate: null, also: { ccOn: '2026-12-16' } }), [['Clear Contract closing in Asana', null, { ccOn: null }]]);
+  check('M24: one changed in Asana since the line was written: nothing is offered', [go({}, { [F.ccOn]: '2027-02-01' }), go({}, { [F.acceptedOfferOn]: '2026-12-01' })], [null, null]);
+  check('M24: one cleared there already isn\'t named', go({}, { [F.ccOn]: null })[0][0], 'Clear Offer accepted, Contract signed and Board package in Asana');
+  check('M24: only the dates it knows and may clear', go({ aoDate: null, csDate: null, also: { zip: '10021', exclusiveOn: '2026-01-01', listedOn: '2026-01-01', toString: '2026-01-01', odd: '2026-01-01', ccOn: 'soon' } }), null);
+  check('M24: what it sets passes the date rules', FX.refuse(offer('M24', V, row(D)).options[0].set, row(D), TODAY), '');
+}
 check('M26: Elliman\'s zip', short(offer('M26', { asana: '10012', de: '10021' })).options, [['Use Elliman\'s zip, 10021', null, { zip: '10021' }]]);
 check('M43: a box to type the zip in, with Elliman\'s filled in when it has one', [{ de: '10021' }, { de: null }, { de: 'n/a' }].map(v => offer('M43', v, row({ [F.zip]: null })).options), [[{ id: 'zip', label: 'Zip', input: 'zip', value: '10021' }], [{ id: 'zip', label: 'Zip', input: 'zip' }], [{ id: 'zip', label: 'Zip', input: 'zip' }]]);
 check('M43: records that disagree: a blank box, and it says so', (o => [o.options, o.note])(offer('M43', { de: '10021', disagree: ['10021', '10022'] }, row({ [F.zip]: null }))), [[{ id: 'zip', label: 'Zip', input: 'zip' }], 'Our records disagree about this zip, so the box is blank. Check which one is right before you type it.']);

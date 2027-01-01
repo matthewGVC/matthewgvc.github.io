@@ -409,6 +409,7 @@ const STAGE_SAY = {
   buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
   gone: 'the Asana task is gone',
   duplicate: 'the Asana task is marked as a duplicate. Tell Matt',
+  split: 'Asana\'s section and Listing Status don\'t agree on it. Fix that in Asana, then try again',
   again: 'this home is already a pitch or a listing again',
   unsure: 'Asana may already have an open task for this home, or could not be checked. Look in Leads and In Prep to List first',
   wrong: 'something went wrong. Tell Matt'
@@ -455,7 +456,7 @@ function stageShape(task, projectGid) {
    The Listing Status is read (it decides the task's stage) and NEVER written: Asana's own rule sets it from the section.
    A task already in the section returns with nothing written, before any other test of its stage (a retry after
    Asana's rule has set the status finds it quiet). Every refusal comes before the write: a completed task, a task not
-   in that project, a task marked [Duplicate], a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
+   in that project, a task marked [Duplicate], one whose section and status disagree (opts.agree: a forward move or a pitch's answer), a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
    lag a section move, so the section is that move's own test; with o.moved that refusal and the next one say "it has already been moved in Asana"), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
    section. opts.hold(task) (a forward move's date) looks at the task last of all, there already or not, and throws to refuse. opts.ready(task) is the move's own last test of the task as it is now: it throws to refuse, and only with it does the read ask for the
    fields' values. opts.before() runs just before the POST, after every refusal. The task is read and every test above asked once more after before(), right before the POST,
@@ -485,6 +486,11 @@ async function writeStage(taskGid, projectGid, target, opts) {
     if (o.fromSection) {
       const from = [].concat(o.fromSection).map(MAP.norm).filter(Boolean);
       if (from.indexOf(MAP.norm(before.section)) === -1) throw o.moved ? stop('The Asana task is not in the section this move starts from', STAGE_SAY.moved) : stop('The Asana task is not in the Graveyard section any more', STAGE_SAY.notGrave);
+    }
+    // a person set one and not the other: which is right can't be told, and the move would settle it unasked. A blank status, or one nobody here knows, says nothing
+    if (o.agree) {
+      const by = f => MAP.stageOf(f).stage, said = before.status && by({ section: null, fields: { [STAGE_FIELD]: before.status } }), sits = by({ section: before.section, fields: {} });
+      if (said && sits && said !== sits) throw stop('The task\'s section (' + before.section + ') and Listing Status (' + before.status + ') disagree', STAGE_SAY.split);
     }
     // the section has to say so too: a status can be left behind when a task is dragged to Complete or Closed, and a section nobody here knows is no go
     if (typeof o.allowed === 'function' && (o.allowed(before.stage) !== true || o.allowed(MAP.stageOf({ section: before.section, fields: {} }).stage) !== true)) throw o.moved ? stop('The Asana task is not at a stage this move starts from', STAGE_SAY.moved) : stop(STAGE_SAY.changed, STAGE_SAY.changed);
@@ -823,6 +829,7 @@ async function writeStageRow(w, x) {
     .some(q => q.id !== p.id && q.side !== 'buy' && (q.kind || 'sale') === (p.kind || 'sale') && GP.LIVE.indexOf(q.stage) !== -1)) throw stop('The home is a pitch or a listing again', STAGE_SAY.again);
   // a bring-back is tested by the Graveyard section alone (a status can lag), the deal move by Asana's stage alone
   const opts = { call: x.call, sections: x.sections };
+  if (forward || (move.group === 'pitch' && word !== 'pitch-back')) opts.agree = true;   // one out of the Graveyard is tested by its section alone
   if (more && move.group !== 'house') opts.notBuilt = p.market;
   let marked = false;
   const date = forward ? moveDate(w, move, x, w.task_gid) : null;
@@ -1103,7 +1110,6 @@ async function writeWaiting(o) {
       await db.update('asana_writes', { id: w.id }, { status: 'done', done_at: now(), error: null });
       done++;
     } catch (e) {
-      if (e && e.held) { await back(w); continue; }
       if (e && e.notSent) put = false;
       // if this status write fails too the row would stay 'working' until the helper restarts: try it once more
       const patch = { status: 'failed', done_at: now(), error: w.field === 'stage' ? (landed ? STAGE_SAY.awayMaybe : plainReason(e)) : fixReason(e, put) };

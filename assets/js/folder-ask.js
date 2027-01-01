@@ -71,17 +71,19 @@
     if (req.status !== 'done') return [];
     return [req.message, res.url ? '' : NO_LINK].filter(Boolean);
   }
+  /* one nobody began in time reads as not made from then on, also while Matt's computer is still off (the desktop app marks the row when it is back) */
+  function asNow(r) { return r && FR().lapsed(r) ? Object.assign({}, r, { status: 'failed', message: FR().lapsedSay(r), lapsed: true }) : r || null; }
   function get(id) {
-    return P().call('/rest/v1/folder_requests?id=eq.' + encodeURIComponent(id) + '&select=*&limit=1').then(function (r) { return (r && r[0]) || null; }, function () { return null; });
+    return P().call('/rest/v1/folder_requests?id=eq.' + encodeURIComponent(id) + '&select=*&limit=1').then(function (r) { return asNow(r && r[0]); }, function () { return null; });
   }
   function find(o) {
     if (o.propertyId) {
       return P().call('/rest/v1/folder_requests?property_id=eq.' + encodeURIComponent(o.propertyId) + '&select=*&order=asked_at.desc&limit=1')
-        .then(function (r) { return (r && r[0]) || null; }, function () { return null; });
+        .then(function (r) { return asNow(r && r[0]); }, function () { return null; });
     }
     var tidy = FR().tidy, a = tidy(o.address).toLowerCase(), u = tidy(o.unit).toLowerCase();
     return P().call('/rest/v1/folder_requests?market=eq.' + encodeURIComponent(o.market) + '&select=*&order=asked_at.desc&limit=40').then(function (r) {
-      return (r || []).filter(function (x) { return tidy(x.address).toLowerCase() === a && tidy(x.unit).toLowerCase() === u && (!global.GVC_MARKETS.townMatters(o.market) || global.GVC_PLACES.sameTown(x.town, o.town)); })[0] || null;
+      return asNow((r || []).filter(function (x) { return tidy(x.address).toLowerCase() === a && tidy(x.unit).toLowerCase() === u && (!global.GVC_MARKETS.townMatters(o.market) || global.GVC_PLACES.sameTown(x.town, o.town)); })[0]);
     }, function () { return null; });
   }
   function startSwitch() {
@@ -103,11 +105,11 @@
   function unfinished(markets) {
     var since = Date.now() - ASKED_MS, seen = {};
     if (!markets.length) return Promise.resolve([]);
-    return P().call('/rest/v1/folder_requests?start_listing=is.true&market=in.(' + markets.join(',') + ')&or=(asked_at.gte.' + new Date(since).toISOString() + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=30').then(function (rows) {
-      return (rows || []).filter(function (r) {
+    return P().call('/rest/v1/folder_requests?start_listing=is.true&market=in.(' + markets.join(',') + ')&or=(asked_at.gte.' + new Date(since).toISOString() + ',finished_at.gte.' + new Date(since).toISOString() + ',status.in.(waiting,working))&select=*&order=asked_at.desc&limit=30').then(function (rows) {
+      return (rows || []).map(asNow).filter(function (r) {
         var k = homeKey(r), first = !seen[k];
         seen[k] = true;
-        return first && r.start_listing === true && markets.indexOf(r.market) !== -1 && (open(r) || Date.parse(r.asked_at) >= since) && missing(r);
+        return first && r.start_listing === true && markets.indexOf(r.market) !== -1 && (open(r) || r.lapsed === true || Math.max(Date.parse(r.asked_at) || 0, Date.parse(r.finished_at) || 0) >= since) && missing(r);
       });
     }, function () { return []; });
   }

@@ -117,7 +117,7 @@
     if (o.to !== null && o.to !== undefined) say('change', 'Asana\'s ' + NAME[f] + ' goes from ' + (num(o.from) === null ? 'blank' : money(o.from)) + ' to ' + money(o.to) + '.');
     if (f === 'current' && num(o.from) === null && held(row, 'original') !== null) say('blank', 'Asana\'s Current Price is blank. Its Original Price is ' + money(held(row, 'original')) + '.');
     if (deal) say('deal', rent ? 'This is the asking rent. The whole team sees it.' : 'This is the asking price. The whole team sees it.' + (o.contract ? ' The agreed price goes under Contract price.' : ''));
-    if (de !== null && num(o.to) !== null && o.to !== de) say('elliman', 'Elliman last showed ' + money(de) + '. If it is listed there, change it there too' + (!rent ? ': our website and the pieces follow Elliman.' : o.typedRent ? '.' : ': the pieces follow Elliman.'));
+    if (de !== null && num(o.to) !== null && o.to !== de) say('elliman', 'Elliman last showed ' + money(de) + '. If it is listed there, change it there too' + (!rent ? ': our website and the pieces follow Elliman.' : o.typedRent ? '.' : ': the pieces follow Elliman.') + ' The Overview and the office screens keep Elliman\'s price.');
     say('tell', steps || (f === 'current' && lib('MK').priceNone(row)) || FOLLOW);
     if (steps && asks(o.rows).some(function (w) { return w.status === 'done' && w.value.field === 'current' && age(w.done_at || w.asked_at, o.now) < DAY_MS; })) say('typo', 'Fixing a typo? Any steps from the first change stay in Asana.');
     if (de === null && row.stage !== 'Pitch') say('screen', 'An office screen that shows this listing shows the new price too.');

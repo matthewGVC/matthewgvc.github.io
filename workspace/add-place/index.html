@@ -172,7 +172,7 @@
   }
   /* what isn't surely a street, or surely a unit, is asked about once (FR.unsure). `agreed` keeps what the person has said yes to; a change to it is asked about
      again. A building or a house we already have is a street. Nothing is asked while the box is still being typed in: leaving it, or a press anywhere, asks */
-  var agreed = { street: '', unit: '' }, typing = false;
+  var agreed = { street: '', unit: '', other: '' }, typing = false;
   function here(a) { a = a.toLowerCase(); return known.buildings.some(function (b) { return b.market === f.market && String(b.label || '').toLowerCase() === a; }) || known.places.some(function (q) { return q.market === f.market && String(q.address || '').toLowerCase() === a; }); }
   function doubt(h) { var d = /^\d/.test(h.address) ? FR.unsure(h.address, h.unit, split === 'no' || agreed.street === h.address || here(h.address)) : ''; return d === 'unit' && agreed.unit === h.unit ? '' : d; }
   function elsewhere(h) { return !!h.state && h.state !== f.market; }   // "Hoboken, NJ" with New York chosen
@@ -296,6 +296,18 @@
     if (pitch) return { listing: pitch, pitch: true };
     return null;
   }
+  /* a live listing or pitch of this kind at the street and unit typed, in another town: two towns can hold one street and number, and a town can be typed
+     wrong, so the person says which it is, once for that home and town. → its row, or null */
+  function inOtherTown() {
+    var town = townAsked() && starting() && !req ? home().town : '', kind = f.type === 'rental' ? 'rental' : 'sale', typed = town ? readings() : [];
+    return known.deals.filter(function (r) {
+      return !!town && r.market === f.market && r.side !== 'buy' && (r.kind || 'sale') === kind && FR.LIVE_STAGES.indexOf(r.stage) !== -1 && (r.stage !== 'Pitch' || !!r.asana_gid) &&
+        !GVC_PLACES.sameTown(r.city, town) && agreed.other !== otherKey(r, town) && FR.readings({ address: r.address, unit: r.unit }).some(function (u) {
+          return !!u.address && typed.some(function (h) { return ADDR.sameStreet(u.address, h.address) && ADDR.unitKey(u.unit) === ADDR.unitKey(h.unit); });
+        });
+    })[0] || null;
+  }
+  function otherKey(r, town) { return r.id + '|' + FR.tidy(town).toLowerCase(); }
   // the stop the page is showing: in the short form of a market where listings are started, only that the property is already here (a pitch may still be given its folder there)
   function stopNow() { var s = canStart() ? stopOf() : null; return s && (starting() || (s.listing && !s.pitch)) ? s : null; }
   function PRE() { return preview ? '<span class="ap-hint" style="align-self:center">Preview only</span>' : ''; }
@@ -318,7 +330,7 @@
   var draft = null;   // what was in the form when it was, put back by that way back
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
-  function unitAsk() { var h = home(); return !h.address ? '' : houseHere() ? 'house' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : ''; }
+  function unitAsk() { var h = home(); return !h.address ? '' : houseHere() ? 'house' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : inOtherTown() ? 'sure-other' : ''; }
   /* a house typed by its number ("(House 2)", or 2 in Unit) at a development of ours: its one Asana task is made and moved on its own page, so a second is
      never started here. → { n, dev, row: its listing, when it has one }, or null. One that was sold, or taken off, may be listed again as any home may */
   function houseHere() {
@@ -336,6 +348,7 @@
   function unitHtml(s) {
     var h = home(), k = s && s.listing ? '' : unitAsk();
     if (k === 'house') return houseHtml(houseHere());
+    if (k === 'state' && !f.market) return '<p class="ap-need">The address is in ' + esc(MK.get(h.state).name) + '. Choose ' + esc(h.state) + ' above.</p>';
     if (k === 'state') return '<p class="ap-need">The address is in ' + esc(MK.get(h.state).name) + ', and ' + esc(MK.get(f.market).name) + ' is chosen above. Choose ' + esc(MK.get(h.state).name) + ', or correct the address.</p>';
     if (k === 'clash') return '<p class="ap-need">The address says unit ' + esc(h.clash) + ' and the Unit box says ' + esc(h.unit) + '. Keep one of them.</p>';
     if (k === 'town') return '<p class="ap-need">The address says ' + esc(h.townClash) + ' and the Town box says ' + esc(h.town) + '. Keep one of them.</p>';
@@ -345,11 +358,16 @@
     if (typing && k.indexOf('sure-') === 0) return '';
     if (k === 'sure-street') return '<p class="ap-need" id="apSureQ">Is ' + esc(h.address) + ' only the street, with no town or unit in it? If not, correct it above.</p><div class="ap-sug-list"><button class="b" type="button" id="apSureYes" aria-describedby="apSureQ">Yes, that\'s the street</button></div>';
     if (k === 'sure-unit') return '<p class="ap-need" id="apSureQ">Is ' + esc(h.unit) + ' the whole unit, and nothing else? If not, correct it above.</p><div class="ap-sug-list"><button class="b" type="button" id="apSureYes" aria-describedby="apSureQ">Yes, that\'s the unit</button></div>';
+    if (k === 'sure-other') {
+      var o = inOtherTown(), at = o.address + (o.unit ? ', ' + o.unit : '') + ' in ' + o.city;
+      return '<p class="ap-need" id="apSureQ">' + esc(at + (o.stage === 'Pitch' ? ' is already a pitch.' : ' is already here.') + ' Is yours in ' + h.town + ' a different home? If not, correct the town, or open the one that is here.') + '</p><div class="ap-sug-list"><button class="b" type="button" id="apSureYes" aria-describedby="apSureQ">Yes, a different home</button>' +
+        '<a class="b ghost" id="apOtherGo" href="' + esc(jobHref(o)) + '">Open the one in ' + esc(o.city) + '</a></div>';
+    }
     if (k !== 'maybe') return '';
     return '<p class="ap-need" id="apUnitQ">Is ' + esc(h.maybe.unit) + ' the unit?</p><div class="ap-sug-list" role="group" aria-labelledby="apUnitQ"><button class="b" type="button" id="apUnitYes">Yes, unit ' + esc(h.maybe.unit) + '</button><button class="b" type="button" id="apUnitNo">No, it\'s part of the address</button></div>';
   }
   // the button's reason, once the address reads: the town first, then the point person
-  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'house' ? 'Open the house\'s own page instead.' : unitAsk() === 'town' ? 'Settle the town first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
+  function needWord(w, s) { return pitchOff() ? 'A pitch can\'t be added right now. Try again later, or choose A new listing.' : pitching() && !w.path ? w.why || '' : !starting() || !w.path || s ? '' : unitAsk() ? (unitAsk() === 'house' ? 'Open the house\'s own page instead.' : unitAsk() === 'town' ? 'Settle the town first.' : unitAsk() === 'sure-other' ? 'Say if it\'s a different home first.' : ['extra', 'state', 'sure-street'].indexOf(unitAsk()) !== -1 ? 'Settle the address first.' : 'Settle the unit first.') : noTown() ? NEED_TOWN : f.lead ? '' : NEED; }
 
   /* what was asked for and isn't there yet: each opens to where it stands */
   // one that failed and whose home is here now (its page came late, or it was made another way) is no longer missing
@@ -596,6 +614,7 @@
       if (e.target.closest('#apSureYes')) {
         var hs = home(), dt = doubt(hs);
         if (dt) agreed[dt] = dt === 'street' ? hs.address : hs.unit;
+        else if (unitAsk() === 'sure-other') agreed.other = otherKey(inOtherTown(), hs.town);
         settle(); refresh();
         var on2 = $('apSureYes') || $('apUnit'); if (on2) on2.focus();
         return;

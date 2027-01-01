@@ -3,7 +3,7 @@
 
      GVC_JP.asks.html(ctx)           the card, or '' for somebody who can't ask on this job (GVC_SEES mayAsk, the database's own rule)
      GVC_JP.asks.wire(host, ctx)     reads the job's asks and draws them
-     GVC_JP.asks.open(ctx, what)     opens the form on one piece, as a change (a showsheet's "Ask for a change")
+     GVC_JP.asks.open(ctx, what, note)  opens the form on one piece, as a change (a showsheet's "Ask for a change"); note: words to start from, never over what is typed
 
    Writes go through ask_piece(), work_piece_ask(), press_ask() and want_ask() alone; nothing is emailed. Once an ask is a task in Asana (0098) its
    buttons are press_ask(): the desktop app sends the change, the card says "Sent to Asana" and reads again every 5 seconds until Asana has answered;
@@ -121,11 +121,11 @@
       paint('[data-ask-row="' + id + '"]'); follow(ctx);
     }, function (e) { done(ctx, S); S.msg = A.said(e); paint(); read(ctx); });
   }
-  function open(ctx, what) {
+  function open(ctx, what, note) {
     if (!may(ctx)) return;
     var S = st(ctx); now = ctx;
     S.open = true; S.msg = ''; S.alone = null;
-    rpc('asks_word', {}).then(function (w) { if (w !== S.word) { S.word = w; if (S.open) paint(); } }, function () { /* the line is left out */ }); if (what) { S.what = what; S.change = true; S.id = null; }
+    rpc('asks_word', {}).then(function (w) { if (w !== S.word) { S.word = w; if (S.open) paint(); } }, function () { /* the line is left out */ }); if (what) { S.what = what; S.change = true; S.id = null; if (note && !S.note.trim()) S.note = note; }
     paint(what ? '#askNote' : '#askWhat');
     var f = document.getElementById('askForm'); if (f && what) f.scrollIntoView({ block: 'center', behavior: global.matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
   }

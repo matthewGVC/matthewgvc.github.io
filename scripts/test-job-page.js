@@ -6109,7 +6109,7 @@ function part(n) {
     check('ops: opened again, it has the file added since', /These 2 move to ArchiveOld sheet\.pdfCame later\.pdf/.test(await x.sheet()), true);
     await q.click('[data-ms="make"]'); await q.waitForSelector('[data-build-state="showsheet"]', { state: 'attached' });
     check('ops: one ask, with the files it named', sends(x), ['POST piece_requests ' + JSON.stringify({ tool: 'showsheet', property_id: 'p1', seen: [{ id: 'OLD' + LOW, name: 'Old sheet.pdf' }, { id: 'LATE' + LOW, name: 'Came later.pdf' }] })]);
-    check('ops: it says it is waiting, and Make is off', [/Waiting for Matt's computer to make the showsheet/.test(await text(q, '#actMsg')), await q.$eval('[data-build="showsheet"]', b => b.disabled)], [true, true]);
+    check('ops: it says it is waiting, and Make is off', [/Waiting for the helper to make the showsheet/.test(await text(q, '#actMsg')), await q.$eval('[data-build="showsheet"]', b => b.disabled)], [true, true]);
     Object.assign(x.T.piece_requests[0], { status: 'failed', message: 'A file was added to the Showsheet folder after you looked. Look again, then press Make.', finished_at: new Date().toISOString() });
     await q.waitForSelector('[data-act-fail="showsheet"]'); await settle(q);
     check('ops: why it failed, with no link into the tool, and the way to ask', [/A file was added to the Showsheet folder after you looked/.test(await text(q, '[data-act-fail]')), await q.$$eval('[data-act-fail] a', e => e.length), await text(q, '[data-act-fail] [data-ask-for]')], [true, 0, 'Ask for a change']);
@@ -6480,7 +6480,7 @@ function part(n) {
 
     // a newer file that may only be a part of it: a scan that marks it keeps the old one on the line, and one from before the marks says it can't tell
     const beside = (o, marks) => { const r = cut(), s = r.properties[0].scan; r.documents = []; s.pieces.brochure = [{ name: 'brochure.pdf', modified: iso(NOW - 20 * 864e5), archived: false }, Object.assign({ name: 'logo.pdf', modified: iso(NOW - 864e5), archived: false }, o)]; if (marks) s.marks = 1; return r; };
-    for (const [n, rows, want] of [['marked', beside({ work: true }, 1), 'Brochure, saved DAY. We can\'t read its price.'], ['before the marks', beside(), 'Brochure. We can\'t tell if it has the new price.'], ['a finished one', beside({}, 1), null]]) {
+    for (const [n, rows, want] of [['marked', beside({ work: true }, 1), 'Brochure, saved DAY. We can\'t read its price.Ask for a new one'], ['before the marks', beside(), 'Brochure. We can\'t tell if it has the new price.Ask for a new one'], ['a finished one', beside({}, 1), null]]) {
       x = await go(OPS, rows, { phone: true }); await x.page.click('#oldPrice .op-h');
       check('old price: last night\'s scan, a newer file beside the old brochure: ' + n, [(await lines(x.page)).find(l => /^Brochure/.test(l)) || null, x.errors], [want, []]); await x.ctx.close();
     }

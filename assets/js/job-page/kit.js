@@ -727,9 +727,9 @@
       if (kept.files) words.filesWord = says('files');
       var out = rowsHtml(x.health.pieces, ctx, true, words);
       var at = global.document.activeElement, slot = at && at.closest && body.contains(at) ? at.closest('[data-slot]') : null;
-      remember();   // focus goes back to the same row, or to the same button of the old-price line
-      var onOld = at && at.closest && at.closest('#oldPrice') ? JP.held.of(at) : null;
-      if (onOld) pending = null;
+      remember();   // focus goes back to the same row, or to the same button: of the old-price line, a piece's Make, or the showsheet's confirm
+      var onBtn = at && at.closest && at.closest('#oldPrice, #makeSheet, #kitBody [data-build]') ? JP.held.of(at) : null;
+      if (onBtn) pending = null;
       body.innerHTML = out.html;
       body.querySelectorAll('[data-slot]').forEach(function (s) { if (kept[s.dataset.slot]) s.replaceWith(kept[s.dataset.slot]); });
       if (JP.videoLine) JP.videoLine.drawn();   // Drive may know a newer video than last night's scan did
@@ -739,7 +739,7 @@
       if (madeN) madeN.textContent = countWords(out.made);
       var reading = host.querySelector('.card > [data-reading]');
       if (reading) reading.remove();
-      if (onOld) JP.held.back(onOld);
+      if (onBtn) JP.held.back(onBtn);
       if (ctx.onSheet && body.isConnected) ctx.onSheet(out.all);   // a read that lands after a redraw paints nothing
       hook();
     }, function (e) {

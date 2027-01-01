@@ -26,13 +26,13 @@
 (function (global) {
   'use strict';
   var JP = global.GVC_JP = global.GVC_JP || {};
-  var PHONE = '(max-width:640px)', FAST_MS = 2 * 60000, IDLE_MS = 900, KINDS = ['price', 'contract'];
+  var PHONE = '(max-width:640px)', FAST_MS = 2 * 60000, IDLE_MS = 900, SLOW_MS = 3000, KINDS = ['price', 'contract'];
   var P = function () { return global.GVC_PRICE_FIX; };
   var out = null;   // a change on its way, across the page's own reload: { id, k, form, why }; why: it was refused, and nothing says so yet
   var st = fresh(null);
   /* form: the open one { k, text, start, from, what, box, by }; parked: one put away for the other, by kind; answer: what contract_price() said;
-     fixed: how many saves have been answered here, so a read that began before one never undoes it */
-  function fresh(row) { return { row: row, ctx: null, sw: null, at: 0, rows: [], answer: null, read: false, form: null, parked: {}, why: {}, busy: false, sure: false, askedAt: 0, fixed: 0, top: '', timer: null, idle: null, since: 0 }; }
+     saved: a contract price sent from this page has landed; fixed: how many saves have been answered here, so a read that began before one never undoes it */
+  function fresh(row) { return { row: row, ctx: null, sw: null, at: 0, rows: [], answer: null, read: false, form: null, parked: {}, why: {}, busy: false, sure: false, saved: false, askedAt: 0, fixed: 0, top: '', timer: null, idle: null, since: 0 }; }
 
   function $(id) { return document.getElementById(id); }
   function call(path, init) { return global.GVC_PROPS.call(path, init); }
@@ -78,6 +78,7 @@
     var l = line(ctx, k), esc = ctx.esc, aside = k === 'price' ? P().aside(ctx.row, ctx.priceShown(), st.rows, Date.now()) : '', html = '';
     if (aside) html += '<p class="sa-line" id="priceAside" tabindex="-1">' + esc(aside) + '</p>';
     if (l && l.kind === 'done' && aside) l = null;   // the line above says what Asana has, and the price over it is another's: it won't catch up
+    if (!l && k === 'contract' && st.saved && st.answer) html += '<p class="sa-line" id="contractLine" data-state="saved" tabindex="-1">' + esc(P().SAVED) + '</p>';
     if (l) html += '<p class="sa-line' + (/^(newer|failed|old|unsure)$/.test(l.kind) ? ' bad' : '') + '" id="' + k + 'Line" data-state="' + l.kind + '" tabindex="-1">' + esc(l.text) +
       (l.act && canAsk(ctx, k) ? ' <button class="linkb" type="button" id="' + k + 'Act"' + off(ctx) + '>' + esc(l.act.label) + '</button>' + pre(ctx) : '') + '</p>';
     return html + (st.why[k] ? '<p class="sa-line bad" id="' + k + 'Why" tabindex="-1">' + esc(st.why[k]) + '</p>' : '');
@@ -93,12 +94,13 @@
       (isAway(ctx) ? '<button class="sa-trig" type="button" id="priceBtn" disabled aria-describedby="priceAway">' + word + '</button><p class="sa-line sa-quiet" id="priceAway">' + esc(global.GVC_ASANA_FIX.awaySays('the price')) + '</p>'
         : '<button class="sa-trig" type="button" id="priceBtn"' + off(ctx) + '>' + word + '</button>' + pre(ctx) + (preview(ctx) ? '' : sheetHtml('price')));
   }
-  /* said whatever the switch says; only the button goes with it */
+  /* said whatever the switch says; only the button goes with it, and a desktop app gone quiet says why, as the price's does */
   function contractControl(ctx) {
     if (!st.answer) return '';
-    var c = contract(), can = canAsk(ctx, 'contract');
+    var c = contract(), can = canAsk(ctx, 'contract'), away = isAway(ctx) && !going(ctx, 'contract');
     return '<p class="sa-line" id="contractMain" tabindex="-1"><b>Contract price:</b> ' + ctx.esc(c.main) +
-      (can ? ' <button class="linkb" type="button" id="contractBtn" aria-describedby="contractMain"' + off(ctx) + '>' + ctx.esc(c.button) + '</button>' + pre(ctx) : '') + '</p>' + (can && !preview(ctx) ? sheetHtml('contract') : '');
+      (can ? ' <button class="linkb" type="button" id="contractBtn" aria-describedby="contractMain"' + off(ctx) + '>' + ctx.esc(c.button) + '</button>' + pre(ctx) : away ? ' <button class="linkb" type="button" id="contractBtn" disabled aria-describedby="contractAway">' + ctx.esc(c.button) + '</button>' : '') + '</p>' +
+      (away ? '<p class="sa-line sa-quiet" id="contractAway">' + ctx.esc(global.GVC_ASANA_FIX.awaySays('the contract price')) + '</p>' : '') + (can && !preview(ctx) ? sheetHtml('contract') : '');
   }
 
   /* ---------- the form ---------- */
@@ -139,6 +141,7 @@
     if (!draft && !o.text && st.parked[k]) { draft = Object.assign({}, st.parked[k], { box: false }); }
     delete st.parked[k];
     if (st.why[k]) { st.why[k] = ''; if ($(k + 'Why')) $(k + 'Why').remove(); }
+    if (k === 'contract') st.saved = false;
     from = fromOf(ctx, k); start = textOf(wasOf(ctx, k, from));
     touched = !!draft && draft.text !== draft.start;
     if (touched && draft.what !== what(ctx, k)) note = P().SINCE.moved; else if (touched && draft.from !== from) note = P().SINCE.changed;
@@ -206,7 +209,7 @@
     out = null;
     if (!isOpen(o.k)) openForm(ctx, o.k, { draft: o.form });
     if (isOpen(o.k)) { step(''); err(o.why); return; }
-    st.why[o.k] = o.why;
+    st.why[o.k] = o.why; st.parked[o.k] = o.form;
     if ($(o.k + 'Host')) { paint(ctx); if ($(o.k + 'Why')) $(o.k + 'Why').focus(); } else if ($('actMsg')) $('actMsg').textContent = o.why;
   }
 
@@ -288,11 +291,11 @@
   }
   function tick(mine) {
     if (st !== mine || (st.ctx.currentRow && st.ctx.currentRow() !== st.row)) return;
-    var was = KINDS.map(state), jobs = [], next = function () { if (st === mine) follow(); };
+    var was = KINDS.map(state), sent = was[1] === 'waiting' ? st.answer.tried.to : null, jobs = [], next = function () { if (st === mine) follow(); };
     if (Date.now() - st.since > P().WAIT_MS) return paint(st.ctx);
     if (was[0] === 'waiting') jobs.push(readRows());
     if (was[1] === 'waiting') jobs.push(readContract());
-    if (jobs.length) { Promise.all(jobs).then(function () { if (st !== mine) return; if (KINDS.map(state).join() !== was.join()) paint(st.ctx); else next(); }); return; }
+    if (jobs.length) { Promise.all(jobs).then(function () { if (st !== mine) return; if (sent !== null && !state('contract') && st.answer && st.answer.last && st.answer.last.to === sent) st.saved = true; if (KINDS.map(state).join() !== was.join()) paint(st.ctx); else next(); }); return; }
     if (was[0] !== 'done') return paint(st.ctx);
     // Asana has it: has the workspace read it back? Never while a form is open: the page would be drawn again under it
     call('/rest/v1/properties?id=eq.' + encodeURIComponent(st.row.id) + '&select=asana').then(function (rows) {
@@ -307,13 +310,16 @@
     var mine = st, n = st.fixed;
     if (!mayPrice(st.ctx)) return Promise.resolve();
     return call('/rest/v1/asana_writes?property_id=eq.' + encodeURIComponent(st.row.id) + '&field=eq.' + P().ASKING + '&select=*&order=asked_at.desc&limit=10')
-      .then(function (rows) { if (st === mine && n === st.fixed) st.rows = rows || []; }, function () { /* unreadable: the line stays as it was */ });
+      // never one for a task this listing had before
+      .then(function (rows) { if (st === mine && n === st.fixed) st.rows = (rows || []).filter(function (w) { return !w.task_gid || String(w.task_gid) === String(st.row.asana_gid); }); }, function () { /* unreadable: the line stays as it was */ });
   }
   /* asked as a POST, so no copy of the answer is kept by the browser */
   function readContract() {
     var mine = st, n = st.fixed;
     if (!mayContract(st.ctx) || !$('contractHost')) return Promise.resolve();
-    return call('/rest/v1/rpc/contract_price', { method: 'POST', body: JSON.stringify({ p_property: st.row.id }) })
+    var ask = function () { return call('/rest/v1/rpc/contract_price', { method: 'POST', body: JSON.stringify({ p_property: mine.row.id }) }); };
+    // a question, so it is safe to ask once more, as every other read does
+    return ask().catch(function (e) { if (e && e.status && e.status < 500 || e && e.signIn) throw e; return new Promise(function (r) { setTimeout(r, 1500); }).then(ask); })
       .then(function (a) { if (st === mine && n === st.fixed) st.answer = a || null; }, function () { /* unreadable: nothing is said of it */ });
   }
   function readSwitch() {
@@ -323,7 +329,10 @@
   }
   function readAll() {
     var mine = st;
-    return Promise.all([readRows(), readContract(), readSwitch()]).then(function () {
+    // a slow answer about the contract price never holds up the asking price: it is drawn when it comes
+    var theirs = readContract(), late = false, soon = new Promise(function (r) { setTimeout(function () { late = true; r(); }, SLOW_MS); });
+    theirs.then(function () { if (late && st === mine && st.read) paint(st.ctx); });
+    return Promise.all([readRows(), readSwitch(), Promise.race([theirs, soon])]).then(function () {
       if (st !== mine || !st.reread) return;
       st.reread = false;   // a save was answered while these were being read
       return Promise.all([readRows(), readContract()]);
@@ -354,7 +363,8 @@
       clearTimeout(st.idle);
       // the page read this listing again (something else on it was saved): a form half filled in opens as it was
       st = fresh(ctx.row); st.ctx = ctx;
-      if (same) { st.since = old.since; st.kept = draft || old.kept || null; st.parked = old.parked; }   // kept: in case it is read again before this reading is back
+      // what was known stays until the new answers are in, or can't be had
+      if (same) { st.rows = old.rows; st.answer = old.answer; st.sw = old.sw; st.at = old.at; st.since = old.since; st.kept = draft || old.kept || null; st.parked = old.parked; }   // kept: in case it is read again before this reading is back
       st.busy = !!out && out.id === ctx.row.id && !out.why;   // one sent before the page read the listing again is still on its way
       var mine = st;
       readAll().then(function () {
@@ -362,7 +372,7 @@
         var kept = st.kept;
         st.read = true; st.kept = null;
         paint(st.ctx);
-        if (kept && sheet(kept.k)) openForm(st.ctx, kept.k, { draft: kept });
+        if (kept && sheet(kept.k)) openForm(st.ctx, kept.k, { draft: kept }); else if (kept) st.parked[kept.k] = kept;   // no form to open just now: the typing waits for the next one
         refused(st.ctx);
         if (st.busy) shut(true);
       });

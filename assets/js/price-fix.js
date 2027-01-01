@@ -223,9 +223,10 @@
     };
   }
 
+  var SAVED = 'Saved to Asana.';   // the contract price's line once one sent from this page has landed
   function logNote(to, elliman) { var de = num(elliman); return 'Price in Asana changed to ' + money(to) + '.' + (de !== null && de !== to ? ' Elliman last showed ' + money(de) + '.' : ''); }
 
-  return { ASKING: ASKING, CONTRACT: CONTRACT, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, LOW: LOW, HIGH: HIGH, ASANA: ASANA, NAME: NAME, CONTRACTS: CONTRACTS, NO: NO, SEES: SEES, SAY: SAY, SAID: SAID, SINCE: SINCE,
+  return { ASKING: ASKING, CONTRACT: CONTRACT, KIND: KIND, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, LOW: LOW, HIGH: HIGH, ASANA: ASANA, NAME: NAME, CONTRACTS: CONTRACTS, NO: NO, SEES: SEES, SAY: SAY, SAID: SAID, SINCE: SINCE, SAVED: SAVED,
     num: num, money: money, held: held, fieldOf: fieldOf, fieldFor: fieldFor, saleRent: saleRent, fits: fits, fitsContract: fitsContract, read: read, refuse: refuse, question: question,
     says: says, contractSays: contractSays, asks: asks, overlay: overlay, lineOf: lineOf, aside: aside, contractLine: contractLine, logNote: logNote, said: said,
     isOn: function (sw, m, now) { return lib('FX').isOn(sw, m, now); }, isAway: function (sw, m, now) { return lib('FX').isAway(sw, m, now); } };

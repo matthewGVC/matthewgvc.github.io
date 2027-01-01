@@ -526,7 +526,7 @@
   var PLACING = /^\/rest\/v1\/(members\?|rpc\/(claim_member|my_member)$)/;   // what finding someone's place asks: these never wait for it
 
   var READ_MS = 15000;   // a read that hasn't started to answer by then won't: say so, never loading shapes for ever
-  var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names)$/;   // questions asked as a POST: they change nothing
+  var READS_BY_POST = /^\/rest\/v1\/rpc\/(tv_board|site_board|my_roster_id|lead_door_names|contract_price)$/;   // questions asked as a POST: they change nothing
 
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 

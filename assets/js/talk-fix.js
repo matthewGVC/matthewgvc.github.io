@@ -20,7 +20,7 @@
      clean(text), read(text)  → the text as it is sent; { text } or { no: the sentence }
      sent(name, owner, text)  → what Asana gets
      assignLines(rows, row, people, now), commentLines(rows, now) → the status lines [{ kind, text, row }], one for each task and each comment; AWAY the app is quiet
-     SAY what a failed row stores; SAID the database's refusals; SINCE for a form still open; said(e)
+     SAY what a failed row stores; SAID the database's refusals; SINCE for a form still open; TWICE for a comment that may be there already; said(e)
    ============================================================ */
 (function (global, factory) {
   'use strict';
@@ -145,6 +145,7 @@
     'bad value': 'Nothing has changed.'
   });
   var SINCE = 'Who has this changed while you were here. Look again before you save.';   // the form is still open, and shows it already
+  var TWICE = 'Asana may already have this comment. Check there before you send it again.';   // its words are back in the box after an answer nobody can read
   var AWAY = 'Matt\'s computer hasn\'t checked in, so this can\'t be done from here right now. Reload this page in a few minutes, or do it in Asana.';
   function said(e) { return lib('FX').said(e, SAID); }
   function isOpen(w) { return w.status === 'waiting' || w.status === 'working'; }
@@ -183,7 +184,7 @@
     }).filter(Boolean);
   }
 
-  return { ASSIGN: ASSIGN, COMMENT: COMMENT, KINDS: [ASSIGN, COMMENT], KIND: KIND, SWITCH: SWITCH, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, MOST: MOST, SAY: SAY, SAID: SAID, SINCE: SINCE,
+  return { ASSIGN: ASSIGN, COMMENT: COMMENT, KINDS: [ASSIGN, COMMENT], KIND: KIND, SWITCH: SWITCH, WAIT_MS: WAIT_MS, DAY_MS: DAY_MS, MOST: MOST, SAY: SAY, SAID: SAID, SINCE: SINCE, TWICE: TWICE,
     fits: fits, steps: steps, stepFits: stepFits, whoHas: whoHas, people: people, pick: pick, hasIt: hasIt, agentSays: agentSays, assignSays: assignSays, commentSays: commentSays,
     clean: clean, size: size, read: read, sent: sent, assignLines: assignLines, commentLines: commentLines, AWAY: AWAY, said: said,
     isOn: function (sw, m, now) { return lib('FX').isOn(sw, m, now); }, isAway: function (sw, m, now) { return lib('FX').isAway(sw, m, now); } };

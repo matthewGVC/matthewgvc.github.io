@@ -175,6 +175,10 @@ const asleep = (p, sel) => p.evaluate(s => {
       check('switch ' + name + ': no link, the contract price still said, no button', [await has(p, '#priceBtn'), await txt(p, '#contractMain'), await has(p, '#contractHost button'), await txt(p, '#contractLine')], [0, savedText('$1,913,000', r.contract.last.at), 0, 'On ' + day(ago(5)) + ', Asana had $1,900,000. Nothing was changed.']);
       await t.ctx.close();
     }
+    for (const [name, s, n] of [['off', [], 0], ['on', [sw()], 1], ['on, the app quiet', [sw({ checked_at: ago(40) })], 1]]) {
+      const r = DEAL(); r.sync_state = s; r.contract = { last: null, tried: null, older: false };
+      t = await open(browser, { rows: r }); check('no contract price saved yet, the switch ' + name, [await has(t.page, '#contractMain'), t.errors], [n, []]); await t.ctx.close();
+    }
     { const r = DEAL(); r.sync_state = [sw({ checked_at: ago(40) })]; t = await open(browser, { rows: r }); p = t.page; }
     check('away: disabled, says why; the contract price the same', [await p.$eval('#priceBtn', b => b.disabled), await txt(p, '#priceAway'), await p.$eval('#priceBtn', b => b.getAttribute('aria-describedby')), await has(p, '#priceSheet, #contractSheet'), await has(p, '#contractMain'), await p.$eval('#contractBtn', b => [b.disabled, b.getAttribute('aria-describedby')]), await txt(p, '#contractAway'), t.errors],
       [true, FX.awaySays('the price'), 'priceAway', 0, 1, [true, 'contractAway'], FX.awaySays('the contract price'), []]);

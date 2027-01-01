@@ -235,6 +235,11 @@ const shot = async (p, name) => { if (process.env.SHOTS) { await p.$eval('#talkH
     Object.assign(t.D.asana_writes[0], { status: 'failed', done_at: iso(Date.now()), error: T.SAY.cap, value: { print: 'x' } });
     await p.waitForSelector('#commentLine[data-state="failed"]'); await p.click('#commentBtn');
     check('refused by the desktop app: what was typed is there to send again', await p.inputValue('#comment-box'), 'hello'); await t.ctx.close();
+    // nobody can tell whether it landed: its words are back, and the form says to look first
+    t = await open(browser); p = t.page;
+    await p.click('#commentBtn'); await p.fill('#comment-box', 'hello'); await p.click('#commentSave'); await p.waitForFunction(() => !document.getElementById('commentSheet').open);
+    Object.assign(t.D.asana_writes[0], { status: 'failed', done_at: iso(Date.now()), error: T.SAY.maybe, value: { print: 'a' } }); await p.waitForSelector('#commentLine[data-state="unsure"]');
+    await p.click('#commentBtn'); check('may be there already: the form says so before it is sent again', [await p.inputValue('#comment-box'), await txt(p, '#commentErr'), t.errors], ['hello', T.TWICE, []]); await t.ctx.close();
     // that one put right and sent again: its old words are never offered once more
     t = await open(browser); p = t.page;
     await p.click('#commentBtn'); await p.fill('#comment-box', 'helo'); await p.click('#commentSave'); await p.waitForFunction(() => !document.getElementById('commentSheet').open);

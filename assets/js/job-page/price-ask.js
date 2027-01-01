@@ -96,9 +96,9 @@
       (isAway(ctx) ? '<button class="sa-trig" type="button" id="priceBtn" disabled aria-describedby="priceAway">' + word + '</button><p class="sa-line sa-quiet" id="priceAway">' + esc(global.GVC_ASANA_FIX.awaySays('the price')) + '</p>'
         : '<button class="sa-trig" type="button" id="priceBtn"' + off(ctx) + '>' + word + '</button>' + pre(ctx) + (preview(ctx) ? '' : sheetHtml('price')));
   }
-  /* said whatever the switch says; only the button goes with it, and a desktop app gone quiet says why, as the price's does */
+  /* a saved price, or a try, is said whatever the switch says, and with the switch off nothing saved is nothing to say; only the button goes with it, and a desktop app gone quiet says why, as the price's does */
   function contractControl(ctx) {
-    if (!st.answer) return '';
+    if (!st.answer || (!st.answer.last && !st.answer.tried && !isOn(ctx) && !isAway(ctx))) return '';
     var c = contract(), can = canAsk(ctx, 'contract'), away = isAway(ctx) && !going(ctx, 'contract');
     return '<p class="sa-line" id="contractMain" tabindex="-1"><b>Contract price:</b> ' + ctx.esc(c.main) +
       (can ? ' <button class="linkb" type="button" id="contractBtn" aria-describedby="contractMain"' + off(ctx) + '>' + ctx.esc(c.button) + '</button>' + pre(ctx) : away ? ' <button class="linkb" type="button" id="contractBtn" disabled aria-describedby="contractAway">' + ctx.esc(c.button) + '</button>' : '') + '</p>' +

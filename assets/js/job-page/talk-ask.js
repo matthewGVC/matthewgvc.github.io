@@ -110,6 +110,7 @@
       if (f && f.touched && f.from !== nowOf(f.at)) note = T().SINCE;
       f = { k: k, at: f ? f.at : '', to: f && f.touched ? f.to : nowOf(f ? f.at : ''), touched: !!f && f.touched, from: nowOf(f ? f.at : ''), box: f && f.box };
     }
+    if (k === 'comment' && f.text && f.again && f.text === st.sent[f.again] && linesOf(k).some(function (l) { return l.row.id === f.again && l.kind === 'unsure'; })) note = T().TWICE;
     st.form = f;
     d.innerHTML = formHtml(k, f);
     if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();

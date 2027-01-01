@@ -1,4 +1,4 @@
--- The way back from 0088: no price is asked for from a page any more. Run it before 0087's.
+-- The way back from 0088: no price is asked for from a page any more. Run it after 0089's.
 -- First take "prices": true out of fix-write.json (Matt's file), and put the pages and the app back on the older code.
 -- Anything still on its way is stopped first; the rows stay as the record. The read rule on contract prices is kept on purpose: the rows are still there.
 update public.asana_writes set status = 'failed', error = 'Replaced', done_at = now() where field in ('price', 'contract') and status = 'waiting';

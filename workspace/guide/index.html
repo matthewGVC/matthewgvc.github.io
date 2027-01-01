@@ -32,6 +32,11 @@
 .grules{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45;color:var(--ink)}
 .gbody.one{grid-template-columns:minmax(0,1fr)}
 .gtree{list-style:none;margin:0;padding:0;font-family:var(--gvc-font-mono);font-size:12px;line-height:1.7;color:var(--ink)}
+.ghow{list-style:none;margin:0;padding:0}
+.ghow li{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:10px 0}
+.ghow li + li{border-top:1px solid var(--gvc-line)}
+.ghow a{display:inline-flex;align-items:center;min-height:40px;font-size:15px;font-weight:700}
+.ghow p{flex-basis:100%;margin:0;font-size:14px;color:var(--ink-soft)}
 .gsame{font-size:13px;color:var(--ink-soft);margin:0}
 .gtree li.sub{padding-left:16px;color:var(--ink-soft)}
 @media (max-width:900px){ .gbody{grid-template-columns:minmax(0,1fr)} .gright{border-top:1px solid var(--gvc-line);padding-top:4px} }
@@ -66,6 +71,7 @@
 <script src="../../assets/js/address-aliases.js"></script>
 <script src="../../assets/js/naming.js"></script>
 <script src="../../assets/js/place-folder.js"></script>
+<script src="../../assets/js/showing-name.js"></script>
 <script src="../../assets/js/guide.js"></script>
 <script src="../../assets/js/sheet.js"></script>
 <script src="../../assets/js/workspace-shell.js"></script>
@@ -79,7 +85,11 @@
     $('cards').hidden = true; $('gate').hidden = false;
     $('gate').innerHTML = '<div class="card empty"><b>' + esc(title) + '</b>' + esc(text) + (button ? '<div style="margin-top:14px"><button class="b primary" type="button" id="gateBtn">' + esc(button) + '</button></div>' : '') + '</div>';
   }
-  function show() { $('gate').hidden = true; $('cards').hidden = false; GVC_GUIDE.render($('cards')); }
+  function show() {
+    return P.whoAmI().then(function (who) { return window.GVC_SEES ? GVC_SEES.of(who).view : ''; }, function () { return ''; }).then(function (view) {
+      $('gate').hidden = true; $('cards').hidden = false; GVC_GUIDE.render($('cards'), view);
+    });
+  }
   function load() {
     return GVC_SHELL.onTeam().then(function (ok) {
       if (ok) return show();

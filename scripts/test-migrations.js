@@ -2043,6 +2043,7 @@ const UNCONFIRMED = ['tvfake'];
     await ref.exec(STUBS);
     for (const k of ['matt', 'helper', 'team']) await ref.query('insert into auth.users (email, email_confirmed_at) values ($1, now())', [USERS[k]]);
     for (const f of old.concat(fresh).filter(f => f !== F99)) await ref.exec(fs.readFileSync(path.join(DIR, f), 'utf8'));
+    await ref.exec('drop function if exists public.guard_dev_project_facts()');   // 0035's own function, which 0076 rebuilds: without 0035 there is no trigger for it, and the undo must take it away
     const hRef = (await ref.query(SNAP)).rows.map(r => r.x);
     check('0035 reference: the state before it differs from the state after it', diff99(hRef, h0).length > 0, true);
     const undo99 = fs.readFileSync(UNDO99, 'utf8');

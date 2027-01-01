@@ -1087,7 +1087,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     return (d.facts || {}).town || (state.houses || []).map(function (h) { return (h.core || {}).city; }).concat((state.units || []).map(function (u) { return u.city; }), kind === 'listing' ? (state.row.core || {}).city : '').filter(Boolean)[0] || '';
   }
   function devWhere(d) {
-    var one = d !== state.row || (d.facts || {}).kind === 'sfh', n = Number((d.facts || {}).units) || ((d.overview || {}).units || {}).total || 0, area = GVC_MARKETS.name(d.market) || '', town = devTown(d);
+    var one = d !== state.row || (d.facts || {}).kind === 'sfh', n = Number((d.facts || {}).units) || (GVC_DEVMS.unitsNow(d) || {}).total || 0, area = GVC_MARKETS.name(d.market) || '', town = devTown(d);
     var homes = W.homesOf(d) || 0, what = homes > 1 ? homes + ' houses' : one ? 'House' : n > 1 ? n + ' residences' : 'Building';
     return esc(what + ' in ' + [town, area].filter(Boolean).join(', '));
   }

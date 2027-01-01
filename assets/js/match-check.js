@@ -17,19 +17,19 @@
              drive    live Drive, when the page has it: { folderId, folderUrl,
                       found, pieces } (M6's "points elsewhere", M7, M8)
              roster   GVC_ROSTER; initials GVC_ROSTER_INITIALS (browser default:
-                      the window's); people asana_people rows, latest only
+                      the window's); people asana_people rows, latest only; null: not known, so a line already stored for M16 stays
              now      Date or ISO (default: now); days are New York days
              prev     the stored match ({ list, dismissed, waiting }, default
                       job.match): where the day a mismatch was first found comes from
              deListings  de_listings rows (M19; the helper passes them, the page
                       doesn't, so the page never makes M19 itself)
              library  the workspace rows with no stage (M20; the helper's)
-             devs     dev_projects rows (M29; the helper's)
+             devs     dev_projects rows (M29; the helper's). deListings and devs null: couldn't be read, so stored M19 and M29 lines stay
              unitSeen when Elliman last showed a building's unit, by any of its numbers (M44; helper/match-store.js); not given for every other job
              deSeen   Map of a de_listings id to its last_seen (M1 on a relisting, and M44; the helper's). null or not given: not known
              homes    the other listings of this home, by place (M43, M7:elliman-other; the helper's)
              sources  this listing's source_findings rows (M45; the helper's). null or not given: not known
-       code    'M1' … 'M35'
+       code    'M1' … 'M47'
        key     what a dismissal is stored under: the code, or code:part where
                one job can have several (M5:closedOn, M7:drive, M8:showsheet,
                M12:<task gid>, M13:<task gid>, M17:price, M19:<DE id>, M20:<row id>, M29:<dev id>, M30, M31:<task gid>, M32:<property id>, M45:<field>)
@@ -170,6 +170,9 @@
           change it there. One row of source_findings (migration 0061) each: { field, asana_field, had, says, fix }. The line stands on an open listing while
           Asana still holds what it held then (had, null for blank), so it goes by itself at the sync after somebody changes it, to anything.
           With sources not known, a line already stored stays and none is made. Values { field, had }. fixAt Asana. Key M45:<field>.
+     M47  Its Asana project can't be read (2027-01-01): Asana says a live development's linked project is deleted (404) or won't open it for us (403);
+          ctx.lost { why: 'deleted' | 'shut', project, on (the day it was first lost, so an answer given to one loss doesn't hide the next) }, after two reads
+          that say so (helper/asana/apply.js). Alone, with no M12 or M13 beside it. Values the same. fixAt Matt. Key M47.
      M34  Contract closing passed (stage 6, decision 45): a sale at Accepted offer or In
           contract whose CC Date is more than 3 days gone with no Closing Date. Not a rental. Key M34.
 
@@ -522,6 +525,9 @@
     /* M19 is listed first */
     var same = sameListing(job, ctx.deListings, stage);
     same.forEach(function (m) { add('M19', m.key, m.text, m.values, 'Matt'); });
+    /* a table that couldn't be read (null, never just not given) clears nothing: the lines already there stay */
+    var keep = function (code) { (prev.list || []).forEach(function (m) { if (m.code === code) add(code, m.key, m.text, m.values, m.fixAt); }); };
+    if (ctx.deListings === null && CLOSED.indexOf(stage) === -1) keep('M19');
     /* a grace from a date, else from the day first found (tune-up B1) */
     var graced = function (code, key, sinceDay, grace, textSince, textNoDate, values, fixAt) {
       if (sinceDay) { if (days(sinceDay, now) > grace) add(code, key, textSince, values, fixAt, sinceDay); return; }
@@ -760,6 +766,7 @@
       add('M29', 'M29:' + d.id, 'The development ' + (d.label || d.slug) + ' is at this address too, so it shows twice. Ask Matt to make them one.',
         { dev: d.id, label: d.label || null }, 'Matt');
     });
+    if (ctx.devs === null && stage !== 'Archived') keep('M29');
 
     if (a) {
       /* M10: no Listing Status, no address, no Listing Date once Live */
@@ -890,6 +897,10 @@
           add('M16', 'M16:' + ini.toUpperCase(), 'Asana\'s Point Person ' + ini + ' is ' + p.name + ', who has left the team. Pick someone else in Asana.', { initials: ini, name: p.name }, 'Asana');
         }
       });
+      // the People list couldn't be read: a line already there stays while the same person is on the task
+      if (worked && ctx.people === null) (prev.list || []).forEach(function (m) {
+        if (m.code === 'M16' && !out.some(function (x) { return x.key === m.key; }) && pp.some(function (i) { return 'M16:' + i.toUpperCase() === m.key; })) add('M16', m.key, m.text, m.values, 'Asana');
+      });
     }
 
     /* M17: Matt's typed value differs from DE's or Asana's (D78), GVC_FACTS's own rule */
@@ -913,8 +924,12 @@
     return kept;
   }
 
-  /* ---------- a development (M12, M13) ---------- */
+  /* ---------- a development (M12, M13, M47) ---------- */
   function checkDev(dev, ctx) {
+    if (ctx.lost) return [{ code: 'M47', key: 'M47', text: ctx.lost.why === 'deleted'
+      ? 'The Asana project linked to this development has been deleted, so its steps here are from before that. Put the project back from Asana\'s trash, or link the development to the right one.'
+      : 'The workspace can\'t open the Asana project linked to this development any more, so its steps here are old. Share the project with Matt again, or link the development to the right one.',
+      values: { lost: ctx.lost.why, project: ctx.lost.project, on: ctx.lost.on }, fixAt: 'Matt', who: [], since: null }];   // said alone: nothing can be ticked off in a project nobody can open
     var tasks = (ctx.asana && ctx.asana.tasks) || [], now = today(ctx.now), out = [];
     var early = (ctx.asana && ctx.asana.early) || (dev.next_milestone && dev.next_milestone.early) || [];
     var earlyGid = {};
@@ -1061,6 +1076,7 @@
     M30: "Asana's task name isn't one the naming rule is sure how to write. The reason is in the line; Matt fixes the name in Asana. A name the rule can fix is fixed for you.",
     M31: 'Asana\'s Property Type should be exactly one of Co-op, Condo, Cond-op, Townhouse, Single Family Home, Land, Commercial, Industrial or Mixed Use. Matt sets it; other values beside one of them (Residential) are fine. A lost listing (Graveyard) is never checked.',
     M32: 'The listing\'s Drive folder isn\'t named or placed the way the standard says, or a folder inside it still has an old name. Matt renames it.',
+    M47: 'The Asana project linked to a development was deleted, or isn\'t shared with Matt any more. Put it back or share it again, or link the development to the right project.',
     M29: 'A listing and a development are at the same address, so one home shows twice. A single-family new development shows once: Matt makes them one (the development keeps the house). Only a development of several houses (House 1, House 2) has its houses as units.'
   };
 

@@ -340,7 +340,7 @@ async function open(browser, opts) {
       if (table === 'folder_requests') {   // 0033: Make its folder; an open ask for the same job is refused (one open ask per place)
         const body = JSON.parse(r.request().postData() || '{}'); delete body.id;
         T.folder_requests = T.folder_requests || [];
-        if (T.folder_requests.some(x => x.property_id === body.property_id && /waiting|working/.test(x.status))) {
+        if (T.folder_requests.some(x => (x.property_id === body.property_id || (x.address && x.address === body.address && x.unit === body.unit)) && /waiting|working/.test(x.status))) {
           return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: '23505', message: 'duplicate key' }) });
         }
         const row = Object.assign({ id: 'fq' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
@@ -3914,6 +3914,10 @@ function part(n) {
       check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent is told nothing, nor is anyone on a purchase of ours or an archived listing',
         [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS }), await none({ who: OWNER, prop: { stage: 'Archived', stage_source: 'Matt', asana_gid: null } })],
         [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null, null]);
+      { const DUP = (o, s) => ({ asana: Object.assign({ gid: '1201', name: '5 Shore Rd [Duplicate]', status: 'Active', stageFromStatus: 'Live', section: '🟢 Active' }, o), stage: s || 'Live' }), SAYS = k => 'This ' + k + '\'s Asana task is marked as a duplicate, so its stage can\'t be changed from here. ';
+        check('stage ask: a task marked [Duplicate]: no control, and the line says why; one marked before the listing was linked to another task doesn\'t count',
+          [await drawn({ who: OPS, prop: DUP() }), await none({ who: OWNER, prop: DUP({ name: '5 Shore Rd', gone: '2027-01-01T10:00:00Z', goneWhy: 'duplicate' }) }), await none({ who: OPS, prop: DUP() }), await none({ who: AGENT, prop: DUP() }), await drawn({ who: OPS, prop: DUP({ gid: '77' }) })],
+          [0, SAYS('listing') + 'Press Link Asana at the top of the page. It may be under More.', SAYS('listing') + 'Ask Matt to link its task.', null, 1]); }
       { const UNIT = { asana_gid: null, dev_project_id: 'dz', de_listing_id: 'e1', stage_source: 'DE' }, FOLLOWS = 'This unit\'s stage follows Elliman. Change it there, and it shows here after the next Elliman sync.', u = (who, o) => none({ who, prop: Object.assign({}, UNIT, o) });
         check('stage ask: a building\'s unit has no task on purpose: its stage follows Elliman, said to the owner too; once a person set its stage, it isn\'t on Elliman or it isn\'t a development\'s, the usual words',
           [await u(OWNER), await u(OPS), await u(OPS, { stage: 'Off market' }), await u(AGENT), await u(OPS, { stage_source: 'Matt' }), await u(OPS, { de_listing_id: null }), await u(OPS, { dev_project_id: null })],
@@ -4543,9 +4547,11 @@ function part(n) {
     await p.waitForSelector('[data-fstate="failed"]');
     check('fresh folder: a fresh ask that failed says why and keeps its button', [await text(p, '[data-fstate]'), await text(p, '[data-fnote]'), await btn(), await p.$('#fmkGo')], ['Not made', 'A piece is being made.', 'Start a fresh folder inside it', null]);
     await t.ctx.close();
-    for (const [what, mine, want] of [['a plain ask', false, [null, 'Another folder is being made for this address. Try again in a few minutes.']], ['a fresh one', true, ['Making a fresh folder. You can leave this page; it carries on.', null]]]) {
+    for (const [what, mine, want, other] of [['a plain ask', false, [null, 'Another folder is being made for this address. Try again in a few minutes.']], ['a fresh one', true, ['Making a fresh folder. You can leave this page; it carries on.', null]],
+      ['the home\'s other listing', false, [null, 'Another folder is being made for this address. Try again in a few minutes.'], { property_id: 'p8', market: 'NYC', address: '30 First Ave', unit: '2C', town: null }],
+      ['the home\'s other listing, whose ask ran out of time', false, [null, 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.'], { property_id: 'p8', market: 'NYC', address: '30 First Ave', unit: '2C', town: null, asked_at: iso(NOW - 3 * 864e5) }]]) {
       await at();
-      t.T.folder_requests = [{ id: 'q2', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {}, fresh_folder: mine }];
+      t.T.folder_requests = [Object.assign({ id: 'q2', property_id: 'p4', status: 'waiting', asked_at: iso(NOW), message: null, result: {}, fresh_folder: mine }, other)];
       await p.click('#fmkFresh'); await p.click('#fmkYes'); await p.waitForSelector('#folderMake .fmsg, [data-fstate]');
       check('fresh folder: a 409 from ' + what, [await text(p, '[data-fstate]').catch(() => null), await text(p, '#folderMake .fmsg').catch(() => null)], want);
       check('fresh folder: focus goes to ' + (mine ? 'where it stands' : 'the refusal'), await focus(), mine ? 'waiting' : 'fmsg');
@@ -5593,13 +5599,13 @@ function part(n) {
     { const x = await go({ stage: 'Sold' }), y = await go({ stage: 'Rented', rent: true }), z = await go({ stage: 'Sold', asana: { section: '✅ Complete' } });
       const r = [await text(x.page, '#stageAskBtn'), await text(y.page, '#stageAskBtn'), await n(z.page, '#stageAskBtn'), await n(z.page, '#stageLineHost p')];
       await x.page.click('#stageAskBtn'); r.push(await text(x.page, '#stageConfirmText'), await n(x.page, '#stageDay')); await x.page.click('#stageYes'); await x.page.waitForSelector('#stageLine'); r.push(x.asks);
-      check('forward: Post-Closing asks if everything is done, with no date; a listing in Complete shows nothing', r, ['Is everything done?', 'Is everything done?', 0, 0, 'Everything is done for ' + N + '. It goes to Complete in Asana.', 0, [{ p_id: 'p1', p_move: 'finished', p_on: null, p_from: null }]]);
+      check('forward: Post-Closing asks if everything is done, with no date; a listing in Complete shows nothing', r, ['Is everything done?', 'Is everything done?', 0, 0, 'Everything is done for ' + N + '. It goes to Complete in Asana. It can\'t be undone from here, only in Asana.', 0, [{ p_id: 'p1', p_move: 'finished', p_on: null, p_from: null }]]);
       for (const c of [x, y, z]) await c.ctx.close(); }
 
     /* --- what it says Asana does --- */
     const adds = async (o, move) => { const s = (await say(o, move))[0], i = s.indexOf('Asana adds'), j = s.indexOf('Asana may'); return i !== -1 ? s.slice(i) : j !== -1 ? s.slice(j) : ''; };
     check('forward: New York: what Asana adds, for each', [await adds({ stage: 'Prep' }, 'go-active'), await adds({ stage: 'Live' }, 'offer-in'), await adds({ stage: 'Accepted offer' }, 'signed'), await adds({ stage: 'Accepted offer', rent: true }, 'signed'), await adds({ stage: 'In contract' }, 'closed-open'), await adds({ stage: 'In contract' }, 'closed-done')],
-      ['Asana adds its Just Listed step and may email people.', 'Asana adds 4 steps for Ayuen and may email him.', 'Asana adds 14 steps and may email the people on them.', '', 'Asana adds 10 steps and may email the people on them.', '']);
+      ['Asana adds its Just Listed step and may email people.', 'Asana adds 4 steps for Ayuen and may email him.', 'Asana adds 14 steps and may email the people on them.', '', 'Asana adds 10 steps and may email the people on them. It can\'t be undone from here, only in Asana.', '']);
     check('forward: going active says it only when the date changes, never for a New York New Development; New Jersey and Florida say their own', [await adds({ stage: 'Prep', dates: { listedOn: TODAY } }, 'go-active'), await adds({ stage: 'Prep', fields: { 'ℹ️ Property Type': '🏗️ New Development' } }, 'go-active'), await adds({ stage: 'Prep', market: 'NJ' }, 'go-active'), await adds({ stage: 'Prep', market: 'FL' }, 'go-active'), await adds({ stage: 'Accepted offer', market: 'NJ' }, 'signed')],
       ['', '', 'Asana adds its Just Listed steps and may email people.', 'Asana may add steps and email people.', '']);
 

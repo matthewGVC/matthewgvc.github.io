@@ -121,6 +121,8 @@ const L = require('./link.js');
 const GM = require('../../assets/js/match-check.js');
 const DR = require('../../assets/js/drive-rules.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
+const { isLiveDev } = require('../../assets/js/workspace-data.js');
+const LOST_MS = 15 * 60000;   // M47: a second read at least this long after the first
 const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
 const { sameTask } = require('./same-task.js');
@@ -151,6 +153,7 @@ const eq = (a, b) => JSON.stringify(sorted(a === undefined ? null : a)) === JSON
 const clone = x => (x === undefined || x === null ? x : JSON.parse(JSON.stringify(x)));
 
 // a listing whose task is a buyer's or a tenant's, and a Buy Side task that could be our own purchase (workspace-data.js words them)
+const UNREAD = 'What was answered about Buy Side tasks couldn\'t be read, so each was taken for a client\'s and nothing was changed for it';
 const NOT_OUR_SIDE = 'not our side', OURS_OR_CLIENT = 'ours or a client';
 
 async function applyRun(o) {
@@ -307,8 +310,12 @@ async function writeRun(o, sr, out, now) {
     if (sent && Date.parse(now) - Date.parse(w.done_at || w.asked_at) < AF.DAY_MS && !nameAsks.has(String(w.task_gid))) nameAsks.set(String(w.task_gid), w);
   });
   const askOf = (p, t) => { const w = nameAsks.get(String(t.gid)); return w && w.property_id === p.id && w.value && w.value.to === t.name && !(p.asana && p.asana.gid === t.gid && String(p.asana.nameAsk || '') === String(w.id)) ? w : null; };
-  // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). Unread, nothing is ours
-  const answers = new Map((await client.select('buy_side_answers', null, 'task_gid,ours').catch(() => []) || []).map(a => [String(a.task_gid), a.ours === true]));
+  // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). When it can't be read, every one is taken for a client's,
+  // nothing it touches is changed or asked about this run, and the log and the run's record say so: an empty answer and a failed read are never the same thing
+  let noAnswers = false;
+  const answers = new Map((await client.select('buy_side_answers', null, 'task_gid,ours').catch(e => {
+    noAnswers = true; console.log('asana: ' + UNREAD + ' (' + e.message + ')'); out.errors.push({ what: 'warning', detail: UNREAD + '.' }); return [];
+  }) || []).map(a => [String(a.task_gid), a.ours === true]));
   // a buyer's or a tenant's task behind a listing: its name can be a client's, so the listing takes nothing from it. Our own purchase is the one that may have one
   // with Deal Side emptied nothing says whose it is, so that counts too; a read that came back without the field at all doesn't
   const noSide = t => !!t.fields && 'Deal Side' in t.fields && !String(t.fields['Deal Side'] || '').trim();
@@ -354,7 +361,8 @@ async function writeRun(o, sr, out, now) {
     }
   }
   // a pitch is only its task: with that gone it is archived too, never called lost (places.js, pitchRemoved), and a task that comes back brings it back (updateListing)
-  const markGone = (p, why) => save('properties', p, Object.assign({ asana: Object.assign({}, p.asana || {}, { gone: now }) }, p.stage === 'Pitch' ? { stage: 'Archived', stage_source: 'Asana' } : {}),
+  const DUPLICATE = 'marked as a duplicate';   // goneWhy, so the page and the database can say which (0094); the next read that finds the task drops both
+  const markGone = (p, why) => save('properties', p, Object.assign({ asana: Object.assign({}, p.asana || {}, { gone: now }, why === DUPLICATE ? { goneWhy: 'duplicate' } : {}) }, p.stage === 'Pitch' ? { stage: 'Archived', stage_source: 'Asana' } : {}),
     [log({ property_id: p.id }, null, null, null, 'Asana task gone (' + why + ')')].concat(p.stage === 'Pitch' ? [log({ property_id: p.id }, 'stage', 'Pitch', 'Archived', 'Its Asana task is gone')] : []));
   /* a development: one update; a version conflict reads the row again and builds the patch once more */
   async function saveDev(dev, build) {
@@ -471,6 +479,7 @@ async function writeRun(o, sr, out, now) {
     const needles = looseNeedles([dev, { name: d.project.name }]);
     const loose = (run.loose || []).filter(l => !hidden(l) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
+    if (noAnswers && lands.length) continue;               // a Buy Side task on its street, and nobody can say whose: the development stays as it is
     if (!tasks.length && !theirs.size) continue;        // a project that answers with no tasks is no news: its milestones and schedule stay
     const began = {};
     ['groundbreaking', 'tco'].forEach(k => { const m = (dev.milestones || {})[k]; if (m && (m.off || (m.done && m.source !== 'Asana'))) began[k] = m.off ? null : m.on || null; });
@@ -524,6 +533,30 @@ async function writeRun(o, sr, out, now) {
       return { patch, changes };
     };
     await saveDev(dev, build);
+  }
+  /* a development whose Asana project is deleted, or shut to us: that is its one Errors line (M47), and a deleted project's steps stop counting as late.
+     Asana has to say so at two reads, so one wrong answer wipes nothing: the first is kept in overview.projectLost. The line goes when the project is read
+     again, is no longer the one linked, or the development isn't a live one any more; a read that failed any other way says nothing */
+  const lost = run.devsLost || {}, answered = new Set((run.devs || []).map(d => d.project.gid));
+  for (const dev of devs) {
+    const gid = dev.asana_project_gid, live = isLiveDev(dev), why = (gid && live && lost[gid]) || null;
+    if (!why && !((dev.overview || {}).projectLost || ((dev.match || {}).list || []).some(m => m.code === 'M47')) || !why && gid && live && !answered.has(gid)) continue;
+    await saveDev(dev, row => {
+      const was = (row.overview || {}).projectLost, same = was && was.project === gid, patch = {}, ov = Object.assign({}, row.overview || {});
+      let list = null;
+      if (!why) { delete ov.projectLost; list = ((row.match || {}).list || []).filter(m => m.code !== 'M47'); }
+      else {
+        if (!same) ov.projectLost = { project: gid, at: now };
+        else if (Date.parse(now) - Date.parse(was.at) >= LOST_MS) {
+          list = GM.check(row, { asana: { tasks: [] }, lost: { why, project: gid, on: MAP.localDay(was.at) }, now });
+          if (why === 'deleted') ov.open = [];
+        }
+      }
+      if (!eq(ov, row.overview || {})) patch.overview = ov;
+      const mu = list && matchUpdate(row, list, now, { dev_project_id: row.id }, sr.id);
+      if (mu) patch.match = mu.match;
+      return { patch, changes: mu ? mu.changes : [] };
+    });
   }
   (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
   // one that only a loose-task project shows us: its line is kept without a name, as above
@@ -624,7 +657,9 @@ async function writeRun(o, sr, out, now) {
   // only a listing that was a pitch here goes back to one, and only once its task is in Leads again (a status can lag behind the section)
   async function wasPitch(p, t) {
     if (t.section && MAP.norm(t.section) !== MAP.norm('Leads')) return false;
-    const was = await client.select('changes', { property_id: p.id, field: 'stage' }, 'old_value,new_value', { limit: 200 }).catch(() => []);
+    const was = await client.select('changes', { property_id: p.id, field: 'stage' }, 'old_value,new_value', { limit: 200 }).catch(e => {
+      const say = 'A listing back in Leads in Asana stays a listing until the nightly read: whether it was a pitch here couldn\'t be read'; console.log('asana: ' + say + ' (' + e.message + ')'); out.errors.push({ what: 'warning', detail: say + '.' }); return [];
+    });
     return (was || []).some(c => c.old_value === 'Pitch' || c.new_value === 'Pitch');
   }
 
@@ -672,7 +707,17 @@ async function writeRun(o, sr, out, now) {
       const shown = facts[k].value;
       if (!eq(core[k], shown)) { changes.push(log(own, k, core[k], shown)); core[k] = shown; }
     });
-    if (Object.keys(facts).length) core.facts = facts;
+    /* a price emptied in Asana goes here too, so a listing never keeps an old one. Only Asana's own, and only where this same task held one at the last
+       read or was given it from the listing's page since (priceAsk): a new task's blank takes nothing away (D167) */
+    const last = p.asana || {}, was$ = n => !!Number((last.fields || {})[n]);
+    if (last.gid === t.gid) [['price', ['💵 Current Price', '💵 Original Price']], ['originalPrice', ['💵 Original Price']]].forEach(([k, names]) => {
+      const said = ((facts[k] || {}).bySource || {}).Asana;
+      if (k in f0 || said === undefined || !names.every(n => n in (t.fields || {})) || !(names.some(was$) || (last.priceAsk && Number(last.priceAsk.to) === Number(said)))) return;
+      facts = F.takeBack(F.adoptEdit(facts, k, core[k], 'legacy'), k, 'Asana');   // one typed in a tool since is Matt's first, as above, so it stays
+      const shown = facts[k] ? facts[k].value : null;
+      if (!eq(core[k], shown)) { changes.push(log(own, k, core[k], shown, 'Emptied in Asana')); if (shown === null) delete core[k]; else core[k] = shown; }
+    });
+    if (Object.keys(facts).length || core.facts) core.facts = facts;
     const a = L.addrOf(t.name);
     if (a.town && !core.city && !core.neighborhood) core.city = a.town;
     // another task behind this listing: what it had stays until the new task has its own (D167)
@@ -801,7 +846,8 @@ async function writeRun(o, sr, out, now) {
     if (pitch) entry.pitch_id = pitch.id;
     // marked "[Duplicate]" (D167): makes and links to nothing; a listing it holds freezes and is marked gone once
     if (L.isDuplicate(t.name)) {
-      if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, 'marked as a duplicate');
+      if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, DUPLICATE);
+      else if (prop && (prop.asana || {}).gone && prop.asana.goneWhy !== 'duplicate') await save('properties', prop, { asana: Object.assign({}, prop.asana, { goneWhy: 'duplicate' }) }, []);   // gone already, for another reason or before the reason was kept
       return;
     }
     // a buyer's or a tenant's task: a listing or a pitch it is behind takes nothing from it, its name above all (the listing is listed below)
@@ -908,7 +954,7 @@ async function writeRun(o, sr, out, now) {
     if (e.ignored || holds.has(e.gid) || L.isDuplicate(t.name) || out.unlinked.some(u => u.gid === e.gid)) return;
     const stage = MAP.stageOf(t).stage, home = homes.of(e.gid);
     // could be our own purchase, and nobody has said: asked by our own street there, never by the task's name
-    const own = home || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
+    const own = home || noAnswers || answers.has(String(e.gid)) ? null : MAP.maybeOurs(t, { places: places.places, tasks: listingTasks, deals: props });
     if (own) { out.unlinked.push({ gid: e.gid, name: null, why: OURS_OR_CLIENT, at: own.at, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null }); return; }
     if (home) {                                         // a known home's spare task, whatever its Deal Side: for a person to relink, or ignore
       const row = homes.rowOf(home, props);

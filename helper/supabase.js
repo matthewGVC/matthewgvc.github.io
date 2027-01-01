@@ -89,6 +89,7 @@ function createClient(cfg, opts) {
     return (where || []).map(w => {
       const i = /^([a-z_][a-z0-9_]*)=in\.\(([A-Za-z0-9_-]+(?:,[A-Za-z0-9_-]+)*)\)$/.exec(String(w));
       if (i) return i[1] + '=in.(' + i[2] + ')';
+      if (w === 'or=(field.neq.step,asked_by.not.is.null)') return w;   // what people asked for: it goes on while the app's own work waits (notices.js)
       // a name or an address that starts with these digits: the one pattern search, `<target>=ilike.<digits>[ ]%` (R6). The
       // target is a plain column or the one json path core->>address, and the value is only digits, at most one space, one
       // trailing % (sent as *): nothing a person typed can widen it

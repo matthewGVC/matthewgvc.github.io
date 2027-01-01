@@ -557,6 +557,20 @@ function file(root, rel, date) {
     check('an exact folder already on the drive is a candidate (M18), never wouldGo', [wg('e1'), (row9('e1').scan || {}).candidate], [undefined, NJR + '/Colts Neck/67 Exact Ln']);
     ['z1', 'z2', 'z3', 'z4', 'z5', 'z6'].forEach(id => check('the pass deletes a stored wouldGo that no longer holds: ' + id, wg(id), undefined));
     check('the pass keeps the rest of a deal\'s scan when it removes wouldGo', row9('z1').scan.candidateAiAt, FRESH);
+    {   // who a new folder's Drive Link could tell is counted before it is queued (notices.js)
+      const NT = require('../helper/notices.js');
+      const night = async (followers, links, had, blank) => {
+        const T = tables(mkRows()), d = mkDb(T, { clash: '66 Clash Ln' }), took = []; let stop = false, sum = had || 0;
+        if (blank === false) T.properties.forEach(p => { p.core = Object.assign({}, p.core, { driveLink: 'https://x' }); });
+        d.rpc = async (f, a) => { if (stop || sum + a.p_n > 50) { stop = true; return { ok: false, stopped: true }; } sum += a.p_n; took.push(a.p_n); return { ok: true, stopped: false }; };
+        const r = await scanAll({ client: d, driveRoot: w9, now: NOW, log: () => {}, links: () => links, read: async () => { if (followers === null) throw new Error('away'); return { followers: Array.from({ length: followers }, () => ({ gid: '1' })) }; } });
+        NT.state.held = false; return [r.queued || 0, took];
+      };
+      check('the scan: each folder is counted, then queued', await night(6, true), [3, [6, 6, 6, 6]]);
+      check('the scan: at 50 the rest wait for another night', await night(20, true), [2, [20, 20]]);
+      check('the scan: followers that can not be read, not queued', await night(null, true), [0, []]);
+      check('the scan: nothing is counted when no link will be written', [await night(20, false), await night(20, true, 0, false)], [[3, []], [3, []]]);
+    }
     // unchanged answers are not written again (no version bump every night)
     const upd0 = db9.updates.filter(u => u[0] === 'properties' && ['c1', 't1', 'p1', 'y2'].indexOf(u[1]) !== -1).length;
     await scanAll({ client: db9, driveRoot: w9, now: NOW, log: () => {} });

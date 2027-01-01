@@ -314,6 +314,7 @@
   /* a pitch was chosen, or is being tried again, and pitches can't be added right now: it never turns into a listing by itself */
   function pitchOff() { return !req && f.pitch && starting() && !canPitch(); }
   var peek = false;   // the request on screen was opened from the list, so there is a way back to the form
+  var draft = null;   // what was in the form when it was, put back by that way back
   function noTown() { return townAsked() && !home().town; }
   /* what has to be settled about the unit before anything is made: two different units typed, or a last word that may be one */
   function unitAsk() { var h = home(); return !h.address ? '' : elsewhere(h) ? 'state' : h.clash ? 'clash' : h.townClash ? 'town' : h.maybe ? 'maybe' : h.extra && (starting() || h.mixed) ? 'extra' : starting() && !FR.readsBack(h) ? 'odd' : h.extra ? '' : doubt(h) ? 'sure-' + doubt(h) : ''; }
@@ -539,7 +540,9 @@
       if (e.target.closest('button') && !e.target.closest('[data-sug]')) landed(press);
       var m = e.target.closest('[data-mkt]'), t = e.target.closest('[data-type]'), wh = e.target.closest('[data-only]'), sg = e.target.closest('[data-sug]');
       var aq = e.target.closest('[data-ask]'), old = aq && asked.filter(function (r) { return String(r.id) === aq.dataset.ask; })[0];
+      if (old && busy) return;   // an ask on its way is answered first, so one that didn't go through is said
       if (old) {   // the form holds what was asked for too, so Try again starts from it
+        if (!req) draft = { f: Object.assign({}, f), came: came, split: split };
         req = old; peek = true; slow = false; copied = ''; err = ''; split = '';
         Object.assign(f, { market: old.market, type: old.type, address: old.address, unit: old.unit || '', town: old.town || '', lead: old.point_person || '', only: false, pitch: FR.isPitch(old), on: old.pitch_on || '' });
         came = f.town ? { town: f.town, no: houseNo(f.address), own: true } : null;   // a New York borough asked for is kept, and its box shows
@@ -554,7 +557,7 @@
         // it stands in for the street alone: a unit or a town typed with it stays (two units that differ are asked about, with nothing suggested)
         f.unit = was.unit;
         if (!pick.town && was.town !== f.town) { f.town = was.town; came = f.town ? { town: f.town, no: houseNo(pick.address) } : null; }
-        f.address = pick.address; split = ''; agreed.street = FR.homeTyped({ address: pick.address }).address; if (pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }
+        f.address = pick.address; split = ''; agreed.street = FR.homeTyped({ address: pick.address }).address; if (pick.town && f.town !== pick.town) { f.town = pick.town; came = { town: pick.town, no: houseNo(pick.address) }; }   // a town already in its box is the person's own
         err = ''; paint();
         var next = $('apUnit'); if (next) next.focus();
         return;
@@ -578,7 +581,9 @@
         keepAsked();
         if (timer) { clearInterval(timer); timer = null; }
         req = null; peek = false; freshFor = null; copied = ''; slow = false;
-        if (!failed) { f.address = f.unit = f.town = f.lead = f.on = split = ''; came = null; }
+        if (!failed && draft) { Object.assign(f, draft.f); came = draft.came; split = draft.split; }
+        else if (!failed) { f.address = f.unit = f.town = f.lead = f.on = split = ''; came = null; }
+        draft = null;
         paint(); return;
       }
       if (e.target.closest('#apCopy')) {
@@ -617,6 +622,7 @@
         if (!req) { err = 'It was asked for, but the page can\'t find it. Reload the page.'; }
         else if (on && x.joined && req.start_listing !== true) { req = null; err = JOINED_FOLDER + (pitch ? JOINED_ADD : JOINED_THEN); }   // nothing to wait for: the folder ask is someone else's
         else if (x.joined && FR.isPitch(req) !== pitch) { err = pitch ? JOINED_LISTING : JOINED_PITCH; req = null; }   // the other sort is never shown as this one
+        else if (x.joined && (req.type === 'rental') !== (ask.type === 'rental')) { err = 'The ' + (req.type === 'rental' ? 'rental' : 'sale') + ' of this home is being added right now. ' + (on ? 'Add' : 'Ask for') + ' the ' + (req.type === 'rental' ? 'sale' : 'rental') + ' when it is done.'; req = null; }   // one ask at a time for a home (0052's index)
         else if (x.joined) copied = on ? (req.status === 'working' && req.step === 'task' ? 'This ' + (pitch ? 'pitch' : 'listing') + STILL : 'This ' + (pitch ? 'pitch' : 'listing') + ' was already asked for. Here is where it stands.') : 'This folder was already asked for. Here is where it stands.';
         paint(); land(); follow();
       }, function (er) { busy = false; err = er.message || (on ? 'That didn\'t go through. Try again in a minute.' : 'The request didn\'t go through.'); paint(); land(); });

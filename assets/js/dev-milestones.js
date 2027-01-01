@@ -23,6 +23,8 @@
      GVC_DEVMS.batchPassed(early, proof)             → { entries, passedGids }
      GVC_DEVMS.asanaEntries(hints, early, proof)     → { entries, passedGids }: both, the better per key
      GVC_DEVMS.fromElliman(units)                    → listedUnits / contractsSales entries
+     GVC_DEVMS.unitsNow(row)                         → overview.units as its facts say now: the count is made each morning, so a number typed since
+                                                       is the total at once, and one cleared since leaves no count (null) until the next morning
      GVC_DEVMS.phases(row)                           → [{ key, name, state: 'done'|'progress'|'not', keys }]
      GVC_DEVMS.currentPhase(row)                     → index 0-5, or -1 when nothing is known
      GVC_DEVMS.stageWord(row)                        → 'Selling', 'Not tracked yet', …
@@ -151,9 +153,19 @@
   var isDone = function (e) { return !!(e && e.done && !e.off); };
   var started = function (e) { return !!(e && !e.off && (e.done || e.inProgress)); };
 
+  function unitsNow(row) {
+    var u = (row && row.overview && row.overview.units) || null, f = (row && row.facts) || {}, n = Number(f.units);
+    if (!u) return null;
+    if (n > 0 && Math.floor(n) === n) {
+      if (n === +u.total) return u;
+      return Object.assign({}, u, { total: n, left: Math.max(0, n - (+u.contract || 0) - (+u.sold || 0)), offElliman: Math.max(0, n - (+u.seen || 0)) });
+    }
+    return u.typed && f.sources ? null : u;   // (the office screens' short rows have no facts but the kind: their count stands)
+  }
+
   function phases(row) {
     var ms = (row && row.milestones) || {}, opt = OPTIONAL[kindOf(row)];
-    var u = (row && row.overview && row.overview.units) || {};
+    var u = unitsNow(row) || {};
     var total = +u.total || 0, gone = (+u.contract || 0) + (+u.sold || 0);
     return PHASES.map(function (p) {
       var req = p.keys.filter(function (k) { return opt.indexOf(k) === -1; });
@@ -210,6 +222,6 @@
   }
 
   return { PHASES: PHASES, OPTIONAL: OPTIONAL, PROOF_KEYS: PROOF_KEYS, merge: merge, fromHints: fromHints, batchPassed: batchPassed,
-    asanaEntries: asanaEntries, fromElliman: fromElliman, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
+    asanaEntries: asanaEntries, fromElliman: fromElliman, unitsNow: unitsNow, phases: phases, currentPhase: currentPhase, stageWord: stageWord,
     openIn: openIn, nextOf: nextOf, kindOf: kindOf };
 });

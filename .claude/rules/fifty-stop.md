@@ -1,0 +1,26 @@
+---
+paths:
+  - "helper/**"
+  - "assets/js/usage-note.js"
+  - "supabase/migrations/0077_fifty_stop.sql"
+---
+# Never more than 50 emails or notices at once (Matt, 2026-12-31)
+
+`helper/notices.js` counts; `take_notices` (0077) keeps the hour's count. Every write goes through `asanaCall` (`helper/asana-write.js`) or `send` (`helper/mail/gmail.js`), and each
+refuses a write with no `tells`. So a new write to Asana, or a new email, has to say who is asking, or it never goes.
+
+- **How many:** the followers of the task, the most it could tell (nobody has proved which changes make Asana tell a follower). A project's: its members. A date on a step adds the
+  followers of the steps waiting on it. A new listing, and any move out of the Graveyard or forward, adds 20 for the checklist Asana's rules make.
+- **A person's press** (`press`) never waits for the hour. One that could tell more than 50 is refused, in words the page shows, before anything is sent.
+- **The app's own work** (`app`): the name fix, the nightly scan's folders, the folder step's tick, the Sunday emails. Together they share 50 in any hour. Over that they all stop, and
+  stay stopped until Matt presses **Start them again** on the Errors page. He is emailed once. What waits is kept, and nothing is marked failed or
+  sent twice. The one thing that can be missed is a Sunday email: one still waiting when its time has passed (9 PM for the team's, a day for Matt's) isn't sent.
+- **Scripts** (`chunk`, `fit`; the `*-prove.js` files use `proof`, with the most writes the file can make) share that hour. A part over 50 by itself is refused without stopping the app.
+- **Which queued changes are the app's:** only a `step` row with nobody in `asked_by`. Every other row comes from a person's save, even one with no name on it.
+- **The one exception** is starting a development, which copies a template with up to 156 task notices: `EXCEPT` in `notices.js`. Set it to `false` and that press is refused before
+  anything is made.
+- A refusal carries `notSent`. A `catch` around a write checks that first, so nobody is told "it may have been sent" when nothing was. `held` means it waits for Matt: put the work back.
+- If the count can't be reached or the followers can't be read, the app's own work waits. A person's press goes on.
+- Not covered: campaigns made in MailerLite, and what Claude does through its own Asana or Gmail connection.
+
+Tests: `test-notices.js`, and a check beside each job in its own test.

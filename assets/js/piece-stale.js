@@ -140,7 +140,7 @@
     return !isNaN(at) && !(at < Date.parse(fresh.since));
   }
 
-  /* the record of a file a person put in the folder and marked current (0076, job-page/add-files.js), this folder's */
+  /* the record of a file a person put in the folder and marked current (0078, job-page/add-files.js), this folder's */
   function added(doc, row) {
     return !!doc && !doc.built_from && !!doc.output && doc.output.via === 'added' && counts(doc, row);
   }

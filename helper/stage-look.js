@@ -46,6 +46,8 @@ async function market(code, o) {
   say('Sections: ' + read.sections.map(s => s.name).join(' | '));
   const wanted = Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k].section).concat('in prep to list', 'leads').filter((s, i, a) => a.indexOf(s) === i);
   wanted.forEach(w => { const n = read.sections.filter(s => MAP.norm(s.name) === MAP.norm(w)).length; if (n !== 1) missing.push('section "' + w + '": ' + n + ' found, one is needed'); });
+  Object.keys(MOVES.MOVES).map(k => MOVES.MOVES[k]).filter(m => m.date && !(m.ifField && code !== 'NYC')).map(m => MOVES.MOVE_DATES[m.date]).filter((n, i, a) => a.indexOf(n) === i)
+    .forEach(n => { const f = findField(read.fields, n); if (!f || (f.resource_subtype || f.type) !== 'date') missing.push('date field ' + n); });
   const choices = CHOICES(code);
   AW.CREATE_FIELDS.filter(n => n !== AW.POINT_FIELD || MK.pointPerson(code)).forEach(n => {
     const f = findField(read.fields, n);

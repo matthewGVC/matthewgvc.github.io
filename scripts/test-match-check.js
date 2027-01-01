@@ -144,6 +144,8 @@ check('M1: a first listing Elliman shows first', has(M.check(job({ stage: 'Prep'
   check('M44: a development\'s unit with no Asana task is checked too', has(M.check(job({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE' }), ctx({ deSeen: seen(at('15')) })), 'M44').map(m => [m.text, m.who]), [['Not on Elliman since 15 Oct. If it is still on the market, put it back on Elliman.', []]]);
   check('M44: the year is said when it isn\'t this one', run({}, new Map([['900001', '2026-12-28T16:00:00Z'], ['900009', '2027-01-05T16:00:00Z']]), '2027-01-05T16:00:00Z').map(x => x[0]), ['Not on Elliman since 28 Dec 2026. Put it back on Elliman, or change its stage in Asana.']);
   const kept = { list: [{ code: 'M44', key: 'M44', text: LINE[0][0], values: LINE[0][3], fixAt: 'DE', who: [], since: '2026-10-15' }], dismissed: {} };
+  { const u = over => job(Object.assign({ asana: null, asana_gid: null, dev_project_id: 'd1', stage_source: 'DE', match: kept }, over)), stale = seen(at('15'), '2026-10-18T00:00:00Z');
+    check('M44: the feed not read for days: a unit keeps its stored line, makes no new one, and a listing\'s goes as before', [u(), u({ match: null }), job({ match: kept })].map(j => has(M.check(j, ctx({ now: N, deSeen: stale, unitSeen: j.dev_project_id ? at('15') : undefined })), 'M44').length), [1, 0, 0]); }
   check('M44: last seen not known: the stored line stays, none is made', [run({ match: kept }, null), run({}, null)], [LINE, []]);
   check('M44: it stands alone: no line saying what Elliman "still" shows', has(M.check(job({ stage: 'In contract', asana: { statusSince: '2026-09-01' } }), ctx({ now: N, deSeen: seen(at('10')) })), 'M1').length, 0);
 }

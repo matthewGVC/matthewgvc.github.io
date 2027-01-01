@@ -109,7 +109,7 @@ async function prove(o) {
 async function main(argv, deps) {
   if ((argv || []).length) throw new Error('This proof runs on the test listing only and takes nothing else.\n' + USAGE);
   const d = deps || {}, C = d.call ? null : require('./config.js');
-  return prove({ call: d.call || AW.stageCaller(C.loadConfig()), helperUp: d.helperUp || (() => require('./backfill.js').helperAnswering()),
+  return prove({ call: d.call || require('./notices.js').proof(AW.stageCaller(C.loadConfig()), C.loadConfig(), 'a proof by hand', { writes: 2 }), helperUp: d.helperUp || (() => require('./backfill.js').helperAnswering()),
     countFile: d.countFile || path.join(C.home(), 'step-write-count.json'), say: d.say, sleep: d.sleep, now: d.now });
 }
 

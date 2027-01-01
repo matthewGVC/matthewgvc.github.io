@@ -4,7 +4,7 @@
    already read (B3 does the reads, filtered by id).
 
      unitsOf(dev, { deRows, houses, changes, now })
-         → { total, seen, listed, contract, sold, offElliman, left, listedOn, contractOn, approx: true }
+         → { total, seen, listed, contract, sold, offElliman, left, listedOn, contractOn, approx: true, typed? } (typed: the total is facts.units)
            dev      the dev_projects row (facts.units, when set, is the total)
            houses   properties where dev_project_id = dev.id: { id, side, stage, de_listing_id }
            deRows   de_listings linked to those deals: { de_listing_id, kind, property_id, first_seen,
@@ -84,17 +84,18 @@ function unitsOf(dev, o) {
   }
 
   const facts = (dev && dev.facts) || {};
-  const total = Number.isInteger(+facts.units) && +facts.units > 0 ? +facts.units
+  const typed = Number.isInteger(+facts.units) && +facts.units > 0;
+  const total = typed ? +facts.units
     : W.homesOf(dev) > 1 ? W.homesOf(dev)
     : houses.filter(h => h.side === 'list' && h.stage !== 'Archived' && h.stage !== 'Off market').length;
   const contractOn = earliest(changes.filter(c => unitDeals.has(c.property_id) && c.source === 'DE' && moved(c) &&
     ['In contract', 'Archived'].includes(valueOf(c.new_value))).map(c => day(c.at)));
-  return {
+  return Object.assign({
     total, seen, listed, contract, sold,
     offElliman: Math.max(0, total - seen),
     left: Math.max(0, total - contract - sold),
     listedOn: earliest(listDays), contractOn, approx: true
-  };
+  }, typed ? { typed: true } : {});
 }
 
 function openOf(schedule) {

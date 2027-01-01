@@ -187,7 +187,7 @@
     var label = open ? (open.status === 'working' ? 'Making…' : 'Waiting for the helper') : s.state === 'stale' ? 'Update ' + (name || 'showsheet') : 'Make ' + (name || 'showsheet');
     // a file a person added is replaced when one is made here: said before the press, by name
     if (s.state === 'added' && ctx.canAsk) out.line += '<div class="d" data-build-moves="' + esc(tool) + '">' + esc('Making one here moves ' + addedFiles(doc).join(', ') + ' to Archive.') + '</div>';
-    out.btn = '<button class="b sm ' + (s.state === 'added' ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + (ctx.canAsk ? '' : ' aria-expanded="' + JP.makeSheet.isOpen(ctx) + '"') + '>' + esc(label) + '</button>';
+    out.btn = '<button class="b sm ' + (s.state === 'added' || (!ctx.canAsk && JP.makeSheet.isOpen(ctx)) ? 'ghost' : 'primary') + '" type="button" data-build="' + esc(tool) + '"' + (open ? ' disabled' : '') + (ctx.canAsk ? '' : ' aria-expanded="' + JP.makeSheet.isOpen(ctx) + '"') + '>' + esc(label) + '</button>';
     if (!ctx.canAsk && !open) out.line += JP.makeSheet.html(ctx);
     return out;
   }

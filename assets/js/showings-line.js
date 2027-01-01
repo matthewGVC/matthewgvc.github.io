@@ -10,10 +10,11 @@
      GVC_SHOWINGS_LINE.html(items, esc) → '' for none; a row that opens the listing for one; a row that opens the addresses for more
 
    For the people who can answer: whoever may add feedback to any showing, on the listings in their own states, and an agent on
-   the listings that name them (not the ones Asana only suggests: they can't add there). Nobody else's Overview asks anything.
+   the listings they may add to (GVC_SEES.onListing: the confirmed agents, or the one Asana suggests while nobody is). Nobody
+   else's Overview asks anything.
    A building's unit counts like any listing (GVC_WS.buildJobs marks it unitOf); a one-house development is found through its house.
    What waits is assets/js/showings.js's rule. A read that fails gives null, never "none" (html draws nothing for it). No feedback text is read.
-   Needs: showings.js.
+   Needs: showings.js, who-sees.js.
    ============================================================ */
 (function (global) {
   'use strict';
@@ -22,17 +23,17 @@
   function listings(ctx) {
     var S = ctx.S, all = S.can('addFeedback'), out = {};
     if (!all && !(S.view === 'agent' && ctx.rosterId)) return null;
-    var mineAt = function (ids) { return all || (ids || []).indexOf(ctx.rosterId) !== -1; };
+    var mineAt = function (x) { return all || global.GVC_SEES.onListing(x, ctx.rosterId); };
     var own = {}; ctx.jobs.forEach(function (j) { if (j.type !== 'development') own[j.id] = true; });
     ctx.jobs.forEach(function (j) {
       if (j.side === 'buy') return;   // our own purchases are on none of the Overview's lists
       var id = j.type === 'development' ? j.house && j.house.id : j.devProjectId && !j.ownListing && !j.unitOf && ctx.houses.indexOf(j.id) === -1 ? null : j.id;
       if (S.markets && S.markets.indexOf(j.market) === -1) return;
-      if (j.type !== 'development') { if (id && mineAt(j.agentIds)) out[id] = j; return; }
+      if (j.type !== 'development') { if (id && mineAt(j)) out[id] = j; return; }
       // a lot's houses that aren't listings yet, each by its own agents (the development's are everyone's on it), the other house by its own name and page
       var homes = j.homes || [];
-      homes.forEach(function (h) { if (mineAt(h.agentIds)) out[h.id] = h.id === id ? j : h; });
-      if (id && !own[id] && !homes.some(function (h) { return h.id === id; }) && mineAt(j.agentIds)) out[id] = j;
+      homes.forEach(function (h) { if (mineAt(h)) out[h.id] = h.id === id ? j : h; });
+      if (id && !own[id] && !homes.some(function (h) { return h.id === id; }) && mineAt(j.house.agentIds ? j.house : j)) out[id] = j;
     });
     return Object.keys(out).length ? out : null;
   }

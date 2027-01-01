@@ -203,17 +203,27 @@ async function search(page, q) {
     {
       global.GVC_SHOWINGS = global.GVC_SHOWINGS || require('../assets/js/showings.js');
       const W = require('../assets/js/workspace-data.js'), at = id => Object.assign({}, past, { id: 'a' + id, event_key: 'a' + id, property_id: id });
-      const seen = async (s1, s2, who) => {
-        const bk = BOOK(), put = (id, stage, a) => { const p = bk.properties.find(x => x.id === id); p.stage = stage; p.core.agentIds = p.agent_ids = [a]; if (stage !== 'Prep') Object.assign(p, LISTED); };
+      const seen = async (s1, s2, who, sug) => {   // sug: nobody confirmed, Asana's task names them
+        const bk = BOOK(), put = (id, stage, a) => { const p = bk.properties.find(x => x.id === id); p.stage = stage; p.core.agentIds = p.agent_ids = sug ? [] : [a]; if (sug) p.core.suggestedAgentIds = [a]; if (stage !== 'Prep') Object.assign(p, LISTED); };
         put('u1', s1, 'agent-a'); put('u2', s2, 'agent-b');
         const jobs = W.buildJobs({ properties: bk.properties, devProjects: bk.dev_projects }, day(0));
         const r = await LINE.load({ jobs, houses: ['u1', 'b1'], rosterId: who, S: { can: () => false, view: 'agent', markets: ['NJ'] }, call: p => Promise.resolve(/calendar_events/.test(p) ? [at('u1'), at('u2')] : []) });
         return r.map(x => x.id).sort();
       };
-      global.window = global; require('../assets/js/showings-line.js'); delete global.window;
+      global.window = global; global.GVC_SEES = require('../assets/js/who-sees.js'); require('../assets/js/showings-line.js'); delete global.window;
       const LINE = global.GVC_SHOWINGS_LINE;
       for (const [s1, s2] of [['Prep', 'Prep'], ['Prep', 'Live'], ['Live', 'Prep'], ['Live', 'Live']])
-        check('the feedback line, House 1 ' + s1 + ' and House 2 ' + s2 + ': each agent sees their own house only', [await seen(s1, s2, 'agent-a'), await seen(s1, s2, 'agent-b')], [['u1'], ['u2']]);
+        check('the feedback line, House 1 ' + s1 + ' and House 2 ' + s2 + ': each agent sees their own house only, suggested or confirmed', [await seen(s1, s2, 'agent-a'), await seen(s1, s2, 'agent-b'), await seen(s1, s2, 'agent-a', true), await seen(s1, s2, 'agent-b', true)], [['u1'], ['u2'], ['u1'], ['u2']]);
+      // a listing, a building's unit and a development that is one house: the suggested agent's, until somebody is confirmed
+      const one = async (agentIds, stage, kind) => {
+        const d = { id: 'd9', label: 'Nine', market: 'NJ', status: 'active', facts: {}, milestones: {}, house_listing_id: kind === 'house' ? 'n1' : null };
+        const p = { id: 'n1', slug: 'n1', label: '9 Test St', market: 'NJ', kind: 'sale', side: 'list', stage, core: { address: '9 Test St', agentIds, suggestedAgentIds: ['agent-a'] }, milestones: {}, dev_project_id: kind === 'listing' ? null : 'd9' };
+        const jobs = W.buildJobs({ properties: [p], devProjects: kind === 'listing' ? [] : [d] }, day(0));
+        const r = await LINE.load({ jobs, houses: kind === 'house' ? ['n1'] : [], rosterId: 'agent-a', S: { can: () => false, view: 'agent', markets: ['NJ'] }, call: q => Promise.resolve(/calendar_events/.test(q) ? [at('n1')] : []) });
+        return r.map(x => x.id).join();
+      };
+      for (const kind of ['listing', 'unit', 'house'])
+        check('the feedback line, a suggested agent\'s ' + kind + ': counted, and not once somebody else is confirmed', [await one([], 'Live', kind), await one(['agent-b'], 'Live', kind)], ['n1', '']);
     }
     /* ---------- a building's units (Casa Avenida, Le Reve): each on the Overview's list, and nothing else moves ---------- */
     {

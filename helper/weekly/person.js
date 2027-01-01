@@ -54,7 +54,7 @@ function waiting(ctx, rows, now) {
   if (!rows.events || !rows.typed || !rows.feedback) return Promise.resolve(null);
   const at = new Date(now).getTime();
   class At extends Date { constructor(...a) { a.length ? super(...a) : super(at); } static now() { return at; } }
-  const win = { GVC_SHOWINGS: SHOW };
+  const win = { GVC_SHOWINGS: SHOW, GVC_SEES: SEES };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'js', 'showings-line.js'), 'utf8'), { window: win, Date: At });
   const answer = { calendar_events: rows.events.filter(e => e.kind === 'listing_showing' && Date.parse(e.starts_at) <= at), typed_showings: rows.typed, showing_feedback: rows.feedback };
   return win.GVC_SHOWINGS_LINE.load(Object.assign({ call: p => Promise.resolve(answer[p.split('/')[3].split('?')[0]] || []) }, ctx));

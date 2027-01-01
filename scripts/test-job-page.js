@@ -2534,6 +2534,15 @@ function part(n) {
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w1', etDay(-3)), typed('w2', etDay(-5), { by_user: 'u1', shown_by: null })] }) }, agentK)); p = t.page;
   check('showings: the listing\'s agent may add, and removes only what they wrote; a blank name reads Showing', [await p.$$eval('#shwAdd', e => e.length), await p.$$eval('[data-shrm]', e => e.map(x => x.dataset.shrm)), await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent))], [1, ['w2'], ['Pat Example, Example Realty', 'Showing']]);
   await t.ctx.close();
+  // an agent only suggested in Asana: the same form and boxes while nobody is confirmed, never the owner's update (0080)
+  for (const unit of [false, true]) for (const [what, core, stage, want] of [['nobody confirmed', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Live', [1, 1, 0]], ['somebody else confirmed', { agentIds: ['elyse-gutman'], suggestedAgentIds: ['katie-cook'] }, 'Live', [0, 0, 0]],
+    ['suggested, and sold', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Sold', [0, 0, 0]], ['confirmed', { agentIds: ['katie-cook'] }, 'Live', [1, 1, unit ? 0 : 1]]]) {
+    const R = E0({ calendar_events: [pastEv()] }), x = R.properties[0]; x.stage = stage; x.core = Object.assign({}, x.core, { suggestedAgentIds: [] }, core); R.calendar_events[0].agent_ids = []; if (unit) x.dev_project_id = 'd1';
+    t = await open(browser, Object.assign({ path: LISTING, rows: R }, agentK)); await settle(t.page);
+    check('showings, a ' + (unit ? 'unit' : 'listing') + ', an agent, ' + what + ': the form, the feedback box, the owner\'s update', [await t.page.$$eval('#shwAdd', e => e.length), await t.page.$$eval('#showingsCard [data-fbadd]', e => e.length), await t.page.$$eval('#shwUp', e => e.length)], want);
+    check('showings, ' + what + ': no page errors', t.errors, []);
+    await t.ctx.close();
+  }
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w2', etDay(-5), { by_user: 'u1' })] }), rpcFail: { remove_showing: 'Someone else has added feedback to this showing.', add_showing: 'Not allowed.' } }, agentK)); p = t.page;
   await p.click('[data-shrm]'); await p.click('[data-shrm]'); await settle(p);
   check('showings: a refused Remove says why, and the row stays', [await card(p, '.shw-rmsay'), await card(p, '[data-shrm]')], ['Someone else has added feedback to this showing.', 'Remove']);

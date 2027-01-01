@@ -336,10 +336,13 @@
   ];
 
   /* whose showings and feedback an agent may add to (0080 asks the same in the database): the listing's confirmed agents, or, while
-     nobody is confirmed, the ones its Asana task names. deal: { agentIds, suggestedAgentIds } */
+     nobody is confirmed, the ones its Asana task names while it is open. deal: { agentIds, suggestedAgentIds, stage }; a stage that isn't
+     given isn't judged, and the database still does */
+  var SHUT = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];
   function onListing(deal, id) {
     if (!deal || !id) return false;
-    return (deal.agentIds || []).length ? has(deal.agentIds, id) : has(deal.suggestedAgentIds, id);
+    if ((deal.agentIds || []).length) return has(deal.agentIds, id);
+    return has(deal.suggestedAgentIds, id) && (deal.stage === undefined || (!!deal.stage && !has(SHUT, deal.stage)));
   }
 
   return { onListing: onListing, of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };

@@ -4,6 +4,7 @@
      GVC_JP.datesAsk.html(ctx)  → the date list, then (on a listing) the link: what "All dates" opens
      GVC_JP.datesAsk.line(ctx)  → the status line's place, above that and always in sight (waiting, failed, newer in Asana...)
      GVC_JP.datesAsk.can(ctx), open(ctx, key) → may the form open now with an Exclusive starts box; open it with the focus on that box
+     GVC_JP.datesAsk.saved(ctx) → { key: day } the dates a change of ours put in Asana, or is putting there, that this page's copy doesn't hold yet (stage-ask.js)
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
 
@@ -355,6 +356,7 @@
   }
 
   JP.datesAsk = {
+    saved: laid,
     /* for the stage sheet (R11b): would this person's form open now, with a box for the day the exclusive started; and open it on one box */
     can: function (ctx) { return st.row === ctx.row && st.read && canAsk(ctx) && !preview(ctx) && keys(ctx).indexOf('exclusiveOn') !== -1 && !!$('datesBtn'); },
     open: function (ctx, key) {

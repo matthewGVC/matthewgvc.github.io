@@ -5536,6 +5536,11 @@ function part(n) {
       check('forward: a blank or a coming day is refused in place, Use it fills it, the arrows stay in the box, and Yes sends the day with the one the person saw', [first, blank, ahead, used, kept, x.asks, x.errors], ['stageConfirmText', ['Pick the day it happened.', 'stageDay', 0], ['That day hasn\'t come yet. Change the stage once it has happened.', 0], day(400), 'stageDay', [{ p_id: 'p1', p_move: 'offer-in', p_on: day(5), p_from: day(400) }], []]);
       check('forward: while it is on its way there is no control and no link to Asana', [await n(p, '#stageAskBtn'), await shown(p, '#moveOn'), /^Avery said an offer was accepted at .* Asana is updating\.$/.test(await text(p, '#stageLine')), await focusId(p)], [0, false, true, 'stageLine']); await x.ctx.close(); }
 
+    for (const [stage, move, key] of [['Prep', 'go-active', 'listedOn'], ['Live', 'offer-in', 'acceptedOfferOn'], ['Accepted offer', 'signed', 'contractOn'], ['In contract', 'closed-open', 'closedOn']]) {
+      const x = await go({ stage, dates: { [key]: day(9) }, writes: [{ id: 'f1', property_id: 'p1', field: 'fix', asana_field: 'fix', value: { [key]: { from: day(9), to: day(6) } }, asked_by: 'Owner Sample', status: 'done', error: null, seen: null, asked_at: iso(Date.now() - 90e3), done_at: iso(Date.now() - 60e3) }] }), p = x.page;
+      await pick(p, move); await p.fill('#stageDay', day(2)); const hint = await text(p, '#stageDayHint'); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('forward: ' + move + ' right after our own change of its date compares with the new date, not the one before', [hint.includes(FX.words(day(6))), x.asks.map(a => [a.p_move, a.p_on, a.p_from]), x.errors], [true, [[move, day(2), day(6)]], []]); await x.ctx.close(); }
+
     { const x = await go({ stage: 'Live' }), p = x.page; await pick(p, 'offer-in'); const yes = await text(p, '#stageYes');
       await p.fill('#stageDay', day(364)); await p.dblclick('#stageYes'); const asked = [await text(p, '#stageDayMsg'), await text(p, '#stageYes'), x.asks.length];
       await p.fill('#stageDay', day(3)); const back = [await text(p, '#stageDayMsg'), await text(p, '#stageYes')];

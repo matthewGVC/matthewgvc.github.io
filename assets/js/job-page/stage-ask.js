@@ -381,7 +381,12 @@
   }
   /* ---------- the day a forward move happened ---------- */
   function today() { return global.GVC_ASANA_FIX.nyDay(now()); }
-  function heldDay(ctx, name) { var v = ((ctx.row.asana && ctx.row.asana.fields) || {})[name]; return v ? String(v).slice(0, 10) : null; }
+  /* Asana's day in that field, as the person sees it: our own save of it first, while the page's copy is older (ask_forward and the desktop app compare with this) */
+  function heldDay(ctx, name) {
+    var all = SM().MOVE_DATES, k = Object.keys(all).filter(function (x) { return all[x] === name; })[0], ours = k && JP.datesAsk ? JP.datesAsk.saved(ctx) : {};
+    var v = k && own(ours, k) ? ours[k] : ((ctx.row.asana && ctx.row.asana.fields) || {})[name];
+    return v ? String(v).slice(0, 10) : null;
+  }
   /* what the box starts with: today. A closing starts with Asana's own date when that is past and not before the contract's: "Did it close?" may just
      have been answered. Any other date there may be an old deal's, so it is shown beside the box and never filled in */
   function firstDay(ctx, move) {

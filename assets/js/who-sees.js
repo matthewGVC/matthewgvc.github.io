@@ -153,10 +153,10 @@
     return !job.closed && !job.archived && !has(NOT_LIVE, job.stage);
   }
 
-  /* `market` is for folders (R11) and startDev (R12) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
+  /* `market` is for folders (R11), startDev (R12), the steps, a development's facts and feedback (guard_ops_market, 0059) alone: the owner and an admin in every market, an ops manager in their own; with none given it means "in any market" */
   function can(who, cap, market) {
     if (!who || !Object.prototype.hasOwnProperty.call(CAPS, cap) || !has(CAPS[cap], who.role)) return false;
-    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'editDevFacts') || who.role !== 'ops') return true;
+    if ((cap !== 'folders' && cap !== 'startDev' && cap !== 'tickSteps' && cap !== 'editDevFacts' && cap !== 'addFeedback') || who.role !== 'ops') return true;
     var own = marketsOf(who, 'ops');
     return market === undefined ? !!own.length : has(own, market);
   }
@@ -360,7 +360,7 @@
   var SHUT = ['Archived', 'Off market', 'Not won', 'Sold', 'Rented'];
   function onListing(deal, id) {
     if (!deal || !id) return false;
-    var on = deal.agentIds || [];
+    var on = deal.agentIds == null ? [] : deal.agentIds;
     if (!Array.isArray(on)) return false;
     if (on.length) return has(on, id);
     return Array.isArray(deal.suggestedAgentIds) && has(deal.suggestedAgentIds, id) && (deal.stage === undefined || (!!deal.stage && !has(SHUT, deal.stage)));

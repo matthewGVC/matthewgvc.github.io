@@ -70,6 +70,30 @@ const why = b => b.held.map(h => h.why);
   check('a line with no unit, town or zip is kept', X.linesOf([raw({ unit: null, city: null, zip: 'abc' })]).lines[0].zip, null);
 }
 
+/* ---- sold, then back on the market on the same task (the listings audit, L10) ---- */
+{
+  const mv = (at, from, to) => ({ type: 'status', at: at + 'T15:00:00Z', from, to }), SOLD = mv('2025-06-10', 'Pending', 'Complete'), BACK = mv('2026-10-01', 'Complete', 'Active'), NAME = '12 Example St - 4A';
+  const was = (v, n, at) => ({ property_id: 'p1', field: 'closedOn', old_value: v, new_value: n || null, at: (at || '2026-10-01') + 'T15:00:00Z' });
+  const open = (on, more) => task(NAME, on, 'List Side', Object.assign({ status: 'Active', property: 'p1', fields: { '🧑‍💼 Point Person': 'RS' } }, more)), rows = b => b.own.map(r => [r.state, r.closed_on, r.agents.join()]);
+  let b = story('relisted, its date still on the task', { tasks: [open('2025-06-09', { history: [SOLD, BACK] })], properties: [{ id: 'p1' }] });
+  check('relisted: the old sale stays', rows(b), [['closed', '2025-06-09', 'robin-seller']]);
+  b = story('relisted, its date cleared', { tasks: [open(null, { history: [SOLD, BACK] })], properties: [{ id: 'p1' }], changes: [was('2025-06-09'), { property_id: 'p1', field: 'agentIds', old_value: ['jamie-lister'], new_value: ['robin-seller'], at: '2026-10-02T15:00:00Z' }, { property_id: 'p2', field: 'closedOn', old_value: '2026-01-01', new_value: null, at: '2026-02-01T15:00:00Z' }] });
+  check('relisted: the logged date, and the agents of that day', rows(b), [['closed', '2025-06-09', 'jamie-lister']]);
+  b = story('relisted, no date known', { tasks: [open(null, { history: [SOLD, BACK] })], properties: [{ id: 'p1' }] });
+  check('relisted: with no date it is held, never guessed', [rows(b), why(b)], [[], ['sold before on the same task, and no closing date is known']]);
+  b = story('relisted and the list has it', { list: [line('12 Example Street', '4A', '2025-06-09')], tasks: [open(null, { history: [SOLD, BACK] })], properties: [{ id: 'p1' }], changes: [was('2025-06-09')] });
+  check('relisted: in the sold list already, it counts once', rows(b).map(r => r.slice(0, 2)), [['closed', '2025-06-09']]);
+  const TWICE = [SOLD, BACK, mv('2026-12-10', 'Pending', 'Complete')];
+  b = story('sold twice on one task', { skipCount: true, tasks: [open('2026-12-09', { status: 'Complete', history: TWICE })], properties: [{ id: 'p1' }], changes: [was('2025-06-09', '2026-12-09', '2026-12-10')] });
+  check('sold twice: both sales', rows(b).map(r => r[1]).sort(), ['2025-06-09', '2026-12-09']);
+  b = story('sold twice, the second with the old date on it', { skipCount: true, tasks: [open('2025-06-09', { status: 'Complete', history: TWICE })], properties: [{ id: 'p1' }] });
+  check('sold twice: the old date is never the new sale\'s', [rows(b).map(r => r[1]), why(b)], [['2025-06-09'], ['no closing date, and the home has another deal']]);
+  for (const [what, history] of [['marked sold by mistake for a day', [mv('2026-10-01', 'Active', 'Complete'), mv('2026-10-02', 'Complete', 'Active')]], ['sold, then back to In contract', [SOLD, mv('2026-10-01', 'Complete', 'Pending'), mv('2026-10-20', 'Pending', 'Active')]]])
+    check(what + ': no sale', rows(story(what, { skipCount: true, tasks: [open('2026-09-30', { history })], properties: [{ id: 'p1' }] })), []);
+  b = story('back to Active for a day, then sold again', { tasks: [open('2025-06-09', { status: 'Complete', history: [SOLD, mv('2026-10-01', 'Complete', 'Active'), mv('2026-10-02', 'Active', 'Complete')] })], properties: [{ id: 'p1' }] });
+  check('a day back at Active is a slip: one sale', rows(b).map(r => r[1]), ['2025-06-09']);
+}
+
 /* ---- the stories ---- */
 {
   let b = story('a task joins its line', { list: [line('12 Example Street', '4A', '2025-03-01', { price: 2000000 })], tasks: [task('12 Example St - 4A', '2025-03-10', 'List Side', { fields: { '🧑‍💼 Point Person': 'JL/RS', '💵 Current Price': 9999999 } })] });
@@ -252,7 +276,7 @@ const why = b => b.held.map(h => h.why);
     check('...and the log line says how many', X.report(Object.assign(x, { dropped: [] })).some(l => /; 1 from the MLS/.test(l)), true); }
 
   const NOW = Date.parse('2026-12-21T09:46:00Z');   // 04:46 in New York
-  const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [], de_listings: [{ street: '1 Nowhere Rd', city: 'Nowhere', closePrice: 1 }] }, over), calls = [];
+  const db = over => { const t = Object.assign({ sync_runs: [{ started_at: FULL }], deal_sold_list: [line('12 Example Street', '4A', '2025-03-01')], asana_tasks: [task('12 Example St - 4A', '2025-03-10'), task('77 Private Ln - Sample', '2025-03-10')], properties: [], places: [], buildings: [], deal_records: [], deal_parties: [], changes: [], de_listings: [{ street: '1 Nowhere Rd', city: 'Nowhere', closePrice: 1 }] }, over), calls = [];
     return { calls, asked: [], select: async function (n, m, c, o) { this.asked.push([n, m, c, o]); if (t[n] instanceof Error) throw t[n]; return t[n]; }, rpc: async (n, a) => { calls.push([n, a]); if (t.refuse) throw Object.assign(new Error('address 12 Example Street is bad'), { status: 400 }); if (t.short) throw Object.assign(new Error('Supabase 400: the set is shorter by more than 20 rows (700 now, 1 given)'), { status: 400 }); return a.rows.length; }, count: async n => (t.had || {})[n] || 0 }; };
   const cfg = { asana: { listings: L } }, home = () => fs.mkdtempSync(path.join(dir, 'h'));
   const go = async (c, more) => { const log = [], h = home(), o = Object.assign({ client: c, cfg, home: h, now: NOW, log: m => log.push(m), roster: ROSTER, initials: INITIALS, lookUp: async () => ({ asked: 0, placed: 1, off: 0, left: 0, failed: null }) }, more); const r = await X.run(o); return { r, log, h: o.home }; };

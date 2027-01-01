@@ -40,6 +40,7 @@
          move to Active in the history; offMarketOn is offMarketMove's day.
          opts.tz (default America/New_York) decides which day a history
          timestamp falls on.
+     soldBefore(history, tz?) → [{ from, to }]: sold, then back on the market, on one task (the track record)
      offMarketMove(history, tz?) → { on: 'YYYY-MM-DD', before: stage | null } | null
          the start of the task's latest off-market stretch (TOTM, Listing
          Removed or Graveyard; a later move between them, like a bulk move from
@@ -322,6 +323,29 @@
     });
     if (before === 'Off market') before = null;
     return start ? { on: localDay(start.at, tz || TZ), before: before } : null;
+  }
+
+  /* each time the home was sold (or rented) on this task and then put back on the market on the same task → [{ from, to }]: the day it closed by
+     its status (null when that move isn't in the history) and the day it came back. A slip is no sale: back within SLIP days of being marked
+     sold, or marked sold again within SLIP days of coming back. Straight from Sold to an offer or a contract is a correction too */
+  var SLIP = 14;
+  function soldBefore(history, tz) {
+    var all = (history || []).filter(function (h) { return (h.type === 'status' || h.type === 'section') && h.at; }), kind = all.some(function (h) { return h.type === 'status'; }) ? 'status' : 'section';
+    var out = [], from, closed = false, on = function (h) { return localDay(h.at, tz || TZ); };
+    all.filter(function (h) { return h.type === kind; }).sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : 0; }).forEach(function (h) {
+      var to = STAGES[norm(h.to)], was = STAGES[norm(h.from)], last = out[out.length - 1];
+      if (!to) return;
+      if (to === 'Sold') {
+        if (closed) return;
+        closed = true; from = on(h);
+        if (last && days(last.to, from) < SLIP) { from = last.from; out.pop(); }
+      } else if ((closed || was === 'Sold') && to !== 'Off market') {
+        if (!closed) from = null;
+        closed = false;
+        if ((to === 'Pitch' || to === 'Prep' || to === 'Live') && (from === null || days(from, on(h)) >= SLIP)) out.push({ from: from, to: on(h) });
+      }
+    });
+    return out;
   }
 
   /* ---------- agents (D53, D71) ---------- */
@@ -638,7 +662,7 @@
     return { family: family, hints: hints, early: early, next: next, slips: slipsOf(list, ex.history), mapped: mapped };
   }
 
-  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
+  return { stageOf: stageOf, isGvcListing: isGvcListing, isClientSide: isClientSide, isBuySide: isBuySide, maybeOurs: maybeOurs, factsOf: factsOf, datesOf: datesOf, soldBefore: soldBefore, DATE_FIELDS: DATE_FIELDS, agentsOf: agentsOf, pointPersonOf: pointPersonOf, samePointPerson: samePointPerson,
     checklistOf: checklistOf, devHints: devHints, batchDays: batchDays, milestoneOf: milestoneOf, familyOf: familyOf,
     localDay: localDay, offMarketMove: offMarketMove, MILESTONES: MILESTONES, FAMILY_RULES: FAMILY_RULES,
     // R3: the stage table and its key maker, for stage-moves.js's readers (the move table holds no copy of either)

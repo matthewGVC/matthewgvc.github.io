@@ -21,7 +21,7 @@ paths:
 
 ## Sign-in, roles and Asana
 **The sign-in box** (`askSignIn` in `assets/js/property-library.js`) has one button, Sign in with Google; the team has no passwords, so the password form waits behind a quiet link. The office TV passes `{ password: true }` and gets only the form.
-Google is told to offer GVC accounts (`hd`), and shows its list of accounts after a sign-out. When Google is closed or refuses, the page keeps its own address and the box opens again, saying so once.
+Google is told to offer GVC accounts (`hd`), and shows its list of accounts after a sign-out. When Google is closed or refuses, the page keeps its own address and the box opens again, saying so once. Signing out (`GVC_PROPS.signOut()`) says whether the server heard; a Sign out button calls `GVC_PROPS.leave()`, which waits for it and says so on screen when it couldn't be told. The request outlives the page, so closing the page at once loses nothing unless that sign-in's hour had run out (it has to be renewed first).
 The test listing (1 Test St - 1A) is in no list, count or search but the owner's (`inList` in `assets/js/who-sees.js`); its own link still opens.
 
 Everyone signs in with Google on their GVC email (`invites`, migration 0020; roles owner, admin,

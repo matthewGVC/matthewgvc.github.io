@@ -131,22 +131,39 @@
     session = null; me = null; asking = null; forgetKept();
     ['gvc.drive.web.token', 'gvc.ws.panel'].forEach(function (k) { try { global.sessionStorage.removeItem(k); } catch (e) { /* no storage */ } });
   }
-  /* resolves once the server has heard, or after a few seconds: a page waits for it before it reloads. This tab is signed out at once */
+  /* resolves once the server has heard (true), or couldn't be told (false: it refused to answer, or took more than a few seconds).
+     This tab is signed out at once either way, and the request outlives the page (keepalive), so closing it straight away loses nothing */
   function signOut() {
     var mine = session, kept = loadSession(), ends = [kept || mine];
     if (mine && kept && mine.access_token !== kept.access_token && Date.now() < mine.expires_at) ends.push(mine);   // another tab signed in afresh since
     forgetTab(); keepSession(null);
     try { global.localStorage.setItem(CHOOSE, String(Date.now())); } catch (e) { /* no storage: Google decides */ }
-    return Promise.race([Promise.all(ends.map(endOnServer)), wait(4000)]).then(function () { return true; });
+    return Promise.race([Promise.all(ends.map(endOnServer)), wait(4000)]).then(function (all) { return Array.isArray(all) && all.every(Boolean); });
+  }
+  var UNHEARD = 'You\'re signed out on this device, but we couldn\'t reach the workspace to end this sign-in there too. If this device isn\'t yours, tell Matt.';
+  /* a Sign out button: out, a word if the server couldn't be told, then the page again */
+  function leave() {
+    var again = function () { global.location.reload(); };
+    return signOut().catch(function () { return false; }).then(function (heard) { if (!heard) global.alert(UNHEARD); }).then(again, again);
   }
   function endOnServer(s) {
-    if (!s || !s.access_token) return Promise.resolve();
+    if (!s || !s.access_token) return Promise.resolve(true);
     // the server takes this only with a pass that hasn't run out, so one that has is renewed first, and never kept
-    var pass = Date.now() < s.expires_at ? Promise.resolve(s.access_token) : auth('token?grant_type=refresh_token', { refresh_token: s.refresh_token }, 3000).then(function (r) { return r.body.access_token; });
-    var over = function (t) {
-      return t && ask('/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + t } }, 3000);
+    var renew = function () { return auth('token?grant_type=refresh_token', { refresh_token: s.refresh_token }, 3000).then(function (r) {
+      if (r.ok && r.body.access_token) return r.body.access_token;
+      if (refusedSession(r.status, r.body)) return '';   // over already
+      throw reachError(CANT_REACH);
+    }); };
+    var over = function (t, last) {
+      if (!t) return true;
+      return ask('/auth/v1/logout?scope=local', { method: 'POST', keepalive: true, headers: { apikey: CFG.publishableKey, authorization: 'Bearer ' + t } }, 3000)
+        .then(function (r) {
+          if (r.ok || r.status === 404) return true;
+          if (!refusedSession(r.status, parsed(r.text))) return false;
+          return last || renew().then(function (n) { return over(n, true); });   // over already, or this device's clock is behind and the pass had run out: a renewal tells which
+        });
     };
-    return pass.then(over).catch(function () { /* offline: signed out here all the same */ });
+    return (Date.now() < s.expires_at ? over(s.access_token) : renew().then(function (n) { return over(n, true); })).then(Boolean).catch(function () { return false; /* offline: signed out here all the same */ });
   }
 
   /* signed out in another tab of this browser: this one goes too, or it would go on showing and saving until its pass ran out */
@@ -1130,7 +1147,7 @@
   global.GVC_PROPS = {
     asMe: asMe,
     TOOLS: TOOLS, STATUSES: STATUSES,
-    signIn: signIn, signOut: signOut, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, googleFailed: googleFailed, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
+    signIn: signIn, signOut: signOut, leave: leave, UNHEARD: UNHEARD, signedIn: signedIn, whoAmI: whoAmI, realName: realName, VIEW_AS: VIEW_AS, askSignIn: askSignIn, googleSignIn: googleSignIn, googleFailed: googleFailed, takeGoogleReturn: takeGoogleReturn, siteReturned: siteReturned,
     drivePass: function () { return fresh().then(function (s) { return driveToken({ action: 'mint' }, s.access_token); }); },
     list: list, load: load, create: create, findByAddress: findByAddress,
     saveCore: saveCore, saveLabel: saveLabel, mergeCore: mergeCore, saveDoc: saveDoc, saveDocument: saveDocument,

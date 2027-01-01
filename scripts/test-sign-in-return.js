@@ -22,7 +22,7 @@ const browser = o => {
     const w = { location: loc, history: { replaceState: (a, b, x) => { const n = new URL(x, u.origin); loc.pathname = n.pathname; loc.search = n.search; loc.hash = n.hash; t.addr = x; } }, navigator: {}, console,
       localStorage: store(all, t), sessionStorage: store(t.session), URL, URLSearchParams, setTimeout, clearTimeout, AbortController, TextEncoder, crypto: globalThis.crypto, Promise, Date, JSON,
       addEventListener: (k, f) => { if (k === 'storage') t.ears.push(f); },
-      fetch: async (x, i) => { t.calls.push([String(x), i || {}]); const j = t.answer ? t.answer(String(x)) : {}; return { ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j), headers: { get: () => null } }; },
+      fetch: async (x, i) => { t.calls.push([String(x), i || {}]); const j = t.answer ? t.answer(String(x), i) : {}, st = j && j.http || 200; return { ok: st < 400, status: st, json: async () => j, text: async () => JSON.stringify(j), headers: { get: () => null } }; },
       GVC_SUPABASE: { url: 'https://db.example', publishableKey: 'k', siteGoogleClient: 'c' } };
     if (o && o.none) { delete w.localStorage; Object.defineProperty(w, 'localStorage', { get() { throw new Error('SecurityError'); } }); }
     w.window = w; w.self = w; w.globalThis = w; vm.createContext(w); vm.runInContext(SRC, w);
@@ -118,6 +118,19 @@ const tick = () => new Promise(r => setTimeout(r, 20));
     const old = b.tab(HOME + '/workspace/'); late(s => { s.expires_at = 0; }); old.P.signedIn(); old.answer = x => /grant_type=refresh/.test(x) ? { access_token: 'renewed', refresh_token: 'r3', expires_in: 3600 } : {};
     old.calls.length = 0; await old.P.signOut();
     check('signed out after the pass ran out: renewed, ended on the server, kept nowhere', [old.calls.map(c => [c[0].split('/v1/')[1], (c[1].headers.authorization || '')]), b.kept(), p.P.signedIn()], [[['token?grant_type=refresh_token', ''], ['logout?scope=local', 'Bearer renewed']], null, false]);
+  }
+  {
+    // whether the server heard: said by what it answers, and never by guessing
+    const out = async answer => { const b = browser(), t = b.tab(HOME + '/workspace/'); t.P.googleSignIn(); const p = b.tab(back(t) + TOK('me')); await tick(); p.calls.length = 0; p.answer = answer;
+      const heard = await p.P.signOut(); return [heard, p.calls.filter(c => /logout/.test(c[0])).map(c => c[1].headers.authorization), p.P.signedIn(), b.kept()]; };
+    check('the server heard', await out(() => ({})), [true, ['Bearer me'], false, null]);
+    check('the server is in trouble: not heard, and out here all the same', await out(() => ({ http: 500 })), [false, ['Bearer me'], false, null]);
+    check('no connection: the same', await out(() => { throw new TypeError('Failed to fetch'); }), [false, ['Bearer me'], false, null]);
+    const NO = { http: 403, code: 403, error_code: 'session_not_found', msg: 'no' };
+    check('refused, and so is a renewal: it was over already', await out(x => /logout/.test(x) ? NO : { http: 400, error_code: 'refresh_token_not_found', msg: 'no' }), [true, ['Bearer me'], false, null]);
+    check('refused because this device\'s clock is behind: renewed, and ended', await out((x, i) => !/logout/.test(x) ? { access_token: 'renewed', refresh_token: 'r3', expires_in: 3600 } : i.headers.authorization === 'Bearer me' ? NO : {}), [true, ['Bearer me', 'Bearer renewed'], false, null]);
+    check('refused, and the renewal can\'t be reached: not heard', await out(x => /logout/.test(x) ? NO : { http: 503 }), [false, ['Bearer me'], false, null]);
+    { const b = browser(), t = b.tab(HOME + '/workspace/'); check('nobody signed in: nothing to tell', [await t.P.signOut(), t.calls.length], [true, 0]); }
   }
   {
     // another tab has renewed since, or signed in afresh: what the browser keeps is what is ended

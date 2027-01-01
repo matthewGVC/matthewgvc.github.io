@@ -23,6 +23,7 @@ const price = (n, o) => Object.assign({ property_id: 'a', at: back(n), field: 'p
 
 /* ---------- the day each kind starts to count ---------- */
 const prep = n => days(J({ stage: 'Prep' }), { created_at: back(n) });
+check('Prep: a new house counts from the day its task left TJ New Dev', [days(J({ stage: 'Prep' }), { created_at: back(200), asana: { leftNewDevAt: back(3) } }), days(J({ stage: 'Prep' }), { created_at: back(200), asana: { leftNewDevAt: back(61) } })], [null, 61]);
 check('Prep: from 60 days', [prep(59), prep(60)], [null, 60]);
 const live = n => days(J(), { created_at: back(n) });
 check('Active: from 90 days', [live(89), live(90)], [null, 90]);

@@ -14,7 +14,7 @@
    A day count is only ever as long as what we know. A listing's clock starts at the newest of: its row, its listing
    date (Active), its last real stage move, its last price change. The workspace has kept price changes since
    LOG_FROM only, so a price that had already moved by then, or that we can't tell about, starts the clock there.
-   A row with no old value is a first reading, not a change.
+   A row with no old value is a first reading, not a change. A new house's time in Prep starts the day its task left TJ New Dev (asana.leftNewDevAt).
    A development's clock is its last milestone, its last finished step in Asana, or a move on one of its listings; one
    with nothing dated has no clock, and one whose Asana steps haven't been read yet (overview.lastDone) has none either.
    ============================================================ */
@@ -72,7 +72,7 @@
   /* newest of what is known, so the count is never longer than the truth */
   function listing(j, row, m, today, active) {
     var on = (row.milestones || {}).listedOn, made = day(row.created_at);
-    if (!active) return newest([made, m.stage[j.id]], today);   // Prep counts the time in Prep, whatever its price did
+    if (!active) return newest([made, m.stage[j.id], day((row.asana || {}).leftNewDevAt)], today);   // Prep counts the time in Prep, whatever its price did
     var start = newest([made, m.stage[j.id], m.price[j.id], m.from], today);
     // Active for longer than the workspace has known it: its own listing date, when the price is known not to have moved
     var listed = day(typeof on === 'string' ? on : on && !on.planned ? on.on : null), real = newest([m.stage[j.id], m.price[j.id], m.from], today);

@@ -78,15 +78,23 @@ function cleanNames(jobs, rows) {
   return jobs.map(j => leads[j.id] ? Object.assign({}, j, { name: leads[j.id] })
     : flagged[j.id] && / - /.test(j.name || '') ? Object.assign({}, j, { name: j.name.split(' - ')[0] }) : j);
 }
-/* one street name in two towns: each says its town. Where the town doesn't tell homes apart (New York) or only one is known, nothing is added */
+/* one street name in two towns: each says its town. Where the town doesn't tell homes apart (New York) or only one is known, nothing is added.
+   A development, its house and its homes are one place, so they share its town; one town spelled two ways is written one way, the shortest */
 function ownNames(jobs, rows) {
-  const core = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
+  const core = {}, house = {}, devOf = {}, by = {}, key = n => String(n || '').trim().toLowerCase();
   (rows.properties || []).forEach(p => { core[p.id] = p.core || {}; });
-  const townOf = j => String(j.type === 'development' ? (j.facts || {}).town || '' : (core[j.id] || {}).town || (core[j.id] || {}).city || '').trim();
-  const says = j => MK.townMatters(j.market) ? townOf(j) : '';
-  jobs.forEach(j => { const t = says(j); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); });
-  const two = n => { const l = by[key(n)] || []; return l.some(t => !PL.sameTown(t, l[0])); };
-  return jobs.map(j => says(j) && two(j.name) ? Object.assign({}, j, { name: j.name + ', ' + says(j), baseName: j.name }) : j);
+  const own = id => (core[id] || {}).town || (core[id] || {}).city || '', facts = {};
+  (rows.devProjects || []).forEach(d => { facts[d.id] = d.facts || {}; if (d.house_listing_id) { house[d.id] = d.house_listing_id; devOf[d.house_listing_id] = d.id; } });
+  const devTown = (id, f) => (f || facts[id] || {}).town || own(house[id]);
+  const townOf = (j, dev) => !MK.townMatters(j.market || (dev || {}).market) ? '' : String(dev ? devTown(dev.id, dev.facts) || own(j.id) : j.type === 'development' ? devTown(j.id, j.facts) : (devOf[j.id] && devTown(devOf[j.id])) || own(j.id)).trim();
+  const note = (j, dev) => { const t = townOf(j, dev); if (t) (by[key(j.name)] = by[key(j.name)] || []).push(t); };
+  jobs.forEach(j => { note(j); (j.homes || []).forEach(h => note(h, j)); });
+  const plain = (a, b) => a.length - b.length || (b !== b.toUpperCase()) - (a !== a.toUpperCase()) || (a < b ? -1 : a > b ? 1 : 0);
+  const named = (j, dev) => {
+    const t = townOf(j, dev), l = by[key(j.name)] || [];
+    return t && l.some(x => !PL.sameTown(x, l[0])) ? Object.assign({}, j, { name: j.name + ', ' + l.filter(x => PL.sameTown(x, t)).sort(plain)[0], baseName: j.name }) : j;
+  };
+  return jobs.map(j => { const n = named(j); return (j.homes || []).length ? Object.assign({}, n, { homes: j.homes.map(h => named(h, j)) }) : n; });
 }
 /* in contract with no day to close on, planned or passed: worth asking about. today: the reader's day */
 const noClosing = (j, today) => j.type === 'listing' && j.stage === 'In contract' && !(W.closingDate(j, today) || {}).on && !(j.dates || []).some(d => d.key === 'closedOn' && d.on);

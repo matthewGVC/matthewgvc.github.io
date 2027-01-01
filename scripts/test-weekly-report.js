@@ -74,6 +74,17 @@ check('notes under What changed; pieces made under Marketing', [/What changed th
   check('one with a step open is a listing in the totals, not a development in work too', [/0 of 1 done, counted in the listings/.test(house('Live', false)), /0 in work/.test(house('Live', false)), /1 in work/.test(house('Live', false))], [true, true, false]);
 }
 
+{
+  const CHG = require('../helper/weekly/changed.js'), L = (id, city, x) => ({ id, type: 'listing', market: 'NJ', name: '12 Sample Ct', city, ...x }), D = (facts, x) => ({ id: 'd', type: 'development', market: 'NJ', name: '12 Sample Ct', facts, ...x });
+  const own = (jobs, dev) => CHG.ownNames(jobs, { properties: jobs.concat(...jobs.map(j => j.homes || [])).filter(j => j.type !== 'development').map(j => ({ id: j.id, core: { city: j.city } })), devProjects: dev || [] });
+  const names = (...a) => own(...a).map(j => j.name), row = [{ id: 'd', house_listing_id: 'h', facts: { town: 'Sea Bright' } }];
+  check('a development and its own house share one town, whichever of them says it', [names([D({ town: 'Sea Bright' }), L('h', 'Rumson')], row), names([D({}), L('h', 'Rumson'), L('x', 'Toms River')], [{ id: 'd', house_listing_id: 'h', facts: {} }])],
+    [['12 Sample Ct', '12 Sample Ct'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']]);
+  check('beside another town, one town spelled two ways is written one way', [names([L('a', 'Wall Township'), L('b', 'Wall'), L('c', 'Toms River')]), names([L('a', 'RUMSON, NJ'), L('b', 'RUMSON'), L('e', 'Rumson'), L('c', 'Toms River')])],
+    [['12 Sample Ct, Wall', '12 Sample Ct, Wall', '12 Sample Ct, Toms River'], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']]);
+  const two = own([D({ town: 'Rumson' }, { homes: [L('k', null)] }), L('c', 'Toms River')]);
+  check('a home listed under its development says the town too, and the row it came from is left as it was', [two[0].name, two[0].homes[0].name, two[1].name], ['12 Sample Ct, Rumson', '12 Sample Ct, Rumson', '12 Sample Ct, Toms River']);
+}
 check('a listing new this week says Active, never Live', /New on the board, (Active|Live)/.exec(R.build({ properties: [prop({ stage: 'Live', milestones: {}, created_at: '2026-11-01T12:00:00Z' })] }, { today: '2026-11-02' }).html)[1], 'Active');
 
 /* Marketing's Out of date line names the piece (it printed "[object Object]"), and the listing the sync is tested on is nowhere */

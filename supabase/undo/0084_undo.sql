@@ -1,4 +1,4 @@
--- The way back from 0081 (owner SQL, never a script). Who was chosen in the workspace is lost; the deals themselves stay, and the
+-- The way back from 0084 (owner SQL, never a script). Who was chosen in the workspace is lost; the deals themselves stay, and the
 -- morning job goes on writing them without the stage and the dates. Put the page and the app back first.
 drop function if exists public.client_deals();
 drop function if exists public.set_client_deal_agents(uuid, text[]);

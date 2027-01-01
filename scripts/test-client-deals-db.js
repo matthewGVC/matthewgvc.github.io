@@ -1,6 +1,6 @@
 /* ============================================================
    Who reads a buyer's or tenant's deal under way, and who may say whose it is, in a local Postgres (PGlite), signed in as each role.
-   Covers supabase/migrations/0081_client_deals.sql and its undo. Made-up rows only.
+   Covers supabase/migrations/0084_client_deals.sql and its undo. Made-up rows only.
    `node scripts/run-tests.js test-client-deals-db.js`
    ============================================================ */
 'use strict';

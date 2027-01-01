@@ -6220,7 +6220,7 @@ function part(n) {
       check('phone: nothing wider than the screen, and every button a thumb can press', [await x.page.evaluate(() => document.documentElement.scrollWidth), await x.page.$$eval('#asksCard button, #makeSheet button', e => e.filter(b => b.getClientRects().length && b.getBoundingClientRect().height < 40).map(b => b.textContent))], [375, []]);
       await shot(x, 'phone'); await x.ctx.close();
     }
-    // the Overview's card, on a page of its own until the Overview draws it
+    // the Overview's card, by itself (test-workspace.js has it on the Overview)
     const card = async (who, rows) => { const y = await go(who, { rows: Object.assign(rowsFor(), { piece_asks: rows }) }); await y.page.addScriptTag({ url: BASE + '/assets/js/asks-card.js' });
       await y.page.evaluate(async () => { document.body.insertAdjacentHTML('beforeend', '<div id="t"></div>'); const me = await GVC_PROPS.whoAmI(); await GVC_ASKS_CARD.mount(document.getElementById('t'), { me, see: GVC_SEES.of(me) }); });
       const r = [await text(y.page, '#t h2'), await y.page.$$eval('#t .ask', e => e.map(n => n.querySelector('b').textContent + (n.querySelector('a') ? ' ' + n.querySelector('a').getAttribute('href') : ''))), y.urls.filter(u => /^piece_asks/.test(u)).map(u => decodeURIComponent(u))]; await y.ctx.close(); return r; };

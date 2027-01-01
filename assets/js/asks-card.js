@@ -36,8 +36,9 @@
         var slug = {}; (got[1] || []).forEach(function (d) { slug[d.id] = d; });
         xs.forEach(function (a) { a.task = (got[0] || {})[a.id] || null; a.dev_projects = slug[a.dev_project_id] || null; }); xs.open = (r[0] || []).length; return xs; });
     }).then(function (xs) {
+      host.hidden = !xs.length;
       host.innerHTML = xs.length ? '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div><span class="card-n">' + xs.open + ' open</span></div><ul class="asks">' + xs.map(item).join('') + '</ul></div>' : '';
-    }, function () { host.innerHTML = '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div></div><p class="soft" role="status">This couldn\'t be read. Open the page again to try once more.</p></div>'; });
+    }, function () { host.hidden = false; host.innerHTML = '<div class="card asks-c" id="askedCard"><div class="card-h"><div><h2>' + (takes ? 'Asked for' : 'Your asks') + '</h2></div></div><p class="soft" role="status">This couldn\'t be read. Open the page again to try once more.</p></div>'; });
   }
   global.GVC_ASKS_CARD = { mount: mount };
 })(window);

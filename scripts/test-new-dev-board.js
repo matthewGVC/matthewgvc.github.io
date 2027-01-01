@@ -183,7 +183,7 @@ const rowOf = (page, slug) => page.evaluate(s => {
     check('no units: says so', union.units, 'Units not set');
 
     const south = await rowOf(p, 'south');
-    check('paused or finished: nothing is called late', await page.evaluate(() => [...document.querySelectorAll('[data-group="paused"] .nd-row, [data-group="finished"] .nd-row')].filter(r => /overdue|steps late/.test(r.textContent)).map(r => r.dataset.slug)), []);
+    check('paused or finished: nothing is called late', await p.evaluate(() => [...document.querySelectorAll('[data-group="paused"] .nd-row, [data-group="finished"] .nd-row')].filter(r => /overdue|steps late/.test(r.textContent)).map(r => r.dataset.slug)), []);
     check('308 South: finished (in its state, folded), and Done', [south.state, south.group, south.segs[5]], ['NJ', 'finished', 'done']);
 
     check('each state\'s under-way list is open and visible (a titled card would fold, and these never do)', await p.evaluate(() => [...document.querySelectorAll('.nd-group[data-group="active"]')].map(g => [g.classList.contains('cz-shut'), g.getBoundingClientRect().height > 100])), [[false, true], [false, true]]);

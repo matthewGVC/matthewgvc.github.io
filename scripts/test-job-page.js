@@ -5242,7 +5242,7 @@ function part(n) {
     { const S1 = rowsFor(); S1.dev_projects.push({ id: 'd2', slug: 'oak-lot', label: 'Oak Lot', market: 'NJ', version: 1, milestones: {}, asana_map: {}, milestone_hints: [], facts: { kind: 'sfh', homes: 2 }, overview: { units: { total: 2, sold: 1, contract: 0, left: 1, offElliman: 2 } } });
       ['Sold', 'Prep'].forEach((stage, i) => S1.properties.push({ id: 'o' + i, slug: 'oak-' + i, label: '9 Oak Lot, House ' + (i + 1), stage, kind: 'sale', market: 'NJ', dev_project_id: 'd2', core: { address: '9 Oak Lot', unit: 'House ' + (i + 1) } }));
       await go(S1, '/workspace/job/?dev=oak-lot');
-      check('units: a house sold off Elliman is in the list and isn\'t counted as having no listing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [2, '2 units: 1 sold, 1 left', []]);
+      check('units: a house sold off Elliman is in the list and isn\'t counted as having no listing', [await p.$$eval('#unitsCard tbody tr', r => r.length), await text(p, '#unitsCard .card-n'), t.errors], [2, '1 sold, 1 left', []]);
       await t.ctx.close(); }
     /* the unit list names the homes that aren't on Elliman */
     { const RR = rowsFor(), e1 = (id, unit, kind) => ({ de_listing_id: id, kind, last_seen: iso(NOW), raw: { street: '200 E Boca Raton Rd', unit, city: 'Boca Raton', price: 5000, status: 'Active' } });

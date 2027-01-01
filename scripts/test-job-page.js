@@ -316,7 +316,7 @@ async function open(browser, opts) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
     if (m !== 'GET') {
-      writes.push(m + ' ' + table + ' ' + (r.request().postData() || ''));
+      writes.push(m + ' ' + table + ' ' + (r.request().postData() || '').replace(/,"id":"[0-9a-f-]{36}"(?=}$)/, ''));   // a folder request's own number is new each time
       if (table === 'piece_requests') {   // 0017: an ask is kept, waiting, in the asker's name
         const body = JSON.parse(r.request().postData() || '{}');
         T.piece_requests = T.piece_requests || [];
@@ -327,7 +327,7 @@ async function open(browser, opts) {
         return r.fulfill({ status: 201, contentType: 'application/json', body: '' });
       }
       if (table === 'folder_requests') {   // 0033: Make its folder; an open ask for the same job is refused (one open ask per place)
-        const body = JSON.parse(r.request().postData() || '{}');
+        const body = JSON.parse(r.request().postData() || '{}'); delete body.id;
         T.folder_requests = T.folder_requests || [];
         if (T.folder_requests.some(x => x.property_id === body.property_id && /waiting|working/.test(x.status))) {
           return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: '23505', message: 'duplicate key' }) });

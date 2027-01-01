@@ -43,7 +43,7 @@
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var NOT_YET = 'Not listed yet';
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
-  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()]; }
+  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); }   // another year is said: a step due last March isn't this March's
 
   /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development */
   function unitsWord(row, u) {

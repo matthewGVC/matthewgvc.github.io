@@ -114,7 +114,7 @@
     var out = '';
     if (v.house) out += '<p>' + esc(F.houseSay(form())) + '</p>';
     if (v.near.length) out += '<p>Is it one of these? If it isn’t, carry on.</p><ul>' + v.near.slice(0, 5).map(function (d) { return '<li><a href="../job/?dev=' + esc(encodeURIComponent(d.slug)) + '">' + esc(d.label + ((d.facts || {}).town ? ', ' + d.facts.town : '')) + '</a></li>'; }).join('') + '</ul>';
-    if (v.ask.length) out += '<p>' + (v.ask.length === 1 ? 'Is it this line in the pipeline?' : 'Is it one of these lines in the pipeline?') + '</p><div class="ds-picks">' + v.ask.map(function (l) { return '<button class="b" type="button" data-line="' + esc(l.asana_gid) + '">' + esc(F.bare(l.name) + (l.town ? ', ' + l.town : '')) + '</button>'; }).join('') + '<button class="b" type="button" id="dsNew">No, it’s a new one</button></div>';
+    if (v.ask.length) out += '<p>' + (v.ask.length === 1 ? 'Is it this line in the pipeline?' : 'Is it one of these lines in the pipeline?') + '</p><div class="ds-picks">' + v.ask.map(function (l) { return '<button class="b" type="button" data-line="' + esc(l.asana_gid) + '">' + esc(F.bare(l.name) + (l.town ? ', ' + l.town : '') + gone(l)) + '</button>'; }).join('') + '<button class="b" type="button" id="dsNew">No, it’s a new one</button></div>';
     return out;
   }
   function why(v) { return v.stop ? '' : F.problem(form()) || (f.dated && !f.startOn ? 'Pick the day construction starts, or choose Not yet.' : v.ask.length ? 'Answer the question about the pipeline first.' : ''); }
@@ -151,9 +151,11 @@
   }
   function paintForm() { var k = document.activeElement && document.activeElement.id; was = ''; $('dsForm').innerHTML = formHtml(); refresh(); if (k && $(k)) $(k).focus(); }
 
+  /* a line that left the pipeline says so: it is still the same place, but nobody should tie a new development to it unawares */
+  function gone(l) { return /^(closed|graveyard)$/i.test(F.tidy(l.section)) ? ', in ' + F.tidy(l.section) : ''; }
   function useLine(l, typed) {
     var x = F.fromLine(l, lines);
-    f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name); f.confirmedNew = false;
+    f.pipeline = x.pipeline; f.kind = x.kind; f.from = F.bare(l.name) + gone(l); f.confirmedNew = false;
     if (!typed || !F.tidy(f.address)) f.address = x.address;
     f.pickedAt = [F.clean(f.address), x.address].filter(Boolean);   // none for a line that is only a name: its street is still to be typed
     if (!F.tidy(f.town)) f.town = x.town;
@@ -228,7 +230,7 @@
         if (g.id === 'dsMarket') { if (f.kind === F.defaultKind(f.market)) f.kind = F.defaultKind(v); f.market = v; f.confirmedNew = false; f.pipeline = []; f.from = null; }
         if (g.id === 'dsKind') { f.kind = v; fitLines(); }
         if (g.id === 'dsStart') f.dated = v === 'yes';
-        err = ''; paintForm();
+        err = ''; year.key = null; paintForm();
         var on = $(g.id) && $(g.id).querySelector('[data-v="' + v + '"]'); if (on) on.focus();
         return;
       }
@@ -240,7 +242,7 @@
     box.addEventListener('input', function (e) {
       var k = { dsAddress: 'address', dsName: 'name', dsTown: 'town', dsUnits: 'units', dsDate: 'startOn' }[e.target.id];
       if (!k) return;
-      f[k] = e.target.value; err = ''; if (k === 'startOn') year.key = null;
+      f[k] = e.target.value; err = ''; year.key = null;   // the question goes, and its yes with it
       if (k === 'address') { f.confirmedNew = false; dropLine(); }
       refresh();
     });

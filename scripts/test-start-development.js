@@ -33,7 +33,7 @@ const DEVS = [
   { id: 'd2', slug: '40-old-rd', label: '40 Old Rd', market: 'NJ', status: 'dormant', archived_at: null, facts: { kind: 'sfh', town: 'Madeup' } },
   { id: 'd3', slug: 'the-sample', label: 'The Sample', market: 'FL', status: 'active', archived_at: null, facts: { kind: 'multi', address: '9 Sample Way', town: 'Delray Beach' } }];
 const line = (n, name, more) => Object.assign({ asana_gid: '770' + n, name, section: 'Imminent', town: 'Madeup', state: 'NJ', units: 1, dev_project_id: null, lot: null, gone_at: null, touched_at: new Date().toISOString(), read_at: new Date().toISOString() }, more);
-const LINES = [line(1, '30 Sample Ln - 1'), line(2, '30 Sample Ln - 2'), line(3, '🚧 50 Sample Ct'), line(4, 'The Towers', { state: 'FL', units: 20, town: 'Delray Beach' })];
+const LINES = [line(1, '30 Sample Ln - 1'), line(2, '30 Sample Ln - 2'), line(3, '🚧 50 Sample Ct'), line(4, 'The Towers', { state: 'FL', units: 20, town: 'Delray Beach' }), line(5, '90 Sample Rd', { section: 'Graveyard' })];
 const HOMES = [{ id: 'h1', slug: 'h1', label: '60 Sample St', stage: 'Prep', side: 'list', market: 'NJ', version: 1, dev_project_id: null, address: '60 Sample St', unit: null, city: 'Madeup', section: '🏗️TJ New Dev', gone: null },
   { id: 'h2', slug: 'h2', label: '70 Sample St', stage: 'Live', side: 'list', market: 'NJ', version: 1, dev_project_id: null, address: '70 Sample St', unit: null, city: 'Madeup', section: 'Active', gone: null }];
 const ago = ms => new Date(Date.now() - ms).toISOString();
@@ -154,6 +154,10 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('a date too far off', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
   await p.fill('#dsDate', '2026-03-01'); await p.dblclick('#dsGo');
   check('last year\'s year: asked about, and nothing sent', [await text(p, '#dsErr'), await off(p, '#dsGo'), t.sent.length], ['Is the year right? Construction starts: 1 Mar 2026. If it is, press Start the development again.', false, 0]);
+  for (const [n, f] of [['its name', () => p.fill('#dsName', 'Another name')], ['its town', () => p.fill('#dsTown', 'Boca Raton')]]) {
+    await p.waitForTimeout(1200); await f(); await settle(p); check('the year asked about, then ' + n + ' changed: the question goes', await text(p, '#dsErr'), '');
+    await p.click('#dsGo'); check('...and its yes with it: asked again, nothing sent', [/^Is the year right\?/.test(await text(p, '#dsErr')), t.sent.length], [true, 0]);
+  }
   await p.fill('#dsDate', '2027-03-01'); check('the question goes as the day is changed', await text(p, '#dsErr'), '');
   check('with a date: the project too, and the email', [await off(p, '#dsGo'), await text(p, '#dsPromise')], [false, 'This makes its page, its Drive folder and its Asana project. Asana may email people.']);
   await shot(t, '03-form-with-date');
@@ -175,6 +179,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   await shot(t, '07-form-is-it-this-line');
   await p.click('#dsNew');
   check('a new one: said once, not asked again', [await text(p, '#dsSay'), await off(p, '#dsGo')], ['', false]);
+  check('one in Graveyard is asked about, and says so', await type('90 Sample Rd'), ['Is it this line in the pipeline? 90 Sample Rd, Madeup, in Graveyard No, it’s a new one', true]);
   await p.fill('#dsAddress', '30 Sample Ln'); await settle(p);
   await p.click('[data-line="7702"]');
   await p.fill('#dsAddress', '30 Sample Lane');
@@ -202,6 +207,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('typing the street of a named line keeps the line', await text(t.page, '.ds-from'), 'From the pipeline: The Towers Not this one');
   await t.page.fill('#dsAddress', '');
   await shot(t, '08-form-from-a-line'); await t.ctx.close();
+  t = await open(browser, { q: '?line=7705' }); check('a line in Graveyard says so', await text(t.page, '.ds-from'), 'From the pipeline: 90 Sample Rd, in Graveyard Not this one'); await t.ctx.close();
   t = await open(browser, { q: '?line=7701', who: KARL });
   check('a line of a market that isn\'t Karl\'s fills in nothing', await t.page.$eval('#dsAddress', e => e.value), '');
   await t.ctx.close();
@@ -336,6 +342,8 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
     await p.fill('#dpDate', '2026-03-01'); await p.dblclick('#dpGo');
     check('last year\'s year: asked about, and nothing sent', [await text(p, '#dpErr'), await off(p, '#dpGo'), t.sent.length], ['Is the year right? Construction starts: 1 Mar 2026. If it is, press Make the project again.', false, 0]);
+    await p.waitForTimeout(1200); await p.click('#dpNo'); await p.click('#dpOpen'); await p.fill('#dpDate', '2026-03-01'); await p.click('#dpGo');
+    check('Cancel, and the same day again: asked again, nothing sent', [/^Is the year right\?/.test(await text(p, '#dpErr')), t.sent.length], [true, 0]);
     await p.fill('#dpDate', '2027-03-01'); check('the question goes as the day is changed', await text(p, '#dpErr'), ''); await shot(t, '31-development-page-the-day');
     // any save, a late photo or Drive connecting draws the whole page again, and a save reads it again: the open form and its day stay
     await p.focus('#dpDate'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200);

@@ -76,6 +76,8 @@
         return '<button class="pe-btn" type="button" data-pe="' + esc(key) + '" aria-expanded="' + (st.open === key) + '"' + (quiet('line', r.state) ? ' disabled aria-describedby="peAway"' : locked(key) ? ' disabled' : '') + '>Edit' + (r.dev_project_id ? ' pipeline' : '') + (n ? ', ' + esc(n) : '') + '<span class="sr">: ' + esc(r.name) + ' in the pipeline list</span></button>';
       }).join('');
     }
+    /* the list shows a line's own dates in Asana before this one (dev-pipeline.js windowWords): said here, or a new date would seem not to take */
+    function shownFirst(r) { var w = r.listing_date || r.window_start || r.window_end ? global.GVC_PIPELINE.windowWords(r, o.today) : ''; return w ? '<p class="soft" id="peFirst">Its other dates in Asana come first on the list: ' + esc(w) + '.</p>' : ''; }
     function under(lines) {
       return (lines || []).filter(known).map(function (r) {
         var key = String(r.asana_gid); if (st.open !== key) return standing(key);
@@ -84,7 +86,7 @@
         return '<form class="pe-form" aria-label="' + esc(r.name) + ' in the pipeline list">' +
           field('peSection', 'Section', '<X sel>' + sections(d.section) + '</select>') + field('peEst', 'Est. listing date', '<X type="date" value="' + esc(D.dateOut(d.est)) + '">') +
           field('peUnits', 'Homes', '<X type="number" min="1" max="' + D.UNITS_MAX + '" inputmode="numeric" value="' + esc(d.units || '') + '">') +
-          acts(st.sure && leaves ? 'Yes, move it to ' + esc(d.section) : 'Save') + '<p class="soft" id="peAsk" tabindex="-1">' + esc(D.question('line', { section: st.sure && leaves ? d.section : '', dev: !!r.dev_project_id, listing: o.listing && o.listing(key) })) + '</p>' + standing(key) + '</form>';
+          shownFirst(r) + acts(st.sure && leaves ? 'Yes, move it to ' + esc(d.section) : 'Save') + '<p class="soft" id="peAsk" tabindex="-1">' + esc(D.question('line', { section: st.sure && leaves ? d.section : '', dev: !!r.dev_project_id, listing: o.listing && o.listing(key) })) + '</p>' + standing(key) + '</form>';
       }).join('');
     }
     function canAdd() { return states().length > 0 || ['NJ', 'FL'].some(function (m) { return quiet('newline', m); }); }
@@ -178,7 +180,7 @@
     function saveNew() {
       var d = st.draft.add, in2 = formStates(), v = { name: D.tidy(d.name), state: d.state || (in2.length === 1 ? in2[0] : ''), section: d.section || '' };
       if (D.tidy(d.town)) v.town = D.tidy(d.town); if (d.units !== null && d.units !== undefined) v.units = d.units; if (d.est) v.est = d.est;
-      var twin = o.rows().filter(function (r) { return !r.gone_at && r.state === v.state && D.sameName(r.name, v.name); })[0];
+      var twin = o.rows().filter(function (r) { return !r.gone_at && r.state === v.state && D.sameName(r.name, v.name) && D.near(r.name, v.name, r.town, v.town); })[0];   // the same street in two towns is two places
       var alike = twin ? null : o.rows().filter(function (r) { return !r.gone_at && (!r.state || r.state === v.state) && D.near(r.name, v.name, r.town, v.town); })[0];
       twin = twin || alike;
       // a development here already, with no line of its own, is the same place too
@@ -207,8 +209,7 @@
       });
       var keep = function (e) {
         var k = { peSection: 'section', peEst: 'est', peUnits: 'units', peName: 'name', peState: 'state', peTown: 'town' }[e.target.id], d = st.draft[st.open], v = e.target.value; if (!k || !d) return;
-        if (k === 'est' && st.year[st.open] && !same(d.est, D.dateIn(e.target) || null)) st.year[st.open].key = null;
-        var old = h.querySelector('.pe-form [role="alert"]'); if (old) { delete st.msg[st.open]; old.remove(); }   // it was about what stood there before
+        var old = h.querySelector('.pe-form [role="alert"]'); if (old) { delete st.msg[st.open]; old.remove(); if (st.year[st.open]) st.year[st.open].key = null; }   // it was about what stood there before; a year's question takes its yes with it
         d[k] = k === 'units' ? (e.target.validity.badInput ? NaN : v === '' ? null : +v) : k === 'est' ? D.dateIn(e.target) || null : v;
         if (e.type === 'change' && (k === 'section' && st.sure || k === 'state')) { st.sure = false; o.redraw(); to('#' + e.target.id); }
       };

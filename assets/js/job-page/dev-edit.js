@@ -59,9 +59,11 @@
     return ' <a class="linkq" href="' + ctx.esc(here || D().taskLink(x.gid)) + '"' + (here ? '' : ' target="_blank" rel="noopener"') + '>Open ' + ctx.esc(x.name) + (here ? '' : ' in Asana') + '</a>';
   }
   function acts(ctx, go, id) {
-    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) || quiet(ctx, st.open === 'add' ? 'step' : /^house/.test(st.open) ? 'house' : 'dates') ? ' disabled' + (preview(ctx) || st.busy ? '' : ' aria-describedby="dvAway"') : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
+    if (shutFor(ctx)) unasked(st.open);   // no "press Save again" beside a Save that can't be pressed
+    return '<div class="dv-acts"><button class="b sm primary" type="submit" id="' + id + '"' + (st.busy || preview(ctx) || shutFor(ctx) ? ' disabled' + (preview(ctx) || st.busy ? '' : ' aria-describedby="dvAway"') : '') + '>' + go + '</button><button class="b sm" type="button" data-dv-no>Cancel</button>' +
       (preview(ctx) ? '<span class="sa-pre">Preview only</span>' : '') + '</div>';
   }
+  function shutFor(ctx) { return !!st.open && quiet(ctx, st.open === 'add' ? 'step' : /^house/.test(st.open) ? 'house' : 'dates'); }
   function field(id, label, type, value, more) { return '<label class="dv-f"><span class="lbl">' + label + '</span><input class="inp" type="' + type + '" id="' + id + '" value="' + value + '"' + (more || '') + shutIn() + '></label>'; }
   function shutIn() { return st.busy && st.busy === st.open ? ' disabled' : ''; }   // while it is being sent, what is typed is what was sent
 
@@ -89,14 +91,16 @@
     return !ctx.row.schedule || !shut && !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (shut ? ' disabled aria-describedby="dvAway"' : locked('add') ? ' disabled' : '') + '>Add a step</button>';
   }
   /* why nothing can be pressed while the desktop app is quiet: once on the card, beside the house's button where there is one */
-  function houseShut(ctx) { return quiet(ctx, 'house') && lots(ctx).some(function (lot) { var a = newest('house' + (lot || '')); return !(a && a.status === 'done'); }); }
+  function shutLots(ctx) { return quiet(ctx, 'house') ? lots(ctx).filter(function (lot) { var a = newest('house' + (lot || '')); return !(a && a.status === 'done'); }) : []; }
+  function houseShut(ctx) { return shutLots(ctx).length > 0; }
   function away(ctx, at) {
     var T = JP.stepAsk, some = !!ctx.row.schedule, house = houseShut(ctx), ticks = some && !!T && T.quiet(ctx),
       ours = some && (quiet(ctx, 'step') && places(ctx).length > 0 || quiet(ctx, 'dates') && tasks(ctx).some(function (t) { return !t.completed && !parent(ctx, t); }));
     if (at !== (house ? 'house' : 'add') || !house && !ticks && !ours) return '';
     // the two switches are stamped minutes apart: while one is still good, only what is shut is said to be
     var what = ticks && !ours && (may(ctx, 'dates') || may(ctx, 'step')) ? 'which steps are done' : ours && !ticks && !!T && T.live(ctx) ? 'the dates and steps' : ticks || ours ? 'the schedule' : '';
-    if (house) what = 'this house' + (what === 'the schedule' ? ' and its schedule' : what ? ' and ' + what : '');
+    var which = shutLots(ctx).map(function (l) { return l ? 'House ' + l : 'this house'; }).join(' and ');
+    if (house) what = which + (what === 'the schedule' ? ' and ' + (which === 'this house' ? 'its' : 'the') + ' schedule' : what ? ' and ' + what : '');
     return '<div class="st-line" id="dvAway" tabindex="-1">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(what)) + '</div>';
   }
   function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
@@ -168,7 +172,7 @@
       var t = task(ctx, x.gid), text = esc(x.name) + (x.due ? ', ' + esc(days(ctx, x)) : '');
       return t && !t.completed && !parent(ctx, t) && may(ctx, 'dates') ? '<button class="linkq" type="button" data-date-go="' + esc(x.gid) + '">' + text + '</button>' : '<span>' + text + '</span>'; }).join(' '); };
     if (a.kind === 'house') return '';
-    if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label) + '</div>';
+    if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label + (r.otherDates ? '. Its dates are still the last try\'s: change them on the step.' : '')) + '</div>';
     // changed again since, here or in Asana: these are not its dates any more, and only what still stands about other steps is said
     var t = task(ctx, a.task_gid), same = !t || (t.startOn || null) === (r.start || null) && (t.dueOn || null) === (r.due || null);
     if (!same && !n.moved.length && !n.overlap.length && !r.unread) return '';
@@ -291,7 +295,7 @@
       var el = $(x[0]), key = st.open; if (!el) return;
       var keep = function () {
         var old = $('.dv-form [role="alert"]'); if (old) { delete st.msg[key]; old.remove(); }   // it was about what stood there before
-        if (el.type === 'date') asked(key).key = null;
+        asked(key).key = null;   // the question has just gone, whichever box was typed in: its yes goes with it
         if (st.draft[key]) st.draft[key][x[1]] = el.type === 'date' ? D().dateIn(el) : el.value;
       };
       el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', keep);

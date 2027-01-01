@@ -280,17 +280,20 @@ async function writeFolderStep(call, o) {
   if (!o.taskGid || typeof call !== 'function') return null;
   const gid = encodeURIComponent(o.taskGid);
   const out = { wrote: false, notes: [] };
-  const at = '/tasks/' + gid + '?opt_fields=custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value';
+  const at = '/tasks/' + gid + '?opt_fields=name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.text_value,custom_fields.display_value';
   const task = await call('GET', at), linkIn = f => (f ? String(f.text_value != null ? f.text_value : f.display_value || '').trim() : '');
-  if (o.url) {
+  const DUP = 'The Asana task is marked as a duplicate, so its Drive Link was left as it is.';
+  if (o.url && LINK.isDuplicate(task.name)) out.notes.push(DUP);
+  else if (o.url) {
     const field = findField(task.custom_fields, DRIVE_FIELD), has = linkIn(field);
     const old = !!o.replaces && !!driveId(o.replaces) && driveId(has) === driveId(o.replaces);
     if (!field) out.notes.push('The Asana task has no ' + DRIVE_FIELD + ' field.');
     else if (has && !old) out.notes.push('Asana\'s Drive Link already has a value; left as it is.');
     else {
+      let marked = false;
       const r = await lastLook(call, 'PUT', '/tasks/' + gid, { data: { custom_fields: { [field.gid]: valueFor(field, o.url) } } },
-        async () => linkIn(findField((await call('GET', at)).custom_fields, DRIVE_FIELD)) !== has);
-      if (r.there) out.notes.push('Asana\'s Drive Link was filled meanwhile; left as it is.');
+        async () => { const t = await call('GET', at); marked = LINK.isDuplicate(t.name); return marked || linkIn(findField(t.custom_fields, DRIVE_FIELD)) !== has; });
+      if (r.there) out.notes.push(marked ? DUP : 'Asana\'s Drive Link was filled meanwhile; left as it is.');
       else out.wrote = true;
     }
   } else out.notes.push('No Drive link yet, so Asana\'s Drive Link was not filled.');
@@ -307,7 +310,8 @@ async function findFolderStep(call, o) {
   if (!subs.length) return { wait: true };
   const open = subs.filter(t => !t.completed);
   if (open.length !== 1) return { no: open.length ? 'more than one open folder step' : 'the folder step is done already' };
-  const task = await call('GET', '/tasks/' + gid + '?opt_fields=custom_fields.name,custom_fields.text_value,custom_fields.display_value');
+  const task = await call('GET', '/tasks/' + gid + '?opt_fields=name,custom_fields.name,custom_fields.text_value,custom_fields.display_value');
+  if (LINK.isDuplicate(task && task.name)) return { no: 'the Asana task is marked as a duplicate' };
   const field = findField(task && task.custom_fields, DRIVE_FIELD), has = field ? (field.text_value != null ? field.text_value : field.display_value) : null;
   if (!driveId(o.url) || driveId(has) !== driveId(o.url)) return { no: 'Asana\'s Drive Link is not this folder' };
   return { step: { gid: String(open[0].gid), name: String(open[0].name) } };
@@ -404,6 +408,7 @@ const STAGE_SAY = {
   project: 'this listing is in a different Asana project from its market\'s. Tell Matt',
   buy: 'this is a buyer\'s deal, so it can\'t be moved from here',
   gone: 'the Asana task is gone',
+  duplicate: 'the Asana task is marked as a duplicate. Tell Matt',
   again: 'this home is already a pitch or a listing again',
   unsure: 'Asana may already have an open task for this home, or could not be checked. Look in Leads and In Prep to List first',
   wrong: 'something went wrong. Tell Matt'
@@ -450,7 +455,7 @@ function stageShape(task, projectGid) {
    The Listing Status is read (it decides the task's stage) and NEVER written: Asana's own rule sets it from the section.
    A task already in the section returns with nothing written, before any other test of its stage (a retry after
    Asana's rule has set the status finds it quiet). Every refusal comes before the write: a completed task, a task not
-   in that project, a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
+   in that project, a task marked [Duplicate], a task outside the section a bring-back must start from (opts.fromSection, a word or list of words: a status can
    lag a section move, so the section is that move's own test; with o.moved that refusal and the next one say "it has already been moved in Asana"), a house whose task is in TJ New Dev now (opts.notBuilt, its market), a stage the move is not allowed from (opts.allowed), a missing
    section. opts.hold(task) (a forward move's date) looks at the task last of all, there already or not, and throws to refuse. opts.ready(task) is the move's own last test of the task as it is now: it throws to refuse, and only with it does the read ask for the
    fields' values. opts.before() runs just before the POST, after every refusal. The task is read and every test above asked once more after before(), right before the POST,
@@ -473,6 +478,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
     before = { status: now.shape.fields[STAGE_FIELD], section: now.shape.section, stage: MAP.stageOf(now.shape).stage || null };
     if (!task || task.completed) throw stop('The Asana task is marked complete', STAGE_SAY.complete);
     if (!now.member) throw stop('The Asana task is not in its listings project', STAGE_SAY.link);
+    if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', STAGE_SAY.duplicate);   // there already or not: a date is never sent to one either
     if (!wantSection.length) throw new Error('There is no section to move the task to');
     if (o.notBuilt && MOVES.beingBuilt({ market: o.notBuilt, asana: { section: before.section } })) throw stop('The Asana task is in TJ New Dev', STAGE_SAY.built);
     if (wantSection.indexOf(MAP.norm(before.section)) !== -1) { if (o.hold) o.hold(task); return true; }
@@ -1067,7 +1073,8 @@ async function writeWaiting(o) {
       if (own && String(own.asana_gid || '') !== String(w.task_gid)) throw stop('The listing is linked to a different Asana task now', FIX_SAY.link);
       // the task as it is now, with every test of it → { field, value } to send, or null when Asana already says it
       const read = async () => {
-        const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=memberships.project.gid,' + VALUE_FIELDS);
+        const task = await call('GET', '/tasks/' + encodeURIComponent(w.task_gid) + '?opt_fields=name,memberships.project.gid,' + VALUE_FIELDS);
+        if (LINK.isDuplicate(task.name)) throw stop('The Asana task is marked as a duplicate', FIX_SAY.duplicate);
         if (otherMarket(task, own && own.market, listingsOf(o.cfg))) throw stop('The Asana task is in another market\'s listings project', FIX_SAY.link);
         const field = findField(task.custom_fields, w.asana_field);
         if (!field) throw stop('The Asana task has no ' + w.asana_field + ' field.', FIX_SAY.field);
@@ -1329,7 +1336,7 @@ async function writeFixRow(w, x) {
 const STEP_DAILY = 60;             // ticks and undos in a New York day
 const STEP_WINDOW_MS = 5000;       // an unclear answer: a completed_at this near the write is taken as ours
 const STEP_STATE = { at: 0 };      // when the switch's word last went to sync_state
-const STEP_READ = '?opt_fields=name,completed,completed_at,completed_by.gid,resource_subtype,num_subtasks,parent.gid,memberships.project.gid';
+const STEP_READ = '?opt_fields=name,completed,completed_at,completed_by.gid,resource_subtype,num_subtasks,parent.gid,parent.name,memberships.project.gid';
 /* { on, markets }: fix-write.json's markets, only while its `steps` is exactly true; anything else is off */
 function readStepSwitch(file) {
   const off = { on: false, markets: [] };
@@ -1382,6 +1389,7 @@ async function writeStepRow(w, x) {
       const inside = (task.memberships || []).some(m => m && m.project && String(m.project.gid) === String(owner.asana_project_gid));
       if (!step || (step.parentGid ? parent !== String(step.parentGid) : parent || !inside)) throw stop('The step is not in that development any more', S.wrong);
     } else if (!STEP.FOLDER.test(String(task.name || '')) || !parent || parent !== String(owner.asana_gid || '')) throw stop('Not the folder step of that listing', S.wrong);
+    else if (LINK.isDuplicate(task.parent.name)) throw stop('The listing\'s Asana task is marked as a duplicate', S.duplicate);
     if (task.completed === want) return true;
     if (want) {
       if (task.resource_subtype === 'approval') throw stop('The step is an approval', S.approval);
@@ -1411,7 +1419,7 @@ async function writeStepRow(w, x) {
   const to = +x.clock();
   let again;
   try { again = await x.call('GET', at); } catch (e) { throw stop('Asana did not answer after the change was sent', S.maybe); }
-  if (!again || again.completed !== want) throw stop('Asana did not save it', S.unsaved);
+  if (!again || again.completed !== want) throw answer ? stop('Asana did not save it', S.unsaved) : stop('Asana did not answer, and the change is not there yet', S.maybe);   // no answer: it may still land
   const when = Date.parse(again.completed_at);
   return { wrote: true, completedAt: want && when >= from - STEP_WINDOW_MS && when <= to + STEP_WINDOW_MS ? again.completed_at : null };
 }

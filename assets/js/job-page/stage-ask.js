@@ -166,6 +166,7 @@
     'not from this stage': 'This listing has moved on since the page loaded. Reload the page.',
     'not this listing': 'This listing cannot be changed here. Change it in Asana.',
     'bad move': 'This listing cannot be changed here. Change it in Asana.',
+    'duplicate': 'This listing\'s Asana task is marked as a duplicate, so its stage can\'t be changed from here. Tell Matt.',
     'changed': 'Asana has changed since this page loaded. Reload the page and look again.',
     'bad date': 'Pick a day that has already happened.',
     'no field': 'Asana has no place for that date on this listing. Change it in Asana.',
@@ -190,7 +191,9 @@
   /* the listing this control is for at all (before the switch and the person are asked) */
   function fits(ctx) { return ours(ctx) && hasTask(ctx.row); }
   function ours(ctx) { var r = ctx.row; return !!(SM() && r && ctx.kind === 'listing' && SM().switchKind(r.market) && (houseCard(ctx) || houseBox(ctx)) && r.side !== 'buy'); }
-  function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone); }
+  function hasTask(r) { return !!r.asana_gid && !(r.asana && r.asana.gone) && !marked(r); }
+  /* its task is marked [Duplicate] in Asana, as last read (0092 and the desktop app refuse the same) */
+  function marked(r) { var a = r.asana; return !!(a && r.asana_gid && !a.gone && (!a.gid || String(a.gid) === String(r.asana_gid)) && /\[\s*duplicate\s*\]/i.test(String(a.name || ''))); }
   /* a development's one house: its row may leave the development unsaid */
   function built(ctx) { return !!SM() && SM().beingBuilt(ctx.dev && !ctx.row.dev_project_id ? Object.assign({}, ctx.row, { dev_project_id: ctx.dev.id }) : ctx.row); }
   /* does this listing's page have the Stages and dates card: always, but on the page of a development that is one house only where its market has one
@@ -475,14 +478,14 @@
     if (!SM() || !fits(ctx) || !may(ctx) || completed(ctx) || built(ctx) || !held(ctx) || s === 'Archived' || !moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1) return '';
     return '<p class="sa-line sa-quiet" id="stagePipeline">This listing is on the new development pipeline too, so it can\'t be moved from here. ' + (s === 'Pitch' ? 'When it\'s won or lost, ' : s === 'Sold' || s === 'Rented' ? 'When everything is done, ' : 'To change its stage, ') + asanaLink(ctx, s === 'Sold' || s === 'Rented' ? 'move it to Complete in Asana' : 'move it in Asana') + '.</p>';
   }
-  /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone. Why there is no control, and who puts it right */
+  /* a listing whose stage could be changed here but for its Asana task: none linked, or the one it had is gone or marked as a duplicate. Why there is no control, and who puts it right */
   /* a building's unit never has one: its stage comes from Elliman at every sync (helper/dev-units.js), until a task or a person takes it over */
   function byElliman(r) { return !r.asana_gid && !!r.dev_project_id && !!r.de_listing_id && r.stage_source === 'DE'; }
   function noTaskHtml(ctx) {
     var s = ctx.row && ctx.row.stage;
     if (!ours(ctx) || hasTask(ctx.row) || !may(ctx) || built(ctx) || s === 'Archived' || !(moves(ctx).length || SM().ASANA_ONLY.indexOf(s) !== -1)) return '';
     if (byElliman(ctx.row)) return '<p class="sa-line sa-quiet" id="stageNoTask">This unit\'s stage follows Elliman. Change it there, and it shows here after the next Elliman sync.</p>';
-    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is gone' : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
+    return '<p class="sa-line sa-quiet" id="stageNoTask">' + (ctx.row.asana_gid ? 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + '\'s Asana task is ' + (marked(ctx.row) ? 'marked as a duplicate' : 'gone') : 'This ' + (s === 'Pitch' ? 'pitch' : 'listing') + ' has no Asana task') + ', so its stage can\'t be changed from here. ' +
       (ctx.see.can('editJob') ? 'Press Link Asana at the top of the page. It may be under More.' : 'Ask Matt to link its task.') + '</p>';
   }
   /* Try again, one rule set (R3c): a failed take-off, while the stage is Prep, Live or Off market (ask_stage's retry door) and the switch allows it; a

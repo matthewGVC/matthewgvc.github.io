@@ -11,7 +11,7 @@ const NYC = '1209188026968555', NJ = '1209188026968552', PIPE = '120919761887770
 const NOW = '2026-12-22T08:00:00.000Z', GONE = 'Gone from Asana';
 
 function fakeDb(seed) {
-  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [] };
+  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [] };
   Object.keys(seed).forEach(k => { T[k] = seed[k].map(r => Object.assign(k === 'asana_tasks' ? {} : { version: 1 }, copy(r))); });
   let n = 0;
   const hit = (r, m) => Object.keys(m || {}).every(k => String(r[k]) === String(m[k]));
@@ -449,6 +449,38 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     check('a listing held by a client\'s task: the log says it was renamed, never from what to what', [await renamed('Buy Side', '7 Made Up Rd', '7 Made Up Rd (' + PERSON + ')'), await renamed('Tenant', '7 Made Up Rd (' + PERSON + ')', '9 Made Up Rd')],
       [[true, [quiet('label')], '7 Made Up Rd (' + PERSON + ')'], [true, [quiet('address'), quiet('label')], '9 Made Up Rd']]);
     check('our own listing\'s rename is logged in full, as before', await renamed('List Side', '7 Made Up Rd', '9 Made Up Rd'), [true, [['address', '7 Made Up Rd', '9 Made Up Rd', 'Renamed in Asana'], ['label', '7 Made Up Rd', '9 Made Up Rd', null]], '9 Made Up Rd']);
+  }
+  /* ---------- "Fix the address": the ask that renamed the task is used once, with the address (address-fix.js) ---------- */
+  {
+    const AF = require('../assets/js/address-fix.js'), from = '7 Made Up - 2', NOW_ = Date.now(), ago = m => new Date(NOW_ - m * 60000).toISOString();
+    const row = (to, o) => { const [address, unit] = to; return Object.assign({ id: 'w1', property_id: 'p1', task_gid: 'g1', field: 'name', status: 'done', error: null, asked_at: ago(6), done_at: ago(5), value: AF.valueOf({ kind: 'sale', asana: { name: from } }, address, unit) }, o); };
+    const world = (asks, o) => fakeDb({ properties: [listing('p1', 'g1', '7 Made Up', '2', Object.assign({ units: ['2'] }, o))], asana_tasks: [line('g1', from, { property_id: 'p1' })], asana_writes: asks,
+      places: [{ id: 'pl-p1', slug: 'pl', key: '7 made up|2', address: '7 Made Up', label: from, market: 'NJ' }] });
+    const at = { now: new Date(NOW_).toISOString() }, is = db => { const p = P(db, 'p1'); return [p.label, p.core.address, p.core.unit || null, p.units, p.asana.nameAsk || null]; };
+    const one = async (db, name, t) => { await go(db, [task('g1', name, t)], {}, at); return is(db); };
+
+    let db = world([row(['7 Made Up Rd', '2'])]);
+    check('a street type added from the page reaches the address and the place', [await one(db, '7 Made Up Rd - 2'), db.T.places.map(x => x.address)], [['7 Made Up Rd - 2', '7 Made Up Rd', '2', ['2'], 'w1'], ['7 Made Up Rd']]);
+    db = world([row(['7 Made Up', ''])]);
+    check('a unit taken away goes from the address, the units and the place; the log says so', [await one(db, '7 Made Up'), db.T.places.map(x => x.key !== '7 made up|2'), db.T.changes.filter(c => c.field === 'unit').map(c => [c.old_value, c.new_value])], [['7 Made Up', '7 Made Up', null, [], 'w1'], [true], [['2', null]]]);
+    const n = db.T.changes.length, v = P(db, 'p1').version; await one(db, '7 Made Up');
+    check('read again: nothing more, and the ask stays used', [db.T.changes.length - n, P(db, 'p1').version - v, is(db)[4]], [0, 0, 'w1']);
+    P(db, 'p1').core.unit = '5'; check('used once: a unit put there since is not taken away again', (await one(db, '7 Made Up'))[2], '5');
+    check('still being sent, or no answer: used too', [(await one(world([row(['7 Made Up', ''], { status: 'working', done_at: null })]), '7 Made Up'))[2], (await one(world([row(['7 Made Up', ''], { status: 'failed', error: AF.SAY.maybe })]), '7 Made Up'))[2]], [null, null]);
+    check('by hand, refused, waiting, a day old, another listing\'s, or renamed since: today\'s rules, no unit taken away', await Promise.all([[], [row(['7 Made Up', ''], { status: 'failed', error: AF.SAY.taken })], [row(['7 Made Up', ''], { status: 'waiting', done_at: null })],
+      [row(['7 Made Up', ''], { done_at: ago(1500) })], [row(['7 Made Up', ''], { property_id: 'p2' })], [row(['7 Made Up Rd', ''])]].map(async a => (x => [x[2], x[4]])(await one(world(a), '7 Made Up')))), Array(6).fill(['2', null]));
+    check('the newest ask is the one', (await one(world([row(['7 Made Up', ''], { id: 'w2', asked_at: ago(3), done_at: ago(2) }), row(['7 Made Up Rd', '2'])]), '7 Made Up'))[4], 'w2');
+    db = world([row(['7 Made Up', ''])]); await one(db, '7 Made Up'); await one(db, '7 Made Up', { section: 'Graveyard', fields: { 'Listing Status': 'Graveyard' } }); check('kept whatever the section', is(db)[4], 'w1');
+    db = world([row(['7 Made Up', ''])]); const up = db.update; let lose = 1;
+    db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; const r = P(db, 'p1'); r.version++; r.core.beds = 3; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up(t, m, x, o); };
+    check('someone saved the listing meanwhile: read again and taken at once, their change kept', [await one(db, '7 Made Up'), P(db, 'p1').core.beds], [['7 Made Up', '7 Made Up', null, [], 'w1'], 3]);
+    db = world([row(['7 Made Up', ''])]); const up2 = db.update; lose = 2;
+    db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up2(t, m, x, o); };
+    { const d2 = world([row(['7 Made Up', ''])]), u3 = d2.update; let l3 = 1;
+      d2.update = async (t, m, x, o) => { if (t === 'properties' && l3) { l3--; P(d2, 'p1').version++; P(d2, 'p1').asana_gid = '999'; throw Object.assign(new Error('relinked'), { name: 'ConflictError' }); } return u3(t, m, x, o); };
+      const was = JSON.stringify(P(d2, 'p1').core); await one(d2, '7 Made Up');
+      check('pointed at another task meanwhile: the old task writes nothing on it', [P(d2, 'p1').asana_gid, JSON.stringify(P(d2, 'p1').core) === was], ['999', true]); }
+    const first = await one(db, '7 Made Up'); check('twice: neither is taken; the next read takes both', [[first[2], first[4]], (x => [x[2], x[4]])(await one(db, '7 Made Up'))], [['2', null], [null, 'w1']]);
   }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');

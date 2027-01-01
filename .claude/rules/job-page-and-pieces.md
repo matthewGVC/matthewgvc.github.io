@@ -67,3 +67,13 @@ The desktop app only passes it on, so a change here needs no restart.
 Google lists only the shared drives a person is on. A job in one they aren't on says so, in every card that reads the folder, with who can add them (`driveAccess` in `assets/js/markets.js`, raised in `drive-web.js`); only a folder missing from a drive they can see is called moved or renamed.
 
 **An agent has no Folder card and sees finished photos only** (`finished` in `photos.js`): Selects and Finals, or Edits when there are no Finals, never Raw, PS or Staged, and "Open folder" goes to that finished set (`photosDir` in `kit.js`), not to all of Photos. A photo whose name looks private (`privateName`) is not drawn anywhere on the page, for anyone. The counts beside a folder are of the files it lists; the words never say "read", and never show a backslash.
+
+### What disagrees about a listing
+"N facts disagree" on the Facts card counts every fact where Elliman or Asana has another value than the one shown (`GVC_FACTS.differing`, read through
+`disagree` in `assets/js/job-page/facts.js`), and opens exactly those rows; the same value written another way is not a difference, and on a listing that is
+over Asana's isn't counted. Only the people who may edit the facts see it. The Errors page's own lines stay under "To fix" in the Asana card, each with a link to
+where it is put right, and are never repeated in the Facts card. `GVC_WS.ellimanPage(job)` is the one answer for a listing's page on Elliman (none once it is
+gone from there); that page only shows the listing, so its link says "See it on Elliman", never "change it". Nothing is written to Elliman.
+On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
+and if Elliman is the wrong one, change it there first. Those two lines carry both links.
+A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).

@@ -110,7 +110,7 @@ check('sale shows price, not rent', [names(coop).includes('price'), names(coop).
 check('core list has original price and MLS board', ['originalPrice', 'mlsBoard'].every(n => F.FIELDS.find(x => x.name === n && x.tier === 'core')), true);
 check('extras are tiered', F.FIELDS.filter(x => x.tier === 'extra').map(x => x.name).includes('ceilingHeight'), true);
 check('baths is its own kind', F.FIELDS.find(x => x.name === 'baths').kind, 'baths');
-check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'form', doc: 'doc', legacy: 'earlier tool', Building: 'Building' });
+check('BADGE', F.BADGE, { DE: 'DE', Matt: 'Team', Asana: 'Asana', form: 'Form', doc: 'Document', legacy: 'Earlier tool', Building: 'Building' });
 check('no dashes in labels', F.FIELDS.some(x => /[–—]/.test(x.label)), false);
 
 /* the one rule for monthly costs and taxes (Matt, 2026-12-21: "consistency is KEY"): market by kind, in print order */
@@ -138,7 +138,7 @@ check('a job reads the same as its type', [F.typeOf({ core: { propertyType: 'Con
 /* shown */
 const get = (list, n) => list.find(x => x.name === n);
 let sh = F.shown({ price: 2250000, beds: 2 }, njHouse);
-check('legacy value: earlier tool badge', [get(sh, 'price').value, get(sh, 'price').source, get(sh, 'price').badge], [2250000, 'legacy', 'earlier tool']);
+check('legacy value: earlier tool badge', [get(sh, 'price').value, get(sh, 'price').source, get(sh, 'price').badge], [2250000, 'legacy', 'Earlier tool']);
 check('empty field: no badge', [get(sh, 'zip').value, get(sh, 'zip').badge], [null, null]);
 let fx = F.applyFact({}, 'price', 'Asana', 2300000).facts;
 fx = F.applyFact(fx, 'price', 'Matt', 2250000).facts;
@@ -325,6 +325,25 @@ const SAME = [['', null], [undefined, null], ['  ', null], ['', '  '], [2, '2'],
 const DIFF = [[null, 0], [undefined, 0], [2250000, '2,250,001'], ['', 5], ['abc', 5], ['abc', 'abd'], ['a', null], [['a'], ['b']]];
 SAME.forEach(p => check('factSame same: ' + JSON.stringify(p), F.factSame(p[0], p[1]), true));
 DIFF.forEach(p => check('factSame different: ' + JSON.stringify(p), F.factSame(p[0], p[1]), false));
+
+/* differing: what Elliman or Asana has otherwise than the value shown */
+{
+  const d = (name, rec, row) => { const core = { [name]: rec.value, facts: { [name]: rec } }; const f = F.shownOne(core, Object.assign({ market: 'NYC', kind: 'sale', core }, row), name); return F.differing(f).map(o => o.source + ' ' + o.value); };
+  check('differing: each other source\'s own value', d('price', { value: 5, source: 'DE', bySource: { DE: 5, Asana: 6 } }), ['Asana 6']);
+  check('differing: a typed value against both', d('yearBuilt', { value: 1960, source: 'Matt', bySource: { Matt: 1960, DE: 1961, Asana: 1962 } }), ['DE 1961', 'Asana 1962']);
+  check('differing: only Elliman and Asana are compared', d('zip', { value: '1', source: 'Matt', bySource: { Matt: '1', doc: '2', form: '3' } }), []);
+  check('differing: the same number written another way is the same', d('price', { value: 2250000, source: 'DE', bySource: { DE: 2250000, Asana: '2,250,000' } }), []);
+  const t = (v, a, s) => d('propertyType', { value: v, source: s || 'Matt', bySource: { [s || 'Matt']: v, Asana: a } });
+  check('differing: a type with Asana\'s other words beside it is the same', t('Co-op', 'Co-op, Residential, Resale'), []);
+  check('differing: a shown condop agrees with Asana\'s co-op, not the other way round', [t('Condop', 'Co-op'), t('Condop', 'Co-op, Residential'), t('Co-op', 'Condop').length, t('Condop', 'Condo').length], [[], [], 1, 1]);
+  check('differing: Elliman\'s 0 sq ft is not a value', d('sqft', { value: 900, source: 'Asana', bySource: { Asana: 900, DE: 0 } }), []);
+  const rent = (price, core) => { const c = Object.assign({ price: price.value, facts: { price } }, core); return F.differing(F.shownOne(c, { market: 'NYC', kind: 'rental', core: c }, 'rent')).map(o => o.source + ' ' + o.value); };
+  const P = { value: 4000, source: 'DE', bySource: { DE: 4000, Asana: 4200 } };
+  check('differing: a rent read from the price carries the price\'s differences; a typed rent doesn\'t', [rent(P), rent(P, { facts: { price: P, rent: { value: 3900, source: 'Matt', bySource: { Matt: 3900 } } } })], [['Asana 4200'], []]);
+  check('differing: Asana\'s ticks with no type among them are not a type; a word we don\'t know still is', [t('Co-op', 'Residential, Resale'), t('Co-op', 'Residential, Loft').length], [[], 1]);
+  check('differing: capitals and spaces are not a difference', d('city', { value: 'New York', source: 'Matt', bySource: { Matt: 'New York', Asana: 'NEW YORK ' } }), []);
+  check('differing: nothing shown, nothing to compare', F.differing(null), []);
+}
 
 /* the same 40 pairs scripts/test-migrations.js runs through SQL fact_same */
 const PAIRS = [

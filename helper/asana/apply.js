@@ -412,7 +412,8 @@ async function writeRun(o, sr, out, now) {
   const nameless = gid => 'Asana task ' + gid, clients = new Set();
   (run.devs || []).forEach(d => { const ours = new Set(without(d.tasks, buyers).map(t => t.gid)); d.tasks.forEach(t => { if (!ours.has(t.gid)) clients.add(t.gid); }); });
   (run.loose || []).forEach(l => { if (l.side && !MAP.isGvcListing({ fields: { 'Deal Side': l.side } })) clients.add(l.gid); });
-  const hidden = gid => otherSide(gid) || clients.has(gid) || (cache.get(gid) || {}).name === nameless(gid);
+  const unread = l => { const c = cache.get(l.gid) || {}; return !l.side && c.kind === 'dev' && c.name === nameless(l.gid); };
+  const hidden = l => otherSide(l.gid) || clients.has(l.gid) || unread(l);
 
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
@@ -442,7 +443,7 @@ async function writeRun(o, sr, out, now) {
     const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
     onIt.filter(x => x.is.joins && MAP.isGvcListing(x.t)).forEach(x => { devOfListing[x.t.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
-    const loose = (run.loose || []).filter(l => !hidden(l.gid) && namesOne(l.name, needles));
+    const loose = (run.loose || []).filter(l => !hidden(l) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
     if (!tasks.length && !theirs.size) continue;        // a project that answers with no tasks is no news: its milestones and schedule stay
     const began = {};
@@ -495,7 +496,7 @@ async function writeRun(o, sr, out, now) {
     };
     await saveDev(dev, build);
   }
-  (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l.gid))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
+  (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
   // one that only a loose-task project shows us: its line is kept without a name, as above
   (run.loose || []).filter(l => clients.has(l.gid)).forEach(l => {
     const c = cache.get(l.gid);

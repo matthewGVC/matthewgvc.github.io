@@ -427,6 +427,9 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
         return [JSON.stringify([db.T.dev_projects, db.T.changes, db.T.asana_tasks]).indexOf(PERSON) === -1, C(db, 'b1').name === 'Asana task b1', C(db, 'b1').dev_project_id]; };
       const was = [line('b1', l().name, { kind: 'loose', project_gid: 'LOOSE', dev_project_id: 'd1', fields: {} })];
       for (const side of ['Buy Side', 'Tenant']) check('a ' + side + ' task in a loose project alone is stored without its name, new or stored before', [await go3(side, []), await go3(side, was)], [[true, true, null], [true, true, null]]);
+      for (const side of ['List Side', '']) { const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })] });
+        for (const s of ['Buy Side', side]) await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [l(s)] } });
+        check('put right (' + (side || 'its side taken off') + '), it is a loose task again', [C(db, 'b1').name, C(db, 'b1').dev_project_id], [l().name, 'd1']); }
       check('one of our side, or with no side, is a loose task as before', [await go3('List Side', []), await go3('', [])], [[false, false, 'd1'], [false, false, 'd1']]);
     }
 

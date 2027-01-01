@@ -333,6 +333,7 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.streeteasy (property_id, url) values ($1, 'https://streeteasy.com/seed')`, [ap.nyc]);
   await sup(`insert into public.sync_state (kind, checked_at, ok) values ('seed', now(), true)`);
   await sup(`insert into public.todos (body) values ('seed')`);
+  await sup(`insert into public.asana_users (gid, name, seen_at) values ('seed-user', 'Made Up Person', now())`);   // 0089: the team's Asana accounts
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.dev_requests (ask, market, kind, name, address, town) values ('new', 'NJ', 'house', '1 Seed St', '1 Seed St', 'Seedtown')`);
   await sup(`insert into public.dev_asks (kind, market, label, value, asked_by) values ('newline', 'NJ', 'Seed Court', '{"name": "Seed Court"}', 'Seed')`);   // 0073: read by whoever may ask in that market

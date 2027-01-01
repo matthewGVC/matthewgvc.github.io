@@ -43,6 +43,7 @@ const JOBS = {
   leads: ['the daily lead counts', true], newsletter: ['the Delray newsletter sign-ups', true], pipeline: ['the daily new development pipeline read', true],
   site: ['the daily update of the team website', true], closings: ['the daily track record', true], weekly: ['your Sunday email', true], teamWeekly: ['the team\'s Sunday emails', true],
   asana: ['reading Asana', false], asanaEvents: ['following changes in Asana', false], asanaWrite: ['sending the team\'s changes to Asana', false],
+  accounts: ['reading the team\'s Asana accounts', true],
   watch: ['GitHub\'s hourly check that this PC is running (it has been switched off)', true],
   door: ['a lock on the database (Supabase\'s API settings or a new function may let signed-in people use its web caller)', true],
   watchClock: ['the outside check that emails you when this PC is off (it may need a new GitHub token)', true],

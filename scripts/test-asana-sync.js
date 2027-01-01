@@ -199,8 +199,14 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     ['NJ', { value: 'NJ', source: 'Asana', bySource: { Asana: 'NJ' } }]);
   const snap = P('9000000000023').asana || {};
   check('apply: the snapshot keeps both the status and the section stage (M14)', [P('9000000000023').stage, snap.status, snap.section, snap.stageFromStatus, snap.stageFromSection], ['Prep', 'In Prep to List', 'Active', 'Prep', 'Live']);
-  check('apply: the checklist is in the snapshot, names and ticks only', P('9000000000041').asana.checklist,
-    [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-09-20', who: 'Agent B' }, { name: 'Order Photos', done: false, doneOn: null, who: null }] }]);
+  check('apply: the checklist is in the snapshot, each step with its id', P('9000000000041').asana.checklist,
+    [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-09-20', who: 'Agent B', gid: 's1' }, { name: 'Order Photos', done: false, doneOn: null, who: null, whoGid: null, gid: 's2' }] }]);
+  check('apply: whoever has a step is kept by account only where the read said (none for Agent B, who came with a name alone; null for nobody)', P('9000000000041').asana.checklist[0].steps.map(s => ['whoGid' in s, s.whoGid]), [[false, undefined], [true, null]]);
+  {
+    const { snapshotOf } = require('../helper/asana/apply.js'), t = { gid: '9', name: 'x', fields: {}, section: 'Active' };
+    const of = more => snapshotOf(Object.assign({}, t, more), { gid: '9', assigneeGid: '5' }, 0);
+    check('snapshot: who has the task, by account, null for nobody, and left out when the read did not say (never carried over)', [of({ assigneeGid: '7' }).assigneeGid, of({ assigneeGid: null }).assigneeGid, 'assigneeGid' in of({})], ['7', null, false]);
+  }
   check('apply: the pitch is a pitches row', [db.T.pitches.length, db.T.pitches[0] && db.T.pitches[0].asana_gid, db.T.pitches[0] && db.T.pitches[0].outcome, db.T.pitches[0] && db.T.pitches[0].pitched_on, db.T.pitches[0] && db.T.pitches[0].market],
     [1, '9000000000901', 'open', '2026-09-10', 'NJ']);
   const cache = gid => db.T.asana_tasks.find(t => t.gid === gid) || {};
@@ -1401,6 +1407,34 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     const still = (omJob(d9, 'g-r9').asana.kept || {}).dates;
     await omApply(d9, [t9({ [EE]: '2027-06-20', [CCF]: '2027-03-01' })]);
     check('R9 a kept date stays a hint until its own field is filled, then goes', [still, omJob(d9, 'g-r9').asana.kept || null, omJob(d9, 'g-r9').milestones.ccOn.on], [{ ccOn: '2027-02-02' }, null, '2027-03-01']);
+  }
+
+  // a price saved from the listing's page, the app's half (helper/price-write.js) and then the sync's read of it: one line in the log, whoever writes it
+  {
+    const PW = require('../helper/price-write.js'), ORI = '💵 Original Price', CURR = '💵 Current Price';
+    const at = (cur, ori) => omTask('g-pr', '12 Sample Ln, Rumson', 'Active', omH(['2026-06-04T15:00:00.000Z', 'In Prep to List', 'Active']), { fields: { [CURR]: cur, [ORI]: ori } });
+    const both = async (field, from, to, before, after, elliman) => {
+      const d = omDb(); await omApply(d, [at(...before)]);
+      const p = omJob(d, 'g-pr');
+      if (elliman) { const F = require('../assets/js/job-facts.js'); p.de = { price: elliman }; p.core = Object.assign({}, p.core, { facts: F.applyFact(p.core.facts, 'price', 'DE', elliman).facts }); p.core.price = p.core.facts.price.value; }
+      const n = d.T.changes.length, w = { id: 'w', status: 'waiting', field: 'price', property_id: p.id, task_gid: 'g-pr', asked_by: 'Sam', asked_at: OM_NOW, value: { field, from, to, stage: field === 'original' ? 'Prep' : 'Live' } };
+      if (field === 'original') p.stage = 'Prep';
+      const raw = v => ({ gid: 'g-pr', name: '12 Sample Ln, Rumson', completed: false, memberships: [{ project: { gid: NJ }, section: { name: field === 'original' ? 'In Prep to List' : 'Active' } }], custom_fields: [{ gid: 's', name: 'Sale/Rent', type: 'enum', display_value: 'For Sale' }, { gid: 'd', name: 'Deal Side', type: 'enum', display_value: 'List Side' },
+        { gid: 'c', name: field === 'original' ? ORI : CURR, type: 'number', number_value: v }].concat(field === 'original' ? [{ gid: 'u', name: CURR, type: 'number', number_value: null }, { gid: 'l', name: 'Listing Status', type: 'enum', display_value: 'In Prep' }] : []) });
+      let now = from;
+      (d.T.asana_writes = d.T.asana_writes || []).push(w);
+      const file = require('path').join(require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'gvc-price-sync-')), 'c.json');
+      const got = await PW.runPriceRow(Object.assign({}, w), { db: d, call: async (m, u, b) => { if (m === 'PUT') now = b.data.custom_fields.c; return raw(now); }, clock: () => new Date(OM_NOW), sw: { on: true, markets: ['NJ'] }, listings: { NJ }, countFile: file, sent: () => {}, log: () => {} });
+      const first = d.T.changes.length;
+      await omApply(d, [at(...after)]); await omApply(d, [at(...after)]);
+      return { got, app: first - n, sync: d.T.changes.slice(first).filter(c => c.source !== 'match').length, ask: !!omJob(d, 'g-pr').asana.priceAsk, fields: field === 'original' ? d.T.changes.slice(first).map(c => c.field).filter(f => /rice/.test(f)).sort().join() : undefined };
+    };
+    check('price: Asana\'s own price on the page: the sync\'s line alone, and the note is still there', await both('current', 1250000, 1200000, [1250000, null], [1200000, null]), { got: 'done', app: 0, sync: 1, ask: true });
+    check('price: Elliman\'s price on the page: the app\'s line alone', await both('current', 1250000, 1200000, [1250000, null], [1200000, null], 1250000), { got: 'done', app: 1, sync: 0, ask: true });
+    check('price: Current filled with what Original already said: the app\'s line alone', await both('current', null, 1300000, [null, 1300000], [1300000, 1300000]), { got: 'done', app: 1, sync: 0, ask: true });
+    check('price: an Original Price, on Elliman or not: the sync says it, never the app (off Elliman the page\'s price moves with it)', [await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000]), await both('original', 1300000, 1350000, [null, 1300000], [null, 1350000], 1250000)].map(x => [x.got, x.app, x.fields]), [['done', 0, 'originalPrice,price'], ['done', 0, 'originalPrice']]);
+    check('price: the note goes with the task', [snapshotKeeps('g-pr'), snapshotKeeps('other')], [true, false]);
+    function snapshotKeeps(gid) { return 'priceAsk' in require('../helper/asana/apply.js').snapshotOf(at(1, 1), { gid, priceAsk: { field: 'current' } }, Date.parse(OM_NOW)); }
   }
 
   if (failures.length) {

@@ -4803,7 +4803,7 @@ function part(n) {
           const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
-    { const x = await see({ prop: { stage: 'Pitch', milestones: { pitchedOn: { on: '2026-12-15' } } } }); await x.page.click('#datesBtn');
+    { const x = await see({ days: { pitchedOn: '2026-12-15' }, asana: { fields: fieldsOf({ pitchedOn: '2026-12-15' }) }, prop: { stage: 'Pitch', milestones: { pitchedOn: { on: '2026-12-15' } } } }); await x.page.click('#datesBtn');
       check('dates: on a pitch: Pitch and Est. listing in sight, the exclusive\'s two behind "More dates", no deal dates, and no note about Asana\'s field', [await x.page.$('#datesPitch'), await x.page.$$eval('#datesForm > .da-grid input', e => e.map(i => i.dataset.key)), await x.page.$$eval('#datesMore input', e => e.map(i => i.dataset.key))],
         [null, ['pitchedOn', 'estListingOn'], ['exclusiveOn', 'exclusiveExpiresOn']]); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email

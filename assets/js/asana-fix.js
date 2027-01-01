@@ -280,6 +280,7 @@
     refused: 'Asana refused the change. Tell Matt',
     no: 'Asana did not accept the change',
     unsaved: 'Asana did not save it',
+    person: 'whoever asked can\'t change this listing now',
     away: 'Asana couldn\'t be reached',
     maybe: 'Asana did not answer. Check Asana',
     unsure: 'it took too long. Check Asana',
@@ -388,11 +389,12 @@
 
   /* a failed row of one of the six older fields (zip, lot size, county, map link, Elliman link, agents), as Facts and the agents card say it.
      A row from before the fixed sentences holds raw text: that is never shown. */
+  var MANY = /^that would tell \d+ people at once, and the limit is \d+$/;   // the 50 stop's own words (helper/notices.js)
   function failedText(error) {
     var e = String(error || '').trim().replace(/[.\s]+$/, '');
     if (e === SAY.maybe) return 'Asana did not answer. Check Asana before trying again.';
     if (e === SAY.changed) return 'Not saved in Asana: it already has a different value there.';
-    return 'Asana could not be updated: ' + (Object.keys(SAY).some(function (k) { return SAY[k] === e; }) ? e : SAY.wrong) + '.';
+    return 'Asana could not be updated: ' + (MANY.test(e) || Object.keys(SAY).some(function (k) { return SAY[k] === e; }) ? e : SAY.wrong) + '.';
   }
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,

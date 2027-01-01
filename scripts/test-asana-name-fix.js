@@ -157,6 +157,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     check('fixNames: renames, fills City/Hood, comments, logs (result)', r, { done: 1, failed: 0, skipped: 0 });
     check('fixNames: the calls, in order', fa.calls.map(c => [c.method, c.path.split('?')[0], c.body]), [
       ['GET', '/tasks/f1', null],
+      ['GET', '/tasks/f1', null],
       ['PUT', '/tasks/f1', { data: { name: '512 Laurel Rd', custom_fields: { cfHood: 'Oakton' } } }],
       ['POST', '/tasks/f1/stories', { data: { text: 'Renamed to "512 Laurel Rd" to match the GVC naming rule; Oakton moved to City/Hood.' } }]]);
     // by default no comment is posted (a story emails the task's followers; bulk work notifies no one): the rename and the change row stand
@@ -164,7 +165,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const dbQ = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'f1', row: { market: 'NJ' } })] });
     const back = [], rQ = await NF.fixNames({ db: dbQ, cfg: ON, fetch: faQ.fetch, now: NOW, onSent: q => back.push(q.task_gid) });
     check('fixNames: the renamed task is read back', back, ['f1']);
-    check('fixNames: by default no comment is posted', [rQ, faQ.calls.map(c => c.method + ' ' + c.path.split('?')[0]), dbQ.T.changes.length], [{ done: 1, failed: 0, skipped: 0 }, ['GET /tasks/f1', 'PUT /tasks/f1'], 1]);
+    check('fixNames: by default no comment is posted', [rQ, faQ.calls.map(c => c.method + ' ' + c.path.split('?')[0]), dbQ.T.changes.length], [{ done: 1, failed: 0, skipped: 0 }, ['GET /tasks/f1', 'GET /tasks/f1', 'PUT /tasks/f1'], 1]);
     check('fixNames: the GET asks for the name and the fields', decodeURIComponent(fa.calls[0].path.split('opt_fields=')[1]),
       'name,custom_fields.name,custom_fields.type,custom_fields.resource_subtype,custom_fields.enum_options.name,custom_fields.enum_options.enabled,custom_fields.display_value');
     check('fixNames: the token goes in the header', fa.calls.every(c => c.auth === 'Bearer tok'), true);
@@ -224,7 +225,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'h1', row: { core: { history: true, zip: '10022', neighborhood: 'Midtown' } } })] });
     const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
     check('fixNames: a past deal\'s rename sends only the name, with no story call and no hood fill',
-      [r.done, fa.calls.map(c => [c.method, c.path.split('?')[0], c.body])], [1, [['GET', '/tasks/h1', null], ['PUT', '/tasks/h1', { data: { name: '200 E57 - 17A' } }]]]);
+      [r.done, fa.calls.map(c => [c.method, c.path.split('?')[0], c.body])], [1, [['GET', '/tasks/h1', null], ['GET', '/tasks/h1', null], ['PUT', '/tasks/h1', { data: { name: '200 E57 - 17A' } }]]]);
     check('fixNames: and its changes row says so', db.T.changes.map(c => [c.field, c.new_value, c.note]), [['asana name', '200 E57 - 17A', 'Renamed in Asana by the helper (naming rule)']]);
   }
   {
@@ -232,14 +233,21 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const db = fakeDb({ properties: [deal('512 Laurel Rd, Oakton', { gid: 'h2', row: { market: 'NJ', core: { history: true } } })] });
     const r = await NF.fixNames({ db, cfg: ON, fetch: fa.fetch, now: NOW });
     check('fixNames: a past deal whose rename drops a town into an empty City/Hood sends the name and that field, no story call',
-      [r.done, fa.calls.map(c => [c.method, c.body])], [1, [['GET', null], ['PUT', { data: { name: '512 Laurel Rd', custom_fields: { cfHood: 'Oakton' } } }]]]);
+      [r.done, fa.calls.map(c => [c.method, c.body])], [1, [['GET', null], ['GET', null], ['PUT', { data: { name: '512 Laurel Rd', custom_fields: { cfHood: 'Oakton' } } }]]]);
+  }
+  {
+    // renamed by a teammate between the read and the write: theirs stays, and nothing is logged as done
+    const fa = fakeAsana({ h4: task('200 E57th St - 17A') }), inner = fa.fetch; let gets = 0;
+    const db = fakeDb({ properties: [deal('200 E57th St - 17A', { gid: 'h4', row: { core: { history: true } } })] });
+    const was = fa.calls, r = await NF.fixNames({ db, cfg: ON, now: NOW, fetch: async (u, i) => { const x = await inner(u, i); if (i.method === 'GET' && !/followers/.test(u) && ++gets === 2) return { ok: true, status: 200, json: async () => ({ data: task('200 E57 - 17B') }) }; return x; } });
+    check('fixNames: renamed by hand just before the write: left', [r, was.filter(c => c.method === 'PUT').length], [{ done: 0, failed: 0, skipped: 1 }, 0]);
   }
   {
     // the live deal beside it is unchanged: still a comment. Its empty Zip stays empty: only the zip fill writes one (R10)
     const fa = fakeAsana({ h3: task('200 E 57 - 17A') });
     const db = fakeDb({ properties: [deal('200 E 57 - 17A', { gid: 'h3', row: { core: { zip: '10022' } } })] });
     await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: NOW });
-    check('fixNames: a live deal\'s rename and its story, the Zip never touched', [fa.calls.map(c => c.method), fa.calls[1].body.data], [['GET', 'PUT', 'POST'], { name: '200 E57 - 17A' }]);
+    check('fixNames: a live deal\'s rename and its story, the Zip never touched', [fa.calls.map(c => c.method), fa.calls[2].body.data], [['GET', 'GET', 'PUT', 'POST'], { name: '200 E57 - 17A' }]);
   }
   {
     // a mix: every write is the name, City/Hood or one comment
@@ -323,7 +331,7 @@ const NOW = new Date('2026-11-06T15:00:00Z');
     const n = fa.calls.length;
     const second = await NF.fixNames({ db, cfg: ONC, fetch: fa.fetch, now: new Date('2026-11-06T16:00:00Z') });
     check("fixNames: 20 remembered skips don't starve a 21st fix", [first.skipped, second, fa.calls.slice(n).map(c => c.method + ' ' + c.path.split('?')[0])],
-      [20, { done: 1, failed: 0, skipped: 0 }, ['GET /tasks/q21', 'PUT /tasks/q21', 'POST /tasks/q21/stories']]);
+      [20, { done: 1, failed: 0, skipped: 0 }, ['GET /tasks/q21', 'GET /tasks/q21', 'PUT /tasks/q21', 'POST /tasks/q21/stories']]);
   }
   {
     const fa = fakeAsana({ t1: task('512 Laurel Rd, Oakton') });

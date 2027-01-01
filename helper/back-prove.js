@@ -89,9 +89,9 @@ async function prove(o) {
      list the writer's own lookup read, to ask the writer which call is the section move */
   const calls = [];
   let sections = null;
-  const counted = async (method, path, body, until) => {
+  const counted = async (method, path, body, until, look) => {
     calls.push({ method, path });
-    const out = await call(method, path, body, until);
+    const out = await call(method, path, body, until, look);
     if (method === 'GET' && /sections/.test(path) && Array.isArray(out)) sections = out;
     return out;
   };

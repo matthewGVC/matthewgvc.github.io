@@ -54,7 +54,8 @@
   var inNode = typeof module === 'object' && module.exports && typeof require === 'function';
   function mk() { return inNode ? require('./markets.js') : (typeof window !== 'undefined' ? window : globalThis).GVC_MARKETS; }
 
-  function tidy(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); }
+  // what a paste can carry unseen (zero-width and direction marks, soft hyphens) and emoji go: kept, the same home read as another one
+  function tidy(s) { return String(s == null ? '' : s).replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFE0E\uFE0F\uFEFF]|\p{Extended_Pictographic}/gu, '').replace(/\s+/g, ' ').trim(); }
 
   function rowOf(o) {
     o = o || {};
@@ -133,7 +134,7 @@
   // "55th St \u2013 4A", "55th St-4A", "E55-4A": a dash of any length, with or without its spaces, is " - " (never the one inside a house number, "31-10")
   function plainDash(s) {
     return s.replace(/^(\d+)[\u2010-\u2015](?=\d)/, '$1-').replace(/\s*[\u2010-\u2015]\s*/g, ' - ').replace(/(\S)-(?=(?:apt|apartment|unit|suite|ste|ph|#)\b|#)/i, '$1 - ')
-      .replace(/\b((?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|way|[ew]\s?\d{1,3}(?:st|nd|rd|th)?)\.?(?:\s+[nsew])?)-(?=[A-Z0-9]{1,5}\b)/i, '$1 - ');
+      .replace(/\b((?:st|street|ave|avenue|rd|road|ln|lane|dr|drive|ct|court|pl|place|blvd|boulevard|way|wea|cpw|cps|pas|rsd|eea|sps|ppw|[ew]\s?\d{1,3}(?:st|nd|rd|th)?)\.?(?:\s+[nsew])?)-(?=[A-Z0-9]{1,5}\b)/i, '$1 - ');
   }
   function plainUnit(u) { return u.replace(/^(?:(?:apt|apartment|unit|suite|ste|residence|no)\b\.?\s*#?|#)\s*(?=\S)/i, '').replace(/^\(\s*([^()]*?)\s*\)$/, '$1').replace(/[\s,;.]+$/, '').replace(/^[a-z]$/, function (x) { return x.toUpperCase(); }); }   // "Unit A", "#3G", "(3G)", "3G,", "b"
   // a unit's or a state's word still in what was read as the street: "30 E 85th St Maisonette A", "12 Elm St Rumson NJ". Nothing certain can be said of it, so it is asked about

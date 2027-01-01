@@ -319,7 +319,7 @@
     var places = Object.keys(at), twins = [].concat.apply([], places.filter(function (p) { return at[p].length > 1; }).map(function (p) { return at[p]; }));
     var many = function (a) { return 'in.(' + a.map(encodeURIComponent).join(',') + ')'; };
     return Promise.all([
-      places.length ? rest('/properties?select=place_id,side,kind,stage,milestones&place_id=' + many(places) + mp) : [],
+      places.length ? rest('/properties?select=place_id,side,kind,stage,stage_source,milestones&place_id=' + many(places) + mp) : [],
       rest('/deal_closings?select=deal_id,state,closed_on&deal_id=' + many(mine.map(function (r) { return r.id; })) + mp),
       twins.length ? rest('/deal_records?select=id,source_tab&id=' + many(twins) + mp).catch(function () { return []; }) : []
     ]).then(function (a) {

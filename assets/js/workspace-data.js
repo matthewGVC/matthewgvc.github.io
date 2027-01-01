@@ -968,7 +968,7 @@
       if (u.why === 'not our side') {
         var p = listings[u.propertyId];
         if (p && String(p.asana_gid) === String(u.gid)) out.push({ fixAt: 'Asana', who: [], item: { job: (o.nameOf || function (r) { return r.label; })(p), href: 'job/?listing=' + encodeURIComponent(p.slug), id: null, table: null, code: 'Link', key: 'side:' + u.gid,
-          text: 'In Asana, Deal Side says its task isn\'t ours, so this listing has stopped updating. Put Deal Side right in Asana. If it is somebody else\'s deal, tell Matt, who links the listing to its own task.', since: since, asanaUrl: url, paste: null, market: p.market || null } });
+          text: 'In Asana, Deal Side is blank or says its task isn\'t ours, so this listing has stopped updating. Put Deal Side right in Asana. If it is somebody else\'s deal, tell Matt, who links the listing to its own task.', since: since, asanaUrl: url, paste: null, market: p.market || null } });
         return;
       }
       if (ign[u.gid]) return;

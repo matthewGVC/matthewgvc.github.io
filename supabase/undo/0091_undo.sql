@@ -4,3 +4,5 @@ drop trigger if exists asana_tasks_zz_buyer_links on public.asana_tasks;
 drop function if exists public.guard_buyer_links();
 drop function if exists public.answer_buy_side(text, boolean);
 drop table if exists public.buy_side_answers;
+drop trigger if exists asana_writes_no_buyers on public.asana_writes;
+drop function if exists public.no_writes_to_buyers();

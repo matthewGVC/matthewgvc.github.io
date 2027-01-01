@@ -10,6 +10,8 @@
 --     answer_buy_side()     the owner, an admin, or an ops manager for their own markets. null takes the answer back. Not once the task is a listing.
 --     guard_buyer_links()   a person, the owner included, can't put such a task behind a listing, nor one the workspace has no copy of. The
 --                           desktop app is let through: it has just read the task in Asana, and has the same rule of its own (helper/asana/apply.js).
+--     no_writes_to_buyers() nothing is sent to such a task from the listing it is behind: a move, date, price, comment or new person is refused, and
+--                           a saved fact stays in the workspace. Our own purchase (side 'buy') is as it was.
 --     The five sides are isGvcListing()'s in assets/js/asana-map.js (scripts/test-buyer-tasks-db.js compares them).
 -- ============================================================
 create table if not exists public.buy_side_answers (
@@ -73,3 +75,20 @@ drop trigger if exists properties_zz_buyer_links on public.properties;
 create trigger properties_zz_buyer_links before insert or update on public.properties for each row execute function public.guard_buyer_links();
 drop trigger if exists asana_tasks_zz_buyer_links on public.asana_tasks;
 create trigger asana_tasks_zz_buyer_links before update on public.asana_tasks for each row execute function public.guard_buyer_links();
+
+-- a stored task with no Deal Side field at all is let through: the field was renamed or taken out of the project, which says nothing about one task
+create or replace function public.no_writes_to_buyers() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.property_id is null or not exists (select 1 from public.properties p join public.asana_tasks t on t.gid = p.asana_gid and t.kind = 'listing'
+       where p.id = new.property_id and coalesce(p.side, '') <> 'buy' and t.fields ? 'Deal Side'
+         and coalesce(lower(btrim(t.fields ->> 'Deal Side')), '') not in ('list side', 'list (direct)', 'direct', 'both sides', 'landlord')) then
+    return new;
+  end if;
+  -- a fact's own save (queue_asana_write) must not fail, and nobody waits for the app's own row
+  if new.change_id is not null or new.asked_by is null then return null; end if;
+  raise exception 'not this listing';   -- the pages have these words already
+end $$;
+revoke execute on function public.no_writes_to_buyers() from public, anon, authenticated;
+drop trigger if exists asana_writes_no_buyers on public.asana_writes;
+create trigger asana_writes_no_buyers before insert on public.asana_writes for each row execute function public.no_writes_to_buyers();

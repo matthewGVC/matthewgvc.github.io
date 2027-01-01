@@ -62,6 +62,19 @@ const SIDES = ['List Side', 'List (Direct)', 'Direct', 'Both Sides', ' LANDLORD 
   check('a listing already held by one can still be changed otherwise, and taken off it', [await as('matthew', "update public.properties set core = '{\"beds\": 2}' where id = $1", [old]), await as('adm', "update public.properties set core = '{\"beds\": 2}' where id = $1", [was]), await link('adm', was, null)], [1, 1, 1]);
   await db.query('update public.properties set asana_gid = null where id = $1', [old]);
 
+  // ---------- nothing is sent to one from the listing it is behind ----------
+  { const put = async (side, pside, o) => { o = o || {}; const gid = await task(String(700 + (++seq)), side), p = await listing(pside, gid); if (o.bare) await db.query("update public.asana_tasks set fields = '{}' where gid = $1", [gid]);
+      const ch = o.change ? (await db.query("insert into public.changes (property_id, field, new_value, source) values ($1, 'note', '1', 'Asana') returning id", [p])).rows[0].id : null;
+      let e = 'sent'; try { await db.query('insert into public.asana_writes (property_id, change_id, task_gid, field, asana_field, value, asked_by) values ($1, $2, $3, $4, $5, $6, $7)', [p, ch, o.task || gid, o.field || 'fix', 'x', '{}', o.by === undefined ? 'Someone' : o.by]); } catch (x) { e = x.message; }
+      return [e, (await db.query('select count(*)::int n from public.asana_writes where property_id = $1', [p])).rows[0].n]; };
+    const no = ['not this listing', 0], yes = ['sent', 1];
+    const all = []; for (const s of SIDES) all.push((await put(s, 'list'))[1]);
+    check('asked for from a listing: only when its task is on our side', all, SIDES.map(s => (ours.indexOf(s) !== -1 ? 1 : 0)));
+    const kinds = []; for (const f of ['stage', 'fix', 'assign', 'comment', 'name']) kinds.push(await put('Tenant', 'list', { field: f, task: f === 'assign' ? '55' : null }));
+    check('a move, a date, a new person on one of its steps, a comment and an address are refused in words the page has', kinds, [no, no, no, no, no]);
+    check('our own purchase, and a task read without the field, as before', [await put('Buy Side', 'buy'), await put(null, 'list', { bare: true })], [yes, yes]);
+    check('a saved fact and the app\'s own tick are left out quietly, so the save itself goes through', [await put('Buy Side', 'list', { change: true, field: 'zip' }), await put('Buy Side', 'list', { by: null, field: 'step' })], [['sent', 0], ['sent', 0]]); }
+
   // ---------- the answer ----------
   const B = await task('200', 'Buy Side'), T = await task('201', 'Tenant'), N = await task('202', 'Buy Side', 'NYC'), X = '203';
   await db.query("insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('203', '1221681919401908', 'listing', 'x', '{\"Deal Side\":\"Buy Side\"}')");

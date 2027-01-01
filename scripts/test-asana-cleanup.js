@@ -531,8 +531,14 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       check('a purchase pointed at another task reads it only once that one is ours', [await held([]), await held([{ task_gid: 'b1', ours: true }])], ['Live', 'In contract']); }
     { const db = seed({ pitches: [{ id: 'q1', slug: 'q1', label: '9 Made Up Rd', market: 'NJ', outcome: 'open', asana_gid: 'b1' }] }); for (const st of ['Lead', 'Active']) await go(db, [buy('Buy Side', st)], {}); check('a pitch held by one takes nothing either', [db.T.pitches[0].label, db.T.properties.length, has(db)], ['9 Made Up Rd', 0, false]); }
     { const db = seed({ properties: [listing('p1', 'b1', '9 Made Up Rd', '2')] }); await go(db, [buy(null, 'In Contract')], {});
-      check('Deal Side taken off: the stage follows, a changed name waits', [P(db, 'p1').stage, P(db, 'p1').label, P(db, 'p1').asana.name, has(db)], ['In contract', '9 Made Up Rd - 2', '9 Made Up Rd - 2', false]);
+      check('Deal Side emptied: it takes nothing, its steps too, and Errors says so', [P(db, 'p1').stage, P(db, 'p1').label, has(db), db.T.sync_runs[0].totals.unlinked.map(u => [u.why, u.name])], ['Live', '9 Made Up Rd - 2', false, [['not our side', null]]]);
+      const t = buy(null, 'In Contract'); delete t.fields['Deal Side']; await go(db, [t], {}); check('a read without the Deal Side field at all: the stage follows, a changed name waits', [P(db, 'p1').stage, P(db, 'p1').label, P(db, 'p1').asana.name, has(db)], ['In contract', '9 Made Up Rd - 2', '9 Made Up Rd - 2', false]);
       await go(db, [task('b1', '9 Made Up Rd - 3', { fields: { 'Listing Status': 'In Contract' } })], {}); check('...until it is filled in', P(db, 'p1').label, '9 Made Up Rd - 3'); }
+
+    { const was = async o => { const db = seed({ properties: [listing('p1', 'b1', '9 Made Up Rd', '2', o)] }); await go(db, [buy('Buy Side')], {}); return [P(db, 'p1').label, db.T.sync_runs[0].totals.unlinked.length, has(db)]; };
+      check('one sold, rented or archived has nothing to update, so no line; off the market it has one', [await was({ stage: 'Sold' }), await was({ stage: 'Rented' }), await was({ stage: 'Archived', stage_source: 'Matt' }), await was({ stage: 'Off market' })], [0, 0, 0, 1].map(n => ['9 Made Up Rd - 2', n, false])); }
+    { const p = listing('p1', 'b1', '30 Lot Rd', '', { side: 'buy', asana: { gid: 'b1', name: '30 Lot Rd', projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } }), db = seed({ properties: [p] });
+      await go(db, [buy(null, 'In Contract', '30 Lot Rd')], {}); check('our own purchase with its Deal Side emptied follows as it did', P(db, 'p1').stage, 'In contract'); }
 
     // the half-hourly read asks for a task just answered, and for a listing just pointed at another
     { const { relinked } = require('../helper/asana-sync.js'), rows = [{ asana_gid: '5', was: '5' }, { asana_gid: '6', was: '4' }], c = ans => ({ select: async t => (t === 'properties' ? rows : ans()) });

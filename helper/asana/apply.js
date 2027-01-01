@@ -310,7 +310,9 @@ async function writeRun(o, sr, out, now) {
   // what ops or an admin answered about a Buy Side task: our own purchase (true) or a client's (false). Unread, nothing is ours
   const answers = new Map((await client.select('buy_side_answers', null, 'task_gid,ours').catch(() => []) || []).map(a => [String(a.task_gid), a.ours === true]));
   // a buyer's or a tenant's task behind a listing: its name can be a client's, so the listing takes nothing from it. Our own purchase is the one that may have one
-  const theirTask = (p, t) => MAP.isClientSide(t) && !(p.side === 'buy' && MAP.isBuySide(t) && ((p.asana || {}).gid === t.gid || answers.get(String(t.gid)) === true));
+  // with Deal Side emptied nothing says whose it is, so that counts too; a read that came back without the field at all doesn't
+  const noSide = t => !!t.fields && 'Deal Side' in t.fields && !String(t.fields['Deal Side'] || '').trim();
+  const theirTask = (p, t) => (MAP.isClientSide(t) || noSide(t)) && !(p.side === 'buy' && (MAP.isBuySide(t) || noSide(t)) && ((p.asana || {}).gid === t.gid || answers.get(String(t.gid)) === true));
   const places = { places: await client.select('places', null, null, keep), buildings: await client.select('buildings', null, null, keep) };
   const goneLine = c => !!c.ignored && c.section === GONE_SECTION;
   const readNow = new Set(run.listings.map(t => t.gid));
@@ -627,7 +629,7 @@ async function writeRun(o, sr, out, now) {
   }
 
   async function updateListing(p, t, stage, link, fromPitch, second) {
-    // Deal Side taken off: nothing says whose side it is, so a new name waits until it does (one the workspace itself gave it is ours)
+    // a read without the Deal Side field: nothing says whose side it is, so a new name waits until it does (one the workspace itself gave it is ours)
     const held = (p.asana || {}).name || p.label;
     if (p.side !== 'buy' && held && t.name !== held && !String((t.fields || {})['Deal Side'] || '').trim() && !askOf(p, t)) t = Object.assign({}, t, { name: held });
     const own = { property_id: p.id };
@@ -803,7 +805,7 @@ async function writeRun(o, sr, out, now) {
       return;
     }
     // a buyer's or a tenant's task: a listing or a pitch it is behind takes nothing from it, its name above all (the listing is listed below)
-    if (prop ? theirTask(prop, t) : pitch && MAP.isClientSide(t)) return;
+    if (prop ? theirTask(prop, t) : pitch && (MAP.isClientSide(t) || noSide(t))) return;
     if (!prop && homes.of(t.gid) && !homes.fresh(t, props)) return;   // a home the workspace knows: never a second listing (listed below)
     if (st.unknown) { out.errors.push({ what: 'unknown status', detail: 'Listing Status not known yet: "' + st.unknown + '"', gid: t.gid }); return; }
     if (!hasStatus(t)) {                                // no Listing Status field: facts and snapshot only
@@ -923,7 +925,7 @@ async function writeRun(o, sr, out, now) {
     if (why) out.unlinked.push(Object.assign({ gid: e.gid, name: t.name, why, market: t.market || marketOf.get(t.projectGid || t.project_gid) || null },
       m.taken ? { propertyId: m.taken } : {}));
   });
-  props.filter(p => p.asana_gid && p.stage !== 'Archived').forEach(p => {
+  props.filter(p => p.asana_gid && ['Sold', 'Rented', 'Archived'].indexOf(p.stage) === -1 && !(p.asana && p.asana.gone)).forEach(p => {
     const t = fresh.get(p.asana_gid) || cache.get(p.asana_gid);
     if (t && (t.kind || 'listing') === 'listing' && !L.isDuplicate(t.name) && theirTask(p, t)) out.unlinked.push({ gid: p.asana_gid, name: null, why: NOT_OUR_SIDE, propertyId: p.id, market: p.market || null });
   });

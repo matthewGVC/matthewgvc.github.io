@@ -66,7 +66,7 @@ const OURS = ['list', 'direct', 'both', 'one', 'landlord'], ALL = Object.keys(SI
   check('the desktop app adds, changes and removes one', [await as('helper', "insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('new', '1', 'listing', 'n', '{\"Deal Side\":\"Buy Side\"}') on conflict (gid) do update set name = excluded.name"), await as('helper', "update public.asana_tasks set name = 'm' where gid = 'new'"), await as('helper', "delete from public.asana_tasks where gid = 'new'")], [1, 1, 1]);
   const views = (await db.query("select count(*)::int n from pg_views where schemaname = 'public' and definition ilike '%asana_tasks%'")).rows[0].n;
   const fns = (await db.query("select proname from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~* '(from|join)\\s+(public\\.)?asana_tasks'")).rows;
-  check('no view reads the table for somebody, and no function but the two of 0091, which give back no row', [views, fns.map(f => f.proname).sort()], [0, ['answer_buy_side', 'guard_buyer_links']]);
+  check('no view reads the table for somebody, and no function but the three of 0091, which give back no row', [views, fns.map(f => f.proname).sort()], [0, ['answer_buy_side', 'guard_buyer_links', 'no_writes_to_buyers']]);
 
   // ---------- the way back ----------
   const undo = fs.readFileSync(UNDO, 'utf8');

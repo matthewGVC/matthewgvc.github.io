@@ -6,6 +6,8 @@ paths:
   - "assets/js/errors-fix.js"
   - "assets/css/errors-fix.css"
   - "assets/js/piece-*.js"
+  - "assets/js/old-price.js"
+  - "assets/css/old-price.css"
   - "helper/pieces.js"
   - "helper/piece-*.js"
   - "helper/pdf/**"
@@ -71,3 +73,13 @@ gone from there); that page only shows the listing, so its link says "See it on 
 On a listing linked to Elliman its price, beds, baths and size follow Elliman (`GVC_FACTS.homeOf`), so the row and the Errors line (M3, M4) give the same instruction: change Asana to match,
 and if Elliman is the wrong one, change it there first. Those two lines carry both links.
 A home for sale and for rent at once has one task in Asana: when its Sale/Rent is the other deal, its Current Price is said as that deal's ("Asana has the rent, $29,995 a month") and is never counted or offered to be changed (`otherDeal`, as the Errors page's price line has it).
+
+## After a price change
+At the top of a listing's Marketing card, one line says which pieces still show the old price or may (`old-price.js`, drawn by `job-page/old-price.js`). The owner, admin, ops and marketing see it; an agent doesn't. In Prep or Active only.
+
+- "Still the old price": the workspace made it, and its record holds another price. "Check these": made by hand and saved on or before the day of the change, or Google's date can't be trusted (it moves when anything about a file is touched, so last night's scan has to agree before a file is cleared).
+- The day comes from the listing's own `changes` rows, for 90 days. With no row that ends at today's price, no day is claimed.
+- A cut made in Asana on a listing linked to Elliman writes no row until Elliman has it. Until then the line only says the two have different prices (the stored line M3), never which one is behind.
+- It makes and sends nothing. The owner's button goes to the piece's own row, where Update is; everyone else is told to ask Matt. No price and no file name is on it.
+
+Tests: `test-old-price.js` and part 41 of `test-job-page.js`.

@@ -20,7 +20,7 @@ const check = (name, got, want) => { const g = JSON.stringify(got), w = JSON.str
   { let said = ''; try { clock.pin('soon'); } catch (e) { said = e.message; } check('not a time: refused', /^Not a time: soon/.test(said), true); }
   const ask = (code, at) => spawnSync(process.execPath, ['-r', path.join(__dirname, 'pretend-clock.js'), '-e', code], { encoding: 'utf8', env: Object.assign({}, process.env, { NODE_OPTIONS: '', GVC_TEST_CLOCK: at }) }).stdout.trim();
   const SAY = 'console.log(new Date().toISOString().slice(0, 10))';
-  check('--clock sets the day, a pinned test keeps its own, and no clock is today', [ask(SAY, '2031-02-03T17:00:00Z'), ask('require("./scripts/pretend-clock.js").pin("2026-12-15T17:00:00Z");' + SAY, '2031-02-03T17:00:00Z'), ask(SAY, '') === ask('console.log(new Date().toISOString().slice(0, 10))', '')], ['2031-02-03', '2026-12-15', true]);
+  check('--clock sets the day, a pinned test keeps its own, and no clock is today', [ask(SAY, '2031-02-03T17:00:00Z'), ask('require("./scripts/pretend-clock.js").pin("2026-12-15T17:00:00Z");' + SAY, '2031-02-03T17:00:00Z'), Math.abs(Number(ask('console.log(Date.now())', '')) - spawnSync(process.execPath, ['-p', 'Date.now()'], { encoding: 'utf8', env: Object.assign({}, process.env, { NODE_OPTIONS: '' }) }).stdout) < 60000], ['2031-02-03', '2026-12-15', true]);
 
   const { chromium } = require('playwright'), b = await chromium.launch();
   const see = async p => { await p.goto('data:text/html,hello'); return p.evaluate(() => [new Date().toISOString().slice(0, 10), new Date() instanceof Date]); };

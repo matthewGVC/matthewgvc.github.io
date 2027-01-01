@@ -41,7 +41,7 @@ const flag = n => argv.includes(n);
 const opt = (n, d) => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : d; };
 const named = argv.filter((a, i) => !a.startsWith('--') && !['--base', '--jobs', '--browsers', '--clock'].includes(argv[i - 1]));
 const AT = opt('--clock', '');
-if (flag('--clock') && isNaN(Date.parse(AT))) { console.log('--clock needs a time, for example 2027-06-15T17:00:00Z'); process.exit(2); }
+if (flag('--clock') && isNaN(Date.parse(AT)) || argv.some(a => a.startsWith('--clock='))) { console.log('--clock needs a time after a space, for example 2027-06-15T17:00:00Z'); process.exit(2); }
 const CPUS = os.cpus().length;
 const JOBS = +opt('--jobs', Math.max(2, Math.min(16, CPUS - 2)));
 const BROWSERS = +opt('--browsers', Math.max(1, Math.min(12, Math.floor(CPUS / 3))));   // 12 on Matt's 32-core PC: the whole run in under 3 minutes

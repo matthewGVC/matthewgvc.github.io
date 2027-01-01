@@ -4,12 +4,13 @@
      node scripts/run-tests.js --all --clock 2027-06-15T17:00:00Z
 
    scripts/run-tests.js loads this into every test when --clock is given (GVC_TEST_CLOCK). The test's own code, any
-   script it runs in a box of its own (vm), a file's own time on the disk and every page it opens then go by that moment, and time runs on from there.
+   script it runs in a box of its own (vm), a file's own time on the disk and every page it opens in Chromium then go by that moment, and time runs on from there.
    The PC's own clock is never touched.
 
    A test whose expected words hold a fixed date pins itself the same way, on its first lines:
      require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');
-   A pinned test keeps its own day whatever --clock says.
+   A pinned test keeps its own day whatever --clock says, so to try one of those on another day, change its pin for that run.
+   A program the test starts by itself has the PC's own clock, or --clock's: never the pin.
    ============================================================ */
 'use strict';
 const Module = require('module'), fs = require('fs'), vm = require('vm');

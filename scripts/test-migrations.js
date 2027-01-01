@@ -4230,6 +4230,10 @@ const UNCONFIRMED = ['tvfake'];
     const sold = r.b.properties.find(p => p.slug === '79-part-a'), being = r.b.properties.find(p => p.slug === '79-half-b');
     check('0080: so does one still being built', [being.core, being.de, being.milestones], [{ unit: 'House 2', address: '79 half-b' }, {}, {}]);
     check('0080: a sold home goes by name only, and a home gives no more of Asana than its section', [sold.core, sold.de, sold.milestones, r.b.properties.find(p => p.slug === '79-one-a').asana, JSON.stringify(r.b).includes('SECRET79')], [{ unit: 'House 1', address: '79 part-a' }, {}, {}, { section: IN }, false]);
+    // and its open houses with it, for a home that is a listing of its own only (Matt's own house with a development's record: 619 Bradley)
+    await db.query(`insert into public.calendar_events (event_key, title, starts_at, kind, changed_at, property_id) select 'tv80#' || p.slug, 'Open house', now() + interval '1 day', 'open_house', now(), p.id from public.properties p where p.slug like '79-%'`);
+    check('0080: an open house shows for each house that is a listing, never one still being built, sold, or a building\'s unit', (await read()).b.events.map(e => e.place).filter(x => /^79/.test(x)).sort(), ['again-a', 'done-a', 'half-a', 'lot-a', 'lot-b', 'one-a', 'part-b'].map(x => '79 ' + x).sort().map(x => x + (({ 'again-a': ' House 1', 'half-a': ' House 1', 'lot-a': ' House 1', 'lot-b': ' House 2', 'part-b': ' House 2' })[x.slice(3)] || '')));
+    await db.query(`delete from public.calendar_events where event_key like 'tv80#%'`);
     // the New Dev page's word and the screen's are one, for a house Elliman doesn't show in each state (units.own, helper/dev-overview.js), and for one with none
     { const MS = require('../assets/js/dev-milestones.js'), words = [], U = { total: 1, seen: 0, listed: 0, contract: 0, sold: 0, left: 1 }, ms = { architecturals: { done: true }, permits: { done: true } };
       for (const [k, own] of [['none', null], ['sale', { listed: 1, contract: 0, sold: 0 }], ['signed', { listed: 0, contract: 1, sold: 0 }], ['sold', { listed: 0, contract: 0, sold: 1 }]]) {

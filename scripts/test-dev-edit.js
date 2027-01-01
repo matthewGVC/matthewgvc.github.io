@@ -96,6 +96,22 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     await p.click('[data-date="14"]'); check('dates: a milestone has no start', [!!(await p.$('#dvStart')), !!(await p.$('#dvDue'))], [false, true]);
     check('dates: no page error', t.errs, []); await t.ctx.close();
 
+    /* a year typed from habit: asked about once, for that step alone, and only for a date that was changed */
+    const ASKS = '.dv-form [role="alert"]', YEAR = 'Is the year right? Due: ';
+    T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
+    await p.click('[data-date="11"]'); await p.fill('#dvDue', D(700)); await p.dblclick('#dvSave');
+    check('year: a far due date is asked about, and a double click is not a yes', [await t.see(ASKS, YEAR), (await t.text(ASKS)).includes('Start:'), (await t.text(ASKS)).endsWith('If it is, press Save again.'), t.asks.length], [true, false, true, 0]); await t.snap('year', '#schedCard');
+    await p.click('[data-dv-no]'); await p.click('[data-date="12"]'); await p.fill('#dvDue', D(700)); await p.waitForTimeout(700); await p.click('#dvSave');
+    check('year: another step with the same day is asked about itself', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
+    await p.fill('#dvDue', D(701)); check('year: the question goes as the day is changed', await p.$(ASKS), null);
+    await p.waitForTimeout(700); await p.click('#dvSave'); check('year: another far day is asked about afresh', [await t.see(ASKS, YEAR), t.asks.length], [true, 0]);
+    await p.waitForTimeout(700); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
+    check('year: pressed again, it goes, once, as it was typed', [t.asks.length, t.asks[0].p_gid, t.asks[0].p_value.due], [1, '12', D(701)]); check('year: no page error', t.errs, []); await t.ctx.close();
+    T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
+    await p.click('#dvAdd'); await p.fill('#dvName', 'Survey'); await p.selectOption('#dvPlace', 'p:10'); await p.fill('#dvDue', D(-300)); await p.click('#dvAddGo');
+    check('year: a step to add too, a day long gone', [await t.see('#dvAddForm [role="alert"]', YEAR), (await t.text('#dvAddForm [role="alert"]')).endsWith('press Add it again.'), t.asks.length], [true, true, 0]);
+    await p.waitForTimeout(700); await p.click('#dvAddGo'); await t.see('#schedCard .st-line', 'Going to Asana'); check('year: and it goes', t.asks.map(a => [a.p_kind, a.p_value.due]), [['step', D(-300)]]); await t.ctx.close();
+
     /* two at once, and what somebody else changed (the page review's cases) */
     T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t); await openAll(p);
     await p.click('[data-date="12"]'); await p.click('[data-date="11"]'); await p.fill('#dvDue', D(9)); await p.click('#dvSave'); await t.see('#schedCard .st-line', 'Going to Asana');
@@ -346,6 +362,15 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     check('board: Graveyard, once it is meant', t.asks[3], { p_kind: 'line', p_dev: null, p_gid: '90001', p_value: { section: 'Graveyard' }, p_seen: { section: 'Pause' } });
     t.answer('done', { section: 'Graveyard', est: null, units: 8 }); check('board: its row leaves, and the top says so', [await t.see('#peNote', 'Alpha. Saved in Asana: Graveyard, 8 homes.'), !!(await p.$('#line-90001'))], [true, false]);
     check('board: no page error', t.errs, []); await t.ctx.close();
+
+    T = world({ lines: LINES() }); t = await nd(T); p = t.page;
+    await p.click('[data-pe="90001"]'); await p.fill('#peEst', D(-300)); await p.click('#peGo');
+    check('board: a listing date with last year\'s year is asked about', [await t.see('.pe-form [role="alert"]', 'Is the year right? Est. listing date: '), (await t.text('.pe-form [role="alert"]')).endsWith('press Save again.'), t.asks.length], [true, true, 0]); await t.snap('board-year', '#board');
+    await p.waitForTimeout(700); await p.click('#peGo'); await t.see('.pe-say', 'Going to Asana'); check('board: and goes when pressed again', t.asks.map(a => a.p_value), [{ est: D(-300) }]); await t.ctx.close();
+    T = world({ lines: LINES() }); t = await nd(T); p = t.page;
+    await p.click('#ndAdd'); await p.fill('#peName', 'Yankee Court'); await p.selectOption('#peState', 'NJ'); await p.selectOption('#peSection', 'Imminent'); await p.fill('#peEst', D(1200)); await p.click('#peGo');
+    check('board: so is one on a line to add', [await t.see('#ndAddHost [role="alert"]', 'Is the year right?'), t.asks.length], [true, 0]);
+    await p.waitForTimeout(700); await p.click('#peGo'); await t.see('#ndAddHost .pe-say', 'Going to Asana'); check('board: and it goes', t.asks.map(a => a.p_value.est), [D(1200)]); await t.ctx.close();
 
     T = world({ lines: LINES() }); t = await nd(T); p = t.page;
     await p.click('#ndAdd'); await p.fill('#peName', 'alpha'); await p.selectOption('#peState', 'NJ'); await p.selectOption('#peSection', 'Imminent'); await p.click('#peGo');

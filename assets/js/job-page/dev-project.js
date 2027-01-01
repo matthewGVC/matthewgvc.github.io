@@ -23,7 +23,7 @@
     if (!S.pageAllowed('start-dev') || !S.can('startDev', d.market) || F.offered([d.market]).length === 0) return;
     if (last && last.id === d.id && last.keep(d)) { if (last.host !== host) host.replaceWith(last.host); return last.again(); }
     mine = ++run;
-    var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', since = 0, swAt = 0, looking = false;
+    var esc = ctx.esc, preview = !!(ctx.me && ctx.me.preview), sw = { markets: [] }, req = null, day = '', open = false, busy = false, err = '', year = {}, since = 0, swAt = 0, looking = false;
     last = { id: d.id, host: host, keep: function (row) { return open || busy || !!req && (row === d ? req.status !== 'cleared' : A.open(req) || req.status === 'done'); }, again: function () { if (req) { ask(); if (!looking) follow(); } } };
     var gone = function () { return mine !== run || !host.isConnected; };
     var pre = preview ? '<span class="ds-pre">Preview only</span>' : '', $ = function (k) { return host.querySelector('#' + k); };
@@ -49,6 +49,7 @@
     }
     function go() {
       if (busy || preview || !day || F.startProblem(day)) return;
+      err = F.yearFirst(year, 'devStart', [['Construction starts', day]], global.GVC_ASANA_FIX.nyDay(Date.now()), 'Make the project'); if (err) return fresh();
       busy = true; err = ''; fresh();
       A.sendProject(d, day).then(function (q) { busy = false; open = false; day = ''; since = Date.now(); req = q; if (gone()) return; var ok = free(); ask(); land(ok); follow(); }, function (e) { busy = false; err = e.message; if (!gone()) fresh(); });
     }

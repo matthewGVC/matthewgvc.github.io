@@ -128,7 +128,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('only where it is switched on', await t.page.$$eval('.nd-go', x => x.map(a => a.getAttribute('href')).sort()), ['../start-development/?line=7701', '../start-development/?line=7702', '../start-development/?line=7703']);
   await t.ctx.close();
   t = await open(browser, { path: '/workspace/new-dev/', swAt: ago(16 * 60000) });
-  check('a stale switch is off', await vis(t.page, '#ndStart'), false);
+  check('the desktop app quiet: the way to the form stays, and the form says why nothing can be started', await vis(t.page, '#ndStart'), true);
   await t.ctx.close();
 
   /* ---------- the form ---------- */
@@ -152,7 +152,9 @@ const FINE = { wide: false, small: [], narrow: [] };
   check('a date asked for and not given', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Pick the day construction starts, or choose Not yet.']);
   await p.fill('#dsDate', '2047-03-01');
   check('a date too far off', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
-  await p.fill('#dsDate', '2027-03-01');
+  await p.fill('#dsDate', '2026-03-01'); await p.dblclick('#dsGo');
+  check('last year\'s year: asked about, and nothing sent', [await text(p, '#dsErr'), await off(p, '#dsGo'), t.sent.length], ['Is the year right? Construction starts: 1 Mar 2026. If it is, press Start the development again.', false, 0]);
+  await p.fill('#dsDate', '2027-03-01'); check('the question goes as the day is changed', await text(p, '#dsErr'), '');
   check('with a date: the project too, and the email', [await off(p, '#dsGo'), await text(p, '#dsPromise')], [false, 'This makes its page, its Drive folder and its Asana project. Asana may email people.']);
   await shot(t, '03-form-with-date');
   await p.click('#dsMarket [data-v="NJ"]');
@@ -330,7 +332,9 @@ const FINE = { wide: false, small: [], narrow: [] };
     check('it asks for the day alone, and says Asana may email', [await p.$$eval('#devProjHost input', x => x.length), await off(p, '#dpGo'), await text(p, '#dpNote')], [1, true, 'This makes its Asana project from the template. Asana may email people.']);
     await p.fill('#dpDate', '2047-03-01');
     check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
-    await p.fill('#dpDate', '2027-03-01'); await shot(t, '31-development-page-the-day');
+    await p.fill('#dpDate', '2026-03-01'); await p.dblclick('#dpGo');
+    check('last year\'s year: asked about, and nothing sent', [await text(p, '#dpErr'), await off(p, '#dpGo'), t.sent.length], ['Is the year right? Construction starts: 1 Mar 2026. If it is, press Make the project again.', false, 0]);
+    await p.fill('#dpDate', '2027-03-01'); check('the question goes as the day is changed', await text(p, '#dpErr'), ''); await shot(t, '31-development-page-the-day');
     // any save, a late photo or Drive connecting draws the whole page again, and a save reads it again: the open form and its day stay
     await p.focus('#dpDate'); await p.evaluate(() => GVC_JP.redraw()); await p.waitForTimeout(200);
     check('the page drawn again: the form, its day and the focus stay', [await p.inputValue('#dpDate').catch(() => null), await off(p, '#dpGo'), await p.evaluate(() => document.activeElement.id)], ['2027-03-01', false, 'dpDate']);

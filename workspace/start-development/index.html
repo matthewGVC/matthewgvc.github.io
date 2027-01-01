@@ -39,6 +39,7 @@
 <script src="../../assets/js/markets.js"></script>
 <script src="../../assets/js/who-sees.js"></script>
 <script src="../../assets/js/words.js"></script>
+<script src="../../assets/js/asana-fix.js"></script>
 <script src="../../assets/js/supabase-config.js"></script>
 <script src="../../assets/js/property-library.js"></script>
 <script src="../../assets/js/roster.js"></script>
@@ -64,7 +65,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var shell = GVC_SHELL.mount({ noDrive: true });
   var S = null, me = null, sw = { markets: [], existing: false, away: false }, swAt = 0, since = 0, devs = [], lines = [], asks = [], there = {};
-  var f = null, req = null, slug = '', busy = false, err = '', timer = null, readWait = null, joined = false;
+  var f = null, req = null, slug = '', busy = false, err = '', year = {}, timer = null, readWait = null, joined = false;
 
   function gate(title, text, button) {
     ['dsForm', 'dsAsk', 'dsList', 'dsIntro'].forEach(function (k) { $(k).hidden = true; });
@@ -254,6 +255,7 @@
   function go() {
     var v = look();
     if (busy || !mayStart() || (me && me.preview) || v.stop || why(v) || onHere().indexOf(f.market) === -1) return;
+    err = F.yearFirst(year, 'devStart', [['Construction starts', form().startOn]], GVC_ASANA_FIX.nyDay(Date.now()), 'Start the development'); if (err) return refresh();
     busy = true; err = ''; refresh();
     var x = form(); if (v.house) x.listingId = v.house.id;
     ASK.send(x).then(function (r) { busy = false; since = r.joined ? 0 : Date.now(); joined = r.joined; if (!r.req) throw new Error('It was asked for, but this page can’t find it. Reload the page.'); show(r.req, true); }).then(null, function (y) { busy = false; err = y.message; refresh(); });

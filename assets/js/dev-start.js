@@ -103,6 +103,15 @@
     return f.startOn ? startProblem(f.startOn, now) : null;
   }
   /* a start day by itself: what is wrong with it, or null */
+  /* a date that may be right, but whose year looks like a slip, is asked about once; '' = send it.  memo: an object the form keeps for that step or line alone;  days: [[label, day], ...];
+     go: the button's words, pressed again to say yes. A held Enter, or a double click, is not a yes */
+  function yearFirst(memo, kind, days, today, go) {
+    var FX = global.GVC_ASANA_FIX, key = JSON.stringify(days), odd = days.filter(function (x) { return x[1] && FX.yearOdd(kind, x[1], today); }), t = Date.now();
+    if (!odd.length) { memo.key = null; return ''; }
+    if (memo.key === key && t - memo.at >= 600) { memo.key = null; return ''; }   // one yes, one save
+    memo.key = key; memo.at = t;
+    return FX.yearAsk(odd) + ' If it is, press ' + go + ' again.';
+  }
   function startProblem(s, now) { return !day(s) ? 'Pick the day construction starts.' : sensible(s, now) ? null : SAY.startRange; }
   function rowOf(f) {
     var row = { ask: 'new', market: f.market, kind: f.kind, name: nameOf(f), address: clean(f.address), town: tidy(f.town) || null,
@@ -290,6 +299,6 @@
   function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'Asana may email people.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
   return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
-    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
+    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
     mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise };
 });

@@ -262,9 +262,11 @@
     var x = global.document.querySelector(key ? '#schedCard [data-dv="' + CSS.escape(key) + '"]' : '#schedCard .st-said');
     if (x && ok) x.focus({ preventScroll: true });
   }
+  function asked(key) { var y = st.year = st.year || {}; return y[key] = y[key] || {}; }   // "Is the year right?", for this step
   function send(ctx, redraw, key, kind, gid, value, seen) {
     if (st.busy || preview(ctx)) return;
     var bad = D().problem(kind, value, ctx.W.today());
+    if (!bad) bad = global.GVC_DEV_START.yearFirst(asked(key), 'devStep', [['Start', value.start], ['Due', value.due]].filter(function (x, i) { return !seen || x[1] !== seen[i ? 'due' : 'start']; }), ctx.W.today(), kind === 'step' ? 'Add it' : 'Save');
     hush(ctx); delete st.msg[key]; st.refused = null;
     if (bad && st.draft[key]) ['start', 'due'].forEach(function (k) { if (st.draft[key][k] === D().PART) st.draft[key][k] = (st.seen[key] || {})[k] || null; });   // drawn with the date it had, never blank
     if (bad) { st.msg[key] = bad; redraw(); return land(key, true); }

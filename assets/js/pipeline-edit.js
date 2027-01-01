@@ -20,7 +20,7 @@
 
   function make(o) {
     var D = global.GVC_DEV_EDIT, esc = o.esc, S = o.see, C = D.client(o.call, global.__stepPollMs), preview = !!(o.me && o.me.preview);
-    var st = { sw: null, at: 0, asks: [], open: null, draft: {}, seen: {}, msg: {}, ok: {}, top: {}, sure: false, busy: false, note: '' }, host = null;
+    var st = { sw: null, at: 0, asks: [], open: null, draft: {}, seen: {}, msg: {}, ok: {}, top: {}, year: {}, sure: false, busy: false, note: '' }, host = null;
     var age = function (iso) { var t = Date.parse(iso); return isNaN(t) ? Infinity : Date.now() - t; };
     var going = function (a) { return !!a && (a.status === 'waiting' || a.status === 'working'); };
     var locked = function (key) { var a = newest(key); return st.busy === key || going(a) && age(a.asked_at) < D.WAIT_MS; };   // one ask at a time for each line; one that never came back lets go after ten minutes
@@ -159,6 +159,7 @@
     function send(key, kind, value, seen) {
       if (st.busy || preview) return;
       var bad = D.problem(kind, value, o.today), d = st.draft[key]; delete st.top[key];
+      if (!bad) bad = global.GVC_DEV_START.yearFirst(st.year[key] = st.year[key] || {}, 'devEst', [['Est. listing date', value.est]], o.today, kind === 'newline' ? 'Add it' : st.sure ? 'Yes' : 'Save');
       delete st.msg[key]; delete st.ok[key]; st.note = '';
       if (bad && d && d.est === D.PART) d.est = (st.seen[key] || {}).est || null;   // the box is drawn with the date it had, never blank
       if (bad) { st.msg[key] = esc(bad); o.redraw(); return land(key, true); }

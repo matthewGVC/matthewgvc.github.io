@@ -540,7 +540,7 @@
   /* why a deal is archived, in words. closedOn / moved are days ('2025-03-04'): the year of a sale or rental */
   function archivedWhy(p, closedOn, moved) {
     if (p.stage === 'Archived') {
-      if (placesApi().lostPitch(p)) return placesApi().mistaken(p) ? 'Added by mistake' : 'Pitch lost';
+      if (placesApi().lostPitch(p)) return placesApi().mistaken(p) ? 'Added by mistake' : placesApi().pitchRemoved(p) ? 'Pitch removed in Asana' : 'Pitch lost';
       return p.stage_source === 'Matt' ? 'Archived by hand' : p.stage_source === 'DE' ? 'Sold on Elliman' : 'Archived';
     }
     if (p.stage === 'Off market') return 'Off market';
@@ -836,7 +836,8 @@
       if (c.field === 'kind' || c.field === 'outcome') return cap(v);
       return factWords(kind, v);
     };
-    var a = words(c.old_value), b = words(c.new_value);
+    var a = words(c.old_value), b = words(c.new_value), none = function (v) { return v === null || v === undefined; };
+    if (none(c.old_value) && none(c.new_value) && c.note === 'Renamed in Asana') return label + ' changed';   // a client's task: the log keeps neither name (apply.js)
     if (kind === 'long' || kind === 'list') return b ? label + ' changed' : label + ' cleared';
     if (kind === 'link') return b ? label + (a ? ' changed' : ' set') : label + ' cleared';
     if (!b) return c.new_value !== null && c.new_value !== undefined && c.new_value !== '' ? label + ' changed' : label + ' cleared';

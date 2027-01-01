@@ -206,6 +206,7 @@
   /* ---------- what really happened to an in-progress sheet's home ---------- */
   var IN_DEAL = ['Accepted offer', 'In contract'], CLOSED = ['Sold', 'Rented'];
   function msDay(p, k) { var m = ((p && p.milestones) || {})[k], on = m && typeof m === 'object' ? (m.planned ? '' : m.on) : m; return String(on || '').slice(0, 10); }
+  function places() { return typeof window !== 'undefined' && window.GVC_PLACES ? window.GVC_PLACES : typeof require === 'function' ? require('./places.js') : null; }
   function statusOf(rec, near) {
     near = near || {};
     var sheets = near.sheets || 1, out = function (is, on, stage) { return { is: is, on: on || '', stage: stage || '', sheets: sheets }; };
@@ -213,7 +214,7 @@
     var of = function (is, on, stage) { var s = out(is, on, stage); s.sheets = 1; return s; };   // this very sheet, whatever else the home has
     if (named.length === 1 && named[0].state === 'closed') return of('closed', String(named[0].closed_on || '').slice(0, 10), 'Sold');
     if (near.other) return of('off', '', 'Other sheet');
-    var here = !rec.place_id ? [] : (near.listings || []).filter(function (p) { return p && p.place_id === rec.place_id && p.stage !== 'Pitch'; });
+    var here = !rec.place_id ? [] : (near.listings || []).filter(function (p) { return p && p.place_id === rec.place_id && p.stage !== 'Pitch' && !(places() && places().lostPitch(p)); });   // a pitch, open or not won, was never a deal
     var at = here.filter(function (p) {
       return p.kind !== 'rental' && (!rec.side || rec.side === 'both' || (p.side === 'buy' ? 'buy' : 'list') === rec.side);
     });

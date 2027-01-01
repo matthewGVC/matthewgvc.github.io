@@ -275,8 +275,25 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('an admin gets the every-market email, not a "Your week"', [m5.got.map(m => m.to), /^GVC week/.test((m5.got[0] || {}).subject), /Your week/.test((m5.got[0] || {}).html)], [['jo' + G], true, false]);
   const h4 = home(), m6 = box(); put(h4, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
   const down = { rpc, select: async t => { if (t === 'properties') throw new Error('down'); return table[t] || []; } }; let fell = false;
-  try { await T.sendTeam({ cfg: { home: h4 }, client: down, mail: m6, now: new Date(NOW), roster }); } catch (e) { fell = true; }
-  check('a read that failed emails nobody and leaves the week open', [fell, m6.got.length, fs.readdirSync(h4)], [true, 0, ['team-emails.json']]);
+  const waited = await T.sendTeam({ cfg: { home: h4 }, client: down, mail: m6, now: new Date(NOW), roster });
+  try { await T.sendTeam({ cfg: { home: h4 }, client: down, mail: m6, now: new Date('2026-12-28T01:50:00Z'), roster }); } catch (e) { fell = true; }
+  check('a read that failed emails nobody, is tried again that evening, and is a failure in the last quarter of an hour', [waited.held, fell, m6.got.length, fs.readdirSync(h4)], [true, true, 0, ['team-emails.json']]);
+  for (const t of ['documents', 'piece_requests', 'match_claims', 'calendar_events', 'typed_showings', 'showing_feedback', 'de_listings']) {
+    let counted = 0; const no = { rpc: async (...a) => { counted++; return rpc(...a); }, select: async (x, ...a) => { if (x === t) throw new Error('down'); return client.select(x, ...a); } };
+    const r = await T.sendTeam({ cfg: { home: h4 }, client: no, mail: m6, now: new Date(NOW), roster });
+    check('no ' + t + ': nobody is told they have nothing to do, and nobody is counted', [r.held, m6.got.length, counted], [true, 0, 0]);
+  }
+  for (const [what, no] of [['the members', { rpc, select: async (t, ...a) => { if (t === 'members') throw new Error('down'); return client.select(t, ...a); } }], ['the count', Object.assign({}, client, { rpc: async () => { throw new Error('down'); } })]]) {
+    const waits = {}, r = await T.sendTeam({ cfg: { home: h4 }, client: no, mail: m6, now: new Date(NOW), roster, waits }); let msg = '', asked = 0;
+    const rest = await T.sendTeam({ cfg: { home: h4 }, client: { rpc, select: async (...a) => { asked++; return client.select(...a); } }, mail: m6, now: new Date(Date.parse(NOW) + 60000), roster, waits });
+    try { await T.sendTeam({ cfg: { home: h4 }, client: no, mail: m6, now: new Date('2026-12-28T01:50:00Z'), roster, waits }); } catch (e) { msg = 'failed'; }
+    check('no answer about ' + what + ': tried again in ten minutes, and a failure at the end', [r.held, rest.held, asked, msg, m6.got.length], [true, true, 0, 'failed', 0]);
+  }
+  const back = await T.sendTeam({ cfg: { home: h4 }, client, mail: m6, now: new Date(NOW), roster });
+  check('and once it can be read, the same evening\'s go, one each', [back.sent, m6.got.length], [2, 2]);
+  { const h = home(), m = box(); put(h, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
+    const r = await T.sendTeam({ cfg: { home: h }, client: { rpc, select: async x => { if (x === 'lead_state') throw new Error('down'); return boss.select(x); } }, mail: m, now: new Date(NOW), roster });
+    check('the same for an admin\'s every-market email', [r.held, m.got.length], [true, 0]); }
   const h5 = home(), m7 = box(); put(h5, 'team-emails.json', { on: true, from: '2026-12-27', people: 'all' });
   await T.sendTeam({ cfg: { home: h5, weeklyTo: ['matt' + G, 'Jo' + G] }, client: boss, mail: m7, now: new Date(NOW), roster });
   check('an admin already on the every-market email isn\'t sent it twice', m7.got.length, 0);

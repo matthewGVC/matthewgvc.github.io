@@ -55,7 +55,7 @@
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: GATE, hide: BOARD, title: 'The builds couldn\'t load', needs: NEEDS });
   var P = window.GVC_PROPS, shell = GVC_SHELL.mount({ noDrive: true });
   function load() {
-    GATE.hidden = true; BOARD.hidden = false;
+    GVC_SKEL.done(GATE); GATE.hidden = true; BOARD.hidden = false;
     GVC_SITE.mount(BOARD).catch(function (e) { if (!P.signedIn()) gate(e && e.message); /* otherwise the screen says what went wrong */ });
   }
   // one button straight to Google (this page's own sign-in, siteSignIn in property-library.js), and what went wrong if it did

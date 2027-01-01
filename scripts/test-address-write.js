@@ -268,9 +268,9 @@ const passes = async (name, o) => { const r = await go(o); check(name, [r.is, r.
     const landed = (how) => ({ put: (a, t, d) => { t.name = d.name; return how; } });
     for (const [name, how] of [['no answer', 'network'], ['a server error', 500]]) await passes(name + ', but it landed', landed(how));
     let r = await go({ put: () => 500 });
-    check('a server error and it did not land', r.is, ['failed', S.unsaved, 1]);
+    check('a server error and it is not there yet: it may still land, so never "did not save it"', r.is, ['failed', S.maybe, 1]);
     r = await go({ put: () => 'network' });
-    check('no answer and it did not land', r.is, ['failed', S.unsaved, 1]);
+    check('no answer and it is not there yet: the same', r.is, ['failed', S.maybe, 1]);
     r = await go({ put: () => 'nothing' });
     check('an answer that says nothing is looked at again', r.is, ['failed', S.unsaved, 1]);
     r = await go({ put: () => 500, getFails: a => a.puts.length > 0 });

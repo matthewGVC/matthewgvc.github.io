@@ -127,6 +127,10 @@ const setup = o => {
   }
   check('every scheduled job has plain words', Object.keys(JOB_NAMES).concat(['asanaFull', 'people', 'factsBackup', 'leads', 'newsletter', 'site', 'pipeline', 'closings', 'asana', 'asanaWrite', 'asanaEvents', 'driveFollow', 'budget', 'calendar', 'weekly', 'teamWeekly']).filter(k => H.nameOf(k) === k), []);
 
+  { const bad = at => ({ weekly: { at, ok: false, error: 'x' } }), good = at => ({ weekly: { at, ok: true } }), t0 = Date.parse('2026-12-21T01:00:00Z'), iso = d => new Date(t0 + d * 864e5).toISOString();
+    const a = H.decide({}, bad(iso(0)), t0, ['weekly']), b = H.decide(a.state, good(iso(7)), t0 + 7 * 864e5, ['weekly']);
+    check('a Sunday email that failed: told at once, and over the next Sunday it goes', [a.broke.length, b.back, Object.keys(b.state.failing)], [1, ['weekly'], []]); }
+
   // ---------- the runner: a beat each tick, and one log line when a job's luck changes ----------
   {
     const said = [], real = console.log, beats = []; let broken = true;

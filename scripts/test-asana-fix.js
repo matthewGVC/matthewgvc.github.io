@@ -20,20 +20,38 @@ function check(name, got, want) {
   failures.push(name + '\n      expected ' + w + '\n      got      ' + g);
 }
 const TODAY = '2026-12-21', NOW = Date.parse('2026-12-21T17:00:00Z');
-const F = { exclusiveOn: '🗓️ Exclusive Date', exclusiveExpiresOn: '🗓️ Exclusive Expires', acceptedOfferOn: '🗓️ AO Date', contractOn: '🗓️ CS Date', ccOn: '🗓️ CC Date', closedOn: '🗓️ Closing Date', zip: '📍 Zip', listingUrl: '🛜 Elliman Link', listingStatus: 'Listing Status' };
+const F = { pitchedOn: '🗓️ Pitch', exclusiveOn: '🗓️ Exclusive Date', exclusiveExpiresOn: '🗓️ Exclusive Expires', estListingOn: '🗓️ Est. Listing Date', listedOn: '🗓️ Listing Date', acceptedOfferOn: '🗓️ AO Date', contractOn: '🗓️ CS Date', boardPackageOn: '🗓️ BPS Date', boardInterviewOn: '🗓️ BI Date', boardApprovedOn: '🗓️ BA Date', ccOn: '🗓️ CC Date', closedOn: '🗓️ Closing Date', zip: '📍 Zip', listingUrl: '🛜 Elliman Link', listingStatus: 'Listing Status' };
 const row = (fields, o) => Object.assign({ id: 'p1', market: 'NYC', kind: 'sale', side: 'list', stage: 'Live', asana_gid: 't1',
   asana: Object.assign({ gid: 't1', name: '1 Sample St - 2B', section: '🟢  Active', fields: Object.assign(Object.fromEntries(Object.values(F).map(k => [k, null])), fields) }, (o && o.asana) || {}) }, (o && o.row) || {});
 
 /* ---------- the keys ---------- */
 check('failedText: a known reason, one nobody can tell, and raw text from an older row', [FX.failedText(FX.SAY.initials), FX.failedText(FX.SAY.maybe), FX.failedText('Asana answered 500')],
   ['Asana could not be updated: an agent has no initials in Asana yet. Tell Matt.', 'Asana did not answer. Check Asana before trying again.', 'Asana could not be updated: something went wrong. Tell Matt.']);
-check('the nine keys, in the form\'s order', FX.KEYS, ['exclusiveOn', 'exclusiveExpiresOn', 'acceptedOfferOn', 'contractOn', 'ccOn', 'closedOn', 'zip', 'listingUrl', 'listingStatus']);
+const ALL = ['pitchedOn', 'exclusiveOn', 'exclusiveExpiresOn', 'estListingOn', 'listedOn', 'acceptedOfferOn', 'contractOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'], QUIET = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'];
+check('the fifteen keys, in the form\'s order', FX.KEYS, ALL.concat(['zip', 'listingUrl', 'listingStatus']));
 check('each key\'s Asana field', FX.KEYS.map(k => FX.asanaField(k)), FX.KEYS.map(k => F[k]));
 check('every one is a field the read keeps', FX.KEYS.filter(k => !KEPT_FIELDS.includes(FX.asanaField(k))), []);
-check('the six dates are the fields the milestones are read from', FX.DATES.map(k => (MAP.DATE_FIELDS.find(d => d[0] === k) || [])[1]), FX.DATES.map(k => FX.asanaField(k)));
-check('no other key is known', ['listedOn', 'price', 'toString', ''].map(k => FX.has(k)), [false, false, false, false]);
-check('a sale\'s names', FX.formKeys('sale').map(k => FX.label(k, 'sale')), ['Exclusive starts', 'Exclusive ends', 'Offer accepted', 'Contract signed', 'Contract closing', 'Closed']);
-check('a rental\'s names, with no contract closing', FX.formKeys('rental').map(k => FX.label(k, 'rental')), ['Exclusive starts', 'Exclusive ends', 'Application accepted', 'Lease signed', 'Closed']);
+check('the twelve dates are the fields the milestones are read from', FX.DATES.map(k => (MAP.DATE_FIELDS.find(d => d[0] === k) || [])[1]), FX.DATES.map(k => FX.asanaField(k)));
+check('no other key is known', ['listingOn', 'price', 'toString', ''].map(k => FX.has(k)), [false, false, false, false]);
+check('a sale\'s names', FX.formKeys('sale').map(k => FX.label(k, 'sale')), ['Pitch', 'Exclusive starts', 'Exclusive ends', 'Est. listing', 'Listed', 'Offer accepted', 'Contract signed', 'Board package', 'Board interview', 'Board approved', 'Contract closing', 'Closed']);
+check('a rental\'s names, with no contract closing', FX.formKeys('rental').map(k => FX.label(k, 'rental')), ['Pitch', 'Exclusive starts', 'Exclusive ends', 'Est. listing', 'Listed', 'Application accepted', 'Lease signed', 'Board package', 'Board interview', 'Board approved', 'Closed']);
+check('only the pitch, est. listing and board dates are the quiet ones', FX.DATES.filter(k => FX.TABLE[k].quiet), QUIET);
+
+/* ---------- which boxes show, by stage ---------- */
+const empty = Object.fromEntries(ALL.map(k => [k, null]));
+const boxes = (stage, h, kind) => { const p = FX.formParts(stage, kind || 'sale', Object.assign({}, empty, h)); return [p.main, p.more]; };
+const REST = (main, kind) => FX.formKeys(kind || 'sale').filter(k => !main.includes(k));
+const AT = { 'Prep': ['exclusiveOn', 'exclusiveExpiresOn', 'estListingOn'], 'Live': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn'], 'Off market': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'closedOn'] };
+check('boxes: In prep, Active and Off market show their own, the rest behind More dates', Object.keys(AT).map(s => boxes(s)), Object.keys(AT).map(s => [AT[s], REST(AT[s]).filter(k => s !== 'Prep' || k !== 'listedOn')]));
+check('boxes: a pitch has its own two and the exclusive\'s behind, no deal or board dates', boxes('Pitch'), [['pitchedOn', 'estListingOn'], ['exclusiveOn', 'exclusiveExpiresOn']]);
+check('boxes: a deal or a closed one shows every date but the two of before it was listed', ['Accepted offer', 'In contract', 'Sold', 'Rented'].map(s => boxes(s)), Array(4).fill([REST(['pitchedOn', 'estListingOn']), ['pitchedOn', 'estListingOn']]));
+check('boxes: Listed in sight from Active on, on a rental too, never behind More dates', ['Live', 'Accepted offer', 'In contract', 'Sold', 'Rented', 'Off market'].map(s => [boxes(s)[0].includes('listedOn'), boxes(s, {}, 'rental')[0].includes('listedOn'), boxes(s)[1].includes('listedOn')]), Array(6).fill([true, true, false]));
+check('boxes: no Listed box on a pitch or a listing in prep, in sight or not, unless Asana holds one', ['Pitch', 'Prep'].map(s => [boxes(s).flat().includes('listedOn'), boxes(s, { listedOn: '2027-01-05' })[0].includes('listedOn')]), Array(2).fill([false, true]));
+check('boxes: a date Asana holds always shows, at any stage', [boxes('Live', { pitchedOn: '2026-01-05', boardApprovedOn: '2027-01-05' })[0], boxes('Pitch', { contractOn: '2026-12-01' })[0]],
+  [['pitchedOn', 'exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn', 'boardApprovedOn'], ['pitchedOn', 'estListingOn', 'contractOn']]);
+check('boxes: none for a field the task does not have', FX.formParts('Prep', 'sale', { exclusiveOn: null, closedOn: null }), { main: ['exclusiveOn'], more: ['closedOn'] });
+check('boxes: where the stage has none of its own, the rest show, never an empty form', FX.formParts('Prep', 'sale', { closedOn: null, zip: '1' }), { main: ['closedOn'], more: [] });
+check('boxes: a rental has no contract closing anywhere', boxes('In contract', {}, 'rental').flat().includes('ccOn'), false);
 
 /* ---------- what a date may be ---------- */
 const say = (set, r) => FX.refuse(set, r || row(), TODAY);
@@ -50,11 +68,31 @@ check('the exclusive cannot end before it starts: both sent, or one against the 
   !!say({ exclusiveExpiresOn: '2026-06-01' }, row({ [F.exclusiveOn]: '2026-06-01' }))], [true, true, true, false]);
 check('nothing before 2010 or more than ten years ahead', [!!say({ ccOn: '2009-12-31' }), !!say({ ccOn: '2010-01-01' }), !!say({ ccOn: '2036-12-21' }), !!say({ ccOn: '2036-12-22' })], [true, false, false, true]);
 check('a day that does not exist is refused', [!!say({ ccOn: '2027-02-30' }), !!say({ ccOn: 'soon' }), !!say({ ccOn: 5 })], [true, true, true]);
-check('the deal dates can be cleared, the exclusive\'s cannot', FX.DATES.map(k => !say({ [k]: null })), [false, false, true, true, true, true]);
-check('nothing at all, or a key we do not know, is refused', [!!say({}), !!say({ listedOn: TODAY })], [true, true]);
+check('every date can be cleared but the exclusive\'s two and Listed', FX.DATES.filter(k => !say({ [k]: null })), FX.DATES.filter(k => !/^exclusive|^listedOn/.test(k)));
+check('Listed is never cleared, and the sentence says so', say({ listedOn: null }), 'Listed can be changed but not cleared.');
+check('a Listed date may be today, ahead or long back', [TODAY, '2026-12-22', '2036-12-21', '2010-01-01'].map(d => say({ listedOn: d })), ['', '', '', '']);
+check('a Listed date\'s year: 180 days back or ahead needs no question, 181 does', [-181, -180, 180, 181].map(n => FX.yearOdd('listedOn', new Date(Date.parse(TODAY + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10), TODAY)), [true, false, false, true]);
+check('the five quiet dates may be any day, ahead or back, on a sale or a rental', ['2010-01-01', '2026-12-22', '2036-12-21'].map(d => ['sale', 'rental'].map(kind => say(Object.fromEntries(QUIET.map(k => [k, d])), row({}, { row: { kind } })))), Array(3).fill(['', '']));
+{ const many = Object.fromEntries(FX.DATES.map(k => [k, '2026-12-01']));
+  check('one press may hold every date, and no more than that', [say(many), !!say(Object.assign({ zip: '10021' }, many)), Object.keys(many).length], ['', true, 12]); }
+check('nothing at all, or a key we do not know, is refused', [!!say({}), !!say({ listingOn: TODAY })], [true, true]);
 check('a zip is five digits', ['10021', '1002', '10021-1234', null].map(z => !say({ zip: z })), [true, false, false, false]);
 check('the Elliman link must be Elliman\'s, and only fills a blank', [say({ listingUrl: 'https://www.elliman.com/a/b' }), !!say({ listingUrl: 'https://elliman.example/a' }), !!say({ listingUrl: null }),
   !!say({ listingUrl: 'https://www.elliman.com/a/b' }, row({ [F.listingUrl]: 'https://www.elliman.com/old' }))], ['', true, true, true]);
+
+/* ---------- the question before a Listed date is saved ---------- */
+{
+  const MK = require('../assets/js/markets.js');
+  const of = (market, type) => ({ market, kind: 'sale', asana: { fields: type ? { 'ℹ️ Property Type': type } : {} } });
+  const ALL4 = [of('NYC'), of('NJ'), of('FL'), of('NYC', '🏗️ New Development')];
+  check('the Just Listed steps that could tell someone: New York 1, New Jersey and Florida 2, a New York new development none, an unknown market none',
+    ALL4.concat([of('CT'), of('NJ', '🏗️ New Development'), undefined]).map(MK.listedSteps), [1, 2, 2, 0, 0, 2, 0]);
+  check('the question, in each market\'s words', ALL4.map(r => FX.listedAsk(MK.listedWords(r))), [
+    'Save the new Listed date? Asana may add a Just Listed step. The person on it and anyone following the task may get an email.',
+    'Save the new Listed date? Asana may add 2 Just Listed steps. The people on them and anyone following the task may get an email.',
+    'Save the new Listed date? Asana may add steps. The people on them and anyone following the task may get an email.',
+    'Save the new Listed date? Anyone following the task may get an email.']);
+}
 
 /* ---------- which listings ---------- */
 const TJ = { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🏗️TJ New Dev' } };
@@ -110,7 +148,9 @@ check('M43: records that disagree: a blank box, and it says so', (o => [o.option
 check('a value in words: a day as a day, a zip as it is', [FX.said ? FX.show('closedOn', '2026-12-01') : null, FX.show('zip', '07701')], ['1 Dec 2026', '07701']);
 check('M7: the Elliman link only', [short(offer('M7', { field: 'Elliman Link', paste: 'https://www.elliman.com/x' }, row(), 'M7:elliman')).options, offer('M7', { field: 'Drive Link', paste: 'https://drive.google.com/x' }, row(), 'M7:drive'),
   offer('M7', { field: 'Elliman Link', paste: 'https://other.example/x' }, row(), 'M7:elliman')], [[['Put the Elliman link in Asana', null, { listingUrl: 'https://www.elliman.com/x' }]], null, null]);
-const OTHER = Object.keys(M.KEY).filter(c => !['M5', 'M7', 'M9', 'M23', 'M24', 'M26', 'M27', 'M33', 'M34', 'M43'].includes(c));
+check('M15: a box for the new est. listing day, where the task has the field', [short(offer('M15', { estListingOn: '2026-12-01' }, row({ [F.estListingOn]: '2026-12-01' }))), offer('M15', { estListingOn: '2026-12-01' }, row({}, { asana: { fields: {} } }))],
+  [{ pick: false, off: false, options: [['New est. listing date', 'estListingOn', null]] }, null]);
+const OTHER = Object.keys(M.KEY).filter(c => !['M5', 'M7', 'M9', 'M15', 'M23', 'M24', 'M26', 'M27', 'M33', 'M34', 'M43'].includes(c));
 check('no other line offers anything', OTHER.filter(c => offer(c, { exclusiveExpiresOn: '2026-12-20', closedOn: '2027-03-03', ccOn: '2026-12-01' })), []);
 check('no offer for a home still under its development; one for a home In Prep to List', [offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, TJ)),
   !!offer('M9', { exclusiveExpiresOn: '2026-12-20' }, row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🟡  In Prep to List' } }))], [null, true]);
@@ -184,9 +224,13 @@ check('the note', [FX.note({ exclusiveExpiresOn: { from: '2026-12-20', to: '2027
 
 /* ---------- the words ---------- */
 const told = FX.said;
+check('another change on its way: the page says which, and plain busy as before', ['stage', 'fix', 'name'].map(k => told(new Error('busy with the ' + k))).concat(told(new Error('busy')) === FX.SAID.busy, FX.onItsWay(new Error('busy'))),
+  ['stage', 'dates', 'address'].map(w => 'A change to this listing\'s ' + w + ' is on its way to Asana. Try again in a few minutes.').concat(true, ''));
 check('the database\'s refusals in plain words', ['switched off', 'busy', 'too many', 'changed', 'no field', 'not this listing', 'not your market', 'bad date', 'bad value'].map(m => told({ message: m })).filter(t => !t || t === FX.NOT_SENT), []);
 check('a refused role says who may', told({ message: 'not allowed', code: '42501' }), WORDS.REFUSED);
-check('anything else says it did not go through', told({ message: 'fetch failed' }), FX.NOT_SENT);
+check('any other refusal says it did not go through', told({ message: 'odd', status: 400 }), FX.NOT_SENT);
+check('a lost answer says it may have been sent, whatever the change', [told({ message: 'fetch failed' }), told({ message: 'x', status: 500 }), told({ message: 'You\'re offline.', reach: true }), FX.stepSaid({ message: 'x', status: 503 })], Array(4).fill(FX.LOST));
+check('one stopped before it was sent says why, and never that it may have been sent', [told({ message: 'You\'re offline.', reach: true, unsent: true }), told({ message: 'Sign in again.', signIn: true, unsent: true }), told({ message: 'x is not a function', unsent: true })], ['You\'re offline.', 'Sign in again.', FX.NOT_SENT]);
 check('a zip that is not on Asana\'s list: what is wrong and what to do', FX.failedText(FX.SAY.zipList), 'Asana could not be updated: Asana\'s list of zips does not have this one. Ask Matt to add it there, then choose it on the Asana task.');
 const texts = [];
 (function walk(v) { if (typeof v === 'string') texts.push(v); else if (v && typeof v === 'object') Object.keys(v).forEach(k => walk(v[k])); })([FX.SAY, FX.SAID, FX.NOT_SENT, FX.HINTS, FX.WHERE, FX.CLOSED_WORDS]);
@@ -195,14 +239,16 @@ const texts = [];
   const o = offer(x[0], x[1], x[0] === 'M33' ? row({ [F.closedOn]: '2027-03-03' }) : row()); texts.push(o.ask || '', o.note || ''); o.options.forEach(p => texts.push(p.label, (p.use && p.use.label) || '')); });
 const bad = t => WORDS.BANNED.some(b => b.test(t)) || /\bM\d+\b|\b(AO|CS|CC) Date\b|—/.test(t);
 const few = (code, values, key) => FX.brief({ code, key: key || code, values }, TODAY);
-check('a line in few words: this year is left off, another year is said; a line with more to explain keeps its own words', [few('M34', { ccOn: '2026-07-31' }), few('M9', { exclusiveExpiresOn: '2025-09-20' }), few('M27', { exclusiveExpiresOn: '2027-01-01' }), few('M43', { de: '10021' }), few('M43', { de: '10021', disagree: ['10021', '10022'] }), few('M34', {}), few('M33', { closedOn: '2027-03-03' })],
-  ['Closing was due 31 Jul. Did it close?', 'Exclusive ended 20 Sep 2025', 'Exclusive ends 1 Jan 2027', 'No zip code. Elliman says 10021', null, null, null]);
+check('a line in few words: this year is left off, another year is said; a line with more to explain keeps its own words', [few('M34', { ccOn: '2026-07-31' }), few('M9', { exclusiveExpiresOn: '2025-09-20' }), few('M27', { exclusiveExpiresOn: '2027-01-01' }), few('M43', { de: '10021' }), few('M43', { de: '10021', disagree: ['10021', '10022'] }), few('M34', {}), few('M33', { closedOn: '2027-03-03' }), few('M15', { estListingOn: '2026-12-01' })],
+  ['Closing was due 31 Jul. Did it close?', 'Exclusive ended 20 Sep 2025', 'Exclusive ends 1 Jan 2027', 'No zip code. Elliman says 10021', null, null, null, 'Est. listing date was 1 Dec']);
 { const T = '2027-01-04', odd = (k, d) => FX.yearOdd(k, d, T);
   check('year: a day that can\'t be right is refused, and a real one is not', ['0027-01-05', '2206-01-05', '12027-01-05', '2027-02-30', '', '2009-12-31', '2026-12-28', '2027-01-05'].map(d => FX.yearWrong(d, T)),
     ['Check the year: 5 Jan 0027.', 'Check the year: 5 Jan 2206.', 'Pick a real day.', 'Pick a real day.', 'Pick a real day.', 'Check the year: 31 Dec 2009.', '', '']);
   check('year: last year\'s late December is never asked about in January', Object.keys(FX.FAR).filter(k => odd(k, '2026-12-20')), []);
   check('year: last year\'s January, typed from habit, is asked about for every date', Object.keys(FX.FAR).filter(k => !odd(k, '2026-01-05')), []);
-  check('year: a pitch: 60 days back and 180 ahead need no question', ['2026-11-05', '2026-11-04', '2027-07-03', '2027-07-04'].map(d => odd('pitchOn', d)), [false, true, false, true]);
+  check('year: a pitch: 60 days back and 180 ahead need no question', ['2026-11-05', '2026-11-04', '2027-07-03', '2027-07-04'].map(d => odd('pitchedOn', d)), [false, true, false, true]);
+  check('year: est. listing: 60 days back and 366 ahead', ['2026-11-05', '2026-11-04', '2028-01-05', '2028-01-06'].map(d => odd('estListingOn', d)), [false, true, false, true]);
+  check('year: the three board dates: 180 days back and 60 ahead', ['boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'].map(k => ['2026-07-08', '2026-07-07', '2027-03-05', '2027-03-06'].map(d => odd(k, d))), Array(3).fill([false, true, false, true]));
   check('year: an exclusive of one year needs no question, two years does', [odd('exclusiveExpiresOn', '2028-01-04'), odd('exclusiveExpiresOn', '2029-01-04')], [false, true]);
   check('year: every date that can be changed has its limits, and a zip has none', [FX.DATES.filter(k => !FX.FAR[k]), odd('zip', '2020-01-01')], [[], false]);
   check('year: the question says each day with its year', FX.yearAsk([['Pitch date', '2026-01-05'], ['Closed', '2025-03-02']]), 'Is the year right? Pitch date: 5 Jan 2026. Closed: 2 Mar 2025.'); }

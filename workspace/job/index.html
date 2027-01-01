@@ -191,6 +191,8 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .da-sheet .sa-h:focus{outline:none}
 .da-sheet .sa-note{margin:0 0 14px}
 .da-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px 20px}
+.da-more{margin-top:8px}
+.da-more > summary{cursor:pointer;padding:14px 0;font:600 13.5px/1.2 var(--sans-body);color:var(--ink)}
 .da-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .da-f label{font:600 13.5px/1.2 var(--sans-body);color:var(--ink)}
 .da-f .inp{width:100%;height:44px;font-size:16px}
@@ -206,6 +208,14 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
   .da-sheet .sa-yn{flex-direction:column}
   .da-sheet .sa-yn .b{width:100%}
 }
+/* "Fix the address" (address-ask.js), under the name: the dates form's link, line and sheet, with two boxes and what the press does */
+#addrControl:empty,#addrLineHost:empty{display:none}
+.ad .sa-trig{margin:2px 0 0}
+.ad .sa-line{margin-top:6px}
+.ad-sheet .da-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+.ad-say p{margin:10px 0 0;font-size:13.5px;line-height:1.45;color:var(--ink-soft);overflow-wrap:anywhere}
+.ad-say b{font-weight:600;color:var(--ink)}
+@media (max-width:640px){ .ad-sheet .da-grid{grid-template-columns:minmax(0,1fr)} }
 @media (prefers-reduced-motion:reduce){ .sa-chev{transition:none} }
 .log{list-style:none;margin:0;padding:0}
 .log li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:14px}
@@ -582,6 +592,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/stage-moves.js"></script>
 <script src="../../assets/js/asana-fix.js"></script>
+<script src="../../assets/js/address-fix.js"></script>
 <script src="../../assets/js/errors-fix.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/fold.js"></script>
@@ -591,6 +602,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/job-page/stage-ask.js"></script>
 <script src="../../assets/js/job-page/ask-card.js"></script>
 <script src="../../assets/js/job-page/dates-ask.js"></script>
+<script src="../../assets/js/job-page/address-ask.js"></script>
 <script src="../../assets/js/deal-sheet.js"></script>
 <script src="../../assets/js/job-page/deal-link.js"></script>
 <script src="../../assets/js/job-page/also-rent.js"></script>
@@ -1379,7 +1391,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     document.body.classList.toggle('over', (phoned || onPhone) && !!pic); paintTurn();
     var half = JP.askCard && JP.askCard.take();
     page('<div class="hd' + (across ? ' has-wide' : pic ? ' has-ph' : '') + '">' + pic + '<div class="hd-t"><div class="hd-top"><div><h1><span data-name>' + esc(j.name) + '</span> ' + stage + '</h1>' +
-      (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + '</div>' + (phoned ? '' : agents) + (building && !onPhone ? acts : '') + '</div>' +
+      (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + JP.addressAsk.html(c) + '</div>' + (phoned ? '' : agents) + (building && !onPhone ? acts : '') + '</div>' +
       (kind === 'listing' && !building ? figures() : '') + (el ? '<p class="jh-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</p>' : '') + (kind === 'listing' ? '<p class="jh-now" id="nowLine"' + (now ? '' : ' hidden') + '>' + esc(now) + '</p>' : '') +
       (building && !onPhone ? '' : acts) + '<p class="soft" id="actMsg" role="status">' + JP.kit.askedHtml(c) + '</p></div></div>' +
       (kind === 'dev' || phoned ? '' : JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c))) +
@@ -1429,6 +1441,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
     if ($('stageAskHost')) JP.stageAsk.wire(c);
     JP.datesAsk.wire(c);
+    JP.addressAsk.wire(c);
     if ($('dealSheetHost') || $('pastDealHost')) JP.dealSheet.wire(c);
     if ($('alsoRentHost')) JP.alsoRent.wire($('alsoRentHost'), Object.assign({}, c, { paintNow: paintNow }));
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none

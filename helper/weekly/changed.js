@@ -28,7 +28,8 @@ function day(d, today) {
 /* the dates worth a line. Not here: when a pitch or an exclusive began, and what a stage move already says */
 const NAME = { estListingOn: 'Expected to list', listedOn: 'Listing date', exclusiveExpiresOn: 'Exclusive now ends', ccOn: 'Contract closing', contractOn: 'Contract signed',
   boardPackageOn: 'Board package', boardInterviewOn: 'Board interview', boardApprovedOn: 'Board approval' };
-const GONE = { estListingOn: 'Expected listing date taken out', exclusiveExpiresOn: 'Exclusive\'s end date taken out', ccOn: 'Contract closing date taken out' };
+const GONE = { estListingOn: 'Expected listing date taken out', exclusiveExpiresOn: 'Exclusive\'s end date taken out', ccOn: 'Contract closing date taken out',
+  boardPackageOn: 'Board package date taken out', boardInterviewOn: 'Board interview date taken out', boardApprovedOn: 'Board approval date taken out' };
 
 function dates(rows, milestones, today) {
   const first = {}, now = milestones || {};

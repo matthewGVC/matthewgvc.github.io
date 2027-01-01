@@ -4016,6 +4016,7 @@ function part(n) {
         [await no('switched off'), await no('busy'), await no('too many'), await no('not from this stage'), await no('not allowed'), await no('relation "asana_writes" exploded at line 7')].map(x => x[0]),
         ['This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.', 'Asana is being updated for this listing right now. Try again in a few minutes.', 'That is ten changes in an hour. Try again later, or change it in Asana.',
           'This listing has moved on since the page loaded. Reload the page.', 'Only the owner, admins and ops managers can change this.', 'The change did not go through. Try again.']);
+      check('stage ask: a dates or address change on its way is named', [(await no('busy with the fix'))[0], (await no('busy with the name'))[0]], ['dates', 'address'].map(w => 'A change to this listing\'s ' + w + ' is on its way to Asana. Try again in a few minutes.'));
       check('stage ask: a refusal is announced, the popover is taken away and the focus goes back to the trigger', (await no('busy')).slice(1), [0, 'alert', false, 'stageAskBtn']);
     }
 
@@ -4607,9 +4608,13 @@ function part(n) {
       await p.evaluate(() => document.getElementById('dealDates').getBoundingClientRect().bottom <= document.getElementById('datesBtn').getBoundingClientRect().top + 1)], ['Change the dates', false, ['dialog', 'false'], 0, true]);
     await shot(p, 'dates-1280-closed');
     await p.click('#datesBtn');
-    check('dates: the form: its title, the line, the six dates with what Asana holds, Save off, focus on the title', [await isOpen(p), await text(p, '#datesH'), await text(p, '#datesForm .sa-note'),
+    check('dates: on an Active listing the boxes in sight are the exclusive\'s, the offer and any date Asana holds; the rest are behind "More dates", shut',
+      [await p.$$eval('#datesForm > .da-grid input', e => e.map(i => i.dataset.key)), await p.$$eval('#datesMore input', e => e.map(i => i.dataset.key)), await p.$eval('#datesMore', d => [d.open, d.querySelector('summary').textContent])],
+      [['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn', 'contractOn'], ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn', 'ccOn', 'closedOn'], [false, 'More dates']]);
+    check('dates: "More dates" is at least 44 px tall', await p.$eval('#datesMore summary', e => e.getBoundingClientRect().height >= 43.5), true);
+    check('dates: the form: its title, the line, the dates with what Asana holds, Save off, focus on the title', [await isOpen(p), await text(p, '#datesH'), await text(p, '#datesForm .sa-note'),
       await p.$$eval('#datesForm .da-f', f => f.map(x => [x.querySelector('label').textContent, x.querySelector('input').value])), await p.$eval('#datesSave', b => [b.textContent, b.disabled]), await focusId(p)],
-      [true, 'Change the dates', 'Saved in Asana, on this listing\'s task.', [['Exclusive starts', '2026-06-01'], ['Exclusive ends', '2027-06-01'], ['Offer accepted', ''], ['Contract signed', '2026-11-20'], ['Contract closing', ''], ['Closed', '']],
+      [true, 'Change the dates', 'Saved in Asana, on this listing\'s task.', [['Exclusive starts', '2026-06-01'], ['Exclusive ends', '2027-06-01'], ['Listed', ''], ['Offer accepted', ''], ['Contract signed', '2026-11-20'], ['Pitch', ''], ['Est. listing', ''], ['Board package', ''], ['Board interview', ''], ['Board approved', ''], ['Contract closing', ''], ['Closed', '']],
         ['Save to Asana', true], 'datesH']);
     check('dates: the two hints, tied to their boxes', await p.evaluate(() => ['ccOn', 'closedOn'].map(k => document.getElementById(document.getElementById('da-' + k).getAttribute('aria-describedby')).textContent)), ['The day you expect to close.', 'Only once it has closed.']);
     check('dates: the open form covers no other control and nothing runs past the card', await p.evaluate(() => { const d = document.getElementById('datesSheet').getBoundingClientRect(), c = document.getElementById('stagesCard').getBoundingClientRect();
@@ -4618,7 +4623,7 @@ function part(n) {
     await shot(p, 'dates-1280-form');
     await p.keyboard.press('Escape');
     check('dates: Escape closes it, sends nothing, and the focus is back on the link', [await isOpen(p), await focusId(p), t.fixes.length], [false, 'datesBtn', 0]);
-    await p.click('#datesBtn');
+    await p.click('#datesBtn'); await p.click('#datesMore summary');
     await p.fill('#da-closedOn', '2031-01-05');
     check('dates: Save comes on when something differs', await p.$eval('#datesSave', b => b.disabled), false);
     await p.click('#datesSave');
@@ -4731,16 +4736,34 @@ function part(n) {
     check('dates: ten minutes on, it says so and links to Asana', [await text(p, '#datesLine'), await p.$eval('#datesLine a', a => a.textContent)], ['Asana\'s new date has not reached this page yet. Look at it in Asana.', 'Look at it in Asana']);
     await t.ctx.close();
 
+    /* "More dates" opens by itself for a date inside it */
+    { const open = x => x.page.$eval('#datesMore', d => d.open);
+      let y = await see(); await y.page.click('#datesBtn'); await y.page.click('#datesMore summary'); await y.page.evaluate(() => GVC_JP.reload()); await y.page.waitForTimeout(900);
+      check('dates: "More dates" opened by hand stays open when the page draws itself again', await open(y), true);
+      await y.page.click('#datesCancel'); await y.page.click('#datesBtn');
+      check('dates: ...and is shut again after Cancel', await open(y), false); await y.ctx.close();
+      let x = await see({ writes: [wr('failed', { boardApprovedOn: { from: null, to: '2027-03-01' } }, { error: FX.SAY.busy })] }); await x.page.click('#datesAct'); await x.page.waitForSelector('#datesSheet[open]');
+      check('dates: "More dates" opens by itself for a date in it that was asked for', [await open(x), await x.page.$eval('#da-boardApprovedOn', i => i.closest('.da-f').querySelector('small').textContent)], [true, 'You asked for 1 Mar 2027. Use it']); await x.ctx.close();
+      x = await see({ writes: [wr('done', { closedOn: { from: '2026-11-30', to: null } })] }); await x.page.click('#datesBtn');
+      check('dates: ...and for one just cleared', await open(x), true); await x.ctx.close();
+      x = await see(); await x.page.click('#datesBtn'); await x.page.click('#datesMore summary'); await x.page.fill('#da-estListingOn', '2027-03-01'); await x.page.click('#datesMore summary');
+      await x.page.evaluate(() => GVC_JP.reload()); await x.page.waitForTimeout(900);
+      check('dates: ...and for one typed, when the page draws itself again', await open(x), true); await x.ctx.close();
+      x = await see(); await x.page.click('#datesBtn'); await x.page.click('#datesMore summary'); await x.page.fill('#da-estListingOn', '2009-03-01'); await x.page.click('#datesMore summary'); await x.page.click('#datesSave');
+      check('dates: a refusal about a date behind a shut "More dates" opens it', [await open(x), /Est\. listing/.test(await x.page.$eval('#datesErr', e => e.textContent))], [true, true]); await x.ctx.close();
+      x = await see({ days: {}, asana: { fields: fieldsOf({}), kept: { dates: { boardApprovedOn: '2027-02-02', estListingOn: '2027-02-02' } } } }); await x.page.click('#datesBtn');
+      check('dates: no "An earlier task had" for the pitch, est. listing or board dates', await x.page.$$eval('#datesForm [data-use-date]', b => b.length), 0); await x.ctx.close(); }
+
     /* words: none yet, a rental, a kept date */
     t = await see({ days: {}, asana: { fields: fieldsOf({}), kept: { dates: { ccOn: '2027-02-02' } } } }); p = t.page;
     check('dates: none yet: Add the dates', await text(p, '#datesBtn'), 'Add the dates');
     await p.click('#datesBtn');
     check('dates: a date kept from an earlier task is a hint and the box is empty', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('[data-for="ccOn"]', b => b.parentElement.textContent)], ['', 'An earlier task had 2 Feb 2027. Use it']);
-    await p.click('[data-for="ccOn"]');
+    await p.click('#datesMore summary'); await p.click('[data-for="ccOn"]');
     check('dates: Use it fills the box and Save comes on', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('#datesSave', b => b.disabled)], ['2027-02-02', false]);
     await t.ctx.close();
     t = await see({ prop: { kind: 'rental' } }); await t.page.click('#datesBtn');
-    check('dates: a rental\'s words, and no Contract closing', [await t.page.$$eval('#datesForm label', l => l.map(x => x.textContent)), await text(t.page, '#dah-closedOn')], [['Exclusive starts', 'Exclusive ends', 'Application accepted', 'Lease signed', 'Closed'], 'Only once the lease has started.']);
+    check('dates: a rental\'s words, and no Contract closing', [await t.page.$$eval('#datesForm label', l => l.map(x => x.textContent)), await text(t.page, '#dah-closedOn')], [['Exclusive starts', 'Exclusive ends', 'Listed', 'Application accepted', 'Lease signed', 'Pitch', 'Est. listing', 'Board package', 'Board interview', 'Board approved', 'Closed'], 'Only once the lease has started.']);
     await t.ctx.close();
 
     /* who, and when it is off */
@@ -4791,10 +4814,43 @@ function part(n) {
           const late = h => { const d = document.createElement('div'); d.style.height = h + 'px'; document.querySelector('main').prepend(d); return new Promise(r => setTimeout(r, 200)); };
           await new Promise(r => setTimeout(r, 100)); await late(900);
           const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
-    // the Listed date is not one of the form's boxes: the form says where it is changed
-    { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
-    { const x = await see({ prop: { stage: 'Pitch', milestones: { pitchedOn: { on: '2026-12-15' } } } }); await x.page.click('#datesBtn');
-      check('dates: on a pitch the form says where the pitch date is changed, and has no box for a deal it doesn\'t have yet', [await text(x.page, '#datesPitch'), await x.page.$$eval('#datesForm input[data-key]', e => e.map(i => i.dataset.key))], ['The pitch date: change its Pitch field in Asana.', ['exclusiveOn', 'exclusiveExpiresOn']]); await x.ctx.close(); }
+    // the Listed date (0086): a box in sight from Active on, and asked about before it is sent, in the market's own words
+    { const was = FX.nyDay(real - 30 * 864e5), now = FX.nyDay(real - 10 * 864e5), far = FX.nyDay(real - 300 * 864e5), days = Object.assign({ listedOn: was }, DAY);
+      let x = await see({ days }); let q = x.page; await q.click('#datesBtn');
+      check('listed: a box in sight with what Asana holds, and no note sending you to Asana', [await q.$$eval('#datesForm > .da-grid #da-listedOn', e => e.map(i => i.value)), await has(q, '#datesListed')], [[was], 0]);
+      await q.fill('#da-listedOn', ''); await q.click('#datesSave');
+      check('listed: never cleared, said in the form, nothing sent', [await text(q, '#datesErr'), await q.$eval('#datesForm', f => f.hidden), x.fixes.length], ['Listed can be changed but not cleared.', false, 0]);
+      await q.fill('#da-listedOn', now); await q.click('#datesSave');
+      check('listed: asks before anything is sent', [await text(q, '#datesSureText'), await text(q, '#datesYes'), await focusId(q), x.fixes.length], ['Save the new Listed date? Asana may add a Just Listed step. The person on it and anyone following the task may get an email.', 'Yes, save it', 'datesSureText', 0]);
+      await q.click('#datesBack');
+      check('listed: Back returns to what was typed', [await q.$eval('#datesForm', f => f.hidden), await q.$eval('#da-listedOn', i => i.value), x.fixes.length], [false, now, 0]);
+      await q.click('#datesSave'); await q.waitForTimeout(700); await q.click('#datesYes'); await q.waitForSelector('#datesLine');
+      check('listed: yes sends the one change, with what the person saw', x.fixes, [{ p_id: 'p1', p_set: { listedOn: { from: was, to: now } } }]);
+      await x.ctx.close();
+
+      x = await see({ days }); q = x.page; await q.click('#datesBtn'); await q.fill('#da-contractOn', ''); await q.fill('#da-listedOn', far); await q.click('#datesSave'); await q.dblclick('#datesYes');
+      const first = await text(q, '#datesSureText'); await q.waitForTimeout(700); await q.dblclick('#datesYes');
+      const second = await text(q, '#datesSureText');
+      check('listed: with a clearing and a year that may be a slip, three questions, and a double press answers only one', [first, second.indexOf('Save the new Listed date?'), x.fixes.length], ['Is the year right? Listed: ' + FX.words(far) + '.', 0, 0]);
+      await q.waitForTimeout(700); await q.click('#datesYes'); await q.waitForSelector('#datesLine');
+      check('listed: ...then it is sent once', x.fixes.length, 1);
+      await x.ctx.close();
+
+      if (process.env.SHOTS) for (const w of [390, 1280]) { const y = await see({ days }, { width: w, height: 900 }); await y.page.setViewportSize({ width: w, height: 900 }); await y.page.waitForTimeout(400); await y.page.evaluate(() => document.getElementById('datesBtn').click()); await y.page.fill('#da-listedOn', now); await y.page.evaluate(() => document.getElementById('datesSave').click());
+        await y.page.screenshot({ path: require('path').join(process.env.SHOTS, 'listed-ask-' + w + '.png') }); await y.ctx.close(); }
+      const words = async (market, type) => {
+        const y = await see({ days, sw: { detail: 'on:NYC,NJ,FL' }, prop: { market }, asana: { fields: Object.assign(fieldsOf(days), type ? { 'ℹ️ Property Type': type } : {}) } });
+        await y.page.click('#datesBtn'); await y.page.fill('#da-listedOn', now); await y.page.click('#datesSave'); const w = await text(y.page, '#datesSureText'); await y.ctx.close(); return w; };
+      check('listed: New Jersey, Florida and a New York new development each say their own', [await words('NJ'), await words('FL'), await words('NYC', '🏗️ New Development')], [
+        'Save the new Listed date? Asana may add 2 Just Listed steps. The people on them and anyone following the task may get an email.',
+        'Save the new Listed date? Asana may add steps. The people on them and anyone following the task may get an email.',
+        'Save the new Listed date? Anyone following the task may get an email.']);
+      const boxAt = async (stage, d) => { const y = await see({ days: d, prop: { stage } }); await y.page.click('#datesBtn'); const n = [await has(y.page, '#datesForm > .da-grid #da-listedOn'), await has(y.page, '#da-listedOn')]; await y.ctx.close(); return n; };
+      check('listed: no box on a listing in prep, unless Asana holds a date', [await boxAt('Prep', DAY), await boxAt('Prep', days)], [[0, 0], [1, 1]]);
+    }
+    { const x = await see({ days: { pitchedOn: '2026-12-15' }, asana: { fields: fieldsOf({ pitchedOn: '2026-12-15' }) }, prop: { stage: 'Pitch', milestones: { pitchedOn: { on: '2026-12-15' } } } }); await x.page.click('#datesBtn');
+      check('dates: on a pitch: Pitch and Est. listing in sight, the exclusive\'s two behind "More dates", no deal dates, and no note about Asana\'s field', [await x.page.$('#datesPitch'), await x.page.$$eval('#datesForm > .da-grid input', e => e.map(i => i.dataset.key)), await x.page.$$eval('#datesMore input', e => e.map(i => i.dataset.key))],
+        [null, ['pitchedOn', 'estListingOn'], ['exclusiveOn', 'exclusiveExpiresOn']]); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email
     { const x = await see({ who: AGENT }); check('stages: an agent is told whom to ask when the deal has moved on', [await text(x.page, '#moveOnAsk'), await has(x.page, '#moveOn')], ['Moved on? Tell Matt or an ops manager.', 0]);
       await x.page.evaluate(() => { const a = document.getElementById('askMatt'); a.addEventListener('click', e => e.preventDefault()); a.click(); });
@@ -4814,7 +4870,7 @@ function part(n) {
     check('dates: phone: the link is 44 px to tap', await p.$eval('#datesBtn', b => b.getBoundingClientRect().height >= 44), true);
     await p.click('#datesBtn');
     check('dates: phone: a modal sheet at the foot, one date a row, 44 px boxes at 16 px type, Save and Cancel full width and in view, nothing sideways', await p.evaluate(() => {
-      const d = document.getElementById('datesSheet'), r = d.getBoundingClientRect(), ins = [...d.querySelectorAll('input')], b = [...d.querySelectorAll('.da-foot button')].map(x => x.getBoundingClientRect());
+      const d = document.getElementById('datesSheet'); d.querySelector('#datesMore').open = true; const r = d.getBoundingClientRect(), ins = [...d.querySelectorAll('input')], b = [...d.querySelectorAll('.da-foot button')].map(x => x.getBoundingClientRect());
       return [d.matches(':modal'), Math.abs(r.bottom - innerHeight) <= 1, new Set(ins.map(i => Math.round(i.getBoundingClientRect().left))).size, ins.every(i => i.getBoundingClientRect().height >= 44 && parseFloat(getComputedStyle(i).fontSize) >= 16),
         b.every(x => x.width >= r.width - 40 && x.height >= 44 && x.bottom <= innerHeight), d.scrollWidth <= d.clientWidth && document.documentElement.scrollWidth <= innerWidth]; }), [true, true, 1, true, true, true]);
     if (process.env.SHOTS) await p.screenshot({ path: require('path').join(process.env.SHOTS, 'dates-390-form.png') });
@@ -5516,6 +5572,11 @@ function part(n) {
       await p.click('#stageYes'); await p.waitForSelector('#stageLine');
       check('forward: a blank or a coming day is refused in place, Use it fills it, the arrows stay in the box, and Yes sends the day with the one the person saw', [first, blank, ahead, used, kept, x.asks, x.errors], ['stageConfirmText', ['Pick the day it happened.', 'stageDay', 0], ['That day hasn\'t come yet. Change the stage once it has happened.', 0], day(400), 'stageDay', [{ p_id: 'p1', p_move: 'offer-in', p_on: day(5), p_from: day(400) }], []]);
       check('forward: while it is on its way there is no control and no link to Asana', [await n(p, '#stageAskBtn'), await shown(p, '#moveOn'), /^Avery said an offer was accepted at .* Asana is updating\.$/.test(await text(p, '#stageLine')), await focusId(p)], [0, false, true, 'stageLine']); await x.ctx.close(); }
+
+    for (const [stage, move, key, waits] of [['Prep', 'go-active', 'listedOn', true], ['Prep', 'go-active', 'listedOn'], ['Live', 'offer-in', 'acceptedOfferOn'], ['Accepted offer', 'signed', 'contractOn'], ['In contract', 'closed-open', 'closedOn']]) {
+      const x = await go({ stage, dates: { [key]: day(9) }, writes: [{ id: 'f1', property_id: 'p1', field: 'fix', asana_field: 'fix', value: { [key]: { from: day(9), to: day(6) } }, asked_by: 'Owner Sample', status: waits ? 'waiting' : 'done', error: null, seen: null, asked_at: iso(Date.now() - 90e3), done_at: waits ? null : iso(Date.now() - 60e3) }] }), p = x.page;
+      await pick(p, move); await p.fill('#stageDay', day(2)); const hint = await text(p, '#stageDayHint'); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('forward: ' + move + ' right after our own change of its date' + (waits ? ', still on its way: compares with what Asana holds' : ' compares with the new date, not the one before'), [hint.includes(FX.words(day(waits ? 9 : 6))), x.asks.map(a => [a.p_move, a.p_on, a.p_from]), x.errors], [true, [[move, day(2), day(waits ? 9 : 6)]], []]); await x.ctx.close(); }
 
     { const x = await go({ stage: 'Live' }), p = x.page; await pick(p, 'offer-in'); const yes = await text(p, '#stageYes');
       await p.fill('#stageDay', day(364)); await p.dblclick('#stageYes'); const asked = [await text(p, '#stageDayMsg'), await text(p, '#stageYes'), x.asks.length];

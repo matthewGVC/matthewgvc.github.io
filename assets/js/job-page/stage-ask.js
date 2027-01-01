@@ -360,9 +360,10 @@
     var has = heldDay(ctx, SM().dateOf(move, ctx.row)), signed = heldDay(ctx, SM().MOVE_DATES.contractOn);
     return SM().of(move).date === 'closedOn' && has && signed && has >= signed && has <= today() ? has : today();
   }
-  /* a deal on a home that is for sale and for rent at once: which of the two is it */
+  /* a deal on a home that is for sale and for rent at once (Asana says both, or Elliman has its rental open): which of the two is it */
   function bothHtml(ctx, move) {
-    return ['go-active', 'finished'].indexOf(move) !== -1 || saleRent(ctx.row) === 'For Rent' || !JP.alsoRent || !JP.alsoRent.open(ctx) ? '' :
+    var says = saleRent(ctx.row), both = ctx.row.kind !== 'rental' && /sale/i.test(says) && /rent/i.test(says);
+    return ['go-active', 'finished'].indexOf(move) !== -1 || says === 'For Rent' || !(both || (JP.alsoRent && JP.alsoRent.open(ctx))) ? '' :
       '<p class="sa-note" id="stageBoth">' + ctx.esc(BOTH) + asanaLink(ctx, 'set Sale/Rent to For Rent in Asana') + ' first.</p>';
   }
   function dayChanges(ctx, move) { var name = SM().dateOf(move, ctx.row); return !!name && st.day !== heldDay(ctx, name); }
@@ -381,7 +382,10 @@
   /* why the day in the box can't be sent, or '' */
   function dayWrong(ctx, move) {
     if (!SM().dateOf(move, ctx.row)) return '';
-    return !global.GVC_ASANA_FIX.realDay(st.day) || st.day < '2010-01-01' ? 'Pick the day it happened.' : st.day > today() ? 'That day hasn\'t come yet. Change the stage once it has happened.' : '';
+    if (!global.GVC_ASANA_FIX.realDay(st.day) || st.day < '2010-01-01') return 'Pick the day it happened.';
+    if (st.day > today()) return 'That day hasn\'t come yet. Change the stage once it has happened.';
+    var signed = SM().of(move).date === 'closedOn' && heldDay(ctx, SM().MOVE_DATES.contractOn);
+    return signed && st.day < signed ? 'Asana has the contract signed on ' + dayOf(signed) + ', after that day. Check both dates.' : '';
   }
 
   /* R11b, the Exclusive Date blank: what to do about it first, then the way on (the desktop app reads the task itself, so the date may just have been filled in) */
@@ -704,7 +708,7 @@
        the same load only wires (the page drew the trigger closed, so anything that was open is gone) */
     wire: function (ctx) {
       if (!$('stageAskHost')) return;
-      if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.grew = null; moveLink(ctx); bind(ctx); follow(ctx); } return; }
+      if (ctx.row && st.row === ctx.row) { if (st.read) { st.open = false; st.asking = null; st.off = false; st.grew = null; moveLink(ctx); bind(ctx); follow(ctx); } return; }
       stop();
       st = fresh(ctx.row);
       // the line is for everyone who opens the listing, and the switch is only asked about where the control could be drawn

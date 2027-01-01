@@ -5378,6 +5378,14 @@ function part(n) {
       check('forward: refused as changed: it says to reload and look again', await text(x.page, '#stageMsg'), 'Asana has changed since this page loaded. Reload the page and look again.'); await x.ctx.close(); }
 
     /* --- for sale and for rent, View as, and the phone --- */
+    { const f = { 'Sale/Rent': 'For Sale or Rent' }, x = await go({ stage: 'Live', fields: f }), y = await go({ stage: 'Live', fields: f, rent: true }); await pick(x.page, 'offer-in'); await pick(y.page, 'offer-in');
+      check('forward: the same when only Asana says it is for sale and for rent; not on a listing already kept as the rental', [await n(x.page, '#stageBoth'), await n(y.page, '#stageBoth')], [1, 0]); await x.ctx.close(); await y.ctx.close(); }
+    { const x = await go({ stage: 'In contract', dates: { contractOn: day(20) } }), p = x.page; await pick(p, 'closed-done'); await p.fill('#stageDay', day(21)); await p.click('#stageYes');
+      const early = [await text(p, '#stageDayMsg'), x.asks.length]; await p.fill('#stageDay', day(20)); await p.click('#stageYes'); await p.waitForSelector('#stageLine');
+      check('forward: a closing before its contract is asked about in place, and nothing is sent; the contract\'s own day goes', [early, x.asks.map(a => a.p_on)], [['Asana has the contract signed on ' + FX.words(day(20)) + ', after that day. Check both dates.', 0], [day(20)]]); await x.ctx.close(); }
+    { const x = await go({ stage: 'Live' }), p = x.page, all = async () => { await p.click('#stageAskBtn'); return (await rows(p)).map(q => q[0]); }; const first = await all(); await p.keyboard.press('Escape');
+      await p.evaluate(() => { GVC_JP.stageAsk.ended(); }); const few = (await rows(p)).map(q => q[0]); await p.evaluate(() => window.GVC_JP.redraw && window.GVC_JP.redraw()); const after = (await n(p, '#stageAskMenu')) ? null : await all();
+      check('forward: a page drawn again while "No, it ended" is open: the next press has every move', [first.length > few.length, few.includes('offer-in'), after], [true, false, first]); await x.ctx.close(); }
     { const x = await go({ stage: 'Live', also: true }), y = await go({ stage: 'Live' }); await pick(x.page, 'offer-in'); await pick(y.page, 'offer-in');
       check('forward: a home that is for rent too says what to do first, with its task\'s link; any other doesn\'t', [await text(x.page, '#stageBoth'), await x.page.$eval('#stageBoth a', a => a.href), await n(y.page, '#stageBoth')], ['It\'s for sale and for rent. If this is the rental, set Sale/Rent to For Rent in Asana first.', PERMA, 0]); await x.ctx.close(); await y.ctx.close(); }
     { const x = await go({ stage: 'Live', prop: { match: { list: [{ code: 'M9', key: 'M9', text: 'The exclusive has ended.', values: { exclusiveExpiresOn: day(5) } }], dismissed: {} } }, sw: [S('stage-write', 'on+back'), S('stage-forward', 'on:NYC'), S(FX.KIND, 'on:NYC')] }), p = x.page;

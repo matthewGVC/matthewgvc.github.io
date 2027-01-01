@@ -240,6 +240,7 @@ check('checklist step shape', blocks[0].steps[0], { name: 'Create New Folder in 
 check('ambiguous step joins the block before it', blocks[2].steps[1].name, 'Update ReSource & SE');
 check('a shared step seen again starts the next block', blocks[3].steps[0].name, 'Update ReSource & SE');
 check('empty checklist', M.checklistOf([]), []);
+check('a step says whose it is by account: an id, null for nobody, and no key when the read did not say', M.checklistOf([sub('A', false, { assigneeGid: '7' }), sub('B', false, { assigneeGid: null }), sub('C')])[0].steps.map(s => ['whoGid' in s, s.whoGid]), [[true, '7'], [true, null], [false, undefined]]);
 
 /* ---------- devHints (D64, D66, D67) on the synthetic 🚧 project ---------- */
 const DEV = '1210736852899934';

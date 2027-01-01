@@ -217,6 +217,7 @@ function snapshotOf(t, prev, at) {
     statusSince: stage ? GM.statusSince(t.history, stage, f['Sale/Rent']) : null,
     checklist: t.subtasks ? MAP.checklistOf(t.subtasks) : ((prev && prev.checklist) || [])
   };
+  if ('assigneeGid' in t) out.assigneeGid = t.assigneeGid;   // who has it; left out when the read didn't say
   const why = prev && prev.offWhy, whyAt = prev && prev.offWhyAt;
   if (typeof why === 'string' && why && typeof whyAt === 'string' && whyAt) {
     const sec = t.section ? MAP.norm(t.section) : '';
@@ -261,7 +262,8 @@ function keptOf(p, t, homes) {
   Object.keys(ms).forEach(k => { if (ms[k] && ms[k].on) dates[k] = ms[k].on; });
   if (Object.keys(dates).length) kept.dates = dates;
   if (agents.length) kept.agents = agents.slice();
-  if (list.length) kept.checklist = clone(list);
+  // another task's steps: without their ids they can't be given to somebody from the listing's page (0089)
+  if (list.length) kept.checklist = list.map(b => Object.assign({}, b, { steps: (b.steps || []).map(s => { const c = Object.assign({}, s); delete c.gid; delete c.whoGid; return c; }) }));
   return kept;
 }
 /* settleKept: Asana's own value wins and the kept one goes for good. A date is Asana's when its own field is filled (a Listing Date

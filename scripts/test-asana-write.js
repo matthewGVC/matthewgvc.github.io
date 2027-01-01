@@ -700,6 +700,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('markets: New Jersey may be on while New York is off, and a value that is no object is off', [sw(F(null, T1)).on, AW.stageFor(sw(F(null, T1)), 'NJ'), AW.stageFor(sw(F(null, T1)), 'NYC'), AW.stageFor(sw(F(null, T1)), 'FL'), AW.stageFor(sw('{"markets":{"NJ":true}}'), 'NJ'), AW.stageFor(sw('{"markets":{"NJ":{"on":true}'), 'NJ'), AW.stageFor(null, 'NJ')],
         [false, { on: true, back: false }].concat(Array(5).fill({ on: false, back: false })));
       check('pipeline: released by exactly true, and by nothing else', [sw('{"pipeline":true}').pipeline, sw('{"pipeline":"true"}').pipeline, 'pipeline' in sw(ON), sw('{"pipeline":true}').on], [true, false, false, false]);
+      check('queue: who has a task and a comment are each read only while their own switch is on', [[{ on: true }, null], [null, { on: true }], [null, null], [{ on: false }, { on: false }]].map(([a, c]) => { const q = AW.queueFilter(null, null, null, null, null, a, c); return [/assign/.test(q), /comment/.test(q)]; }), [[true, false], [false, true], [false, false], [false, false]]);
+      check('queue: neither is a workspace key, so a restart never puts one back to waiting', AW.WORKSPACE_KEYS.filter(k => /assign|comment/.test(k)), []);
       check('queue: stage rows are read when any market is on', [ON, F(null, T1), F(null, null, T1), F(null, { on: false }), '{"pipeline":true}', undefined].map(j => /,stage\)$/.test(AW.queueFilter(sw(j)))), [true, true, true, false, false, false]);
       { // the 15-second look reads the same file: with New Jersey the only one on it finds a row
         const { asanaWritePoll } = require('../helper/runner.js');

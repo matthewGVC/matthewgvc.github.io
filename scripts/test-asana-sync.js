@@ -199,8 +199,14 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     ['NJ', { value: 'NJ', source: 'Asana', bySource: { Asana: 'NJ' } }]);
   const snap = P('9000000000023').asana || {};
   check('apply: the snapshot keeps both the status and the section stage (M14)', [P('9000000000023').stage, snap.status, snap.section, snap.stageFromStatus, snap.stageFromSection], ['Prep', 'In Prep to List', 'Active', 'Prep', 'Live']);
-  check('apply: the checklist is in the snapshot, names and ticks only', P('9000000000041').asana.checklist,
-    [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-09-20', who: 'Agent B' }, { name: 'Order Photos', done: false, doneOn: null, who: null }] }]);
+  check('apply: the checklist is in the snapshot, each step with its id', P('9000000000041').asana.checklist,
+    [{ block: 'prep', steps: [{ name: 'Create Show Sheet', done: true, doneOn: '2026-09-20', who: 'Agent B', gid: 's1' }, { name: 'Order Photos', done: false, doneOn: null, who: null, whoGid: null, gid: 's2' }] }]);
+  check('apply: whoever has a step is kept by account only where the read said (none for Agent B, who came with a name alone; null for nobody)', P('9000000000041').asana.checklist[0].steps.map(s => ['whoGid' in s, s.whoGid]), [[false, undefined], [true, null]]);
+  {
+    const { snapshotOf } = require('../helper/asana/apply.js'), t = { gid: '9', name: 'x', fields: {}, section: 'Active' };
+    const of = more => snapshotOf(Object.assign({}, t, more), { gid: '9', assigneeGid: '5' }, 0);
+    check('snapshot: who has the task, by account, null for nobody, and left out when the read did not say (never carried over)', [of({ assigneeGid: '7' }).assigneeGid, of({ assigneeGid: null }).assigneeGid, 'assigneeGid' in of({})], ['7', null, false]);
+  }
   check('apply: the pitch is a pitches row', [db.T.pitches.length, db.T.pitches[0] && db.T.pitches[0].asana_gid, db.T.pitches[0] && db.T.pitches[0].outcome, db.T.pitches[0] && db.T.pitches[0].pitched_on, db.T.pitches[0] && db.T.pitches[0].market],
     [1, '9000000000901', 'open', '2026-09-10', 'NJ']);
   const cache = gid => db.T.asana_tasks.find(t => t.gid === gid) || {};

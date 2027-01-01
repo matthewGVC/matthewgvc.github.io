@@ -17,6 +17,7 @@
    it reads Jonathan's ND Pipeline project and keeps its own run day in the helper's home (pipeline-run.json).
    The closings job (once a day at 4:45; stage R5, helper/deals/closings.js) exists with the token too: it rebuilds the track record from
    what is already in the database, asks nothing of Asana, and keeps its own run day in the helper's home (closings-run.json).
+   The accounts job (once a day at 3:20) keeps the team's Asana accounts while assigning or comments are on (talk-write.js).
    The calendar job (once an hour; stage 10) exists only once
    google-calendar.json exists (calendar/sign-in.js); without the Anthropic key it aborts. It runs inside the tick
    like the others and stops starting new work after 60 seconds, so it holds up the Asana jobs for a minute an hour at most.
@@ -92,7 +93,7 @@ function createRunner(o) {
       if (o.onTick) { try { o.onTick(); } catch (e) { /* the usage count never stops the jobs */ } }
       if (o.beat) await o.beat(JSON.parse(JSON.stringify(results)), Object.keys(o.jobs));   // heartbeat.js: never throws
       const withAsana = !!(o.jobs.asana || o.jobs.asanaFull || o.jobs.people || o.jobs.asanaWrite || o.jobs.asanaEvents);
-      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, site: !!o.jobs.site, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, factsBackup: true })) {
+      for (const k of due(at, last, { asana: withAsana, budget: !!o.jobs.budget, driveFollow: !!o.jobs.driveFollow, calendar: !!o.jobs.calendar, leads: !!o.jobs.leads, pipeline: !!o.jobs.pipeline, closings: !!o.jobs.closings, newsletter: !!o.jobs.newsletter, site: !!o.jobs.site, weekly: !!o.jobs.weekly, teamWeekly: !!o.jobs.teamWeekly, accounts: !!o.jobs.accounts, factsBackup: true })) {
         if (!o.jobs[k]) continue;
         // the nightly full read already covers the plain read that is due beside it
         if (k === 'asana' && last.asana && last.asana >= at) continue;
@@ -165,15 +166,22 @@ function asanaJobs(cfg, client, syncNow, opts) {
 }
 
 /* the 15-second look's read: is any edit to Asana waiting? One row at most, and no call to Asana. Only with a token.
-   A listing's dates (a fix row, R9) count only while fix-write.json says on, its address (a name row) only while that file says names, a price only while it says prices. A stage row (R3) counts only while the stage switch says on in any market (stage-write.json in the helper's home, read at each
+   A listing's dates (a fix row, R9) count only while fix-write.json says on, its address (a name row) only while that file says names, a price only while it says prices,
+   who has a task (assign) only while it says assign, a comment only while it says comments. A stage row (R3) counts only while the stage switch says on in any market (stage-write.json in the helper's home, read at each
    look): while it is off the read leaves stage rows out, so they never start the writer. */
 function asanaWritePoll(cfg, client) {
   if (!cfg.asanaToken) return null;
   const AW = require('./asana-write.js'), NT = require('./notices.js');
   return async () => {
     const sw = AW.readStageSwitch(AW.stageSwitchFile(cfg.home));
-    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw, AW.readFixSwitch(AW.fixSwitchFile(cfg.home)), AW.readStepSwitch(AW.fixSwitchFile(cfg.home)), require('./address-write.js').readNameSwitch(AW.fixSwitchFile(cfg.home)), require('./address-write.js').readNameSwitch(AW.fixSwitchFile(cfg.home), 'prices'))].concat(await NT.holding(client) ? [AW.NT_PEOPLE] : []) })).length > 0;
+    return (await client.select('asana_writes', { status: 'waiting' }, 'id', { limit: 1, where: [AW.queueFilter(sw, AW.readFixSwitch(AW.fixSwitchFile(cfg.home)), AW.readStepSwitch(AW.fixSwitchFile(cfg.home)), require('./address-write.js').readNameSwitch(AW.fixSwitchFile(cfg.home)), require('./address-write.js').readNameSwitch(AW.fixSwitchFile(cfg.home), 'prices'), require('./talk-write.js').readSwitch(AW.fixSwitchFile(cfg.home), 'assign'), require('./talk-write.js').readSwitch(AW.fixSwitchFile(cfg.home), 'comment'))].concat(await NT.holding(client) ? [AW.NT_PEOPLE] : []) })).length > 0;
   };
+}
+
+/* the team's Asana accounts for "who has this" (talk-write.js keepAccounts): with the token; the job itself waits while both switches are off */
+function accountsJobs(cfg, client, opts) {
+  if (!cfg.asanaToken) return {};
+  return { accounts: () => require('./talk-write.js').keepAccounts({ db: client, cfg, fetch: opts && opts.fetch }) };
 }
 
 /* the budget job, only once the helper holds a Google sign-in (D113) */
@@ -344,6 +352,7 @@ async function startRunner(cfg, look) {
       // then the small copies of the open listings' photos (de/cover-copies.js), which never change how the read itself went
       de: () => require('./de-sync.js').syncNow({ cfg, client }).then(async r => { await require('./de/cover-copies.js').after(client, r); return r; }),
       ...asanaJobs(cfg, client, null, { look }),
+      ...accountsJobs(cfg, client),
       ...budgetJobs(cfg, client),
       ...calendarJobs(cfg, client, usage),
       ...leadsJobs(cfg, client),
@@ -364,4 +373,4 @@ async function startRunner(cfg, look) {
   return runner;
 }
 
-module.exports = { createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, siteJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };
+module.exports = { accountsJobs, createRunner, startRunner, asanaJobs, asanaWritePoll, calendarJobs, leadsJobs, newsletterJobs, siteJobs, teamWeeklyJobs, driveFollowJobs, leadsReady, pipelineJobs, closingsJobs, nightlyDir, lastFromRuns, readLastRuns, lastBackup };

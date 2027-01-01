@@ -61,7 +61,7 @@ const ALIASES = { '📍 Zip Code': '📍 Zip' };
 const CREATE_FIELDS = ['Listing Status', 'Deal Side', 'Sale/Rent', '📍 State', '📍 City/Hood', '🛜 Google Drive Link', '🧑‍💼 Point Person', '🗓️ Pitch'];
 
 const TASK_FIELDS = [
-  'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name',
+  'name', 'completed', 'completed_at', 'due_on', 'modified_at', 'created_at', 'assignee.name', 'assignee.gid',
   'memberships.section.name', 'memberships.project.gid', 'parent.gid',
   'custom_fields.name', 'custom_fields.display_value', 'custom_fields.number_value',
   'custom_fields.date_value', 'custom_fields.enum_value.name', 'custom_fields.multi_enum_values.name',
@@ -124,9 +124,16 @@ function membership(raw, projectGid) {
   return ms.find(m => projectGid && m.project && m.project.gid === projectGid) || ms[0] || {};
 }
 
+/* `assigneeGid`: the account that has it, null for nobody. Written only when the read carried the assignee: a missing key means not known */
+function keepWho(out, raw) {
+  const a = raw.assignee;
+  if (a === null || (a && a.gid)) out.assigneeGid = a ? String(a.gid) : null;
+  return out;
+}
+
 function keepTask(raw, projectGid) {
   const m = membership(raw, projectGid);
-  return {
+  return keepWho({
     gid: raw.gid,
     name: nameOf(raw),
     completed: !!raw.completed,
@@ -140,11 +147,11 @@ function keepTask(raw, projectGid) {
     parentGid: gidOf(raw.parent),
     permalink: raw.permalink_url || null,
     fields: keptFields(raw)
-  };
+  }, raw);
 }
 
 function keepSubtask(raw) {
-  return {
+  return keepWho({
     gid: raw.gid,
     name: nameOf(raw),
     completed: !!raw.completed,
@@ -152,7 +159,7 @@ function keepSubtask(raw) {
     dueOn: raw.due_on || null,
     assignee: nm(raw.assignee),
     parentGid: gidOf(raw.parent)
-  };
+  }, raw);
 }
 
 /* a schedule row: dates, the milestone flag and what it waits on; never assignee, notes or fields */

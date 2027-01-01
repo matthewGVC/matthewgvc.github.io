@@ -1038,7 +1038,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     /* a made-up Asana holding one task: every call is recorded, and any but a read or a write of its custom fields throws */
     const fake = o => {
       o = Object.assign({ name: '1 Sample St - 1A', project: 'P-NY', held: {} }, o || {});
-      const st = Object.assign({ exclusiveOn: '2026-01-05', exclusiveExpiresOn: '2026-12-20', acceptedOfferOn: null, contractOn: null, ccOn: null, closedOn: null, zip: '10012', listingUrl: null, listingStatus: null }, o.held), calls = [], bodies = [];
+      const st = Object.assign({ pitchedOn: null, estListingOn: null, boardPackageOn: null, boardInterviewOn: null, boardApprovedOn: null, exclusiveOn: '2026-01-05', exclusiveExpiresOn: '2026-12-20', listedOn: null, acceptedOfferOn: null, contractOn: null, ccOn: null, closedOn: null, zip: '10012', listingUrl: null, listingStatus: null }, o.held), calls = [], bodies = [];
       let gets = 0, puts = 0;
       const cf = k => { if (k === 'listingStatus') return { gid: 'g-listingStatus', name: NAMES[k], resource_subtype: 'enum', enum_options: (o.options || ['TJ New Dev', 'In Prep to List', 'Active']).map(n => ({ gid: 'opt-' + n, name: n, enabled: true })), enum_value: st[k] ? { name: st[k] } : null, display_value: st[k] };
         const v = st[k], date = !!FX.TABLE[k].date && !(o.notDate === k); return Object.assign({ gid: 'g-' + k, name: NAMES[k], resource_subtype: date ? 'date' : k === 'zip' && o.zipNumber ? 'number' : 'text', display_value: v === null ? null : String(v) },
@@ -1109,6 +1109,38 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     a = fake({ held: { ccOn: '2027-02-02' } });
     r = await go(a, [fr(Object.assign(END('2026-12-20', NEW), { ccOn: { from: null, to: '2027-02-02' } }))]);
     check('one of two already there: only the other is written', [r.row.status, a.bodies[0].data.custom_fields], ['done', { 'g-exclusiveExpiresOn': { date: NEW } }]);
+    // the pitch, est. listing and board dates (0085): dates like the rest, set or cleared
+    { const Q = ['pitchedOn', 'estListingOn', 'boardPackageOn', 'boardInterviewOn', 'boardApprovedOn'], SET = Object.fromEntries(Q.map((k, i) => [k, { from: null, to: '2026-12-0' + (i + 1) }]));
+      let b = fake(), s = await go(b, [fr(SET)]);
+      check('the five quiet dates: one write, each to its own field', [s.row.status, b.bodies.map(x => x.data.custom_fields)], ['done', [Object.fromEntries(Q.map((k, i) => ['g-' + k, { date: '2026-12-0' + (i + 1) }]))]]);
+      check('...with one note in their names', s.d.notes.map(n => n.note), [FX.note(SET, 'sale')]);
+      const held = Object.fromEntries(Q.map(k => [k, '2026-12-01']));
+      b = fake({ held }); s = await go(b, [fr(Object.fromEntries(Q.map(k => [k, { from: '2026-12-01', to: null }])))]);
+      check('...and each is cleared', [s.row.status, s.row.error || null, b.bodies.map(x => x.data.custom_fields)], ['done', null, [Object.fromEntries(Q.map(k => ['g-' + k, null]))]]);
+      const lost = []; for (const k of Q) { const x = fake({ missing: k }), y = await go(x, [fr({ [k]: { from: null, to: '2026-12-01' } })]); lost.push([y.row.error, x.bodies.length]); }
+      check('...a task without the field: refused, nothing written', lost, Array(5).fill([S.field, 0])); }
+    // the Listed date (0086): loud, so Asana's Just Listed steps are counted under the 50 stop on top of the task's followers
+    { const L = (from, to) => ({ listedOn: { from, to } }), NEWDEV = { fields: { 'ℹ️ Property Type': ['🏗️ New Development'] } };
+      const most = async (followers, market, asana, value) => {
+        const x = fake({ project: LISTINGS[market], held: { listedOn: '2026-12-01' } }); FOLLOW = followers;
+        try { const y = await go(x, [fr(value || L('2026-12-01', '2026-12-10'))], { json: '{"on":true,"markets":["NYC","NJ","FL"]}', prop: P7({ market, asana: asana || { fields: {} } }) }); return [y.row.status, y.row.error || null, x.bodies.length]; }
+        finally { FOLLOW = 0; }
+      };
+      const OK = ['done', null, 1], over = n => ['failed', 'that would tell ' + n + ' people at once, and the limit is 50', 0];
+      check('Listed in New York counts 1 step: 49 followers make 50, which goes; 50 are refused with nothing sent', [await most(49, 'NYC'), await most(50, 'NYC')], [OK, over(51)]);
+      check('...New Jersey counts 2', [await most(48, 'NJ'), await most(49, 'NJ')], [OK, over(51)]);
+      check('...Florida 2 as well, for what it adds isn\'t known', [await most(48, 'FL'), await most(49, 'FL')], [OK, over(51)]);
+      check('...nor a New York new development', [await most(50, 'NYC', NEWDEV), await most(51, 'NYC', NEWDEV)], [OK, over(51)]);
+      check('...and no steps are counted for another date, or for a Listed date that is not changed', [await most(50, 'NJ', null, END('2026-12-20', NEW)), await most(50, 'NJ', null, Object.assign(END('2026-12-20', NEW), L('2026-12-01', '2026-12-01')))], [OK, OK]);
+      check('...the page says it in the words the other writes use', FX.failedText(over(51)[1]), 'Asana could not be updated: that would tell 51 people at once, and the limit is 50.');
+      const x = fake({ held: { listedOn: '2026-12-01' } }), y = await go(x, [fr(L('2026-12-01', '2027-03-01'))]);
+      check('a Listed date may be a day ahead: written to Listing Date, alone, with its note', [y.row.status, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)], ['done', [{ 'g-listedOn': { date: '2027-03-01' } }], ['Listed changed from 1 Dec 2026 to 1 Mar 2027, in Asana']]);
+      const z = fake({ held: { listedOn: '2026-12-01' } }), q = await go(z, [fr(L('2026-12-01', null))]);
+      check('a Listed date is never cleared, whatever a row says', [q.row.status, z.bodies], ['failed', []]);
+      const d = mkDb([fr(L(null, '2026-12-10'))]), sel = d.select; d.select = async (t, m, c, o) => { if (t === 'properties') throw new Error('database away'); return sel(t, m, c, o); };
+      const a1 = fake(); await go(a1, null, { db: d });
+      check('a listing that can\'t be read to count: the row waits, and nothing is sent', [d.rows[0].status, a1.bodies], ['waiting', []]);
+    }
     // a blank Listing Status (0068): only TJ New Dev, only in that section, only alone, only into a blank
     { const HOME = P7({ market: 'NJ', stage: 'Prep', dev_project_id: 'd1', asana: { section: '🏗️TJ New Dev' } }), NJ = '{"on":true,"markets":["NJ"]}', S1 = { listingStatus: { from: null, to: 'TJ New Dev' } }, TJ = '🏗️TJ New Dev';
       const tryIt = async (o, value) => { const x = fake(Object.assign({ project: 'P-NJ', section: TJ }, o)); const y = await go(x, [fr(value || S1)], { json: NJ, prop: HOME }); return [y.row.status, y.row.error || null, y.calls, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)]; };
@@ -1173,7 +1205,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     // the task and the listing
     const no = async (o, x, row) => { const y = fake(o), z = await go(y, [row || FIX1()], x); return [z.row.status, z.row.error, y.bodies.length]; };
     check('relinked, another market\'s project, "[Duplicate]", no such field, a field that is not a date, the market not on, a stranger\'s key: refused, nothing written',
-      [await no({}, { prop: P7({ asana_gid: 't8' }) }), await no({ project: 'P-NJ' }), await no({ name: '1 Sample St [Duplicate]' }), await no({ missing: 'exclusiveExpiresOn' }), await no({ notDate: 'exclusiveExpiresOn' }), await no({}, { prop: P7({ market: 'NJ' }) }), await no({}, {}, fr({ listedOn: { from: null, to: NEW } }))],
+      [await no({}, { prop: P7({ asana_gid: 't8' }) }), await no({ project: 'P-NJ' }), await no({ name: '1 Sample St [Duplicate]' }), await no({ missing: 'exclusiveExpiresOn' }), await no({ notDate: 'exclusiveExpiresOn' }), await no({}, { prop: P7({ market: 'NJ' }) }), await no({}, {}, fr({ price: { from: null, to: NEW } }))],
       [['failed', S.link, 0], ['failed', S.link, 0], ['failed', S.duplicate, 0], ['failed', S.field, 0], ['failed', S.field, 0], ['failed', S.dark, 0], ['failed', S.wrong, 0]]);
     { const h = home(ON), x = fake({ onPut: () => fs.unlinkSync(path.join(h, 'fix-write.json')) }), y = await go(x, [FIX1(), fr({ ccOn: { from: null, to: '2027-02-02' } }, { id: 'f2' })], { home: h });
       check('switched off between two rows: the second is left waiting', y.d.rows.map(q => q.status), ['done', 'waiting']); }

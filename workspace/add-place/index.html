@@ -538,7 +538,7 @@
   function dayGood(go) {
     var FX = GVC_ASANA_FIX, box = $('apPitchOn'), today = FX.nyDay(Date.now()), half = box.validity && box.validity.badInput, no = half ? 'Finish the pitch date, or clear it.' : f.on ? FX.yearWrong(f.on, today) : '';
     if (no) { $('apDayMsg').textContent = no; box.focus(); return false; }
-    if (!f.on || !FX.yearOdd('pitchOn', f.on, today) || (yearAt && Date.now() - yearAt >= 600)) { yearAt = 0; return true; }
+    if (!f.on || !FX.yearOdd('pitchedOn', f.on, today) || (yearAt && Date.now() - yearAt >= 600)) { yearAt = 0; return true; }
     if (!yearAt) { yearAt = Date.now(); $('apDayMsg').textContent = FX.yearAsk([['Pitch date', f.on]]); go.lastChild.textContent = 'Yes, add the pitch'; }
     return false;
   }

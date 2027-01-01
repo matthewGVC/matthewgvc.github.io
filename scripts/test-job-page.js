@@ -2714,16 +2714,19 @@ function part(n) {
     if (process.env.SHOTS) await (await p.$('#showingsCard')).screenshot({ path: process.env.SHOTS + '/showings-' + (phone ? 'phone' : 'wide') + '.png' });
     await t.ctx.close();
   }
-  const boxesFor = async (members, rosterId) => {
-    const x = await open(browser, { path: LISTING, rows: SH(), members, rosterId });
+  const boxesFor = async (members, rosterId, core) => {
+    const R = SH(); Object.assign(R.properties[0].core, core);
+    const x = await open(browser, { path: LISTING, rows: R, members, rosterId });
     const r = await x.page.$$eval('#showingsCard .cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.querySelector('.cal-ttl').textContent));
     await x.ctx.close();
     return r;
   };
   check('showings: ops gets the box on all; the shared sign-in and marketing on none', [(await boxesFor([{ name: 'Ayuen', initials: 'AG', role: 'ops' }], null)).length, await boxesFor([{ name: 'Team (shared)', initials: 'GVC', role: 'shared' }], null),
     await boxesFor([{ name: 'Sydney', initials: 'S', role: 'marketing' }], null)], [2, [], []]);
-  check('showings: an agent gets it on her own dates, and on the deal she is on', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook'),
+  check('showings: an agent gets it on their own dates alone where somebody else is confirmed', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: ['elyse-gutman'] }),
     ['KC - Showing - next']);
+  check('showings: and on all of them while Asana suggests them and nobody is confirmed (0088)', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: [] }),
+    ['KC - Showing - next', 'GK: Showing - past [DE - John]']);
   check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
   check('showings, 375 px: no sideways scroll', await t.page.evaluate(() => document.documentElement.scrollWidth <= 376), true);

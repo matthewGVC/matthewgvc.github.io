@@ -32,6 +32,7 @@
     away: 'Asana couldn’t be reached. Try again in a few minutes.', app: 'This can only be checked on your own computer, with the desktop app running.' };
   var SAID = { changed: null, 'bad value': 'That can’t be saved as it is. Check it and try again.', 'not allowed': 'Only the owner, admins and ops managers in their own markets can change this.', 'not this': 'This development isn’t here any more. Load the page again.' };
   function mayFact(ctx) { return !!ctx.canEdit || !ctx.slim && !!(ctx.see && ctx.row && ctx.see.can('editDevFacts', ctx.row.market)); }
+  function preview(ctx) { return !!(ctx.me && ctx.me.preview); }   // the owner's View as: drawn, and never saved
   var failed = null;    // { id, text } why its status or what it is couldn't be saved: said until the next press
   var TOWN_NOTE = 'Its homes are matched by street and town, so spell the town the way Elliman and Asana do.';
   var WAIT_MS = 30000;  // a save with no answer by then says so; saving again is safe (save_dev_fact gives the row back when it is so already)
@@ -104,7 +105,7 @@
       if (may) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
-            ' value="' + esc(editing.value) + '"' + (k === 'town' ? ' aria-describedby="dfNote"' : '') + '><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span>' +
+            ' value="' + esc(editing.value) + '"' + (k === 'town' ? ' aria-describedby="dfNote"' : '') + '><button class="b primary sm" type="button" id="dfSave"' + (preview(ctx) ? ' disabled' : '') + '>Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button>' + (preview(ctx) ? '<span class="sa-pre">Preview only</span>' : '') + '</span>' +
             (k === 'town' ? '<small class="df-note" id="dfNote">' + esc(TOWN_NOTE) + '</small>' : '') + '</li>';
         }
         act = '<button class="b sm" type="button" data-edit="' + k + '" aria-label="Edit ' + esc(x[1]) + '">Edit</button>';
@@ -158,7 +159,9 @@
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') host.querySelector('#dfSave').click(); if (e.key === 'Escape') host.querySelector('#dfCancel').click(); });
       host.querySelector('#dfCancel').addEventListener('click', function () { editing = null; redraw(); });
       host.querySelector('#dfSave').addEventListener('click', function () {
+        if (preview(ctx)) return;
         var k = editing.key, raw = inp.value.trim(), v = raw === '' ? null : raw;
+        if (inp.validity && inp.validity.badInput) { msg.textContent = 'Units is a whole number, 1 or more.'; return; }   // "4-5" reads as empty: never saved as no units
         if (k === 'units' && v !== null) {
           if (!/^\d+$/.test(raw) || +raw < 1) { msg.textContent = 'Units is a whole number, 1 or more.'; return; }
           v = +raw;

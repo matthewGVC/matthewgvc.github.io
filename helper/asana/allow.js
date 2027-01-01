@@ -116,7 +116,7 @@ const SECRETS = [
   new RegExp(String.raw`\b(pins?(?: ?codes?)?|account ?(?:no\.?|num\.?|number|#)|acct\.?|pass ?(?:words?|codes?)|pwd?)(?![a-z])(?=(?:${STEP}*?\d){3})${STEP}*?${STEP_END}`, 'gi'),
   new RegExp(String.raw`\b(pass ?(?:words?|codes?)|pwd?)(?:\s+is\b|\s*[:=(#]|-(?=\S*\d)|\s+[-–—]\s|\s+(?=\S*\d))\s*\S*?${STEP}*?${STEP_END}`, 'gi')
 ];
-const nameOf = raw => typeof raw.name === 'string' ? SECRETS.reduce((s, re) => s.replace(re, '$1').replace(s.search(re) === -1 ? /$^/ : /^([^(]*)\)/, '$1'), raw.name) : raw.name;
+const nameOf = raw => typeof raw.name === 'string' && raw.name ? SECRETS.reduce((s, re) => s.replace(re, '$1').replace(s.search(re) === -1 ? /$^/ : /^([^(]*)\)/, '$1'), raw.name) : raw.name;
 const gidOf = o => (o && o.gid) || null;
 
 function membership(raw, projectGid) {

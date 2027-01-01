@@ -152,7 +152,7 @@
       var t = task(ctx, x.gid), text = esc(x.name) + (x.due ? ', ' + esc(days(ctx, x)) : '');
       return t && !t.completed && !parent(ctx, t) && may(ctx, 'dates') ? '<button class="linkq" type="button" data-date-go="' + esc(x.gid) + '">' + text + '</button>' : '<span>' + text + '</span>'; }).join(' '); };
     if (a.kind === 'house') return '';
-    if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label) + '</div>';
+    if (a.kind === 'step') return '<div class="st-said" role="status" tabindex="-1">' + esc((r.found ? 'It was in Asana already, from the last try: ' : 'Added in Asana: ') + a.label + (r.otherDates ? '. Its dates are still the last try\'s: change them on the step.' : '')) + '</div>';
     // changed again since, here or in Asana: these are not its dates any more, and only what still stands about other steps is said
     var t = task(ctx, a.task_gid), same = !t || (t.startOn || null) === (r.start || null) && (t.dueOn || null) === (r.due || null);
     if (!same && !n.moved.length && !n.overlap.length && !r.unread) return '';

@@ -16,6 +16,7 @@
 
    Never twice: a new step whose answer never came is failed as "may have been added"; asked for again, it is looked for first and found. A row this copy
    isn't working (the app was restarted, or the last save failed) is settled by reading Asana, never sent again.
+   Never over a teammate's: Asana is read once more right before a write goes, and again before each new try after its "too busy" (write, below).
    A house: its development's own pipeline line, found by its number, is put in TJ New Dev and its blank fields filled; only with no line, and no task
    at that address in either project, is a new one made. A task that is in New Jersey's list already is never moved.
    It never assigns, comments, follows or completes anything, and sends no field but the ones named here. The sentences are assets/js/dev-asks.js.
@@ -33,7 +34,7 @@ const MK = require('../assets/js/markets.js'), DA = require('../assets/js/dev-ad
 const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: ['NJ'], line: ['NJ', 'FL'], newline: ['NJ', 'FL'] };
 const OFF_FILE = 'dev-asks-off.json';
 const CAPS = { dates: 60, step: 20, new: 5 }, COUNTS = { dates: 'dates', line: 'dates', step: 'step', house: 'new', newline: 'new' };
-const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
+const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, LATE_MS = 10 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
 const NEW_DEV = 'TJ New Dev', IMMINENT = 'Imminent';
 const FIELD_READ = 'custom_fields.gid,custom_fields.name,custom_fields.display_value,custom_fields.number_value,custom_fields.date_value';
 const SETTING_READ = ['gid', 'name', 'resource_subtype', 'enum_options.gid', 'enum_options.name', 'enum_options.enabled'].map(k => 'custom_field.' + k).join(',');
@@ -56,7 +57,8 @@ function createWriter(o) {
   let running = null, again = false, said = null, saidAt = -Infinity;
   // each ask is one person's press, counted whole before its first write (notices.js); the asks are worked one after another
   let asking = null;
-  const tells = (req, read) => asking(req, read), call = NT.telling(o.call, tells), post = NT.telling(o.post, tells);
+  let before = null;   // the last look of the write being sent: after the count, right before it goes
+  const tells = async (req, read) => { await asking(req, read); if (before) await before(); }, call = NT.telling(o.call, tells), post = NT.telling(o.post, tells);
 
   const isOff = () => fs.existsSync(path.join(o.home, OFF_FILE));
   const word = () => (isOff() ? 'off' : D.switchWord(on));
@@ -73,6 +75,15 @@ function createWriter(o) {
   const done = (a, result) => finish(a, { status: 'done', error: null, result: result || null });
   const failed = (a, say, result) => finish(a, { status: 'failed', error: say, result: result || (a.result && a.result.was ? { was: a.result.was } : null) });
 
+  /* a write with its last look: `look` throws when Asana isn't as it was read, and then nothing is sent. It is asked before the first try and before each one after "too busy" */
+  async function write(f, method, at, body, look) {
+    before = look;
+    try { return await f(method, at, body, undefined, async () => { try { await look(); } catch (e) { e.notSent = true; throw e; } }); }
+    finally { before = null; }
+  }
+  /* why nothing was sent, in words the page knows */
+  const whyUnsent = e => (e.say ? e : stop(refused(e) ? whyRefused(e) : D.MANY.test(e.said + D.NOTHING) ? e.said + D.NOTHING : e.said ? S.unsent : S.away));
+
   /* the one write: the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
   async function send(a, request, was) {   // was: the title the task had, kept with the stamp so a restart or a lost answer still knows it
     const kind = COUNTS[a.kind], file = path.join(o.home, 'dev-asks-' + kind + '.json'), c = readCount(file, clock());
@@ -83,7 +94,7 @@ function createWriter(o) {
     try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
     catch (e) { back(); throw stop(S.away); }
     try { return await request(); }
-    catch (e) { if (refused(e)) { back(); throw stop(whyRefused(e)); } if (e && e.notSent) { back(); throw stop(e.message); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
+    catch (e) { if (e && e.notSent) { back(); throw whyUnsent(e); } if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
   }
 
   async function devOf(a) {
@@ -111,7 +122,14 @@ function createWriter(o) {
     if (!same(has, a.seen)) throw stop(S.changed, has);
     if (t.resource_subtype === 'milestone' && a.value.start) throw stop(S.no);
     const before = await waitingOn(a.task_gid);
-    const answer = await send(a, () => call('PUT', at, { data: { start_on: day(a.value.start), due_on: day(a.value.due) } }));
+    const look = async () => {
+      const n = await call('GET', at);
+      if (n.completed) throw stop(S.done);
+      if (n.num_subtasks > 0) throw stop(S.phase);
+      if (n.due_at) throw stop(S.timed);
+      if (!same(datesOf(n), has)) throw stop(S.changed, datesOf(n));
+    };
+    const answer = await send(a, () => write(call, 'PUT', at, { data: { start_on: day(a.value.start), due_on: day(a.value.due) } }, look));
     let now = answer && datesOf(answer);
     if (!now || !same(now, a.value)) {
       try { now = datesOf(await call('GET', at)); } catch (e) { throw stop(S.maybe); }
@@ -143,8 +161,9 @@ function createWriter(o) {
     if (hit.length !== 1) throw stop(S.noPlace);
     return { list: '/sections/' + enc(hit[0].gid) + '/tasks', body: { projects: [String(d.asana_project_gid)], memberships: [{ project: String(d.asana_project_gid), section: String(hit[0].gid) }] } };
   }
-  const named = async (place, name) => (await list(place.list, { opt_fields: 'name,completed,created_at' }, PAGES)).filter(t => D.sameName(t.name, name));
-  const madeSince = (rows, sent) => rows.filter(t => Date.parse(t.created_at) >= Date.parse(sent) - EARLY_MS);
+  const named = async (place, name) => (await list(place.list, { opt_fields: 'name,completed,created_at,start_on,due_on' }, PAGES)).filter(t => D.sameName(t.name, name));
+  /* made by the request sent then: one of that name from a later day is somebody else's */
+  const madeSince = (rows, sent) => rows.filter(t => { const d = Date.parse(t.created_at) - Date.parse(sent); return d >= -EARLY_MS && d <= LATE_MS; });
   const added = (t, found) => Object.assign({ gid: String(t.gid) }, found ? { found: true } : {});
   async function step(a) {
     const d = await devOf(a), v = a.value, place = await placeOf(d, v), there = await named(place, v.name);
@@ -154,11 +173,11 @@ function createWriter(o) {
       let rows = there;
       if (placeKey(x.value) !== placeKey(v)) { try { rows = await named(await placeOf(d, x.value), v.name); } catch (e) { if (e.say === S.wrong || e.say === S.noPlace || e.status === 404) continue; throw e; } }
       const hit = madeSince(rows, x.sent_at);
-      if (hit.length) return added(hit[0], true);
+      if (hit.length) return Object.assign(added(hit[0], true), same(datesOf(hit[0]), v) ? {} : { otherDates: true });   // it has the last try's dates, not this one's
     }
     if (there.length) throw stop(S.there);
     const data = Object.assign({ name: v.name }, place.body, v.due ? { due_on: v.due } : {}, v.start ? { start_on: v.start } : {});
-    const t = await send(a, () => post('POST', '/tasks?opt_fields=name', { data }));
+    const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data }, async () => { if ((await named(place, v.name)).length) throw stop(S.there); }));
     if (t && t.gid) return added(t);
     let late; try { late = madeSince(await named(place, v.name), a.sent_at); } catch (e) { late = []; }
     if (late.length) return added(late[0]);
@@ -249,9 +268,10 @@ function createWriter(o) {
   }
   async function house(a) {
     const d = await devOf(a), v = a.value, NJ = String(o.asana.listings.NJ), PIPE = String(o.asana.pipeline), name = D.houseName(v.address, v.lot), line = await ownLine(d, v);
-    const near = new Map();
+    const around = async () => { const near = new Map();
     for (const p of [NJ, PIPE]) (await list('/projects/' + enc(p) + '/tasks', { completed_since: 'now', opt_fields: HOUSE_READ }, WIDE)).forEach(t => near.set(String(t.gid), t));
-    const others = Array.from(near.values()).filter(t => String(t.gid) !== line).map(t => ({ t, is: isHouse(t, v) })).filter(x => x.is !== 'no');
+    return Array.from(near.values()).filter(t => String(t.gid) !== line).map(t => ({ t, is: isHouse(t, v) })).filter(x => x.is !== 'no'); };
+    const others = await around();
     // the page names the house that stopped it, with a way to it: its own page here, else its line on New Dev, else Asana
     const like = async t => {
       const gid = String(t.gid), out = { gid, name: String(t.name || '') };
@@ -279,15 +299,19 @@ function createWriter(o) {
       const reads = isHouse(t, v) === 'yes' && plain && (!v.lot || /\(\s*house\s*\d+\s*\)/i.test(t.name)), title = reads ? t.name : name;
       const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (was ? open.length > 0 || !reads : reads && open.some(x => x.must));   // put there by somebody else: only its blanks, never its title
       if (m && !half) throw stop(S.there, await like(t));
+      if (!m) D.LEAVES.forEach(s => sh.sectionOf(PIPE, s));   // one renamed in Asana: a line that left can't be told from an open one, so nothing is sent
       if (!m && D.LEAVES.some(s => MAP.norm(s) === MAP.norm(secName(inside(t, PIPE))))) throw stop(S.left, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
       if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));
+      const where = x => MAP.norm(secName(inside(x, PIPE)));
       if (!m) {
-        const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }), t.name);
+        const look = async () => { const n = await call('GET', at); if (n.completed || inside(n, NJ) || !inside(n, PIPE) || where(n) !== where(t) || !D.sameName(n.name, t.name)) throw stop(S.changed); };
+        const sent = await send(a, () => write(post, 'POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }, look), t.name);
         if (sent === null) { let now; try { now = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } if (!inside(now, NJ)) throw stop(S.maybeAdded); }
       }
       // its name and its blanks: part of the write above, or the one write when it was in TJ New Dev already
-      const fill = () => call('PUT', at, { data: Object.assign(reads ? {} : { name }, { custom_fields: valuesOf(open) }) });
+      const fill = () => write(call, 'PUT', at, { data: Object.assign(reads ? {} : { name }, { custom_fields: valuesOf(open) }) }, async () => {
+        const n = await call('GET', at); if (!D.sameName(n.name, t.name) || open.some(x => !blank(onTask(n, x.field)))) throw stop(S.changed); });
       let ok; if (m) ok = await send(a, fill, was || t.name); else { try { ok = await fill(); } catch (e) { ok = null; } }
       if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded, { was: t.name }); } }
       if (!inside(ok, NJ) || !D.sameName(ok.name, title) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half, { was: t.name });
@@ -296,7 +320,8 @@ function createWriter(o) {
     }
 
     const pipeSection = sh.sectionOf(PIPE, IMMINENT);
-    const t = await send(a, () => post('POST', '/tasks?opt_fields=name', { data: { name, projects: [NJ, PIPE], memberships: [{ project: NJ, section }, { project: PIPE, section: pipeSection }], custom_fields: valuesOf(want.list) } }));
+    const t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data: { name, projects: [NJ, PIPE], memberships: [{ project: NJ, section }, { project: PIPE, section: pipeSection }], custom_fields: valuesOf(want.list) } },
+      async () => { const now = await around(); if (now.length) throw stop(now.some(x => x.is === 'yes' && inside(x.t, NJ)) ? S.there : S.unclear, await like(now[0].t)); }));
     let gid = t && t.gid ? String(t.gid) : null;
     if (!gid) {
       let late = []; try { late = madeSince((await list('/sections/' + enc(section) + '/tasks', { opt_fields: 'name,created_at' }, PAGES)).filter(x => D.sameName(x.name, name)), a.sent_at); } catch (e) { /* asked again, it is found */ }
@@ -326,9 +351,10 @@ function createWriter(o) {
     if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = v.est ? { date: v.est } : null; }
     if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units === undefined ? null : v.units; }
     const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
+    const look = ks => async () => { const n = await call('GET', at), now = lineOf(n); if (ks.some(k => !sameLine(k, now[k], has[k]))) { await keep(now, n.modified_at); throw stop(S.changed, now); } };
     let bad = null, lost = false;
-    if (Object.keys(fields).length) lost = null === await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
-    if (section) { try { lost = null === await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })) || lost; } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
+    if (Object.keys(fields).length) lost = null === await send(a, () => write(call, 'PUT', at, { data: { custom_fields: fields } }, look(left.filter(k => k !== 'section'))));   // a refusal stops here, with nothing changed
+    if (section) { try { lost = null === await send(a, () => write(post, 'POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } }, look(['section']))) || lost; } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
     let after; try { after = await call('GET', at); } catch (e) { throw stop(S.maybe); }
     let now; try { now = lineOf(after); } catch (e) { throw stop(S.maybe); }   // it left the pipeline meanwhile, after the write
     const wrong = left.filter(k => !sameLine(k, now[k], v[k]));
@@ -342,7 +368,8 @@ function createWriter(o) {
     const v = a.value, P = String(o.asana.pipeline), F = o.asana.pipelineFields, state = MK.get(a.market).name;
     const all = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
       const s = onTask(t, { gid: F.state }); return !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
-    const exact = l => l.filter(t => D.sameName(t.name, v.name)), look = async () => exact(await all());
+    const townOf = t => { const c = onTask(t, { gid: F.town }); return blank(c) ? '' : c.display_value; };
+    const exact = l => l.filter(t => D.sameName(t.name, v.name) && D.near(t.name, v.name, townOf(t), v.town)), look = async () => exact(await all());
     const keep = gid => keepLine({ asana_gid: gid, name: v.name, section: v.section, town: townLeftOut ? null : v.town || null, state: a.market, units: v.units || null, est_listing: v.est || null, done: false, touched_at: iso(), gone_at: null }, true);
     const lines = await all(), there = exact(lines), sh = await shape([P]), fields = {};
     const st = sh.byGid(F.state), city = sh.byGid(F.town), town = v.town ? sh.choice(city, v.town) : null, townLeftOut = v.town && !town ? v.town : null;
@@ -355,7 +382,7 @@ function createWriter(o) {
       return Object.assign(added(hit, true), now || {});
     }
     // "304 Union Avenue" is "304 Union Ave", "Le Rêve" is "Le Reve": one that may be the same place is named, never doubled
-    const alike = lines.find(t => { const c = onTask(t, { gid: F.town }); return D.near(t.name, v.name, blank(c) ? '' : c.display_value, v.town); });
+    const alike = lines.find(t => D.near(t.name, v.name, townOf(t), v.town));
     if (alike) throw stop(S.unclear, { like: { gid: String(alike.gid), name: String(alike.name || '') } });
     // a development here already, with no line of its own, is the same place too
     const devs = await db.select('dev_projects', { market: a.market }, 'slug,label,status,facts,archived_at');
@@ -365,7 +392,7 @@ function createWriter(o) {
     if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }
     if (v.est) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = { date: v.est }; }
     const section = sh.sectionOf(P, v.section);
-    let t = await send(a, () => post('POST', '/tasks?opt_fields=name', { data: { name: v.name, projects: [P], memberships: [{ project: P, section }], custom_fields: fields } }));
+    let t = await send(a, () => write(post, 'POST', '/tasks?opt_fields=name', { data: { name: v.name, projects: [P], memberships: [{ project: P, section }], custom_fields: fields } }, async () => { if ((await look()).length) throw stop(S.there); }));
     if (!t || !t.gid) { try { t = madeSince(await look(), a.sent_at)[0]; } catch (e) { t = null; } if (!t) throw stop(S.maybeAdded); }
     await keep(String(t.gid));
     return Object.assign(added(t), { townLeftOut });
@@ -376,7 +403,11 @@ function createWriter(o) {
     if (!a.sent_at) return failed(a, S.away);
     if (a.kind === 'dates') {
       const now = datesOf(await call('GET', '/tasks/' + enc(a.task_gid) + STEP_READ));
-      return same(now, a.value) ? done(a, now) : failed(a, same(now, a.seen) ? S.maybe : S.changed, now);   // sent, and no answer was heard: never "not saved"
+      if (same(now, a.value)) {   // what Asana moved with it can't be known now; what overlaps can
+        let next = null; try { next = await waitingOn(a.task_gid); } catch (e) { /* said below */ }
+        return done(a, Object.assign({ moved: [], overlap: now.due ? (next || []).filter(x => (x.start || x.due) && (x.start || x.due) < now.due).map(x => ({ gid: x.gid, name: x.name })) : [] }, !next || next.length ? { unread: true } : {}, now));
+      }
+      return failed(a, same(now, a.seen) ? S.maybe : S.changed, now);   // sent, and no answer was heard: never "not saved"
     }
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);

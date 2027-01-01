@@ -172,7 +172,7 @@
     function saveNew() {
       var d = st.draft.add, in2 = formStates(), v = { name: D.tidy(d.name), state: d.state || (in2.length === 1 ? in2[0] : ''), section: d.section || '' };
       if (D.tidy(d.town)) v.town = D.tidy(d.town); if (d.units !== null && d.units !== undefined) v.units = d.units; if (d.est) v.est = d.est;
-      var twin = o.rows().filter(function (r) { return !r.gone_at && r.state === v.state && D.sameName(r.name, v.name); })[0];
+      var twin = o.rows().filter(function (r) { return !r.gone_at && r.state === v.state && D.sameName(r.name, v.name) && D.near(r.name, v.name, r.town, v.town); })[0];   // the same street in two towns is two places
       var alike = twin ? null : o.rows().filter(function (r) { return !r.gone_at && (!r.state || r.state === v.state) && D.near(r.name, v.name, r.town, v.town); })[0];
       twin = twin || alike;
       // a development here already, with no line of its own, is the same place too

@@ -56,10 +56,13 @@
     no: 'Asana did not accept it. Nothing was changed',
     busy: 'Asana is busy. Nothing was changed. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Nothing was changed. Try again',
+    unsent: 'it couldn\'t be sent. Nothing was changed. Tell Matt',
     unsaved: 'Asana did not save it. Try again',
     maybe: 'Asana did not answer. Check Asana',
     maybeAdded: 'Asana did not answer, so it may have been added. Ask again and it will be found, not added twice'
   };
+  /* the 50 stop's own words (helper/notices.js), with what it means here */
+  var NOTHING = '. Nothing was changed', MANY = /^that would tell \d+ people at once, and the limit is \d+\. Nothing was changed$/;
   var SAID = {
     'not allowed': 'You can\'t change this from here.',
     'not your market': 'You can change this in your own market.',
@@ -147,7 +150,7 @@
   }
   /* only a sentence of ours is ever shown */
   function failed(kind, error) {
-    var e = String(error || ''), known = Object.keys(SAY).some(function (k) { return SAY[k] === e; });
+    var e = String(error || ''), known = MANY.test(e) || Object.keys(SAY).some(function (k) { return SAY[k] === e; });
     // what may have gone through is never called "not saved"
     if (e === SAY.halfLine) return 'Only part of it was saved. Look at what Asana has now.';
     if (e === SAY.maybeAdded) return 'Asana did not answer, so it may have been added. Try again: it won\'t be added twice.';
@@ -157,7 +160,7 @@
 
   function question(kind, o) {
     o = o || {};
-    if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if any moved or now overlap.';
+    if (kind === 'dates') return 'This changes it in Asana. The step\'s person may get a notice. Later steps usually stay where they are; you\'ll see here if one linked right after it moved or now overlaps.';
     if (kind === 'step') return 'This adds the step in Asana, with nobody assigned to it.';
     if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' + (o.name ? ' If its title isn\'t the address, it becomes ' + o.name + '.' : '') : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
@@ -215,6 +218,6 @@
     };
   }
 
-  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
+  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, NOTHING: NOTHING, MANY: MANY, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
     problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

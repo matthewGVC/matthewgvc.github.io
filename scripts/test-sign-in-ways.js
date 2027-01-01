@@ -61,6 +61,7 @@ async function person(browser, o) {
 }
 /* which sign-in a pass is for: the session_id inside it */
 const idIn = pass => { try { return JSON.parse(Buffer.from(String(pass).split('.')[1], 'base64url').toString()).session_id || null; } catch (e) { return null; } };
+const idOn = async p => idIn(await p.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).access_token; if (t) return t; } catch (e) { /* not it */ } } return ''; }));
 /* the browser can lose the sign-out of a page that closes at that instant; the next page then ends it by its id. Each run says which it was, and keeps it, so that the lost ones can be counted */
 const ROUTES = path.join(__dirname, '..', 'exports', 'test-runs', 'sign-out-routes.log');
 const tellRoute = route => { console.log('the sign-out was ended by: ' + route);
@@ -168,18 +169,18 @@ const marks = p => p.evaluate(() => Object.keys(localStorage).filter(k => /signi
       const me = await person(browser), srv = await outServer(), byId = []; await srv.take(me.ctx);
       await me.ctx.route('**/rest/v1/rpc/end_sign_in', r => { byId.push(JSON.parse(r.request().postData()).p_session); return r.fulfill({ status: 204, body: '' }); });
       const a = await me.tab('/workspace/'); await google(a); await isIn(a);
-      const mine = idIn(await a.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const t = JSON.parse(localStorage.getItem(k)).access_token; if (t) return t; } catch (e) { /* not it */ } } return ''; }));
+      const mine = await idOn(a);
       const b = await me.tab('/workspace/calendar/'); check('a second tab: already in', await isIn(b), true);
       await Promise.all([b.waitForEvent('load', { timeout: 8000 }).catch(() => {}), a.evaluate(() => { GVC_PROPS.signOut(); location.reload(); })]);
       await b.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 }); await a.locator('#gateBtn').waitFor({ state: 'visible', timeout: 8000 });
-      for (let i = 0; i < 100 && !srv.ids.length && !byId.length; i++) await a.waitForTimeout(50);
+      for (let i = 0; i < 100 && !srv.ids.length; i++) await a.waitForTimeout(50);   // the sign-out itself has its 5 seconds even when the next page was first: a slow one isn't a lost one
       const heard = await srv.hears(0), first = srv.ids.splice(0), next = byId.splice(0);
       tellRoute(first.length && next.length ? 'the sign-out itself, and the next page too' : first.length ? 'the sign-out itself' : next.length ? 'the next page, by its id (the sign-out itself was never heard)' : 'NOTHING: it was never ended');
       check('out in one tab: out in both', [await a.evaluate(() => GVC_PROPS.signedIn()), await b.evaluate(() => GVC_PROPS.signedIn())], [false, false]);
       check('...and that very sign-in ended on the server, by the sign-out or by the next page, and no other', [/^[0-9a-f-]{36}$/.test(mine), first.length + next.length > 0, first.concat(next).filter(x => x !== mine), first.length <= 1, heard], [true, true, [], true, first.length ? [KARL] : []]);
       check('nothing of Google\'s left in either', [await a.evaluate(() => sessionStorage.getItem('gvc.drive.web.token')), await b.evaluate(() => sessionStorage.getItem('gvc.drive.web.token'))], [null, null]);
       await google(b); check('in again', [await isIn(b), await as(b)], [true, ['Karl Brisard', 'ops']]);
-      await b.evaluate(() => { GVC_PROPS.signOut(); }); await b.close(); check('the page closed straight after signing out: still ended on the server', await srv.hears(1), [KARL]);
+      const then = await idOn(b); await b.evaluate(() => { GVC_PROPS.signOut(); }); await b.close(); check('the page closed straight after signing out: still ended on the server, and it is that one', [await srv.hears(1), srv.ids.splice(0), then !== mine], [[KARL], [then], true]);
       srv.close(); await me.ctx.close();
     },
     async 'out with no connection, and the next page finishes it'() {

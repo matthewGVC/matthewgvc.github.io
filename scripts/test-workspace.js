@@ -2882,6 +2882,8 @@ function part(n) {
       [['', ['New end date [date]'], 'Save to Asana', true], P1({ exclusiveExpiresOn: { from: Y, to: T9 } }), SAVING]);
     check('fix here: M15, a new est. listing day, over the passed one', await go({ list: [L('M15', { estListingOn: Y })], days: { estListingOn: Y } }, 'M15', date(0, T9)),
       [['', ['New est. listing date [date]'], 'Save to Asana', true], P1({ estListingOn: { from: Y, to: T9 } }), SAVING]);
+    { const r = await go({ list: [L('M15', { estListingOn: Y })], days: { estListingOn: Y } }, 'M15', date(0, plus(-1))), t = await go({ list: [L('M15', { estListingOn: Y })], days: { estListingOn: Y } }, 'M15', date(0, plus(0)));
+      check('fix here: M15, a day that has passed too is not sent; today is', [r[1].length, t[1].length], [0, 1]); }
     check('fix here: M27 the same', (await go({ list: [L('M27', { expires: T5 })], days: { exclusiveExpiresOn: T5 } }, 'M27', date(0, T9)))[1], P1({ exclusiveExpiresOn: { from: T5, to: T9 } }));
     check('fix here: M34, two choices, nothing picked; typing the day picks it', await go({ list: [L('M34', { ccOn: Y })], days: { ccOn: Y } }, 'M34', date(1, T5)),
       [['', ['It closed on [date]', 'New expected closing [date]'], 'Save to Asana', true], P1({ ccOn: { from: Y, to: T5 } }), SAVING]);

@@ -186,7 +186,12 @@
 
   function save(ctx) {
     var today = FX().nyDay(Date.now()), t = typed(ctx), no = t.bad || FX().refuse(t.set, ctx.row, today, st.seen);
-    if (no) { step(null, null, false); err(no); return; }
+    if (no) {
+      // it may be about a date behind a shut "More dates"
+      var m = $('datesMore'), ins = m && !m.open ? [].slice.call(m.querySelectorAll('input')) : [];
+      if (ins.some(function (i) { return i.validity.badInput || i.value !== String(st.seen[i.dataset.key] || ''); })) { m.open = true; st.more = true; }
+      step(null, null, false); err(no); return;
+    }
     err('');
     var gone = Object.keys(t.set).filter(function (k) { return t.set[k] === null; });
     if (gone.length && !st.sure.clear) { st.asking = 'clear'; step(FX().clearAsk(gone, kind(ctx)), 'Yes, clear it'); return; }

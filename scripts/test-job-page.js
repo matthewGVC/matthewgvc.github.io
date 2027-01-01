@@ -4736,6 +4736,8 @@ function part(n) {
       x = await see(); await x.page.click('#datesBtn'); await x.page.click('#datesMore summary'); await x.page.fill('#da-estListingOn', '2027-03-01'); await x.page.click('#datesMore summary');
       await x.page.evaluate(() => GVC_JP.reload()); await x.page.waitForTimeout(900);
       check('dates: ...and for one typed, when the page draws itself again', await open(x), true); await x.ctx.close();
+      x = await see(); await x.page.click('#datesBtn'); await x.page.click('#datesMore summary'); await x.page.fill('#da-estListingOn', '2009-03-01'); await x.page.click('#datesMore summary'); await x.page.click('#datesSave');
+      check('dates: a refusal about a date behind a shut "More dates" opens it', [await open(x), /Est\. listing/.test(await x.page.$eval('#datesErr', e => e.textContent))], [true, true]); await x.ctx.close();
       x = await see({ days: {}, asana: { fields: fieldsOf({}), kept: { dates: { boardApprovedOn: '2027-02-02', estListingOn: '2027-02-02' } } } }); await x.page.click('#datesBtn');
       check('dates: no "An earlier task had" for the pitch, est. listing or board dates', await x.page.$$eval('#datesForm [data-use-date]', b => b.length), 0); await x.ctx.close(); }
 

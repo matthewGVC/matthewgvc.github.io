@@ -231,7 +231,7 @@ const UNCONFIRMED = ['tvfake'];
     const dp = (await db.query(`select milestones from public.dev_projects where slug = 'example-tower'`)).rows[0].milestones;
     check('milestone keys renamed', Object.keys(dp).sort(), ['agreement', 'contractsSales', 'launchEvent', 'renders']);
     check('milestone values kept', [dp.renders.done, dp.renders.on], [true, '2026-05-21']);
-    await db.query(`insert into public.asana_tasks (gid, project_gid, kind, name) values ('t1', 'pr1', 'listing', 'Task')`);
+    await db.query(`insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('t1', 'pr1', 'listing', 'Task', '{"Deal Side":"List Side"}')`);
     await db.query(`insert into public.asana_people (gid, name) values ('u1', 'Someone')`);
     for (const t of ['asana_tasks', 'asana_people']) {
       check(t + ': anon sees nothing', (await as('anon', 'select count(*)::int n from public.' + t)).rows[0].n, 0);
@@ -1874,7 +1874,7 @@ const UNCONFIRMED = ['tvfake'];
         ins: ['matt', 'helper'], upd: ['matt', 'helper'], del: ['matt', 'helper'] },
       { t: 'de_listings', key: 'de_listing_id', fresh: `insert into public.de_listings (de_listing_id, feed, kind, raw) values ($1, 'featured', 'sale', '{}')`, set: `ignored = true`,
         ins: ['matt', 'helper'], upd: ['matt', 'adminu', 'karl', 'helper', 'mktg'], del: ['matt', 'helper'] },
-      { t: 'asana_tasks', key: 'gid', fresh: `insert into public.asana_tasks (gid, project_gid, kind) values ($1, 'p99', 'listing')`, set: `ignored = true`,
+      { t: 'asana_tasks', key: 'gid', fresh: `insert into public.asana_tasks (gid, project_gid, kind, fields) values ($1, 'p99', 'listing', '{"Deal Side":"List Side"}')`, set: `ignored = true`,
         ins: ['matt', 'helper'], upd: ['matt', 'adminu', 'karl', 'helper', 'mktg'], del: ['matt', 'helper'] }
     ];
     const seen99 = {};

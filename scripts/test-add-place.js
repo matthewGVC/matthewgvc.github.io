@@ -88,6 +88,7 @@ function part(n) {
 (async () => {
   const browser = await chromium.launch();
   let t, p;
+  const DAYS = require('../assets/js/asana-fix.js'), SOON = DAYS.nyDay(Date.now() + 4 * 864e5);   // a pitch's day, always a few days ahead: a fixed one would be asked about in time
 
   if (part(0)) {
   /* ---------- the page loads its words and markets first ---------- */
@@ -867,18 +868,30 @@ function part(n) {
       [['Market', 'What to add', 'Sale or rental', 'Address', 'Unit', 'Point person', 'Pitch date'], null, 'No folder is made yet. Make it from the pitch\'s page.', [true, 'Add the pitch'], 'Adds a pitch: its Asana task, then its page here']);
     check('pitch: it says who Asana tells before it is pressed', await text(p, '#apMail'), 'Asana adds teammates to the task, and they may be emailed. No checklist is made. It takes a few minutes.');
     check('pitch: the button says what is missing', [await text(p, '#apNeed'), await (async () => { await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); return text(p, '#apNeed'); })()], ['Type the street address.', 'Choose the point person to start.']);
-    await p.selectOption('#apLead', { index: 1 }); const lead = await p.inputValue('#apLead'); await p.fill('#apPitchOn', '2027-01-05');
+    await p.selectOption('#apLead', { index: 1 }); const lead = await p.inputValue('#apLead'); await p.fill('#apPitchOn', SOON);
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-form-' + w + '.png', fullPage: true }); }
     await p.setViewportSize({ width: 390, height: 844 });
     check('pitch: 390 px: nothing sideways, every control 44 px', await p.evaluate(() => [document.documentElement.scrollWidth <= document.documentElement.clientWidth, [...document.querySelectorAll('#form button, #form input, #form select')].filter(e => e.getClientRects().length && e.getBoundingClientRect().height < 43.5).map(e => e.id)]), [true, []]);
     await p.setViewportSize({ width: 1280, height: 900 });
     await p.click('[data-type="rental"]'); await p.click('[data-type="resale"]');
-    check('pitch: a redraw keeps the date', await p.inputValue('#apPitchOn'), '2027-01-05');
+    check('pitch: a redraw keeps the date', await p.inputValue('#apPitchOn'), SOON);
+    { const FX = require('../assets/js/asana-fix.js'), off = n => FX.nyDay(Date.now() + n * 864e5), btn = () => p.$eval('#apGo', b => b.textContent.trim()), said = () => text(p, '#apDayMsg');
+      await p.fill('#apPitchOn', '0027-01-05'); await p.click('#apGo');
+      check('pitch: a year that can\'t be right stops it, in place', [await said(), await btn(), t.writes.length, await p.evaluate(() => document.activeElement.id)], ['Check the year: 5 Jan 0027.', 'Add the pitch', 0, 'apPitchOn']);
+      const far = off(-364); await p.fill('#apPitchOn', far); const cleared = await said(); await p.dblclick('#apGo');
+      check('pitch: a year that may be a slip is asked about, with its year, and a double press is not a yes', [cleared, await said(), await btn(), t.writes.length], ['', 'Is the year right? Pitch date: ' + FX.words(far) + '.', 'Yes, add the pitch', 0]);
+      if (process.env.SHOTS) for (const w of [390, 1280]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-year-' + w + '.png', fullPage: true }); }
+      await p.fill('#apPitchOn', SOON);
+      check('pitch: another day takes the question away', [await said(), await btn()], ['', 'Add the pitch']);
+      const was = [t, p]; await go(); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', far);
+      await p.click('#apGo'); await p.waitForTimeout(700); const none = t.writes.length; await p.click('#apGo'); await p.waitForSelector('#apSteps');
+      check('pitch: a yes sends that very day, once', [none, t.writes.map(w => w.pitch_on), await text(p, '#apPitchDay'), t.errors], [0, [far], 'Pitch date: ' + FX.words(far) + '.', []]); await t.ctx.close(); t = was[0]; p = was[1]; }
     await p.dblclick('#apGo'); await p.waitForSelector('#apSteps');
-    check('pitch: one ask, pressed twice: a pitch, its day and its point person', t.writes, [{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead, pitch: true, pitch_on: '2027-01-05' }]);
+    check('pitch: one ask, pressed twice: a pitch, its day and its point person', t.writes, [{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead, pitch: true, pitch_on: SOON }]);
     const r = t.T.folder_requests[0], at = async x => { Object.assign(r, x); await p.waitForTimeout(250); return [(await text(p, '#apState')).split(':')[0], await lines(p), !!(await p.$('#apListing'))]; };
     check('pitch: two lines, and never "ready" before its page is there', [await at({}), await at({ status: 'working', step: 'sending' }), await at({ step: 'task', task_gid: 'g1' })],
       [['Adding the pitch', ['doing:Making the Asana task', 'wait:Add the pitch'], false], ['Adding the pitch', ['doing:Making the Asana task', 'wait:Add the pitch'], false], ['Adding the pitch', ['done:Asana task made', 'doing:Adding the pitch'], false]]);
+    check('pitch: its day is said with its year', await text(p, '#apPitchDay'), 'Pitch date: ' + DAYS.words(SOON) + '.');
     if (process.env.SHOTS) await p.screenshot({ path: process.env.SHOTS + '/pitch-progress.png', fullPage: true });
     check('pitch: ready, with the way to its page and no folder named', [await at({ status: 'done', step: 'listing', listing_id: 'N1', result: {} }), await p.$eval('#apListing', a => [a.textContent.trim(), a.getAttribute('href')]), await p.$('#form .ap-path'), t.errors],
       [['Pitch ready', ['done:Asana task made', 'done:Pitch added'], true], ['Open the pitch', '../job/?listing=N1'], null, []]);
@@ -1033,7 +1046,7 @@ function part(n) {
       check('pitch: a failed ask whose page came later is not called missing', await p.$$eval('#apAsked [data-ask]', b => b.map(x => x.dataset.ask)), ['c3']); await t.ctx.close(); }
 
     // asked for earlier and not there yet: seen again when the page is opened again
-    const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: '2027-01-05' })[0], x);
+    const ago = h => new Date(Date.now() - h * 3600000).toISOString(), was = x => Object.assign(openAsk({ pitch: true, point_person: 'katie-cook', pitch_on: SOON })[0], x);
     await go({ requests: [was({ id: 'a1', asked_at: ago(1), status: 'waiting', step: null }), was({ id: 'a2', asked_at: ago(2), unit: '5B', town: 'Brooklyn', status: 'failed', step: null, message: 'Asana is busy. Nothing was made. Try again in a few minutes.' }),
       was({ id: 'a3', asked_at: ago(3), unit: '6C', status: 'done' }), was({ id: 'a4', asked_at: ago(4), unit: '6C', status: 'failed' }), was({ id: 'a5', asked_at: ago(80), unit: '7D', status: 'failed' }), was({ id: 'a6', asked_at: ago(1), market: 'NJ', unit: '8E' }),
       was({ id: 'a7', asked_at: ago(5), unit: '9F', status: 'failed', message: 'This address is already a pitch.' }), was({ id: 'a8', asked_at: ago(6), unit: '10G', status: 'failed', step: 'sending', message: 'x' }), was({ id: 'a9', asked_at: ago(90), unit: '11H', status: 'waiting' })] });
@@ -1044,11 +1057,11 @@ function part(n) {
     await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps');
     check('pitch: the failed one says why', /Asana is busy/.test(await text(p, '#apSteps')), true);
     await p.click('#apAgain');
-    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', '2027-01-05', 'true', 4, 0]);
+    check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', SOON, 'true', 4, 0]);
     check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
     for (const [id, what] of [['a9', 'a waiting one'], ['a8', 'one that may have been made']]) {
       await p.click('[data-ask="' + id + '"]'); await p.waitForSelector('#apSteps'); const back = await text(p, '#apAgain'); await p.click('#apAgain');
-      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', '2027-01-05', 0]);
+      check('pitch: ' + what + ' opened from the list has a way back, to what was being typed', [back, await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], ['Back to the form', '1 Test St', '5B', SOON, 0]);
     }
     await p.click('[data-ask="a1"]'); await p.waitForSelector('#apSteps');
     Object.assign(t.T.folder_requests.find(x => x.id === 'a1'), { status: 'done', step: 'listing', listing_id: 'N1' }); await p.waitForSelector('#apListing', { timeout: 5000 }); await p.click('#apAgain');

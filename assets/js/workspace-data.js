@@ -489,7 +489,7 @@
         .sort(function (a, b) { return ms[a].on < ms[b].on ? -1 : ms[a].on > ms[b].on ? 1 : 0; })[0];
       if (first) next = { key: first, label: DEV_LABEL[first], on: day(ms[first].on) };
     }
-    if (next) next.overdue = !!(next.on && next.on < today);
+    if (next) next.overdue = !!(next.on && next.on < today) && !d.archived_at && (!d.status || d.status === 'active');   // paused, finished or archived: nothing is late there
     var slips = 0;
     Object.keys((nm && nm.slips) || {}).forEach(function (g) { slips += +(nm.slips[g] && nm.slips[g].count) || 0; });
     // stored JSON may hold the counts as text: numbers before anything is drawn or divided

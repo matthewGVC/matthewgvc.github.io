@@ -313,6 +313,7 @@ check('devAgentIds: a one-house development takes its house\'s agents (its own j
 const nd = (o) => W.devJob(Object.assign({ id: 'dx', slug: 'dx', label: 'DX', market: 'FL', milestones: {}, folder_state: 'unlinked' }, o), TODAY);
 check('isLiveDev: active, dormant, finished, archived, no status', [{ status: 'active' }, { status: 'dormant' }, { status: 'finished' }, { status: 'active', archived_at: '2026-01-01' }, {}].map(W.isLiveDev), [true, false, false, false, true]);
 check('a dormant development asks for no folder', [nd({}).flags.length, nd({ status: 'dormant' }).flags.length, nd({ status: 'finished' }).flags.length], [1, 0, 0]);
+check('a past day is overdue only on a development under way', [{}, { status: 'dormant' }, { status: 'finished' }, { archived_at: '2026-10-01' }].map(x => nd(Object.assign({ overview: { open: [{ on: '2020-01-02', label: 'Permits' }] } }, x)).next.overdue), [true, false, false, false]);
 check('status on the job', [nd({}).status, nd({ status: 'dormant' }).status], ['active', 'dormant']);
 check('next: the earliest open work item first', nd({ overview: { open: [{ label: 'Pour slab', on: '2026-01-02' }] }, next_milestone: { key: 'tco', dueOn: '2027-01-01' } }).next,
   { key: null, label: 'Pour slab', on: '2026-01-02', overdue: true });

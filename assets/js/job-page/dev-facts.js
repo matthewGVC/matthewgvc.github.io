@@ -230,7 +230,7 @@
         return global.GVC_PROPS.call('/rest/v1/rpc/link_dev_project', { method: 'POST', body: JSON.stringify({ p_id: row.id, p_version: row.version, p_gid: gid }) }).catch(function (e) {
           var m = String((e && e.message) || ''), t = /taken: (.+)/.exec(m);
           if (/conflict/.test(m) && !tries) return Promise.resolve(JP.reload ? JP.reload() : null).then(function () { return go(1); });
-          if (e && e.signIn) throw e;
+          if (e && (e.signIn || /^Couldn't reach sign-in/.test(m))) throw e;   // stopped before anything was sent
           throw new Error(t ? 'That project already belongs to ' + t[1] + '.' : /team list/.test(m) ? LINK.ours : /not allowed/.test(m) ? 'Only the owner can link a project.' : /conflict/.test(m) ? 'This development changed a moment ago. Try again.' : e && e.status && e.status < 500 ? 'It couldn’t be linked. Try again in a minute.' : 'No answer came back, so it may have been linked. Load the page again to see.');
         });
       })(0).then(done, fail);

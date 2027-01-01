@@ -5389,6 +5389,10 @@ function part(n) {
     check('steps: undone: the step is open again', [await circles(), await text(p, '#schedCard .card-n'), t.errors], [['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy'], '1 of 4 done', []]);
     await t.ctx.close();
 
+    { const Q = R(); Q.dev_projects[0].status = 'dormant'; t = await open(browser, { path: DEV, rows: Q });
+      check('a paused development: nothing on its page is called late', [await t.page.$eval('#ovCard', e => /late/i.test(e.textContent)), await t.page.$$eval('#schedCard .g-tog .late, #schedCard .g-row.s-late', e => e.length), t.errors], [false, 0, []]);
+      await t.page.click('[data-view="list"]');
+      check('...nor in its list', await t.page.$$eval('#schedCard .chip.s-late', e => e.length), 0); await t.ctx.close(); }
     t = await open(browser, { path: DEV, rows: R(), stepFail: 'too many' }); p = t.page;
     await p.click('[data-view="list"]');
     check('steps, as a list: the same circles', await circles(), ['Mark done: Roofing', 'Mark done: Stairs', 'Mark done: Certificate of occupancy']);

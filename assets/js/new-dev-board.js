@@ -62,7 +62,6 @@
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
     // paused, finished or archived: nothing is late there, as the headline and the emails have it
     var still = !!row.archived_at || !!j.status && j.status !== 'active';
-    if (still && j.next && j.next.overdue) j.next = Object.assign({}, j.next, { overdue: false });
     return Object.assign(j, {
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
       town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),

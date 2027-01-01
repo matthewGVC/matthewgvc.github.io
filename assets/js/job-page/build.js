@@ -33,7 +33,7 @@
 
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
   // a day in this year but half a year away or more says its year: "Jan 13" in December reads as next month
-  var day = function (W, s) { var t = W.fmtDay(s), y = String(s || '').slice(0, 4); return t && t.slice(-4) !== y && Math.abs(Date.parse(s) - Date.parse(W.today())) > 180 * 864e5 ? t + ' ' + y : t; };
+  var day = function (W, s) { var t = W.fmtDay(s), y = String(s || '').slice(0, 4); return t && t.slice(-4) !== y && Math.abs(Date.parse(s) - Date.parse(W.today())) > 180 * 864e5 ? global.GVC_WORDS.date(s, { year: true }) : t; };
   var pctOf = function (a, b) { return b ? Math.round(a / b * 1000) / 10 : null; };
   var meter = function (pct, bad) { return '<span class="meter' + (bad ? ' bad' : '') + '" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, pct || 0)).toFixed(1) + '%"></i></span>'; };
   var readable = function (ctx) { return ctx.budget && ctx.budget.budget; };
@@ -47,7 +47,7 @@
     var n = Math.round((Date.parse(today) - Date.parse(due)) / 864e5);
     return n < 14 ? plural(n, 'day') : n < 60 ? Math.floor(n / 7) + ' weeks' : Math.floor(n / 30.44) + ' months';
   }
-  function when(W, d, today) { return d === today ? 'Today' : W.fmtWeekday(d) + (d.slice(0, 4) !== today.slice(0, 4) ? ' ' + d.slice(0, 4) : ''); }
+  function when(W, d, today) { return d === today ? 'Today' : global.GVC_WORDS.date(d, { weekday: true, year: d.slice(0, 4) !== today.slice(0, 4) }); }
   /* "Building since Aug 17": the ground broken, else the construction under way; nothing once it has its certificate */
   function since(ctx) {
     var ms = ctx.row.milestones || {}, g = ms.groundbreaking || {}, c = ms.construction || {}, over = ms.tco || {};

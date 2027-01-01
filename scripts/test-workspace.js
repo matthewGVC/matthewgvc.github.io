@@ -1060,7 +1060,7 @@ function part(n) {
   check('job: its own name', (await text(jp, 'h1')).startsWith('100 Example St 4A'), true);
   check('job: facts from DE', (await text(jp, '#price')).includes('$4,500,000'), true);
   check('job: agent from the roster', (await text(jp, '#agentsCard')).includes('Elyse B. Gutman'), true);   // Slice 3: the Agents tile moved into the Agents card
-  check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
+  check('job: current stage', [(await text(jp, '.step.cur')).split(',')[0], /^In contract since [A-Z][a-z]{2} \d/.test(await text(jp, '#stagesCard h2'))], ['In contract', true]);
   check('job: DE status in words', (await text(jp, '#factsHost')).includes('Contract signed'), true);
   check('job: skipped stages said as passed', await jp.$$eval('.step.skip', els => els.map(e => e.querySelector('.sr').textContent).filter(x => /, passed$/.test(x)).map(x => x.split(',')[0])), ['Prep', 'Accepted offer']);
   check('job: the first stage, with no day known, reads as done', await jp.$eval('.step .sr', e => e.textContent), 'Pitch, done');
@@ -2941,7 +2941,7 @@ function part(n) {
     await p.click(li('M9') + ' [data-here]');
     check('fix here: the way out is a link to the listing', await p.$eval(li('M9') + ' .fxn a', a => [a.textContent, a.getAttribute('href')]), ['take it off the market on its page', '../job/?listing=100-example-st-residence-4a']);
     await p.fill(li('M9') + ' [data-herein]', '2025-01-01'); await p.fill(li('M9') + ' [data-herein]', '2050-01-01'); await p.click(li('M9') + ' [data-heresave]');
-    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: Jan 1, 2050.', 0]);
+    check('fix here: a date that can\'t be right is said on the line, nothing sent', [await text(p, li('M9') + ' .msg'), asks(t).length], ['Check the year for Exclusive ends: 1 Jan 2050.', 0]);
     { const WF = require('../assets/js/asana-fix.js'), far = WF.nyDay(real - 300 * 864e5), go = li('M9') + ' [data-heresave]';
       await p.fill(li('M9') + ' [data-herein]', far); await p.dblclick(go); const q = [await text(p, li('M9') + ' .msg'), await text(p, go), asks(t).length];
       await p.fill(li('M9') + ' [data-herein]', T9);

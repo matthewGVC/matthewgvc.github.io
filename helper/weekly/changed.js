@@ -20,10 +20,10 @@ const NAMING = require('../../assets/js/naming.js');
 
 const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
 const on = v => { const x = v && typeof v === 'object' ? v.on : v; return x ? W.day(x) : ''; };
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const WORDS = require('../../assets/js/words.js');
 function day(d, today) {
-  const [y, m, n] = String(d).slice(0, 10).split('-').map(Number), far = Math.abs(Date.parse(String(d).slice(0, 10)) - Date.parse(today)) > 180 * 864e5;
-  return n + ' ' + MON[m - 1] + (far || y !== +today.slice(0, 4) ? ' ' + y : '');
+  const y = +String(d).slice(0, 4), far = Math.abs(Date.parse(String(d).slice(0, 10)) - Date.parse(today)) > 180 * 864e5;
+  return WORDS.date(d, { year: far || y !== +today.slice(0, 4) });
 }
 /* the dates worth a line. Not here: when a pitch or an exclusive began, and what a stage move already says */
 const NAME = { estListingOn: 'Expected to list', listedOn: 'Listing date', exclusiveExpiresOn: 'Exclusive now ends', ccOn: 'Contract closing', contractOn: 'Contract signed',

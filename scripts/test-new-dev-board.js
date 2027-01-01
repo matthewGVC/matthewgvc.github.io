@@ -24,7 +24,7 @@ function check(name, got, want) {
 
 const NOW = Date.now();
 const dayOff = n => new Date(NOW + n * 864e5).toISOString().slice(0, 10);
-const said = s => { const d = new Date(s + 'T12:00:00'); return d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + (d.getFullYear() !== new Date(NOW).getFullYear() ? ' ' + d.getFullYear() : ''); };   // another year is said
+const said = s => { const d = new Date(s + 'T12:00:00'); return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() !== new Date(NOW).getFullYear() ? ', ' + d.getFullYear() : ''); };   // another year is said
 const done = on => ({ done: true, on: on || '2026-03-01', source: 'Asana', auto: true, evidence: 'g' });
 
 const DEVS = [

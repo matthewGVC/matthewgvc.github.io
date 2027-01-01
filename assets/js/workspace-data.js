@@ -1131,7 +1131,7 @@
   }
   /* a date in words, the same on the Overview's cards (with its weekday), on a listing's row and on Resell */
   var DATE_KEY = {}; Object.keys(DATE_LABEL).forEach(function (k) { DATE_KEY[DATE_LABEL[k][1]] = k; });
-  function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? fmtWeekday(on) + (on.slice(0, 4) === today.slice(0, 4) ? '' : ' ' + on.slice(0, 4)) : fmtDay(on); }
+  function dayWord(on, today, weekday) { return on === today ? 'today' : weekday ? WD().date(on, { weekday: true, year: on.slice(0, 4) !== today.slice(0, 4) }) : fmtDay(on); }
   function aheadWords(label, on, today, weekday) {
     var k = DATE_KEY[label];
     return (k === 'ccOn' ? 'Closes' : k === 'exclusiveExpiresOn' ? 'Exclusive ends' : label + (k ? '' : ',')) + ' ' + dayWord(on, today, weekday);   // a development's step is a name, so a comma after it

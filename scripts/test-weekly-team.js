@@ -131,8 +131,8 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   check('...and with a listing date too: the late step first, then the date, which isn\'t said twice', [part(await late2of(est), 'own'), part(await late2of(est, estNews), 'own')], [['Past due: Windows, Dec 1. Expected to list Apr 1, 2027'], ['Past due: Windows, Dec 1']]);
   const lot = [['h1', '2026-12-01', 1], ['h2', '2027-04-01', 2]].map(h => prop({ id: h[0], slug: h[0], label: 'Palm House (House ' + h[2] + ')', market: 'FL', stage: 'Prep', dev_project_id: 'd1', unit: 'House ' + h[2], milestones: { estListingOn: { on: h[1] } } })), lotDev = [Object.assign({}, rows().devProjects[0], { facts: { homes: 2 } })];
   const two2 = await make(JIM, { devProjects: lotDev, properties: lot, changes: lot.map(h => ({ property_id: h.id, field: 'estListingOn', old_value: null, new_value: h.milestones.estListingOn.on, at: '2026-12-24T15:00:00Z', source: 'Asana' })) });
-  check('a home whose date has passed doesn\'t hide the next one\'s', /xpected to list 1&nbsp;Apr&nbsp;2027/.test(two2.html), true);
-  check('homes of one development with different dates each say which they are', /House 1: Expected to list 1&nbsp;Dec[^.]*\. House 2: Expected to list 1&nbsp;Apr/.test(two2.html), true);
+  check('a home whose date has passed doesn\'t hide the next one\'s', /xpected to list Apr&nbsp;1,&nbsp;2027/.test(two2.html), true);
+  check('homes of one development with different dates each say which they are', /House 1: Expected to list Dec&nbsp;1[^.]*\. House 2: Expected to list Apr&nbsp;1/.test(two2.html), true);
   const far = await make(ANN, { events: [{ event_key: 'b', kind: 'buyer_showing', starts_at: '2027-01-02T17:00:00Z', cancelled: false, market: 'NYC', property_id: 'j1', agent_ids: ['ann-ny'] }] });
   check('a showing at another agent\'s listing isn\'t called unlinked', /Not linked/.test(far.html), false);
   const crowd = { select: async (t, m, c, x) => { if (t === 'changes') crowd.o = x; return []; } }; await T.readRows(crowd, new Date(NOW));
@@ -169,7 +169,7 @@ const put = (h, n, x) => fs.writeFileSync(path.join(h, n), typeof x === 'string'
   const old = await ask({ milestones: { exclusiveExpiresOn: { on: '2026-01-05' } }, match: { list: [{ code: 'M9', key: 'M9', text: 'x', values: { exclusiveExpiresOn: '2026-01-05' } }] } });
   check('a day almost a year ago says its year', group(old, 'exclusive').rows[0].side, 'ended Jan 5, 2026');
   const dev = await make(JIM, { devProjects: [Object.assign({}, rows().devProjects[0], { house_listing_id: 'hh' })], properties: [prop({ id: 'hh', slug: 'hh', label: 'Palm House', market: 'FL', stage: 'Prep', dev_project_id: 'd1', milestones: { estListingOn: { on: '2027-01-11' } } })] });
-  check('a late development says when it is expected to list, and the date never breaks across two lines', [(group(dev, 'steps').rows[0] || {}).then, /Expected to list 11&nbsp;Jan&nbsp;2027/.test(dev.html)], ['Expected to list Jan 11, 2027', true]);
+  check('a late development says when it is expected to list, and the date never breaks across two lines', [(group(dev, 'steps').rows[0] || {}).then, /Expected to list Jan&nbsp;11,&nbsp;2027/.test(dev.html)], ['Expected to list Jan 11, 2027', true]);
 
   /* ---------- marketing ---------- */
   const mia = await make(MIA);

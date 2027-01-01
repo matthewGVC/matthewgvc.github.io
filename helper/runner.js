@@ -139,11 +139,12 @@ function asanaJobs(cfg, client, syncNow, opts) {
   const asanaWrite = async () => {
     if (first) {
       first = false;
+      const mayHave = rows => (rows || []).forEach(follow.add);   // stopped part-way, so Asana may hold it: read what it says now
       await client.update('asana_writes', { status: 'working', field: 'stage' },
-        { status: 'failed', done_at: new Date().toISOString(), error: require('./asana-write.js').STAGE_SAY.restart }).catch(() => {});
+        { status: 'failed', done_at: new Date().toISOString(), error: require('./asana-write.js').STAGE_SAY.restart }).then(mayHave).catch(() => {});
       // a step's tick half-done at the stop may have landed: said so, and never sent again (0070)
       const STEP = require('../assets/js/asana-fix.js').STEP;
-      await client.update('asana_writes', { status: 'working', field: STEP.FIELD }, { status: 'failed', done_at: new Date().toISOString(), error: STEP.SAY.maybe }).catch(() => {});
+      await client.update('asana_writes', { status: 'working', field: STEP.FIELD }, { status: 'failed', done_at: new Date().toISOString(), error: STEP.SAY.maybe }).then(mayHave).catch(() => {});
       for (const k of require('./asana-write.js').WORKSPACE_KEYS) await client.update('asana_writes', { status: 'working', field: k }, { status: 'waiting' }).catch(() => {});
     }
     let r = null, failed = null;

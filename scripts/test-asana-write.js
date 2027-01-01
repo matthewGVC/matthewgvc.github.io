@@ -949,6 +949,9 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       d.rows.push(stageRow('paused', { id: 'sr3', status: 'working', asked_at: new Date().toISOString() }));
       await job();
       check('restart: only the first run does it (a row working later is left to the 10-minute rule)', d.rows[2].status, 'working');
+      { const reads = [], d2 = fakeDb([stageRow('lost', { status: 'working' })], props()), x2 = stageAsana({});
+        const again = asanaJobs({ asanaToken: 'tok', home: home(ON) }, d2, async o => { reads.push(Object.keys(o.gids || {})); return { ok: true, report: { ok: true } }; }, { fetch: x2.fetch, settleMs: 0 }).asanaWrite;
+        await again(); check('restart: the task of a move stopped part-way is read again, since Asana may hold it', [d2.rows[0].status, x2.calls.length, reads[0]], ['failed', 0, ['t9']]); }
       const rSrc = fs.readFileSync(path.join(__dirname, '..', 'helper', 'runner.js'), 'utf8');
       check('restart: the runner no longer sets every working row back to waiting', /update\('asana_writes', \{ status: 'working' \}, \{ status: 'waiting' \}\)/.test(rSrc), false); }
   }

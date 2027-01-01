@@ -385,7 +385,7 @@
     if (!global.GVC_ASANA_FIX.realDay(st.day) || st.day < '2010-01-01') return 'Pick the day it happened.';
     if (st.day > today()) return 'That day hasn\'t come yet. Change the stage once it has happened.';
     var signed = SM().of(move).date === 'closedOn' && heldDay(ctx, SM().MOVE_DATES.contractOn);
-    return signed && st.day < signed ? 'Asana has the contract signed on ' + dayOf(signed) + ', after that day. Check both dates.' : '';
+    return signed && st.day < signed ? 'Asana has the ' + (ctx.row.kind === 'rental' || saleRent(ctx.row) === 'For Rent' ? 'lease' : 'contract') + ' signed on ' + dayOf(signed) + ', after that day. Check both dates.' : '';
   }
 
   /* R11b, the Exclusive Date blank: what to do about it first, then the way on (the desktop app reads the task itself, so the date may just have been filled in) */

@@ -397,7 +397,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   if (part(5)) {
   const KEY = 'gvc.viewas';
   const SIX = ['admin', 'ops-nyc', 'ops-nj-fl', 'marketing', 'agent-nyc', 'agent-nj', 'agent-fl', 'site'];
-  const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Nothing is saved while you do.';
+  const BAR_KATIE = 'Viewing as Katie Cook (agent, NYC). Anything you save is still saved as you.';
   const setKey = async (tt, key) => { await tt.page.evaluate(([k, v]) => sessionStorage.setItem(k, v), [KEY, key]); await tt.page.reload({ waitUntil: 'networkidle' }); };
   const keyNow = page => page.evaluate(k => sessionStorage.getItem(k), KEY);
   const whoNow = page => page.evaluate(() => GVC_PROPS.whoAmI().then(w => JSON.parse(JSON.stringify(w))));
@@ -485,7 +485,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
     if (p.key === 'site') continue;
     await setKey(t, p.key);
     check('view as ' + p.key + ': the side panel is what GVC_SEES.of(' + p.label + ').nav gives', await navIds(t.page), p.nav);
-    check('view as ' + p.key + ': the bar names ' + p.label + ' and the role', (await barOf(t.page) || {}).text, 'Viewing as ' + p.label + ' (' + p.note + '). Nothing is saved while you do.');
+    check('view as ' + p.key + ': the bar names ' + p.label + ' and the role', (await barOf(t.page) || {}).text, 'Viewing as ' + p.label + ' (' + p.note + '). Anything you save is still saved as you.');
     const wp = await whoNow(t.page);
     check('view as ' + p.key + ': whoAmI is ' + p.label + ', a preview, signed in as the owner', [wp.name, !!wp.preview, wp.email, wp.real.name], [p.label, true, 'matt@example.com', 'Matt Bloomfield']);
     check('view as ' + p.key + ': the page shows (the owner\'s own page is never blank)', (await mainState(t.page)).shown, true);
@@ -600,7 +600,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   t = await open(browser, { who: 'matt', viewas: 'admin', tables: { properties: [ROW] } });
   await t.page.goto(BASE + '/workspace/match/', { waitUntil: 'networkidle' });
   await t.page.waitForSelector('.mline[data-key="M3"] .ovf > summary');
-  check('view as, the Errors page as the previewed admin: the bar is there and the page is an admin\'s', [((await barOf(t.page)) || {}).text, await t.page.$eval('main', e => e.hidden)], ['Viewing as Jonathan Conlon (admin). Nothing is saved while you do.', false]);
+  check('view as, the Errors page as the previewed admin: the bar is there and the page is an admin\'s', [((await barOf(t.page)) || {}).text, await t.page.$eval('main', e => e.hidden)], ['Viewing as Jonathan Conlon (admin). Anything you save is still saved as you.', false]);
   await tapMenu(t.page, '.mline[data-key="M3"] [data-dismiss]');
   await t.page.fill('.mline[data-key="M3"] input.reason', 'Agent says Asana is right');
   await t.page.click('.mline[data-key="M3"] [data-confirm]');
@@ -627,7 +627,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   }, plainW);
   check('view as, phone 375px: the long bar text wraps inside the bar, the bar and the button stay on screen, no sideways scroll (and the page is no wider than it is without the bar)', [ph.inside, ph.backInside, ph.wraps, ph.noSide, ph.barNoSide], [true, true, true, true, true]);
   check('view as, phone 375px: "Back to my view" is at least 34px tall', ph.back >= 34, true);
-  check('view as, phone 375px: the bar still says who (ops manager, NJ and FL)', ph.text, 'Viewing as James Huber (ops manager, NJ and FL). Nothing is saved while you do.');
+  check('view as, phone 375px: the bar still says who (ops manager, NJ and FL)', ph.text, 'Viewing as James Huber (ops manager, NJ and FL). Anything you save is still saved as you.');
   mn = await menuOf(t.page);
   check('view as, phone 375px: the menu opens with the eight people and fits the screen (or scrolls inside itself)', [mn.views.length, await t.page.evaluate(() => { const m = document.getElementById('wsMenu'), r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= 376 && r.top >= 0 && (r.bottom <= innerHeight + 1 || getComputedStyle(m).overflowY === 'auto'); })], [9, true]);
   await t.ctx.close();
@@ -646,7 +646,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   await t.page.focus('#wsMe'); await t.page.keyboard.press('Enter');
   await t.page.focus('#wsMenu [data-viewas="ops-nyc"]');
   await reloaded(t, () => t.page.keyboard.press('Enter'));
-  check('view as, keyboard: Enter on a View as button picks that person', [await keyNow(t.page), (await barOf(t.page) || {}).text], ['ops-nyc', 'Viewing as Ayuen Gai (ops manager, NYC). Nothing is saved while you do.']);
+  check('view as, keyboard: Enter on a View as button picks that person', [await keyNow(t.page), (await barOf(t.page) || {}).text], ['ops-nyc', 'Viewing as Ayuen Gai (ops manager, NYC). Anything you save is still saved as you.']);
   // signing out clears the key
   await t.page.click('#wsMe');
   t.page.on('dialog', d => d.accept());
@@ -721,7 +721,7 @@ const tapMenu = (page, sel) => page.$eval(sel, b => { const d = b.closest('detai
   await go(t, 'site');
   check('the owner viewing as TJ: main shown, no nav, no search button, no Beta, no footer links', [(await mainState(t.page)).shown, await navIds(t.page), await t.page.$eval('#wsSearchBtn', b => b.hidden), await closed(t.page).then(c => [c.nav, c.beta, c.footLinks, c.padLeft, c.padBottom])], [true, [], true, [false, false, false, '0px', '0px']]);
   const bar = await t.page.$eval('#viewAsBar', e => e.innerText.replace(/\s+/g, ' ').trim()).catch(() => null);
-  check('the owner viewing as TJ: the bar says so and keeps its way back', [bar, !!(await t.page.$('#viewAsBack'))], ['Viewing as TJ Verdiglione (site lead). Nothing is saved while you do. Back to my view', true]);
+  check('the owner viewing as TJ: the bar says so and keeps its way back', [bar, !!(await t.page.$('#viewAsBack'))], ['Viewing as TJ Verdiglione (site lead). Anything you save is still saved as you. Back to my view', true]);
   await t.page.click('#wsMe');
   check('the owner viewing as TJ: the menu has View as with TJ marked, Back to my view, no Connect Drive', [await t.page.$eval('#wsMenu [data-viewas="site"]', b => [b.textContent, b.getAttribute('aria-current')]), !!(await t.page.$('#wsMenu [data-viewas=""]')), await t.page.$('#wsMenuDrive')], [['TJ Verdiglionesite lead', 'true'], true, null]);
   await t.ctx.close();

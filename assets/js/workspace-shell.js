@@ -783,12 +783,12 @@
       b.addEventListener('click', function () { viewAs(key); global.location.reload(); });
       return b;
     }
-    /* the one-line bar while the owner views as someone: who, the way back, and that nothing is saved (property-library.js: call) */
+    /* the one-line bar while the owner views as someone: who, the way back, and that saving is still the owner's */
     function viewBar(w) {
       var old = doc.getElementById('viewAsBar'); if (old) old.remove();
       if (!w || !w.preview || !main) return;
       var bar = doc.createElement('div'); bar.id = 'viewAsBar'; bar.className = 'viewas'; bar.setAttribute('role', 'status');
-      var t = doc.createElement('span'); t.innerHTML = 'Viewing as <b>' + esc(w.name) + '</b> (' + esc(w.previewNote) + ')<span class="viewas-x">. Nothing is saved while you do.</span>';
+      var t = doc.createElement('span'); t.innerHTML = 'Viewing as <b>' + esc(w.name) + '</b> (' + esc(w.previewNote) + ')<span class="viewas-x">. Anything you save is still saved as you.</span>';
       var back = doc.createElement('button'); back.type = 'button'; back.className = 'b sm'; back.id = 'viewAsBack'; back.innerHTML = 'Back<span class="viewas-x"> to my view</span>';
       back.addEventListener('click', function () { viewAs(''); global.location.reload(); });
       bar.append(t, back);

@@ -167,6 +167,7 @@ const FAKE_DRIVE = `(function () {
     tree: function () {
       log.tree++;
       var t = JSON.parse(JSON.stringify(tree));
+      if (cfg.refused) return Promise.reject(new Error('Drive said no.'));
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
@@ -292,6 +293,16 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
+    if (table === 'set_job_video') {   // 0087
+      const b = JSON.parse(r.request().postData() || '{}'), was = (T.job_video || [])[0] || null;
+      writes.push('POST set_job_video ' + JSON.stringify(b));
+      if (opts.videoSlow) await new Promise(ok => setTimeout(ok, 700));
+      if (opts.videoDrop && !opts.videoDropped) { opts.videoDropped = true; return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"The line dropped."}' }); }
+      if (opts.videoTheirs && !opts.videoTold) { opts.videoTold = true; T.job_video = [opts.videoTheirs]; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, row: opts.videoTheirs }) }); }
+      const row = b.p_footage || b.p_note || b.p_ok_by ? { property_id: b.p_property, footage: b.p_footage, note: b.p_note, ok_by: b.p_ok_by, ok_on: b.p_ok_on, ok_noted_by: b.p_ok_by ? 'XX' : null, updated_at: new Date().toISOString() } : null;
+      T.job_video = row ? [row] : [];
+      return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, row: row, was: was }) });
+    }
     if (table === 'save_job') {
       const body = JSON.parse(r.request().postData() || '{}');
       saves.push(body);
@@ -375,7 +386,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 3, 1, 2, 2, 1, 4];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -932,7 +943,7 @@ function part(n) {
   if (part(6)) {
   t = await open(browser, { path: '/workspace/job/?pitch=90-pitch-st-11b' });
   p = t.page;
-  check('pitch: date and outcome read-only', [(await text(p, '#pitchCard')).includes('4 Aug 2026'), (await text(p, '#pitchCard')).includes('Open'), await p.$$eval('[data-edit], #factsCard', e => e.length)], [true, true, 0]);
+  check('pitch: date and outcome read-only', [(await text(p, '#pitchCard')).includes('Aug 4, 2026'), (await text(p, '#pitchCard')).includes('Open'), await p.$$eval('[data-edit], #factsCard', e => e.length)], [true, true, 0]);
   check('pitch: no Archive', await p.$$eval('#archive', e => e.length), 0);
   await p.click('#agConfirm');
   await settle(p);
@@ -956,7 +967,7 @@ function part(n) {
   const pm = (s.p_set && s.p_set.milestones && s.p_set.milestones.permits) || {};
   check('dev: tick by hand with a date', [s.p_table, s.p_version, pm.done, pm.on, pm.source, pm.confirmedBy, s.p_set && !!s.p_set.milestones.agreement],
     ['dev_projects', 4, true, '2026-10-03', 'Matt', 'Matt Bloomfield', true]);
-  check('dev: tick logged', (s.p_changes || []).map(c => [c.field, c.note]), [['milestones', 'Permits / zoning ticked by hand: 3 Oct.']]);
+  check('dev: tick logged', (s.p_changes || []).map(c => [c.field, c.note]), [['milestones', 'Permits / zoning ticked by hand: Oct 3.']]);
   await p.click('[data-untick="agreement"]');
   await settle(p);
   s = t.saves[1] || {};
@@ -985,7 +996,7 @@ function part(n) {
     p = t.page;
     const said = k => text(p, 'li[data-ms="' + k + '"]');
     check('new dev: each milestone says where it came from', [(await said('renders')).includes('From Elliman'), (await said('renders')).includes('about'), (await said('floorplans')).includes('From Asana'),
-      (await said('architecturals')).includes('From the South Street folder'), /in progress(?! since)/.test(await said('architecturals')) && /newest file 2 Apr/.test(await said('architecturals')), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
+      (await said('architecturals')).includes('From the South Street folder'), /in progress(?! since)/.test(await said('architecturals')) && /newest file Apr 2/.test(await said('architecturals')), (await said('agreement')).includes('Ticked by')], [true, true, true, true, true, true]);
     check('new dev: an in-progress milestone is no planned date', (await said('architecturals')).includes('(planned)'), false);
     check('new dev: an in-progress milestone has the ring dot; a done one the full dot; a turned-down one neither', await p.evaluate(() => ['architecturals', 'agreement', 'permits'].map(k => document.querySelector('li[data-ms="' + k + '"] .dt').className)), ['dt ip', 'dt m', 'dt']);
     await p.setViewportSize({ width: 375, height: 800 });
@@ -1097,7 +1108,7 @@ function part(n) {
   check('build: with upgrades, the sum follows', [(await text(p, '#budgetCard .b-sum')).split(' of ')[1], await p.$$eval('.blines li', e => e.length)], ['$80,000', 4]);
   check('build: the over line is marked', await p.$$eval('.blines li.over .bl-n', e => e.map(d => d.textContent)), ['Lumber']);
   check('build: payments newest first, missing receipt shown', [await text(p, '[data-fold="budget-pays"]'), await p.$$eval('.pays tbody tr td:first-child', e => e.map(d => d.textContent)), await text(p, '.pays .miss')],
-    ['2 payments', ['20 May 2026', '16 Dec 2025'], 'Missing']);
+    ['2 payments', ['May 20, 2026', 'Dec 16, 2025'], 'Missing']);
   await p.click('#budgetChange');
   await p.fill('#budgetSheet', 'https://example.com/nope');
   await p.click('#budgetLink [type="submit"]');
@@ -1226,7 +1237,7 @@ function part(n) {
   await p.click('#dealsCard details summary');
   check('deals: a past deal opens to its dates and its page', [await p.$eval('#dealsCard details', d => d.open), await p.$eval('#dealsCard details .deal-row', e => e.textContent.replace(/\s+/g, ' ').trim()),
     await p.$eval('#dealsCard details a', a => a.getAttribute('href')), t.errors],
-    [true, 'Listed 1 Mar 2019 · Closed 15 Jun 2019 Open', '../job/?listing=100-example-st-4a-2019', []]);
+    [true, 'Listed Mar 1, 2019 · Closed Jun 15, 2019 Open', '../job/?listing=100-example-st-4a-2019', []]);
   await t.ctx.close();
   t = await open(browser, { rows: RD, path: '/workspace/job/?listing=20-sample-ave-7b' });
   check('deals: a one-deal job\'s page is unchanged', [await t.page.$('#dealsCard'), t.errors], [null, []]);
@@ -1290,15 +1301,15 @@ function part(n) {
   await t.ctx.close();
   // a unit Elliman has dropped: no page says it is Active or for sale; the day is the recorded one (M44), never worked out from an old read
   {
-    const SEEN = '2026-12-04', GONE = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 4 Dec.', values: { lastSeen: SEEN }, since: SEEN, who: [] }], dismissed: {} };
-    const SAY = d => 'Not on Elliman since ' + d, on = '4 Dec' + (new Date().getFullYear() === 2026 ? '' : ' 2026');
+    const SEEN = '2026-12-04', GONE = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since Dec 4.', values: { lastSeen: SEEN }, since: SEEN, who: [] }], dismissed: {} };
+    const SAY = d => 'Not on Elliman since ' + d, on = 'Dec 4' + (new Date().getFullYear() === 2026 ? '' : ', 2026');
     const unitPage = async (over, o) => {
       const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match: GONE, milestones: { listedOn: { on: '2026-06-01' } } }, over); if (o && o.rows) o.rows(R);
       const x = await open(browser, Object.assign({ rows: R, path: '/workspace/job/?listing=200-e-boca-raton-rd-residence-b' }, (o || {}).open));
       const got = await x.page.evaluate(() => ({ pill: (document.querySelector('.hd .pill.own') || {}).textContent, h2: (document.querySelector('#stagesCard h2') || {}).textContent, now: document.querySelectorAll('#stagesCard [aria-current]').length,
         next: (document.querySelector('#nextTile') || {}).textContent || '', line: [(document.querySelector('#nowLine') || {}).textContent, (document.querySelector('.jh-el') || {}).textContent].join(' ') }));
       got.all = await x.page.evaluate(() => document.body.innerText); got.deals = await x.page.$$eval('#dealsCard [data-deal-live]', l => l.map(e => e.textContent.trim())); got.go = await x.page.$$eval('a[href*="elliman.com/listing"]', l => l.length);
-      const errs = x.errors; await x.ctx.close(); if (o && o.whole) return got; return [got.pill, got.h2.trim(), got.now, got.next, /4 Dec/.test(got.line), errs];
+      const errs = x.errors; await x.ctx.close(); if (o && o.whole) return got; return [got.pill, got.h2.trim(), got.now, got.next, /Dec 4/.test(got.line), errs];
     };
     check('a dropped unit\'s page: its heading and its stages say so, and nothing is next', await unitPage({}), ['Not on Elliman', SAY(on), 0, '', true, []]);
     check('a dropped unit whose line was answered on Errors still isn\'t Active', (await unitPage({ match: Object.assign({}, GONE, { dismissed: { M44: { values: { lastSeen: SEEN } } } }) })), ['Not on Elliman', SAY(on), 0, '', true, []]);
@@ -1311,7 +1322,7 @@ function part(n) {
     const two = await unitPage({ place_id: 'plU' }, { whole: true, rows: R => { const u = R.properties.find(p => p.id === 'u3'); R.properties.push(Object.assign({}, u, { id: 'u4', slug: 'b-rental', kind: 'rental', de_listing_id: '33', match: { list: [], dismissed: {} } })); } });
     check('a dropped unit with a rental still on: each says its own in Deals here', two.deals.sort(), ['Rental · Live', 'Sale · Not on Elliman This page'].sort());
     check('a dropped unit in contract keeps its stage, with the line beneath', await unitPage({ stage: 'In contract' }).then(r => [r[0], r[2], r[4]]), ['In contract', 1, true]);
-    check('a unit Elliman still shows is as it was', (await unitPage({ match: { list: [], dismissed: {} } })).slice(0, 3), ['Live', 'Live since 1 Jun' + on.slice(5), 1]);   // words.js says Active on the real page
+    check('a unit Elliman still shows is as it was', (await unitPage({ match: { list: [], dismissed: {} } })).slice(0, 3), ['Live', 'Live since Jun 1' + on.slice(5), 1]);   // words.js says Active on the real page
     check('a house development\'s home keeps Asana\'s stage', (await unitPage({}, { rows: R => { R.dev_projects.find(d => d.id === 'd2').facts = { homes: 2 }; } }))[0], 'Live');
     const list = async (match, seenOn, more) => {
       const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match }); R.de_listings.find(d => d.de_listing_id === '3').last_seen = seenOn; if (more) more(R);
@@ -1420,8 +1431,8 @@ function part(n) {
     await t.page.$$eval('#devFilesCard [data-dev-piece]', rs => rs.map(r => r.dataset.devPiece + ' | ' + r.querySelector('b').textContent + ' | ' + r.querySelector('small').textContent)),
     await t.page.$$eval('#devFilesCard a', as => as.map(a => a.getAttribute('href'))),
     /Make|Rebuild/.test(await text(t.page, '#devFilesCard')), t.errors],
-    ['Marketing', ['FINAL RENDERS | 29 files, newest 19 Oct. Read 3 Nov | 2', '2 - Marketing Assets | 9 files, newest 5 Nov. Read 3 Nov | 2', 'Site Plan | 1 file, newest 15 May. Read 3 Nov | 0'],
-      ['Gala 2026-12-07 | Trifold | Trifold | Gala 2026-12-07, 1 Nov'],
+    ['Marketing', ['FINAL RENDERS | 29 files, newest Oct 19. Read Nov 3 | 2', '2 - Marketing Assets | 9 files, newest Nov 5. Read Nov 3 | 2', 'Site Plan | 1 file, newest May 15. Read Nov 3 | 0'],
+      ['Gala 2026-12-07 | Trifold | Trifold | Gala 2026-12-07, Nov 1'],
       ['https://drive.google.com/file/d/a1/view', 'https://drive.google.com/drive/folders/f1', 'https://drive.google.com/drive/folders/m1', 'https://drive.google.com/file/d/t1/view'], false, []]);
   await t.ctx.close();
   /* a phone has the same cards in the same order: the steps (what is late, what is next) first */
@@ -1508,13 +1519,13 @@ function part(n) {
   const kit = async key => (await text(p, '#kitCard [data-kit="' + key + '"]')) || '';
   check('kit: an open row never says its word again, and has no chip', await p.$$eval('#kitCard .kt', rows => [rows.reduce((n, r) => n + r.querySelectorAll('.kt-body .chip, .kt-menu .chip').length, 0),
     /Not made yet|No file found|Not started|Not tracked|Tracked only|kept track|Done(?! by)/.test(rows.map(r => { const b = r.querySelector('.kt-body'); return b ? b.textContent : ''; }).join(' '))]), [0, false]);
-  check('kit: showsheet: Asana ticked, its older versions', [(await kit('showsheet')).includes('Asana: Create Show Sheet, ticked 12 Oct by Ayuen'), (await kit('showsheet')).includes('1 older version')], [true, true]);
+  check('kit: showsheet: Asana ticked, its older versions', [(await kit('showsheet')).includes('Asana: Create Show Sheet, ticked Oct 12 by Ayuen'), (await kit('showsheet')).includes('1 older version')], [true, true]);
   check('kit: no file name on the card', /\.(pdf|jpe?g|png|m4v|docx?)/i.test(await text(p, '#kitCard .kit')), false);
   check('kit: floorplan file, Asana open', (await kit('floorplan')).includes('Asana: Brand Floor Plan, open'), true);
   check('kit: a multi-floor plan lists each floor with its own Open and Copy', await p.$$eval('#kitCard [data-kit="floorplan"] [data-level]', els => els.map(e => [e.textContent.includes('FLOOR'), e.querySelector('[data-copy]') !== null, e.querySelector('[data-open]') !== null])), [[true, true, true], [true, true, true]]);
   check('kit: the multi-floor row names the floor count, not one file', [await text(p, '#kitCard [data-kit="floorplan"] .ln-v'), (await kit('floorplan')).includes('Version 2')], ['2', true]);
-  check('kit: the video piece is the film, never its sidecar (tune-up 3)', [/Updated \d+ \w+/.test(await kit('video')), /xmp|desktop\.ini|GVC Video Clips/i.test(await kit('video'))], [true, false]);
-  check('kit: the checklist lists the pieces and the steps only Asana has, what is open first', await p.$$eval('#kitCard .ck-block li', els => els.map(e => e.textContent.replace(/\d+ \w+( \d{4})?$/, '').trim())), ['Floorplan, open', 'Postcard, open', 'Seller Package, open', 'Send Just Listed Email, open', 'Photos, done', 'Showsheet, done', 'Brochure, done', 'Advertising Spots, done']);
+  check('kit: the video piece is the film, never its sidecar (tune-up 3)', [/Updated [A-Z][a-z]{2} \d+/.test(await kit('video')), /xmp|desktop\.ini|GVC Video Clips/i.test(await kit('video'))], [true, false]);
+  check('kit: the checklist lists the pieces and the steps only Asana has, what is open first', await p.$$eval('#kitCard .ck-block li', els => els.map(e => e.textContent.replace(/[A-Z][a-z]{2} \d+(, \d{4})?$/, '').trim())), ['Floorplan, open', 'Postcard, open', 'Seller Package, open', 'Send Just Listed Email, open', 'Photos, done', 'Showsheet, done', 'Brochure, done', 'Advertising Spots, done']);
   check('kit: the count is of what the checklist lists', await text(p, '#kitCount'), await p.$$eval('#kitCard .ck-block li', e => e.filter(x => x.classList.contains('done')).length + ' of ' + e.length + ' done'));
   check('kit: what is still open comes first', await p.$$eval('#kitCard .ck-block li', e => { const d = e.map(x => x.classList.contains('done')); return d.indexOf(true) > d.lastIndexOf(false); }), true);
   const links = [];
@@ -1768,12 +1779,12 @@ function part(n) {
   t = await open(browser, { path: LISTING, drive: { state: 'not-connected' } });
   p = t.page;
   check('scan: no last-night scan lines (Matt, 10-29: visual only)', (await text(p, 'main')).includes('last night'), false);
-  check('scan: kit from the stored pieces', [/^\d+ \w+/.test(await text(p, '#kitCard [data-kit="showsheet"] .ln-v')), await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.getAttribute('href')).catch(() => null)],
+  check('scan: kit from the stored pieces', [/^[A-Z][a-z]{2} \d+/.test(await text(p, '#kitCard [data-kit="showsheet"] .ln-v')), await p.$eval('#kitCard [data-kit="showsheet"] a', a => a.getAttribute('href')).catch(() => null)],
     [true, 'https://drive.google.com/file/d/SS1/view']);
   check('scan: health notes and counts', [(await text(p, '#folderBody')).includes('brochure file sits loose'), (await text(p, '#folderBody')).includes('edited 6 · raws 2')], [true, true]);
   check('scan: floorplans from the stored names', await p.$$eval('#fpCard .ver', els => els.map(e => e.dataset.ver)), ['3', '2']);
   check('scan: picks as names', [await text(p, '#phPicks .phh'), await p.$$eval('#phPicks [data-pk]', els => els.length)], ['Hero: Edited photo', 2]);
-  check('scan: doc card says when it was last read', (await text(p, '#docRec')).startsWith('Last read 11 Oct from the details doc'), true);
+  check('scan: doc card says when it was last read', (await text(p, '#docRec')).startsWith('Last read Oct 11 from the details doc'), true);
   check('scan: Drive never touched', await p.evaluate(() => [window.__driveLog.tree, window.__driveLog.read.length]), [0, 0]);
   {
     /* a scan of a job with only an old Photos/Finals: the usable count (GVC_HEALTH), not the empty edits set */
@@ -1865,7 +1876,7 @@ function part(n) {
     t = await open(browser, { rows: RT, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
     check('tune-up: every log line in plain words with its value', await p.$$eval('#changeLog li > div', els => els.map(e => e.childNodes[0].textContent)),
-      ['Sq ft is blank on Elliman', 'MLS number set to 123456', 'Elliman stage moved to In contract', 'Exclusive date set to 27 May', 'Sale or rental set to Sale', 'Linked to Asana']);
+      ['Sq ft is blank on Elliman', 'MLS number set to 123456', 'Elliman stage moved to In contract', 'Exclusive date set to May 27', 'Sale or rental set to Sale', 'Linked to Asana']);
     check('tune-up: DE\'s 0 sq ft is left out of the header and is Not set in the facts list', [/sq ft/.test(await text(p, '.hd')), await text(p, 'tr[data-fact="sqft"] .fe')], [false, 'Not set']);
     check('tune-up: DE\'s 0 sq ft is library-only: the line says so', await text(p, 'tr[data-fact="sqft"] [data-firsthand]'), 'Typed here until Elliman or Asana has it');
     await p.click('tr[data-fact="sqft"] [data-edit]');
@@ -1875,7 +1886,7 @@ function part(n) {
     s = t.saves[0] || {};
     check('tune-up: a sq ft typed over DE\'s 0 shows (core) as a form entry while the record keeps the 0', s.p_set && [s.p_set.core.sqft, s.p_set.core.facts.sqft.source, s.p_set.core.facts.sqft.value, s.p_set.core.facts.sqft.bySource.form], [1550, 'DE', 0, 1550]);
     check('tune-up: no neighborhood shows the city under the name', await text(p, '.hd .sub'), 'Point Pleasant Beach, New York');
-    check('tune-up: kit video from the scan is the film, not its sidecar', [(await text(p, '#kitCard [data-kit="video"]')).includes('Updated 5 Oct'), /xmp|14 Oct/.test(await text(p, '#kitCard [data-kit="video"]'))], [true, false]);
+    check('tune-up: kit video from the scan is the film, not its sidecar', [(await text(p, '#kitCard [data-kit="video"]')).includes('Updated Oct 5'), /xmp|Oct 14/.test(await text(p, '#kitCard [data-kit="video"]'))], [true, false]);
     check('tune-up: US spelling only', /neighbour/i.test(await p.evaluate(() => document.body.innerText)), false);
     check('tune-up: no page errors', t.errors, []);
     await t.ctx.close();
@@ -1907,11 +1918,11 @@ function part(n) {
     check('kit: one card, every piece with the track rows, the seller package after the postcards', await p.$$eval('#kitCard .kt', e => e.map(x => x.dataset.kit)),
       ['floorplan', 'photos', 'showsheet', 'video', 'brochure', 'postcard', 'seller', 'posts', 'checklist']);
     check('kit: the Stages and dates card sits above the Marketing materials card (stage 11b)', await p.evaluate(() => { const a = document.getElementById('kitCard'), b = document.getElementById('stagesCard'); return !!a && !!b && (b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0; }), true);
-    check('kit: a piece has its one word, on its row', await p.$$eval('#kitCard [data-kit]', e => ['brochure', 'postcard', 'seller'].map(k => e.filter(x => x.dataset.kit === k)[0].querySelector('.ln-v').textContent.trim())), ['Out of date', '22 Oct', 'Not made']);
+    check('kit: a piece has its one word, on its row', await p.$$eval('#kitCard [data-kit]', e => ['brochure', 'postcard', 'seller'].map(k => e.filter(x => x.dataset.kit === k)[0].querySelector('.ln-v').textContent.trim())), ['Out of date', 'Oct 22', 'Not made']);
     check('kit: the brochure is out of date on its price: the reason, Update (the helper), Open the PDF and Edit', [await line(p, 'brochure'), await text(p, '#kitCard [data-piece-why="brochure"]'), await builds(p, 'brochure'), await acts(p, 'brochure')],
-      ['Made 22 Oct, Letter', 'Changed on the job since it was made: price', [['Update brochure', 'brochure', false]], [['Open', 'https://drive.google.com/file/d/brochure/view'], ['Edit brochure', '../../tools/brochure/?listing=100-example-st-4a&rebuild=1']]]);
+      ['Made Oct 22, Letter', 'Changed on the job since it was made: price', [['Update brochure', 'brochure', false]], [['Open', 'https://drive.google.com/file/d/brochure/view'], ['Edit brochure', '../../tools/brochure/?listing=100-example-st-4a&rebuild=1']]]);
     check('kit: Just Listed up to date, Just Sold once sold', [await line(p, 'postcard-listed'), await line(p, 'postcard-sold')],
-      ['Just Listed postcard: made 22 Oct, Letter', 'Just Sold postcard: once the job is sold']);
+      ['Just Listed postcard: made Oct 22, Letter', 'Just Sold postcard: once the job is sold']);
     check('kit: the postcard row opens the listed card', await acts(p, 'postcard'), [['Open', 'https://drive.google.com/file/d/postcardlisted/view'], ['Edit Just Listed postcard', '../../tools/postcard/?listing=100-example-st-4a']]);
     check('kit: the seller pitch and its map, not made yet', [await line(p, 'seller'), await line(p, 'pitch-map'), await builds(p, 'seller'), await acts(p, 'seller')],
       [null, null, [['Make seller package', 'seller', false]],
@@ -1932,7 +1943,7 @@ function part(n) {
     t.T.documents = t.T.documents.filter(d => d.tool !== 'brochure').concat([made]);
     t.T.piece_requests[0].status = 'done';
     await p.waitForTimeout(900);
-    check('kit: once the helper made it, the page shows it up to date', [await line(p, 'brochure'), await builds(p, 'brochure')], ['Made 22 Oct, Letter', []]);
+    check('kit: once the helper made it, the page shows it up to date', [await line(p, 'brochure'), await builds(p, 'brochure')], ['Made Oct 22, Letter', []]);
     check('kit: text the PDF had no room for is said by the button pressed, on the row and inside it', [await text(p, '#actMsg'), await text(p, '#kitCard [data-kit="brochure"] .ln-v'), await text(p, '#kitCard [data-piece-cut="brochure"]')],
       ['Made, but not everything fits on the brochure. See its row under Marketing.', 'Doesn\'t all fit', 'Check this PDF before you send it. The last features are cut off on The Property page. Shorten the features list. Then make it again.']);
     // what stayed in the folder when it was made: on the closed row when it needs a hand, inside it by name (helper/pdf/archive.js)
@@ -1951,7 +1962,7 @@ function part(n) {
       'When it was made, this couldn\'t be moved to Archive: Old deck.ai. Move it in Drive. This note clears the next time it\'s made.',
       'Changed since it was made, so it wasn\'t moved to Archive: Mine.pdf. Move it in Drive. This note clears the next time it\'s made.']]);
     check('kit: a folder that couldn\'t be looked through is said', await leftOf([{ name: null, why: 'unread' }]), ['Old one not archived', ['When it was made, its folder couldn\'t be checked for older versions. Look in Drive.']]);
-    check('kit: nothing left, nothing said', await leftOf(undefined), ['22 Oct', []]);
+    check('kit: nothing left, nothing said', await leftOf(undefined), ['Oct 22', []]);
     check('kit: an agent isn\'t told about the folder', (await leftOf(LEFT, 3, [{ name: 'Katie Cook', initials: 'KC', role: 'team' }]))[1], []);
     check('kit: a piece that fits says nothing of it', await p.$$eval('#kitCard [data-piece-cut]', e => e.map(x => x.dataset.pieceCut)), ['brochure']);
     check('kit: the documents read asks for this job\'s pieces (again after the helper made one)', await p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name)
@@ -2147,14 +2158,14 @@ function part(n) {
     RU.documents = [];
     t = await open(browser, { rows: RU, path: LISTING });
     check('kit untracked: the file\'s day, no Open sheet', await sheetBits(t.page),
-      { state: '12 Oct, may be old', made: null, acts: [], build: [], header: [] });
+      { state: 'Oct 12, may be old', made: null, acts: [], build: [], header: [] });
     const unsure = async () => [await text(t.page, '#kitCard [data-kit="showsheet"] .ln-v'), /can't tell if it's still current/.test(await text(t.page, '#kitCard [data-kit="showsheet"] [data-piece-unsure]')), /out of date/i.test(await text(t.page, '#kitCard [data-kit="showsheet"]'))];
-    check('kit untracked: open, it says nobody can tell, and never "out of date"', await unsure(), ['12 Oct, may be old', true, false]);
+    check('kit untracked: open, it says nobody can tell, and never "out of date"', await unsure(), ['Oct 12, may be old', true, false]);
     await t.ctx.close();
     const RUS = JSON.parse(JSON.stringify(RU));
     RUS.properties[0].stage = 'Sold';
     t = await open(browser, { rows: RUS, path: LISTING });
-    check('kit untracked on a sold job: the row only gives its day', await unsure(), ['12 Oct', true, false]);
+    check('kit untracked on a sold job: the row only gives its day', await unsure(), ['Oct 12', true, false]);
     await t.ctx.close();
 
     // fresh
@@ -2163,7 +2174,7 @@ function part(n) {
     t = await open(browser, { rows: RF, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
     check('kit fresh: up to date, Open (the recorded Drive link) and Copy Drive link buttons, no Open sheet (Matt 11-02)', await sheetBits(p),
-      { state: '22 Oct', made: 'Made 22 Oct, A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: [], header: [] });
+      { state: 'Oct 22', made: 'Made Oct 22, A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: [], header: [] });
     await openKit(p, 'showsheet');
     await p.click(kitRow + ' [data-piece-copy="showsheet"]');
     await settle(p);
@@ -2178,7 +2189,7 @@ function part(n) {
     t = await open(browser, { rows: RS, path: LISTING });
     p = t.page;
     check('kit stale: Out of date, Update (the helper), no Open sheet, header Update showsheet', await sheetBits(p),
-      { state: 'Out of date', made: 'Made 22 Oct, A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: ['Update showsheet'],
+      { state: 'Out of date', made: 'Made Oct 22, A5', acts: [['Open', 'https://drive.google.com/file/d/NEW1/view']], build: ['Update showsheet'],
         header: [['Update showsheet', 'showsheet']] });
     check('kit stale: the documents read asks for this job\'s pieces (Slice 5: every piece)', await p.evaluate(() => performance.getEntriesByType('resource').map(e => e.name)
       .filter(u => /\/rest\/v1\/documents\?/.test(u)).map(u => /property_id=eq\.p1/.test(u))), [true]);
@@ -2186,7 +2197,7 @@ function part(n) {
     await t.ctx.close();
 
     // a teammate: Open on a made PDF and nothing on an unmade one (stage 8: no "Ask Matt"), never the generator, Make or Rebuild
-    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made 22 Oct, A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made', null, []]]) {   // an unmade piece has no tile for an agent: it is named on the Not made yet line (stage 11b)
+    for (const [name, rows, state, made, acts] of [['stale', RS, 'Out of date', 'Made Oct 22, A5', [['Open', 'https://drive.google.com/file/d/NEW1/view']]], ['none', RN, 'Not made', null, []]]) {   // an unmade piece has no tile for an agent: it is named on the Not made yet line (stage 11b)
       t = await open(browser, { rows, path: LISTING, members: [{ name: 'Katie Cook', initials: 'KC', role: 'team' }] });
       check('kit team ' + name + ': Open or nothing, no "Ask Matt", no Open sheet, no Make or Rebuild', await sheetBits(t.page), { state, made, acts, build: [], header: [] });
       await t.ctx.close();
@@ -2196,14 +2207,14 @@ function part(n) {
     const RP = rowsFor();
     RP.documents = [docFor(RP.properties[0], { output: { via: 'print', url: null, path: null, paper: 'letter' } })];
     t = await open(browser, { rows: RP, path: LISTING });
-    check('kit printed by hand: says so, no file links', await text(t.page, kitRow + ' [data-piece-made="showsheet"]'), 'Made 22 Oct, Letter, printed by hand');
+    check('kit printed by hand: says so, no file links', await text(t.page, kitRow + ' [data-piece-made="showsheet"]'), 'Made Oct 22, Letter, printed by hand');
     await t.ctx.close();
 
     // Drive connected: the photo dates count (a front photo with a new date is stale only live)
     const RL = rowsFor();
     RL.documents = [docFor(RL.properties[0], { photos: { front: { path: 'Photos/Edited/03.jpg', modified: '2026-10-01T10:00:00.000Z' }, back: { path: 'Photos/Edited/99.jpg' } } })];
     t = await open(browser, { rows: RL, path: LISTING });
-    check('kit scan: a photo date is unknown, so fresh', (await sheetBits(t.page)).state, '22 Oct');
+    check('kit scan: a photo date is unknown, so fresh', (await sheetBits(t.page)).state, 'Oct 22');
     await t.ctx.close();
     t = await open(browser, { rows: RL, path: LISTING, drive: {} });
     await t.page.waitForTimeout(800);
@@ -2225,7 +2236,7 @@ function part(n) {
 
     // a documents read that fails (0009 not run yet): the page still opens, state from the folder
     t = await open(browser, { path: LISTING, documentsFail: true });
-    check('kit documents unreadable: page opens, state from the folder', [(await sheetBits(t.page)).state, t.errors], ['12 Oct', []]);
+    check('kit documents unreadable: page opens, state from the folder', [(await sheetBits(t.page)).state, t.errors], ['Oct 12', []]);
     await t.ctx.close();
 
     // hostile record: shown as text
@@ -2279,18 +2290,18 @@ function part(n) {
     const RF = rowsFor(); RF.documents = [mk('showsheet', RF.properties[0])];
     t = await open(browser, { rows: RF, path: LISTING, drive: { state: 'not-connected' } });
     p = t.page;
-    check('rows: a made PDF: its Open is a link to it, and the row says when it was made', [await hrefs(p, 'showsheet'), (await rowOf(p, 'showsheet')).word], [['https://drive.google.com/file/d/showsheet/view'], '22 Oct']);
+    check('rows: a made PDF: its Open is a link to it, and the row says when it was made', [await hrefs(p, 'showsheet'), (await rowOf(p, 'showsheet')).word], [['https://drive.google.com/file/d/showsheet/view'], 'Oct 22']);
     await t.ctx.close();
 
     /* two PDFs: the newer of the two; one: that one */
     const RS2 = rowsFor(); RS2.properties[0].stage = 'Sold';
     RS2.documents = [mk('postcard-listed', RS2.properties[0], { at: '2026-10-20T10:00:00.000Z' }), mk('postcard-sold', RS2.properties[0], { at: '2026-10-25T10:00:00.000Z' })];
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
-    check('rows: postcard with two PDFs: both are inside, and the row says the newer one\'s day', [await hrefs(t.page, 'postcard'), (await rowOf(t.page, 'postcard')).word], [['https://drive.google.com/file/d/postcardlisted/view', 'https://drive.google.com/file/d/postcardsold/view'], '25 Oct']);
+    check('rows: postcard with two PDFs: both are inside, and the row says the newer one\'s day', [await hrefs(t.page, 'postcard'), (await rowOf(t.page, 'postcard')).word], [['https://drive.google.com/file/d/postcardlisted/view', 'https://drive.google.com/file/d/postcardsold/view'], 'Oct 25']);
     await t.ctx.close();
     RS2.documents = [mk('postcard-listed', RS2.properties[0], { at: '2026-10-20T10:00:00.000Z' }), mk('postcard-sold', RS2.properties[0], { at: '2026-10-19T10:00:00.000Z' })];
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
-    check('rows: postcard, the other way round: the newer is the Just Listed', (await rowOf(t.page, 'postcard')).word, '20 Oct');
+    check('rows: postcard, the other way round: the newer is the Just Listed', (await rowOf(t.page, 'postcard')).word, 'Oct 20');
     await t.ctx.close();
     RS2.documents = [mk('postcard-listed', RS2.properties[0])]; RS2.properties[0].stage = 'Live';
     t = await open(browser, { rows: RS2, path: LISTING, drive: { state: 'not-connected' } });
@@ -2486,8 +2497,8 @@ function part(n) {
   await t.ctx.close();
   // Elliman stopped showing it (M44): said on its own page too
   t = await open(browser, { path: LISTING, rows: Object.assign(SH(), { properties: SH().properties.map(x => Object.assign({}, x, { match: { list: [{ code: 'M44', key: 'M44', text: 'x', values: { lastSeen: '2026-12-10' } }] } })) }) });
-  check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since 10 Dec.'), true);
-  check('and its Facts card doesn\'t say it is on Elliman', /^Not on Elliman since 10 Dec( \d{4})?(, listing \d+)?$/.test(await t.page.$eval('#onElliman', e => e.textContent)), true);
+  check('a listing Elliman stopped showing says so under its name', (await text(t.page, '#nowLine')).includes('Not on Elliman since Dec 10.'), true);
+  check('and its Facts card doesn\'t say it is on Elliman', /^Not on Elliman since Dec 10(, \d{4})?(, listing \d+)?$/.test(await t.page.$eval('#onElliman', e => e.textContent)), true);
   await t.ctx.close();
   // Copy gives the folder's link, so only the line about the Drive link has it
   for (const [key, n] of [['M7:drive', 1], ['M7:elliman', 0], ['M7:elliman-other', 0]]) {
@@ -2583,7 +2594,7 @@ function part(n) {
   t = await open(browser, Object.assign({ path: LISTING, rows: mineRows({ typed_showings: [typed('w1', etDay(-3)), typed('w2', etDay(-5), { by_user: 'u1', shown_by: null })] }) }, agentK)); p = t.page;
   check('showings: the listing\'s agent may add, and removes only what they wrote; a blank name reads Showing', [await p.$$eval('#shwAdd', e => e.length), await p.$$eval('[data-shrm]', e => e.map(x => x.dataset.shrm)), await p.$$eval('#showingsCard .cal-ttl', e => e.map(x => x.textContent))], [1, ['w2'], ['Pat Example, Example Realty', 'Showing']]);
   await t.ctx.close();
-  // an agent only suggested in Asana: the same form and boxes while nobody is confirmed, never the owner's update (0088)
+  // an agent only suggested in Asana: the same form and boxes while nobody is confirmed, never the owner's update (0092)
   for (const unit of [false, true]) for (const [what, core, stage, want] of [['nobody confirmed', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Live', [1, 1, 0]], ['somebody else confirmed', { agentIds: ['elyse-gutman'], suggestedAgentIds: ['katie-cook'] }, 'Live', [0, 0, 0]],
     ['suggested, and sold', { agentIds: [], suggestedAgentIds: ['katie-cook'] }, 'Sold', [0, 0, 0]], ['confirmed', { agentIds: ['katie-cook'] }, 'Live', [1, 1, unit ? 0 : 1]]]) {
     const R = E0({ calendar_events: [pastEv()] }), x = R.properties[0]; x.stage = stage; x.core = Object.assign({}, x.core, { suggestedAgentIds: [] }, core); R.calendar_events[0].agent_ids = []; if (unit) x.dev_project_id = 'd1';
@@ -2733,7 +2744,7 @@ function part(n) {
     await boxesFor([{ name: 'Sydney', initials: 'S', role: 'marketing' }], null)], [2, [], []]);
   check('showings: an agent gets it on their own dates alone where somebody else is confirmed', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: ['elyse-gutman'] }),
     ['KC - Showing - next']);
-  check('showings: and on all of them while Asana suggests them and nobody is confirmed (0088)', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: [] }),
+  check('showings: and on all of them while Asana suggests them and nobody is confirmed (0092)', await boxesFor([{ name: 'Katie Cook', initials: 'KC', role: 'team' }], 'katie-cook', { suggestedAgentIds: ['katie-cook'], agentIds: [] }),
     ['KC - Showing - next', 'GK: Showing - past [DE - John]']);
   check('showings: an agent on none of them gets none', await boxesFor([{ name: 'Elyse', initials: 'EG', role: 'team' }], 'elyse-gutman'), []);
   t = await open(browser, { path: LISTING, rows: SH(), phone: true });
@@ -3073,8 +3084,8 @@ function part(n) {
     const rowLinks = pg => pg.$$eval('.acts .links button', b => b.map(x => [x.id, x.textContent.trim()]));
     const seen = (who, rows, path, extra) => open(browser, Object.assign({ path: path || LISTING, rows: rows || rowsFor(), members: [who] }, extra || {}));
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const withYear = d => { const [y, m, dd] = d.split('-'); return +dd + ' ' + MONTHS[+m - 1] + ' ' + y; };
-    const noYear = d => withYear(d).replace(/ \d{4}$/, '');
+    const withYear = d => { const [y, m, dd] = d.split('-'); return MONTHS[+m - 1] + ' ' + +dd + ', ' + y; };
+    const noYear = d => withYear(d).replace(/, \d{4}$/, '');
     const nextOf = pg => pg.$eval('#nextTile', n => n.textContent).catch(() => null);
 
     /* --- 1. the More menu: who gets what, and that it is not drawn when empty --- */
@@ -3192,7 +3203,7 @@ function part(n) {
       x.properties[0].milestones = { contractOn: { on: DAYS[4] }, listedOn: { on: DAYS[0] }, boardApprovedOn: { on: DAYS[3] }, acceptedOfferOn: { on: DAYS[1] }, boardPackageOn: { on: DAYS[2] } }; return x; };
     for (const [who, label] of [[OWNER, 'owner'], [OPS, 'ops'], [AGENT, 'agent'], [SHARED, 'shared sign-in']]) {
       t = await seen(who, withDates()); p = t.page;
-      check('dates, ' + label + ': the stages card is headed by where the deal is', /^Live( since \d+ \w+( \d{4})?)?$/.test(await text(p, '#stagesCard h2')), true);
+      check('dates, ' + label + ': the stages card is headed by where the deal is', /^Live( since [A-Z][a-z]{2} \d+(, \d{4})?)?$/.test(await text(p, '#stagesCard h2')), true);
       check('dates, ' + label + ': every date, oldest first, with its year; those after today are marked planned (today is not planned)', await p.$$eval('#stagesCard ul#dealDates.sd > li', l => l.map(x => [x.querySelector('.k').textContent, x.querySelector('.v').textContent, x.classList.contains('ahead')])),
         [['Listed', withYear(DAYS[0]), false], ['Accepted offer', withYear(DAYS[1]), false], ['Board package', withYear(DAYS[2]), false], ['Board approval', withYear(DAYS[3]), true], ['Contract', withYear(DAYS[4]), true]]);
       check('dates, ' + label + ': next is the nearest date ahead (today counts)', await nextOf(p), 'Next: Board package today');
@@ -3458,6 +3469,19 @@ function part(n) {
         ['None finished', ['Virtual Staged1', 'Raw1'], true, true, true]);
       await t.ctx.close();
 
+      // photos in Selects alone: the count under the row says how many, so the row never says there are none
+      for (const [who, label] of [[OWNER, 'owner'], [AGENT, 'an agent']]) {
+        const sel = rowsFor(); sel.properties[0].scan.pieces.photos = []; sel.properties[0].scan.health.counts.photos = { edited: 0, staged: 0, print: 0, web: 0, raw: 2, finals: 0, selects: 3, ps: 0, usable: 3 };
+        t = await seen(who, sel, LISTING, shut); p = t.page;
+        check('photos in Selects alone, ' + label + ': the row says so', await text(p, '#kitCard [data-kit="photos"] .ln-v'), 'Selects only');
+        if (who === OWNER) check('photos in Selects alone: and the line under it has the count', /3 finished photos in the folder/.test(await p.$eval('#phBody', e => e.textContent)), true);
+        check('photos in Selects alone: read live, the same; Finals, Edits or a loose photo beside them is not it', await p.evaluate(() => {
+          const f = n => ({ name: n, kind: 'file' }), d = (n, c) => ({ name: n, kind: 'directory', children: c }), only = (...c) => GVC_JP.photos.selectsOnly({ row: {} }, d('', [d('Photos', c)])), S = d('6 Selects', [f('1.jpg')]);
+          return [only(S), only(S, d('5 Finals', [f('1.jpg')])), only(S, d('2 Edits', [f('1.jpg')])), only(S, f('2.jpg')), only(d('5 Finals', [f('1.jpg')])), only()];
+        }), [true, false, false, false, false, false]);
+        await t.ctx.close();
+      }
+
       // a floorplan version written down, no file yet
       const rec = rowsFor(); rec.properties[0].scan.pieces.floorplan = [];
       t = await seen(OPS, rec, LISTING, shut); p = t.page;
@@ -3479,7 +3503,7 @@ function part(n) {
       late.de_listings = [{ de_listing_id: '9301', kind: 'rental', feed: 'featured', property_id: 'p1', last_seen: iso(NOW - 864e5), raw: { price: 4000, status: 'Active', listingUrl: 'https://www.elliman.com/listing/sample/9301' } }];
       late.properties[0].asana = Object.assign({}, late.properties[0].asana, { fields: { 'Sale/Rent': 'For Rent' } });
       t = await seen(OWNER, late, LISTING, shut); p = t.page;
-      check('under the name: a late day comes first', await p.$eval('#nowLine', e => e.textContent), 'Exclusive ended 1 Oct. Has it been renewed? The offer is on the rental.');
+      check('under the name: a late day comes first', await p.$eval('#nowLine', e => e.textContent), 'Exclusive ended Oct 1. Has it been renewed? The offer is on the rental.');
       await t.ctx.close();
 
       // the schedule's filters, once used, stay
@@ -3890,6 +3914,10 @@ function part(n) {
       check('stage ask: with no Asana task the page says so and what to do: the owner is sent to More, anyone else to Matt; an agent is told nothing, nor is anyone on a purchase of ours or an archived listing',
         [await none({ who: OWNER, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null } }), await none({ who: OPS, prop: { stage: 'Off market', asana_gid: null } }), await none({ who: OPS, prop: { asana: { gid: '1201', gone: true, status: 'Active', stageFromStatus: 'Live' } } }), await none({ who: AGENT, prop: { asana_gid: null } }), await none({ who: OPS, prop: { asana_gid: null, side: 'buy' } }), await none({ who: OPS }), await none({ who: OWNER, prop: { stage: 'Archived', stage_source: 'Matt', asana_gid: null } })],
         [NOTASK + 'Press Link Asana at the top of the page. It may be under More.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', 'This listing\'s Asana task is gone, so its stage can\'t be changed from here. Ask Matt to link its task.', null, null, null, null]);
+      { const UNIT = { asana_gid: null, dev_project_id: 'dz', de_listing_id: 'e1', stage_source: 'DE' }, FOLLOWS = 'This unit\'s stage follows Elliman. Change it there, and it shows here after the next Elliman sync.', u = (who, o) => none({ who, prop: Object.assign({}, UNIT, o) });
+        check('stage ask: a building\'s unit has no task on purpose: its stage follows Elliman, said to the owner too; once a person set its stage, it isn\'t on Elliman or it isn\'t a development\'s, the usual words',
+          [await u(OWNER), await u(OPS), await u(OPS, { stage: 'Off market' }), await u(AGENT), await u(OPS, { stage_source: 'Matt' }), await u(OPS, { de_listing_id: null }), await u(OPS, { dev_project_id: null })],
+          [FOLLOWS, FOLLOWS, FOLLOWS, null, NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.', NOTASK + 'Ask Matt to link its task.']); }
       check('stage ask: each market by its own switch: with New York\'s on, a New Jersey listing whose market has no row has no control; nor does a pitch or a development',
         await (async () => {
           const out = [];
@@ -4362,7 +4390,7 @@ function part(n) {
     const q = (u, k) => new URLSearchParams(u.split('?')[1] || '').get(k);
     const lineOf = page => page.$$eval('#dealSheetHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
     const OPS_NY = { name: 'Ops Sample', initials: 'OP', role: 'ops', market: 'NYC', markets: ['NYC'] }, OPS_NJ = { name: 'Ops Shore', initials: 'OS', role: 'ops', market: 'NJ', markets: ['NJ'] };
-    const WANT = [['Deal sheet \u00b7 not in a deal now', '../deals/?id=' + DID(2)]], PAST = [['Deal sheet \u00b7 we listed it \u00b7 closed 14 Mar 2019', '../deals/?id=' + DID(1)]];
+    const WANT = [['Deal sheet \u00b7 not in a deal now', '../deals/?id=' + DID(2)]], PAST = [['Deal sheet \u00b7 we listed it \u00b7 closed Mar 14, 2019', '../deals/?id=' + DID(1)]];
     const pastOf = page => page.$$eval('#pastDealHost .dsl a', a => a.map(x => [x.textContent, x.getAttribute('href')]));
 
     t = await open(browser, { path: LISTING, rows: dealRows() });
@@ -4414,7 +4442,7 @@ function part(n) {
       rows.deal_records.push(Object.assign({ id: DID(4), fell_from: me }, fell), Object.assign({ id: DID(5), fell_from: 'someone-else' }, fell));
       t = await open(browser, { path: LISTING, rows });
       check('deal sheet line: a deal of this listing\'s that fell through says so; one of another listing here is past', [(await lineOf(t.page)).map(x => x[0]).sort(), (await pastOf(t.page)).map(x => [x[0], x[1].slice(-1)]).filter(x => x[1] === '5')],
-        [['Deal sheet \u00b7 fell through 1 Dec 2026', WANT[0][0]].sort(), [['Deal sheet \u00b7 we listed it \u00b7 fell through 1 Dec 2026', '5']]]);
+        [['Deal sheet \u00b7 fell through Dec 1, 2026', WANT[0][0]].sort(), [['Deal sheet \u00b7 we listed it \u00b7 fell through Dec 1, 2026', '5']]]);
       await t.ctx.close(); }
     t = await open(browser, { path: LISTING, rows: Object.assign(rowsFor(), { deal_records: dealRows().deal_records }) });
     check('deal sheet line: a listing with no place asks for nothing and draws nothing', [await t.page.$('#dealSheetHost'), dealUrls(t)], [null, []]);
@@ -4659,6 +4687,13 @@ function part(n) {
     check('dates: then the line, focused, the link away, and the date gone from the list at once', [await text(p, '#datesLine'), await p.$eval('#datesLine', e => e.parentElement.getAttribute('role')), await focusId(p), await has(p, '#datesBtn'), (await dates(p)).some(x => /Contract signed/.test(x))],
       ['Saving to Asana. This takes about a minute.', 'status', 'datesLine', 0, false]);
     await shot(p, 'dates-1280-waiting');
+    // the computer slept twenty minutes, and Asana got it meanwhile: never said to be late before it is read again
+    { const s = await see({ writes: [wr('waiting', END)] }, { init: () => { window.__datesPollMs = 700; } }), q = s.page;
+      await q.waitForFunction(() => /^Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
+      Object.assign(s.T.asana_writes[0], { status: 'done', done_at: iso(Date.now() + 19 * 60000) });
+      await q.evaluate(() => { const was = Date.now.bind(Date); window.__seen = []; new MutationObserver(() => window.__seen.push((document.getElementById('datesLine') || {}).textContent || '')).observe(document.body, { childList: true, subtree: true }); Date.now = () => was() + 20 * 60000; });
+      await q.waitForFunction(() => /Asana has it/.test((document.getElementById('datesLine') || {}).textContent || ''));
+      check('dates: slept while it was on its way: never said to be late', [(await q.evaluate(() => window.__seen)).filter(x => x && !/^Saving|^Asana has it/.test(x)), s.errors], [[], []]); await s.ctx.close(); }
     // Asana has it, the workspace not yet; then the workspace has read it back
     Object.assign(t.T.asana_writes[0], { status: 'done', done_at: iso(Date.now()) });
     await p.waitForFunction(() => /Asana has it/.test((document.getElementById('datesLine') || {}).textContent || ''));
@@ -4711,7 +4746,7 @@ function part(n) {
     for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: iso(real - 11 * 60e3) }]]) {
       t = await see({ writes: [wr(w0.status, { exclusiveExpiresOn: { from: '2026-05-05', to: '2027-03-01' } }, w0)], days: { exclusiveExpiresOn: '2027-09-30' } }); p = t.page;
       await p.click('#datesAct'); await p.waitForSelector('#datesSheet[open]');
-      check('dates: ' + what + ': the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length], ['2027-09-30', 'You asked for 1 Mar 2027. Use it', 0]);
+      check('dates: ' + what + ': the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length], ['2027-09-30', 'You asked for Mar 1, 2027. Use it', 0]);
       await p.click('[data-use-date]'); await p.click('#datesSave'); await p.waitForFunction(() => /Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
       check('dates: ...saved again from there, over what the form showed', t.fixes, [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: '2027-09-30', to: '2027-03-01' } } }]);
       await t.ctx.close();
@@ -4722,20 +4757,20 @@ function part(n) {
     await t.ctx.close();
     t = await see({ days: { exclusiveOn: '2026-06-01', exclusiveExpiresOn: '2026-07-01' } });
     const past = await dates(t.page); await t.ctx.close(); t = await see();
-    check('dates: the list calls the exclusive\'s dates what the form does, done or ahead', [past, (await dates(t.page)).filter(x => /^Exclusive/.test(x))], [['Exclusive starts1 Jun 2026', 'Exclusive ends1 Jul 2026'], ['Exclusive starts1 Jun 2026', 'Exclusive ends1 Jun 2027']]);
+    check('dates: the list calls the exclusive\'s dates what the form does, done or ahead', [past, (await dates(t.page)).filter(x => /^Exclusive/.test(x))], [['Exclusive startsJun 1, 2026', 'Exclusive endsJul 1, 2026'], ['Exclusive startsJun 1, 2026', 'Exclusive endsJun 1, 2027']]);
     await t.ctx.close();
 
     /* Asana had something newer */
     const NEWER = wr('failed', END, { error: FX.SAY.changed, seen: { exclusiveExpiresOn: '2027-03-14' } });
     t = await see({ writes: [NEWER] }); p = t.page;
-    check('dates: newer in Asana', await text(p, '#datesLine'), 'Not saved. Asana already says 14 Mar 2027 for Exclusive ends. Look again');
+    check('dates: newer in Asana', await text(p, '#datesLine'), 'Not saved. Asana already says Mar 14, 2027 for Exclusive ends. Look again');
     await shot(p, 'dates-1280-newer');
     await p.click('#datesAct');
     check('dates: Look again waits first: the form stays shut', [await text(p, '#datesLine'), await isOpen(p)], ['Reading Asana\'s new date…', false]);
     t.T.properties[0].asana = Object.assign({}, t.T.properties[0].asana, { fields: fieldsOf(Object.assign({}, DAY, { exclusiveExpiresOn: '2027-03-14' })) });
     await p.waitForFunction(() => { const d = document.getElementById('datesSheet'); return d && d.open; });
     check('dates: then it opens with Asana\'s date and the person\'s own beside it, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length],
-      ['2027-03-14', 'You asked for 1 Sep 2027. Use it', 0]);
+      ['2027-03-14', 'You asked for Sep 1, 2027. Use it', 0]);
     await shot(p, 'dates-1280-lookagain');
     await p.click('[data-use-date]'); await p.click('#datesSave'); await p.waitForFunction(() => /Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
     check('dates: their own date, against Asana\'s newer one', t.fixes, [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: '2027-03-14', to: '2027-09-01' } } }]);
@@ -4753,7 +4788,7 @@ function part(n) {
       await y.page.click('#datesCancel'); await y.page.click('#datesBtn');
       check('dates: ...and is shut again after Cancel', await open(y), false); await y.ctx.close();
       let x = await see({ writes: [wr('failed', { boardApprovedOn: { from: null, to: '2027-03-01' } }, { error: FX.SAY.busy })] }); await x.page.click('#datesAct'); await x.page.waitForSelector('#datesSheet[open]');
-      check('dates: "More dates" opens by itself for a date in it that was asked for', [await open(x), await x.page.$eval('#da-boardApprovedOn', i => i.closest('.da-f').querySelector('small').textContent)], [true, 'You asked for 1 Mar 2027. Use it']); await x.ctx.close();
+      check('dates: "More dates" opens by itself for a date in it that was asked for', [await open(x), await x.page.$eval('#da-boardApprovedOn', i => i.closest('.da-f').querySelector('small').textContent)], [true, 'You asked for Mar 1, 2027. Use it']); await x.ctx.close();
       x = await see({ writes: [wr('done', { closedOn: { from: '2026-11-30', to: null } })] }); await x.page.click('#datesBtn');
       check('dates: ...and for one just cleared', await open(x), true); await x.ctx.close();
       x = await see(); await x.page.click('#datesBtn'); await x.page.click('#datesMore summary'); await x.page.fill('#da-estListingOn', '2027-03-01'); await x.page.click('#datesMore summary');
@@ -4768,7 +4803,7 @@ function part(n) {
     t = await see({ days: {}, asana: { fields: fieldsOf({}), kept: { dates: { ccOn: '2027-02-02' } } } }); p = t.page;
     check('dates: none yet: Add the dates', await text(p, '#datesBtn'), 'Add the dates');
     await p.click('#datesBtn');
-    check('dates: a date kept from an earlier task is a hint and the box is empty', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('[data-for="ccOn"]', b => b.parentElement.textContent)], ['', 'An earlier task had 2 Feb 2027. Use it']);
+    check('dates: a date kept from an earlier task is a hint and the box is empty', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('[data-for="ccOn"]', b => b.parentElement.textContent)], ['', 'An earlier task had Feb 2, 2027. Use it']);
     await p.click('#datesMore summary'); await p.click('[data-for="ccOn"]');
     check('dates: Use it fills the box and Save comes on', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('#datesSave', b => b.disabled)], ['2027-02-02', false]);
     await t.ctx.close();
@@ -4781,7 +4816,7 @@ function part(n) {
     const FAILED = [wr('failed', END, { error: FX.SAY.busy })];
     check('dates: an ops manager on a listing in their market', await drawn({ who: OPS }), [1, 0]);
     check('dates: an agent and marketing get neither the link nor the line', [await drawn({ who: AGENT, writes: FAILED }), await drawn({ who: MKT, writes: FAILED })], [[0, 0], [0, 0]]);
-    check('dates: an agent still sees the new date itself', await (async () => { const x = await see({ who: AGENT, writes: [wr('waiting', END)] }); const d = await dates(x.page); await x.ctx.close(); return d.some(y => /1 Sep 2027/.test(y)); })(), true);
+    check('dates: an agent still sees the new date itself', await (async () => { const x = await see({ who: AGENT, writes: [wr('waiting', END)] }); const d = await dates(x.page); await x.ctx.close(); return d.some(y => /Sep 1, 2027/.test(y)); })(), true);
     check('dates, the app gone quiet: the link stays, shut, with the reason', await (async () => { const x = await see({ sw: { checked_at: iso(real - 16 * 60e3) } }); const b = await x.page.$('#datesBtn'); await shot(x.page, 'away-dates'); const r = [await b.textContent(), await b.isDisabled(), await b.getAttribute('aria-describedby'), await text(x.page, '#datesAway'), await has(x.page, '#datesSheet'), x.errors]; await x.ctx.close(); return r; })(),
       ['Change the dates', true, 'datesAway', FX.awaySays('the dates'), 0, []]);
     check('dates: a page left open for an hour still opens its form', await (async () => { const x = await see(); await x.page.evaluate(() => { const n = Date.now.bind(Date); Date.now = () => n() + 3600e3; }); await x.page.setViewportSize({ width: 390, height: 844 }); await x.page.waitForTimeout(400); await x.page.setViewportSize({ width: 1280, height: 900 }); await x.page.waitForTimeout(400); if (!(await x.page.$eval('#datesBtn', b => b.offsetParent !== null).catch(() => false))) await x.page.click('#allDates'); const a = await x.page.$eval('#datesBtn', b => b.disabled); await x.page.click('#datesBtn'); const r = [a, await isOpen(x.page), await has(x.page, '#datesAway')]; await x.ctx.close(); return r; })(), [false, true, 0]);
@@ -5290,7 +5325,7 @@ function part(n) {
     /* the log's words */
     check('log: places by name, a check by its name, no ids, no "helper"', await p.evaluate(() => ['Moved up from 100-example-st-4a, 20-sample-ave-7b', 'Mismatch dismissed (M3): the seller agreed', 'Asana task 1201234567890123 ignored on the Match page', 'Backfill (review Sheet row 12)', 'Renamed in Asana by the helper (naming rule)', 'Price check M3']
       .map(x => GVC_JP.log.plain(x, { '100-example-st-4a': '100 Example St 4A' }))), ['Moved up from 100 Example St 4A, 20 Sample Ave 7B', 'Dismissed: the seller agreed', 'Asana task ignored on the Match page', '', 'Renamed in Asana by the workspace (naming rule)', 'Price check Price']);
-    check('log: ordinary words and sums are left alone, a date is written as everywhere else', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday 11 Dec to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
+    check('log: ordinary words and sums are left alone, a date is written as everywhere else', await p.evaluate(() => ['Price drops Friday 2026-12-11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house'].map(x => GVC_JP.log.plain(x, {}))), ['Price drops Friday Dec 11 to $1,250,000', 'The high-floor, well-kept two-bed', 'A 6-month lease on the 2-family house']);
     check('log: a field is called by its name, never its code', await p.evaluate(() => GVC_JP.log.plain('You typed Condop for propertyType; Asana says Cond-op.', {})), 'You typed Condop for property type; Asana says Cond-op.');
     check('log: who did it', await p.evaluate(() => [{ source: 'DE' }, { source: 'Asana' }, { source: 'Helper' }, { source: 'Helper', asked_by: 'Helper' }, { source: 'seed' }, { source: 'Matt', asked_by: 'Katie Cook' }, { source: 'Matt' }].map(GVC_JP.log.by)),
       ['Elliman', 'Asana', 'the workspace', 'the workspace', 'the workspace', 'Katie Cook', 'Matt']);
@@ -5690,7 +5725,7 @@ function part(n) {
     check('to fix: pressing it opens the card at the lines', [hid, await p.isVisible('#asanaCard .as-mm'), await p.evaluate(() => document.activeElement.className), t.errors], [false, true, 'as-mm', []]);
     await t.ctx.close();
 
-    const GONE = [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 10 Dec.', fixAt: 'DE', values: { lastSeen: '2026-12-10' } }];
+    const GONE = [{ code: 'M44', key: 'M44', text: 'Not on Elliman since Dec 10.', fixAt: 'DE', values: { lastSeen: '2026-12-10' } }];
     t = await go(ROWS(null, GONE)); p = t.page;
     check('gone from Elliman: no link to a page that isn\'t there; the line opens Asana', [await ways(p), await p.$$eval('a[href*="elliman.com"]', e => e.filter(a => a.closest('.jp, .acts')).length)], [['Open in Asana ' + AS], 0]);
     await t.ctx.close();
@@ -5720,6 +5755,158 @@ function part(n) {
     check('disagree on a phone: every link and button is 44 px tall and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('.fl, .mm-go, #factsCheck, #factsFix')].filter(a => { const r = a.getBoundingClientRect(); return r.height && r.height < 44; }).length, document.documentElement.scrollWidth <= 375]), [0, true]);
     if (process.env.SHOTS) for (const c of ['factsCard', 'asanaCard']) await p.locator('#' + c).screenshot({ path: process.env.SHOTS + '/' + c + '-phone.png' });
     await t.ctx.close();
+  }
+
+  if (part(40)) {   // the shoot, the footage and the video's OK, in the Photos and Video rows (shoots.js, job-page/video-line.js, 0087)
+    const who = (role, name, markets) => ({ name, initials: 'XX', role, market: markets ? markets[0] : null, markets: markets || null });
+    const MKT = who('marketing', 'Sydney Manno'), AGENT = who('team', 'Katie Cook', ['NYC']);
+    const ev = (key, title, at, o) => Object.assign({ id: 'id-' + key, event_key: key, title, starts_at: iso(at), ends_at: iso(at + 36e5), all_day: false, kind: 'other_work', cancelled: false, market: 'NYC', agent_ids: [], property_id: 'p1', notes_feedback: [] }, o);
+    const rows = o => { const r = rowsFor(); r.calendar_events = [ev('v1', 'AB - Photos - a private word', NOW + 3 * 864e5), ev('v2', 'Video', NOW - 4 * 864e5), ev('v3', 'Lunch with somebody', NOW + 864e5), ev('v4', 'Video elsewhere', NOW + 864e5, { property_id: 'p9' })];
+      r.properties[0].scan.pieces.video = [{ name: 'Tour.mp4', path: 'Video/Tour.mp4', modified: iso(NOW - 2 * 864e5) }]; r.job_video = []; return Object.assign(r, o || {}); };
+    const go = async (m, r, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows: r, members: m ? [m] : undefined }, o || {})); await settle(x.page); return x; };
+    const say = async (q, k) => (await q.$$eval('[data-slot="vl-' + k + '"]', e => e.map(n => n.textContent).join('|'))).replace(/[A-Z][a-z]{2} \d+(, \d{4})?/g, 'DAY');
+    const sent = x => x.writes.filter(w => /set_job_video/.test(w)).map(w => JSON.parse(w.replace('POST set_job_video ', '')));
+
+    let x = await go(MKT, rows()), q = x.page; await openKit(q, 'photos'); await openKit(q, 'video');
+    check('video line: the day and the kind, and nothing else from the calendar', [await say(q, 'photos'), await say(q, 'video')], ['Photo shoot on the calendar: DAY', 'A video shoot was on the calendar for DAYNo OK noted.Add footage or OK']);
+    check('video line: no event\'s own words anywhere on those rows', /private word|Lunch|elsewhere/.test(await q.$$eval('.vl', e => e.map(n => n.textContent).join(' '))), false);
+    await q.click('#vlOpenForm');
+    check('video line: the form takes the keyboard, and says who sees it', [await q.evaluate(() => document.activeElement.id), /No door codes or client names/.test(await text(q, '#vlForm'))], ['vlFootage', true]);
+    await q.fill('#vlFootage', 'Drive A, folder 3'); await q.selectOption('#vlWho', 'jonathan-conlon'); await q.click('#vlSave');
+    check('video line: a name with no day is not sent', [await text(q, '#vlForm [role="alert"]'), sent(x).length, await q.evaluate(() => document.activeElement.id)], ['Pick the day they OK\'d it.', 0, 'vlDay']);
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('video line: a redraw keeps what is typed', [await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], ['Drive A, folder 3', 'jonathan-conlon']);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-form.png', fullPage: true });
+    await q.fill('#vlDay', ymd(NOW - 864e5)); await q.click('#vlSave'); await settle(q);
+    check('video line: saved, and it reads back', [await say(q, 'video'), sent(x).map(b => [b.p_property, b.p_footage, b.p_note, b.p_ok_by, b.p_seen])], ['A video shoot was on the calendar for DAYFootage: Drive A, folder 3Jonathan Conlon OK\'d the video on DAY, noted by XX.Change', [['p1', 'Drive A, folder 3', null, 'jonathan-conlon', null]]]);
+    check('video line: the keyboard is on Change, and no error', [await q.evaluate(() => document.activeElement.id), x.errors], ['vlOpenForm', []]);
+    check('video line: clear of the buttons above it', await q.$$eval('.vl', v => v.filter(e => e.getClientRects().length && e.previousElementSibling).every(e => e.getBoundingClientRect().top - e.previousElementSibling.getBoundingClientRect().bottom >= 8)), true);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-saved.png', fullPage: true });
+    await x.ctx.close();
+
+    // the video is newer than the OK; an OK from before the home came back; a listing that is done
+    const saved = o => Object.assign({ property_id: 'p1', footage: null, note: 'Two cuts.', ok_by: 'jonathan-conlon', ok_on: ymd(NOW - 9 * 864e5), ok_noted_by: 'SM', updated_at: iso(NOW - 9 * 864e5) }, o);
+    x = await go(MKT, rows({ job_video: [saved()] })); await openKit(x.page, 'video');
+    check('video line: changed after the OK', /Two cuts\..*The video changed after that OK\./.test(await say(x.page, 'video')), true); await x.ctx.close();
+    const shut = rows(); shut.properties[0].stage = 'Sold'; x = await go(MKT, shut); await openKit(x.page, 'video');
+    check('video line: a sold home asks for no OK', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYAdd footage or OK'); await x.ctx.close();
+    const back = rows({ job_video: [saved({ footage: 'Old drive', footage_at: iso(NOW - 40 * 864e5), note: 'New note', note_at: iso(NOW - 864e5), ok_on: ymd(NOW - 40 * 864e5) })] }), b0 = back.properties[0];
+    b0.drive_folder = b0.drive_folder + '/2026 listing'; b0.scan.fresh = { since: iso(NOW - 10 * 864e5) };
+    x = await go(MKT, back); await openKit(x.page, 'video');
+    check('video line: a home that came back says which lines are from before', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYFootage: Old drive From the last time it was listed.New noteJonathan Conlon OK\'d the video on DAY, noted by SM. From the last time it was listed.No OK noted for this video.Change'); await x.ctx.close();
+
+    // Google's date moves when a file is only renamed: with the scan's own date from before the OK nothing is claimed; with both after it, it is
+    x = await go(MKT, rows({ job_video: [saved({ ok_on: ymd(NOW - 3 * 864e5) })] })); q = x.page;
+    const claims = await q.evaluate(([after, before]) => { let c; const V = GVC_JP.videoLine, t = V.tail; V.tail = (ctx, ...a) => { c = ctx; return t(ctx, ...a); }; GVC_JP.redraw(); V.tail = t;
+      const said = (name, scan, clock) => { c.row.scan.pieces.video[0].modified = scan; return /changed after that OK/.test(t(c, 'video', { name, modified: after, clock }).html); };
+      return [said('Tour.mp4', before, 'google'), said('Tour.mp4', after, 'google'), said('Another.mp4', after, 'google'), said('Tour.mp4', before)]; }, [iso(NOW - 864e5), iso(NOW - 9 * 864e5)]);
+    check('video line: changed after the OK only when more than Google\'s date says so', claims, [false, true, false, true]); await x.ctx.close();
+
+    // the line drops, then somebody else got there first
+    x = await go(MKT, rows(), { videoDrop: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: a save that fails keeps what was typed', [/didn't save/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value)], [true, 'Mine']);
+    await q.click('#vlSave'); await settle(q); check('video line: and the next try saves it', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
+    x = await go(MKT, rows(), { videoTheirs: saved({ note: 'Theirs', footage: 'Their drive' }) }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave'); await settle(q);
+    check('video line: theirs is said, mine stays', [/It now says: footage, Their drive; note, Theirs; Jonathan Conlon OK'd it/.test(await text(q, '#vlForm [role="alert"]')), await q.$eval('#vlNote', e => e.value), await q.$eval('#vlFootage', e => e.value), await q.$eval('#vlWho', e => e.value)], [true, 'Mine', 'Their drive', 'jonathan-conlon']);
+    await q.click('#vlShut'); check('video line: Cancel shows theirs', /Theirs/.test(await say(q, 'video')), true); await x.ctx.close();
+
+    // while it saves nothing can be typed or cancelled; View as saves nothing; a shoot from the last time it was listed isn't this one's
+    x = await go(MKT, rows(), { videoSlow: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm'); await q.fill('#vlNote', 'Mine'); await q.click('#vlSave');
+    check('video line: shut while it saves', await q.$$eval('#vlForm .inp, #vlForm button', e => e.every(n => n.disabled)), true); await q.waitForSelector('#vlForm', { state: 'detached' }); check('video line: then it is saved', /Mine/.test(await say(q, 'video')), true); await x.ctx.close();
+    x = await go(null, rows(), { init: () => sessionStorage.setItem('gvc.viewas', 'marketing') }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm');
+    check('video line: View as saves nothing', [await q.$eval('#vlSave', e => e.disabled), /Preview only/.test(await text(q, '#vlForm')), sent(x)], [true, true, []]); await x.ctx.close();
+    const again = rows(), g0 = again.properties[0]; g0.drive_folder = g0.drive_folder + '/2026 listing'; g0.scan.fresh = { since: iso(NOW - 2 * 864e5) };
+    x = await go(MKT, again); await openKit(x.page, 'video'); check('video line: no shoot from the last time it was listed', /was on the calendar/.test(await say(x.page, 'video')), false); await x.ctx.close();
+
+    // who may add: the listing's own agent, file or no file; an ops manager of another market has neither; a failed read never says "No OK noted"
+    x = await go(who('ops', 'James Huber', ['NJ', 'FL']), rows()); check('video line: ops of another market doesn\'t get the listing, so no line and no button', await x.page.$$eval('.vl, #vlOpenForm', e => e.length), 0); await x.ctx.close();
+    const bare = rows(); bare.properties[0].scan.pieces.video = []; bare.properties[0].core.agentIds = ['katie-cook'];
+    x = await go(AGENT, bare); q = x.page; await openKit(q, 'video');
+    check('video line: the listing\'s agent, before there is a video', [await say(q, 'video'), x.errors], ['A video shoot was on the calendar for DAYAdd footage or OK', []]); await x.ctx.close();
+    const others = rows({ calendar_events: [] }); others.properties[0].core.agentIds = ['gary-kasparov'];
+    x = await go(AGENT, others); await openKit(x.page, 'video');
+    check('video line: somebody else\'s listing: it reads, with no shoot and nothing saved, and there is nothing to press', await say(x.page, 'video'), 'No OK noted.'); await x.ctx.close();
+    x = await go(MKT, rows(), { refuseTables: ['job_video'] }); await openKit(x.page, 'video');
+    check('video line: a read that failed is never "No OK noted"', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYThe footage and the OK couldn\'t be read. Reload the page to try again.'); await x.ctx.close();
+
+    // read live from Drive, and a phone
+    x = await go(MKT, rows(), { drive: { web: true } }); await openKit(x.page, 'video');
+    check('video line: one of each after Drive is read', [await x.page.$$eval('[data-slot="vl-video"]', e => e.length), await x.page.$$eval('[data-slot="vl-photos"]', e => e.length), x.errors], [1, 1, []]);
+    check('video line: and it still says it', await say(x.page, 'video'), 'A video shoot was on the calendar for DAYNo OK noted.Add footage or OK'); await x.ctx.close();
+    x = await go(MKT, rows(), { phone: true }); q = x.page; await openKit(q, 'video'); await q.click('#vlOpenForm');
+    check('video line: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('.vl button,.vl .inp', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/video-phone.png', fullPage: true });
+    await x.ctx.close();
+  }
+
+  if (part(41)) {   // after a price change: which pieces still show the old one, at the top of Marketing (job-page/old-price.js)
+    const PJ = require('../assets/js/piece-job.js'), who = (role, name, markets) => ({ name, initials: 'XX', role, market: markets ? markets[0] : null, markets: markets || null });
+    const OPS = who('ops', 'Ayuen Gai', ['NYC']), MKT = who('marketing', 'Sydney Manno'), ADMIN = who('admin', 'Jonathan Conlon'), AGENT = who('team', 'Katie Cook', ['NYC']);
+    // a brochure the workspace made at the old price, a showsheet made by hand (last night's scan has it), and the cut three days ago
+    const cut = () => { const r = rowsFor(), row = r.properties[0], old = JSON.parse(JSON.stringify(row)); old.core.facts.price = { value: 2400000, source: 'DE', bySource: { DE: 2400000 } }; old.core.price = 2400000;
+      const at = iso(NOW - 20 * 864e5); r.documents = [{ property_id: 'p1', tool: 'brochure', version: 1, built_from: PJ.builtFrom('brochure', {}, old, { photos: [] }), built_at: at, output: { name: 'brochure.pdf', url: 'https://drive.google.com/file/d/BR/view', madeAt: at, via: 'helper' } }];
+      row.scan.pieces.showsheet[0].modified = iso(NOW - 30 * 864e5);
+      r.changes.push({ id: 'cp', property_id: 'p1', at: iso(NOW - 3 * 864e5), field: 'price', old_value: 2400000, new_value: 2250000, source: 'DE' });
+      row.milestones = Object.assign({}, row.milestones, { listedOn: ymd(NOW - 40 * 864e5) }); r.asana_tasks = [{ gid: 'po1', property_id: 'p1', kind: 'post', name: 'Just Listed', completed_at: iso(NOW - 10 * 864e5), fields: {} }]; return r; };
+    // firstVisit: the page as a person meets it, every row shut (the other sections open everything first)
+    const go = async (m, rows, o) => { const x = await open(browser, Object.assign({ path: LISTING, rows, firstVisit: true, members: m ? [m] : undefined }, o || {})); await settle(x.page); return x; };
+    const lines = q => q.$$eval('#oldPrice li', e => e.map(l => l.textContent.replace(/[A-Z][a-z]{2} \d+(, \d{4})?/g, 'DAY'))), acts = q => q.$$eval('#oldPrice li button', e => e.map(b => b.dataset.oldpriceRow ? 'row ' + b.dataset.oldpriceRow : 'ask ' + b.dataset.oldpriceAsk));
+    const LINES = ['Brochure, made DAYUpdate', 'Showsheet, saved DAY. We can\'t read its price.Look at it'];
+    let x = await go(null, cut()), q = x.page;
+    check('old price: the line, shut', [/^Price changed [A-Z][a-z]{2} \d+(, \d{4})?2 to check$/.test(await text(q, '#oldPrice .op-h')), await q.$eval('#fold-kit-oldprice', e => e.hidden)], [true, true]);
+    await q.click('#oldPrice .op-h');
+    check('old price: Matt: both, each to its own row', [await lines(q), await acts(q)], [LINES, ['row brochure', 'row showsheet']]);
+    check('old price: the post that went out first, and the page asks whose each post is', [/1 social post went out before/.test(await text(q, '#oldPrice')), x.urls.some(u => /kind=eq\.post/.test(u) && /select=gid,property_id/.test(decodeURIComponent(u)))], [true, true]);
+    check('old price: no price on it, and Matt isn\'t told to ask himself', /\$|2,?400|2,?250|ask Matt/.test(await text(q, '#oldPrice')), false);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/oldprice-owner.png', fullPage: true });
+    await q.click('[data-oldprice-row="brochure"]'); await settle(q);
+    check('old price: Update opens the brochure\'s row, on its button, and asks for nothing', [await q.$eval('#fold-kit-brochure', e => e.hidden), await q.evaluate(() => document.activeElement.dataset.build), x.writes, x.errors], [false, 'brochure', [], []]);
+    await q.evaluate(() => GVC_JP.redraw()); await settle(q);
+    check('old price: a redraw keeps it open', await q.$eval('#fold-kit-oldprice', e => e.hidden), false);
+    await x.ctx.close();
+
+    for (const m of [OPS, MKT, ADMIN]) { x = await go(m, cut()); await x.page.click('#oldPrice .op-h'); check('old price: ' + m.role + ' sees both, and who to ask; nothing to press that they may not do', [(await lines(x.page)).length, await acts(x.page), /If one is old, ask Matt for a new one\./.test(await text(x.page, '#oldPrice')), x.writes, x.errors], [2, [], true, [], []]); await x.ctx.close(); }
+    x = await go(AGENT, cut()); check('old price: an agent has no line', [await x.page.$('#oldPrice'), x.errors], [null, []]); await x.ctx.close();
+
+    const shown = async rows => { const y = await go(null, rows), r = await y.page.$eval('#oldPrice', e => e.hidden ? '' : e.querySelector('.op-h').textContent); await y.ctx.close(); return r; };
+    const same = cut(); same.changes.pop(); same.documents = [];
+    const sides = rowsFor(); sides.properties[0].match = { list: [{ key: 'M3', code: 'M3', text: 'x', values: { asana: 2300000, de: 2250000 } }], dismissed: {} };
+    const gone = cut(); gone.documents = []; gone.properties[0].drive_folder = null; gone.properties[0].folder_state = 'unlinked';
+    check('old price: no change, no line; the two sources; a folder that isn\'t there', [await shown(same), await shown(sides), (await shown(gone)).replace(/[A-Z][a-z]{2} \d+(, \d{4})?/, 'DAY')],
+      ['', 'Elliman and Asana have different prices', 'Price changed DAYWe couldn\'t check the folder']);
+
+    // a newer file that may only be a part of it: a scan that marks it keeps the old one on the line, and one from before the marks says it can't tell
+    const beside = (o, marks) => { const r = cut(), s = r.properties[0].scan; r.documents = []; s.pieces.brochure = [{ name: 'brochure.pdf', modified: iso(NOW - 20 * 864e5), archived: false }, Object.assign({ name: 'logo.pdf', modified: iso(NOW - 864e5), archived: false }, o)]; if (marks) s.marks = 1; return r; };
+    for (const [n, rows, want] of [['marked', beside({ work: true }, 1), 'Brochure, saved DAY. We can\'t read its price.'], ['before the marks', beside(), 'Brochure. We can\'t tell if it has the new price.'], ['a finished one', beside({}, 1), null]]) {
+      x = await go(OPS, rows, { phone: true }); await x.page.click('#oldPrice .op-h');
+      check('old price: last night\'s scan, a newer file beside the old brochure: ' + n, [(await lines(x.page)).find(l => /^Brochure/.test(l)) || null, x.errors], [want, []]); await x.ctx.close();
+    }
+
+    x = await go(OPS, cut(), { phone: true }); q = x.page; await q.click('#oldPrice .op-h');
+    check('old price: phone', [await q.evaluate(() => document.documentElement.scrollWidth), await q.$$eval('#oldPrice button', e => e.filter(b => b.getBoundingClientRect().height < 44).length)], [375, 0]);
+    if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/oldprice-phone.png', fullPage: true });
+    await x.ctx.close();
+
+    // the two sources: who can change the facts is taken to them
+    x = await go(null, sides); q = x.page; await q.click('#oldPrice .op-h'); await q.click('[data-oldprice-facts]');
+    check('old price: See the facts goes to Facts', [await q.evaluate(() => document.activeElement.textContent), /website uses Elliman's price/.test(await text(q, '#oldPrice'))], ['Facts', true]);
+    await x.ctx.close();
+
+    // the folder can't be read: with no scan to fall back on it says so, and the keyboard stays where it was
+    for (const [what, drive, doc] of [['a read that fails', { web: true, refused: true }], ['a folder that is gone', { web: true, broken: true }], ['a folder that is gone, and a brochure we made', { web: true, broken: true }, true]]) {
+      const dark = cut(); if (!doc) dark.documents = []; delete dark.properties[0].scan;
+      x = await go(null, dark, { drive }); q = x.page;
+      await q.waitForFunction(() => /We couldn't check the folder/.test((document.querySelector('#oldPrice') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
+      check('old price: ' + what + ' is said', [/We couldn't check the folder/.test(await text(q, '#oldPrice')), await q.$eval('#oldPrice', e => e.hidden), (await lines(q)).length, x.errors], [true, false, doc ? 1 : 0, []]);
+      await x.ctx.close();
+    }
+
+    // read live from Drive: the line is drawn again with the rows
+    x = await go(null, cut(), { drive: { web: true } }); q = x.page; await openKit(q, 'brochure');
+    check('old price: still one line after Drive is read', [await q.$$eval('#oldPrice', e => e.length), /^Price changed/.test(await text(q, '#oldPrice .op-h')), x.errors], [1, true, []]);
+    await q.evaluate(f => { GVC_JP.drive.forget({ row: { drive_folder: f } }); GVC_JP.redraw(); document.querySelector('#oldPrice .op-h').focus(); }, cut().properties[0].drive_folder); await settle(q);
+    check('old price: the keyboard stays on the line when the rows are drawn again', await q.evaluate(() => document.activeElement.className), 'op-h');
+    await x.ctx.close();
   }
 
   await browser.close();

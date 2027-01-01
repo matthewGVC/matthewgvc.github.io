@@ -15,7 +15,7 @@
      GVC_PIPELINE.freshness(row, now)     { text, stale } "Updated Dec 2026" / "Not updated since Jul 2026"
      GVC_PIPELINE.confirmed(row, now)     false for a line nobody has touched in 60 days ("Not confirmed")
      GVC_PIPELINE.windowWords(row, today) "aiming Jan to Feb 2027", "Target passed", "Listed Oct 2026" or ''
-     GVC_PIPELINE.stalled(lines, now)     { since: '14 Dec' } when the newest read is over two days old, else null
+     GVC_PIPELINE.stalled(lines, now)     { since: 'Dec 14' } when the newest read is over two days old, else null
      GVC_PIPELINE.homesWord(lines)        "House 1 · House 2" for the lots of one development's lines, else ''
      GVC_PIPELINE.stateCounts(g)          "n under way, n in the pipeline" for one state group
 
@@ -37,7 +37,7 @@
 
   var STALE_DAYS = 60;
   var STALL_DAYS = 2;
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
 
   /* the pipeline task's Asana gid → the development (dev_projects.slug) and the lot ('1', '2') it belongs to, from the source log's
      reconciliation. The slug comment says which line each is. Only developments the repo already names. */
@@ -64,7 +64,7 @@
   var ms = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); };
   var day = function (s) { return s && /^\d{4}-\d{2}-\d{2}/.test(String(s)) ? String(s).slice(0, 10) : null; };
   var nowMs = function (now) { return now === undefined || now === null ? Date.now() : +now; };
-  var monYear = function (d) { return MON[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); };
+  var monYear = function (d) { return WD().MONTHS[+d.slice(5, 7) - 1] + ' ' + d.slice(0, 4); };
   /* the New York day of a moment (as leads.js's nyDay: the same Intl zone), so 11 pm in New York is that day, not the next UTC day */
   var NY = typeof Intl !== 'undefined' ? new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }) : null;
   var today = function (now) {
@@ -95,7 +95,7 @@
     if (a && !b) return 'aiming from ' + monYear(a);
     if (!a && b) return 'aiming by ' + monYear(b);
     if (a.slice(0, 7) === b.slice(0, 7)) return 'aiming ' + monYear(a);
-    if (a.slice(0, 4) === b.slice(0, 4)) return 'aiming ' + MON[+a.slice(5, 7) - 1] + ' to ' + monYear(b);
+    if (a.slice(0, 4) === b.slice(0, 4)) return 'aiming ' + WD().MONTHS[+a.slice(5, 7) - 1] + ' to ' + monYear(b);
     return 'aiming ' + monYear(a) + ' to ' + monYear(b);
   }
 
@@ -105,7 +105,7 @@
     (lines || []).forEach(function (r) { var t = r && r.read_at ? Date.parse(r.read_at) : NaN; if (!isNaN(t) && (newest === null || t > newest)) newest = t; });
     if (newest === null || nowMs(now) - newest <= STALL_DAYS * 864e5) return null;
     var d = new Date(newest).toISOString().slice(0, 10);
-    return { since: +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] };
+    return { since: WD().date(d) };
   }
 
   /* the lots a development's lines name, once each */

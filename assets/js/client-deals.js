@@ -2,9 +2,9 @@
    DEALS FOR OUR BUYERS AND TENANTS: the words of one line (the Track record and an agent's Overview). Pure: no read, no page.
 
      GVC_CLIENT_DEALS.title(d)               '12 Example St, 4A'
-     GVC_CLIENT_DEALS.line(d, o)             'Sampleton · In contract, signed 1 Dec · Closing 15 Jan'
-     GVC_CLIENT_DEALS.whose(d, o)            'Jo Sample' | 'Jo Sample, chosen here by James on 2 Jan' | 'No agent we can match'
-     GVC_CLIENT_DEALS.from(list, o)          'From Asana today' | 'From Asana on 31 Dec' | ''
+     GVC_CLIENT_DEALS.line(d, o)             'Sampleton · In contract, signed Dec 1 · Closing Jan 15'
+     GVC_CLIENT_DEALS.whose(d, o)            'Jo Sample' | 'Jo Sample, chosen here by James on Jan 2' | 'No agent we can match'
+     GVC_CLIENT_DEALS.from(list, o)          'From Asana today' | 'From Asana on Dec 31' | ''
      GVC_CLIENT_DEALS.asana(d)               the task's address, or null
 
    d = a row the database gives for a deal under way (migration "client deals"); o = { today: '2027-01-02' (New York's), names: { id: name } }.
@@ -21,11 +21,11 @@
     var t = new Date(at); if (isNaN(t)) return '';
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t);
   }
-  function say(on, today) { return on.slice(0, 4) === today.slice(0, 4) ? WS.fmtDayYear(on).replace(/ \d{4}$/, '') : WS.fmtDayYear(on); }   // the year only when it isn't New York's own (fmtDay goes by this device's clock)
+  function say(on, today) { return on.slice(0, 4) === today.slice(0, 4) ? WS.fmtDayYear(on).replace(/, \d{4}$/, '') : WS.fmtDayYear(on); }   // the year only when it isn't New York's own (fmtDay goes by this device's clock)
   function title(d) { return [txt(d.address), txt(d.unit)].filter(Boolean).join(', '); }
   function line(d, o) {
     var signed = d.stage === 'In contract', on = signed ? d.signed_on : d.offer_on, stage = WS.stageWord(d.stage, d.kind), today = o.today;
-    if (on && on <= today) stage += (signed && d.kind !== 'rental' ? ', signed ' : ' ') + say(on, today);   // "Lease signed 1 Dec"
+    if (on && on <= today) stage += (signed && d.kind !== 'rental' ? ', signed ' : ' ') + say(on, today);   // "Lease signed Dec 1"
     var closing = d.closing_on ? (d.closing_on < today ? 'Closing was due ' : 'Closing ') + say(d.closing_on, today) : '';
     return [d.market === 'NYC' ? '' : txt(d.town), stage, closing].filter(Boolean).join(' \u00b7 ');
   }

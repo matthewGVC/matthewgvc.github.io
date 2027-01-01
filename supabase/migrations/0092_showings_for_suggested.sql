@@ -1,5 +1,5 @@
 -- ============================================================
--- 0088: AN AGENT ASANA NAMES ON A LISTING CAN ADD ITS SHOWINGS (front end, step 7)
+-- 0092: AN AGENT ASANA NAMES ON A LISTING CAN ADD ITS SHOWINGS (front end, step 7)
 --
 --   Until someone here confirms a listing's agents, the workspace goes by the ones its Asana task names
 --   (core.suggestedAgentIds). The pages already call the listing theirs; now they can write on it too.
@@ -12,7 +12,7 @@
 --
 --   Nothing else moves: no table, no policy, nothing anyone can read, and nothing for an agent who is confirmed.
 --
--- Safe to run more than once. The way back is supabase/undo/0088_undo.sql. Back up first (node helper/backup.js).
+-- Safe to run more than once. The way back is supabase/undo/0092_undo.sql. Back up first (node helper/backup.js).
 -- ============================================================
 
 create or replace function public.suggested_to_me(p_property uuid) returns boolean
@@ -58,7 +58,7 @@ begin
   end if;
   v_ok := v_role in ('owner', 'admin', 'ops')
        or coalesce(v_roster is not null and jsonb_typeof(v_core -> 'agentIds') = 'array' and v_core -> 'agentIds' @> to_jsonb(v_roster), false)
-       or public.suggested_to_me(p_property);   -- 0088
+       or public.suggested_to_me(p_property);   -- 0092
   if not v_ok then
     raise exception 'Only the owner, admins, ops managers and the listing''s agents can add a showing.' using errcode = '42501';
   end if;
@@ -115,7 +115,7 @@ begin
                      where p.id = v_property
                        and jsonb_typeof(p.core -> 'agentIds') = 'array'
                        and p.core -> 'agentIds' @> to_jsonb(v_roster))
-         or public.suggested_to_me(v_property);   -- 0088
+         or public.suggested_to_me(v_property);   -- 0092
   end if;
   if not v_ok then
     raise exception 'Only the owner, admins, ops managers and the showing''s agents can add feedback.' using errcode = '42501';

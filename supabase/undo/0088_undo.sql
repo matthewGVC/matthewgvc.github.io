@@ -1,103 +1,23 @@
--- ============================================================
--- UNDO 0088: an agent only suggested on a listing can't add its showings again.
---   Puts add_showing() and add_feedback() back as 0047 wrote them (copied word for word), then removes suggested_to_me().
---   What anyone wrote meanwhile stays.
--- ============================================================
-
-create or replace function public.add_showing(p_property uuid, p_day date, p_shown_by text, p_text text, p_separate boolean default false)
-returns public.typed_showings
+-- The way back from 0088: no price is asked for from a page any more. Run it after 0089's.
+-- First take "prices": true out of fix-write.json (Matt's file), and put the pages and the app back on the older code.
+-- Anything still on its way is stopped first; the rows stay as the record. The read rule on contract prices is kept on purpose: the rows are still there.
+update public.asana_writes set status = 'failed', error = 'Replaced', done_at = now() where field in ('price', 'contract') and status = 'waiting';
+update public.asana_writes set status = 'failed', error = 'it took too long. Check Asana', done_at = now() where field in ('price', 'contract') and status = 'working';
+delete from public.sync_state where kind = 'price-write';
+drop function if exists public.ask_price(uuid, text, numeric, numeric);
+drop function if exists public.contract_price(uuid);
+drop function if exists public.asana_price(jsonb, text);
+-- one_ask_at_a_time as 0084 left it
+create or replace function public.one_ask_at_a_time() returns trigger
 language plpgsql security definer set search_path = public as $$
-declare
-  v_role     text := public.member_role();
-  v_roster   text := public.my_roster_id();
-  v_core     jsonb;
-  v_initials text;
-  v_ok       boolean;
-  v_id       uuid := gen_random_uuid();
-  v_today    date := (now() at time zone 'America/New_York')::date;
-  v_row      public.typed_showings%rowtype;
+declare v_other text;
 begin
-  if auth.uid() is null or v_role is null then
-    raise exception 'Sign in to add a showing.' using errcode = '42501';
-  end if;
-  if v_role = 'shared' then
-    raise exception 'The shared sign-in is read-only: sign in as yourself to add a showing.' using errcode = '42501';
-  end if;
-  if v_role = 'site' then
-    raise exception 'Not allowed.' using errcode = '42501';
-  end if;
-  select core into v_core from public.properties where id = p_property;
-  if not found then
-    raise exception 'That listing is not in the workspace any more.' using errcode = 'P0002';
-  end if;
-  v_ok := v_role in ('owner', 'admin', 'ops')
-       or coalesce(v_roster is not null and jsonb_typeof(v_core -> 'agentIds') = 'array' and v_core -> 'agentIds' @> to_jsonb(v_roster), false);
-  if not v_ok then
-    raise exception 'Only the owner, admins, ops managers and the listing''s agents can add a showing.' using errcode = '42501';
-  end if;
-  if p_day is null or p_day > v_today or p_day < v_today - 60 then
-    raise exception 'Pick a day in the last 60 days.' using errcode = '22023';
-  end if;
-  select initials into v_initials from public.members where user_id = auth.uid() and active;
-  insert into public.typed_showings (id, event_key, property_id, shown_on, shown_by, separate, by_initials, by_user)
-    values (v_id, 'typed:' || v_id::text, p_property, p_day, nullif(btrim(coalesce(p_shown_by, '')), ''), coalesce(p_separate, false), coalesce(v_initials, ''), auth.uid())
-    returning * into v_row;
-  if btrim(coalesce(p_text, '')) <> '' then
-    insert into public.showing_feedback (event_key, property_id, text, by_initials, by_user)
-      values (v_row.event_key, p_property, btrim(p_text), coalesce(v_initials, ''), auth.uid());
-  end if;
-  return v_row;
+  if new.property_id is null or new.status is distinct from 'waiting' or new.field not in ('stage', 'fix', 'name') then return new; end if;
+  perform pg_advisory_xact_lock(hashtext('one_ask:' || new.property_id::text));
+  select field into v_other from public.asana_writes where property_id = new.property_id and field in ('stage', 'fix', 'name') and field <> new.field
+     and status in ('waiting', 'working') and asked_at > now() - interval '10 minutes' order by asked_at desc limit 1;
+  if v_other is not null then raise exception 'busy with the %', v_other; end if;   -- asana-fix.js: onItsWay says which; a page from before reads 'busy'
+  return new;
 end $$;
-revoke execute on function public.add_showing(uuid, date, text, text, boolean) from public, anon;
-grant  execute on function public.add_showing(uuid, date, text, text, boolean) to authenticated;
-
-create or replace function public.add_feedback(p_event_key text, p_text text) returns public.showing_feedback
-language plpgsql security definer set search_path = public as $$
-declare
-  v_role     text := public.member_role();
-  v_roster   text := public.my_roster_id();
-  v_property uuid;
-  v_agents   text[];
-  v_initials text;
-  v_ok       boolean;
-  v_row      public.showing_feedback%rowtype;
-begin
-  if auth.uid() is null or v_role is null then
-    raise exception 'Sign in to add feedback.' using errcode = '42501';
-  end if;
-  if v_role = 'shared' then
-    raise exception 'The shared sign-in is read-only: sign in as yourself to add feedback.' using errcode = '42501';
-  end if;
-  -- 0041: a site lead has a roster id, so the showing's-agents rule below would let him in
-  if v_role = 'site' then
-    raise exception 'Not allowed.' using errcode = '42501';
-  end if;
-  select property_id, agent_ids into v_property, v_agents from public.calendar_events where event_key = p_event_key;
-  if not found then
-    -- 0047: a showing written down on the listing's page; it has no agents of its own, so the listing's decide
-    select property_id, '{}'::text[] into v_property, v_agents from public.typed_showings where event_key = p_event_key;
-  end if;
-  if not found then
-    raise exception 'That showing is not on the calendar any more.' using errcode = 'P0002';
-  end if;
-  v_ok := v_role in ('owner', 'admin', 'ops');
-  if not v_ok and v_roster is not null then
-    v_ok := v_roster = any (v_agents)
-         or exists (select 1 from public.properties p
-                     where p.id = v_property
-                       and jsonb_typeof(p.core -> 'agentIds') = 'array'
-                       and p.core -> 'agentIds' @> to_jsonb(v_roster));
-  end if;
-  if not v_ok then
-    raise exception 'Only the owner, admins, ops managers and the showing''s agents can add feedback.' using errcode = '42501';
-  end if;
-  select initials into v_initials from public.members where user_id = auth.uid() and active;
-  insert into public.showing_feedback (event_key, property_id, text, by_initials, by_user)
-    values (p_event_key, v_property, btrim(coalesce(p_text, '')), coalesce(v_initials, ''), auth.uid())
-    returning * into v_row;
-  return v_row;
-end $$;
-revoke execute on function public.add_feedback(text, text) from public, anon;
-grant  execute on function public.add_feedback(text, text) to authenticated;
-
-drop function if exists public.suggested_to_me(uuid);
+revoke execute on function public.one_ask_at_a_time() from public, anon, authenticated;
+notify pgrst, 'reload schema';

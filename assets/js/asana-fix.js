@@ -42,6 +42,8 @@
          form opens with what Asana holds and what was asked for
      asFix(row, now)        a zip or Elliman link saved from Facts (an asana_writes row of that field) as one of these rows, while it is on its way or
                             just landed; null once it can't be told, and any of these rows as it is
+     asOf(rows, readAt, now) → the moment to judge rows by: while one of them is open, the moment they were last read. A computer that slept finds a
+                            row ten minutes old that the app sent long ago, and must read it again before saying it never went
      overlay(rows, stored, now) → { key: value } the asked dates to show in place of the stored ones
      caughtUp(row, stored)  the workspace holds everything a refused row's `seen` names: "Look again" may open the form
      stale(row, now)        asked more than a day ago: a failure that old is not shown any more
@@ -105,7 +107,6 @@
   var FIRST_BOXES = { 'Pitch': ['pitchedOn', 'estListingOn'], 'Prep': ['exclusiveOn', 'exclusiveExpiresOn', 'estListingOn'],
     'Live': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn'], 'Off market': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'closedOn'] };
   var BEFORE_LISTED = ['Pitch', 'Prep'];
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function has(k) { return own(T, k); }
@@ -120,10 +121,10 @@
     var main = all.filter(function (k) { return !!held[k] || first.indexOf(k) !== -1; }), more = all.filter(function (k) { return main.indexOf(k) === -1; });
     return main.length ? { main: main, more: more } : { main: more, more: [] };
   }
-  /* "14 Mar 2027", as the date list on a listing's page writes it */
-  function words(d) { var x = String(d).slice(0, 10).split('-'); return +x[2] + ' ' + MON[+x[1] - 1] + ' ' + x[0]; }
+  /* "Mar 14, 2027", for reading only: what goes to Asana or is compared with it is the day itself, '2027-03-14' */
+  function words(d) { return WORDS.date(d, { year: true }); }
   /* the same without its year, when that is this year */
-  function day(d, today) { var w = words(d); return today && String(d).slice(0, 4) === String(today).slice(0, 4) ? w.replace(/ \d{4}$/, '') : w; }
+  function day(d, today) { return WORDS.date(d, { year: !today || String(d).slice(0, 4) !== String(today).slice(0, 4) }); }
   /* New York's day, whatever clock the page runs on */
   function nyDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
   /* the one question before a date is cleared */
@@ -331,9 +332,9 @@
   var CLOSED_WORDS = { waited: 'Asana\'s new date has not reached this page yet. Look at it in Asana.', reading: 'Reading Asana\'s new date…' };
 
   /* a change of another kind is on its way for the same listing (the trigger one_ask_at_a_time): which one, or '' */
-  var OTHER = { stage: 'stage', fix: 'dates', name: 'address' };
+  var OTHER = { stage: 'stage', fix: 'dates', name: 'address', price: 'price', contract: 'contract price' };
   function onItsWay(e) {
-    var m = /busy with the (stage|fix|name)/.exec(String((e && e.message) || ''));
+    var m = /busy with the (stage|fix|name|price|contract)/.exec(String((e && e.message) || ''));
     return m ? 'A change to this listing\'s ' + OTHER[m[1]] + ' is on its way to Asana. Try again in a few minutes.' : '';
   }
   /* none of our own refusals: not sent at all (property-library.js says why), refused, or sent with its answer lost on the way, when it may be saved all the same */
@@ -392,6 +393,7 @@
       (none.length ? ' Asana has nothing for ' + none.map(function (k) { return label(k, kind); }).join(' or ') + ' now.' : '');
   }
   var OLD = 'It waited too long, so nothing was sent.', UNSURE = 'We can\'t tell if Asana took it. Check Asana before trying again.';
+  function asOf(rows, readAt, now) { return readAt && (rows || []).some(function (w) { return w && open(w); }) ? Math.min(readAt, now) : now; }
   function lineOf(rows, held, kind, now) {
     var w = (rows || [])[0];
     if (!w || w.field !== FIELD) return null;
@@ -439,5 +441,5 @@
 
   return { FIELD: FIELD, ASANA_FIELD: ASANA_FIELD, KIND: KIND, WAIT_MS: WAIT_MS, FRESH_MS: FRESH_MS, KEYS: KEYS, DATES: DATES, TABLE: T, LINK: LINK, MAX_KEYS: MAX_KEYS,
     has: has, asanaField: asanaField, label: label, formKeys: formKeys, formParts: formParts, words: words, show: shown, nyDay: nyDay, realDay: realDay, FAR: FAR, yearWrong: yearWrong, yearOdd: yearOdd, yearAsk: yearAsk, clearAsk: clearAsk, listedAsk: listedAsk, NEW_DEV: NEW_DEV, STEP: STEP, underDev: underDev, inNewDev: inNewDev, fits: fits, fitsStatus: fitsStatus, isOn: isOn, isAway: isAway, awaySays: awaySays, stored: stored, ask: ask, asFix: asFix, changes: changes, refuse: refuse, offerOf: offerOf, brief: brief,
-    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, LOST: LOST, unsaid: unsaid, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
+    SAY: SAY, SAID: SAID, NOT_SENT: NOT_SENT, LOST: LOST, unsaid: unsaid, HINTS: HINTS, WHERE: WHERE, CLOSED_WORDS: CLOSED_WORDS, said: said, onItsWay: onItsWay, stepSaid: stepSaid, asOf: asOf, lineOf: lineOf, stale: stale, overlay: overlay, caughtUp: caughtUp, note: note, failedText: failedText, same: same };
 });

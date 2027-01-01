@@ -154,7 +154,7 @@ const FINE = { wide: false, small: [], narrow: [] };
   await p.fill('#dsDate', '2047-03-01');
   check('a date too far off', [await off(p, '#dsGo'), await text(p, '#dsWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
   await p.fill('#dsDate', '2026-03-01'); await p.dblclick('#dsGo');
-  check('last year\'s year: asked about, and nothing sent', [await text(p, '#dsErr'), await off(p, '#dsGo'), t.sent.length], ['Is the year right? Construction starts: 1 Mar 2026. If it is, press Start the development again.', false, 0]);
+  check('last year\'s year: asked about, and nothing sent', [await text(p, '#dsErr'), await off(p, '#dsGo'), t.sent.length], ['Is the year right? Construction starts: Mar 1, 2026. If it is, press Start the development again.', false, 0]);
   for (const [n, f] of [['its name', () => p.fill('#dsName', 'Another name')], ['its town', () => p.fill('#dsTown', 'Boca Raton')]]) {
     await p.waitForTimeout(1200); await f(); await settle(p); check('the year asked about, then ' + n + ' changed: the question goes', await text(p, '#dsErr'), '');
     await p.click('#dsGo'); check('...and its yes with it: asked again, nothing sent', [/^Is the year right\?/.test(await text(p, '#dsErr')), t.sent.length], [true, 0]);
@@ -347,7 +347,7 @@ const FINE = { wide: false, small: [], narrow: [] };
     await p.fill('#dpDate', '2047-03-01');
     check('a date too far off', [await off(p, '#dpGo'), await text(p, '#dpWhy')], [true, 'Pick a start day no more than two years back or five years ahead.']);
     await p.fill('#dpDate', '2026-03-01'); await p.dblclick('#dpGo');
-    check('last year\'s year: asked about, and nothing sent', [await text(p, '#dpErr'), await off(p, '#dpGo'), t.sent.length], ['Is the year right? Construction starts: 1 Mar 2026. If it is, press Make the project again.', false, 0]);
+    check('last year\'s year: asked about, and nothing sent', [await text(p, '#dpErr'), await off(p, '#dpGo'), t.sent.length], ['Is the year right? Construction starts: Mar 1, 2026. If it is, press Make the project again.', false, 0]);
     await p.waitForTimeout(1200); await p.click('#dpNo'); await p.click('#dpOpen'); await p.fill('#dpDate', '2026-03-01'); await p.click('#dpGo');
     check('Cancel, and the same day again: asked again, nothing sent', [/^Is the year right\?/.test(await text(p, '#dpErr')), t.sent.length], [true, 0]);
     await p.fill('#dpDate', '2027-03-01'); check('the question goes as the day is changed', await text(p, '#dpErr'), ''); await shot(t, '31-development-page-the-day');

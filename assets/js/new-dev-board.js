@@ -39,11 +39,10 @@
   var PIPE_COLS = 'asana_gid,name,section,town,state,units,window_start,window_end,est_listing,listing_date,done,touched_at,read_at,dev_project_id,lot,gone_at';
   var HOME_COLS = 'id,slug,label,kind,market,stage,side,match,asana_gid,dev_project_id,unit:core->>unit,asana_section:asana->>section,gone:asana->>gone,est:milestones->estListingOn';
   var FOLDED = [['paused', 'Paused'], ['finished', 'Finished'], ['archived', 'Archived']];
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var NOT_YET = 'Not listed yet';
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
-  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : ''); }   // another year is said: a step due last March isn't this March's
+  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }); }   // another year is said: a step due last March isn't this March's
 
   /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development */
   function unitsWord(row, u) {
@@ -348,7 +347,7 @@
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
-      var fed = !!live.length && 'Grey words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
+      var fed = !!live.length && 'Gray words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
       $('ndPhone').hidden = false;
       if (phone) {
         var quiet = leadSentence(jobs.filter(function (j) { return !f.market || j.market === f.market; }));

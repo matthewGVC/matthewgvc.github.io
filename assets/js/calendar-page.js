@@ -97,7 +97,7 @@
     if (who.me.role === 'shared') return false;   // read-only (Q17)
     if (can(who.me, 'addFeedback')) return true;
     var id = who.rosterId;
-    if (deal && who.me.role !== 'team') deal = { agentIds: deal.agentIds };   // a name Asana only suggests counts for an agent alone, as in the database (0088)
+    if (deal && who.me.role !== 'team') deal = { agentIds: deal.agentIds };   // a name Asana only suggests counts for an agent alone, as in the database (0092)
     return !!id && ((ev.agent_ids || []).indexOf(id) !== -1 || !!(global.GVC_SEES && global.GVC_SEES.onListing && global.GVC_SEES.onListing(deal, id)));
   }
   function canRemove(who, fb) { return !!who && !!who.me && (can(who.me, 'removeFeedback') || (!!who.uid && fb.by_user === who.uid)); }
@@ -429,7 +429,7 @@
       '<span><b data-raw>' + esc(x.job.name) + '</b><small>' + (x.label === 'Contract closing' ? 'Closes' : 'Exclusive ends') + '</small></span>' + (d.agentIds.length || d.suggestedAgentIds.length ? GVC_FACES(d.agentIds.length ? d.agentIds : d.suggestedAgentIds) : '') + '</a></li>';
   }
   function dayAt(k, n) { return new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
-  function dayName(k, o) { return new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: 'UTC', day: 'numeric', month: 'long' }, o)).format(Date.parse(k + 'T00:00:00Z')).replace(',', ''); }
+  function dayName(k, o) { return GVC_WORDS.date(k, Object.assign({ long: true }, o)); }
   function nyToday() { return dayKeyAt(Date.now(), 'America/New_York'); }
   // the grid's first day: this week's Sunday
   function gridStart() { var t = nyToday(); return dayAt(t, -new Date(t + 'T00:00:00Z').getUTCDay()); }

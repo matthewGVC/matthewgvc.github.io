@@ -41,30 +41,30 @@ const taskPath = gid => '/tasks/' + encodeURIComponent(gid) + TASK_READ;
 /* a refusal: its reason is both the row's and the log's (none of them holds a name) */
 function stop(said) { const e = new Error(said); e.said = said; return e; }
 
-/* { on, markets }: fix-write.json's markets, only while its `names` is exactly true; anything else is off */
-function readNameSwitch(file) {
+/* { on, markets }: fix-write.json's markets, only while its `names` is exactly true; anything else is off. `key`: the prices' switch is read the same way (price-write.js) */
+function readNameSwitch(file, key) {
   const off = { on: false, markets: [] };
-  try { if (JSON.parse(require('fs').readFileSync(typeof file === 'function' ? file() : file, 'utf8')).names !== true) return off; } catch (e) { return off; }
+  try { if (JSON.parse(require('fs').readFileSync(typeof file === 'function' ? file() : file, 'utf8'))[key || 'names'] !== true) return off; } catch (e) { return off; }
   return AW().readStartSwitch(file);
 }
 /* the word, at most once a minute (the same one again after three); off is said once, over a row that is there, as the steps' is */
-async function sayNameSwitch(db, sw, at, state) {
+async function sayNameSwitch(db, sw, at, state, kind) {
   const word = AW().startWord(sw) || 'off', gap = state.said === word ? 3 * 60000 : 60000;
   if (typeof db.upsert !== 'function' || (state.at && Math.abs(at.getTime() - state.at) < gap) || (word === 'off' && state.said === 'off')) return false;
   state.at = at.getTime();
   const row = { checked_at: at.toISOString(), ok: true, detail: word };
   try {
-    if (word === 'off') await db.update('sync_state', { kind: F.KIND }, row);
-    else await db.upsert('sync_state', [Object.assign({ kind: F.KIND }, row)], 'kind', { quiet: true });
+    if (word === 'off') await db.update('sync_state', { kind: kind || F.KIND }, row);
+    else await db.upsert('sync_state', [Object.assign({ kind: kind || F.KIND }, row)], 'kind', { quiet: true });
     state.said = word; return true;
   } catch (e) { state.at = 0; return false; }
 }
 
 const tooOld = (w, at) => { const t = Date.parse(w && w.asked_at); return !Number.isFinite(t) || at.getTime() - t > F.WAIT_MS; };
 /* waiting over ten minutes: failed whatever the switch says, nothing was sent for them */
-async function failOldNameRows(db, at) {
+async function failOldNameRows(db, at, field) {
   let n = 0;
-  for (const w of (await db.select('asana_writes', { field: F.FIELD, status: 'waiting' }, 'id,status,asked_at', { order: 'asked_at.asc', limit: OLD_READ })) || []) {
+  for (const w of (await db.select('asana_writes', { field: field || F.FIELD, status: 'waiting' }, 'id,status,asked_at', { order: 'asked_at.asc', limit: OLD_READ })) || []) {
     if (!tooOld(w, at)) continue;
     const hit = await db.update('asana_writes', { id: w.id, status: 'waiting' }, { status: 'failed', done_at: at.toISOString(), error: F.SAY.old });
     if (hit && hit.length) n++;

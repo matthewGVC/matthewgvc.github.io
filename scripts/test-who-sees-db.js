@@ -333,9 +333,12 @@ const NEW_FILE = fs.readdirSync(DIR).filter(f => /^\d{4}_who_sees_what\.sql$/.te
   await sup(`insert into public.streeteasy (property_id, url) values ($1, 'https://streeteasy.com/seed')`, [ap.nyc]);
   await sup(`insert into public.sync_state (kind, checked_at, ok) values ('seed', now(), true)`);
   await sup(`insert into public.todos (body) values ('seed')`);
+  await sup(`insert into public.asana_users (gid, name, seen_at) values ('seed-user', 'Made Up Person', now())`);   // 0089: the team's Asana accounts
   await sup(`insert into public.dev_pipeline (asana_gid, name, section, state) values ('seed-pipe', 'Made Up Line', 'Pause', 'FL')`);
   await sup(`insert into public.dev_requests (ask, market, kind, name, address, town) values ('new', 'NJ', 'house', '1 Seed St', '1 Seed St', 'Seedtown')`);
   await sup(`insert into public.dev_asks (kind, market, label, value, asked_by) values ('newline', 'NJ', 'Seed Court', '{"name": "Seed Court"}', 'Seed')`);   // 0073: read by whoever may ask in that market
+  await sup(`insert into public.job_video (property_id, footage, by_initials, by_user) values ($1, 'seed', 'XX', gen_random_uuid())`, [ap.live]);   // 0087: with its listing
+  await sup(`insert into public.job_video_changes (property_id, was, by_user) values ($1, '{}', gen_random_uuid())`, [ap.live]);   // 0087: the owner and the helper
   await sup(`insert into public.lead_days (door_id, day, n) select id, '2026-11-01', 1 from public.lead_doors where unnamed`);
   const dealId = (await sup(`insert into public.deal_records (source, source_tab, address, sale_price) values ('nyc-closed', 'Seed Tab', '1 Seed St', 1000000) returning id`)).rows[0].id;
   await sup(`insert into public.deal_parties (deal_id, role, position, name) values ($1, 'purchaser', 1, 'Seed Buyer')`, [dealId]);

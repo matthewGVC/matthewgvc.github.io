@@ -8,9 +8,9 @@
      GVC_SITE.plan(devs, today)       the houses with a schedule, bucketed and in the order drawn, plus the ones with none
      GVC_SITE.sentence(plan, today)   the one sentence under the title
      GVC_SITE.title(states, markets)  "New Jersey builds" for one state, else "Builds"
-     GVC_SITE.lateWords(due, today)   "due 14 Dec, 3 days late"
-     GVC_SITE.dayWord(day, today)     "today", "tomorrow" or "Tue 22 Dec"
-     GVC_SITE.readWords(iso)          "Thu 17 Dec, 3:20 pm" in New York time
+     GVC_SITE.lateWords(due, today)   "due Dec 14, 3 days late"
+     GVC_SITE.dayWord(day, today)     "today", "tomorrow" or "Tue, Dec 22"
+     GVC_SITE.readWords(iso)          "Thu, Dec 17, 3:20 pm" in New York time
      GVC_SITE.nyDay(now)              the New York day of a moment, 'YYYY-MM-DD' (as GVC_PIPELINE.nyDay; this page carries its own lines)
      GVC_SITE.mount(host, { now })    draws the screen; resolves with what it drew
 
@@ -33,8 +33,7 @@
   var BUILD = typeof module === 'object' && module.exports ? require('./dev-build.js') : null;
   var rules = function () { return BUILD || global.GVC_DEVBUILD; };
   var LATE_DAYS = 30, AHEAD_DAYS = 14, DONE_DAYS = 7, DONE_MAX = 3, STALE_HOURS = 24;
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  var DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function WD() { return typeof module === 'object' && module.exports && typeof require === 'function' ? require('./words.js') : window.GVC_WORDS; }   // writes every date
   var STATE_NAME = { NJ: 'New Jersey', NY: 'New York', NYC: 'New York', FL: 'Florida' };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
@@ -65,22 +64,22 @@
   var utc = function (d) { return Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); };
   var between = function (a, b) { return Math.round((utc(b) - utc(a)) / 864e5); };   // whole days from a to b
   // the year is said when it isn't today's (leave today out and it never is)
-  var short = function (d, today) { return +d.slice(8, 10) + ' ' + MON[+d.slice(5, 7) - 1] + (today && d.slice(0, 4) !== today.slice(0, 4) ? ' ' + d.slice(0, 4) : ''); };
-  var withDow = function (d, today) { return DOW[new Date(utc(d)).getUTCDay()] + ' ' + short(d, today); };
+  var short = function (d, today) { return WD().date(d, { year: !!today && d.slice(0, 4) !== today.slice(0, 4) }); };
+  var withDow = function (d, today) { return WD().date(d, { weekday: true, year: !!today && d.slice(0, 4) !== today.slice(0, 4) }); };
   var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : many); };
 
-  /* "today", "tomorrow", else "Tue 22 Dec" */
+  /* "today", "tomorrow", else "Tue, Dec 22" */
   function dayWord(d, today) {
     var n = between(today, d);
     return n === 0 ? 'today' : n === 1 ? 'tomorrow' : withDow(d, today);
   }
-  /* "due 14 Dec, 3 days late"; from 14 days on, whole weeks rounded down: "due 1 Dec, 2 weeks late" (the day is the task's own due day, never a weekday) */
+  /* "due Dec 14, 3 days late"; from 14 days on, whole weeks rounded down: "due Dec 1, 2 weeks late" (the day is the task's own due day, never a weekday) */
   function lateWords(d, today) {
     var n = between(d, today);
     // half a year back, a day without its year reads as one still to come
-    return 'due ' + (n > 182 ? short(d) + ' ' + d.slice(0, 4) : short(d, today)) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
+    return 'due ' + (n > 182 ? WD().date(d, { year: true }) : short(d, today)) + ', ' + (n >= 14 ? Math.floor(n / 7) + ' weeks' : plural(n, 'day', 'days')) + ' late';
   }
-  /* when the schedule was last read, in New York time: "Thu 17 Dec, 3:20 pm" ('' when there is no time) */
+  /* when the schedule was last read, in New York time: "Thu, Dec 17, 3:20 pm" ('' when there is no time) */
   function readWords(iso) {
     var t = Date.parse(iso);
     if (isNaN(t) || typeof Intl === 'undefined') return '';

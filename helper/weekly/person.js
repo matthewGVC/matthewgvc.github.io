@@ -100,7 +100,7 @@ async function build(rows, who, o) {
 
   /* the jobs, cut as the Overview cuts them */
   const keep = j => j.side !== 'buy' && (!j.devProjectId || j.ownListing);
-  const built = x => CH.cleanNames(W.buildJobs(data, today, x), data).filter(S.inList).filter(j => !/^1 Test St\b/i.test(j.name || ''));   // the test listing is nobody's work
+  const built = x => CH.ownNames(CH.cleanNames(W.buildJobs(data, today, x), data), data).filter(S.inList).filter(j => !/^1 Test St\b/i.test(j.name || ''));   // the test listing is nobody's work
   const all = built(), mineDev = j => j.type === 'development' && S.isMine({ agentIds: W.devAgentIds(j.id, all) });
   const theirs = j => agent ? S.isMine(j) : S.inState(j);   // a development of several homes isn't one agent's, as on the Overview
   const live = W.onceEach(all, all.filter(keep).filter(j => !j.closed && (j.type !== 'development' || W.isLiveDev(j)))).filter(theirs);
@@ -242,7 +242,7 @@ async function build(rows, who, o) {
     (x.j.closed ? [] : CH.dates(got, dates[id], today)).forEach(d => { (moved[x.j.id] = moved[x.j.id] || { j: x.j, at: 0, list: [] }).list.push({ label: label[id], d }); moved[x.j.id].at = Math.max(moved[x.j.id].at, at); });
     CH.made(got, x.j).concat(got.some(c => /^piece:/.test(c.field || '')) ? CH.outdated(x.j).map(p => p.text) : []).forEach(t => say({ id: x.j.id, name: x.j.name, href: x.j.href, at }, t));
   }));
-  Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
+  Object.keys(moved).forEach(k => { const m = moved[k]; CH.homeDates(m.list, m.j.baseName || m.j.name).forEach(d => { if (d.key === 'estListingOn' && d.short) listing1[k] = d; say({ id: m.j.id, name: m.j.name, href: m.j.href, at: m.at }, d.text); }); });
   const since = Object.keys(news).map(k => news[k]).sort(SINCE.byTime).map(n => ({ id: n.id, name: n.name, href: n.href, text: n.says.join('. ') }))
     .filter(x => !(/^Moved to (Sold|Rented)$/.test(x.text) && groups.some(g => g.key === 'open' && g.rows.some(r => r.id === x.id))));   // already asked about
   /* the same news on several homes is one row; a listing date is one row with each home's day */

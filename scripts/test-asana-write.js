@@ -401,7 +401,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
     for (const json of offs) { const x = stageAsana({}), r = await run(x, [stageRow('lost')], json); offOut.push([r.res, r.row.status, x.calls.length, r.d.log.length]); }
     check('queue: off, a missing file and each malformed file: no call to Asana and no claim', offOut.filter(x => JSON.stringify(x) !== JSON.stringify([{ done: 0, failed: 0 }, 'waiting', 0, 0])), []);
     a = stageAsana({});
-    let r = await run(a, [stageRow('lost'), { id: 'z1', status: 'waiting', task_gid: 't1', field: 'price', asana_field: '📍 Zip', value: '1' }], undefined);
+    let r = await run(a, [stageRow('lost'), { id: 'z1', status: 'waiting', task_gid: 't1', field: 'made-up', asana_field: '📍 Zip', value: '1' }], undefined);
     check('queue: off: the read asks only for the workspace\'s field keys; a row of any other field is never claimed', [r.d.reads.filter(x => x[0] === 'asana_writes' && x[1].status === 'waiting' && !x[1].field).map(x => x[2]), r.d.rows.map(x => x.status)],
       [[['field=in.(agentIds,lotSize,zip,county,mapsUrl,listingUrl)']], ['waiting', 'waiting']]);
     r = await run(stageAsana({}), [stageRow('lost')], ON);
@@ -700,6 +700,8 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('markets: New Jersey may be on while New York is off, and a value that is no object is off', [sw(F(null, T1)).on, AW.stageFor(sw(F(null, T1)), 'NJ'), AW.stageFor(sw(F(null, T1)), 'NYC'), AW.stageFor(sw(F(null, T1)), 'FL'), AW.stageFor(sw('{"markets":{"NJ":true}}'), 'NJ'), AW.stageFor(sw('{"markets":{"NJ":{"on":true}'), 'NJ'), AW.stageFor(null, 'NJ')],
         [false, { on: true, back: false }].concat(Array(5).fill({ on: false, back: false })));
       check('pipeline: released by exactly true, and by nothing else', [sw('{"pipeline":true}').pipeline, sw('{"pipeline":"true"}').pipeline, 'pipeline' in sw(ON), sw('{"pipeline":true}').on], [true, false, false, false]);
+      check('queue: who has a task and a comment are each read only while their own switch is on', [[{ on: true }, null], [null, { on: true }], [null, null], [{ on: false }, { on: false }]].map(([a, c]) => { const q = AW.queueFilter(null, null, null, null, null, a, c); return [/assign/.test(q), /comment/.test(q)]; }), [[true, false], [false, true], [false, false], [false, false]]);
+      check('queue: neither is a workspace key, so a restart never puts one back to waiting', AW.WORKSPACE_KEYS.filter(k => /assign|comment/.test(k)), []);
       check('queue: stage rows are read when any market is on', [ON, F(null, T1), F(null, null, T1), F(null, { on: false }), '{"pipeline":true}', undefined].map(j => /,stage\)$/.test(AW.queueFilter(sw(j)))), [true, true, true, false, false, false]);
       { // the 15-second look reads the same file: with New Jersey the only one on it finds a row
         const { asanaWritePoll } = require('../helper/runner.js');
@@ -1134,7 +1136,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('...and no steps are counted for another date, or for a Listed date that is not changed', [await most(50, 'NJ', null, END('2026-12-20', NEW)), await most(50, 'NJ', null, Object.assign(END('2026-12-20', NEW), L('2026-12-01', '2026-12-01')))], [OK, OK]);
       check('...the page says it in the words the other writes use', FX.failedText(over(51)[1]), 'Asana could not be updated: that would tell 51 people at once, and the limit is 50.');
       const x = fake({ held: { listedOn: '2026-12-01' } }), y = await go(x, [fr(L('2026-12-01', '2027-03-01'))]);
-      check('a Listed date may be a day ahead: written to Listing Date, alone, with its note', [y.row.status, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)], ['done', [{ 'g-listedOn': { date: '2027-03-01' } }], ['Listed changed from 1 Dec 2026 to 1 Mar 2027, in Asana']]);
+      check('a Listed date may be a day ahead: written to Listing Date, alone, with its note', [y.row.status, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)], ['done', [{ 'g-listedOn': { date: '2027-03-01' } }], ['Listed changed from Dec 1, 2026 to Mar 1, 2027, in Asana']]);
       const z = fake({ held: { listedOn: '2026-12-01' } }), q = await go(z, [fr(L('2026-12-01', null))]);
       check('a Listed date is never cleared, whatever a row says', [q.row.status, z.bodies], ['failed', []]);
       const d = mkDb([fr(L(null, '2026-12-10'))]), sel = d.select; d.select = async (t, m, c, o) => { if (t === 'properties') throw new Error('database away'); return sel(t, m, c, o); };

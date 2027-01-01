@@ -1,0 +1,18 @@
+/* After a price change: the line at the top of Marketing and the pieces it is about (job-page/old-price.js) */
+.op{margin-bottom:12px;border-bottom:1px solid var(--gvc-line)}
+.op-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%;min-height:46px;padding:6px 0;border:0;background:none;color:var(--gvc-text);font:500 15px/1.4 var(--gvc-font-body);text-align:left;cursor:pointer}
+.op-h b{font-weight:600}
+.op-h > .ph-tag{font-size:21px;width:24px;flex:none;color:var(--gvc-navy)}
+.op-h > .ln-go{margin-left:auto;font-size:15px;color:var(--gvc-muted)}
+.op-h[aria-expanded="true"] > .ln-go{transform:rotate(90deg)}
+.op-n{font-weight:700;color:var(--gvc-warn-ink)}
+.op-in{padding:0 0 14px 34px}
+.op-in h3{font:800 12px/1.2 var(--gvc-font-label);letter-spacing:.08em;text-transform:uppercase;color:var(--gvc-muted);margin:10px 0 2px}
+.op-in ul{list-style:none;margin:0;padding:0}
+.op-in li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;justify-content:space-between;padding:6px 0;font-size:14px;line-height:1.5}
+.op-in .b{min-height:40px}
+.op-in .soft{margin-top:10px;max-width:75ch;font-size:13px;line-height:1.5}
+@media (max-width:720px){
+  .op-in{padding-left:0}
+  .op-in .b{min-height:44px}
+}

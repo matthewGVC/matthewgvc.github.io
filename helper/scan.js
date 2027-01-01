@@ -215,8 +215,10 @@ function richScan(abs, tree, r) {
     const design = f => k === 'floorplan' && RULES.planPlace(f.path) === 'design';   // a reference a plan is drawn from, never the plan
     const work = f => RULES.inWorkFolder(f.path);   // what a piece was made with (Brochure/Links), never the piece
     const under = f => /\.(jpe?g|png|webp)$/i.test(f.name) && PRINTED[k] && f.path.indexOf('/') !== -1 && !PRINTED[k].test(f.path.split('/').slice(-2)[0]);   // a picture further down than the piece's own folder
-    const aside = f => PRINTED[k] && !f.archived && work(f) ? 2 : f.archived || design(f) || (PRINTED[k] && (under(f) || !/\.(pdf|jpe?g|png|webp)$/i.test(f.name))) ? 1 : 0;   // these rank last, so they never push the real file off the five
-    const list = (h.pieces[k] || []).slice().sort((a, b) => (aside(a) - aside(b)) || (loose(a) - loose(b)) || (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0)).slice(0, 5);
+    const aside = f => PRINTED[k] && !f.archived && work(f) ? 2 : f.archived || design(f) || (PRINTED[k] && !/\.(pdf|jpe?g|png|webp)$/i.test(f.name)) ? 1 : 0;   // these rank last, so they never push the real file off the five
+    const all = (h.pieces[k] || []).slice().sort((a, b) => (aside(a) - aside(b)) || (loose(a) - loose(b)) || (Date.parse(b.modified) || 0) - (Date.parse(a.modified) || 0)), list = all.slice(0, 5);
+    const own = PRINTED[k] && all.find(f => !aside(f) && !under(f));   // newer pictures further down never push the finished one off the five
+    if (own && !list.includes(own)) list[4] = own;
     if (list.length) pieces[k] = list.map(f => Object.assign({ name: f.name, modified: f.modified, archived: !!f.archived,
       url: driveLink(path.join(abs, ...f.path.split('/')), false) }, f.path.indexOf('/') === -1 ? { top: true } : {}, design(f) ? { design: true } : {}, work(f) ? { work: true } : {}, under(f) ? { under: true } : {}));
   });

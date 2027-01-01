@@ -388,7 +388,9 @@ function file(root, rel, date) {
     const x = richScan('X:/job', job, { market: 'NYC', drive_folder: 'GVC - New York/x' }), r = x.pieces.brochure;
     check('scan: the finished brochure comes first, unmarked, and the scan says it tells them apart', [r[0].name, !!r[0].work, !!r[0].under, r.length, x.marks], ['Brochure.pdf', false, false, 5, 1]);
     const two = richScan('X:/job', dir('job', [dir('Brochure', [fp('B.pdf', '01'), dir('Design', [fp('d.pdf', '12')]), dir('Final', [fp('p.jpg', '11')])])]), { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.brochure;
-    check('scan: a design file and a picture further down are each marked', two.map(f => [f.name, !!f.work, !!f.under]), [['B.pdf', false, false], ['p.jpg', false, true], ['d.pdf', true, false]]);
+    check('scan: a design file and a picture further down are each marked', two.map(f => [f.name, !!f.work, !!f.under]), [['p.jpg', false, true], ['B.pdf', false, false], ['d.pdf', true, false]]);
+    const card = (o, k) => richScan('X:/job', dir('job', [dir('Postcard', o)]), { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.postcard.map(f => f.name);
+    check('scan: the newest picture a folder down stays in the five, and newer pictures never push the finished PDF out', [card(['01', '02', '03', '04', '05'].map(d => fp('old' + d + '.pdf', d)).concat(dir('Just Listed', [fp('card.jpg', '25')])))[0], card([fp('card.pdf', '01'), dir('Final', days.map(d => fp('p' + d + '.jpg', d)))]).includes('card.pdf')], ['card.jpg', true]);
     const arch = richScan('X:/job', dir('job', [dir('Brochure', [dir('Archive', [fp('old.pdf', '01')]), dir('Links', days.map(d => fp('logo ' + d + '.pdf', d)))])]), { market: 'NYC', drive_folder: 'GVC - New York/x' }).pieces.brochure;
     check('scan: five newer files in Links never push an archived one out', [arch[0].name, arch[0].archived, arch.length], ['old.pdf', true, 5]);
     const root = fs.mkdtempSync(path.join(require('os').tmpdir(), 'gvc-work-')); fs.mkdirSync(path.join(root, 'Showsheet', 'Links'), { recursive: true }); fs.mkdirSync(path.join(root, 'Brochure', 'Design'), { recursive: true });

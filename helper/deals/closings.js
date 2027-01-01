@@ -211,7 +211,8 @@ function build(o) {
     const a = addrOf(t.name); lots.push({ market: marketOf[t.project_gid], street: a.street, town: a.town });
   });
   const ours = t => {
-    const p = props.get(t.gone_id);
+    const p = props.get(t.gone_id), said = (o.answers || []).find(a => String(a.task_gid) === String(t.gid));
+    if (said) return said.ours === true;   // ops or an admin answered (0091); until then a street of ours holds it back
     return (p && p.side === 'buy') || lots.some(l => l.market === t.spot.market && l.street && A.sameStreet(t.spot.address, l.street) && GP.sameTown(t.spot.town, l.town));
   };
 
@@ -436,6 +437,7 @@ async function gather(o) {
     tasks: await read(client, 'asana_tasks', { kind: 'listing' }, 'gid,kind,name,section,project_gid,property_id,fields,history,last_seen,completed_at,modified_at'),
     properties: await read(client, 'properties', {}, 'id,side,core->closePrice,core->closeDate,core->agentIds'),
     places: await read(client, 'places', {}, 'id,key,address,town,market,building_id,dev_project_id'),
+    answers: await client.select('buy_side_answers', {}, 'task_gid,ours').catch(() => []) || [],
     buildings: await read(client, 'buildings', {}, 'id,key,market'),
     records: await read(client, 'deal_records', {}, 'id,source,address,unit,side,sale_price,closing_date,gone_at,fell_at'),
     people: await read(client, 'deal_parties', { ours: true }, 'id,deal_id,name,ours'),

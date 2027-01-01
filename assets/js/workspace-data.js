@@ -87,7 +87,7 @@
                            asanaUrl, paste, deUrl, fixAt, who } says where to fix it (Asana, DE,
                            Drive, Matt) and who Asana names. loose = looseMatch(...) lines, which
                            belong to no job; roster = drift.
-     looseMatch({ deListings, asanaRun, ignoredGids, linkedGids, linkedDeIds, claims, devStreets, sameStreet, sameTown }, GVC_MATCH) → [{ fixAt, who, item }]
+     looseMatch({ deListings, asanaRun, ignoredGids, linkedGids, linkedDeIds, claims, devStreets, sameStreet, sameTown, listings, nameOf, canAsk, answers }, GVC_MATCH) → [{ fixAt, who, item }]
                           devStreets [{ street, slug, town? }] (GVC_DEV_ADDRESSES.streets(devs); a town is compared by sameTown, GVC_PLACES.sameTown): a DE listing at a
                           development's street is its unit, never a line; sameStreet (GVC_ADDR.sameStreet)
                           compares, else the streets must match apart from case, dots and spacing
@@ -97,7 +97,10 @@
                            in Asana", through GVC_MATCH.checkDeListing; ignored rows and
                            the DE ids a job already holds, linkedDeIds, left out) and the tasks the last Asana sync couldn't link
                            (asanaRun.totals.unlinked, minus ignoredGids and the gids a
-                           job has been linked to by hand since, linkedGids).
+                           job has been linked to by hand since, linkedGids). A Buy Side task
+                           that could be our own purchase is asked about only with canAsk (item.own;
+                           answers: { gid: ours } already given), and a listing held by a buyer's or
+                           a tenant's task is named by our listing (listings, nameOf).
                            Each item has link, what "Link to a job" works on (tune-up A):
                              { type: 'de', id, kind, market, street, unit }   street, unit
                                and market (from DE's state) once the DE sync keeps the
@@ -942,6 +945,7 @@
   function looseMatch(o, M) {
     var out = [], ign = {}, held = {}, claims = o.claims || {};   // claims: { DE id: job name } from the jobs' M19 lines
     (o.ignoredGids || []).concat(o.linkedGids || []).forEach(function (g) { ign[g] = true; });
+    var listings = {}; (o.listings || []).forEach(function (p) { listings[p.id] = p; });
     (o.linkedDeIds || []).forEach(function (id) { held[id] = true; });
     var plain = function (s) { return String(s || '').toLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').trim(); };
     var same = o.sameStreet || function (a, b) { return plain(a) === plain(b); };
@@ -958,11 +962,26 @@
     });
     var run = o.asanaRun, list = run && run.totals && Array.isArray(run.totals.unlinked) ? run.totals.unlinked : [];
     list.forEach(function (u) {
-      if (!u || !u.gid || ign[u.gid]) return;
+      if (!u || !u.gid) return;
+      var url = /^\d+$/.test(String(u.gid)) ? 'https://app.asana.com/0/0/' + u.gid : null, since = run.started_at ? day(run.started_at) : null;
+      // a listing whose task is a buyer's or a tenant's: nothing is read from it, and the line says our listing, never the task
+      if (u.why === 'not our side') {
+        var p = listings[u.propertyId];
+        if (p && String(p.asana_gid) === String(u.gid)) out.push({ fixAt: 'Asana', who: [], item: { job: (o.nameOf || function (r) { return r.label; })(p), href: 'job/?listing=' + encodeURIComponent(p.slug), id: null, table: null, code: 'Link', key: 'side:' + u.gid,
+          text: 'In Asana, Deal Side is blank or says its task isn\'t ours, so this listing has stopped updating. Put Deal Side right in Asana. If it is somebody else\'s deal, tell Matt, who links the listing to its own task.', since: since, asanaUrl: url, paste: null, market: p.market || null } });
+        return;
+      }
+      if (ign[u.gid]) return;
+      // could be our own purchase: only somebody who may say so is asked (answer_buy_side, 0091)
+      if (u.why === 'ours or a client') {
+        if (o.canAsk) out.push({ fixAt: 'Asana', who: [], item: { job: u.at || 'One of our developments', href: null, id: null, table: null, code: 'Link', key: 'own:' + u.gid,
+          text: 'Asana has a Buy Side task at this address. Is it our own purchase, or a client\'s?', since: since, asanaUrl: url, paste: null, market: u.market || null, own: { gid: String(u.gid), said: o.answers && u.gid in o.answers ? o.answers[u.gid] : null } } });
+        return;
+      }
       out.push({ fixAt: 'Asana', who: [], item: { job: u.name || 'Asana task ' + u.gid, href: null, id: null, table: null, code: 'Link', key: 'link:' + u.gid,
-        text: 'Asana task not linked: ' + (UNLINKED_WHY[u.why] || u.why || 'no reason recorded') + '.', since: run.started_at ? day(run.started_at) : null,
-        asanaUrl: /^\d+$/.test(String(u.gid)) ? 'https://app.asana.com/0/0/' + u.gid : null, paste: null,
-        link: { type: 'asana', gid: u.gid, name: u.name || null, market: u.market || null } } });
+        text: 'Asana task not linked: ' + (UNLINKED_WHY[u.why] || u.why || 'no reason recorded') + '.', since: since,
+        asanaUrl: url, paste: null,
+        link: Object.assign({ type: 'asana', gid: u.gid, name: u.name || null, market: u.market || null }, u.theirs ? { theirs: true } : {}) } });
     });
     return out;
   }

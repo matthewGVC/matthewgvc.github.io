@@ -99,7 +99,7 @@
     'switched off': 'This is switched off right now. Change it in Asana instead.', 'busy': 'This step is on its way to Asana already.',
     'done already': 'It is done already. Reload the page to see it.', 'too many': 'That is a lot of steps in an hour. Try again later, or tick it in Asana.',
     'too late': 'This can\'t be undone from here any more. Change it in Asana.', 'not your market': 'You can mark steps done in your own market.',
-    'not this step': 'This step can\'t be marked done here. Change it in Asana.', 'not allowed': 'You can\'t change this from here.'
+    'not this step': 'This step can\'t be marked done here. Change it in Asana.', 'not this listing': 'Nothing was sent. In Asana, this listing\'s task isn\'t marked as ours. Check its Deal Side there.', 'not allowed': 'You can\'t change this from here.'
   } };
   var KEYS = Object.keys(T), DATES = KEYS.filter(function (k) { return T[k].date; });
   var FIRST_DAY = '2010-01-01', YEARS_AHEAD = 10, MAX_KEYS = DATES.length;   // one press may change every date (ask_fix says the same)

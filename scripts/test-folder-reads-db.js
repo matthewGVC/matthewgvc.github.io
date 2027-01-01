@@ -1,4 +1,4 @@
-/* Who reads the folder and pitch requests (migration 0091), in a local Postgres: an agent only their own state's, everyone else as before.
+/* Who reads the folder and pitch requests (migration 0092), in a local Postgres: an agent only their own state's, everyone else as before.
    node scripts/test-folder-reads-db.js */
 'use strict';
 const fs = require('fs'), path = require('path'), { PGlite } = require('@electric-sql/pglite');

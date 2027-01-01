@@ -167,7 +167,7 @@
     if (!o || !o.why || !st.read) return;
     out = null;
     if (!sheet()) {   // the link is gone: the reason goes under the page's buttons
-      if ($('actMsg')) $('actMsg').textContent = 'The address wasn\'t changed. ' + o.why;
+      if ($('actMsg')) $('actMsg').textContent = (o.why === global.GVC_ASANA_FIX.LOST ? '' : 'The address wasn\'t changed. ') + o.why;
       return;
     }
     if (!isOpen()) openForm(ctx, o.typed);

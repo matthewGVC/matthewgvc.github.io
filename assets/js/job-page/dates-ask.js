@@ -4,7 +4,7 @@
      GVC_JP.datesAsk.html(ctx)  → the date list, then (on a listing) the link: what "All dates" opens
      GVC_JP.datesAsk.line(ctx)  → the status line's place, above that and always in sight (waiting, failed, newer in Asana...)
      GVC_JP.datesAsk.can(ctx), open(ctx, key) → may the form open now with an Exclusive starts box; open it with the focus on that box
-     GVC_JP.datesAsk.saved(ctx) → { key: day } the dates a change of ours put in Asana, or is putting there, that this page's copy doesn't hold yet (stage-ask.js)
+     GVC_JP.datesAsk.saved(ctx) → { key: day } the dates a change of ours put in Asana that this page's copy doesn't hold yet (stage-ask.js); never one still on its way
      GVC_JP.datesAsk.wire(ctx)  → reads the listing's last five changes and, for a person who may change them, the switch (once per
                                   page load), draws, wires
 
@@ -237,7 +237,7 @@
     if (!o || !o.why || !st.read) return;
     out = null;
     if (!sheet()) {   // the link is gone, or shut: the listing's dates can't be changed any more (another change is on its way, say): the reason goes under the page's buttons
-      if ($('actMsg')) $('actMsg').textContent = 'The dates weren\'t changed. ' + o.why;
+      if ($('actMsg')) $('actMsg').textContent = (o.why === FX().LOST ? '' : 'The dates weren\'t changed. ') + o.why;
       return;
     }
     if (!isOpen()) {
@@ -356,7 +356,7 @@
   }
 
   JP.datesAsk = {
-    saved: laid,
+    saved: function (ctx) { return fits(ctx) && st.row === ctx.row ? FX().overlay((st.rows || []).filter(function (w) { return w.status === 'done'; }), held(ctx), Date.now()) : {}; },
     /* for the stage sheet (R11b): would this person's form open now, with a box for the day the exclusive started; and open it on one box */
     can: function (ctx) { return st.row === ctx.row && st.read && canAsk(ctx) && !preview(ctx) && keys(ctx).indexOf('exclusiveOn') !== -1 && !!$('datesBtn'); },
     open: function (ctx, key) {

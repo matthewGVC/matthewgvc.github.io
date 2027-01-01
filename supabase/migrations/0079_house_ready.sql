@@ -5,7 +5,7 @@
 --   to List; 'still-building' puts it back. Each is one asana_writes row of field 'stage', like ask_stage's, and the desktop app makes the
 --   move. No second task is ever made. Only a house of a New Jersey development, and only from the section stored now: a blank one is refused.
 --   ask_stage is not touched: it still refuses a house being built, and refuses these two words as a bad move.
---   Way back: supabase/undo/0078_undo.sql. Safe to run more than once.
+--   Way back: supabase/undo/0079_undo.sql. Safe to run more than once.
 -- ============================================================
 
 create or replace function public.ask_house(p_id uuid, p_move text) returns jsonb

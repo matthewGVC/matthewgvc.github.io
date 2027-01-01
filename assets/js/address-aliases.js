@@ -57,8 +57,18 @@
     AVE: 'AVENUE', AV: 'AVENUE', BLVD: 'BOULEVARD', DR: 'DRIVE', LN: 'LANE',
     RD: 'ROAD', PL: 'PLACE', SQ: 'SQUARE', CIR: 'CIRCLE', TRL: 'TRAIL', LEX: 'LEXINGTON', PLZ: 'PLAZA', CT: 'COURT', TER: 'TERRACE', PKWY: 'PARKWAY',
     FIRST: '1', SECOND: '2', THIRD: '3', FOURTH: '4', FIFTH: '5',
-    SIXTH: '6', SEVENTH: '7', EIGHTH: '8', NINTH: '9', TENTH: '10'
+    SIXTH: '6', SEVENTH: '7', EIGHTH: '8', NINTH: '9', TENTH: '10',
+    ELEVENTH: '11', TWELFTH: '12', THIRTEENTH: '13', FOURTEENTH: '14', FIFTEENTH: '15', SIXTEENTH: '16', SEVENTEENTH: '17', EIGHTEENTH: '18', NINETEENTH: '19',
+    TWENTIETH: '20', THIRTIETH: '30', FORTIETH: '40', FIFTIETH: '50', SIXTIETH: '60', SEVENTIETH: '70', EIGHTIETH: '80', NINETIETH: '90'
   };
+  /* "Fifty-Seventh", "Fifty Seventh" → "57TH": only a ten with an ordinal under ten after it, so "Twenty Oaks Ln" stays as it is */
+  var TENS = { TWENTY: 2, THIRTY: 3, FORTY: 4, FIFTY: 5, SIXTY: 6, SEVENTY: 7, EIGHTY: 8, NINETY: 9 };
+  var SPELLED = /\b(TWENTY|THIRTY|FORTY|FIFTY|SIXTY|SEVENTY|EIGHTY|NINETY)[\s\u2010-\u2015-]+(FIRST|SECOND|THIRD|FOURTH|FIFTH|SIXTH|SEVENTH|EIGHTH|NINTH)\b/g;
+  function spelled(s) {
+    return s.replace(SPELLED, function (m, ten, one) { return TENS[ten] + WORDS[one] + 'TH'; })
+      .replace(/\bAVE(?:NUE)?\.?\s+OF\s+(?:THE\s+)?AMERICAS\b/g, '6 AVENUE')   // Sixth Avenue's other name
+      .replace(/\b(CENTRAL PARK|SUTTON P(?:LACE|L\.?)|PARK AVE(?:NUE)?\.?) SO\b/g, '$1 SOUTH');
+  }
 
   /* street types: a trailing one may be missing on one side ("176 E71",
      "1050 Park"), but two different types never match (St ≠ Ave) */
@@ -66,7 +76,7 @@
 
   function tokens(s) {
     var out = [];
-    String(s || '').toUpperCase().replace(/['\u2018\u2019\u02BC`]/g, '').replace(/[.,#]/g, ' ').split(/\s+/).forEach(function (t) {
+    spelled(String(s || '').toUpperCase().replace(/\s+/g, ' ')).replace(/['\u2018\u2019\u02BC`]/g, '').replace(/[.,#]/g, ' ').split(/\s+/).forEach(function (t) {
       if (!t) return;
       // glued direction + number: "E71", "W59", "E71ST"
       var g = /^([NSEW])(\d+)(ST|ND|RD|TH)?$/.exec(t);

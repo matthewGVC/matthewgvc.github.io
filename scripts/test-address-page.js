@@ -279,6 +279,14 @@ const asleep = (p, sel) => p.evaluate(s => {
   check('two reloads at once: still as typed', [await p.inputValue('#ad-unit').catch(() => null), t.errors], ['4', []]);
   await t.ctx.close();
 
+  // a piece is a finished file: never what it was made with, nor an older version
+  for (const [what, file, want] of [['only a picture in its Links folder', { work: true }, 0], ['only a file in its Design folder, with its path', { path: 'Brochure/Design/cover.pdf' }, 0], ['only an older version in Archive', { archived: true }, 0], ['a finished brochure', {}, 1]]) {
+    t = await open(browser, { rows: rows({ properties: rows().properties.map(r => r.id === 'p1' ? Object.assign({}, r, { scan: { marks: 1, pieces: { brochure: [Object.assign({ name: 'cover.pdf', modified: '2026-10-01T12:00:00Z' }, file)] } } }) : r) }) }); p = t.page;
+    await start(p); await type(p, null, '4');
+    check('pieces: ' + what, [await has(p, '#addrPieces'), t.errors], [want, []]);
+    await t.ctx.close();
+  }
+
   // someone puts the street right while only the unit is being typed here
   t = await open(browser, {}); p = t.page;
   await start(p); await type(p, null, '4');

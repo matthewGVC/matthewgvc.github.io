@@ -36,5 +36,8 @@ the day and who showed it, never a buyer's name); `assets/js/showings.js` joins 
 cancelled, 1 to 14 days ago, nothing heard; `node scripts/test-showings.js`). The "3 showings need feedback" line in the Overview's Needs you card
 (`assets/js/showings-line.js`) and the Sunday email's Showings section count by the same rule. Whoever may add feedback on a listing (not on a development's unit) also has **This week's update for the owner**: words for the listing's owner, which a person edits and sends from their own email. The workspace sends an owner nothing.
 
+Which agents may add a showing or feedback on a listing is one rule in two places, `GVC_SEES.onListing` for the pages and `suggested_to_me` inside `add_showing` and `add_feedback` (`supabase/migrations/0080_showings_for_suggested.sql`): its confirmed agents, or, while nobody is confirmed, the agents its Asana task names
+(Point Person, else the assignee; anyone who can edit the task can set those). The database also asks that a suggested agent's listing is a development's, or open and in their own market. It lets them read nothing new. When the suggestion goes, what they wrote stays and they can still take back their own. `node scripts/test-showings-db.js`.
+
 A showing or an open house always reads on its home's own clock and says ET, whatever clock the device is on: `W.apptOf` in `assets/js/workspace-data.js` on the Overview, `when` in `calendar-page.js`
 on the Calendar and a listing's page. An all-day one says its day and no time. `W.fmtWhen` (the reader's own clock) is only for when something synced or changed.

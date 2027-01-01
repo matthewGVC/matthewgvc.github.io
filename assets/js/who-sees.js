@@ -335,5 +335,12 @@
     { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
-  return { of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
+  /* whose showings and feedback an agent may add to (0080 asks the same in the database): the listing's confirmed agents, or, while
+     nobody is confirmed, the ones its Asana task names. deal: { agentIds, suggestedAgentIds } */
+  function onListing(deal, id) {
+    if (!deal || !id) return false;
+    return (deal.agentIds || []).length ? has(deal.agentIds, id) : has(deal.suggestedAgentIds, id);
+  }
+
+  return { onListing: onListing, of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

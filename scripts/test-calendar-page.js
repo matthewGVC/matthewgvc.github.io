@@ -409,7 +409,7 @@ function part(n) {
     check('none of the 5,000 far-future rows is drawn', await p.$$eval('.cal-row', rows => rows.filter(r => /Far future/.test(r.textContent)).length), 0);
     const jobsAt = far.__log.filter(x => x.table === 'properties')[0], devAt = far.__log.filter(x => x.table === 'dev_projects')[0];
     check('the jobs were asked for before the events answered (nothing waits on them)', [jobsAt.start < evReqs()[0].done, devAt.start < evReqs()[0].done], [true, true]);
-    check('the jobs read takes no pitches and only the columns scope needs', [far.__log.filter(x => x.table === 'pitches').length, /select=id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,asana_section:asana->>section,gone:asana->>gone$|&/.test(decodeURIComponent(jobsAt.search))], [0, true]);
+    check('the jobs read takes no pitches and only the columns scope needs', [far.__log.filter(x => x.table === 'pitches').length, new URLSearchParams(jobsAt.search).get('select')], [0, 'id,slug,label,kind,market,stage,side,dev_project_id,asana_gid,unit:core->>unit,agent_ids:core->agentIds,suggested:core->suggestedAgentIds,asana_section:asana->>section,gone:asana->>gone']);
     // the earlier control: three presses, each asks only for its own slice, then it stops
     for (let i = 0; i < 3; i++) { await p.click('#earlier'); await p.waitForFunction(n => !document.querySelector('#earlier').disabled || document.querySelector('#earlier').hidden, null, i); await p.waitForTimeout(150); }
     const all = evReqs(), ws = all.map(win);
@@ -538,8 +538,8 @@ function part(n) {
 
   /* ---------- who may add feedback ---------- */
   if (part(7)) {
-  const boxes = async (members, rosterId) => {
-    const x = await open(browser, { members, rosterId });
+  const boxes = async (members, rosterId, core) => {
+    const x = await open(browser, Object.assign({ members, rosterId }, core ? { rows: Object.assign(rowsFor(), { properties: rowsFor().properties.map(r => r.id === 'p1' ? Object.assign({}, r, { core }) : r) }) } : {}));
     for (const k of ['k1', 'k2', 'k4']) await x.page.click('.cal-row[data-key="' + k + '"] .cal-t').catch(() => {});
     const r = (await x.page.$$eval('.cal-row', rows => rows.filter(row => row.querySelector('[data-fbadd]')).map(row => row.getAttribute('data-key')))).sort();
     const rm = await x.page.$$eval('.cal-row [data-rm]', e => e.length);
@@ -550,6 +550,10 @@ function part(n) {
   check('admin and ops: a box on every opened row', [(await boxes(as('admin')))[0], (await boxes(as('ops')))[0]], [['k1', 'k2', 'k4'], ['k1', 'k2', 'k4']]);
   check('a team member sees the box only on a showing she is an agent on, or whose deal she is on', (await boxes(as('team'), 'katie-cook'))[0], ['k1', 'k4']);
   check('a team member who is not on a showing\'s deal: no box on it', (await boxes(as('team'), 'john-gasdaska'))[0], ['k2', 'k4']);
+  const said = (c, who) => boxes(as('team'), who || 'gary-kasparov', c).then(r => r[0]);
+  check('an agent Asana names on the deal has the box while nobody is confirmed, and not once someone is; another name, or none, gives nothing',
+    [await said({ suggestedAgentIds: ['gary-kasparov'] }), await said({ agentIds: [], suggestedAgentIds: ['gary-kasparov'] }), await said({ agentIds: ['katie-cook'], suggestedAgentIds: ['gary-kasparov'] }), await said({ suggestedAgentIds: ['john-gasdaska'] }), await said({})],
+    [['k1', 'k4'], ['k1', 'k4'], [], [], []]);
   check('a team member with no roster id: no box', (await boxes(as('team'), null))[0], []);
   check('marketing (not on it) and the shared sign-in: no box', [(await boxes(as('marketing'), null))[0], (await boxes(as('shared'), null))[0]], [[], []]);
   t = await open(browser, { members: as('team'), rosterId: 'john-gasdaska' });

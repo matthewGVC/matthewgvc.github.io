@@ -78,3 +78,7 @@ The record it leaves has `output.via: 'added'` and no `built_from`, so its state
 over Asana's isn't counted. Only the people who may edit the facts see it. The Errors page's own lines stay under "To fix" in the Asana card, each with a link to
 where it is put right, and are never repeated in the Facts card. `GVC_WS.ellimanPage(job)` is the one answer for a listing's page on Elliman (none once it is
 gone from there); that page only shows the listing, so its link says "See it on Elliman", never "change it". Nothing is written to Elliman.
+
+### Opening deal paperwork (Matt, 2026-12-31)
+The folder card links to each paperwork folder on Google Drive for Matt and the ops manager of the listing's market (`mayOpenPaperwork`); everybody else keeps the grey line. The link is labelled by kind
+(`GVC_DRIVE_RULES.paperKind`), never by the folder's name, which can hold a client's. The folder is not opened or listed by the page. Google Drive's own sharing is what lets anybody in. Loose paperwork files stay a count.

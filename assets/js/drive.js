@@ -150,6 +150,8 @@
     var depth = (opts && opts.depth) || 3, ms = (opts && opts.timeoutMs) || 20000;
     var top = { name: root.name, kind: 'directory', children: [], looseCount: 0, otherCount: 0 };
     if (root.url) top.url = root.url;
+    var papers = [];
+    function paperAt(h, dir, where) { var url = h.joined ? dir.url : h.url; if (url) papers.push({ kind: RULES.paperKind(h.name), url: url, in: where }); }   // two folders read as one: the link is the folder they are both in
     function walkDir(dir, segs, left, node) {
       return entries(dir, ms).then(function (hs) {
         return Promise.all(hs.map(function (h) {
@@ -158,13 +160,14 @@
           if (!segs.length) {
             var paper = RULES.isPaperworkFolder(h.name) || RULES.hasPaperworkWord(h.name);
             if (h.kind === 'directory') {
-              if (paper) return { name: h.name, kind: 'directory', skipped: true };
+              if (paper) { paperAt(h, dir, ''); return { name: h.name, kind: 'directory', skipped: true }; }
               if (!RULES.allowedInJob(h.name)) { top.otherCount++; return null; }
             } else {
               if (paper) { top.looseCount++; return null; }
               if (!RULES.allowedInJob(h.name)) return { name: h.name, kind: 'file' };   // loose: named, never opened
             }
-          } else if (!RULES.allowedInJob(path.join('/'))) return null;
+          } else if (segs.length === 1 && h.kind === 'directory' && RULES.isDealFolder(segs[0]) && RULES.isPaperwork(h.name)) { paperAt(h, dir, segs[0]); return null; }   // "2026 Sale/Offers"
+          else if (!RULES.allowedInJob(path.join('/'))) return null;
           if (h.kind !== 'directory') {
             if (segs.some(noRead)) return { name: h.name, kind: 'file' };
             return fileNode(h, ms);
@@ -180,7 +183,10 @@
         });
       });
     }
-    return walkDir(root, [], depth, top).then(RULES.jobTree);
+    return walkDir(root, [], depth, top).then(function (t) {
+      t.papers = papers.sort(function (a, b) { return a.in.localeCompare(b.in) || a.kind.localeCompare(b.kind) || a.url.localeCompare(b.url); });
+      return RULES.jobTree(t);
+    });
   }
 
   function tree(jobFolder, opts) {

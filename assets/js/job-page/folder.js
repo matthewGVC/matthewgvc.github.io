@@ -33,7 +33,8 @@
    Add files, and the line that says where the last ones asked for stand, are add-files.js.
 
    The folders and the files in them are files.js: readable folders only, shut to begin with. Loose top files are a count;
-   paperwork is one greyed "Paperwork, open it in Drive" line. No paperwork name is ever shown. A file's name is never on a button
+   paperwork is one greyed "Paperwork, open it in Drive" line, or for Matt and the listing's ops manager (GVC_SEES mayOpenPaperwork) a
+   link to each of those folders on Drive, labelled by its kind. No paperwork name is ever shown. A file's name is never on a button
    (Matt, 11-03): it is plain text, inside a folder someone opened.
    ============================================================ */
 (function (global) {
@@ -183,6 +184,16 @@
     }).join('');
   }
 
+  /* a link to each paperwork folder, by its kind: "Docs", "Docs 2", "2026 Sale: Offers". Opening is all there is, and as the person's own Google account */
+  function papersHtml(papers, ctx) {
+    var esc = ctx.esc, P = global.GVC_PROPS, n = {};
+    if (!papers.length) return '';
+    return '<div class="hl" data-papers><span class="x">' + ctx.I('file') + 'Paperwork</span><span class="k papers">' + papers.map(function (p) {
+      var label = (p.in ? p.in + ': ' : '') + p.kind; n[label] = (n[label] || 0) + 1;
+      return '<a class="link" href="' + esc(P && P.asMe ? P.asMe(p.url) : p.url) + '" target="_blank" rel="noopener" aria-label="Open paperwork in Drive: ' + esc(label + (n[label] > 1 ? ' ' + n[label] : '')) + '">' + esc(label + (n[label] > 1 ? ' ' + n[label] : '')) + '</a>';
+    }).join('') + '</span></div>';
+  }
+
   function liveBody(x, ctx) {
     var t = x.tree, h = x.health;
     // a folder made a moment ago isn't on this computer's Drive yet: it is not missing, and must not be linked again
@@ -196,7 +207,9 @@
     if (loose) out += '<div class="hl"><span class="x">Files outside the folders</span><span class="k">' + loose + ', open in Drive</span></div>';
     var skipped = (t.children || []).filter(function (c) { return c.skipped; });
     var docs = skipped.filter(function (c) { return c.name === 'Docs'; }).length, other = skipped.length - docs;
-    if (docs + other) out += '<div class="troff">Paperwork' + (docs + other > 1 ? ' (' + (docs + other) + ' folders)' : '') + ', open it in Drive</div>';
+    var links = ctx.kind === 'listing' && ctx.see && ctx.see.mayOpenPaperwork(ctx.row) ? papersHtml(t.papers || [], ctx) : '';
+    if (links) out += links;
+    else if (docs + other) out += '<div class="troff">Paperwork' + (docs + other > 1 ? ' (' + (docs + other) + ' folders)' : '') + ', open it in Drive</div>';
     if (t.otherCount) out += '<div class="troff">' + t.otherCount + ' other folder' + (t.otherCount === 1 ? '' : 's') + ', open in Drive</div>';
     return out;
   }

@@ -183,6 +183,7 @@ const FAKE_DRIVE = `(function () {
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
+      if (window.__papers) t.papers = window.__papers;   // part 40
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
         var held = window.__treeHeld = window.__treeHeld || [];
@@ -423,7 +424,7 @@ const LISTING = '/workspace/job/?listing=100-example-st-4a';
 const SHARDS = 9;
 /* section:      0  1  2  3  4  5  6  7  8  9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24   (seconds alone, 2026-12-14:
                  7  4  4 15 24 12  1  3  2  4  5 36 22  3 12  4 18 25  2 11 16 29 23 59  4    about a minute a shard) */
-const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 1, 2, 2, 7];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
+const PART_OF = [2, 2, 2, 5, 4, 6, 2, 2, 2, 4, 4, 2, 4, 6, 6, 6, 5, 3, 6, 6, 6, 3, 5, 1, 6, 3, 7, 1, 5, 4, 1, 8, 9, 8, 5, 7, 1, 2, 2, 7, 3];   // (26, "Take it off the market", is about 90 seconds, 32, back to In Prep to relist, about 95, and 31, New Jersey and Florida, about 80: a shard each; 27, the Deal sheet line, about 25)
 const SHARD = /^(\d+)\/(\d+)$/.exec(process.env.SHARD || '');
 let partAt = 0, partNow = -1;
 function part(n) {
@@ -5778,6 +5779,39 @@ function part(n) {
     const m = await card(MKT, J), ag = await card(AGENT, []);
     check('card: marketing, late first; one they can\'t open is named with no link', [m[0], m[1], m[2].length, /asked_name/.test(m[2][0])], ['Asked for', ['Sold <i>home</i>', '1 Sample St job/?listing=one'], 1, false]);
     check('card: anyone else asks for their own only, and it is gone when there are none', [ag[0], ag[2].length, ag[2].every(u => /asked_name=eq\.Katie Cook/.test(u))], [null, 2, true]);
+  }
+
+  if (part(40)) {   // ops open a listing's deal paperwork: links to the folders, by kind, no name
+    const G = 'https://drive.google.com/drive/folders/';
+    t = await open(browser, { path: LISTING });
+    const w = await t.page.evaluate(async G => {
+      const listed = [], file = name => ({ kind: 'file', name, getFile: async () => ({ size: 1, lastModified: 0 }) });
+      const dir = (name, id, kids, joined) => ({ kind: 'directory', name, url: G + id, joined: !!joined, values: () => { listed.push(name); return (async function* () { yield* kids; })(); } });
+      const tree = await GVC_DRIVE._treeOf(dir('4A', 'job', [dir('Offers - Jane Client', 'off', [file('Jane.pdf')]), dir('Docs', 'docs', [], true), dir('Signed Jane Client', 'sig', []),
+        dir('2026 Sale', 'sale', [dir('Contract Jane Client', 'con', [file('x.pdf')]), dir('Photos', 'ph', [])]), dir('2026 listing', 'other', [dir('Docs', 'notmine', [])]), dir('Marketing', 'm', [dir('Docs', 'deep', [])])]), { depth: 4 });
+      return { papers: tree.papers, listed, name: /Jane/.test(JSON.stringify(tree)), again: JSON.stringify(GVC_DRIVE_RULES.jobTree(tree).papers) === JSON.stringify(tree.papers) };
+    }, G);
+    check('paperwork: each folder by kind; two read as one go to the folder they are in; a deal folder\'s too; another listing\'s never', w.papers,
+      [{ kind: 'Docs', url: G + 'job', in: '' }, { kind: 'Offers', url: G + 'off', in: '' }, { kind: 'Other', url: G + 'sig', in: '' }, { kind: 'Contracts', url: G + 'con', in: '2026 Sale' }]);
+    check('paperwork: none of them opened, no name kept', [w.listed.filter(n => /Jane|Docs|2026 listing/.test(n)), w.name, w.again], [[], false, true]);
+    await t.ctx.close();
+    const PAPERS = [{ kind: 'Docs', url: G + 'a', in: '' }, { kind: 'Docs', url: G + 'b', in: '' }, { kind: 'Offers', url: G + 'c', in: '2026 Sale' }];
+    const see = async (who, o) => {
+      const x = await open(browser, Object.assign({ path: LISTING, drive: { web: true }, members: who ? [who] : undefined, init: `window.__papers = ${JSON.stringify(PAPERS)}` }, o || {}));
+      if (await x.page.$('#folderCard')) await x.page.waitForSelector('#folderBody .tree', { state: 'attached' });
+      const r = await x.page.evaluate(() => ({ links: [...document.querySelectorAll('[data-papers] a')].map(a => a.textContent + ' ' + a.href.split('?')[0] + ' ' + a.target), grey: /Paperwork[^.]*, open it in Drive/.test((document.getElementById('folderBody') || {}).textContent || ''),
+        wide: document.documentElement.scrollWidth, low: [...document.querySelectorAll('[data-papers] a')].filter(a => a.getClientRects().length && a.getBoundingClientRect().height < 40).length }));
+      r.errors = x.errors.length; r.writes = x.writes.length; if (process.env.SHOTS) await x.page.screenshot({ path: process.env.SHOTS + '/papers-' + (who ? who.role : 'owner') + (o && o.phone ? '-phone' : '') + '.png', fullPage: true });
+      await x.ctx.close(); return r;
+    };
+    const LINKS = ['Docs ' + G + 'a _blank', 'Docs 2 ' + G + 'b _blank', '2026 Sale: Offers ' + G + 'c _blank'], OPS = m => ({ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: m, markets: [m] });
+    const a = await see(OPS('NYC')), b = await see(null);
+    check('paperwork: the market\'s ops manager, and Matt, get the links', [a.links, a.grey, a.errors, a.writes, b.links], [LINKS, false, 0, 0, LINKS]);
+    const no = []; for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who); no.push([x.links.length, x.grey]); }
+    check('paperwork: another market\'s ops, an admin and marketing keep the grey line', no, [[0, true], [0, true], [0, true]]);
+    check('paperwork: an agent gets no link', (await see({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] })).links, []);
+    const ph = await see(OPS('NYC'), { phone: true });
+    check('paperwork: phone', [ph.links.length, ph.wide, ph.low], [3, 375, 0]);
   }
 
   if (part(38)) {

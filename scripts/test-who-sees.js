@@ -397,6 +397,10 @@ check('isMine: a different agent is not on it', P.marli.isMine(nycPitchSuggested
   check('a showing at it shows only in its own state', of(p => p.eventInScope({ property_id: 'h619' }, home())), ['matt', 'jonathan', 'sydney', 'james', 'marli', 'shared']);
 }
 
+// opening the paperwork folders (Matt, 2026-12-31): Matt, and the ops manager of that market, nobody else
+['matt', 'ayuen', 'james', 'karl', 'jonathan', 'sydney', 'katie', 'shared', 'tj', 'helper', 'nullRole', 'unknown'].forEach(k => check('paperwork: ' + k, ['NYC', 'NJ', 'FL', null].filter(m => P[k].mayOpenPaperwork({ id: 'x', market: m })),
+  { matt: ['NYC', 'NJ', 'FL'], ayuen: ['NYC'], james: ['NJ', 'FL'], karl: ['FL'] }[k] || []));
+
 if (failures.length) {
   console.error('FAIL ' + failures.length + ' of ' + (pass + failures.length));
   failures.forEach(f => console.error('  - ' + f));

@@ -185,7 +185,7 @@ const FAKE_DRIVE = `(function () {
       if (cfg.broken) t = { broken: true };
       if (cfg.noDoc) t.children = t.children.filter(function (c) { return !/docx$/.test(c.name); });
       if (cfg.noPlan) t.children = t.children.filter(function (c) { return c.name !== 'Floorplan'; });
-      if (window.__papers) t.papers = window.__papers;   // part 40
+      if (window.__papers) t.papers = window.__papers;   // part 41
       if (!cfg.treeHold) return Promise.resolve(t);
       return new Promise(function (res) {
         var held = window.__treeHeld = window.__treeHeld || [];
@@ -5937,9 +5937,11 @@ function part(n) {
     const LINKS = ['Docs ' + G + 'a _blank', 'Docs 2 ' + G + 'b _blank', '2026 Sale: Offers ' + G + 'c _blank'], OPS = m => ({ name: 'Ayuen Gai', initials: 'AG', role: 'ops', market: m, markets: [m] });
     const a = await see(OPS('NYC')), b = await see(null);
     check('paperwork: the market\'s ops manager, and Matt, get the links', [a.links, a.grey, a.errors, a.writes, b.links], [LINKS, false, 0, 0, LINKS]);
-    const no = []; for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who); no.push([x.links.length, x.grey]); }
+    const no = []; const unit = rowsFor(); unit.properties[0].dev_project_id = 'd1';   // New Jersey's ops can open this New York listing: it is on their development
+    for (const who of [OPS('NJ'), { name: 'Jonathan Conlon', initials: 'JC', role: 'admin' }, { name: 'Sydney Manno', initials: 'SM', role: 'marketing' }]) { const x = await see(who, who.market === 'NJ' ? { rows: unit } : {}); no.push([x.links.length, x.grey]); }
     check('paperwork: another market\'s ops, an admin and marketing keep the grey line', no, [[0, true], [0, true], [0, true]]);
     check('paperwork: an agent gets no link', (await see({ name: 'Katie Cook', initials: 'KC', role: 'team', market: 'NYC', markets: ['NYC'] })).links, []);
+    check('paperwork: a development\'s own page has no link, even for Matt', (await see(null, { path: '/workspace/job/?dev=619-example-ave' })).links, []);
     const ph = await see(OPS('NYC'), { phone: true });
     check('paperwork: phone', [ph.links.length, ph.wide, ph.low], [3, 375, 0]);
   }

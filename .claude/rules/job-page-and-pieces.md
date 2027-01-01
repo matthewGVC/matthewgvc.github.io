@@ -84,5 +84,5 @@ On a listing linked to Elliman its price, beds, baths and size follow Elliman (`
 and if Elliman is the wrong one, change it there first. Those two lines carry both links.
 
 ### Opening deal paperwork (Matt, 2026-12-31)
-The folder card links to each paperwork folder on Google Drive for Matt and the ops manager of the listing's market (`mayOpenPaperwork`); everybody else keeps the grey line. The link is labelled by kind
-(`GVC_DRIVE_RULES.paperKind`), never by the folder's name, which can hold a client's. The folder is not opened or listed by the page. Google Drive's own sharing is what lets anybody in. Loose paperwork files stay a count.
+The folder card links to the paperwork folders at the top of the job's folder, and straight inside a deal's year folder ("2026 Sale"), on Google Drive for Matt and the ops manager of the listing's market (`mayOpenPaperwork`); everybody else keeps the grey line. The link is labelled by kind
+(`GVC_DRIVE_RULES.paperKind`), never by the folder's name, which can hold a client's. The folder is not opened or listed by the page. Google Drive's own sharing is what lets anybody in. Loose paperwork files stay a count, and a paperwork folder inside Marketing or Photos gets no link.

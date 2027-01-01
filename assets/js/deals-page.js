@@ -1,6 +1,6 @@
 /* ============================================================
-   THE TRACK RECORD AND THE DEAL SHEETS (workspace/deals/, stage R5). Three views, read-only but for one button: a deal marked as
-   fallen through (0065) can be put back (deal_back):
+   THE TRACK RECORD AND THE DEAL SHEETS (workspace/deals/, stage R5). Three views, read-only but for two things: a deal marked as
+   fallen through (0065) can be put back (deal_back), and the agent of a buyer's or tenant's deal chosen where Asana names nobody (0083):
      ./               the track record: every closed deal, counted and totalled, by year, building, town or agent
      ./?view=sheets   the deal sheets, found by address
      ./?id=           one deal laid out the way the paper deal sheet is
@@ -78,19 +78,38 @@
   }
 
   /* ---------- the track record ---------- */
+  /* a deal under way for a buyer or tenant (client_deals(), 0083): its stage, days and agent, its task, and the choice of an agent where Asana
+     names nobody. X = { by: { deal id: row }, o, preview, edit: the deal being chosen for }; with no X the line is the plain one */
+  function openRow(DS, r, X) {
+    var C = global.GVC_CLIENT_DEALS, d = X.by[r.id], to = C.asana(d), none = !(d.agents || []).length, can = none || !!d.chosen_by, label = none ? 'Choose the agent' : 'Change';
+    var people = function (n) {
+      var now = (d.agents || [])[n] || '';
+      return '<option value="">' + (n ? 'Nobody else' : 'No agent') + '</option>' + (global.GVC_ROSTER || []).slice().sort(function (a, b) { return (b.market === d.market) - (a.market === d.market) || a.name.localeCompare(b.name); })
+        .map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === now ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
+    };
+    return '<li data-open="' + esc(r.id) + '"><div class="dl-row tr-row"><span class="tr-what">' + raw('b', '', DS.title(r)) + raw('small', '', C.line(d, X.o)) + raw('small', '', C.whose(d, X.o)) + '</span></div><div class="tr-acts">' +
+      (to ? '<a class="lnk" href="' + to + '" target="_blank" rel="noopener" aria-label="' + esc('Open ' + DS.title(r) + ' in Asana') + '">Open in Asana</a>' : '') +
+      (can && X.edit !== r.id ? '<button class="lnk" type="button" data-choose aria-label="' + esc(label + ': ' + DS.title(r)) + '"' + (X.preview ? ' disabled' : '') + '>' + label + '</button>' + (X.preview ? '<span>Preview only</span>' : '') : '') + '</div>' +
+      (can && X.edit === r.id ? '<form class="tr-whose"><label class="tr-pick"><span>Agent</span><select class="inp" name="a">' + people(0) + '</select></label><label class="tr-pick"><span>Second agent, if shared</span><select class="inp" name="b">' + people(1) + '</select></label>' +
+        '<p class="dl-note">An agent sees it on their Overview. Asana isn\'t changed.</p><div class="tr-acts"><button class="b" type="submit">Save</button><button class="b ghost" type="button" data-cancel>Cancel</button></div><p class="tr-msg" role="status"></p></form>' : '') + '</li>';
+  }
   function trackRow(T, DS, r, full) {
     var soft = T.soft(r, fmt), price = full && r.state === 'closed' && r.kind === 'sale' ? (Number(r.price) > 0 ? raw('span', 'tr-price', global.GVC_WS.money(r.price)) : '<span class="tr-price tr-none">No price recorded</span>') : '';
     var inside = '<span class="tr-what">' + raw('b', '', DS.title(r)) + (soft ? raw('small', '', soft) : '') + '</span>' + price;
     return '<li>' + (DS.isId(r.deal_id) ? '<a class="dl-row tr-row" href="?id=' + encodeURIComponent(r.deal_id) + '&from=record">' + inside + '</a>' : '<div class="dl-row tr-row">' + inside + '</div>') + '</li>';
   }
   /* { answer: the sentence and its notes, above the choices; list: the deals, under them } */
-  function trackResults(T, DS, rows, f, labels, names, opened, full, ix) {
+  function trackResults(T, DS, rows, f, labels, names, opened, full, ix, X) {
     var norm = global.GVC_ADDR && global.GVC_ADDR.normalize, got = T.filter(rows, f, labels, norm), found = got.closed, M = global.GVC_TRACK_MAP, closed = f.at ? found.filter(function (r) { return M.keeps(ix, f.at, r); }) : found, flat = f.q.trim() !== '', few = !!f.at && (!!f.at.spot || closed.length <= FEW);   // a place chosen on the map with a handful of deals: just show them
     var items = function (list) { return '<ul>' + list.map(function (r) { return trackRow(T, DS, r, full); }).join('') + '</ul>'; };
+    var openList = function (list) {
+      var has = X ? list.filter(function (r) { return X.by[r.id]; }) : [], from = has.length ? global.GVC_CLIENT_DEALS.from(has.map(function (r) { return X.by[r.id]; }), X.o) : '';
+      return (from ? '<p class="dl-note tr-from">' + esc(from) + '</p>' : '') + '<ul>' + list.map(function (r) { return X && X.by[r.id] ? openRow(DS, r, X) : trackRow(T, DS, r, full); }).join('') + '</ul>';
+    };
     var notes = [f.kind === 'sale' && closed.length && !(f.at && f.at.spot) ? 'Homes we sold and homes we bought for clients.' : '', full ? T.missing(closed, f.kind) : '', f.at && f.at.off ? 'We couldn\'t place these addresses for certain, so they are listed here and left off the map.' : '', f.by === 'agent' && !flat && closed.length ? 'A shared deal is counted under each of its agents.' : '', T.unchecked(closed)].filter(Boolean);
     var where = !f.at || !closed.length ? '' : f.at.off ? ' not on the map' : f.at.spot ? ' at ' + closed[0].address : (/ Side$/.test(f.at.area) ? ' on the ' : / (Village|District)$/.test(f.at.area) ? ' in the ' : ' in ') + f.at.area;
     var html = '', answer = closed.length ? '<p class="tr-say" id="trSay"' + (f.at ? ' data-raw' : '') + '>' + esc(T.sentence(closed, f.kind, where)) + '</p>' + (notes.length ? '<p class="dl-note tr-notes" id="trNotes">' + notes.map(esc).join('<br>') + '</p>' : '') : '<p class="tr-say" id="trNoMatch">' + (flat ? 'No closed deal matches that.' : f.kind === 'rental' ? 'No rentals here yet.' : 'No closed deals here yet.') + '</p>';
-    if (got.open.length && !f.at) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Under contract for our buyers, not counted yet' : 'Under way for our tenants, not counted yet') + '</h2>' + items(got.open) + '</section>';
+    if (got.open.length && !f.at) html += '<section class="dl-year" id="trOpen"><h2>' + (f.kind === 'sale' ? 'Our buyers\' deals, not counted yet' : 'Our tenants\' deals, not counted yet') + '</h2>' + openList(got.open) + '</section>';
     if (!closed.length) return { answer: answer, list: html, found: found, folds: 0 };
     if (flat || few) return { answer: answer, list: html + '<section class="dl-year" id="trFlat">' + items(closed) + '</section>', found: found, folds: 0 };
     var groups = T.groups(closed, f.by, labels, names, norm), fold = groups.length > 1;   // every fold starts closed (Matt, 2026-12-22); one group alone has nothing to fold
@@ -108,7 +127,7 @@
   function pick(id, label, opts) {
     return '<label class="tr-pick" for="' + id + '"><span>' + esc(label) + '</span><select class="inp" id="' + id + '">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></label>';
   }
-  function drawTrack(host, rows, labels, partial, full, points) {
+  function drawTrack(host, rows, labels, partial, full, points, under, preview) {
     var T = global.GVC_TRACK, DS = global.GVC_DEAL_SHEET, names = {};
     if (!rows.length) { host.innerHTML = '<div class="dl dl-screen" id="trMain">' + trackHead(full) + '<p class="dl-note" id="trEmpty">No closed deals here yet.</p></div>' + printLine(TRACK_PRINT); return; }
     (global.GVC_ROSTER || []).forEach(function (p) { names[p.id] = p.name; });
@@ -129,10 +148,12 @@
       (partial ? '<p class="dl-note" id="trCap">Only the newest ' + rows.length.toLocaleString('en-US') + ' are here, so the total is partial.</p>' : '') +
       (ix ? '<section class="tm" id="trMap" aria-label="Map of the deals"><div id="tmBody"></div><div class="tm-bar" id="tmBar"></div><p class="tm-credit" id="tmCredit"></p></section>' : '') +
       '<div class="tr-listbar" id="trListbar"><label class="tr-group" for="trBy"><span>Group by</span><select class="inp" id="trBy">' + can().map(function (o) { return '<option value="' + esc(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('') + '</select></label><button class="b sm ghost" type="button" id="trFolds" hidden>Expand all</button></div><div id="trResults"></div><p class="sr" id="trStatus" role="status"></p></div>' + printLine(TRACK_PRINT);
-    var $ = function (id) { return host.querySelector('#' + id); }, out = $('trResults');
+    var $ = function (id) { return host.querySelector('#' + id); }, out = $('trResults'), X = null;
+    function setUnder(list) { X = null; if (list && global.GVC_CLIENT_DEALS) { X = { by: {}, o: { today: global.GVC_CLIENT_DEALS.nyDay(Date.now()), names: names }, preview: preview, edit: null }; list.forEach(function (d) { if (d) X.by[d.deal] = d; }); } }
+    setUnder(under);
     function draw(said) {
-      var got = trackResults(T, DS, rows, f, labels, names, opened, full, ix);
-      if (f.at && !got.found.some(function (r) { return M.keeps(ix, f.at, r); })) { f.at = null; got = trackResults(T, DS, rows, f, labels, names, null, full, ix); }   // the place chosen has none of these: the choice goes, never an empty page
+      var got = trackResults(T, DS, rows, f, labels, names, opened, full, ix, X);
+      if (f.at && !got.found.some(function (r) { return M.keeps(ix, f.at, r); })) { f.at = null; got = trackResults(T, DS, rows, f, labels, names, null, full, ix, X); }   // the place chosen has none of these: the choice goes, never an empty page
       opened = null;
       var typed = f.q.trim() !== '';
       if (ix) $('trMap').hidden = typed || !got.found.length;   // a search is its results, and no deals is no map
@@ -141,6 +162,27 @@
       foldWords(); if (ix && !typed) drawMap(got.found);
       if (said) { var s = $('trAnswer').querySelector('#trSay, #trNoMatch'); $('trStatus').textContent = s ? s.textContent : ''; }
     }
+    /* choosing whose deal it is. Only that list is drawn again, so the folds below stay as they are */
+    function redrawOpen(id, to) {
+      var was = $('trOpen'), box = global.document.createElement('div'); box.innerHTML = trackResults(T, DS, rows, f, labels, names, null, full, ix, X).list;
+      var now = box.querySelector('#trOpen'); if (!was || !now) return draw();   // a search or another choice has moved the list on
+      was.replaceWith(now); var el = out.querySelector('[data-open="' + id + '"] ' + to); if (el) el.focus();
+    }
+    out.addEventListener('click', function (e) {
+      var li = e.target.closest('[data-open]'), id = li && li.getAttribute('data-open'); if (!li || !X || X.busy) return;
+      if (e.target.closest('[data-choose]')) { X.edit = id; redrawOpen(id, 'select'); }
+      else if (e.target.closest('[data-cancel]')) { X.edit = null; redrawOpen(id, '[data-choose]'); }
+    });
+    out.addEventListener('submit', function (e) {
+      var form = e.target.closest('.tr-whose'); if (!form) return; e.preventDefault(); if (X.preview || form.busy) return;
+      var id = form.closest('[data-open]').getAttribute('data-open'), msg = form.querySelector('.tr-msg'), who = [form.elements.a.value, form.elements.b.value].filter(function (x, i, all) { return x && all.indexOf(x) === i; });
+      var hold = function (on) { form.busy = X.busy = on; form.querySelectorAll('button, select').forEach(function (b) { b.disabled = on; }); };
+      hold(true); msg.textContent = 'Saving…';
+      global.GVC_PROPS.call('/rest/v1/rpc/set_client_deal_agents', { method: 'POST', body: JSON.stringify({ p_deal: id, p_agents: who }) }).then(function () {
+        return rest('/rpc/client_deals').then(function (list) { setUnder(list); redrawOpen(id, '[data-choose]'); $('trStatus').textContent = 'Saved.'; },
+          function () { X.busy = false; msg.textContent = 'Saved. Reload the page to see it.'; });
+      }, function (er) { hold(false); msg.textContent = (er && er.message) || 'That didn\'t save. Try again.'; });
+    });
     /* one button for every fold: Expand all until all are open, then Collapse all */
     function folds() { return Array.prototype.slice.call(out.querySelectorAll('details')); }
     function foldWords() { var d = folds(), b = $('trFolds'); b.hidden = !d.length; b.textContent = d.length && d.every(function (x) { return x.open; }) ? 'Collapse all' : 'Expand all'; }
@@ -229,14 +271,14 @@
         return (rows || []).length < CAP || page + 1 >= PAGES ? { rows: all, partial: (rows || []).length >= CAP } : closings(page + 1, all);
       });
     };
-    return Promise.all([closings(0, []), full ? rest('/buildings?select=id,label') : null, mapPoints()]).then(function (a) {
+    return Promise.all([closings(0, []), full ? rest('/buildings?select=id,label') : null, mapPoints(), full ? rest('/rpc/client_deals').then(function (l) { return Array.isArray(l) ? l : null; }, function () { return null; }) : null]).then(function (a) {
       var rows, labels = {};
       if (full) {
         rows = a[0].rows.filter(function (r) { return r && (S.markets === null || S.markets.indexOf(r.market) !== -1); });
         (a[1] || []).forEach(function (b) { labels[b.id] = b.label; });
       } else { var t = global.GVC_TRACK.team(a[0].rows); rows = t.rows; labels = t.labels; }
       host.removeAttribute('aria-busy');
-      drawTrack(host, rows, labels, a[0].partial, full, a[2]);
+      drawTrack(host, rows, labels, a[0].partial, full, a[2], a[3], S.preview);   // a[3]: none when it can't be read, and the lines are then the plain ones
       return { view: 'track', rows: rows.length };
     }).catch(function () {
       host.removeAttribute('aria-busy');

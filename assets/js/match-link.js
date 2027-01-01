@@ -24,7 +24,8 @@
          saved, a later failure says "Linked, but …" (err.linked): the job keeps
          the link and the next sync fills in the rest.
      untie(api, row)             → Promise   the listing lets go of Elliman, and core.notDe keeps the sync from tying them again
-     setAside(api, link)         → Promise   Not ours (DE) / Ignore (Asana):
+     setAside(api, link, limited) → Promise  (limited: this person isn't given tasks that aren't on our side, migration "client deals for admin and ops": said so)
+                                             Not ours (DE) / Ignore (Asana):
          de_listings.ignored / asana_tasks.ignored = true; a changes row only
          when the row has an owner.
      open({ link, rows, nameOf, what }) → Promise<boolean>  the picker dialog
@@ -173,13 +174,14 @@
     });
   }
 
-  function setAside(api, link) {
+  function setAside(api, link, limited) {
     if (!api.signedIn()) return Promise.reject(new Error(SIGN_IN));
     var de = link.type === 'de';
     var path = de ? '/rest/v1/de_listings?de_listing_id=eq.' + enc(link.id) : '/rest/v1/asana_tasks?gid=eq.' + enc(link.gid);
     return api.call(path, { method: 'PATCH', prefer: 'return=representation', body: JSON.stringify({ ignored: true }) }).then(function (rows) {
       if (!rows || !rows.length) {
-        throw new Error(de ? 'The workspace has no copy of this DE listing any more. Reload the page.' : 'The workspace has no copy of this Asana task yet. Wait for the next Asana sync, then try again.');
+        throw new Error(de ? 'The workspace has no copy of this DE listing any more. Reload the page.' :
+          limited ? 'Only ops or an admin can ignore this one: in Asana it isn\'t on our side of a deal.' : 'The workspace has no copy of this Asana task yet. Wait for the next Asana sync, then try again.');
       }
       var r = rows[0], owner = null;
       ['property_id', 'pitch_id', 'dev_project_id'].forEach(function (k) { if (!owner && r[k]) { owner = {}; owner[k] = r[k]; } });

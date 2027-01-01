@@ -91,7 +91,7 @@
   /* what Elliman or Asana has otherwise than the value shown, for the people who can put it right: the one list behind the count, the row's own
      lines and the note on the card. One the workspace is still sending to Asana is not in it */
   function disagree(f, ctx) {
-    return ctx.canFacts ? F().differing(f).filter(function (o) { return !(o.source === 'Asana' && going(f, ctx)); }) : [];
+    return ctx.canFacts ? F().differing(f).filter(function (o) { return !(o.source === 'Asana' && sending(f, ctx)); }) : [];
   }
   /* nobody goes back to change Asana on a listing that is over, so those aren't counted; each row still says them */
   function counts(f, ctx) {
@@ -99,7 +99,8 @@
     return disagree(f, ctx).some(function (o) { return !(over && o.source === 'Asana'); });
   }
 
-  function going(f, ctx) { return !!f.warn && f.warn.source === 'Asana' && sending(f, ctx); }
+  /* Asana's old value while the workspace is still changing it, or null */
+  function going(f, ctx) { return (sending(f, ctx) && F().differing(f).filter(function (o) { return o.source === 'Asana'; })[0]) || null; }
 
   function row(f, ctx) {
     var W = ctx.W, esc = ctx.esc, I = ctx.I, rec = ((ctx.row.core || {}).facts || {})[f.name];
@@ -110,7 +111,8 @@
     if (!ctx.canFacts) return v ? '<tr data-fact="' + esc(f.name) + '"><th>' + esc(f.label) + '</th><td><span class="fv">' + esc(v) + '</span></td></tr>' : '';
     var badge = f.badge ? ' <span class="chip de" data-src="' + esc(f.source) + '">' + esc(f.badge) + '</span>' : '';
     var lines = '';
-    if (going(f, ctx)) lines += '<div class="fo" role="note" data-sending>' + esc('Asana still says ' + words(f.kind, f.warn.value, W) + '. The workspace is updating it, so there is nothing for you to do.') + '</div>';
+    var old = going(f, ctx);
+    if (old) lines += '<div class="fo" role="note" data-sending>' + esc('Asana still says ' + words(f.kind, old.value, W) + '. The workspace is updating it, so there is nothing for you to do.') + '</div>';
     var ways = disagree(f, ctx), link = inAsanaAt(ctx);
     // a deal with an Asana task takes its address and unit from the task, so nobody edits them here
     var locked = ctx.row.asana_gid && (f.name === 'address' || f.name === 'unit');

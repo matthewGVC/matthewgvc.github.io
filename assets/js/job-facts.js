@@ -535,12 +535,15 @@
 
   /* what Elliman or Asana has otherwise than the value shown() gives: [{ source, badge, value }], [] when they agree. The same value written
      another way ("2,250,000", "Co-op, Residential, Resale") is not a difference; a rent read from the price is compared as the price */
+  function plainText(v) { return typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').toLowerCase() : v; }
+  function noType(v) { return String(v).split(',').every(function (x) { return /^\s*(residential|resale)\s*$/i.test(x); }); }   // Asana's other ticks, with no type among them
   function differing(f) {
     if (!f || !hasVal(f.value)) return [];
     return (f.others || []).concat(f.priceOthers || []).filter(function (o) {
       if (o.source !== 'DE' && o.source !== 'Asana') return false;
       if (deBlank(f.name, o.value) && o.source === 'DE') return false;
-      if (factSame(f.value, o.value) || (o.source === 'Asana' && condopSame(f.name, f.value, o.value))) return false;
+      if (f.name === 'propertyType' && o.source === 'Asana' && noType(o.value)) return false;
+      if (factSame(plainText(f.value), plainText(o.value)) || (o.source === 'Asana' && condopSame(f.name, f.value, o.value))) return false;
       var a = f.name === 'propertyType' && typeOf(f.value), b = a && typeOf(o.value);
       return !(a && a === b) && !(a && o.source === 'Asana' && condopSame(f.name, a, b));
     });

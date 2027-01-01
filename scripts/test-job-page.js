@@ -4719,6 +4719,10 @@ function part(n) {
     // a changed zip on its way: the Asana value is named as the old one, with nothing left for the person to do
     { const own = { core: { facts: { zip: { value: '10001', source: 'Matt', bySource: { Asana: '10002', Matt: '10001' } } } } };
       const going = async st => { const x = await see({ sw: null, writes: [sent('zip', '10001', st)], prop: own }); const r = [await text(x.page, '[data-fact="zip"] [data-sending]'), /Asana says 10002/.test(await text(x.page, '[data-fact="zip"]')), /\d+ facts? disagree/.test(await x.page.evaluate(() => document.body.textContent))]; await x.ctx.close(); return r; };
+      own.core.facts.zip.bySource.DE = '10004';
+      { const x = await see({ sw: null, writes: [sent('zip', '10001', 'waiting')], prop: own }); const row = await text(x.page, '[data-fact="zip"]'); await x.ctx.close();
+        check('facts: with Elliman\'s different too, the one being sent is still nobody\'s to change', [/Asana still says 10002/.test(row), /Change it in Asana/.test(row), /DE says 10004/.test(row)], [true, false, true]); }
+      delete own.core.facts.zip.bySource.DE;
       check('facts: a zip still being sent says Asana is being updated; once that failed the plain warning is back', [await going('waiting'), await going('failed')],
         [['Asana still says 10002. The workspace is updating it, so there is nothing for you to do.', false, false], [null, true, true]]); }
     // a copy that failed: what to copy by hand comes into view, for a Drive link and for a folder's path
@@ -5696,6 +5700,7 @@ function part(n) {
     t = await go(ROWS(null, M)); p = t.page; await p.setViewportSize({ width: 375, height: 812 }); await settle(p);
     for (const c of ['factsCard', 'asanaCard']) { const b = await p.$('#' + c + ' .cz-btn[aria-expanded="false"]'); if (b) await b.click(); }
     await p.click('#factsCheck');
+    check('disagree on a phone: the links are there, and look like links', await p.evaluate(() => ['.fl', '.mm-go'].map(s => { const a = [...document.querySelectorAll(s)].filter(x => x.getClientRects().length)[0]; return !!a && getComputedStyle(a).color !== getComputedStyle(a.parentElement).color; })), [true, true]);
     check('disagree on a phone: every link and button is 44 px tall and nothing runs sideways', await p.evaluate(() => [[...document.querySelectorAll('.fl, .mm-go, #factsCheck, #factsFix')].filter(a => { const r = a.getBoundingClientRect(); return r.height && r.height < 44; }).length, document.documentElement.scrollWidth <= 375]), [0, true]);
     if (process.env.SHOTS) for (const c of ['factsCard', 'asanaCard']) await p.locator('#' + c).screenshot({ path: process.env.SHOTS + '/' + c + '-phone.png' });
     await t.ctx.close();

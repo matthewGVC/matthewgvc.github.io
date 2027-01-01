@@ -340,6 +340,8 @@ DIFF.forEach(p => check('factSame different: ' + JSON.stringify(p), F.factSame(p
   const rent = (price, core) => { const c = Object.assign({ price: price.value, facts: { price } }, core); return F.differing(F.shownOne(c, { market: 'NYC', kind: 'rental', core: c }, 'rent')).map(o => o.source + ' ' + o.value); };
   const P = { value: 4000, source: 'DE', bySource: { DE: 4000, Asana: 4200 } };
   check('differing: a rent read from the price carries the price\'s differences; a typed rent doesn\'t', [rent(P), rent(P, { facts: { price: P, rent: { value: 3900, source: 'Matt', bySource: { Matt: 3900 } } } })], [['Asana 4200'], []]);
+  check('differing: Asana\'s ticks with no type among them are not a type; a word we don\'t know still is', [t('Co-op', 'Residential, Resale'), t('Co-op', 'Residential, Loft').length], [[], 1]);
+  check('differing: capitals and spaces are not a difference', d('city', { value: 'New York', source: 'Matt', bySource: { Matt: 'New York', Asana: 'NEW YORK ' } }), []);
   check('differing: nothing shown, nothing to compare', F.differing(null), []);
 }
 

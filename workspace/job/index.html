@@ -129,7 +129,8 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .fk-all[data-show="check"] .ft tr:not(.differs),.fk-all[data-show="check"] :is(details,.card):not(:has(.differs)),.fk-all[data-show="earlier"] > :not(#earlierFacts),.fk-all[data-show="all"] #earlierFacts{display:none}
 .fk-all:not([data-show="check"]) .fk-fix{display:none}
 .fk-fix{margin-bottom:8px;font-size:14px}
-.as-mm:focus{outline:none}
+.as-mm:focus:not(:focus-visible){outline:none}
+.fl{color:var(--gvc-link);text-decoration:underline;text-underline-offset:2px}
 .mm-go{display:flex;align-items:center;width:max-content;margin-top:4px}
 .jp .fk-all .card,.jp .kt-in .card{padding:0;border-radius:0;box-shadow:none;background:none}
 .jp .fk-all .card{margin-top:20px}

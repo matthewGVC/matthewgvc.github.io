@@ -5,6 +5,7 @@
      BASE=http://localhost:8080 node scripts/test-workspace.js
    ============================================================ */
 'use strict';
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 
 const { chromium } = require('playwright');
 const SJ = require('../assets/js/sheet-job.js');

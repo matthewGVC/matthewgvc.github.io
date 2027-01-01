@@ -6,6 +6,7 @@
    ============================================================ */
 'use strict';
 
+require('./pretend-clock.js').pin('2026-12-15T17:00:00Z');   // the words below hold fixed dates, so the day is fixed too
 process.env.TZ = 'America/New_York';   // dates are shown in the office's local time, not UTC
 const W = require('../assets/js/workspace-data.js');
 

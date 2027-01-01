@@ -198,7 +198,9 @@ Python from https://www.python.org/downloads/ (check "Add to PATH" during instal
 and new files), several at once, on a server of its own (a free port in 8150-8199), so no `python -m http.server` is
 needed and two runs never clash. `--list` says what it would run and names any changed file no test reaches (check
 those by hand, or add a test); `--all` runs every test, which is the run before anything goes live (6 to 7 minutes on Matt's PC);
-naming files (`node scripts/run-tests.js test-tv.js`) runs just those. Which test covers which file is read from the
+naming files (`node scripts/run-tests.js test-tv.js`) runs just those. `--clock 2027-06-15T17:00:00Z` runs them
+on a pretend day (`scripts/pretend-clock.js`), to see what a new year or month changes; a test whose expected words hold a fixed date pins its own day on its first lines,
+`require('./pretend-clock.js').pin('2026-12-15T17:00:00Z')`, so no New Year breaks it. Which test covers which file is read from the
 tests themselves (`scripts/run-tests-map.js`). A failing test's output is printed; the times go to
 `exports/test-runs/`. What the tests put in the temporary folder is deleted when the run ends or is stopped; a failed
 test's own files are kept, and the run says where. The slowest tests split themselves into parts that run side by side: `const SHARDS = n;` and

@@ -44,7 +44,7 @@ const TABLES = ['properties', 'documents', 'photos', 'developments', 'todos', 'm
   'dev_projects', 'dev_budgets', 'changes', 'floorplans', 'sync_runs', 'de_listings', 'asana_tasks', 'asana_people',
   'places', 'buildings', 'building_changes', 'streeteasy', 'deal_sellers', 'deal_seller_changes', 'calendar_events', 'showing_feedback', 'typed_showings', 'folder_requests',
   'match_claims', 'piece_requests', 'asana_writes', 'sync_state', 'lead_doors', 'lead_days', 'lead_state', 'dev_pipeline', 'deal_records', 'deal_parties',
-  'deal_sold_list', 'deal_closings', 'deal_points', 'deal_address_fixes', 'dev_requests', 'dev_asks', 'source_findings'];
+  'deal_sold_list', 'deal_closings', 'deal_points', 'deal_address_fixes', 'dev_requests', 'dev_asks', 'source_findings', 'file_marks'];
 // Not here, on purpose: invites, google_tokens and screen_logins. No signed-in account may read google_tokens or
 // screen_logins (all access revoked), and only the owner reads invites, so the helper's account cannot select them. scripts/test-helper-db.js fails when a
 // table a migration creates is neither in TABLES nor on its exclude list.
@@ -88,7 +88,7 @@ const README = [
   '   Google sign-in, the address and key in supabase-config.js and the desktop',
   '   app\'s config, the TV login, the invites).',
   '7. Before starting the desktop app, look for "waiting" or "working" rows in',
-  '   asana_writes, folder_requests, piece_requests, dev_requests and dev_asks: they are acted on.',
+  '   asana_writes, folder_requests, piece_requests, dev_requests, dev_asks and file_marks: they are acted on.',
   '',
   'This PC gone? The copy on Google Drive (My Drive, GVC Workspace Backups) is',
   'locked with the recovery phrase shown when helper/backup-key.js was run. On any',

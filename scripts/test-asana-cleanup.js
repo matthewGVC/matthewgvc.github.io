@@ -149,6 +149,11 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       const d = fakeDb({ dev_projects: [{ id: 'd1', slug: '9-sample-rd', label: '9 Sample Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} }], asana_tasks: [line('b1', 'Renderings 9 Sample Rd - Pat Sample', { fields: { 'Deal Side': side } })] });
       await go(d, [], { b1: [NJ] }, { run: { full, devs: [{ project: { gid: DEVP, name: '9 Sample Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [task('b1', 'Renderings 9 Sample Rd - Pat Sample', done)] } });
       const told = JSON.stringify([d.T.dev_projects, d.T.changes, d.T.sync_runs]).indexOf('Pat Sample');
+      if (full && side !== 'List Side') {
+        const m = fakeDb({ dev_projects: [], asana_tasks: [line('b1', '9 Sample Rd - Pat Sample', { fields: { 'Deal Side': side } })] }), moved = { run: { full, loose: [task('b1', '9 Sample Rd - Pat Sample', done)] } };
+        const r = await go(m, [], { b1: ['LOOSE'] }, moved), c = C(m, 'b1'), again = await go(m, [], { b1: ['LOOSE'] }, moved);
+        check('a ' + side + ' deal that moved to a loose project is asked about and set aside, so nothing offers it', [r.asked, c.kind, c.ignored, c.section, again.asked, C(m, 'b1').ignored], [['b1'], 'listing', true, 'Gone from Asana', [], true]);
+      }
       check('a loose task that is a ' + side + ' deal' + (full ? ', full read' : ', half-hourly read') + ': its line, and whether a development names it', [C(d, 'b1').kind, told === -1 ? -1 : 0], want);
     }
   }

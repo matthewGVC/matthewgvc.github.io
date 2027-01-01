@@ -30,6 +30,7 @@ const allow = require('./allow.js');
 const { sameTask } = require('./same-task.js');
 const A = require('../../assets/js/address-aliases.js');
 const GP = require('../../assets/js/places.js');
+const MAP = require('../../assets/js/asana-map.js');
 
 const ROUTINES = /tasks?\s*&\s*routines/i;
 
@@ -100,7 +101,9 @@ async function applyPosts(o) {
   const cached = await client.select('asana_tasks', { kind: 'post' }, 'gid,project_gid,kind,section,name,fields,due_on,completed_at,property_id,dev_project_id', { keep: true });
   const had = new Map(cached.filter(c => c.property_id).map(c => [c.gid, props.find(p => p.id === c.property_id)]));
   // a listing project's task that is also in this project keeps its listing line, and its Deal Side with it: a buyer's or tenant's task can carry a client's name
-  const deals = new Set((await client.select('asana_tasks', { kind: 'listing' }, 'gid,kind', { keep: true })).filter(c => c.kind === 'listing').map(c => c.gid));
+  // (one of our own side's that left the listing projects, set aside by apply.js, is a post like any other)
+  const deals = new Set((await client.select('asana_tasks', { kind: 'listing' }, 'gid,kind,section,fields', { keep: true }))
+    .filter(c => c.kind === 'listing' && !(c.section === 'Gone from Asana' && MAP.isGvcListing(c))).map(c => c.gid));
   const unlinked = new Set();
   const rows = posts.filter(p => !deals.has(p.gid)).map(p => {
     let job = (p.completedAt && had.get(p.gid)) || null, dev = null;

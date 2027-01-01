@@ -852,7 +852,8 @@ async function writeRun(o, sr, out, now) {
     };
     const missing = props.filter(p => p.asana_gid && p.stage !== 'Archived' && !fresh.has(p.asana_gid) && wasRead(projectOf(p)));
     const lost = missing.filter(p => !(p.asana && p.asana.gone));
-    const taken = new Set(entries.map(e => e.gid)), heldBy = new Set(props.map(p => p.asana_gid).filter(Boolean));
+    const taken = new Set(entries.filter(e => e.kind !== 'loose' || !otherSide(e.gid)).map(e => e.gid)),   // a buyer's task met only in a loose project keeps its listing line, so it is asked about like any other
+       heldBy = new Set(props.map(p => p.asana_gid).filter(Boolean));
     const onOffer = g => { const c = cache.get(g); return !!c && c.kind === 'listing' && !c.ignored && !taken.has(g); };
     const lines = missing.filter(p => p.asana && p.asana.gone).map(p => p.asana_gid)
       .concat(cacheRows.filter(c => !heldBy.has(c.gid) && wasRead(c.project_gid)).map(c => c.gid)).filter(onOffer);

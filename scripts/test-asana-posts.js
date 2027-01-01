@@ -115,9 +115,14 @@ check('devFor: a street names no development', toDev('555 W 59th PHC'), null);
 
   // a buyer's task that is in the Social Media project as well: never stored as a post, so its listing line keeps its Deal Side (a client's name can be in it)
   {
-    const w = [], lines = [{ gid: 'p1', kind: 'listing' }], asked = [];
+    const w = [], lines = [{ gid: 'p1', kind: 'listing', section: 'Active', fields: { 'Deal Side': 'List Side' } }], asked = [];
     const out = await P.applyPosts({ client: { select: async (t, m) => { if (t === 'asana_tasks') asked.push(m.kind); return t === 'properties' ? props : t === 'dev_projects' ? [{ id: 'lr', label: 'Le Reve' }] : lines.filter(x => x.kind === m.kind); }, upsert: async (t, x) => { w.push(...x.map(y => y.gid)); } }, posts, now: new Date('2026-10-23T12:30:00Z') });
     check('applyPosts: a listing project\'s task in this project is no post; the other is', [w, out.rows.map(r => r.gid), asked.sort()], [['p2'], ['p2'], ['listing', 'post']]);
+    for (const [side, want] of [['List Side', ['p1', 'p2']], ['Buy Side', ['p2']], [null, ['p2']]]) {
+      lines[0] = { gid: 'p1', kind: 'listing', section: 'Gone from Asana', ignored: true, fields: { 'Deal Side': side } };
+      const r = await P.applyPosts({ client: { select: async (t, m) => t === 'properties' ? props : t === 'dev_projects' ? [] : lines.filter(x => x.kind === m.kind), upsert: async () => {} }, posts, now: new Date('2026-10-23T12:30:00Z') });
+      check('applyPosts: one that left the listings is a post again only on our own side: ' + side, r.rows.map(x => x.gid), want);
+    }
   }
 
   // a posted (completed) post stays with the listing it was made for; a new listing at the place never takes it (D166)

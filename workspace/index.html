@@ -508,25 +508,29 @@ a.ov-more{display:flex;align-items:center}
   var picked = !!kept.show, byUs = false;   // picked: this person chose what the list shows, so nothing here changes it. byUs: a phone opened it on Active
   function openOn() {
     if (!phone || S.view === 'agent' || picked || f.q || f.show !== 'all') return;
-    if (built().some(function (j) { return keep(j) && !j.closed && inMarket(j) && groupOf(j) === 'live'; })) { f.show = 'live'; byUs = true; }
+    if (built().some(function (j) { return listed(j) && !j.closed && inMarket(j) && groupOf(j) === 'live'; })) { f.show = 'live'; byUs = true; }
   }
 
   // our own purchases never show; a development's own house listing shows on its development,
   // as on Resell and New Dev (overhaul 1f), until that house is a listing of its own (D169, GVC_WS.HOMES)
   function keep(j) { return j.side !== 'buy' && (!j.devProjectId || j.ownListing); }
+  // the list also has a building's units (Casa Avenida, Le Rêve), each by itself; the cards and their counts don't
+  function listed(j) { return keep(j) || !!j.unitOf; }
   function inMarket(j) { return !f.market || j.market === f.market; }
-  function pass(j) { return keep(j) && passes(j); }
+  function pass(j) { return listed(j) && passes(j); }
   function passes(j) {
     if (!inMarket(j)) return false;
     if (f.mine && f.myId && !S.isMine(j)) return false;   // the same test as an agent's "Your deals" (who-sees.js isMine: agents and Asana's suggested agents)
-    return !f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || '', homesOf(j)].join(' '));
+    return !f.q || GVC_SEEK.match(f.q, [j.name, j.place || '', j.market || '', j.unitOf || '', homesOf(j)].join(' '));
   }
   // a development's homes, so a search for one of them finds the development it is on
   function homesOf(j) { return j.type === 'development' ? (j.homes || []).map(function (h) { return h.name || h.label || ''; }).join(' ') : ''; }
   /* the live jobs: a closed deal (Sold, Rented, Off market) or an Archived one is under Archived, never here */
-  function jobsNow() { return built().filter(keep).filter(function (j) { return !j.closed && (j.type !== 'development' || W.isLiveDev(j)); }); }
+  function listNow() { return openOf(listed); }
+  function jobsNow() { return openOf(keep); }
+  function openOf(which) { return built().filter(which).filter(function (j) { return !j.closed && (j.type !== 'development' || W.isLiveDev(j)); }); }
   /* the archived deals, one row each: closed ones and the stage Archived, our own purchases and a development's house left off as everywhere here */
-  function archivedNow() { return built({ archived: true }).filter(keep).filter(W.isArchived); }
+  function archivedNow() { return built({ archived: true }).filter(listed).filter(W.isArchived); }
 
   /* ---------- the listings an ops manager is to fix (R4) ---------- */
   // the person who fixes the Errors lines of their own markets' listings and no one else's: who-sees.js's two capabilities say so
@@ -695,12 +699,17 @@ a.ov-more{display:flex;align-items:center}
     // the stage is the heading's to say, except where the heading isn't one or the place has more than one live deal
     if (more.length || !(under === stage || (under === 'Active' && stage === 'Live') || (under === 'Pitches' && stage === 'Pitch')))
       chips = '<span class="chip ' + j.chip + '"' + (j.phaseNow ? ' title="Now: ' + esc(j.phaseNow) + '"' : '') + '>' + esc(stage) + '</span>' + more.map(function (d) { return '<span class="chip ' + d.chip + '">' + esc(GVC_PLACES.dealWord(d)) + '</span>'; }).join('');
+    // a unit Elliman has stopped showing says so, and never says Active
+    if (j.goneSince) {
+      var gone = 'Not on Elliman since ' + W.fmtDay(j.goneSince);
+      if (j.stage === 'Live') chips = '<span class="chip stale">' + esc(gone) + '</span>'; else marks.push('<span class="pj-w">' + esc(gone) + '</span>');
+    }
     if (rent) marks.push('<span>' + esc(rent) + '</span>');
     if (w) marks.push('<span class="pj-w" title="' + esc(w[1]) + '">' + esc(w[0]) + '<span class="visually-hidden">: ' + esc(w[1]) + '</span></span>');
     if ((j.stale || []).length) marks.push('<span class="stalemark" title="' + esc((j.stalePieces || []).map(function (x) { return x.label + ' out of date: ' + x.words.join(', '); }).join('; ')) + '">Marketing out of date</span>');
     return rowHtml({ j: j, card: card, chips: chips, marks: marks, date: rowDate(j, under), errs: errsOf(g), faces: (j.agentIds || []).length ? window.GVC_FACES(j.agentIds.slice(0, 3)) : '',
       quiet: j.stage === 'Not won' || (j.type === 'development' && j.stageIdx < 0 && !j.next),
-      meta: [(manyMarkets && !f.market) || (j.ownListing && !S.inState(j)) || /every market$/.test(under) ? j.market : '', j.type === 'rental' ? 'Rental' : '', j.price, roomsOf(j), j.place,
+      meta: [(manyMarkets && !f.market) || (j.ownListing && !S.inState(j)) || /every market$/.test(under) ? j.market : '', j.type === 'rental' ? 'Rental' : '', j.price, roomsOf(j), j.unitOf || '', j.place,
         j.type === 'development' && j.work ? j.work.done + ' of ' + j.work.total + ' steps done' : ''] });
   }
 
@@ -715,6 +724,7 @@ a.ov-more{display:flex;align-items:center}
   function groupOf(j) {
     if (j.type === 'development') return 'dev';
     if (j.type === 'pitch') return 'pitch';
+    if (j.goneSince && j.stage === 'Live') return 'gone';   // a unit Elliman stopped showing: not said to be Active
     for (var i = 0; i < 3; i++) if (GROUPS[i][2](j)) return GROUPS[i][0];
     return 'other';
   }
@@ -764,7 +774,7 @@ a.ov-more{display:flex;align-items:center}
       rest = rs.filter(function (g) { return !isOwnRow(g); });
     }
     var others = '';
-    GROUPS.concat([['other', 'Other']]).forEach(function (G) {
+    GROUPS.concat([['gone', 'Not on Elliman'], ['other', 'Other']]).forEach(function (G) {
       // an ops manager for one market still sees every market's developments: the heading says so (an agent has only their own state's)
       var title = G[0] === 'dev' && S.markets && rest.some(function (g) { return groupOf(g.lead) === 'dev' && S.markets.indexOf(g.lead.market) === -1; }) ? 'Developments, every market' : G[1];
       others += section(title, rest.filter(function (g) { return groupOf(g.lead) === G[0]; }).sort(lead(byRank)), G[0]);
@@ -885,7 +895,7 @@ a.ov-more{display:flex;align-items:center}
   function render() {
     // the cards read every live deal in the market; the list is one row per place (GVC_PLACES.shown), on its lead deal
     var all = built(), here = W.onceEach(all, jobsNow().filter(inMarket)), arch = f.show === 'archived';   // a development whose homes are all listings is off these lists too, as on New Dev
-    var rs = arch ? archivedNow().filter(pass) : GVC_PLACES.shown(jobsNow(), W.onceEach(all, jobsNow().filter(pass)), visibleRows())
+    var rs = arch ? archivedNow().filter(pass) : GVC_PLACES.shown(listNow(), W.onceEach(all, listNow().filter(pass)), visibleRows())
       .filter(function (g) { return f.show === 'all' || groupOf(g.lead) === f.show; });
     GVC_SEEK.keep({ market: f.market, q: f.q, show: byUs ? '' : f.show, sort: f.sort, mine: !!f.mine });
     $('jobs').innerHTML = arch ? '' : list(rs); $('archived').innerHTML = arch ? archivedList(rs) : '';

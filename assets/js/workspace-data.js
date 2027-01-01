@@ -316,6 +316,8 @@
   }
 
   /* the day a listing whose exclusive has ended left Elliman (M9's lastSeen), dismissed or not, else null */
+  /* the day a development's unit left Elliman (M44's recorded last-seen day, which match-check.js writes only from a fresh read), dismissed or not, else null */
+  function goneSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M44' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
   function offSinceOf(m) { var x = ((m || {}).list || []).filter(function (l) { return l.code === 'M9' && l.values && l.values.lastSeen; })[0]; return x ? day(x.values.lastSeen) : null; }
 
   function datesOf(ms, today) {
@@ -678,6 +680,12 @@
       dj.mismatches = dj.match.length; dj.offSince = h.offSince;
       dj.agents = h.agents; dj.agentIds = h.agentIds; dj.price = dj.price || h.price; dj.place = dj.place || h.place;
       dj.asanaUrl = dj.asanaUrl || h.asanaUrl; dj.house = { id: h.id, slug: h.slug, href: h.href };
+    });
+    // a building's units (Casa Avenida, Le Rêve): each job says whose it is, and since when Elliman hasn't shown it. A house development's homes are listings of their own, or fold (above)
+    (rows.devProjects || []).forEach(function (d) {
+      if (homesOf(d) || d.house_listing_id) return;
+      var of = {}; (rows.properties || []).forEach(function (p) { if (p.dev_project_id === d.id) of[p.id] = p; });
+      jobs.forEach(function (j) { if (j.type !== 'development' && j.side !== 'buy' && of[j.id]) { j.unitOf = d.label; j.goneSince = goneSinceOf(of[j.id].match); } });
     });
     // a development shows one of its homes' photos
     jobs.forEach(function (j) {

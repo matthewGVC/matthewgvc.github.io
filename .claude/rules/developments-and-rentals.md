@@ -33,6 +33,11 @@ Finished. Another state's listed home shows to an ops manager on the Overview on
 the one place a listed home's development still shows. On a two-home lot the pages link to each other (`lotHomes`). The completion date is the workspace's
 own, else the certificate of occupancy Asana has open, marked "From Asana". `node scripts/run-tests.js test-homes-once.js` walks one made-up book as each person.
 
+## A building's units on the Overview
+A unit of a building (Casa Avenida, Le Rêve, Opus; never a house development's home) is a row of its own in the Overview's list, with the building's name on it. `buildJobs` marks it `unitOf` and, from M44's
+recorded last-seen day, `goneSince`: a unit Elliman has stopped showing sits under "Not on Elliman" and says since when, never under Active. Its stage follows Elliman (`helper/dev-units.js`); it has no Asana task, so nothing here
+moves it. The Overview's cards and counts, Resell, the TV and the Sunday emails leave units out, except a showing at a unit that waits for feedback. `node scripts/run-tests.js test-homes-once.js`.
+
 ## A home for sale and for rent at once
 Asana keeps one task for it, a sale. When Elliman also lists it as a rental, the listing's page, the Overview, Resell and the search say "Also for rent" (D173). `alsoRent` in
 `assets/js/workspace-data.js` is the one rule: our own open sale, and Elliman's rental tied to it, seen in the last 7 days and not marked "Not ours". In a deal, when Asana has

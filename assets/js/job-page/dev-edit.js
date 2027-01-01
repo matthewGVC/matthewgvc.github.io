@@ -71,7 +71,7 @@
     if (t.completed || !known(ctx)) return '';
     if (st.open !== key) return standing(ctx, key);
     var d = st.draft[key] || (st.seen[key] = dates(t), st.draft[key] = dates(t));
-    return '<form class="dv-form" data-dates="' + ctx.esc(key) + '" aria-label="Dates of ' + ctx.esc(t.name) + '">' + (t.milestone ? '' : field('dvStart', 'Start', 'date', ctx.esc(d.start || ''))) + field('dvDue', 'Due', 'date', ctx.esc(d.due || '')) + acts(ctx, 'Save', 'dvSave') +
+    return '<form class="dv-form" data-dates="' + ctx.esc(key) + '" aria-label="Dates of ' + ctx.esc(t.name) + '">' + (t.milestone ? '' : field('dvStart', 'Start', 'date', ctx.esc(D().dateOut(d.start)))) + field('dvDue', 'Due', 'date', ctx.esc(D().dateOut(d.due))) + acts(ctx, 'Save', 'dvSave') +
       '<p class="soft">' + ctx.esc(D().question('dates')) + '</p>' + standing(ctx, key) + '</form>';
   }
   function places(ctx) {
@@ -90,7 +90,7 @@
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
     return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
       '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
-      field('dvStart', 'Start, if known', 'date', esc(d.start || '')) + field('dvDue', 'Due, if known', 'date', esc(d.due || '')) + acts(ctx, 'Add it', 'dvAddGo') +
+      field('dvStart', 'Start, if known', 'date', esc(D().dateOut(d.start))) + field('dvDue', 'Due, if known', 'date', esc(D().dateOut(d.due))) + acts(ctx, 'Add it', 'dvAddGo') +
       '<p class="soft">' + esc(D().question('step')) + '</p>' + standing(ctx, 'add') + '</form>';
   }
   /* the houses with no listing yet: [null] for one home, 1 and 2 on a two-home lot */
@@ -250,6 +250,7 @@
     if (st.busy || preview(ctx)) return;
     var bad = D().problem(kind, value, ctx.W.today());
     hush(ctx); delete st.msg[key]; st.refused = null;
+    if (bad && st.draft[key]) ['start', 'due'].forEach(function (k) { if (st.draft[key][k] === D().PART) st.draft[key][k] = (st.seen[key] || {})[k] || null; });   // drawn with the date it had, never blank
     if (bad) { st.msg[key] = bad; redraw(); return land(key, true); }
     var mine = st; st.busy = key; redraw();
     client().ask(kind, ctx.row.id, gid, value, seen).then(function (a) {
@@ -268,10 +269,13 @@
     var $ = function (s) { return global.document.querySelector('#schedCard ' + s); };
     // what is typed is kept as it is typed: a redraw draws it again
     [['#dvStart', 'start'], ['#dvDue', 'due'], ['#dvName', 'name'], ['#dvPlace', 'place']].forEach(function (x) {
-      var el = $(x[0]), key = st.open; if (el) el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', function () {
+      var el = $(x[0]), key = st.open; if (!el) return;
+      var keep = function () {
         var old = $('.dv-form [role="alert"]'); if (old) { delete st.msg[key]; old.remove(); }   // it was about what stood there before
-        if (st.draft[key]) st.draft[key][x[1]] = el.value;
-      });
+        if (st.draft[key]) st.draft[key][x[1]] = el.type === 'date' ? D().dateIn(el) : el.value;
+      };
+      el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', keep);
+      el.addEventListener('keyup', function (e) { if (D().emptied(e)) keep(); });
     });
     // read again under an open form: what is typed meanwhile is kept, and Enter doesn't send the browser's own form
     if (st.row !== ctx.row || st.again) { card.querySelectorAll('.dv-form').forEach(function (f) { f.addEventListener('submit', function (e) { e.preventDefault(); }); }); return begin(ctx, redraw); }

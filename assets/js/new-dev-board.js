@@ -84,7 +84,7 @@
   function mount(host) {
     var P = global.GVC_PROPS, W = global.GVC_WS, SK = global.GVC_SKEL;
     var PL = global.GVC_PIPELINE, MK = global.GVC_MARKETS;
-    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {}, E = null, me = null;
+    var today = W.today(), f = Object.assign({ market: '', q: '', archived: false }, global.GVC_SEEK.kept()), S = null, rows = [], houses = [], jobs = [], listed = [], leads = null, pipe = [], pipeFailed = false, startIn = [], covers = {}, E = null, me = null, own = {};   // own: the pipeline lines that are a listing's own task
     var PHONE = global.matchMedia('(max-width:720px)');
     host.classList.add('nd');
     host.innerHTML = '<div class="ph-only" id="ndPhone" hidden><div class="ov-chips" id="ndTabs" role="group" aria-label="Show"></div>' +
@@ -420,14 +420,17 @@
       var asks = [lots.length ? 'dev_project_id.in.' + ids(lots) : '', own.length ? 'id.in.' + ids(own) : ''].filter(Boolean);
       return Promise.all([asks.length ? rest('/properties?select=' + HOME_COLS + '&or=(' + asks.join() + ')&stage=not.is.null').then(null, function () { return []; }) : [], readLeads(), readStart(),
         // the photos: the open homes' that have one, for sale before the rest; a read that fails leaves the tiles
-        rows.length ? rest('/properties?select=dev_project_id,id,slug,stage,cover:de->>cover&de->>cover=not.is.null&stage=in.(' + encodeURIComponent('Prep,Live,"Accepted offer","In contract"') + ')&or=(dev_project_id.in.' + ids(rows.map(function (x) { return x.id; })) + (own.length ? ',id.in.' + ids(own) : '') + ')&order=slug').then(null, function () { return []; }) : []]);
+        rows.length ? rest('/properties?select=dev_project_id,id,slug,stage,cover:de->>cover&de->>cover=not.is.null&stage=in.(' + encodeURIComponent('Prep,Live,"Accepted offer","In contract"') + ')&or=(dev_project_id.in.' + ids(rows.map(function (x) { return x.id; })) + (own.length ? ',id.in.' + ids(own) : '') + ')&order=slug').then(null, function () { return []; }) : [],
+        S.can('startDev') && pipe.length ? rest('/properties?select=asana_gid&asana_gid=in.' + ids(pipe.map(function (x) { return x.asana_gid; }))).then(null, function () { return null; }) : []]);
     }).then(function (r) {
-      houses = r[0] || []; leads = r[1]; startIn = r[2]; $('ndStart').hidden = !startIn.length;
+      houses = r[0] || []; leads = r[1]; if (!r[4]) own.failed = true; else r[4].forEach(function (p) { own[p.asana_gid] = true; });
+      startIn = r[2]; $('ndStart').hidden = !startIn.length;
       rows.forEach(function (d) { covers[d.id] = W.coversOf((r[3] || []).filter(function (p) { return p.dev_project_id === d.id || p.id === d.house_listing_id; })); });
       if (global.GVC_PIPE_EDIT && global.GVC_DEV_EDIT && S.can('startDev')) {
-        E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; }, listing: function (gid) { return houses.some(function (p) { return String(p.asana_gid || '') === String(gid); }); },
+        E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; }, listing: function (gid) { return own[gid] || houses.some(function (p) { return String(p.asana_gid || '') === String(gid); }) || (own.failed ? 'maybe' : false); },
+          devs: function () { return rows.filter(function (x) { return (x.status === 'active' || x.status === 'dormant') && !x.archived_at; }).map(function (x) { var k = x.facts || {}, A = global.GVC_DEV_ADDRESSES; return { names: [x.label].concat(A ? A.ofDev(x) : k.address || []), name: x.label, town: k.town, market: x.market }; }); },
           changed: function (row, fresh) { if (fresh) pipe.push(row); build(); }, redraw: redraw });
-        E.wire(host); E.load().then(redraw);
+        E.wire(host); E.load();
       }
       topAdd();
       build(); paintMarkets(); render();

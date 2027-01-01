@@ -301,9 +301,9 @@ const asleep = (p, sel) => p.evaluate(s => {
     g = await starts(listing({ stage: 'Pitch' }, { [CUR]: null, [ORI]: null }), '2,050,000');
     check('no price at all', [g.word, g.none, g.at0, g.s[0], g.ask0.p_what, g.ask0.p_from], ['Set the price', 'Asking price: not set', '', 'Asana\'s Original Price goes from blank to $2,050,000.', 'original', null]);
     g = await starts(elliman(2050000), '1,900,000');
-    check('on Elliman: it needs the change too', [g.at0, g.ids, g.s[1]], ['$2,000,000', 'change,elliman,tell', 'Elliman last showed $2,050,000. If it is listed there, change it there too: our website and the pieces follow Elliman.']);
+    check('on Elliman: it needs the change too', [g.at0, g.ids, g.s[1]], ['$2,000,000', 'change,elliman,tell', 'Elliman last showed $2,050,000. If it is listed there, change it there too: our website and the pieces follow Elliman. The Overview and the office screens keep Elliman\'s price.']);
     g = await starts(rental({ de_listing_id: 'e1', de: { price: 9100 }, core: { address: '7 Made Up Rd', rent: 9200, facts: fact(9100, 'DE') } }), '8,500');
-    check('a typed rent on Elliman', [g.at0, g.s[1]], ['$9,000', 'Elliman last showed $9,100. If it is listed there, change it there too.']);
+    check('a typed rent on Elliman', [g.at0, g.s[1]], ['$9,000', 'Elliman last showed $9,100. If it is listed there, change it there too. The Overview and the office screens keep Elliman\'s price.']);
 
     /* ---------- the press ---------- */
     t = await open(browser, { slow: 500 }); p = t.page;

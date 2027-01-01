@@ -65,6 +65,7 @@ check('never a purchase, an archived one, one with no task, a task not read sinc
 check('a home still under its development does not; one In Prep to List does', [FX.fits(row({}, TJ)), FX.fits(row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: null } })),
   FX.fits(row({}, { row: { dev_project_id: 'd1', stage: 'Prep' }, asana: { section: '🟡  In Prep to List' } })), FX.fits(row({}, { row: { dev_project_id: 'd1' } }))], [false, false, true, true]);
 const sw = (detail, age, ok) => ({ kind: 'fix-write', ok: ok !== false, detail, checked_at: new Date(NOW - (age || 0) * 60000).toISOString() });
+check('the app gone quiet: on for this market but 15 minutes old or more; never with the switch off, failed, unsaid or on elsewhere', [FX.isAway(sw('on:NYC', 15), 'NYC', NOW), FX.isAway(sw('on:NYC', 14), 'NYC', NOW), FX.isAway(sw('off', 60), 'NYC', NOW), FX.isAway(sw('on:NYC', 60, false), 'NYC', NOW), FX.isAway(sw('on:NJ', 60), 'NYC', NOW), FX.isAway(null, 'NYC', NOW), FX.isAway({ ok: true, detail: 'on:NYC', checked_at: null }, 'NYC', NOW)], [true, false, false, false, false, false, false]);
 check('the switch: its market, fresh, and nothing else', [FX.isOn(sw('on:NYC'), 'NYC', NOW), FX.isOn(sw('on:NYC,NJ', 14), 'NJ', NOW), FX.isOn(sw('on:NYC'), 'NJ', NOW), FX.isOn(sw('on:NYC', 16), 'NYC', NOW),
   FX.isOn(sw('off'), 'NYC', NOW), FX.isOn(sw('on'), 'NYC', NOW), FX.isOn(sw('on:NYC', 0, false), 'NYC', NOW), FX.isOn(null, 'NYC', NOW)], [true, true, false, false, false, false, false, false]);
 

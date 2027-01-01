@@ -7,7 +7,7 @@
                                          kind); defaultKind(code) → 'house' in New Jersey, 'building' in Florida
      GVC_DEV_START.wordOf(sw)            the switch as sync_state says it: 'on:NJ', 'on:NJ,FL+existing', or null when it is off
      GVC_DEV_START.switchOf(row, now)    that row read back → { markets: [], existing, away }; missing, stale, off or odd is no market. away: there is
-                                         a row and it is stale, so Matt's computer isn't running
+                                         a row and it is stale, so Matt's computer isn't running; quiet: the markets that row had on, when it is stale
      GVC_DEV_START.problem(form, now?)   what is wrong with the form, as a sentence, or null.  form = { market, kind, address, name, town, units, startOn }
      GVC_DEV_START.rowOf(form)           the dev_requests row (migration 0054) for a form; form.pipeline [{ gid, lot }], form.listingId,
                                          form.confirmedNew too
@@ -69,6 +69,7 @@
   function switchOf(row, now) {
     var seen = row ? Date.parse(row.checked_at) : NaN, clock = now == null ? Date.now() : +new Date(now);
     var off = { markets: [], existing: false, away: isFinite(seen) && clock - seen >= FRESH_MS };
+    if (off.away && seen !== clock) off.quiet = switchOf(row, seen).markets;
     if (!row || row.ok !== true || typeof row.detail !== 'string') return off;
     var m = /^on:([A-Z]+(?:,[A-Z]+)*)(\+existing)?$/.exec(row.detail);
     if (!m || !isFinite(seen) || Math.abs(clock - seen) >= FRESH_MS) return off;

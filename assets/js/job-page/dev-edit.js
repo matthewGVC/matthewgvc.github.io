@@ -5,10 +5,12 @@
      GVC_JP.devEdit.under(ctx, t)       → under that step: its form, or where its change stands
      GVC_JP.devEdit.addBtn(ctx), addForm(ctx)   "Add a step", and its form
      GVC_JP.devEdit.house(ctx)          → "Make its Asana task", for each house that has no listing
+     (Add a step's form also carries the one line that says why nothing here can be pressed while the desktop app is quiet)
      GVC_JP.devEdit.said(ctx)           → the line at the top of the card once Asana has a change, with what else moved or now overlaps
      GVC_JP.devEdit.wire(card, ctx, redraw, show)   their controls, and the first read; redraw draws the card again, show(gid, clear) opens a step's phase
 
-   Drawn for whoever may start a development in that market, while the desktop app's switch names it (dev-asks.js switchHas). The page asks the database
+   Drawn for whoever may start a development in that market, while the desktop app's switch names it (dev-asks.js switchHas). While the desktop app is
+   quiet (switchAway) the buttons stay, shut, a step's date reads as plain words, and one line says why. The page asks the database
    (ask_dev), the desktop app writes to Asana, and nothing is called saved before Asana has it. The schedule is read back about every half hour, so what
    was done here is laid over it until then. What is half typed is kept here, outside what is drawn. Under View as nothing is sent.
    ============================================================ */
@@ -22,6 +24,7 @@
   function preview(ctx) { return !!(ctx.me && ctx.me.preview); }
   function able(ctx) { return !!D() && ctx.table === 'dev_projects' && !!ctx.see && !ctx.row.archived_at && ctx.see.can('startDev', ctx.row.market || null); }
   function may(ctx, kind) { return able(ctx) && st.row === ctx.row && st.read && D().switchHas(st.sw, kind, ctx.row.market, st.at); }   // as it stood when the page read it: a page left open keeps its controls and what is typed, and the database refuses an ask once it is off
+  function quiet(ctx, kind) { return able(ctx) && !!global.GVC_ASANA_FIX && st.row === ctx.row && st.read && D().switchAway(st.sw, kind, ctx.row.market, st.at); }   // switched on, and the desktop app had gone quiet when the page read it
   function known(ctx) { return able(ctx) && st.row === ctx.row && st.read; }   // what became of an ask is said with the switch off too
   function tasks(ctx) { return (ctx.row.schedule || {}).tasks || []; }
   function task(ctx, gid) { return tasks(ctx).filter(function (t) { return String(t.gid) === String(gid); })[0] || null; }
@@ -82,9 +85,18 @@
     });
   }
   function addBtn(ctx) {
-    return !ctx.row.schedule || !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (locked('add') ? ' disabled' : '') + '>Add a step</button>';
+    var shut = quiet(ctx, 'step');
+    return !ctx.row.schedule || !shut && !may(ctx, 'step') || !places(ctx).length ? '' : '<button class="linkq" type="button" id="dvAdd" aria-expanded="' + (st.open === 'add') + '"' + (shut ? ' disabled aria-describedby="dvAway"' : locked('add') ? ' disabled' : '') + '>Add a step</button>';
   }
-  function addForm(ctx) {
+  /* why nothing can be pressed while the desktop app is quiet: once on the card, beside the house's button where there is one */
+  function houseShut(ctx) { return quiet(ctx, 'house') && lots(ctx).some(function (lot) { var key = 'house' + (lot || ''), a = newest(key); return !(a && a.status === 'done') && st.open !== key; }); }
+  function away(ctx, at) {
+    var sched = !!ctx.row.schedule && (quiet(ctx, 'dates') || quiet(ctx, 'step') || !!JP.stepAsk && JP.stepAsk.quiet(ctx)) && tasks(ctx).some(function (t) { return !t.completed; }), house = houseShut(ctx);
+    if (at !== (house ? 'house' : 'add') || !house && !sched) return '';
+    return '<div class="st-line" id="dvAway">' + ctx.esc(global.GVC_ASANA_FIX.awaySays(house ? sched ? 'this house and its schedule' : 'this house' : 'the schedule')) + '</div>';
+  }
+  function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
+  function addBody(ctx) {
     if (!ctx.row.schedule || !known(ctx)) return '';
     if (st.open !== 'add') return standing(ctx, 'add');
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
@@ -109,11 +121,11 @@
           (/^\d+$/.test(String(r.gid || '')) ? ' <a class="linkq" href="' + esc(D().taskLink(r.gid)) + '" target="_blank" rel="noopener">Open in Asana</a>' : ''), 'status', key);
       }
       var used = (st.lines || []).some(function (l) { return !l.gone_at && (lot === null || String(l.lot) === String(lot)); });
-      var on = may(ctx, 'house'), how = standing(ctx, key);
+      var shut = quiet(ctx, 'house'), on = shut || may(ctx, 'house'), how = standing(ctx, key);
       if (st.open !== key && !on && !how) return '';
-      if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) || !on ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '">' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + how + '</div>';
+      if (st.open !== key) return '<div class="dv-house"><span>' + name + ' has no listing here yet.</span>' + (locked(key) || !on ? '' : '<button class="linkq" type="button" data-house="' + (lot || '') + '" id="dvHouse' + (lot || '') + '"' + (shut ? ' disabled aria-describedby="dvAway"' : '') + '>' + (used ? 'Add it to TJ New Dev' : 'Make its Asana task') + '</button>') + how + '</div>';
       return '<form class="dv-form" data-house-form="' + (lot || '') + '" aria-label="' + name + ' in Asana"><p class="dv-q">' + (lot ? 'House ' + lot + '. ' : '') + esc(D().question('house', { line: used, name: D().houseName((ctx.row.facts || {}).address || ctx.row.label, lot) })) + '</p>' + acts(ctx, used ? 'Add it' : 'Make the task', 'dvHouseGo') + standing(ctx, key) + '</form>';
-    }).join('');
+    }).join('') + away(ctx, 'house');
   }
   function said(ctx) {
     if (!able(ctx) || st.row !== ctx.row) return '';

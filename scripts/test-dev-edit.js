@@ -229,6 +229,33 @@ const dateBtns = p => p.$$eval('#schedCard [data-date]', l => l.map(b => b.datas
     t = await open(browser, JOB, world(), { noTable: true }); await jobReady(t); await openAll(t.page); check('before the database has it: the schedule as before, nothing to press', [(await dateBtns(t.page)).length, await t.page.$$eval('#schedCard .g-row', l => l.length > 3), t.errs], [0, true, []]); await t.ctx.close();
     t = await open(browser, JOB, world(), { drop: /dev-asks\.js|dev-edit\.js/ }); await jobReady(t); await openAll(t.page); check('its scripts didn\'t arrive: the schedule as before', [await t.page.$$eval('#schedCard .g-row', l => l.length > 3), t.errs], [true, []]); await t.ctx.close();
 
+    /* ---------- Matt's computer hasn't checked in: shut, with one reason; switched off: as before (2027-01-01) ---------- */
+    { const OLD = iso(-16 * 6e4), WHY = w => 'Matt\'s computer hasn\'t checked in, so ' + w + ' can\'t be changed from here right now. Reload this page in a few minutes, or change it in Asana.';
+      const quietW = (o, more) => { const w = world(o); w.sync_state.forEach(s => { s.checked_at = OLD; }); (more || []).forEach(k => w.sync_state.push(Object.assign({ ok: true, checked_at: OLD }, k))); return w; };
+      const STEPW = { kind: 'step-write', detail: 'on:NJ,FL' }, LIST = [{ id: 'h1', side: 'sale', stage: 'New Dev', core: {}, dev_project_id: 'd1' }];
+      const how = q => q.evaluate(() => ({ why: [...document.querySelectorAll('#dvAway')].map(e => e.textContent), dates: document.querySelectorAll('#schedCard [data-date]').length, add: (b => b && [b.disabled, b.getAttribute('aria-describedby')])(document.querySelector('#dvAdd')), house: (b => b && b.disabled)(document.querySelector('[data-house]')), ticks: [...document.querySelectorAll('[data-step]')].map(b => b.disabled).filter((x, i, l) => l.indexOf(x) === i) }));
+      for (const phone of [false, true]) { const n = phone ? 'phone' : 'computer';
+        t = await open(browser, JOB, quietW({}, [STEPW]), { phone }); await jobReady(t); await openAll(t.page);
+        check('quiet, ' + n + ': the house, a step and the circles stay, shut, with one reason; a date reads as words', await how(t.page), { why: [WHY('this house and its schedule')], dates: 0, add: [true, 'dvAway'], house: true, ticks: [true] });
+        check('quiet, ' + n + ': it fits, and nothing was sent', [await t.fits(), t.asks.length, t.errs], [true, 0, []]); await t.snap('quiet-' + n, '#schedCard'); await t.ctx.close(); }
+      t = await open(browser, JOB, quietW({ homes: LIST })); await jobReady(t); await openAll(t.page);
+      check('quiet: a house that has its listing: the schedule only', await how(t.page), { why: [WHY('the schedule')], dates: 0, add: [true, 'dvAway'], house: null, ticks: [] }); await t.ctx.close();
+      t = await open(browser, JOB, (w => { w.sync_state.push(Object.assign({ ok: true, checked_at: OLD }, STEPW)); return w; })(world({ off: true, homes: LIST }))); await jobReady(t); await openAll(t.page);
+      check('quiet: only marking a step done is switched on: its circles, and the reason', await how(t.page), { why: [WHY('the schedule')], dates: 0, add: null, house: null, ticks: [true] }); await t.ctx.close();
+      t = await open(browser, JOB, quietW({ dev: { schedule: null } })); await jobReady(t);
+      check('quiet: no schedule read yet: the house, and why', await how(t.page), { why: [WHY('this house')], dates: 0, add: null, house: true, ticks: [] }); await t.ctx.close();
+      for (const [who, w, o] of [['switched off', quietW({ on: 'off', homes: LIST }, [{ kind: 'step-write', detail: 'off' }]), {}], ['another market only', quietW({ on: 'on:dates:FL,step:FL', homes: LIST }, [{ kind: 'step-write', detail: 'on:FL' }]), {}], ['an agent', quietW({}, [STEPW]), { member: person('team', 'NJ') }], ['marketing', quietW({}, [STEPW]), { member: person('marketing', 'NJ') }], ['ops in Florida', quietW({}, [STEPW]), { member: person('ops', 'FL') }]]) {
+        t = await open(browser, JOB, w, o); await jobReady(t); await openAll(t.page); const h = await how(t.page); check('quiet, nothing said: ' + who, [h.why, h.add, h.house, h.ticks], [[], null, null, []]); await t.ctx.close(); }
+      const L = [line(1, { name: 'First' }), line(2, { name: 'Second', state: 'FL' })], START = { kind: 'start-dev', detail: 'on:NJ,FL' };
+      const bd = q => q.evaluate(() => { const v = e => !!e && !!e.offsetParent, add = [...document.querySelectorAll('[data-pe-add]')].filter(v); return { why: [...document.querySelectorAll('#peAway')].map(e => e.textContent), edits: [...document.querySelectorAll('[data-pe]')].map(b => b.disabled), add: add.map(b => b.disabled), start: v(document.querySelector('#ndStart')) || v(document.querySelector('#addTop')) }; });
+      const go = async (w, o) => { const x = await open(browser, ND, w, o); await x.page.waitForSelector(o && o.phone ? '#ndTabs button' : '.nd-pl'); await x.page.waitForTimeout(500); if (o && o.phone) { await x.page.click('#ndTabs [data-v="pipe"]'); await x.page.waitForTimeout(150); } return x; };
+      for (const phone of [false, true]) { t = await go(quietW({ lines: L }, [START]), { phone });
+        check('quiet board, ' + (phone ? 'phone' : 'computer') + ': Edit and Add stay, shut, one reason; Start stays, its page says why', [await bd(t.page), await t.fits(), t.errs], [{ why: [WHY('the pipeline')], edits: [true, true], add: [true], start: true }, true, []]); await t.snap('quiet-board-' + (phone ? 'phone' : 'computer'), 'body'); await t.ctx.close(); }
+      t = await go(quietW({ on: 'off', lines: L }, [{ kind: 'start-dev', detail: 'off' }])); check('quiet board, switched off: as before, nothing', await bd(t.page), { why: [], edits: [], add: [], start: false }); await t.ctx.close();
+      t = await go(quietW({ lines: L }, [START]), { member: person('ops', 'FL') }); check('quiet board: ops in Florida, their own line', await bd(t.page), { why: [WHY('the pipeline')], edits: [true], add: [true], start: true }); await t.ctx.close();
+      t = await go(quietW({ lines: L }, [START]), { member: person('team', 'NJ') }); check('quiet board: an agent sees none of it', await bd(t.page), { why: [], edits: [], add: [], start: false }); await t.ctx.close();
+      t = await go(world({ lines: L })); check('checked in: no reason, and Edit can be pressed', await bd(t.page), { why: [], edits: [false, false], add: [false], start: false }); await t.ctx.close(); }
+
     /* ---------- add a step ---------- */
     T = world(); t = await open(browser, JOB, T); p = t.page; await jobReady(t);
     await p.click('#dvAdd'); check('step: the form opens on its name', await t.alone('#dvName'), true);

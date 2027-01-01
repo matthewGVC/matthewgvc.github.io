@@ -10,7 +10,7 @@
      E.add()               → "Add to the pipeline": its form, or how the last one went ('' when shut)
      E.wire(host)          one listener for all of it; host holds everything above
 
-   For whoever may start a development in that market, while the desktop app's switch names it. The database checks and keeps the ask (ask_dev), the
+   For whoever may start a development in that market, while the desktop app's switch names it. While the desktop app is quiet the buttons stay, shut, and one line says why. The database checks and keeps the ask (ask_dev), the
    desktop app writes to Asana, and a row changes only once Asana has it. What is half typed is kept here. Under View as nothing is sent.
    ============================================================ */
 (function (global) {
@@ -24,6 +24,8 @@
     var going = function (a) { return !!a && (a.status === 'waiting' || a.status === 'working'); };
     var locked = function (key) { var a = newest(key); return st.busy === key || going(a) && age(a.asked_at) < D.WAIT_MS; };   // one ask at a time for each line; one that never came back lets go after ten minutes
     var may = function (kind, market) { return !!market && S.can('startDev', market) && D.switchHas(st.sw, kind, market, st.at); };   // as it stood when it was read: the database refuses an ask once it is off
+    var quiet = function (kind, market) { return !!market && !!global.GVC_ASANA_FIX && S.can('startDev', market) && D.switchAway(st.sw, kind, market, st.at); };   // switched on, and the desktop app had gone quiet when the board read it
+    var shutNow = function () { return ['NJ', 'FL'].some(function (m) { return quiet('newline', m) || quiet('line', m); }); };
     var keyOf = function (a) { return a.kind === 'line' ? String(a.task_gid) : 'add'; };
     var newest = function (key) { return st.asks.filter(function (a) { return keyOf(a) === key; })[0] || null; };
     var rowOf = function (gid) { return o.rows().filter(function (r) { return String(r.asana_gid) === String(gid); })[0] || null; };
@@ -31,7 +33,7 @@
     var words = function (x) { return [x.section, x.units ? x.units + (x.units === 1 ? ' home' : ' homes') : '', x.est ? 'est. listing ' + +x.est.slice(8, 10) + ' ' + MON[+x.est.slice(5, 7) - 1] + ' ' + x.est.slice(0, 4) : ''].filter(Boolean).join(', '); };
     var same = function (a, b) { return String(a === undefined || a === null ? '' : a).trim().toLowerCase() === String(b === undefined || b === null ? '' : b).trim().toLowerCase(); };
     var states = function () { return ['NJ', 'FL'].filter(function (m) { return may('newline', m); }); };
-    var mayLine = function (r) { return !r.gone_at && may('line', r.state); };
+    var mayLine = function (r) { return !r.gone_at && (may('line', r.state) || quiet('line', r.state)); };
     // what became of an ask is said, and an open form stays, with the switch off too
     var known = function (r) { return !r.gone_at && !!r.state && S.can('startDev', r.state); };
     var formStates = function () { var on = states(); return on.length ? on : ['NJ', 'FL'].filter(function (m) { return S.can('startDev', m); }); };
@@ -70,7 +72,7 @@
       lines = (lines || []).filter(mayLine);
       return lines.map(function (r) {
         var n = name(r, lines.length > 1), key = String(r.asana_gid);
-        return '<button class="pe-btn" type="button" data-pe="' + esc(key) + '" aria-expanded="' + (st.open === key) + '"' + (locked(key) ? ' disabled' : '') + '>Edit' + (r.dev_project_id ? ' pipeline' : '') + (n ? ', ' + esc(n) : '') + '<span class="sr">: ' + esc(r.name) + ' in the pipeline list</span></button>';
+        return '<button class="pe-btn" type="button" data-pe="' + esc(key) + '" aria-expanded="' + (st.open === key) + '"' + (quiet('line', r.state) ? ' disabled aria-describedby="peAway"' : locked(key) ? ' disabled' : '') + '>Edit' + (r.dev_project_id ? ' pipeline' : '') + (n ? ', ' + esc(n) : '') + '<span class="sr">: ' + esc(r.name) + ' in the pipeline list</span></button>';
       }).join('');
     }
     function under(lines) {
@@ -84,11 +86,12 @@
           acts(st.sure && leaves ? 'Yes, move it to ' + esc(d.section) : 'Save') + '<p class="soft" id="peAsk" tabindex="-1">' + esc(D.question('line', { section: st.sure && leaves ? d.section : '', dev: !!r.dev_project_id, listing: o.listing && o.listing(key) })) + '</p>' + standing(key) + '</form>';
       }).join('');
     }
-    function canAdd() { return states().length > 0; }
-    function busyAdd() { return locked('add'); }
+    function canAdd() { return states().length > 0 || ['NJ', 'FL'].some(function (m) { return quiet('newline', m); }); }
+    function busyAdd() { return locked('add') || !states().length; }
     function add() {
       var note = st.note ? '<div id="peNote">' + say(st.note, 'status') + '</div>' : '';
-      return note + addForm() + missed();   // what was missed comes last: the answer to Add it is the first thing said here
+      var away = shutNow() ? '<p class="pe-say" id="peAway">' + esc(global.GVC_ASANA_FIX.awaySays('the pipeline')) + '</p>' : '';
+      return away + note + addForm() + missed();   // what was missed comes last: the answer to Add it is the first thing said here
     }
     /* said at the top while its line isn't in sight, and once it has been, at the line alone */
     function inSight(key) { var x = host && host.querySelector(where(key) + ' .pe-say'); return !!x && !x.closest('details:not([open])'); }

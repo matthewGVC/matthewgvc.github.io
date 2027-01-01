@@ -9,7 +9,7 @@
      GVC_JP.stepAsk.wireFolder(host, ctx)
 
    One step at a time, by the owner, admins and an ops manager in their own markets (GVC_SEES 'tickSteps'), while the desktop app's switch
-   (sync_state 'step-write') names the market. The page asks the database (ask_step, undo_step), the desktop app writes to Asana, and
+   (sync_state 'step-write') names the market. On a development, while the desktop app has gone quiet, the circles and Undo stay, shut: dev-edit.js says why (quiet(ctx)). The page asks the database (ask_step, undo_step), the desktop app writes to Asana, and
    the page asks every few seconds how it went, for ten minutes at most. A development's schedule is read back about every half hour, so a
    step done here is laid over it until Asana has been read since. Under View as nothing is sent. The words of a failure are GVC_ASANA_FIX.STEP's.
    ============================================================ */
@@ -27,7 +27,7 @@
   function going(w) { return !!w && (w.status === 'waiting' || w.status === 'working'); }
   /* a page can hold both, a house and its development: each keeps its own state */
   function unit() {
-  var st = { row: null, rows: [], on: false, read: false, open: null, busy: null, msg: {}, last: null, undoing: null, timer: null };
+  var st = { row: null, rows: [], on: false, away: false, read: false, open: null, busy: null, msg: {}, last: null, undoing: null, timer: null };
   function ready(ctx) { return st.row === ctx.row && st.read && may(ctx); }
   function newest(gid) { return st.rows.filter(function (w) { return String(w.task_gid) === String(gid); })[0] || null; }
   function lastDone(gid) {
@@ -37,11 +37,11 @@
   /* the tick that may be taken back: the last thing done to the step from here, really sent, within 30 days */
   function undoable(gid) {
     var w = lastDone(gid);
-    return st.on && w && w.value && w.value.done === true && w.seen && w.seen.completedAt && age(w.done_at) < STEP().UNDO_DAYS * DAY && !going(newest(gid)) ? w : null;
+    return (st.on || st.away) && w && w.value && w.value.done === true && w.seen && w.seen.completedAt && age(w.done_at) < STEP().UNDO_DAYS * DAY && !going(newest(gid)) ? w : null;
   }
 
   function undoBtn(ctx, w) {
-    return '<button class="linkq" type="button" data-step-undo="' + ctx.esc(w.id) + '"' + (st.busy || preview(ctx) ? ' disabled' : '') + '>Undo<span class="sr">: ' + ctx.esc(w.asana_field) + '</span></button>';
+    return '<button class="linkq" type="button" data-step-undo="' + ctx.esc(w.id) + '"' + (st.away ? ' disabled aria-describedby="dvAway"' : st.busy || preview(ctx) ? ' disabled' : '') + '>Undo<span class="sr">: ' + ctx.esc(w.asana_field) + '</span></button>';
   }
   function line(text, more, role) { return '<div class="st-line"' + (role ? ' role="' + role + '" tabindex="-1"' : '') + '>' + text + (more || '') + '</div>'; }
   /* where the newest ask stands, in words, or '' */
@@ -54,9 +54,9 @@
   }
 
   function mark(ctx, t) {
-    if (!isDev(ctx) || !ready(ctx) || !st.on || t.completed) return '';
+    if (!isDev(ctx) || !ready(ctx) || !st.on && !st.away || t.completed) return '';
     var w = newest(t.gid);
-    return '<button class="st-tick" type="button" data-step="' + ctx.esc(t.gid) + '" aria-expanded="' + (st.open === t.gid) + '"' + (st.busy || going(w) ? ' disabled' : '') + '><span class="sr">Mark done: ' + ctx.esc(t.name) + '</span></button>';
+    return '<button class="st-tick" type="button" data-step="' + ctx.esc(t.gid) + '" aria-expanded="' + (st.open === t.gid) + '"' + (st.away ? ' disabled aria-describedby="dvAway"' : st.busy || going(w) ? ' disabled' : '') + '><span class="sr">Mark done: ' + ctx.esc(t.name) + '</span></button>';
   }
   function under(ctx, t) {
     if (!isDev(ctx) || !ready(ctx)) return '';
@@ -89,7 +89,7 @@
   function begin(ctx, redraw) {
     if (st.timer) clearTimeout(st.timer);
     var kept = st.row && st.row.id === ctx.row.id ? st : {};
-    st = { row: ctx.row, rows: [], on: false, read: false, open: kept.open || null, busy: kept.busy || null, msg: kept.msg || {}, last: kept.last || null, undoing: kept.undoing || null, timer: null };
+    st = { row: ctx.row, rows: [], on: false, away: false, read: false, open: kept.open || null, busy: kept.busy || null, msg: kept.msg || {}, last: kept.last || null, undoing: kept.undoing || null, timer: null };
     var mine = st;
     Promise.all([reads(ctx), call('/rest/v1/sync_state?kind=eq.' + STEP().KIND + '&select=kind,checked_at,ok,detail'),
       isDev(ctx) ? call('/rest/v1/sync_runs?kind=eq.asana&ok=is.true&select=started_at&order=started_at.desc&limit=1') : []]).then(function (r) {
@@ -97,6 +97,7 @@
       var sw = (r[1] || [])[0], from = ((r[2] || [])[0] || {}).started_at;
       mine.rows = r[0] || []; mine.read = true;
       mine.on = !!sw && sw.ok === true && /^on:/.test(sw.detail || '') && age(sw.checked_at) < 15 * MIN && sw.detail.slice(3).split(',').indexOf(ctx.row.market) !== -1;
+      mine.away = isDev(ctx) && !!JP.devEdit && !!global.GVC_DEV_EDIT && global.GVC_ASANA_FIX.isAway(sw, ctx.row.market, Date.now());   // dev-edit.js draws the reason: without it, as before
       var seen = {}, laid = false;
       if (isDev(ctx)) mine.rows.forEach(function (w) {
         if (seen[w.task_gid]) return;
@@ -185,9 +186,11 @@
     if (st.row !== ctx.row) return begin(ctx, paint);
     wireUndo(host, ctx, paint);
   }
-  return { mark: mark, under: under, said: said, wire: wire, folder: folder, wireFolder: wireFolder };
+  /* drawn shut because the desktop app is quiet: the card says why, once */
+  function quiet(ctx) { return isDev(ctx) && ready(ctx) && st.away; }
+  return { mark: mark, under: under, said: said, quiet: quiet, wire: wire, folder: folder, wireFolder: wireFolder };
   }
 
   var dev = unit(), home = unit();
-  JP.stepAsk = { mark: dev.mark, under: dev.under, said: dev.said, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
+  JP.stepAsk = { mark: dev.mark, under: dev.under, said: dev.said, quiet: dev.quiet, wire: dev.wire, folder: home.folder, wireFolder: home.wireFolder };
 })(window);

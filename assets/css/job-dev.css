@@ -64,6 +64,7 @@ ul.at li{padding:3px 0;overflow-wrap:anywhere}
 .dv-form .st-line{flex:1 0 100%;padding:0}
 .dv-house{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-bottom:10px;font-size:14px}
 .dv-house .st-line{flex:1 0 100%;padding:0}
+#schedCard #dvAway{padding:0 0 12px;max-width:60ch}
 .g-due{color:var(--gvc-text-2);font-variant-numeric:lining-nums tabular-nums}
 .s-late .g-due{color:var(--gvc-danger);font-weight:600}
 .s-done .g-name,.s-done .g-due{color:var(--gvc-text-2)}

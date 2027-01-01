@@ -176,6 +176,8 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const r = await go(db, tasks, {}, o), now = copy(P(db, 'p1'));
     const how = full ? ' (full read)' : ' (half-hourly read)';
     check('...and why, for the page' + how, P(db, 'p1').asana.goneWhy, 'duplicate');
+    { const g = fakeDb({ properties: [listing('p1', 'g1', '1 Test St')], asana_tasks: [line('g1', '1 Test St', { property_id: 'p1' })] }); P(g, 'p1').asana = Object.assign({}, P(g, 'p1').asana, { gid: 'g1', gone: '2026-12-01T00:00:00Z' }); await go(g, tasks, {}, o);
+      check('gone already, and marked since: the reason is kept, with no second line in the log' + how, [P(g, 'p1').asana.goneWhy, notes(g, 'p1').length], ['duplicate', 0]); }
     check('a listing whose task is a duplicate freezes and is marked gone' + how, [isGone(db, 'p1'), notes(db, 'p1'), ['label', 'core', 'stage', 'milestones'].filter(k => JSON.stringify(now[k]) !== JSON.stringify(was[k]))], [true, ['Asana task gone (marked as a duplicate)'], []]);
     check('a duplicate with no listing makes nothing, is not stored as ignored, and is on no list' + how, [db.T.properties.length, C(db, 'g2').ignored, C(db, 'g2').property_id, r.unlinked], [1, false, null, [['g3', 'same address', 'p1']]]);
     await go(db, tasks, {}, o);
@@ -557,6 +559,7 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     check('0 is empty too', await after(row(500, { Asana: 500 }, 'Asana', held), f(0, 0)), gone);
     check('set from the listing\'s page and emptied in Asana before any read', await after(row(500, { Asana: 500 }, 'Asana', none, { priceAsk: { field: 'original', to: 500 } }), f(null, null)), gone);
     check('Elliman\'s price shows instead when it has one', await after(row(500, { Asana: 500, DE: 480 }, 'Asana', held), f(null, null)), [480, 'DE', [[500, 480, 'Emptied in Asana']]]);
+    { const r = row(500, { Asana: 500 }, 'Asana', held); r.core.price = 470; const g = await after(r, f(null, null)); check('one typed in a tool since the last read is the team\'s: it stays', g[0], 470); }
     check('a document\'s or an earlier tool\'s older price doesn\'t come back', [await after(row(500, { Asana: 500, legacy: 900 }, 'Asana', held), f(null, null)), await after(row(500, { Asana: 500, doc: 800 }, 'Asana', held), f(null, null))], [gone, gone]);
     check('Elliman\'s own, or one the team typed, stays', [await after(row(480, { Asana: 500, DE: 480 }, 'DE', held), f(null, null)), await after(row(470, { Asana: 500, Matt: 470 }, 'Matt', held), f(null, null))], [[480, 'DE', []], [470, 'Matt', []]]);
     check('Current emptied with an Original left: that one shows', (await after(row(500, { Asana: 500 }, 'Asana', { [CUR]: 500, [ORI]: 600 }), f(null, 600))).slice(0, 2), [600, 'Asana']);

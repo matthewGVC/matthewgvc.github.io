@@ -552,16 +552,23 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     check('M47: (the made-up project has open steps and a schedule)', [before.overview.open.length > 0, before.schedule.tasks.length > 0], [true, true]);
     await run(db, 500, 1);
     check('M47: a project that failed to read for any other reason says nothing', [codes(db), D(db).overview.open], [(before.match || { list: [] }).list.map(m => m.code), before.overview.open]);
-    const r = await run(db, 404, 2);
+    await run(db, 404, 2);
+    check('M47: one such answer changes nothing but the note of it', [codes(db), D(db).overview.open, D(db).overview.projectLost.project], [(before.match || { list: [] }).list.map(m => m.code), before.overview.open, DEV]);
+    await run(db, 404, 3);
     check('M47: a deleted project is the one line, its steps stop counting as late, and the schedule and milestones stay', [codes(db), D(db).match.list[0].fixAt, D(db).overview.open, D(db).schedule, D(db).milestones],
       [['M47'], 'Matt', [], before.schedule, before.milestones]);
+    const J = W => W.devJob(Object.assign({ label: 'x', slug: 'x', milestones: {} }, { match: D(db).match, overview: { open: [] }, next_milestone: { key: 'tco', dueOn: '2026-09-01' } }), '2026-10-20'), WD = require('../assets/js/workspace-data.js');
+    check('M47: nor does an old milestone', !!(J(WD).next && J(WD).next.overdue), false);
     const logged = () => db.T.changes.filter(c => c.source === 'match' && /M47/.test(c.old_value || c.new_value)).length, n = logged();
-    await run(db, 404, 3); check('M47: said once', [n, logged()], [1, 1]);
-    await run(db, 0, 4); check('M47: read again: the line goes, and the steps are back', [codes(db).includes('M47'), D(db).overview.open], [false, before.overview.open]);
-    await run(db, 403, 5); check('M47: a project that won\'t open: its own words, and its steps stay', [codes(db), /can't open/.test(D(db).match.list[0].text), D(db).overview.open], [['M47'], true, before.overview.open]);
-    D(db).asana_project_gid = null; await run(db, 404, 6); check('M47: unlinked: the line goes', codes(db).includes('M47'), false);
-    const e = mk(); await run(e, 404, 0); await run(e, 0, 1, { tasks: Object.assign({}, world().tasks, { [DEV]: [] }) }); check('M47: a project that answers with no tasks is there again', codes(e), []);
-    const f = mk({ status: 'finished' }); await run(f, 404, 0); check('M47: never on a finished development', codes(f), []);
+    await run(db, 404, 4); check('M47: said once', [n, logged()], [1, 1]);
+    const first = D(db).match.list[0].values;
+    await run(db, 0, 5); check('M47: read again: the line goes, and the steps are back', [codes(db).includes('M47'), D(db).overview.open, 'projectLost' in D(db).overview], [false, before.overview.open, false]);
+    await run(db, 403, 50); await run(db, 403, 51);
+    check('M47: a project that won\'t open: its own words, its steps stay, and an answer to the last loss doesn\'t hide it', [codes(db), /can't open/.test(D(db).match.list[0].text), D(db).overview.open, first.on !== D(db).match.list[0].values.on], [['M47'], true, before.overview.open, true]);
+    D(db).status = 'dormant'; await run(db, 0, 52); check('M47: no longer a live development: the line goes', codes(db).includes('M47'), false);
+    D(db).status = 'active'; await run(db, 404, 53); await run(db, 404, 54); D(db).asana_project_gid = null; await run(db, 404, 55); check('M47: unlinked: the line goes', [codes(db).includes('M47'), 'projectLost' in D(db).overview], [false, false]);
+    const e = mk(); await run(e, 404, 0); await run(e, 404, 1); check('M47: there', codes(e), ['M47']); await run(e, 0, 2, { tasks: Object.assign({}, world().tasks, { [DEV]: [] }) }); check('M47: a project that answers with no tasks is there again', codes(e), []);
+    const f = mk({ status: 'finished' }); await run(f, 404, 0); await run(f, 404, 1); check('M47: never on a finished development', codes(f), []);
   }
   // 1. Asana unreachable: every listing project failing aborts; one failing is not a good run
   let db9 = fakeDb({ asana_tasks: [{ gid: 'marker', project_gid: NYC, kind: 'listing', ignored: true }] });

@@ -1384,7 +1384,7 @@ async function writeStepRow(w, x) {
   // the step as it is now, with every test of it → true when it is as asked already
   const look = async () => {
     const task = await x.call('GET', at), parent = String((task.parent && task.parent.gid) || '');
-    if (LINK.isDuplicate(task.name)) throw stop('The step is marked as a duplicate', S.duplicate);
+    if (LINK.isDuplicate(task.name) || LINK.isDuplicate((task.parent || {}).name)) throw stop('The step, or the one it is under, is marked as a duplicate', S.duplicate);
     if (w.dev_project_id) {
       const step = ((owner.schedule && owner.schedule.tasks) || []).find(t => t && String(t.gid) === gid);
       const inside = (task.memberships || []).some(m => m && m.project && String(m.project.gid) === String(owner.asana_project_gid));

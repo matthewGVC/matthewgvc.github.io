@@ -122,6 +122,7 @@ const GM = require('../../assets/js/match-check.js');
 const DR = require('../../assets/js/drive-rules.js');
 const { matchUpdate, storeMatches } = require('../match-store.js');
 const { isLiveDev } = require('../../assets/js/workspace-data.js');
+const LOST_MS = 15 * 60000;   // M47: a second read at least this long after the first
 const { looseNeedles, namesOne } = require('./read.js');
 const { askAll } = require('./ask.js');
 const { sameTask } = require('./same-task.js');
@@ -528,15 +529,27 @@ async function writeRun(o, sr, out, now) {
     await saveDev(dev, build);
   }
   /* a development whose Asana project is deleted, or shut to us: that is its one Errors line (M47), and a deleted project's steps stop counting as late.
-     The line goes when the project is read again (above, or here when it has no tasks) or is no longer the one linked; a read that failed any other way says nothing */
+     Asana has to say so at two reads, so one wrong answer wipes nothing: the first is kept in overview.projectLost. The line goes when the project is read
+     again, is no longer the one linked, or the development isn't a live one any more; a read that failed any other way says nothing */
   const lost = run.devsLost || {}, answered = new Set((run.devs || []).map(d => d.project.gid));
   for (const dev of devs) {
-    const why = dev.asana_project_gid && isLiveDev(dev) ? lost[dev.asana_project_gid] : null, has = ((dev.match || {}).list || []).some(m => m.code === 'M47');
-    if (!why && !(has && (!dev.asana_project_gid || answered.has(dev.asana_project_gid)))) continue;
+    const gid = dev.asana_project_gid, live = isLiveDev(dev), why = (gid && live && lost[gid]) || null;
+    if (!why && !((dev.overview || {}).projectLost || ((dev.match || {}).list || []).some(m => m.code === 'M47')) || !why && gid && live && !answered.has(gid)) continue;
     await saveDev(dev, row => {
-      const list = why ? GM.check(row, { asana: { tasks: [] }, lost: why, now }) : ((row.match || {}).list || []).filter(m => m.code !== 'M47');
-      const mu = matchUpdate(row, list, now, { dev_project_id: row.id }, sr.id), ov = row.overview || {};
-      return { patch: Object.assign({}, mu ? { match: mu.match } : {}, why === 'deleted' && (ov.open || []).length ? { overview: Object.assign({}, ov, { open: [] }) } : {}), changes: mu ? mu.changes : [] };
+      const was = (row.overview || {}).projectLost, same = was && was.project === gid, patch = {}, ov = Object.assign({}, row.overview || {});
+      let list = null;
+      if (!why) { delete ov.projectLost; list = ((row.match || {}).list || []).filter(m => m.code !== 'M47'); }
+      else {
+        if (!same) ov.projectLost = { project: gid, at: now };
+        else if (Date.parse(now) - Date.parse(was.at) >= LOST_MS) {
+          list = GM.check(row, { asana: { tasks: [] }, lost: { why, project: gid, on: MAP.localDay(was.at) }, now });
+          if (why === 'deleted') ov.open = [];
+        }
+      }
+      if (!eq(ov, row.overview || {})) patch.overview = ov;
+      const mu = list && matchUpdate(row, list, now, { dev_project_id: row.id }, sr.id);
+      if (mu) patch.match = mu.match;
+      return { patch, changes: mu ? mu.changes : [] };
     });
   }
   (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
@@ -692,7 +705,7 @@ async function writeRun(o, sr, out, now) {
     if (last.gid === t.gid) [['price', ['💵 Current Price', '💵 Original Price']], ['originalPrice', ['💵 Original Price']]].forEach(([k, names]) => {
       const said = ((facts[k] || {}).bySource || {}).Asana;
       if (k in f0 || said === undefined || !names.every(n => n in (t.fields || {})) || !(names.some(was$) || (last.priceAsk && Number(last.priceAsk.to) === Number(said)))) return;
-      facts = F.takeBack(facts, k, 'Asana');
+      facts = F.takeBack(F.adoptEdit(facts, k, core[k], 'legacy'), k, 'Asana');   // one typed in a tool since is Matt's first, as above, so it stays
       const shown = facts[k] ? facts[k].value : null;
       if (!eq(core[k], shown)) { changes.push(log(own, k, core[k], shown, 'Emptied in Asana')); if (shown === null) delete core[k]; else core[k] = shown; }
     });
@@ -826,6 +839,7 @@ async function writeRun(o, sr, out, now) {
     // marked "[Duplicate]" (D167): makes and links to nothing; a listing it holds freezes and is marked gone once
     if (L.isDuplicate(t.name)) {
       if (prop && prop.stage !== 'Archived' && !(prop.asana && prop.asana.gone)) await markGone(prop, DUPLICATE);
+      else if (prop && (prop.asana || {}).gone && prop.asana.goneWhy !== 'duplicate') await save('properties', prop, { asana: Object.assign({}, prop.asana, { goneWhy: 'duplicate' }) }, []);   // gone already, for another reason or before the reason was kept
       return;
     }
     // a buyer's or a tenant's task: a listing or a pitch it is behind takes nothing from it, its name above all (the listing is listed below)

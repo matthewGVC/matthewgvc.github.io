@@ -12,7 +12,7 @@
 --
 -- Nothing stuck can block a listing: an ask nobody started within an hour, or one the app has tried three times and left alone for five
 -- minutes, is closed by the next ask for that listing, the next make, or the app itself.
--- Needs 0017, 0033 and 0073. Safe to run more than once. The way back is supabase/undo/0094_undo.sql, once the pages and the app are back.
+-- Needs 0017, 0033 and 0073. Safe to run more than once. The way back is supabase/undo/0096_undo.sql, once the pages and the app are back.
 -- ============================================================
 create table if not exists public.file_marks (
   id          uuid primary key default gen_random_uuid(),

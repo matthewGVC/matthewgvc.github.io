@@ -29,7 +29,8 @@ function home(files, o) {
       if (fn === 'finish_file_mark') { m.status = 'done'; m.output = a.p_output; m.result = a.p_result; return {}; }
       throw new Error('no ' + fn); } };
   const b = createBuilder({ db, driveRoot: o.root || ROOT, now: () => NOW, today: () => '2026-12-31', log: m => said.push(m), treeOf: () => ({}), layPiece: async () => ({ why: 'not now' }), render: async () => ({}), fileMarks: x => fileMarks(Object.assign({}, x, { idOf, mv: o.mv || mv })) });
-  const ask = (keep, move, x) => { const m = Object.assign({ id: 'm' + (T.file_marks.length + 1), property_id: 'p1', tool: 'brochure', folder_id: 'DIR', keep: keep.map(id => ({ id, name: id })), move: move.map(id => ({ id, name: id })), plan: null, status: 'waiting', asked_at: ago(1), beat_at: null }, x); T.file_marks.push(m); return m; };
+  const nameOf = id => fs.readdirSync(dir).filter(f => f !== 'Archive' && fs.readFileSync(path.join(dir, f), 'utf8') === id)[0] || id;   // as the page sends it
+  const ask = (keep, move, x) => { const m = Object.assign({ id: 'm' + (T.file_marks.length + 1), property_id: 'p1', tool: 'brochure', folder_id: 'DIR', keep: keep.map(id => ({ id, name: nameOf(id) })), move: move.map(id => ({ id, name: nameOf(id) })), plan: null, status: 'waiting', asked_at: ago(1), beat_at: null }, x); T.file_marks.push(m); return m; };
   return { T, db, b, ask, dir, said, calls, look: () => fs.readdirSync(dir).filter(x => x !== 'Archive').sort(), arch: () => fs.readdirSync(path.join(dir, 'Archive')).sort() };
 }
 const name = (h, end) => 'Brochure - ' + h.T.properties[0].label + ' - 2026-12-31' + end;

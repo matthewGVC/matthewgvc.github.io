@@ -15,6 +15,9 @@
        "Showsheet - 200 E57 17A - 2026-12-31.pdf"; a PDF and its design file share a name; two of one kind are Front and Back
        where their names say so, else 1 and 2. main: the one Open uses (a PDF first, then the front or number 1).
 
+     GVC_FILE_MARKS.label(text)  → the listing's name as it goes in a file's name: 80 letters at most, cut at a word (helper/piece.js safeLabel is this)
+     GVC_FILE_MARKS.same(a, b)   → whether two names are one file's in Drive on the web and on the office computer, which can't hold every letter
+
      GVC_FILE_MARKS.PIECES[tool] → { prefix, make, folder }: the pieces a file can be added to
 
    Nothing here reads or writes a file. Tests: scripts/test-file-marks.js
@@ -78,6 +81,19 @@
   }
 
   function clean(s) { return str(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').replace(/-+$/, '').trim(); }   // helper/pdf/name.js
+  function label(s) {
+    var t = str(s).replace(/[\x00-\x1f\x7f]+/g, ' ').replace(/\s+/g, ' ').trim(), cut = t.slice(0, 80);
+    if (t.length <= 80) return t;
+    // a cut in the middle of a word drops that word, so a cut can't turn "Offering" into "Offer"
+    return (t.charAt(80) === ' ' || cut.indexOf(' ') === -1 ? cut : cut.replace(/\s+\S*$/, '')).trim();
+  }
+  /* Drive on the computer writes _ for a letter Windows won't take, adds " (1)" to a second file of one name, and .gdoc and the like to a Google file */
+  function plain(n) {
+    n = str(n).normalize('NFC').replace(/\.g(doc|sheet|slides|draw|form|map|site|jam|script|link)$/i, '').replace(/[\x00-\x1f\\/:*?"<>|]/g, '_');
+    var e = ending(n);
+    return (n.slice(0, n.length - e.length).replace(/ \(\d+\)$/, '') + e).replace(/[. ]+$/, '').toLowerCase();
+  }
+  function same(a, b) { return plain(a) === plain(b); }
   function side(name) { var w = words(name), f = /\bfront\b/i.test(w), b = /\bback\b/i.test(w); return f === b ? '' : f ? 'Front' : 'Back'; }
   function natural(a, b) { return str(a.name).localeCompare(str(b.name), 'en', { numeric: true, sensitivity: 'base' }) || (str(a.id) < str(b.id) ? -1 : 1); }
 
@@ -103,5 +119,5 @@
     return out.map(function (x) { return { id: x.id, was: x.was, name: x.name, main: x.main }; });
   }
 
-  return { PIECES: PIECES, held: held, newNames: newNames, withoutHome: withoutHome, ending: ending };
+  return { PIECES: PIECES, held: held, newNames: newNames, label: label, same: same, withoutHome: withoutHome, ending: ending };
 });

@@ -4,7 +4,7 @@
    the page listed into that folder's Archive\.
 
      await fileMarks({ root, jobAbs, spec, tool, home, label, date, folderId, keep, move, plan, save, beat? })
-       keep, move  [{ id }]  Drive ids: the ticked files, and the others the person was shown
+       keep, move  [{ id, name }]  Drive ids, and the names the person was shown: the ticked files, and the others the person was shown
        plan, save  what an earlier run had settled (null the first time), and how to store it. It is stored before anything moves
        → { files: [{ id, name }], main: { id, name, path }, moved: [name], left: [{ name, why }], unnamed: [name], gone, newcomers }
 
@@ -12,6 +12,7 @@
      - a file is known by its Drive id, never by its name or date
      - before the first move the folder must be exactly what the person saw: every file there that may be listed
        (assets/js/file-marks.js held) is in one of the two lists, and everything in the lists is there. If not, nothing moves
+     - a file renamed since the person looked is one they weren't shown, so nothing moves then either
      - every name is tested again right before its own move: one that has become paperwork or private stays
      - nothing is overwritten: the move is Windows' own, which refuses a name that is taken (Node's would replace it)
      - the folder and its Archive must really be inside the job's folder, on a market drive, with no paperwork word below the job
@@ -84,6 +85,7 @@ async function work(o, run) {
     if (may.some(f => !f.id)) throw before(LATE);
     if (keepIds.some(k => !at(now, k))) throw before(GONE);
     if (may.length !== keepIds.length + moveIds.length || may.some(f => keepIds.indexOf(f.id) === -1 && moveIds.indexOf(f.id) === -1)) throw before(CHANGED);
+    if (o.keep.concat(o.move).some(f => f.name && !M.same(f.name, at(now, f.id).name))) throw before(CHANGED);
     plan = { date: o.date, keep: keepIds.map(k => ({ id: k, was: at(now, k).name })), names: null };
     plan.names = names(now.filter(f => keepIds.indexOf(f.id) === -1 && moveIds.indexOf(f.id) === -1));
     if (plan.names.some(n => held(n.name))) throw before('The workspace can\'t give a file this listing\'s name. Nothing was moved.');

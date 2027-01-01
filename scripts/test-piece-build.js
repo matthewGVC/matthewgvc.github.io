@@ -226,7 +226,7 @@ function fakeDb(T, o) {
     const T9 = { properties: [{ id: 'n1', label: '900 Press St 1A', market: 'NYC', core: { address: '900 Press St', unit: '1A' }, drive_folder: JOB9 }], documents: [], piece_requests: [] };
     const press = async (age, o9) => {
       o9 = o9 || {}; T9.piece_requests = [{ id: 'q' + Math.random(), property_id: 'n1', tool: 'showsheet', status: 'waiting', seen: o9.seen || null, asked_at: 'the database\'s own time, never compared with this computer\'s' }];
-      const d9 = fakeDb(T9, { age });
+      const d9 = fakeDb(T9, { age }); await new Promise(r => setTimeout(r, 40));   // Windows dates a file by a clock that ticks every 16 ms: two presses in one tick would look alike
       await createBuilder({ db: d9, driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }),
         render: async () => { if (o9.during) o9.during(); return { pdf: Buffer.from('%PDF'), pages: 1 }; }, driveLink: () => null }).runOne();
       const r = d9.calls.rpc.filter(c => c[0] === 'save_piece_build')[0]; if (T9.piece_requests[0].status !== 'done') T9.piece_requests[0].status = r ? 'done' : 'failed';
@@ -234,7 +234,7 @@ function fakeDb(T, o) {
     };
     const t0 = Date.now();
     put9('before.ai', t0 - 20 * MIN); put9('while the PC was off.ai', t0 - 5 * MIN); put9(PDF('2026-10-28'), t0 - 4 * MIN); put9('Showsheet - 900 Press St 1A - by hand.pdf', t0 - 3 * MIN);
-    let x = await press(600, { during: () => put9('just now.ai', Date.now() - 1) });
+    let x = await press(600, { during: () => put9('just now.ai', Date.now() - 1000) });
     check('pressed ten minutes ago: before it goes; after it, or during the make, stays and is said; the workspace\'s own goes whenever it was made', [x.status, x.top, x.left],
       ['done', ['Showsheet - 900 Press St 1A - by hand.pdf', PDF('2026-10-29'), 'just now.ai', 'while the PC was off.ai'].sort(), ['just now.ai', 'Showsheet - 900 Press St 1A - by hand.pdf', 'while the PC was off.ai'].map(name => ({ name, why: 'new' }))]);
     x = await press(0);
@@ -242,7 +242,10 @@ function fakeDb(T, o) {
     x = await press(600);
     check('a second press made before the first was finished, or a try after a failure: the earlier PDF isn\'t left behind', [x.top.length, x.left], [1, []]);
     x = await press(600, { seen: [] });
-    check('ops, and the PC restarted after the PDF was written: the next try is made, and that one goes', [x.status, x.top.length, x.left], ['done', 1, []]);
+    check('ops, and a file under the workspace\'s own name that they weren\'t shown (saved by hand, or a try the PC restarted in): nothing is made or moved, so they look again', [x.status, x.top.length, x.left], ['failed', 1, null]);
+    const mid = PDF('2026-10-29').replace('.pdf', ' (9).pdf'); fs.rmSync(dir9, { recursive: true, force: true }); x = await press(600, { seen: [], during: () => put9(mid, Date.now() - 1000) });
+    check('...and one that turns up during the make stays, and is said', [x.status, x.top.indexOf(mid) !== -1, x.left], ['done', true, [{ name: mid, why: 'new' }]]);
+    fs.rmSync(dir9, { recursive: true, force: true }); await press(0);
     put9('old.ai', Date.now() - 5000); x = await press(null);
     check('the time can\'t be told: as before', [x.top.length, x.left], [1, []]);
     fs.rmSync(job9, { recursive: true, force: true });

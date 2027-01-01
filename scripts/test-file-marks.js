@@ -44,6 +44,9 @@ check('one alone keeps no side', names(['front.pdf']), ['front.pdf > ' + B + '.p
 check('a taken name moves the whole set', names(['a.ai', 'b.pdf'], { taken: [B.toUpperCase() + '.PDF'] }), ['a.ai > ' + B + ' (2).ai', 'b.pdf > ' + B + ' (2).pdf *']);
 check('and the next', names(['b.pdf'], { taken: [B + '.pdf', B + ' (2).pdf'] }), ['b.pdf > ' + B + ' (3).pdf *']);
 check('someone else\'s name of another kind is no clash', names(['b.pdf'], { taken: [B + '.ai'] }), ['b.pdf > ' + B + '.pdf *']);
+{ const S = require('../helper/piece.js').safeLabel, long = '12345 Northwest Commodore Somebody Wellington-Harrington Memorial Boulevard Extension 1204B';
+  check('a very long address is cut at a word, the same on the page and in the app', [M.label(long) === S(long), M.label(long).length <= 80, long.indexOf(M.label(long) + ' ')], [true, true, 0]); }
+check('one file, its two names', [['a:b.pdf', 'a_b.pdf'], ['x.pdf', 'x (2).pdf'], ['Plan', 'Plan.gdoc'], ['x.pdf', 'y.pdf'], ['x.pdf', 'x.ai'], ['Unit 1.pdf', 'Unit 2.pdf']].map(p => M.same(p[0], p[1])), [true, true, true, false, false, false]);
 check('letters Windows won\'t take', names(['b.pdf'], { label: '401 E89 18/19E' }), ['b.pdf > Showsheet - 401 E89 18-19E - 2026-12-31.pdf *']);
 check('a Google Doc has no ending', names(['Sheet v2.5']), ['Sheet v2.5 > ' + B + ' *']);
 check('the same as the app names what it makes', names(['x.pdf'])[0].split(' > ')[1].replace(' *', ''), require('../helper/pdf/name.js').outputName('Showsheet', '200 E57 17A', '2026-12-31', []));

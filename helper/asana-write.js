@@ -452,7 +452,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
   const wrote = { section: false };
   // a word, or a list of words that mean the same place
   const wantSection = [].concat(target.section).map(MAP.norm).filter(Boolean);
-  let before = null;
+  let before = null, section = null;
   // the task as it is now, and every test of it. → true when it is there already
   const look = async () => {
     const task = await call('GET', '/tasks/' + gid + '?opt_fields=' + STAGE_TASK_FIELDS + (o.ready || o.hold ? ',' + VALUE_FIELDS : ''));
@@ -471,12 +471,13 @@ async function writeStage(taskGid, projectGid, target, opts) {
     if (typeof o.allowed === 'function' && (o.allowed(before.stage) !== true || o.allowed(MAP.stageOf({ section: before.section, fields: {} }).stage) !== true)) throw o.moved ? stop('The Asana task is not at a stage this move starts from', STAGE_SAY.moved) : stop(STAGE_SAY.changed, STAGE_SAY.changed);
     if (o.ready) o.ready(task);
     if (o.hold) o.hold(task);
+    if (o.also && section) await o.also();   // right before the move only: it needs the project's sections
     return false;
   };
   if (await look()) return { before, wrote };
   const key = String(projectGid);
   if (!cache.has(key)) cache.set(key, (await call('GET', '/projects/' + encodeURIComponent(projectGid) + '/sections?opt_fields=name')) || []);
-  const section = cache.get(key).find(x => x && x.gid && wantSection.indexOf(MAP.norm(x.name)) !== -1) || null;
+  section = cache.get(key).find(x => x && x.gid && wantSection.indexOf(MAP.norm(x.name)) !== -1) || null;
   if (!section) throw stop('Asana\'s project has no section called ' + [].concat(target.section)[0], STAGE_SAY.setup);
   if (o.before) await o.before();
   try { if ((await lastLook(call, 'POST', sectionAddPath(section.gid), { data: { task: String(taskGid) } }, look)).there) return { before, wrote }; }
@@ -490,7 +491,7 @@ async function writeStage(taskGid, projectGid, target, opts) {
    is refused, and so is a task whose date can't be read (GVC_MARKETS.relistReady). New Jersey and Florida also ask that it isn't in TJ New Dev. */
 function prepOptions(market, kind, side) {
   return Object.assign({
-    fromSection: MOVES.of('to-prep').fromSection, allowed: stage => MOVES.allowedFrom('to-prep', stage), moved: true, again: true,
+    fromSection: MOVES.of('to-prep').fromSection, allowed: stage => MOVES.allowedFrom('to-prep', stage), moved: true,
     ready: task => {
       const r = MK.relistReady({ market, kind, side, asana: { fields: keptFields(task || {}) } });
       if (r === 'blank') throw stop('The Exclusive Date is blank in Asana', STAGE_SAY.noDate);
@@ -806,7 +807,7 @@ async function writeStageRow(w, x) {
   if (more && move.group !== 'house') opts.notBuilt = p.market;
   let marked = false;
   const date = forward ? moveDate(w, move, x, w.task_gid) : null;
-  if (word === 'pitch-back') opts.before = () => nowhereElse(p, w.task_gid, x, projectGid);
+  if (word === 'pitch-back') opts.also = () => nowhereElse(p, w.task_gid, x, projectGid);
   // the marker goes in just before the move, after every refusal; one that can't be stored is logged and the move is still made
   if (prep) Object.assign(opts, prepOptions(market, p.kind, p.side), { before: async () => { marked = await markRelist(x.db, p, x.at, x.log); } });
   else if (move.fromSection) { opts.fromSection = move.fromSection; if (['pitch', 'house'].indexOf(move.group) !== -1 || forward) opts.moved = true; if (forward) Object.assign(opts, { hold: date.hold, before: date.send }); } else opts.allowed = stage => MOVES.allowedFrom(word, stage);

@@ -1081,7 +1081,9 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
       asanaNotes(dPD, g.id).filter(c => c.field === 'stage').slice(-1).map(c => [c.old_value, c.new_value, c.note])], ['Archived', 'Asana', true, true, false, 'Live', true, [['Pitch', 'Archived', 'Its Asana task is gone']]]);
     await pdApply(dPD, [pdTask('g-pdg', '23 Oak Ln, Rumson', 'Lead')]);
     const back = pdJob(dPD, 'g-pdg');
-    check('PD ...and the same pitch is back when its task is', [dPD.T.properties.length, back.stage, !!(back.asana || {}).gone], [2, 'Pitch', false]); }
+    check('PD ...and the same pitch is back when its task is', [dPD.T.properties.length, back.stage, !!(back.asana || {}).gone], [2, 'Pitch', false]);
+    await pdApply(dPD, [pdTask('g-pdg', '[Duplicate] 23 Oak Ln, Rumson', 'Lead')]); const rent = pdTask('g-pdg', '23 Oak Ln, Rumson', 'Lead'); rent.fields = Object.assign({}, rent.fields, { 'Sale/Rent': 'For Rent' }); await pdApply(dPD, [rent]);
+    check('PD ...as a rental, if that is how it comes back', [pdJob(dPD, 'g-pdg').stage, pdJob(dPD, 'g-pdg').kind], ['Pitch', 'rental']); }
   dPD = pdDb({ properties: [deal('p-pd8b', 'g-pd8b', { address: '8 Oak Ln', city: 'Rumson' }, { stage: 'Archived', stage_source: 'Matt' }), deal('p-pd8c', 'g-pd8c', { address: '6 Oak Ln', city: 'Rumson' }, { stage: 'Live', stage_source: 'Asana' })] });
   { const d = pdDb({ properties: [deal('p-pd8p', 'g-pd8p', { address: '4 Oak Ln', city: 'Rumson' }, { stage: 'Prep' })] });
     await pdApply(d, [pdTask('g-pd8p', '4 Oak Ln, Rumson', 'Lead', { section: 'Leads' })]);

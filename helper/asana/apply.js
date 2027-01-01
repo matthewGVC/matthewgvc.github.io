@@ -625,7 +625,7 @@ async function writeRun(o, sr, out, now) {
     } else if (link && p.stage === stage && p.stage_source !== 'Asana') patch.stage_source = 'Asana';
 
     // Sale or Rental put right in Asana while it is still a pitch (nothing is made from it yet): followed, unless that home has a live one of that kind
-    const kind = p.stage === 'Pitch' && stage === 'Pitch' && p.side !== 'buy' ? MAP.factsOf(t).kind : null;
+    const kind = (patch.stage || p.stage) === 'Pitch' && stage === 'Pitch' && p.side !== 'buy' ? MAP.factsOf(t).kind : null;
     if (kind && kind !== (p.kind || 'sale') && !props.some(x => x.id !== p.id && x.side !== 'buy' && (x.kind || 'sale') === kind && GP.LIVE.indexOf(x.stage) !== -1 && x.place_id && x.place_id === p.place_id)) {
       patch.kind = kind; changes.push(log(own, 'kind', p.kind || 'sale', kind));
     }

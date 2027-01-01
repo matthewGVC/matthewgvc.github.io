@@ -8,8 +8,9 @@ const fs = require('fs'), path = require('path'), os = require('os');
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-asana-write-'));
 process.env.GVC_HELPER_HOME = HOME;
 const AW = require('../helper/asana-write.js');
-// who a write could tell is counted first (helper/notices.js, tested in test-notices.js): here every task is followed by nobody, and that read isn't listed
-const nobody = f => async (u, i) => (i && i.method === 'GET' && /\?opt_fields=followers\.gid$/.test(u) ? { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: { followers: [] } }) } : f(u, i));
+// who a write could tell is counted first (helper/notices.js, tested in test-notices.js): here every task is followed by nobody (FOLLOW, for the moves' own count), and that read isn't listed
+let FOLLOW = 0;
+const nobody = f => async (u, i) => (i && i.method === 'GET' && /\?opt_fields=followers\.gid$/.test(u) ? { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ data: { followers: Array.from({ length: FOLLOW }, (_, n) => ({ gid: 'f' + n })) } }) } : f(u, i));
 const write0 = AW.writeWaiting, call0 = AW.asanaCall;
 AW.writeWaiting = o => write0(o && o.fetch ? Object.assign({}, o, { fetch: nobody(o.fetch) }) : o);
 AW.asanaCall = o => call0(Object.assign({ tells: async () => {} }, o, { fetch: nobody(o.fetch) }));
@@ -706,7 +707,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       }
       check('the listing\'s side is in the read', /'id,version,stage,side,/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana-write.js'), 'utf8')), true);
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', asana: { ...PROP.asana, section: '🏗️TJ New Dev' } })]);
-      check('a house still being built, by its stored section', none(x), [[['failed', 'this house is still being built. Move it in Asana when it\'s ready to list']], [], undefined]);
+      check('a house still being built, by its stored section', none(x), [[['failed', 'this house is still being built, so it can\'t be moved that way yet']], [], undefined]);
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', dev_project_id: 'd1', asana: { ...PROP.asana, section: undefined } })]);
       check('and by its development, with no section stored', none(x), [[['failed', SAY.built]], [], undefined]);
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, [NJP({ stage: 'Prep', asana: { ...PROP.asana, section: undefined } })], { tables: { dev_projects: [{ id: 'd1', house_listing_id: 'p9' }] } });
@@ -715,6 +716,33 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('a listing at In Prep with no section and no development is moved', [x.rows, x.posts.length], [[['done', null]], 1]);
       x = await go(stageAsana({ section: '🏗️TJ New Dev', status: null }), [stageRow('lost')], LIVE);
       check('a task moved to TJ New Dev a minute ago is caught by its live section: one read and no move', [x.rows, x.calls], [[['failed', SAY.built]], ['GET /tasks/t9']]);
+      /* a new house's own two moves (0079) */
+      {
+        const TJ = '🏗️TJ New Dev', IN = '🛠️ In Prep to List', S2 = SECS.concat([['s-tj', TJ]]), H = over => NJP(Object.assign({ stage: 'Prep', dev_project_id: 'd1', asana: { ...PROP.asana, section: TJ } }, over || {})), at = (section, o) => stageAsana(Object.assign({ section, status: null, sections: S2 }, o || {}));
+        const PIPED = { tables: { dev_pipeline: [{ id: 1, asana_gid: 't9', gone_at: null }] } }, REL = F(T2, T2, null, { pipeline: true });
+        x = await go(at(TJ), [stageRow('ready-to-list')], REL, [H()], PIPED);
+        check('a new house goes to In Prep to List with one write, into the listings project\'s own section: nothing is sent about the pipeline, its name or a date', [x.rows, x.posts, x.why], [[['done', null]], ['POST /sections/s-prep/addTask'], undefined]);
+        x = await go(at(IN), [stageRow('still-building')], REL, [H({ asana: { ...PROP.asana, section: IN } })], PIPED);
+        check('and back to TJ New Dev the same way', [x.rows, x.posts], [[['done', null]], ['POST /sections/s-tj/addTask']]);
+        x = await go(at(IN), [stageRow('ready-to-list')], LIVE, [H()]);
+        check('asked again when Asana has it there already: done, nothing sent', [x.rows, x.posts], [[['done', null]], []]);
+        /* the 50 stop counts what In Prep to List's checklist was seen to tell (38: notices.js) on top of the task's own followers */
+        const most = async (n, mv, sec, p) => { FOLLOW = n; try { const r = await go(at(sec), [stageRow(mv)], LIVE, [p]); return [r.rows[0][0], r.posts.length, /limit is 50/.test(r.rows[0][1] || '')]; } finally { FOLLOW = 0; } };
+        check('a house followed by 12 may go to In Prep to List, by 13 is refused with nothing sent', [await most(12, 'ready-to-list', TJ, H()), await most(13, 'ready-to-list', TJ, H())], [['done', 1, false], ['failed', 0, true]]);
+        check('the same for a listing back from the Graveyard; into the Graveyard no checklist is counted', [await most(13, 'back-prep', '🪦 Graveyard', NJP({ stage: 'Off market' })), await most(50, 'lost', '🟢 Active', NJP())], [['failed', 0, true], ['done', 1, false]]);
+        check('a move with a shorter checklist still counts 20', [await most(30, 'still-building', IN, H({ asana: { ...PROP.asana, section: IN } })), await most(31, 'still-building', IN, H({ asana: { ...PROP.asana, section: IN } }))], [['done', 1, false], ['failed', 0, true]]);
+        x = await go(at('🟢 Active'), [stageRow('ready-to-list')], LIVE, [H()]);
+        check('a task somebody has moved on is never pulled back', [x.rows, x.posts], [[['failed', SAY.moved]], []]);
+        x = await go(at(TJ), [stageRow('ready-to-list')], LIVE, [H({ dev_project_id: null })], { tables: { dev_projects: [{ id: 'd1', house_listing_id: 'p9' }] } });
+        check('a house only its development names is moved too', x.posts, ['POST /sections/s-prep/addTask']);
+        for (const [nm, p, j] of [['a listing of no development', H({ dev_project_id: null }), LIVE], ['one past In Prep', H({ stage: 'Live' }), LIVE], ['a Florida one', H({ market: 'FL' }), F(T2, null, T2)]]) { x = await go(at(TJ), [stageRow('ready-to-list')], j, [p]); check('refused, Asana never asked to move it: ' + nm, [x.rows[0][0], x.posts], ['failed', []]); }
+        x = await go(at(TJ), [stageRow('ready-to-list')], LIVE, [H()], PIPED);
+        check('held while ND Pipeline is not released', none(x), [[['failed', SAY.pipeline]], [], undefined]);
+        x = await go(at(TJ), [stageRow('ready-to-list')], F(T2, T1), [H()]);
+        check('and while New Jersey is not on+back', [x.rows, x.posts], [[['failed', SAY.dark]], []]);
+        x = await go(at(TJ), [stageRow('lost')], LIVE, [H()]);
+        check('every other move is still refused it', none(x), [[['failed', SAY.built]], [], undefined]);
+      }
       const PIPE = { tables: { dev_pipeline: [{ id: 1, asana_gid: 't9', gone_at: null }] } };
       x = await go(stageAsana({}), [stageRow('lost')], LIVE, undefined, PIPE);
       check('a task on the new development pipeline too: refused, nothing sent', none(x), [[['failed', 'this listing is on the new development pipeline too. Move it in Asana']], [], undefined]);

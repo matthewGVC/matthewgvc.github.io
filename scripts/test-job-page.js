@@ -235,6 +235,7 @@ async function open(browser, opts) {
     urls.push(table + u.search);   // the whole request, for the checks that must prove what was asked for (the answers below look at eq. only)
     if ((opts.abortTables || []).indexOf(table) !== -1) return r.abort();
     if ((opts.refuseTables || []).indexOf(table) !== -1) return r.fulfill({ status: 400, contentType: 'application/json', body: '{"message":"no"}' });   // a read that fails at once (a dropped one is tried again for 5.5 seconds)
+    if (table === 'properties' && m === 'GET' && /section:asana->>section/.test(decodeURIComponent(r.request().url()))) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(T.properties.filter(p => decodeURIComponent(r.request().url()).includes('id=eq.' + p.id + '&')).map(p => ({ stage: p.stage, section: (p.asana || {}).section || null }))) });   // the one read that names a value inside a column
     if (opts.readAborted && table === 'properties') return r.abort();   // the connection drops mid-read
     if (opts.readRefused && table === 'properties') return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'The library said no to that.' }) });
     // stage 8: an agent or an ops manager is scoped to their own state, so the stub gives them New York unless a test says otherwise
@@ -263,7 +264,7 @@ async function open(browser, opts) {
       if (cur) Object.assign(cur, body.p_set, { version: cur.version + 1 }); else (T.deal_sellers = T.deal_sellers || []).push(Object.assign({ property_id: body.p_property, version: 1 }, body.p_set));
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: 1 }) });
     }
-    if (table === 'ask_stage' || table === 'ask_forward') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
+    if (table === 'ask_stage' || table === 'ask_forward' || table === 'ask_house') {   // R3 (0043): the one call "Take it off the market" makes; the answer is the row it added (a made-up asker)
       const body = JSON.parse(r.request().postData() || '{}');
       asks.push(body);
       if (opts.askFail) return r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: opts.askFail }) });
@@ -1287,6 +1288,50 @@ function part(n) {
   check('a Le Reve unit with a deal shows Open: the page asks for each house\'s Elliman id', await t.page.evaluate(() => performance.getEntriesByType('resource')
     .some(e => /\/properties\?dev_project_id=eq\.d2&select=[^&]*de_listing_id/.test(decodeURIComponent(e.name)))), true);
   await t.ctx.close();
+  // a unit Elliman has dropped: no page says it is Active or for sale; the day is the recorded one (M44), never worked out from an old read
+  {
+    const SEEN = '2026-12-04', GONE = { list: [{ code: 'M44', key: 'M44', text: 'Not on Elliman since 4 Dec.', values: { lastSeen: SEEN }, since: SEEN, who: [] }], dismissed: {} };
+    const SAY = d => 'Not on Elliman since ' + d, on = '4 Dec' + (new Date().getFullYear() === 2026 ? '' : ' 2026');
+    const unitPage = async (over, o) => {
+      const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match: GONE, milestones: { listedOn: { on: '2026-06-01' } } }, over); if (o && o.rows) o.rows(R);
+      const x = await open(browser, Object.assign({ rows: R, path: '/workspace/job/?listing=200-e-boca-raton-rd-residence-b' }, (o || {}).open));
+      const got = await x.page.evaluate(() => ({ pill: (document.querySelector('.hd .pill.own') || {}).textContent, h2: (document.querySelector('#stagesCard h2') || {}).textContent, now: document.querySelectorAll('#stagesCard [aria-current]').length,
+        next: (document.querySelector('#nextTile') || {}).textContent || '', line: [(document.querySelector('#nowLine') || {}).textContent, (document.querySelector('.jh-el') || {}).textContent].join(' ') }));
+      got.all = await x.page.evaluate(() => document.body.innerText); got.deals = await x.page.$$eval('#dealsCard [data-deal-live]', l => l.map(e => e.textContent.trim())); got.go = await x.page.$$eval('a[href*="elliman.com/listing"]', l => l.length);
+      const errs = x.errors; await x.ctx.close(); if (o && o.whole) return got; return [got.pill, got.h2.trim(), got.now, got.next, /4 Dec/.test(got.line), errs];
+    };
+    check('a dropped unit\'s page: its heading and its stages say so, and nothing is next', await unitPage({}), ['Not on Elliman', SAY(on), 0, '', true, []]);
+    check('a dropped unit whose line was answered on Errors still isn\'t Active', (await unitPage({ match: Object.assign({}, GONE, { dismissed: { M44: { values: { lastSeen: SEEN } } } }) })), ['Not on Elliman', SAY(on), 0, '', true, []]);
+    // ...on a computer and a phone: no words anywhere that Elliman has it active, and no button to a page that is gone
+    for (const phone of [false, true]) {
+      const g = await unitPage({ match: Object.assign({}, GONE, { dismissed: { M44: { values: { lastSeen: SEEN } } } }), de: { status: 'Active', listingUrl: 'https://www.elliman.com/listing/x/3' } }, { whole: true, open: { phone } });
+      check('a dropped unit, answered on Errors: nothing says active' + (phone ? ', on a phone' : ''), [g.pill, /Elliman: active|On Elliman\s*:?\s*Active/i.test(g.all), g.go], ['Not on Elliman', false, 0]);
+    }
+    // another deal at its place: the Deals card says the same of each
+    const two = await unitPage({ place_id: 'plU' }, { whole: true, rows: R => { const u = R.properties.find(p => p.id === 'u3'); R.properties.push(Object.assign({}, u, { id: 'u4', slug: 'b-rental', kind: 'rental', de_listing_id: '33', match: { list: [], dismissed: {} } })); } });
+    check('a dropped unit with a rental still on: each says its own in Deals here', two.deals.sort(), ['Rental · Live', 'Sale · Not on Elliman This page'].sort());
+    check('a dropped unit in contract keeps its stage, with the line beneath', await unitPage({ stage: 'In contract' }).then(r => [r[0], r[2], r[4]]), ['In contract', 1, true]);
+    check('a unit Elliman still shows is as it was', (await unitPage({ match: { list: [], dismissed: {} } })).slice(0, 3), ['Live', 'Live since 1 Jun' + on.slice(5), 1]);   // words.js says Active on the real page
+    check('a house development\'s home keeps Asana\'s stage', (await unitPage({}, { rows: R => { R.dev_projects.find(d => d.id === 'd2').facts = { homes: 2 }; } }))[0], 'Live');
+    const list = async (match, seenOn, more) => {
+      const R = JSON.parse(JSON.stringify(RU)); Object.assign(R.properties.find(p => p.id === 'u3'), { match }); R.de_listings.find(d => d.de_listing_id === '3').last_seen = seenOn; if (more) more(R);
+      const x = await open(browser, { rows: R, path: '/workspace/job/?dev=le-reve' }), got = [await text(x.page, '#unitsCard .card-n'), await x.page.$$eval('#unitsCard tbody tr', rs => rs.filter(r => r.cells[0].textContent === 'B').map(r => r.cells[4].textContent)[0])];
+      if (more) got.push(await x.page.$$eval('#unitsCard tbody tr', rs => rs.filter(r => r.cells[0].textContent === 'B').map(r => !!r.querySelector('a[href*="residence-b"]')))); await x.ctx.close(); return got;
+    };
+    check('the development\'s list: a dropped unit isn\'t for sale', await list(GONE, iso(NOW - 40 * 864e5)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanSince ' + on]);
+    const stageOf = s => R => { R.properties.find(p => p.id === 'u3').stage = s; };
+    check('the development\'s list: in contract here and dropped keeps In contract, with the day', (await list(GONE, iso(NOW - 27 * 864e5), stageOf('In contract'))).slice(0, 2), ['1 for sale, 2 in contract', 'In contract' + SAY(on)]);
+    check('the development\'s list: one back at Prep, still gone from Elliman, says so', /^For saleNot on Elliman since /.test((await list(null, iso(NOW - 10 * 864e5), stageOf('Prep')))[1]), true);
+    const again = (drop) => R => { const o = R.de_listings.find(d => d.de_listing_id === '3'); o.property_id = 'u3'; R.de_listings.push(Object.assign({}, o, { de_listing_id: '30', last_seen: drop ? iso(NOW - 27 * 864e5) : iso(NOW) })); };
+    check('the development\'s list: put back on under a new number, then dropped: one line, not for sale', await list(GONE, iso(NOW - 60 * 864e5), again(true)), ['1 for sale, 1 in contract, 1 not on Elliman', 'Not on EllimanSince ' + on, [true]]);
+    check('the development\'s list: put back on under a new number: one line, for sale, and it opens its page', await list({ list: [], dismissed: {} }, iso(NOW - 60 * 864e5), again(false)), ['2 for sale, 1 in contract', 'For sale', [true]]);
+    check('the development\'s list: put back on, then off the market here: not for sale', await list({ list: [], dismissed: {} }, iso(NOW - 60 * 864e5), R => { again(true)(R); R.properties.find(p => p.id === 'u3').stage = 'Off market'; }).then(r => /^Off market/.test(r[1])), true);
+    check('the development\'s list: the sale dropped, its rental still on: the rental stays for rent', await list(GONE, iso(NOW), R => { const o = R.de_listings.find(d => d.de_listing_id === '3'); R.de_listings.push(Object.assign({}, o, { de_listing_id: '31', property_id: 'u3', kind: 'rental' })); }).then(r => r[0]), '1 for rent, 1 for sale, 1 in contract, 1 not on Elliman');
+    check('the development\'s list: last in contract on Elliman, then dropped, and Live here: the same words as its page', await list(GONE, iso(NOW - 40 * 864e5), R => { R.de_listings.find(d => d.de_listing_id === '3').raw.status = 'Pending'; }).then(r => r[1]), 'Not on EllimanSince ' + on);
+    check('the development\'s list: for sale on Elliman, and a rental of it being prepared here: both are in the list', await list({ list: [], dismissed: {} }, iso(NOW), R => { R.properties.push(Object.assign({}, R.properties.find(p => p.id === 'u3'), { id: 'u5', slug: 'b-rental', kind: 'rental', stage: 'Prep', de_listing_id: null })); }).then(r => r[0]), '2 for sale, 1 in contract, 1 not listed yet');
+    check('the development\'s list: none of Elliman\'s read: a dropped one still isn\'t for sale', await list(GONE, null, R => { R.de_listings = []; }).then(r => r[1]), 'Not on EllimanSince ' + on);
+    check('the development\'s list: days of failed reads don\'t make a unit say it has gone', await list(null, iso(NOW - 10 * 864e5)), ['2 for sale, 1 in contract', 'For sale']);
+  }
   // a rental reads For rent with its month, and a home whose listing here is off the market isn't for sale
   RU.properties[RU.properties.length - 1].stage = 'Off market';
   RU.de_listings[0].kind = 'rental'; RU.de_listings[0].raw.price = 6500;
@@ -4864,7 +4909,7 @@ function part(n) {
       [N + ' goes back to Active.' + NONE, 'The deal on ' + N + ' fell through. It goes back to Active.' + NONE, 'The application on ' + N + ' fell through. It goes back to Active.' + NONE]);
     const list = done => [{ block: 'prep', steps: [{ name: 'Photos', done: true }, { name: 'Sign', done }] }];
     const prep = (shape, on, ck) => confirm(book(shape, { stage: 'Off market' }, Object.assign({}, GR, { checklist: ck || [], fields: on === undefined ? {} : { [X]: on } })), 'back-prep');
-    const P0 = N + ' goes back to In Prep to List.', YES = ' Asana adds its checklist and may email people.', TWO = ' It already has a checklist, so there will be two. Nothing here removes the old one.';
+    const P0 = N + ' goes back to In Prep to List.', YES = ' Asana adds its checklist and may email James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task.', TWO = ' It already has a checklist, so there will be two. Nothing here removes the old one.';
     check('markets: back to In Prep in New Jersey: a checklist only while the exclusive date is empty; when that was not read, only what may happen', await Promise.all([prep('sale', null), prep('sale', '2026-11-02'), prep('sale')]), [P0 + YES, P0 + NONE, P0 + ' Asana may add its checklist and email people.']);
     check('markets: a checklist already there is said, finished or open, when another will come, and not when none will', await Promise.all([prep('sale', null, list(true)), prep('sale', null, list(false)), prep('sale', undefined, list(true)), prep('sale', '2026-11-02', list(false))]),
       [P0 + YES + TWO, P0 + YES + TWO, P0 + ' Asana may add its checklist and email people. It already has a checklist, so there may be two. Nothing here removes the old one.', P0 + NONE]);
@@ -4905,11 +4950,11 @@ function part(n) {
     /* what each refusal and each reason reads as */
     { const no = async msg => { const x = await go(book('sale'), { askFail: msg }); await x.page.click('#stageAskBtn'); await x.page.click('[data-stage-move="lost"]'); await x.page.click('#stageYes'); await x.page.waitForFunction(() => document.getElementById('stageMsg').textContent); const s = await text(x.page, '#stageMsg'); await x.ctx.close(); return s; };
       check('markets: the database\'s two new refusals, one sentence each', await Promise.all([no('still being built'), no('on the pipeline'), no('switched off')]),
-        ['This house is still being built. Move it in Asana when it\'s ready to list.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.']);
+        ['This house is still being built. Reload the page, and say it\'s ready to list first.', 'This listing is on the new development pipeline too. Move it in Asana.', 'This can\'t be changed from here right now. Change it in Asana, or reload the page and try again in a few minutes.']);
       const SAY = require('../helper/asana-write.js').STAGE_SAY;
       const line = async k => { const R = book('sale'); R.asana_writes = [{ id: 'w', property_id: 'p7', field: 'stage', value: 'lost', asked_by: 'Avery Sample', status: 'failed', error: SAY[k], asked_at: iso(Date.now() - 6e4), done_at: null }]; const x = await go(R); const s = await text(x.page, '#stageLine'); await x.ctx.close(); return s; };
       check('markets: the desktop app\'s three new reasons read on after the colon', await Promise.all([line('built'), line('pipeline'), line('project')]),
-        ['this house is still being built. Move it in Asana when it\'s ready to list', 'this listing is on the new development pipeline too. Move it in Asana', 'this listing is in a different Asana project from its market\'s. Tell Matt'].map(s => 'Asana could not be updated: ' + s + '. Nothing changed. Try again')); }
+        ['this house is still being built, so it can\'t be moved that way yet', 'this listing is on the new development pipeline too. Move it in Asana', 'this listing is in a different Asana project from its market\'s. Tell Matt'].map(s => 'Asana could not be updated: ' + s + '. Nothing changed. Try again')); }
     /* a house still being built */
     const TJ = { section: '🏗️TJ New Dev' };
     check('still being built, by its section: no control and one line, on or off; the same house launched has the control', await Promise.all([drawn(book('sale', { stage: 'Prep' }, TJ)), drawn(book('sale', { stage: 'Prep' }, TJ, [])), drawn(book('sale', { stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[null, null, BUILT], [null, null, BUILT], ['Stop this listing', null, null]]);
@@ -4948,7 +4993,47 @@ function part(n) {
       await p.click('#stageAskBtn'); await p.click('[data-stage-move="lost"]');
       check('one house: the question names the page\'s own title, and Yes asks about the house', [await text(p, '#stageConfirmText'), (await p.click('#stageYes'), await p.waitForSelector('#stageLine'), x.asks)], ['We lost 619 Example Ave. The workspace moves the task in Asana. Nobody is emailed.', [{ p_id: 'p7', p_move: 'lost' }]]);
       await x.ctx.close(); }
-    check('one house: no card while it is still being built (by section, or with none stored at In Prep); launched, the card is there', await Promise.all([card(house({ stage: 'Prep' }, TJ)), card(house({ stage: 'Prep', dev_project_id: null }, { section: null })), card(house({ stage: 'Prep' }, { section: '🛠️ In Prep to List' }))]), [[0, null], [0, null], [1, 'Stop this listing']]);
+    check('one house: no Stages and dates card while it is still being built (by section, where it is asked if it is ready, or with none stored at In Prep); launched, the card is there', await Promise.all([card(house({ stage: 'Prep' }, TJ)), card(house({ stage: 'Prep', dev_project_id: null }, { section: null })), card(house({ stage: 'Prep' }, { section: '🛠️ In Prep to List', leftNewDevAt: iso(Date.now()) }))]), [[0, 'Is it ready to list?'], [0, null], [1, 'Change the stage']]);
+    /* --- a new house is ready to list, and its way back (0079) --- */
+    { const IN = '🛠️ In Prep to List', FW = S('stage-forward', 'on:NYC,NJ,FL'), SW = [NJ, FW], READY = 'Is it ready to list?', lot = (asana, sw, prop) => book('sale', Object.assign({ stage: 'Prep', dev_project_id: 'd1' }, prop), Object.assign({ section: TJ.section, fields: { [X]: null } }, asana), sw || SW);
+      const one = (asana, sw, prop) => house(Object.assign({ stage: 'Prep' }, prop), Object.assign({ section: TJ.section, fields: { [X]: null } }, asana), sw || SW), OLD = [S(KIND.NJ, 'on+back', { checked_at: iso(Date.now() - 16 * 60e3) })];
+      const box = async (rows, o) => { const x = await go(rows, Object.assign({}, DEV, o)), q = x.page, r = [await n(q, '#stagesCard'), await n(q, '#readyCard'), await text(q, '#stageAskBtn'), await text(q, '#stageBuilding'), await text(q, '#stageAway') !== null, x.errors.length]; await x.ctx.close(); return r; };
+      check('a house of a lot: its card asks if it is ready, and nothing else; once it is a listing, the other moves', await Promise.all([drawn(lot()), drawn(lot({ section: IN, leftNewDevAt: iso(Date.now()) })), drawn(lot(null, [NJ]))]), [[READY, null, null], ['Change the stage', null, null], [READY, null, null]]);
+      check('a house of a lot: switched off, on only, or with no section stored, the line says how', await Promise.all([drawn(lot(null, [])), drawn(lot(null, [S(KIND.NJ, 'on')])), drawn(lot({ section: null }))]), Array(3).fill([null, null, BUILT]));
+      check('a house of a lot: an ops manager there may, an agent sees nothing', await Promise.all([drawn(lot(), { members: [JAMES] }), drawn(lot(), AG('NJ'))]), [[READY, null, null], [null, null, null]]);
+      check('a lone house being built: a small box asks it; switched off the box says how; the app gone quiet, it is shut and says why', await Promise.all([box(one()), box(one(null, [])), box(one(null, OLD))]), [[0, 1, READY, null, false, 0], [0, 1, null, BUILT, false, 0], [0, 1, READY, null, true, 0]]);
+      check('a lone house: no box for an agent, with no section stored, or in Florida; one its row never tied to the development has it', await Promise.all([box(one(), AG('NJ')), box(one({ section: null })), box(one(null, [S(KIND.FL, 'on+back')], { market: 'FL' })), box(one(null, SW, { dev_project_id: null }))]), [[0, 0, null, null, false, 0], [0, 0, null, null, false, 0], [0, 0, null, null, false, 0], [0, 1, READY, null, false, 0]]);
+      check('a lone house: held on the pipeline it waits; released, it may', await Promise.all([box(one(null, SW, { asana_gid: HELD })), box(one(null, SW.concat(REL), { asana_gid: HELD }))]), [[0, 1, null, BUILT, false, 0], [0, 1, READY, null, false, 0]]);
+      check('a lone house whose Asana task is gone, or that has none: no empty box', await Promise.all([box(one({ gone: true })), box(one(null, SW, { asana_gid: null }))]).then(x => x.map(r => [r[1], r[5]])), [[0, 0], [0, 0]]);
+      check('a house just moved, with the forward moves switched off: still "Change the stage", with the way back in it', await (async () => { const z = await go(lot({ section: IN, leftNewDevAt: iso(Date.now()) }, [NJ])), a = await text(z.page, '#stageAskBtn'); await z.page.click('#stageAskBtn'); const o = [a, /^What happened with /.test(await text(z.page, '#stageSheetH')), (await z.page.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove))).slice(-1)]; await z.ctx.close(); return o; })(), ['Change the stage', true, ['still-building']]);
+      check('a house that was for sale and is being relisted is never asked if it is still being built', await (async () => { const z = await go(lot({ section: IN })); await z.page.click('#stageAskBtn'); const o = await z.page.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await z.ctx.close(); return [o.length > 0, o.indexOf('still-building')]; })(), [true, -1]);
+      check('a lone house, a listing now: the card and its moves take the box\'s place', await box(one({ section: IN, leftNewDevAt: iso(Date.now()) })), [1, 0, 'Change the stage', null, false, 0]);
+      check('a lone house with no record of leaving TJ New Dev: never "It\'s still being built"', await (async () => { const z = await go(one({ section: IN }), DEV), a = await text(z.page, '#stageAskBtn'); await z.page.click('#stageAskBtn'); const o = await z.page.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await z.ctx.close(); return [a, o.length > 0, o.indexOf('still-building')]; })(), ['Stop this listing', true, -1]);
+
+      const rows = one(), x = await go(rows, Object.assign({ init: () => { window.__stagePollMs = 100; } }, DEV)), q = x.page;
+      const shot = async nm => { if (process.env.SHOTS) for (const width of [1280, 390]) { await q.setViewportSize({ width, height: 844 }); await settle(q); if (await n(q, '#stageAskHost')) await q.$eval('#stageAskHost', e => e.scrollIntoView({ block: 'center' })); await q.screenshot({ path: process.env.SHOTS + '/house-' + nm + '-' + width + '.png' }); } await q.setViewportSize({ width: 1280, height: 844 }); };
+      await shot('asks');
+      check('a lone house on a phone: the heading and the question each have their own line', await (async () => { await q.setViewportSize({ width: 390, height: 844 }); await settle(q); const r = await q.evaluate(() => { const h = document.querySelector('#readyCard h2').getBoundingClientRect(), b = document.getElementById('stageAskBtn').getBoundingClientRect(); return [b.top >= h.bottom - 13, h.height < 40, document.documentElement.scrollWidth <= innerWidth + 1]; });
+        if (process.env.SHOTS) { await q.click('#stageAskBtn'); await q.waitForTimeout(300); await q.screenshot({ path: process.env.SHOTS + '/house-confirm-390.png' }); await q.keyboard.press('Escape'); }
+        await q.setViewportSize({ width: 1280, height: 844 }); await settle(q); return r; })(), [true, true, true]);
+      await q.click('#stageAskBtn'); if (process.env.SHOTS) await q.screenshot({ path: process.env.SHOTS + '/house-confirm-1280.png' });
+      check('a lone house: the press opens on the one question, which says what Asana does', await text(q, '#stageConfirmText'), '619 Example Ave is ready to list. Its task in Asana goes from TJ New Dev to In Prep to List. Asana adds its checklist and may email James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt and anyone following the task.');
+      await q.click('#stageYes'); await q.waitForSelector('#stageLine');
+      check('a lone house: Yes asks once, for the house, and the question goes while it is on its way', [x.asks, await text(q, '#stageAskBtn'), /said it's ready to list.*Asana is updating\./.test(await text(q, '#stageLine'))], [[{ p_id: 'p7', p_move: 'ready-to-list' }], null, true]);
+      const w = x.T.asana_writes.filter(r => r.field === 'stage')[0], h = rows.properties.find(r => r.id === 'p7');
+      Object.assign(w, { status: 'done', done_at: iso(Date.now()) }); await q.waitForFunction(() => /Moved in Asana/.test((document.getElementById('stageLine') || {}).textContent || ''));
+      check('a lone house: moved in Asana, its stage the same as before: the box waits for the section', [await n(q, '#readyCard'), await text(q, '#stageAskBtn')], [1, null]); await shot('moved');
+      h.asana = Object.assign({}, h.asana, { section: IN, leftNewDevAt: iso(Date.now()), fields: { [X]: null, '🗓️ Listing Date': null }, checklist: [{ steps: [{ name: 'Step', done: false }] }] }); await q.waitForSelector('#stagesCard'); await q.waitForSelector('#stageAskBtn');
+      check('a lone house: once the section is read the page draws itself as a listing, with nothing left saying it is on its way', [await n(q, '#readyCard'), await text(q, '#stageAskBtn'), await text(q, '#stageLine')], [0, 'Change the stage', null]);
+      await q.click('#stageAskBtn'); const offered = await q.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await shot('listing'); if (!(await q.$('#stageSheet[open]'))) await q.click('#stageAskBtn');   // a picture changes the width, which closes it
+      check('a lone house: the way back is last, at once', [offered.slice(-1), offered[0], offered.indexOf('ready-to-list')], [['still-building'], 'go-active', -1]);
+      await q.click('[data-stage-move="still-building"]');
+      check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana. We don\'t know yet whether Asana emails anyone or changes its checklist when that happens. The workspace leaves the checklist as it is, and Asana may add a second one the next time it is ready to list.');
+      await q.click('#stageYes'); await q.waitForSelector('#stageLine');
+      check('a lone house: on its way back nothing else is offered', [x.asks.slice(1), await text(q, '#stageAskBtn')], [[{ p_id: 'p7', p_move: 'still-building' }], null]);
+      Object.assign(x.T.asana_writes.filter(r => r.field === 'stage')[0], { status: 'done', done_at: iso(Date.now()) }); h.asana = Object.assign({}, h.asana, TJ); await q.waitForSelector('#readyCard'); await q.waitForSelector('#stageAskBtn'); await q.click('#stageAskBtn');
+      check('a lone house: back where it was, asked again it warns of a second checklist', [/there will be two/.test(await text(q, '#stageConfirmText')), x.errors], [true, []]);
+      await x.ctx.close(); }
     check('one house: held on the pipeline the card shows and the control waits; off that list, or released, it is there', await Promise.all([card(house({ asana_gid: HELD })), card(house()), card(house({ asana_gid: HELD }, null, [NJ, REL]))]), [[1, null], [1, OFF], [1, OFF]]);
     check('a development of many units has no card', (await card(house(null, null, undefined, { house_listing_id: null })))[0], 0);
     check('one house, off the market: the page still opens, with the way back', await card(house({ stage: 'Off market' }, GR)), [1, BACK]);
@@ -5151,7 +5236,7 @@ function part(n) {
     RU2.de_listings = [el('1', 'E', 0), el('2', 'C', 10)];
     RU2.properties.push({ id: 'u9', slug: 'example-residence-a', label: 'Residence A', stage: 'Prep', kind: 'sale', market: 'FL', dev_project_id: 'd2', core: { address: '200 E Boca Raton Rd', unit: 'A' } });
     await go(RU2, '/workspace/job/?dev=le-reve');
-    check('units: the Elliman read asks which homes are for rent (kind, for units.js)', t.urls.map(decodeURIComponent).filter(u => /^de_listings\?gvc_listed/.test(u)).map(u => /select=de_listing_id,kind,last_seen,raw/.test(u)), [true]);
+    check('units: the Elliman read asks which homes are for rent (kind, for units.js)', t.urls.map(decodeURIComponent).filter(u => /^de_listings\?gvc_listed/.test(u)).map(u => /select=de_listing_id,property_id,kind,last_seen,raw/.test(u)), [true]);
     check('units: a home that isn\'t on Elliman is in the list and says so; the count is only of those with no line', [await p.$$eval('#unitsCard tbody tr', r => r.map(x => x.cells[0].textContent + ': ' + x.cells[4].textContent)), await text(p, '#unitsCard .card-n'), t.errors],
       [['C: For saleNot on Elliman since ' + await p.evaluate(d => GVC_WS.fmtDay(d), ymd(NOW - 10 * 864e5)), 'E: For sale', 'A: Not listed yetNot on Elliman'], '6 units: 6 left. 2 have no listing yet, so they aren\'t shown', []]);
     await t.ctx.close();

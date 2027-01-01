@@ -41,7 +41,7 @@ const go = async (argv, a, onNap) => { const said = [], naps = []; const r = awa
   { const a = asana(), x = await go(['NJ'], a);
     check('a market: its sections and fields are listed and found, by reads only', [x.r, x.said[1], a.calls], [{ ok: true, missing: [] }, 'Sections: ' + SECTIONS.map(s => s.name).join(' | '), ['GET', 'GET']]); }
   { const a = asana({ fields: FIELDS().filter(f => f.name !== '🧑‍💼 Point Person').map(f => (f.name === 'Deal Side' ? e('Deal Side', ['List Side']) : f)), sections: SECTIONS.filter((s, i) => i < 2 || i > 4) }), x = await go(['NJ'], a);
-    check('a market: what is missing is named', x.r, { ok: false, missing: ['section "graveyard": 0 found, one is needed', 'section "leads": 0 found, one is needed', 'Deal Side choice "Landlord"'] }); }
+    check('a market: what is missing is named', x.r, { ok: false, missing: ['section "graveyard": 0 found, one is needed', 'section "tj new dev": 0 found, one is needed', 'section "leads": 0 found, one is needed', 'Deal Side choice "Landlord"'] }); }
   { const no = FIELDS().filter(f => f.name !== '🧑‍💼 Point Person'), nj = await go(['NJ'], asana({ fields: no })), ny = await go(['NYC'], asana({ fields: no }));
     check('a market: Point Person is expected in New York only', [nj.r, nj.said.some(s => /Point Person/.test(s)), ny.r], [{ ok: true, missing: [] }, false, { ok: false, missing: ['field 🧑‍💼 Point Person'] }]); }
   { const no = n => FIELDS().filter(f => f.name !== n), miss = async (m, fields) => (await go([m], asana({ fields }))).r.missing;

@@ -208,7 +208,7 @@
       '$995K', '$17,632', '87 days', '2 min',
       '1/C/E at 50 St, plus every line at Times Square and Port Authority',
       'Community school district 2 · no zoned high schools in Manhattan',
-      '6,061 per 100K in 2025 — but that is Times Square’s offences divided by 96,000 residents. Read it as a daytime figure, not a residential one.',
+      '6,061 per 100K in 2025 — but that is Times Square’s offenses divided by 96,000 residents. Read it as a daytime figure, not a residential one.',
       ['The crime rate here is a measurement artifact: the 14th and 18th Precincts police the busiest tourist district in America.',
        'New construction dominates, so expect 421-a or 485-x tax abatements with expiry dates — ask when it burns off.',
        'Ninth and Tenth Avenue west of the towers is a completely different, quieter market.']),

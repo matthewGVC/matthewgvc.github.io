@@ -145,7 +145,7 @@ function renderGalleryInspector() {
     b.addEventListener('click', fn);
     return b;
   };
-  btns.appendChild(mkBtn('Recentre', () => {
+  btns.appendChild(mkBtn('Recenter', () => {
     edited();
     c.fx = 50; c.fy = 50; c.z = 1; redraw(); renderGalleryPanel();
   }, 'Put the crop back to the middle at 1x'));

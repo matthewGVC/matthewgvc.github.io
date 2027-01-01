@@ -38,7 +38,7 @@
   var FR = function () { return global.GVC_FOLDER_REQUEST; }, P = function () { return global.GVC_PROPS; };
   var NO_LINK = 'The Drive link isn\'t ready yet.';
 
-  var LOST = 'No answer came back, so it may have been sent. Load the page again to see.';
+  var LOST = 'No answer came back, so it may have been sent. ';
   var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
 
   function fresh(row, existing) {
@@ -122,8 +122,10 @@
     }, function () { return []; });
   }
   function send(o) {
-    var row = FR().rowOf(o), began = Date.now();
-    return P().call('/rest/v1/folder_requests', { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) }).then(function (r) {
+    var row = FR().rowOf(o);
+    if (global.crypto && global.crypto.randomUUID) row.id = global.crypto.randomUUID();   // its number, made here
+    var post = { method: 'POST', prefer: 'return=representation', body: JSON.stringify(row) };
+    return P().call('/rest/v1/folder_requests', post).then(function (r) {
       var made = r && r[0];
       return made ? { req: made, joined: false } : find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) { return { req: q, joined: false }; });
     }, function (e) {
@@ -141,13 +143,11 @@
       });
       if (e && e.status === 401) throw new Error('Your sign-in has ended. Reload the page, sign in, and try again.');
       if (e && (e.status === 403 || /row-level security|permission/i.test(e.message || ''))) throw new Error('Only the owner, admins and ops managers can make a folder.');
-      // refused, or stopped at the sign-in before it was sent: its own words
-      if (e && (e.signIn || (e.status && e.status < 500) || /^Couldn't (reach sign-in|check your account)/.test(e.message || ''))) throw e;
-      // the answer was lost, and the ask may be there all the same: looked for before anything is said, so nobody asks twice
-      return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) {
-        var mine = !!q && q.type === row.type && !q.start_listing === !row.start_listing && !q.pitch === !row.pitch && !q.fresh_folder === !row.fresh_folder && Date.parse(q.asked_at) > began - 60000;
-        if (mine || open(q)) return { req: q, joined: !mine };
-        throw navigator.onLine === false ? e : new Error(LOST);
+      if (!post.sent || (e && e.status && e.status < 500)) throw e;   // refused, or stopped before it was sent: its own words
+      // the answer was lost, and the ask may be there all the same: looked for by its own number before anything is said, so nobody asks twice
+      return (row.id ? get(row.id) : Promise.resolve(null)).then(function (q) {
+        if (q) return { req: q, joined: false };
+        throw new Error(LOST + (row.start_listing ? 'Load the page again to see.' : 'Wait a few minutes, then look for the folder in Drive.'));
       });
     });
   }

@@ -51,13 +51,13 @@ async function open(browser, opts) {
     if (table === 'properties' && /select=id,slug,label,drive_folder/.test(u.search)) return json(r, 200, slugged(opts.there));
     if (table === 'members') return json(r, 200, [opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }]);
     if (table === 'folder_requests' && m === 'POST') {
-      const body = JSON.parse(r.request().postData() || '{}');
+      const body = JSON.parse(r.request().postData() || '{}'), sent = body.id; delete body.id;   // its own number, new each time
       writes.push(body);
       if (opts.lost === 'before') return r.abort();   // never arrived
       if (opts.refuse) return json(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
       const open = T.folder_requests.find(x => /waiting|working/.test(x.status) && x.market === body.market && x.address.toLowerCase() === body.address.toLowerCase() && String(x.unit || '') === String(body.unit || ''));
       if (open) return json(r, 409, { code: '23505', message: 'duplicate key' });
-      const row = Object.assign({ id: 'fr' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
+      const row = Object.assign({ id: opts.lost ? sent : 'fr' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
       T.folder_requests.unshift(row);
       if (opts.lost) return opts.lost === 500 ? json(r, 500, {}) : r.abort();   // saved, and the answer lost on the way
       return json(r, 201, [row]);
@@ -895,8 +895,13 @@ function part(n) {
       await p.click('#apGo'); await p.waitForTimeout(700); const none = t.writes.length; await p.click('#apGo'); await p.waitForSelector('#apSteps');
       check('pitch: a yes sends that very day, once', [none, t.writes.map(w => w.pitch_on), await text(p, '#apPitchDay'), t.errors], [0, [far], 'Pitch date: ' + FX.words(far) + '.', []]); await t.ctx.close(); t = was[0]; p = was[1]; }
     /* the answer to Add is lost on the way: looked for before anything is said */
+    { const was = [t, p], old = { id: 'old', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, pitch: true, status: 'failed', message: 'An older one.', asked_at: new Date().toISOString(), asked_name: 'Kim', result: {} };
+      await go({ lost: 'before', requests: [old] }); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await p.click('#apGo');
+      await p.waitForFunction(() => document.querySelector('#apSteps') || (document.querySelector('#apErr') || {}).textContent, null, { timeout: 9000 });
+      check('pitch: another ask for the same home is never shown as the one that got lost', [await text(p, '#apErr'), !!(await p.$('#apSteps'))], ['No answer came back, so it may have been sent. Load the page again to see.', false]); await t.ctx.close(); t = was[0]; p = was[1]; }
     for (const lost of [500, 'after', 'before']) { const was = [t, p]; await go({ lost }); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await p.click('#apGo');
       await p.waitForFunction(() => document.querySelector('#apSteps') || (document.querySelector('#apErr') || {}).textContent, null, { timeout: 9000 });
+      check('pitch: every request carries a number of its own', /^[0-9a-f-]{36}$/.test(lost === 'before' ? '' : t.T.folder_requests[0].id), lost !== 'before');
       if (lost === 'before') check('pitch: no answer and no ask to be found: it says it may have been sent, and nothing is asked again by itself', [await text(p, '#apErr'), !!(await p.$('#apSteps')), t.writes.length], ['No answer came back, so it may have been sent. Load the page again to see.', false, 1]);
       else check('pitch: saved but the answer lost (' + lost + '): the ask is found and shown, and asked once', [!!(await p.$('#apSteps')), t.writes.length, t.T.folder_requests.length], [true, 1, 1]);
       await t.ctx.close(); t = was[0]; p = was[1]; }

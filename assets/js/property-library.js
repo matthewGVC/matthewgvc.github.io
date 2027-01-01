@@ -506,6 +506,7 @@
       if (opts.json !== false) headers['content-type'] = 'application/json';
       if (opts.prefer) headers.prefer = opts.prefer;
       if (opts.contentType) headers['content-type'] = opts.contentType;
+      opts.sent = true;   // from here a lost answer may still have been saved; before it nothing has gone out
 
       return ask(path, {
         method: opts.method || 'GET',

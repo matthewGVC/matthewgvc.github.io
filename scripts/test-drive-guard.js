@@ -113,7 +113,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   fs.symlinkSync(path.join(root2, 'South Street Development Docs', 'x'), path.join(root2, 'GVC - Florida', 'Resale'), 'junction');
   const q = deal('41 New Way', 'GVC - Florida/Resale/40 Old Way');
   const T = { properties: [q], changes: [{ property_id: q.id, field: 'label', at: '2026-11-02T11:00:00Z' }], dev_projects: [], pitches: [] };
-  const r2 = await F.followFolders({ db: { select: async t => T[t], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
+  const r2 = await F.followFolders({ db: { select: async t => T[t] || [], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   check('a junction into South Street: nothing renamed', [fs.readdirSync(path.join(root2, 'South Street Development Docs', 'x')), r2.renamed.length, r2.flagged.map(x => x.why)],
     [['40 Old Way'], 0, ['South Street Development Docs is never touched']]);
 
@@ -121,7 +121,7 @@ const tried = (folder, noun) => { try { jobFolderOf({ drive_folder: folder }, ro
   fs.rmSync(path.join(root2, 'South Street Development Docs', 'x', '40 Old Way'), { recursive: true });
   fs.mkdirSync(path.join(root2, 'GVC - Florida', 'Real'));
   fs.symlinkSync(path.join(root2, 'GVC - Florida', 'Real'), path.join(root2, 'South Street Development Docs', 'x', '40 Old Way'), 'junction');
-  const r4 = await F.followFolders({ db: { select: async t => T[t], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
+  const r4 = await F.followFolders({ db: { select: async t => T[t] || [], insert: async () => [], update: async () => [] }, driveRoot: root2, now: '2026-11-02T12:00:00Z', since: '2026-11-01T00:00:00Z' });
   check('a junction in and back out: nothing renamed', [fs.readdirSync(path.join(root2, 'South Street Development Docs', 'x')), r4.renamed.length, r4.flagged.map(x => x.why)],
     [['40 Old Way'], 0, ['South Street Development Docs is never touched']]);
 

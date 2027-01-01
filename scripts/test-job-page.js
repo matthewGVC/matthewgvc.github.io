@@ -292,7 +292,7 @@ async function open(browser, opts) {
       all.unshift(row);
       return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(row) });
     }
-    if (table === 'set_job_video') {   // 0084
+    if (table === 'set_job_video') {   // 0087
       const b = JSON.parse(r.request().postData() || '{}'), was = (T.job_video || [])[0] || null;
       writes.push('POST set_job_video ' + JSON.stringify(b));
       if (opts.videoSlow) await new Promise(ok => setTimeout(ok, 700));
@@ -5651,7 +5651,7 @@ function part(n) {
     await t.ctx.close();
   }
 
-  if (part(40)) {   // the shoot, the footage and the video's OK, in the Photos and Video rows (shoots.js, job-page/video-line.js, 0084)
+  if (part(40)) {   // the shoot, the footage and the video's OK, in the Photos and Video rows (shoots.js, job-page/video-line.js, 0087)
     const who = (role, name, markets) => ({ name, initials: 'XX', role, market: markets ? markets[0] : null, markets: markets || null });
     const MKT = who('marketing', 'Sydney Manno'), AGENT = who('team', 'Katie Cook', ['NYC']);
     const ev = (key, title, at, o) => Object.assign({ id: 'id-' + key, event_key: key, title, starts_at: iso(at), ends_at: iso(at + 36e5), all_day: false, kind: 'other_work', cancelled: false, market: 'NYC', agent_ids: [], property_id: 'p1', notes_feedback: [] }, o);

@@ -115,6 +115,7 @@ const wide = p => p.evaluate(() => document.documentElement.scrollWidth - innerW
     const at0 = await glass(); await p.evaluate(() => scrollTo(0, 20)); await p.waitForTimeout(450); const at20 = await glass();
     await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(450);
     check('the bar is clear at the top, and solid as soon as the page slides behind it, before the title is in it', [at0, at20, await glass()], [['0', false], ['1', false], ['0', false]]);
+    check('and both bars are solid: nothing shows through the tabs or Back', await p.evaluate(() => [getComputedStyle(document.querySelector('.nav')), getComputedStyle(document.querySelector('.top'), '::before')].map(s => [/^rgb\(/.test(s.backgroundColor), s.opacity === '1' || s.content !== 'normal', s.backdropFilter])), [[true, true, 'none'], [true, true, 'none']]);
     await p.evaluate(() => scrollTo(0, 500)); await p.waitForFunction(() => document.querySelector('.top').classList.contains('scrolled'));
     check('the title is in the bar once the big one has gone', [await p.textContent('#wsTitle'), await p.waitForFunction(() => getComputedStyle(document.getElementById('wsTitle')).opacity === '1', null, { timeout: 2000 }).then(() => true, () => false)], ['Overview', true]);
 

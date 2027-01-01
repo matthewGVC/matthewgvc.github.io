@@ -29,7 +29,7 @@ const { readCount, writeCount } = require('./asana-write.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
 const MK = require('../assets/js/markets.js');
 
-const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: [], line: [], newline: [] };
+const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: ['NJ'], line: [], newline: [] };
 const OFF_FILE = 'dev-asks-off.json';
 const CAPS = { dates: 60, step: 20, new: 5 }, COUNTS = { dates: 'dates', line: 'dates', step: 'step', house: 'new', newline: 'new' };
 const TICK_MS = 60 * 1000, SAME_MS = 3 * 60 * 1000, SETTLE_MS = 5000, EARLY_MS = 5 * 60 * 1000, OPEN_CAP = 50, PAGES = { maxPages: 3 }, WIDE = { maxPages: 5 };
@@ -67,16 +67,16 @@ function createWriter(o) {
     throw err;   // the row stays half done: the next look settles it by reading Asana
   }
   const done = (a, result) => finish(a, { status: 'done', error: null, result: result || null });
-  const failed = (a, say, result) => finish(a, { status: 'failed', error: say, result: result || null });
+  const failed = (a, say, result) => finish(a, { status: 'failed', error: say, result: result || (a.result && a.result.was ? { was: a.result.was } : null) });
 
   /* the one write: the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */
-  async function send(a, request) {
+  async function send(a, request, was) {   // was: the title the task had, kept with the stamp so a restart or a lost answer still knows it
     const kind = COUNTS[a.kind], file = path.join(o.home, 'dev-asks-' + kind + '.json'), c = readCount(file, clock());
     if (c.bad) throw stop(S.count);
     if (c.n >= CAPS[kind]) throw stop(S.cap);
     try { writeCount(file, { day: c.day, n: c.n + 1 }); } catch (e) { throw stop(S.count); }
     const back = () => { try { writeCount(file, { day: c.day, n: c.n }); } catch (e) { /* one of the day's is lost, no more */ } };
-    try { const r = await db.update('dev_asks', { id: a.id }, { sent_at: iso() }); a.sent_at = r[0].sent_at; }
+    try { const r = await db.update('dev_asks', { id: a.id }, Object.assign({ sent_at: iso() }, was ? { result: { was } } : {})); a.sent_at = r[0].sent_at; a.result = r[0].result; }
     catch (e) { back(); throw stop(S.away); }
     try { return await request(); }
     catch (e) { if (refused(e)) { back(); throw stop(whyRefused(e)); } log('dev asks: no answer from Asana for ' + a.kind); return null; }
@@ -111,7 +111,7 @@ function createWriter(o) {
     let now = answer && datesOf(answer);
     if (!now || !same(now, a.value)) {
       try { now = datesOf(await call('GET', at)); } catch (e) { throw stop(S.maybe); }
-      if (!same(now, a.value)) throw stop(answer || same(now, has) ? S.unsaved : S.changed, now);
+      if (!same(now, a.value)) throw stop(!same(now, has) && !answer ? S.changed : answer ? S.unsaved : S.maybe, now);   // no answer, and not there yet: it may still land
     }
     // the write is confirmed: what follows only adds to the answer, so nothing here may fail it
     const out = Object.assign({ moved: [], overlap: [] }, now);
@@ -212,16 +212,19 @@ function createWriter(o) {
   /* is this task the house? 'yes', 'no', or 'unsure' for one on its street that can't be told apart */
   function isHouse(t, v) {
     if (!t || t.completed || LINK.isDuplicate(t.name)) return 'no';
-    const a = nameOf(t), town = a.town || show(t, '📍 City/Hood');
+    const a = nameOf(t), tail = a.town, field = show(t, '📍 City/Hood');
     if (!/^\s*\d/.test(a.street)) return 'no';
     const same = ADDR.sameStreet(streetKey(a.street), streetKey(v.address));
     if (!same && bare(a.street) !== bare(v.address)) return 'no';
-    if (town && v.town && !GP.sameTown(town, v.town)) return 'no';
+    const ours = !!tail && !!v.town && GP.sameTown(tail, v.town), clash = !!field && !!v.town && !GP.sameTown(field, v.town);
+    if (clash && !ours) return 'no';
+    // words after the street ("12 Oak St - The Cottage") read as a town, and only the town field can say it is another town's house
+    const lotTail = lotIn(tail), odd = clash || (!!tail && !!v.town && !lotTail && !ours);
     const side = show(t, 'Deal Side'), m = inside(t, o.asana.listings.NJ);
     if (side && /^buy side$/i.test(side.trim())) return 'no';   // our own purchase of the land
     if (m && MAP.norm(secName(m)) !== MAP.norm(NEW_DEV) && ['Sold', 'Rented'].indexOf(MAP.stageOf({ fields: { 'Listing Status': show(t, 'Listing Status') }, section: secName(m) }).stage) !== -1) return 'no';   // the house that stood there; one off the market may be this one, so a person looks
-    if (v.lot === null || v.lot === undefined) return a.unit || !same ? 'unsure' : 'yes';
-    const lot = lotIn(a.unit); return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same ? 'yes' : 'unsure';
+    if (v.lot === null || v.lot === undefined) return a.unit || lotTail || odd || !same ? 'unsure' : 'yes';
+    const lot = lotIn(a.unit) || lotTail; return !lot ? 'unsure' : lot !== String(v.lot) ? 'no' : same && !odd ? 'yes' : 'unsure';
   }
   async function ownLine(d, v) {
     const lines = new Map(), put = (gid, lot) => { gid = String(gid); lot = lot === null || lot === undefined || lot === '' ? null : String(lot); if (!lines.get(gid)) lines.set(gid, lot); };
@@ -263,24 +266,28 @@ function createWriter(o) {
 
     if (line) {
       const at = '/tasks/' + enc(line) + '?opt_fields=' + HOUSE_READ, t = await call('GET', at), m = inside(t, NJ);
-      if (t.completed || !inside(t, PIPE)) throw stop(S.unclear, await like(t));
+      if (t.completed || !inside(t, PIPE) || LINK.isDuplicate(t.name)) throw stop(S.unclear, await like(t));
       const open = want.list.filter(x => blank(onTask(t, x.field)));
       const was = m ? await leftAs(a) : null;
       if (was && !D.sameName(t.name, was) && !D.sameName(t.name, name)) throw stop(S.there, await like(t));   // somebody has named it since: theirs stays
-      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (open.some(x => x.must) || D.sameName(t.name, was));
+      // a title that reads as this house is the team's own and stays; a two-home lot's needs its "(House 1)", which is how the sync knows the home
+      const tail = nameOf(t).town, plain = !tail || !!lotIn(tail) || (!!v.town && GP.sameTown(tail, v.town));   // with no town here, words after the street would be read as one
+      const reads = isHouse(t, v) === 'yes' && plain && (!v.lot || /\(\s*house\s*\d+\s*\)/i.test(t.name)), title = reads ? t.name : name;
+      const half = m && MAP.norm(secName(m)) === MAP.norm(NEW_DEV) && (was ? open.length > 0 || !reads : reads && open.some(x => x.must));   // put there by somebody else: only its blanks, never its title
       if (m && !half) throw stop(S.there, await like(t));
+      if (!m && D.LEAVES.some(s => MAP.norm(s) === MAP.norm(secName(inside(t, PIPE))))) throw stop(S.left, await like(t));
       const own = nameOf(t), named = isHouse(t, v) === 'yes' || (!/^\s*\d/.test(own.street) && D.sameName(t.name, d.label)) || (((d.facts || {}).pipeline || []).some(x => x && String(x.gid) === line));
       if (!named || want.list.some(x => x.must && !blank(onTask(t, x.field)) && MAP.norm(onTask(t, x.field).display_value) !== MAP.norm(x.want))) throw stop(S.unclear, await like(t));
       if (!m) {
-        const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }));
+        const sent = await send(a, () => post('POST', '/tasks/' + enc(line) + '/addProject', { data: { project: NJ, section } }), t.name);
         if (sent === null) { let now; try { now = await call('GET', at); } catch (e) { throw stop(S.maybeAdded); } if (!inside(now, NJ)) throw stop(S.maybeAdded); }
       }
       // its name and its blanks: part of the write above, or the one write when it was in TJ New Dev already
-      const fill = () => call('PUT', at, { data: { name, custom_fields: valuesOf(open) } });
-      let ok; if (m) ok = await send(a, fill); else { try { ok = await fill(); } catch (e) { ok = null; } }
+      const fill = () => call('PUT', at, { data: Object.assign(reads ? {} : { name }, { custom_fields: valuesOf(open) }) });
+      let ok; if (m) ok = await send(a, fill, was || t.name); else { try { ok = await fill(); } catch (e) { ok = null; } }
       if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded, { was: t.name }); } }
-      if (!inside(ok, NJ) || !D.sameName(ok.name, name) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half, { was: t.name });
-      await keepLine(row(line));
+      if (!inside(ok, NJ) || !D.sameName(ok.name, title) || open.some(x => blank(onTask(ok, x.field)))) throw stop(S.half, { was: t.name });
+      await keepLine(Object.assign(row(line), { name: title }));
       return out(line, 'line');
     }
 
@@ -315,24 +322,25 @@ function createWriter(o) {
     if (left.indexOf('est') !== -1) { if ((sh.byGid(F.estListing) || {}).resource_subtype !== 'date') throw stop(S.noField); fields[F.estListing] = v.est ? { date: v.est } : null; }
     if (left.indexOf('units') !== -1) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units === undefined ? null : v.units; }
     const section = left.indexOf('section') !== -1 ? sh.sectionOf(String(o.asana.pipeline), v.section) : null;
-    let bad = null;
-    if (Object.keys(fields).length) await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
-    if (section) { try { await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })); } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
+    let bad = null, lost = false;
+    if (Object.keys(fields).length) lost = null === await send(a, () => call('PUT', at, { data: { custom_fields: fields } }));   // a refusal stops here, with nothing changed
+    if (section) { try { lost = null === await send(a, () => post('POST', '/sections/' + section + '/addTask', { data: { task: String(a.task_gid) } })) || lost; } catch (e) { if (!Object.keys(fields).length) throw e; bad = e; } }
     let after; try { after = await call('GET', at); } catch (e) { throw stop(S.maybe); }
     let now; try { now = lineOf(after); } catch (e) { throw stop(S.maybe); }   // it left the pipeline meanwhile, after the write
     const wrong = left.filter(k => !sameLine(k, now[k], v[k]));
     await keep(now, after.modified_at);
-    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || S.unsaved, now);
+    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || (lost ? S.maybe : S.unsaved), now);
     return now;
   }
 
   /* ---------- a new pipeline line ---------- */
   async function newline(a) {
     const v = a.value, P = String(o.asana.pipeline), F = o.asana.pipelineFields, state = MK.get(a.market).name;
-    const look = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
-      const s = onTask(t, { gid: F.state }); return D.sameName(LINK.withoutDuplicate(t.name), v.name) && !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
+    const all = async () => (await list('/projects/' + enc(P) + '/tasks', { opt_fields: 'name,created_at,' + FIELD_READ }, PAGES)).filter(t => {
+      const s = onTask(t, { gid: F.state }); return !LINK.isDuplicate(t.name) && (blank(s) || MAP.norm(s.display_value) === MAP.norm(state)); });
+    const exact = l => l.filter(t => D.sameName(t.name, v.name)), look = async () => exact(await all());
     const keep = gid => keepLine({ asana_gid: gid, name: v.name, section: v.section, town: townLeftOut ? null : v.town || null, state: a.market, units: v.units || null, est_listing: v.est || null, done: false, touched_at: iso(), gone_at: null }, true);
-    const there = await look(), sh = await shape([P]), fields = {};
+    const lines = await all(), there = exact(lines), sh = await shape([P]), fields = {};
     const st = sh.byGid(F.state), city = sh.byGid(F.town), town = v.town ? sh.choice(city, v.town) : null, townLeftOut = v.town && !town ? v.town : null;
     if (there.length) {
       const lost = (await db.select('dev_asks', { kind: 'newline', market: a.market, status: 'failed', error: S.maybeAdded }, 'label,sent_at', { order: 'asked_at.desc', limit: OPEN_CAP })).filter(x => x.sent_at && D.sameName(x.label, v.name));
@@ -342,6 +350,9 @@ function createWriter(o) {
       let now = null; try { const t = await call('GET', '/tasks/' + enc(hit.gid) + '?opt_fields=' + LINE_READ); now = lineOf(t); await keepLine({ asana_gid: String(hit.gid), name: t.name, section: now.section, state: a.market, units: now.units, est_listing: now.est, done: false, touched_at: iso(), gone_at: null }, true); } catch (e) { now = null; }
       return Object.assign(added(hit, true), now || {});
     }
+    // "304 Union Avenue" is "304 Union Ave", "Le Rêve" is "Le Reve": one that may be the same place is named, never doubled
+    const alike = lines.find(t => { const c = onTask(t, { gid: F.town }); return D.near(t.name, v.name, blank(c) ? '' : c.display_value, v.town); });
+    if (alike) throw stop(S.unclear, { like: { gid: String(alike.gid), name: String(alike.name || '') } });
     if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
     if (town) fields[F.town] = town;
     if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }
@@ -358,15 +369,17 @@ function createWriter(o) {
     if (!a.sent_at) return failed(a, S.away);
     if (a.kind === 'dates') {
       const now = datesOf(await call('GET', '/tasks/' + enc(a.task_gid) + STEP_READ));
-      return same(now, a.value) ? done(a, now) : failed(a, same(now, a.seen) ? S.unsaved : S.changed, now);
+      return same(now, a.value) ? done(a, now) : failed(a, same(now, a.seen) ? S.maybe : S.changed, now);   // sent, and no answer was heard: never "not saved"
     }
     if (a.kind === 'step') {
       const hit = madeSince(await named(await placeOf(await devOf(a), a.value), a.value.name), a.sent_at);
       return hit.length ? done(a, added(hit[0])) : failed(a, S.maybeAdded);
     }
     if (a.kind === 'line') {
-      const now = lineOf(await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ)), keys = Object.keys(a.value), n = keys.filter(k => sameLine(k, now[k], a.value[k])).length;
-      return n === keys.length ? done(a, now) : failed(a, n ? S.halfLine : S.unsaved, now);
+      const t = await call('GET', '/tasks/' + enc(a.task_gid) + '?opt_fields=' + LINE_READ), now = lineOf(t);
+      await keepLine({ asana_gid: String(a.task_gid), section: now.section, est_listing: now.est, units: now.units, touched_at: t.modified_at || iso() });
+      const keys = Object.keys(a.value), n = keys.filter(k => sameLine(k, now[k], a.value[k])).length;
+      return n === keys.length ? done(a, now) : failed(a, n ? S.halfLine : S.maybe, now);
     }
     return failed(a, S.maybeAdded);   // a house or a new line: asked for again, it is looked for first
   }

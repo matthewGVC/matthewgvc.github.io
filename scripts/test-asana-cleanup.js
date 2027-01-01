@@ -406,6 +406,20 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       check('a task found to be a client\'s leaves the development, its stored line and the log without its name, though it was the only step', [await after(false), await after(true)], [none, none]);
     }
 
+    {   // the same task in a loose-task project as well, which carries no side; then its development's project can't be read; then its side is put right
+      const bt = task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: DEVP, fields: { 'Deal Side': 'Buy Side' } }), sub = task('b2', '30 Lot Rd ' + PERSON + ' floor plan', { projectGid: DEVP, parentGid: 'b1' });
+      const done = { completed: true, completedAt: '2026-12-02T15:00:00.000Z' }, loose = [bt, sub].map(t => task(t.gid, t.name, Object.assign({ projectGid: 'LOOSE' }, done))), dv = tasks => [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks }], pour = task('s1', 'Pour slab', { projectGid: DEVP });
+      const told = db => [db.T.dev_projects, db.T.changes, db.T.asana_tasks].map(x => JSON.stringify(x).indexOf(PERSON));
+      for (const old of [[], [line('b1', bt.name, { kind: 'dev', project_gid: DEVP, dev_project_id: 'd1', fields: {} }), line('b2', sub.name, { kind: 'dev', project_gid: DEVP, dev_project_id: 'd1', fields: {} })]]) for (const full of [true, false]) {
+        const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old.map(x => Object.assign({}, x))) }), seen = [];
+        await go(db, [], {}, { run: { full, devs: dv([bt, sub, pour]), loose } }); seen.push(told(db));
+        if (old.length) { await go(db, [], {}, { run: { full, devs: [], loose } }); seen.push(told(db)); }
+        check('a client\'s task in a development and a loose project, ' + (old.length ? 'stored before' : 'new') + (full ? ', full read' : ', half-hourly read') + ': its name is nowhere', seen, seen.map(() => [-1, -1, -1]));
+        await go(db, [], {}, { run: { full, devs: dv([Object.assign({}, bt, { fields: { 'Deal Side': 'List Side' } }), sub, pour]), loose } });
+        check('and once its side is put right it is a step again', [C(db, 'b1').kind, C(db, 'b1').name === bt.name], ['dev', true]);
+      }
+    }
+
     const flip = async (between, o) => { const from = '7 Made Up Rd (' + PERSON + ')', p = listing('p1', 'g1', '7 Made Up Rd', '', { label: from, asana: { gid: 'g1', name: from, projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } });
       const db = fakeDb({ properties: [p], asana_tasks: [line('g1', from, { property_id: 'p1' })] });
       if (between) await go(db, [task('g1', from)], {});

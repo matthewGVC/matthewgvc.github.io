@@ -407,6 +407,12 @@ async function writeRun(o, sr, out, now) {
   };
   const noDuplicates = list => without(list, t => L.isDuplicate(t.name));
 
+  // a client's task in any development's project, with the work under it: it may sit in a loose-task project too, which doesn't say whose it is.
+  // One whose project could not be read this time is known by its stored line, kept without a name
+  const nameless = gid => 'Asana task ' + gid, clients = new Set();
+  (run.devs || []).forEach(d => { const ours = new Set(without(d.tasks, buyers).map(t => t.gid)); d.tasks.forEach(t => { if (!ours.has(t.gid)) clients.add(t.gid); }); });
+  const hidden = gid => otherSide(gid) || clients.has(gid) || (cache.get(gid) || {}).name === nameless(gid);
+
   for (const d of run.devs || []) {
     let dev = devs.find(x => x.asana_project_gid === d.project.gid);
     const pr = planBy && planBy.get(d.project.gid);
@@ -415,7 +421,7 @@ async function writeRun(o, sr, out, now) {
       if (target && await save('dev_projects', target, { asana_project_gid: d.project.gid },
         [log({ dev_project_id: target.id }, 'asana_project_gid', null, d.project.gid, 'Linked to Asana: ' + (d.project.name || d.project.gid))])) dev = target;
     }
-    const theirs = new Set(d.tasks.filter(buyers).map(t => t.gid)), notTheirs = list => without(list, t => theirs.has(t.gid) || buyers(t));
+    const theirs = new Set(d.tasks.filter(t => clients.has(t.gid)).map(t => t.gid)), notTheirs = list => without(list, t => theirs.has(t.gid) || buyers(t));
     const read = notTheirs(d.tasks).map(t => (t.history ? t : Object.assign({}, t, { history: (cache.get(t.gid) || {}).history || [] })));
     const tasks = noDuplicates(read), steps = d.schedule ? noDuplicates(notTheirs(d.schedule)) : null;
     const batch = MAP.batchDays(tasks);
@@ -423,7 +429,7 @@ async function writeRun(o, sr, out, now) {
       batch_day: !!t.completedAt && batch.indexOf(MAP.localDay(t.completedAt)) !== -1 })));
     // one met here before its side was known: its stored line keeps no name
     for (const gid of theirs) {
-      const c = cache.get(gid), name = 'Asana task ' + gid;
+      const c = cache.get(gid), name = nameless(gid);
       if (c && c.kind === 'dev' && c.name !== name) { await client.update('asana_tasks', { gid }, { name, fields: {}, dev_project_id: null }); Object.assign(c, { name, fields: {}, dev_project_id: null }); }
     }
     if (!dev) continue;
@@ -435,7 +441,7 @@ async function writeRun(o, sr, out, now) {
     const houses = atDev.filter(t => MAP.isGvcListing(t)), lands = atDev.filter(t => !MAP.isGvcListing(t));
     onIt.filter(x => x.is.joins && MAP.isGvcListing(x.t)).forEach(x => { devOfListing[x.t.gid] = dev.id; });
     const needles = looseNeedles([dev, { name: d.project.name }]);
-    const loose = (run.loose || []).filter(l => !otherSide(l.gid) && namesOne(l.name, needles));
+    const loose = (run.loose || []).filter(l => !hidden(l.gid) && namesOne(l.name, needles));
     loose.forEach(l => { devOfLoose[l.gid] = dev.id; });
     if (!tasks.length && !theirs.size) continue;        // a project that answers with no tasks is no news: its milestones and schedule stay
     const began = {};
@@ -488,7 +494,7 @@ async function writeRun(o, sr, out, now) {
     };
     await saveDev(dev, build);
   }
-  (run.loose || []).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
+  (run.loose || []).filter(l => !clients.has(l.gid) && (otherSide(l.gid) || !hidden(l.gid))).forEach(l => entries.push(cacheEntry(Object.assign({}, l, { fields: {} }), 'loose', { dev_project_id: devOfLoose[l.gid] || null })));
   const listingTasks = siteTasks;   // MAP.ownPurchase's TJ New Dev listings
 
   /* ---------- listings ---------- */

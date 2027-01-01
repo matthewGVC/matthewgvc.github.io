@@ -278,6 +278,15 @@ async function search(page, q) {
         t = await open(browser, 'matt', '', { book: withU(true) }); await t.page.click('#chips [data-f="archived"]');
         check('units: one off the market is in Archived, by its building, and not as sold', await t.page.$$eval('#archived a.pj[href*="beach-"]', as => as.map(a => [a.getAttribute('href').slice(-1), /Le Reve/.test(a.textContent), /sold/i.test(a.textContent)])), [['h', true, false]]); await t.ctx.close();
       }
+      // an agent's own calendar showing at a unit says which, and opens it; one at no listing still says so
+      for (const phone of [false, true]) {
+        const bk = withU(true), at = (id, pid, d) => ({ id, event_key: id, kind: 'listing_showing', starts_at: new Date(Date.now() + d * 864e5).toISOString(), all_day: false, market: 'FL', cancelled: false, property_id: pid, agent_ids: ['marli-silver'], notes_feedback: [] });
+        bk.calendar_events = [at('s1', 'c3', 2), at('s2', 'c5', 3), at('s3', null, 4)];
+        t = await open(browser, 'marli', '', { book: bk, phone });
+        const say = await t.page.$$eval('#up a', as => as.map(a => [a.getAttribute('href').split('=')[1] || '', /10 Beach Rd - [FH]/.test(a.textContent), /Not linked to a listing/.test(a.textContent)]));
+        check('units: an agent\'s showing at one names it in Next two weeks' + (phone ? ', on a phone' : ''), say.filter(x => x[0] || x[2]).filter(x => x[2] || /beach-/.test(x[0])), [['beach-f', true, false], ['beach-h', true, false], ['', false, true]]);
+        check('units: no page errors with showings at them' + (phone ? ', on a phone' : ''), t.errs, []); await t.ctx.close();
+      }
       // the lists that leave units out still do: Resell, and the Sunday email's own sums
       const resell = async on => { const r = await open(browser, 'matt', 'jobs/', { book: withU(on) }), x = (await hrefs(r.page, 'main a')).filter(h => /listing=/.test(h || '')).sort(); await r.ctx.close(); return x; };
       check('units: Resell is as it was', await resell(true), await resell(false));

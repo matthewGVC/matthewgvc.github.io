@@ -332,7 +332,7 @@ async function open(browser, opts) {
       return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
     if (m !== 'GET') {
-      writes.push(m + ' ' + table + ' ' + (r.request().postData() || ''));
+      writes.push(m + ' ' + table + ' ' + (r.request().postData() || '').replace(/,"id":"[0-9a-f-]{36}"(?=}$)/, ''));   // a folder request's own number is new each time
       if (table === 'piece_requests') {   // 0017: an ask is kept, waiting, in the asker's name
         const body = JSON.parse(r.request().postData() || '{}');
         T.piece_requests = T.piece_requests || [];
@@ -343,7 +343,7 @@ async function open(browser, opts) {
         return r.fulfill({ status: 201, contentType: 'application/json', body: '' });
       }
       if (table === 'folder_requests') {   // 0033: Make its folder; an open ask for the same job is refused (one open ask per place)
-        const body = JSON.parse(r.request().postData() || '{}');
+        const body = JSON.parse(r.request().postData() || '{}'); delete body.id;
         T.folder_requests = T.folder_requests || [];
         if (T.folder_requests.some(x => x.property_id === body.property_id && /waiting|working/.test(x.status))) {
           return r.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ code: '23505', message: 'duplicate key' }) });
@@ -4155,6 +4155,10 @@ function part(n) {
       const said = async (stage, w) => { const x = await see({ prop: pit({ stage }), sw: BK, writes: [w] }), r = [await text(x.page, '#stageLine'), await has(x.page, '#stageRetry')]; await x.ctx.close(); return r; };
       check('pitch: moved by someone else meanwhile; a loss that failed can be asked again; once it is archived no line is left', [await said('Pitch', wr('won', 'failed', { error: 'it has already been moved in Asana' })), (await said('Pitch', wr('pitch-lost', 'failed', { error: 'Asana couldn\'t be reached' })))[1], await said('Archived', wr('pitch-lost', 'done', { done_at: iso(real - 60e3) }))],
         [['It has already been moved in Asana. Nothing changed. Try again', 1], 1, [null, 0]]);
+      /* an open pitch is answered with "How did the pitch go?": no Archive beside it, until its task is gone; one whose task was removed is not called lost */
+      { const x = await see({ prop: pit(), sw: BK }), gone = await see({ prop: pit({ asana: Object.assign({}, A, { gone: iso(real - 60e3) }) }), sw: BK }), rem = await see({ prop: pit({ stage: 'Archived', stage_source: 'Asana', asana: Object.assign({}, A, { gone: iso(real - 60e3) }) }), sw: BK });
+        check('pitch: no Archive on an open one, one when its task is gone, and a removed one says so', [await has(x.page, '#archive'), await has(gone.page, '#archive'), await rem.page.evaluate(() => [...document.querySelectorAll('.pill')].map(e => e.textContent)), x.errors, rem.errors], [0, 1, ['Archived · removed in Asana'], [], []]);
+        await x.ctx.close(); await gone.ctx.close(); await rem.ctx.close(); }
       /* added by mistake, and the way back (0074) */
       const G = Object.assign({}, A, { section: '🪦 Graveyard', status: 'Graveyard' }), arch = (o, a) => pit(Object.assign({ stage: 'Archived', stage_source: 'Asana', milestones: { pitchedOn: { on: '2026-12-01', planned: false } }, asana: Object.assign({}, G, a || {}) }, o || {}));
       t = await see({ prop: pit({ drive_folder: 'x/y' }), sw: BK }); p = t.page; await p.click('#stageAskBtn'); await p.click('[data-stage-move="pitch-mistake"]');
@@ -4791,6 +4795,8 @@ function part(n) {
           const kept = seen(); document.dispatchEvent(new Event('wheel')); scrollTo({ top: 0, behavior: 'instant' }); await late(50); out.push([el.textContent.includes(t), kept, Math.round(scrollY) < 60]); } return out; }), [[true, true, true], [true, true, true]]); await x.ctx.close(); }
     // the Listed date is not one of the form's boxes: the form says where it is changed
     { const x = await see({ prop: { milestones: { listedOn: { on: '2026-09-08' } } } }); await x.page.click('#datesBtn'); check('dates: the form says where the Listed date is changed, when the page shows one', [await x.page.$$eval('#da-listedOn', e => e.length), await text(x.page, '#datesListed')], [0, 'Is the Listed date wrong? Change its Listing Date in Asana.']); await x.ctx.close(); }
+    { const x = await see({ prop: { stage: 'Pitch', milestones: { pitchedOn: { on: '2026-12-15' } } } }); await x.page.click('#datesBtn');
+      check('dates: on a pitch the form says where the pitch date is changed, and has no box for a deal it doesn\'t have yet', [await text(x.page, '#datesPitch'), await x.page.$$eval('#datesForm input[data-key]', e => e.map(i => i.dataset.key))], ['The pitch date: change its Pitch field in Asana.', ['exclusiveOn', 'exclusiveExpiresOn']]); await x.ctx.close(); }
     // an agent can't open Asana's stage from here: told whom to ask; the footer's Ask Matt shows the address as well as opening an email
     { const x = await see({ who: AGENT }); check('stages: an agent is told whom to ask when the deal has moved on', [await text(x.page, '#moveOnAsk'), await has(x.page, '#moveOn')], ['Moved on? Tell Matt or an ops manager.', 0]);
       await x.page.evaluate(() => { const a = document.getElementById('askMatt'); a.addEventListener('click', e => e.preventDefault()); a.click(); });

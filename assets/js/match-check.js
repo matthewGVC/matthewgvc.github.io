@@ -407,6 +407,9 @@
     });
   }
 
+  /* a short mark that changes when a name does and says nothing of it: a line answered for one name comes back for the next */
+  function mark(s) { var n = 5381, t = String(s || ''); for (var i = 0; i < t.length; i++) n = (n * 33 + t.charCodeAt(i)) % 100003; return n; }
+
   /* the "How we name and file" card a job's naming, folder and Drive lines link to (stage 6, decision 37) */
   function cardOf(job, a) {
     var name = (a && a.name) || '', NM = libs().N, MK = libs().M;
@@ -486,9 +489,11 @@
     if (stage && stage !== 'Archived' && stage !== 'Pitch' && !past && a && !graveyard(a) && !libs().G.ellimanOnly(job)) {
       var NM = libs().N;
       var rn = NM && NM.ruleName(a.name, { market: job.market, cityHood: (a.fields || {})['📍 City/Hood'], rental: job.kind === 'rental', devHouse: !!job.dev_project_id });
-      if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: { name: a.name }, fixAt: 'Asana', since: null,
+      // a buyer's or a tenant's task can carry a client's name: the line, which is logged too, says neither it nor what is read in it
+      var theirs = !!a.fields && (!!a.wasTheirs || !MAP.isGvcListing({ fields: a.fields }));
+      if (rn && !rn.sure) out.push({ code: 'M30', key: 'M30', values: theirs ? { h: mark(a.name) } : { name: a.name }, fixAt: 'Asana', since: null,
         who: ['Matt'], toMatt: true, help: cardOf(job, a),
-        text: "Asana's name \"" + a.name + "\" doesn't follow the naming rule (" + rn.why + "). Matt fixes it in Asana." });
+        text: theirs ? "This listing's name in Asana doesn't follow the naming rule. Matt fixes it in Asana." : "Asana's name \"" + a.name + "\" doesn't follow the naming rule (" + rn.why + "). Matt fixes it in Asana." });
     }
     // M44 before the rest: a development's unit with no Asana task can go from Elliman too
     var off = offElliman(job, a, ctx);

@@ -118,9 +118,9 @@ function readName(name, ctx) {
 }
 
 /* ---------------- one place, and two that look like one ---------------- */
-/* a unit as it is compared: Penthouse is PH, House 1 is 1, 1st is 1 */
+/* a unit as it is compared (unitKey), and House 1 is 1, 1st is 1 */
 function unitOf(u) {
-  return A.unitKey(String(u || '').replace(/\bpenthouse\b/ig, 'PH').replace(/^\s*house\s+(?=[a-z0-9]+\s*$)/i, '').replace(/^\s*(\d+)(?:st|nd|rd|th)\s*$/i, '$1'));
+  return A.unitKey(String(u || '').replace(/^\s*house\s+(?=[a-z0-9]+\s*$)/i, '').replace(/^\s*(\d+)(?:st|nd|rd|th)\s*$/i, '$1'));
 }
 function spot(market, address, unit, town) {
   const u = unitOf(unit);

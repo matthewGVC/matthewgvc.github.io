@@ -125,9 +125,9 @@ function fakeDb(T, o) {
   return db;
 }
 
-const baseTables = () => ({ folder_requests: [], properties: [], places: [], buildings: [], changes: [] });
+const baseTables = () => ({ members: [{ user_id: 'u-ops', active: true, role: 'ops', market: 'NYC', markets: ['NYC', 'NJ', 'FL'] }], folder_requests: [], properties: [], places: [], buildings: [], changes: [] });
 let reqN = 0;
-const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
+const request = (T, r) => { const x = Object.assign({ id: 'r' + (++reqN), status: 'waiting', asked_at: '2026-12-11T10:' + String(reqN).padStart(2, '0') + ':00Z', type: 'resale', unit: null, town: null, property_id: null, asked_by: 'u-ops' }, r); if (!x.market) x.market = ((T.properties || []).find(p => p.id === x.property_id) || {}).market || 'NYC'; T.folder_requests.push(x); return x; };
 
 function maker(root, T, o) {
   o = o || {};
@@ -211,7 +211,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     for (const [what, list, req, msg] of cases) {
       const root = drive(list), T = baseTables(), before = tree(root);
       const r = await run(root, T, req);
-      check('blocked: ' + what + ': nothing is made', [r.req.status, msg.test(r.req.message || ''), newOnes(before, tree(root))], ['failed', true, []]);
+      check('blocked: ' + what + ': nothing is made', [r.req.status, msg.test(r.req.message || ''), newOnes(before, tree(root)), /Ask Matt to link/.test(r.req.message || '')], ['failed', true, [], false]);
     }
     // a New York hit blocks a non-NYC request, and says so
     const root = drive([NYB + '/3 Misfiled Lane NJ', NJR + '/Brielle/1 Seed Ln']), T = baseTables(), before = tree(root);
@@ -366,6 +366,10 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const root = drive(), T = baseTables();
     T.properties.push(NJdeal({ market: 'FL', drive_folder: 'GVC - Florida/Resale/Old', folder_state: 'broken', label: '9 Palm Way' }));
     const r = await run(root, T, { market: 'FL', address: '9 Palm Way', property_id: 'p1' });
+    const r4 = drive([FLR + '/9 Palm Way/Photos', 'file:' + FLR + '/9 Palm Way/Notes.txt']), T4 = baseTables();
+    T4.properties.push(NJdeal({ market: 'FL', stage: 'Pitch', label: '9 Palm Way' }));
+    const q4 = await run(r4, T4, { market: 'FL', address: '9 Palm Way', property_id: 'p1' });
+    check('a pitch whose home has a folder with files: it says what to do next', [q4.req.status, q4.req.message], ['failed', 'There\'s already a folder here: ' + FLR + '/9 Palm Way. Nothing was made. Ask Matt to link that folder to this page.']);
     check('a broken deal is linked to the new folder', [r.req.status, T.properties[0].drive_folder, T.properties[0].folder_state, T.changes[0].old_value], ['done', FLR + '/9 Palm Way', 'linked', 'GVC - Florida/Resale/Old']);
   }
   {
@@ -402,8 +406,8 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     const FF = require('../helper/fresh-folder.js');
     // which home a folder or a listing is
     const H = (address, unit, town) => ({ address, unit: unit || '', town: town || '' });
-    const same = [[H('15 East 69th Street', '5A'), H('15 E69', '5A')], [H('19 Colt\'s Gait Ln', '', 'Colts Neck'), H('19 Colts Gait Ln', '', 'Colts Neck')], [H('19 Colt’s Gait Ln'), H('19 Colts Gait Ln')], [H('12 Elm St', '', 'Wall Township'), H('12 Elm Street', '', 'Wall')], [H('1 Test St', 'Apt. 4a'), H('1 Test Street', '4A')]];
-    const differ = [[H('12 Elm Road'), H('12 Elm St')], [H('12 Elm St North'), H('12 Elm St')], [H('12 Elm St', '', 'Wall'), H('12 Elm St', '', 'Brielle')], [H('1 Test St', '4A'), H('1 Test St', '4B')], [H('1 Test St', '4A'), H('1 Test St')], [H('', ''), H('1 Test St')]];
+    const same = [[H('15 East 69th Street', '5A'), H('15 E69', '5A')], [H('19 Colt\'s Gait Ln', '', 'Colts Neck'), H('19 Colts Gait Ln', '', 'Colts Neck')], [H('19 Colt’s Gait Ln'), H('19 Colts Gait Ln')], [H('12 Elm St', '', 'Wall Township'), H('12 Elm Street', '', 'Wall')], [H('1 Test St', 'Apt. 4a'), H('1 Test Street', '4A')], [H('1 Test St', 'Penthouse A'), H('1 Test St', 'PHA')], [H('1 Test St', 'PH - A'), H('1 Test St', 'PHA')], [H('1 Test St', 'Townhouse'), H('1 Test St', 'TH')], [H('1 Test St', 'Suite 4'), H('1 Test St', '#4')]];
+    const differ = [[H('12 Elm Road'), H('12 Elm St')], [H('12 Elm St North'), H('12 Elm St')], [H('12 Elm St', '', 'Wall'), H('12 Elm St', '', 'Brielle')], [H('1 Test St', '4A'), H('1 Test St', '4B')], [H('1 Test St', 'Penthouse A'), H('1 Test St', 'PHB')], [H('1 Test St', 'Penthouse'), H('1 Test St', 'PHA')], [H('1 Test St', '4A'), H('1 Test St')], [H('', ''), H('1 Test St')]];
     check('sameHome: another spelling, either apostrophe, "Township" and "Apt." are the same home', same.map(p => FF.sameHome(p[0], p[1])), same.map(() => true));
     check('sameHome: another street type, street, town or unit is not', differ.map(p => FF.sameHome(p[0], p[1])), differ.map(() => false));
     check('folderHome: each market\'s way, less a last year folder', [FF.folderHome('NYC', NYB + '/15 East 69th Street/5A/2026 listing'), FF.folderHome('NYC', NYB + '/15 E69'), FF.folderHome('NJ', NJR + '/Wall/12 Elm St'), FF.folderHome('NJ', NJRENT + '/12 Elm St, Wall NJ'), FF.folderHome('FL', FLR + '/9 Palm Way - 2B/2025 Sale'),
@@ -564,7 +568,10 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('stopped between the link and its log lines: left working, with what is needed on the request', [r.req.status, r.p.drive_folder, T.changes.length, r.req.result.partial, r.req.result.was, r.req.result.from, r.req.result.base], ['working', FRESH, 0, true, HOME, HOME, HOME]);
       T.properties[0].stage = 'Live'; Object.assign(r.req, { status: 'waiting' });
       const again = maker(r.root, T, NOW); await again.m.runOne();
+      const kept2 = T.changes.slice();
       check('taken back: the lines are put in and it is done, though the listing has left Prep; nothing is linked or made again', [r.req.status, T.changes.map(c => [c.field, c.new_value]), again.db.calls.filter(c => c[1] === 'properties').length], ['done', [['drive_folder', FRESH], ['photo_order', { hero: null, order: [] }]], 0]);
+      { const mem = T.members, n = T.changes.length; T.members = []; T.changes.length = 0; Object.assign(r.req, { status: 'waiting', result: { partial: true, path: FRESH, url: url(FRESH), from: HOME, was: HOME, base: HOME } }); await again.m.runOne();
+        check('who asked: a listing on its new folder already is finished, though whoever asked has left', [r.req.status, T.changes.length > 0], ['done', true]); if (mem) T.members = mem; else delete T.members; if (T.changes.length !== n) { T.changes.length = 0; for (const c of kept2) T.changes.push(c); } }
       Object.assign(r.req, { status: 'waiting', result: { partial: true, path: FRESH, url: url(FRESH), from: HOME, was: HOME, base: HOME, picks: { hero: 'Photos/2 Edits/a.jpg', order: [] } } }); await again.m.runOne();
       check('taken back once more: no line is written twice', T.changes.length, 2);
       {
@@ -971,7 +978,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const prior = x => Object.assign({ id: 'old1', market: 'NYC', address: '1 Test St', unit: '4A', type: 'resale', status: 'failed', step: 'task', task_gid: 'gold', start_listing: true, asked_at: '2026-12-10T10:00:00Z' }, x || {});
       const T = tables(), fake = asanaFake({ tasks: { gold: { gid: 'gold', custom_fields: [] } } }); T.folder_requests.push(prior());
       const r = await go(REQ(), T, fake);
-      check('adopt: an earlier request\'s task is taken (never a second one): the task is saved on this row, then folder, sync, link, done', [r.req.status, r.req.task_gid, fake.posts().length, r.req.listing_id], ['done', 'gold', 0, 'new-gold']);
+      check('adopt: an earlier request\'s task is taken (never a second one): the task is saved on this row, then folder, sync, link, done', [r.req.status, r.req.task_gid, fake.posts().length, r.req.listing_id, r.req.result.usedTask], ['done', 'gold', 0, 'new-gold', true]);
       const T2 = tables(), f2 = asanaFake({ tasks: { gold: { gid: 'gold', custom_fields: [] } } }); T2.folder_requests.push(prior({ status: 'done', step: 'listing' }));
       T2.properties.push({ id: 'oldp', market: 'NYC', asana_gid: 'gold', place_id: 'pl-old', side: 'list', stage: 'Sold', kind: 'sale', address: '1 Test St', unit: '4A', city: null, drive_folder: null });
       const r2 = await go(REQ(), T2, f2);
@@ -1035,7 +1042,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       const ct = x => Object.assign({ gid: 'ct1', name: '1 Test St - 4A', section: 'Active', fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' }, modified_at: '2026-12-19T10:00:00Z', property_id: null, ignored: false, kind: 'listing', project_gid: 'PRJ-NYC' }, x || {});
       const T = tables(), fake = asanaFake(); T.asana_tasks.push(ct());
       const r = await go(REQ(), T, fake);
-      check('cache: a live task at this address and unit that is no listing yet is adopted (not read again from Asana, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, fake.taskReads().length], ['done', 'ct1', 0, 0]);
+      check('cache: a live task at this address and unit that is no listing yet is adopted (not read again from Asana, not made again)', [r.req.status, r.req.task_gid, fake.posts().length, fake.taskReads().length, r.req.result.usedTask], ['done', 'ct1', 0, 0, true]);
       for (const [what, x] of [['a closed-stage task', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Sold', 'Sale/Rent': 'For Sale' }, section: 'Sold' }], ['a buy-side task', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'Active', 'Sale/Rent': 'For Sale' } }],
         ['a rental task for a sale', { name: '1 Test St - 4A (Rental)' }], ['a task another listing already holds', { property_id: 'p9' }], ['a task of another unit', { name: '1 Test St - 9Z' }], ['a task with no sale or rent', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'Active' } }], ['a task in another project', { project_gid: 'PRJ-NJ' }], ['a task marked as a duplicate', { name: '1 Test St - 4A, [Duplicate]' }]]) {
         const T2 = tables(), f2 = asanaFake(); T2.asana_tasks.push(ct(x));
@@ -1289,7 +1296,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
       check('finishTasks: a listing there but no kept path: the request is put back to waiting with its task, to make the folder', [T4.folder_requests[0].status, T4.folder_requests[0].task_gid], ['waiting', 'gA']);
       // reclaim never takes back a listing waiting at task, however old; any other long-working request is taken back
       const T5 = tables(), w5 = MAKER(drive(), T5, asanaFake(), { maker: at('12:00') });
-      T5.folder_requests.push(base({ id: 'old-task' }), base({ id: 'old-folder', step: 'folder', task_gid: null, address: '9 Other St', started_at: '2026-12-20T09:00:00Z', asked_at: '2026-12-20T08:59:00Z' }));
+      T5.folder_requests.push(base({ id: 'old-task' }), base({ id: 'old-folder', asked_by: 'u-ops', step: 'folder', task_gid: null, address: '9 Other St', started_at: '2026-12-20T09:00:00Z', asked_at: '2026-12-20T08:59:00Z' }));
       await w5.m.runAll();
       check('reclaim: a listing at task is not taken back, however old; a long-working one at another step is taken back and worked', [T5.folder_requests.find(x => x.id === 'old-task').status, T5.folder_requests.find(x => x.id === 'old-folder').status], ['working', 'done']);
     }
@@ -1372,7 +1379,7 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     /* runAll takes back a request left working for more than 10 minutes (a helper that stopped mid-way), and leaves a fresh one alone */
     {
       const T5 = baseTables(), root5 = drive(), t0 = new Date('2026-12-12T12:00:00Z');
-      T5.folder_requests.push({ id: 'old', status: 'working', started_at: '2026-12-12T11:40:00Z', asked_at: '2026-12-12T11:39:00Z', market: 'FL', type: 'resale', address: '8 Late Dr', unit: null, town: null, property_id: null });
+      T5.folder_requests.push({ id: 'old', status: 'working', asked_by: 'u-ops', started_at: '2026-12-12T11:40:00Z', asked_at: '2026-12-12T11:39:00Z', market: 'FL', type: 'resale', address: '8 Late Dr', unit: null, town: null, property_id: null });
       T5.folder_requests.push({ id: 'fresh', status: 'working', started_at: '2026-12-12T11:55:00Z', asked_at: '2026-12-12T11:54:00Z', market: 'FL', type: 'resale', address: '9 Busy Dr', unit: null, town: null, property_id: null });
       const w5 = maker(root5, T5, { now: () => t0 });
       guard.on = true; const r5 = await w5.m.runAll(); guard.on = false;
@@ -1416,6 +1423,25 @@ const STARTER = ['Floorplan/', 'Photos/', 'Photos/1 Raw/'];
     check('scan.js loaded first: the shared reads are functions', a.stdout.trim(), 'function,function,function,function');
     check('folder-make.js loaded first: the same', b.stdout.trim(), 'function,function,function,function');
     check('folder-make.js never pulls in scan.js or the AI', cp.spawnSync(process.execPath, ['-e', "require('./helper/folder-make.js');console.log(Object.keys(require.cache).some(k=>/helper[\\\\/](scan|folder-ai)\\.js$/.test(k)))"], { cwd: path.join(__dirname, '..'), encoding: 'utf8' }).stdout.trim(), 'false');
+  }
+
+  // whoever asked has to be on the team, in that market, when it is made and not only when it was pressed
+  {
+    const was = { active: true, role: 'ops', market: 'NYC', markets: ['NYC'] }, out = [];
+    for (const [who, asker] of [[was], [{ active: false }], [{ role: 'agent' }], [{ markets: ['NJ'] }], [{ markets: [], market: 'NYC' }], [{ role: 'admin', markets: null, market: null }], [{ role: 'helper', markets: null, market: null }], [was, null]]) {
+      const T = baseTables(), root = drive(), before = tree(root); T.members = [Object.assign({ user_id: 'u-ops' }, was, who)];
+      const r = request(T, { market: 'NYC', address: '1 Test St', unit: '4A', asked_by: asker === undefined ? 'u-ops' : asker }); await maker(root, T).m.runOne();
+      out.push([r.status, newOnes(before, tree(root)).length > 0, r.status === 'failed' ? r.message : null]);
+    }
+    const OK = ['done', true, null], NO = ['failed', false, 'Whoever asked for this can\'t start jobs in this market now, so it was stopped.'];
+    check('who asked: off the team, in another role or another market by now: nothing is made and the page says why', out, [OK, NO, NO, NO, OK, OK, OK, NO]);
+    const T = baseTables(), root = drive(), before = tree(root), r = request(T, { market: 'NYC', address: '1 Test St', unit: '4A' }); delete T.members;
+    const w = maker(root, T), sel = w.db.select; w.db.select = async (t, ...x) => { if (t === 'members') throw new Error('away'); return sel.call(w.db, t, ...x); };
+    await w.m.runOne();
+    const first = [r.status, r.message || null, r.started_at || null, newOnes(before, tree(root)).length]; w.db.select = sel; T.members = [Object.assign({ user_id: 'u-ops' }, was)]; await w.m.runOne();
+    check('who asked: the team can\'t be read: nothing is made and it waits, and the next look does it', [first, r.status], [['waiting', null, null, 0], 'done']);
+    const T2 = baseTables(), r2 = request(T2, { market: 'NYC', address: '1 Test St', unit: '4A', start_listing: true, step: 'folder' }); T2.members = []; await maker(drive(), T2).m.runOne();
+    check('who asked: a start stopped once its folder was made says so', [r2.status, r2.message], ['failed', 'Whoever asked for this can\'t start jobs in this market now, so it was stopped. Its folder was made. No Asana task was.']);
   }
 
   if (failures.length) { console.log(pass + ' passed, ' + failures.length + ' failed\n'); failures.forEach(f => console.log('  FAIL ' + f)); process.exit(1); }

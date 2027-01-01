@@ -137,7 +137,7 @@
      The request outlives the page (keepalive); only a sign-in whose hour has run out, by the server's clock, needs the page to stay, as it is renewed first */
   var unended = [], LEFT = 'gvc.signin.left', LEFT_MAX = 10;
   function idOf(s) { return String(claims(s).session_id || ''); }
-  function left() { try { var l = JSON.parse(global.localStorage.getItem(LEFT) || '[]'); return Array.isArray(l) ? l.filter(function (x) { return /^[0-9a-f-]{36}$/i.test(x); }) : []; } catch (e) { return []; } }
+  function left() { try { var l = JSON.parse(global.localStorage.getItem(LEFT) || '[]'); return Array.isArray(l) ? l.filter(function (x) { return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(x); }) : []; } catch (e) { return []; } }
   function keepLeft(id, on) {
     if (!id) return;
     var l = left().filter(function (x) { return x !== id; }); if (on) l.push(id);

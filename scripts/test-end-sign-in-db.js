@@ -20,6 +20,8 @@ const check = (n, got, want) => { if (JSON.stringify(got) === JSON.stringify(wan
     check(who + ': the answer is the same when there was none', [was, await end(who, A)], [[{ r: '' }], [{ r: '' }]]);
   }
   await fill(); await end('anon', null); check('no id: nothing ends', (await left())[0], [A, B]);
+  check('a malformed or empty id: refused, and nothing ends', [(await Promise.all(['x', ' ', '-'.repeat(36), A + '0', "x'' or true --"].map(x => end('anon', x)))).every(r => /invalid input syntax/.test(r)), /invalid input syntax/.test(await as('anon', "select public.end_sign_in('')")), (await left())[0]], [true, true, [A, B]]);
+  check('it touches the one table: a single delete, by that id, and the leave to call it', SQL.replace(/--.*/g, '').match(/\b(delete from|insert into|update|select|truncate|execute)\b[^;]*;/gi).map(x => x.replace(/\s+/g, ' ').trim()), ['delete from auth.sessions where id = p_session;', 'execute on function public.end_sign_in(uuid) to anon, authenticated;']);
   check('nobody reads or ends them any other way', [await as('anon', 'select id from auth.sessions'), await as('authenticated', 'delete from auth.sessions')].map(x => /denied/.test(x)), [true, true]);
   check('it runs with no search path of the caller\'s', (await db.query("select prosecdef d, proconfig c from pg_proc where proname = 'end_sign_in'")).rows, [{ d: true, c: ['search_path=""'] }]);
   await db.exec(UNDO); await db.exec(UNDO); check('undone, twice', /does not exist/.test(await end('anon', A)), true);

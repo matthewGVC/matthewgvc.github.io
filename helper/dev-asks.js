@@ -26,7 +26,7 @@
 const fs = require('fs'), path = require('path');
 const D = require('../assets/js/dev-asks.js');
 const MAP = require('../assets/js/asana-map.js');
-const { readCount, writeCount } = require('./asana-write.js');
+const ASANA = require('./asana-write.js'), { readCount, writeCount, lastLook } = ASANA;
 const NT = require('./notices.js'), OV = require('./dev-overview.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
 const MK = require('../assets/js/markets.js'), DA = require('../assets/js/dev-addresses.js');
@@ -57,8 +57,7 @@ function createWriter(o) {
   let running = null, again = false, said = null, saidAt = -Infinity;
   // each ask is one person's press, counted whole before its first write (notices.js); the asks are worked one after another
   let asking = null;
-  let before = null;   // the last look of the write being sent: after the count, right before it goes
-  const tells = async (req, read) => { await asking(req, read); if (before) await before(); }, call = NT.telling(o.call, tells), post = NT.telling(o.post, tells);
+  const tells = (req, read) => asking(req, read), call = NT.telling(o.call, tells), post = NT.telling(o.post, tells);
 
   const isOff = () => fs.existsSync(path.join(o.home, OFF_FILE));
   const word = () => (isOff() ? 'off' : D.switchWord(on));
@@ -75,19 +74,15 @@ function createWriter(o) {
   const done = (a, result) => finish(a, { status: 'done', error: null, result: result || null });
   const failed = (a, say, result) => finish(a, { status: 'failed', error: say, result: result || (a.result && a.result.was ? { was: a.result.was } : null) });
 
-  /* a write with its last look: `look` throws when Asana isn't as it was read, and then nothing is sent. It is asked before the first try and before each one after "too busy" */
-  async function write(f, method, at, body, look) {
-    before = look;
-    try { return await f(method, at, body, undefined, async () => { try { await look(); } catch (e) { e.notSent = true; throw e; } }); }
-    finally { before = null; }
-  }
+  /* a write with its last look (asana-write.js lastLook, the one every writer uses): `look` throws when Asana isn't as it was read, and then nothing is sent */
+  const write = async (f, method, at, body, look) => (await lastLook(f, method, at, body, async () => { await look(); })).data;
   /* why nothing was sent, in words the page knows */
   const whyUnsent = e => (e.say ? e : stop(refused(e) ? whyRefused(e) : D.MANY.test(e.said + D.NOTHING) ? e.said + D.NOTHING : e.said ? S.unsent : S.away));
 
-  /* whoever asked may still ask: on the team today, with a role and a market that may (0073 asks the same when it is pressed) */
-  async function stillMay(a) {   // the same rule as the database's may_start_dev: no markets of their own means their one market
-    let m; try { m = await db.select('members', { name: a.asked_by, active: true }, 'role,market,markets'); } catch (e) { throw stop(S.away); }
-    if (!(m || []).some(x => x.role === 'owner' || x.role === 'admin' || (x.role === 'ops' && ((x.markets || []).length ? x.markets : [x.market]).indexOf(a.market) !== -1))) throw stop(S.person);
+  /* whoever asked may still ask: on the team today, with a role and a market that may (0073 asks the same when it is pressed; asana-write.js has the one rule) */
+  async function stillMay(a) {
+    let ok; try { ok = await ASANA.stillMay(db, { name: a.asked_by }, a.market); } catch (e) { throw stop(S.away); }
+    if (!ok) throw stop(S.person);
   }
 
   /* the one write: who asked, the count, then the stamp, then the request. A refusal gives the count back and stops; no answer comes back as null */

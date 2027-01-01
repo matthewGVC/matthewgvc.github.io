@@ -78,7 +78,7 @@ function fakeDb(tables) {
 function strict(A) {
   A.fans = 1;
   const read = async p => (/dependents/.test(p) ? [] : { followers: Array.from({ length: A.fans }, (_, i) => ({ gid: 'f' + i })) });
-  const wrap = f => { const made = t => { const c = async (m, at, body) => { if (m !== 'GET') { if (!t) { unlabelled.push(at); throw new Error('unlabelled write'); } try { await t({ method: m, path: at, body }, async p => { const r = await read(p); if (A.counted) { const f = A.counted; A.counted = null; f(); } return r; }); } catch (e) { e.notSent = true; throw e; } } return f(m, at, body); }; c.telling = made; return c; }; return made(); };
+  const wrap = f => { const made = t => { const c = async (m, at, body, until, again) => { if (m !== 'GET') { if (!t) { unlabelled.push(at); throw new Error('unlabelled write'); } try { await t({ method: m, path: at, body }, async p => { const r = await read(p); if (A.counted) { const f = A.counted; A.counted = null; f(); } return r; }); } catch (e) { e.notSent = true; throw e; } if (again && again.first) await again(); } return f(m, at, body); }; c.telling = made; return c; }; return made(); };
   A.call = wrap(A.call); A.post = wrap(A.post);
 }
 const unlabelled = [];
@@ -184,13 +184,14 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [{ value: V, seen: SEEN }] }); s.A.counted = () => { s.A.down = true; }; await s.w.run(); check('the last look gets no answer: nothing sent, and it says so', [s.A.sent, s.row().error, count(s, 'dates')], [[], D.SAY.away, 0]);
 
   /* the real caller, and Asana's "too busy": looked at again before the same write goes a second time */
-  { const W = require('../helper/asana-write.js'), busy = async change => {
+  { const W = require('../helper/asana-write.js'), busy = async (change, early) => {
       const t = { gid: 'a', name: 'Framing', completed: false, start_on: null, due_on: '2027-01-05', due_at: null, num_subtasks: 0, parent: null, resource_subtype: 'default_task', followers: [{ gid: 'f' }], memberships: [{ project: { gid: 'P' } }] }, puts = [];
-      const fetch = async (u, q) => { const ok = d => ({ ok: true, status: 200, json: async () => ({ data: d }) }); if (q.method === 'GET') return ok(/dependents/.test(u) ? [] : t); puts.push(JSON.parse(q.body).data); if (puts.length === 1) { change(t); return { ok: false, status: 429, headers: { get: () => '0' } }; } Object.assign(t, puts[puts.length - 1]); return ok(t); };
+      const fetch = async (u, q) => { const ok = d => ({ ok: true, status: 200, json: async () => ({ data: d }) }); if (q.method === 'GET') { if (early && /dependents/.test(u)) early(t); return ok(/dependents/.test(u) ? [] : t); } puts.push(JSON.parse(q.body).data); if (puts.length === 1) { change(t); return { ok: false, status: 429, headers: { get: () => '0' } }; } Object.assign(t, puts[puts.length - 1]); return ok(t); };
       const s = set({ asks: [{ value: V, seen: SEEN }] }), call = W.asanaCall({ token: 'x', fetch, sleep: async () => {} });
       await createWriter({ db: s.db, call, post: call, list: s.A.list, home: s.home, on: ALL, now: () => new Date(NOW), sleep: async () => {}, log: () => {} }).run(); return [puts.length, s.row().status, s.row().error || null, t.due_on, count(s, 'dates')]; };
     check('too busy, then free: sent again and saved', await busy(() => {}), [2, 'done', null, '2027-02-05', 1]);
-    check('too busy, and a teammate moved it meanwhile: theirs stays', await busy(t => { t.due_on = '2027-01-20'; }), [1, 'failed', D.SAY.changed, '2027-01-20', 0]); }
+    check('too busy, and a teammate moved it meanwhile: theirs stays', await busy(t => { t.due_on = '2027-01-20'; }), [1, 'failed', D.SAY.changed, '2027-01-20', 0]);
+    check('the real caller: a teammate moves it while who it could tell is counted: nothing is sent', await busy(() => {}, t => { t.due_on = '2027-01-20'; }), [0, 'failed', D.SAY.changed, '2027-01-20', 0]); }
 
   /* a new step */
   const N = { kind: 'step', task_gid: null, label: 'Order tile', value: { name: 'Order tile', parentGid: 'ph', due: '2027-02-05' } }, NS = { kind: 'step', task_gid: null, label: 'Punch list', value: { name: 'Punch list', section: '3. Construction' } };

@@ -30,6 +30,10 @@ check('different number', A.same('1050 PARK AVE', '1050 FIFTH AVE'), false);
 check('St is not Ave', A.same('1 WASHINGTON ST', '1 WASHINGTON AVE'), false);
 check('Rd is not Ln', A.same('12 OAK RD', '12 Oak Ln'), false);
 check('Park without Ave',A.same('1050 PARK AVE', '1050 Park'), true);
+check('a street number spelled out past Tenth', [['999 Eleventh Avenue', '999 11th Ave'], ['999 East Twelfth Street', '999 E12'], ['999 East Fifty-Seventh Street - 3G', '999 E57 - 3G'], ['999 East Fifty Seventh St', '999 E57'], ['999 W Seventy\u2013First St', '999 W71'], ['999 W Twentieth St', '999 W20']].map(x => A.same(x[0], x[1])), [true, true, true, true, true, true]);
+check('Avenue of the Americas is Sixth Avenue', [A.same('999 Avenue of the Americas', '999 Sixth Ave'), A.same('999 Ave. of the Americas, 4A', '999 6th Ave - 4A'), A.same('999 Avenue of the Americas', '999 W6')], [true, true, false]);
+check('So at the end is South', [A.same('999 Central Park So', '999 CPS'), A.same('999 Park Ave So', '999 PAS')], [true, true]);
+check('...and nothing else becomes a number, or another street', [A.normalize('99 Twenty Oaks Ln'), A.same('999 Eleventh Avenue', '999 E11'), A.same('999 East Fifty-Seventh Street', '999 W57'), A.same('999 W Fiftieth St', '999 W15')], ['99 twenty oaks lane', false, false, false]);
 check('Fifth without Ave', A.same('1270 FIFTH AVE', '1270 Fifth'), true);
 check('Avenue dropped only as a suffix', A.same('929 PARK AVE', '929 WEA'), false);
 check('unit 6 Floor', A.unitKey('6 Floor'), '6');
@@ -37,6 +41,14 @@ check('unit 6th Floor', A.unitKey('6th Floor'), '6');
 check('unit 10th Floor', A.unitKey('10th Floor'), '10');
 check('unit 6FL',A.unitKey('6FL'), '6');
 check('unit #10', A.unitKey('#10'), '10');
+[['PHA', ['PHA', 'pha', 'PH A', 'PH-A', 'PH - A', 'PH \u2013 A', 'Ph. A', '#PHA', '# PH A', 'Apt PHA', 'Unit PH-A', 'Apt. PH A', 'Penthouse A', 'PENTHOUSE-A', 'Penthouse - A', 'Pent House A', 'Apt Penthouse A', 'Residence PHA', 'PHA Rental']],
+  ['PH', ['PH', 'Penthouse', 'penthouse', 'Apt PH', '#PH']], ['TH', ['TH', 'Townhouse', 'Town House', 'town-house', 'Unit TH']], ['THB', ['TH-B', 'TH B', 'Townhouse B', 'TH - B']], ['PH2', ['PH2', 'PH 2', 'Penthouse 2']],
+  ['4A', ['4A', '4 A', '4-A', '4 - A', '#4A', '# 4 A', 'Apt 4A', 'Apt. 4-A', 'Unit 4A', 'Suite 4A', 'Ste. 4A', 'Apartment 4 A', 'Apt #4A', 'No. 4A', '4a', 'Apt 4A - Lawson']]
+].forEach(([want, all]) => check('one unit, however it is written: ' + want, all.map(u => A.unitKey(u)), all.map(() => want)));
+check('a dash in the unit: the task\'s name and the unit by itself read alike', ['PH - A', 'TH - 1', '4 - A', 'Penthouse - A', 'PH - A - Lawson', 'PH - Lee', '# PH A', 'Apt PHA', 'Unit B', '#PHA', 'PH \u2013 A'].map(u => A.unitKey(A.splitName('99 W13 - ' + u.replace('\u2013', '-')).unit) === A.unitKey(u)), Array(11).fill(true));
+check('and a stored one still matches its own task', A.splitName('99 W13 - PH - A, New York'), { street: '99 W13', unit: 'PH A', town: 'New York', house: '' });
+check('a name after the dash is never part of a penthouse\'s letter', ['PH - Lee', 'PH - Li', 'PH A - Lee', '4A - Li'].map(u => A.unitKey(u)), ['PH', 'PH', 'PHA', '4A']);
+check('and these stay apart', ['PHB', 'PH', 'TH', 'A', '4', '14A', 'Tower 15'].map(u => A.unitKey(u)), ['PHB', 'PH', 'TH', 'A', '4', '14A', 'TOWER15']);
 check('floor folder', A.matchFolder('347 W BROADWAY', '6', [{ name: '6 Floor', path: 'x/6 Floor' }]).path, 'x/6 Floor');
 check('normalize',A.normalize('347 W BROADWAY'), '347 west broadway');
 

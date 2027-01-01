@@ -4726,7 +4726,7 @@ function part(n) {
     for (const [what, w0] of [['failed', { status: 'failed', error: FX.SAY.busy }], ['waited too long', { status: 'waiting', asked_at: iso(real - 11 * 60e3) }]]) {
       t = await see({ writes: [wr(w0.status, { exclusiveExpiresOn: { from: '2026-05-05', to: '2027-03-01' } }, w0)], days: { exclusiveExpiresOn: '2027-09-30' } }); p = t.page;
       await p.click('#datesAct'); await p.waitForSelector('#datesSheet[open]');
-      check('dates: ' + what + ': the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length], ['2027-09-30', 'You asked for 1 Mar 2027. Use it', 0]);
+      check('dates: ' + what + ': the form with Asana\'s date and theirs, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length], ['2027-09-30', 'You asked for Mar 1, 2027. Use it', 0]);
       await p.click('[data-use-date]'); await p.click('#datesSave'); await p.waitForFunction(() => /Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
       check('dates: ...saved again from there, over what the form showed', t.fixes, [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: '2027-09-30', to: '2027-03-01' } } }]);
       await t.ctx.close();
@@ -4743,14 +4743,14 @@ function part(n) {
     /* Asana had something newer */
     const NEWER = wr('failed', END, { error: FX.SAY.changed, seen: { exclusiveExpiresOn: '2027-03-14' } });
     t = await see({ writes: [NEWER] }); p = t.page;
-    check('dates: newer in Asana', await text(p, '#datesLine'), 'Not saved. Asana already says 14 Mar 2027 for Exclusive ends. Look again');
+    check('dates: newer in Asana', await text(p, '#datesLine'), 'Not saved. Asana already says Mar 14, 2027 for Exclusive ends. Look again');
     await shot(p, 'dates-1280-newer');
     await p.click('#datesAct');
     check('dates: Look again waits first: the form stays shut', [await text(p, '#datesLine'), await isOpen(p)], ['Reading Asana\'s new date…', false]);
     t.T.properties[0].asana = Object.assign({}, t.T.properties[0].asana, { fields: fieldsOf(Object.assign({}, DAY, { exclusiveExpiresOn: '2027-03-14' })) });
     await p.waitForFunction(() => { const d = document.getElementById('datesSheet'); return d && d.open; });
     check('dates: then it opens with Asana\'s date and the person\'s own beside it, nothing sent', [await p.$eval('#da-exclusiveExpiresOn', i => i.value), await p.$eval('#da-exclusiveExpiresOn', i => i.closest('.da-f').querySelector('small').textContent), t.fixes.length],
-      ['2027-03-14', 'You asked for 1 Sep 2027. Use it', 0]);
+      ['2027-03-14', 'You asked for Sep 1, 2027. Use it', 0]);
     await shot(p, 'dates-1280-lookagain');
     await p.click('[data-use-date]'); await p.click('#datesSave'); await p.waitForFunction(() => /Saving/.test((document.getElementById('datesLine') || {}).textContent || ''));
     check('dates: their own date, against Asana\'s newer one', t.fixes, [{ p_id: 'p1', p_set: { exclusiveExpiresOn: { from: '2027-03-14', to: '2027-09-01' } } }]);
@@ -4768,7 +4768,7 @@ function part(n) {
       await y.page.click('#datesCancel'); await y.page.click('#datesBtn');
       check('dates: ...and is shut again after Cancel', await open(y), false); await y.ctx.close();
       let x = await see({ writes: [wr('failed', { boardApprovedOn: { from: null, to: '2027-03-01' } }, { error: FX.SAY.busy })] }); await x.page.click('#datesAct'); await x.page.waitForSelector('#datesSheet[open]');
-      check('dates: "More dates" opens by itself for a date in it that was asked for', [await open(x), await x.page.$eval('#da-boardApprovedOn', i => i.closest('.da-f').querySelector('small').textContent)], [true, 'You asked for 1 Mar 2027. Use it']); await x.ctx.close();
+      check('dates: "More dates" opens by itself for a date in it that was asked for', [await open(x), await x.page.$eval('#da-boardApprovedOn', i => i.closest('.da-f').querySelector('small').textContent)], [true, 'You asked for Mar 1, 2027. Use it']); await x.ctx.close();
       x = await see({ writes: [wr('done', { closedOn: { from: '2026-11-30', to: null } })] }); await x.page.click('#datesBtn');
       check('dates: ...and for one just cleared', await open(x), true); await x.ctx.close();
       x = await see(); await x.page.click('#datesBtn'); await x.page.click('#datesMore summary'); await x.page.fill('#da-estListingOn', '2027-03-01'); await x.page.click('#datesMore summary');
@@ -4783,7 +4783,7 @@ function part(n) {
     t = await see({ days: {}, asana: { fields: fieldsOf({}), kept: { dates: { ccOn: '2027-02-02' } } } }); p = t.page;
     check('dates: none yet: Add the dates', await text(p, '#datesBtn'), 'Add the dates');
     await p.click('#datesBtn');
-    check('dates: a date kept from an earlier task is a hint and the box is empty', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('[data-for="ccOn"]', b => b.parentElement.textContent)], ['', 'An earlier task had 2 Feb 2027. Use it']);
+    check('dates: a date kept from an earlier task is a hint and the box is empty', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('[data-for="ccOn"]', b => b.parentElement.textContent)], ['', 'An earlier task had Feb 2, 2027. Use it']);
     await p.click('#datesMore summary'); await p.click('[data-for="ccOn"]');
     check('dates: Use it fills the box and Save comes on', [await p.$eval('#da-ccOn', i => i.value), await p.$eval('#datesSave', b => b.disabled)], ['2027-02-02', false]);
     await t.ctx.close();

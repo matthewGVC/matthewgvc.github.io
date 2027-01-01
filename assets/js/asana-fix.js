@@ -107,7 +107,6 @@
   var FIRST_BOXES = { 'Pitch': ['pitchedOn', 'estListingOn'], 'Prep': ['exclusiveOn', 'exclusiveExpiresOn', 'estListingOn'],
     'Live': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'acceptedOfferOn'], 'Off market': ['exclusiveOn', 'exclusiveExpiresOn', 'listedOn', 'closedOn'] };
   var BEFORE_LISTED = ['Pitch', 'Prep'];
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function has(k) { return own(T, k); }
@@ -122,10 +121,10 @@
     var main = all.filter(function (k) { return !!held[k] || first.indexOf(k) !== -1; }), more = all.filter(function (k) { return main.indexOf(k) === -1; });
     return main.length ? { main: main, more: more } : { main: more, more: [] };
   }
-  /* "14 Mar 2027", as the date list on a listing's page writes it */
-  function words(d) { var x = String(d).slice(0, 10).split('-'); return +x[2] + ' ' + MON[+x[1] - 1] + ' ' + x[0]; }
+  /* "Mar 14, 2027", for reading only: what goes to Asana or is compared with it is the day itself, '2027-03-14' */
+  function words(d) { return WORDS.date(d, { year: true }); }
   /* the same without its year, when that is this year */
-  function day(d, today) { var w = words(d); return today && String(d).slice(0, 4) === String(today).slice(0, 4) ? w.replace(/ \d{4}$/, '') : w; }
+  function day(d, today) { return WORDS.date(d, { year: !today || String(d).slice(0, 4) !== String(today).slice(0, 4) }); }
   /* New York's day, whatever clock the page runs on */
   function nyDay(ms) { return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms)); }
   /* the one question before a date is cleared */

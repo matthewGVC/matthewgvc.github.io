@@ -1136,7 +1136,7 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
       check('...and no steps are counted for another date, or for a Listed date that is not changed', [await most(50, 'NJ', null, END('2026-12-20', NEW)), await most(50, 'NJ', null, Object.assign(END('2026-12-20', NEW), L('2026-12-01', '2026-12-01')))], [OK, OK]);
       check('...the page says it in the words the other writes use', FX.failedText(over(51)[1]), 'Asana could not be updated: that would tell 51 people at once, and the limit is 50.');
       const x = fake({ held: { listedOn: '2026-12-01' } }), y = await go(x, [fr(L('2026-12-01', '2027-03-01'))]);
-      check('a Listed date may be a day ahead: written to Listing Date, alone, with its note', [y.row.status, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)], ['done', [{ 'g-listedOn': { date: '2027-03-01' } }], ['Listed changed from 1 Dec 2026 to 1 Mar 2027, in Asana']]);
+      check('a Listed date may be a day ahead: written to Listing Date, alone, with its note', [y.row.status, x.bodies.map(b => b.data.custom_fields), y.d.notes.map(n => n.note)], ['done', [{ 'g-listedOn': { date: '2027-03-01' } }], ['Listed changed from Dec 1, 2026 to Mar 1, 2027, in Asana']]);
       const z = fake({ held: { listedOn: '2026-12-01' } }), q = await go(z, [fr(L('2026-12-01', null))]);
       check('a Listed date is never cleared, whatever a row says', [q.row.status, z.bodies], ['failed', []]);
       const d = mkDb([fr(L(null, '2026-12-10'))]), sel = d.select; d.select = async (t, m, c, o) => { if (t === 'properties') throw new Error('database away'); return sel(t, m, c, o); };

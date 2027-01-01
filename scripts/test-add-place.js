@@ -45,7 +45,7 @@ async function open(browser, opts) {
     if (table === 'sync_state' && /start-listing/.test(u.search)) return json(r, 200, opts.sw ? [{ kind: 'start-listing', ok: opts.sw.ok !== false, detail: opts.sw.detail, checked_at: opts.sw.at || new Date().toISOString() }].concat(opts.pitch ? [{ kind: 'start-pitch', ok: true, detail: opts.pitch, checked_at: new Date().toISOString() }] : []) : []);
     if (table === 'sync_state' && /stage-write/.test(u.search)) return json(r, 200, (opts.back || ['stage-write']).map(k => ({ kind: k, ok: true, detail: 'on+back', checked_at: new Date().toISOString() })));
     if (table === 'buildings' && /select=id,label,market/.test(u.search)) return json(r, 200, opts.buildings || []);
-    if (table === 'dev_projects') return json(r, 200, opts.devs || []);
+    if (table === 'dev_projects') return json(r, 200, (opts.devs || []).filter(d => !/status=eq\.active/.test(u.search) || (d.status || 'active') === 'active'));
     if (table === 'places' && /select=address,town,market/.test(u.search)) return json(r, 200, opts.places || []);
     if (table === 'properties' && /asana_gid,core/.test(decodeURIComponent(u.search))) return json(r, 200, slugged(opts.props));
     if (table === 'properties' && /select=id,slug,label,drive_folder/.test(u.search)) return json(r, 200, slugged(opts.there));
@@ -1028,7 +1028,7 @@ function part(n) {
       await t.ctx.close();
       check('a house with no listing yet: the way to the development, where its task is made', await seen({ devs: [LOT], props: [H(1)] }, [['12 Test Elm St', '2']]), [DEVP]); await t.ctx.close();
       check('a development that is one house, known by its listing\'s address: its own page', await seen({ devs: [Object.assign({}, LOT, { label: '12 Elm by its short name', address: null, homes: 1, house_listing_id: 'hs1' })], props: [H(1)] }, [['12 Test Elm St (House 1)']]), [DEVP]); await t.ctx.close();
-      check('a third house, one that was sold, or a building\'s unit 2: as it always was', [await seen({ devs: [LOT], props: [H(1), H(2)] }, [['12 Test Elm St', '3']]), (await t.ctx.close(), await seen({ devs: [LOT], props: [H(1)], there: [H(2, { stage: 'Sold' })] }, [['12 Test Elm St', '2']])), (await t.ctx.close(), await seen({ devs: [Object.assign({}, LOT, { homes: null })], props: [] }, [['12 Test Elm St', '2']]))].map(x => x[0][0]), [null, null, null]); await t.ctx.close();
+      check('a third house, one that was sold, a building\'s unit 2, or a development that is finished: as it always was', [await seen({ devs: [Object.assign({}, LOT, { status: 'finished' })], props: [] }, [['12 Test Elm St', '2']]), (await t.ctx.close(), await seen({ devs: [LOT], props: [H(1), H(2)] }, [['12 Test Elm St', '3']])), (await t.ctx.close(), await seen({ devs: [LOT], props: [H(1)], there: [H(2, { stage: 'Sold' })] }, [['12 Test Elm St', '2']])), (await t.ctx.close(), await seen({ devs: [Object.assign({}, LOT, { homes: null })], props: [] }, [['12 Test Elm St', '2']]))].map(x => x[0][0]), [null, null, null, null]); await t.ctx.close();
       [t, p] = was; }
     await put2(p, '9 Test River Rd');
     await p.fill('#apTown', 'Fair Haven'); await p.fill('#apAddress', '12 Test Elm St, Rumson, NJ'); await p.dispatchEvent('#apAddress', 'change');

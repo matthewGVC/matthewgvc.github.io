@@ -4951,6 +4951,8 @@ function part(n) {
       check('a lone house being built: a small box asks it; switched off the box says how; the app gone quiet, it is shut and says why', await Promise.all([box(one()), box(one(null, [])), box(one(null, OLD))]), [[0, 1, READY, null, false, 0], [0, 1, null, BUILT, false, 0], [0, 1, READY, null, true, 0]]);
       check('a lone house: no box for an agent, with no section stored, or in Florida; one its row never tied to the development has it', await Promise.all([box(one(), AG('NJ')), box(one({ section: null })), box(one(null, [S(KIND.FL, 'on+back')], { market: 'FL' })), box(one(null, SW, { dev_project_id: null }))]), [[0, 0, null, null, false, 0], [0, 0, null, null, false, 0], [0, 0, null, null, false, 0], [0, 1, READY, null, false, 0]]);
       check('a lone house: held on the pipeline it waits; released, it may', await Promise.all([box(one(null, SW, { asana_gid: HELD })), box(one(null, SW.concat(REL), { asana_gid: HELD }))]), [[0, 1, null, BUILT, false, 0], [0, 1, READY, null, false, 0]]);
+      check('a lone house whose Asana task is gone, or that has none: no empty box', await Promise.all([box(one({ gone: true })), box(one(null, SW, { asana_gid: null }))]).then(x => x.map(r => [r[1], r[5]])), [[0, 0], [0, 0]]);
+      check('a house just moved, with the forward moves switched off: still "Change the stage", with the way back in it', await (async () => { const z = await go(lot({ section: IN }, [NJ])), a = await text(z.page, '#stageAskBtn'); await z.page.click('#stageAskBtn'); const o = [a, /^What happened with /.test(await text(z.page, '#stageSheetH')), (await z.page.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove))).slice(-1)]; await z.ctx.close(); return o; })(), ['Change the stage', true, ['still-building']]);
       check('a lone house, a listing now: the card and its moves take the box\'s place', await box(one({ section: IN })), [1, 0, 'Change the stage', null, false, 0]);
 
       const rows = one(), x = await go(rows, Object.assign({ init: () => { window.__stagePollMs = 100; } }, DEV)), q = x.page;
@@ -4971,7 +4973,7 @@ function part(n) {
       await q.click('#stageAskBtn'); const offered = await q.$$eval('[data-stage-move]', e => e.map(b => b.dataset.stageMove)); await shot('listing');
       check('a lone house: the way back is last, at once', [offered.slice(-1), offered[0], offered.indexOf('ready-to-list')], [['still-building'], 'go-active', -1]);
       await q.click('[data-stage-move="still-building"]');
-      check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people. The checklist already on it stays.');
+      check('a lone house: and says what stays', await text(q, '#stageConfirmText'), '619 Example Ave is still being built. Its task goes back to TJ New Dev in Asana, and Asana may email people. The checklist already on it stays, and Asana may add a second one the next time it is ready to list.');
       await q.click('#stageYes'); await q.waitForSelector('#stageLine');
       check('a lone house: on its way back nothing else is offered', [x.asks.slice(1), await text(q, '#stageAskBtn')], [[{ p_id: 'p7', p_move: 'still-building' }], null]);
       Object.assign(x.T.asana_writes.filter(r => r.field === 'stage')[0], { status: 'done', done_at: iso(Date.now()) }); h.asana = Object.assign({}, h.asana, TJ); await q.waitForSelector('#readyCard'); await q.waitForSelector('#stageAskBtn'); await q.click('#stageAskBtn');

@@ -198,7 +198,7 @@
      (GVC_MARKETS.oneHouseStages) and once the house is no longer being built */
   function houseCard(ctx) { return !ctx.dev || (!!MK() && MK().oneHouseStages(ctx.row.market) && !built(ctx)); }
   /* the page of a development that is one house, still being built: no such card, but a box of its own where its one move can be asked for */
-  function houseBox(ctx) { return !!SM() && !!ctx.dev && !houseCard(ctx) && houseMoveOf(ctx) === 'ready-to-list' && may(ctx); }
+  function houseBox(ctx) { return !!SM() && !!ctx.dev && !houseCard(ctx) && houseMoveOf(ctx) === 'ready-to-list' && hasTask(ctx.row) && may(ctx); }
   /* a new house's own move from where its task is now, or null (stage-moves.js) */
   function houseMoveOf(ctx) { return SM() && SM().houseMove ? SM().houseMove(ctx.row, !!ctx.dev) : null; }
   function isHouse(move) { return !!(SM() && SM().of(move) && SM().of(move).group === 'house'); }
@@ -316,7 +316,7 @@
   }
 
   /* the trigger's words follow the moves offered: a take-off, a bring-back, or the deal that fell through (the first move's own) */
-  function triggerWord(ctx, list) { var w = wordOf(list[0], ctx); return (w && w.trigger) || (isForward(list[0]) ? 'Change the stage' : '') || (ctx.row.stage === 'Prep' ? 'Stop this listing' : 'Take it off the market'); }
+  function triggerWord(ctx, list) { var w = wordOf(list[0], ctx); return (w && w.trigger) || (isForward(list[0]) || list.some(isHouse) ? 'Change the stage' : '') || (ctx.row.stage === 'Prep' ? 'Stop this listing' : 'Take it off the market'); }
   /* the moves in the order the sheet lists them: a bring-back's remembered target first (and marked), else Active then In Prep to List */
   function sheetOrder(ctx, list) {
     var back = list.filter(function (k) { return SM().of(k).group === 'back'; });
@@ -367,7 +367,7 @@
     if (move === 'to-prep') return text + (MK().relistReady(ctx.row) !== 'ok' ? WILL + ' If its Exclusive Date is blank there, nothing is moved and this page says so.' :
       ' The workspace moves the task in Asana, and Asana adds no new checklist.' + (MK().asanaRule(ctx.row.market, 'quietPrep') === true ? QUIET : ''));
     if (move === 'pitch-back') return text;
-    if (move === 'still-building') return text + (((ctx.row.asana && ctx.row.asana.checklist) || []).some(function (b) { return (b && b.steps || []).length; }) ? ' The checklist already on it stays.' : '');
+    if (move === 'still-building') return text + (((ctx.row.asana && ctx.row.asana.checklist) || []).some(function (b) { return (b && b.steps || []).length; }) ? ' The checklist already on it stays, and Asana may add a second one the next time it is ready to list.' : '');
     if (move === 'pitch-mistake' && ctx.row.drive_folder) text += ' Its folder and files stay where they are.';
     if (!loud(move)) return text + WILL + (MK().asanaRule(ctx.row.market, 'quietOff') === true ? QUIET : '');
     // a lead's own picture step (New Jersey adds one) is not a checklist
@@ -438,7 +438,7 @@
     }
     var list = listed(ctx), fwd = list.some(isForward), back = list.length && SM().of(list[0]).group === 'back';
     var four = fwd || list.indexOf('to-prep') !== -1 || list.some(isHouse);   // the small lines tell the four apart; without the fourth the three stand as they always did
-    return '<h3 class="sa-h" id="stageSheetH">' + esc(fwd ? 'What happened with ' + name + '?' : list.length && ofPitch(list[0]) ? 'How did the pitch for ' + name + ' go?' : back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
+    return '<h3 class="sa-h" id="stageSheetH">' + esc(fwd || list.some(isHouse) ? 'What happened with ' + name + '?' : list.length && ofPitch(list[0]) ? 'How did the pitch for ' + name + ' go?' : back ? 'Where does ' + name + ' go back to?' : ctx.row.stage === 'Prep' ? 'Why are we stopping ' + name + '?' : 'Why is ' + name + ' coming off the market?') + '</h3><div class="sa-rows" id="stageAskMenu">' +
       list.map(function (k) { return '<button class="sa-row" type="button" data-stage-move="' + esc(k) + '">' + (four ? '<span>' + esc(rowLabel(ctx, k)) + '<small>' + esc(wordOf(k, ctx).small) + '</small></span>' : esc(rowLabel(ctx, k))) + '</button>'; }).join('') +
       '<button class="sa-row sa-cancel" type="button" id="stageSheetCancel">Cancel</button></div>';
   }

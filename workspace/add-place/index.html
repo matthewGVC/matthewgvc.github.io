@@ -321,7 +321,7 @@
   /* a house typed by its number ("(House 2)", or 2 in Unit) at a development of ours: its one Asana task is made and moved on its own page, so a second is
      never started here. → { n, dev, row: its listing, when it has one }, or null. One that was sold, or taken off, may be listed again as any home may */
   function houseHere() {
-    var h = home(), t = f.type !== 'rental' && starting() && !req ? FR.houseOf(h) : null, m = /^\d+/.exec(FR.tidy(f.address));
+    var h = home(), t = f.type !== 'rental' && starting() && !req && MK.devHousesOnResale(f.market) ? FR.houseOf(h) : null, m = /^\d+/.exec(FR.tidy(f.address));
     var dev = t && known.devs.filter(function (d) { return d.market === f.market && WS.homesOf(d) >= t.n && t.n > 0 && (ADDR.sameStreet(d.address || d.label, t.address) || known.deals.some(function (r) { return (r.dev_project_id === d.id || r.id === d.house_listing_id) && !!r.address && ADDR.sameStreet(r.address, t.address); })) && (!d.town || !h.town || GVC_PLACES.sameTown(d.town, h.town)); })[0];
     if (!dev) return null;
     var is = function (r) { return r.side !== 'buy' && (r.dev_project_id === dev.id || r.id === dev.house_listing_id) && WS.homeNo(dev, Object.assign({ core: { address: r.address, unit: r.unit } }, r)) === t.n; };
@@ -684,7 +684,7 @@
       get('/rest/v1/buildings?select=id,label,market&order=label.asc&limit=1000'),
       houses.length ? get('/rest/v1/places?select=address,town,market&market=in.(' + houses.join(',') + ')&order=address.asc&limit=1000') : [],
       get('/rest/v1/properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(' + encodeURIComponent(closed) + ')&order=id.asc&limit=1000'),
-      houses.length ? get('/rest/v1/dev_projects?select=id,slug,label,market,house_listing_id,homes:facts->homes,address:facts->>address,town:facts->>town&archived_at=is.null&market=in.(' + houses.join(',') + ')&order=id.asc&limit=1000') : []
+      houses.length ? get('/rest/v1/dev_projects?select=id,slug,label,market,house_listing_id,homes:facts->homes,address:facts->>address,town:facts->>town&archived_at=is.null&status=eq.active&market=in.(' + houses.join(',') + ')&order=id.asc&limit=1000') : []
     ]).then(function (r) { known = { buildings: r[0], places: r[1], deals: r[2], devs: r[3] }; });
   }
 

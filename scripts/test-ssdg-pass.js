@@ -71,7 +71,7 @@ function fakeDb(rows) {
   check('pass: a possible return and an archived row are not read', [db.T.dev_projects.find(r => r.id === 'c').version, db.T.dev_projects.find(r => r.id === 'd').version], [1, 1]);
   check('pass: a folder that is not there wipes nothing', db.T.dev_projects.find(r => r.id === 'e').milestones.landClosed.on, '2026-01-01');
   check('pass: two folders read', out.ssdg, 2);
-  check('pass: unmapped names are logged for Matt', logs.some(l => /no meaning yet, House A: Mystery Folder/.test(l)), true);
+  check('pass: how many names mean nothing is logged, and never a name', [logs.some(l => /no meaning yet, House A: \d+\.$/.test(l)), logs.some(l => /Mystery Folder/.test(l))], [true, false]);
   check('pass: the change says where it came from, in plain words, never a file name', db.T.changes.filter(c => c.dev_project_id === 'a').map(c => [c.source, c.note]),
     [['folder', 'Land closed: From the South Street folder (Purchase HUD)']]);
   check('pass: no file name anywhere it wrote', JSON.stringify(db.T).indexOf('a.pdf') === -1 && JSON.stringify(db.T).indexOf('s.pdf') === -1, true);

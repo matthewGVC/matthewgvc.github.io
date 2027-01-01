@@ -276,6 +276,11 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
     start(); check('and without the listings it is a failure at once', (await go(dbS('properties'), 1428)).slice(0, 6), 'failed');
     start(); await go(dbS('documents'), 1400); const why = lapsed(waits, at(1441), weeklySlot);
     check('asleep past its time: said once, and only once it is over', [lapsed(waits, at(1410), weeklySlot), /^It didn't go this Sunday: documents/.test(why), lapsed(waits, at(1442), weeklySlot)], [null, true, null]);
+    { const { noteIn, waiting } = require('../helper/weekly/wait.js'), file = path.join(home, 'wait-note.json'), slot = weeklySlot(at(0)), a = noteIn(file);
+      waiting(a, 'a test', slot, at(0)).failed('the listings'); const b = noteIn(file);
+      check('the app restarted while it waited: the note is still there, so nothing is read for ten minutes, and it is told when its time is up', [b.tries, waiting(b, 'a test', slot, at(5)).resting(), lapsed(b, at(60), weeklySlot), /^It didn't go this Sunday: the listings/.test(lapsed(b, at(2 * 1440), weeklySlot)), lapsed(noteIn(file), at(2 * 1440), weeklySlot)], [1, true, null, true, null]);
+      waiting(a, 'a test', slot, at(0)).failed('the listings'); check('asleep until the next Sunday: last week\'s is still told', /^It didn't go/.test(lapsed(noteIn(file), at(7 * 1440 + 5), weeklySlot)), true);
+      waiting(a, 'a test', slot, at(0)).over(); fs.writeFileSync(file + 'x', 'not a note'); check('sent: nothing to tell; a note that can\'t be read is an empty one', [noteIn(file).tries, Object.keys(noteIn(file + 'x'))], [0, []]); }
     start(); await go(dbS('documents'), 0); waits.tries = 5; n0 = mails.length;
     check('the next Sunday starts afresh', [await go(dbS('documents'), 7 * 1440), waits.tries, sentNow()], ['held', 1, 0]);
     start(); await go(dbS('documents'), 0); await send(dbS(), { now: at(5) });

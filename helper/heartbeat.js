@@ -19,7 +19,7 @@
      decide(state, results, now, names) → { state, broke, back }   pure: what to remember, and what to tell now
 
    Once per problem, and once when it is over. A job that runs once a day is told about at its first failure and is over after two
-   good runs, so one that fails every other night is one email; one that runs all day is told after two hours of nothing but failures
+   good runs (a Sunday email after one: the next is a week away), so one that fails every other night is one email; one that runs all day is told after two hours of nothing but failures
    (Asana and Google both have bad minutes) and is over after two good hours. Emails go to Matt alone (gmail.js SENDER), never to
    weeklyTo, which may one day hold the team. They name the job and when, never what was in it, except the team website's update (site):
    that one waits for a person, so its email says what is waiting (public pages and listings only) and how to say yes, and a new reason is a new email.

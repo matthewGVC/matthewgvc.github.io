@@ -657,7 +657,9 @@ async function writeRun(o, sr, out, now) {
   // only a listing that was a pitch here goes back to one, and only once its task is in Leads again (a status can lag behind the section)
   async function wasPitch(p, t) {
     if (t.section && MAP.norm(t.section) !== MAP.norm('Leads')) return false;
-    const was = await client.select('changes', { property_id: p.id, field: 'stage' }, 'old_value,new_value', { limit: 200 }).catch(() => []);
+    const was = await client.select('changes', { property_id: p.id, field: 'stage' }, 'old_value,new_value', { limit: 200 }).catch(e => {
+      const say = 'A listing back in Leads in Asana stays a listing until the nightly read: whether it was a pitch here couldn\'t be read'; console.log('asana: ' + say + ' (' + e.message + ')'); out.errors.push({ what: 'warning', detail: say + '.' }); return [];
+    });
     return (was || []).some(c => c.old_value === 'Pitch' || c.new_value === 'Pitch');
   }
 

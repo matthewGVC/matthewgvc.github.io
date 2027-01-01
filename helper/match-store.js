@@ -44,9 +44,12 @@ function matchUpdate(row, list, now, owner, runId) {
   return { match: r.match, changes };
 }
 
+/* a table that could not be read: the checks are told it isn't known (null, never an empty list), and the log says so */
+const unread = (what, e) => { console.log('errors: ' + what + ' couldn\'t be read, so what depends on it stays as it was (' + e.message + ')'); return null; };
+
 async function latestPeople(client) {
   let rows;
-  try { rows = await client.select('asana_people', null, null, { keep: true }); } catch (e) { return []; }
+  try { rows = await client.select('asana_people', null, null, { keep: true }); } catch (e) { return unread('the People list', e); }
   rows = rows || [];
   const latest = rows.reduce((m, r) => (r.seen_at && r.seen_at > m ? r.seen_at : m), '');
   return rows.filter(r => (r.seen_at || '') === latest);
@@ -57,17 +60,17 @@ async function devRows(client) { return liveDevs(await allDevs(client)); }
 const liveDevs = list => (list || []).filter(d => !d.status || d.status === 'active');
 /* every development, whatever its status (unitSeenOf: a finished building's units are still its units); null when it can't be read */
 async function allDevs(client) {
-  try { return (await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts,drive_folder', { keep: true })) || []; } catch (e) { return null; }
+  try { return (await client.select('dev_projects', null, 'id,slug,label,status,archived_at,house_listing_id,facts,drive_folder', { keep: true })) || []; } catch (e) { return unread('the developments', e); }
 }
 
 /* the DE listings M19 looks at, and when each was last seen: null when the read failed (M19 is then left out, never the run) */
 async function deRows(client) {
-  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw', { keep: true })) || []; } catch (e) { return null; }
+  try { return (await client.select('de_listings', null, 'de_listing_id,feed,kind,gvc_listed,property_id,ignored,courtesy,last_seen,raw', { keep: true })) || []; } catch (e) { return unread('the Elliman listings', e); }
 }
 
 /* what a check against the sources found wrong in Asana (M45); null when it can't be read, the table not being there yet included */
 async function sourceRows(client) {
-  try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return null; }
+  try { return (await client.select('source_findings', null, 'property_id,field,asana_field,had,says,fix')) || []; } catch (e) { return unread('what was checked against the papers', e); }
 }
 
 /* when Elliman last showed a building's unit (Casa Avenida, Le Rêve), for M44: one relisted there gets a new number linked to the same deal (dev-units.js),

@@ -1094,6 +1094,9 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
     [1, true, 'Prep', 'Asana', [['Archived', 'Prep', 'Pitch back in Asana']]]);
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead', { section: 'In Prep to List' })]);
   check('PD a won pitch whose status lags at Lead stays In Prep while its task is in In Prep to List', pdJob(dPD, 'g-pd8').stage, 'Prep');
+  { const sel = dPD.select; dPD.select = async (t, ...a) => { if (t === 'changes') throw new Error('away'); return sel.call(dPD, t, ...a); };
+    await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead', { section: '👋 Leads' })]); dPD.select = sel; const sr = dPD.T.sync_runs[dPD.T.sync_runs.length - 1];
+    check('PD back in Leads, and whether it was a pitch can\'t be read: it stays as it was, and the run says so', [pdJob(dPD, 'g-pd8').stage, (sr.errors || []).filter(e => /whether it was a pitch here/.test(e.detail)).length], ['Prep', 1]); }
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Lead', { section: '👋 Leads' })]);
   check('PD "We won it" by mistake: back in Leads in Asana, back to a pitch here', [pdJob(dPD, 'g-pd8').stage, asanaNotes(dPD, idPD8).filter(c => c.field === 'stage').slice(-1).map(c => [c.old_value, c.new_value, c.note])], ['Pitch', [['Prep', 'Pitch', 'Back in Leads in Asana']]]);
   await pdApply(dPD, [pdTask('g-pd8', "19 Colt's Gait Lane, Holmdel", 'Graveyard')]);

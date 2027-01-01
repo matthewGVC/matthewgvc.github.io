@@ -446,6 +446,8 @@ check('M15: not yet', has(M.check(prep('2026-10-25'), ctx()), 'M15').length, 0);
 check('M16: past initials', has(M.check(job({ asana: { pointPerson: 'AE/PX' } }), ctx()), 'M16').map(m => [m.text, m.values]),
   [['Asana\'s Point Person PX is Pat Former, who has left the team. Pick someone else in Asana.', { initials: 'PX', name: 'Pat Former' }]]);
 check('M16: a roster agent People marks as past', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: true }] })), 'M16').length, 1);
+{ const gone = { code: 'M16', key: 'M16:AE', text: 'Asana\'s Point Person AE is Ann Example, who has left the team. Pick someone else in Asana.', fixAt: 'Asana', who: [], values: { initials: 'AE', name: 'Ann Example' } }, held = o => job(Object.assign({ match: { list: [gone], dismissed: {} } }, o));
+  check('M16: the People list not read: a line already there stays, none is made, and it goes once somebody else has the task', [has(M.check(held(), ctx({ people: null })), 'M16').length, has(M.check(job(), ctx({ people: null })), 'M16').length, has(M.check(held({ asana: { pointPerson: 'ZZ' } }), ctx({ people: null })), 'M16').filter(m => m.key === 'M16:AE').length, has(M.check(held(), ctx({ people: [] })), 'M16').length], [1, 0, 0, 0]); }
 check('M16: current member → nothing', has(M.check(job(), ctx({ people: [{ name: 'Ann Example', past: false }] })), 'M16').length, 0);
 
 /* ---------- M17: Matt's value vs DE / Asana (GVC_FACTS.warnOf) ---------- */

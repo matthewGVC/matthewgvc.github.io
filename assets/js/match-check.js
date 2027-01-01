@@ -17,7 +17,7 @@
              drive    live Drive, when the page has it: { folderId, folderUrl,
                       found, pieces } (M6's "points elsewhere", M7, M8)
              roster   GVC_ROSTER; initials GVC_ROSTER_INITIALS (browser default:
-                      the window's); people asana_people rows, latest only
+                      the window's); people asana_people rows, latest only; null: not known, so a line already stored for M16 stays
              now      Date or ISO (default: now); days are New York days
              prev     the stored match ({ list, dismissed, waiting }, default
                       job.match): where the day a mismatch was first found comes from
@@ -892,6 +892,10 @@
         if (p && pastTeam[personKey(p.name)]) {
           add('M16', 'M16:' + ini.toUpperCase(), 'Asana\'s Point Person ' + ini + ' is ' + p.name + ', who has left the team. Pick someone else in Asana.', { initials: ini, name: p.name }, 'Asana');
         }
+      });
+      // the People list couldn't be read: a line already there stays while the same person is on the task
+      if (worked && ctx.people === null) (prev.list || []).forEach(function (m) {
+        if (m.code === 'M16' && !out.some(function (x) { return x.key === m.key; }) && pp.some(function (i) { return 'M16:' + i.toUpperCase() === m.key; })) add('M16', m.key, m.text, m.values, 'Asana');
       });
     }
 

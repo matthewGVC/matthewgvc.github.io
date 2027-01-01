@@ -258,7 +258,7 @@ for (const cap of Object.keys(CAP_ROLES)) {
     check('can(' + cap + '): ' + role + ' -> ' + want, [SEES.can({ role, market: 'NJ' }, cap), of({ name: 'x', role, market: 'NJ' }, { roster }).can(cap)], [want, want]);
   }
 }
-// where a listing's footage is and who OK'd its video: may_note_video() (0081) says the same
+// where a listing's footage is and who OK'd its video: may_note_video() (0084) says the same
 {
   const L = o => Object.assign({ id: 'x', market: 'NYC', stage: 'Live', core: { agentIds: ['katie-cook'] } }, o), yes = (row, house) => ['matt', 'jonathan', 'sydney', 'ayuen', 'james', 'katie', 'tj', 'shared', 'helper'].filter(k => P[k].mayNoteVideo(row, house));
   check('footage: a New York listing, its own agent', yes(L()), ['matt', 'jonathan', 'sydney', 'ayuen', 'katie']);

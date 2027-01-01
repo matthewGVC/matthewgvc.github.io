@@ -51,7 +51,7 @@
      editJob      owner                          stage, photos, a sheet's saved wording: save_job's owner-only branch (0028). The job page also keeps its
                                                  Drive folder link to the owner (the database's own rule, may_link_folder in 0013, is wider: the Errors page uses fixErrors)
      makePieces   owner                          ask the helper to make a piece: may_ask_piece() (0034)
-     noteVideo    owner, admin, marketing, ops, team   where a listing's footage is and who OK'd its video: set_job_video() (0081), an ops manager in their own markets
+     noteVideo    owner, admin, marketing, ops, team   where a listing's footage is and who OK'd its video: set_job_video() (0084), an ops manager in their own markets
                                                  and an agent on their own listings. The page asks mayNoteVideo(row), the same rule
      folders      owner, admin, ops              ask the helper for a Drive folder or a new listing, an ops manager in their own markets only: may_ask_folder_for()
                                                  (0055; it also lets the helper in)
@@ -258,7 +258,7 @@
 
     function mayEdit(job) { return can(who, 'editFacts') && !!job && marketOk(job.market); }
 
-    /* may this person write a listing's footage and OK: may_note_video() (0081). A suggested agent isn't on the listing yet.
+    /* may this person write a listing's footage and OK: may_note_video() (0084). A suggested agent isn't on the listing yet.
        house: the listing is the home of a one-house development */
     function mayNoteVideo(row, house) {
       if (!row || !can(who, 'noteVideo')) return false;

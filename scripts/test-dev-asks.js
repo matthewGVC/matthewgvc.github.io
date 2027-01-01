@@ -242,7 +242,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
     const X = { T, sent: [], how: null, down: false, n: 900 }, drop = o.drop || [];
     const word = (g, v) => (v === null || v === undefined ? null : FIELDS[g][1] === 'date' ? v.date : FIELDS[g][1] === 'number' ? String(v) : [].concat(v).map(x => x.replace(/^o:/, '')).join(', '));
     const view = t => ({ gid: t.gid, name: t.name, completed: !!t.completed, created_at: t.created_at, modified_at: '2026-12-31T20:00:01.000Z', memberships: Object.keys(t.in).map(p => ({ project: { gid: p }, section: { gid: t.in[p], name: SECS[p].find(s => s[0] === t.in[p])[1] } })),
-      custom_fields: Object.keys(FIELDS).map(g => ({ gid: g, name: FIELDS[g][0], display_value: word(g, t.f[g]), number_value: FIELDS[g][1] === 'number' && t.f[g] !== undefined ? t.f[g] : null, date_value: FIELDS[g][1] === 'date' && t.f[g] ? { date: t.f[g].date } : null })) });
+      custom_fields: Object.keys(FIELDS).map(g => ({ gid: g, name: FIELDS[g][0], display_value: g === 'funits' && X.units && t.f[g] ? X.units : word(g, t.f[g]), number_value: FIELDS[g][1] === 'number' && t.f[g] !== undefined ? t.f[g] : null, date_value: FIELDS[g][1] === 'date' && t.f[g] ? { date: t.f[g].date } : null })) });
     const write = async (method, at, body) => {
       const p = at.split('?')[0], d = body.data; X.sent.push([method, p, d]); let m; const how = X.how ? X.how(method, p) : 'ok'; if (typeof how === 'number') throw err(how); let r = {};
       if (how !== 'lost') {
@@ -351,6 +351,11 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = await after(t => { t.f.fst = 'o:TJ New Dev'; }); check('Asana\'s own rule set the status as it was added: still finished', [s.row().status, s.X.T.l1.name, s.X.sent.length], ['done', '12 Oak St', 2]);
   s = await after(t => { t.name = 'The Cottage'; }); check('added, then a teammate named it: their name stays, and it says to look there', [s.row().error, s.X.T.l1.name, s.X.sent.length], [D.SAY.halfSeen, 'The Cottage', 1]);
   s = await after(t => { t.f.ftown = 'o:Brielle'; }); check('...or filled in another town: theirs stays', [s.row().error, s.X.T.l1.f.ftown, s.X.sent.length], [D.SAY.halfSeen, 'o:Brielle', 1]);
+  const blankTown = Object.assign({}, L1, { name: '12 Oak St', f: Object.assign({}, FULL, { ftown: undefined }) }), on = async f => { const x = world([JSON.parse(JSON.stringify(blankTown))], [H(null)], { dev: DEV1 }); x.X.how = (m, p) => { if (/addProject/.test(p)) f(x.X.T.l1); return 'ok'; }; await x.w.run(); return x; };
+  s = await on(t => { t.f.ftown = 'o:Brielle'; }); check('only its town was blank, and a teammate filled it meanwhile: never called done as asked', [s.row().status, s.row().error, s.X.T.l1.f.ftown, s.X.sent.length], ['failed', D.SAY.halfSeen, 'o:Brielle', 1]);
+  s = await on(t => { t.f.ftown = 'o:Rumson'; }); check('...with the same town: that is what was asked for', [s.row().status, s.row().error], ['done', null]);
+  s = world([Object.assign({}, L1, { f: Object.assign({}, FULL, { funits: undefined }) })], [H(null)], { dev: DEV1 }); s.X.units = '1.0 homes'; s.X.how = (m, p) => { if (/addProject/.test(p)) s.X.T.l1.f.funits = 1; return 'ok'; }; await s.w.run(); check('a number is compared as a number, however Asana shows it', [s.row().status, s.X.T.l1.name], ['done', '12 Oak St']);
+  s = await meanwhile([HALF()], [H(null), TRIED()], { dev: DEV1 }, T => { T.l1.name = 'The Cottage'; }); check('finishing a half-done one, and a teammate names it meanwhile: nothing sent', [s.X.sent, s.row().error, s.X.T.l1.name], [[], D.SAY.changed, 'The Cottage']);
   check('that is called not finished, never not made', D.failed('house', D.SAY.halfSeen).indexOf('Not finished: the house is in TJ New Dev now'), 0);
   for (const gone of D.LEAVES) { s = await play([L1], [H(null)], { dev: DEV1, unnamed: [gone] }); check(gone + ' has another name in Asana: nothing sent', [s.X.sent, s.row().error], [[], D.SAY.noPlace]); }
   check('a field it needs is missing: nothing sent', await near([], null, { drop: ['fside'] }), [0, D.SAY.noField]);
@@ -378,6 +383,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = await meanwhile([LN()], [A1({ section: 'Active' }, { section: 'Imminent' })], KEPT, T => { T.p1.in[PIPE] = 'gr'; }); check('...its section changed meanwhile: not moved', [s.X.sent, s.row().error, s.row().result.section], [[], D.SAY.changed, 'Graveyard']);
   s = await meanwhile([LN()], [A1({ units: 12 }, { units: 10 })], KEPT, T => { T.p1.f.fest = { date: '2027-09-09' }; }); check('...something else on it changed: saved, and theirs stays', [s.row().status, s.X.T.p1.f.fest], ['done', { date: '2027-09-09' }]);
   s = world([LN()], [A1({ section: 'Active', units: 12 }, { section: 'Imminent', units: 10 })], KEPT); s.X.how = m => { if (m === 'PUT') delete s.X.T.p1.in[PIPE]; return 'ok'; }; await s.w.run(); check('its units saved, then it left the pipeline: only part of it, never "did not answer"', [s.row().error, s.X.sent.length], [D.SAY.halfLine, 1]);
+
+  s = world([LN()], [A1({ section: 'Active', units: 12 }, { section: 'Imminent', units: 10 })], KEPT); s.X.how = m => { if (m === 'PUT') { s.X.T.p1.in[PIPE] = 'gr'; return 'lost'; } return 'ok'; }; await s.w.run(); check('no answer about its units, then its section moved by a teammate: may have been changed, never "nothing was"', [s.row().error, s.X.sent.length], [D.SAY.maybe, 1]);
 
   /* a new line */
   const NW = o => ({ kind: 'newline', market: 'FL', dev_project_id: null, label: 'Sample Point', value: Object.assign({ name: 'Sample Point', state: 'FL', town: 'Delray Beach', units: 8, est: '2027-05-01', section: 'Imminent' }, o) });

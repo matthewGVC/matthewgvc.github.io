@@ -337,12 +337,12 @@ function createWriter(o) {
       }
       // its name and its blanks: part of the write above, or the one write when it was in TJ New Dev already
       // a blank Asana's own rule has filled with what would be written is no teammate's edit
-      const fine = (n, x) => { const f = onTask(n, x.field); return blank(f) || MAP.norm(f.display_value) === MAP.norm(x.want); };
+      const fine = (n, x) => { const f = onTask(n, x.field); return blank(f) || (typeof f.number_value === 'number' ? f.number_value === x.value : MAP.norm(f.display_value) === MAP.norm(x.want)); };
       const fill = () => write(call, 'PUT', at, { data: Object.assign(reads ? {} : { name }, { custom_fields: valuesOf(open) }) }, async () => {
         const n = await call('GET', at); if (!D.sameName(n.name, t.name) || open.some(x => !fine(n, x))) throw stop(S.changed); });
       let ok, seen = false; if (m) ok = await send(a, fill, was || t.name); else { try { ok = await fill(); } catch (e) { ok = null; seen = e.say === S.changed; } }
       if (!ok) { try { ok = await call('GET', at); } catch (e) { throw stop(S.maybeAdded, { was: t.name }); } }
-      if (!inside(ok, NJ) || !D.sameName(ok.name, title) || open.some(x => blank(onTask(ok, x.field)))) throw stop(seen ? S.halfSeen : S.half, { was: t.name });
+      if (seen || !inside(ok, NJ) || !D.sameName(ok.name, title) || open.some(x => blank(onTask(ok, x.field)))) throw stop(seen ? S.halfSeen : S.half, { was: t.name });
       await keepLine(Object.assign(row(line), { name: title }));
       return out(line, 'line');
     }
@@ -387,7 +387,7 @@ function createWriter(o) {
     let now; try { now = lineOf(after); } catch (e) { throw stop(bad ? S.halfLine : S.maybe); }   // it left the pipeline meanwhile, after the write
     const wrong = left.filter(k => !sameLine(k, now[k], v[k]));
     await keep(now, after.modified_at);
-    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : (bad && bad.say) || (lost ? S.maybe : S.unsaved), now);
+    if (wrong.length) throw stop(wrong.length < left.length ? S.halfLine : lost ? S.maybe : (bad && bad.say) || S.unsaved, now);
     return now;
   }
 

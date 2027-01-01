@@ -2,7 +2,7 @@
    JOB PAGE: the Marketing card (spec §2.7, S12, S16, D60, D74).
 
      GVC_JP.kit.html(ctx, inner)      the card: one quiet row per piece, in two columns: its icon, its name, one word or
-                                      figure (30, 26 Aug, Not made), and it opens in place. Open, a row holds all there
+                                      figure (30, Aug 26, Not made), and it opens in place. Open, a row holds all there
                                       is on the piece: when, what changed, the Asana step, the files with Open
                                       and Copy link, and for the owner Make, Update and Edit. A piece that isn't there
                                       yet is grey; with nothing to say about it, it doesn't open.
@@ -22,7 +22,7 @@
      GVC_JP.kit.wire(host, ctx)       the card's controls; Drive's read repaints the rows
      GVC_JP.kit.wirePieces(ctx, host) the made PDFs' Copy link buttons (after each paint)
 
-   Never a file's own name on the card: "Updated 5 Dec", "Made 3 Nov, A5, 6 older
+   Never a file's own name on the card: "Updated Dec 5", "Made Nov 3, A5, 6 older
    versions". The track's states: done (file and tick) · fileOpen (file, Asana open) ·
    tickedNoFile · notHere (ticked before the listing's fresh folder began) · notStarted · notUsed (signage in NYC: no row) · tracked (video, tracked only).
    Drawn from last night's scan at once, then live from Drive when it is connected here. Open

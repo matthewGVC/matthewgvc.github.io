@@ -56,7 +56,7 @@ The first agent is the point person sent to Asana. If someone else saves the age
 changes and asks for a second look before saving. A rental with no rent of its own reads its price as the rent, only when it is small enough to be a month's
 (`rentFrom`, `assets/js/job-facts.js`); a sale price never prints as a rent, nor a rent as a sale price (`node scripts/test-rent.js`).
 
-A folder whose name in Drive ends in a space or a full stop ("Photos ", "1006 Pheasant Ln.") is read as "Photos" by the pages (`folderOf` in `assets/js/drive-web.js`), as Drive on a PC already does; two that differ only by that ending are read as one, with the files of both. Nothing in Drive is renamed (`node scripts/test-drive-web.js`).
+A folder whose name in Drive ends in a space or a full stop ("Photos ", "1006 Pheasant Ln.") is read as "Photos" by the pages (`folderOf` in `assets/js/drive-web.js`), as Drive on a PC already does; two that differ only by that ending are read as one, with the files of both. Nothing in Drive is renamed (`node scripts/test-drive-web.js`). A JPEG, PNG or PDF saved in Google Drive with no ending is read with the one it should have (`ended`, the same file), unless a file beside it already has that name.
 
 ### Text that doesn't fit (2026-12-28)
 A piece whose text runs out of room is still made, and says so where Make was pressed: the tool's bar, the listing page's message, and the piece's row ("Doesn't all fit"),

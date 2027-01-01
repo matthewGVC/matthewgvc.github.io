@@ -26,7 +26,7 @@ const T = '<table role="presentation" border="0" cellpadding="0" cellspacing="0"
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 /* a date never breaks across two lines */
-const keep = s => esc(s).replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b(?: (\d{4}))?/g, (m, d, mon, y) => d + '&nbsp;' + mon + (y ? '&nbsp;' + y : ''));
+const keep = s => esc(s).replace(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{1,2})\b(?:, (\d{4})\b)?/g, (m, mon, d, y) => mon + '&nbsp;' + d + (y ? ',&nbsp;' + y : ''));
 const cap = t => String(t).charAt(0).toUpperCase() + String(t).slice(1);
 const whole = n => String(n).length < 20 ? 'white-space:nowrap;' : '';   // an address stays on one line
 

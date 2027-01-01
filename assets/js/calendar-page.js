@@ -428,7 +428,7 @@
       '<span><b data-raw>' + esc(x.job.name) + '</b><small>' + (x.label === 'Contract closing' ? 'Closes' : 'Exclusive ends') + '</small></span>' + (d.agentIds.length || d.suggested.length ? GVC_FACES(d.agentIds.length ? d.agentIds : d.suggested) : '') + '</a></li>';
   }
   function dayAt(k, n) { return new Date(Date.parse(k + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
-  function dayName(k, o) { return new Intl.DateTimeFormat('en-GB', Object.assign({ timeZone: 'UTC', day: 'numeric', month: 'long' }, o)).format(Date.parse(k + 'T00:00:00Z')).replace(',', ''); }
+  function dayName(k, o) { return GVC_WORDS.date(k, Object.assign({ long: true }, o)); }
   function nyToday() { return dayKeyAt(Date.now(), 'America/New_York'); }
   // the grid's first day: this week's Sunday
   function gridStart() { var t = nyToday(); return dayAt(t, -new Date(t + 'T00:00:00Z').getUTCDay()); }

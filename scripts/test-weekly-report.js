@@ -13,12 +13,12 @@ function check(name, got, want) {
 const prop = (o) => Object.assign({ id: 'p1', slug: '1-test-st', label: '1 Test St', kind: 'sale', market: 'NJ', stage: 'In contract', core: { address: '1 Test St' },
   milestones: { contractOn: { on: '2026-10-01' }, closedOn: { on: '2026-11-04' } }, match: { list: [] }, version: 1 }, o);
 const empty = R.build({}, { today: '2026-11-08' });
-check('empty: a subject and zero counts', [empty.subject, empty.counts], ['GVC week to 8 Nov', { live: 0, contract: 0, closed: 0, upcoming: 0, agenda: 0, errors: 0 }]);
+check('empty: a subject and zero counts', [empty.subject, empty.counts], ['GVC week to Nov 8', { live: 0, contract: 0, closed: 0, upcoming: 0, agenda: 0, errors: 0 }]);
 const one = R.build({ properties: [prop()] }, { today: '2026-11-02' });
-check('a closing this week is under Deal dates, once, not on the agenda', [one.counts.contract, one.counts.upcoming, /Deal dates[\s\S]*4&nbsp;Nov[\s\S]*1 Test St[\s\S]*Closed \(date ahead\)/.test(one.html), one.html.split('>1 Test St<').length - 1], [1, 1, true, 1]);
+check('a closing this week is under Deal dates, once, not on the agenda', [one.counts.contract, one.counts.upcoming, /Deal dates[\s\S]*Nov&nbsp;4[\s\S]*1 Test St[\s\S]*Closed \(date ahead\)/.test(one.html), one.html.split('>1 Test St<').length - 1], [1, 1, true, 1]);
 check('the head figure for the listings on the market reads Active, never Live', [/>Active</.test(one.html), />Live</.test(one.html)], [true, false]);
 const ccWeek = R.build({ properties: [prop({ id: 'p9', slug: '2-test-st', label: '2 Test St', core: { address: '2 Test St' }, milestones: { ccOn: { on: '2026-11-05' } } })] }, { today: '2026-11-02' });
-check('a planned CC Date this week is listed under Deal dates as Contract closing', /Deal dates[\s\S]*5&nbsp;Nov[\s\S]*2 Test St[\s\S]*Contract closing/.test(ccWeek.html), true);
+check('a planned CC Date this week is listed under Deal dates as Contract closing', /Deal dates[\s\S]*Nov&nbsp;5[\s\S]*2 Test St[\s\S]*Contract closing/.test(ccWeek.html), true);
 /* stage 4: a deal that moved to Sold this week is in the closings and the change lines, not in the live sections */
 const sold = R.build({ properties: [prop({ stage: 'Sold', milestones: { closedOn: { on: '2026-11-05' } } })],
   changes: [{ property_id: 'p1', field: 'stage', old_value: 'In contract', new_value: 'Sold', at: '2026-11-05T15:00:00Z', source: 'Asana' }] }, { today: '2026-11-08' });
@@ -61,7 +61,7 @@ check('notes under What changed; pieces made under Marketing', [/What changed th
   check('the test listing is in no count and no line', [test.counts.live, test.counts.errors, /1 Test St - 1A/.test(test.html)], [0, 0, false]);
 }
 
-/* stage 11d: lead lines. The read day is 2026-12-13, so the week is 6 to 12 Dec; a read day is only part-read and stays out */
+/* stage 11d: lead lines. The read day is 2026-12-13, so the week is Dec 6 to 12; a read day is only part-read and stays out */
 const L = require('../assets/js/leads.js');
 const dev = { id: 'd1', slug: 'casa-avenida', label: 'Casa Avenida', market: 'FL', status: 'active' };
 const door = (o) => Object.assign({ id: 'w', label: 'Casa Avenida\'s website', dev_project_id: 'd1', paused: false, unnamed: false, last_lead_day: '2026-12-12', lead_days_ever: 20, usual_gap_days: 2 }, o);
@@ -72,9 +72,9 @@ const withLeads = (leads, o, extra) => R.build(Object.assign({ devProjects: [dev
 const QUIET = 'A quiet week: nothing to report.', HEAD = />Leads<\/h2>/;
 const fresh = withLeads(lead());
 check('on and fresh: the heading, the note, and the line with its dates, all-from and the quiet door', [HEAD.test(fresh.html), /Counts only the places we track\./.test(fresh.html),
-  /Casa Avenida: 4 people came in on their own from 6 to 12 Dec, all from Casa Avenida&#39;s website\. No one has come in on their own from Casa Avenida&#39;s Facebook form since 2 Dec\./.test(fresh.html),
+  /Casa Avenida: 4 people came in on their own from Dec 6 to 12, all from Casa Avenida&#39;s website\. No one has come in on their own from Casa Avenida&#39;s Facebook form since Dec 2\./.test(fresh.html),
   /usually/.test(fresh.html.split('>Leads<')[1]), fresh.html.indexOf('>New developments<') < fresh.html.indexOf('>Leads<')], [true, true, true, false, true]);
-check('the read day\'s partial count and the day before the week stay out; no quiet-week line beside the block', [/13 people|\b9 people|13 Dec/.test(fresh.html.split('>Leads<')[1].split('Open the workspace')[0]), fresh.html.includes(QUIET)], [false, false]);
+check('the read day\'s partial count and the day before the week stay out; no quiet-week line beside the block', [/13 people|\b9 people|Dec 13/.test(fresh.html.split('>Leads<')[1].split('Open the workspace')[0]), fresh.html.includes(QUIET)], [false, false]);
 check('a development with no schedule still shows the block, and the New developments section is drawn too', [/No schedule linked yet/.test(fresh.html), /1 in work/.test(fresh.html)], [true, true]);
 const noDev = withLeads(lead(), {}, { devProjects: [] });
 check('no live development: the block has nothing to say, and the quiet-week line stays', [HEAD.test(noDev.html), noDev.html.includes(QUIET)], [false, true]);
@@ -82,20 +82,20 @@ const dormant = withLeads(lead(), {}, { devProjects: [Object.assign({}, dev, { s
 check('a place tied to a dormant development gets no line', [/Casa Avenida:/.test(dormant.html), HEAD.test(dormant.html), dormant.html.includes(QUIET)], [false, false, true]);
 const days1 = (d) => Object.assign(lead(), { days: d });
 const one1 = withLeads(days1([{ door_id: 'w', day: '2026-12-08', n: 1 }]));
-check('one person is "1 person", and "all from" the one place', /1 person came in on their own from 6 to 12 Dec, all from/.test(one1.html), true);
+check('one person is "1 person", and "all from" the one place', /1 person came in on their own from Dec 6 to 12, all from/.test(one1.html), true);
 const onlyQuiet = withLeads(Object.assign(lead(), { days: [] }));
-check('nobody that week: the quiet sentence alone, no "0 people", no "usually"', [/Casa Avenida: No one has come in on their own from Casa Avenida&#39;s Facebook form since 2 Dec\./.test(onlyQuiet.html), /0 people/.test(onlyQuiet.html)], [true, false]);
+check('nobody that week: the quiet sentence alone, no "0 people", no "usually"', [/Casa Avenida: No one has come in on their own from Casa Avenida&#39;s Facebook form since Dec 2\./.test(onlyQuiet.html), /0 people/.test(onlyQuiet.html)], [true, false]);
 const allWell = withLeads(Object.assign(lead(), { days: [] }), {}, { devProjects: [dev] });
 const calm = Object.assign(lead(), { places: L.placesOf([door({ id: 'w', last_lead_day: '2026-12-12' })]), days: [] });
 check('on, fresh, nothing to say: no heading, no line, the quiet-week line returns', [HEAD.test(withLeads(calm).html), withLeads(calm, {}, { devProjects: [] }).html.includes(QUIET)], [false, true]);
 const across = withLeads(lead(), { today: '2026-12-06', nyToday: '2026-12-06' }, { leads: Object.assign(lead({ read_at: '2026-12-06T10:00:00Z' }), { days: [{ door_id: 'w', day: '2026-11-29', n: 1 }, { door_id: 'w', day: '2026-12-05', n: 1 }] }) });
-check('a week across a month names both months', /2 people came in on their own from 29 Nov to 5 Dec/.test(across.html), true);
+check('a week across a month names both months', /2 people came in on their own from Nov 29 to Dec 5/.test(across.html), true);
 const stale = withLeads(lead({ read_at: '2026-12-10T10:00:00Z' }), { nyToday: '2026-12-13' }, { leads: Object.assign(lead({ read_at: '2026-12-10T10:00:00Z' }), { days: [{ door_id: 'w', day: '2026-12-08', n: 3 }, { door_id: 'f', day: '2026-12-04', n: 1 }] }) });
 const staleBlock = stale.html.split('>Leads<')[1].split('Open the workspace')[0];
-check('on but the read is over a day old: last updated, dated lines kept (week ends the day before the read), no door called quiet', [HEAD.test(stale.html), /Lead counts were last updated 10 Dec\./.test(staleBlock),
-  /4 people came in on their own from 3 to 9 Dec/.test(staleBlock), /No one has come in/.test(staleBlock), stale.html.includes(QUIET)], [true, true, true, false, false]);
+check('on but the read is over a day old: last updated, dated lines kept (week ends the day before the read), no door called quiet', [HEAD.test(stale.html), /Lead counts were last updated Dec 10\./.test(staleBlock),
+  /4 people came in on their own from Dec 3 to 9/.test(staleBlock), /No one has come in/.test(staleBlock), stale.html.includes(QUIET)], [true, true, true, false, false]);
 const staleNothing = withLeads(Object.assign(lead({ read_at: '2026-12-10T10:00:00Z' }), { days: [] }), { nyToday: '2026-12-13' });
-check('on, over a day old, nothing to say: the heading and the updated line, nothing else', [HEAD.test(staleNothing.html), /last updated 10 Dec/.test(staleNothing.html), /came in/.test(staleNothing.html)], [true, true, false]);
+check('on, over a day old, nothing to say: the heading and the updated line, nothing else', [HEAD.test(staleNothing.html), /last updated Dec 10/.test(staleNothing.html), /came in/.test(staleNothing.html)], [true, true, false]);
 const edge = withLeads(lead({ read_at: '2026-12-12T10:00:00Z' }), { nyToday: '2026-12-13' });
 check('read yesterday (New York) is still fresh', /last updated/.test(edge.html), false);
 const down = withLeads(lead({ status: 'changed', read_at: '2026-12-10T10:00:00Z' }), { nyToday: '2026-12-13' });
@@ -109,7 +109,7 @@ check('no banned words in the block', /\bdoor\b|\bsource\b|helper/i.test(fresh.h
 
 /* sending: the raw message, the Sunday slot, and one send to Matt */
 const G = require('../helper/mail/gmail.js');
-const raw = G.mime({ to: ['matthew@gvcrealestateteam.com'], subject: 'GVC week to 8 Nov · New Jersey', html: '<p>Hi</p>' });
+const raw = G.mime({ to: ['matthew@gvcrealestateteam.com'], subject: 'GVC week to Nov 8 · New Jersey', html: '<p>Hi</p>' });
 check('the message: from GVC Workspace at Matt address, replies to Matt, the subject encoded', [/^From: GVC Workspace <matthew@gvcrealestateteam.com>/.test(raw), /Reply-To: matthew@gvcrealestateteam.com/.test(raw),
   /Subject: =\?UTF-8\?B\?/.test(raw), Buffer.from(raw.split('\r\n\r\n')[1], 'base64').toString()], [true, true, true, '<p>Hi</p>']);
 const { due } = require('../helper/schedule.js');
@@ -148,7 +148,7 @@ check('Sunday 18:00: the email is due once, and not before, nor on Monday', [
       : t === 'lead_doors' ? DOORS : t === 'lead_days' ? DAYS : []; } });
   const sendLeads = async o => { const m = []; await R.sendWeekly({ cfg: { home }, client: fakeLeads(o), mail: { send: async x => { m.push(x); return 'i'; } }, today: '2026-12-13', nyToday: '2026-12-13' }); return m[0]; };
   const good = await sendLeads({});
-  check('sendWeekly with the lead tables: the lines are in, to Matt alone, and the doors read only its listed columns', [/4 people came in on their own from 6 to 12 Dec/.test(good.html), good.to,
+  check('sendWeekly with the lead tables: the lines are in, to Matt alone, and the doors read only its listed columns', [/4 people came in on their own from Dec 6 to 12/.test(good.html), good.to,
     asked.filter(a => a.t === 'lead_doors')[0].cols, asked.filter(a => a.t === 'lead_days')[0].opts.where], [true, ['matthew@gvcrealestateteam.com'],
     'id,label,dev_project_id,paused,unnamed,last_lead_day,lead_days_ever,usual_gap_days', ['day=gte.2026-12-06', 'day=lte.2026-12-12']]);
   for (const t of ['lead_state', 'lead_doors', 'lead_days']) {

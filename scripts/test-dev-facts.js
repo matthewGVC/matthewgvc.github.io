@@ -92,9 +92,9 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     /* ---------- a reader: values with their sources, no controls ---------- */
     const fl = await facts(p);
     check('reader: only the facts that are set', fl.map(x => x[0]), ['town', 'units', 'completion', 'developer', 'website']);
-    check('reader: source per fact', fl.filter(x => x[0] === 'units')[0][1], '8\nFrom the fact sheet, checked 20 Nov');
-    check('reader: fact sheet with no day takes checkedOn', fl.filter(x => x[0] === 'town')[0][1], 'Delray Beach\nFrom the fact sheet, checked 20 Nov');
-    check('reader: Matt\'s own', fl.filter(x => x[0] === 'developer')[0][1], 'Sample Developer\nSet by Matt on 1 Dec');
+    check('reader: source per fact', fl.filter(x => x[0] === 'units')[0][1], '8\nFrom the fact sheet, checked Nov 20');
+    check('reader: fact sheet with no day takes checkedOn', fl.filter(x => x[0] === 'town')[0][1], 'Delray Beach\nFrom the fact sheet, checked Nov 20');
+    check('reader: Matt\'s own', fl.filter(x => x[0] === 'developer')[0][1], 'Sample Developer\nSet by Matt on Dec 1');
     check('reader: website as a short link', await p.evaluate(() => { const a = document.querySelector('[data-fact="website"] a'); return [a.textContent, a.getAttribute('href'), a.target]; }), ['example.com', 'https://www.example.com/', '_blank']);
     check('reader: no controls', await p.evaluate(() => [document.querySelectorAll('[data-edit]').length, !!document.getElementById('dfStatus')]), [0, false]);
     check('reader: status as a chip', await p.evaluate(() => document.querySelector('#devFactsCard .chip').textContent), 'Active');
@@ -166,7 +166,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     /* ---------- no completion on the row: Asana's open date, and it says so (D169) ---------- */
     const TCO = Object.assign({}, HOUSE, { milestones: {}, overview: { asanaOpen: { tco: '2027-05-01' } }, facts: { kind: 'sfh', town: 'Fair Haven' } });
     o = await open(browser, { row: TCO, canEdit: true });
-    check('completion: Asana\'s open date, From Asana', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1], '1 May 2027\nFrom Asana');
+    check('completion: Asana\'s open date, From Asana', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1], 'May 1, 2027\nFrom Asana');
     await o.page.click('[data-edit="completion"]');
     check('completion: editing starts empty, never with Asana\'s date typed in', await o.page.inputValue('#dfIn'), '');
     await o.ctx.close();

@@ -292,7 +292,8 @@ piece ("999 E57" to "999 East 57th Street") and finds one however it is typed. A
 ### Plain words and the three markets
 The team aren't developers, so the workspace never shows "DE", "helper" or a bare check code.
 `assets/js/words.js` holds the swaps (DE → Elliman; the stage stored as Live is shown as Active) and each Errors check's short name, and rewrites
-what the workspace pages show; add a new term there, not in each page. `assets/js/markets.js` holds
+what the workspace pages show; add a new term there, not in each page. Its `GVC_WORDS.date` writes every date a person reads, month first ("Dec 12"), so no page writes its own
+(`node scripts/test-date-words.js`); dates that are stored, compared or sent, and those in file names, stay as they are. `assets/js/markets.js` holds
 everything that differs between NYC, NJ and FL (drive, signage, houses, the Seller Package's wording):
 ask it instead of testing `market === 'NYC'`. Both load before the other scripts on every workspace
 page, and `assets/js/piece-loader.js` loads markets.js for the tools.

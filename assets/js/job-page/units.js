@@ -9,7 +9,7 @@
      GVC_JP.units.withOff(units, rows, dev) → a unit whose listing here is Off market says so, whatever Elliman said last; Elliman's units with the development's own homes that aren't among them added (all of them when Elliman
                                       has none). Each home that isn't on Elliman, while others are, says so in `off`: "Not on Elliman", or since when
                                       for one last seen there more than GONE_DAYS ago (the Errors check "Gone from Elliman" waits the same)
-                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.droppedOn) is never for sale: "Not on Elliman", "Since 4 Dec"
+                                      With the development's row (`dev`), one Elliman dropped (GVC_WS.droppedOn) is never for sale: "Not on Elliman", "Since Dec 4"
      GVC_JP.units.html(ctx)         → the Units card ('' when there are none); ctx.unitsFrom says
                                       where they came from ('elliman' or 'workspace'). Its count line is
                                       the helper's nightly overview.units when there is one (N of TOTAL

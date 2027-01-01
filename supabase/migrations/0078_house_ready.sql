@@ -47,6 +47,8 @@ begin
   perform pg_advisory_xact_lock(hashtext('ask_stage:' || p_id::text));
 
   if v_p.stage is distinct from 'Prep' or strpos(lower(coalesce(v_p.asana ->> 'section', '')), v_from) = 0 then raise exception 'not from this stage'; end if;
+  -- the way back is only for one that came from TJ New Dev and hasn't left In Prep since (the desktop app keeps the day)
+  if p_move = 'still-building' and (v_p.asana ->> 'leftNewDevAt') is null then raise exception 'not from this stage'; end if;
 
   if not exists (select 1 from public.sync_state where kind = 'stage-write-nj' and ok and detail = 'on+back' and checked_at > now() - interval '15 minutes') then
     raise exception 'switched off';

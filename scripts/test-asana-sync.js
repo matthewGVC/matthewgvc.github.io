@@ -299,7 +299,8 @@ const DEVROW = { id: 'dev1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ'
 
     /* leftNewDevAt: when a new house's task was first read out of TJ New Dev, whoever moved it */
     { const TJ = '🏗️TJ New Dev', IN = '🛠️ In Prep to List', mk = (section, at, over) => Object.assign({ gid: 'tw', section }, at ? { leftNewDevAt: at } : {}, over || {}), read = (sec, prev, t) => snapshotOf(task(sec), prev, t === undefined ? T0 : t).leftNewDevAt, W = new Date(T0).toISOString(), OLD = ago(5000);
-      check('leftNewDevAt: set on the read that finds it gone, and the same on every read after', [read(IN, mk(TJ)), read(IN, mk(IN, OLD)), read('🟢 Active', mk(IN, OLD)), read('', mk(IN, OLD))], [W, OLD, OLD, OLD]);
+      check('leftNewDevAt: set on the read that finds it gone, and the same on every read after', [read(IN, mk(TJ)), read(IN, mk(IN, OLD)), read('', mk(IN, OLD))], [W, OLD, OLD]);
+      check('leftNewDevAt: dropped once it goes on the market, and never given to one that went there straight', [read('🟢 Active', mk(IN, OLD)), read('🟢 Active', mk(TJ)), read(IN, mk('🟢 Active'))], Array(3).fill(undefined));
       check('leftNewDevAt: none while it is there, for one never there, on a read with no section, or for another task; gone again once it is back', [read(TJ, mk(TJ)), read(IN, mk(IN)), read('', mk(TJ)), read(IN, mk(TJ, null, { gid: 'other' })), read(TJ, mk(IN, OLD)), read(IN, undefined)], Array(6).fill(undefined)); }
 
     /* relistAt (R11b): the workspace itself sent this listing from Active back to In Prep to be relisted */

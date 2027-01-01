@@ -349,10 +349,10 @@ check('NJ next', HN.next, { key: 'landClosed', name: 'Close on Property', dueOn:
       m.from.filter(s => Object.values(M.STAGES).concat('Rented', k === 'pitch-back' ? 'Archived' : []).indexOf(s) === -1 || (s === m.to && k !== 'finished' && !HOUSE[k])), []);   // (it goes from one Sold section to another)
   }
   {
-    const TJ = '\u{1F3D7}\uFE0FTJ New Dev', P = '\u{1F6E0}\uFE0F In Prep to List', h = o => SM.houseMove(Object.assign({ market: 'NJ', side: 'list', stage: 'Prep', dev_project_id: 'd' }, o, { asana: { section: o && 'section' in o ? o.section : TJ } }), o && o.named);
-    check('a new house: ready from TJ New Dev, back from In Prep to List; nothing from a blank section, another state, a buyer\'s deal, another stage, or a listing of no development (one its development names counts)',
-      [h(), h({ section: P }), h({ section: '' }), h({ section: null }), h({ market: 'NYC' }), h({ market: 'FL' }), h({ side: 'buy' }), h({ stage: 'Live', section: 'Active' }), h({ dev_project_id: null }), h({ dev_project_id: null, named: true })],
-      ['ready-to-list', 'still-building', null, null, null, null, null, null, null, 'ready-to-list']);
+    const TJ = '\u{1F3D7}\uFE0FTJ New Dev', P = '\u{1F6E0}\uFE0F In Prep to List', h = o => SM.houseMove(Object.assign({ market: 'NJ', side: 'list', stage: 'Prep', dev_project_id: 'd' }, o, { asana: { section: o && 'section' in o ? o.section : TJ, leftNewDevAt: o && o.left } }), o && o.named);
+    check('a new house: ready from TJ New Dev, back from In Prep to List; nothing from a blank section, another state, a buyer\'s deal, another stage, a listing of no development (one its development names counts), or a home at In Prep that never came from TJ New Dev',
+      [h(), h({ section: P, left: '2027-01-01T05:00:00Z' }), h({ section: '' }), h({ section: null }), h({ market: 'NYC' }), h({ market: 'FL' }), h({ side: 'buy' }), h({ stage: 'Live', section: 'Active' }), h({ dev_project_id: null }), h({ dev_project_id: null, named: true }), h({ section: P })],
+      ['ready-to-list', 'still-building', null, null, null, null, null, null, null, 'ready-to-list', null]);
     check('and no listing is offered the two with its other moves', ['Pitch', 'Prep', 'Live', 'Off market', 'Archived'].filter(s => SM.movesFrom(s, TJ).concat(SM.movesFrom(s, P)).some(k => HOUSE[k])), []);
   }
   check('stage moves: a name with an emoji in front matches once normed (made-up emoji but for the Graveyard one)',

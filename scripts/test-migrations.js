@@ -4161,20 +4161,21 @@ const UNCONFIRMED = ['tvfake'];
     const TJ = '\u{1F3D7}\uFE0FTJ New Dev', PREP = 'In Prep to List';
     let n = 0;
     const mk = async o => { o = o || {}; const gid = '78000' + (++n); return (await db.query(`insert into public.properties (slug, label, market, stage, side, kind, asana_gid, asana, core, dev_project_id) values ($1, $1, $2, $3, $4, 'sale', $5, $6, $7, $8) returning id`,
-      ['78-test-' + n, o.market || 'NJ', o.stage || 'Prep', o.side || 'list', gid, JSON.stringify(Object.assign({ gid: o.other || gid, section: o.section === undefined ? TJ : o.section }, o.gone ? { gone: 'x' } : {})), JSON.stringify({ unit: o.unit || '' }), o.dev === undefined ? dev : o.dev])).rows[0].id; };
+      ['78-test-' + n, o.market || 'NJ', o.stage || 'Prep', o.side || 'list', gid, JSON.stringify(Object.assign({ gid: o.other || gid, section: o.section === undefined ? TJ : o.section }, o.left ? { leftNewDevAt: '2027-01-01T05:00:00Z' } : {}, o.gone ? { gone: 'x' } : {})), JSON.stringify({ unit: o.unit || '' }), o.dev === undefined ? dev : o.dev])).rows[0].id; };
     const sw = (kind, d, old) => db.query(`insert into public.sync_state (kind, checked_at, ok, detail) values ($1, now() - $3::interval, true, $2) on conflict (kind) do update set checked_at = excluded.checked_at, ok = true, detail = excluded.detail`, [kind, d, old || '0 minutes']);
     const ask = (who, pid, move) => as(who, 'select public.ask_house($1, $2) r', [pid, move || 'ready-to-list']).then(r => r.rows[0].r, e => e.message);
     const clear = () => db.query(`delete from public.asana_writes where property_id in (select id from public.properties where slug like '78-test-%')`);
     const one = async (...a) => { const r = await ask(...a); await clear(); return r && r.id ? 'asked' : r; };
     await sw('stage-write-nj', 'on+back'); await sw('stage-write', 'on+back'); await sw('stage-write-fl', 'on+back');
 
-    const H = await mk({ unit: 'House 1' }), B = await mk({ section: PREP }), row = await ask('matt', H);
+    const H = await mk({ unit: 'House 1' }), B = await mk({ section: PREP, left: true }), row = await ask('matt', H);
     check('0078: the row it makes', [row.field, row.value, row.status, row.asked_by, row.asana_field, row.stage_on], ['stage', 'ready-to-list', 'waiting', (await db.query(`select name from public.members where user_id = $1`, [id.matt])).rows[0].name, 'Listing Status', null]);
     check('0078: a second press, the other way or an ordinary move all wait', [await ask('opsnj78', H), await ask('matt', H, 'still-building'), await as('matt', 'select public.ask_stage($1, $2) r', [H, 'lost']).then(() => 'asked', e => e.message)], ['busy', 'not from this stage', 'still being built']);
     await db.query(`update public.asana_writes set status = 'done', done_at = now() where property_id = $1`, [H]);
     check('0078: nor the same move within ten minutes of its being done', await ask('matt', H), 'busy'); await clear();
     check('0078: each from its own section only, and never from a blank one', [await one('matt', H), await one('matt', B, 'still-building'), await one('matt', B), await one('matt', H, 'still-building'), await one('matt', await mk({ section: '' })), await one('matt', await mk({ section: null })), await one('matt', await mk({ section: 'Active', stage: 'Live' }), 'still-building')],
       ['asked', 'asked'].concat(Array(5).fill('not from this stage')));
+    check('0078: a home at In Prep that never came from TJ New Dev, or was for sale since, has no way back there', await one('matt', await mk({ section: PREP }), 'still-building'), 'not from this stage');
     check('0078: who: the owner, an admin and New Jersey\'s ops manager; never an agent, nor ops elsewhere, nor a stranger', [await one('matt', H), await one('admin78', H), await one('opsnj78', H), await one('ops78', H), await one('agent78', H), await one('stranger', H)], ['asked', 'asked', 'asked', 'not allowed', 'not allowed', 'not allowed']);
     const loose = await mk({ dev: null });
     check('0078: only a house of a New Jersey development, ours to sell, with its live task', [await one('matt', loose), await one('matt', await mk({ market: 'FL' })), await one('matt', await mk({ market: 'NYC' })), await one('matt', await mk({ side: 'buy' })), await one('matt', await mk({ gone: true })), await one('matt', await mk({ other: '1' })), await one('matt', H, 'go-active')], Array(6).fill('not this listing').concat('bad move'));

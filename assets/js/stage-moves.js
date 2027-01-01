@@ -128,10 +128,11 @@
   }
   /* a house in a New Jersey development, ours to sell and still at In Prep: may it make a house's move at all? */
   function houseOk(row, isHouse) { return !!row && row.market === 'NJ' && row.side !== 'buy' && row.stage === 'Prep' && !!(row.dev_project_id || isHouse); }
-  /* the one it may make from the section stored now, or null. A blank section is never guessed at */
+  /* the one it may make from the section stored now, or null. A blank section is never guessed at. The way back is only for one that came from TJ New Dev and
+     hasn't left In Prep since (leftNewDevAt, helper/asana/apply.js): a home that was for sale and is being relisted is no house being built */
   function houseMove(row, isHouse) {
     var s = String((row && row.asana && row.asana.section) || '');
-    return !houseOk(row, isHouse) ? null : /TJ New Dev/i.test(s) ? 'ready-to-list' : /In Prep to List/i.test(s) ? 'still-building' : null;
+    return !houseOk(row, isHouse) ? null : /TJ New Dev/i.test(s) ? 'ready-to-list' : /In Prep to List/i.test(s) && row.asana.leftNewDevAt ? 'still-building' : null;
   }
   /* listings whose task is also a line of the new development pipeline, by the task's number */
   var PIPELINE_HELD = { '1212670906141693': '619-bradley' };

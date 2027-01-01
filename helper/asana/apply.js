@@ -198,7 +198,7 @@ async function writePeople(client, people, now) {
    relistAt (R11b) is when the workspace itself sent the listing from Active back to In Prep to be relisted, written just before the move. It is
    kept, for the same task only, while the task is in In Prep to List (or the section can't be read) and, in Active, for WHY_FRESH_MS (the move
    may not have landed yet); in any other section it goes at once. Left out unless set.
-   leftNewDevAt is when a read first found a new house's task out of TJ New Dev, whoever moved it: the days it has been in Prep count from then
+   leftNewDevAt is when a read first found a new house's task gone from TJ New Dev to In Prep to List, whoever moved it, kept while it stays there: the days it has been in Prep count from then
    (stuck.js), since its stage was Prep before and after. Kept for the same task; gone again once the task is back there. Left out unless set. */
 const WHY_FRESH_MS = 10 * 60000;
 function snapshotOf(t, prev, at) {
@@ -232,9 +232,9 @@ function snapshotOf(t, prev, at) {
     if (!sec || sec === 'in prep to list' || (sec === 'active' && (at === undefined ? Date.now() : at) - relist < WHY_FRESH_MS)) out.relistAt = prev.relistAt;
   }
   if (prev && prev.gid === t.gid) {
-    const here = s => /TJ New Dev/i.test(String(s || ''));
-    if (here(prev.section) && t.section && !here(t.section)) out.leftNewDevAt = new Date(at === undefined ? Date.now() : at).toISOString();
-    else if (typeof prev.leftNewDevAt === 'string' && !here(t.section)) out.leftNewDevAt = prev.leftNewDevAt;
+    const here = s => /TJ New Dev/i.test(String(s || '')), prep = s => /In Prep to List/i.test(String(s || ''));   // once it goes on, to Active say, the day is dropped: relisted later, it is no house being built
+    if (here(prev.section) && prep(t.section)) out.leftNewDevAt = new Date(at === undefined ? Date.now() : at).toISOString();
+    else if (typeof prev.leftNewDevAt === 'string' && (!t.section || prep(t.section))) out.leftNewDevAt = prev.leftNewDevAt;
   }
   return out;
 }

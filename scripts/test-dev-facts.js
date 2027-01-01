@@ -50,7 +50,7 @@ async function open(browser, opts) {
     const b = JSON.parse(r.request().postData()), m = (opts.factSays || [])[facts.length]; facts.push(b);
     if (m === 'offline') return r.abort();
     if (m === 'silent') return;   // never answered
-    return r.fulfill({ status: m ? 400 : 200, contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: m } : { id: b.p_id }) });
+    return r.fulfill({ status: +m || (m ? 400 : 200), contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: +m ? 'JWT expired' : m } : { id: b.p_id }) });
   });
   const links = [], asked = [];
   await page.route('**/rest/v1/rpc/link_dev_project', r => {
@@ -290,6 +290,11 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
     check('pressed again: saved', o.facts.length, 2); await o.ctx.close();
 
+    // an answer that is no refusal of ours: never the database's own words
+    for (const [says, want] of [[401, 'Not saved: your sign-in had run out. Sign out, sign in again, then save once more.'], [503, 'No answer came back, so it may not have saved. Save again to make sure.'], ['relation "x" does not exist', 'That couldn’t be saved. Try again in a minute.']]) {
+      o = await open(browser, { row: ROW, canEdit: false, who: JAMES, factSays: [says] }); q = o.page; await q.click('[data-edit="completion"]'); await q.fill('#dfIn', 'Q1 2028'); await q.click('#dfSave');
+      await q.waitForFunction(() => !/^(Saving…)?$/.test(document.getElementById('dfMsg').textContent)); check('a save answered ' + says, [await said(o), await q.inputValue('#dfIn')], [want, 'Q1 2028']); await o.ctx.close();
+    }
     // the line dropped as it went: it may have saved. No internet at all: it can't have, and both forms say which
     let set = { row: ROW, canEdit: false, who: JAMES, factSays: ['offline'] }; o = await open(browser, set); q = o.page;
     const saidNow = async re => { await q.waitForFunction(r => new RegExp(r).test((document.getElementById('dfMsg') || {}).textContent), re); return said(o); };

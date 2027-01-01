@@ -180,7 +180,8 @@
           return Promise.resolve(done()).then(function () { var on = global.document.activeElement; if (!on || on === global.document.body) back(k); });   // the button pressed is gone: a keyboard goes on from this fact's Edit
         }, function (e) {
           var hit = Object.keys(SAID).filter(function (x) { return String((e && e.message) || '').indexOf(x) !== -1; })[0];
-          if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e && !e.unsent && !e.signIn && (e.reach || e.status >= 500) ? new Error(UNHEARD) : e);
+          if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e && (e.signIn || e.unsent && e.reach) ? e
+            : new Error(e && e.status === 401 ? 'Not saved: your sign-in had run out. Sign out, sign in again, then save once more.' : e && (e.unsent || e.status && e.status < 500) ? 'That couldn’t be saved. Try again in a minute.' : UNHEARD));   // never the database's own words
           // somebody was there first: what they put is shown, what was typed stays, and saving again is the person's own choice
           return Promise.resolve(JP.reload ? JP.reload() : null).catch(function () {}).then(function () {
             var now = (((ctx.currentRow && ctx.currentRow()) || ctx.row).facts || {})[k];

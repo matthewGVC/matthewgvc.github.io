@@ -499,7 +499,7 @@
       dates: [], match: match, mismatches: match.length, stale: [], stalePieces: [],
       asanaUrl: d.asana_project_gid && /^\d+$/.test(String(d.asana_project_gid)) ? 'https://app.asana.com/0/' + d.asana_project_gid : null, agents: [],
       next: next, slips: slips, progress: { done: cur + 1, total: phases.length || 6 },
-      work: work, hints: (d.milestone_hints || []).length, units: ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
+      work: work, hints: (d.milestone_hints || []).length, units: M && M.unitsNow ? M.unitsNow(d) : ov.units || null, facts: facts, completion: facts.completion || fmtDayYear(tco), completionOn: facts.completion || tco || null, completionFrom: tco ? 'Asana' : null,
       last: dated.length ? dated.map(function (x) { return x.d; }).sort().pop() : null, href: 'job/?dev=' + encodeURIComponent(d.slug), version: d.version
     };
   }
@@ -802,6 +802,12 @@
     if (c.field === 'house_listing_id') return c.new_value ? 'Joined with its house\'s listing' : 'Its house is a listing of its own again';
     if (c.field === 'from_pitch_id') return 'Made from a won pitch';
     if (!c.field) return c.note || 'Changed';
+    // a development's own fact (save_dev_fact): which one, and what it was
+    var df = c.field === 'facts' && /^(.+) (?:set by hand|cleared)\.$/.exec(c.note || '');
+    if (df) {
+      var fv = function (v) { return v === null || v === undefined || typeof v === 'object' ? '' : /^\d{4}-\d\d-\d\d$/.test(String(v)) ? fmtDayYear(v) : String(v); }, was = fv(c.old_value), is = fv(c.new_value);
+      return df[1] + (!is ? ' cleared' + (was ? ', it was ' + was : '') : was && was !== is ? ' ' + was + ' → ' + is : ' set to ' + is);
+    }
     if (/^piece:/.test(c.field)) return c.note || 'A piece was made';   // "Showsheet made"; its value is the file's name
     var F = factsApi(), f = factField(c.field), label = fieldLabel(c.field);
     var kind = f ? f.kind : DATE_LABEL[c.field] || DATES.indexOf(c.field) !== -1 ? 'date' : LINKS.indexOf(c.field) !== -1 ? 'link' : 'text';

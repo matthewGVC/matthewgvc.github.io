@@ -47,6 +47,7 @@ async function open(browser, opts) {
   await page.route('**/rest/v1/rpc/save_dev_fact', r => {
     const b = JSON.parse(r.request().postData()), m = (opts.factSays || [])[facts.length]; facts.push(b);
     if (m === 'offline') return r.abort();
+    if (m === 'silent') return;   // never answered
     return r.fulfill({ status: m ? 400 : 200, contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: m } : { id: b.p_id }) });
   });
   const links = [], asked = [];
@@ -238,6 +239,38 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     o = await open(browser, { row: ROW, canEdit: false, who: JAMES, factSays: ['offline', 'offline', 'offline', 'offline'] }); q = o.page; await q.click('[data-edit="town"]'); await q.fill('#dfIn', 'Boca Raton'); await q.click('#dfSave');
     await q.waitForFunction(() => !/^(Saving…)?$/.test(document.getElementById('dfMsg').textContent), null, { timeout: 40000 });
     check('no connection: it says so, and what was typed stays', [(await said(o)).length > 10, await q.inputValue('#dfIn')], [true, 'Boca Raton']); await o.ctx.close();
+
+    /* what is typed for a number of units is the number at once, wherever it is said; cleared, the morning's count isn't called one of its homes */
+    const TEN = { total: 8, left: 7, seen: 3, contract: 1, sold: 0, offElliman: 5, typed: true }, F = ROW.facts, noUnits = Object.assign({}, F); delete noUnits.units;
+    o = await open(browser, { row: ROW, canEdit: false }); q = o.page;
+    check('the count by what the facts say now: the same, more, fewer than are gone, cleared, never typed, an office screen\'s short row, none', await q.evaluate(a => a.map(x => { const u = GVC_DEVMS.unitsNow(x); return u && [u.total, u.left, u.offElliman]; }),
+      [{ facts: F, overview: { units: TEN } }, { facts: Object.assign({}, F, { units: 9 }), overview: { units: TEN } }, { facts: Object.assign({}, F, { units: 1 }), overview: { units: Object.assign({}, TEN, { sold: 2 }) } }, { facts: noUnits, overview: { units: TEN } },
+        { facts: noUnits, overview: { units: Object.assign({}, TEN, { typed: undefined }) } }, { facts: { kind: 'multi' }, overview: { units: TEN } }, { facts: F }]), [[8, 7, 5], [9, 8, 6], [1, 0, 0], null, [8, 7, 5], [8, 7, 5], null]);
+    const card = row => q.evaluate(r => { const h = document.createElement('div'); h.innerHTML = GVC_JP.devFacts.html(Object.assign({}, window.__ctx, { row: r })); return h.querySelector('[data-fact="units"]') ? h.querySelector('[data-fact="units"] .df-v').textContent : null; }, row);
+    check('cleared: the card has no number for it, and doesn\'t call the old one a count of its homes', await card(Object.assign({}, ROW, { facts: noUnits, overview: { units: TEN } })), null); await o.ctx.close();
+
+    o = await open(browser, { row: ROW, canEdit: false, who: JAMES }); q = o.page;
+    await q.click('[data-edit="town"]');
+    check('the town says what it is matched by, tied to its box; the others say nothing', [await q.$eval('#dfNote', e => e.textContent), await q.getAttribute('#dfIn', 'aria-describedby')], ['Its homes are matched by street and town, so spell the town the way Elliman and Asana do.', 'dfNote']);
+    await q.click('#dfCancel'); await q.click('[data-edit="completion"]');
+    check('no note on another', await q.$$eval('#dfNote', l => l.length), 0);
+    await q.fill('#dfIn', '2027-02-31'); await q.click('#dfSave');
+    check('a day that doesn\'t exist is refused here', [await said(o), o.facts.length], ['That day doesn’t exist. Check it and try again.', 0]);
+    await q.fill('#dfIn', '2028-02-29'); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
+    check('a real one is saved', o.facts.map(f => f.p_value), ['2028-02-29']); await o.ctx.close();
+
+    // told it changed, and the reload brings the same old row: never quoted as what it is now
+    o = await open(browser, { row: ROW, canEdit: false, who: JAMES, factSays: ['changed'] }); q = o.page;
+    await q.click('[data-edit="completion"]'); await q.fill('#dfIn', 'Q1 2028'); await q.click('#dfSave'); await q.waitForFunction(() => /changed this/.test(document.getElementById('dfMsg').textContent));
+    check('changed, and what it is now couldn\'t be read: it says that', [await said(o), await q.inputValue('#dfIn')], ['Someone changed this a moment ago, and what it is now couldn’t be read. Load the page again before you save.', 'Q1 2028']); await o.ctx.close();
+
+    // no answer at all
+    o = await open(browser, { row: ROW, canEdit: false, who: JAMES, factSays: ['silent'] }); q = o.page;
+    await q.evaluate(() => { GVC_JP.devFacts.WAIT_MS = 300; });
+    await q.click('[data-edit="completion"]'); await q.fill('#dfIn', 'Q1 2028'); await q.click('#dfSave'); await q.waitForFunction(() => /No answer/.test(document.getElementById('dfMsg').textContent));
+    check('no answer: it says so, keeps what was typed, and can be pressed again', [await said(o), await q.inputValue('#dfIn'), await q.isDisabled('#dfSave')], ['No answer came back, so it may not have saved. Save again to make sure.', 'Q1 2028', false]);
+    await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
+    check('pressed again: saved', o.facts.length, 2); await o.ctx.close();
 
     /* ---------- a conflict: reloads and tries once more on the fresh version ---------- */
     o = await open(browser, { row: ROW, canEdit: true, conflicts: 1 });

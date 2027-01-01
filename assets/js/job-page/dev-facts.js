@@ -33,6 +33,8 @@
   var SAID = { changed: null, 'bad value': 'That can’t be saved as it is. Check it and try again.', 'not allowed': 'Only the owner, admins and ops managers in their own markets can change this.', 'not this': 'This development isn’t here any more. Load the page again.' };
   function mayFact(ctx) { return !!ctx.canEdit || !ctx.slim && !!(ctx.see && ctx.row && ctx.see.can('editDevFacts', ctx.row.market)); }
   var failed = null;    // { id, text } why its status or what it is couldn't be saved: said until the next press
+  var TOWN_NOTE = 'Its homes are matched by street and town, so spell the town the way Elliman and Asana do.';
+  var WAIT_MS = 30000;  // a save with no answer by then says so; saving again is safe (save_dev_fact gives the row back when it is so already)
   var editing = null;   // { key, value, msg } while the owner edits one fact; for the Asana link also { gid, name } once Asana has said what it is
 
   var label = function (k) { return (FIELDS.filter(function (f) { return f[0] === k; })[0] || [k, k])[1]; };
@@ -48,6 +50,7 @@
     if ((m = /^(\d{4})$/.exec(s))) return m[1] + '-12-31';
     return null;
   }
+  function realDay(s) { var x = new Date(s + 'T12:00:00Z'); return !isNaN(x) && x.toISOString().slice(0, 10) === s; }
   function stale(facts, today) {
     facts = facts || {};
     var end = completionEnd(facts.completion);
@@ -93,7 +96,7 @@
     var status = r.status || 'active';
     // the completion is the job's (workspace-data.js devJob): the fact, else the date Asana has open; an edit still starts from the fact
     // and with no unit count typed or on a fact sheet, the one the card's own line and the Units card go by (overview.units)
-    var counted = ((r.overview || {}).units || {}).total || null, noUnits = f.units == null || f.units === '';
+    var counted = (global.GVC_DEVMS.unitsNow(r) || {}).total || null, noUnits = f.units == null || f.units === '';
     var shownOf = function (k) { return k === 'completion' ? job.completion : k === 'units' && noUnits ? counted : f[k]; };
     var may = mayFact(ctx);
     var rows = FIELDS.filter(function (x) { return may || shownOf(x[0]) != null && shownOf(x[0]) !== ''; }).map(function (x) {
@@ -101,7 +104,8 @@
       if (may) {
         if (editing && editing.key === k) {
           return '<li data-fact="' + k + '"' + (has ? '' : ' class="unset"') + '><label for="dfIn">' + esc(x[1]) + '</label><span class="df-edit"><input class="inp" id="dfIn" ' + (k === 'units' ? 'type="number" min="1" step="1" inputmode="numeric"' : 'type="text"') +
-            ' value="' + esc(editing.value) + '"><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span></li>';
+            ' value="' + esc(editing.value) + '"' + (k === 'town' ? ' aria-describedby="dfNote"' : '') + '><button class="b primary sm" type="button" id="dfSave">Save</button><button class="b sm" type="button" id="dfCancel">Cancel</button></span>' +
+            (k === 'town' ? '<small class="df-note" id="dfNote">' + esc(TOWN_NOTE) + '</small>' : '') + '</li>';
         }
         act = '<button class="b sm" type="button" data-edit="' + k + '" aria-label="Edit ' + esc(x[1]) + '">Edit</button>';
       }
@@ -160,15 +164,20 @@
           v = +raw;
         }
         if (k === 'website' && v !== null && !/^https:\/\/[^\s"'<>]+$/.test(v)) { msg.textContent = 'A website starts with https://'; return; }
+        if (k === 'completion' && /^\d{4}-\d\d-\d\d$/.test(raw) && !realDay(raw)) { msg.textContent = 'That day doesn’t exist. Check it and try again.'; return; }
         lock(true); msg.textContent = 'Saving…';
-        var mine = editing;
-        global.GVC_PROPS.call('/rest/v1/rpc/save_dev_fact', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_key: k, p_value: v, p_seen: mine.was }) }).then(done, function (e) {
+        var mine = editing, timer = null;
+        var wait = new Promise(function (_, no) { timer = setTimeout(function () { no(new Error('No answer came back, so it may not have saved. Save again to make sure.')); }, JP.devFacts.WAIT_MS); });
+        var save = global.GVC_PROPS.call('/rest/v1/rpc/save_dev_fact', { method: 'POST', body: JSON.stringify({ p_id: ctx.row.id, p_key: k, p_value: v, p_seen: mine.was }) });
+        Promise.race([save, wait]).then(function (r) { clearTimeout(timer); return r; }, function (e) { clearTimeout(timer); throw e; }).then(done, function (e) {
           var hit = Object.keys(SAID).filter(function (x) { return String((e && e.message) || '').indexOf(x) !== -1; })[0];
           if (hit !== 'changed') return fail(hit ? new Error(SAID[hit]) : e);
           // somebody was there first: what they put is shown, what was typed stays, and saving again is the person's own choice
           return Promise.resolve(JP.reload ? JP.reload() : null).catch(function () {}).then(function () {
             var now = (((ctx.currentRow && ctx.currentRow()) || ctx.row).facts || {})[k];
-            mine.was = now == null ? null : now;
+            now = now == null ? null : now;
+            if (now === mine.was) return fail(new Error('Someone changed this a moment ago, and what it is now couldn’t be read. Load the page again before you save.'));
+            mine.was = now;
             fail(new Error('Someone changed this a moment ago. It is now ' + (now == null || now === '' ? 'blank' : '“' + now + '”') + '. Save again to use yours.'));
           });
         });
@@ -231,7 +240,7 @@
 
   function inner(ctx) { var own = html(ctx); return (own ? '<div id="devFactsHost">' + own + '</div>' : '') + '<div id="msHost">' + JP.dev.html(ctx) + '</div>'; }
   function card(ctx, who) {
-    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = ((ctx.row.overview || {}).units || {}).total || f.units;
+    var f = ctx.row.facts || {}, W = ctx.W, X = JP.facts, job = ctx.job, u = (global.GVC_DEVMS.unitsNow(ctx.row) || {}).total || f.units;
     var rows = function (list) { return list.filter(function (x) { return x[1]; }).slice(0, 4).map(function (x) { return X.line(x[0], x[1]); }); };
     var sum = X.columns(rows([['Address', [who.street, who.town].filter(Boolean).join(', ')], ['Units', u ? String(u) : ''], ['Completion', job.completion ? String(job.completion) : '']]),
       rows((ctx.shared ? [] : [['Developer', f.developer], ['Architect', f.architect]]).filter(function (x) { return x[1]; }).slice(0, 1).concat(who.days)));
@@ -239,5 +248,5 @@
     return '<div class="card" id="devCard" data-open><div class="card-h"><div><h2>Facts</h2></div></div>' + sum + X.ways({ want: !!editing, all: 'All facts and milestones', missing: X.blanksIn(all) }) + X.panel(all, !!editing, editing ? 'both' : '') + '</div>';
   }
 
-  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, FIELDS: FIELDS, STATUS: STATUS };
+  JP.devFacts = { card: card, inner: inner, projectOf: projectOf, html: html, wire: wire, stale: stale, completionEnd: completionEnd, WAIT_MS: WAIT_MS, FIELDS: FIELDS, STATUS: STATUS };
 })(window);

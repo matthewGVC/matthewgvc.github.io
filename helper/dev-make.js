@@ -46,6 +46,7 @@ const W = require(path.join(JS, 'workspace-data.js'));
 const { slugOf } = require(path.join(JS, 'property-library.js'));
 const { linked, under, slashes } = require('./fresh-folder.js');
 const NT = require('./notices.js');
+const { stillMay } = require('./asana-write.js');
 const JOBF = require('../scripts/job-folders.js');
 
 const T = 'dev_requests';
@@ -195,6 +196,11 @@ function createDevMaker(o) {
     if (s.markets.indexOf(req.market) === -1) throw stop(F.SAY.notHere(req.market));
     if (existing && !s.existing) throw stop(F.SAY.notStartedHere);
     return s;
+  }
+  /* whoever asked may still ask: a request can wait for days while the computer is off. Try again makes it the ask of whoever presses it (0081) */
+  async function asker(req) {
+    let ok; try { ok = !!req.asked_by && await stillMay(db, { user_id: req.asked_by }, req.market); } catch (e) { throw stop(F.SAY.noRecords); }
+    if (!ok) throw stop(F.SAY.person);
   }
   async function step(req, name, existing) { mayGo(req, existing); await save(req, { step: name }); }
 
@@ -425,6 +431,7 @@ function createDevMaker(o) {
     if (there) throw stop(F.SAY.projectThere(F.bare(there.name)));
 
     // the last look at the switch, then the count, then 'sending': from here a stop says a project may exist
+    await asker(req);
     mayGo(req, existing);
     const day = today();
     putCount(day, countLeft() + 1);
@@ -516,6 +523,7 @@ function createDevMaker(o) {
   async function work(req) {
     let existing = false, seen = null;
     await step(req, 'check');
+    await asker(req);
     if (req.ask === 'new') seen = await checkNew(req); else existing = (await checkProject(req)).existing;
     if (req.start_on) {
       const dev = await devRow(devId(req));

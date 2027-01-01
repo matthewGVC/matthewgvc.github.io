@@ -60,6 +60,7 @@
     busy: 'Asana is busy. Nothing was changed. Try again in a few minutes',
     away: 'Asana couldn\'t be reached. Nothing was changed. Try again',
     ours: 'the workspace\'s own records couldn\'t be reached, so it wasn\'t sent. Nothing was changed. Try again',
+    cut: 'it was interrupted before it was sent. Nothing was changed. Try again',
     unsent: 'it couldn\'t be sent. Nothing was changed. Tell Matt',
     unsaved: 'Asana did not save it. Try again',
     maybe: 'Asana did not answer. Check Asana',

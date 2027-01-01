@@ -151,7 +151,7 @@ function asana(o) {
 const ON = { on: true, markets: ['NJ', 'FL'], existing: false, privacy: 'private_to_team', templates: { house: { gid: '901', name: 'Sample House Template' }, building: { gid: '902', name: 'Sample Building Template' } } };
 let n = 0;
 const uid = () => '00000000-0000-4000-8000-' + String(++n).padStart(12, '0');
-const ask = r => Object.assign({ id: uid(), ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, confirmed_new: false,
+const ask = r => Object.assign({ id: uid(), asked_by: 'u1', ask: 'new', market: 'NJ', kind: 'house', name: '12 Sample St', address: '12 Sample St', town: 'Red Bank', homes: 1, units: null, start_on: null, confirmed_new: false,
   pipeline: [], listing_id: null, dev_project_id: null, status: 'waiting', step: null, sent_name: null, team_gid: null, job_gid: null, project_gid: null, sent_at: null, check_asked_at: null, checked_at: null, check_found: null,
   cleared_at: null, message: null, asked_name: 'James', asked_at: '2026-12-22T15:00:' + String(n % 60).padStart(2, '0') + 'Z' }, r);
 const dev = r => Object.assign({ id: uid(), slug: 's' + n, label: 'Sample', market: 'NJ', status: 'active', archived_at: null, facts: {}, drive_folder: null, folder_state: 'unlinked', asana_project_gid: null, house_listing_id: null, version: 1 }, r);
@@ -161,7 +161,7 @@ const line = r => Object.assign({ asana_gid: String(4000 + (++n)), name: '🚧 1
 /* one world: tables, Drive, Asana, a clock that moves when the maker sleeps, and a maker over them */
 function world(o) {
   o = o || {};
-  const w = { D: Object.assign({ dev_requests: [], dev_projects: [], dev_pipeline: [], properties: [], changes: [] }, o.D || {}), root: o.root || drive(o.drive), a: o.asana || asana(), now: Date.parse('2026-12-22T15:00:00Z'), logs: [], sleeps: [] };
+  const w = { D: Object.assign({ dev_requests: [], dev_projects: [], dev_pipeline: [], properties: [], changes: [], members: [{ user_id: 'u1', name: 'Sam Ops', active: true, role: 'ops', market: 'NJ', markets: ['NJ', 'FL'] }] }, o.D || {}), root: o.root || drive(o.drive), a: o.asana || asana(), now: Date.parse('2026-12-22T15:00:00Z'), logs: [], sleeps: [] };
   w.a.clock = () => w.now;
   w.sw = path.join(w.root, 'start-dev.json'); w.count = path.join(w.root, 'count.json');
   w.set = s => { const was = guard.on; guard.on = false; if (s) fs.writeFileSync(w.sw, JSON.stringify(s)); else fs.rmSync(w.sw, { force: true }); guard.on = was; };
@@ -188,6 +188,14 @@ const say = r => [r.status, r.step, r.message];
 const only = (a, b) => a.sent.length - a.refused;
 
 (async () => {
+  /* ---------- whoever asked may have gone since ---------- */
+  {
+    const may = async (members, r, change) => { const w = world({ D: Object.assign({ dev_requests: [ask(Object.assign({ start_on: '2027-01-04' }, r))] }, members ? { members } : {}), db: change }); const x = await w.run(); return [x.status, x.message, w.D.dev_projects.length, w.a.sent.length]; };
+    const M = o => [Object.assign({ user_id: 'u1', name: 'Sam Ops', active: true, role: 'ops', market: 'NJ', markets: ['NJ'] }, o)], NO = ['failed', F.SAY.person, 0, 0];
+    check('a start that waited while its person was taken off the team, lost the market or the role, or is nobody: nothing is made', [await may(M({ active: false })), await may(M({ markets: ['FL'], market: 'FL' })), await may(M({ role: 'team' })), await may(null, { asked_by: null })], [NO, NO, NO, NO]);
+    check('...an admin, whatever their market: it goes on', (await may(M({ role: 'admin', market: null, markets: null })))[2], 1);
+    let n = 0; const late = await may(null, null, { onSelect: t => { if (t === 'members' && ++n === 2) throw new Error('down'); } }); check('...asked again right before Asana: unreadable, so no project is asked for', [late[0], late[1], late[3], n], ['failed', F.SAY.noRecords, 0, 2]);
+  }
   /* ---------- 3. the rules the page and the app share ---------- */
   {
     const form = f => Object.assign({ market: 'NJ', kind: 'house', address: '12 Sample St', town: 'Red Bank' }, f);

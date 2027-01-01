@@ -12,8 +12,9 @@ const ago = min => new Date(Date.now() - min * 60000).toISOString(), wait = ms =
 
 /* a page with its answers. o: { rows, sw (the switch row), read (when Asana was last read), refuse } */
 function page(o) {
-  const calls = [], drawn = { n: 0 }, w = { document: { querySelector: () => null, getElementById: () => null }, GVC_ASANA_FIX: FX, __stepPollMs: 15, GVC_JP: { redraw: () => { drawn.n++; } }, setTimeout, clearTimeout, Promise };
+  const calls = [], drawn = { n: 0 }, w = { document: { querySelector: () => null, getElementById: () => null }, GVC_ASANA_FIX: FX, __stepPollMs: 15, __stepSlowMs: o.slow, GVC_JP: { redraw: () => { drawn.n++; } }, setTimeout, clearTimeout, Promise };
   w.GVC_PROPS = { call: (p, init) => { calls.push([p, init]);
+    if (o.down && /asana_writes/.test(p)) { o.down--; return Promise.reject(new Error('offline')); }
     if (/\/rpc\//.test(p)) return o.refuse ? Promise.reject(new Error(o.refuse)) : Promise.resolve(o.answer);
     const ans = (/sync_state/.test(p) ? [o.sw === undefined ? { kind: 'step-write', ok: true, checked_at: ago(1), detail: 'on:NYC,NJ' } : o.sw].filter(Boolean) : /sync_runs/.test(p) ? [{ started_at: o.read || ago(20) }] : JSON.parse(JSON.stringify(o.rows || [])));
     return /asana_writes/.test(p) && o.hold ? o.hold.then(() => ans) : Promise.resolve(ans); } };
@@ -68,7 +69,10 @@ const press = (p, k) => { const h = host(p.A, p.c); p.A.wire(h, p.c, p.draw); if
   p = await open({ rows: [tick({ id: 'w2', status: 'failed', value: { done: false }, seen: null, error: 'someone has changed it in Asana since. Change it there' }), tick({ asked_at: ago(9), done_at: ago(9) })] });
   check('an Undo that failed says why, on the finished step', /could not be updated: someone has changed it/.test(p.A.under(p.c, T)), true);
   p = await open({ rows: [tick({ status: 'waiting', asked_at: ago(12), done_at: null })] }); const m = p.calls.length; await wait(50);
-  check('after ten minutes it says to check Asana and stops asking', [/Check Asana/.test(p.A.under(p.c, p.t[0])), p.calls.length], [true, m]);
+  check('after ten minutes it says to check Asana, and no longer asks every few seconds', [/Check Asana/.test(p.A.under(p.c, p.t[0])), p.calls.length], [true, m]);
+  { const q = { slow: 20, rows: [tick({ status: 'waiting', asked_at: ago(12), done_at: null })] }; p = await open(q); q.rows = [tick({ asked_at: ago(12), done_at: ago(0) })]; await wait(60);
+    check('...but it still looks now and then: done once the PC is back', [p.t[0].completed, /Done in Asana/.test(p.A.said(p.c))], [true, true]); }
+  { const q = { down: 2, rows: [] }; p = await open(q); check('the first read fails: no circle yet', p.A.mark(p.c, p.t[0]), ''); await wait(80); check('...it is tried again, and the circles come', /data-step="5"/.test(p.A.mark(p.c, p.t[0])), true); }
 
   // the step sits among the finished ones, in a shut band: how its Undo goes is said at the top of the card
   const fin = () => dev({ row: { id: 'd1', market: 'NJ', schedule: { tasks: [{ gid: '5', name: 'Pour', completed: true }] } } }), back = tick({ id: 'w2', status: 'waiting', value: { done: false }, asked_at: ago(0), done_at: null });

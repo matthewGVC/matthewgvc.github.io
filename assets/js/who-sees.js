@@ -245,7 +245,7 @@
     function devRows(rows) {
       return !narrow ? rows || [] : (rows || []).map(function (d) {
         var o = d && d.overview, ms = d && d.milestones, nm = d && d.next_milestone, out = {};
-        if (o) { out.overview = Object.assign({}, o); delete out.overview.steps; if (o.open) out.overview.open = o.open.filter(function (x) { return x && seesStep(x.label, x.section); }); }   // the count has the land steps in it
+        if (o) { out.overview = Object.assign({}, o); delete out.overview.steps; if (o.open) out.overview.open = o.open.filter(function (x) { return x && !x.land && seesStep(x.label, x.section); }); }   // the count has the land steps in it
         // the land purchase is a milestone too: while it is open it is never what's next either
         if (nm && nm.key === 'landClosed') out.next_milestone = null;
         if (ms && ms.landClosed && !ms.landClosed.done) { out.milestones = Object.assign({}, ms); delete out.milestones.landClosed; }
@@ -335,5 +335,5 @@
     { key: 'site', label: 'TJ Verdiglione', note: 'site lead', who: { name: 'TJ Verdiglione', initials: 'TV', role: 'site', market: 'NJ', markets: ['NJ'] } }
   ];
 
-  return { of: of, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
+  return { of: of, withoutLand: withoutLand, isLive: isLive, can: can, isTest: isTest, CAPS: CAPS, PREVIEWS: PREVIEWS };
 });

@@ -98,3 +98,26 @@ begin
     values (p_kind, v_market, v_dev, v_gid, v_label, v_value, v_seen, v_name) returning to_jsonb(a) into v_row;
   return v_row;
 end $$;
+
+-- retry_dev_request as 0054 made it
+create or replace function public.retry_dev_request(p_id uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v public.dev_requests%rowtype;
+begin
+  perform pg_advisory_xact_lock(hashtext('dev_requests'));
+  select * into v from public.dev_requests where id = p_id for update;
+  if not found or not public.may_start_dev(v.market) then raise exception 'not allowed'; end if;
+  if v.status <> 'failed' or coalesce(v.step, 'check') in ('sending', 'making') then return false; end if;
+  if v.dev_project_id is not null and exists (select 1 from public.dev_requests where dev_project_id = v.dev_project_id and id <> v.id
+       and (status in ('waiting', 'working') or (step in ('sending', 'making') and status not in ('done', 'cleared')))) then
+    raise exception 'another ask is open';
+  end if;
+  begin
+    update public.dev_requests set status = 'waiting', step = null, message = null, started_at = null, finished_at = null, sent_name = null, team_gid = null, sent_at = null,
+      job_gid = null, check_asked_at = null, checked_at = null, check_found = null where id = p_id;
+  exception when unique_violation then raise exception 'another ask is open';
+  end;
+  return true;
+end $$;
+revoke execute on function public.retry_dev_request(uuid) from public, anon;
+grant  execute on function public.retry_dev_request(uuid) to authenticated;

@@ -133,6 +133,7 @@ details.nd-group[open]>summary{border-bottom:1px solid var(--gvc-line)}
 .nd-step small{display:block;font-size:12px;color:var(--gvc-text-2)}
 .nd-step.over small{color:var(--gvc-status-error-fg)}
 .nd-step.over{color:var(--gvc-status-error-fg)}
+.nd-after{margin-top:4px}
 .nd-none{display:block;font-size:13px;color:var(--gvc-text-2);padding-top:2px}
 .nd-foot{margin:4px 0 24px;font-size:13px;color:var(--gvc-text-2)}
 

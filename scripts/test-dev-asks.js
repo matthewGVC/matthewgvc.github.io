@@ -158,6 +158,12 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   check('the kept schedule and its open work have the new day, and the day of the step Asana moved', [dv.schedule.tasks.map(t => [t.gid, t.startOn, t.dueOn]), dv.overview], [[['a', '2027-02-01', '2027-02-05'], ['c', null, '2027-03-08']],
     { open: [{ label: 'Framing', on: '2027-02-05', section: '3. Construction' }, { label: 'Windows', on: '2027-03-08', section: '3. Construction' }], lastDone: '2026-12-01', steps: { done: 0, total: 2 }, askedAt: dv.overview.askedAt }]);
   check('...and when that was, so a read that began before it leaves it alone', Date.parse(dv.overview.askedAt) >= NOW, true);
+  { const d1 = w => w.db.tables.dev_projects[0], CD = () => { const k = KD(); k.schedule.tasks[0].name = 'Certificate of Occupancy'; k.overview.asanaOpen = { tco: '2027-01-05', permits: '2027-01-05' }; return k; };
+    let k = set({ asks: [{ value: V, seen: SEEN }], dev: CD() }); await k.w.run(); check('the completion date shown moves with the certificate of occupancy, and nothing else does', d1(k).overview.asanaOpen, { tco: '2027-02-05', permits: '2027-01-05' });
+    k = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); await k.w.run(); check('...a step that isn\'t it leaves that alone', 'asanaOpen' in d1(k).overview, false);
+    k = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); Object.assign(k.A.tasks.a, { start_on: V.start, due_on: V.due }); await k.w.run(); check('Asana has the day asked for already: nothing sent, and our copy has it too', [k.row().status, k.A.sent.length, d1(k).schedule.tasks[0].dueOn], ['done', 0, V.due]);
+    k = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); Object.assign(k.A.tasks.a, { start_on: null, due_on: '2027-04-01' }); await k.w.run(); check('Asana has something newer: our copy has that', [k.row().error, k.A.sent.length, d1(k).schedule.tasks[0].dueOn], [D.SAY.changed, 0, '2027-04-01']);
+    k = set({ asks: [{ value: V, seen: SEEN, status: 'working', sent_at: new Date(NOW).toISOString() }], dev: KD() }); Object.assign(k.A.tasks.a, { start_on: V.start, due_on: V.due }); await k.w.run(); check('settled by reading after a restart: our copy has it', [k.row().status, d1(k).schedule.tasks[0].dueOn], ['done', V.due]); }
   s = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); let clashes = 1; s.db.clash = () => clashes-- > 0; await s.w.run(); check('...somebody else saved the row first: read again, and saved', [s.row().status, s.db.tables.dev_projects[0].schedule.tasks[0].dueOn], ['done', '2027-02-05']);
   s = set({ asks: [{ value: V, seen: SEEN }], dev: KD() }); s.db.fail = x => 'schedule' in x; await s.w.run(); check('...the database refuses it: the change is still saved in Asana, and says so', [s.row().status, s.A.sent.length, s.db.tables.dev_projects[0].schedule.tasks[0].dueOn], ['done', 1, '2027-01-05']);
   s = set({ asks: [{ value: V, seen: { start: null, due: '2026-01-01' } }], dev: KD() }); await s.w.run(); check('...a change that was refused leaves it as it is', [s.row().status, s.db.tables.dev_projects[0].schedule.tasks[0].dueOn], ['failed', '2027-01-05']);
@@ -207,6 +213,8 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = set({ asks: [N] }); s.A.onWrite = () => { s.A.down = true; return 'landed'; }; await s.w.run(); check('no answer, can\'t look', s.row().error, D.SAY.maybeAdded);
   s.A.down = false; s.A.onWrite = null; s.tick(3600000); s.put(Object.assign({}, N)); await s.w.run(); check('asked again: found, not added twice', [s.row(1).status, s.row(1).result, s.A.sent.length], ['done', { gid: 'n900', found: true }, 1]);
   s.put(Object.assign({}, N, { value: { name: 'Order tile', section: '3. Construction' } })); await s.w.run(); check('...even when it is asked for somewhere else, with no day this time', [s.row(2).result, s.A.sent.length], [{ gid: 'n900', found: true, otherDates: true }, 1]);
+  { const k = set({ asks: [N] }); k.A.onWrite = () => { k.A.down = true; return 'landed'; }; await k.w.run(); k.A.down = false; k.A.onWrite = null; k.tick(25 * 3600000); k.put(Object.assign({}, N, { value: { name: 'Order tile', section: '3. Construction' } })); await k.w.run();
+    check('a day later the same name somewhere else is another step: added', [k.row(1).status, k.row(1).result, k.A.sent.length], ['done', { gid: 'n901' }, 2]); }
   s.put(Object.assign({}, N, { value: { name: 'Order tile', parentGid: 'ph', due: '2027-03-09' } })); await s.w.run(); check('asked again with another day: found, and it says its dates are the last try\'s', [s.row(3).result, s.A.sent.length], [{ gid: 'n900', found: true, otherDates: true }, 1]);
   s = set({ asks: [N] }); s.A.onWrite = () => 'lost'; await s.w.run(); s.A.onWrite = null; s.A.tasks.z = { gid: 'z', name: 'Order tile', parent: { gid: 'ph' }, created_at: new Date(NOW + 3 * 3600000).toISOString() }; s.tick(4 * 3600000); s.put(Object.assign({}, N)); await s.w.run();
   check('a step somebody else made hours later is never taken for the lost one', [s.row(1).status, s.row(1).error, s.A.sent.length], ['failed', D.SAY.there, 1]);
@@ -214,7 +222,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
 
   /* the restart, the age, the switch, the caps */
   const half = (o, x) => go(Object.assign({ asks: [Object.assign({ status: 'working', started_at: new Date(NOW - 9000).toISOString() }, o)] }, x)), SENT = new Date(NOW - 8000).toISOString();
-  s = await half({ value: V, seen: SEEN }); check('half done and never sent: failed, nothing sent', [s.A.sent, s.row().error], [[], D.SAY.away]);
+  s = await half({ value: V, seen: SEEN }); check('half done and never sent: failed, nothing sent, and Asana isn\'t blamed', [s.A.sent, s.row().error], [[], D.SAY.cut]);
   s = await half({ value: V, seen: SEEN, sent_at: SENT }); check('sent, no answer heard, and Asana is as it was', [s.A.sent, s.row().error], [[], D.SAY.maybe]);
   s = await half({ value: V, seen: SEEN, sent_at: SENT }, { tasks: { a: { gid: 'a', name: 'Framing', start_on: V.start, due_on: V.due } } }); check('sent, and it landed', [s.A.sent, s.row().status], [[], 'done']);
   s = await half(Object.assign({}, N, { sent_at: SENT })); check('a new step sent, and not there: may have been added', [s.A.sent, s.row().error], [[], D.SAY.maybeAdded]);
@@ -277,6 +285,9 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   const play = async (t, a, o) => { const s = world(t, a, o); await s.w.run(); return s; };
   const H = (lot, address) => { address = address || '12 Oak St'; return { kind: 'house', label: D.houseName(address, lot), value: { lot, address, town: 'Rumson' } }; };
   const FULL = { fst: 'o:TJ New Dev', fside: 'o:List Side', fsr: 'o:For Sale', fstate: 'o:New Jersey', ftown: 'o:Rumson', ftype: ['o:Single Family Home'], funits: 1 };
+  { const gone = { asana_gid: '77', dev_project_id: null, lot: null, gone_at: '2026-12-01' }, dev = { facts: { pipeline: [{ gid: '77' }] } };
+    s = await play([], [H(null)], { dev, lines: [gone] }); check('its line was deleted in Asana: a task of its own, as if it never had one', [s.row().status, s.X.sent.length, (s.row().result || {}).used], ['done', 1, 'new']);
+    s = await play([], [H(null)], { dev, lines: [Object.assign({}, gone, { gone_at: null })] }); check('...one that isn\'t marked gone here stops it', [s.row().status, s.X.sent.length], ['failed', 0]); }
   s = await play([], [H(null)]);
   check('a house with no line: one new task in both projects, and only the named fields', s.X.sent, [['POST', '/tasks', { name: '12 Oak St', projects: [NJ, PIPE], memberships: [{ project: NJ, section: 'nd' }, { project: PIPE, section: 'im' }], custom_fields: FULL }]]);
   check('...its answer, the board\'s line, the day\'s count', [end(s.row()), s.db.tables.dev_pipeline.map(l => [l.asana_gid, l.name, l.state, l.section, l.dev_project_id, 'read_at' in l]), count(s, 'new')], [['done', null, { gid: 'n900', link: 'https://app.asana.com/0/0/n900', used: 'new', townLeftOut: null }], [['n900', '12 Oak St', 'NJ', 'Imminent', 'D', false]], 1]);

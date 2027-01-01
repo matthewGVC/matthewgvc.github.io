@@ -51,6 +51,12 @@
     if (a && failed(a)) return line('<span class="st-bad">' + pre + (a.kind === 'step' ? ctx.esc(a.label) + '. ' : '') + ctx.esc(D().failed(a.kind, a.error)) + '</span>' + found(ctx, a), 'status', ctx.esc(key));
     return '';
   }
+  /* a new step that failed after another was asked for: still said, until that one is asked for again */
+  function older(ctx) {
+    var l = st.rows.filter(function (a) { return a.kind === 'step'; }), same = function (a, b) { return D().sameName(a.label, b.label) && String(a.value.parentGid || '') === String(b.value.parentGid || '') && String(a.value.section || '') === String(b.value.section || ''); };
+    return l.filter(function (a, i) { return i > 0 && failed(a) && !l.slice(0, i).some(function (b) { return same(a, b); }); })
+      .map(function (a) { return '<div class="st-line"><span class="st-bad">' + ctx.esc(a.label) + '. ' + ctx.esc(D().failed(a.kind, a.error)) + '</span></div>'; }).join('');
+  }
   /* a house that Asana may have already: what stopped it, by name, with a way to it: its page here, its line on New Dev, or Asana when it has neither */
   function found(ctx, a) {
     var x = a.result && a.result.like;
@@ -106,7 +112,7 @@
   function addForm(ctx) { return away(ctx, 'add') + addBody(ctx); }
   function addBody(ctx) {
     if (!ctx.row.schedule || !known(ctx)) return '';
-    if (st.open !== 'add') return standing(ctx, 'add');
+    if (st.open !== 'add') return standing(ctx, 'add') + older(ctx);
     var d = st.draft.add = st.draft.add || {}, esc = ctx.esc;
     return '<form class="dv-form" id="dvAddForm" aria-label="Add a step">' + field('dvName', 'Step', 'text', esc(d.name || ''), ' maxlength="' + D().NAME_MAX + '" autocomplete="off"') +
       '<label class="dv-f"><span class="lbl">Under</span><select class="inp" id="dvPlace"' + shutIn() + '><option value="">Choose</option>' + places(ctx).map(function (p) { return '<option value="' + esc(p.key) + '"' + (p.key === d.place ? ' selected' : '') + '>' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +

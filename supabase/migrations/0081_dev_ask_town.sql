@@ -1,10 +1,11 @@
 -- ============================================================
--- 0081: the same street in two towns is two places (the number is a placeholder until it goes live)
+-- 0081: the same street in two towns is two places, and Try again is the ask of whoever presses it (the number is a placeholder until it goes live)
 --
 --   Run AFTER 0080. Safe to run more than once. Back up first (node helper/backup.js). Way back: supabase/undo/0081_undo.sql
 --
 --   ask_dev   0073's, word for word, but for a new pipeline line: while one waits for Asana, another of the same name was refused as "on its way
 --             already" even in another town. Two towns that differ are two places now; a blank town still counts as either. The desktop app still looks in Asana before it adds either.
+--   retry_dev_request   0054's, and the ask becomes that of whoever pressed Try again.
 -- ============================================================
 create or replace function public.ask_dev(p_kind text, p_dev uuid, p_gid text, p_value jsonb, p_seen jsonb) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -105,3 +106,27 @@ begin
     values (p_kind, v_market, v_dev, v_gid, v_label, v_value, v_seen, v_name) returning to_jsonb(a) into v_row;
   return v_row;
 end $$;
+
+-- ---------- Try again makes it the ask of whoever pressed it: the desktop app works it only while that person may start one (helper/dev-make.js) ----------
+create or replace function public.retry_dev_request(p_id uuid) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v public.dev_requests%rowtype;
+begin
+  perform pg_advisory_xact_lock(hashtext('dev_requests'));
+  select * into v from public.dev_requests where id = p_id for update;
+  if not found or not public.may_start_dev(v.market) then raise exception 'not allowed'; end if;
+  if v.status <> 'failed' or coalesce(v.step, 'check') in ('sending', 'making') then return false; end if;
+  if v.dev_project_id is not null and exists (select 1 from public.dev_requests where dev_project_id = v.dev_project_id and id <> v.id
+       and (status in ('waiting', 'working') or (step in ('sending', 'making') and status not in ('done', 'cleared')))) then
+    raise exception 'another ask is open';
+  end if;
+  begin
+    update public.dev_requests set status = 'waiting', step = null, message = null, started_at = null, finished_at = null, sent_name = null, team_gid = null, sent_at = null,
+      job_gid = null, check_asked_at = null, checked_at = null, check_found = null,
+      asked_by = auth.uid(), asked_name = (select name from public.members where user_id = auth.uid()) where id = p_id;
+  exception when unique_violation then raise exception 'another ask is open';
+  end;
+  return true;
+end $$;
+revoke execute on function public.retry_dev_request(uuid) from public, anon;
+grant  execute on function public.retry_dev_request(uuid) to authenticated;

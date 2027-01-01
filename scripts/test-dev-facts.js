@@ -150,7 +150,11 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.fill('#dfIn', 'javascript:alert(1)');
     await q.click('#dfSave');
     check('owner: website must be https', await q.evaluate(() => document.getElementById('dfMsg').textContent), 'A website starts with https://');
-    await q.click('#dfCancel');
+    const held = () => q.evaluate(() => [(document.getElementById('dfIn') || {}).value || null, document.activeElement.id, document.getElementById('dfMsg').textContent]), FIRST = ['javascript:alert(1)', 'dfIn', 'Save or cancel what you are typing first.'];
+    await q.click('[data-edit="builder"]'); const one = await held(); await q.click('[data-status="dormant"]'); const two = await held(); await q.click('[data-kind="sfh"]'); const three = await held();
+    check('half typed: another Edit, a Status or what it is keeps it, and says why', [one, two, three, o.saves.length], [FIRST, FIRST, FIRST, 0]);
+    await q.click('#dfCancel'); check('Cancel: back on that fact\'s Edit', await q.evaluate(() => document.activeElement.dataset.edit || null), 'website');
+    await q.click('[data-edit="builder"]'); await q.click('[data-edit="architect"]'); check('only looked at: the next one opens', await q.evaluate(() => [document.querySelectorAll('#dfIn').length, document.getElementById('dfMsg').textContent]), [1, '']); await q.click('#dfCancel');
     await q.click('[data-status="dormant"]');
     await q.waitForFunction(() => window.__reloads > 0);
     check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Possible return.' }]]);

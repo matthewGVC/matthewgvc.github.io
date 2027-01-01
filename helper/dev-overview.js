@@ -35,6 +35,7 @@
 const A = require('../assets/js/address-aliases.js');
 const B = require('../assets/js/dev-build.js');
 const W = require('../assets/js/workspace-data.js');
+const SEES = require('../assets/js/who-sees.js');
 const { mapStage } = require('./de/status.js');
 
 const GONE_DAYS = 30, OPEN_MAX = 300;
@@ -112,11 +113,12 @@ function unitsOf(dev, o) {
 }
 
 function openOf(schedule) {
+  const shown = new Set(SEES.withoutLand((schedule && schedule.tasks) || []).map(t => t && t.gid));   // a step under one an agent isn't shown goes with it
   return B.workItems(schedule)
     .filter(t => !t.completed && t.dueOn)
     .sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : 0))
     .slice(0, OPEN_MAX)
-    .map(t => Object.assign({ label: t.name, on: day(t.dueOn) }, t.section ? { section: t.section } : {}));   // its section: who-sees.js hides the land steps from an agent by it
+    .map(t => Object.assign({ label: t.name, on: day(t.dueOn) }, t.section ? { section: t.section } : {}, shown.has(t.gid) ? {} : { land: true }));   // its section: who-sees.js hides the land steps from an agent by it
 }
 
 function stepsOf(schedule) {

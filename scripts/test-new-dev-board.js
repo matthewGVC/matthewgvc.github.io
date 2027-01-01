@@ -124,6 +124,21 @@ const rowOf = (page, slug) => page.evaluate(s => {
 (async () => {
   const browser = await chromium.launch();
   try {
+    /* ---------- steps with no phase to sit under: never "no steps", and a late one is never hidden ---------- */
+    {
+      const late = { open: [{ label: 'Punch list', on: dayOff(-5) }, { label: 'Final clean', on: dayOff(9) }], steps: { done: 3, total: 9 } }, D0 = { market: 'NJ', status: 'active', version: 1, folder_state: 'linked', match: { list: [], dismissed: {} } };
+      const devs = [Object.assign({ id: 'z1', slug: 'bare', label: '1 Bare St', facts: { kind: 'sfh' }, milestones: {}, overview: late }, D0), Object.assign({ id: 'z2', slug: 'built', label: '2 Built St', facts: { kind: 'sfh' }, milestones: { landClosed: done(), groundbreaking: done(), tco: done() }, overview: late }, D0),
+        Object.assign({ id: 'z3', slug: 'none', label: '3 None St', facts: { kind: 'sfh' }, milestones: {}, overview: {} }, D0)];
+      let z = await open(browser, { devs, houses: [] }); await z.page.waitForFunction(() => window.__ndOut);
+      const at = s => z.page.evaluate(x => { const li = document.querySelector('.nd-row[data-slug="' + x + '"]'); return [[...li.querySelectorAll('.nd-step')].map(e => e.textContent.indexOf('Punch list') === 0 && /overdue/.test(e.textContent)), /No steps entered yet/.test(li.textContent), /3 of 9 steps done/.test(li.textContent)]; }, s);
+      check('no phase started, steps entered: the late one shows, once', await at('bare'), [[true], false, true]);
+      check('the certificate is in and a step is late: it shows, once', await at('built'), [[true], false, true]);
+      check('no steps at all: says so', await at('none'), [[], true, false]);
+      if (process.env.SHOTS) await z.page.screenshot({ path: require('path').join(process.env.SHOTS, 'board-steps.png'), fullPage: true }); check('no page errors', z.errs, []); await z.ctx.close();
+      z = await open(browser, { devs, houses: [], phone: true }); await z.page.waitForFunction(() => window.__ndOut);
+      check('a phone says a step is overdue in words', await z.page.evaluate(() => [...document.querySelectorAll('.pj-d.late')].every(e => /^Punch list, overdue since /.test(e.textContent)) && document.querySelectorAll('.pj-d.late').length), 2);
+      if (process.env.SHOTS) await z.page.screenshot({ path: require('path').join(process.env.SHOTS, 'board-steps-phone.png'), fullPage: true }); await z.ctx.close();
+    }
     /* ---------- the owner, skeleton first ---------- */
     let o = await open(browser, { hold: true });
     await o.page.waitForSelector('#ndList .skel');

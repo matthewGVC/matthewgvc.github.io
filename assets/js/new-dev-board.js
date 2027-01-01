@@ -70,15 +70,17 @@
 
   /* the six-segment lifeline; the current segment carries the next step */
   function lifeline(j) {
-    if (j.stageIdx < 0) return '<div class="nd-line nd-none">No steps entered yet</div>';
-    var segs = j.phases.map(function (p, i) {
+    var step = !j.next ? '' : '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
+    var count = j.work ? '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>' : '';
+    if (j.stageIdx < 0) return '<div class="nd-line nd-none">' + (step + count || 'No steps entered yet') + '</div>';
+    var held = false, segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
-      if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
-      if (p.key === 'build' && j.work) note += '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>';
+      if (cur) { note = step; held = true; }
+      if (p.key === 'build') note += count;
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
       return '<li class="nd-seg ' + p.state + (cur ? ' cur' : '') + '"><i aria-hidden="true"></i><b>' + esc(p.name) + '</b><span class="sr">: ' + word + '</span>' + note + '</li>';
     }).join('');
-    return '<ol class="nd-line" aria-label="Phases">' + segs + '</ol>';
+    return '<ol class="nd-line" aria-label="Phases">' + segs + '</ol>' + (held || !step ? '' : '<div class="nd-after">' + step + '</div>');   // every phase it got to is done and a step is still open
   }
 
   function mount(host) {
@@ -230,7 +232,7 @@
     function phoneRow(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
       var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
-      var when = n ? n.label + (n.on ? (n.overdue ? ', due ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && group === 'under' ? 'No steps entered yet' : '';
+      var when = n ? n.label + (n.on ? (n.overdue ? ', overdue since ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && !j.work && group === 'under' ? 'No steps entered yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
       var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';
       var bad = S.syncs ? (W.syncOf(j) || []).filter(function (b) { return b.ok === false; }) : [];

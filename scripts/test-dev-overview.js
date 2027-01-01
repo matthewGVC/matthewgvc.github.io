@@ -99,6 +99,7 @@ const schedule = { tasks: [
   { gid: 'b', name: 'Permit', dueOn: '2026-11-01', completed: true },
   { gid: 'c', name: 'Pick tile', completed: false }] };
 check('open: open dated leaves, earliest first', O.openOf(schedule, NOW), [{ label: 'Frame roof', on: '2026-12-01', section: 'Build' }, { label: 'Frame walls', on: '2026-12-20', section: 'Build' }]);
+check('open: a step under one an agent isn\'t shown is marked, however deep', O.openOf({ tasks: [{ gid: '1', name: 'Set up LLC for property', section: '1. Start', parentGid: null }, { gid: '2', name: 'File the paperwork', parentGid: '1', dueOn: '2026-12-01' }, { gid: '3', name: 'Framing', section: 'Build', parentGid: null, dueOn: '2026-12-02' }] }).map(x => [x.label, x.land || false]), [['File the paperwork', true], ['Framing', false]]);
 check('open: no schedule, none', O.openOf(null, NOW), []);
 check('steps: every work item, a group row never counted; none with no schedule', [O.stepsOf({ tasks: [{ gid: 'a', name: 'Build', section: 'Construction' }, { gid: 'b', name: 'Slab', parentGid: 'a', completed: true }, { gid: 'c', name: 'Walls', parentGid: 'a' }] }), O.stepsOf(null)], [{ done: 1, total: 2 }, null]);
 check('last done: the newest finished step, by day; none finished or no schedule, none', [{ tasks: [{ completed: true, completedAt: '2026-04-13T15:00:00Z' }, { completed: true, completedAt: '2026-09-24T15:00:00Z' }, { completed: false, completedAt: '2026-10-01T15:00:00Z' }] }, { tasks: [] }, null].map(O.lastDoneOf), ['2026-09-24', null, null]);

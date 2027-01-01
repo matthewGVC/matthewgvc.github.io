@@ -10,7 +10,7 @@
 
    One step at a time, by the owner, admins and an ops manager in their own markets (GVC_SEES 'tickSteps'), while the desktop app's switch
    (sync_state 'step-write') names the market. On a development, while the desktop app has gone quiet, the circles and Undo stay, shut: dev-edit.js says why (quiet(ctx)). The page asks the database (ask_step, undo_step), the desktop app writes to Asana, and
-   the page asks every few seconds how it went, for ten minutes at most. A development's schedule is read back about every half hour, so a
+   the page asks every few seconds how it went, and once a minute after ten minutes, for a day. A development's schedule is read back about every half hour, so a
    step done here is laid over it until Asana has been read since. Under View as nothing is sent. The words of a failure are GVC_ASANA_FIX.STEP's.
    ============================================================ */
 (function (global) {
@@ -86,7 +86,7 @@
     var own = isDev(ctx) ? 'dev_project_id' : 'property_id';
     return call('/rest/v1/asana_writes?' + own + '=eq.' + encodeURIComponent(ctx.row.id) + '&field=eq.step&select=*&asked_at=gte.' + encodeURIComponent(new Date(Date.now() - 31 * DAY).toISOString()) + '&order=asked_at.desc&limit=200');
   }
-  function begin(ctx, redraw) {
+  function begin(ctx, redraw, tries) {
     if (st.timer) clearTimeout(st.timer);
     var kept = st.row && st.row.id === ctx.row.id ? st : {};
     st = { row: ctx.row, rows: [], on: false, away: false, read: false, open: kept.open || null, busy: kept.busy || null, msg: kept.msg || {}, last: kept.last || null, undoing: kept.undoing || null, timer: null };
@@ -107,14 +107,14 @@
       });
       if (laid && JP.redraw) JP.redraw(); else redraw();
       follow(ctx, redraw);
-    }, function () { /* unreadable: no circle, and the schedule reads as Asana was last read */ });
+    }, function () { if (tries !== 20) mine.timer = setTimeout(function () { if (st === mine) begin(ctx, redraw, (tries || 0) + 1); }, global.__stepPollMs || 15000); });   // unreadable: no circle, and the schedule reads as Asana was last read; tried again for five minutes
   }
-  /* while one is on its way */
+  /* while one is on its way: every few seconds for ten minutes, then once a minute for a day (the PC may be off) */
   function follow(ctx, redraw) {
     if (st.timer) { clearTimeout(st.timer); st.timer = null; }
-    var on = st.rows.filter(function (w) { return going(w) && age(w.asked_at) < 10 * MIN; });
+    var on = st.rows.filter(function (w) { return going(w) && age(w.asked_at) < DAY; });
     if (!on.length) return;
-    var mine = st, had;
+    var mine = st, had, young = function () { return on.filter(function (w) { return age(w.asked_at) < 10 * MIN; }).length; }, was = young();
     st.timer = setTimeout(function () {
       if (st !== mine) return;
       had = mine.rows.slice();
@@ -124,10 +124,10 @@
         mine.rows = mine.rows.filter(function (w) { return had.indexOf(w) === -1 && !rows.some(function (x) { return x.id === w.id; }); }).concat(rows);   // asked while this read was out: kept
         var done = on.map(function (w) { return mine.rows.filter(function (x) { return x.id === w.id; })[0]; }).filter(function (w) { return w && !going(w); });
         done.filter(function (w) { return w.status === 'done'; }).forEach(function (w) { mine.last = w; if (isDev(ctx)) lay(ctx, w); });
-        if (done.length || !on.some(function (w) { return age(w.asked_at) < 10 * MIN; })) { if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw(); }
+        if (done.length || young() !== was) { if (isDev(ctx) && JP.redraw) JP.redraw(); else redraw(); }
         follow(ctx, redraw);
       }, function () { if (st === mine) follow(ctx, redraw); });
-    }, global.__stepPollMs || 5000);
+    }, was ? global.__stepPollMs || 5000 : global.__stepSlowMs || MIN);
   }
 
   function send(ctx, gid, fn, args, redraw) {

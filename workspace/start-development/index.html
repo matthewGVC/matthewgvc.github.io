@@ -267,7 +267,7 @@
     $('gate').hidden = true; GVC_SKEL.show($('dsWait'), 'row', 4);
     P.whoAmI().then(function (w) {
       me = w; S = w && !w.checkFailed ? GVC_SEES.of(w) : null;
-      if (!mayStart()) return w && w.checkFailed ? gate('Couldn’t check your account', GVC_SHELL.CANT_CHECK) : gate('This page isn’t open to you', 'Starting a development is for the owner, admins and ops managers.');
+      if (!mayStart()) return w && w.checkFailed ? gate('Couldn’t check your account', GVC_SHELL.CANT_CHECK) : gate('This page isn’t open to you', 'Starting a development is for the owner, admins and the ops managers in New Jersey and Florida.');
       var q = new URLSearchParams(location.search), rest = function (path) { return P.call('/rest/v1' + path); };
       return Promise.all([ASK.readSwitch(), ASK.unfinished(), q.get('ask') ? ASK.get(q.get('ask')) : null,
         rest('/dev_projects?select=id,slug,label,market,status,archived_at,facts'),

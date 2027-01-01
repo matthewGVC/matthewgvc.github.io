@@ -223,6 +223,8 @@
     cap: 'Three projects were made today, which is the limit. Try again tomorrow.',
     countBad: 'Today’s count of projects couldn’t be read. Ask Matt.',
     notSaved: 'The workspace couldn’t save this just now. Try again.',
+    noRecords: 'The workspace couldn’t read its own records just now. Try again.',
+    person: 'Whoever asked for this can’t start developments in this market any more, so it stopped. If it should still go ahead, press Try again.',
     other: 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
     away: 'Matt’s computer isn’t running just now. This will carry on when it is.',
     awayRetry: 'Matt’s computer isn’t running just now. Try again when it is.',

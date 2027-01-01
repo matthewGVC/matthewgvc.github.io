@@ -99,7 +99,7 @@
   function nowOf(at) { var h = who(stepOf(at)); return h.gid === null ? '0' : h.gid; }
   /* o.draft: a form as it was before the page drew itself again, or was put away; o.keep: it opens by itself, so the focus stays with the person */
   function openForm(k, o) {
-    var d = sheet(k), other = k === 'assign' ? 'comment' : 'assign', at = document.activeElement, f = (o && o.draft) || st.parked[k], note = '', inside;
+    var d = sheet(k), other = k === 'assign' ? 'comment' : 'assign', at = document.activeElement, f = (o && o.draft) || st.parked[k], note = '', was = o && o.keep && f ? f.box : '', inside;   // was: read before opening, which puts the cursor on the heading and clears it
     if (!d || d.open || st.busy) return;
     if (isOpen(other)) { st.parked[other] = st.form; closeForm(false); }
     delete st.parked[k];
@@ -114,7 +114,7 @@
     d.innerHTML = formHtml(k, f);
     if (global.matchMedia(PHONE).matches && d.showModal) d.showModal(); else d.show();
     $(k + 'Btn').setAttribute('aria-expanded', 'true');
-    inside = o && o.keep && f.box && $(f.box);
+    inside = was && $(was);
     if (inside) { inside.focus(); if (inside.setSelectionRange) inside.setSelectionRange(1e4, 1e4); }
     else if (o && o.keep && at && at !== document.body && at.isConnected && !d.contains(at)) at.focus({ preventScroll: true });
     else $(k + 'H').focus();

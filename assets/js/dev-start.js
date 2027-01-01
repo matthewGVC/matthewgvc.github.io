@@ -99,6 +99,7 @@
     if (!tidy(f.town)) return 'Type its town.';
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
     if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
+    if (f.kind === 'building' && +tidy(f.units) > 5000) return 'Type a number of units up to 5,000, or leave it empty.';   // the database's own limit (0054)
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
     return f.startOn ? startProblem(f.startOn, now) : null;
   }

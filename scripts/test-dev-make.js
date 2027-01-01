@@ -205,7 +205,7 @@ const only = (a, b) => a.sent.length - a.refused;
     check('an address is asked for, a building with a name too', [F.problem(form({ address: '' })), F.problem(form({ kind: 'building', name: 'Sample House', address: ' ' })), F.problem(form({ address: 'Sample St' }))],
       ['Type its street address.', 'Type its street address.', 'Start the address with its number, like 12 Main St.']);
     check('a unit or a house number in the address is refused', F.problem(form({ address: '12 Sample St #4' })), 'Type the street address alone, like 12 Main St.');
-    check('a name that can\'t be a folder, units, a day', [!!F.problem(form({ kind: 'building', name: '../Up' })), !!F.problem(form({ kind: 'building', name: 'Offer House' })), !!F.problem(form({ kind: 'building', units: 'ten' })), !!F.problem(form({ startOn: '2027-02-30' }))], [true, true, true, true]);
+    check('a name that can\'t be a folder, units, a day', [!!F.problem(form({ kind: 'building', name: '../Up' })), !!F.problem(form({ kind: 'building', name: 'Offer House' })), !!F.problem(form({ kind: 'building', units: 'ten' })) && F.problem(form({ kind: 'building', units: '5000' })) === null && /up to 5,000/.test(F.problem(form({ kind: 'building', units: '5001' }))), !!F.problem(form({ startOn: '2027-02-30' }))], [true, true, true, true]);
     const NOW = '2026-12-22T15:00:00Z', when = d => F.problem(form({ startOn: d }), NOW);
     check('the town is asked for', [F.problem(form({ town: ' ' })), F.problem(form({ kind: 'building', name: 'Sample House', town: '' }))], ['Type its town.', 'Type its town.']);
     check('a start no more than two years back or five ahead', [when('2024-12-22'), when('2031-12-22'), when('2024-12-21'), when('2031-12-23')], [null, null, F.SAY.startRange, F.SAY.startRange]);

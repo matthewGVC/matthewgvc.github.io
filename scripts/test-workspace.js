@@ -3380,7 +3380,7 @@ function part(n) {
     await t.ctx.close();
   }
   t = await open(browser, { path: '/workspace/match/', rows: held(buyRows()), missing: ['buy_side_answers'] });
-  check('before the migration the page still opens', [await btns(t.page, 'own:2100'), t.errors], [['It\'s ours', 'A client\'s'], []]);
+  check('the answers can\'t be read: the page opens, and asks nothing that may be answered already', [await t.page.$$eval('.mline[data-key="own:2100"]', l => l.length), t.errors], [0, []]);
   await t.ctx.close();
   // Link Asana on a listing: the list itself, opened as each person who may link
   const gone = buyRows(); { const x = gone.properties.find(p => p.id === 'p1'); x.asana_gid = '99'; x.asana = Object.assign({}, x.asana, { gid: '99', gone: iso(NOW - 864e5) }); x.match = { list: [{ code: 'M2', key: 'M2', text: 'Asana task gone.', fixAt: 'Asana', who: [], values: { asanaGid: '99' } }], dismissed: {} }; }

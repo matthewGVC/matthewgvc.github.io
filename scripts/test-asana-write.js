@@ -109,6 +109,14 @@ const withPP = text => ({ gid: 't1', custom_fields: TASK.custom_fields.map(f => 
   check('a field outside the list never reaches Asana', calls.some(c => /Listing Status|INT SF|Current Price/.test(JSON.stringify(c.body)) && c.method === 'PUT'), false);
   check('no token: nothing is asked', await AW.writeWaiting({ db: fakeDb([{ id: 'x', status: 'waiting' }]), cfg: {}, fetch: () => { throw new Error('asked'); } }), { done: 0, failed: 0 });
 
+  /* a full batch may have cut one press in two: the rest of it is looked up before its notices are counted. Not read, it waits, and nothing reaches Asana */
+  {
+    const full = () => fakeDb(Array.from({ length: 20 }, (_, i) => ({ id: 'b' + i, status: 'waiting', task_gid: 't1', field: 'zip', asana_field: '📍 Zip', value: '07730' })));
+    const play = async bad => { const x = runner(() => TASK), d = full(), sel = d.select; d.select = async (t, m, cols, o) => { if (bad && t === 'asana_writes' && m.task_gid === 't1') throw new Error('away'); return sel(t, m, cols, o); };
+      const r = await AW.writeWaiting({ db: d, cfg: { asanaToken: 'tok' }, fetch: x.fetch, roster: ROS.roster, initials: ROS.initials }); return [r.done + r.failed > 0, d.rows.filter(w => w.status === 'waiting').length, x.calls.some(c => c.method === 'PUT')]; };
+    check('the rest of a press can\'t be read: it waits; read, it goes', [await play(true), (await play(false)).slice(0, 1).concat((await play(false))[2])], [[false, 20, false], [true, true]]);
+  }
+
   /* the field is found the way the reader finds it: a double space after the icon, or "Zip Code" for "Zip" */
   {
     const odd = { gid: 't1', custom_fields: [{ gid: 'cfz', name: '📍 Zip Code', resource_subtype: 'text' }, { gid: 'cfa', name: 'ℹ️  Acreage', resource_subtype: 'number' }] };

@@ -14,7 +14,7 @@
 
    For a person who can readDeals (GVC_SEES: the owner, an admin, an ops manager) and nobody else, on a listing that
    has a place: one read of deal_records at that place (id, source, side, the two dates and the fell-through mark only; at most 10; an ops
-   manager's read carries their own markets). Each record found is one quiet line, "Deal sheet \u00b7 closed 14 Mar 2024"
+   manager's read carries their own markets). Each record found is one quiet line, "Deal sheet \u00b7 closed Mar 14, 2024"
    (the whole line is the link), going to the deal sheet on screen (workspace/deals/). No names, no price. No rows, or a read that failed: nothing
    at all. The host is not drawn and the read is not made for anyone else; it asks ctx.me, so the owner's View as is
    honoured. Hidden in print (workspace/job/index.html). The words are assets/js/deal-sheet.js.

@@ -137,13 +137,13 @@
 
     // brackets: (House N) and a development's name go last; any other note is Matt's to read
     var shape = /^([^()]*?)\s*((?:\([^()]*\)\s*)*)$/.exec(base);
-    if (!shape) return no('it has a note in brackets');
+    if (!shape) return no('it has a note in parentheses');
     var rest = shape[1], house = '', dev = '', g, re = /\(([^()]*)\)/g;
     while ((g = re.exec(shape[2]))) {
       var h = /^house\s*([A-Z0-9]+)$/i.exec(g[1].trim());
       if (h && !house) house = h[1].toUpperCase();
       else if (!h && ctx.devHouse && !dev) dev = g[1].trim();
-      else return no('it has a note in brackets');
+      else return no('it has a note in parentheses');
     }
 
     if (!/^\d[\d-]*[A-Z]?\s/i.test(rest)) return no('it does not start with a street number');

@@ -12,7 +12,7 @@
        addDays(day, n), daysBetween(a, b)
        WINDOW_DAYS (30), windowOf(readDay) -> { from, to }   the read day and the 29 before it
        inWindow(day, readDay), sumWindow(rows, readDay)      rows = lead_days rows { day, n } (door_id kept out of the sum's way)
-       fmtDay(day, year)             '14 Dec'; the year only when it isn't `year` (default: this New York year)
+       fmtDay(day, year)             'Dec 14'; the year only when it isn't `year` (default: this New York year)
      Reading what the database returned (a failed read is null, and a surface draws nothing for null)
        stateOf(rows)                 lead_state rows -> { status, listVersion, everOn, readAt, readDay, error } | null
        placesOf(rows)                lead_door_names() rows -> [{ id, label, market, devId, listUrl, paused, unnamed, lastDay, daysEver, usualGap }] | null
@@ -52,7 +52,6 @@
   'use strict';
 
   var ZONE = 'America/New_York';
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var WINDOW_DAYS = 30;
   var STATUSES = ['new', 'saved', 'changed', 'on'];
 
@@ -78,7 +77,7 @@
     var p = parts(day);
     if (!p) return '';
     var y = year || +nyDay(new Date()).slice(0, 4);
-    return p[2] + ' ' + MON[p[1] - 1] + (p[0] !== y ? ' ' + p[0] : '');
+    return words().date(new Date(p[0], p[1] - 1, p[2], 12), { year: p[0] !== y });
   }
 
   /* ---------- reading what the database returned ---------- */
@@ -233,10 +232,10 @@
     else core = (stale ? 'no one had come in on their own in the 30 days before' : 'No one has come in on their own in the last 30 days') + '. The last one was on ' + fmtDay(o.lastDay, o.year) + '.';
     return lead + core + ' ' + CLOSING;
   }
-  /* "from 6 to 12 Dec"; across a month "from 29 Nov to 5 Dec" */
+  /* "from Dec 6 to 12"; across a month "from Nov 29 to Dec 5" */
   function emailRange(from, to, year) {
     var a = parts(from), b = parts(to);
-    if (a && b && a[0] === b[0] && a[1] === b[1]) return 'from ' + a[2] + ' to ' + fmtDay(to, year);
+    if (a && b && a[0] === b[0] && a[1] === b[1]) return 'from ' + fmtDay(from, a[0]) + ' to ' + b[2] + fmtDay(to, year).replace(/^\w+ \d+/, '');
     return 'from ' + fmtDay(from, year) + ' to ' + fmtDay(to, year);
   }
   /* o = { name, total, from, to, byDoor, placeCount, quiet: [place], year }; '' when there is nothing to say */

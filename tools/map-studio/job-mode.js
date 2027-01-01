@@ -54,7 +54,7 @@
     var r = M.row, c = r.core || {}, s;
     try { s = ST.stale(M.doc, r, {}); } catch (e) { s = { state: 'none', changes: [] }; }
     var words = s.state === 'none' ? 'No map saved yet' : s.state === 'stale' ? 'Stale: the addresses changed since the last map' : 'Map saved' +
-      (M.doc && M.doc.output && M.doc.output.madeAt ? ' ' + new Date(M.doc.output.madeAt).toLocaleDateString() : '');
+      (M.doc && M.doc.output && M.doc.output.madeAt ? ' ' + GVC_WORDS.date(new Date(M.doc.output.madeAt), { year: true }) : '');
     bar.innerHTML = '<div style="font-weight:700">Map for ' + esc(c.address || r.label || slug) + ' · <a href="' + esc(back()) + '">← ' + (kind === 'pitch' ? 'Pitch page' : 'Job page') + '</a></div>' +
       '<div style="color:var(--ink-soft, inherit);margin-top:2px">' + esc(J.mapAddresses(r).length) + ' addresses: the ' + kind + ' and its comps · <span id="mapJobState">' + esc(words) + '</span></div>' +
       (M.canEdit ? '' : '<div style="margin-top:6px">Read only: only the owner account saves the map to the ' + kind + '. Export still downloads it.</div>') +

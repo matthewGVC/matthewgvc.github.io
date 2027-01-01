@@ -89,6 +89,7 @@ const STUBS = `
   // ---------- writes to a listing ----------
   const COLS = { de: "'{\"price\":1}'", milestones: "'{\"closedOn\":\"2026-01-01\"}'", scan: "'{\"x\":1}'", match: "'{\"dismissed\":{}}'", side: "'buy'", kind: "'rental'", de_stage: "'Sold'", de_status: "'x'", photo_order: "'{x}'",
     mls_id: "'x'", dev_project_id: "'" + dev + "'", stage: "'Sold'", extras: "'{\"x\":1}'", slug: "'zz'", core: "'{\"address\":\"new\"}'", drive_folder: "'GVC/NYC/x'", de_listing_id: "'dex'", asana_gid: "'9'", market: "'FL'" };
+  await db.query("insert into public.asana_tasks (gid, project_gid, kind, name, fields) values ('9', '1', 'listing', 'Task 9', '{\"Deal Side\":\"List Side\"}')");   // 0091: only a task on our side can be linked
   const put = (who, k, where) => as(who, 'update public.properties set ' + k + ' = ' + COLS[k] + " where id = '" + L[where] + "'");
   const may = async (who, where) => { const out = []; for (const k of Object.keys(COLS)) if (await put(who, k, where) === 1) out.push(k); return out; };
   check('an agent changes nothing on a listing', await may('agent', 'njLive'), []);

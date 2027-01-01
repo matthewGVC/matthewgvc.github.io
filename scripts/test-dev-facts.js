@@ -46,15 +46,18 @@ async function open(browser, opts) {
   });
   const facts = [];
   await page.route('**/rest/v1/rpc/save_dev_fact', r => {
+    if (opts.cut) return r.abort();   // no internet: a made-up answer would come back all the same
     const b = JSON.parse(r.request().postData()), m = (opts.factSays || [])[facts.length]; facts.push(b);
     if (m === 'offline') return r.abort();
     if (m === 'silent') return;   // never answered
-    return r.fulfill({ status: m ? 400 : 200, contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: m } : { id: b.p_id }) });
+    return r.fulfill({ status: +m || (m ? 400 : 200), contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: +m ? 'JWT expired' : m } : { id: b.p_id }) });
   });
   const links = [], asked = [];
   await page.route('**/rest/v1/rpc/link_dev_project', r => {
+    if (opts.cut) return r.abort();
     links.push(JSON.parse(r.request().postData()));
     const m = (opts.linkSays || [])[links.length - 1];
+    if (m === 'dropped') return r.abort();
     return r.fulfill({ status: m ? 400 : 200, contentType: 'application/json', body: JSON.stringify(m ? { code: 'P0001', message: m } : { id: 'd1' }) });
   });
   await page.goto(BASE + '/scripts/fixtures/new-dev-board.html');
@@ -64,7 +67,7 @@ async function open(browser, opts) {
     window.__reloads = 0;
     window.__row = o.row;
     GVC_JP.reload = () => { window.__reloads++; window.__row = Object.assign({}, window.__row, o.after || {}, { version: window.__row.version + 1 }); return Promise.resolve(); };
-    window.__ctx = { row: o.row, canEdit: o.canEdit, see: o.who ? GVC_SEES.of(o.who, { roster: [] }) : undefined, slim: o.slim, shared: o.shared, loading: o.loading, W: GVC_WS, esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+    window.__ctx = { me: o.who, row: o.row, canEdit: o.canEdit, see: o.who ? GVC_SEES.of(o.who, { roster: [] }) : undefined, slim: o.slim, shared: o.shared, loading: o.loading, W: GVC_WS, esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
       currentRow: () => window.__row };
     const h = document.getElementById('devFactsHost');
     h.innerHTML = GVC_JP.devFacts.html(window.__ctx);
@@ -89,9 +92,9 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     /* ---------- a reader: values with their sources, no controls ---------- */
     const fl = await facts(p);
     check('reader: only the facts that are set', fl.map(x => x[0]), ['town', 'units', 'completion', 'developer', 'website']);
-    check('reader: source per fact', fl.filter(x => x[0] === 'units')[0][1], '8\nFrom the fact sheet, checked 20 Nov');
-    check('reader: fact sheet with no day takes checkedOn', fl.filter(x => x[0] === 'town')[0][1], 'Delray Beach\nFrom the fact sheet, checked 20 Nov');
-    check('reader: Matt\'s own', fl.filter(x => x[0] === 'developer')[0][1], 'Sample Developer\nSet by Matt on 1 Dec');
+    check('reader: source per fact', fl.filter(x => x[0] === 'units')[0][1], '8\nFrom the fact sheet, checked Nov 20');
+    check('reader: fact sheet with no day takes checkedOn', fl.filter(x => x[0] === 'town')[0][1], 'Delray Beach\nFrom the fact sheet, checked Nov 20');
+    check('reader: Matt\'s own', fl.filter(x => x[0] === 'developer')[0][1], 'Sample Developer\nSet by Matt on Dec 1');
     check('reader: website as a short link', await p.evaluate(() => { const a = document.querySelector('[data-fact="website"] a'); return [a.textContent, a.getAttribute('href'), a.target]; }), ['example.com', 'https://www.example.com/', '_blank']);
     check('reader: no controls', await p.evaluate(() => [document.querySelectorAll('[data-edit]').length, !!document.getElementById('dfStatus')]), [0, false]);
     check('reader: status as a chip', await p.evaluate(() => document.querySelector('#devFactsCard .chip').textContent), 'Active');
@@ -150,7 +153,11 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.fill('#dfIn', 'javascript:alert(1)');
     await q.click('#dfSave');
     check('owner: website must be https', await q.evaluate(() => document.getElementById('dfMsg').textContent), 'A website starts with https://');
-    await q.click('#dfCancel');
+    const held = () => q.evaluate(() => [(document.getElementById('dfIn') || {}).value || null, document.activeElement.id, document.getElementById('dfMsg').textContent]), FIRST = ['javascript:alert(1)', 'dfIn', 'Save or cancel what you are typing first.'];
+    await q.click('[data-edit="builder"]'); const one = await held(); await q.click('[data-status="dormant"]'); const two = await held(); await q.click('[data-kind="sfh"]'); const three = await held();
+    check('half typed: another Edit, a Status or what it is keeps it, and says why', [one, two, three, o.saves.length], [FIRST, FIRST, FIRST, 0]);
+    await q.click('#dfCancel'); check('Cancel: back on that fact\'s Edit', await q.evaluate(() => document.activeElement.dataset.edit || null), 'website');
+    await q.click('[data-edit="builder"]'); await q.click('[data-edit="architect"]'); check('only looked at: the next one opens', await q.evaluate(() => [document.querySelectorAll('#dfIn').length, document.getElementById('dfMsg').textContent]), [1, '']); await q.click('#dfCancel');
     await q.click('[data-status="dormant"]');
     await q.waitForFunction(() => window.__reloads > 0);
     check('status: saved with a change row', [o.saves[0].p_set, o.saves[0].p_changes], [{ status: 'dormant' }, [{ field: 'status', old_value: 'active', new_value: 'dormant', note: 'Status: Possible return.' }]]);
@@ -159,7 +166,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     /* ---------- no completion on the row: Asana's open date, and it says so (D169) ---------- */
     const TCO = Object.assign({}, HOUSE, { milestones: {}, overview: { asanaOpen: { tco: '2027-05-01' } }, facts: { kind: 'sfh', town: 'Fair Haven' } });
     o = await open(browser, { row: TCO, canEdit: true });
-    check('completion: Asana\'s open date, From Asana', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1], '1 May 2027\nFrom Asana');
+    check('completion: Asana\'s open date, From Asana', (await facts(o.page)).filter(x => x[0] === 'completion')[0][1], 'May 1, 2027\nFrom Asana');
     await o.page.click('[data-edit="completion"]');
     check('completion: editing starts empty, never with Asana\'s date typed in', await o.page.inputValue('#dfIn'), '');
     await o.ctx.close();
@@ -202,7 +209,7 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
       o = await open(browser, { row: PLAIN, canEdit: true, app }); await o.page.click('#dfLink');
       check('checked: ' + want, [await paste(o.page, 'https://app.asana.com/0/123456/list'), await o.page.$('#dfLinkYes'), o.links], [want, null, []]); await o.ctx.close();
     }
-    for (const [linkSays, want, tries] of [[['taken: 9 Other St'], 'That project already belongs to 9 Other St.', 1], [['team list'], 'That is one of the team’s own lists, not a development’s project.', 1], [['not allowed'], 'Only the owner can link a project.', 1], [['conflict', 'conflict'], 'This development changed a moment ago. Try again.', 2], [['no function'], 'It couldn’t be linked. Try again in a minute.', 1]]) {
+    for (const [linkSays, want, tries] of [[['taken: 9 Other St'], 'That project already belongs to 9 Other St.', 1], [['team list'], 'That is one of the team’s own lists, not a development’s project.', 1], [['not allowed'], 'Only the owner can link a project.', 1], [['conflict', 'conflict'], 'This development changed a moment ago. Try again.', 2], [['no function'], 'It couldn’t be linked. Try again in a minute.', 1], [['dropped'], 'No answer came back, so it may have been linked. Load the page again to see.', 1]]) {
       o = await open(browser, { row: PLAIN, canEdit: true, linkSays }); await o.page.click('#dfLink'); await paste(o.page, 'https://app.asana.com/0/123456'); await o.page.click('#dfLinkYes'); await o.page.waitForFunction(() => /\.$/.test(document.getElementById('dfMsg').textContent));
       check('not linked: ' + want, [await said(o), o.links.length], [want, tries]); await o.ctx.close();
     }
@@ -241,6 +248,16 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     await q.waitForFunction(() => !/^(Saving…)?$/.test(document.getElementById('dfMsg').textContent), null, { timeout: 40000 });
     check('no connection: it says so, and what was typed stays', [(await said(o)).length > 10, await q.inputValue('#dfIn')], [true, 'Boca Raton']); await o.ctx.close();
 
+    /* the owner's View as: a fact saves for real, as on every page (stage 11b: written as Matt) */
+    o = await open(browser, { row: ROW, canEdit: false, who: Object.assign({ preview: 'ops-nj-fl' }, JAMES) }); q = o.page; await q.click('[data-edit="town"]'); await q.fill('#dfIn', 'Boca Raton'); const off = await q.isDisabled('#dfSave'); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0, null, { timeout: 8000 }).catch(() => {});
+    check('View as: a fact is saved', [off, o.facts.length], [false, 1]); await o.ctx.close();
+    /* "4-5" in a number box reads as empty: it was saved as no units at all */
+    o = await open(browser, { row: ROW, canEdit: false, who: JAMES }); q = o.page; await q.click('[data-edit="units"]'); await q.click('#dfIn', { clickCount: 3 }); await q.keyboard.type('4-5'); const bad = await q.evaluate(() => [document.getElementById('dfIn').value, document.getElementById('dfIn').validity.badInput]); await q.click('#dfSave'); await q.waitForTimeout(200);
+    check('units that are not a number: refused, never saved as none', [bad, await said(o), o.facts.length], [['', true], 'Units is a whole number, 1 or more.', 0]); await o.ctx.close();
+    /* buying the land is not for agents */
+    o = await open(browser, { row: ROW, canEdit: false }); q = o.page; await q.addScriptTag({ url: '/assets/js/job-page/dev.js' });
+    check('the land is off an agent\'s milestones, and on everybody else\'s', await q.evaluate(() => [{ name: 'A', role: 'team', markets: ['NJ', 'FL'] }, { name: 'J', role: 'ops', markets: ['NJ', 'FL'] }].map(w => { const h = document.createElement('div'); h.innerHTML = GVC_JP.dev.html(Object.assign({}, window.__ctx, { see: GVC_SEES.of(w, { roster: [] }), row: Object.assign({}, window.__ctx.row, { milestones: { landClosed: { done: true, on: '2026-02-01', asanaGid: 'g' } } }) })); return [!!h.querySelector('[data-ms="landClosed"]'), !!h.querySelector('[data-ms="groundbreaking"],[data-ms="permits"]')]; })), [[false, true], [true, true]]); await o.ctx.close();
+
     /* what is typed for a number of units is the number at once, wherever it is said; cleared, the morning's count isn't called one of its homes */
     const TEN = { total: 8, left: 7, seen: 3, contract: 1, sold: 0, offElliman: 5, typed: true }, F = ROW.facts, noUnits = Object.assign({}, F); delete noUnits.units;
     o = await open(browser, { row: ROW, canEdit: false }); q = o.page;
@@ -272,6 +289,22 @@ const facts = page => page.evaluate(() => [...document.querySelectorAll('#dfList
     check('no answer: it says so, keeps what was typed, and can be pressed again', [await said(o), await q.inputValue('#dfIn'), await q.isDisabled('#dfSave')], ['No answer came back, so it may not have saved. Save again to make sure.', 'Q1 2028', false]);
     await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0);
     check('pressed again: saved', o.facts.length, 2); await o.ctx.close();
+
+    // an answer that is no refusal of ours: never the database's own words
+    for (const [says, want] of [[401, 'Not saved: your sign-in had run out. Sign out, sign in again, then save once more.'], [503, 'No answer came back, so it may not have saved. Save again to make sure.'], ['relation "x" does not exist', 'That couldn’t be saved. Try again in a minute.']]) {
+      o = await open(browser, { row: ROW, canEdit: false, who: JAMES, factSays: [says] }); q = o.page; await q.click('[data-edit="completion"]'); await q.fill('#dfIn', 'Q1 2028'); await q.click('#dfSave');
+      await q.waitForFunction(() => !/^(Saving…)?$/.test(document.getElementById('dfMsg').textContent)); check('a save answered ' + says, [await said(o), await q.inputValue('#dfIn')], [want, 'Q1 2028']); await o.ctx.close();
+    }
+    // the line dropped as it went: it may have saved. No internet at all: it can't have, and both forms say which
+    let set = { row: ROW, canEdit: false, who: JAMES, factSays: ['offline'] }; o = await open(browser, set); q = o.page;
+    const saidNow = async re => { await q.waitForFunction(r => new RegExp(r).test((document.getElementById('dfMsg') || {}).textContent), re); return said(o); };
+    await q.click('[data-edit="completion"]'); await q.fill('#dfIn', 'Q1 2028'); await q.click('#dfSave');
+    check('the line dropped: it may not have saved', await saidNow('No answer'), 'No answer came back, so it may not have saved. Save again to make sure.');
+    const OFF = 'You\'re offline. Connect to the internet, then try again.', sentBefore = o.facts.length; set.cut = true; await o.ctx.setOffline(true); await q.click('#dfSave');
+    check('no internet: it says so, sends nothing and keeps what was typed', [await saidNow('offline'), o.facts.length - sentBefore, await q.inputValue('#dfIn')], [OFF, 0, 'Q1 2028']);
+    set.cut = false; await o.ctx.setOffline(false); await q.click('#dfSave'); await q.waitForFunction(() => window.__reloads > 0); check('back on the internet: saved', o.facts.length - sentBefore, 1); await o.ctx.close();
+    set = { row: PLAIN, canEdit: true }; o = await open(browser, set); q = o.page; await q.click('#dfLink'); await paste(q, 'https://app.asana.com/0/123456'); set.cut = true; await o.ctx.setOffline(true); await q.click('#dfLinkYes');
+    check('linking with no internet says so, never that it may have been linked', [await saidNow('offline'), o.links.length], [OFF, 0]); await o.ctx.close();
 
     /* ---------- a conflict: reloads and tries once more on the fresh version ---------- */
     o = await open(browser, { row: ROW, canEdit: true, conflicts: 1 });

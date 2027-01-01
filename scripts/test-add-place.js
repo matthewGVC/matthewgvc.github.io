@@ -30,7 +30,7 @@ async function open(browser, opts) {
   if (!opts.plain) await ctx.addInitScript(() => { try { localStorage.setItem('gvc.words.raw', '1'); } catch (e) { /* about:blank */ } });
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BASE });
   const page = await ctx.newPage();
-  const errors = [], writes = [], reads = [], T = { folder_requests: opts.requests || [] };
+  const errors = [], writes = [], reads = [], ids = [], T = { folder_requests: opts.requests || [] };
   page.on('pageerror', e => errors.push(e.message));
   await page.addInitScript(() => localStorage.setItem('gvc.props.session', JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: Date.now() + 1e8 })));
   await page.addInitScript(() => { window.__jobPollMs = 100; });
@@ -51,13 +51,15 @@ async function open(browser, opts) {
     if (table === 'properties' && /select=id,slug,label,drive_folder/.test(u.search)) return json(r, 200, slugged(opts.there));
     if (table === 'members') return json(r, 200, [opts.member || { name: 'Matt Bloomfield', initials: 'MB', role: 'owner', market: null }]);
     if (table === 'folder_requests' && m === 'POST') {
-      const body = JSON.parse(r.request().postData() || '{}');
-      writes.push(body);
+      const body = JSON.parse(r.request().postData() || '{}'), sent = body.id; delete body.id;   // its own number, new each time
+      ids.push(sent); writes.push(body);
+      if (opts.lost === 'before') return r.abort();   // never arrived
       if (opts.refuse) return json(r, 403, { code: '42501', message: 'new row violates row-level security policy' });
       const open = T.folder_requests.find(x => /waiting|working/.test(x.status) && x.market === body.market && x.address.toLowerCase() === body.address.toLowerCase() && String(x.unit || '') === String(body.unit || ''));
       if (open) return json(r, 409, { code: '23505', message: 'duplicate key' });
-      const row = Object.assign({ id: 'fr' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
+      const row = Object.assign({ id: opts.lost ? sent : 'fr' + (T.folder_requests.length + 1), status: 'waiting', asked_at: new Date().toISOString(), asked_name: 'Matt Bloomfield', message: null, result: {} }, body);
       T.folder_requests.unshift(row);
+      if (opts.lost) return opts.lost === 500 ? json(r, 500, {}) : r.abort();   // saved, and the answer lost on the way
       return json(r, 201, [row]);
     }
     if (table === 'folder_requests') {
@@ -70,7 +72,7 @@ async function open(browser, opts) {
   await page.route('http://localhost:47610/**', r => r.abort());
   await page.goto(BASE + (opts.path || '/workspace/add-place/'), { waitUntil: 'networkidle' });
   await page.waitForTimeout(300);
-  return { page, errors, writes, reads, T, ctx };
+  return { page, errors, writes, reads, ids, T, ctx };
 }
 const text = (page, sel) => page.$eval(sel, e => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => null);
 const pressed = (page, sel) => page.$eval(sel, e => e.getAttribute('aria-pressed')).catch(() => null);
@@ -248,7 +250,7 @@ function part(n) {
     if (o.market) await p.click('[data-mkt="' + o.market + '"]');
     if (o.type) await p.click('[data-type="' + o.type + '"]');
     await p.selectOption('#apLead', { index: 1 });   // first: an address already here takes the rest of the form away
-    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit);
+    await p.fill('#apAddress', o.address === undefined ? '1 Test St' : o.address); if (o.unit !== null) await p.fill('#apUnit', o.unit === undefined ? '4A' : o.unit); else await p.dispatchEvent('#apAddress', 'change');   // null: the unit is in the address, and the form moves it
     if (o.town !== undefined) await p.fill('#apTown', o.town);
     return p.inputValue('#apLead');
   };
@@ -298,7 +300,7 @@ function part(n) {
   check('on: no page errors', t.errors, []);
   check('on: the three reads are made once each, ordered and capped at 1,000; houses are asked for only where a market files by house; closed stages are left out',
     KNOWN.map(re => mine(t, re)), [['buildings?select=id,label,market&order=label.asc&limit=1000'], ['places?select=address,town,market&market=in.(NJ,FL)&order=address.asc&limit=1000'],
-      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
+      ['properties?select=id,slug,label,kind,stage,market,side,asana_gid,core->>address,core->>unit,core->>city,drive_folder,folder_state,dev_project_id,found:match->list&stage=not.in.(Sold,Rented,"Off market",Archived)&order=id.asc&limit=1000']]);
   await p.click('[data-mkt="NJ"]');
   check('on for NYC: New Jersey still gets today\'s page', [await text(p, 'h1'), await p.$$eval('#form .lbl', e => e.map(x => x.textContent)), (await goState(p))[1], await p.$('select')], ['Add a property/building', ['Market', 'Sale or rental', 'Address', 'Unit', 'Town', 'Where it goes'], 'Make the folder', null]);
   await p.fill('#apAddress', '1 Test Ln'); await p.fill('#apTown', 'Testville'); await p.click('#apGo');
@@ -502,6 +504,11 @@ function part(n) {
     await x.ctx.close();
   }
   check('stop: a live listing of that kind at that address and unit: said, linked, and cannot go', await stopFor([deal({ id: 'live1' })]), ['This property already exists. 1 Test St - 4A \u00b7 Sale \u00b7 Live', true, ['Open 1 Test St - 4A', '../job/?listing=slug-live1']]);
+  { const unit = o => deal(Object.assign({ id: 'live1', dev_project_id: 'd1', found: [{ code: 'M44', values: { lastSeen: '2026-12-01' } }] }, o)), said = async (o, dev) => { const x = await open(browser, { sw: ON_ALL, props: [unit(o)], places: PLACES, devs: dev === null ? [] : [Object.assign({ id: 'd1', house_listing_id: null, homes: null }, dev)] }); await startForm(x.page, { market: 'NYC' }); const r = (await text(x.page, '#apStop')).split(' \u00b7 ').pop(); await x.ctx.close(); return r; };
+    check('stop: a unit Elliman has dropped is never said to be active; one still there, a house of its own, or one whose development can\'t be read, is', [await said({}), await said({ found: [] }), await said({ found: null }), await said({}, { homes: 2 }), await said({}, { house_listing_id: 'live1' }), await said({ dev_project_id: null }), await said({}, null)], ['Not on Elliman', 'Live', 'Live', 'Live', 'Live', 'Live', 'Live']); }
+  for (const u of ['Penthouse A', 'PH-A', 'PH A', 'Apt PHA', '#PHA', 'Unit PH A']) check('stop: a penthouse we have, typed as ' + u, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: u }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  for (const a of ['1 Test St, Penthouse A', '1 Test St - PH A', '1 Test St #PHA']) check('stop: the same in the address box: ' + a, (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { address: a, unit: null }))[2], ['Open 1 Test St - 4A', '../job/?listing=slug-live1']);
+  check('no stop: another penthouse there', (await stopFor([deal({ id: 'live1', unit: 'PHA' })], { unit: 'Penthouse B' }))[2], null);
   check('stop: the address and unit are compared as the sync compares them (spelling, "Apt")', await stopFor([deal({ id: 'live2', address: '1 Test Street', unit: 'Apt 4A', stage: 'In contract' })]).then(r => r[2]), ['Open 1 Test St - 4A', '../job/?listing=slug-live2']);
   check('stop: an older row that keeps its unit in the address line still counts', (await stopFor([deal({ id: 'live3', address: '1 Test St, Apt 4A', unit: null, stage: 'Prep' })]))[1], true);
   check('stop: another unit, the other kind, another market, our own purchase and a closed deal stop nothing',
@@ -878,7 +885,7 @@ function part(n) {
     check('pitch: a redraw keeps the date', await p.inputValue('#apPitchOn'), SOON);
     { const FX = require('../assets/js/asana-fix.js'), off = n => FX.nyDay(Date.now() + n * 864e5), btn = () => p.$eval('#apGo', b => b.textContent.trim()), said = () => text(p, '#apDayMsg');
       await p.fill('#apPitchOn', '0027-01-05'); await p.click('#apGo');
-      check('pitch: a year that can\'t be right stops it, in place', [await said(), await btn(), t.writes.length, await p.evaluate(() => document.activeElement.id)], ['Check the year: 5 Jan 0027.', 'Add the pitch', 0, 'apPitchOn']);
+      check('pitch: a year that can\'t be right stops it, in place', [await said(), await btn(), t.writes.length, await p.evaluate(() => document.activeElement.id)], ['Check the year: Jan 5, 0027.', 'Add the pitch', 0, 'apPitchOn']);
       const far = off(-364); await p.fill('#apPitchOn', far); const cleared = await said(); await p.dblclick('#apGo');
       check('pitch: a year that may be a slip is asked about, with its year, and a double press is not a yes', [cleared, await said(), await btn(), t.writes.length], ['', 'Is the year right? Pitch date: ' + FX.words(far) + '.', 'Yes, add the pitch', 0]);
       if (process.env.SHOTS) for (const w of [390, 1280]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-year-' + w + '.png', fullPage: true }); }
@@ -887,6 +894,22 @@ function part(n) {
       const was = [t, p]; await go(); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', far);
       await p.click('#apGo'); await p.waitForTimeout(700); const none = t.writes.length; await p.click('#apGo'); await p.waitForSelector('#apSteps');
       check('pitch: a yes sends that very day, once', [none, t.writes.map(w => w.pitch_on), await text(p, '#apPitchDay'), t.errors], [0, [far], 'Pitch date: ' + FX.words(far) + '.', []]); await t.ctx.close(); t = was[0]; p = was[1]; }
+    /* the answer to Add is lost on the way: looked for before anything is said */
+    { const was = [t, p], old = { id: 'old', market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, pitch: true, status: 'failed', message: 'An older one.', asked_at: new Date().toISOString(), asked_name: 'Kim', result: {} };
+      await go({ lost: 'before', requests: [old] }); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await p.click('#apGo');
+      await p.waitForFunction(() => document.querySelector('#apSteps') || (document.querySelector('#apErr') || {}).textContent, null, { timeout: 9000 });
+      check('pitch: another ask for the same home is never shown as the one that got lost', [await text(p, '#apErr'), !!(await p.$('#apSteps'))], ['No answer came back, so it may have been sent. Load the page again to see.', false]); await t.ctx.close(); t = was[0]; p = was[1]; }
+    const numbers = [];
+    for (const lost of [500, 'after', 'before']) { const was = [t, p]; await go({ lost }); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await p.click('#apGo');
+      await p.waitForFunction(() => document.querySelector('#apSteps') || (document.querySelector('#apErr') || {}).textContent, null, { timeout: 9000 });
+      numbers.push(...t.ids);
+      if (lost === 'before') check('pitch: no answer and no ask to be found: it says it may have been sent, and nothing is asked again by itself', [await text(p, '#apErr'), !!(await p.$('#apSteps')), t.writes.length], ['No answer came back, so it may have been sent. Load the page again to see.', false, 1]);
+      else check('pitch: saved but the answer lost (' + lost + '): the ask is found and shown, and asked once', [!!(await p.$('#apSteps')), t.writes.length, t.T.folder_requests.length], [true, 1, 1]);
+      await t.ctx.close(); t = was[0]; p = was[1]; }
+    check('pitch: every request carries a number of its own', [numbers.length, new Set(numbers).size, numbers.every(x => /^[0-9a-f-]{36}$/.test(x))], [3, 3, true]);
+    { const was = [t, p]; await go({ lost: 'before' }); await p.fill('#apAddress', '1 Test St'); await p.fill('#apUnit', '4A'); await p.selectOption('#apLead', { index: 1 }); await p.fill('#apPitchOn', SOON); await t.ctx.setOffline(true); await p.click('#apGo');
+      await p.waitForFunction(() => (document.querySelector('#apErr') || {}).textContent, null, { timeout: 9000 });
+      check('pitch: pressed while offline: it says so, never that it may have been sent', await text(p, '#apErr'), 'You\'re offline. Connect to the internet, then try again.'); await t.ctx.close(); t = was[0]; p = was[1]; }
     await p.dblclick('#apGo'); await p.waitForSelector('#apSteps');
     check('pitch: one ask, pressed twice: a pitch, its day and its point person', t.writes, [{ market: 'NYC', type: 'resale', address: '1 Test St', unit: '4A', town: null, start_listing: true, point_person: lead, pitch: true, pitch_on: SOON }]);
     const r = t.T.folder_requests[0], at = async x => { Object.assign(r, x); await p.waitForTimeout(250); return [(await text(p, '#apState')).split(':')[0], await lines(p), !!(await p.$('#apListing'))]; };
@@ -906,6 +929,12 @@ function part(n) {
     Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { pointLeftOut: whoId } }); await p.waitForSelector('#apListing');
     check('pitch: Asana didn\'t take the point person: it is added, and says who to add and where', [(await text(p, '#apState')).split(':')[0], await text(p, '#apPointLeft'), await p.$eval('#apListing', a => a.getAttribute('href'))], ['Pitch ready', 'Asana didn\'t take the point person, so it was left blank. Add ' + whoName + ' on the pitch\'s page.', '../job/?listing=N1']);
     if (process.env.SHOTS) for (const w of [1280, 390]) { await p.setViewportSize({ width: w, height: 900 }); await p.screenshot({ path: process.env.SHOTS + '/pitch-no-person-' + w + '.png', fullPage: true }); }
+    await t.ctx.close();
+
+    // Asana had a task for the home already: that one is used, and the page never says the typed day is on it
+    await go(); await startForm(p); await p.fill('#apPitchOn', SOON); await p.click('#apGo'); await p.waitForSelector('#apSteps');
+    Object.assign(t.T.folder_requests[0], { status: 'done', step: 'listing', listing_id: 'N1', result: { usedTask: true } }); await p.waitForSelector('#apListing');
+    check('pitch: a task that was there is used: says so and what to check, and not that the day is set', [await text(p, '#apUsed'), await p.$('#apPitchDay')], ['Asana already had a task for this home, so that one was used. Nothing you typed was put on that task: check its agent and its pitch date on its page.', null]);
     await t.ctx.close();
 
     // no answer from Asana

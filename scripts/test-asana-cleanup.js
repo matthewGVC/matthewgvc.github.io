@@ -11,7 +11,7 @@ const NYC = '1209188026968555', NJ = '1209188026968552', PIPE = '120919761887770
 const NOW = '2026-12-22T08:00:00.000Z', GONE = 'Gone from Asana';
 
 function fakeDb(seed) {
-  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [] };
+  const T = { properties: [], pitches: [], dev_projects: [], changes: [], sync_runs: [], asana_tasks: [], places: [], buildings: [], asana_writes: [] };
   Object.keys(seed).forEach(k => { T[k] = seed[k].map(r => Object.assign(k === 'asana_tasks' ? {} : { version: 1 }, copy(r))); });
   let n = 0;
   const hit = (r, m) => Object.keys(m || {}).every(k => String(r[k]) === String(m[k]));
@@ -214,7 +214,7 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
         const said = async (name, devs) => { const db = fakeDb({ dev_projects: devs, properties: [listing('p2', 'b1', '7 Made Up Rd', '2')], asana_tasks: [line('z', 'z', { ignored: true })] });
           await go(db, [task('b1', name, { fields: { 'Deal Side': side } })], {}, { opts: { homes: links } }); return (db.T.sync_runs[db.T.sync_runs.length - 1].errors || []).map(e => [e.what, e.detail]); };
         check('a client\'s name never reaches the "another town" note: ' + side, await said('7 Made Up Rd - 2, Sample Client', [two('d1', 'Rumson')]),
-          [['development in another town', 'Asana task b1: the development at this address is in another town, so it was not joined to it.']]);
+          []);   // its listing takes nothing from that task, so there is no town to say
         const twin = (id, p) => ({ id, slug: '9-twin-rd' + p, label: '9 Twin Rd', market: 'NJ', milestones: {}, asana_project_gid: p ? null : DEVP }), db = fakeDb({ dev_projects: [twin('d1', ''), twin('d2', '-b')], asana_tasks: [line('z', 'z', { ignored: true })] });
         await go(db, [task('b1', '9 Twin Rd (Sample Client)', { fields: { 'Deal Side': side } })], {}, { run: { devs: [{ project: { gid: DEVP, name: '9 Twin Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }] } });
         check('nor the "not sure" one: ' + side, (db.T.sync_runs[db.T.sync_runs.length - 1].errors || []).map(e => [e.what, e.detail]), [['development not sure', 'Asana task b1: 2 developments are at this address and Asana names no town for it, so it was joined to neither.']]);
@@ -241,6 +241,11 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
     const seen = db => { const p = P(db, 'p1'); return [Object.keys(p.milestones).sort(), p.core.suggestedAgentIds || [], (p.asana.checklist[0] || { steps: [] }).steps.map(s => s.done), Object.keys(p.asana.kept || {}).sort()]; };
     const ALL = [['estListingOn', 'exclusiveOn', 'listedOn'], ['agent-a'], [true], ['agents', 'checklist', 'dates']], NONE = [[], [], [], []];
     const blank = x => task('new', '1 Test St - 4A', x);
+    {
+      const d = relinked({ asana: { gid: 'old', name: '1 Test St - 4A', projectGid: NJ, checklist: [{ block: 'prep', steps: [{ name: PREP, done: true, doneOn: null, who: 'A', whoGid: '7', gid: 's9' }] }] } });
+      await go(d, [blank({ subtasks: [sub(PREP, false)] })]);
+      check('an earlier task\'s steps are kept with neither their id nor whose they are by account', P(d, 'p1').asana.kept.checklist[0].steps.map(s => [s.who, 'gid' in s, 'whoGid' in s]), [['A', false, false]]);
+    }
 
     const db = relinked();
     await go(db, [blank()]);
@@ -353,6 +358,191 @@ const isGone = (db, id) => !!((P(db, id).asana || {}).gone);
       tk('c', 'Land Closed', { completed: true, completedAt: '2026-06-01T15:00:00.000Z', dueOn: '2026-06-01' }), tk('d', 'Land Closed', { dueOn: '2027-01-01' }), tk('e', 'Groundbreaking')], schedule: null }] } });
     const o = (db.T.dev_projects[0].overview || {}).asanaOpen || {};
     check('each open step with its latest date; one also done, left out; one with no date, still open', [o.tco, 'landClosed' in o, o.groundbreaking], ['2027-05-01', false, null]);
+  }
+  /* ================= 9. a client's own task at our development, or behind a listing ================= */
+  {
+    const PERSON = 'Sample Client', BUY = { 'Deal Side': 'Buy Side', 'Listing Status': 'Complete' };
+    const dev0 = { id: 'd1', slug: 'made-up', label: '30 Lot Rd', market: 'NJ', asana_project_gid: DEVP, milestones: {} };
+    const step = (gid, name, o) => { const t = task(gid, name, Object.assign({ projectGid: DEVP, section: 'Closing' }, o)); delete t.fields['Deal Side']; return t; };
+    const site = (tasks, schedule, full) => ({ run: { full: !!full, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks, schedule: schedule || null }] } });
+    const closing = on => Object.assign({}, BUY, { '🗓️ Closing Date': on });
+    const landOf = async (lines, dev, tasks) => { const db = fakeDb({ dev_projects: [Object.assign({}, dev0, dev)], asana_tasks: [line('z', 'z', { ignored: true })].concat(lines) });
+      await go(db, [], {}, site(tasks || [step('a', 'Dig')])); return ((db.T.dev_projects[0].milestones || {}).landClosed || {}).on || null; };
+    const L1 = line('l1', '30 Lot Rd', { fields: closing('2026-02-01') }), late = (name, o) => line('l2', name || '30 Lot Rd', Object.assign({ fields: closing('2026-11-01') }, o));
+    check('land: our purchase fills it', await landOf([L1]), '2026-02-01');
+    check('land: a client\'s purchase of a home there does not', [await landOf([late('30 Lot Rd - House 1')]), await landOf([late('30 Lot Rd (House 2)')]), await landOf([late('30 Lot Rd - 3B')])], [null, null, null]);
+    check('land: a tenant\'s task, or one with no side, does not', [await landOf([late(null, { fields: Object.assign(closing('2026-11-01'), { 'Deal Side': 'Tenant' }) })]), await landOf([late(null, { fields: Object.assign(closing('2026-11-01'), { 'Deal Side': null }) })])], [null, null]);
+    check('land: of two, the earliest, whichever is read first', [await landOf([L1, late()]), await landOf([late(), L1])], ['2026-02-01', '2026-02-01']);
+    const began = on => ({ milestones: { groundbreaking: { done: true, on, source: 'Matt' } } });
+    check('land: closed after the building began is no land; before it, it is', [await landOf([late()], began('2026-05-01')), await landOf([L1], began('2026-05-01')), await landOf([late()], { milestones: { groundbreaking: { done: false, off: true, on: '2026-05-01', source: 'Matt' } } })], [null, '2026-02-01', '2026-11-01']);
+    check('land: the building began by its own step in Asana, the same read', await landOf([late()], {}, [step('a', 'TCO', { completed: true, completedAt: '2026-05-01T15:00:00.000Z', dueOn: '2026-05-01' })]), null);
+    const early = [step('a', 'TCO', { completed: true, completedAt: '2026-01-10T15:00:00.000Z', dueOn: '2026-01-10' })], tco = (m, x) => Object.assign({ milestones: { tco: m } }, x);
+    check('land: a start of work turned down, moved or dismissed by a person is theirs to say, not Asana\'s', [await landOf([L1], {}, early), await landOf([L1], tco({ done: false, off: true, by: 'Matt' }), early), await landOf([L1], tco({ done: true, on: '2026-06-01', source: 'Matt' }), early), await landOf([L1], { asana_map: { dismissed: { tco: ['a'] } } }, early)],
+      [null, '2026-02-01', '2026-02-01', '2026-02-01']);
+    check('land: a lot is no home', await landOf([line('l1', '30 Lot Rd - Lot 4', { fields: closing('2026-02-01') })]), '2026-02-01');
+    const house = built => line('h1', '30 Lot Rd', { fields: { 'Deal Side': 'List Side', 'Listing Status': 'In Contract', '🗓️ CS Date': '2026-09-01' }, history: built ? [{ type: 'section', at: '2026-06-01T15:00:00.000Z', from: 'TJ New Dev', to: 'In Prep to List' }] : [] });
+    check('land: closed after the house we built was in contract is its buyer\'s; an old house we sold for the land is not that', [await landOf([house(true), late()]), await landOf([house(false), late()]), await landOf([house(true), L1])], [null, '2026-11-01', '2026-02-01']);
+
+    const theirs = Object.assign({}, step('g9', '30 Lot Rd - House 1 ' + PERSON + ' Closing', { dueOn: '2026-12-24' }));
+    const own = step('a', 'TCO', { dueOn: '2027-03-01' });
+    const row = (gid, name, parentGid, dueOn) => ({ gid, name, section: 'Closing', parentGid: parentGid || null, startOn: null, dueOn, completed: false, completedAt: null, milestone: false, deps: [], link: null });
+    const plan = [row('a', 'TCO', null, '2027-03-01'), row('g9', theirs.name, null, '2026-12-24'), row('g9a', 'Call ' + PERSON, 'g9', '2026-12-23'), row('g9b', PERSON + ' again', 'g9a', '2026-12-23')];
+    const inDev = async (lines, t, full, o) => { const db = fakeDb({ dev_projects: [dev0], asana_tasks: [line('z', 'z', { ignored: true })].concat(lines) });
+      const s = site([t, own], plan, full); Object.assign(s.run, o); await go(db, [], {}, s); const d = db.T.dev_projects[0];
+      return [JSON.stringify([d, db.T.changes, db.T.sync_runs, db.T.asana_tasks.filter(x => x.kind !== 'listing')]).indexOf(PERSON) === -1, (d.schedule || { tasks: [] }).tasks.map(x => x.gid), (d.next_milestone || {}).key, (C(db, 'g9') || {}).kind || null, (C(db, 'a') || {}).kind]; };
+    const held = line('g9', '30 Lot Rd - ' + PERSON, { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } });
+    const clean = kind => [true, ['a'], 'tco', kind, 'dev'];
+    check('a client\'s task in the development\'s own project is no step of it, nor the work under it, and keeps its listing line', [await inDev([held], theirs, false), await inDev([held], theirs, true, { readProjects: [NYC] })], [clean('listing'), clean('listing')]);
+    check('so is one never stored, by the side it says itself: its line is kept without a name', await inDev([], Object.assign({}, theirs, { fields: { 'Deal Side': 'Buy Side' } }), true, { readProjects: [NYC] }), clean('dev'));
+    {
+      const db = fakeDb({ dev_projects: [dev0], asana_tasks: [line('z', 'z', { ignored: true })] });
+      await go(db, [], {}, site([own, Object.assign({}, step('b', 'TCO', { dueOn: '2027-05-01' }), { fields: { 'Deal Side': 'List Side' } })], null, false));
+      check('a task of our own side there stays a step', [(C(db, 'b') || {}).kind, ((db.T.dev_projects[0].overview || {}).asanaOpen || {}).tco], ['dev', '2027-05-01']);
+    }
+
+    {   // met first with no side said, so stored as a step; then its side is known
+      const was = Object.assign({}, dev0, { milestones: { tco: { done: true, on: '2026-12-01', source: 'Asana', auto: true, evidence: 'g9', asanaGid: 'g9', note: 'Asana: 30 Lot Rd, ' + PERSON + ' TCO' } },
+        next_milestone: { key: 'tco', name: PERSON + ' TCO', dueOn: '2026-12-24' }, schedule: { tasks: [row('g9', PERSON + ' TCO', null, '2026-12-01')] },
+        match: { list: [{ key: 'M12:g9', code: 'M12', text: "'" + PERSON + " walk' was due", values: {}, since: '2026-12-01' }], dismissed: {} } });
+      const after = async full => { const db = fakeDb({ dev_projects: [was], asana_tasks: [line('z', 'z', { ignored: true }), line('g9', PERSON + ' TCO', { kind: 'dev', project_gid: DEVP, dev_project_id: 'd1', fields: {} })] });
+        const s = site([Object.assign({}, theirs, { fields: { 'Deal Side': 'Buy Side' } })], plan.slice(1), full); s.run.readProjects = [NYC]; await go(db, [], {}, s); const d = db.T.dev_projects[0];
+        return [[d.milestones, d.next_milestone, d.schedule, d.overview, (d.match || {}).list, db.T.changes, db.T.asana_tasks].map(x => JSON.stringify(x || null).indexOf(PERSON)), d.schedule.tasks.length, !!(d.milestones || {}).tco, C(db, 'g9').name]; };
+      const none = [[-1, -1, -1, -1, -1, -1, -1], 0, false, 'Asana task g9'];
+      check('a task found to be a client\'s leaves the development, its stored line and the log without its name, though it was the only step', [await after(false), await after(true)], [none, none]);
+    }
+
+    {   // the same task in a loose-task project as well, which carries no side; then its development's project can't be read; then its side is put right
+      const bt = task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: DEVP, fields: { 'Deal Side': 'Buy Side' } }), sub = task('b2', '30 Lot Rd ' + PERSON + ' floor plan', { projectGid: DEVP, parentGid: 'b1' });
+      const done = { completed: true, completedAt: '2026-12-02T15:00:00.000Z' }, loose = [bt, sub].map(t => task(t.gid, t.name, Object.assign({ projectGid: 'LOOSE' }, done))), dv = tasks => [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks }], pour = task('s1', 'Pour slab', { projectGid: DEVP });
+      const told = db => [db.T.dev_projects, db.T.changes, db.T.asana_tasks].map(x => JSON.stringify(x).indexOf(PERSON));
+      for (const old of [[]].concat(['dev', 'loose'].map(kind => [bt, sub].map(t => line(t.gid, t.name, { kind, project_gid: DEVP, dev_project_id: 'd1', fields: {} }))))) for (const full of [true, false]) {
+        const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old.map(x => Object.assign({}, x))) }), seen = [];
+        await go(db, [], {}, { run: { full, devs: dv([bt, sub, pour]), loose } }); seen.push(told(db));
+        await go(db, [], {}, { run: { full, devs: [], loose } }); seen.push(told(db));
+        check('a client\'s task in a development and a loose project, ' + (old.length ? 'stored before as ' + old[0].kind : 'new') + (full ? ', full read' : ', half-hourly read') + ': its name is nowhere', seen, seen.map(() => [-1, -1, -1]));
+        await go(db, [], {}, { run: { full, devs: dv([Object.assign({}, bt, { fields: { 'Deal Side': 'List Side' } }), sub, pour]), loose } });
+        check('and once its side is put right it is a step again', [C(db, 'b1').kind, C(db, 'b1').name === bt.name], ['dev', true]);
+      }
+    }
+
+    {   // only in a loose-task project, and it says its side itself
+      const l = side => Object.assign(task('b1', '30 Lot Rd ' + PERSON + ' renderings', { projectGid: 'LOOSE', completed: true, completedAt: '2026-12-02T15:00:00.000Z' }), side ? { side } : {});
+      const go3 = async (side, old) => { const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })].concat(old) }), run = { devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [l(side)] };
+        for (const full of [true, false, true]) await go(db, [], {}, { run: Object.assign({ full }, run) });
+        return [JSON.stringify([db.T.dev_projects, db.T.changes, db.T.asana_tasks]).indexOf(PERSON) === -1, C(db, 'b1').name === 'Asana task b1', C(db, 'b1').dev_project_id]; };
+      const was = [line('b1', l().name, { kind: 'loose', project_gid: 'LOOSE', dev_project_id: 'd1', fields: {} })];
+      for (const side of ['Buy Side', 'Tenant']) check('a ' + side + ' task in a loose project alone is stored without its name, new or stored before', [await go3(side, []), await go3(side, was)], [[true, true, null], [true, true, null]]);
+      for (const side of ['List Side', '']) { const db = fakeDb({ dev_projects: [Object.assign({}, dev0)], asana_tasks: [line('z', 'z', { ignored: true })] });
+        for (const s of ['Buy Side', side]) await go(db, [], {}, { run: { full: false, devs: [{ project: { gid: DEVP, name: '30 Lot Rd' }, tasks: [task('s1', 'Pour slab', { projectGid: DEVP })] }], loose: [l(s)] } });
+        check('put right (' + (side || 'its side taken off') + '), it is a loose task again', [C(db, 'b1').name, C(db, 'b1').dev_project_id], [l().name, 'd1']); }
+      check('one of our side, or with no side, is a loose task as before', [await go3('List Side', []), await go3('', [])], [[false, false, 'd1'], [false, false, 'd1']]);
+    }
+
+    const flip = async (between, o) => { const from = '7 Made Up Rd (' + PERSON + ')', p = listing('p1', 'g1', '7 Made Up Rd', '', { label: from, asana: { gid: 'g1', name: from, projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } });
+      const db = fakeDb({ properties: [p], asana_tasks: [line('g1', from, { property_id: 'p1' })] });
+      if (between) await go(db, [task('g1', from)], {});
+      await go(db, [task('g1', '7 Made Up Rd')], {}); await go(db, [task('g1', '9 Made Up Rd')], {});
+      return [JSON.stringify(db.T.changes).indexOf(PERSON) === -1, db.T.changes.filter(x => x.field === 'label').map(x => [x.old_value, x.new_value]), 'wasTheirs' in P(db, 'p1').asana]; };
+    const flipped = [true, [[null, '7 Made Up Rd'], ['7 Made Up Rd', '9 Made Up Rd']], false];
+    check('a listing whose side is put right, in the same read as its name or before: the old name is not logged, the next rename is in full', [await flip(false), await flip(true)], [flipped, flipped]);
+
+    const renamed = async (side, from, to) => { const p = listing('p1', 'g1', '7 Made Up Rd', '', { label: from, place_id: null });
+      const db = fakeDb({ properties: [p], asana_tasks: [line('g1', from, { property_id: 'p1' })] });
+      await go(db, [task('g1', to, { fields: { 'Deal Side': side } })], {}); const c = db.T.changes.filter(x => x.property_id === 'p1' && ['label', 'address', 'unit'].indexOf(x.field) !== -1);
+      return [JSON.stringify(db.T.changes).indexOf(PERSON) === -1, c.map(x => [x.field, x.old_value, x.new_value, x.note]), P(db, 'p1').label]; };
+    check('a listing held by a client\'s task keeps its own name and address, and nothing is logged', [await renamed('Buy Side', '7 Made Up Rd', '7 Made Up Rd (' + PERSON + ')'), await renamed('Tenant', '7 Made Up Rd (' + PERSON + ')', '9 Made Up Rd')],
+      [[true, [], '7 Made Up Rd'], [true, [], '7 Made Up Rd (' + PERSON + ')']]);
+    check('our own listing\'s rename is logged in full, as before', await renamed('List Side', '7 Made Up Rd', '9 Made Up Rd'), [true, [['address', '7 Made Up Rd', '9 Made Up Rd', 'Renamed in Asana'], ['label', '7 Made Up Rd', '9 Made Up Rd', null]], '9 Made Up Rd']);
+  }
+  /* ---------- "Fix the address": the ask that renamed the task is used once, with the address (address-fix.js) ---------- */
+  {
+    const AF = require('../assets/js/address-fix.js'), from = '7 Made Up - 2', NOW_ = Date.now(), ago = m => new Date(NOW_ - m * 60000).toISOString();
+    const row = (to, o) => { const [address, unit] = to; return Object.assign({ id: 'w1', property_id: 'p1', task_gid: 'g1', field: 'name', status: 'done', error: null, asked_at: ago(6), done_at: ago(5), value: AF.valueOf({ kind: 'sale', asana: { name: from } }, address, unit) }, o); };
+    const world = (asks, o) => fakeDb({ properties: [listing('p1', 'g1', '7 Made Up', '2', Object.assign({ units: ['2'] }, o))], asana_tasks: [line('g1', from, { property_id: 'p1' })], asana_writes: asks,
+      places: [{ id: 'pl-p1', slug: 'pl', key: '7 made up|2', address: '7 Made Up', label: from, market: 'NJ' }] });
+    const at = { now: new Date(NOW_).toISOString() }, is = db => { const p = P(db, 'p1'); return [p.label, p.core.address, p.core.unit || null, p.units, p.asana.nameAsk || null]; };
+    const one = async (db, name, t) => { await go(db, [task('g1', name, t)], {}, at); return is(db); };
+
+    let db = world([row(['7 Made Up Rd', '2'])]);
+    check('a street type added from the page reaches the address and the place', [await one(db, '7 Made Up Rd - 2'), db.T.places.map(x => x.address)], [['7 Made Up Rd - 2', '7 Made Up Rd', '2', ['2'], 'w1'], ['7 Made Up Rd']]);
+    db = world([row(['7 Made Up', ''])]);
+    check('a unit taken away goes from the address, the units and the place; the log says so', [await one(db, '7 Made Up'), db.T.places.map(x => x.key !== '7 made up|2'), db.T.changes.filter(c => c.field === 'unit').map(c => [c.old_value, c.new_value])], [['7 Made Up', '7 Made Up', null, [], 'w1'], [true], [['2', null]]]);
+    const n = db.T.changes.length, v = P(db, 'p1').version; await one(db, '7 Made Up');
+    check('read again: nothing more, and the ask stays used', [db.T.changes.length - n, P(db, 'p1').version - v, is(db)[4]], [0, 0, 'w1']);
+    P(db, 'p1').core.unit = '5'; check('used once: a unit put there since is not taken away again', (await one(db, '7 Made Up'))[2], '5');
+    check('still being sent, or no answer: used too', [(await one(world([row(['7 Made Up', ''], { status: 'working', done_at: null })]), '7 Made Up'))[2], (await one(world([row(['7 Made Up', ''], { status: 'failed', error: AF.SAY.maybe })]), '7 Made Up'))[2]], [null, null]);
+    check('by hand, refused, waiting, a day old, another listing\'s, or renamed since: today\'s rules, no unit taken away', await Promise.all([[], [row(['7 Made Up', ''], { status: 'failed', error: AF.SAY.taken })], [row(['7 Made Up', ''], { status: 'waiting', done_at: null })],
+      [row(['7 Made Up', ''], { done_at: ago(1500) })], [row(['7 Made Up', ''], { property_id: 'p2' })], [row(['7 Made Up Rd', ''])]].map(async a => (x => [x[2], x[4]])(await one(world(a), '7 Made Up')))), Array(6).fill(['2', null]));
+    check('the newest ask is the one', (await one(world([row(['7 Made Up', ''], { id: 'w2', asked_at: ago(3), done_at: ago(2) }), row(['7 Made Up Rd', '2'])]), '7 Made Up'))[4], 'w2');
+    db = world([row(['7 Made Up', ''])]); await one(db, '7 Made Up'); await one(db, '7 Made Up', { section: 'Graveyard', fields: { 'Listing Status': 'Graveyard' } }); check('kept whatever the section', is(db)[4], 'w1');
+    db = world([row(['7 Made Up', ''])]); const up = db.update; let lose = 1;
+    db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; const r = P(db, 'p1'); r.version++; r.core.beds = 3; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up(t, m, x, o); };
+    check('someone saved the listing meanwhile: read again and taken at once, their change kept', [await one(db, '7 Made Up'), P(db, 'p1').core.beds], [['7 Made Up', '7 Made Up', null, [], 'w1'], 3]);
+    db = world([row(['7 Made Up', ''])]); const up2 = db.update; lose = 2;
+    db.update = async (t, m, x, o) => { if (t === 'properties' && lose) { lose--; throw Object.assign(new Error('someone else'), { name: 'ConflictError' }); } return up2(t, m, x, o); };
+    { const d2 = world([row(['7 Made Up', ''])]), u3 = d2.update; let l3 = 1;
+      d2.update = async (t, m, x, o) => { if (t === 'properties' && l3) { l3--; P(d2, 'p1').version++; P(d2, 'p1').asana_gid = '999'; throw Object.assign(new Error('relinked'), { name: 'ConflictError' }); } return u3(t, m, x, o); };
+      const was = JSON.stringify(P(d2, 'p1').core); await one(d2, '7 Made Up');
+      check('pointed at another task meanwhile: the old task writes nothing on it', [P(d2, 'p1').asana_gid, JSON.stringify(P(d2, 'p1').core) === was], ['999', true]); }
+    const first = await one(db, '7 Made Up'); check('twice: neither is taken; the next read takes both', [[first[2], first[4]], (x => [x[2], x[4]])(await one(db, '7 Made Up'))], [['2', null], [null, 'w1']]);
+  }
+  /* ================= a client's name never reaches a listing, a place, the log or the run's record (0091) ================= */
+  {
+    const NAME = 'Sample Client', has = db => JSON.stringify([db.T.properties, db.T.pitches, db.T.places, db.T.buildings, db.T.dev_projects, db.T.changes, db.T.sync_runs]).indexOf(NAME) !== -1;
+    const dev = { id: 'd1', slug: '30-lot-rd', label: '30 Lot Rd', market: 'NJ', milestones: {} }, lot = { id: 'pl-d', slug: 'pl-d', key: 'NJ|30 lot|', address: '30 Lot Rd', town: null, market: 'NJ', dev_project_id: 'd1' };
+    const seed = (o) => fakeDb(Object.assign({ dev_projects: [dev], places: [lot], asana_tasks: [line('z', 'z', { ignored: true })], buy_side_answers: [] }, o));
+    const buy = (side, status, name) => task('b1', name || '30 Lot Rd (' + NAME + ')', { fields: { 'Deal Side': side, 'Listing Status': status || 'Active' } });
+    const half = { run: { full: false } };
+    // by its street alone, whatever its side, its stage or how it is read
+    for (const side of ['Buy Side', 'Buy (Direct)', 'Tenant', null]) for (const status of ['In Prep to List', 'Active', 'Accepted Offer', 'In Contract', 'Complete', 'Lead']) {
+      const db = seed(); for (const o of [{}, half, {}]) await go(db, [buy(side, status)], {}, o);
+      check('a street of ours makes no listing: ' + side + ', ' + status, [db.T.properties.length, db.T.places.length, has(db)], [0, 1, false]);
+    }
+    { const db = seed({ asana_tasks: [line('t1', '44 Made Up Rd', { section: 'TJ New Dev' })], places: [] }); const r = await go(db, [buy('Buy Side', 'Active', '44 Made Up rd (' + NAME + ')')], {}, half);
+      check('nor does the street of a TJ New Dev listing: it is asked about, by our street', [db.T.properties.length, has(db), r.out.unlinked.filter(u => u.gid === 'b1').map(u => [u.name, u.why, u.at])], [0, false, [[null, 'ours or a client', '44 Made Up Rd']]]); }
+    { const db = seed(), ask = async o => { await go(db, o ? [] : [buy('Buy Side')], {}, o); return db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked; };
+      const q = [{ gid: 'b1', name: null, why: 'ours or a client', market: 'NJ', at: '30 Lot Rd' }];
+      check('the question stays until it is answered, and its record holds no name', [await ask(), await ask(half), has(db)], [q, q, false]);
+      db.T.buy_side_answers = [{ task_gid: 'b1', ours: false }];
+      check('a client\'s: the question goes, and no listing is made', [await ask(), await ask(half), db.T.properties.length], [[], [], 0]);
+      db.T.buy_side_answers = [{ task_gid: 'b1', ours: true }]; await go(db, [buy('Buy Side', 'Active', '30 Lot Rd')], {}, half);
+      check('ours: a purchase, at the next read', db.T.properties.map(p => [p.side, p.label, p.asana_gid, p.dev_project_id]), [['buy', '30 Lot Rd', 'b1', 'd1']]);
+      await go(db, [task('b1', '30 Lot Rd', { fields: { 'Deal Side': 'Buy Side', 'Listing Status': 'In Contract' } })], {}, half); check('...and it follows Asana from then on', db.T.properties[0].stage, 'In contract'); }
+    for (const [side, status] of [['Tenant', 'Active'], ['Buy (Direct)', 'Active'], ['Buy Side', 'Complete']]) { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy(side, status)], {}); check('an answer makes no listing of a ' + side + ' task, ' + status, [db.T.properties.length, has(db)], [0, false]); }
+    { const db = seed({ buy_side_answers: [{ task_gid: 'b1', ours: true }] }); await go(db, [buy('Buy Side', 'Active', '99 Elsewhere Rd (' + NAME + ')')], {}); check('...nor of one at no street of ours', [db.T.properties.length, has(db)], [0, false]); }
+    { const db = seed(), sel = db.select; db.select = async (t, ...a) => { if (t === 'buy_side_answers') throw new Error('not there yet'); return sel(t, ...a); }; await go(db, [buy('Buy Side')], {}); check('the answers can\'t be read: nothing is ours', [db.T.properties.length, has(db)], [0, false]); }
+    check('our side still makes a listing, as before', await (async () => { const o = []; for (const s of ['List Side', 'List (Direct)', 'Direct', 'Both Sides', 'Landlord']) { const db = seed({ dev_projects: [], places: [] }); await go(db, [task('n1', '5 New Rd', { fields: { 'Deal Side': s } })], {}); o.push(db.T.properties.map(p => p.label).join()); } return o; })(), Array(5).fill('5 New Rd'));
+
+    // behind a listing: linked by hand, or its Deal Side changed since
+    for (const side of ['Buy Side', 'Buy (Direct)', 'Tenant']) for (const how of ['its own task', 'another task', 'never read']) {
+      const p = listing('p1', how === 'another task' ? 'g0' : 'b1', '9 Made Up Rd', '2'); p.asana_gid = 'b1'; if (how === 'never read') p.asana = null;
+      const db = seed({ properties: [p], asana_tasks: [line('z', 'z', { ignored: true }), line('b1', 'Asana', { property_id: 'p1', ignored: true })] }), was = JSON.stringify([P(db, 'p1').label, P(db, 'p1').core, P(db, 'p1').stage, P(db, 'p1').asana]);
+      for (const o of [{}, half]) await go(db, [buy(side, 'In Contract')], {}, o);
+      const kept = db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked;
+      check('a listing held by a ' + side + ' task (' + how + ') takes nothing from it, and says so', [JSON.stringify([P(db, 'p1').label, P(db, 'p1').core, P(db, 'p1').stage, P(db, 'p1').asana]) === was, has(db), kept], [true, false, [{ gid: 'b1', name: null, why: 'not our side', market: 'NJ', propertyId: 'p1' }]]);
+      await go(db, [task('b1', '9 Made Up Rd - 2', { fields: { 'Listing Status': 'In Contract' } })], {}, half);
+      check('...and follows again once its Deal Side is ours', [P(db, 'p1').stage, db.T.sync_runs[db.T.sync_runs.length - 1].totals.unlinked], ['In contract', []]);
+    }
+    { const p = listing('p1', 'b1', '30 Lot Rd', '', { side: 'buy', stage: 'Sold', asana: { gid: 'b1', name: '30 Lot Rd', projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } }), db = seed({ properties: [p] });
+      await go(db, [buy('Buy Side', 'In Contract', '30 Lot Rd')], {}); const a = P(db, 'p1').stage; await go(db, [buy('Buy Side', 'Complete', '30 Lot Rd')], {});
+      check('our own purchase from before the question follows Asana as it did, unasked', [a, P(db, 'p1').stage, db.T.sync_runs[1].totals.unlinked], ['In contract', 'Sold', []]);
+      await go(db, [buy('Tenant', 'Active')], {}); check('...but not once its task is a tenant\'s', [P(db, 'p1').label, has(db)], ['30 Lot Rd', false]); }
+    { const p = listing('p1', 'b1', '30 Lot Rd', '', { side: 'buy', asana: null }); const held = async (ans) => { const db = seed({ properties: [p], buy_side_answers: ans }); await go(db, [buy('Buy Side', 'In Contract', '30 Lot Rd')], {}); return P(db, 'p1').stage; };
+      check('a purchase pointed at another task reads it only once that one is ours', [await held([]), await held([{ task_gid: 'b1', ours: true }])], ['Live', 'In contract']); }
+    { const db = seed({ pitches: [{ id: 'q1', slug: 'q1', label: '9 Made Up Rd', market: 'NJ', outcome: 'open', asana_gid: 'b1' }] }); for (const st of ['Lead', 'Active']) await go(db, [buy('Buy Side', st)], {}); check('a pitch held by one takes nothing either', [db.T.pitches[0].label, db.T.properties.length, has(db)], ['9 Made Up Rd', 0, false]); }
+    { const db = seed({ properties: [listing('p1', 'b1', '9 Made Up Rd', '2')] }); await go(db, [buy(null, 'In Contract')], {});
+      check('Deal Side emptied: it takes nothing, its steps too, and Errors says so', [P(db, 'p1').stage, P(db, 'p1').label, has(db), db.T.sync_runs[0].totals.unlinked.map(u => [u.why, u.name])], ['Live', '9 Made Up Rd - 2', false, [['not our side', null]]]);
+      const t = buy(null, 'In Contract'); delete t.fields['Deal Side']; await go(db, [t], {}); check('a read without the Deal Side field at all: the stage follows, a changed name waits', [P(db, 'p1').stage, P(db, 'p1').label, P(db, 'p1').asana.name, has(db)], ['In contract', '9 Made Up Rd - 2', '9 Made Up Rd - 2', false]);
+      await go(db, [task('b1', '9 Made Up Rd - 3', { fields: { 'Listing Status': 'In Contract' } })], {}); check('...until it is filled in', P(db, 'p1').label, '9 Made Up Rd - 3'); }
+
+    { const was = async o => { const db = seed({ properties: [listing('p1', 'b1', '9 Made Up Rd', '2', o)] }); await go(db, [buy('Buy Side')], {}); return [P(db, 'p1').label, db.T.sync_runs[0].totals.unlinked.length, has(db)]; };
+      check('one sold, rented or archived has nothing to update, so no line; off the market it has one', [await was({ stage: 'Sold' }), await was({ stage: 'Rented' }), await was({ stage: 'Archived', stage_source: 'Matt' }), await was({ stage: 'Off market' })], [0, 0, 0, 1].map(n => ['9 Made Up Rd - 2', n, false])); }
+    { const p = listing('p1', 'b1', '30 Lot Rd', '', { side: 'buy', asana: { gid: 'b1', name: '30 Lot Rd', projectGid: NJ, checklist: [], fields: { 'Deal Side': 'Buy Side' } } }), db = seed({ properties: [p] });
+      await go(db, [buy(null, 'In Contract', '30 Lot Rd')], {}); check('our own purchase with its Deal Side emptied follows as it did', P(db, 'p1').stage, 'In contract'); }
+
+    // the half-hourly read asks for a task just answered, and for a listing just pointed at another
+    { const { relinked } = require('../helper/asana-sync.js'), rows = [{ asana_gid: '5', was: '5' }, { asana_gid: '6', was: '4' }], c = ans => ({ select: async t => (t === 'properties' ? rows : ans()) });
+      check('answered ours and not a listing yet: read at the next update', [await relinked(c(async () => [{ task_gid: '5' }, { task_gid: '7' }])), await relinked(c(async () => { throw new Error('no table'); }))], [['6', '7'], ['6']]); }
   }
   /* NEXT */
   console.log(pass + ' passed, ' + fail + ' failed');

@@ -62,6 +62,15 @@ Security number, tax ID and account numbers are left out by design (Matt, 2026-1
 `node helper/deals/import.js` (a dry run that shows counts only; `--apply` writes, after a fresh backup); `helper/README.md` has the steps.
 Client names and prices stay in the database: none in the repo, a test, a commit message, a log or a doc.
 
+## A buyer's or tenant's deal under way
+The track record's "Our buyers' deals" and "Our tenants' deals" (not "under contract": one may be an accepted offer), and an agent's Overview ("Your buyers and tenants"), show each one's stage, days and
+Asana task (`0083_client_deals.sql`, `assets/js/client-deals.js`, `client-deals-card.js`). **No client's name, price or note is in the rows, the answer or the page**, and the person who gets a row is
+only ever the owner, an admin, ops in that market, or the deal's own agent: `client_deals()` decides, and nothing else reads them for an agent. The morning job writes the rows from Asana's own tasks
+(never the listing's agents; two tasks are one deal only when they name the same people), so a change in Asana shows the next morning. Where Asana names nobody, the owner, admins and ops
+**choose the agent** there: kept in `client_deal_agents`, laid over the row when it is read, shown with who chose and when. Asana wins once it names somebody, and a choice stops counting when the home
+changes or another task joins. New Jersey's Asana project has no Point Person, so James chooses there. A save says what its page showed (`p_seen`, `*_chosen_agent_clash.sql`): when somebody else has changed it since, nothing is written, the page shows theirs and keeps what was picked, and a second Save uses it. Nothing goes to Asana and nobody is told. `node scripts/test-client-deals-db.js`,
+`test-client-deals.js`, `test-closings.js`.
+
 ## The track record
 `workspace/deals/` opens on every closed deal: a count and a total, by year, building, town or agent, for the same people as the deal
 records (`readDeals`). Agents and marketing (`readTrack`) see it without prices: their page reads one database function, `team_track_record()`

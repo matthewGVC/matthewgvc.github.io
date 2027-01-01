@@ -21,6 +21,8 @@
 <link rel="stylesheet" href="../../assets/css/skeleton.css">
 <link rel="stylesheet" href="../../assets/css/new-dev.css">
 <link rel="stylesheet" href="../../assets/css/dev-start.css">
+<link rel="stylesheet" href="../../assets/css/video-line.css">
+<link rel="stylesheet" href="../../assets/css/old-price.css">
 <style>
 /* the top of the page: the home's photo when Elliman has one, then its name, what it costs, what matters now and the ways out */
 .hd{margin:10px 0 20px}
@@ -36,7 +38,7 @@
 .jh-all:focus-visible{outline:2px solid var(--gvc-focus);outline-offset:2px}
 .hd.has-wide .hd-t{display:grid;grid-template-columns:minmax(0,1fr) fit-content(66%);gap:0 28px}
 .hd.has-wide .hd-top,.hd.has-wide #actMsg{grid-column:1/-1}
-.hd.has-wide .hd-t > :is(#price,#size,#nowLine){grid-column:1}
+.hd.has-wide .hd-t > :is(#price,#size,#priceHost,#nowLine){grid-column:1}
 .hd.has-wide .hd-t > .acts{grid-column:2;grid-row:2/span 3;align-self:end;justify-content:flex-end}
 .hd.has-wide .more-pop{left:auto;right:0}
 .hd-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 24px;flex-wrap:wrap}
@@ -106,6 +108,7 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .linkq{display:inline-flex;align-items:center;min-height:44px;margin:-10px 0;padding:0;border:0;background:none;font:600 14px/1.3 var(--gvc-font-body);color:var(--gvc-link);text-decoration:none;cursor:pointer}
 .linkq:hover{text-decoration:underline;text-underline-offset:3px}
 .linkq.quiet{color:var(--gvc-text-2);font-weight:400}
+.linkq:disabled{opacity:.6;cursor:default;text-decoration:none}
 /* the stages: thin bars */
 .bars{list-style:none;display:flex;gap:6px;margin:0;padding:0}
 .bars .step{display:block;flex:1 1 0;min-width:0;overflow-wrap:anywhere;font:600 13px/1.3 var(--gvc-font-body);color:var(--gvc-text-2);text-decoration:none}
@@ -190,6 +193,8 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
 .da-sheet .sa-h:focus{outline:none}
 .da-sheet .sa-note{margin:0 0 14px}
 .da-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px 20px}
+.da-more{margin-top:8px}
+.da-more > summary{cursor:pointer;padding:14px 0;font:600 13.5px/1.2 var(--sans-body);color:var(--ink)}
 .da-f{display:flex;flex-direction:column;gap:6px;min-width:0}
 .da-f label{font:600 13.5px/1.2 var(--sans-body);color:var(--ink)}
 .da-f .inp{width:100%;height:44px;font-size:16px}
@@ -205,6 +210,52 @@ button.who .who-1 b,button.who .who-1 small{white-space:nowrap}
   .da-sheet .sa-yn{flex-direction:column}
   .da-sheet .sa-yn .b{width:100%}
 }
+/* "Fix the address" (address-ask.js), under the name: the dates form's link, line and sheet, with two boxes and what the press does */
+#addrControl:empty,#addrLineHost:empty{display:none}
+.ad .sa-trig{margin:2px 0 0}
+.ad .sa-line{margin-top:6px}
+.ad-sheet .da-grid{grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start}
+.ad-say p{margin:10px 0 0;font-size:13.5px;line-height:1.45;color:var(--ink-soft);overflow-wrap:anywhere}
+.ad-say b{font-weight:600;color:var(--ink)}
+@media (max-width:640px){ .ad-sheet .da-grid{grid-template-columns:minmax(0,1fr)} }
+/* "Change the price" beside the large price, and the Contract price line at the foot of the stages (price-ask.js): the same link, lines and sheet, with one box */
+#priceLineHost:empty,#contractControl:empty,#contractLineHost:empty{display:none}
+.pa-top{display:flex;flex-wrap:wrap;align-items:flex-start;column-gap:16px}
+#priceTop{min-width:0}
+#priceTop:empty{display:none}
+#priceControl{display:contents}
+.pa .sa-trig{margin:11px 0 -8px}
+.pa-top > #priceControl > :is(.sa-line,.sa-sheet){flex:1 0 100%}
+.pa-top .sa-pre{margin-top:25px;line-height:16px}
+.pa .sa-line{margin-top:6px}
+.pa .sa-line:focus,.ct .sa-line:focus{outline:none}
+.pa-none{margin:21px 0 0;line-height:24px;font-size:16px;color:var(--gvc-text-2)}
+.pa-top:has(#priceNone) > #priceTop{order:1;flex:1 0 100%}
+.pa-top::after{content:"";order:1;flex:1 0 100%}   /* the form, or the line that says why not, is on a line of its own under the price */
+.pa-top > #priceControl > :is(.da-sheet,.sa-line){order:2}
+.pa-f{max-width:280px}
+.ad-say [data-say="change"]{font-weight:600;color:var(--ink)}
+:is(.pa,.ct) .linkb[disabled]{opacity:.6;cursor:not-allowed}
+.ct b{font-weight:600;color:var(--ink)}
+@media (max-width:640px){ .pa-f{max-width:none} }
+@media (max-width:720px){
+  .pa-top{align-items:center}
+  .pa .sa-trig{margin:0}
+  .pa-none{margin:0;font-size:1.0625rem}
+  .pa-top .sa-pre{margin:0}
+  #priceLineHost,.pa-top > #priceControl > .sa-line{margin-bottom:8px}
+}
+@media print{#contractHost,#talkHost{display:none !important}}
+/* who has the Asana task, and a comment on it (talk-ask.js), on the Asana tasks card: the same links, lines and sheet */
+#talkHost:has(> #talkControl:empty):has(> #talkLineHost:empty),#talkLineHost:empty{display:none}
+.tk{margin-top:14px}
+.tk-who{margin:0;font-size:15px;color:var(--ink)}
+.tk-row{display:flex;flex-wrap:wrap;align-items:center;column-gap:20px}
+.tk .tk-row .sa-trig{margin:0}
+.tk :is(.tk-who,.sa-line):focus{outline:none}
+.tk .sa-line{margin-top:4px}
+.tk-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px 20px}
+.tk textarea.inp{height:auto;min-height:112px;padding:10px 12px;resize:vertical}
 @media (prefers-reduced-motion:reduce){ .sa-chev{transition:none} }
 .log{list-style:none;margin:0;padding:0}
 .log li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;padding:10px 0;border-bottom:1px solid var(--rule);font-size:14px}
@@ -604,6 +655,10 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/match-link.js"></script>
 <script src="../../assets/js/stage-moves.js"></script>
 <script src="../../assets/js/asana-fix.js"></script>
+<script src="../../assets/js/address-fix.js"></script>
+<script src="../../assets/js/price-fix.js"></script>
+<script src="../../assets/js/talk-fix.js"></script>
+<script defer src="../../assets/js/asana-map.js"></script>
 <script src="../../assets/js/errors-fix.js"></script>
 <script src="../../assets/js/job-page/save.js"></script>
 <script src="../../assets/js/job-page/fold.js"></script>
@@ -613,6 +668,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/job-page/stage-ask.js"></script>
 <script src="../../assets/js/job-page/ask-card.js"></script>
 <script src="../../assets/js/job-page/dates-ask.js"></script>
+<script src="../../assets/js/job-page/address-ask.js"></script>
+<script src="../../assets/js/job-page/price-ask.js"></script>
+<script src="../../assets/js/job-page/talk-ask.js"></script>
 <script src="../../assets/js/deal-sheet.js"></script>
 <script src="../../assets/js/job-page/deal-link.js"></script>
 <script src="../../assets/js/job-page/also-rent.js"></script>
@@ -659,6 +717,10 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 <script src="../../assets/js/job-page/make-sheet.js"></script>
 <script src="../../assets/js/asks.js"></script>
 <script src="../../assets/js/job-page/asks.js"></script>
+<script src="../../assets/js/shoots.js"></script>
+<script src="../../assets/js/job-page/video-line.js"></script>
+<script src="../../assets/js/old-price.js"></script>
+<script src="../../assets/js/job-page/old-price.js"></script>
 <script src="../../assets/js/job-page/kit.js"></script>
 <script src="../../assets/js/floorplan-prompt.js"></script>
 <script src="../../assets/js/job-page/floorplans.js"></script>
@@ -669,7 +731,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
 (function () {
   'use strict';
   // a script that didn't arrive says so in plain words before anything runs (the shell's shared line; if the shell itself is the one missing, this inline one)
-  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP', 'GVC_PHOTO'];
+  var NEEDS = ['GVC_FACTS', 'GVC_DRIVE_RULES', 'GVC_SHEETJOB', 'GVC_PIECEJOB', 'GVC_SEES', 'GVC_WS', 'GVC_PLACES', 'GVC_PROPS', 'GVC_JP', 'GVC_PHOTO', 'GVC_ASANA_FIX', 'GVC_DEV_START'];
   if (!window.GVC_SHELL) return void (function (h) { h.innerHTML = '<div class="card empty" id="couldntLoad" style="margin-top:20px"><b>This page couldn\'t load</b>Part of the page didn\'t arrive. <a class="link" id="reloadBtn" href="">Reload the page</a></div>'; document.body.classList.add('who-ready'); })(document.getElementById('page'));
   if (GVC_SHELL.missing(NEEDS).length) return void GVC_SHELL.couldntLoad({ host: document.getElementById('page'), title: 'This page couldn\'t load', needs: NEEDS, style: 'margin-top:20px' });
   var P = window.GVC_PROPS, W = window.GVC_WS, F = window.GVC_FACTS, JP = window.GVC_JP, I = window.GVC_ICON, esc = window.GVC_ESC, $ = function (id) { return document.getElementById(id); };
@@ -804,7 +866,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
           .catch(function () { return null; }) : Promise.resolve([]),
         // its social posts from Asana (0012); unreadable means none
         kind === 'listing' || kind === 'dev' ? rest('/asana_tasks?' + (kind === 'dev' ? 'dev_project_id' : 'property_id') + '=eq.' + encodeURIComponent(row.id) +
-          '&kind=eq.post&select=gid,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
+          '&kind=eq.post&select=gid,property_id,name,due_on,completed_at,fields').catch(function () { return []; }) : Promise.resolve([]),
         // its budget (0015): may_read_budgets() lets owner, admin, ops and the helper read it (0034 took the shared sign-in out); anyone else reads none
         kind === 'dev' ? rest('/dev_budgets?dev_project_id=eq.' + encodeURIComponent(row.id) + '&select=*').catch(function () { return []; }) : Promise.resolve([]),
         // the pieces asked of the helper (0017); unreadable (0017 not run yet) means none
@@ -831,7 +893,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         lotOf(row, dv),
         // the newest sends of the facts that go on to Asana (R9): Facts says when one failed; unreadable means none
         kind === 'listing' ? rest('/asana_writes?property_id=eq.' + encodeURIComponent(row.id) + '&field=in.(zip,lotSize,fix)&select=*&order=asked_at.desc&limit=20').catch(function () { return []; }) : Promise.resolve([]),
-        // Add files (0080): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
+        // Add files (0094): where the last ones asked for stand. The database gives them only to those who may ask; unreadable means none
         kind === 'listing' ? rest('/file_marks?property_id=eq.' + encodeURIComponent(row.id) + '&select=' + JP.addFiles.COLS + '&order=asked_at.desc&limit=3').catch(function () { return []; }) : Promise.resolve([])
       ]).then(function (r) {
         var place = (r[14] || [])[0], bld = place && place.buildings && place.buildings.id ? place.buildings : null;
@@ -875,7 +937,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         JP.canFacts = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editFacts');
         JP.canAgents = kind === 'listing' ? state.see.mayEdit(row) : state.see.can('editAgents');
         JP.canAsk = state.see.can('makePieces');
-        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0081)
+        // may this person have the app make this piece: the owner any, an ops manager a showsheet on a live listing in their own markets (0095)
         JP.mayMake = function (tool) { return JP.canAsk || (tool === 'showsheet' && kind === 'listing' && state.see.mayMakeSheet(state.row)); };
         // making a property's folder is the owner's, admins' and ops managers' (Matt, 2026-12-11 and 2026-12-22), an ops manager's in their own markets (0055)
         JP.canFolder = state.see.can('folders', row.market || null);
@@ -916,7 +978,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
   function ctx() {
     return { kind: kind, table: TABLE, row: state.row, job: state.job, changes: state.changes, me: state.me, canEdit: JP.canEdit, canAsk: JP.canAsk, mayMake: JP.mayMake, canFolder: JP.canFolder, slim: !!JP.slim, shared: !!JP.shared, see: state.see, folderReq: state.folderReq, dev: state.dev, lot: state.lot, parent: state.parent, drive: state.drive, W: W, I: I, esc: esc,
       doc: state.doc, docs: state.docs, docsUnread: state.docsUnread, posts: state.posts, budget: state.budget, requests: state.requests, marks: state.marks || [], units: state.units, unitsFrom: state.unitsFrom, houses: state.houses, deals: state.deals, canFacts: JP.canFacts, canAgents: JP.canAgents, agentWrite: state.agentWrite, factWrites: state.factWrites, onSheet: paintRebuild,
-      currentRow: function () { return state.row; } };
+      priceShown: priceShown, figures: function () { return figures(); }, currentRow: function () { return state.row; } };
   }
   // the Leads card's inputs (stage 11d): the development, who is looking, and the listings on it with their agents
   function leadsCtx() {
@@ -1042,6 +1104,17 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       ln('Outcome', r.outcome === 'won' ? 'Won' : r.outcome === 'not won' ? 'Not won' : 'Open') + '</div><div>' + ln('Market', GVC_MARKETS.name(r.market)) + '</div></div>' +
       (state.won ? '<p class="won">Became the listing <a class="link" href="?listing=' + encodeURIComponent(state.won.slug) + '">' + esc(state.won.label) + '</a>.</p>' : '') + '</div>';
   }
+  /* the large price and whose it is: 'typed' a rent typed here, 'DE' Elliman's (also where the job has none of its own), else the fact's own source */
+  function priceShown() {
+    var r = state.row, de = r.de || {}, core = r.core || {}, got = { value: null, source: null }, has = function (v) { return v !== null && v !== undefined && v !== ''; };
+    (r.kind === 'rental' ? ['rent', 'price'] : ['price']).some(function (name) {
+      var f = F.shownOne(core, r, name);
+      if (f && has(f.value)) got = { value: f.value, source: name === 'rent' && has(core.rent) ? 'typed' : f.source };
+      else if (de[name] != null && !F.deBlank(name, de[name])) got = { value: de[name], source: 'DE' };
+      return got.value !== null;
+    });
+    return got;
+  }
   /* the price, large, then the size of the home: what the job shows (the Facts card), else Elliman's own. Nothing where nothing is known */
   function figures(part) {
     var r = state.row, de = r.de || {}, by = {};
@@ -1052,7 +1125,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if (f && f.value !== null && f.value !== undefined && f.value !== '' && !(name === 'sqft' && !sqftOf(f.value))) return f.value;
       return de[name] != null && !F.deBlank(name, de[name]) ? de[name] : null;   // DE's 0 sq ft / baths: not known (M4)
     };
-    var rental = r.kind === 'rental', money = rental && pick('rent') != null ? pick('rent') : pick('price'), per = rental ? ' a month' : '';
+    var rental = r.kind === 'rental', own = priceShown(), ours = kind === 'listing' && JP.priceAsk ? JP.priceAsk.price(ctx(), own) : null, money = ours != null ? ours : own.value;   // ours: a change made here, on its way or not read back
     // over: the figure it closed at, with what was asked beside it; with none known, the price says it is only what was asked. Everyone who opens the page
     // already sees a closing price on it (the Deals card, the Units card, the log; Matt, 2026-12-11 22:52 UTC: "B", sold figures included)
     var over = r.stage === 'Sold' || r.stage === 'Rented', closedAt = over && Number((r.core || {}).closePrice) > 0 ? Number(r.core.closePrice) : null, small = '';
@@ -1214,7 +1287,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     }).join('');
     return '<div class="card" id="asanaCard">' + head +
       '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="chip ' + esc(W.chipOf(stage)) + '">' + esc(stage) + '</span>' + (a.gone ? '<span class="chip stale">Asana task gone</span>' : '') + '</div>' +
-      (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + mm +
+      (st.length ? '<div class="as-st">' + esc(st.join(' · ')) + '</div>' : '') + JP.talkAsk.html(ctx()) + mm +   // who has the task, and a comment on it (talk-ask.js)
       ck + '</div>';
   }
 
@@ -1247,7 +1320,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
         return '<li class="step ' + cls + '"' + (cls === 'cur' ? ' aria-current="step"' : '') + '><span class="sr">' + esc(word(s)) + (cls === 'cur' ? ', now' : cls === 'skip' ? (i ? ', passed' : ', done') : cls ? '' : ', not yet') + (on(s) ? ' ' + esc(W.fmtDay(on(s))) : '') + '</span><span class="sn" aria-hidden="true">' + esc(s === 'Live' ? 'Active' : word(s)) + '</span>' + (on(s) ? '<span class="sw" aria-hidden="true">' + esc(W.fmtDay(on(s))) + '</span>' : '') + '</li>';
       }).join('') + '</ol><div class="bars-f"><span id="firstStage">' + (first ? esc(said(first, ' ' + W.fmtDay(on(first)))) : '') + '</span>' + (next ? '<span id="nextTile">Next: ' + esc(next) + '</span>' : '') + '</div>' + (PHONE.matches ? '' : move) + (after && !over && JP.slim && !JP.shared ? '<p class="fnote" id="moveOnAsk">Moved on? Tell Matt or an ops manager.</p>' : '') +
       (ask ? '<div id="stageLineHost" role="status" aria-live="polite">' + ask.line + '</div><p class="fmsg" id="stageMsg" role="alert">' + esc(ask.msg) + '</p>' : '') +
-      JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + '</div>';
+      JP.datesAsk.line(ctx()) + JP.fold.panel('dates', all) + JP.priceAsk.contractHtml(ctx()) + '</div>';   // the contract price: only for who may see it
   }
 
   /* a development that is one house, still being built: it has no Stages and dates card, so "Is it ready to list?" (stage-ask.js) has this box */
@@ -1330,8 +1403,10 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var links = todo.length ? '<div class="links">' + todo.join('') + '</div>' : '';
     var seCan = state.streeteasy !== undefined && JP.canFacts;
     if (seCan) more.push('<button class="b" type="button" id="seEdit">' + I('link') + (state.streeteasy ? 'Edit StreetEasy link' : 'Link StreetEasy') + '</button>');
-    // a pitch Asana archived comes back through Asana (stage-ask.js), never by this button
-    if (JP.canEdit && kind !== 'pitch' && !closed() && !(kind === 'listing' && !dv && r.stage_source === 'Asana' && GVC_PLACES.lostPitch(r))) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button><p class="soft" id="arMsg" role="status"></p>');
+    // a pitch Asana archived comes back through Asana (stage-ask.js), never by this button; an open one is answered there too ("How did the pitch go?"):
+    // archived here alone, its task stayed in Leads and the page called it lost
+    var openPitch = kind === 'listing' && !dv && r.stage === 'Pitch' && !!r.asana_gid && !(r.asana && r.asana.gone);
+    if (JP.canEdit && kind !== 'pitch' && !closed() && !openPitch && !(kind === 'listing' && !dv && r.stage_source === 'Asana' && GVC_PLACES.lostPitch(r))) more.push('<button class="b" type="button" id="archive">' + archiveLabel(false) + '</button><p class="soft" id="arMsg" role="status"></p>');
     // a closed deal (Sold, Rented, Off market) is never rewritten to Archived: it archives itself, so it says so instead
     if (JP.canEdit && kind !== 'pitch' && closed()) more.push('<p class="soft" id="closedNote">' + esc(closedWords()) + '</p>');
     // an agent's folder is one plain link to it on Drive (Matt, 2026-12-14: "super simple and useful"); the shared sign-in has none
@@ -1384,7 +1459,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     var own = '<span class="pill own">' + esc(W.stageShown(j, r.asana)) + '</span>';
     // a development that is one house, once its house has stages or is listed: the house's own stage first, then the development's phase, named as that
     var carded = !!dv && !!JP.stageAsk && JP.stageAsk.houseCard(c), two = !!dv && (state.listed || carded);
-    var stage = isArchived() ? '<span class="pill">Archived' + (kind === 'listing' && !dv && GVC_PLACES.lostPitch(r) ? ' · ' + (GVC_PLACES.mistaken(r) ? 'added by mistake' : 'pitch lost') : '') + '</span>' : kind === 'dev' ? phase(false, j) : dv ? (two ? own + ' ' : '') + phase(carded, state.devJob) : own;
+    var stage = isArchived() ? '<span class="pill">Archived' + (kind === 'listing' && !dv && GVC_PLACES.lostPitch(r) ? ' · ' + (GVC_PLACES.mistaken(r) ? 'added by mistake' : GVC_PLACES.pitchRemoved(r) ? 'removed in Asana' : 'pitch lost') : '') + '</span>' : kind === 'dev' ? phase(false, j) : dv ? (two ? own + ' ' : '') + phase(carded, state.devJob) : own;
     // "Take it off the market" (stage-ask.js, R3) and its line, in the stages card; nothing where there is nothing to ask
     var sa = kind === 'listing' && JP.stageAsk && (JP.stageAsk.houseCard(c) || JP.stageAsk.houseBox(c)) ? JP.stageAsk.html(c) : null;
     var box = function (id, html) { return '<div id="' + id + '">' + (html || '') + '</div>'; }, main = [], rest = [], asks = JP.asks.html(c);
@@ -1419,8 +1494,8 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     document.body.classList.toggle('over', (phoned || onPhone) && !!pic); paintTurn();
     var half = JP.askCard && JP.askCard.take();
     page('<div class="hd' + (across ? ' has-wide' : pic ? ' has-ph' : '') + '">' + pic + '<div class="hd-t"><div class="hd-top"><div><h1><span data-name>' + esc(j.name) + '</span> ' + stage + '</h1>' +
-      (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + '</div>' + (phoned ? '' : agents) + (building && !onPhone ? acts : '') + '</div>' +
-      (kind === 'listing' && !building ? figures() : '') + (el ? '<p class="jh-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</p>' : '') + (kind === 'listing' ? '<p class="jh-now" id="nowLine"' + (now ? '' : ' hidden') + '>' + esc(now) + '</p>' : '') +
+      (sub.length ? '<p class="sub">' + sub.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</p>' : '') + JP.addressAsk.html(c) + '</div>' + (phoned ? '' : agents) + (building && !onPhone ? acts : '') + '</div>' +
+      (kind === 'listing' && !building ? JP.priceAsk.html(c, figures()) : '') + (el ? '<p class="jh-el' + (el.soon ? ' soon' : '') + '">' + esc(el.text) + '</p>' : '') + (kind === 'listing' ? '<p class="jh-now" id="nowLine"' + (now ? '' : ' hidden') + '>' + esc(now) + '</p>' : '') +
       (building && !onPhone ? '' : acts) + '<p class="soft" id="actMsg" role="status">' + JP.kit.askedHtml(c) + '</p></div></div>' +
       (kind === 'dev' || phoned ? '' : JP.fold.panel('agents', box('agentsHost', JP.agents.html(c)), JP.agents.needs(c))) +
       '<div class="jp">' + main.concat(rest).join('') + '</div>');
@@ -1470,6 +1545,9 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
     if ($('agentsHost')) JP.agents.wire($('agentsHost'), c);
     if ($('stageAskHost')) JP.stageAsk.wire(c);
     JP.datesAsk.wire(c);
+    JP.addressAsk.wire(c);
+    JP.priceAsk.wire(c);
+    JP.talkAsk.wire(c);
     if ($('dealSheetHost') || $('pastDealHost')) JP.dealSheet.wire(c);
     if ($('alsoRentHost')) JP.alsoRent.wire($('alsoRentHost'), Object.assign({}, c, { paintNow: paintNow }));
     if (!JP.shared) JP.log.wire($('logHost'), c);   // the shared sign-in reads the notes and adds none
@@ -1479,6 +1557,7 @@ window.GVC_PANEL && GVC_PANEL.draw()</script>
       if ($(x[0])) JP[x[1]].wire($(x[0]), c);
     });
     JP.makeSheet.wire(c);
+    if (kind === 'listing') JP.videoLine.wire(c);
 
     // Open folder: the folder on drive.google.com in a new tab, File Explorer only when no Drive link is known (Matt, 10-30)
     // More closes when its form opens or a click lands outside it (render wires once per draw; the document listener is set once below)

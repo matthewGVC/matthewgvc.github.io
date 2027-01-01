@@ -9,7 +9,7 @@
    Each region is built in its own block below. The Monmouth guide follows the structure of the local-guide example the
    team supplied (Marli Silver's Monmouth County guide): nine neighborhoods, a
    ten-item bucket list and 48 numbered points of interest in the same nine
-   groups, in the same order. Every place was checked on 5 October 2026:
+   groups, in the same order. Every place was checked on October 5, 2026:
    two of the example's entries no longer exist as named (Sickles Market closed
    in March 2024; Jersey Strong became Crunch Fitness in 2025) and were
    replaced with their open equivalents; "Teak Rooftop" is TEAK in Red Bank.
@@ -256,7 +256,7 @@
       ],
       overview: {
         knownFor: 'Beaches on the Atlantic and the Navesink, Revolutionary War history, Monmouth Park Racetrack, parks and working farms, a lively arts and culture scene, and respected schools such as Monmouth University.',
-        history: 'The Battle of Monmouth, fought near Freehold on 28 June 1778, ended with Washington rallying the Continental Army and holding the field. Monmouth Battlefield State Park preserves the ground, and Historic Longstreet Farm interprets rural life in the 1890s.',
+        history: 'The Battle of Monmouth, fought near Freehold on June 28, 1778, ended with Washington rallying the Continental Army and holding the field. Monmouth Battlefield State Park preserves the ground, and Historic Longstreet Farm interprets rural life in the 1890s.',
         architecture: 'Colonial homes such as the 1752 Covenhoven House in Freehold stand alongside Victorian beach houses, river estates and modern oceanfront properties. The right housing type depends as much on the submarket as the town name.',
         sourceKeys: ['battlefieldHistory', 'battlefield', 'longstreet', 'covenhoven', 'monmouthPark', 'monmouthU', 'grownInMonmouth']
       },
@@ -332,14 +332,14 @@
       ],
       sources: sources,
       sourceSummary: 'official venue sites, Monmouth County Park System, NJ TRANSIT, National Park Service, NJDEP, Monmouth County Tourism and local historical sources',
-      sourceNote: 'Sources checked 5 October 2026. Verify seasonal access, transit schedules and business details before distribution.'
+      sourceNote: 'Sources checked October 5, 2026. Verify seasonal access, transit schedules and business details before distribution.'
     };
   })();
 
   /* ------------------------------------------------------------ OCEAN */
   /* Ocean County follows the Monmouth structure: nine places, ten bucket-list
      items and 48 points of interest in the same nine groups. Every venue was
-     checked on 8 October 2026 for 2025-26 evidence that it is open (a current
+     checked on October 8, 2026, for 2025-26 evidence that it is open (a current
      site, dated menus or events, recent press). Seasonal places are marked in
      their notes. Coordinates are OpenStreetMap geocodes (Nominatim or Photon)
      or US Census geocodes of the street address; districts, parks and the LBI
@@ -666,7 +666,7 @@
       ],
       overview: {
         knownFor: 'Roughly forty miles of barrier beach on the Atlantic, enclosing Barnegat Bay and Little Egg Harbor. Behind the bays the county opens into the Pine Barrens, where Double Trouble State Park preserves a cranberry company town on 8,495 acres.',
-        history: 'Ocean County was formed from part of Monmouth County on 15 February 1850, with Toms River as its seat. In March 1782 Loyalists overran Captain Joshua Huddy\'s blockhouse at Toms River and burned the village. Barnegat Lighthouse was first lit in 1859, and the Hindenburg burned at Lakehurst on 6 May 1937.',
+        history: 'Ocean County was formed from part of Monmouth County on February 15, 1850, with Toms River as its seat. In March 1782 Loyalists overran Captain Joshua Huddy\'s blockhouse at Toms River and burned the village. Barnegat Lighthouse was first lit in 1859, and the Hindenburg burned at Lakehurst on May 6, 1937.',
         architecture: 'Bay Head\'s historic district holds 549 contributing buildings, many Shingle and Queen Anne style. Island Heights keeps Queen Anne and Gothic Revival houses on a bluff above the Toms River. On the islands, post-Sandy flood maps decide how high a house sits; inland, Whiting is largely retirement communities.',
         sourceKeys: ['wikiOcean', 'huddy', 'barnegatLight', 'hindenburg', 'doubleTrouble', 'bayHead', 'islandHeights', 'lbi', 'manchester']
       },
@@ -742,14 +742,14 @@
       ],
       sources: sources,
       sourceSummary: 'official venue sites, NJ TRANSIT, NJDEP State Parks, Ocean County Parks, Tuckerton Seaport and Wikipedia for history and park facts',
-      sourceNote: 'Sources checked 8 October 2026. Many shore businesses are seasonal: verify hours, transit schedules and business details before distribution.'
+      sourceNote: 'Sources checked October 8, 2026. Many shore businesses are seasonal: verify hours, transit schedules and business details before distribution.'
     };
   })();
 
   /* ------------------------------------------------------------ MIDDLESEX */
   /* Middlesex County follows the same structure as Monmouth and Ocean: nine
      places, ten bucket-list items and 48 points of interest in the same nine
-     groups. Every venue was checked on 8 October 2026 for 2025-26 evidence
+     groups. Every venue was checked on October 8, 2026, for 2025-26 evidence
      that it is open (a live site with current content, dated events, recent
      press). Coordinates are OpenStreetMap geocodes of the street address.
      County facts come from Wikipedia and the county and state park pages.
@@ -924,7 +924,7 @@
       ],
       overview: {
         knownFor: 'Rutgers, the state\'s flagship university, and the Johnson & Johnson world headquarters in New Brunswick; a county of 863,162 residents bisected by the Raritan River and bounded by Raritan Bay; Thomas Edison\'s Menlo Park laboratory; and a spine of Northeast Corridor rail stations.',
-        history: 'Middlesex was formed within East Jersey on 7 March 1683, and Perth Amboy was named the capital of East Jersey in 1686. Queen\'s College, later Rutgers, was chartered in 1766, and Rutgers and Princeton played what is counted as the first intercollegiate football game in New Brunswick on 6 November 1869. Thomas Edison set up his Menlo Park laboratory in 1876.',
+        history: 'Middlesex was formed within East Jersey on March 7, 1683, and Perth Amboy was named the capital of East Jersey in 1686. Queen\'s College, later Rutgers, was chartered in 1766, and Rutgers and Princeton played what is counted as the first intercollegiate football game in New Brunswick on November 6, 1869. Thomas Edison set up his Menlo Park laboratory in 1876.',
         architecture: 'Perth Amboy keeps Georgian civic buildings: its City Hall, built from 1714 and rebuilt in 1767, is the oldest in continuous use in the country, and the Proprietary House dates to 1764. Cranbury\'s historic district holds 177 contributing buildings, many from the 18th and 19th centuries. Elsewhere, railroad-era boroughs such as Metuchen and Highland Park sit beside large townships such as Edison and Old Bridge.',
         sourceKeys: ['wikiMiddlesex', 'wikiNewBrunswick', 'wikiPerthAmboy', 'wikiMenlo', 'football1869', 'wikiCranbury', 'wikiMetuchen', 'wikiHighlandPark', 'wikiEdison', 'wikiOldBridge', 'wikiSouthAmboy']
       },
@@ -941,11 +941,11 @@
       ],
       bucketLede: 'a show, an inventor\'s lab, a towpath walk, a Rutgers game, Oak Tree Road and the bay shore',
       bucket: [
-        { title: 'Catch a show at the State Theatre', note: 'Opened on 26 December 1921, the New Brunswick theater now hosts Broadway tours, orchestras, comedy and rock.', source: 'stateTheatreWiki' },
+        { title: 'Catch a show at the State Theatre', note: 'Opened in December 1921, the New Brunswick theater now hosts Broadway tours, orchestras, comedy and rock.', source: 'stateTheatreWiki' },
         { title: 'See where Edison worked at Menlo Park', note: 'Edison set up his laboratory in 1876. A museum and the 1938 Edison Memorial Tower mark the site.', source: 'poi47' },
         { title: 'Walk the Delaware & Raritan Canal towpath', note: 'The canal opened in 1834 and runs from Bordentown to New Brunswick; most of it is now a state park.', source: 'canal' },
         { title: 'Eat your way down Oak Tree Road', note: 'A 1.5-mile South Asian shopping and dining strip across Edison and Iselin.', source: 'wikiEdison' },
-        { title: 'Watch Rutgers at SHI Stadium', note: 'Rutgers and Princeton played what is counted as the first intercollegiate football game in New Brunswick on 6 November 1869.', source: 'football1869' },
+        { title: 'Watch Rutgers at SHI Stadium', note: 'Rutgers and Princeton played what is counted as the first intercollegiate football game in New Brunswick on November 6, 1869.', source: 'football1869' },
         { title: 'Spend an afternoon at the Zimmerli', note: 'The Rutgers art museum, on Hamilton Street in New Brunswick.', source: 'poi44' },
         { title: 'Paddle the lake at Thompson Park', note: 'The 675-acre county park has a 30-acre lake open to canoes, kayaks and electric-powered boats.', source: 'poi33' },
         { title: 'Hike the marsh at Cheesequake', note: 'Five marked trails cross salt marsh, cedar swamp and hardwood hills.', source: 'cheesequakeWiki' },
@@ -1010,7 +1010,7 @@
       ],
       sources: sources,
       sourceSummary: 'official venue sites, NJ TRANSIT, NJDEP State Parks, Middlesex County park pages, Rutgers and Wikipedia for history and park facts',
-      sourceNote: 'Sources checked 8 October 2026. Verify seasonal access, transit schedules and business details before distribution.'
+      sourceNote: 'Sources checked October 8, 2026. Verify seasonal access, transit schedules and business details before distribution.'
     };
   })();
 

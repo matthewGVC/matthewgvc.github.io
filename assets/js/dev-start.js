@@ -7,7 +7,7 @@
                                          kind); defaultKind(code) → 'house' in New Jersey, 'building' in Florida
      GVC_DEV_START.wordOf(sw)            the switch as sync_state says it: 'on:NJ', 'on:NJ,FL+existing', or null when it is off
      GVC_DEV_START.switchOf(row, now)    that row read back → { markets: [], existing, away }; missing, stale, off or odd is no market. away: there is
-                                         a row and it is stale, so Matt's computer isn't running
+                                         a row and it is stale, so Matt's computer isn't running; quiet: the markets that row had on, when it is stale (quietExisting: and `existing` with them)
      GVC_DEV_START.problem(form, now?)   what is wrong with the form, as a sentence, or null.  form = { market, kind, address, name, town, units, startOn }
      GVC_DEV_START.rowOf(form)           the dev_requests row (migration 0054) for a form; form.pipeline [{ gid, lot }], form.listingId,
                                          form.confirmedNew too
@@ -69,6 +69,7 @@
   function switchOf(row, now) {
     var seen = row ? Date.parse(row.checked_at) : NaN, clock = now == null ? Date.now() : +new Date(now);
     var off = { markets: [], existing: false, away: isFinite(seen) && clock - seen >= FRESH_MS };
+    if (off.away && seen !== clock) { var was = switchOf(row, seen); off.quiet = was.markets; if (was.existing) off.quietExisting = true; }
     if (!row || row.ok !== true || typeof row.detail !== 'string') return off;
     var m = /^on:([A-Z]+(?:,[A-Z]+)*)(\+existing)?$/.exec(row.detail);
     if (!m || !isFinite(seen) || Math.abs(clock - seen) >= FRESH_MS) return off;
@@ -98,8 +99,21 @@
     if (!tidy(f.town)) return 'Type its town.';
     if (address.length > 200 || nameOf(f).length > 200 || tidy(f.town).length > 80) return 'That is too long.';
     if (f.kind === 'building' && tidy(f.units) && !(/^\d{1,4}$/.test(tidy(f.units)) && +f.units > 0)) return 'Type the number of units as a number, or leave it empty.';
+    if (f.kind === 'building' && +tidy(f.units) > 5000) return 'Type a number of units up to 5,000, or leave it empty.';   // the database's own limit (0054)
     if (f.startOn && !day(f.startOn)) return 'Pick the day construction starts, or choose Not yet.';
     return f.startOn ? startProblem(f.startOn, now) : null;
+  }
+  /* a date that may be right, but whose year looks like a slip, is asked about once; '' = send it.  memo: an object the form keeps for that step or line alone;  days: [[label, day], ...];
+     go: the button's words, pressed again to say yes. A held Enter (its first repeat can take a second), or a double click, is not a yes.
+     The form clears memo.key as the date is typed in or it is cancelled, so the same day is asked about again */
+  /* last year's date, more than two months back: in a new year, most often a day still to come typed with the old year */
+  function oldYear(d, today) { return !!day(d) && d.slice(0, 4) < today.slice(0, 4) && Date.parse(today) - Date.parse(d) > 60 * 864e5; }
+  function yearFirst(memo, kind, days, today, go) {
+    var FX = global.GVC_ASANA_FIX, key = JSON.stringify(days), odd = days.filter(function (x) { return x[1] && (FX.yearOdd(kind, x[1], today) || oldYear(x[1], today)); }), t = Date.now();
+    if (!odd.length) { memo.key = null; return ''; }
+    if (memo.key === key && t - memo.at >= 1100) { memo.key = null; return ''; }   // one yes, one save
+    memo.key = key; memo.at = t;
+    return FX.yearAsk(odd) + ' If it is, press ' + go + ' again.';
   }
   /* a start day by itself: what is wrong with it, or null */
   function startProblem(s, now) { return !day(s) ? 'Pick the day construction starts.' : sensible(s, now) ? null : SAY.startRange; }
@@ -210,6 +224,8 @@
     cap: 'Three projects were made today, which is the limit. Try again tomorrow.',
     countBad: 'Today’s count of projects couldn’t be read. Ask Matt.',
     notSaved: 'The workspace couldn’t save this just now. Try again.',
+    noRecords: 'The workspace couldn’t read its own records just now. Try again.',
+    person: 'Whoever asked for this can’t start developments in this market any more, so it stopped. If it should still go ahead, press Try again.',
     other: 'Another ask for this development isn’t finished. Open it under “Not finished yet”, on Start a development, and finish it or put it away. If it says a project may have been made, ask Matt to clear it.',
     away: 'Matt’s computer isn’t running just now. This will carry on when it is.',
     awayRetry: 'Matt’s computer isn’t running just now. Try again when it is.',
@@ -249,8 +265,9 @@
     var out = [], house = req.kind === 'house' || req.kind === 'two';
     if (req.project_gid) out.push('Add it to ' + (house ? 'Single Family Homes in Asana.' : req.kind ? 'Multi-Unit in Asana.' : 'Single Family Homes or Multi-Unit in Asana, whichever it is.'));
     else out.push('Its Asana project waits. Make it from its page when the schedule is ready.');
-    if (req.ask === 'new' && req.kind === 'house' && !req.listing_id) out.push('Add the house to TJ New Dev in Asana. It joins this page by itself.');
-    if (req.ask === 'new' && req.kind === 'two') out.push('Add the two houses to TJ New Dev in Asana, as “' + req.address + ' - 1” and “' + req.address + ' - 2”. They join this page by themselves.');
+    // the house's own task is made on the development's page, which looks for one in Asana first; only New Jersey has a list for them
+    if (req.ask === 'new' && req.market === 'NJ' && req.kind === 'house' && !req.listing_id) out.push('Then make the house’s task in TJ New Dev, from the development’s page.');
+    if (req.ask === 'new' && req.market === 'NJ' && req.kind === 'two') out.push('Then make each house’s task in TJ New Dev, from the development’s page.');
     return out;
   }
   function stateOf(req, o) {
@@ -289,6 +306,6 @@
   function promise(f) { return f.startOn ? ['This makes its page, its Drive folder and its Asana project.', 'Asana may email people.'] : ['This makes its page and its Drive folder. Its Asana project waits for the construction schedule.']; }
 
   return { KINDS: KINDS, SWITCH_KIND: SWITCH_KIND, LISTING_COLS: LISTING_COLS, LISTING_CAP: LISTING_CAP, SAY: SAY, CLEAR_MS: CLEAR_MS, tidy: tidy, clean: clean, plain: plain, bare: bare, hasNumber: hasNumber, number: number, offered: offered, defaultKind: defaultKind, marketName: marketName,
-    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
+    wordOf: wordOf, switchOf: switchOf, problem: problem, startProblem: startProblem, yearFirst: yearFirst, badFolder: badFolder, nameOf: nameOf, rowOf: rowOf, streetsOf: streetsOf, compare: compare, lines: lines, twin: twin, fromLine: fromLine, houses: houses, houseSay: houseSay,
     mayExist: mayExist, checking: checking, stillOpen: stillOpen, stateOf: stateOf, promise: promise };
 });

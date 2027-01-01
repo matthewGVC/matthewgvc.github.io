@@ -54,6 +54,7 @@ check('coming to market nearby: New Jersey and Florida only', [MK.comingUp('NYC'
 check('a calendar event\'s kind in words', [W.kind('listing_showing'), W.kind('buyer_showing'), W.kind('open_house'), W.kind('other_work'), W.kind('nope')],
   ['Showing', 'Buyer-side showing', 'Open house', 'Other work', 'Other work']);
 check('a stage with no steps, and Claude turning a question down, are rewritten on the page too (a swap needs its BANNED twin)', ['Not tracked yet', 'Claude turned the question down (429: x); nothing asks again until tomorrow'].map(t => [W.BANNED.some(b => b.test(t)), W.BANNED.some(b => b.test(W.plain(t)))]), [[true, false], [true, false]]);
+check('a development with no phase begun isn\'t said to have no steps', W.plain('Not tracked yet'), 'No phase set yet');
 check('no kind word says DE or helper', Object.values(W.KINDS).some(t => W.BANNED.some(b => b.test(t))), false);
 check('market time zones: all three are New York\'s today, shown as ET', [MK.timeZone('NYC'), MK.timeZone('NJ'), MK.timeZone('FL'), MK.zoneLabel('FL'), MK.timeZone('XX')],
   ['America/New_York', 'America/New_York', 'America/New_York', 'ET', 'America/New_York']);

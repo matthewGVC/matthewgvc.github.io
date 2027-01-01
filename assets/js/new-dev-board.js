@@ -11,7 +11,7 @@
    next. Grouped by STATE (New Jersey, Florida, New York, then "No state yet": order from GVC_MARKETS.devOrder, a person's own
    state first), and inside a state in a development's life order: under way (overdue, then next date), "In the pipeline" (lines
    from Jonathan's ND Pipeline the workspace has no development for: lighter rows, no job page), then folded Paused and Finished.
-   A development with no milestones says "Not tracked yet", never six empty bars. Every line fed by the pipeline carries the
+   A development with no milestones says "No phase set yet", never six empty bars. Every line fed by the pipeline carries the
    pipeline's own section word and the month it was last touched, in grey (assets/js/dev-pipeline.js does the grouping and the words);
    one sentence at the top says what the grey words are. A development with no town or homes of its own takes its line's.
    One the person may list but not open (an agent and a paused or finished one) is a name without a link.
@@ -39,11 +39,10 @@
   var PIPE_COLS = 'asana_gid,name,section,town,state,units,window_start,window_end,est_listing,listing_date,done,touched_at,read_at,dev_project_id,lot,gone_at';
   var HOME_COLS = 'id,slug,label,kind,market,stage,side,match,asana_gid,dev_project_id,unit:core->>unit,asana_section:asana->>section,gone:asana->>gone,est:milestones->estListingOn';
   var FOLDED = [['paused', 'Paused'], ['finished', 'Finished'], ['archived', 'Archived']];
-  var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var NOT_YET = 'Not listed yet';
   var day = function (s) { return s ? String(s).slice(0, 10) : null; };
-  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : d.getDate() + ' ' + MON[d.getMonth()]; }
+  function fmt(s) { if (!s) return ''; var d = new Date(day(s) + 'T12:00:00'); return isNaN(d) ? '' : global.GVC_WORDS.date(d, { year: d.getFullYear() !== new Date().getFullYear() }); }   // another year is said: a step due last March isn't this March's
 
   /* the units in words: "4 of 8 left" for a building, the house's state for a one-house development */
   function unitsWord(row, u) {
@@ -58,27 +57,31 @@
   function devJob(row, j, today) {
     var M = global.GVC_DEVMS, ov = row.overview || {};
     // an optional step ("… (if applicable)") is never overdue and never what's next (as GVC_WS.devJob)
-    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\(if applicable\)/i.test(x.label); });
+    var open = (ov.open || []).filter(function (x) { return x && x.on && x.label && !/\bif applicable\b/i.test(x.label); });
     var ahead = open.filter(function (x) { return day(x.on) >= today; })[0];
+    // paused, finished or archived: nothing is late there, as the headline and the emails have it
+    var still = !!row.archived_at || !!j.status && j.status !== 'active';
     return Object.assign(j, {
       status: row.archived_at ? 'archived' : j.status, closed: false, phases: M.phases(row),
       town: (row.facts || {}).town || '', unitsWord: unitsWord(row, j.units),
-      overdue: open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
+      overdue: still ? 0 : open.length ? open.filter(function (x) { return day(x.on) < today; }).length : j.next && j.next.overdue ? 1 : 0,
       upcoming: ahead ? { label: String(ahead.label).trim(), on: day(ahead.on) } : j.next && j.next.on && !j.next.overdue ? j.next : null
     });
   }
 
   /* the six-segment lifeline; the current segment carries the next step */
   function lifeline(j) {
-    if (j.stageIdx < 0) return '<div class="nd-line nd-none">No steps entered yet</div>';
-    var segs = j.phases.map(function (p, i) {
+    var step = !j.next ? '' : '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
+    var count = j.work ? '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>' : '';
+    if (j.stageIdx < 0) return '<div class="nd-line nd-none">' + (step + count || 'No phase set yet') + '</div>';
+    var held = false, segs = j.phases.map(function (p, i) {
       var cur = i === j.stageIdx && p.state !== 'done', note = '';
-      if (cur && j.next) note = '<span class="nd-step' + (j.next.overdue ? ' over' : '') + '">' + esc(j.next.label) + (j.next.on ? '<span class="sr"> · </span><small>' + esc(fmt(j.next.on)) + (j.next.overdue ? ', overdue' : '') + '</small>' : '') + '</span>' + (j.overdue > 1 ? '<span class="nd-build">' + j.overdue + ' steps late</span>' : '');
-      if (p.key === 'build' && j.work) note += '<span class="nd-build">' + esc(j.work.done + ' of ' + j.work.total + ' steps done') + '</span>';
+      if (cur) { note = step; held = true; }
+      if (p.key === 'build') note += count;
       var word = p.state === 'done' ? 'done' : p.state === 'progress' ? 'in progress' : 'not started';
       return '<li class="nd-seg ' + p.state + (cur ? ' cur' : '') + '"><i aria-hidden="true"></i><b>' + esc(p.name) + '</b><span class="sr">: ' + word + '</span>' + note + '</li>';
     }).join('');
-    return '<ol class="nd-line" aria-label="Phases">' + segs + '</ol>';
+    return '<ol class="nd-line" aria-label="Phases">' + segs + '</ol>' + (held || !step ? '' : '<div class="nd-after">' + step + '</div>');   // every phase it got to is done and a step is still open
   }
 
   function mount(host) {
@@ -134,9 +137,9 @@
       var mine = all.filter(S.inList), kept = W.onceEach(mine, jobs), byId = {};
       var over = function (l) { return l.stage === 'Sold' || l.stage === 'Rented'; };
       mine.forEach(function (j) { byId[j.id] = j; });
-      listed = jobs.filter(function (j) { return kept.indexOf(j) === -1; }).map(function (j) {
+      listed = jobs.filter(function (j) { return kept.indexOf(j) === -1 && j.homeRows.some(function (ids) { return ids.some(function (id) { return byId[id]; }); }); }).map(function (j) {
         // each home's own listing: the one for sale, else the last this person may list
-        var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); });
+        var homes = j.homeRows.map(function (ids) { var ls = ids.map(function (id) { return byId[id]; }).filter(Boolean); return ls.filter(function (l) { return !l.closed; })[0] || ls.pop(); }).filter(Boolean);
         // one home, or one still to sell: the name and the link are that home's
         var unsold = homes.filter(function (l) { return !over(l); }), one = homes.length === 1 ? homes[0] : unsold.length === 1 ? unsold[0] : null;
         return { id: j.id, market: j.market, town: j.town, name: one ? one.name : j.name, dev: j.name, href: one ? one.href : j.href, errors: fixN(j),
@@ -230,7 +233,7 @@
     function phoneRow(j, lines, group) {
       var e = S.errors !== 'none' ? errN(j) : 0, n = j.next, lead = lines.slice().sort(function (a, b) { return String(b.touched_at || '') < String(a.touched_at || '') ? -1 : 1; })[0];
       var wins = n ? [] : [j.homeEst ? PL.windowWords({ est_listing: j.homeEst }, today) : ''].concat(lines.map(function (r) { return PL.windowWords(r, today); })).filter(Boolean), win = wins.filter(function (x) { return x !== 'Target passed'; })[0] || wins[0] || '';
-      var when = n ? n.label + (n.on ? (n.overdue ? ', due ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && group === 'under' ? 'No steps entered yet' : '';
+      var when = n ? n.label + (n.on ? (n.overdue ? ', overdue since ' : ', ') + fmt(n.on) : '') : win ? cap(win) : j.stageIdx < 0 && !j.work && group === 'under' ? 'No phase set yet' : '';
       var units = j.unitsWord || (j.lineHomes ? j.lineHomes + (j.lineHomes === 1 ? ' home' : ' homes') : 'Units not set');
       var lot = lotHtml(j, lines), under = lot.indexOf('<div') === 0, from = lead ? String(lead.section || '').trim() : ''; if ((SAME[group] || []).indexOf(from.toLowerCase()) !== -1) from = '';
       var bad = S.syncs ? (W.syncOf(j) || []).filter(function (b) { return b.ok === false; }) : [];
@@ -258,7 +261,7 @@
       var none = function (w) { return '<div class="empty"><b>Nothing ' + w + '</b>' + (f.market ? '<button class="b" type="button" data-clear>Show every market</button>' : '') + '</div>'; };
       var body = on === 'under' ? (under.length ? '<ul class="rss" data-turn>' + under.map(function (it) { return item(it, 'under'); }).join('') + '</ul>' : none('is under way')) + listedHtml(all('listed'))
         : lines.length ? '<ul class="card nd-lns" data-collapse="off">' + lines.map(function (r) { return phoneLine(r, 'pipeline'); }).join('') + '</ul>' : none('is in the pipeline');
-      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + '>Add to the pipeline</button>';
+      if (on === 'pipe' && E && E.canAdd()) body += '<button class="b nd-addp" type="button" data-pe-add' + (E.busyAdd() ? ' disabled' : '') + (E.away() ? ' aria-describedby="peAway"' : '') + '>Add to the pipeline</button>';
       return body + FOLDED.map(function (k) {
         var list = all(k[0]);
         return list.length ? '<details class="card nd-fold" data-group="' + k[0] + '" data-collapse="off"><summary>' + k[1] + ' <span class="n">' + list.length + '</span></summary><ul>' + list.map(function (it) { return item(it, k[0]); }).join('') + '</ul></details>' : '';
@@ -295,7 +298,7 @@
     function readStart() {
       var F = global.GVC_DEV_START, A = global.GVC_DEV_ASK;
       if (!F || !A || !S.can('startDev') || !S.pageAllowed('start-dev')) return Promise.resolve([]);
-      return A.readSwitch().then(function (sw) { return F.offered(S.markets).filter(function (m) { return sw.markets.indexOf(m) !== -1; }); });
+      return A.readSwitch().then(function (sw) { var on = sw.markets.concat(sw.quiet || []); return F.offered(S.markets).filter(function (m) { return on.indexOf(m) !== -1; }); });   // while the desktop app is quiet the way to the form stays: its page says why nothing can be started
     }
     /* a phone's + in the top bar, for whoever has the button */
     function topAdd() {
@@ -344,7 +347,7 @@
       var G = PL.group(shown, live, { order: MK.devOrder(), first: S.markets || [], sort: byNext, listed: listed.filter(pass) });
       var oneState = !!S.devStates && S.devStates.length === 1;
       var note = pipeFailed ? 'The pipeline list couldn\'t be read' : stall ? 'The pipeline list hasn\'t been read since ' + stall.since : '';
-      var fed = !!live.length && 'Grey words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
+      var fed = !!live.length && 'Gray words such as Imminent are copied from the team\'s pipeline list, not from the building work.';
       $('ndPhone').hidden = false;
       if (phone) {
         var quiet = leadSentence(jobs.filter(function (j) { return !f.market || j.market === f.market; }));
@@ -366,7 +369,9 @@
       var tl = S.devStates ? [] : W.taskFlags(jobs.filter(function (j) { return j.status === 'active' && !j.archived; }));
       $('ndLink').hidden = !tl.length; $('ndLinkN').textContent = tl.length;
       $('ndLinkL').innerHTML = tl.map(function (t) { return '<li><a href="../' + esc(t.href) + '">' + esc(t.job) + '</a><span>' + esc(t.text) + '</span></li>'; }).join('');
-      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); $('ndAddHost').innerHTML = E ? E.add() : '';
+      $('ndAdd').hidden = !(E && E.canAdd()); $('ndAdd').disabled = !!E && E.busyAdd(); if (E && E.away()) $('ndAdd').setAttribute('aria-describedby', 'peAway'); else $('ndAdd').removeAttribute('aria-describedby'); $('ndAddHost').innerHTML = E ? E.add() : '';
+      // the reason is for what is shut in sight: a phone's Under way tab may have none of it
+      if ($('peAway')) $('peAway').hidden = !$('ndAdd').offsetParent && !$('ndList').querySelector('[data-pe],[data-pe-add]');
       if (SK) SK.done($('ndList'));
     }
     /* drawn again after a change here: the folds stay as they were, and so does the focus, with its place in a box being typed in */

@@ -80,8 +80,16 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
   check('keepTask picks the section of the asked project', [t.section, t.projectGid], ['Active', '555']);
   check('keepTask shape', Object.keys(t), ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'modifiedAt', 'createdAt', 'assignee', 'section', 'projectGid', 'parentGid', 'permalink', 'fields']);
   check('keepTask assignee is a name', t.assignee, 'Agent A');
+  {
+    const of = (f, assignee) => f(Object.assign({ gid: '1', name: 'x' }, assignee === undefined ? {} : { assignee }));
+    for (const [what, f] of [['keepTask', allow.keepTask], ['keepSubtask', allow.keepSubtask]])
+      check(what + ': the account that has it, null for nobody, and no key when the read did not carry it', [of(f, { gid: '77', name: 'A' }).assigneeGid, of(f, null).assigneeGid, 'assigneeGid' in of(f), 'assigneeGid' in of(f, { name: 'A' })], ['77', null, false, false]);
+    check('the reads ask for the account', [/\bassignee\.gid\b/.test(allow.TASK_FIELDS), /assignee\.gid/.test(fs.readFileSync(path.join(__dirname, '..', 'helper', 'asana', 'read.js'), 'utf8').match(/const SUBTASK_FIELDS = .*/)[0])], [true, true]);
+  }
   check('keepSubtask has no fields it was not given', Object.keys(allow.keepSubtask({ gid: '2', name: 's', completed: true, completed_at: 'x', due_on: null, parent: { gid: '1' }, notes: 'secret' })),
-    ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid']);
+    ['gid', 'name', 'completed', 'completedAt', 'dueOn', 'assignee', 'parentGid', 'fixed']);
+  check('a step that is changed in Asana only says why, and no project is kept with it', [{}, { resource_subtype: 'approval' }, { memberships: [{ project: { gid: '701', name: 'secret' } }] }, { memberships: [] }].map(o => { const k = allow.keepSubtask(Object.assign({ gid: '2', name: 's' }, o)); return [k.fixed, /701|secret/.test(JSON.stringify(k))]; }),
+    [[null, false], ['approval', false], ['elsewhere', false], [null, false]]);
   check('every opt_fields entry avoids notes and text', /notes|html_text|\btext\b|attachments/.test(allow.TASK_FIELDS + allow.SUBTASK_SCHEDULE_FIELDS), false);
 
   /* ---------- keepScheduleTask (D110) ---------- */
@@ -97,6 +105,7 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     ['Pinned 401 E89 - 18/19E', 'Pinned 401 E89 - 18/19E'],
     ['Pin 12 light fixtures', 'Pin 12 light fixtures'], ['Create Account 610', 'Create Account 610'], ['Spin 2026', 'Spin 2026']]
     .forEach(([typed, kept]) => check('a PIN or account number never leaves Asana: ' + kept, shown(typed), [kept, kept, kept]));
+  check('a task with no name stays one with no name', shown(''), ['', '', '']);
   const ms = allow.keepScheduleTask({ gid: '30', name: 'CO received', resource_subtype: 'milestone', memberships: [{ project: { gid: '555' }, section: { name: 'Construction' } }] }, '555');
   check('keepScheduleTask: a milestone in its section, no dates', [ms.milestone, ms.section, ms.startOn, ms.dueOn, ms.deps], [true, 'Construction', null, null, []]);
   check('Zip Code is read as the kept Zip field', allow.keepTask({ gid: '3', custom_fields: [field('📍 Zip Code', { display_value: '10001' })] }).fields['📍 Zip'], '10001');
@@ -173,6 +182,9 @@ const field = (name, v) => Object.assign({ name, display_value: null, number_val
     return /app\.asana\.com|asanaCall/.test(src) && writeVerb(src);
   });
   check('only asana-backfill.js, asana-name-fix.js and asana-write.js write to Asana', writers, ['asana-backfill.js', 'asana-name-fix.js', 'asana-write.js']);
+  // talk-write.js writes too (an assignee, a comment), through the labelled caller asana-write.js hands it: it makes none of its own, and only these two files load it
+  check('talk-write.js has no writing caller of its own', /app\.asana\.com|asanaCall\(|asanaCaller\(/.test(fs.readFileSync(path.join(helperDir, 'talk-write.js'), 'utf8')), false);
+  check('only the writer and the runner load talk-write.js', fs.readdirSync(helperDir).filter(f => f.endsWith('.js') && /require\('\.\/talk-write\.js'\)/.test(fs.readFileSync(path.join(helperDir, f), 'utf8'))), ['asana-write.js', 'runner.js']);
   check('the backfill CLI is not a writer (no write verb in it)', fs.existsSync(path.join(helperDir, 'backfill.js')) && !writeVerb(fs.readFileSync(path.join(helperDir, 'backfill.js'), 'utf8')), true);
   /* never more than 50 told at once (helper/notices.js): every file that takes a caller that can write says who is asking, or only reads. A new file
      fails here until it does one or the other. This looks at whole files: a write with no label inside a file that labels others is caught by `strict` in

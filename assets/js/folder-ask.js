@@ -39,8 +39,6 @@
   var NO_LINK = 'The Drive link isn\'t ready yet.';
 
   var LOST = 'No answer came back, so it may have been sent. ';
-  var STILL_OFF = 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.';   // the old ask holds this home's place until it is
-  var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
 
   function fresh(row, existing) {
     var R = global.GVC_DRIVE_RULES, rental = row.kind === 'rental', word = rental ? 'rental' : 'sale', c = row.core || row;
@@ -135,15 +133,20 @@
       // one open ask per place: show where that one stands
       if (e && e.status === 409 && row.fresh_folder) {
         return find({ propertyId: row.property_id }).then(function (q) {
-          if (q && q.lapsed) throw new Error(STILL_OFF);
+          if (q && q.lapsed) throw new Error(FR().STILL_OFF);
           if (open(q) && q.fresh_folder === true) return { req: q, joined: true };
-          throw new Error(ANOTHER);
+          throw new Error(FR().ANOTHER);
         });
       }
-      if (e && e.status === 409) return find({ propertyId: row.property_id, market: row.market, address: row.address, unit: row.unit, town: row.town }).then(function (q) {
+      var home = { market: row.market, address: row.address, unit: row.unit, town: row.town };
+      if (e && e.status === 409) return find(Object.assign({ propertyId: row.property_id }, home)).then(function (q) {
+        if (!row.property_id || open(q) || (q && q.lapsed)) return q;
+        // nothing open for this listing: the open ask is the home's other listing's (a sale and its rental share an address)
+        return find(home).then(function (x) { if (open(x)) throw new Error(FR().ANOTHER); return x && x.lapsed ? x : null; });
+      }).then(function (q) {
         // the one open ask is for the same street and unit in another town
         if (!q) throw new Error('The same address was just asked for in another town. Try again in a few minutes.');
-        if (q.lapsed) throw new Error(STILL_OFF);
+        if (q.lapsed) throw new Error(FR().STILL_OFF);
         return { req: q, joined: true };
       });
       if (e && e.status === 401) throw new Error('Your sign-in has ended. Reload the page, sign in, and try again.');

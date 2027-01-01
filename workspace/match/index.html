@@ -533,8 +533,11 @@
       body: JSON.stringify(FR.rowOf({ market: row.market, type: v.type, address: v.address, unit: v.unit, town: v.town, propertyId: row.id })) })
       .then(function () { busy = false; return load(); }, function (e) {
         busy = false;
-        // already asked (one open ask per place): show where that one stands
-        if (e.status === 409) return load();
+        // already asked (one open ask per place): show where that one stands, or why none of this listing's is open
+        if (e.status === 409) return load().then(function () {
+          var rq = (data.folders || {})[id], off = rq && FR.lapsed(rq), at = $('groups').querySelector('.mline[data-id="' + CSS.escape(id) + '"][data-key="M35"] .msg');
+          if (at && (off || !rq || (rq.status !== 'waiting' && rq.status !== 'working'))) at.textContent = off ? FR.STILL_OFF : FR.ANOTHER;
+        });
         msg.textContent = /row-level security|permission/i.test(e.message) ? 'Only the owner, admins and ops managers can make a folder.' : e.message;
         li.querySelectorAll('button').forEach(function (b) { b.disabled = false; });
       });

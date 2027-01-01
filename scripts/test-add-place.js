@@ -1120,8 +1120,8 @@ function part(n) {
     await p.click('#apAgain');
     check('pitch: Try again starts from what was asked for, and it is still named', [await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), await pressed(p, '#apWhatPitch'), (await p.$$('#apAsked [data-ask]')).length, t.writes.length], ['1 Test St', '5B', SOON, 'true', 4, 0]);
     check('pitch: ...with its borough, in a box that can be seen', await townIn(p), 'Brooklyn');
-    await p.click('[data-ask="a9"]'); await p.waitForSelector('#apSteps'); const late = await text(p, '#apSteps'); await p.click('#apAgain');
-    check('pitch: one asked for while the computer was off, days ago: it says so, and nothing typed is lost', [/was off for too long after this was asked for\. Nothing was made/.test(late), await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], [true, '1 Test St', '11H', SOON, 0]);
+    await p.click('[data-ask="a9"]'); await p.waitForSelector('#apSteps'); const offDays = await text(p, '#apSteps'); await p.click('#apAgain');
+    check('pitch: one asked for while the computer was off, days ago: it says so, and nothing typed is lost', [/was off for too long after this was asked for\. Nothing was made/.test(offDays), await p.inputValue('#apAddress'), await p.inputValue('#apUnit'), await p.inputValue('#apPitchOn'), t.writes.length], [true, '1 Test St', '11H', SOON, 0]);
     await p.click('#apGo'); await p.waitForFunction(() => (document.getElementById('apErr') || {}).textContent);
     check('pitch: ...asked again before the computer has let the old one go: it says to wait, never that it is on its way', [await text(p, '#apErr'), t.T.folder_requests.length], ['Matt\'s computer is still off, or only just back on. Try again in a few minutes.', 9]);
     await p.click('[data-ask="a2"]'); await p.waitForSelector('#apSteps'); await p.click('#apAgain');

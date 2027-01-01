@@ -294,6 +294,9 @@
 
   var STATES = { waiting: 'Waiting to be made', working: 'Making the folder', done: 'Made', failed: 'Not made' };
 
-  return { tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, houseOf: houseOf, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
+  /* why a new ask was refused when the one holding the place isn't this listing's own open one */
+  var STILL_OFF = 'Matt\'s computer is still off, or only just back on. Try again in a few minutes.';   // the old ask holds this home's place until it is
+  var ANOTHER = 'Another folder is being made for this address. Try again in a few minutes.';
+  return { STILL_OFF: STILL_OFF, ANOTHER: ANOTHER, tidy: tidy, rowOf: rowOf, unsure: unsure, isHouse: isHouse, houseOf: houseOf, extraSay: extraSay, homeTyped: homeTyped, readsBack: readsBack, readings: readings, STATES: STATES, START_KIND: START_KIND, START_FRESH_MS: START_FRESH_MS, startWord: startWord, startMarkets: startMarkets,
     fits: fits, nyYear: nyYear, tooLate: tooLate, lapsed: lapsed, lapsedSay: lapsedSay, onThisYears: onThisYears, PITCH_KIND: PITCH_KIND, STEPS: STEPS, PITCH_STEPS: PITCH_STEPS, stepsOf: stepsOf, isPitch: isPitch, stepStates: stepStates, LIVE_STAGES: LIVE_STAGES, CLOSED_STAGES: CLOSED_STAGES };
 });

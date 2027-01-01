@@ -102,7 +102,12 @@ async function followFolders(o) {
       const w = W.placeFolder(spec);
       if (!w.path) { flag(p, w.why); continue; }
       const have = placeOf(folder), want = last(w.path);
-      if (last(have).toLowerCase() === want.toLowerCase()) continue;
+      if (last(have).toLowerCase() === want.toLowerCase()) {
+        // the folder has the name already (the home's other listing was renamed first): only what the scan wrote down is behind
+        const wrote = p.scan && p.scan.folderRule && p.scan.folderRule.want;
+        if (wrote && lc(have) === lc(w.path) && lc(wrote) !== lc(w.path)) await errorsFollow(db, p, w.path, props, now);
+        continue;
+      }
       const paper = n => isDealPaperwork(n, { isFolder: true, root: PLACE, level: 1 });
       if (paper(last(have)) || paper(want)) { flag(p, 'Paperwork in the name'); continue; }
       // the word Deal is a place here ("12 Deal Rd"), and paper() above has judged it: the rest is judged as a new folder's name is

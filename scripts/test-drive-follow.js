@@ -82,7 +82,12 @@ const go = (db, since) => F.followFolders({ db, driveRoot: root, now: NOW, since
     check('renamed back: a line written in between goes', [q.drive_folder, q.scan.folderRule.want, codes(q)], [NYC + '/404 E59/1A', NYC + '/404 E59/1A', []]);
     Object.assign(q, { label: '404 E59 - 1C' }); q.asana.name = q.label;
     d2 = fakeDb([q], [said(q)], null, null, (t, patch) => !!patch.scan); const r2 = await go(d2);
-    check('the rule can\'t be saved: the rename stands and the job goes on', [r2.renamed.length, r2.stopped === undefined, q.drive_folder], [1, true, NYC + '/404 E59/1C']); }
+    check('the rule can\'t be saved: the rename stands and the job goes on', [r2.renamed.length, r2.stopped === undefined, q.drive_folder], [1, true, NYC + '/404 E59/1C']);
+    // a sale and its rental in the sale's folder, both renamed: the rental's rule follows too, in the same run
+    mk(NYC + '/405 E59/1A/2027 Rental');
+    const rule = () => ({ folderRule: { want: NYC + '/405 E59/1A', renames: [] } }), sale = deal('405 E59 - 1B', NYC + '/405 E59/1A', { scan: rule() }), rent = deal('405 E59 - 1B', NYC + '/405 E59/1A/2027 Rental', { kind: 'rental', scan: rule() });
+    d2 = fakeDb([sale, rent], [said(sale), said(rent)]); await go(d2);
+    check('a sale and its rental, both renamed: neither asks for the old name', [sale.scan.folderRule.want, rent.scan.folderRule.want, rent.drive_folder, codes(sale), codes(rent)], [NYC + '/405 E59/1B', NYC + '/405 E59/1B', NYC + '/405 E59/1B/2027 Rental', [], []]); }
 
   // the same mismatch with no new changes row, or an old one: nothing
   mk(NYC + '/401 E59/4H');

@@ -211,6 +211,7 @@ function pieceRoute(o) {
       if (rows.some(r => r && r.length)) throw fail(409, 'Files are waiting to be sorted into this listing\'s folder, or being sorted now. Nothing was made. Try again when that\'s done.');
     };
     await filing();
+    const pressed = Date.now();
 
     const owner = table === 'pitches' ? { pitch_id: row.id, tool: body.tool } : { property_id: row.id, tool: body.tool };
     const doc = (await client.select('documents', owner, 'output,outputs'))[0] || {};
@@ -223,7 +224,7 @@ function pieceRoute(o) {
     }
     await filing();
     // checked again: drawing takes minutes, and the folder may lead elsewhere by now
-    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, today, sleep, driveLink: o.driveLink });
+    const w = await writePiece({ jobAbs: jobFolderOf(row, root, noun), spec, tool: body.tool, row, file: r, doc, pressed, today, sleep, driveLink: o.driveLink });
     return { ok: true, path: w.path, name: w.name, size: w.size, modified: w.modified, url: w.url, pages: r.pages,
       archived: w.archived, moved: w.moved, left: w.left, leftMore: w.leftMore, folderMade: w.folderMade };
   };

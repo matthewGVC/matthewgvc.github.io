@@ -67,15 +67,18 @@ function plan(o) {
   const added = new Set();
   (o.outputs || []).forEach(x => { if (x && x.via === 'added') (x.files || []).forEach(f => { if (f && f.id) added.add(f.id); }); });
   const move = [], left = [];
-  // the piece's own name is no private word: "Seller Package" reads as somebody's papers anywhere else
-  const own = new RegExp('\\b' + o.spec.prefix + '\\b', 'i'), isPrivate = name => held(name.replace(own, ''), o.home, o.tool) === 'private';
+  // the piece's own name is no private word: "Seller Package" reads as somebody's papers anywhere else. A word stays in its place, so "Seller Package
+  // letter" is still a letter; no other piece's name is touched ("For Sale Sign in sheet" is a sign-in sheet)
+  const own = held(o.spec.prefix, null, o.tool) === 'private' ? new RegExp('\\b' + o.spec.prefix + '\\b', 'i') : null;
+  const isPrivate = name => held(own ? name.replace(own, 'Package') : name, o.home, o.tool) === 'private';
   // named as savePdf names them (pdf/name.js), with its " (2)" for the same day's second
   const madeHere = low => low.indexOf(prefix) === 0 && path.extname(low) === ext && / - \d{4}-\d{2}-\d{2}( \(\d+\))?$/.test(low.slice(0, -ext.length));
+  const since = name => { if (!o.pressed) return false; try { return fs.statSync(path.join(o.dir, name)).mtimeMs > o.pressed; } catch (e) { return false; } };   // saved after the press
   fs.readdirSync(o.dir, { withFileTypes: true }).forEach(d => {
     const name = d.name, low = name.toLowerCase();
     if (!d.isFile() || isJunk(name) || same(name, path.basename(o.keep))) return;
     if (added.size && added.has((o.idOf || idOf)(path.join(o.dir, name)))) {
-      if (isPrivate(name)) left.push({ name: null, why: 'private' }); else move.push(name);
+      if (isPrivate(name)) left.push({ name: null, why: 'private' }); else if (since(name)) left.push({ name, why: 'new' }); else move.push(name);
       return;
     }
     if (same(name, 'Archive') || others.some(x => low.indexOf(x) === 0)) return;
@@ -88,11 +91,12 @@ function plan(o) {
     if (paper) {
       if (mine.some(x => st.size === x.size && Math.abs(st.mtimeMs - ms(x.modified)) <= SAME_MS)) move.push(name);
       else left.push({ name, why: 'changed' });
-    } else if (st.mtimeMs < before) { if (o.pressed && st.mtimeMs > o.pressed && !madeHere(low)) left.push({ name, why: 'new' }); else move.push(name); }
+    } else if (st.mtimeMs < before) { if (since(name) && !madeHere(low)) left.push({ name, why: 'new' }); else move.push(name); }
   });
   if (!o.seen) return { move, left };
   // by Drive's id alone: everything they were shown had one, so a file with none yet was saved since, whatever its name
-  const ids = new Set(o.seen.map(f => f.id)), shown = name => { const id = (o.idOf || idOf)(path.join(o.dir, name)); return !!id && ids.has(id); };
+  // the app's own, made since the press, is an earlier try's (the PC restarted before it was recorded): no one else's to be asked about
+  const ids = new Set(o.seen.map(f => f.id)), shown = name => { if (madeHere(name.toLowerCase()) && since(name)) return true; const id = (o.idOf || idOf)(path.join(o.dir, name)); return !!id && ids.has(id); };
   return { move: move.filter(shown), left: left.concat(move.filter(n => !shown(n)).map(name => ({ name, why: 'new' }))) };
 }
 

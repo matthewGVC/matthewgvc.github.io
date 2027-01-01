@@ -182,7 +182,7 @@ function fakeDb(T, o) {
       o = o || {}; const outputs = fill(); if (o.before) o.before();
       const T8 = { properties: [{ id: 'd1', label: '510 Deal Lake Drive', market: 'NJ', core: { address: '510 Deal Lake Drive' }, drive_folder: JOB8 }], documents: [{ property_id: 'd1', tool: 'showsheet', version: 1, state: {}, output: outputs[0], outputs }],
         piece_requests: [{ id: 's1', property_id: 'd1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z', seen }] };
-      const db8 = fakeDb(T8, { may: o.may }); let laid = 0;
+      const db8 = fakeDb(T8, { may: o.may, age: o.age }); let laid = 0;
       await createBuilder({ db: db8, driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, idOf: abs => ids[path.basename(abs)] || null,
         layPiece: async () => { laid++; return { state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }; }, render: async () => { if (o.during) o.during(); return { pdf: Buffer.from('%PDF'), pages: 1 }; }, driveLink: () => null }).runOne();
       const r = T8.piece_requests[0], rec = db8.calls.rpc[0];
@@ -206,6 +206,11 @@ function fakeDb(T, o) {
     g = await go(ALL8, { before: () => { fs.renameSync(path.join(dir8, 'Showsheet final.pdf'), path.join(dir8, 'Client notes.pdf')); ids['Client notes.pdf'] = 'hand-id'; } });
     check('renamed to something private since: it stays, unsaid', [g.r.status, g.top.indexOf('Client notes.pdf') !== -1, 'left' in g.out], ['done', true, false]);
     g = await go([]); check('shown an empty folder, and there is something in it: nothing is made', [g.r.status, g.laid], ['failed', 0]);
+    const fresh8 = n => { file(n, 'made-since'); const t = new Date(); fs.utimesSync(path.join(dir8, n), t, t); };
+    g = await go(ALL8, { age: 60, before: () => fresh8('By hand.pdf') });
+    check('but a person\'s file saved since is still "look again"', [g.r.status, g.laid, g.old], ['failed', 0, []]);
+    g = await go(ALL8, { age: 60, during: () => { const t = new Date(); fs.utimesSync(path.join(dir8, '510 Deal Lake Drive flyer.pdf'), t, t); } });
+    check('one marked current, then changed after the press: it stays, and is said', [g.r.status, g.out.left], ['done', [{ name: '510 Deal Lake Drive flyer.pdf', why: 'new' }]]);
     g = await go(ALL8, { may: false });
     check('whoever asked may not any more: nothing is made', [g.r.status, g.r.message, g.laid, g.old], ['failed', 'Whoever asked for this can\'t make it any more, so nothing was made.', 0, []]);
     fs.rmSync(dir8, { recursive: true, force: true }); const T9 = { properties: [{ id: 'd1', label: 'x', market: 'NJ', core: { address: '510 Deal Lake Drive' }, drive_folder: JOB8 }], documents: [], piece_requests: [{ id: 's2', property_id: 'd1', tool: 'showsheet', status: 'waiting', asked_at: '2026-10-29T12:00:00Z', seen: [] }] };
@@ -220,7 +225,7 @@ function fakeDb(T, o) {
     const PDF = d => 'Showsheet - 900 Press St 1A - ' + d + '.pdf', put9 = (n, at) => { const f = path.join(dir9, n); fs.mkdirSync(dir9, { recursive: true }); fs.writeFileSync(f, n); fs.utimesSync(f, new Date(at), new Date(at)); };
     const T9 = { properties: [{ id: 'n1', label: '900 Press St 1A', market: 'NYC', core: { address: '900 Press St', unit: '1A' }, drive_folder: JOB9 }], documents: [], piece_requests: [] };
     const press = async (age, o9) => {
-      o9 = o9 || {}; T9.piece_requests = [{ id: 'q' + Math.random(), property_id: 'n1', tool: 'showsheet', status: 'waiting', asked_at: 'the database\'s own time, never compared with this computer\'s' }];
+      o9 = o9 || {}; T9.piece_requests = [{ id: 'q' + Math.random(), property_id: 'n1', tool: 'showsheet', status: 'waiting', seen: o9.seen || null, asked_at: 'the database\'s own time, never compared with this computer\'s' }];
       const d9 = fakeDb(T9, { age });
       await createBuilder({ db: d9, driveRoot: root, siteBase: 'x', today: () => '2026-10-29', now: () => NOW, sleep: async () => {}, treeOf, layPiece: async () => ({ state: {}, storable: {}, builtFrom: { v: 1 }, paper: 'a5' }),
         render: async () => { if (o9.during) o9.during(); return { pdf: Buffer.from('%PDF'), pages: 1 }; }, driveLink: () => null }).runOne();
@@ -236,6 +241,8 @@ function fakeDb(T, o) {
     check('pressed again: what had stayed is older now, so it goes, and so does the last press\'s PDF', [x.top.length, /^Showsheet - 900 Press St 1A - 2026-10-29/.test(x.top[0]), x.left], [1, true, []]);
     x = await press(600);
     check('a second press made before the first was finished, or a try after a failure: the earlier PDF isn\'t left behind', [x.top.length, x.left], [1, []]);
+    x = await press(600, { seen: [] });
+    check('ops, and the PC restarted after the PDF was written: the next try is made, and that one goes', [x.status, x.top.length, x.left], ['done', 1, []]);
     put9('old.ai', Date.now() - 5000); x = await press(null);
     check('the time can\'t be told: as before', [x.top.length, x.left], [1, []]);
     fs.rmSync(job9, { recursive: true, force: true });

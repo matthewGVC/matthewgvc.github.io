@@ -27,8 +27,9 @@ Everything in the folder when Make or Update was pressed goes to Archive, as Mat
 at the next make.
 
 - The press is the database's own time. The app asks how long ago that was (`piece_request_age`) and counts back on the PC's clock, so the two clocks never have to agree.
-- The workspace's own PDF, by its name ("Showsheet - ... - 2026-10-29.pdf"), goes whenever it was made: a second press, or a try after a failure, leaves no earlier one behind.
-- The limit: an old file copied in after the press keeps its old date, so it goes to Archive with the rest.
+- The workspace's own PDF, by its name ("Showsheet - ... - 2026-10-29.pdf"), goes whenever it was made: a second press, or a try after a failure or a restart, leaves no earlier one behind.
+- The limit: an old file copied in after the press keeps its old date, so it goes to Archive with the rest. A file's date is its own computer's, so one saved by a
+  computer whose clock runs fast, just before the press, may stay until the next make.
 
 ## Asks
 Anyone who can open a job can ask for a piece or a change on it (`ask_piece`, `mayAsk`). Matt and marketing take them, finish them or say why not (`work_piece_ask`); whoever asked can cancel.

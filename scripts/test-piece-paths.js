@@ -80,6 +80,8 @@ const NJ = 'GVC - New Jersey/1. Residential Sales/1. Resale';
   check('seller package made: the map stays, the older package goes', [r.top, r.archived],
     [['Map - 5 A St - 2026-12-01.png', 'Seller Package - 5 A St - 2026-12-13.pdf'], ['Seller Package - 5 A St - 2026-11-01.pdf']]);
   r = sweepOf('J4b/Pitch', ['5 A St Seller Package v2.ai', 'Seller net sheet.pdf', 'Seller Package passport.jpg'], 'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller);
+  check('a piece\'s own name never hides a private word', [sweepOf('J4c/Signage', ['For Sale Sign in sheet.pdf', 'For Sale Sign ins.xlsx', 'For Sale Sign old.ai'], 'For Sale Sign - 5 A St - 2026-12-13.pdf', PIECES.signage).archived,
+    sweepOf('J4d/Pitch', ['Seller Package letter.pdf', 'Seller Package old.pdf'], 'Seller Package - 5 A St - 2026-12-13.pdf', PIECES.seller).archived], [['For Sale Sign old.ai'], ['Seller Package old.pdf']]);
   check('seller package made: one made by hand goes too; what is private stays', r.archived, ['5 A St Seller Package v2.ai']);
   r = sweepOf('J4/Pitch', ['Map - 5 A St - 2026-11-01.png', 'Seller Package - 5 A St - 2026-12-01.pdf'],
     'Map - 5 A St - 2026-12-13.png', PIECES['pitch-map']);

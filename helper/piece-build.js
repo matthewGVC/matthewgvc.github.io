@@ -74,7 +74,7 @@ function createBuilder(o) {
     const doc = docs.filter(d => d.tool === req.tool)[0] || null;
     const seen = Array.isArray(req.seen) ? req.seen : null;
     if (seen) {
-      const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, seen, idOf: o.idOf });
+      const w = wouldMove({ jobAbs, spec, tool: req.tool, row, doc, seen, pressed, idOf: o.idOf });
       if (w.left.some(l => l.why === 'new')) throw fail(409, 'A file was added to the ' + path.basename(w.dir) + ' folder after you looked. Look again, then press Make.');
     }
     const tree = o.treeOf(jobAbs, 4);

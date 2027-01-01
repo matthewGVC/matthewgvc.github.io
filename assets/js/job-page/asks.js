@@ -74,9 +74,10 @@
   /* ---------- reading and sending ---------- */
   function read(ctx) {
     var S = st(ctx), n = S.wrote;   // what was read before a press is older than the press's own answer
-    return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy || S.wrote !== n) return; S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); },
+    return rpc('asks_of', { p_property: owner(ctx).p_property, p_pitch: owner(ctx).p_pitch, p_development: owner(ctx).p_development }).then(function (rows) { if (S.busy) { S.missed = true; return; } if (S.wrote !== n) return read(ctx); S.rows = Array.isArray(rows) ? rows : []; S.bad = ''; paint(); },
       function () { S.bad = 'What\'s been asked for couldn\'t be read. Open the page again to try once more.'; paint(); });
   }
+  function done(ctx, S) { S.busy = false; if (S.missed) { S.missed = false; read(ctx); } }   // what was read meanwhile is read again
   function put(S, a) { S.wrote++; var i = (S.rows || []).map(function (x) { return x.id; }).indexOf(a.id); if (i === -1) (S.rows = S.rows || []).unshift(a); else S.rows[i] = a; }
   function send(ctx) {
     var S = st(ctx);
@@ -84,22 +85,22 @@
     S.id = S.id || newId();   // kept until it is in, so pressing again after a dropped line is the same ask
     S.busy = true; S.msg = ''; S.at = null; S.already = null; paint();
     rpc('ask_piece', Object.assign({ p_id: S.id, p_what: S.what, p_change: S.change, p_note: S.note.trim(), p_need_by: S.need || null }, owner(ctx))).then(function (x) {
-      S.busy = false;
+      done(ctx, S);
       if (x.already) { S.already = x.ask; put(S, x.ask); paint('[data-ask-do="cancel"]'); return; }
       put(S, x.ask); S.open = false; S.what = S.note = S.need = ''; S.change = false; S.id = null;
       paint('[data-ask-row="' + x.ask.id + '"]');
-    }, function (e) { S.busy = false; S.msg = A.said(e); paint('#askSend'); });
+    }, function (e) { done(ctx, S); S.msg = A.said(e); paint('#askSend'); });
   }
   function work(ctx, id, act, answer) {
     var S = st(ctx);
     if (S.busy || preview(ctx)) return;
     S.busy = true; S.msg = ''; S.at = id; paint();
     rpc('work_piece_ask', { p_id: id, p_action: act, p_answer: answer || null }).then(function (x) {
-      S.busy = false; S.end = null; put(S, x.ask);
+      done(ctx, S); S.end = null; put(S, x.ask);
       if (S.already && S.already.id === id) S.already = null;
       if (!x.ok) S.msg = A.going(x.ask) ? 'Somebody got there first. This is how it stands now.' : 'It had already ended.';
       paint('[data-ask-row="' + id + '"]');
-    }, function (e) { S.busy = false; S.msg = A.said(e); paint(); });
+    }, function (e) { done(ctx, S); S.msg = A.said(e); paint(); });
   }
   function open(ctx, what) {
     if (!may(ctx)) return;

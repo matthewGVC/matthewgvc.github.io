@@ -102,6 +102,7 @@
 
   function toggle(ctx, go) {
     var S = st(ctx);
+    if (S.busy) return;   // on its way: what comes back is said here
     if (S.open && !go) return shut(ctx);
     S.open = true; now = ctx; JP.fold.set('kit-showsheet', true); JP.redraw();
     if (!S.reading && !S.seen) look(now);   // the redraw may have begun it (wire)

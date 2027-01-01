@@ -116,6 +116,12 @@
   function badName(n) { return typeof n !== 'string' || !tidy(n) ? 'Give it a name.' : tidy(n).length > NAME_MAX ? 'That name is too long.' : null; }
   function badUnits(u) { return typeof u !== 'number' || !isFinite(u) || Math.floor(u) !== u || u < 1 || u > UNITS_MAX ? 'Homes is a whole number, from 1 to ' + UNITS_MAX + '.' : null; }
 
+  /* a date box half emptied reads as '': kept as PART, so it is refused and never saved as no date. The browser sends nothing when the last piece goes, so Delete and Backspace are heard too */
+  var PART = 'half a date';
+  function dateIn(box) { return box.validity && box.validity.badInput ? PART : box.value; }
+  function dateOut(v) { return v === PART ? '' : v || ''; }
+  function emptied(e) { return e.type === 'keyup' && (e.key === 'Delete' || e.key === 'Backspace') && e.target.type === 'date'; }
+
   function problem(kind, v, today) {
     today = today || new Date().toISOString().slice(0, 10);
     if (!own(KEYS, kind) || !v || typeof v !== 'object') return SAID['bad value'];
@@ -209,6 +215,6 @@
     };
   }
 
-  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX,
+  return { KIND: KIND, KINDS: KINDS, KEYS: KEYS, SECTIONS: SECTIONS, LEAVES: LEAVES, SAY: SAY, SAID: SAID, FRESH_MS: FRESH_MS, WAIT_MS: WAIT_MS, NAME_MAX: NAME_MAX, UNITS_MAX: UNITS_MAX, PART: PART, dateIn: dateIn, dateOut: dateOut, emptied: emptied,
     problem: problem, said: said, failed: failed, question: question, switchHas: switchHas, switchWord: switchWord, phasesOf: phasesOf, houseName: houseName, taskLink: taskLink, client: client, sameName: sameName, near: near, tidy: tidy };
 });

@@ -428,7 +428,7 @@
       rows.forEach(function (d) { covers[d.id] = W.coversOf((r[3] || []).filter(function (p) { return p.dev_project_id === d.id || p.id === d.house_listing_id; })); });
       if (global.GVC_PIPE_EDIT && global.GVC_DEV_EDIT && S.can('startDev')) {
         E = global.GVC_PIPE_EDIT.make({ see: S, me: me, call: function (path, init) { return P.call(path, init); }, esc: esc, today: today, rows: function () { return pipe; }, listing: function (gid) { return own[gid] || houses.some(function (p) { return String(p.asana_gid || '') === String(gid); }) || (own.failed ? 'maybe' : false); },
-          devs: function () { return rows.filter(function (x) { return x.status === 'active' && !x.archived_at; }).map(function (x) { var k = x.facts || {}; return { name: x.label, address: k.address, town: k.town, market: x.market }; }); },
+          devs: function () { return rows.filter(function (x) { return (x.status === 'active' || x.status === 'dormant') && !x.archived_at; }).map(function (x) { var k = x.facts || {}, A = global.GVC_DEV_ADDRESSES; return { names: [x.label].concat(A ? A.ofDev(x) : k.address || []), name: x.label, town: k.town, market: x.market }; }); },
           changed: function (row, fresh) { if (fresh) pipe.push(row); build(); }, redraw: redraw });
         E.wire(host); E.load();
       }

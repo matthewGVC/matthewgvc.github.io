@@ -2,7 +2,7 @@
    NEW DEV BOARD: the pipeline's lines, changed in Asana from the board (0073), and a new one added.
 
      GVC_PIPE_EDIT.make(o) → E
-       o: { see, me, call, esc, today, listing(gid) → is this line a listing's own task too? ('maybe' when that couldn't be read), rows() → the board's lines, devs() → its developments, { name, address, town, market }, changed(row, fresh) the line as Asana has it now, redraw() }
+       o: { see, me, call, esc, today, listing(gid) → is this line a listing's own task too? ('maybe' when that couldn't be read), rows() → the board's lines, devs() → its developments, { name, names (its streets too), town, market }, changed(row, fresh) the line as Asana has it now, redraw() }
      E.load()              → a promise: the switch and the last asks are read (nothing is drawn before it)
      E.buttons(lines)      → "Edit" for each line this person may change; on a development's own row, "Edit pipeline", and its house where it has two lines
      E.under(lines)        → the form of the one that is open, or where a line's change stands
@@ -15,7 +15,6 @@
    ============================================================ */
 (function (global) {
   'use strict';
-  var PART = 'half a date';   // a date box half emptied reads as '': kept as this, so it is refused and never saved as no date
   var MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], DAY = 864e5;
 
   function make(o) {
@@ -80,7 +79,7 @@
         var d = st.draft[key] || (st.seen[key] = facts(r), st.draft[key] = facts(r));
         var leaves = d.section !== st.seen[key].section && /^(Closed|Graveyard)$/.test(d.section);
         return '<form class="pe-form" aria-label="' + esc(r.name) + ' in the pipeline list">' +
-          field('peSection', 'Section', '<X sel>' + sections(d.section) + '</select>') + field('peEst', 'Est. listing date', '<X type="date" value="' + esc(d.est || '') + '">') +
+          field('peSection', 'Section', '<X sel>' + sections(d.section) + '</select>') + field('peEst', 'Est. listing date', '<X type="date" value="' + esc(D.dateOut(d.est)) + '">') +
           field('peUnits', 'Homes', '<X type="number" min="1" max="' + D.UNITS_MAX + '" inputmode="numeric" value="' + esc(d.units || '') + '">') +
           acts(st.sure && leaves ? 'Yes, move it to ' + esc(d.section) : 'Save') + '<p class="soft" id="peAsk" tabindex="-1">' + esc(D.question('line', { section: st.sure && leaves ? d.section : '', dev: !!r.dev_project_id, listing: o.listing && o.listing(key) })) + '</p>' + standing(key) + '</form>';
       }).join('');
@@ -88,18 +87,27 @@
     function canAdd() { return states().length > 0; }
     function busyAdd() { return locked('add'); }
     function add() {
-      var note = (st.note ? '<div id="peNote">' + say(st.note, 'status') + '</div>' : '') + Object.keys(st.top).map(function (key) {
-        var a = newest(key); return a && a.status === 'failed' && st.open !== key ? '<div class="pe-missed">' + say('<span class="pe-bad">' + esc(a.label) + '. ' + esc(D.failed(a.kind, a.error)) + '</span>', 'status') + '</div>' : '';
+      var note = st.note ? '<div id="peNote">' + say(st.note, 'status') + '</div>' : '';
+      return note + addForm() + missed();   // what was missed comes last: the answer to Add it is the first thing said here
+    }
+    /* said at the top while its line isn't in sight, and once it has been, at the line alone */
+    function inSight(key) { var x = host && host.querySelector(where(key) + ' .pe-say'); return !!x && !x.closest('details:not([open])'); }
+    function missed() {
+      return Object.keys(st.top).map(function (key) {
+        var a = newest(key); if (!a || a.status !== 'failed' || st.open === key || inSight(key)) { delete st.top[key]; return ''; }
+        return '<div class="pe-missed" data-missed="' + esc(key) + '">' + say('<span class="pe-bad">' + esc(a.label) + '. ' + esc(D.failed(a.kind, a.error)) + '</span>', 'status') + '</div>';
       }).join('');
-      if (!formStates().length) return note;
-      if (st.open !== 'add') return note + standing('add');
+    }
+    function addForm() {
+      if (!formStates().length) return '';
+      if (st.open !== 'add') return standing('add');
       var d = st.draft.add = st.draft.add || {}, in2 = formStates(), names = { NJ: 'New Jersey', FL: 'Florida' }, towns = [];
       o.rows().forEach(function (r) { if (r.town && r.state === (d.state || in2[0]) && towns.indexOf(r.town) === -1) towns.push(r.town); });
-      return note + '<form class="card pe-form" id="peAdd" data-collapse="off" aria-label="Add to the pipeline"><h3>Add to the pipeline</h3>' + field('peName', 'Name', '<X type="text" maxlength="' + D.NAME_MAX + '" autocomplete="off" value="' + esc(d.name || '') + '">') +
+      return '<form class="card pe-form" id="peAdd" data-collapse="off" aria-label="Add to the pipeline"><h3>Add to the pipeline</h3>' + field('peName', 'Name', '<X type="text" maxlength="' + D.NAME_MAX + '" autocomplete="off" value="' + esc(d.name || '') + '">') +
         (in2.length > 1 ? field('peState', 'State', '<X sel><option value="">Choose</option>' + in2.map(function (m) { return '<option value="' + m + '"' + (m === d.state ? ' selected' : '') + '>' + names[m] + '</option>'; }).join('') + '</select>') : '') +
         field('peTown', 'Town, if known', '<X type="text" maxlength="80" autocomplete="off" list="peTowns" value="' + esc(d.town || '') + '">') + '<datalist id="peTowns">' + towns.sort().map(function (t) { return '<option value="' + esc(t) + '">'; }).join('') + '</datalist>' +
         field('peSection', 'Section', '<X sel>' + sections(d.section, true) + '</select>') + field('peUnits', 'Homes, if known', '<X type="number" min="1" max="' + D.UNITS_MAX + '" inputmode="numeric" value="' + esc(d.units || '') + '">') +
-        field('peEst', 'Est. listing date, if known', '<X type="date" value="' + esc(d.est || '') + '">') + acts('Add it') + '<p class="soft">' + esc(D.question('newline')) + '</p>' + standing('add') + '</form>';
+        field('peEst', 'Est. listing date, if known', '<X type="date" value="' + esc(D.dateOut(d.est)) + '">') + acts('Add it') + '<p class="soft">' + esc(D.question('newline')) + '</p>' + standing('add') + '</form>';
     }
 
     /* ---------- asked, and followed ---------- */
@@ -148,7 +156,7 @@
       if (st.busy || preview) return;
       var bad = D.problem(kind, value, o.today), d = st.draft[key]; delete st.top[key];
       delete st.msg[key]; delete st.ok[key]; st.note = '';
-      if (bad && d && d.est === PART) d.est = (st.seen[key] || {}).est || null;   // the box is drawn with the date it had, never blank
+      if (bad && d && d.est === D.PART) d.est = (st.seen[key] || {}).est || null;   // the box is drawn with the date it had, never blank
       if (bad) { st.msg[key] = esc(bad); o.redraw(); return land(key, true); }
       st.busy = key; o.redraw();
       C.ask(kind, null, kind === 'line' ? key : null, value, seen).then(function (a) { var ok = still(key); st.busy = false; if (st.open === key) { st.open = null; st.sure = false; } st.asks.unshift(a); o.redraw(); land(key, ok); follow(a); },
@@ -168,7 +176,7 @@
       var alike = twin ? null : o.rows().filter(function (r) { return !r.gone_at && (!r.state || r.state === v.state) && D.near(r.name, v.name, r.town, v.town); })[0];
       twin = twin || alike;
       // a development here already, with no line of its own, is the same place too
-      var dev = twin ? null : (o.devs ? o.devs() : []).filter(function (x) { return x.market === v.state && [x.name, x.address].some(function (n) { return n && D.near(n, v.name, x.town, v.town); }); })[0];
+      var dev = twin ? null : (o.devs ? o.devs() : []).filter(function (x) { return x.market === v.state && x.names.some(function (n) { return n && D.near(n, v.name, x.town, v.town); }); })[0];
       if (dev) { st.msg.add = esc(dev.name) + ' is on New Dev already. If this is another place, give it a name of its own.'; o.redraw(); return land('add', true); }
       if (twin) { var on = global.document.getElementById('line-' + twin.asana_gid); st.msg.add = (on ? '<a href="#line-' + esc(twin.asana_gid) + '">' + esc(twin.name) + '</a>' : esc(twin.name)) + (alike ? ' may be this one already' : ' is in the pipeline already') + (on ? '' : ', under ' + esc(twin.section || 'its development')) + '.' + (alike ? ' If it is another place, ' + (twin.town && !D.tidy(d.town) ? 'add its town or ' : '') + 'give it a name of its own.' : ''); o.redraw(); return land('add', true); }
       send('add', 'newline', v, null);
@@ -194,10 +202,12 @@
       var keep = function (e) {
         var k = { peSection: 'section', peEst: 'est', peUnits: 'units', peName: 'name', peState: 'state', peTown: 'town' }[e.target.id], d = st.draft[st.open], v = e.target.value; if (!k || !d) return;
         var old = h.querySelector('.pe-form [role="alert"]'); if (old) { delete st.msg[st.open]; old.remove(); }   // it was about what stood there before
-        d[k] = k === 'units' ? (e.target.validity.badInput ? NaN : v === '' ? null : +v) : k === 'est' ? (e.target.validity.badInput ? PART : v || null) : v;
+        d[k] = k === 'units' ? (e.target.validity.badInput ? NaN : v === '' ? null : +v) : k === 'est' ? D.dateIn(e.target) || null : v;
         if (e.type === 'change' && (k === 'section' && st.sure || k === 'state')) { st.sure = false; o.redraw(); to('#' + e.target.id); }
       };
-      h.addEventListener('input', keep); h.addEventListener('change', keep);
+      h.addEventListener('input', keep); h.addEventListener('change', keep); h.addEventListener('keyup', function (e) { if (D.emptied(e)) keep(e); });
+      // one said at the top is said once: its group opened, its line says it
+      h.addEventListener('toggle', function (e) { if (!e.target.open) return; Object.keys(st.top).forEach(function (key) { if (!e.target.querySelector(where(key) + ' .pe-say')) return; delete st.top[key]; var m = h.querySelector('[data-missed="' + CSS.escape(key) + '"]'); if (m) m.remove(); }); }, true);
       h.addEventListener('submit', function (e) { if (!e.target.closest('.pe-form')) return; e.preventDefault(); if (st.open === 'add') saveNew(); else if (st.open) saveLine(st.open); });
     }
     function load(tries) {
@@ -209,7 +219,7 @@
         // a save that failed while this page was shut is said at the top when its line isn't in sight: a phone's other tab, a shut group, Closed or Graveyard
         st.asks.forEach(function (a) {
           if (a.kind !== 'line' || newest(keyOf(a)) !== a || a.status !== 'failed' || !(age(a.done_at || a.asked_at) < DAY) || !S.can('startDev', a.market)) return;
-          var x = host && host.querySelector(where(keyOf(a)) + ' .pe-say'); if (!x || x.closest('details:not([open])')) st.top[keyOf(a)] = true;
+          if (!inSight(keyOf(a))) st.top[keyOf(a)] = true;
         });
         if (Object.keys(st.top).length) o.redraw();
       }, function () { if ((tries || 0) < 20) setTimeout(function () { load((tries || 0) + 1); }, global.__stepPollMs || 15000); });   // unreadable: nothing to press; tried again for five minutes

@@ -27,7 +27,7 @@ const D = require('../assets/js/dev-asks.js');
 const MAP = require('../assets/js/asana-map.js');
 const { readCount, writeCount } = require('./asana-write.js');
 const LINK = require('./asana/link.js'), ADDR = require('../assets/js/address-aliases.js'), GP = require('../assets/js/places.js'), PL = require('../assets/js/dev-pipeline.js');
-const MK = require('../assets/js/markets.js');
+const MK = require('../assets/js/markets.js'), DA = require('../assets/js/dev-addresses.js');
 
 const ON = { dates: ['NJ', 'FL'], step: ['NJ', 'FL'], house: ['NJ'], line: ['NJ', 'FL'], newline: ['NJ', 'FL'] };
 const OFF_FILE = 'dev-asks-off.json';
@@ -354,8 +354,8 @@ function createWriter(o) {
     const alike = lines.find(t => { const c = onTask(t, { gid: F.town }); return D.near(t.name, v.name, blank(c) ? '' : c.display_value, v.town); });
     if (alike) throw stop(S.unclear, { like: { gid: String(alike.gid), name: String(alike.name || '') } });
     // a development here already, with no line of its own, is the same place too
-    const devs = await db.select('dev_projects', { market: a.market, status: 'active' }, 'label,facts,archived_at');
-    if (devs.some(x => !x.archived_at && [x.label, (x.facts || {}).address].some(n => n && D.near(n, v.name, (x.facts || {}).town, v.town)))) throw stop(S.devHere);
+    const devs = await db.select('dev_projects', { market: a.market }, 'slug,label,status,facts,archived_at');
+    if (devs.some(x => !x.archived_at && /^(active|dormant)$/.test(x.status) && [x.label].concat(DA.ofDev(x)).some(n => n && D.near(n, v.name, (x.facts || {}).town, v.town)))) throw stop(S.devHere);
     if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
     if (town) fields[F.town] = town;
     if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }

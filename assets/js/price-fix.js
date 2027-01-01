@@ -29,7 +29,7 @@
   'use strict';
   var node = typeof module === 'object' && module.exports;
   var api = factory(function (k) {
-    return node ? { N: require('./naming.js'), FX: require('./asana-fix.js') }[k] : { N: global.GVC_NAME, FX: global.GVC_ASANA_FIX }[k];
+    return node ? { N: require('./naming.js'), FX: require('./asana-fix.js'), MK: require('./markets.js') }[k] : { N: global.GVC_NAME, FX: global.GVC_ASANA_FIX, MK: global.GVC_MARKETS }[k];
   });
   if (node) module.exports = api; else global.GVC_PRICE_FIX = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (lib) {
@@ -112,14 +112,14 @@
   var FOLLOW = 'Asana may tell the people who follow this task.';
   /* o: { row, from, to (null while nothing good is typed), typedRent, contract (is its line drawn), rows, now } */
   function says(o) {
-    var row = o.row, rent = rental(row), f = fieldFor(row), de = num((row.de || {}).price), out = [], deal = DEAL.indexOf(row.stage) !== -1;
+    var row = o.row, rent = rental(row), f = fieldFor(row), de = num((row.de || {}).price), out = [], deal = DEAL.indexOf(row.stage) !== -1, steps = f === 'current' ? lib('MK').priceWords(row) : '';   // what Asana's own rule adds, where it can run
     var say = function (id, text) { out.push({ id: id, text: text }); };
     if (o.to !== null && o.to !== undefined) say('change', 'Asana\'s ' + NAME[f] + ' goes from ' + (num(o.from) === null ? 'blank' : money(o.from)) + ' to ' + money(o.to) + '.');
     if (f === 'current' && num(o.from) === null && held(row, 'original') !== null) say('blank', 'Asana\'s Current Price is blank. Its Original Price is ' + money(held(row, 'original')) + '.');
     if (deal) say('deal', rent ? 'This is the asking rent. The whole team sees it.' : 'This is the asking price. The whole team sees it.' + (o.contract ? ' The agreed price goes under Contract price.' : ''));
     if (de !== null && num(o.to) !== null && o.to !== de) say('elliman', 'Elliman last showed ' + money(de) + '. If it is listed there, change it there too' + (!rent ? ': our website and the pieces follow Elliman.' : o.typedRent ? '.' : ': the pieces follow Elliman.'));
-    say('tell', f === 'current' ? 'Asana may add the price change steps and tell the people they go to.' : FOLLOW);
-    if (f === 'current' && asks(o.rows).some(function (w) { return w.status === 'done' && w.value.field === 'current' && age(w.done_at || w.asked_at, o.now) < DAY_MS; })) say('typo', 'Fixing a typo? Any steps from the first change stay in Asana.');
+    say('tell', steps || FOLLOW);
+    if (steps && asks(o.rows).some(function (w) { return w.status === 'done' && w.value.field === 'current' && age(w.done_at || w.asked_at, o.now) < DAY_MS; })) say('typo', 'Fixing a typo? Any steps from the first change stay in Asana.');
     if (de === null && row.stage !== 'Pitch') say('screen', 'An office screen that shows this listing shows the new price too.');
     return out;
   }

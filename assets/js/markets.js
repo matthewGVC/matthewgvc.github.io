@@ -62,7 +62,9 @@
      GVC_MARKETS.listedSteps(row) → how many people Asana's Just Listed steps could tell when a listing's Listing Date is changed (asana.listedSteps, one a step):
                                     counted under the 50 stop (helper/asana-write.js). 0 where moveWords says nothing
      GVC_MARKETS.priceSteps(row) → how many people Asana's price change steps could tell when a Current Price is changed, at any stage (asana.priceSteps: the
-       most seen in its history, looked at 2027-01-01; in Florida too few were seen to say, so the most seen anywhere)
+       most seen in its history, looked at 2027-01-01; Florida has no such rule, and is counted as the most seen anywhere all the same)
+     GVC_MARKETS.priceWords(row) → the steps Asana's own rule adds when a Current Price is changed, and whose, said before the press; '' where the rule can't
+       run. Read in Asana 2027-01-01: "Price Change Email" runs in the Active section, State New York or New Jersey, never a New Development. Florida has none
      GVC_MARKETS.listedWords(row) → the same as listedSteps, said before the press. "May": about half the changes looked at added none
      GVC_MARKETS.startWords(code, type) → { before, after }: what Asana does with a new listing's task there, before it is made and once it is
                                     done ('' when there is nothing sure to say)
@@ -89,7 +91,7 @@
       nycStreets: true, hoodAfterStreet: true, coopMaintenance: true, piedATerre: true, listedEmailNoFile: true, devHousesOnResale: false, townMatters: false, oneHouseStages: false, pointPerson: true,
       asana: { prepSteps: true, prepEmails: true, quietOff: true, quietPrep: null, openStepsOnly: true,
         moveAdds: { 'go-active': 'Asana adds its Just Listed step and may email people.', 'offer-in': 'Asana adds 4 steps for Ayuen and may email him.', signed: 'Asana adds 14 steps and may email the people on them.', 'closed-open': 'Asana adds 10 steps and may email the people on them.' },
-        priceSteps: 4, listedSteps: 1, listedWords: 'Asana may add a Just Listed step. The person on it and anyone following the task may get an email.' },   // its own rules, read 2026-12-22 and 2026-12-31; listedSteps: looked at 2027-01-01 ("Send Just Listed Email")
+        priceSteps: 4, priceState: 'New York', priceWords: 'Asana may add two steps: the price change email, for Ayuen, and the change in Results, for Jonathan.', listedSteps: 1, listedWords: 'Asana may add a Just Listed step. The person on it and anyone following the task may get an email.' },   // its own rules, read 2026-12-22 and 2026-12-31; listedSteps: looked at 2027-01-01 ("Send Just Listed Email")
       // a rental lives in its building like a sale; no New York development folder exists on the drive (2026-12-11)
       folders: { resale: 'GVC - New York/Building Information', rental: 'GVC - New York/Building Information', newdev: null },
       mls: ['REBNY RLS'], timeZone: 'America/New_York', zoneLabel: 'ET' },
@@ -99,7 +101,7 @@
       needsTownFolder: true, buildingFolders: false,
       nycStreets: false, hoodAfterStreet: false, coopMaintenance: false, piedATerre: false, listedEmailNoFile: false, devHousesOnResale: true, townMatters: true, oneHouseStages: true, pointPerson: false,
       asana: { prepSteps: true, prepEmails: null, quietOff: true, quietPrep: null, listSideOnly: true, prepTells: 'James, Ayuen, Sydney, Eric, Jonathan, Ilin, Matt', moveAdds: { 'go-active': 'Asana adds its Just Listed steps and may email people.' },
-        priceSteps: 2, listedSteps: 2, listedWords: 'Asana may add 2 Just Listed steps. The people on them and anyone following the task may get an email.' },   // its checklist is for the list side; listedSteps: looked at 2027-01-01 (the postcard and the email)
+        priceSteps: 2, priceState: 'New Jersey', priceWords: 'Asana may add two steps: the price change email, for James, and the change in Results, for Jonathan.', listedSteps: 2, listedWords: 'Asana may add 2 Just Listed steps. The people on them and anyone following the task may get an email.' },   // its checklist is for the list side; listedSteps: looked at 2027-01-01 (the postcard and the email)
       folders: { resale: 'GVC - New Jersey/1. Residential Sales/1. Resale', rental: 'GVC - New Jersey/Rentals', newdev: 'GVC - New Jersey/New Development' },
       mls: [], timeZone: 'America/New_York', zoneLabel: 'ET' },   // which NJ boards, and what data they give: waiting on James (overhaul plan, Held)
     { code: 'FL', state: 'FL', name: 'Florida', drive: 'GVC - Florida',
@@ -161,6 +163,11 @@
     return moveWords(row, 'go-active', true) ? BY[row.market].asana.listedSteps : 0;
   }
   function priceSteps(row) { var b = BY[row && row.market]; return b ? b.asana.priceSteps : 4; }
+  function priceWords(row) {
+    var a = (BY[row && row.market] || {}).asana || {}, t = (row && row.asana) || {}, f = t.fields || {}, state = String(f['📍 State'] || '').trim();
+    var active = t.section ? /\bactive\b/i.test(t.section) : !!row && row.stage === 'Live';
+    return a.priceWords && active && (!state || state === a.priceState) && !/new dev/i.test(String(f['ℹ️ Property Type'] || '')) ? a.priceWords : '';
+  }
   function listedWords(row) {
     return moveWords(row, 'go-active', true) ? BY[row.market].asana.listedWords : 'Anyone following the task may get an email.';
   }
@@ -186,7 +193,7 @@
     orDefault: function (code) { return BY[code] ? code : DEFAULT; },
     key: function (code) { return (BY[code] ? code : DEFAULT).toLowerCase(); },
     buildings: flag('buildingFolders'), nycStreets: flag('nycStreets'), hoodAfterStreet: flag('hoodAfterStreet'),
-    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, prepWho: prepWho, moveWords: moveWords, listedSteps: listedSteps, priceSteps: priceSteps, listedWords: listedWords, pitchWords: pitchWords,
+    coopMaintenance: flag('coopMaintenance'), piedATerre: flag('piedATerre'), monthlyCosts: monthlyCosts, listedEmailNoFile: flag('listedEmailNoFile'), devHousesOnResale: flag('devHousesOnResale'), townMatters: flag('townMatters'), oneHouseStages: flag('oneHouseStages'), pointPerson: function (code) { return (get(code) || BY[DEFAULT]).pointPerson; }, asanaRule: asanaRule, asanaAdds: asanaAdds, relistReady: relistReady, startWords: startWords, prepWho: prepWho, moveWords: moveWords, listedSteps: listedSteps, priceSteps: priceSteps, priceWords: priceWords, listedWords: listedWords, pitchWords: pitchWords,
     deck: function (code) { var m = get(code); return m ? m.deck : null; },
     folders: function (code) { var m = get(code); return m ? { resale: m.folders.resale, rental: m.folders.rental, newdev: m.folders.newdev } : null; },
     PITCHES: 'GVC - Marketing/02 - Assets/Pitches',

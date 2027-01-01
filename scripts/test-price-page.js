@@ -191,7 +191,7 @@ const savedText = (n, at) => 'Contract price: ' + n + ', last saved from here by
       await p.keyboard.press('Tab');
       check(W + 'Tab goes to the box', await focusId(p), 'price-box');
       await p.fill('#price-box', '1.9m');
-      check(W + 'the old and the new price, before the press', await says(p, 'price'), ['Asana\'s Current Price goes from $2,000,000 to $1,900,000.', 'Asana may add the price change steps and tell the people they go to.', 'An office screen that shows this listing shows the new price too.']);
+      check(W + 'the old and the new price, before the press', await says(p, 'price'), ['Asana\'s Current Price goes from $2,000,000 to $1,900,000.', 'Asana may add two steps: the price change email, for Ayuen, and the change in Results, for Jonathan.', 'An office screen that shows this listing shows the new price too.']);
       check(W + '44px in the form, no sideways scroll', [(await heights(p, '#price-box, #priceSave, #priceCancel')).every(h => h >= 44), await noSideways(p)], [true, true]);
       await shot(p, 'price-form-' + width);
       await p.fill('#price-box', '1,900,000.50');

@@ -353,6 +353,9 @@ function createWriter(o) {
     // "304 Union Avenue" is "304 Union Ave", "Le Rêve" is "Le Reve": one that may be the same place is named, never doubled
     const alike = lines.find(t => { const c = onTask(t, { gid: F.town }); return D.near(t.name, v.name, blank(c) ? '' : c.display_value, v.town); });
     if (alike) throw stop(S.unclear, { like: { gid: String(alike.gid), name: String(alike.name || '') } });
+    // a development here already, with no line of its own, is the same place too
+    const devs = await db.select('dev_projects', { market: a.market, status: 'active' }, 'label,facts,archived_at');
+    if (devs.some(x => !x.archived_at && [x.label, (x.facts || {}).address].some(n => n && D.near(n, v.name, (x.facts || {}).town, v.town)))) throw stop(S.devHere);
     if (!(fields[F.state] = sh.choice(st, state))) throw stop(S.noField);
     if (town) fields[F.town] = town;
     if (v.units) { if ((sh.byGid(F.units) || {}).resource_subtype !== 'number') throw stop(S.noField); fields[F.units] = v.units; }

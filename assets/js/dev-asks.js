@@ -45,6 +45,7 @@
     long: 'Asana\'s list is too long to check. Nothing was changed. Ask Matt',
     left: 'its pipeline line is in Closed or Graveyard. Nothing was changed. Move the line first if this house is going ahead',
     unclear: 'Asana has a task that may be this one already. Nothing was made. Ask Matt',
+    devHere: 'a development on New Dev may be this one already. Nothing was added. Look for it there',
     noPlace: 'Asana has no single place by that name. Nothing was changed. Ask Matt',
     noField: 'a field it needs is missing in Asana. Nothing was changed. Ask Matt',
     half: 'the house is in TJ New Dev now, but its details were not filled in. Press it again to finish',
@@ -155,8 +156,8 @@
     if (kind === 'house') return (o.line ? 'Add this house to TJ New Dev in Asana? It uses the house\'s pipeline task, so there is no second one.' + (o.name ? ' If its title isn\'t the address, it becomes ' + o.name + '.' : '') : 'Make this house\'s task in Asana? It goes in TJ New Dev and the pipeline.') +
       ' Asana adds New Jersey\'s people to it, and they may get a notice.';
     if (kind === 'newline') return 'This adds it to Asana\'s pipeline list.';
-    return (LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? It leaves the open list here.' : 'This changes Asana\'s pipeline list.') +
-      (o.listing ? ' It is this house\'s own task, so its date changes on its listing too.' : '');
+    return (LEAVES.indexOf(o.section) !== -1 ? 'Move this to ' + o.section + ' in Asana\'s pipeline list? ' + (o.dev ? 'Its development stays on this page.' : 'It leaves the open list here.') : 'This changes Asana\'s pipeline list.') +
+      (o.listing === 'maybe' ? ' If it is a listing\'s own task, its date changes on the listing too.' : o.listing ? ' It is the listing\'s own task, so its date changes on the listing too.' : '');
   }
 
   function switchHas(row, kind, market, now) {

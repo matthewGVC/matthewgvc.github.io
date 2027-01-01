@@ -75,7 +75,7 @@ async function told(req, read) {
 }
 
 /* why a template may not be copied now, or null */
-const UNWARNED = 'The page has to say first how many Asana notices this could send. Nothing was made. Reload the page, then try again.';
+const UNWARNED = 'The page has to say first how many Asana notices this could send. Nothing was sent to Asana. Reload the page, then try again.';
 const refusedPress = (what, agreed) => (!EXCEPT[what] ? tooMany('more than ' + LIMIT) : agreed === true ? null : refuse(UNWARNED));   // agreed: the second button's mark, notices_ok on the ask (Matt, 2027-01-01)
 
 function press(what, o) {

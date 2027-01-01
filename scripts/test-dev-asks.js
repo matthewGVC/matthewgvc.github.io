@@ -294,7 +294,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   function world(tasks, asks, o) {
     o = o || {}; const X = two(tasks, o), home = fs.mkdtempSync(path.join(os.tmpdir(), 'gvc-dev-asks-')); homes.push(home);
     const base = { status: 'waiting', dev_project_id: 'D', market: 'NJ', asked_at: new Date(NOW - 5000).toISOString(), sent_at: null, task_gid: null };
-    const db = fakeDb({ dev_projects: [Object.assign({ id: 'D', slug: '12-oak-st', label: '12 Oak St', market: 'NJ', archived_at: null, facts: {} }, o.dev)], dev_pipeline: o.lines || [], properties: o.props || [], sync_state: [], dev_asks: asks.map((a, i) => Object.assign({ id: 'q' + i }, base, a)) });
+    const db = fakeDb({ dev_projects: [Object.assign({ id: 'D', slug: '12-oak-st', label: '12 Oak St', market: 'NJ', archived_at: null, facts: {} }, o.dev)], dev_pipeline: o.lines || [], properties: o.props || [], sync_state: [], buy_side_answers: o.bought ? [{ task_gid: 'p1', ours: true }] : [], dev_asks: asks.map((a, i) => Object.assign({ id: 'q' + i }, base, a)) });
     const w = createWriter({ db, call: X.call, post: X.post, list: X.list, home, asana: ASANA, on: ALL, now: () => new Date(NOW), sleep: async () => {}, log: () => {} });
     return { X, db, home, w, row: i => db.tables.dev_asks[i || 0], put: a => db.tables.dev_asks.push(Object.assign({ id: 'q' + db.tables.dev_asks.length, asked_by: 'Sam Ops' }, base, a)) };
   }
@@ -402,6 +402,7 @@ const go = async o => { const s = set(o); await s.w.run(); return s; };
   s = await play([LN({ name: 'Sample Point [Duplicate]' })], [A1({ section: 'Pause' }, { section: 'Imminent' })]); check('a pipeline line marked a duplicate: nothing sent, and it says so', [s.X.sent, s.row().status, s.row().error], [[], 'failed', D.SAY.duplicate]);
   s = await play([LN({ name: '[duplicate] Sample Point' })], [A1({ units: 12 }, { units: 10 })]); check('...its homes neither', [s.X.sent, s.row().error], [[], D.SAY.duplicate]);
   s = await play([LN({ f: { fside: 'o:Buy Side' } })], [A1({ section: 'Pause' }, { section: 'Imminent' })]); check('a line that is a client\'s deal by now: nothing sent', [s.X.sent, s.row().error], [[], D.SAY.client]);
+  s = await play([LN({ f: { funits: 10, fside: 'o:Buy Side' } })], [A1({ units: 12 }, { units: 10 })], { bought: true }); check('...one Errors was told is our own purchase is changed like any other', [s.row().status, s.X.sent.length], ['done', 1]);
   { const k = set({ asks: [{ value: V, seen: SEEN }], tasks: { a: { gid: 'a', name: 'Framing [Duplicate]', due_on: '2027-01-05', memberships: [{ project: { gid: 'P' } }] } } }); await k.w.run(); check('a step marked a duplicate: its dates stay', [k.A.sent, k.row().error], [[], D.SAY.duplicate]); }
   // our own copy still says the old name, as the Asana read leaves it: only Asana itself knows of the mark
   { const P1 = { ph: { gid: 'ph', name: 'Shell [Duplicate]', memberships: [{ project: { gid: 'P' } }], num_subtasks: 1 }, k: { gid: 'k', name: 'Walls', due_on: '2027-01-05', parent: { gid: 'ph', name: 'Shell [Duplicate]' } } }, dev = { schedule: { tasks: [{ gid: 'ph', name: 'Shell', parentGid: null }, { gid: 'k', name: 'Walls', parentGid: 'ph' }] } };

@@ -50,7 +50,8 @@ const sw = (o) => Object.assign({ on: true, templates: { house: { gid: '901' } }
     t += DN.DAY_MS + 1; check('the next day it is', await reads(say) > 0, true);
     s = sw({ templates: { house: { gid: '777' } } }); await say(); check('another template in the switch file: counted again at once, and the old number is gone', JSON.parse(row().detail).house, null);
     s = sw({ on: false }); t += DN.DAY_MS * 2; check('switched off: nothing is read', await reads(say), 0);
-    const old = JSON.stringify(row()); w.asana.get = async () => { throw new Error('down'); }; s = sw(); check('Asana down: the last row stays as it is, and it waits an hour', [await say(), JSON.stringify(row()) === old, await say()], [false, true, false]);
+    const old = JSON.stringify(row()); w.asana.get = async () => { throw new Error('down'); }; s = sw({ templates: { house: { gid: '777' } } }); check('Asana down: the last row stays as it is, and it waits an hour', [await say(), JSON.stringify(row()) === old, await say()], [false, true, false]);
+    s = sw(); await say(); check('another template and Asana down: the old one\'s numbers are not believed for it', [row().ok, F.noticesOf(row(), 'house', t)], [false, null]);
     check('a week old: the page no longer believes it', F.noticesOf({ ok: true, checked_at: '2027-01-02T12:00:00Z', detail: '{"house":{"n":7,"who":[["Sample A",7]]}}' }, 'house', '2027-01-09T12:00:01Z'), null);
   }
   {

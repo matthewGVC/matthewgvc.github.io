@@ -105,8 +105,8 @@ async function run(o) {
     const claims = new Map();
     devs.forEach(d => { const p = d.facts && d.facts.pipeline; (Array.isArray(p) ? p : []).forEach(x => { const g = x && x.gid ? String(x.gid) : ''; if (g) claims.set(g, claims.has(g) && claims.get(g).dev !== d ? { dev: null } : { dev: d, lot: x.lot }); }); });
     const existing = await client.select('dev_pipeline', {}, 'asana_gid,name,gone_at,touched_at');
-    // a buyer's or a tenant's deal; unread answers say nothing is ours
-    const ours = new Set((await client.select('buy_side_answers', null, 'task_gid,ours').catch(() => []) || []).filter(a => a.ours === true).map(a => String(a.task_gid)));
+    // a buyer's or a tenant's deal. Answers that can't be read stop the read: a line that is ours would be emptied
+    const ours = new Set((await client.select('buy_side_answers', null, 'task_gid,ours') || []).filter(a => a.ours === true).map(a => String(a.task_gid)));
     const clients = new Set(all.filter(t => MAP.isClientSide({ fields: { 'Deal Side': t.side } }) && !ours.has(String(t.gid))).map(t => String(t.gid)));
     const homes = devs.length ? (await client.select('properties', {}, 'asana_gid,dev_project_id,unit:core->>unit', { where: ['dev_project_id=in.(' + devs.map(d => d.id).join(',') + ')'] })) || [] : [];
     const homeOf = new Map(homes.filter(p => p.asana_gid && p.dev_project_id).map(p => [String(p.asana_gid), p]));

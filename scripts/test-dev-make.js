@@ -201,7 +201,7 @@ const only = (a, b) => a.sent.length - a.refused;
   {
     const go = async r => { const w = world({ D: { dev_requests: [ask(r)] } }), x = await w.run(); return { w, x, made: [w.D.dev_projects.length, tree(w.root).length === tree(world({}).root).length, w.a.sent.length] }; };
     const un = await go({ start_on: '2027-02-01', notices_ok: false });
-    check('a start with a day and no second press: no page, no folder, no project, and it says to reload', [un.x.status, un.made, /^The page has to say first how many Asana notices .*Nothing was made\. Reload the page, then try again\.$/.test(un.x.message)], ['failed', [0, true, 0], true]);
+    check('a start with a day and no second press: no page, no folder, no project, and it says to reload', [un.x.status, un.made, /^The page has to say first how many Asana notices .*Nothing was sent to Asana\. Reload the page, then try again\.$/.test(un.x.message)], ['failed', [0, true, 0], true]);
     check('...the mark missing altogether, or not exactly true: the same', [(await go({ start_on: '2027-02-01', notices_ok: undefined })).made[2], (await go({ start_on: '2027-02-01', notices_ok: 'yes' })).made[2]], [0, 0]);
     un.x.status = 'waiting'; un.x.notices_ok = true; un.x.message = null; await un.w.run(); check('...tried again with the second press: it is made, once', [un.w.D.dev_projects.length, un.w.a.sent.length], [1, 1]);
     check('a start with no day copies nothing, so it needs no mark', (await go({ start_on: null, notices_ok: false })).x.status, 'done');

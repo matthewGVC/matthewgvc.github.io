@@ -48,6 +48,7 @@
     [/no such development/, function () { return 'This development isn’t here any more. Reload the page.'; }],
     [/no such listing/, function () { return 'The house it was going to use isn’t here any more. Reload the page.'; }],
     [/start date out of range/, function () { return F().SAY.startRange; }],
+    [/notices not agreed/, function () { return F().SAY.unwarned; }],
     [/another ask is open/, function () { return F().SAY.other; }],
     [/pipeline line/, function () { return LINE_TAKEN; }]
   ];

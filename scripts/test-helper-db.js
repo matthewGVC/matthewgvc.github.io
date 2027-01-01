@@ -214,7 +214,7 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
 
   /* the pattern search (R6): `<target>=ilike.<digits>[ ]%`, on a plain column or on core->>address, and nothing wider */
   {
-    const fk = fakeSupabase({ properties: [], asana_tasks: [] });
+    const fk = fakeSupabase({ properties: [], asana_tasks: [], buy_side_answers: [] });
     const c7 = createClient(CFG, { fetch: fk.fetch });
     const last = t => fk.log.filter(l => l.indexOf('/' + t + '?') !== -1).pop();
     await c7.select('properties', { market: 'NYC' }, 'id', { where: ['core->>address=ilike.12 %'], limit: 200 });
@@ -223,6 +223,8 @@ const CFG = { supabaseUrl: 'https://example.supabase.co', publishableKey: 'pk', 
     check('ilike: a plain column and the leading digits then % are sent', /\/asana_tasks\?name=ilike\.37\*&select=gid/.test(last('asana_tasks')), true);
     const bad = w => throwsName(() => c7.select('asana_tasks', {}, '*', { where: [w] }));
     await c7.select('properties', { market: 'NJ' }, 'id', { where: ['label=ilike.% 12 %'], limit: 200 });
+    await c7.select('buy_side_answers', null, 'task_gid,ours');
+    check('the answers about Buy Side tasks are read by their own key: they have no id', /order=task_gid(&|$)/.test(last('buy_side_answers')), true);
     check('ilike: the number between spaces, after a name or an emoji', /\/properties\?market=eq\.NJ&label=ilike\.\*%2012%20\*&select=id/.test(last('properties')), true);
     check('...and nothing looser', [await bad('name=ilike.% 12%'), await bad('name=ilike.%12 %'), await bad('name=ilike.% a %'), await bad('name=ilike.%  %'), await bad('name=ilike.% 12 %x')], Array(5).fill('Error'));
     check('ilike: a value with a second space, two %, a letter, a % in the middle or no % is refused',

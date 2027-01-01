@@ -127,6 +127,8 @@
     return have.indexOf(want + ' ') === 0;
   }
 
+  /* words that end a street's name with no Street or Road after it: "12 Oak Hill" is not 12 Oak St. None that starts a town's name (Point Pleasant, Park Ridge) */
+  var ENDS = /^(HILLS?|GROVE|RIDGE|HOLLOW|KNOLL|CREST|BROOK|CREEK|VIEW|WOODS?|MEADOWS?|RUN|VALLEY)$/;
   function names(title, street) {
     var want = parts(splitName(street).street), have = parts(String(title || '').replace(/[()\[\]:;|\/]|[^\x20-\x7e\u00c0-\u024f\u2019]/g, ' '));
     if (want.core.length < 2 || !/^\d/.test(want.core[0])) return false;
@@ -134,7 +136,7 @@
     return all.some(function (w, i) {
       if (want.core.some(function (c, k) { return all[i + k] !== c; })) return false;
       var next = all[i + want.core.length];
-      return !next || (isType(next) ? !want.type || next === want.type : !all.slice(i + want.core.length).some(isType));   // "12 Oak Hill Rd" is not 12 Oak St
+      return !next || !ENDS.test(next) && (isType(next) ? !want.type || next === want.type : !all.slice(i + want.core.length).some(isType));   // "12 Oak Hill Rd" is not 12 Oak St
     });
   }
 

@@ -60,9 +60,10 @@ function noticeSayer(o) {
       const old = (await db.select('sync_state', { kind: F.NOTICE_KIND }, 'checked_at,ok,detail', { limit: 1 }))[0];   // the app was started again: a count made today still holds
       let had = null; try { had = JSON.parse(old.detail); } catch (e) { /* none yet */ }
       if (old && old.ok && had && had.t === mark && t - Date.parse(old.checked_at) < DAY_MS) { next = Date.parse(old.checked_at) + DAY_MS; return false; }
-      const out = { t: mark, house: null, building: null };
+      const out = { t: mark, house: null, building: null }, keep = (ok) => db.upsert('sync_state', [{ kind: F.NOTICE_KIND, checked_at: new Date(t).toISOString(), ok, detail: JSON.stringify(out) }], 'kind', { quiet: true });
+      if (old && !(had && had.t === mark)) await keep(false);   // another template: the last one's numbers go before the new count, which may fail
       for (const [i, k] of ['house', 'building'].entries()) if (gids[i]) out[k] = await counted({ db, asana, template: gids[i] });
-      await db.upsert('sync_state', [{ kind: F.NOTICE_KIND, checked_at: new Date(t).toISOString(), ok: true, detail: JSON.stringify(out) }], 'kind', { quiet: true });
+      await keep(true);
       next = t + DAY_MS;
       log('start a development: notices counted, ' + ['house', 'building'].map(k => k + ' ' + (out[k] ? out[k].n : 'not known')).join(', '));
       return true;

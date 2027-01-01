@@ -1,5 +1,7 @@
 -- The way back from 0093: retry_dev_request as 0082 had it, and the mark goes. Safe to run more than once.
 -- Put the page and the desktop app back first: the ones that came with 0093 send and read the mark.
+drop trigger if exists dev_requests_warned on public.dev_requests;
+drop function if exists public.dev_requests_warned();
 drop function if exists public.retry_dev_request(uuid, boolean);
 create or replace function public.retry_dev_request(p_id uuid) returns boolean
 language plpgsql security definer set search_path = public as $$

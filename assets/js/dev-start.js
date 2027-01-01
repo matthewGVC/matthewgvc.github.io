@@ -206,6 +206,7 @@
   var SAY = {
     off: 'Starting developments is switched off right now.',
     notHere: function (code) { return 'Starting developments isn’t on for ' + marketName(code) + '.'; },
+    unwarned: 'Nothing was started. This page has to say first how many Asana notices it could send. Reload it, then try again.',
     notStartedHere: 'Projects can’t be made yet for developments that were here before.',
     deleted: 'This development was deleted after it was started. Start it again from the form.',
     notLive: 'This development isn’t active any more. Ask Matt.',
